@@ -1,0 +1,146 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const vm = require('node:vm');
+
+function gallery(hash = '') {
+  const document = {};
+  function element(localName = 'div') {
+    return {
+      localName, attrs: {}, events: {}, hidden: true,
+      addEventListener(name, callback) { this.events[name] = callback; },
+      setAttribute(key, value) { this.attrs[key] = value; },
+      removeAttribute(key) { delete this.attrs[key]; },
+      toggleAttribute(key, on) { this.attrs[key] = on; },
+      focus() { document.activeElement = this; },
+      scrollIntoView() {},
+    };
+  }
+  const names = ['workshop', 'profile', 'replay'];
+  const links = names.map(view => ({ ...element('a'), dataset: { view } }));
+  const skip = element('a');
+  const nav = { ...element('nav'), querySelectorAll: () => links };
+  const buttons = { lang: element('button'), large: element('button'), reduced: element('button') };
+  const settings = { ...element(), querySelector: selector => buttons[selector.split('"')[1]] };
+  document.querySelector = selector => ({
+    '.gallery-skip': skip, '.gallery-header nav': nav, '.gallery-settings': settings,
+  })[selector];
+  document.documentElement = element('html');
+  const roots = {};
+  document.getElementById = id => roots[id];
+  const store = {};
+  let opens = 0;
+  function module(name) {
+    const root = roots[name] = {
+      ...element(), mounts: 0, refreshes: 0, pauses: 0,
+      querySelector() { return this.heading; },
+      querySelectorAll(selector) {
+        const fields = this.input ? [this.input] : [];
+        return selector.startsWith('h1') ? [this.heading, ...fields] : fields;
+      },
+      contains(node) { return !!node && (node === this.heading || node === this.input); },
+    };
+    function render() {
+      root.heading = element('h1');
+      if (name === 'profile') {
+        root.input = {
+          ...element('input'), value: '', setSelectionRange(start, end) {
+            this.selectionStart = start;
+            this.selectionEnd = end;
+          },
+        };
+      }
+    }
+    return {
+      mount(target, ctx) {
+        assert.equal(target, root);
+        assert.equal(root.hidden, false);
+        assert.equal(ctx.store, store);
+        root.mounts++;
+        root.ctx = ctx;
+        render();
+        return {
+          refresh() { root.refreshes++; render(); },
+          pause() { root.pauses++; },
+          destroy() { root.destroyed = true; },
+        };
+      },
+    };
+  }
+  const window = { ...element(), scrollTo() {} };
+  const motion = { ...element(), matches: false };
+  const location = { hash };
+  vm.runInNewContext(readFileSync(join(__dirname, 'shell.js'), 'utf8'), {
+    window, document, location, matchMedia: () => motion,
+    DDProfile: { ...module('profile'), openStore() { opens++; return store; } },
+    DDWorkshop: module('workshop'), DDReplay: module('replay'),
+  });
+  function go(hash) {
+    location.hash = hash;
+    window.events.hashchange();
+  }
+  return { ...roots, go, links, motion, buttons, skip, document, window, opens: () => opens };
+}
+
+test('Workshop first, one shared store, replay paused, profile refreshed on return', () => {
+  const { workshop, profile, replay, go, links, skip, document, window, opens } = gallery();
+  assert.equal(workshop.mounts, 1);
+  assert.equal(profile.mounts + replay.mounts, 0);
+  assert.equal(document.activeElement, undefined);
+  skip.events.click({ preventDefault() {} });
+  assert.equal(document.activeElement, workshop.heading);
+  go('#profile');
+  go('#replay');
+  assert.equal(document.activeElement, replay.heading);
+  go('');
+  assert.equal(replay.pauses, 1);
+  assert.equal(replay.hidden, true);
+  assert.equal(workshop.mounts, 1);
+  go('#profile');
+  assert.equal(profile.mounts, 1);
+  assert.equal(profile.refreshes, 1);
+  assert.equal(workshop.hidden, true);
+  assert.equal(profile.hidden, false);
+  assert.equal(profile.ctx, workshop.ctx);
+  assert.equal(replay.ctx, workshop.ctx);
+  assert.equal(opens(), 1);
+  assert.deepEqual(links.map(link => link.attrs['aria-current']), [undefined, 'page', undefined]);
+  window.events.pagehide({ persisted: false });
+  assert.ok([workshop, profile, replay].every(root => root.destroyed));
+});
+
+test('settings refresh every visited panel and retain the draft, selection and focus', () => {
+  const { document, go, buttons, profile, workshop, motion, links } = gallery('#profile');
+  assert.equal(profile.mounts, 1);
+  go('#workshop');
+  go('#profile');
+  profile.input.value = 'Étoile';
+  profile.input.setSelectionRange(1, 4);
+  profile.input.focus();
+  motion.matches = true;
+  motion.events.change();
+  assert.equal(document.activeElement, profile.input);
+  assert.equal(profile.input.value, 'Étoile');
+  assert.deepEqual([profile.input.selectionStart, profile.input.selectionEnd], [1, 4]);
+  assert.equal(buttons.reduced.attrs['aria-disabled'], 'true');
+  buttons.reduced.events.click();
+  assert.equal(profile.ctx.reduced, true);
+  motion.matches = false;
+  motion.events.change();
+  assert.equal(profile.ctx.reduced, false);
+  buttons.lang.focus();
+  buttons.lang.events.click();
+  assert.equal(document.activeElement, buttons.lang);
+  assert.equal(document.documentElement.lang, 'fr');
+  assert.equal(document.title, 'Profil · Darwin’s Drones');
+  assert.deepEqual(links.map(link => link.textContent), ['Atelier', 'Profil', 'Rediffusion']);
+  buttons.large.events.click();
+  buttons.reduced.events.click();
+  assert.equal(profile.ctx.large, true);
+  assert.equal(workshop.ctx.reduced, true);
+  assert.equal(workshop.refreshes, 5);
+  assert.equal(profile.input.value, 'Étoile');
+  buttons.lang.events.click();
+  assert.equal(document.documentElement.lang, 'en');
+});

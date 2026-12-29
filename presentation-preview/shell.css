@@ -1,0 +1,170 @@
+@font-face {
+  font-family: "Exo 2";
+  src: url("../arcade/fonts/exo-2-latin-900-italic.woff2") format("woff2");
+  font-style: italic;
+  font-weight: 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Manrope;
+  src: url("../arcade/fonts/manrope-latin-wght-normal.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+:root { color-scheme: dark; }
+:root[data-large] { font-size: 120%; }
+
+body {
+  margin: 0;
+  background: #091327;
+  color: #f7fbff;
+  font-family: Manrope, system-ui, sans-serif;
+}
+
+#gallery-content > [hidden] { display: none !important; }
+
+.gallery-skip {
+  position: fixed;
+  inset: .5rem auto auto .5rem;
+  z-index: 10;
+  padding: .8rem 1rem;
+  transform: translateY(-150%);
+  background: #59f6ee;
+  color: #091327;
+  font-weight: 800;
+}
+
+.gallery-skip:focus { transform: none; }
+
+.gallery-header {
+  container: gallery / inline-size;
+  background: linear-gradient(110deg, #102746, #0d1631 45%, #101a36);
+  border-bottom: 1px solid #405376;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.gallery-bar,
+.gallery-brand,
+.gallery-settings,
+.gallery-header nav,
+.gallery-header a,
+.gallery-header button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gallery-bar {
+  max-width: 100rem;
+  margin-inline: auto;
+  padding: .85rem 3%;
+  gap: 1rem;
+  justify-content: space-between;
+}
+
+.gallery-brand {
+  gap: .55rem;
+  font: italic 900 1.45rem/1 "Exo 2", system-ui, sans-serif;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.gallery-brand img { width: 2.45rem; height: auto; }
+.gallery-brand strong { color: #59f6ee; font-weight: inherit; }
+.gallery-header nav { gap: .25rem; }
+.gallery-settings { gap: .45rem; }
+
+.gallery-header :is(a, button) {
+  box-sizing: border-box;
+  min-height: 2.8rem;
+  padding: .55rem .85rem;
+  border: 1px solid transparent;
+  border-radius: .65rem;
+  color: #d3e2f6;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.gallery-header button {
+  gap: .4rem;
+  border-color: #506786;
+  background: #0a162b;
+  font: inherit;
+  font-size: .85rem;
+  max-width: 12rem;
+}
+
+.gallery-header [aria-pressed]::before {
+  content: "";
+  flex: none;
+  width: .55rem;
+  height: .55rem;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+}
+
+.gallery-header [aria-pressed="true"]::before {
+  border-radius: 0;
+  border-width: 0 3px 3px 0;
+  width: .3rem;
+  height: .65rem;
+  transform: rotate(45deg) translateY(-.1rem);
+}
+
+.gallery-header [aria-pressed="true"] {
+  color: #59f6ee;
+  border-color: currentColor;
+  background: #0b323e;
+}
+
+.gallery-header [aria-disabled="true"] { cursor: default; }
+.gallery-header :is(a, button):hover:not([aria-disabled="true"]) { border-color: #59f6ee; }
+
+.gallery-header [aria-current] {
+  background: #ffbf53;
+  color: #091327;
+  border-color: #ffdb9c;
+  box-shadow: inset 0 -.2rem #e89026;
+}
+
+.gallery-header :focus-visible,
+#gallery-content h1[tabindex="-1"]:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: .15rem;
+}
+
+@container gallery (width < 78rem) {
+  .gallery-bar { flex-wrap: wrap; gap: .65rem; }
+  .gallery-settings { width: 100%; }
+  .gallery-header a { flex: 1; max-width: 13rem; }
+}
+
+@container gallery (width < 49rem) {
+  .gallery-bar { justify-content: center; padding: .7rem 2%; }
+  .gallery-brand { font-size: 1.22rem; }
+  .gallery-header nav { width: 100%; }
+  .gallery-settings { gap: .25rem; }
+  .gallery-header a { font-size: .88rem; padding-inline: .35rem; }
+  .gallery-header button { padding: .4rem .5rem; min-width: 0; }
+}
+
+@container gallery (width < 26rem) {
+  .gallery-header button { font-size: .8rem; padding-inline: .25rem; overflow-wrap: anywhere; }
+  .gallery-settings { align-items: stretch; }
+  .gallery-header a { flex: auto; padding-inline: .2rem; }
+}
+
+@container gallery (width < 22rem) {
+  .gallery-settings { display: grid; grid-template-columns: auto 1fr 1.5fr; }
+  .gallery-header [aria-pressed] { flex-direction: column; }
+}
+
+@media (forced-colors: active) {
+  .gallery-header [aria-current] { text-decoration: underline double; }
+  .gallery-header [aria-pressed="true"] { border: 2px solid Highlight; }
+  .gallery-header :focus-visible, #gallery-content h1[tabindex="-1"]:focus-visible { outline-color: Highlight; }
+}
