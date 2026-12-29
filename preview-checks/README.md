@@ -26,6 +26,8 @@ test "$STATUS" -eq 0
 
 For one mode, use the same Node command with its own new output path. Omit `CHROME_BIN` to use an already installed Playwright Chromium. Each case opens a fresh offline context, blocks network requests and WebSockets and reports errors. The script starts no server and never deletes evidence.
 
+Review the overlapping `-forced.png`, `-forced-1.png` and subsequent viewport captures in order. Chromium can lose forced colours during full-page capture. Les captures en couleurs forcées se lisent de haut en bas, dans l’ordre des numéros.
+
 | Case | Expected behaviour | Critères en français |
 | --- | --- | --- |
 | 1280 × 800 EN | Use Tab, Enter, Space, Home and arrows. Check skip link, focus order, outlines and focus after navigation. | Vérifier le lien d’évitement, l’ordre de tabulation, les contours et le focus après navigation. |

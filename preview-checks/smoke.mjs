@@ -223,6 +223,8 @@ async function audit(page, run, label) {
       if (!stop) continue;
       if (stop.repeat) break;
       run.audits[label].tabs.push(stop);
+      if (!stop.visible || !stop.ring || !stop.changed)
+        await page.screenshot({ path: join(out, `${run.id}-${label}-focus-${i}.png`) });
       if (!stop.ring || !stop.changed) issues.push(`No new focus outline: ${stop.name}`);
       if (!stop.visible) issues.push(`Focus offscreen or covered: ${stop.name} at ${stop.x}, ${stop.y}`);
       if (Math.min(stop.width, stop.height) < 24)
@@ -233,6 +235,29 @@ async function audit(page, run, label) {
     await controls.dispose();
   }
   for (const issue of issues) report.errors.push(`${run.id} ${label}: ${issue}`);
+}
+
+// Chromium can reset forced colours while resizing for a full-page screenshot.
+// Capture overlapping viewports instead, allowing for sticky labels at the top.
+async function captureForced(page, path) {
+  await page.emulateMedia({ forcedColors: 'active' });
+  try {
+    const { height, end, color } = await page.evaluate(() => ({
+      height: innerHeight, end: Math.max(0, document.documentElement.scrollHeight - innerHeight),
+      color: getComputedStyle(document.body).color,
+    }));
+    for (let i = 0; ; i++) {
+      const top = Math.min(end, Math.floor(i * height * 0.7));
+      await page.evaluate(y => scrollTo(0, y), top);
+      await page.screenshot({ path: path + '-forced' + (i ? '-' + i : '') + '.png' });
+      assert(await page.evaluate(before => matchMedia('(forced-colors: active)').matches &&
+        getComputedStyle(document.body).color === before, color), 'Forced colours changed during capture');
+      if (top === end) break;
+    }
+  } finally {
+    await page.emulateMedia({ forcedColors: 'none' });
+    await page.evaluate(() => scrollTo(0, 0));
+  }
 }
 
 async function exercise(page, run) {
@@ -358,13 +383,7 @@ async function exercise(page, run) {
     await page.screenshot({ path: path + '.png', fullPage: true });
     if (!inspect) return;
     await audit(page, run, name);
-    await page.emulateMedia({ forcedColors: 'active' });
-    try {
-      await page.evaluate(() => scrollTo(0, 0));
-      await page.screenshot({ path: path + '-forced.png', fullPage: true });
-    } finally {
-      await page.emulateMedia({ forcedColors: 'none' });
-    }
+    await captureForced(page, path);
   }
 
   // Compare rendered artwork across mounts, ignoring per-instance SVG paint IDs.
