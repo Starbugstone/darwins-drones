@@ -75,6 +75,8 @@ test("alias accepts 24 normalized Unicode code points and refuses controls or ba
   assert.equal(openStore().read().alias, valid);
   assert.deepEqual(profile.saveAlias("<b>Jo</b>"), stored);
   assert.equal(profile.read().alias, "<b>Jo</b>");
+  assert.deepEqual(profile.saveAlias("👩\u200D🎨"), stored);
+  assert.equal(openStore().read().alias, "👩\u200D🎨");
 });
 
 test("Zoé can save and reload Étoile independently of her guest nickname", t => {
@@ -139,7 +141,8 @@ test("invalid character names fail on save and reload without overwriting storag
   const { values } = fixture(t, JSON.stringify(saved));
   const profile = openStore();
   for (const name of ["", "   ", null, 2, [], {}, "🐝".repeat(25), "Pip\n", "\tPip", "a\u0000",
-    "x\u0085", "\uD800", "a\u2028", "a\u2029", "\u061cx", "x\u200e", "x\u202e", "\u2066x"]) {
+    "x\u0085", "\uD800", "a\u2028", "a\u2029", "\u061cx", "x\u200e", "x\u202e", "\u2066x",
+    "\uFEFFPip", "Pi\u00ADp", "P\u200Bip", "P\u200Dip", "P\u2060ip", "P\u{E0001}ip"]) {
     assert.deepEqual(profile.saveLook({ ...look, name }), { ok: false, persistent: true });
     assert.deepEqual(profile.read(), { alias: saved.alias, look, persistent: true });
     assert.equal(values.get(KEY), JSON.stringify(saved));
@@ -208,24 +211,49 @@ test("storage access or initial read denied still allows in-memory edits", t => 
   assert.equal(values.has(KEY), false);
 });
 
-test("failed writes do not enable automatic saving or lose the earlier copy", t => {
+test("a failed nickname save keeps the nickname in memory without enabling automatic saving", t => {
   const { values, storage } = fixture(t);
   const profile = openStore();
   const write = storage.setItem;
   storage.setItem = denied;
   assert.deepEqual(profile.saveAlias("Lune", true), failed);
+  assert.equal(profile.read().alias, "Lune");
   assert.equal(profile.status().warning, "writeFailed");
   storage.setItem = write;
   assert.deepEqual(profile.saveLook(look), memory);
   assert.equal(values.has(KEY), false);
   assert.deepEqual(profile.saveAlias("Lune", true), stored);
-  storage.setItem = denied;
-  const next = { ...look, palette: "mint", accessory: "beret" };
-  assert.deepEqual(profile.saveLook(next), failed);
-  assert.deepEqual(profile.read(), { alias: "Lune", look: next, persistent: false });
   assert.deepEqual(openStore().read(), { alias: "Lune", look, persistent: true });
-  assert.equal(profile.status().canForget, true);
 });
+
+for (const failure of ["denied", "silent", "stale"]) {
+  test("a " + failure + " write leaves the Workshop draft out of the profile until explicit Apply", t => {
+    const { values, storage } = fixture(t);
+    const profile = openStore();
+    const accepted = { ...look, name: "Étoile" };
+    const draft = { ...look, name: "Nimbus", palette: "mint", accessory: "beret" };
+    assert.deepEqual(profile.saveAlias("Zoé", true), stored);
+    assert.deepEqual(profile.saveLook(accepted), stored);
+    const write = storage.setItem;
+    if (failure === "denied") storage.setItem = denied;
+    if (failure === "silent") storage.setItem = () => {};
+    if (failure === "stale") openStore().saveLook({ ...look, name: "Lune" });
+    const before = values.get(KEY);
+
+    assert.deepEqual(profile.saveLook(draft), failed);
+    assert.deepEqual(profile.read(), { alias: "Zoé", look: accepted, persistent: false });
+    const warning = failure === "stale" ? "changed" : "writeFailed";
+    assert.deepEqual(profile.status(), { warning, canForget: failure !== "stale" });
+    assert.equal(values.get(KEY), before);
+
+    storage.setItem = write;
+    assert.deepEqual(profile.saveLook(draft), memory);
+    assert.deepEqual(profile.read(), { alias: "Zoé", look: draft, persistent: false });
+    assert.equal(profile.status().warning, warning);
+    assert.equal(values.get(KEY), before);
+    assert.equal(openStore().read().look.name, failure === "stale" ? "Lune" : "Étoile");
+  });
+}
 
 test("denied removal reports failure and a successful retry forgets only the local copy", t => {
   const { storage } = fixture(t, JSON.stringify(saved));

@@ -19,7 +19,9 @@
       || !["none", "beret", "bow", "crown"].includes(look.accessory)
       || !["smile", "wink", "wow"].includes(look.expression)) return null;
     const name = normalizeName(look.name);
-    return name ? { ...look, name } : null;
+    // Workshop rejects all format characters, including those trim() removes.
+    if (!name || /\p{Cf}/u.test(look.name)) return null;
+    return { ...look, name };
   }
 
   // Only the guest alias may be empty. Check controls before trimming tabs or newlines.
@@ -95,12 +97,12 @@
       return { alias, look: look && { ...look }, persistent };
     }
 
-    function write() {
+    function write(nextLook = look) {
       persistent = false;
       if (expected === undefined || unreadable || warning === "changed") return result(false);
       try {
         if (!unchanged()) return result(false);
-        const raw = JSON.stringify({ version: 1, alias, look });
+        const raw = JSON.stringify({ version: 1, alias, look: nextLook });
         const previous = expected;
         globalThis.localStorage.setItem(KEY, raw);
         expected = raw;
@@ -121,8 +123,10 @@
     function saveLook(next) {
       const normalized = normalizeLook(next);
       if (!normalized) return result(false);
-      look = normalized;
-      return persistent ? write() : result(true);
+      // Workshop owns the draft until its Save or Apply succeeds.
+      const outcome = persistent ? write(normalized) : result(true);
+      if (outcome.ok) look = normalized;
+      return outcome;
     }
 
     function saveAlias(value, remember) {
