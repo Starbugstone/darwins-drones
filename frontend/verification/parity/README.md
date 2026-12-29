@@ -26,6 +26,46 @@ On failure, the process exits nonzero. A cross-runtime mismatch reports the
 first differing reply and field, including frame index, measured time and the
 corresponding recorded tick where available. An encoding-only difference fails too.
 
+## Reproduce the population study
+
+After the Wasm build, run this optional study with Node 24. It uses no browser
+and runs independently of the parity suites. The first command runs both
+groups. The next two select one group each.
+
+```sh
+node frontend/verification/parity/study.mjs
+node frontend/verification/parity/study.mjs --group unseen
+node frontend/verification/parity/study.mjs --group training
+```
+
+Each seed starts a fresh population of 256 with balanced unit weights,
+zero visible pilots and ten generations. The default omits `route` to
+reproduce the one-room study. The following historical counts are reference
+points for review. The command computes all results from the loaded build.
+
+- `unseen` uses Open chamber seeds 1031, 2027, 3041, 4051, 5077, 6089, 7001
+  and 8123. Compare `unseen.early` and `unseen.latest` in the pooled record
+  for the generation-one and generation-ten winners. The earlier study recorded
+  35 and 48 finishes respectively across 64 unseen trials per generation.
+- `training` uses seeds 347, 481 and 917 for both First flight and Open
+  chamber. Compare the first and last entries of each pooled `training`
+  array. The earlier generation-one counts were 1,077 and 108 finishes
+  respectively out of 2,304 training trials per style.
+
+Add `--routes` to use two-screen generator v4 with each session seed also
+used as its route seed. This runs a separate experiment on a compatible build.
+
+Output is JSON Lines. The metadata includes the source revision, Node
+version and build hashes. Each seed record includes all training summaries,
+the final validation report, separate eight-cave test results, the single
+replay's end positions and a hash of the raw replies in order. `elapsedMs`
+times one full-generation `advance` call, including any scheduled evaluation.
+The reply hash excludes this measurement. Pooled records sum finish counts,
+weight means by trial count and report the range of paired changes in unseen
+finishes. Only per-seed test statistics expose median finish times. A null
+median means nobody finished. Run the synthetic tests without Wasm with
+`node --test frontend/verification/parity/study.node.mjs`.
+
 ## Scrolling routes
 
 Run this suite separately with a build that supports generator v4. The other
