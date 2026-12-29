@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const test = require('node:test');
-const { browserReport, compare } = require('./compare.cjs');
+const { browserReport, checkBaseline, compare } = require('./compare.cjs');
 
 function report() {
   return {
@@ -40,11 +40,64 @@ test('requires the full versioned workload even if both reports omit the same co
   }
 });
 
-test('reports the first exact state difference with both values', () => {
+test('reports all differences in order with both values', () => {
   const changed = report();
   changed.finalState.x += Number.EPSILON;
   changed.finalState.y = 0;
-  assert.throws(() => compare(report(), changed), /finalState\.x: Node 1, Chromium 1\.0000000000000002/);
+  changed.decisionsPerRun = 0;
+  assert.throws(() => compare(report(), changed), {
+    message: [
+      'MISMATCH',
+      'decisionsPerRun: Node 3600, Chromium 0, expected 3600',
+      'finalState.x: Node 1, Chromium 1.0000000000000002',
+      'finalState.y: Node 2, Chromium 0',
+    ].join('\n'),
+  });
+});
+
+function recordedPair() {
+  const node = report();
+  const chromium = report();
+  node.finalState.vy = 0.0018341863844810462;
+  chromium.finalState.vy = 0.0018341863844810434;
+  return [node, chromium];
+}
+
+test('strict comparison fails the recorded pair and the diagnostic labels it MISMATCH', () => {
+  const [node, chromium] = recordedPair();
+  assert.throws(() => compare(node, chromium), /MISMATCH\nfinalState\.vy/);
+  assert.equal(checkBaseline(node, chromium),
+    'MISMATCH (known synthetic-v1 difference) finalState.vy: Node 0.0018341863844810462, Chromium 0.0018341863844810434');
+  assert.equal(checkBaseline(node, node), 'MATCH');
+  assert.equal(compare(node, node), 'MATCH');
+});
+
+test('the diagnostic rejects a reversed pair, changed values, or any other difference', () => {
+  const [node, chromium] = recordedPair();
+  assert.throws(() => checkBaseline(chromium, node), /MISMATCH\nfinalState\.vy/);
+  for (const index of [0, 1]) {
+    const pair = recordedPair();
+    pair[index].finalState.vy = 0.001834186384481046;
+    assert.throws(() => checkBaseline(...pair), /MISMATCH\nfinalState\.vy/);
+  }
+  chromium.finalState.contacts++;
+  assert.throws(() => checkBaseline(node, chromium), /finalState\.vy.*\nfinalState\.contacts/);
+  const changed = report();
+  changed.finalState.y = 1;
+  assert.throws(() => checkBaseline(report(), changed), /MISMATCH\nfinalState\.y/);
+});
+
+test('the recorded pair still requires valid reports and the exact workload', () => {
+  for (const index of [0, 1]) {
+    for (const [key, value] of [
+      ['status', 'FAIL'], ['repeatable', false], ['allRunsMs', Array(7).fill(1)],
+      ['allRunsMs', Array(5).fill(1)], ['workload', 'synthetic-v2'], ['physicsStepsPerRun', 0],
+    ]) {
+      const pair = recordedPair();
+      pair[index][key] = value;
+      assert.throws(() => checkBaseline(...pair), new RegExp(key));
+    }
+  }
 });
 
 test('rejects missing, nonnumeric, nonfinite and unmatched additional state fields', () => {

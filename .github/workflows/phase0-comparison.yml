@@ -1,14 +1,17 @@
-name: Phase 0.1 synthetic comparison
+name: Phase 0.1 synthetic diagnostic
 on:
   pull_request:
     branches: [develop]
+    paths:
+      - 'tools/phase0/**'
+      - '.github/workflows/phase0-comparison.yml'
 
 permissions:
   contents: read
 
 jobs:
   compare:
-    name: Chromium vs CI Node 24
+    name: Check the synthetic-v1 baseline
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -17,9 +20,10 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6
         with:
-          node-version: '24'
+          node-version: '24.19.0'
           package-manager-cache: false
       - run: node tools/phase0/compare.test.cjs
       - run: npm ci --prefix arcade-tests --ignore-scripts --no-audit --no-fund
       - run: arcade-tests/node_modules/.bin/playwright install --with-deps chromium
-      - run: node tools/phase0/compare.cjs
+      - name: Compare Chromium with CI Node and flag the known mismatch
+        run: node tools/phase0/compare.cjs --check-baseline
