@@ -146,13 +146,15 @@
   // Small illustrations stay legible even with the colours overridden.
   const accessories = {
     none: '<g fill="none" stroke="#afc7f5" stroke-width="3"><circle cx="32" cy="21" r="16"/><path d="m21 32 22-22"/></g>',
-    beret: `<g transform="rotate(-14 32 21)">
-      <path d="M32 10q-2-6 5-7" fill="none" stroke="#ff877d" stroke-width="4"/>
-      <path d="M14 24h38l-3 10q-17 6-32 0Z" fill="#961e58" stroke="#ff6081"/>
-      <path d="M5 24C5 5 52 0 59 22Q63 34 31 31 4 35 5 24Z" fill="#ff5270" stroke="#ff98a0"/>
-      <path d="M6 26q34 4 49-10Q72 34 13 31Z" fill="#de265f"/>
-      <path d="M15 18q5-6 16-6" fill="none" stroke="#ffb5a4" stroke-width="3"/>
-      <path d="m44 17 2 4 5 1-4 3v4l-4-3-4 1 2-4-2-4 4 1Z" fill="#ffdf72"/></g>`,
+    beret: `<g transform="rotate(-10 34 30)" fill="none">
+      <path d="M11 25l2 11q20-4 41 0l3-11Z" fill="#4542b8" stroke="#241344" stroke-width="2"/>
+      <path d="M14 33q20-4 39 0" stroke="#ffb951" stroke-width="2.5"/>
+      <path d="M26 10q-1-5-5-6" stroke="#837dff" stroke-width="4"/>
+      <path d="M12 30C-6 26 8 8 26 8c18 0 33 7 35 15q1 8-7 7-18-4-42 0Z" fill="#7069f7" stroke="#241344" stroke-width="2"/>
+      <path d="M6 23q30 6 49-5 11 12-1 11-18-4-42 0-5-1-6-6Z" fill="#4542b8"/>
+      <path d="M8 19q6-8 18-8" stroke="#cbcaff" stroke-width="2.5"/>
+      <path d="M29 11q11 3 13 11" stroke="#9993ff" stroke-width="1.5"/>
+      <path d="m17 17 2.5 4.5 5 1-4 3.5.8 5-4.3-2.5-4.6 2.3 1-5-3.8-3.6 5-.7Z" fill="#ffdb4b" stroke="#fff394"/></g>`,
     bow: `<path d="M32 18Q6-6 7 14L6 29q0 12 26-3 26 15 26 3l-1-15Q58-6 32 18Z" fill="#ff719e" stroke="#ffc2ce"/>
       <path d="M32 21 13 15l4 6-5 6 20-4 20 4-5-6 4-6Z" fill="#c52267"/>
       <rect x="25" y="13" width="14" height="17" rx="6" fill="#ffbe54" stroke="#ffec96"/>

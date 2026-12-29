@@ -50,7 +50,7 @@
         reduced.setAttribute('aria-disabled', String(motion.matches));
         const system = fr ? 'Animations réduites par l’appareil' : 'Motion reduced by device';
         reduced.nextElementSibling.textContent = motion.matches ? system : (fr ? 'Réduire les animations' : 'Reduce motion');
-        large.nextElementSibling.textContent = fr ? 'Agrandir le texte' : 'Larger text';
+        large.nextElementSibling.textContent = fr ? 'Texte agrandi' : 'Larger text';
         workshop?.refresh();
       }
       reduced.addEventListener('click', event => {
