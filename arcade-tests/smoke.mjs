@@ -53,6 +53,12 @@ async function openPage(browser, narrow) {
   return page;
 }
 
+async function capture(page, label, fullPage = true) {
+  if (screenshots) {
+    await page.screenshot({ path: join(screenshots, label + '.png'), fullPage, animations: 'disabled' });
+  }
+}
+
 async function checkView(page, label) {
   await page.getByRole('main').getByRole('heading', { level: 1, name: /\S/ }).waitFor();
   const issues = await page.evaluate(async () => {
@@ -72,9 +78,7 @@ async function checkView(page, label) {
     return errors;
   });
   assert.deepEqual([...failures, ...issues], [], label);
-  if (screenshots) {
-    await page.screenshot({ path: join(screenshots, label + '.png'), fullPage: true, animations: 'disabled' });
-  }
+  await capture(page, label);
   console.log('ok', label);
 }
 
@@ -115,6 +119,11 @@ async function settings(page, narrow, prefix) {
   await page.keyboard.press('Space');
   assert(await size() > before, 'Larger interface must increase the type size');
   await language.selectOption('fr');
+  if (narrow) {
+    assert(await dialog.getByRole('switch', { name: 'Interface agrandie' }).isChecked());
+    assert(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth), 'French settings overflow');
+    await capture(page, prefix + '-fr-large-settings', false);
+  }
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'hidden' });
   assert(await focused(button(page, 'Paramètres')), 'Escape should return focus to Settings');
@@ -133,22 +142,29 @@ async function studio(page, prefix) {
   await checkView(page, prefix + '-selected');
 }
 
-async function createProfile(page, prefix, composed) {
+async function cycleMotion(page, check) {
+  const original = await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
+  for (const reduce of [!original, original]) {
+    await page.emulateMedia({ reducedMotion: reduce ? 'reduce' : 'no-preference' });
+    await page.waitForFunction(value => document.body.hasAttribute('data-reduced') === value, reduce);
+    await check();
+  }
+}
+
+async function createProfile(page, prefix, menu) {
   const club = page.getByRole('main');
   await club.getByRole('rowheader', { name: /Pip/ }).waitFor();
+  if (menu) assert.equal(await page.getByRole('navigation').count(), 1, 'Duplicate standings navigation');
   await checkView(page, prefix + '-standings');
-  await button(club, 'Profile').click();
-  if (composed) await page.waitForURL(base.href + '#profile');
+  await button(club, menu ? 'Choose a demo profile' : 'Profile').click();
+  if (menu) await page.waitForURL(base.href + '#profile');
   const fern = club.getByRole('radio', { name: 'Fern' });
   await fern.check();
-  if (composed) {
-    const original = await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
-    for (const reduce of [!original, original]) {
-      await page.emulateMedia({ reducedMotion: reduce ? 'reduce' : 'no-preference' });
-      // Wait for the shell to apply the preference before reading the draft again.
-      await page.waitForFunction(value => document.body.hasAttribute('data-reduced') === value, reduce);
+  if (menu) {
+    assert.equal(await page.getByRole('navigation').count(), 1, 'Duplicate profile navigation');
+    await cycleMotion(page, async () => {
       assert(await fern.isChecked(), 'Changing device motion preference cleared the draft name');
-    }
+    });
   }
   await club.getByRole('radio', { name: 'Gecko' }).check();
   await button(club, 'Create profile').click();
@@ -156,9 +172,24 @@ async function createProfile(page, prefix, composed) {
   assert.equal(await privacy.isChecked(), false);
   await privacy.check();
   await checkView(page, prefix + '-profile');
-  await button(club, 'Standings').click();
-  if (composed) await page.waitForURL(base.href + '#standings');
+  if (menu) await menu('standings');
+  else await button(club, 'Standings').click();
   await club.getByRole('rowheader', { name: /Fern/ }).waitFor();
+}
+
+async function checkDeleteFocus(page) {
+  const club = page.getByRole('main');
+  const trigger = button(club, 'Delete Fern');
+  await button(club, 'Reset Fern').press('Tab');
+  assert(await focused(trigger), 'Tab should reach Delete Fern');
+  await page.keyboard.press('Enter');
+  assert(await focused(button(club, 'Keep Fern')), 'Confirmation should focus Keep Fern');
+  await cycleMotion(page, async () => {
+    assert(await club.getByRole('group', { name: /Delete Fern/ }).isHidden(), 'Confirmation stayed open');
+    assert(await focused(trigger), 'Motion change should restore focus to Delete Fern');
+    assert(await club.getByRole('radio', { name: 'Gecko' }).isChecked(), 'Avatar changed');
+    assert(await club.getByRole('switch', { name: /Show my name/ }).isChecked(), 'Privacy changed');
+  });
 }
 
 async function clearProfile(page) {
@@ -180,7 +211,8 @@ async function shell(page, variant, narrow) {
   const main = page.getByRole('main');
   const nav = page.getByRole('navigation', { name: 'Main navigation' });
   async function menu(hash) {
-    const item = nav.getByRole('link', { name: /\S/ }).and(page.locator(`[href="#${hash}"]`));
+    const name = hash === 'standings' ? /^Standings$/ : /\S/;
+    const item = nav.getByRole('link', { name }).and(page.locator(`[href="#${hash}"]`));
     await item.click();
     await page.waitForURL(start + '#' + hash);
     await item.and(page.locator('[aria-current="page"]')).waitFor();
@@ -196,7 +228,7 @@ async function shell(page, variant, narrow) {
     await menu('tiles');
     await studio(page, prefix);
     await menu('standings');
-    await createProfile(page, prefix, true);
+    await createProfile(page, prefix, menu);
     const fern = main.getByRole('rowheader', { name: /Fern/ });
     const avatar = await fern.locator('svg[aria-hidden="true"]').innerHTML();
     await menu('home');
@@ -231,6 +263,7 @@ async function shell(page, variant, narrow) {
 
   if (composed) {
     await menu('profile');
+    await checkDeleteFocus(page);
     await clearProfile(page);
   }
   await menu('home');
@@ -246,7 +279,7 @@ async function shell(page, variant, narrow) {
 async function standalone(page, variant) {
   await page.goto(new URL(variant + '/index.html', base).href);
   if (variant === 'tiles') return studio(page, 'standalone');
-  await createProfile(page, 'standalone', false);
+  await createProfile(page, 'standalone');
   await button(page, 'Profile').click();
   await clearProfile(page);
   await checkView(page, 'standalone-guest');
