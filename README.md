@@ -16,6 +16,7 @@ Start with the [development handoff](AGENTS.md). The first tasks are a real-brow
 | [Phase 0 results](docs/phase-0-results.md) | Measurements, hosting constraints, worker architecture and ranked release checks. |
 | [Phase 0 runbook](docs/phase-0.md) | Reproduction steps and the synthetic test scripts. |
 | [First experiment](docs/first-experiment.md) | How to test recurrent learning, compare pilots on unfamiliar terrain, and measure browser performance. |
+| [Deployment](docs/deployment.md) | Preprod and production hosting for the static holding page, installation and rollback. |
 
 ## Run the synthetic benchmark
 

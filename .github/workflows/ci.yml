@@ -1,0 +1,55 @@
+# The gate for hosting: a push to develop or main that passes every job in "needs" below has its
+# static site published to deploy-preprod or deploy-production, which o2switch polls.
+# It holds no hosting credentials. See docs/deployment.md.
+name: CI
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+    branches: [develop, main]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  hosting:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.3'
+          coverage: none
+      - name: Lint the shell scripts
+        run: shellcheck scripts/*.sh scripts/o2switch/*.sh tests/o2switch/*.sh
+      - name: Test the installer and controller
+        run: |
+          bash tests/o2switch/install-targets-test.sh
+          php tests/o2switch/deploy-test.php
+          php tests/o2switch/health-test.php
+      - name: Publish, deploy and roll back each target locally behind Apache
+        run: |
+          bash tests/o2switch/site-test.sh preprod
+          bash tests/o2switch/site-test.sh production
+  publish:
+    needs: [hosting]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # Pushes the deploy-* branch with the workflow's own short-lived token.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Publish the static site for o2switch
+        env:
+          SOURCE_BRANCH: ${{ github.ref_name }}
+          SOURCE_SHA: ${{ github.sha }}
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: bash scripts/publish-artifact.sh "$SOURCE_BRANCH" "$SOURCE_SHA"
