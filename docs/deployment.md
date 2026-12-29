@@ -104,7 +104,7 @@ Dot's temporary `holding/public` and the bootstrap page have no `release.txt`. A
 
 ### Roll back the preview on preprod only
 
-Before rollout, record the current full preprod release ID from `/release.txt` and confirm it is a successful release serving the holding page. The controller retains only three releases. For an authorized rollback, use the preprod configuration explicitly and confirm the recorded ID is still listed under `successful`.
+Before rollout, record the full preprod release ID from `/release.txt` and confirm it serves the holding page. The controller keeps three releases. Once the preview goes live, two more successful deployments can displace the holding page. Even a documentation-only push can use a slot. Before relying on rollback, use the preprod configuration below to confirm the recorded ID is still listed under `successful`. If it has expired, use the reviewed revert described below.
 
 ```bash
 preprod_control() {
