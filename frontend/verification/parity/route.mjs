@@ -4,6 +4,18 @@ const radius = 1.25
 // Allow a few Float32 rounding steps near the far end of a 384-unit course.
 const clearance = radius - 0.0001
 
+// Check the public labels against the current 5% quotas. Only the engine
+// can verify the underlying draws that produced these pilots.
+export function expectedPilots(population, count, bred) {
+  const quota = Math.max(1, Math.floor((population + 10) / 20))
+  return Array.from({ length: count }, (_, i) => {
+    const slot = count === 1 ? 0 : Math.floor(i * (population - 1) / (count - 1))
+    let origin = 'fresh'
+    if (bred && slot < population - quota) origin = slot < quota ? 'unchanged' : 'mutated'
+    return { slot, origin }
+  })
+}
+
 function heightAt(wall, x) {
   const i = Math.floor(x / wall[1][0])
   const [a, low] = wall[i], [b, high] = wall[i + 1]

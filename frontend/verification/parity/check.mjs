@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { isDeepStrictEqual } from 'node:util'
 import { sameCheckpoint } from './play.mjs'
-import { checkLiveTiming, checkRoute, checkPosition, checkProgress, checkTraining } from './route.mjs'
+import { checkLiveTiming, checkRoute, checkPosition, checkProgress, checkTraining, expectedPilots } from './route.mjs'
 
 export function verifyCheckpoints(node, worker, count, label, digest) {
   assert.equal(node.length, count, label + ' Node checkpoint count')
@@ -197,9 +197,12 @@ function start(course, x, y, style) {
   }
 }
 
-function checkSample({ generation, tracks, ...room }, round, count, config, label) {
+function checkSample({ generation, tracks, pilots, ...room }, round, count, config, label, continued) {
   assert.equal(generation, round)
   assert.equal(tracks.length, count)
+  if (config.route) {
+    equal(expectedPilots(config.population, count, round > 1 || continued), pilots, label + ' pilots')
+  } else assert.equal(pilots, undefined, 'legacy sample must omit pilots')
   checkCourse(room, config, label + ' sample')
   start(room, tracks[0][0][1], tracks[0][0][2], config.style)
   for (const track of tracks) {
@@ -303,6 +306,7 @@ export function inspect(trace, { seed, config, batch, visible }, { inherited, re
   for (let g = 1; g <= generations; g++) {
     const label = `${config.style} seed=${seed} generation=${g}`
     const count = visible[g - 1]
+    const lastSlot = config.route && count > 1 ? population - 1 : count - 1
     for (let slot = 0; slot < population; slot += batch) {
       const { sample, ...reply } = JSON.parse(trace[i++])
       updates.push(reply)
@@ -311,14 +315,20 @@ export function inspect(trace, { seed, config, batch, visible }, { inherited, re
       assert.equal(reply.generation, end ? g : g - 1)
       assert.equal(reply.evaluated, end ? 0 : slot + batch)
       assert.equal(reply.done, end && g === generations)
-      if (slot < count && count <= slot + batch) {
-        checkSample(sample, g, count, config, label)
+      if (slot <= lastSlot && lastSlot < slot + batch) {
+        assert(sample, label + ' missing sample for slot ' + lastSlot)
+        checkSample(sample, g, count, config, label, changedCourse || !!inherited)
         samples[g - 1] = sample
         if (reference) {
           const all = reference.samples[g - 1]
-          equal({ ...all, tracks: all.tracks.slice(0, count) }, sample, 'sample ' + g)
+          if (config.route) {
+            const slots = sample.pilots.map(p => p.slot)
+            const tracks = slots.map(s => all.tracks[s])
+            const pilots = slots.map(s => all.pilots[s])
+            equal({ ...all, tracks, pilots }, sample, 'sample ' + g)
+          } else equal({ ...all, tracks: all.tracks.slice(0, count) }, sample, 'sample ' + g)
         }
-      } else assert.equal(sample, undefined, 'unexpected sample')
+      } else assert(sample === undefined, label + ' unexpected sample at slot ' + slot)
       // The first batch fixes visibility for this whole generation.
       const hidden = end && count === 0 && !reply.done
       if (end) {

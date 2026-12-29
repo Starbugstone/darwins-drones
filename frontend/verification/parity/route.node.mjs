@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { checkCourse, inspect } from './check.mjs'
-import { checkBatch, checkLiveTiming, checkPosition, checkProgress, checkTraining } from './route.mjs'
+import { checkBatch, checkLiveTiming, checkPosition, checkProgress, checkTraining, expectedPilots } from './route.mjs'
 import { play } from './play.mjs'
 
 const config = { style: 'chamber', route: { version: 4, screens: 6, seed: 4729 } }
@@ -76,7 +76,7 @@ test('progress and balanced checkpoint credit stay normalized across long course
 
 test('a live route sample may outlast the legacy time limit but cannot exceed its own', () => {
   const track = Array.from({ length: 181 }, (_, i) => [200 * i, 8, 5.25, 0, 100])
-  const sample = { ...room(), generation: 1, tracks: [track] }
+  const sample = { ...room(), generation: 1, tracks: [track], pilots: [{ slot: 0, origin: 'fresh' }] }
   const first = { generation: 0, population: 16, evaluated: 8, done: false }
   const last = { generation: 1, population: 16, evaluated: 0, done: true, comparison: {} }
   const run = { config: { ...config, population: 16, generations: 1 }, seed: 731, batch: 8, visible: [1] }
@@ -85,6 +85,39 @@ test('a live route sample may outlast the legacy time limit but cannot exceed it
   check()
   track.at(-1)[0]++
   assert.throws(check, /invalid pose time 36001/)
+})
+
+test('scrolling samples span the population with the expected origin mix', () => {
+  const shown = expectedPilots(256, 12, true)
+  assert.deepEqual(shown.map(p => p.slot), [0, 23, 46, 69, 92, 115, 139, 162, 185, 208, 231, 255])
+  assert.deepEqual(shown.map(p => p.origin), ['unchanged', ...Array(10).fill('mutated'), 'fresh'])
+  assert.deepEqual(expectedPilots(16, 2, true), [{ slot: 0, origin: 'unchanged' }, { slot: 15, origin: 'fresh' }])
+  assert.deepEqual(expectedPilots(16, 1, false), [{ slot: 0, origin: 'fresh' }])
+  assert.deepEqual(expectedPilots(16, 1, true), [{ slot: 0, origin: 'unchanged' }])
+  assert.deepEqual(expectedPilots(16, 0, false), [])
+})
+
+test('a partial route sample waits for the last slot and matches those exact tracks', () => {
+  const first = { generation: 0, population: 16, evaluated: 8, done: false }
+  const last = { generation: 1, population: 16, evaluated: 0, done: true, comparison: {} }
+  const run = { config: { ...config, population: 16, generations: 1 }, seed: 731, batch: 8, visible: [5] }
+  const tracks = Array.from({ length: 16 }, (_, i) => [[0, 8, 5.25, 0, 100], [8, 8, 5.25, i / 100, 0]])
+  const slots = [0, 3, 7, 11, 15]
+  for (const changedCourse of [false, true]) {
+    const pilots = expectedPilots(16, 16, changedCourse)
+    const all = { ...room(), generation: 1, pilots, tracks }
+    const reference = { samples: [all], results: [last] }
+    const sample = { ...all, tracks: slots.map(s => tracks[s]), pilots: slots.map(s => pilots[s]) }
+    const check = (part, end) => inspect([JSON.stringify({ ...first, sample: part }),
+      JSON.stringify({ ...last, sample: end })], run, { reference, changedCourse })
+    check(undefined, sample)
+    assert.throws(() => check(sample, undefined), /unexpected sample/)
+    assert.throws(() => check(undefined, { ...sample, pilots: undefined }), /pilots/)
+    assert.throws(() => check(undefined, { ...sample, pilots: pilots.slice(0, 5) }), /pilots\[1\].slot/)
+    assert.throws(() => check(undefined, { ...sample, tracks: tracks.slice(0, 5) }), /tracks\[1\]/)
+    const wrong = expectedPilots(16, 5, !changedCourse)
+    assert.throws(() => check(undefined, { ...sample, pilots: wrong }), /pilots\[0\].origin/)
+  }
 })
 
 test('live samples keep the measured stride and exact last tick', () => {

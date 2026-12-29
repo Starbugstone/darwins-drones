@@ -84,6 +84,16 @@ reply must match across Node and a fresh Chromium worker. Hidden runs must
 omit all samples and intermediate comparisons. The final comparison and
 every summary must match the all-visible control.
 
+Scrolling samples pair each track with its `pilots` entry. One visible pilot
+shows slot zero in the first batch. Two or more span the population from
+first to last, so the sample arrives in the final batch. The runner checks
+the evenly spaced slot indices and matches each track and origin to that
+slot in the all-visible control. A fresh first generation contains only
+`fresh` pilots. Later generations and continued plans start with `unchanged`
+pilots, then `mutated` pilots, then `fresh` pilots. The checks use the current
+5% quotas at both ends. Only the engine can inspect the underlying draws.
+One-room samples keep the first slots and omit `pilots`.
+
 Each screen adds 64 units and 6,000 ms. Checkpoints sit at the screen joins,
 and the finish is five units before the end. The checkpoint flag means the
 pilot passed every intermediate gate. The runner checks progress against
