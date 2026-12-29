@@ -196,6 +196,12 @@ Private leagues, endurance events, achievements, and engineering budgets remain 
 - Validate monthly courses with each chassis. Confirm server execution capacity, replay consistency, and month rollover behaviour.
 - Review concept art and confirm the deployment domains before launch.
 
+## Garage capacity (approved backlog)
+
+- Limit each player’s fictional garage to five occupied slots at launch.
+- Provide a clearly labelled reset or release action for an occupied slot, with explicit confirmation before clearing it. The resulting empty slot can be reused for a new fictional garage entry. Past competition results remain visible and unchanged.
+- This is a player-facing product requirement for the backlog, not a new implementation task. Defer implementation until the existing garage frontend and backend are ready; do not interrupt the current milestone.
+
 ## Delivery order
 
 **[Phase 0](phase-0-results.md)** confirmed scheduled execution for the synthetic workload. Start the [browser comparison](first-experiment.md#phase-01-browser-and-node-comparison) alongside the flight experiment. Repeat parity and performance checks with the real engine before ranked play.
