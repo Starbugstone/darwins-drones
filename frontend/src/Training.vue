@@ -23,9 +23,11 @@ const props = defineProps<Preferences>()
 const session = useSession()
 const { config, visible, look } = storeToRefs(session)
 const controls = ref<InstanceType<typeof RunControls>>()
+const setup = ref<InstanceType<typeof Setup>>()
 onMounted(() => { void session.chooseBot() })
 async function recover() {
   session.start(plan.value, 'resume')
+  if (session.active) setup.value?.clearRewardDrafts()
   await nextTick()
   controls.value?.focus()
 }
@@ -154,7 +156,8 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
         <p v-else-if="!session.snapshot?.comparison">{{ t.compareHint }}</p>
       </div>
 
-      <RunControls ref="controls" :config="plan" :lang :comparing :fps @compare="openComparison" />
+      <RunControls ref="controls" :config="plan" :lang :comparing :fps @compare="openComparison"
+        :invalid-rewards="setup?.invalidRewards" @fix-rewards="setup?.focusInvalidReward()" />
       <div v-if="sample || comparison || (visible && session.active)" class="playback">
         <div v-if="comparison" class="legend u-flex u-items-center u-flex-wrap">
           <span class="early"><span class="pilot-line" aria-hidden="true" />{{ champions.early }}</span>
@@ -202,7 +205,7 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
         </button>
       </div>
       <BotMemory :lang @resume="recover" />
-      <Setup v-if="!session.active || session.plan?.route" :key="session.draftKey"
+      <Setup v-if="!session.active || session.plan?.route" :key="session.draftKey" ref="setup"
         v-model="config" :lang :max-screens="session.maxScreens"
         :disabled="session.active || ['loading', 'failed'].includes(session.memory.status)" />
       <details class="guide"><summary>{{ t.how }}</summary><p>{{ t.gates }}</p>{{ t.guide }}</details>

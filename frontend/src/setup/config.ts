@@ -45,16 +45,28 @@ export function readNumber(
   return bounded === 0 ? 0 : bounded
 }
 
-// Chromium reports +0 for valueAsNumber while the field still contains "-0".
-// Keep the native spelling through re-renders and only normalise it on commit.
+// Read the whole text before the browser can drop a comma or the sign of -0.
+// Extra decimal places are only safe when they leave the exact tenth unchanged.
 export function editMultiplier(config: Config, key: keyof Weights, raw: string, commit: boolean) {
-  const current = config.weights[key]
-  const parsed = raw === '' ? undefined : readNumber(Number(raw), multiplier, commit)
-  const value = parsed ?? current
-  return {
-    text: commit ? String(value) : raw,
-    config: value === current ? config : { ...config, weights: { ...config.weights, [key]: value } },
+  const text = raw.trim().replace(/^−/, '-').replace(',', '.')
+  const value = Number(text)
+  if (!/^[+-]?(?:\d+|\d*\.\d0*)$/.test(text) || value < multiplier.min || value > multiplier.max ||
+      (!commit && Object.is(value, -0))) {
+    return { text: raw, valid: false, config }
   }
+  const next = value === 0 ? 0 : value
+  return {
+    text: commit ? String(next) : raw,
+    valid: true,
+    config: next === config.weights[key] ? config : { ...config, weights: { ...config.weights, [key]: next } },
+  }
+}
+
+export function stepMultiplier(value: number, direction: -1 | 1) {
+  const { min, max, step } = multiplier
+  const scale = 1 / step
+  const ticks = Math.round(value * scale) + direction
+  return Math.max(min, Math.min(max, ticks / scale))
 }
 
 // These four terms already deduct points in the game's score.

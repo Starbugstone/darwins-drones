@@ -452,6 +452,33 @@ it('explains chamber goals and the separate full-height warm-up without starting
   expect(start).not.toHaveBeenCalled()
 })
 
+it('blocks fresh starts and next levels for invalid rewards but keeps pause and resume available', async () => {
+  const session = useSession()
+  const config = defaultConfig()
+  const disabled = /<button[^>]*data-testid="training-action"[^>]* disabled/
+  for (const [lang, fix] of [
+    ['en', 'Fix reward values before starting'],
+    ['fr', 'Corriger les récompenses avant de démarrer'],
+  ] as const) {
+    const render = (invalidRewards: boolean) => renderToString(h(RunControls, {
+      config, lang, comparing: false, invalidRewards,
+    }))
+    for (const selected of [undefined, { done: false }, { done: true }]) {
+      session.memory = { ...session.memory, selected: selected as never }
+      const blocked = await render(true)
+      expect(blocked).toMatch(disabled)
+      expect(blocked).toContain(fix)
+      expect(await render(false)).not.toMatch(disabled)
+    }
+    session.memory = { ...session.memory, selected: undefined }
+    session.start(config)
+    expect(await render(true)).not.toMatch(disabled)
+    session.pause()
+    expect(await render(true)).not.toMatch(disabled)
+    session.cancel()
+  }
+})
+
 it('labels the training and replay cave seeds separately from the plan seed', async () => {
   const session = useSession()
   const config = defaultConfig()

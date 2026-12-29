@@ -7,13 +7,14 @@ import { inProgress } from '../performance/throughput'
 import Icon from './Icon.vue'
 import PerformanceReadout from './PerformanceReadout.vue'
 
-const props = defineProps<{ config: Config; lang: Lang; comparing: boolean; fps?: number }>()
-const emit = defineEmits<{ compare: [] }>()
+const props = defineProps<{ config: Config; lang: Lang; comparing: boolean; fps?: number; invalidRewards?: boolean }>()
+const emit = defineEmits<{ compare: []; fixRewards: [] }>()
 const session = useSession()
 const primary = ref<HTMLButtonElement>()
 defineExpose({ focus: () => primary.value?.focus() })
 const t = computed(() => props.lang === 'fr' ? {
   ready: 'Entraînez', suffix: '', returning: 'Continuer avec', running: 'Entraînement', paused: 'En pause',
+  fixRewards: 'Corriger les récompenses avant de démarrer',
   done: 'Entraînement terminé', cancelled: 'Entraînement arrêté', failed: 'Entraînement interrompu',
   compare: 'Comparer les vols', start: 'Démarrer', pause: 'Pause', resume: 'Reprendre', cancel: 'Arrêter', again: 'Nouvel essai', next: 'Niveau suivant', retry: 'Réessayer',
   inherit: 'Un nouveau niveau reprend les acquis de ce bot avec les réglages actuels.',
@@ -28,6 +29,7 @@ const t = computed(() => props.lang === 'fr' ? {
   failure: 'Vérifiez que votre navigateur accepte WebAssembly et les workers, puis réessayez.',
 } : {
   ready: 'Teach', suffix: 'to fly', returning: 'Continue with', running: 'Training', paused: 'Training paused',
+  fixRewards: 'Fix reward values before starting',
   done: 'Training complete', cancelled: 'Training stopped', failed: 'Training interrupted',
   compare: 'Compare flights', start: 'Start training', pause: 'Pause training', resume: 'Resume', cancel: 'Stop', again: 'New run', next: 'Next level', retry: 'Try again',
   inherit: 'Start a new level with this bot’s learned population and your current settings.',
@@ -62,7 +64,7 @@ const progress = computed(() => Math.min(total.value, completed.value + measured
 function run() {
   if (session.phase === 'running') session.pause()
   else if (session.phase === 'paused') session.resume()
-  else session.start(props.config)
+  else if (!props.invalidRewards) session.start(props.config)
 }
 async function cancel() {
   session.cancel()
@@ -102,7 +104,11 @@ async function cancel() {
       <button v-if="offerComparison" type="button" class="launch" @click="emit('compare')">
         <Icon name="play" />{{ t.compare }}
       </button>
-      <button ref="primary" type="button" :class="offerComparison ? 'cancel' : 'launch'" data-testid="training-action" :disabled="!session.active && !session.canStart" @click="run">
+      <button v-if="invalidRewards && !session.active" type="button" class="cancel" @click="emit('fixRewards')">
+        {{ t.fixRewards }}
+      </button>
+      <button ref="primary" type="button" :class="offerComparison ? 'cancel' : 'launch'" data-testid="training-action"
+        :disabled="!session.active && (!session.canStart || invalidRewards)" @click="run">
         <Icon :name="action === 'pause' ? 'pause' : action === 'again' || action === 'retry' ? 'restart' : 'play'" />
         {{ t[action] }}
       </button>

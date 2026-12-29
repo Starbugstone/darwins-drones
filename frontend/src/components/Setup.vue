@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { computed, shallowRef, useId, watch } from 'vue'
+import { computed, ref, shallowRef, useId, watch, type ObjectDirective } from 'vue'
 import { defaultConfig, type Config, type Lang, type RoutePlan, type Weights } from '../types'
 import {
-  applyPreset, budgets, editMultiplier, effect, isEdited, multiplier, presets, readNumber, terms, warnings,
+  applyPreset, budgets, editMultiplier, effect, isEdited, multiplier, presets, readNumber, stepMultiplier, terms, warnings,
 } from '../setup/config'
 import CoursePlanner from '../setup/CoursePlanner.vue'
 import { chooseCourse, normalizePlan, screenLimit, styles, validCourse } from '../setup/course'
 import { labels } from '../setup/labels'
+import { useRewardDrafts } from '../setup/rewardDrafts'
 
 const props = withDefaults(defineProps<{
   modelValue: Config; lang: Lang; disabled: boolean; maxScreens?: number
@@ -60,27 +61,62 @@ function editBudget(event: Event, key: keyof typeof budgets) {
   if (next !== undefined && next !== config[key]) update({ ...config, [key]: next })
 }
 
-const rewardDraft = shallowRef<{ key: keyof Weights; text: string; value: number }>()
-watch(() => props.disabled, () => { rewardDraft.value = undefined })
+const rewardsPanel = ref<HTMLDetailsElement>()
+const { drafts: rewardDrafts, invalidRewards, change, clearRewardDrafts } = useRewardDrafts()
+const canReset = computed(() => edited.value || Object.keys(rewardDrafts.value).length > 0)
 
-function rewardText(key: keyof Weights) {
-  const field = rewardDraft.value
-  const value = props.modelValue.weights[key]
-  return !props.disabled && field?.key === key && field.value === value ? field.text : value
+function invalid(key: keyof Weights) {
+  return rewardDrafts.value[key]?.valid === false
+}
+
+function focusInvalidReward() {
+  if (!rewardsPanel.value) return
+  rewardsPanel.value.open = true
+  rewardsPanel.value.querySelector<HTMLInputElement>('input[aria-invalid="true"]')?.focus()
+}
+
+defineExpose({ invalidRewards, focusInvalidReward, clearRewardDrafts })
+
+// A directive also refreshes native validity on slider changes, reset and language switches.
+const vValidity: ObjectDirective<HTMLInputElement, string> = {
+  mounted: (el, binding) => el.setCustomValidity(binding.value),
+  updated: (el, binding) => el.setCustomValidity(binding.value),
+}
+
+function changeReward(key: keyof Weights, raw: string, commit: boolean) {
+  if (props.disabled) return
+  const current = course.value
+  const config = change(current, key, raw, commit)
+  if (config !== current) update(config)
 }
 
 function editReward(event: Event, key: keyof Weights) {
   const input = event.currentTarget as HTMLInputElement
-  const typing = input.type === 'number' && event.type === 'input'
+  changeReward(key, input.value, input.type === 'range' || event.type !== 'input')
+}
+
+function pasteReward(event: ClipboardEvent, key: keyof Weights) {
+  // Single-line inputs silently join digits from separate clipboard rows.
+  const raw = event.clipboardData?.getData('text/plain')
+  if (!raw || !/[\r\n]/.test(raw)) return
+  event.preventDefault()
+  const input = event.currentTarget as HTMLInputElement
+  input.setRangeText(raw.replace(/[\r\n]+/g, ' '), input.selectionStart!, input.selectionEnd!, 'end')
+  changeReward(key, input.value, false)
+}
+
+function stepReward(key: keyof Weights, direction: -1 | 1) {
+  // Resolve a pending -0 as zero, never step from a hidden previous value.
   const current = course.value
-  const { text, config } = editMultiplier(current, key, input.value, !typing)
-  rewardDraft.value = typing ? { key, text, value: config.weights[key] } : undefined
-  if (!typing && input.type === 'number') input.value = text
-  if (config !== current) update(config)
+  const draft = rewardDrafts.value[key]
+  const parsed = draft && editMultiplier(current, key, draft.text, true)
+  if (parsed && !parsed.valid) return
+  const value = stepMultiplier((parsed?.config ?? current).weights[key], direction)
+  changeReward(key, String(value), true)
 }
 
 function selectPreset(preset: Config['preset']) {
-  rewardDraft.value = undefined
+  clearRewardDrafts()
   update(applyPreset(course.value, preset))
 }
 </script>
@@ -145,24 +181,41 @@ function selectPreset(preset: Config['preset']) {
       </button>
     </div>
 
-    <details>
-      <summary>{{ copy.advanced }}</summary>
+    <details ref="rewardsPanel">
+      <summary>{{ copy.advanced }} <small v-if="invalidRewards">{{ copy.invalid }}</small></summary>
       <p>{{ copy.guide }}</p>
       <div v-for="key in terms" :key="key" class="term">
         <label :for="id + key">{{ copy.terms[key] }}</label>
         <span :id="id + key + '-effect'">{{ copy[effect(key, modelValue.weights[key])] }}</span>
-        <input
-          type="range" v-bind="multiplier" :value="modelValue.weights[key]"
-          :aria-label="copy.terms[key]" :aria-describedby="id + key + '-effect'"
-          @input="editReward($event, key)"
-        />
-        <input
-          :id="id + key" type="number" required v-bind="multiplier" :value="rewardText(key)"
-          :aria-describedby="id + key + '-effect'"
-          @input="editReward($event, key)" @blur="editReward($event, key)" @keydown.enter="editReward($event, key)"
-        />
+        <div class="multiplier">
+          <input
+            type="range" v-bind="multiplier" :value="modelValue.weights[key]"
+            :aria-label="copy.terms[key]" :aria-describedby="id + key + '-effect'"
+            @input="editReward($event, key)"
+          />
+          <button type="button" :aria-label="copy.decrease + ' ' + copy.terms[key]"
+            :disabled="invalid(key) || modelValue.weights[key] <= multiplier.min"
+            @click="stepReward(key, -1)">−</button>
+          <input
+            :id="id + key" type="text" role="spinbutton" inputmode="decimal" required autocomplete="off"
+            :value="rewardDrafts[key]?.text ?? modelValue.weights[key]"
+            :aria-valuemin="multiplier.min" :aria-valuemax="multiplier.max" :aria-valuenow="modelValue.weights[key]"
+            :aria-invalid="invalid(key)"
+            :aria-describedby="id + key + (invalid(key) ? '-error' : '-effect')"
+            v-validity="invalid(key) ? copy.invalidMultiplier : ''"
+            @paste="pasteReward($event, key)"
+            @input="editReward($event, key)" @blur="editReward($event, key)" @keydown.enter="editReward($event, key)"
+            @keydown.up.exact.prevent="stepReward(key, 1)" @keydown.down.exact.prevent="stepReward(key, -1)"
+          />
+          <button type="button" :aria-label="copy.increase + ' ' + copy.terms[key]"
+            :disabled="invalid(key) || modelValue.weights[key] >= multiplier.max"
+            @click="stepReward(key, 1)">+</button>
+        </div>
+        <p v-if="invalid(key)" :id="id + key + '-error'" class="error">
+          {{ copy.invalidMultiplier }}
+        </p>
       </div>
-      <button type="button" :disabled="!edited && !rewardDraft" @click="selectPreset(modelValue.preset)">
+      <button type="button" :disabled="!canReset" @click="selectPreset(modelValue.preset)">
         {{ copy.reset }} · {{ copy.presets[modelValue.preset].name }}
       </button>
     </details>
@@ -206,7 +259,7 @@ p { color: var(--muted); font-size: .8125rem; margin-block-start: .4rem; }
   gap: .375rem;
 }
 
-.options label, button, input[type="number"] {
+.options label, button, input[type="number"], input[role="spinbutton"] {
   border: 1px solid var(--line);
   border-radius: .45rem;
   background: #132435;
@@ -240,8 +293,8 @@ p { color: var(--muted); font-size: .8125rem; margin-block-start: .4rem; }
 
 input { margin: 0; min-inline-size: 0; }
 input[type="radio"] { flex: none; inline-size: 1rem; block-size: 1rem; }
-input[type="number"], input[type="range"] { inline-size: 100%; }
-input[type="number"] { background: #0a1623; font-size: 1rem; font-weight: 700; }
+input[type="number"], input[type="range"], input[role="spinbutton"] { inline-size: 100%; }
+input[type="number"], input[role="spinbutton"] { background: #0a1623; font-size: 1rem; font-weight: 700; }
 input:invalid { border-color: var(--notice); }
 .budget label { display: grid; grid-template-columns: minmax(0, 1fr); align-content: end; gap: .2rem; font-size: .8125rem; }
 .budget span { font-size: .75rem; color: var(--muted); }
@@ -256,10 +309,20 @@ button:disabled, input:disabled:not([type="radio"]), .options label:has(:disable
 
 details { border-block-start: 1px solid var(--line); padding-block-start: .75rem; }
 summary { color: var(--accent); }
-.term { grid-template-columns: minmax(0, 1fr) 5rem; align-items: center; gap: .2rem .75rem; }
-.term, details button { margin-block-start: .75rem; }
+.term { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .2rem .75rem; }
+.term, details > button { margin-block-start: .75rem; }
 .term span { text-align: center; color: var(--muted); font-size: .8125rem; }
 .term input[type="range"] { block-size: 2.25rem; }
-details button { width: 100%; }
+details > button { width: 100%; }
+.multiplier {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 2rem 4rem 2rem;
+  gap: .375rem;
+  align-items: center;
+}
+.multiplier button { padding: 0; font-size: 1rem; }
+.multiplier input[role="spinbutton"] { text-align: center; padding-inline: .2rem; }
+.error { grid-column: 1 / -1; color: var(--notice); }
 .alerts p { color: var(--notice); border-inline-start: 2px solid; padding-inline-start: .6rem; }
 </style>
