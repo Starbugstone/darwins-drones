@@ -12,21 +12,57 @@ const studies = [
 ]
 const sha = data => createHash('sha256').update(data).digest('hex')
 
+// The engine never reports a finish count. State how each one is known, so a
+// reader can tell a checked trial count from an assumed one.
+export const counts = {
+  contract: 1,
+  finishes: 'inferred as round(completion * trials)',
+  training: { trials: budget.population * 3, trialsFrom: 'assumed' },
+  validationInitial: { trials: budget.population * 3, trialsFrom: 'reported' },
+  validationChampion: { trials: 3, trialsFrom: 'reported' },
+  unseen: { trials: 8, trialsFrom: 'reported' },
+  limits: [
+    'A whole count is necessary, not proof. A ratio over another number of trials can also be whole.',
+    'Training replies omit their trial count. It is the reported population times three caves by protocol.',
+    'Replies omit the eight test cave seeds. Only the number of test trials is checked.',
+  ],
+}
+
 // Training averages each pilot's three completion flags before averaging
 // across pilots. Only absorb the roundoff of that floating-point mean.
-function counted(stats, trials) {
+// HP and progress give the inferred count a chance to contradict itself.
+function counted(stats, trials, label) {
   const { completion, progress, meanHp } = stats
+  if ('trials' in stats) assert.equal(stats.trials, trials, label + ' trials')
   assert(completion >= 0 && completion <= 1 && Number.isFinite(completion))
   assert(progress >= 0 && progress <= 1 && Number.isFinite(progress))
   assert(meanHp >= 0 && meanHp <= 100 && Number.isFinite(meanHp))
   const finishes = Math.round(completion * trials)
-  assert(Math.abs(finishes - completion * trials) < 1e-8, 'completion does not represent whole trials')
+  assert(Math.abs(finishes - completion * trials) < 1e-8, label + ' completion does not represent whole trials')
+  const health = Math.round(meanHp * trials)
+  assert(Math.abs(health - meanHp * trials) < 1e-5, label + ' mean HP does not represent whole trials')
+  assert(health >= finishes, label + ' finishes without HP')
+  assert(progress >= completion, label + ' finishes without full progress')
   return { ...stats, trials, finishes }
+}
+
+// These statistics name their own trial count and divide by it once, so the
+// ratio must match exactly. A median exists only if somebody finished.
+function reported(stats, trials, limitMs, label) {
+  assert.equal(stats?.trials, trials, label + ' trials')
+  const result = counted(stats, trials, label)
+  const { finishes, medianMs } = result
+  assert.equal(stats.completion, finishes / trials, label + ' completion is not finishes / trials')
+  if (finishes === 0) assert.equal(medianMs, null, label + ' median without a finish')
+  else assert(Number.isFinite(medianMs) && medianMs > 0 && medianMs < limitMs, label + ' finishes without a median in time')
+  return result
 }
 
 export function measure(Practice, style, seed, routes) {
   const config = { ...budget, style }
   if (routes) config.route = { version: 4, screens: 2, seed }
+  const label = `${style} seed=${seed}`
+  const limitMs = routes ? 6000 * config.route.screens : 10000
   const session = new Practice(JSON.stringify(config), seed)
   const training = []
   const hash = createHash('sha256')
@@ -45,18 +81,23 @@ export function measure(Practice, style, seed, routes) {
       assert(!('sample' in reply), 'unexpected hidden sample')
       assert.equal('comparison' in reply, reply.done)
       assert.equal('validation' in reply, reply.done)
-      if (routes) checkTraining(reply.summary, config, `${style} seed=${seed} generation=${generation}`)
-      training.push({ generation, elapsedMs, ...counted(reply.summary, budget.population * 3) })
+      if (routes) checkTraining(reply.summary, config, `${label} generation=${generation}`)
+      training.push({ generation, elapsedMs,
+        ...counted(reply.summary, counts.training.trials, `${label} generation=${generation} training`) })
     }
     const { comparison, validation } = reply
     assert.deepEqual(validation.champions.map(c => c.generation), [1, 10])
-    assert.equal(validation.initial.trials, budget.population * 3)
+    assert.equal(validation.seeds?.length, counts.validationChampion.trials, label + ' validation caves')
+    assert.equal(new Set([...validation.seeds, comparison.seed]).size, validation.seeds.length + 1,
+      label + ' repeated validation or replay cave')
+    reported(validation.initial, counts.validationInitial.trials, limitMs, label + ' initial validation')
+    for (const { generation, stats } of validation.champions) {
+      reported(stats, counts.validationChampion.trials, limitMs, `${label} champion ${generation} validation`)
+    }
     const unseen = {}
     const replay = { seed: comparison.seed }
     for (const key of ['early', 'latest']) {
-      const stats = comparison[key + 'Stats']
-      assert.equal(stats.trials, 8)
-      unseen[key] = counted(stats, 8)
+      unseen[key] = reported(comparison[key + 'Stats'], counts.unseen.trials, limitMs, `${label} ${key} test`)
       const { tape, ...result } = comparison[key]
       assert.equal(tape.length, routes ? 128 : 96, 'unexpected course length')
       if (routes) {
@@ -66,7 +107,7 @@ export function measure(Practice, style, seed, routes) {
       const { x, y } = tape.frames.at(-1)
       replay[key] = { ...result, x, y }
     }
-    if (routes) checkSaveRules(session.checkpoint(), true, style + ' seed=' + seed)
+    if (routes) checkSaveRules(session.checkpoint(), true, label)
     return { seed, config, training, unseen, validation, replay, repliesSha256: hash.digest('hex') }
   } finally {
     session.free()
@@ -90,6 +131,12 @@ export function aggregate(runs) {
       finishDeltaRange: [Math.min(...deltas), Math.max(...deltas)] } }
 }
 
+export function metadata(group, routes, source) {
+  return { type: 'metadata', study: 'practice-study-v1', group, generator: routes ? 4 : 3,
+    ...(routes && { motion: 3, rewards: 3 }),
+    ...source, budget, trainingCaves: 3, unseenCaves: 8, counts }
+}
+
 if (import.meta.main) {
   const { values: { group, routes } } = parseArgs({ options: {
     group: { type: 'string', default: 'all' }, routes: { type: 'boolean', default: false },
@@ -101,10 +148,9 @@ if (import.meta.main) {
   initSync({ module: wasm })
   const head = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: import.meta.dirname, encoding: 'utf8' })
   const emit = row => console.log(JSON.stringify(row))
-  emit({ type: 'metadata', study: 'practice-study-v1', group, generator: routes ? 4 : 3,
-    ...(routes && { rewards: 3 }),
+  emit(metadata(group, routes, {
     revision: process.env.SOURCE_REVISION || head.stdout?.trim() || null, node: process.version,
-    wasmSha256: sha(wasm), glueSha256: sha(glue), budget, trainingCaves: 3, unseenCaves: 8 })
+    wasmSha256: sha(wasm), glueSha256: sha(glue) }))
   for (const study of studies) {
     if (group !== 'all' && study.group !== group) continue
     for (const style of study.styles) {
