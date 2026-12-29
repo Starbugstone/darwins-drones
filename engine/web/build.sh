@@ -38,10 +38,21 @@ fi
 flags+="${flags:+$'\x1f'}--remap-path-prefix=$project=/dd"
 flags+=$'\x1f'"--remap-path-prefix=$cargo_home=/cargo"
 flags+=$'\x1f'"--remap-path-prefix=$target_dir=/target"
-CARGO_HOME="$cargo_home" CARGO_ENCODED_RUSTFLAGS="$flags" \
-cargo build --manifest-path "$web/Cargo.toml" --lib --release --frozen \
-    --target "$target" --target-dir "$target_dir" ||
-    fail "Check the Wasm standard library and fetch the locked dependencies (see engine/web/README.md)"
+
+# Cargo hashes absolute paths for dependencies outside its workspace. Give the
+# sibling crates workspace-relative identities without changing their manifests.
+(
+    workspace=$(mktemp -d)
+    trap 'rm -rf -- "$workspace"' EXIT
+    ln -s -- "$project/engine" "$workspace/engine"
+    cp -- "$web/Cargo.lock" "$workspace/Cargo.lock"
+    printf '%s\n' '[workspace]' 'members = ["engine/web"]' 'resolver = "2"' > "$workspace/Cargo.toml"
+
+    CARGO_HOME="$cargo_home" CARGO_ENCODED_RUSTFLAGS="$flags" \
+        cargo build --manifest-path "$workspace/Cargo.toml" --package dd-web --lib \
+            --release --frozen --target "$target" --target-dir "$target_dir" ||
+        fail "Check the Wasm standard library and fetch the locked dependencies (see engine/web/README.md)"
+)
 
 # Generate and check the whole set before replacing any previous output.
 mkdir -p -- "$out"
