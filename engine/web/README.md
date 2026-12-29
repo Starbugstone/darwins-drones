@@ -1,0 +1,184 @@
+# Browser practice module
+
+[`dd-web`](src/lib.rs) 0.1.0 wraps one private Rust
+[`Session`](../experiment/README.md) per JavaScript `Practice` instance.
+The module and its parity checks run independently of the Vue client.
+
+## Build from the repository root
+
+[build.sh](build.sh) requires Bash, GNU coreutils, `cmp`, Rust and Cargo
+1.85.0, the matching `wasm32-unknown-unknown` standard library, and
+`wasm-bindgen` CLI 0.2.100. The CLI must match the [crate pin](Cargo.toml).
+Keep [Cargo.lock](Cargo.lock) and both sibling crates, [dd-experiment](../experiment/Cargo.toml)
+and [dd-neural](../neural/Cargo.toml), in the checkout.
+
+The first command fetches locked dependencies. The second builds offline.
+
+```bash
+cargo fetch --locked --manifest-path engine/web/Cargo.toml --target wasm32-unknown-unknown
+bash engine/web/build.sh
+```
+
+The script checks tool versions, runs Cargo with `--release --frozen`, then
+runs `wasm-bindgen --target web --typescript`. `CARGO_TARGET_DIR` defaults to
+`engine/web/target`. If the frozen build lacks dependencies, check the target
+library and repeat the fetch with the same `CARGO_HOME`. Rebuild after engine
+changes and before bundling the frontend.
+
+The script stages `dd_web.js`, `dd_web_bg.wasm`, `dd_web.d.ts`, and
+`dd_web_bg.wasm.d.ts` in `frontend/generated/`. It records their SHA-256
+hashes in `.dd-web.sha256`. Keep all five files out of Git.
+
+The script refuses symlinks at `frontend`, `generated`, and the five output
+paths. It checks the existing files against the existing record before
+replacement. If the set is incomplete, edited, or unrecognised, move the
+remaining files and record aside together before rebuilding. Leave unrelated
+files in place.
+
+### Isolated Linux setup
+
+This optional x86-64 Linux build uses a private sysroot, Cargo cache, and
+target directory. It requires an existing native Rust 1.85.0 toolchain,
+`curl`, and `tar` with xz and gzip support. Set `native` to that toolchain's
+directory. Run the block from the repository root. Both downloads must
+match the pinned SHA-256 values before extraction.
+
+```bash
+(
+  set -euo pipefail
+  native="$HOME/.rustup/toolchains/stable-x86_64-unknown-linux-gnu"
+  tools=$(mktemp -d /tmp/dd-web.XXXXXXXX)
+  printf 'Private tool and build directory %s\n' "$tools"
+  mkdir "$tools"/{bin,sysroot,tmp,cargo-home}
+  (
+    cd "$tools"
+    std=rust-std-1.85.0-wasm32-unknown-unknown
+    cli=wasm-bindgen-0.2.100-x86_64-unknown-linux-musl
+    curl -q --proto '=https' --proto-redir '=https' -fsSLO \
+      "https://static.rust-lang.org/dist/2025-02-20/$std.tar.xz"
+    curl -q --proto '=https' --proto-redir '=https' -fsSLO \
+      "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.100/$cli.tar.gz"
+    echo "aff693dd50ffd905c2f381c7bc5ac7e71249ca8fe4ad9961be89ff9d4aaf1fd5  $std.tar.xz" | sha256sum -c
+    echo "63d6a38deb65bd7023c02bdf382ab66b0d2c0241c8582fd3413b5a808b8aeb5b  $cli.tar.gz" | sha256sum -c
+    tar -xJf "$std.tar.xz" -C sysroot --strip-components=2 "$std/rust-std-wasm32-unknown-unknown/lib"
+    tar -xzf "$cli.tar.gz" -C bin --strip-components=1 "$cli/wasm-bindgen"
+    for tool in cargo rustc rustdoc; do ln -s "$native/bin/$tool" "bin/$tool"; done
+    ln -s "$native/lib/rustlib/x86_64-unknown-linux-gnu/bin/rust-lld" bin/rust-lld
+  )
+  export PATH="$tools/bin:$PATH" CARGO_HOME="$tools/cargo-home"
+  export TMPDIR="$tools/tmp" CARGO_TARGET_DIR="$tools/target"
+  export RUSTC="$tools/bin/rustc" RUSTDOC="$tools/bin/rustdoc"
+  unset RUSTFLAGS CARGO_ENCODED_RUSTFLAGS RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER
+  export CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="--sysroot=$tools/sysroot"
+  export CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_LINKER="$tools/bin/rust-lld"
+  cargo fetch --locked --manifest-path engine/web/Cargo.toml --target wasm32-unknown-unknown
+  bash engine/web/build.sh
+)
+```
+
+Remove the printed temporary directory after use. The browser outputs
+remain in `frontend/generated/`.
+
+## JavaScript API
+
+This example uses an import relative to `frontend/`. Pass the contents of
+`dd_web_bg.wasm` as a `Uint8Array`.
+
+```js
+import { initSync, Practice } from './generated/dd_web.js'
+
+export function runExample(module) {
+	initSync({ module })
+	const configJson = JSON.stringify({
+		population: 16, generations: 1, visible: 0, style: 'chamber', preset: 'balanced',
+	})
+	const practice = new Practice(configJson, 731)
+	try {
+		return JSON.parse(practice.advance(16))
+	} finally {
+		practice.free()
+	}
+}
+```
+
+Initialise the module once per worker. Pass unsigned 32-bit integers for
+seeds and counts. The example returns a final summary and comparison without
+a live sample. For longer runs, reuse the instance until `done`, then free it
+once. Free it on failure or cancellation too.
+
+| Call | Result |
+| --- | --- |
+| `new Practice(configJson, seed)` | A fresh plan using the [session configuration](../experiment/README.md#session-configuration). |
+| `practice.advance(count)` | A [JSON report](../experiment/README.md#updates-and-recordings) string for up to `count` pilots. Stops at a generation boundary. |
+| `practice.setVisible(count)` | Caps the count at the population and applies it at the next generation start. |
+| `practice.checkpoint()` | An opaque `Uint8Array` after any complete generation, including the last. |
+| `Practice.resume(bytes)` | A new instance at the saved boundary. A completed plan stays complete. |
+| `Practice.continueOn(bytes, configJson, seed)` | A new plan at generation zero with the saved ranks as parents and the previous winner as the early pilot. |
+
+Construction and the three save calls throw the session's error string on
+failure. Both loaders require a [compatible v2 save](../experiment/README.md#local-saves-v2)
+with generator 3, motion 2, and rewards 2. They reject generator 2 saves.
+Keep each bot's last complete bytes until the next save succeeds.
+
+## Game verification
+
+The [practice parity runner](../../frontend/verification/parity/README.md)
+loads the same generated JavaScript and game Wasm bytes in Node and a Chromium
+worker. Its `practice-parity-v4` receipt records `revision`, `glueSha256`,
+`wasmSha256`, and runtime versions.
+
+The optional `--ticks` flag adds three fixed cases to the selected suites.
+Use Node 24, Playwright, and Chromium. For an engine-only checkout, set
+`PLAYWRIGHT_ROOT` to the directory containing `node_modules/playwright`.
+Run from the repository root after building the module.
+
+```sh
+node frontend/verification/parity/run.mjs --ticks
+```
+
+The module export `practiceFixtures()` takes no arguments and returns a v1
+JSON string for a clean finish, damaging contacts, and a timeout. The runner
+compares every completed tick through termination and checks the score terms.
+It reports the first differing tick or score field. Only these cases supply
+tick rows. Champion replays still use sampled frames.
+
+## Worker contract for the later Vue client
+
+`frontend/src/training.worker.ts` embeds the Wasm bytes in both builds.
+The offline build inlines the worker. In the production web build,
+`frontend/vite.config.ts` emits a separate worker asset that the client
+loads when training starts.
+
+`TrainingStart` in `frontend/src/types.ts` carries `configJson`, `seed`, and
+optional `memory`. The worker requires explicit integer `population` and
+`generations` values, even though Rust defaults the population to 256.
+
+| `memory` | Behaviour |
+| --- | --- |
+| Omitted | Start fresh without checkpoint replies. |
+| `{ mode: 'new' }` | Start fresh with checkpoints. |
+| `{ mode: 'resume', bytes, generation }` | Resume an unfinished plan. Supply its saved budget and generation. The worker reapplies `visible`, defaulting to 12. |
+| `{ mode: 'continue', bytes, generation: 0 }` | Start a new plan with the supplied settings and seed. |
+
+The start request runs the first batch. Each subsequent `'advance'` runs
+up to eight pilots. `frontend/src/runtime.ts` waits for
+each reply before requesting another batch. A `{ visible: count }` request
+changes visibility without advancing or sending a reply.
+
+A normal reply contains `{ snapshot }`. With `memory` enabled, the worker also
+transfers `checkpoint` at each completed generation. Check every snapshot for
+`sample`. At zero visibility, the session skips live tracks and intermediate
+comparisons. All pilots still fly three caves. The worker still reports
+summaries, scheduled validation, and the final comparison.
+`frontend/src/session.ts` keeps the last comparison with its
+recorded generation until another arrives.
+
+If checkpoint creation fails, the worker warns, sends the snapshot alone,
+and retries at the next boundary if one remains. If storage fails,
+`frontend/src/bot-ui/memory.ts` keeps the latest save in
+the current tab. Closing the tab can lose that progress.
+
+The worker frees the instance and closes after the final reply. An invalid
+budget, missing embedded module, rejected save, or inconsistent progress
+ends the worker with `{ error }`. Restart with a valid plan or the bot's last
+compatible checkpoint.

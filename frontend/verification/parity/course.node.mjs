@@ -1,0 +1,120 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import './ticks.node.mjs'
+import { chamberRanges, checkCourse, inspect, sameTrace } from './check.mjs'
+
+function outline(step, gate = 50) {
+  const floor = Array.from({ length: 96 / step + 1 }, (_, i) => {
+    const x = step * i
+    return [x, 4 + Math.max(0, 2 - Math.abs(x - gate) / 4)]
+  })
+  const roof = floor.map(([x, y]) => [x, y + 31])
+  return { length: 96, height: 44, gate, finish: 89, roof, floor }
+}
+
+const bands = { gateWindow: [10, 18], finishWindow: [16, 24] }
+
+test('each style requires its own grid and only starter omits both windows', () => {
+  for (const style of ['starter', 'breeze', 'chamber', 'gentle', 'custom', 'random']) {
+    const step = ['chamber', 'gentle'].includes(style) ? 8 : 4
+    const room = outline(step, style === 'starter' ? 76 : style === 'breeze' ? 64 : 48)
+    if (style !== 'starter') Object.assign(room, bands)
+    if (style === 'random') {
+      room.floor[6][1] += 19
+      room.roof[6][1] += 7
+      room.hazards = [{ start: 20, tip: 24, end: 28, side: 'floor', kind: 'magma' }]
+    }
+    const config = style === 'custom' ? { style, sections: [{ shape: 'arch', difficulty: 'easy' }] } : { style }
+    const check = changes => checkCourse({ ...room, ...changes }, config, style)
+    check({})
+    assert.throws(() => check({ floor: outline(step === 4 ? 8 : 4).floor }), /floor knot count/)
+    if (style === 'starter') assert.throws(() => check(bands), /omit both windows/)
+    else for (const key of Object.keys(bands)) {
+      const partial = { ...room }
+      delete partial[key]
+      assert.throws(() => checkCourse(partial, config, style), new RegExp(key))
+    }
+  }
+})
+
+function generation() {
+  const frame = { t: 0, x: 4, y: 5.25, a: 0, hp: 100, memory: Array(16).fill(0),
+    rays: Array(22).fill([4, 5.25]), choices: [0, 0] }
+  const frames = [frame, { ...frame, t: 8, hp: 0, choices: [1, 0.25] }]
+  const tape = { ...outline(8), ...bands, frames }
+  const early = { finished: false, checkpoint: false, progress: 0, hp: 0, ms: 8, tape }
+  const stats = { trials: 8, completion: 0, progress: 0, meanHp: 0, medianMs: null }
+  const comparison = { seed: 123, early, latest: structuredClone(early), earlyStats: stats, latestStats: stats }
+  const terms = { finish: 0, progress: 0, checkpoint: 0, health: 0, time: 0, damage: 0, spin: 0, loss: 0 }
+  const summary = { best: 0, median: 0, completion: 0, progress: 0, meanHp: 0, terms, simulatedMs: 480000 }
+  const reply = { generation: 1, population: 16, evaluated: 0, done: true, summary, comparison }
+  const config = { style: 'chamber', generations: 1, population: 16 }
+  const check = sample => inspect([JSON.stringify({ ...reply, sample })],
+    { seed: 731, config, batch: 16, visible: [sample ? 1 : 0] })
+  return { check, summary, comparison }
+}
+
+test('diagnostics identify malformed live samples and replay tapes', () => {
+  const { check, comparison } = generation()
+  const room = { ...outline(8), ...bands, finishWindow: [20, 10] }
+  const sample = { ...room, generation: 1, tracks: [[]] }
+  assert.throws(() => check(sample), /chamber seed=731 generation=1 sample finishWindow/)
+  comparison.early.tape = room
+  assert.throws(check, /chamber seed=731 generation=1 early finishWindow/)
+})
+
+test('completed generations report bounded training time', () => {
+  const { check, summary } = generation()
+  check()
+  for (const ms of [undefined, '5', 0, -1, 1.5, 480001]) {
+    summary.simulatedMs = ms
+    assert.throws(check, /simulatedMs/)
+  }
+})
+
+test('early and latest choices start at zero and stay within the game range', () => {
+  const { check, comparison } = generation()
+  for (const side of ['early', 'latest']) {
+    const [first, last] = comparison[side].tape.frames
+    first.choices = [0, 0.1]
+    assert.throws(check, new RegExp(side + ' initial choices'))
+    first.choices = [0, 0]
+    for (const choices of [undefined, [1], [1, 0, 1], [null, 0], [0, '0'], [-0.1, 1], [0, 1.1]]) {
+      last.choices = choices
+      assert.throws(check, new RegExp(side + ' frame 1 choices'))
+    }
+    last.choices = [1, 0.25]
+  }
+  check()
+})
+
+test('windows fit the interpolated wall heights at each opening', () => {
+  const room = { ...outline(8), ...bands }
+  room.floor[6][1] = 4
+  room.floor[7][1] = 12
+  room.roof[11][1] = 35
+  room.roof[12][1] = 27
+  const check = fields => checkCourse({ ...room, ...fields }, { style: 'chamber' }, 'sample')
+  check({ gateWindow: [6.5, 15], finishWindow: [16, 33.5] })
+  for (const gateWindow of [null, [], [9], [9, 10, 11], [9, Infinity], ['9', 10],
+    [0, 10], [10, 10], [14, 12], [5.5, 10]]) {
+    assert.throws(() => check({ gateWindow }), /sample gateWindow at x=50/)
+  }
+  assert.throws(() => check({ finishWindow: [16, 34.5] }), /sample finishWindow at x=89/)
+})
+
+test('both chamber target heights must change, even if window widths vary', () => {
+  const other = { gateWindow: [9, 21], finishWindow: [10, 20] }
+  assert.deepEqual(chamberRanges([bands, other]), { gateWindow: [14, 15], finishWindow: [15, 20] })
+  for (const key of Object.keys(bands)) {
+    const [a, b] = bands[key]
+    assert.throws(() => chamberRanges([bands, { ...other, [key]: [a - 1, b + 1] }]), new RegExp(key))
+  }
+})
+
+test('cross-runtime drift names the first differing endpoint', () => {
+  const trace = value => [JSON.stringify({ generation: 1, evaluated: 0,
+    comparison: { latest: { tape: { finishWindow: [16, value] } } } })]
+  assert.throws(() => sameTrace(trace(24), trace(24.00001), 'test'),
+    /comparison.latest.tape.finishWindow\[1\]: expected 24, got 24.00001/)
+})

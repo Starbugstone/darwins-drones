@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+fail() {
+    printf 'dd-web: %s\n' "$*" >&2
+    exit 1
+}
+
+web=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+target_dir=${CARGO_TARGET_DIR:-"$web/target"}
+frontend="$web/../../frontend"
+out="$frontend/generated"
+target=wasm32-unknown-unknown
+
+[[ -f "$web/../experiment/Cargo.toml" ]] || fail "Missing engine/experiment/Cargo.toml"
+[[ ! -L "$frontend" && ! -L "$out" ]] || fail "Refusing a symlinked frontend or generated directory"
+[[ $("${RUSTC:-rustc}" --version) == "rustc 1.85.0 "* ]] || fail "Expected rustc 1.85.0"
+[[ $(cargo --version) == "cargo 1.85.0 "* ]] || fail "Expected cargo 1.85.0"
+[[ $(wasm-bindgen --version) == "wasm-bindgen 0.2.100" ]] || fail "Expected wasm-bindgen 0.2.100"
+
+cargo build --manifest-path "$web/Cargo.toml" --lib --release --frozen \
+    --target "$target" --target-dir "$target_dir" ||
+    fail "Check the Wasm standard library and fetch the locked dependencies (see engine/web/README.md)"
+
+# Generate and check the whole set before replacing any previous output.
+mkdir -p -- "$out"
+stage=$(mktemp -d "$out/.dd-web.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+wasm-bindgen --target web --typescript --out-name dd_web --out-dir "$stage" \
+    "$target_dir/$target/release/dd_web.wasm"
+
+files=(dd_web.js dd_web.d.ts dd_web_bg.wasm dd_web_bg.wasm.d.ts)
+manifest=.dd-web.sha256
+for file in "${files[@]}"; do
+    [[ -s "$stage/$file" ]] || fail "Missing or empty generated file $file"
+done
+(cd "$stage" && sha256sum "${files[@]}" > "$manifest")
+
+# Keep unrelated files intact and never follow a link or overwrite local edits.
+for file in "${files[@]}" "$manifest"; do
+    [[ ! -L "$out/$file" ]] || fail "Refusing symlink $out/$file"
+    if [[ -e "$out/$file" ]]; then
+        [[ -f "$out/$file" && -f "$out/$manifest" ]] ||
+            fail "Move existing unrecognised output aside first ($out/$file)"
+    fi
+done
+if [[ -f "$out/$manifest" ]]; then
+    (cd "$out" && sha256sum "${files[@]}" | cmp -s - "$manifest") ||
+        fail "Previous generated files changed or incomplete. Move them and $manifest aside first."
+fi
+
+for file in "${files[@]}" "$manifest"; do
+    mv -T -- "$stage/$file" "$out/$file"
+done
+printf 'Built frontend/generated/dd_web.js, Wasm and TypeScript declarations.\n'
