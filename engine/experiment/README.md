@@ -94,7 +94,7 @@ The finish sits five units before the end. The example has a checkpoint at
 x = 64, a finish at x = 123, and a 12-second limit. Only a test walks the
 centreline of a 24-screen cave. Practice rejects that length.
 
-## Motion v2 and crossings
+## Motion v2 and v3
 
 Cave distances use illustration units with no defined SI scale.
 [Pip's motion](src/game/motion.rs) updates 120 times per game second.
@@ -106,6 +106,13 @@ The game tracks contact separately for the floor, roof, and each end wall.
 A hard bump costs HP only when contact starts. Sliding onto another spike
 on the same surface costs no extra HP until Pip separates and hits it again.
 Damage leaves handling unchanged.
+
+Single rooms retain motion 2. Rounding on a second contact with the same
+slope can stop Pip's slide. In scrolling caves, motion 3 requires opposing
+contact normals (`dot < 0`) for a corner stop. Pip stops only if correcting
+the second contact would send Pip back into the first face. Touching the
+same slope twice cannot trigger that stop. The corner correction costs no
+extra HP in either version.
 
 Each pilot starts every [trial](src/game.rs) with 100 HP, zero previous
 choices, and zeroed [GRU memory](../neural/README.md). Every four ticks
@@ -120,8 +127,8 @@ Pip or the look lines. After a miss, Pip must return left and cross again.
 ## Rewards v2 and v3
 
 Single rooms use generator 3 and rewards 2. Scrolling caves use generator 4
-and rewards 3. Only the checkpoint term changes. Practice rewards have no
-effect on championship scoring.
+and rewards 3. Only the checkpoint term differs between reward versions.
+Practice rewards have no effect on championship scoring.
 
 Progress starts at zero and keeps the best valid route fraction. On approach, the
 fraction is `(targetX − startX − distance) / (finishX − startX)`. Distance
@@ -132,7 +139,7 @@ Crossing each checkpoint guarantees at least its route fraction. Finishing
 sets progress to 1. First flight uses horizontal progress up to the active
 marker, including slides.
 
-The [score](src/score.rs) averages each term over three caves in `f64`.
+The [score](src/score.rs) combines three training caves per pilot in `f64`.
 A zero multiplier disables a term. A negative multiplier reverses its effect.
 
 | Term | Points per cave before the multiplier |
@@ -150,10 +157,14 @@ Each checkpoint counts once, on its first valid crossing in order. Pip keeps
 the credit after a reversal, timeout, or loss of all HP. Crossing the same
 checkpoint again earns nothing. Pip must still clear them all to finish.
 
-For example, a five-screen cave has four checkpoints worth 50 points each.
-With `weights.checkpoint` set to 1.5, passing two before timing out earns
-150 points. Passing two, one, and zero across three such caves contributes
-`(150 + 75 + 0) / 3 = 75` to the pilot's training score.
+For scrolling checkpoint credit, sum the integer counts across all three
+caves. Divide total passes by total available checkpoints once. Multiply
+that fraction by `weights.checkpoint × 200`. The other terms use the mean
+over the three caves.
+
+For example, three six-screen caves have 15 checkpoints in total. With
+the default multiplier, both `[4, 1, 1]` and `[1, 1, 4]` passes earn
+`(6 / 15) × 200 = 80` points. Cave order cannot break a tie on this term.
 
 ## Seed schedule and evolution v1
 
@@ -203,10 +214,14 @@ contains measured `[t, x, y, a, hp]` poses, including that pilot's final pose.
 
 Scrolling samples pair `sample.pilots[i]` with `sample.tracks[i]` in ascending
 slot order. For example, `{"slot":23,"origin":"mutated"}` describes a copy
-that went through mutation. The engine identifies the origin by the random
-draws used to create that pilot. In a new population, every pilot starts
-`fresh`. The first track in generation 1 shows the first pilot. A
-continuation starts with the `unchanged` saved winner.
+that went through mutation. The engine identifies origins from the draws
+that created each pilot. Recording origins leaves the reproduction stream
+unchanged.
+
+With one visible pilot, the only track shows slot 0. In generation 1 of
+a fresh plan, all pilots are `fresh` and slot 0 is the first pilot drawn.
+A continuation starts with the `unchanged` saved winner. From generation 2
+onward, slot 0 is the previous generation's winner, also `unchanged`.
 
 When a generation has parents, two visible pilots show one unchanged and one
 fresh pilot. Three or more cover all three origins. At 256 pilots and 12
@@ -286,12 +301,19 @@ through the 16 saved ranks to fill 51 unchanged slots. The 35 repeats limit
 variety in the first generation of the new plan.
 
 Both loaders check the whole [PIPS v2 container](src/checkpoint.rs).
-Without `route`, the save must specify generator 3 and rewards 2. A valid
-`route` requires generator 4 and rewards 3. Both loaders reject earlier
-scrolling saves with rewards 2. Resume keeps the saved plan. A continuation
-can take single-room parents into a scrolling plan under rewards 3.
+The saved plan determines the required versions.
 
-Both loaders require `dd-experiment@0.1.0`, motion 2, and version 1 of the
+| Saved plan | Generator | Motion | Rewards |
+| --- | ---: | ---: | ---: |
+| Single room without `route` | 3 | 2 | 2 |
+| Scrolling cave with a valid `route` | 4 | 3 | 3 |
+
+Both loaders reject earlier scrolling saves with motion 2 or rewards 2.
+Single-room saves keep their original byte format. Resume keeps the saved
+rules. A continuation can use the same parents in a new single room or
+switch to a scrolling plan.
+
+Both loaders require `dd-experiment@0.1.0` and version 1 of the
 input order, seed schedule, evolution, and network layout.
 The layout has dimensions `[32, 24, 16, 12, 2]` and 2,990 parameters.
 Both methods reject v1 containers and generator 2 saves in v2 containers.
@@ -334,6 +356,10 @@ cargo test --release --locked --offline --jobs 1 --lib game::baseline:: -- --ign
   session seeds with fresh GRU state at every decision. The pilot still
   receives its previous choices.
 
+The original Open chamber study has no confirmed Git revision. The build
+recorded for the [Node and Chromium checks](../web/README.md#single-room-checks)
+applies only to those checks. Record any rerun separately.
+
 The generator 3 Open chamber runs used 256 pilots, balanced rewards,
 zero visible, and eight test caves per seed. The session seeds were 1031,
 2027, 3041, 4051, 5077, 6089, 7001, and 8123. Each column counts finishes
@@ -346,10 +372,10 @@ out of 64.
 | Native with memory reset at every decision | 51 | 41 |
 
 Five native runs improved, two tied, and seed 2027 fell from seven finishes
-to four. The fixed command pairs finished 29 of 64. The cause of the native
-and Wasm differences remains unknown. The reset group started 16 finishes
-ahead. These results do not establish a general memory advantage or predict
-performance on scrolling routes.
+to four. The fixed command pairs finished 29 of 64. The native and Wasm
+differences in this study remain unexplained. The reset group started
+16 finishes ahead. These results do not establish a general memory
+advantage or predict performance on scrolling routes.
 
 Training totals alone cannot establish learning. Record the revision,
 commands, rule versions, seeds, configuration, and failures with each run.

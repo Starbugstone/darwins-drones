@@ -117,10 +117,11 @@ once. Free it on failure or cancellation too.
 | `Practice.continueOn(bytes, configJson, seed)` | A new plan at generation zero with the saved ranks as parents and the previous winner as the early pilot. |
 
 Construction and the three save calls throw the session's error string on
-failure. A [v2 save](../experiment/README.md#local-saves-v2) requires generator
-3 with rewards 2 for single rooms or generator 4 with rewards 3 for scrolling
-caves. Both loaders reject generator 2 saves and scrolling saves with rewards
-2. Keep the last complete save until the next write succeeds.
+failure. Both loaders accept compatible [v2 saves](../experiment/README.md#local-saves-v2)
+for single rooms (generator 3, motion 2, rewards 2) and scrolling caves
+(generator 4, motion 3, rewards 3). They reject generator 2 saves and
+scrolling saves with motion 2 or rewards 2. Keep the last complete save
+until the next write succeeds.
 
 ### Scrolling samples
 
@@ -146,8 +147,9 @@ For example, a five-screen replay can include these fields after a timeout.
 
 `checkpoint` stays false until Pip clears all four joins. In training, this
 result would earn `200 × 2 / 4 = 100` checkpoint points before the multiplier.
-The [training score](../experiment/README.md#rewards-v2-and-v3) averages
-three training caves and excludes this replay.
+The [training score](../experiment/README.md#rewards-v2-and-v3) divides
+total passes by total available checkpoints across three training caves.
+It excludes this replay.
 
 ## Game verification
 
@@ -162,18 +164,23 @@ Run from the repository root after building the module.
 
 ### Single-room checks
 
-`practice-parity-v4` uses generator 3. The optional `--ticks` flag adds
-three fixed cases to the default suite.
+`practice-parity-v4` uses generator 3, motion 2, and rewards 2. Run each
+command separately. The `--ticks` flag adds three fixed cases to the default
+suite. The `--courses` flag selects five more course configurations.
 
 ```sh
 node frontend/verification/parity/run.mjs --ticks
+node frontend/verification/parity/run.mjs --courses
+node frontend/verification/parity/run.mjs --recovery
 ```
 
 The module export `practiceFixtures()` takes no arguments and returns a v1
 JSON string for a clean finish, damaging contacts, and a timeout. The runner
 compares every completed tick through termination and checks the score terms.
-It reports the first differing tick or score field and checks the raw JSON
-digest against the v1 baseline. Champion replays still use sampled frames.
+It reports the first differing tick or score field. The raw JSON must keep
+the [v1 SHA-256 digest](../../frontend/verification/parity/ticks.mjs)
+`733121eee04f7a86e66d83a6bee026ace0c2b8e7fb3fa9915501f934c38267e5`.
+Champion replays still use sampled frames.
 
 With `--recovery`, the runner compares 12 checkpoints byte for byte between
 Node and the Chromium worker. Three come from generation 5. The other nine
@@ -182,9 +189,17 @@ come from generation 10 across three seeds and visible counts of 0, 1, and
 final replies. The receipt records the combined digest in
 `recovery.checkpointsSha256`.
 
+The historical single-room checks for PR #20 used revision
+`3e7c15be6ac1ad9ae0b345c411b5467e6927d473` and Wasm SHA-256
+`ef902e506549fe514d1d4d2b84516cbf06feb4e19d613637ebe37e16a9c8e9e6`.
+Node 24.19.0 and a Chromium 149.0.7827.55 worker matched byte for byte on
+1,542 replies, 12 saves, and the three fixed traces. Both runtimes used
+the same Wasm module. The 16-pilot plans and fixed cases covered only
+single rooms. These checks excluded native Rust.
+
 ### Scrolling checks
 
-Run `practice-routes-v2` separately from the single-room suites.
+Run the scrolling suite separately with generator 4, motion 3, and rewards 3.
 
 ```sh
 node --test frontend/verification/parity/route.node.mjs
@@ -198,8 +213,9 @@ continuation from a single room to six screens.
 ### Population studies
 
 The optional Node study uses the game Wasm without a browser. To repeat the
-[historical Open chamber comparison](../experiment/README.md#historical-single-room-comparison),
+[historical Open chamber protocol](../experiment/README.md#historical-single-room-comparison),
 omit `--routes` and compare pooled `unseen.early` and `unseen.latest` finishes.
+Keep each run's revision and build hashes with its results.
 
 ```sh
 node frontend/verification/parity/study.mjs --group unseen
@@ -228,6 +244,9 @@ loads when training starts.
 `TrainingStart` in `frontend/src/types.ts` carries `configJson`, `seed`, and
 optional `memory`. The worker requires explicit integer `population` and
 `generations` values, even though Rust defaults the population to 256.
+The worker requires a scrolling `route` for new levels and continuations.
+It can resume an unfinished single-room save under its original rules.
+The direct `Practice` API also supports new single-room plans.
 
 | `memory` | Behaviour |
 | --- | --- |
@@ -245,12 +264,17 @@ A normal reply contains `{ snapshot }`. With `memory` enabled, the worker also
 transfers `checkpoint` at each completed generation. Check every snapshot for
 `sample`.
 
-In **Group**, set **Visible bots** to zero to turn off live graphics.
+In **Group**, set **Visible pilots** to zero to turn off group graphics.
 Generations that start at zero visibility skip live tracks and intermediate
 comparisons. All pilots still fly three caves. The worker still reports
 summaries, scheduled validation, and the final comparison.
-Once a replay is available, **Compare** shows the recorded pair and its
-generation until `frontend/src/session.ts` receives a new pair.
+
+With one visible pilot, the first scrolling sample arrives in the first
+batch. With two or more, it arrives when the generation ends. **Group**
+can keep playing an earlier recording while training advances. Its
+generation and origins describe the displayed tracks. **Show latest group**
+switches to the newest available recording. **Compare** shows the recorded
+pair and its generation until `frontend/src/session.ts` receives a new pair.
 
 If checkpoint creation fails, the worker warns, sends the snapshot alone,
 and retries at the next boundary if one remains. If storage fails,
