@@ -1,0 +1,10 @@
+/generated/
+/src/generated/
+/dist/
+/dist-offline/
+/node_modules/
+/.vite/
+/coverage/
+/playwright-report/
+/test-results/
+*.tsbuildinfo

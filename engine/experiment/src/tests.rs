@@ -1,0 +1,675 @@
+//! Session fixtures use synthetic populations. Recording tests replay individual games.
+
+use super::*;
+use game::Trial;
+use serde_json::json;
+
+// Existing game and checkpoint fixtures request either a full tape or no tape.
+impl From<bool> for Recording<'_> {
+    fn from(record: bool) -> Self {
+        if record {
+            Self::Comparison
+        } else {
+            Self::None
+        }
+    }
+}
+
+impl Session {
+    pub(super) fn advance_with(
+        &mut self,
+        count: u32,
+        mut play: impl FnMut(&Network, u32, &str, bool) -> Trial,
+    ) -> String {
+        self.advance_recorded(count, |net, seed, style, record| {
+            let mut trial = play(net, seed, style, !matches!(record, Recording::None));
+            if let Recording::Live(sampling) = record {
+                sampling.record_fixture(&trial.tape.take().unwrap());
+            }
+            trial
+        })
+    }
+}
+
+impl Sampling {
+    fn record_fixture(&mut self, tape: &Value) {
+        use serde::Deserialize;
+        let poses = self.begin(|| sample::Course::deserialize(tape).unwrap());
+        poses.extend(
+            tape["frames"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|frame| sample::Pose::deserialize(frame).unwrap()),
+        );
+    }
+}
+
+fn config(generations: usize, visible: usize) -> Value {
+    json!({
+        "population":16, "generations":generations, "visible":visible,
+        "style":"gentle", "preset":"balanced"
+    })
+}
+
+fn session(generations: usize, visible: usize) -> Session {
+    Session::new(&config(generations, visible).to_string(), 0).unwrap()
+}
+
+fn take_field(update: &mut Value, key: &str) -> Value {
+    update.as_object_mut().unwrap().remove(key).unwrap()
+}
+
+fn outcome(finished: bool) -> Trial {
+    Trial {
+        finished,
+        checkpoint: finished,
+        progress: if finished { 1.0 } else { 0.25 },
+        hp: if finished { 80 } else { 0 },
+        ms: 4000,
+        spin: if finished { 3.0 } else { 0.0 },
+        tape: None,
+    }
+}
+
+fn tape(slot: usize) -> Value {
+    json!({
+        "length":22, "height":8, "gate":11, "finish":20,
+        "roof":[[0,8],[22,7]], "floor":[[0,0],[22,1]],
+        "frames":[
+            {"t":0,"x":1,"y":1,"a":0,"hp":100,"rays":[[1,2]],"memory":[0.5]},
+            {"t":4000,"x":slot,"y":2.5,"a":-0.25,"hp":if slot < 8 {0} else {80}}
+        ]
+    })
+}
+
+#[derive(Default)]
+struct Fixture {
+    training: Vec<u32>,
+    recorded: Vec<(usize, u32)>,
+    validation: Vec<u32>,
+    replays: Vec<u32>,
+    test: Vec<u32>,
+}
+
+impl Fixture {
+    // All training fixtures are identical across sessions. Only observation
+    // and validation vary, so leakage into selection is detectable.
+    fn advance(&mut self, session: &mut Session, count: u32, success: bool) -> Value {
+        let json = session.advance_with(count, |network, seed, style, record| {
+            assert_eq!(style, "gentle");
+            let slot = (self.training.len() / 3) % 16;
+            let mut result = match seed >> 28 {
+                1 => {
+                    if record {
+                        assert_eq!(self.training.len() % 3, 0);
+                        self.recorded.push((slot, seed));
+                    }
+                    self.training.push(seed);
+                    outcome(slot >= 8)
+                }
+                2 => {
+                    assert!(!record);
+                    self.validation.push(seed);
+                    outcome(success)
+                }
+                3 => {
+                    assert!(record);
+                    self.replays.push(seed);
+                    outcome(success)
+                }
+                4 => {
+                    assert!(!record);
+                    let index = self.test.len() % 8;
+                    self.test.push(seed);
+                    let mut trial = outcome(success && index < 2);
+                    trial.ms += index as u32;
+                    trial
+                }
+                _ => panic!("unexpected local cave range"),
+            };
+            result.tape = record.then(|| tape(slot));
+            // Make both comparison outputs sensitive to the frozen pilot and cave.
+            if matches!(seed >> 28, 3 | 4) {
+                let mut state = dd_neural::State::default();
+                let mut inputs = [0.0; dd_neural::INPUTS];
+                inputs[0] = (seed & 0xffff) as f32 / 65536.0;
+                let [progress, _] = network.step(&inputs, &mut state);
+                if let Some(tape) = &mut result.tape {
+                    tape["frames"][1]["memory"] = json!(state.as_array());
+                } else if success && !result.finished {
+                    result.progress = progress;
+                }
+            }
+            result
+        });
+        serde_json::from_str(&json).unwrap()
+    }
+}
+
+#[test]
+fn config_checks_bounds_shapes_and_uses_defaults() {
+    let defaults =
+        Config::parse(r#"{"generations":1,"style":"chamber","preset":"speed"}"#).unwrap();
+    assert_eq!((defaults.population, defaults.visible), (256, 12));
+    assert_eq!(defaults.weights.values(), [1.0; 8]);
+    for (field, invalid) in [
+        ("visible", json!(17)),
+        ("visible", json!(-1)),
+        ("visible", json!(1.5)),
+        ("population", json!(15)),
+        ("population", json!(1025)),
+        ("generations", json!(0)),
+        ("generations", json!(101)),
+        ("style", json!("other")),
+        ("preset", json!("other")),
+        ("weights", json!([1, 1, 1, 1, 1, 1, 1, 1])),
+        ("weights", json!({"time":3.00001})),
+        ("weights", json!({"health":-3.1})),
+        ("weights", json!({"extra":1})),
+        ("weights", json!({"finish":"1"})),
+        ("network", json!([])),
+    ] {
+        let mut input = config(1, 0);
+        input[field] = invalid;
+        assert!(Session::new(&input.to_string(), 0).is_err(), "{input}");
+    }
+    for bad in ["null", "[]", "{}", "{", r#"{"weights":1e999}"#] {
+        assert!(Session::new(bad, u32::MAX).is_err());
+    }
+    let mut max = config(100, 1024);
+    max["population"] = json!(1024);
+    assert!(Session::new(&max.to_string(), u32::MAX).is_ok());
+}
+
+#[test]
+fn sections_are_ordered_objects_only_for_custom_caves() {
+    let mut input = config(1, 0);
+    let section = json!({"shape":"straight","difficulty":"easy"});
+    for style in ["gentle", "chamber", "random"] {
+        input["style"] = json!(style);
+        input.as_object_mut().unwrap().remove("sections");
+        assert!(Config::parse(&input.to_string()).is_ok());
+        input["sections"] = json!([section]);
+        assert!(Config::parse(&input.to_string()).is_err());
+        input["sections"] = Value::Null;
+        assert!(Config::parse(&input.to_string()).is_err());
+    }
+    input["style"] = json!("custom");
+    input.as_object_mut().unwrap().remove("sections");
+    assert!(Config::parse(&input.to_string()).is_err());
+    input["sections"] = json!([section]);
+    assert!(Config::parse(&input.to_string()).is_ok());
+    for invalid in [
+        json!([]),
+        json!([["straight", "easy"]]),
+        json!([{"shape":"straight","difficulty":"other"}]),
+        json!([{"shape":"other","difficulty":"easy"}]),
+        json!([{"shape":"dip","difficulty":"easy","hazard":null}]),
+        json!([{"shape":"dip","difficulty":"easy","hazard":"other"}]),
+        json!([{"shape":"rise","difficulty":"hard","extra":0}]),
+        Value::Array(vec![section; 6]),
+    ] {
+        input["sections"] = invalid;
+        assert!(Config::parse(&input.to_string()).is_err(), "{input}");
+    }
+}
+
+#[test]
+fn rewards_apply_signed_edits_once_and_pay_no_survival_bonus() {
+    let finished = std::array::from_fn(|_| outcome(true));
+    let lost = std::array::from_fn(|_| outcome(false));
+    assert_eq!(Score::new(&finished, Terms::default()).total, 1725.0);
+    assert_eq!(Score::new(&lost, Terms::default()).total, 13.0);
+
+    let mut edited = config(1, 0);
+    edited["preset"] = json!("precision");
+    edited["weights"] = json!({"finish":-3, "damage":0, "spin":-1, "loss":3});
+    let config = Config::parse(&edited.to_string()).unwrap();
+    assert_eq!(Score::new(&finished, config.weights).total, -2259.0);
+    assert_eq!(Score::new(&lost, config.weights).total, -57.0);
+
+    let mut hover = std::array::from_fn(|_| Trial {
+        hp: 100,
+        progress: 0.0,
+        ..outcome(false)
+    });
+    let before = Score::new(&hover, Terms::default()).total;
+    assert_eq!(before, -2.0);
+    hover[0].ms += 1000;
+    assert!(Score::new(&hover, Terms::default()).total < before);
+}
+
+#[test]
+fn one_boundary_per_call_and_a_worse_latest_result_stays_visible() {
+    let mut run = session(2, 1);
+    let mut fixture = Fixture::default();
+    let idle: Value = serde_json::from_str(&run.advance(0)).unwrap();
+    assert_eq!(
+        idle,
+        json!({"generation":0,"evaluated":0,"population":16,"done":false})
+    );
+    let partial = fixture.advance(&mut run, 15, true);
+    assert_eq!(partial["evaluated"], 15);
+    assert!(partial.get("summary").is_none());
+    assert!(run.parents.is_empty());
+    assert_eq!(fixture.training, run.caves.training[0].repeat(15));
+
+    let first = fixture.advance(&mut run, u32::MAX, true);
+    assert_eq!(first["generation"], 1);
+    assert_eq!(first["evaluated"], 0);
+    assert_eq!(first["done"], false);
+    assert_eq!(
+        first["summary"],
+        json!({
+            "best":1725.0, "median":869.0, "completion":0.5, "progress":0.625, "meanHp":40.0,
+            "simulatedMs":192000,
+            "terms":{"finish":1000.0,"progress":500.0,"checkpoint":200.0,"health":40.0,
+                     "time":-2.0,"damage":-10.0,"spin":-3.0,"loss":0.0}
+        })
+    );
+    let early = &first["comparison"];
+    assert_eq!(early["early"], early["latest"]);
+    assert_eq!(early["earlyStats"], early["latestStats"]);
+    assert_eq!(early["earlyStats"]["medianMs"], 4000.5);
+    assert_eq!(early["earlyStats"]["completion"], 0.25);
+    assert_eq!(fixture.recorded, [(0, run.caves.training[0][0])]);
+    fixture.recorded.clear();
+    run.set_visible(0);
+
+    let elite = run.parents[0].clone();
+    fixture.advance(&mut run, 15, false);
+    assert!(run.current[0].pilot == elite);
+    assert!(run.current[1..]
+        .iter()
+        .all(|c| !run.parents.contains(&c.pilot)));
+    let last = fixture.advance(&mut run, 1, false);
+    assert_eq!(last["done"], true);
+    let comparison = &last["comparison"];
+    assert_eq!(comparison["early"], early["early"]);
+    assert_eq!(comparison["earlyStats"], early["earlyStats"]);
+    assert_eq!(comparison["latest"]["finished"], false);
+    assert_eq!(
+        comparison["latestStats"],
+        json!({
+            "trials":8, "completion":0.0, "progress":0.25, "meanHp":0.0, "medianMs":null
+        })
+    );
+    assert_eq!(fixture.replays, [run.caves.replay; 2]);
+    assert_eq!(fixture.test, run.caves.test.repeat(2));
+    assert!(fixture.recorded.is_empty());
+    assert_eq!(run.advance(u32::MAX), run.advance(0));
+}
+
+#[test]
+fn simulated_ms_counts_only_current_training_trials_even_with_zero_rewards() {
+    let mut run = session(2, 0);
+    run.config.weights = Terms::from_values([0.0; 8]);
+    for generation in 1..=2 {
+        let mut training = 0;
+        let reply = run.advance_with(16, |_, seed, _, record| {
+            let mut trial = outcome(false);
+            if seed >> 28 == 1 {
+                training += 1;
+                trial.ms = generation * 1000 + training;
+            }
+            trial.tape = record.then(|| tape(0));
+            trial
+        });
+        let update: Value = serde_json::from_str(&reply).unwrap();
+        let expected: u32 = (1..=48).map(|i| generation * 1000 + i).sum();
+        assert_eq!(training, 48);
+        assert_eq!(update["summary"]["simulatedMs"], expected);
+    }
+}
+
+#[test]
+fn same_initial_pilots_but_inverted_rewards_select_different_elites() {
+    let mut baseline = session(2, 0);
+    let mut input = config(2, 0);
+    input["weights"] = json!({"finish": -3});
+    let mut inverted = Session::new(&input.to_string(), 0).unwrap();
+    let mut left = Fixture::default();
+    let mut right = Fixture::default();
+    left.advance(&mut baseline, 15, true);
+    right.advance(&mut inverted, 15, true);
+    assert!(baseline
+        .current
+        .iter()
+        .zip(&inverted.current)
+        .all(|(a, b)| a.pilot == b.pilot));
+    left.advance(&mut baseline, 1, true);
+    right.advance(&mut inverted, 1, true);
+    assert!(baseline.parents[0] == inverted.parents[8]);
+    assert!(inverted.parents[0] == baseline.parents[8]);
+    left.advance(&mut baseline, 1, true);
+    right.advance(&mut inverted, 1, true);
+    assert!(baseline.current[0].pilot != inverted.current[0].pilot);
+}
+
+#[test]
+fn validation_and_chunking_do_not_influence_selection() {
+    let mut a = session(21, 0);
+    let mut b = session(21, 0);
+    let mut left = Fixture::default();
+    let mut right = Fixture::default();
+    for generation in 1..=21 {
+        let all = left.advance(&mut a, 16, true);
+        right.advance(&mut b, 7, false);
+        let chunked = right.advance(&mut b, 9, false);
+        assert_eq!(all["summary"], chunked["summary"]);
+        assert_eq!(all["summary"]["simulatedMs"], 16 * 3 * 4000);
+        assert!(a.parents == b.parents);
+        for (run, fixture, update) in [(&a, &left, &all), (&b, &right, &chunked)] {
+            assert!(fixture.recorded.is_empty());
+            assert!(update.get("sample").is_none());
+            if generation < 21 {
+                assert!(update.get("comparison").is_none());
+                assert!(fixture.replays.is_empty());
+                assert!(fixture.test.is_empty());
+                assert!(run.early.is_none());
+            } else {
+                assert_eq!(fixture.replays, [run.caves.replay; 2]);
+                assert_eq!(fixture.test, run.caves.test.repeat(2));
+                assert_eq!(update["comparison"]["seed"], run.caves.replay);
+            }
+        }
+        assert_eq!(left.training, a.caves.training[generation - 1].repeat(16));
+        assert_eq!(left.training, right.training);
+        if generation % 10 == 0 {
+            let checkpoints = generation / 10 + 1;
+            let seeds = a.caves.validation[generation / 10 - 1];
+            assert_eq!(left.validation, seeds.repeat(16 + checkpoints));
+            assert_eq!(all["validation"]["initial"]["trials"], 48);
+            assert_eq!(all["validation"]["initial"]["completion"], 1.0);
+            assert_eq!(chunked["validation"]["initial"]["completion"], 0.0);
+            let saved = all["validation"]["champions"].as_array().unwrap();
+            assert_eq!(saved.len(), checkpoints);
+            assert_eq!(saved[0]["generation"], 1);
+            assert_eq!(saved.last().unwrap()["generation"], generation);
+        } else {
+            assert!(left.validation.is_empty());
+            assert!(all.get("validation").is_none());
+        }
+        left.training.clear();
+        right.training.clear();
+        left.validation.clear();
+        right.validation.clear();
+    }
+}
+
+#[test]
+fn visibility_only_changes_observation_and_records_each_requested_slot_once() {
+    let mut hidden = session(2, 0);
+    let mut single = session(2, 1);
+    let mut dozen = session(2, 12);
+    let mut fixtures = [Fixture::default(), Fixture::default(), Fixture::default()];
+    for round in 1..=2 {
+        let expected = fixtures[0].advance(&mut hidden, 16, true);
+        assert!(expected.get("sample").is_none());
+        assert_eq!(expected.get("comparison").is_some(), round == 2);
+        let mut first_comparisons = Vec::new();
+        for (i, run, n) in [(1, &mut single, 1), (2, &mut dozen, 12)] {
+            let fixture = &mut fixtures[i];
+            let mut boundary = fixture.advance(run, 16, true);
+            let sample = take_field(&mut boundary, "sample");
+            if round == 1 {
+                first_comparisons.push(take_field(&mut boundary, "comparison"));
+            }
+            assert_eq!(boundary, expected);
+            assert_eq!(sample["generation"], round);
+            assert_eq!(sample["tracks"].as_array().unwrap().len(), n);
+            assert_eq!(sample["gate"], 11.0);
+            for slot in 0..n {
+                assert_eq!(
+                    fixture.recorded[slot],
+                    (slot, run.caves.training[round - 1][0])
+                );
+                assert_eq!(sample["tracks"][slot][1][1], slot as f64);
+            }
+            assert!(hidden.parents == run.parents);
+            fixture.recorded.clear();
+        }
+        if round == 1 {
+            assert_eq!(first_comparisons[0], first_comparisons[1]);
+        }
+        assert!(fixtures[0].recorded.is_empty());
+    }
+}
+
+#[test]
+fn a_single_hidden_generation_returns_the_full_comparison() {
+    let mut run = session(1, 0);
+    let mut fixture = Fixture::default();
+    let update = fixture.advance(&mut run, 16, true);
+    assert_eq!(update["done"], true);
+    assert!(update.get("sample").is_none());
+    assert!(fixture.recorded.is_empty());
+    assert_eq!(fixture.replays, [run.caves.replay]);
+    assert_eq!(fixture.test, run.caves.test);
+    let comparison = &update["comparison"];
+    assert_eq!(comparison["early"], comparison["latest"]);
+    assert_eq!(comparison["earlyStats"], comparison["latestStats"]);
+    assert_eq!(comparison["earlyStats"]["trials"], 8);
+    let frames = comparison["early"]["tape"]["frames"].as_array().unwrap();
+    assert_eq!(frames.len(), 2);
+
+    // On the same seed, the previous winner must reproduce both measurements.
+    let save = run.checkpoint().unwrap();
+    let mut next = Session::continue_on(&save, &config(1, 0).to_string(), 0).unwrap();
+    let mut fixture = Fixture::default();
+    let update = fixture.advance(&mut next, 16, true);
+    assert_eq!(fixture.replays, [next.caves.replay; 2]);
+    assert_eq!(fixture.test, next.caves.test.repeat(2));
+    assert_eq!(next.caves.replay, run.caves.replay);
+    assert_eq!(update["comparison"]["early"], comparison["latest"]);
+    assert_eq!(
+        update["comparison"]["earlyStats"],
+        comparison["latestStats"]
+    );
+    assert_ne!(update["comparison"]["latest"], comparison["latest"]);
+    assert_ne!(
+        update["comparison"]["latestStats"],
+        comparison["latestStats"]
+    );
+}
+
+#[test]
+fn deferred_comparisons_match_visible_runs_across_resume_and_continuation() {
+    let mut old = session(1, 0);
+    Fixture::default().advance(&mut old, 16, true);
+    let save = old.checkpoint().unwrap();
+    for continued in [false, true] {
+        let start = |visible| {
+            let plan = config(13, visible).to_string();
+            if continued {
+                Session::continue_on(&save, &plan, 42).unwrap()
+            } else {
+                Session::new(&plan, 42).unwrap()
+            }
+        };
+        let mut reference = start(1);
+        let mut run = start(0);
+        let mut left = Fixture::default();
+        let mut right = Fixture::default();
+        for round in 1..=13 {
+            let visible = matches!(round, 3 | 11);
+            run.set_visible(u32::from(visible));
+            let mut expected = left.advance(&mut reference, 16, true);
+            let actual = right.advance(&mut run, 16, true);
+            if !visible {
+                take_field(&mut expected, "sample");
+                if round < 13 {
+                    take_field(&mut expected, "comparison");
+                    assert!(run.early.is_none());
+                }
+            }
+            assert_eq!(actual, expected, "round {round}, continued {continued}");
+            assert_eq!(left.training, right.training);
+            assert_eq!(left.validation, right.validation);
+            // The requested visibility is stored in the save header.
+            reference.set_visible(u32::from(visible));
+            let bytes = run.checkpoint().unwrap();
+            assert!(reference.checkpoint().unwrap() == bytes);
+            reference.set_visible(1);
+            if matches!(round, 1 | 9 | 10 | 12) {
+                run = Session::resume(&bytes).unwrap();
+            }
+        }
+    }
+}
+
+#[test]
+fn sample_is_immediate_once_and_runtime_edits_latch_at_the_next_start() {
+    let mut run = session(3, 12);
+    let mut fixture = Fixture::default();
+    let partial = fixture.advance(&mut run, 11, true);
+    assert!(partial.get("sample").is_none());
+    run.set_visible(0);
+    let ready = fixture.advance(&mut run, 1, true);
+    assert_eq!(ready["generation"], 0);
+    assert_eq!(ready["sample"]["generation"], 1);
+    assert_eq!(ready["sample"]["tracks"].as_array().unwrap().len(), 12);
+    let first = fixture.advance(&mut run, 4, true);
+    assert!(first.get("sample").is_none());
+    assert!(first.get("comparison").is_some());
+    assert!(fixture.advance(&mut run, 5, true).get("sample").is_none());
+    run.set_visible(u32::MAX);
+    let hidden = fixture.advance(&mut run, 11, true);
+    assert!(hidden.get("sample").is_none());
+    assert!(hidden.get("comparison").is_none());
+    assert!(run.early.is_none());
+    assert_eq!(fixture.replays, [run.caves.replay]);
+    assert_eq!(fixture.recorded.len(), 12);
+    let final_update = fixture.advance(&mut run, 16, true);
+    assert_eq!(
+        final_update["sample"]["tracks"].as_array().unwrap().len(),
+        16
+    );
+    assert_eq!(
+        final_update["comparison"]["early"],
+        first["comparison"]["early"]
+    );
+    assert_eq!(
+        final_update["comparison"]["earlyStats"],
+        first["comparison"]["earlyStats"]
+    );
+    assert!(final_update["done"].as_bool().unwrap());
+}
+
+#[test]
+fn tracks_are_bounded_measured_poses_including_the_final_frame() {
+    let mut sampling = Sampling::default();
+    sampling.visible = 1;
+    let mut recording = tape(0);
+    recording["frames"] = Value::Array(
+        (0..=301)
+            .map(
+                |t| json!({"t":t*10,"x":t,"y":2.5,"a":-0.75,"hp":51,"memory":[0.5],"rays":[[1,2]]}),
+            )
+            .collect(),
+    );
+    sampling.record_fixture(&recording);
+    let sample = serde_json::to_value(sampling.finish(1).unwrap()).unwrap();
+    let track = sample["tracks"][0].as_array().unwrap();
+    assert!(track.len() <= 100);
+    assert_eq!(track[0], json!([0.0, 0.0, 2.5, -0.75, 51.0]));
+    assert_eq!(track[1], json!([40.0, 4.0, 2.5, -0.75, 51.0]));
+    assert_eq!(
+        track.last().unwrap(),
+        &json!([3010.0, 301.0, 2.5, -0.75, 51.0])
+    );
+    assert!(sample.get("frames").is_none());
+    assert!(sample.get("hazards").is_none());
+}
+
+#[test]
+fn live_sample_preserves_the_tapes_obstacle_markers_once() {
+    let mut sampling = Sampling::default();
+    sampling.visible = 2;
+    let mut recording = tape(0);
+    recording["roof"] = json!([[0, 8], [4, 8], [7, 6], [9, 8], [22, 7]]);
+    recording["floor"] = json!([[0, 0], [12, 0], [15, 2], [18, 1], [22, 1]]);
+    recording["hazards"] = json!([
+        {"kind":"ice","side":"roof","start":4.0,"tip":7.0,"end":9.0},
+        {"kind":"thorns","side":"floor","start":12.0,"tip":15.0,"end":18.0}
+    ]);
+    sampling.record_fixture(&recording);
+    assert!(sampling.finish(1).is_none());
+    sampling.record_fixture(&recording);
+    let sample = serde_json::to_value(sampling.finish(1).unwrap()).unwrap();
+    assert_eq!(sample["hazards"], recording["hazards"]);
+    assert_eq!(sample["tracks"].as_array().unwrap().len(), 2);
+}
+
+// Use the full comparison as an independent reference for every public
+// number, including the widened f32s and the ordering of each pose.
+fn check_recordings(weights: &[f32], seed: [u8; 4], style: &str) -> Trial {
+    let net = Network::from_slice(weights).unwrap();
+    let play = |record| game::trial_planned(&net, u32::from_be_bytes(seed), style, record, None);
+    let mut sampling = Sampling::default();
+    sampling.visible = 1;
+    let plain = play(Recording::None);
+    let mut comparison = play(Recording::Comparison);
+    let mut tape = comparison.tape.take().unwrap();
+    let live = play(Recording::Live(&mut sampling));
+    assert_eq!(live, plain);
+    assert_eq!(comparison, plain);
+
+    let frames = take_field(&mut tape, "frames");
+    let (last, earlier) = frames.as_array().unwrap().split_last().unwrap();
+    assert_eq!(last["t"], plain.ms);
+    assert_eq!(last["hp"], plain.hp);
+    assert_eq!(last["rays"].as_array().unwrap().len(), 22);
+    assert_eq!(last["memory"].as_array().unwrap().len(), dd_neural::HIDDEN);
+    assert_eq!(tape.get("hazards").is_some(), style == "random");
+    for key in ["gateWindow", "finishWindow"] {
+        assert_eq!(tape.get(key).is_some(), style != "starter");
+    }
+    // At 15 Hz for up to ten seconds the only possible strides are 1 and 2.
+    let stride = if earlier.len() < 100 { 1 } else { 2 };
+    let track: Vec<_> = earlier
+        .iter()
+        .step_by(stride)
+        .chain([last])
+        .map(|frame| ["t", "x", "y", "a", "hp"].map(|key| frame[key].as_f64().unwrap()))
+        .collect();
+    tape["generation"] = json!(1);
+    tape["tracks"] = json!([track]);
+    // Serialize as the worker does. Direct conversion to Value would hide
+    // a switch from f64 to rounded f32 text in the live payload.
+    let sample = serde_json::to_string(&sampling.finish(1).unwrap()).unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&sample).unwrap(),
+        serde_json::from_str::<Value>(&tape.to_string()).unwrap()
+    );
+    plain
+}
+
+#[test]
+fn live_tracks_match_comparison_through_timeout_and_lethal_impact() {
+    let mut weights = [0.0; dd_neural::PARAM_COUNT];
+    for style in ["starter", "breeze", "random"] {
+        let timeout = check_recordings(&weights, *b"BELL", style);
+        assert_eq!(timeout.ms, 10_000);
+    }
+    weights[dd_neural::PARAM_COUNT - 2..].copy_from_slice(&[-3.5, 20.0]);
+    let crash = check_recordings(&weights, *b"BOOM", "chamber");
+    assert_eq!(crash.hp, 0);
+    assert!(crash.spin > 1.0 && crash.ms < 10_000);
+}
+
+#[test]
+fn live_tracks_match_comparison_through_the_finish() {
+    // Same one-cell winner as the generator v3 finish fixture.
+    let mut weights = [0.0; dd_neural::PARAM_COUNT];
+    for i in [27, 2104, 2760] {
+        weights[i] = 1.0;
+    }
+    weights[2964] = 0.2;
+    weights[2988] = 0.3;
+    weights[2989] = -0.2;
+    let winner = check_recordings(&weights, *b"Pip!", "gentle");
+    assert!(winner.finished && winner.checkpoint);
+    assert_eq!(winner.ms, 4575); // Between the regular 4533 and 4600 ms frames.
+}

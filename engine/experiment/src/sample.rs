@@ -1,0 +1,112 @@
+//! Live tracks contain only measured poses. A generation shares one outline.
+
+use serde::{Serialize, Serializer};
+use std::borrow::Cow;
+
+const MAX_FRAMES: usize = 100;
+
+// Keep the marker key order and number widths of the comparison tape.
+#[derive(Serialize)]
+#[cfg_attr(test, derive(serde::Deserialize))]
+pub(super) struct Marker {
+    pub end: f64,
+    pub kind: Cow<'static, str>,
+    pub side: Cow<'static, str>,
+    pub start: f64,
+    pub tip: f64,
+}
+
+#[derive(Serialize)]
+#[cfg_attr(test, derive(serde::Deserialize))]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Course {
+    pub length: f64,
+    pub height: f64,
+    pub gate: f64,
+    pub finish: f64,
+    // Inclusive centre heights at the two markers, omitted on Starter.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gate_window: Option<[f64; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub finish_window: Option<[f64; 2]>,
+    #[serde(serialize_with = "outline")]
+    pub roof: Vec<[f32; 2]>,
+    #[serde(serialize_with = "outline")]
+    pub floor: Vec<[f32; 2]>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hazards: Vec<Marker>,
+}
+
+// Preserve the exact widened numbers previously emitted via JSON values.
+fn outline<S: Serializer>(points: &[[f32; 2]], serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.collect_seq(points.iter().map(|point| point.map(f64::from)))
+}
+
+#[derive(Clone, Copy)]
+#[cfg_attr(test, derive(serde::Deserialize))]
+pub(super) struct Pose {
+    pub t: u32,
+    pub x: f32,
+    pub y: f32,
+    pub a: f32,
+    pub hp: u8,
+}
+
+impl Serialize for Pose {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        [
+            f64::from(self.t),
+            f64::from(self.x),
+            f64::from(self.y),
+            f64::from(self.a),
+            f64::from(self.hp),
+        ]
+        .serialize(serializer)
+    }
+}
+
+#[derive(Serialize)]
+pub(super) struct Sample {
+    generation: usize,
+    #[serde(flatten)]
+    course: Course,
+    tracks: Vec<Vec<Pose>>,
+}
+
+#[derive(Default)]
+pub(super) struct Sampling {
+    pub visible: usize,
+    course: Option<Course>,
+    tracks: Vec<Vec<Pose>>,
+    poses: Vec<Pose>,
+}
+
+impl Sampling {
+    pub fn begin(&mut self, course: impl FnOnce() -> Course) -> &mut Vec<Pose> {
+        if self.course.is_none() {
+            self.course = Some(course());
+            self.tracks.reserve(self.visible);
+        }
+        &mut self.poses
+    }
+
+    pub fn finish(&mut self, generation: usize) -> Option<Sample> {
+        let (last, earlier) = self.poses.split_last().expect("recorded final pose");
+        // Keep a regular stride through the game's fixed-rate frames. Always
+        // take the original terminal sample, even for an early crash.
+        let stride = earlier.len().div_ceil(MAX_FRAMES - 1).max(1);
+        let track = earlier
+            .iter()
+            .step_by(stride)
+            .chain([last])
+            .copied()
+            .collect();
+        self.poses.clear();
+        self.tracks.push(track);
+        (self.tracks.len() == self.visible).then(|| Sample {
+            generation,
+            course: self.course.take().expect("recorded course geometry"),
+            tracks: std::mem::take(&mut self.tracks),
+        })
+    }
+}

@@ -1,0 +1,187 @@
+use serde::{Deserialize, Serialize};
+
+use crate::evolution::{Candidate, COURSES};
+use crate::game::Trial;
+
+// The same eight names describe the user's multipliers and the resulting
+// signed contributions. Only the former default to one on input.
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub(super) struct Terms {
+    finish: f64,
+    progress: f64,
+    checkpoint: f64,
+    health: f64,
+    time: f64,
+    damage: f64,
+    spin: f64,
+    loss: f64,
+}
+
+impl Default for Terms {
+    fn default() -> Self {
+        Self {
+            finish: 1.0,
+            progress: 1.0,
+            checkpoint: 1.0,
+            health: 1.0,
+            time: 1.0,
+            damage: 1.0,
+            spin: 1.0,
+            loss: 1.0,
+        }
+    }
+}
+
+impl Terms {
+    pub fn from_values(
+        [finish, progress, checkpoint, health, time, damage, spin, loss]: [f64; 8],
+    ) -> Self {
+        Self {
+            finish,
+            progress,
+            checkpoint,
+            health,
+            time,
+            damage,
+            spin,
+            loss,
+        }
+    }
+
+    pub fn values(self) -> [f64; 8] {
+        [
+            self.finish,
+            self.progress,
+            self.checkpoint,
+            self.health,
+            self.time,
+            self.damage,
+            self.spin,
+            self.loss,
+        ]
+    }
+}
+
+#[derive(Serialize)]
+pub(super) struct Score {
+    pub total: f64,
+    terms: Terms,
+    #[serde(skip)]
+    completion: f64,
+    #[serde(skip)]
+    progress: f64,
+    #[serde(skip)]
+    hp: f64,
+    #[serde(skip)]
+    simulated_ms: u32,
+}
+
+impl Score {
+    pub fn new(trials: &[Trial; COURSES], weights: Terms) -> Self {
+        Self::for_trials(trials, weights)
+    }
+
+    pub fn for_trials<const N: usize>(trials: &[Trial; N], weights: Terms) -> Self {
+        const { assert!(N > 0) };
+        let mean = |value: fn(&Trial) -> f64| trials.iter().map(value).sum::<f64>() / N as f64;
+        let completion = mean(|t| f64::from(t.finished));
+        let progress = mean(|t| f64::from(t.progress));
+        let hp = mean(|t| f64::from(t.hp));
+        // One terminal outcome per cave. The game reports furthest valid
+        // progress and first checkpoint passage, even after a reversal.
+        let terms = Terms {
+            finish: weights.finish * 1000.0 * completion,
+            progress: weights.progress * 500.0 * progress,
+            checkpoint: weights.checkpoint * 200.0 * mean(|t| f64::from(t.checkpoint)),
+            health: weights.health * 0.5 * mean(|t| if t.finished { f64::from(t.hp) } else { 0.0 }),
+            time: weights.time * -0.0005 * mean(|t| f64::from(t.ms)),
+            damage: weights.damage * -0.5 * (100.0 - hp),
+            spin: weights.spin * -1.5 * mean(|t| (f64::from(t.spin) - 1.0).max(0.0)),
+            loss: weights.loss * -60.0 * mean(|t| f64::from(t.hp == 0)),
+        };
+        Self {
+            total: terms.values().iter().sum(),
+            terms,
+            completion,
+            progress,
+            hp,
+            simulated_ms: trials.iter().map(|t| t.ms).sum(),
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Summary {
+    best: f64,
+    median: f64,
+    completion: f64,
+    progress: f64,
+    mean_hp: f64,
+    terms: Terms,
+    simulated_ms: u32,
+}
+
+fn median(len: usize, at: impl Fn(usize) -> f64) -> f64 {
+    (at((len - 1) / 2) + at(len / 2)) / 2.0
+}
+
+impl Summary {
+    pub fn of_ranked(ranked: &[Candidate]) -> Self {
+        let mean = |value: fn(&Score) -> f64| {
+            ranked.iter().map(|p| value(&p.score)).sum::<f64>() / ranked.len() as f64
+        };
+        Self {
+            best: ranked[0].score.total,
+            median: median(ranked.len(), |i| ranked[i].score.total),
+            completion: mean(|s| s.completion),
+            progress: mean(|s| s.progress),
+            mean_hp: mean(|s| s.hp),
+            terms: ranked[0].score.terms,
+            simulated_ms: ranked.iter().map(|p| p.score.simulated_ms).sum(),
+        }
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Outcomes {
+    trials: usize,
+    progress: f64,
+    hp: u32,
+    times: Vec<u32>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Stats {
+    trials: usize,
+    completion: f64,
+    progress: f64,
+    mean_hp: f64,
+    median_ms: Option<f64>,
+}
+
+impl Outcomes {
+    pub fn add(&mut self, trial: Trial) {
+        self.trials += 1;
+        self.progress += f64::from(trial.progress);
+        self.hp += u32::from(trial.hp);
+        if trial.finished {
+            self.times.push(trial.ms);
+        }
+    }
+
+    pub fn stats(mut self) -> Stats {
+        let n = self.trials as f64;
+        self.times.sort_unstable();
+        Stats {
+            trials: self.trials,
+            completion: self.times.len() as f64 / n,
+            progress: self.progress / n,
+            mean_hp: f64::from(self.hp) / n,
+            median_ms: (!self.times.is_empty())
+                .then(|| median(self.times.len(), |i| f64::from(self.times[i]))),
+        }
+    }
+}

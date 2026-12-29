@@ -1,0 +1,322 @@
+//! Private Pip save v2. A small bounded header describes the exact number and
+//! order of fixed-size records. Never persist game frames or recurrent state.
+
+use dd_neural::Network;
+use serde::{Deserialize, Serialize};
+
+use crate::{game::CourseSection, Config, Pilot, Random, Session, Terms, VALIDATE_EVERY};
+
+const MAGIC: &[u8; 4] = b"PIPS";
+const VERSION: u8 = 2;
+const MAX_HEADER: usize = 2048;
+const PILOT_BYTES: usize = (Network::PARAM_COUNT + 1) * size_of::<f32>();
+
+// The package and rules together identify a compatible game build. Bump the
+// relevant rule even for changes that leave every record the same length.
+const GAME_BUILD: &str = concat!(env!("CARGO_PKG_NAME"), "@", env!("CARGO_PKG_VERSION"));
+const RULES: Rules = Rules {
+    motion: 2,
+    input_order: 1,
+    generator: 3,
+    seed_schedule: 1,
+    evolution: 1,
+    rewards: 2,
+    layout: 1,
+    dimensions: [32, 24, 16, 12, 2],
+    parameters: 2990,
+};
+
+#[derive(Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+struct Rules {
+    motion: u8,
+    input_order: u8,
+    generator: u8,
+    seed_schedule: u8,
+    evolution: u8,
+    rewards: u8,
+    layout: u8,
+    dimensions: [usize; 5],
+    parameters: usize,
+}
+
+const _: () = {
+    let layout = Network::LAYOUT;
+    let [inputs, encoded, hidden, decoded, outputs] = RULES.dimensions;
+    assert!(RULES.layout as u32 == layout.version);
+    assert!(inputs == layout.inputs);
+    assert!(encoded == layout.encoded);
+    assert!(hidden == layout.hidden);
+    assert!(decoded == layout.decoded);
+    assert!(outputs == layout.outputs);
+    assert!(RULES.parameters == Network::PARAM_COUNT);
+};
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Header {
+    build: String,
+    rules: Rules,
+    seed: u32,
+    random: u64,
+    generation: usize,
+    continued: bool,
+    population: usize,
+    generations: usize,
+    visible: usize,
+    style: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sections: Option<Vec<CourseSection>>,
+    preset: String,
+    // Preserve the actual multipliers, including the last bit and signed zero.
+    weights: [u64; 8],
+}
+
+impl Header {
+    fn config(&self) -> Result<Config, String> {
+        if self.build != GAME_BUILD {
+            return Err(format!(
+                "incompatible Pip checkpoint build, expected {GAME_BUILD}"
+            ));
+        }
+        if self.rules.generator == 2 {
+            return Err(
+                "incompatible Pip checkpoint rules, generator 2 saves use full-height gates and cannot be loaded with generator 3".into(),
+            );
+        }
+        if self.rules != RULES {
+            return Err("incompatible Pip checkpoint rules, input order or pilot layout".into());
+        }
+        Config {
+            population: self.population,
+            generations: self.generations,
+            visible: self.visible,
+            style: self.style.clone(),
+            sections: self.sections.clone(),
+            preset: self.preset.clone(),
+            weights: Terms::from_values(self.weights.map(f64::from_bits)),
+        }
+        .validate()
+    }
+
+    fn needs_initial(&self) -> bool {
+        self.generation / VALIDATE_EVERY < self.generations / VALIDATE_EVERY
+    }
+
+    // The current champion already leads the ranked population.
+    fn older_champions(&self) -> impl Iterator<Item = usize> {
+        (1..self.generation).filter(|&round| round == 1 || round % VALIDATE_EVERY == 0)
+    }
+
+    fn records(&self) -> usize {
+        let extra = if !self.continued {
+            0
+        } else if self.needs_initial() {
+            self.population // Slot zero also holds the previous plan's winner.
+        } else {
+            1
+        };
+        self.population + self.older_champions().count() + extra
+    }
+}
+
+// FNV-1a detects accidental corruption, including mixed same-length saves.
+fn checksum(bytes: &[u8]) -> u32 {
+    bytes.iter().fold(0x811c_9dc5, |hash, &byte| {
+        (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
+    })
+}
+
+// Called only on complete PILOT_BYTES chunks after checking the exact length.
+fn values(record: &[u8]) -> (f32, impl Iterator<Item = f32> + '_) {
+    let mut values = record
+        .chunks_exact(4)
+        .map(|s| f32::from_le_bytes(s.try_into().unwrap()));
+    (values.next().unwrap(), values)
+}
+
+fn read_pilot(record: &[u8]) -> Pilot {
+    let (sigma, weights) = values(record);
+    Pilot {
+        weights: weights.collect(),
+        sigma,
+    }
+}
+
+// Both operations validate the entire save. Only resume needs to materialise
+// frozen pilots or reconstruct the original draw order from the old seed.
+struct Checkpoint<'a> {
+    header: Header,
+    config: Config,
+    parents: Vec<Pilot>,
+    archive: &'a [u8],
+}
+
+impl<'a> Checkpoint<'a> {
+    fn read(bytes: &'a [u8]) -> Result<Self, String> {
+        let (prefix, rest) = bytes
+            .split_first_chunk::<7>()
+            .ok_or("truncated checkpoint")?;
+        if &prefix[..4] != MAGIC {
+            return Err("not a Pip checkpoint".into());
+        }
+        if prefix[4] != VERSION {
+            return Err(format!(
+                "unsupported Pip checkpoint version {}, expected {VERSION}",
+                prefix[4]
+            ));
+        }
+        let len = u16::from_le_bytes([prefix[5], prefix[6]]) as usize;
+        if len > MAX_HEADER {
+            return Err("checkpoint header too large".into());
+        }
+        let (metadata, rest) = rest
+            .split_at_checked(len)
+            .ok_or("truncated checkpoint header")?;
+        let header: Header = serde_json::from_slice(metadata)
+            .map_err(|e| format!("invalid checkpoint header: {e}"))?;
+        let config = header.config()?;
+        if !(1..=config.generations).contains(&header.generation) {
+            return Err("checkpoint generation out of range".into());
+        }
+        // Only validated population and generation bounds enter the size calculation.
+        let (records, sum) = rest.split_last_chunk::<4>().ok_or("truncated checkpoint")?;
+        if records.len() != header.records() * PILOT_BYTES {
+            return Err("truncated checkpoint or unexpected trailing bytes".into());
+        }
+        if checksum(&bytes[..bytes.len() - 4]) != u32::from_le_bytes(*sum) {
+            return Err("checkpoint checksum mismatch".into());
+        }
+        for record in records.chunks_exact(PILOT_BYTES) {
+            let (sigma, mut weights) = values(record);
+            if !(Pilot::MIN_SIGMA..=Pilot::MAX_SIGMA).contains(&sigma) {
+                return Err("checkpoint mutation strength out of range".into());
+            }
+            // dd-neural's finite arithmetic guarantee for layout 1.
+            if !weights.all(|w| w.abs() <= 1e18) {
+                return Err("checkpoint weight out of range".into());
+            }
+        }
+        let (ranked, archive) = records.split_at(header.population * PILOT_BYTES);
+        let parents = ranked.chunks_exact(PILOT_BYTES).map(read_pilot).collect();
+        Ok(Self {
+            header,
+            config,
+            parents,
+            archive,
+        })
+    }
+}
+
+impl Session {
+    /// Capture one complete generation. Keep the previous save until this
+    /// result has been stored successfully for the same bot.
+    pub fn checkpoint(&self) -> Result<Vec<u8>, String> {
+        if self.generation == 0 || !self.current.is_empty() {
+            return Err("checkpoint requires a complete generation".into());
+        }
+        let header = Header {
+            build: GAME_BUILD.to_owned(),
+            rules: RULES,
+            seed: self.caves.seed,
+            random: self.random.0,
+            generation: self.generation,
+            continued: self.prior.is_some(),
+            population: self.config.population,
+            generations: self.config.generations,
+            visible: self.config.visible,
+            style: self.config.style.clone(),
+            sections: self.config.sections.clone(),
+            preset: self.config.preset.clone(),
+            weights: self.config.weights.values().map(f64::to_bits),
+        };
+        let metadata = serde_json::to_vec(&header).map_err(|e| e.to_string())?;
+        if metadata.len() > MAX_HEADER {
+            return Err("checkpoint header too large".into());
+        }
+        let mut bytes = Vec::with_capacity(7 + metadata.len() + header.records() * PILOT_BYTES + 4);
+        bytes.extend(MAGIC);
+        bytes.push(VERSION);
+        bytes.extend((metadata.len() as u16).to_le_bytes());
+        bytes.extend(metadata);
+        let mut write = |pilot: &Pilot| {
+            bytes.extend(pilot.sigma.to_le_bytes());
+            for weight in &pilot.weights {
+                bytes.extend(weight.to_le_bytes());
+            }
+        };
+        for pilot in &self.parents {
+            write(pilot);
+        }
+        for (round, pilot) in &self.archive.champions {
+            if *round < self.generation {
+                write(pilot);
+            }
+        }
+        if let Some(prior) = &self.prior {
+            if header.needs_initial() {
+                for pilot in &self.archive.initial {
+                    write(pilot);
+                }
+            } else {
+                write(prior);
+            }
+        }
+        bytes.extend(checksum(&bytes).to_le_bytes());
+        Ok(bytes)
+    }
+
+    /// Restore the same experiment at its saved boundary. A completed
+    /// experiment stays complete. Comparisons are rebuilt lazily on demand.
+    pub fn resume(bytes: &[u8]) -> Result<Self, String> {
+        let Checkpoint {
+            header,
+            config,
+            parents,
+            archive,
+        } = Checkpoint::read(bytes)?;
+        let mut run = Self::start(config, header.seed);
+        run.generation = header.generation;
+        run.random = Random(header.random);
+        run.parents = parents;
+        let mut pilots = archive.chunks_exact(PILOT_BYTES).map(read_pilot);
+        for round in header.older_champions() {
+            run.archive.champions.push((round, pilots.next().unwrap()));
+        }
+        if run.generation == 1 || run.generation % VALIDATE_EVERY == 0 {
+            run.archive
+                .champions
+                .push((run.generation, run.parents[0].clone()));
+        }
+        if header.continued {
+            if header.needs_initial() {
+                run.archive.initial = pilots.collect();
+                run.prior = Some(run.archive.initial[0].clone());
+            } else {
+                run.prior = Some(pilots.next().unwrap());
+            }
+        } else if header.needs_initial() {
+            // A fresh run's original draw order follows from its seed alone.
+            // Rebuilding it must never move the saved reproduction stream.
+            let mut rng = Random::new(header.seed);
+            run.archive.initial = (0..header.population)
+                .map(|_| Pilot::fresh(&mut rng))
+                .collect();
+        }
+        Ok(run)
+    }
+
+    /// Start a new plan from this bot's ranked population. The supplied seed
+    /// chooses the new caves and draws. The old bytes remain untouched.
+    pub fn continue_on(bytes: &[u8], config_json: &str, seed: u32) -> Result<Self, String> {
+        let config = Config::parse(config_json)?;
+        let parents = Checkpoint::read(bytes)?.parents;
+        let mut run = Self::start(config, seed);
+        run.parents = parents;
+        run.prior = Some(run.parents[0].clone());
+        Ok(run)
+    }
+}
+
+#[cfg(test)]
+mod tests;

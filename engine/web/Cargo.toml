@@ -1,0 +1,14 @@
+[package]
+name = "dd-web"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+description = "Browser adapter for local Darwin's Drones practice sessions"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+dd-experiment = { path = "../experiment" }
+wasm-bindgen = "=0.2.100"
