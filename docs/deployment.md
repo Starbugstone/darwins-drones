@@ -7,7 +7,20 @@
 
 Work lands on `develop` first. Merging `develop` into `main` updates production.
 
-**Current state (29 December 2026):** Dot has created both subdomains. Each serves a temporary page from `~/apps/<name>/holding/public`. The deployer is not installed, and nothing polls. Dot does the [installation](#install-a-target) and decides when.
+**Current state (29 December 2026):** Dot has installed both targets, and both serve the static page. Polling is on, with one cron job each. The host's other cron jobs were verified unchanged.
+
+| Target | First deployed source commit | Artifact commit |
+| --- | --- | --- |
+| preprod | `c9cb323816fb2d901c194499aea063877b49de38` | `4e344f077fed4daf57d5cf254b0ccfdf857af5d4` |
+| production | `c498eada68920049dcf758169c995116a05bad22` | `8b900e26d9b7900bc64c35c4d68125095075d203` |
+
+Later pushes deploy automatically, so `/release.txt` is the record of what is live now. Checked from outside the host after installation:
+
+- HTTPS has a valid certificate, and HTTP redirects to it.
+- `/release.txt` starts with the source commit above.
+- `/` is the page in [`site/`](../site/index.html) and sends `X-Robots-Tag: noindex, nofollow`.
+
+A rollback has been tested in CI, not on the host. The [installation steps](#install-a-target) remain for rebuilding a target.
 
 These targets publish a static page saying the site is not open yet. Publishing anything else is separate work and needs the owner's approval.
 
