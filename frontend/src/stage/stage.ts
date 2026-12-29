@@ -28,9 +28,9 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
   const opacity: number[] = []
   const tags = comparisonTags()
   const focus = emptyPose(), previous = emptyPose()
-  let pip: HTMLCanvasElement, ghost: HTMLCanvasElement
+  let pip: HTMLCanvasElement | undefined, ghost: HTMLCanvasElement | undefined
   const fleet: HTMLCanvasElement[] = []
-  let flight = false
+  let flight: boolean | undefined
   let palette: string | undefined, accessory: string | undefined, expression: string | undefined
 
   try {
@@ -59,7 +59,7 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
 
   function pose(x: number, y: number, size: number, angle: number) {
     if (gpu) gpu.pose(x, y, size, angle)
-    else stamp(ctx, pip, x, y, size, angle)
+    else stamp(ctx, pip!, x, y, size, angle)
   }
 
   function resize(width: number, height: number, density: number) {
@@ -93,16 +93,23 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
       }
     }
     const look = props.look
-    if (!pip || flight !== !!terrain || palette !== look?.palette || accessory !== look?.accessory || expression !== look?.expression) {
-      flight = !!terrain
-      palette = look?.palette
-      expression = look?.expression
-      accessory = look?.accessory
-      const model = makePip(look, flight)
-      gpu?.model(model)
-      pip = rasterize(model, 100, 100, 5)
-      if (flight) ghost = sprite(pip, amber, -1)
-      fleet.length = 0
+    const changed = flight !== !!terrain || palette !== look?.palette
+      || accessory !== look?.accessory || expression !== look?.expression
+    // The WebGL lead needs a CPU portrait only for the comparison ghost or
+    // after context loss. Rebuild the mesh on demand instead of retaining it.
+    const needsPortrait = !gpu || !!runs
+    if (changed || (needsPortrait && !pip)) {
+      const model = makePip(look, !!terrain)
+      if (changed) {
+        flight = !!terrain
+        palette = look?.palette
+        expression = look?.expression
+        accessory = look?.accessory
+        gpu?.model(model)
+        ghost = undefined
+        fleet.length = 0
+      }
+      pip = needsPortrait ? rasterize(model, 100, 100, 5) : undefined
     }
     ctx.clearRect(0, 0, w, h)
     if (!scene || !terrain || !mask) {
@@ -191,6 +198,7 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
         const shared = lead.index >= 0 && Math.hypot(view.x(lead.x) - x, view.y(lead.y) - y) < 3
         marker(ctx, x, y, radius, shared ? 'overlap' : 'early', reduced)
         ctx.globalAlpha = .84
+        ghost ??= sprite(pip!, amber, -1)
         stamp(ctx, ghost, x, y, size, p.angle)
       }
       if (sample && p.ended) stopped(ctx, x, y, radius, p.x > terrain.length / 2)

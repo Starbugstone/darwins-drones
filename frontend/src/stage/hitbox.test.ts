@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Frame, Sample } from '../types'
 import { flightRadius, readFlightPose } from './hitbox'
+import * as mesh from './mesh'
 import { makePip } from './pip'
 import { projection } from './projection'
 import { emptyPose, fitCave, makeCamera, type Camera, type Pose } from './replay'
@@ -107,6 +108,7 @@ function context() {
 }
 
 afterEach(() => {
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
   drawScene.mockReset()
   drawInset.mockClear()
@@ -177,6 +179,27 @@ it('drops old listeners and falls back once even if the lost renderer fails to d
   expect(dispose).toHaveBeenCalledTimes(2)
 })
 
+it('waits for context loss before rasterizing the WebGL lead and reuses its 2D portrait', () => {
+  const raster = vi.spyOn(mesh, 'rasterize')
+  const { ctx, gl, stage, props, names } = testStage(surface(), { onLoss: () => draw() })
+  stage.render(props, 280, 270, 2, false, false, names)
+  const draw = () => stage.render({ ...props, sample: room, visible: 1 }, 280, 270, 2, false, false, names)
+  draw()
+  expect(raster).not.toHaveBeenCalled()
+  gl.dispatchEvent(new Event('webglcontextlost'))
+  expect(ctx.drawImage).toHaveBeenCalledOnce()
+  draw()
+  expect(raster).toHaveBeenCalledOnce()
+  expect(raster).toHaveBeenCalledWith(expect.anything(), 100, 100, 5)
+  expect(ctx.drawImage).toHaveBeenCalledTimes(2)
+  expect(ctx.drawImage.mock.calls[0]![0]).toBe(ctx.drawImage.mock.calls[1]![0])
+  const look = { name: 'Pip', palette: 'mint', accessory: 'bow', expression: 'wink' }
+  stage.render({ ...props, look, sample: room, visible: 1 }, 280, 270, 2, false, false, names)
+  expect(raster).toHaveBeenCalledTimes(2)
+  expect(ctx.drawImage.mock.lastCall![0]).not.toBe(ctx.drawImage.mock.calls[0]![0])
+  stage.dispose()
+})
+
 it('culls offscreen pilots during ordinary scrolling and forwards Full even with no visible pilots', () => {
   const { ctx, stage, props, names } = testStage()
   const sample = { ...room, tracks: [room.tracks[0]!, [[0, 1.25, 5.25, 0, 100]]] }
@@ -237,13 +260,19 @@ it('uses the same measured circle and cached cave clip for WebGL, the fleet and 
   stage.render(props, 280, 270, 2, false, false, names)
   expect(gl.style.transform).toContain(`scale(${280 * .54 / 100})`)
 
-  gl.dispatchEvent(new Event('webglcontextlost'))
   ctx.drawImage.mockClear()
   const run = { finished: false, checkpoint: false, progress: 0, ms: 0, hp: 100,
     tape: { ...room, frames: room.tracks[1]!.map(frame) } }
   const stats = { trials: 1, completion: 0, progress: 0, meanHp: 100, medianMs: null }
   const comparison = { seed: 1, early: run, latest: run, earlyStats: stats, latestStats: stats }
+  stage.render({ ...props, sample: room, visible: 1 }, 968, 557, 1, true, false, names)
+  const raster = vi.spyOn(mesh, 'rasterize')
   stage.render({ ...props, comparison }, 968, 557, 1, true, false, names)
+  expect(ctx.drawImage).toHaveBeenCalledOnce() // The early champion uses a 2D ghost even with WebGL.
+  gl.dispatchEvent(new Event('webglcontextlost'))
+  ctx.drawImage.mockClear()
+  stage.render({ ...props, comparison }, 968, 557, 1, true, false, names)
+  expect(raster).toHaveBeenCalledOnce()
   expect(ctx.drawImage).toHaveBeenCalledTimes(2)
   for (const draw of ctx.drawImage.mock.calls) {
     expect(draw[3]).toBeCloseTo(2 * flightRadius(view))
