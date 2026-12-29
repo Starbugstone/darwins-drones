@@ -22,6 +22,7 @@ Preconditions: the baseline.
 
 - **Let it play.** Run `"$V" probe "$RUN" replay`. The cards advance in order and Results opens with its heading focused. The table ends with Finish at `01:08.420`.
 - **Pause it.** The same probe chooses `Pause`, and `Split 1` stays. After `Resume`, `Split 2` appears. It also stays while Settings is open.
+- **Change motion while watching.** The same probe switches the device's reduced motion on and off at 320 pixels. `Skip to result` keeps focus both ways. If the focused `Pause` or `Resume` goes away, focus moves to the heading, which is on screen. Results does not open, and the replay returns to the same card, still paused if it was.
 - **Leave and return.** The same probe chooses `Replay`, `Skip to result` and `Arcade home`.
 - **Use the keyboard and reduced motion.** Run `"$V" smoke "$RUN" solo`. Tab reaches `Watch replay` and Enter opens it. The narrow pass uses reduced motion, so it shows a table and no `Pause`.
 - **Read it in French.** The same smoke run opens `Résultats`. Times use a decimal comma, such as `01:08,420`; check this in `solo-*-fr-results.png`.

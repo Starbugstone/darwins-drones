@@ -107,6 +107,56 @@ async function shell(browser) {
   await panel.waitFor({ state: 'hidden' });
 }
 
+/** Changes the device preference and waits until the shell has redrawn for it. */
+async function motion(page, reduced) {
+  await page.emulateMedia({ reducedMotion: reduced ? 'reduce' : 'no-preference' });
+  await page.locator(reduced ? 'body[data-reduced]' : 'body:not([data-reduced])').waitFor();
+}
+
+/** The Pause button goes away when motion is reduced. Focus must land somewhere safe and visible. */
+async function replayMotion(browser) {
+  const page = await open(browser, { width: 320, height: 640, mobile: true });
+  const stays = async (label) => {
+    await page.clock.runFor(15000);
+    assert.equal(new URL(page.url()).hash, '#replay', `${label} must not open Results`);
+  };
+  const card = (label) => main(page).getByText(label, { exact: true }).waitFor();
+  await page.clock.install();
+  await visit(page, 'replay');
+  const skip = main(page).getByRole('link', { name: 'Skip to result' });
+  await skip.focus();
+  for (const reduced of [true, false]) {
+    await motion(page, reduced);
+    assert(await focused(skip), `Skip to result must keep focus when reduced motion becomes ${reduced}`);
+  }
+  await page.clock.runFor(3600);
+  await card('Split 2');
+  await button(main(page), 'Pause').press('Enter');
+  for (const label of ['Resume', 'Pause']) {
+    const control = button(main(page), label);
+    if (label === 'Pause') await button(main(page), 'Resume').press('Enter');
+    assert(await focused(control));
+    await motion(page, true);
+    await headingFocused(page);
+    const inView = await main(page).getByRole('heading', { level: 1 }).evaluate((el) => {
+      const { top, bottom } = el.getBoundingClientRect();
+      return top >= 0 && bottom <= innerHeight;
+    });
+    assert(inView, `The heading must be on screen after ${label} goes away`);
+    await stays('Reduced motion');
+    if (label === 'Resume') await capture(page, 'motion-reduced-320');
+    await motion(page, false);
+    await control.waitFor();
+    await card('Split 2');
+    if (label === 'Resume') {
+      await stays('A paused replay');
+      await card('Split 2');
+    }
+  }
+  await page.clock.runFor(3600);
+  await card('Split 3');
+}
+
 async function replay(browser) {
   const page = await open(browser);
   const card = (label) => main(page).getByText(label, { exact: true });
@@ -147,6 +197,7 @@ async function replay(browser) {
   await main(page).getByRole('link', { name: 'Skip to result' }).click();
   await main(page).getByRole('link', { name: 'Arcade home' }).click();
   await page.waitForURL(`${start}#home`);
+  await replayMotion(browser);
 }
 
 /** Counts tiles whose drawing is faded, and tiles faded as a whole, which would fade their focus ring. */
@@ -166,6 +217,8 @@ async function studio(browser) {
   const grid = page.getByRole('grid');
   const selected = grid.getByRole('gridcell', { selected: true });
   const board = (label) => page.getByRole('grid', { name: label, exact: true }).waitFor();
+  // The zoom level is also a status by role, so match the attribute.
+  const announced = () => page.locator('main [role="status"]').textContent();
   await button(page, 'See it on the board').click();
   assert.equal(await page.evaluate(() => document.activeElement.matches('h3') && document.activeElement.textContent), 'Prism Grotto');
   await button(page, 'Next mosaic').click();
@@ -174,8 +227,15 @@ async function studio(browser) {
   await button(page, 'Previous mosaic').click();
   await button(page, 'Previous mosaic').click();
   await board('Moonglass Atrium');
+  assert.equal(await announced(), 'Moonglass Atrium is on the board.');
+  await button(page, 'See it on the board').click();
+  await board('Prism Grotto');
+  assert.equal(await announced(), '', 'The title button must clear the old announcement');
+  await button(page, 'Previous mosaic').click();
+  assert.equal(await announced(), 'Moonglass Atrium is on the board.');
   await button(page, 'Velvet Lagoon').click();
   await board('Velvet Lagoon');
+  assert.equal(await announced(), '', 'A gallery card must clear the old announcement');
   assert.equal(await button(page, 'Velvet Lagoon').getAttribute('aria-current'), 'true');
 
   const closeUp = page.getByRole('region', { name: 'Close-up' });
@@ -215,6 +275,10 @@ async function studio(browser) {
   assert.notEqual(await current.evaluate((el) => getComputedStyle(el, '::after').outlineStyle), 'none', 'The tile must show focus');
   assert.deepEqual(await faded(page), { drawings: others, tiles: 0 }, 'The focus ring must keep its full strength');
   await capture(page, 'spotlight-keyboard-return');
+  assert.match(await announced(), /^Faceted star, /);
+  await page.keyboard.press('Enter');
+  assert.equal(await selected.count(), 1);
+  assert.equal(await announced(), '', 'Choosing a tile must clear the palette announcement');
 }
 
 async function profile(browser) {
