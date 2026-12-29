@@ -4,7 +4,7 @@
 
 A player trains an autonomous drone to navigate procedural caves, watches it learn, and races saved pilots against other players. The player can change the incentives, inspect the pilot's decisions, and compare different generations on the same course.
 
-The design is agreed. The [implementation baseline](implementation-baseline.md) sets the starting parameters for testing. The [monthly championship](monthly-championship.md) defines scoring, attempts, and the checkpoint replay. A synthetic [Phase 0 benchmark](phase-0.md) is available. The game engine and playable build are still pending.
+The design is agreed. The [implementation baseline](implementation-baseline.md) sets the starting parameters for testing. The [monthly championship](monthly-championship.md) defines scoring, attempts, and the checkpoint replay. The [Phase 0 results](phase-0-results.md) support development on o2switch. The game engine and playable build are still pending.
 
 ## Confirmed scope
 
@@ -171,7 +171,7 @@ Benchmark on desktop and mobile with zero, a few, and many visible drones. Recor
 
 Run the shared Rust engine locally in WebAssembly workers. Render with Three.js and manage the UI in Vue. Save progress to IndexedDB and synchronise signed-in accounts with Symfony and MariaDB. No installation is required. Closing the browser stops training.
 
-Run official attempts on a trusted server. [Phase 0](phase-0.md) checks Node with WebAssembly and native Rust on o2switch before selecting the execution route. See the [implementation baseline](implementation-baseline.md) for the stack, tests, storage, access, accessibility, audio, and commercial decisions.
+Symfony queues official attempts. A single cron-triggered Node.js worker on o2switch runs the shared Wasm module and exits after a bounded batch. Return results asynchronously under the [hosting decision](phase-0-results.md). See the [implementation baseline](implementation-baseline.md) for the stack, tests, storage, access, accessibility, audio, and commercial decisions.
 
 ## Saves and competition
 
@@ -198,7 +198,7 @@ Private leagues, endurance events, achievements, and engineering budgets remain 
 
 ## Delivery order
 
-**[Phase 0. Hosting feasibility](phase-0.md)** tests server execution paths with a synthetic workload. Repeat the parity and performance checks with the real engine before ranked play.
+**[Phase 0](phase-0-results.md)** confirmed scheduled execution for the synthetic workload. Start the [browser comparison](first-experiment.md#phase-01-browser-and-node-comparison) alongside the flight experiment. Repeat parity and performance checks with the real engine before ranked play.
 
 1. **Flight experiment.** Train one chassis with sensors, HP, and recurrent memory on random caves that share one design. Replay early and late pilots on the same unseen cave.
 2. **Training controls.** Add selectable drone types, training styles, the reward editor, and independent population, concurrency, and visibility controls. Verify that rendering leaves results unchanged.

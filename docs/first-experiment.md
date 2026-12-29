@@ -2,7 +2,20 @@
 
 Can a recurrent pilot learn to fly through unfamiliar caves while the player watches only a handful of drones?
 
-Use the [implementation baseline](implementation-baseline.md) for the first run. Record any changes to the starting values. The [Phase 0 checks](phase-0.md) measure hosting feasibility. Record separate results for the actual flight engine.
+Use the [implementation baseline](implementation-baseline.md) for the first run. Record any changes to the starting values. The [Phase 0 results](phase-0-results.md) establish server runtime feasibility. Record separate results for the actual flight engine.
+
+## Phase 0.1 browser and Node comparison
+
+The original host run could not open the browser fixture. Close that gap while the first flight model is in development.
+
+1. Run `node tools/phase0/drone-runner-check.cjs` with Node 24. Capture the JSON, version and commit. Generate the self-contained HTML from that same revision with `node tools/phase0/drone-runner-check.cjs --browser-html`.
+2. In Playwright, load the generated HTML into a real Chromium page with `page.setContent(html)`. This removes the need to open a local file or serve a public test page. Read the JSON text from `#result`. Fail the test on exceptions, absent output, or a failed assertion.
+3. Require both reports to pass, repeat all six runs and agree on workload version, work counts and every numeric field in `finalState`. Ignore timings and runtime-specific metrics. Log both versions and the first differing field. Run this comparison in GitHub Actions.
+4. Label the outcome browser versus CI Node. The historical report does not include raw final-state values. To claim parity with o2switch, compare with output from the matching revision on that host.
+
+### Repeat with the game engine
+
+Build the Wasm module once and load those bytes in both runtimes. Use a fixed test pilot, a non-competition seed, fixed initial state, and versioned rules. Include a clean finish, a damaging collision, and a timeout. Compare checkpoint order and ticks, impacts, health, termination tick, score and final state. Report the first divergent tick. Investigate differences before using seed-only replays. Synthetic agreement cannot certify game behaviour.
 
 ## Build the smallest useful flight
 

@@ -2,7 +2,9 @@
 
 Train an autonomous drone to navigate procedural caves. Watch its sensors and steering as it learns, then race a saved pilot against other players on one shared course each month.
 
-**Design stage.** Start with the [Phase 0 hosting checks](docs/phase-0.md). The repository includes a synthetic benchmark and the project plans. There is no playable build yet.
+**Ready for the first prototype.** The [o2switch tests](docs/phase-0-results.md) passed for scheduled Node.js and WebAssembly execution. Browser parity and production performance still need testing. There is no playable build yet.
+
+Start with the [development handoff](AGENTS.md). The first tasks are a real-browser comparison and a reference drone flying through a short procedural cave.
 
 ## Start here
 
@@ -11,7 +13,8 @@ Train an autonomous drone to navigate procedural caves. Watch its sensors and st
 | [Project brief](docs/project-brief.md) | Approved scope, drone roster, training styles, and delivery order. |
 | [Monthly championship](docs/monthly-championship.md) | Five daily attempts, ranking, a checkpoint replay during the month, and the course reveal afterwards. |
 | [Implementation baseline](docs/implementation-baseline.md) | Flight, 32 inputs, GRU evolution, browser workload, stack, accounts, and presentation. |
-| [Phase 0](docs/phase-0.md) · [Dot prompt](docs/dot-phase-0.md) | Test the o2switch runner options and compare a browser run with the server. |
+| [Phase 0 results](docs/phase-0-results.md) | Measurements, hosting constraints, worker architecture and ranked release checks. |
+| [Phase 0 runbook](docs/phase-0.md) | Reproduction steps and the synthetic test scripts. |
 | [First experiment](docs/first-experiment.md) | How to test recurrent learning, compare pilots on unfamiliar terrain, and measure browser performance. |
 
 ## Run the synthetic benchmark
@@ -22,7 +25,7 @@ With Node 24, run the following command at the repository root. It requires no p
 node tools/phase0/drone-runner-check.cjs
 ```
 
-The check prints JSON for six repeated flights. It exercises Wasm vector operations with a JavaScript controller and simplified physics. A local pass leaves hosting and the real Rust simulation unverified.
+The check prints JSON for six repeated flights. It exercises Wasm vector operations with a JavaScript controller and simplified physics. The [browser comparison](docs/first-experiment.md#phase-01-browser-and-node-comparison) uses this same fixture. Measure the real Rust engine separately.
 
 ## How a season works
 
@@ -41,4 +44,4 @@ After a ranked attempt, watch your drone race your previous best along two strai
 - Save training runs and multiple pilots per account.
 - Rotate the official course monthly. Keep player-defined training rewards separate from competition scoring.
 
-The planned implementation uses Vue, Three.js, and Rust compiled to WebAssembly for browser training, with Symfony and MariaDB for accounts and persistence. The first experiment will test the simulation and training approach before the team commits to performance targets.
+The planned implementation uses Vue, Three.js, and Rust compiled to WebAssembly for browser training, with Symfony and MariaDB for accounts and persistence. For official races, Symfony queues attempts and returns an ID. A short-lived Node.js worker runs the shared Wasm module on o2switch under cron.

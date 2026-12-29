@@ -1,8 +1,6 @@
 # Phase 0. Can o2switch run an official flight?
 
-**Status**. Host verification pending. The decision is where to execute one submitted pilot. Population training stays in the player's browser. A ranked result must come from a trusted server even if the preferred host cannot run it.
-
-Compare two builds of the shared engine. The first candidate is the browser's WebAssembly module under Node, started by Symfony CLI or directly by cron. The second is a native Rust executable. Neither requires an always-on Node server.
+**Run completed on 29 December 2026.** See the [measurements and hosting decision](phase-0-results.md). The scheduled Node and Wasm route passed. The [browser comparison](first-experiment.md#phase-01-browser-and-node-comparison) remains open. This is a reproduction guide. No new hosting run is required to start development.
 
 [Dot handoff](dot-phase-0.md) · [Benchmark](../tools/phase0/drone-runner-check.cjs) · [First engine experiment](first-experiment.md)
 
@@ -59,13 +57,14 @@ Missing vendor files mean UNTESTED. An unavailable proc_open blocks both PHP lau
 
 ## C. Native Rust smoke test
 
-Check whether the hosting plan allows a short, user-owned CLI executable. Respect any restriction. Build only [native-check.rs](../tools/phase0/native-check.rs) on a trusted workstation targeting the host's Linux architecture. Do not install a toolchain on the host. For a compatible Linux x86-64 build environment with the musl target installed, use the following command.
+The [native test](../tools/phase0/native-check.rs) passed on the workstation. The account review excluded native execution on o2switch. Keep the binary off the shared host. For a local-only repeat, build and run it inside a temporary workstation directory.
 
 ```sh
-rustc --edition=2021 -O --target x86_64-unknown-linux-musl native-check.rs -o native-check
+rustc --edition=2021 -O native-check.rs -o native-check
+./native-check
 ```
 
-Copy that binary into the private directory, check the transferred file matches the build, then run `chmod 700 native-check` and `timeout 5s ./native-check`. Expect `PASS native-rust ticks=14400 decisions=3600`. Distinguish an unavailable compiler or incompatible target from a host refusal. This checks execution permission for a short program only.
+Expected output is `PASS native-rust ticks=14400 decisions=3600`.
 
 ## D. Real scheduled run
 
@@ -105,7 +104,7 @@ Report the commit and UTC date. Use PASS, FAIL, BLOCKED or UNTESTED with short e
 | Browser | Browser version and field comparison |
 | Cleanup | Cron, temporary files, processes, untouched live services |
 
-**Decision.** Prefer testing Node with the real Wasm engine if direct Node and a scheduled route work. Use direct cron when PHP cannot start children. A PHP CLI pass alone does not prove a scheduler or web request can launch the job. A native smoke pass keeps that option open. If neither route works, evaluate a separate trusted runner before enabling ranked play.
+**Selected route.** Use a short-lived cron-triggered Node and Wasm worker. Symfony CLI with Process remains a tested alternative. See the [Phase 0 results](phase-0-results.md) for limitations.
 
 **Deferred until the engine exists.** Compare browser and server on the same recorded flights, including checkpoint order, completion tick, collisions, HP, and score. Measure full job time including startup, queue, storage, and summary creation. Verify host usage terms and representative resource limits before enabling ranked play. Never accept client-reported race results as a fallback.
 
