@@ -1,4 +1,6 @@
 //! Practice fixtures for motion v2 and generator v3. Tags are local seeds.
+mod scrolling;
+
 use super::fixtures::{finish_pilot, impact_pilot, timeout_pilot, BOOM, PIP};
 use super::*;
 use dd_neural::PARAM_COUNT;

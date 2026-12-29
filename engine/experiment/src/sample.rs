@@ -5,6 +5,14 @@ use std::borrow::Cow;
 
 const MAX_FRAMES: usize = 100;
 
+#[derive(Serialize)]
+#[cfg_attr(test, derive(serde::Deserialize))]
+pub(super) struct Checkpoint {
+    pub x: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub window: Option<[f64; 2]>,
+}
+
 // Keep the marker key order and number widths of the comparison tape.
 #[derive(Serialize)]
 #[cfg_attr(test, derive(serde::Deserialize))]
@@ -21,6 +29,12 @@ pub(super) struct Marker {
 #[serde(rename_all = "camelCase")]
 pub(super) struct Course {
     pub length: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub screen_width: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub time_limit_ms: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub checkpoints: Option<Vec<Checkpoint>>,
     pub height: f64,
     pub gate: f64,
     pub finish: f64,
@@ -95,6 +109,17 @@ impl Sampling {
         // Keep a regular stride through the game's fixed-rate frames. Always
         // take the original terminal sample, even for an early crash.
         let stride = earlier.len().div_ceil(MAX_FRAMES - 1).max(1);
+        // For scrolling caves keep gaps at most three 15 Hz frames
+        // (200 ms), up to 181 poses for the longest practice flight.
+        let stride = if self
+            .course
+            .as_ref()
+            .is_some_and(|c| c.screen_width.is_some())
+        {
+            stride.min(3)
+        } else {
+            stride
+        };
         let track = earlier
             .iter()
             .step_by(stride)

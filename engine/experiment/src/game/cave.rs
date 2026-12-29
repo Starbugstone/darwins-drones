@@ -1,7 +1,7 @@
 //! Local crystal caves. The knots are also the edges drawn on the tape.
 //! Each span is straight. Only the two ends of the room are vertical.
 
-use super::{hazards::Hazard, sections::MAX_SECTIONS};
+use super::{hazards::Hazard, route::Scroll, sections::MAX_SECTIONS, TIMEOUT_TICKS};
 
 const SPAN: f32 = 8.0;
 const SPANS: usize = 12;
@@ -12,7 +12,7 @@ pub(super) const RADIUS: f32 = 1.25;
 // The original rooms keep 12 spans. The finer grid leaves enough points
 // for short bends and for courses with five sections.
 pub(super) const SECTION_SPANS: usize = SPANS * 2;
-pub(super) type Wall = [f32; SECTION_SPANS + 1];
+pub(super) type Window = Option<[f32; 2]>;
 
 #[derive(Debug, PartialEq)]
 pub(super) struct Cave {
@@ -20,11 +20,12 @@ pub(super) struct Cave {
     pub start: f32,
     pub gate: f32,
     pub finish: f32,
-    pub gate_window: Option<[f32; 2]>,
-    pub finish_window: Option<[f32; 2]>,
-    pub floor: Wall,
-    pub roof: Wall,
-    pub hazards: [Option<Hazard>; MAX_SECTIONS],
+    pub gate_window: Window,
+    pub finish_window: Window,
+    pub scroll: Option<Scroll>,
+    pub floor: Vec<f32>,
+    pub roof: Vec<f32>,
+    pub hazards: Vec<Option<Hazard>>,
 }
 
 pub(super) fn draws(mut seed: u32) -> impl FnMut(f32) -> f32 {
@@ -35,20 +36,30 @@ pub(super) fn draws(mut seed: u32) -> impl FnMut(f32) -> f32 {
 }
 
 impl Cave {
+    pub fn length(&self) -> f32 {
+        self.scroll.as_ref().map_or(LENGTH, Scroll::length)
+    }
+
+    pub fn timeout_ticks(&self) -> u32 {
+        self.scroll
+            .as_ref()
+            .map_or(TIMEOUT_TICKS, Scroll::timeout_ticks)
+    }
+
     pub(super) fn spacing(&self) -> f32 {
-        LENGTH / self.spans as f32
+        self.length() / self.spans as f32
     }
 
     fn span(&self, x: f32) -> usize {
         ((x / self.spacing()) as usize).min(self.spans - 1)
     }
 
-    fn height(&self, wall: &Wall, x: f32) -> f32 {
+    fn height(&self, wall: &[f32], x: f32) -> f32 {
         let i = self.span(x);
         wall[i] + (wall[i + 1] - wall[i]) * (x / self.spacing() - i as f32)
     }
 
-    pub fn outline(&self, wall: &Wall) -> Vec<[f32; 2]> {
+    pub fn outline(&self, wall: &[f32]) -> Vec<[f32; 2]> {
         wall[..=self.spans]
             .iter()
             .enumerate()
@@ -95,8 +106,8 @@ impl Cave {
         // A flat ledge through x=16, then a single broad arch. Even the
         // narrow style has half-gap >= 7.5. Across *any* two spans the
         // centre varies by <= 11, leaving >= 4 clear for Pip's 2.5 diameter.
-        let mut floor = [base - half_width; SECTION_SPANS + 1];
-        let mut roof = [base + half_width; SECTION_SPANS + 1];
+        let mut floor = vec![base - half_width; SECTION_SPANS + 1];
+        let mut roof = vec![base + half_width; SECTION_SPANS + 1];
         for i in 3..=SPANS {
             let x = i as f32 * SPAN;
             let run = if x < gate { gate - 16.0 } else { LENGTH - gate };
@@ -116,7 +127,8 @@ impl Cave {
             finish_window: None,
             floor,
             roof,
-            hazards: [None; MAX_SECTIONS],
+            hazards: vec![None; MAX_SECTIONS],
+            scroll: None,
         };
         if style == "chamber" {
             // Draw only after the walls. Each window spans about four sprite
@@ -128,8 +140,8 @@ impl Cave {
     }
 
     fn intro(start: f32, gate: f32, finish: f32, ledge: f32, gap: f32, rise: f32) -> Self {
-        let mut floor = [ledge; SECTION_SPANS + 1];
-        let mut roof = [ledge + gap; SECTION_SPANS + 1];
+        let mut floor = vec![ledge; SECTION_SPANS + 1];
+        let mut roof = vec![ledge + gap; SECTION_SPANS + 1];
         let spacing = LENGTH / SECTION_SPANS as f32;
         // Pip starts at floor[0] even when the ledge is far into the room.
         // Keep it level for at least a full sprite width beyond the start.
@@ -156,7 +168,8 @@ impl Cave {
             finish_window: None,
             floor,
             roof,
-            hazards: [None; MAX_SECTIONS],
+            hazards: vec![None; MAX_SECTIONS],
+            scroll: None,
         }
     }
 
@@ -168,7 +181,7 @@ impl Cave {
     // The tightest point is the tangent to the facet, or its nearest end
     // if the tangent lies beyond the segment. Mirror the roof for the same
     // calculation. This includes spikes just to either side of the curtain.
-    fn centre_limit(&self, wall: &Wall, x: f32, sign: f32) -> f32 {
+    fn centre_limit(&self, wall: &[f32], x: f32, sign: f32) -> f32 {
         let step = self.spacing();
         let mut limit = f32::NEG_INFINITY;
         for i in self.span(x - RADIUS)..=self.span(x + RADIUS) {
@@ -184,33 +197,45 @@ impl Cave {
     }
 
     pub(super) fn with_windows(mut self, fraction: f32, centres: [f32; 2]) -> Self {
-        let window = |x, centre: f32| {
-            let low = self.centre_limit(&self.floor, x, 1.0);
-            let high = self.centre_limit(&self.roof, x, -1.0);
-            let span = high - low;
-            let mid = low + span * centre;
-            let half = span * fraction * 0.5;
-            debug_assert!(low < mid - half && mid + half < high);
-            Some([mid - half, mid + half])
-        };
-        let gate = window(self.gate, centres[0]);
-        self.finish_window = window(self.finish, centres[1]);
-        self.gate_window = gate;
+        let gate = self.window(self.gate, fraction, centres[0]);
+        self.finish_window = Some(self.window(self.finish, fraction, centres[1]));
+        self.gate_window = Some(gate);
         self
     }
 
-    pub fn target(&self, checkpoint: bool) -> (f32, Option<[f32; 2]>) {
-        if checkpoint {
-            (self.finish, self.finish_window)
-        } else {
-            (self.gate, self.gate_window)
+    pub(super) fn window(&self, x: f32, fraction: f32, centre: f32) -> [f32; 2] {
+        let low = self.centre_limit(&self.floor, x, 1.0);
+        let high = self.centre_limit(&self.roof, x, -1.0);
+        let span = high - low;
+        let mid = low + span * centre;
+        let half = span * fraction * 0.5;
+        debug_assert!(low < mid - half && mid + half < high);
+        [mid - half, mid + half]
+    }
+
+    pub fn gate_count(&self) -> usize {
+        self.scroll
+            .as_ref()
+            .map_or(1, |s| s.extra_windows.len() + 1)
+    }
+
+    pub fn target(&self, passed: impl Into<usize>) -> (f32, Window) {
+        let passed = passed.into();
+        if passed == 0 {
+            return (self.gate, self.gate_window);
         }
+        if let Some(scroll) = &self.scroll {
+            if let Some(&window) = scroll.extra_windows.get(passed - 1) {
+                return ((passed + 1) as f32 * self.gate, window);
+            }
+        }
+        (self.finish, self.finish_window)
     }
 
     /// Fraction of a look line visible before it meets the outline.
     pub fn visible(&self, x: f32, y: f32, dx: f32, dy: f32) -> f32 {
         let mut end = if dx > 0.0 {
-            ((LENGTH - x) / dx).min(1.0)
+            ((self.length() - x) / dx).min(1.0)
         } else if dx < 0.0 {
             (-x / dx).min(1.0)
         } else {
@@ -236,7 +261,7 @@ impl Cave {
 
     /// Nearest point on any facet under Pip's round sprite. A single contact
     /// survives sliding over a joint, even when both facets touch the bubble.
-    pub fn touch(&self, wall: &Wall, x: f32, y: f32) -> Option<[f32; 3]> {
+    pub fn touch(&self, wall: &[f32], x: f32, y: f32) -> Option<[f32; 3]> {
         let spacing = self.spacing();
         let mut best = RADIUS * RADIUS;
         let mut hit = None;

@@ -6,10 +6,10 @@ use super::cave::{draws, Cave, HEIGHT, SECTION_SPANS};
 use super::hazards::HAZARDS;
 use serde::{Deserialize, Deserializer, Serialize};
 
-const SHAPES: [&str; 7] = [
+pub(super) const SHAPES: [&str; 7] = [
     "straight", "rise", "dip", "arch", "slalom", "chimney", "drop",
 ];
-const DIFFICULTIES: [&str; 3] = ["easy", "medium", "hard"];
+pub(super) const DIFFICULTIES: [&str; 3] = ["easy", "medium", "hard"];
 pub(super) const MAX_SECTIONS: usize = 5;
 const FIRST: usize = 3;
 const LAST: usize = SECTION_SPANS - 1;
@@ -36,24 +36,24 @@ pub(crate) fn valid_course(style: &str, sections: Option<&[CourseSection]>) -> b
     match (style, sections) {
         ("starter" | "breeze" | "chamber" | "gentle" | "random", None) => true,
         ("custom", Some(parts)) => {
-            (1..=MAX_SECTIONS).contains(&parts.len())
-                && parts.iter().all(|part| {
-                    (part.shape == "random" || SHAPES.contains(&part.shape.as_str()))
-                        && (part.difficulty == "random"
-                            || DIFFICULTIES.contains(&part.difficulty.as_str()))
-                        && part
-                            .hazard
-                            .as_deref()
-                            .is_none_or(|h| matches!(h, "none" | "random") || HAZARDS.contains(&h))
-                })
+            (1..=MAX_SECTIONS).contains(&parts.len()) && parts.iter().all(valid_section)
         }
         _ => false,
     }
 }
 
+pub(super) fn valid_section(part: &CourseSection) -> bool {
+    (part.shape == "random" || SHAPES.contains(&part.shape.as_str()))
+        && (part.difficulty == "random" || DIFFICULTIES.contains(&part.difficulty.as_str()))
+        && part
+            .hazard
+            .as_deref()
+            .is_none_or(|h| matches!(h, "none" | "random") || HAZARDS.contains(&h))
+}
+
 // Always draw both choices, even if a player pins one of them. Editing an
 // earlier section then leaves later random choices on the same seed intact.
-fn choose<'a>(value: &'a str, options: &[&'a str], roll: f32) -> &'a str {
+pub(super) fn choose<'a>(value: &'a str, options: &[&'a str], roll: f32) -> &'a str {
     if value == "random" {
         options[(roll * options.len() as f32) as usize]
     } else {
@@ -176,9 +176,14 @@ impl Cave {
             finish,
             gate_window: None,
             finish_window: None,
-            floor: std::array::from_fn(|i| shift + centre[i] * scale - half_width[i]),
-            roof: std::array::from_fn(|i| shift + centre[i] * scale + half_width[i]),
-            hazards: [None; MAX_SECTIONS],
+            floor: (0..=SECTION_SPANS)
+                .map(|i| shift + centre[i] * scale - half_width[i])
+                .collect(),
+            roof: (0..=SECTION_SPANS)
+                .map(|i| shift + centre[i] * scale + half_width[i])
+                .collect(),
+            hazards: vec![None; MAX_SECTIONS],
+            scroll: None,
         };
         cave.add_hazards(count, sections, scenery);
         cave.with_windows(0.72, [0.5; 2])

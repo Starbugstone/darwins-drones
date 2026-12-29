@@ -1,7 +1,7 @@
 //! Pip's motion in illustration units per game tick. The scales used to
 //! display velocity to the pilot are independent of these game rules.
 
-use super::{Cave, Pip, LENGTH, RADIUS};
+use super::{Cave, Pip, RADIUS};
 
 const GLOW_RESPONSE: f32 = 0.1;
 const PUSH: f32 = 0.009;
@@ -20,7 +20,8 @@ impl Pip {
     pub(super) fn step(&mut self, cave: &Cave, choices: [f32; 2]) {
         self.drift(choices);
         let left = RADIUS - self.x;
-        let right = self.x - (LENGTH - RADIUS);
+        let end = cave.length() - RADIUS;
+        let right = self.x - end;
         self.bump(0, (left >= 0.0).then_some([1.0, 0.0, left]));
         self.bump(1, (right >= 0.0).then_some([-1.0, 0.0, right]));
         for (edge, wall) in [(2, &cave.floor), (3, &cave.roof)] {
@@ -30,8 +31,8 @@ impl Pip {
             // The other face of a corner can also be the room's end.
             if self.x < RADIUS {
                 self.clear_corner(nx, ny, [1.0, 0.0, RADIUS - self.x]);
-            } else if self.x > LENGTH - RADIUS {
-                self.clear_corner(nx, ny, [-1.0, 0.0, self.x - (LENGTH - RADIUS)]);
+            } else if self.x > end {
+                self.clear_corner(nx, ny, [-1.0, 0.0, self.x - end]);
             } else if let Some(second) = cave.touch(wall, self.x, self.y) {
                 self.clear_corner(nx, ny, second);
             }
