@@ -102,7 +102,7 @@
   }
 
   /* Section headings */
-  .pt-heading { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0.6rem 1rem; margin-bottom: 1.5rem; }
+  .pt-heading { display: grid; align-items: center; gap: 0.6rem 1rem; margin-bottom: 1.5rem; }
   .pt-heading p { grid-column: 1 / -1; max-width: 46em; }
   .pt-badge { display: inline-flex; justify-self: start; align-items: center; gap: 0.4em; padding: 0.2rem 0.7rem; border: 1px solid rgb(89 246 238 / 0.5); border-radius: 0.6rem; color: var(--cyan); font-size: calc(var(--u) * 0.9); font-weight: 700; }
 
@@ -127,19 +127,24 @@
   }
   .pt-cue { display: inline-flex; align-items: center; gap: 0.4em; margin-top: auto; padding-top: 0.3rem; color: var(--cyan); font-weight: 700; }
 
-  /* Display board */
+  .pt-key { display: none; color: var(--soft); font-size: calc(var(--u) * 0.9); line-height: 1.3; list-style: none; text-align: center; .pt-tile { width: min(100%, var(--u) * 5); } }
+
+  /* Display board. On phones the frame runs edge to edge: twelve tiles only clear 24px each at
+     320px when they get the full width. */
   .pt-board { scroll-margin-top: 5rem; }
   .pt-desk, .pt-side { gap: 1.25rem; align-items: start; min-width: 0; }
-  .pt-frame, .pt-panel { min-width: 0; border: 1px solid var(--edge); border-radius: 1rem; background: var(--panel); }
-  .pt-frame { padding: 0.6rem; box-shadow: 0 5px 0 #0a1038; }
+  .pt-frame, .pt-panel { min-width: 0; border: 1px solid var(--edge); background: var(--panel); }
+  .pt-frame { margin-inline: calc(-1 * var(--pad)); border-inline-width: 0; box-shadow: 0 5px 0 #0a1038; }
   .pt-bar, .pt-title, .pt-tools, .pt-zoom { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
-  .pt-bar { justify-content: space-between; gap: 0.75rem 1.25rem; padding: 0.3rem 0.3rem 0.9rem; }
+  .pt-bar { justify-content: space-between; gap: 0.75rem 1.25rem; padding: 0.9rem var(--pad); }
   .pt-title { flex-wrap: nowrap; }
-  .pt-title h3 { margin-inline-start: 0.4rem; font-size: calc(var(--u) * 1.45); }
-  .pt-tools { gap: 0.5rem 1rem; }
-  output { min-width: 3.6em; color: #fff; font-variant-numeric: tabular-nums; font-weight: 700; text-align: center; }
+  .pt-title h3 { margin-inline-start: 0.4rem; font-size: calc(var(--u) * 1.3); }
+  .pt-tools { flex: 1 1 100%; gap: 0.6rem 1rem; .pt-button:not(.pt-square) { flex: 1 1 auto; padding-inline: 0.6rem; } }
+  .pt-zoom { flex: 1 1 auto; gap: 0.4rem; }
+  output { flex: 1 1 auto; min-width: 3em; color: #fff; font-variant-numeric: tabular-nums; font-weight: 700; text-align: center; }
+  /* The height limit keeps a fitted mosaic whole on short screens too. */
   .pt-view {
-    position: relative; aspect-ratio: 3 / 2; overflow: hidden; border-radius: 0.7rem; background: #060c24;
+    position: relative; width: min(100%, max(300px, (100svh - 6rem) * 1.5)); aspect-ratio: 3 / 2; margin-inline: auto; overflow: hidden; background: #060c24;
     &.is-zoomed { overflow: auto; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: #6a78dc #111a4a; }
   }
   .pt-row { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); }
@@ -154,13 +159,13 @@
     .pt-tile { width: 100%; height: 100%; }
   }
   .pt-grid.is-spotlit .pt-cell:not(.is-match) { opacity: 0.2; }
-  .pt-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 2rem; padding: 0.8rem 0.4rem 0.3rem; }
+  .pt-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 2rem; padding: 0.8rem var(--pad) 1rem; }
   .pt-keys { color: #a3aee2; font-size: calc(var(--u) * 0.9); }
 
   /* Close-up and palette */
-  .pt-panel { display: grid; gap: 0.75rem; padding: 1.1rem; }
+  .pt-panel { display: grid; gap: 0.75rem; padding: 1.1rem; border-radius: 1rem; }
   .pt-close {
-    display: grid; grid-template-columns: calc(var(--u) * 7.5) minmax(0, 1fr); gap: 1rem; align-items: center;
+    display: grid; grid-template-columns: calc(var(--u) * 5.5) minmax(0, 1fr); gap: 1rem; align-items: center;
     .pt-tile { width: 100%; height: auto; filter: drop-shadow(0 4px 0 #0a1038); }
   }
   .pt-name { font-size: calc(var(--u) * 1.25); margin-bottom: 0.3rem; }
@@ -183,35 +188,50 @@
 
   @media (hover: none) { .pt-keys { display: none; } }
 
-  @container pt (width < 40em) {
-    .pt-heading > * { grid-column: 1 / -1; }
-    .pt-card:not(:first-child) { display: grid; grid-template-columns: 42% minmax(0, 1fr); align-items: center; background: #0a1233; }
-    .pt-card:not(:first-child) .pt-caption { align-self: stretch; padding: 0.7rem 0.9rem; background: var(--panel); }
-    .pt-frame { padding: 0.35rem; }
-    .pt-tools, .pt-title { width: 100%; }
+  /* The rules above are the phone layout. These only ever add to it: at an exact breakpoint a
+     browser can match both sides of a "below / from" pair. */
+  @container pt (width >= 34em) {
+    .pt-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .pt-card:first-child, .pt-card:last-child { grid-column: span 2; }
+    .pt-card:last-child { flex-direction: row; }
+    .pt-card:last-child .pt-picture { width: 50%; }
+    .pt-frame { margin-inline: 0; padding: 0.6rem; border-inline-width: 1px; border-radius: 1rem; }
+    .pt-bar { padding: 0.3rem 0.3rem 0.9rem; }
+    .pt-foot { padding: 0.8rem 0.4rem 0.3rem; }
+    .pt-view { border-radius: 0.7rem; }
+    .pt-close { grid-template-columns: calc(var(--u) * 6.5) minmax(0, 1fr); }
   }
   @container pt (width >= 40em) {
-    .pt-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .pt-card:first-child { grid-column: span 2; }
+    .pt-heading { grid-template-columns: auto 1fr; }
     .pt-side { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  }
-  @container pt (40em <= width < 60em) {
-    .pt-card:last-child { grid-column: span 2; flex-direction: row; }
-    .pt-card:last-child .pt-picture { width: 50%; }
+    .pt-title h3 { font-size: calc(var(--u) * 1.45); }
+    .pt-tools, .pt-zoom { flex: none; }
+    .pt-tools .pt-button:not(.pt-square) { flex: none; padding-inline: 0.9rem; }
   }
   @container pt (width >= 50em) {
     .pt-hero { grid-template-columns: minmax(0, 1fr) minmax(0, 0.85fr); gap: 3rem; }
   }
   @container pt (width >= 60em) {
     .pt-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .pt-card:last-child { grid-column: auto; flex-direction: column; }
+    .pt-card:last-child .pt-picture { width: 100%; }
+    /* The featured card is as tall as the two beside it. Its caption uses that height for a
+       key to the mosaic's tiles, with the status moved up beside the name. */
     .pt-card:first-child {
       grid-row: span 2;
       h3 { font-size: calc(var(--u) * 2); }
-      .pt-caption { gap: 0.6rem; padding: 1.3rem 1.5rem 1.5rem; }
-      .pt-caption > p { font-size: calc(var(--u) * 1.1); }
+      .pt-caption { display: grid; grid-template: auto auto 1fr / minmax(0, 1fr) auto; gap: 0.5rem 1.5rem; padding: 1.2rem 1.5rem; }
+      .pt-caption > p { grid-area: 2 / 1 / 3 / 3; font-size: calc(var(--u) * 1.1); }
+      .pt-caption > .pt-cue { grid-area: 1 / 2; align-self: center; margin: 0; padding: 0; }
+    }
+    .pt-key {
+      grid-area: 3 / 1 / 4 / 3; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); align-content: center; gap: 0.75rem;
+      margin-top: 0.5rem; padding-top: 1rem; border-top: 1px solid var(--edge);
+      li { display: grid; justify-items: center; align-content: start; gap: 0.4rem; }
     }
     .pt-desk { grid-template-columns: minmax(0, 1fr) calc(var(--u) * 19); }
     .pt-side { grid-template-columns: minmax(0, 1fr); }
+    .pt-close { grid-template-columns: calc(var(--u) * 7.5) minmax(0, 1fr); }
   }
 
   &.is-still { *, *::before, *::after { animation: none !important; transition: none !important; } }

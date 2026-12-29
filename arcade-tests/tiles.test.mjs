@@ -56,9 +56,10 @@ function show(options, root = new Node('main')) {
 }
 
 test('every mosaic is a full board of tiles that exist', () => {
-  for (const { id, tiles, focus } of MOSAICS) {
+  for (const { id, tiles, focus, key = [] } of MOSAICS) {
     assert.equal(tiles.length, COLUMNS * ROWS, id);
     assert.ok(focus[0] >= 1 && focus[0] <= ROWS && focus[1] >= 1 && focus[1] <= COLUMNS, id);
+    for (const named of key) assert.ok(tiles.some((each) => JSON.stringify(each) === JSON.stringify(named)), `${id} key`);
     tiles.forEach(({ motif, hue, ground, turn }, index) => {
       const where = `${id} tile ${index}`;
       assert.ok(turn >= 0 && turn < MOTIFS[motif], where);

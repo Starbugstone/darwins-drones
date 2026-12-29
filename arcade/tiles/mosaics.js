@@ -5,11 +5,15 @@
 export const COLUMNS = 12;
 export const ROWS = 8;
 
-/** `focus` is the row and column shown in the close-up when a mosaic goes on the board. */
+/**
+ * `focus` is the row and column shown in the close-up when a mosaic goes on the board.
+ * `key` lists tiles from the featured mosaic to name in its gallery caption.
+ */
 export const MOSAICS = [
   {
     id: 'prism-grotto',
     focus: [8, 6],
+    key: ['Gai', 'Ccn', 'Dvn', 'Pcn', 'Xan', 'Qai2'].map(tile),
     tiles: `
       Nii  Tvn1 Tvn0 Tin1 Tin0 Tvn1 Tvn0 Tin1 Tin0 Tvn1 Tvn0 Nii
       Nvn  Nnn  Xfn  Nnn  Nnn  Tcn2 Tcn3 Nnn  Nnn  Xfn  Nnn  Nvn

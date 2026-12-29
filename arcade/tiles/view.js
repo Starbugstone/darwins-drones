@@ -112,6 +112,11 @@ export function mount(root, { lang = 'en', large = false, reduced = false, parti
 
   // Gallery
 
+  function tileKey(tiles) {
+    return el('ul', { class: 'pt-key', role: 'list', 'aria-label': text.key },
+      ...tiles.map((each) => el('li', {}, picture([each]), text.shapes[each.motif][0])));
+  }
+
   const cards = MOSAICS.map((mosaic, index) => {
     const [name, note] = text.mosaics[mosaic.id];
     const pick = button({ class: 'pt-pick', 'aria-describedby': `${id}note-${index}` }, () => { showMosaic(index); goToBoard(); }, name);
@@ -121,6 +126,7 @@ export function mount(root, { lang = 'en', large = false, reduced = false, parti
       el('div', { class: 'pt-caption' },
         el('h3', {}, pick),
         el('p', { id: `${id}note-${index}` }, note),
+        ...(mosaic.key ? [tileKey(mosaic.key)] : []),
         el('p', { class: 'pt-cue', 'aria-hidden': 'true' }, cue, icon('arrow'))));
     return { node, pick, cue };
   });
@@ -312,6 +318,11 @@ export function mount(root, { lang = 'en', large = false, reduced = false, parti
   }
 
   function centreView() {
+    if (state.zoom === 0) {
+      view.scrollLeft = 0;
+      view.scrollTop = 0;
+      return;
+    }
     const target = cells[state.cell ?? focusCell(state.mosaic)].node;
     view.scrollLeft = target.offsetLeft + (target.offsetWidth - view.clientWidth) / 2;
     view.scrollTop = target.offsetTop + (target.offsetHeight - view.clientHeight) / 2;
