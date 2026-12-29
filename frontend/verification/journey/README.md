@@ -9,7 +9,9 @@ PLAYWRIGHT_ROOT="$PWD/arcade-tests" CHROME_BIN='' \
 
 The command runs English desktop, reduced-motion French touch, a desktop fallback and a saved-bot journey. Desktop, mobile and memory use Playwright’s default headless Chromium settings and require WebGL2. The fallback disables WebGL and requires the 2D route. Forced SwiftShader stress runs belong to the [performance test](../performance/README.md). Omit `--memory` to skip the fourth browser, or replace it with `--only=desktop`, `--only=mobile`, `--only=fallback` or `--only=memory`. Each browser closes in `finally`. No server or installation is needed.
 
-Each context starts offline at a local file. Before the app opens its database, the journey counts local and session storage entries and IndexedDB databases. All must be empty. It checks for zero previous bots or generations. The report records these checks and counts blocked HTTP, HTTPS, WS and WSS attempts. Any such attempt fails the run.
+Each context starts offline at a local file. Each training journey counts local and session storage entries and IndexedDB databases before the app opens its database. All must be empty. It checks for zero previous bots or generations. The report records these checks and counts blocked HTTP, HTTPS, WS and WSS attempts. Any such attempt fails the run.
+
+The desktop browser opens a fresh context after training to check display preferences. Only explicit choices may reach `darwins-drones.display.v1`. French, larger text and 2D must survive reload. A player can turn reduced motion off in the open page, but a reload or new system request must honour the system preference. Two disposable tabs deny reads and writes to the display key separately. Both must still switch renderers and leave the saved choices intact. See `preferences` for the worker and storage checks.
 
 Each visual journey starts on a two-screen **Open chamber** with 256 pilots and 12 visible. All 12 must be fresh in the first generation. Check `fresh-start` and `inherited-start` for the two origins and shared attempts. The journey compares first-generation finishes with the worker’s summary, distinguishing 768 attempts on three shared layouts from champion results on eight separate test caves. Check `large-focus` and `large-evidence` for keyboard focus and readability.
 
@@ -36,6 +38,8 @@ node frontend/verification/journey/journey.mjs /absolute/after.html /absolute/af
 The first two commands target known failures in Chromium 149. The earlier build sent `+0.5` for a typed `-0.5`. The first fix still sent `-3` for French `-0,5` by keyboard and paste. Use the runner at `34ed5db` with these historical builds because they predate the setup and replay controls.
 
 The desktop and mobile journeys each run four one-generation continuations with 16 pilots. Typing and pasting either spelling must show `-0.5` in English and `-0,5` in French. The accessible value, slider and worker’s `plan.weights.time` must all equal numeric `-0.5`. A separate keypad check enters zero, activates the sign button and types the fractional part without a minus key.
+
+With Finish at 0 and progress at 1, changing the checkpoint multiplier from 1 to −1 must show a localized warning and leave **Next level** enabled. Changing it back must clear the warning. See `courseWarnings` for both states. This check restores Balanced without starting another run.
 
 Inspect the `signed-reward` and `pasted-reward` screenshots and each run’s `rewardEdits`, `invalidRewards` and `jobs` in `report.json`. Empty, malformed, out-of-range and excess-precision drafts must stay visible and block Start or Next level. The journey checks the correction shortcut, both arrow controls, reset, presets and localized effects and warnings.
 

@@ -150,6 +150,32 @@ export async function elapsedEditor(page, run) {
       await reset.press('Enter')
       await record('Restore preset', 1)
     },
+    async courseWarning() {
+      const reward = name => panel.getByRole('spinbutton', { name, exact: true })
+      const finish = reward(fr ? 'Arrivée' : 'Finish')
+      const progress = reward(fr ? 'Record de progression' : 'New best progress')
+      const checkpoint = reward(fr ? 'Premier passage à chaque point de contrôle' : 'First pass of each checkpoint')
+      const alerts = setup.locator('.alerts[role=status]')
+      const warning = fr
+        ? 'Certains objectifs du parcours rapportent des points, d’autres en retirent. Vérifiez les signes pour la progression, les points de contrôle et l’arrivée.'
+        : 'Some course goals add points while others deduct them. Check the signs for progress, checkpoints and the finish.'
+      await finish.fill('0')
+      await finish.press('Tab')
+      run.courseWarnings = []
+      for (const sign of [-1, 1]) {
+        await panel.getByTestId('reward-sign-checkpoint').press('Enter')
+        const values = await Promise.all([finish, progress, checkpoint].map(input => input.getAttribute('aria-valuenow')))
+        const message = await alerts.innerText()
+        const enabled = await primary.isEnabled()
+        run.courseWarnings.push({ values, message, enabled })
+        assert.deepEqual(values, ['0', '1', String(sign)])
+        assert.equal(message, sign < 0 ? warning : '')
+        if (sign < 0) assert(await alerts.isVisible())
+        assert(enabled, 'A course reward warning blocked training')
+      }
+      await reset.press('Enter')
+      assert.equal(await finish.inputValue(), '1')
+    },
     async invalidNextLevel() {
       await invalid('-0,,5')
       await toggle.press('Enter')

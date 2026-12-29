@@ -6,7 +6,7 @@ import { createRequire } from 'node:module'
 import { isAbsolute, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
-import { artwork, graphicsMenu, observeRenderer, surfaceState } from './graphics.mjs'
+import { artwork, checkDisplayPreferences, graphicsMenu, observeRenderer, surfaceState } from './graphics.mjs'
 import { checkElapsedReward, checkRewardFields, clipboardOptions, elapsedEditor, testRewards } from './rewards.mjs'
 import {
   checkChoices, checkLength, checkPlan, checkRecordings, chooseLength, customChoices,
@@ -381,6 +381,7 @@ async function checkCourses(page, run) {
     protocol: 'file:', online: false, local: 0, session: 0, databases: 0,
     status: 'local', botSelectors: 0, generations: 0,
   })
+  assert.equal(await page.evaluate(() => localStorage.length), 0, 'First view saved unchosen defaults')
   assert.equal(await bot(page, 'name').inputValue(), 'Pip')
   run.defaultStyle = await course(page)
   assert.equal(run.defaultStyle, 'chamber')
@@ -968,6 +969,7 @@ async function chamber(page, run) {
     const editor = await elapsedEditor(page, run)
     await editor.restore()
     await editor.invalidNextLevel()
+    await editor.courseWarning()
     for (const value of ['-1.5', '-0.7', '-.5']) await editor.apply(value)
     await editor.steps()
     await editor.keypad()
@@ -1806,19 +1808,15 @@ async function scenario(id, fr, fallback) {
     fail('Blocked ' + scheme + ' request')
   }
   let browser, context, page
-  try {
-    browser = await chromium.launch({
-      executablePath: CHROME_BIN || undefined, args, ignoreDefaultArgs, ...clipboardOptions(run),
-    })
-    run.chromium = browser.version()
+  async function openProfile() {
     context = await browser.newContext({
       viewport, locale: fr ? 'fr-FR' : 'en-US', reducedMotion: fr ? 'reduce' : 'no-preference',
       hasTouch: fr, isMobile: fr, offline: true, serviceWorkers: 'block', acceptDownloads: false,
     })
     context.setDefaultTimeout(20_000)
     const { cookies, origins } = await context.storageState({ indexedDB: true })
-    run.initialStorage = { cookies: cookies.length, origins: origins.length }
-    assert.deepEqual(run.initialStorage, { cookies: 0, origins: 0 })
+    const storage = { cookies: cookies.length, origins: origins.length }
+    assert.deepEqual(storage, { cookies: 0, origins: 0 })
     context.on('weberror', err => fail(err.error()))
     context.on('console', message => { if (message.type() === 'error') fail(message.text()) })
     context.on('requestfailed', req => fail(req.failure()?.errorText + ' ' + req.url().slice(0, 160)))
@@ -1835,6 +1833,14 @@ async function scenario(id, fr, fallback) {
     await context.addInitScript(observeRenderer)
     await context.addInitScript(observeRoutes)
     page = await context.newPage()
+    return storage
+  }
+  try {
+    browser = await chromium.launch({
+      executablePath: CHROME_BIN || undefined, args, ignoreDefaultArgs, ...clipboardOptions(run),
+    })
+    run.chromium = browser.version()
+    run.initialStorage = await openProfile()
     // Capture counts before the app can create its empty bot database.
     await page.addInitScript(() => {
       if (location.protocol !== 'file:' || window !== window.top) return
@@ -1845,6 +1851,11 @@ async function scenario(id, fr, fallback) {
       window.journeyProfile = indexedDB.databases().then(dbs => ({ ...state, databases: dbs.length }))
     })
     await journey(page, run)
+    if (id === 'desktop') {
+      await context.close()
+      run.preferences = { initialStorage: await openProfile() }
+      await checkDisplayPreferences(page, url, run.preferences)
+    }
     assert.deepEqual(run.remoteAttempts, { http: 0, https: 0, ws: 0, wss: 0 })
     run.finished = true
   } catch (error) {
