@@ -63,8 +63,8 @@ times one full-generation `advance` call, including any scheduled evaluation.
 The reply hash excludes this measurement. Pooled records sum finish counts,
 weight means by trial count and report the range of paired changes in unseen
 finishes. Only per-seed test statistics expose median finish times. A null
-median means nobody finished. Run the synthetic tests without Wasm with
-`node --test frontend/verification/parity/study.node.mjs`.
+median means nobody finished. The [Node tests](#lightweight-node-tests) include
+the study mocks and require no Wasm.
 
 ## Scrolling routes
 
@@ -96,8 +96,11 @@ One-room samples keep the first slots and omit `pilots`.
 
 Each screen adds 64 units and 6,000 ms. Checkpoints sit at the screen joins,
 and the finish is five units before the end. The checkpoint flag means the
-pilot passed every intermediate gate. The runner checks progress against
-the last gate, balanced reward ranges, hazards and recorded choices. Replays
+pilot passed every intermediate gate. For the winning pilot, the balanced
+checkpoint term equals 200 times the fraction of the three training caves
+where that flag is true. Clearing only some gates in a cave earns no
+checkpoint credit. The runner checks progress against the last gate,
+balanced reward ranges, hazards and recorded choices. Replays
 use 15 frames per second plus the terminal pose. Live tracks take every
 first, second or third frame and keep the last tick, up to 181 poses.
 The runner checks the 1.25-unit radius against
@@ -265,7 +268,10 @@ The sprite's centre must cross each lit band to the right, checkpoint first.
 The bands do not block movement. A recorded pose beyond a line alone cannot
 prove a valid crossing.
 
-The Node tests use synthetic outlines, tick reports and checkpoints. They
+## Lightweight Node tests
+
+The CI command runs the course, route, tick and study tests together.
+These tests use synthetic outlines, tick reports and checkpoints. They
 check the hidden comparison rule and introduce deliberate differences in
 tick fields, scores, raw encoding and save bytes. They require no browser or
 Wasm.

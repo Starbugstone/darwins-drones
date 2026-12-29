@@ -283,7 +283,7 @@ function boundary({ generation, population, summary, comparison: c, validation }
   tuple(['finish', 'progress', 'checkpoint', 'health', 'time', 'damage', 'spin', 'loss']
     .map(key => summary.terms[key]), 8)
   assert(Number.isInteger(c.seed))
-  if (config.route) checkTraining(summary, population, config.route, label)
+  if (config.route) checkTraining(summary, population, label)
   equal(replay(c.early, config, label + ' early'), replay(c.latest, config, label + ' latest'), label + ' replay course')
   stats(c.earlyStats, 8)
   stats(c.latestStats, 8)

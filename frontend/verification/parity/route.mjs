@@ -118,17 +118,20 @@ export function checkLiveTiming(track, label) {
   }
 }
 
-export function checkTraining(summary, population, route, label) {
+export function checkTraining(summary, population, label) {
   const { completion, progress, meanHp, terms } = summary
   assert(completion >= 0 && progress >= completion && progress <= 1, label + ' training progress')
   assert(meanHp >= 0 && meanHp <= 100, label + ' mean HP')
   const whole = n => Math.abs(n - Math.round(n)) < 1e-5
   const trials = population * 3
   assert(whole(completion * trials) && whole(meanHp * trials), label + ' trial counts')
-  const gates = route.screens - 1
-  assert(terms.checkpoint >= 0 && terms.checkpoint <= 200 &&
-    whole(terms.checkpoint / 200 * gates * 3), label + ' checkpoint normalization')
-  assert(terms.finish >= 0 && terms.finish <= 1000 && whole(terms.finish / 1000 * 3), label + ' finish normalization')
+  // The winner earns one boolean per cave after the last intermediate gate.
+  // Match Score::for_trials by taking the mean before multiplying by 200.
+  const passes = [0, 1, 2, 3].find(n => terms.checkpoint === 200 * (n / 3))
+  assert(passes !== undefined, `${label} checkpoint normalization failed for ${terms.checkpoint}`)
+  const finishes = terms.finish / 1000 * 3
+  assert(terms.finish >= 0 && terms.finish <= 1000 && whole(finishes), label + ' finish normalization')
+  assert(Math.round(finishes) <= passes, label + ' finish without checkpoint')
   assert(terms.progress >= 0 && terms.progress <= 500, label + ' progress normalization')
 }
 

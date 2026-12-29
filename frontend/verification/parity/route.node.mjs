@@ -59,19 +59,25 @@ test('markers match selected hazards and cover alternating screens for random ro
   assert.throws(() => check('random'), /missing alternating hazards/)
 })
 
-test('progress and balanced checkpoint credit stay normalized across long courses', () => {
+test('the checkpoint flag tracks progress past the last intermediate gate', () => {
   const tape = { ...room(), frames: [{ x: 8 }] }
   checkProgress({ tape, progress: 0.75, checkpoint: false }, 'run')
   checkProgress({ tape, progress: 0.9, checkpoint: true }, 'run')
   assert.throws(() => checkProgress({ tape, progress: 0.9, checkpoint: false }, 'run'), /missed gate/)
   assert.throws(() => checkProgress({ tape, progress: 0.75, checkpoint: true }, 'run'), /behind gate/)
-  const summary = { completion: 0, progress: 0.25, meanHp: 75 }
-  const check = checkpoint => checkTraining({ ...summary, terms: { checkpoint, progress: 125, finish: 0 } },
-    16, config.route, 'summary')
-  check(200 / 15)
-  check(200)
-  assert.throws(() => check(201), /checkpoint normalization/)
-  assert.throws(() => check(200 / 16), /checkpoint normalization/)
+})
+
+test('balanced checkpoint credit counts whole passes over three caves, even with five gates', () => {
+  const check = (checkpoint, finish = 0) => {
+    const terms = { checkpoint, progress: 450, finish }
+    checkTraining({ completion: finish ? 1 / 48 : 0, progress: 0.25, meanHp: 75, terms }, 16, 'summary')
+  }
+  for (const passes of [0, 1, 2, 3]) check(200 * (passes / 3))
+  check(200 * (1 / 3), 1000 * (1 / 3))
+  for (const invalid of [200 / 15, 200 / 16, 100, -1, 201]) {
+    assert.throws(() => check(invalid), /checkpoint normalization/)
+  }
+  assert.throws(() => check(0, 1000 * (1 / 3)), /finish without checkpoint/)
 })
 
 test('a live route sample may outlast the legacy time limit but cannot exceed its own', () => {
@@ -83,6 +89,8 @@ test('a live route sample may outlast the legacy time limit but cannot exceed it
   const reference = { samples: [sample], results: [last] }
   const check = () => inspect([JSON.stringify({ ...first, sample }), JSON.stringify(last)], run, { reference })
   check()
+  assert.throws(() => inspect([JSON.stringify(first), JSON.stringify({ ...last, sample })], run, { reference }),
+    /missing sample for slot 0/)
   track.at(-1)[0]++
   assert.throws(check, /invalid pose time 36001/)
 })
@@ -112,6 +120,7 @@ test('a partial route sample waits for the last slot and matches those exact tra
       JSON.stringify({ ...last, sample: end })], run, { reference, changedCourse })
     check(undefined, sample)
     assert.throws(() => check(sample, undefined), /unexpected sample/)
+    assert.throws(() => check(undefined, undefined), /missing sample for slot 15/)
     assert.throws(() => check(undefined, { ...sample, pilots: undefined }), /pilots/)
     assert.throws(() => check(undefined, { ...sample, pilots: pilots.slice(0, 5) }), /pilots\[1\].slot/)
     assert.throws(() => check(undefined, { ...sample, tracks: tracks.slice(0, 5) }), /tracks\[1\]/)
