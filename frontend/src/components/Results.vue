@@ -9,6 +9,7 @@ const props = defineProps<{
   generation: number
   inherited?: boolean
   earlierReplay?: boolean
+  pinned?: boolean
   lang: Lang
 }>()
 const t = computed(() => props.lang === 'fr' ? {
@@ -26,7 +27,7 @@ const t = computed(() => props.lang === 'fr' ? {
   first: 'Both paths show the same generation 1 champion.',
   previous: 'The previous level’s champion sets the baseline.',
 })
-const labels = computed(() => replayLabels(props.lang, props.generation, props.inherited, props.earlierReplay))
+const labels = computed(() => replayLabels(props.lang, props.generation, props.inherited, props.earlierReplay, props.pinned))
 const pilots = computed(() => [
   { id: 'early', label: labels.value.early, run: props.comparison.early },
   { id: 'latest', label: labels.value.latest, run: props.comparison.latest },

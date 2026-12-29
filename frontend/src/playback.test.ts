@@ -1,0 +1,266 @@
+import { createPinia, setActivePinia } from 'pinia'
+import { expect, it, onTestFinished, vi } from 'vitest'
+import { effectScope, h, nextTick, ref, toRef } from 'vue'
+import { renderToString } from 'vue/server-renderer'
+import { frameAt } from './activity/measurements'
+import Activity from './components/Activity.vue'
+import LatestReplay from './components/LatestReplay.vue'
+import Results from './components/Results.vue'
+import Stage from './components/Stage.vue'
+import { usePlayback } from './playback'
+import { replayLabels } from './replayLabels'
+import { startTraining } from './runtime'
+import { useSession } from './session'
+import { defaultConfig, type Comparison, type Frame, type Run } from './types'
+
+vi.mock('./runtime', () => ({
+  startTraining: vi.fn(() => ({ setVisible: vi.fn(), stop: vi.fn(), pause: vi.fn(), resume: vi.fn() })),
+}))
+vi.mock('./stage/stage', () => ({ createStage: vi.fn() }))
+
+function pair(ms: number, hp: number): Comparison {
+  const flight = (hp: number, ms: number): Run => ({
+    finished: false, checkpoint: false, progress: hp / 100, hp, ms,
+    tape: {
+      length: 128, screenWidth: 64, height: 44, gate: 64, finish: 123, roof: [], floor: [],
+      frames: [0, ms / 2, ms].map((t): Frame => ({
+        t, x: t / 10, y: 1, a: 0, hp, rays: [], memory: [hp / 100], choices: t ? [hp / 100, .2] : [0, 0],
+      })),
+    },
+  })
+  const stats = { trials: 8, meanHp: hp, medianMs: null, progress: .5, completion: 0 }
+  return {
+    seed: 51, early: flight(hp + 1, ms / 2), latest: flight(hp, ms),
+    earlyStats: { ...stats, meanHp: hp + 1 }, latestStats: stats,
+  }
+}
+
+function setup() {
+  let frame: FrameRequestCallback | undefined
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    expect(frame).toBeUndefined()
+    frame = callback
+    return 1
+  })
+  vi.stubGlobal('cancelAnimationFrame', () => { frame = undefined })
+  const tick = (now: number) => {
+    const callback = frame!
+    frame = undefined
+    callback(now)
+  }
+  setActivePinia(createPinia())
+  const session = useSession()
+  const scope = effectScope()
+  onTestFinished(() => {
+    scope.stop()
+    vi.unstubAllGlobals()
+    vi.clearAllMocks()
+  })
+  const reduced = ref(false)
+  const screen = ref(true)
+  const view = scope.run(() => usePlayback(session, toRef(session, 'visible'), reduced, screen))!
+  session.start(defaultConfig())
+  const send = (generation: number, comparison?: Comparison, done = false) => {
+    vi.mocked(startTraining).mock.lastCall![2]({
+      generation, evaluated: 0, population: 256, done, comparison,
+      summary: { best: generation * 10, median: 1, meanHp: 1, progress: .1, completion: 0, terms: {} },
+    })
+  }
+  const first = pair(1000, 72)
+  send(2, first)
+  view.comparing.value = true
+  return { view, session, first, send, tick, screen, reduced, queued: () => !!frame }
+}
+
+it('holds both pilots, commands and time through a pause, a seek and the final update', async () => {
+  const { view, session, first, send, tick, queued } = setup()
+  await nextTick()
+  tick(0)
+  tick(750)
+  view.toggle()
+  send(3, pair(100, 8))
+  await nextTick()
+  expect(queued()).toBe(false)
+  expect(view.timeMs.value).toBe(750)
+  expect(view.duration.value).toBe(1000)
+  expect(view.replayGeneration.value).toBe(2)
+  expect(view.pendingReplayGeneration.value).toBe(3)
+  view.seek(600)
+  const last = pair(200, 15)
+  send(4, last, true)
+  await nextTick()
+  expect(view.comparison.value).toBe(first)
+  expect(view.timeMs.value).toBe(600)
+  expect(view.earlierReplay.value).toBe(true)
+  expect(view.pendingReplayGeneration.value).toBe(4)
+  expect(view.activitySnapshot.value?.generation).toBe(4)
+  expect(view.activitySnapshot.value?.summary?.best).toBe(40)
+  expect(view.activitySnapshot.value?.comparison).toBe(first)
+  for (const pilot of ['early', 'latest'] as const) {
+    const frames = view.activitySnapshot.value!.comparison![pilot].tape.frames
+    expect(frameAt(frames, view.timeMs.value)).toEqual(expect.objectContaining({
+      t: 500, choices: [first[pilot].hp / 100, .2], memory: [first[pilot].hp / 100],
+    }))
+  }
+  expect(session.snapshot?.comparison).toBe(last)
+  expect(session.history.every(entry => !entry.comparison)).toBe(true)
+  view.loadLatestComparison()
+  await nextTick()
+  expect(view.comparison.value).toBe(last)
+  expect(view.activitySnapshot.value).toBe(session.snapshot)
+  expect(view.pendingReplayGeneration.value).toBeUndefined()
+  expect(view.replayGeneration.value).toBe(4)
+  expect(view.earlierReplay.value).toBe(false)
+  expect(view.timeMs.value).toBe(0)
+  expect(view.duration.value).toBe(200)
+  expect(view.playing.value).toBe(false)
+})
+
+it('plays the selected tape to its own end at quarter speed and returns to live data in group view', async () => {
+  const { view, first, session, send, tick, queued } = setup()
+  view.speed.value = .25
+  await nextTick()
+  tick(0)
+  tick(400)
+  session.setVisible(0)
+  send(3)
+  await nextTick()
+  expect(view.earlierReplay.value).toBe(true)
+  expect(view.pendingReplayGeneration.value).toBeUndefined()
+  session.setVisible(1)
+  send(4, pair(90, 2))
+  await nextTick()
+  tick(800)
+  expect(view.timeMs.value).toBe(200)
+  expect(view.comparison.value).toBe(first)
+  expect(view.playing.value).toBe(true)
+  for (let now = 1200; now <= 4000; now += 400) tick(now)
+  send(5, pair(2000, 19))
+  await nextTick()
+  expect(queued()).toBe(false)
+  expect(view.timeMs.value).toBe(1000)
+  expect(view.comparison.value).toBe(first)
+  expect(view.replayGeneration.value).toBe(2)
+  view.comparing.value = false
+  const newer = pair(600, 20)
+  send(6, newer)
+  await nextTick()
+  expect(view.comparison.value).toBeUndefined()
+  expect(view.pendingReplayGeneration.value).toBeUndefined()
+  expect(view.activitySnapshot.value?.comparison).toBe(newer)
+  expect(view.replayGeneration.value).toBe(6)
+  view.comparing.value = true
+  expect(view.comparison.value).toBe(newer)
+  expect(view.timeMs.value).toBe(0)
+})
+
+it('starts the requested recording on a fresh clock without changing slow motion or training', async () => {
+  const { view, session, send, tick } = setup()
+  view.speed.value = .5
+  await nextTick()
+  tick(0)
+  tick(650)
+  expect(view.fps.value).toBeDefined()
+  const next = pair(1800, 40)
+  send(3, next)
+  view.loadLatestComparison()
+  await nextTick()
+  tick(1250)
+  expect(view.fps.value).toBeUndefined()
+  expect(view.timeMs.value).toBe(0)
+  tick(1450)
+  expect(view.timeMs.value).toBe(100)
+  expect(view.comparison.value).toBe(next)
+  expect(view.replayGeneration.value).toBe(3)
+  expect(session.phase).toBe('running')
+})
+
+it('releases the old pair on a new level or bot, including a same-tick restart', async () => {
+  const { session, view, send } = setup()
+  view.seek(450)
+  session.cancel()
+  session.start(defaultConfig())
+  const other = pair(250, 9)
+  send(2, other, true)
+  await nextTick()
+  expect(view.comparing.value).toBe(false)
+  expect(view.timeMs.value).toBe(0)
+  expect(view.activitySnapshot.value?.comparison).toBe(other)
+  view.comparing.value = true
+  expect(view.comparison.value).toBe(other)
+  await session.chooseBot('')
+  expect(view.comparison.value).toBeUndefined()
+  expect(view.replayGeneration.value).toBe(0)
+  expect(view.activitySnapshot.value).toBeUndefined()
+})
+
+it.each(['en', 'fr'] as const)('labels the selected and available generations separately in %s', async lang => {
+  const { view, session, send } = setup()
+  view.seek(600)
+  send(3, pair(90, 2))
+  send(4)
+  const fr = lang === 'fr'
+  const generation = view.replayGeneration.value
+  const earlierReplay = view.earlierReplay.value
+  const pending = view.pendingReplayGeneration.value
+  const pinned = !!pending
+  const comparison = view.comparison.value!
+  const title = fr ? 'Champion enregistré · Gén. 2' : 'Recorded champion · Gen 2'
+  const labels = replayLabels(lang, generation, false, earlierReplay, pinned)
+  expect(labels.latest).toBe(title)
+  const stage = await renderToString(h(Stage, {
+    lang, comparison, earlierReplay, pinned, replayGeneration: generation, timeMs: view.timeMs.value,
+    reduced: true, showTrail: true, showRays: true,
+  }))
+  const results = await renderToString(h(Results, { lang, comparison, earlierReplay, pinned, generation }))
+  const activity = await renderToString(h(Activity, {
+    lang, snapshot: view.activitySnapshot.value, history: session.history, timeMs: view.timeMs.value,
+    reduced: true, earlierReplay, replayGeneration: generation,
+  }))
+  expect(stage).toContain(title + (fr ? ' en trait plein, 72 PV' : ', solid, ended with 72 HP'))
+  expect(results).toContain(title)
+  expect(activity.replace(/<!--.*?-->/g, '')).toContain(fr ? 'Mémoire en rediffusion · Gén. 2' : 'Replay memory · Gen 2')
+  const button = await renderToString(h(LatestReplay, { lang, generation: pending }))
+  expect(button).toContain('data-testid="load-latest-replay"')
+  expect(button).toContain('data-generation="3"')
+  expect(button).toContain(fr ? 'Charger la dernière rediffusion · Gén. 3' : 'Load latest replay · Gen 3')
+  view.loadLatestComparison()
+  expect(view.replayGeneration.value).toBe(3)
+  expect(view.earlierReplay.value).toBe(true)
+  expect(view.pendingReplayGeneration.value).toBeUndefined()
+  expect(await renderToString(h(LatestReplay, { lang }))).not.toContain('button')
+})
+
+it('suspends playback off screen and restores the camera choices on fresh stage instances', async () => {
+  const { view, screen, queued, reduced, tick, send } = setup()
+  const stage = () => renderToString(h(Stage, {
+    lang: 'en', comparison: view.comparison.value, timeMs: view.timeMs.value,
+    reduced: reduced.value, showRays: false, showTrail: true, camera: view.camera.value,
+  }))
+  await nextTick()
+  tick(0)
+  tick(400)
+  for (const follow of [false, true]) {
+    view.camera.value = { follow, full: true, effects: false }
+    const before = await stage()
+    screen.value = false
+    await nextTick()
+    expect(queued()).toBe(false)
+    send(follow ? 4 : 3, pair(90, 8))
+    screen.value = true
+    await nextTick()
+    tick(8000)
+    expect(view.timeMs.value).toBe(400)
+    const after = await stage()
+    expect(after).toBe(before)
+    expect(after).toContain(`aria-pressed="${follow}" aria-label="Follow Pip"`)
+    expect(after).toContain(`aria-pressed="${!follow}" aria-label="Full course"`)
+    expect(after).toContain('aria-pressed="false" aria-label="Animated effects"')
+  }
+  screen.value = false
+  reduced.value = true
+  await nextTick()
+  expect(view.camera.value.follow).toBe(false)
+  expect(view.camera.value.effects).toBe(false)
+  expect(queued()).toBe(false)
+})

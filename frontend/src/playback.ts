@@ -1,5 +1,5 @@
 import { computed, ref, shallowRef, watch, type Ref } from 'vue'
-import type { Sample } from './types'
+import type { Comparison, Sample } from './types'
 import type { useSession } from './session'
 
 // A recording keeps the visibility chosen at the start of its generation.
@@ -17,15 +17,58 @@ export function visibleSample(recording: Sample | undefined, visible: number): S
   return { ...course, tracks: indices.map(i => tracks[i]), pilots: indices.map(i => pilots[i]) }
 }
 
+export function defaultCamera() {
+  return { follow: false, full: false, effects: true }
+}
+
 export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref<number>, reduced: Ref<boolean>, onScreen: Ref<boolean>) {
-  const comparing = ref(false)
+  // Only these preferences outlive the stage when its canvases are unmounted.
+  const camera = ref(defaultCamera())
+  watch(reduced, enabled => {
+    if (enabled) camera.value.follow = false
+  })
+
   const recording = shallowRef<Sample>()
   const sample = computed(() => visibleSample(recording.value, visible.value))
-  const comparison = computed(() => comparing.value ? session.snapshot?.comparison : undefined)
   const timeMs = ref(0)
   const speed = ref(1)
   const fps = ref<number>()
   const paused = ref(reduced.value)
+
+  // The session keeps the newest pair. Hold just the pair under inspection,
+  // together with its own generation, even at the end of playback.
+  const pinned = shallowRef<{ pair: Comparison, generation: number }>()
+  const comparison = computed(() => pinned.value?.pair)
+  const comparing = computed({
+    get: () => !!pinned.value,
+    set(enabled: boolean) {
+      if (enabled === !!pinned.value) return
+      if (enabled) loadLatestComparison()
+      else {
+        pinned.value = undefined
+        timeMs.value = 0
+      }
+    },
+  })
+  const replayGeneration = computed(() => pinned.value?.generation ?? session.replayGeneration)
+  const earlierReplay = computed(() => replayGeneration.value < (session.snapshot?.generation ?? 0))
+  const pendingReplayGeneration = computed(() => pinned.value && session.replayGeneration > pinned.value.generation
+    ? session.replayGeneration : undefined)
+  // Activity reads commands and memory from the displayed pair, while its
+  // progress, training scores and validation continue to follow the worker.
+  const activitySnapshot = computed(() => {
+    const current = session.snapshot
+    const pair = comparison.value
+    return current && pair && pair !== current.comparison ? { ...current, comparison: pair } : current
+  })
+
+  function loadLatestComparison() {
+    const pair = session.snapshot?.comparison
+    if (!pair || session.replayGeneration <= (pinned.value?.generation ?? 0)) return
+    pinned.value = { pair, generation: session.replayGeneration }
+    timeMs.value = 0
+  }
+
   const duration = computed(() => {
     const pair = comparison.value
     if (pair) return Math.max(pair.early.ms, pair.latest.ms)
@@ -48,21 +91,20 @@ export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref
     if (!visible.value || comparing.value || !session.sample) recording.value = undefined
     else if (!recording.value || (pending.value && atEnd.value)) latest()
   }, { immediate: true })
-  watch([recording, comparing], () => { timeMs.value = 0 })
-  // The replay cave is fixed. Keep a scrubbed position when the champion
-  // changes and avoid rewinding on every short generation.
   watch(duration, end => { timeMs.value = Math.min(timeMs.value, end) })
-  watch([comparing, reduced], () => { paused.value = reduced.value })
-  watch(() => session.plan, (plan, previous) => {
-    if (!plan || !previous || !session.snapshot?.comparison) comparing.value = false
-  })
+  watch([comparing, reduced], () => { paused.value = reduced.value }, { flush: 'sync' })
+  // clearLevel resets this counter even when a new plan immediately reuses
+  // the same seed or bot. Visibility edits and checkpoint writes never do.
+  watch(() => session.replayGeneration, generation => {
+    if (!generation) comparing.value = false
+  }, { flush: 'sync' })
   watch(() => session.phase, (phase, previous) => {
     if (phase === 'running' && previous !== 'paused') {
       comparing.value = false
       paused.value = reduced.value
     }
     if (phase === 'cancelled' || phase === 'failed') paused.value = true
-  })
+  }, { flush: 'sync' })
 
   function toggle() {
     if (atEnd.value) {
@@ -76,7 +118,7 @@ export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref
     timeMs.value = Math.max(0, Math.min(ms, duration.value))
   }
 
-  watch(playing, (enabled, _, cleanup) => {
+  watch([playing, pinned], ([enabled], _, cleanup) => {
     if (!enabled) return
     let previous: number | undefined
     let intervals = 0
@@ -109,5 +151,8 @@ export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref
     })
   }, { immediate: true })
 
-  return { comparing, comparison, sample, pending, latest, timeMs, duration, playing, speed, fps, toggle, seek, frozen }
+  return {
+    comparing, comparison, replayGeneration, earlierReplay, activitySnapshot, pendingReplayGeneration,
+    loadLatestComparison, camera, sample, pending, latest, timeMs, duration, playing, speed, fps, toggle, seek, frozen,
+  }
 }
