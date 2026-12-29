@@ -1,0 +1,323 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import type { Frame, Sample } from '../types'
+import { flightRadius, readFlightPose } from './hitbox'
+import * as mesh from './mesh'
+import { makePip } from './pip'
+import { projection } from './projection'
+import { emptyPose, fitCave, makeCamera, type Camera, type Pose } from './replay'
+import { createStage } from './stage'
+
+// The flat launch in the 968 × 557 recording, followed by sloped banks.
+const room: Sample = {
+  generation: 1, length: 96, height: 44, gate: 78, finish: 88,
+  floor: [[0, 4], [68, 4], [76, 6], [80, 6], [88, 4], [96, 4]],
+  roof: [[0, 35], [68, 35], [76, 38.6], [80, 38.6], [88, 35], [96, 35]],
+  tracks: [[[0, 62.4, 5.25, 0, 100]], [[0, 62.4, 5.25, 1.1, 100]]],
+}
+
+it('keeps the complete flight silhouette in the round hitbox at every roll', () => {
+  for (const expression of ['smile', 'wink', 'wow']) {
+    for (const accessory of ['none', 'bow', 'crown', 'beret']) {
+      const { positions } = makePip({ name: 'Pip', palette: 'sunrise', expression, accessory }, true)
+      let outer = 0
+      for (let i = 0; i < positions.length; i += 3) {
+        outer = Math.max(outer, Math.hypot(positions[i]! - 50, positions[i + 1]! - 50))
+      }
+      // Distance from the rotation centre bounds every triangle, at any angle.
+      expect(outer).toBeLessThan(50)
+      expect(outer).toBeGreaterThan(45)
+    }
+  }
+})
+
+it('projects tangent contacts at the ledge, both slopes and both vertical end faces', () => {
+  for (const [w, h] of [[968, 557], [280, 270], [390, 320], [1440, 720]] as const) {
+    const camera = makeCamera(fitCave(w, h, room))
+    for (const [x, y, slope] of [[62.4, 4, 0], [72, 5, .25], [84, 36.8, -.45]] as const) {
+      const centre = y + (y < 10 ? 1 : -1) * 1.25 * Math.hypot(1, slope)
+      const contact = { ...emptyPose(), index: 0, x, y: centre }
+      for (const target of [undefined, contact, undefined]) {
+        camera.focus(target)
+        const { view } = camera
+        const r = flightRadius(view)
+        expect(r).toBeCloseTo(Math.abs(view.y(y) - view.y(centre)) / Math.hypot(1, slope))
+        expect(view.x(1.25) - r).toBeCloseTo(view.x(0))
+        expect(view.x(room.length - 1.25) + r).toBeCloseTo(view.x(room.length))
+      }
+    }
+  }
+})
+
+function frame([t, x, y, a, hp]: number[]): Frame {
+  return { t: t!, x: x!, y: y!, a: a!, hp: hp!, rays: [], memory: [] }
+}
+
+it('holds the recorded pose if a sparse blend would cut through a floor or roof tip', () => {
+  const cave = { ...room, floor: [[0, 4], [8, 4], [12, 8], [16, 4], [96, 4]],
+    roof: [[0, 30], [8, 30], [12, 26], [16, 30], [96, 30]] }
+  const pose = emptyPose()
+  for (const y of [6, 9, 17, 25, 28]) {
+    const track = [[0, 8, y, 0, 100], [150, 16, y, 1.8, 100]]
+    for (const tape of [track, track.map(frame)]) {
+      readFlightPose(pose, tape, 75, true, cave)
+      expect(pose).toMatchObject({ x: y === 17 ? 12 : 8, y, index: 0 })
+      expect(pose.angle).toBeCloseTo(y === 17 ? .9 : 0)
+      readFlightPose(pose, tape, 150, true, cave)
+      expect(pose).toMatchObject({ x: 16, y, index: 1, angle: 1.8 })
+    }
+  }
+})
+
+// Keep the real stage, camera, mesh and marker code. Skip static scenery
+// and record the draw calls going to the two independent layers.
+const buffer = vi.fn(), clear = vi.fn(), dispose = vi.fn()
+const construct = vi.fn(), forceContextLoss = vi.fn()
+const drawScene = vi.fn(), drawInset = vi.fn()
+vi.mock('three', async importOriginal => ({
+  ...await importOriginal<typeof import('three')>(),
+  WebGLRenderer: class {
+    constructor() { construct() }
+    setDrawingBufferSize = buffer
+    clear = clear
+    render() {}
+    dispose = dispose
+    forceContextLoss = forceContextLoss
+  },
+}))
+vi.mock('./overview', () => ({ overview: () => drawInset }))
+vi.mock('./cavern', async importOriginal => ({
+  ...await importOriginal<typeof import('./cavern')>(),
+  paintCavern(_v: unknown, _w: unknown, w: number, h: number) {
+    const camera = makeCamera(fitCave(w, h, room))
+    return {
+      camera,
+      draw(_ctx: unknown, p: Pose, follow: boolean, _effects: boolean, _ms: number, full: boolean) {
+        camera.focus(follow ? p : undefined)
+        drawScene(camera, full)
+      },
+    }
+  },
+}))
+
+function context() {
+  return {
+    save() {}, restore() {}, rotate() {}, clearRect() {}, fillRect() {}, fillText() {}, beginPath() {},
+    closePath() {}, moveTo() {}, lineTo() {}, stroke() {}, fill() {}, setLineDash() {}, putImageData() {},
+    createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+    setTransform() {}, getTransform() { return {} },
+    transform: vi.fn(), clip: vi.fn(), translate: vi.fn(), arc: vi.fn(), drawImage: vi.fn(),
+  }
+}
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+  drawScene.mockReset()
+  drawInset.mockClear()
+  clear.mockClear()
+  construct.mockReset()
+  dispose.mockReset()
+  forceContextLoss.mockReset()
+})
+
+function surface(gl = { isContextLost: () => false }) {
+  return Object.assign(new EventTarget(), {
+    style: {}, getContext: vi.fn(() => gl),
+  }) as unknown as HTMLCanvasElement
+}
+
+it('retains the WebGL buffer when panning changes the last bits of a projected diameter', () => {
+  const gpu = projection(surface())!
+  buffer.mockClear()
+  gpu.resize(468, 557, 2)
+  gpu.pose(200, 150, 24.5, 0)
+  gpu.pose(210, 150, 24.500000000000057, 1.4)
+  expect(buffer.mock.calls).toEqual([[98, 98, 1]])
+  gpu.dispose()
+})
+
+function testStage(gl = surface(), options?: Parameters<typeof createStage>[4]) {
+  const ctx = context()
+  const canvas = (c = context()) => ({ getContext: () => c }) as unknown as HTMLCanvasElement
+  vi.stubGlobal('document', { createElement: () => canvas() })
+  vi.stubGlobal('Path2D', class { lineTo = vi.fn(); closePath = vi.fn() })
+  const stage = createStage(canvas(), canvas(), canvas(ctx), gl, options)
+  const props = { reduced: false, showTrail: false, showRays: false, lang: 'en', timeMs: 0 } as const
+  const names = { early: 'First', latest: 'Latest' }
+  return { ctx, gl, stage, props, names }
+}
+
+it.each(['manual', 'unavailable', 'failed'])('uses a visible 2D portrait with %s graphics', reason => {
+  const gl = surface()
+  if (reason === 'unavailable') vi.mocked(gl.getContext).mockReturnValue(null)
+  if (reason === 'failed') vi.mocked(gl.getContext).mockImplementation(() => { throw Error('unavailable') })
+  const { ctx, stage, props, names } = testStage(gl, { use2d: reason === 'manual' })
+  expect(gl.getContext).toHaveBeenCalledTimes(reason === 'manual' ? 0 : 1)
+  expect(stage.renderer).toBe('2d')
+  expect(gl.hidden).toBe(true)
+  stage.render(props, 280, 270, 1, false, false, names)
+  expect(ctx.drawImage).toHaveBeenCalledOnce()
+  stage.dispose()
+})
+
+it('releases the acquired context once and draws in 2D if Three fails to construct', () => {
+  const loseContext = vi.fn(), onLoss = vi.fn()
+  const context = { isContextLost: () => false, getExtension: vi.fn(() => ({ loseContext })) }
+  construct.mockImplementationOnce(() => { throw Error('renderer unavailable') })
+  const { ctx, gl, stage, props, names } = testStage(surface(context), { onLoss })
+  expect(gl.getContext).toHaveBeenCalledOnce()
+  expect(context.getExtension).toHaveBeenCalledWith('WEBGL_lose_context')
+  expect(loseContext).toHaveBeenCalledOnce()
+  expect(stage.renderer).toBe('2d')
+  expect(gl.hidden).toBe(true)
+  gl.dispatchEvent(new Event('webglcontextlost'))
+  expect(onLoss).not.toHaveBeenCalled()
+  stage.render(props, 280, 270, 1, false, false, names)
+  expect(ctx.drawImage).toHaveBeenCalledOnce()
+  stage.dispose()
+  expect(loseContext).toHaveBeenCalledOnce()
+  expect(forceContextLoss).not.toHaveBeenCalled()
+})
+
+it('detaches the loss listener and releases a live context even if disposal throws', () => {
+  const onLoss = vi.fn()
+  const { gl, stage } = testStage(surface(), { onLoss })
+  expect(stage.renderer).toBe('webgl2')
+  expect(forceContextLoss).not.toHaveBeenCalled()
+  dispose.mockImplementationOnce(() => { throw Error('dispose failed') })
+  forceContextLoss.mockImplementationOnce(() => { gl.dispatchEvent(new Event('webglcontextlost')) })
+  stage.dispose()
+  stage.dispose()
+  expect(dispose).toHaveBeenCalledOnce()
+  expect(forceContextLoss).toHaveBeenCalledOnce()
+  expect(onLoss).not.toHaveBeenCalled()
+})
+
+it('drops old listeners and falls back once even if the lost renderer fails to dispose', () => {
+  const onLoss = vi.fn()
+  const first = testStage(surface(), { onLoss })
+  expect(first.stage.renderer).toBe('webgl2')
+  expect(first.gl.hidden).toBe(false)
+  first.stage.dispose()
+  expect(forceContextLoss).toHaveBeenCalledOnce()
+  const manual = testStage(surface(), { use2d: true, onLoss })
+  first.gl.dispatchEvent(new Event('webglcontextlost'))
+  manual.gl.dispatchEvent(new Event('webglcontextlost'))
+  expect(onLoss).not.toHaveBeenCalled()
+  manual.stage.dispose()
+  let lost = false
+  const next = testStage(surface({ isContextLost: () => lost }), { onLoss })
+  expect(next.stage.renderer).toBe('webgl2')
+  dispose.mockImplementationOnce(() => { throw Error('lost') })
+  lost = true
+  next.gl.dispatchEvent(new Event('webglcontextlost'))
+  next.gl.dispatchEvent(new Event('webglcontextlost'))
+  expect(onLoss).toHaveBeenCalledOnce()
+  expect(next.stage.renderer).toBe('2d')
+  expect(next.gl.hidden).toBe(true)
+  next.stage.dispose()
+  expect(dispose).toHaveBeenCalledTimes(2)
+  expect(forceContextLoss).toHaveBeenCalledOnce()
+})
+
+it('waits for context loss before rasterizing the WebGL lead and reuses its 2D portrait', () => {
+  const raster = vi.spyOn(mesh, 'rasterize')
+  const { ctx, gl, stage, props, names } = testStage(surface(), { onLoss: () => draw() })
+  stage.render(props, 280, 270, 2, false, false, names)
+  const draw = () => stage.render({ ...props, sample: room, visible: 1 }, 280, 270, 2, false, false, names)
+  draw()
+  expect(raster).not.toHaveBeenCalled()
+  gl.dispatchEvent(new Event('webglcontextlost'))
+  expect(ctx.drawImage).toHaveBeenCalledOnce()
+  draw()
+  expect(raster).toHaveBeenCalledOnce()
+  expect(raster).toHaveBeenCalledWith(expect.anything(), 100, 100, 5)
+  expect(ctx.drawImage).toHaveBeenCalledTimes(2)
+  expect(ctx.drawImage.mock.calls[0]![0]).toBe(ctx.drawImage.mock.calls[1]![0])
+  const look = { name: 'Pip', palette: 'mint', accessory: 'bow', expression: 'wink' }
+  stage.render({ ...props, look, sample: room, visible: 1 }, 280, 270, 2, false, false, names)
+  expect(raster).toHaveBeenCalledTimes(2)
+  expect(ctx.drawImage.mock.lastCall![0]).not.toBe(ctx.drawImage.mock.calls[0]![0])
+  stage.dispose()
+})
+
+it('culls offscreen pilots during ordinary scrolling and forwards Full even with no visible pilots', () => {
+  const { ctx, stage, props, names } = testStage()
+  const sample = { ...room, tracks: [room.tracks[0]!, [[0, 1.25, 5.25, 0, 100]]] }
+  let pan = 300
+  drawScene.mockImplementation((camera: Camera, full: boolean) => {
+    const scale = full ? .5 : 1
+    Object.defineProperty(camera, 'scrolling', { configurable: true, value: !full })
+    Object.defineProperty(camera, 'zoom', { configurable: true, value: scale })
+    camera.view.x = x => camera.base.x(x) * scale - (full ? 0 : pan)
+    camera.view.y = y => camera.base.y(y) * scale
+  })
+
+  stage.render({ ...props, sample }, 968, 557, 1, false, false, names)
+  expect(drawScene.mock.lastCall![1]).toBe(false)
+  expect(drawInset).toHaveBeenCalledOnce()
+  expect(ctx.drawImage).not.toHaveBeenCalled()
+  const radius = ctx.arc.mock.lastCall![2]
+  pan = 1200
+  stage.render({ ...props, sample }, 968, 557, 1, false, false, names)
+  expect(clear).toHaveBeenCalledOnce()
+  expect(ctx.arc).toHaveBeenCalledOnce()
+
+  stage.render({ ...props, sample }, 968, 557, 1, false, false, names, true)
+  expect(drawScene.mock.lastCall![1]).toBe(true)
+  expect(drawInset).toHaveBeenCalledTimes(2)
+  expect(ctx.drawImage).toHaveBeenCalledOnce()
+  expect(ctx.arc.mock.lastCall![2]).toBeCloseTo(radius / 2)
+  stage.render({ ...props, sample, visible: 0 }, 968, 557, 1, false, false, names, true)
+  expect(drawScene).toHaveBeenCalledTimes(4)
+  expect(drawScene.mock.lastCall![1]).toBe(true)
+  stage.dispose()
+})
+
+it('uses the same measured circle and cached cave clip for WebGL, the fleet and 2D comparisons', () => {
+  const { ctx, gl, stage, props, names } = testStage()
+  const camera = makeCamera(fitCave(968, 557, room))
+  const { view } = camera
+  for (const follow of [false, true]) {
+    camera.focus(follow ? { ...emptyPose(), index: 0, x: 62.4, y: 5.25 } : undefined)
+    stage.render({ ...props, sample: room }, 968, 557, 1, follow, true, names)
+    const r = view.y(4) - view.y(5.25)
+    const size = 2 * flightRadius(view)
+    expect(gl.style.transform).toBe(`translate(${view.x(62.4)}px, ${view.y(5.25)}px) rotate(0rad) scale(${size / 100}) translate(-50%, -50%)`)
+    expect(ctx.arc.mock.lastCall![2]).toBeCloseTo(r)
+    expect(ctx.drawImage.mock.lastCall!.slice(3)).toEqual([size, size])
+    expect(ctx.transform).toHaveBeenLastCalledWith(view.x(1) - view.x(0), 0, 0, view.y(1) - view.y(0), view.x(0), view.y(0))
+    expect(ctx.clip.mock.lastCall![0]).toBe(ctx.clip.mock.calls[0]![0])
+  }
+  const path = ctx.clip.mock.calls[0]![0]
+  expect(path.lineTo.mock.calls).toEqual([...room.roof, ...room.floor.slice().reverse()])
+  expect(path.closePath).toHaveBeenCalledOnce()
+
+  ctx.drawImage.mockClear()
+  stage.render({ ...props, sample: room, visible: 1 }, 280, 270, 2, false, false, names)
+  const narrow = fitCave(280, 270, room)
+  expect(gl.style.transform).toContain(`scale(${2 * flightRadius(narrow) / 100})`)
+  expect(ctx.drawImage).not.toHaveBeenCalled()
+  stage.render(props, 280, 270, 2, false, false, names)
+  expect(gl.style.transform).toContain(`scale(${280 * .54 / 100})`)
+
+  ctx.drawImage.mockClear()
+  const run = { finished: false, checkpoint: false, progress: 0, ms: 0, hp: 100,
+    tape: { ...room, frames: room.tracks[1]!.map(frame) } }
+  const stats = { trials: 1, completion: 0, progress: 0, meanHp: 100, medianMs: null }
+  const comparison = { seed: 1, early: run, latest: run, earlyStats: stats, latestStats: stats }
+  stage.render({ ...props, sample: room, visible: 1 }, 968, 557, 1, true, false, names)
+  const raster = vi.spyOn(mesh, 'rasterize')
+  stage.render({ ...props, comparison }, 968, 557, 1, true, false, names)
+  expect(ctx.drawImage).toHaveBeenCalledOnce() // The early champion uses a 2D ghost even with WebGL.
+  gl.dispatchEvent(new Event('webglcontextlost'))
+  ctx.drawImage.mockClear()
+  stage.render({ ...props, comparison }, 968, 557, 1, true, false, names)
+  expect(raster).toHaveBeenCalledOnce()
+  expect(ctx.drawImage).toHaveBeenCalledTimes(2)
+  for (const draw of ctx.drawImage.mock.calls) {
+    expect(draw[3]).toBeCloseTo(2 * flightRadius(view))
+    expect(draw[4]).toBe(draw[3])
+  }
+  stage.dispose()
+})

@@ -1,0 +1,223 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
+import { copy } from '../activity/copy'
+import { defaultCamera } from '../playback'
+import { replayLabels } from '../replayLabels'
+import { describeReplay, replayTags, sectionCount, visibleCount, type StageProps } from '../stage/replay'
+import { createStage, type StageRenderer } from '../stage/stage'
+
+const props = defineProps<StageProps & { pinned?: boolean; use2d?: boolean }>()
+const emit = defineEmits<{ renderer: [mode?: StageRenderer] }>()
+const camera = defineModel<ReturnType<typeof defaultCamera>>('camera', { default: defaultCamera })
+const host = ref<HTMLDivElement>()
+const background = ref<HTMLCanvasElement>()
+const foreground = ref<HTMLCanvasElement>()
+const overlay = ref<HTMLCanvasElement>()
+const surface = ref<HTMLCanvasElement>()
+const follow = computed(() => camera.value.follow)
+const locator = ref('')
+const name = computed(() => props.look?.name || 'Pip')
+const fr = computed(() => props.lang === 'fr')
+const followLabel = computed(() => fr.value ? `Suivre ${name.value}` : `Follow ${name.value}`)
+const followHint = computed(() => fr.value ? `Suivre ${name.value} en gros plan` : `Follow ${name.value} in close-up`)
+const effectsLabel = computed(() => fr.value ? 'Effets animés' : 'Animated effects')
+const mapLabel = computed(() => fr.value ? 'Parcours complet' : 'Full course')
+const course = computed(() => props.sample ?? props.comparison?.latest.tape)
+const sections = computed(() => sectionCount(course.value))
+const fullView = computed(() => sections.value > 1 && camera.value.full && !follow.value)
+const tags = computed(() => replayTags(props, copy[props.lang]))
+
+function setCamera(changes: Partial<typeof camera.value>) {
+  camera.value = { ...camera.value, ...changes }
+}
+
+watch(sections, () => { if (camera.value.full) setCamera({ full: false }) })
+
+const framing = computed(() => {
+  const n = sections.value
+  let text = ''
+  if (n > 1) text = fr.value ? ` Parcours de ${n} sections.` : ` Course of ${n} sections.`
+  if (fullView.value) return text + (fr.value ? ' Vue d’ensemble fixe.' : ' Fixed full view.')
+  if (follow.value) text += fr.value
+    ? ' Vue rapprochée avec le parcours complet en médaillon.'
+    : ' Close-up with the full course shown in the inset.'
+  else if (n > 1) text += fr.value
+    ? ' Défilement à raison d’une section par écran. Le médaillon indique la section actuelle et les positions des pilotes.'
+    : ' The cave scrolls one section per screen. The inset shows the current section and pilot positions.'
+  if (n > 1 && props.reduced) text += fr.value
+    ? ' Activez Parcours complet pour une vue fixe.'
+    : ' Turn on Full course for a fixed view.'
+  if (n > 1 && locator.value) text += ' ' + locator.value
+  return text
+})
+
+const description = computed(() => {
+  const tape = course.value
+  const windowed = tape?.gateWindow || tape?.finishWindow || tape?.checkpoints?.some(g => g.window)
+  const count = tape?.checkpoints?.length ?? 1
+  const gates = fr.value
+    ? (count > 1
+      ? ` Le centre du personnage doit franchir de gauche à droite les ${count} points de contrôle lumineux dans l’ordre, puis l’arrivée à damier.`
+      : ' Le centre du personnage doit traverser vers la droite la zone lumineuse du point de contrôle 01, puis celle de l’arrivée à damier.')
+      + (windowed ? ' Passer hors de la lumière reste possible, mais ne compte pas.' : ' Chaque zone va du sol au plafond.')
+    : (count > 1
+      ? ` The centre of the character must cross the ${count} illuminated checkpoints in order from left to right, then the checkered finish.`
+      : ' The centre of the character must cross the light from left to right at checkpoint 01, then at the checkered finish.')
+      + (windowed ? ' Passing outside the light is possible but does not count.' : ' Each opening spans the full height of the cave.')
+  if (props.sample) {
+    const n = visibleCount(props.sample, props.visible)
+    const generation = props.sample.generation
+    return (fr.value
+      ? `Entraînement, génération ${generation}. ${n} ${n === 1 ? 'pilote visible' : 'pilotes visibles'}. Un carré indique la fin du vol.`
+      : `Training, generation ${generation}. Showing ${n} ${n === 1 ? 'pilot' : 'pilots'}. A square marks a stopped flight.`) + gates + framing.value
+  }
+  if (!props.comparison) return fr.value
+    ? `Aperçu de ${name.value} dans la grotte de cristal. Aucun vol n’est affiché.`
+    : `Preview of ${name.value} in the crystal cavern. No flight is showing.`
+  const titles = props.replayGeneration
+    ? replayLabels(props.lang, props.replayGeneration, props.inherited, props.earlierReplay, props.pinned)
+    : tags.value
+  return describeReplay(props.lang, name.value, props.comparison, titles) + gates + framing.value
+})
+
+let stage: ReturnType<typeof createStage> | undefined
+let observer: ResizeObserver | undefined
+const width = ref(0), height = ref(0), density = ref(1)
+
+function draw() {
+  locator.value = stage?.render(props, width.value, height.value, density.value, follow.value, camera.value.effects, tags.value, fullView.value) ?? ''
+}
+
+function resize() {
+  if (!host.value) return
+  width.value = host.value.clientWidth
+  height.value = host.value.clientHeight
+  density.value = window.devicePixelRatio || 1
+}
+
+onMounted(() => {
+  stage = createStage(background.value!, foreground.value!, overlay.value!, surface.value!, {
+    use2d: props.use2d,
+    onLoss() {
+      emit('renderer', '2d')
+      draw()
+    },
+  })
+  emit('renderer', stage.renderer)
+  resize()
+  if (typeof ResizeObserver !== 'undefined') {
+    observer = new ResizeObserver(resize)
+    observer.observe(host.value!)
+  }
+  window.addEventListener('resize', resize)
+  watchEffect(draw, { flush: 'post' })
+})
+
+onBeforeUnmount(() => {
+  observer?.disconnect()
+  window.removeEventListener('resize', resize)
+  stage?.dispose()
+  stage = undefined
+  emit('renderer')
+})
+</script>
+
+<template>
+  <div ref="host" class="dd-stage" :lang="lang">
+    <div role="img" :aria-label="description">
+      <canvas ref="background" aria-hidden="true" />
+      <canvas ref="foreground" aria-hidden="true" />
+      <canvas ref="overlay" aria-hidden="true" />
+      <canvas ref="surface" aria-hidden="true" />
+    </div>
+    <div v-if="course" class="camera" role="group" :aria-label="fr ? 'Caméra' : 'Camera'">
+      <button v-if="sections > 1" type="button" :aria-pressed="fullView" :aria-label="mapLabel" :title="mapLabel"
+        @click="setCamera({ full: !fullView, follow: false })">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M2 5l7-2 6 3 7-2v15l-7 2-6-3-7 2zM9 3v15m6-12v15" />
+        </svg>
+      </button>
+      <button type="button" :aria-pressed="follow" :aria-label="followLabel" :title="followHint" @click="setCamera({ follow: !follow })">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 9V5a2 2 0 0 1 2-2h4m6 0h4a2 2 0 0 1 2 2v4m0 6v4a2 2 0 0 1-2 2h-4m-6 0H5a2 2 0 0 1-2-2v-4" />
+          <circle cx="12" cy="12" r="4" :fill="follow ? 'currentColor' : 'none'" />
+        </svg>
+        <span>{{ fr ? 'Suivre' : 'Follow' }}</span>
+      </button>
+      <button v-if="!reduced" type="button" :aria-pressed="camera.effects" :aria-label="effectsLabel" :title="effectsLabel"
+        @click="setCamera({ effects: !camera.effects })">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m10 3 2.4 7.6L20 13l-7.6 2.4L10 23l-2.4-7.6L1 13l6.6-2.4Zm9-2v6m-3-3h6" />
+          <path v-if="!camera.effects" d="M2 2l20 20" />
+        </svg>
+      </button>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.dd-stage {
+  position: relative;
+  isolation: isolate;
+  container-type: inline-size;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 270px;
+  overflow: hidden;
+  background: #070e29;
+}
+[role="img"], canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+.camera {
+  position: absolute;
+  top: clamp(.6rem, 1.6cqi, 1.1rem);
+  right: clamp(.6rem, 1.6cqi, 1.1rem);
+  display: flex;
+  gap: .38rem;
+}
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45em;
+  min-width: 2.4rem;
+  min-height: 2.4rem;
+  padding: .36rem .54rem;
+  background: #06132ded;
+  border: 1px solid #86dfff75;
+  border-radius: .65rem;
+  color: #ebf8ff;
+  font: 800 .84rem Manrope, sans-serif;
+  cursor: pointer;
+}
+button[aria-pressed=true] {
+  background: #124963f5;
+  border-color: #82efff;
+  color: #a6f6ff;
+}
+button:hover { background: #134d71; }
+button:focus-visible { outline: 3px solid #ffce75; outline-offset: 2px; }
+svg {
+  width: 1.24em;
+  height: 1.24em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+@container (max-width: 540px) {
+  .camera { top: auto; right: 9px; bottom: 9px; gap: .24rem; }
+  button { font-size: .75rem; min-width: 2.25rem; min-height: 2.25rem; padding: .33rem .45rem; }
+}
+@container (max-width: 320px) {
+  .camera:has(button:nth-child(3)) span { display: none; }
+}
+</style>

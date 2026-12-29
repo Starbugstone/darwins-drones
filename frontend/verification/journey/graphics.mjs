@@ -1,0 +1,225 @@
+import assert from 'node:assert/strict'
+
+// Observe the game's own requests. An unavailable WebGL context and an
+// explicit choice to skip WebGL both display 2D, for different reasons.
+export function observeRenderer() {
+  const contexts = new WeakMap()
+  const attempted = new WeakSet()
+  const getContext = HTMLCanvasElement.prototype.getContext
+  HTMLCanvasElement.prototype.getContext = function (...args) {
+    if (args[0] === 'webgl2') attempted.add(this)
+    const result = getContext.apply(this, args)
+    if (result) contexts.set(this, { type: args[0], context: result })
+    return result
+  }
+  window.journeyContext = canvas => {
+    const observed = contexts.get(canvas)
+    return {
+      type: observed?.type, lost: observed?.context.isContextLost?.(),
+      bitmapX: observed?.context.getTransform?.().e, requestedWebGL: attempted.has(canvas),
+    }
+  }
+}
+
+export async function graphicsMenu(page, { fr, fallback, reducedMotion = fr }) {
+  const trigger = page.getByRole('button', { name: fr ? 'Affichage' : 'Display settings', exact: true })
+  await trigger.scrollIntoViewIfNeeded()
+  await trigger.press('Enter')
+  const panel = page.locator('.preferences')
+  const checkbox = name => panel.getByRole('checkbox', { name, exact: true })
+  const choice = checkbox(fr ? 'Utiliser le rendu 2D' : 'Use 2D graphics').and(page.getByTestId('use-2d'))
+  const large = checkbox(fr ? 'Agrandir le texte' : 'Larger text')
+  const reduced = checkbox(fr ? 'Réduire les animations' : 'Reduced motion')
+  const status = panel.getByRole('status').and(page.getByTestId('graphics-status'))
+  const labels = fr ? {
+    webgl2: 'WebGL 2 actif.', '2d': 'Rendu 2D actif.', off: 'Aucune scène active.',
+    fallback: 'WebGL indisponible. Rendu 2D actif.',
+  } : {
+    webgl2: 'WebGL 2 active.', '2d': '2D graphics active.', off: 'No active scene.',
+    fallback: 'WebGL unavailable. Using 2D graphics.',
+  }
+  await choice.waitFor()
+
+  async function read(manual, off = false) {
+    const mode = off ? 'off' : manual || fallback ? '2d' : 'webgl2'
+    assert.equal(await choice.isChecked(), manual)
+    assert.equal(await reduced.isChecked(), reducedMotion)
+    await status.waitFor()
+    assert.equal(await status.getAttribute('data-renderer'), mode)
+    const text = await status.innerText()
+    assert.equal(text, labels[!off && !manual && fallback ? 'fallback' : mode])
+    return { manual, mode, text }
+  }
+  return {
+    panel, read, large, reduced,
+    async tabToChoice() {
+      await panel.getByRole('button', { name: fr ? 'Fermer' : 'Close', exact: true }).press('Tab')
+      const focused = choice.and(page.locator(':focus-visible'))
+      const count = await panel.getByRole('checkbox').count()
+      for (let i = 1; i < count && !await focused.isVisible(); i++) await page.keyboard.press('Tab')
+      assert(await focused.isVisible(), 'The renderer control is missing from keyboard navigation')
+      assert(await focused.evaluate(el => {
+        const box = el.getBoundingClientRect()
+        return box.top >= 0 && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth &&
+          parseFloat(getComputedStyle(el).outlineWidth) > 0
+      }), 'The renderer control has no visible keyboard focus')
+    },
+    async switchTo(manual) {
+      assert.equal(await choice.isChecked(), !manual)
+      assert(await choice.isEnabled())
+      await choice.press('Space')
+      assert(await choice.and(page.locator(':focus-visible')).isVisible())
+      return read(manual)
+    },
+    async close() {
+      await page.keyboard.press('Escape')
+      await trigger.and(page.locator(':focus-visible')).waitFor()
+    },
+  }
+}
+
+// Only installed in disposable preference pages. Denial applies to one
+// operation on one key. Bot transactions and other storage calls pass through.
+function observeDisplayStorage({ key, deny }) {
+  if (location.protocol !== 'file:' || window !== window.top) return
+  const counts = { getItem: 0, setItem: 0, otherWrites: 0, botWrites: 0 }
+  window.journeyDisplay = counts
+  for (const method of ['getItem', 'setItem']) {
+    const original = Storage.prototype[method]
+    Storage.prototype[method] = function (name, ...args) {
+      if (this === localStorage && name === key) {
+        counts[method]++
+        if (method === deny) throw new DOMException('Offline display storage test', 'SecurityError')
+      } else if (method === 'setItem') counts.otherWrites++
+      return original.call(this, name, ...args)
+    }
+  }
+  const transaction = IDBDatabase.prototype.transaction
+  IDBDatabase.prototype.transaction = function (stores, mode, ...args) {
+    if (this.name === 'darwins-drones-bots' && mode === 'readwrite') counts.botWrites++
+    return transaction.call(this, stores, mode, ...args)
+  }
+}
+
+export async function checkDisplayPreferences(page, url, evidence) {
+  const key = 'darwins-drones.display.v1'
+  evidence.workerStarts = 0
+  async function open(tab, deny) {
+    tab.on('worker', () => { evidence.workerStarts++ })
+    await tab.addInitScript(observeDisplayStorage, { key, deny })
+    await tab.goto(url)
+    await tab.locator('[data-testid=bot-status][data-state=local]').waitFor()
+  }
+  async function inspect(tab) {
+    const counts = await tab.evaluate(() => window.journeyDisplay)
+    assert.equal(counts.otherWrites, 0)
+    assert.equal(counts.botWrites, 0)
+    assert.equal(evidence.workerStarts, 0)
+    assert(await tab.getByTestId('training-action').isEnabled())
+    return counts
+  }
+  async function stored(expected) {
+    const actual = await page.evaluate(key => ({
+      keys: Object.keys(localStorage), data: JSON.parse(localStorage[key] ?? 'null'),
+    }), key)
+    assert.deepEqual(actual, { keys: expected ? [key] : [], data: expected })
+    return actual.data
+  }
+
+  await open(page)
+  assert.equal(await page.locator('html').getAttribute('lang'), 'en')
+  assert.equal(await page.locator('html[data-large], html[data-reduced]').count(), 0)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.locator('html[data-reduced]').waitFor()
+  await stored(null)
+  evidence.defaults = await inspect(page)
+  assert.equal(evidence.defaults.setItem, 0)
+  const french = page.getByRole('button', { name: 'Français', exact: true })
+  await french.press('Enter')
+  await stored({ lang: 'fr' })
+  const menu = await graphicsMenu(page, { fr: true })
+  await menu.read(false)
+  await menu.large.press('Space')
+  await menu.switchTo(true)
+  const choices = { lang: 'fr', large: true, use2d: true }
+  await stored(choices)
+  await menu.reduced.press('Space')
+  assert(!await menu.reduced.isChecked())
+  assert.equal(await page.locator('html[data-reduced]').count(), 0)
+  await menu.close()
+  evidence.chosen = await stored({ ...choices, reduced: false })
+  evidence.beforeReload = await inspect(page)
+
+  // A deliberate opt-out works in the current document. A reload or a
+  // new system request must honour reduced motion without saving a change.
+  await page.reload()
+  await page.locator('html[lang=fr][data-large][data-reduced]').waitFor()
+  assert.equal(await french.getAttribute('aria-pressed'), 'true')
+  const restored = await graphicsMenu(page, { fr: true })
+  assert(await restored.large.isChecked())
+  evidence.restored = await restored.read(true)
+  await surfaceState(page, { fallback: false }, true)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.locator('html:not([data-reduced])').waitFor()
+  assert(!await restored.reduced.isChecked())
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.locator('html[data-reduced]').waitFor()
+  await restored.read(true)
+  await restored.close()
+  evidence.afterReload = await inspect(page)
+  assert.equal(evidence.afterReload.setItem, 0)
+  await stored(evidence.chosen)
+
+  for (const deny of ['getItem', 'setItem']) {
+    const tab = await page.context().newPage()
+    try {
+      await open(tab, deny)
+      const loaded = deny === 'setItem'
+      const settings = await graphicsMenu(tab, { fr: loaded, reducedMotion: false })
+      assert.equal(await settings.large.isChecked(), loaded)
+      await settings.read(loaded)
+      await settings.switchTo(!loaded)
+      await settings.close()
+      await surfaceState(tab, { fallback: false }, !loaded)
+      const counts = await inspect(tab)
+      evidence[deny] = counts
+      assert(counts[deny] > 0, 'Storage denial did not exercise ' + deny)
+      if (!loaded) assert.equal(counts.setItem, 0, 'Attempted to overwrite unreadable choices')
+    } finally {
+      await tab.close()
+    }
+    await stored(evidence.chosen)
+  }
+}
+
+export async function surfaceState(page, { fallback }, manual) {
+  const canvases = page.locator('.dd-stage canvas')
+  assert.equal(await canvases.count(), 4)
+  const surface = canvases.last()
+  const actual = await surface.evaluate(el => window.journeyContext(el))
+  const gpu = !manual && !fallback
+  assert.equal(actual.requestedWebGL, !manual, 'Only automatic mode should request WebGL')
+  assert.equal(actual.type, gpu ? 'webgl2' : undefined)
+  assert.equal(await surface.isVisible(), gpu, 'Unused WebGL surface must be hidden')
+  assert(!actual.lost)
+  return actual
+}
+
+// Sample the background, cave walls and replay overlay in a separate small
+// bitmap. A valid context alone does not establish that it was painted.
+export function artwork(layers) {
+  const copy = document.createElement('canvas')
+  copy.width = 128
+  copy.height = 64
+  const brush = copy.getContext('2d', { willReadFrequently: true })
+  return layers.slice(0, 3).map(layer => {
+    brush.clearRect(0, 0, copy.width, copy.height)
+    brush.drawImage(layer, 0, 0, copy.width, copy.height)
+    const { data } = brush.getImageData(0, 0, copy.width, copy.height)
+    const colours = new Set()
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3]) colours.add((data[i] << 16) | (data[i + 1] << 8) | data[i + 2])
+    }
+    return colours.size
+  })
+}

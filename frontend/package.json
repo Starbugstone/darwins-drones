@@ -1,0 +1,33 @@
+{
+  "name": "darwins-drones",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "vue-tsc --noEmit",
+    "test": "vitest run --maxWorkers=1",
+    "build": "vite build",
+    "build:offline": "vite build --mode offline"
+  },
+  "dependencies": {
+    "pinia": "3.0.4",
+    "reka-ui": "2.13.1",
+    "three": "0.188.0",
+    "vue": "3.5.48",
+    "vue-router": "4.6.4"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "@types/three": "0.188.0",
+    "@unocss/preset-wind3": "66.15.0",
+    "@unocss/vite": "66.15.0",
+    "@vitejs/plugin-vue": "6.1.2",
+    "typescript": "5.9.3",
+    "vite": "8.4.6",
+    "vite-plugin-singlefile": "2.3.4",
+    "vitest": "5.1.2",
+    "vue-tsc": "3.4.5"
+  }
+}
