@@ -106,17 +106,26 @@ test("character names trim and normalize before counting without changing the ca
   }
 });
 
-test("the summary keeps the full 24-character label separate from the nickname and portrait HTML", t => {
-  fixture(t);
-  // Text sinks only. No browser or layout engine is involved.
+// Simulate the form handlers without browser layout or native keyboard events.
+function mountProfile(t, store) {
   const nodes = new Map();
   function node(selector) {
     if (!nodes.has(selector)) nodes.set(selector, {
-      classList: { toggle() {} }, dataset: {}, addEventListener() {}
+      classList: { toggle() {} }, dataset: {}, listeners: {},
+      addEventListener(type, listener) { this.listeners[type] = listener; },
+      focus() { document.activeElement = this; }
     });
     return nodes.get(selector);
   }
-  node("form").elements = { alias: { hasAttribute: () => false }, remember: { parentElement: {} } };
+  const attributes = new Map();
+  const alias = Object.assign(node("alias"), {
+    hasAttribute: key => attributes.has(key),
+    setAttribute: (key, value) => attributes.set(key, value),
+    removeAttribute: key => attributes.delete(key)
+  });
+  const remember = node("remember");
+  remember.parentElement = {};
+  node("form").elements = { alias, remember };
   const panel = { ...node("panel"), querySelector: node, querySelectorAll: () => [] };
   globalThis.document = { createElement: () => panel };
   globalThis.DDLook = { render: look => `<span>${look.name}</span>` };
@@ -124,9 +133,17 @@ test("the summary keeps the full 24-character label separate from the nickname a
     delete globalThis.document;
     delete globalThis.DDLook;
   });
+  const ctx = { store, lang: "en", large: true, reduced: true };
+  const view = DDProfile.mount({ replaceChildren() {} }, ctx);
+  const submit = () => node("form").listeners.submit({ preventDefault() {} });
+  return { node, alias, remember, ctx, view, submit };
+}
+
+test("the summary keeps the full 24-character label separate from the nickname and portrait HTML", t => {
+  fixture(t);
   const store = openStore();
   store.saveAlias("Zoé", true);
-  const view = DDProfile.mount({ replaceChildren() {} }, { store, lang: "en", large: true, reduced: true });
+  const { node, view } = mountProfile(t, store);
   assert.equal(node(".dp-caption bdi").textContent, "Pip");
   for (const name of ["Étoile", "W".repeat(24), "<b>Étoile</b>"]) {
     store.saveLook({ ...look, name });
@@ -135,6 +152,69 @@ test("the summary keeps the full 24-character label separate from the nickname a
     assert.equal(node(".dp-caption bdi").textContent, name);
     assert.equal(node(".dp-portrait").innerHTML.includes(name), false);
   }
+});
+
+test("a returning guest must opt in again after a failed write, including a failed retry", t => {
+  const { storage, values } = fixture(t, JSON.stringify(saved));
+  const store = openStore();
+  const { node, alias, remember, ctx, view, submit } = mountProfile(t, store);
+  const write = storage.setItem;
+  storage.setItem = denied;
+  alias.value = "Zoé";
+  submit();
+  assert.equal(remember.parentElement.hidden, false);
+  assert.equal(remember.checked, false);
+  const status = node("[role=status]");
+  assert.match(status.textContent, /^Couldn’t confirm the save\..*Remember me in this browser.*Save profile/);
+  ctx.lang = "fr";
+  view.refresh();
+  assert.match(status.textContent, /^Enregistrement non confirmé\..*Mémoriser mon profil dans ce navigateur.*Enregistrer le profil/);
+
+  remember.focus();
+  remember.checked = true;
+  submit();
+  assert.equal(document.activeElement, remember);
+  assert.equal(remember.checked, false);
+  storage.setItem = write;
+  const next = { ...look, name: "Nimbus" };
+  assert.deepEqual(store.saveLook(next), memory);
+  submit();
+  assert.equal(values.get(KEY), JSON.stringify(saved));
+  assert.equal(store.read().persistent, false);
+
+  remember.checked = true;
+  submit();
+  assert.equal(remember.parentElement.hidden, true);
+  assert.equal(document.activeElement, node("[data-action=save-profile]"));
+  assert.equal(store.status().warning, "");
+  assert.deepEqual(openStore().read(), { alias: "Zoé", look: next, persistent: true });
+  assert.deepEqual(store.saveLook(look), stored);
+  assert.deepEqual(openStore().read().look, look);
+});
+
+test("hiding Remember leaves focus alone when the nickname field has focus", t => {
+  fixture(t);
+  const { alias, remember, submit } = mountProfile(t, openStore());
+  remember.checked = true;
+  alias.focus();
+  submit();
+  assert.equal(remember.parentElement.hidden, true);
+  assert.equal(document.activeElement, alias);
+});
+
+test("spaces-only guidance explains anonymity in both languages and wow displays as Surprise", t => {
+  fixture(t);
+  const store = openStore();
+  store.saveLook({ ...look, expression: "wow" });
+  const { node, alias, ctx, view, submit } = mountProfile(t, store);
+  alias.value = "   ";
+  submit();
+  assert.match(node(".dp-error").textContent, /empty to stay anonymous/);
+  assert.equal(node(".dp-expression").textContent, "Surprise");
+  ctx.lang = "fr";
+  view.refresh();
+  assert.match(node(".dp-error").textContent, /vide pour rester anonyme/);
+  assert.equal(node(".dp-expression").textContent, "Surprise");
 });
 
 test("invalid character names fail on save and reload without overwriting storage", t => {

@@ -28,7 +28,9 @@ The synchronous store uses only `localStorage["darwins-drones.profile.v1"]` with
 - `saveLook(look)` takes a copy of the four fields in `{ name: "Pip", palette: "sunrise", accessory: "none", expression: "smile" }` (the defaults). The character name is required and follows the nickname rules for trimming, NFC and length. Workshop and Profile also reject all Unicode format characters in character names, even at the edges before trimming. Reload accepts only names already in that form. The other palettes are `lagoon`, `orchid`, `mint`, accessories are `beret`, `bow`, `crown`, and expressions are `wink`, `wow`.
 - `forget()` must follow user confirmation. `status()` returns `{ warning, canForget }` for the UI.
 
-Mutations return `{ ok, persistent }`. An ordinary in-memory save succeeds. Invalid input fails without changing state. A failed browser save flags a warning and stops automatic writes. Profile keeps a valid nickname edit in memory. For a failed look save, Profile keeps the last accepted look and Workshop retains the draft. **Undo** restores the accepted look in Workshop. A subsequent explicit **Apply** updates the look in this tab only.
+Mutations return `{ ok, persistent }`. An ordinary in-memory save succeeds. Invalid input fails without changing state. A failed browser write flags a warning and stops automatic writes in the current tab. To retry, tick **Remember me in this browser** again and select **Save profile**. Automatic writes resume after a successful retry.
+
+Profile keeps a valid nickname edit in memory. For a failed look save, Profile keeps the last accepted look and Workshop retains the draft. **Undo** restores the accepted look in Workshop. A subsequent explicit **Apply** updates the look in this tab only.
 
 A failed removal never reports success. Unreadable records require explicit removal before replacement. If access was denied at startup, reload to retry.
 
@@ -38,4 +40,4 @@ Before a write or removal, the store compares the exact bytes seen earlier and c
 
 From the repository root, run `node --test profile-preview/*.test.cjs`. The tests use fake storage and Node built-ins. They cover independent names (guest Zoé and character Étoile), full-length summary text, consent, reloads, validation, denied access, failed writes and removals, isolation and stale tabs.
 
-For a separate visual check, try French, enlarged text at 320px, reduced motion and forced colors. In the integrated editor, save a name of 24 consecutive W characters and check that the full heading wraps within the card. Tab through the controls, submit with Enter, cancel a removal, then confirm it. Change settings with a draft open and check that the draft survives while the look summary refreshes.
+For a separate visual check, try French, enlarged text at 320px, reduced motion and forced colors. In the integrated editor, save a name of 24 consecutive W characters and check that the full heading wraps within the card. Tab to **Remember me in this browser**, press Space and then Enter. After a successful save, focus should move to **Save profile** as the checkbox disappears. Cancel a removal, then confirm it. Change settings with a draft open and check that the draft survives while the look summary refreshes.

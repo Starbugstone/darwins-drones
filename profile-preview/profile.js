@@ -183,16 +183,17 @@
       forgotten: "Saved copy removed. This tab still has your profile.",
       updated: "Profile updated in this tab.", stored: "Profile saved in this browser.",
       invalidName: "Use up to 24 characters without control or direction marks.",
+      spacesOnly: "A nickname can’t be just spaces. Leave the field empty to stay anonymous.",
       invalid: "Can’t read this saved profile. Forget the unreadable copy before saving a new one.",
       unavailable: "Browser storage is unavailable. Changes stay in this tab. Reload to try again.",
       changed: "The saved profile changed in another tab. Your edits stay here. Reload to use the latest copy.",
-      writeFailed: "Couldn’t confirm the save. Your edits are in this tab. A copy may remain in this browser.",
+      writeFailed: "Couldn’t confirm the save. A copy may remain in this browser. To retry, tick “Remember me in this browser” again, then select “Save profile”.",
       removeFailed: "Couldn’t confirm removal. The saved copy may still be in this browser.",
       look: "Current look", defaultLook: "Default look", portrait: "Standard portrait • look details below",
       palette: "Palette", accessory: "Accessory", expression: "Expression",
       sunrise: "Sunrise", lagoon: "Lagoon", orchid: "Orchid", mint: "Mint",
       none: "None", beret: "Beret", bow: "Bow", crown: "Crown",
-      smile: "Smile", wink: "Wink", wow: "Wow"
+      smile: "Smile", wink: "Wink", wow: "Surprise"
     },
     fr: {
       title: "Profil", guest: "Invité", memory: "Dans cet onglet uniquement", saved: "Enregistré dans ce navigateur",
@@ -205,10 +206,11 @@
       forgotten: "Copie supprimée. Votre profil reste dans cet onglet.",
       updated: "Profil mis à jour dans cet onglet.", stored: "Profil enregistré dans ce navigateur.",
       invalidName: "Limitez le pseudo à 24 caractères, sans caractères de contrôle ni marques de direction.",
+      spacesOnly: "Un pseudo ne peut pas contenir que des espaces. Laissez le champ vide pour rester anonyme.",
       invalid: "Profil enregistré illisible. Oubliez cette copie avant d’en enregistrer une nouvelle.",
       unavailable: "Stockage indisponible. Vos modifications restent dans cet onglet. Rechargez la page pour réessayer.",
       changed: "Le profil enregistré a changé dans un autre onglet. Vos modifications restent ici. Rechargez la page pour utiliser la dernière copie.",
-      writeFailed: "Enregistrement non confirmé. Vos modifications restent dans cet onglet. Une copie peut subsister dans ce navigateur.",
+      writeFailed: "Enregistrement non confirmé. Une copie peut subsister dans ce navigateur. Pour réessayer, cochez à nouveau « Mémoriser mon profil dans ce navigateur », puis sélectionnez « Enregistrer le profil ».",
       removeFailed: "Suppression non confirmée. La copie est peut-être encore dans ce navigateur.",
       look: "Style actuel", defaultLook: "Style par défaut", portrait: "Portrait standard • détails du style ci-dessous",
       palette: "Palette", accessory: "Accessoire", expression: "Expression",
@@ -288,9 +290,13 @@
       find(".dp-id bdi").textContent = profile.alias || t.guest;
       const uncertain = ["unavailable", "writeFailed", "removeFailed"].includes(warning);
       find(".dp-mode").textContent = profile.persistent ? t.saved : uncertain ? t.uncertain : t.memory;
+      if (profile.persistent && document.activeElement === remember) {
+        find("[data-action=save-profile]").focus();
+      }
       remember.parentElement.hidden = profile.persistent;
       forget.hidden = !canForget;
-      find(".dp-error").textContent = alias.hasAttribute("aria-invalid") ? t.invalidName : "";
+      const nameError = alias.value.trim() ? t.invalidName : t.spacesOnly;
+      find(".dp-error").textContent = alias.hasAttribute("aria-invalid") ? nameError : "";
       status.classList.toggle("dp-error", Boolean(warning));
       status.textContent = t[warning] || t[message] || "";
 
@@ -324,7 +330,7 @@
       }
       const result = store.saveAlias(alias.value, remember.checked);
       alias.value = store.read().alias;
-      if (result.persistent) remember.checked = false;
+      remember.checked = false;
       message = result.persistent ? "stored" : "updated";
       refresh();
     });
