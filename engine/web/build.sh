@@ -48,6 +48,8 @@ flags+=$'\x1f'"--remap-path-prefix=$target_dir=/target"
     cp -- "$web/Cargo.lock" "$workspace/Cargo.lock"
     printf '%s\n' '[workspace]' 'members = ["engine/web"]' 'resolver = "2"' > "$workspace/Cargo.toml"
 
+    # Generic code instantiated in a sibling can carry the workspace's absolute path.
+    flags+=$'\x1f'"--remap-path-prefix=$workspace=/dd"
     CARGO_HOME="$cargo_home" CARGO_ENCODED_RUSTFLAGS="$flags" \
         cargo build --manifest-path "$workspace/Cargo.toml" --package dd-web --lib \
             --release --frozen --target "$target" --target-dir "$target_dir" ||
