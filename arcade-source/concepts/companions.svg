@@ -128,7 +128,7 @@
     </g>
     <g id="kerchief">
       <path fill="url(#apricot)" stroke="#a74542" stroke-width="5" d="M-136 157Q-241 115-314 225Q-245 210-163 261L-281 303Q-194 346-103 251Z"/>
-      <path d="M-255 207L-270 223M-229 287L-218 314" stroke="#fff1a7" stroke-width="13"/>
+      <path fill="#fff1a7" d="M-251 193L-240 201L-261 221L-278 221ZM-235 287L-223 283L-211 314L-225 314Z"/>
       <path fill="url(#apricot)" stroke="#9d3e48" stroke-width="6" d="M-218 158C-214 279-84 254-9 306Q42 328 115 284C195 244 238 249 228 154Z"/>
       <path fill="none" stroke="#ffde93" stroke-width="6" stroke-dasharray="15 11" stroke-linecap="round" d="M-181 221Q-102 247-6 290Q30 305 105 273Q154 250 190 229"/>
     </g>

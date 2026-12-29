@@ -383,7 +383,7 @@
     </g>
     <g id="belly">
       <path d="M371 835C354 947 411 1006 519 1002C637 997 692 915 653 828Z" fill="url(#shell)" stroke="#5b3b91" stroke-width="6"/>
-      <path d="M371 856L654 828L668 905Q616 878 393 937Z" fill="#3b2273" opacity=".28"/>
+      <path d="M370 856L654 828Q666 859 665 897C626 877 437 939 375 916Q369 892 370 856Z" fill="#3b2273" opacity=".28"/>
       <path fill="url(#indigo)" d="M400 968C428 945 611 911 655 936C613 1010 485 1038 400 968Z"/>
       <ellipse cx="550" cy="982" rx="127" ry="38" fill="url(#beam)" transform="rotate(-10 550 982)"/>
       <path fill="url(#ice)" d="M454 998Q544 968 620 965Q561 1017 454 998Z"/>
@@ -407,14 +407,14 @@
       <path d="M618 150Q683 95 759 112Q798 118 816 156M785 286Q848 348 851 234" stroke="#fff7bf" stroke-width="7" fill="none"/>
       <g id="little-pocket">
         <path fill="#382052" d="M596 209C657 196 735 181 784 184Q701 264 596 209Z"/>
-        <path fill="url(#light)" stroke="#fff0b7" stroke-width="4" d="M720 148C688 138 648 158 646 190C643 224 674 242 710 233C731 228 747 210 751 193C753 185 749 184 743 188C715 207 681 177 719 155Q729 151 720 148Z"/>
-        <path fill="url(#lining)" d="M596 209C640 231 726 236 784 184L799 220C751 214 721 217 677 233Q624 248 596 235Z"/>
-        <path d="M596 209C640 231 726 236 784 184" stroke="#9e62a1" stroke-width="8" fill="none"/>
-        <path d="M599 222C644 245 736 246 790 196" stroke="#fff0b7" stroke-width="4.5" stroke-dasharray="11 10 7 11 12 9" fill="none"/>
+        <path fill="url(#light)" stroke="#fff0b7" stroke-width="4" d="M720 148C688 138 648 158 646 190Q645 208 656 221Q684 225 717 218Q743 211 751 193C753 185 749 184 743 188C715 207 681 177 719 155Q729 151 720 148Z"/>
+        <path fill="url(#lining)" d="M596 207C641 226 726 230 784 183L799 220C751 214 721 217 677 233Q624 248 596 235Z"/>
+        <path d="M596 207C641 226 726 230 784 183" stroke="#9e62a1" stroke-width="8" fill="none"/>
+        <path d="M600 219C644 238 729 242 789 194" stroke="#fff0b7" stroke-width="4.5" stroke-dasharray="11 10 7 11 12 9" fill="none"/>
       </g>
     </g>
     <g id="head">
-      <path fill="#221342" opacity=".56" d="M305 797Q546 716 744 699C729 809 409 826 333 851Z"/>
+      <path fill="#221342" opacity=".56" d="M373 800Q546 716 720 703C714 784 468 822 352 833Q355 814 373 800Z"/>
       <path fill="url(#shell)" stroke="url(#edge)" stroke-width="8" d="M109 632C87 443 264 338 483 330C679 312 796 419 801 584C820 761 645 790 497 805C340 822 130 837 109 632Z"/>
       <path fill="url(#weave)" opacity=".09" d="M109 632C87 443 264 338 483 330C679 312 796 419 801 584C820 761 645 790 497 805C340 822 130 837 109 632Z"/>
       <path fill="#d9f4ff" opacity=".67" d="M123 528C174 374 403 300 592 348C413 330 201 377 123 528Z"/>
