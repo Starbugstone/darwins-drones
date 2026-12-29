@@ -142,6 +142,17 @@ it('rejects stale writes and archives prior level summaries even on a repeated s
   await expect(loadBot('a')).rejects.toMatchObject({ name: 'DataError' })
 })
 
+it('never treats an existing record with a damaged revision as a fresh bot', async () => {
+  const { db } = storage()
+  const original = await saveBot(bot())
+  const damaged = { ...db.bots.get('a')!, revision: 0 }
+  db.bots.set('a', damaged)
+  await expect(saveBot({ ...bot(), bytes: Uint8Array.of(42) })).rejects.toMatchObject({ name: 'ConflictError' })
+  expect(db.bots.get('a')).toEqual(damaged)
+  expect(db.checkpoints.get('a')).toEqual(original.bytes)
+  expect(db.levels).toEqual([])
+})
+
 it('rejects equal-length bytes swapped between bots, shifted or shortened', async () => {
   const { db } = storage()
   const a = await saveBot(bot())

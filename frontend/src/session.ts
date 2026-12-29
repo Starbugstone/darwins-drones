@@ -233,6 +233,8 @@ export const useSession = defineStore('session', () => {
   return {
     phase, active, snapshot, history, sample, replayGeneration, error, plan, seed,
     config, visible, memory, maxScreens, chooseBot, draftKey, draftName, renameBot, name,
+    retryList: library.retryList,
+    retrySave: () => { if (!incompatibleSave.value) return library.retrySave() },
     available, canStart, incompatibleSave, origin, checkpointMissed,
     start, pace, setPace, setVisible, pause, resume, cancel, look, applyLook,
   }

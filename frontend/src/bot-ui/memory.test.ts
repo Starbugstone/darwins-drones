@@ -1,14 +1,15 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
-import { h, reactive } from 'vue'
+import { effectScope, h, reactive } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { defaultConfig, type Config, type Snapshot } from '../types'
 import { startTraining } from '../runtime'
-import { listBots, loadBot, saveBot, type BotSave } from '../bot-store'
+import { listBots, loadBot, saveBot, type BotMeta, type BotSave } from '../bot-store'
 import { useSession } from '../session'
 import BotMemory from '../components/BotMemory.vue'
 import RunControls from '../components/RunControls.vue'
 import { botName, screensFor } from './memory'
+import { useTabWarning } from './tabWarning'
 import { namedLook, portraitLabel } from './look'
 
 vi.mock('../runtime', () => ({ startTraining: vi.fn() }))
@@ -487,6 +488,285 @@ it('allows a new session-only bot without storage and validates normalized names
   expect(session.maxScreens).toBe(3)
   expect(session.memory.status).toBe('tab')
   expect(saveBot).not.toHaveBeenCalled()
+})
+
+it('retries a denied list once per request without selecting a bot or resetting the draft', async () => {
+  const denied = new DOMException('Denied', 'SecurityError')
+  const slow = deferred<BotMeta[]>()
+  vi.mocked(listBots).mockRejectedValueOnce(denied).mockRejectedValueOnce(denied).mockReturnValueOnce(slow.promise)
+  const session = useSession()
+  await session.chooseBot()
+  session.draftName = 'Ciel'
+  session.applyLook(workshop)
+  session.config.generations = 11
+  const { config: draft, draftKey, look } = session
+  expect(await session.retryList()).toBe(false)
+  for (const lang of ['en', 'fr'] as const) {
+    const panel = await renderToString(h(BotMemory, { lang }))
+    expect(panel).toContain('data-testid="bot-retry-list"')
+    expect(panel).toContain(lang === 'fr' ? 'Recharger la liste des bots' : 'Retry loading bots')
+    expect(panel).not.toContain('data-testid="bot-retry-save"')
+    expect(panel).not.toContain('data-testid="bot-unsaved"')
+  }
+  const first = session.retryList()
+  await session.retryList()
+  expect(listBots).toHaveBeenCalledTimes(3)
+  expect(session.memory.list).toBe('retrying')
+  const { bytes: _, ...bot } = record('existing', 4)
+  slow.resolve([bot, bot])
+  expect(await first).toBe(true)
+  expect(session.memory).toMatchObject({ status: 'local', id: '', bots: [bot] })
+  expect(session.memory.list).toBeUndefined()
+  expect(session.config).toBe(draft)
+  expect(session.config.generations).toBe(11)
+  expect(session.draftKey).toBe(draftKey)
+  expect(session.draftName).toBe('Ciel')
+  expect(session.look).toEqual(look)
+  expect(loadBot).not.toHaveBeenCalled()
+  expect(saveBot).not.toHaveBeenCalled()
+})
+
+it('keeps the newest local checkpoint through repeated denial and saves it when listing recovers', async () => {
+  const blocked = new Error('Storage unavailable')
+  vi.mocked(listBots).mockRejectedValueOnce(blocked).mockRejectedValueOnce(blocked)
+  saves.set('other', record('other', 4))
+  const session = useSession()
+  await session.chooseBot()
+  session.start(config)
+  complete(1, 21)
+  const id = session.memory.id
+  await session.retrySave()
+  expect(session.memory).toMatchObject({ id, status: 'tab', list: 'failed', unsaved: [id] })
+  expect(saveBot).not.toHaveBeenCalled()
+  complete(2, 22)
+  await vi.waitFor(() => expect(session.memory.status).toBe('saved'))
+  expect(session.memory.id).toBe(id)
+  expect(session.memory.bots.map(bot => bot.id)).toEqual([id, 'other'])
+  expect(session.history).toEqual([step(1), step(2)])
+  expect(session.active).toBe(true)
+  expect(session.memory.unsaved).toEqual([])
+  expect(saveBot).toHaveBeenCalledOnce()
+  expect(saves.get(id)).toMatchObject({ generation: 2, bytes: Uint8Array.of(22), revision: 1 })
+  expect(saves.get('other')).toEqual(record('other', 4))
+})
+
+it('keeps a different draft and the original local checkpoint when a retry finishes listing late', async () => {
+  const slow = deferred<BotMeta[]>()
+  vi.mocked(listBots).mockRejectedValueOnce(new Error('Blocked')).mockReturnValueOnce(slow.promise)
+  const session = useSession()
+  await session.chooseBot()
+  session.start(config)
+  complete(1, 21)
+  session.cancel()
+  const id = session.memory.id
+  const retry = session.retrySave()
+  await session.chooseBot('')
+  session.draftName = 'Atlas'
+  slow.resolve([])
+  await retry
+  expect(saveBot).not.toHaveBeenCalled()
+  expect(session.memory).toMatchObject({ id: '', status: 'local', unsaved: [id] })
+  expect(session.draftName).toBe('Atlas')
+  await session.chooseBot(id)
+  await session.retrySave()
+  expect(saveBot).toHaveBeenCalledOnce()
+  expect(saves.get(id)).toMatchObject({ revision: 1, bytes: Uint8Array.of(21) })
+})
+
+it('recovers the latest queued save and edits once, even if a retry is pressed twice', async () => {
+  saves.set('a', record('a', 8))
+  const session = useSession()
+  await session.chooseBot()
+  vi.mocked(saveBot).mockRejectedValueOnce(new DOMException('Full', 'QuotaExceededError'))
+  session.start(config)
+  complete(1, 11)
+  complete(2, 12)
+  session.cancel()
+  await vi.waitFor(() => expect(session.memory.issue).toBe('quota'))
+  for (const lang of ['en', 'fr'] as const) {
+    const panel = await renderToString(h(BotMemory, { lang }))
+    expect(panel).toContain('data-testid="bot-retry-save"')
+    expect(panel).toContain(lang === 'fr' ? 'Réessayer la sauvegarde' : 'Retry save')
+    expect(panel).toContain('data-testid="bot-unsaved"')
+    expect(panel).toContain(lang === 'fr' ? 'sans prévenir' : 'without warning')
+  }
+  session.renameBot('Lune')
+  const pending = deferred<BotSave>()
+  vi.mocked(loadBot).mockReturnValueOnce(pending.promise)
+  const retry = session.retrySave()
+  await session.retrySave()
+  expect(session.memory.status).toBe('saving')
+  expect(session.memory.unsaved).toEqual(['a'])
+  session.start(config)
+  expect(start).toHaveBeenCalledOnce()
+  expect(session.memory.issue).toBeUndefined()
+  session.applyLook(workshop)
+  expect(session.memory.pending).toBe(true)
+  expect(loadBot).toHaveBeenCalledTimes(2)
+  expect(saveBot).toHaveBeenCalledOnce()
+  pending.resolve(saves.get('a')!)
+  await retry
+  await session.retrySave()
+  expect(saveBot).toHaveBeenCalledTimes(2)
+  expect(session.memory).toMatchObject({ status: 'saved', pending: false, saving: false, unsaved: [] })
+  expect(session.history).toEqual([step(1), step(2)])
+  expect(saves.get('a')).toMatchObject({
+    revision: 6, total: 16, bytes: Uint8Array.of(12), history: session.history,
+    name: 'Lune', look: { ...workshop, name: 'Lune' },
+  })
+  session.start(config, 'resume')
+  expect(start.mock.calls[1]![4]?.from).toEqual({ mode: 'resume', generation: 2, bytes: Uint8Array.of(12) })
+})
+
+it('automatically retries a transient save on a later completed generation, including hidden training', async () => {
+  const session = useSession()
+  await session.chooseBot()
+  vi.mocked(saveBot).mockRejectedValueOnce(new Error('Blocked'))
+  session.start({ ...config, visible: 0 })
+  complete(1, 40)
+  await vi.waitFor(() => expect(session.memory.status).toBe('tab'))
+  expect(saveBot).toHaveBeenCalledOnce()
+  const id = session.memory.id
+  complete(2, 41)
+  complete(3, 42, true)
+  await vi.waitFor(() => expect(session.memory.status).toBe('saved'))
+  expect(start).toHaveBeenCalledOnce()
+  expect(saveBot).toHaveBeenCalledTimes(2)
+  expect(saves.get(id)).toMatchObject({
+    revision: 1, total: 3, generation: 3, done: true, config: { visible: 0 },
+    bytes: Uint8Array.of(42), history: [step(1), step(2), step(3, true)],
+  })
+})
+
+it('retries the queued generation from the revision actually committed by this tab', async () => {
+  const session = useSession()
+  await session.chooseBot()
+  const slow = deferred<void>()
+  vi.mocked(saveBot)
+    .mockImplementationOnce(async input => { await slow.promise; return commit(input) })
+    .mockRejectedValueOnce(new Error('Interrupted'))
+  session.start(config)
+  complete(1, 21)
+  complete(2, 22)
+  session.cancel()
+  const id = session.memory.id
+  slow.resolve()
+  await vi.waitFor(() => expect(session.memory.status).toBe('tab'))
+  expect(saves.get(id)).toMatchObject({ revision: 1, generation: 1, bytes: Uint8Array.of(21) })
+  await session.retrySave()
+  expect(vi.mocked(saveBot).mock.calls.map(([bot]) => bot.revision)).toEqual([0, 1, 1])
+  expect(saves.get(id)).toMatchObject({ revision: 2, generation: 2, bytes: Uint8Array.of(22) })
+})
+
+it('never adopts a conflicting revision when a previously hidden bot is discovered', async () => {
+  vi.mocked(listBots).mockRejectedValueOnce(new Error('Denied'))
+  const session = useSession()
+  await session.chooseBot()
+  session.start(config)
+  complete(1, 1)
+  const id = session.memory.id
+  const other = record(id, 88)
+  saves.set(id, other)
+  await session.retryList()
+  expect(session.memory.bots).toHaveLength(1)
+  expect(session.memory.selected).toMatchObject({ id, revision: 0, generation: 1 })
+  expect(session.history).toEqual([step(1)])
+  await session.retrySave()
+  expect(session.memory.issue).toBe('conflict')
+  complete(2, 2)
+  session.cancel()
+  await session.retrySave()
+  expect(saveBot).not.toHaveBeenCalled()
+  expect(saves.get(id)).toEqual(other)
+  session.start(config, 'resume')
+  expect(start.mock.calls[1]![4]?.from?.bytes).toEqual(Uint8Array.of(2))
+})
+
+it.each(['changed', 'deleted', 'incompatible', 'during commit'])('protects another writer or rejected data on retry (%s)', async scenario => {
+  saves.set('a', record('a', 8))
+  const session = useSession()
+  await session.chooseBot()
+  vi.mocked(saveBot).mockRejectedValueOnce(new Error('Interrupted'))
+  session.start(config)
+  complete(1, 21)
+  await vi.waitFor(() => expect(session.memory.status).toBe('tab'))
+  const changed = { ...record('a', 99), revision: 6 }
+  if (scenario === 'changed') saves.set('a', changed)
+  if (scenario === 'deleted') saves.delete('a')
+  if (scenario === 'incompatible') vi.mocked(loadBot).mockRejectedValueOnce(new DOMException('Bad save', 'DataError'))
+  if (scenario === 'during commit') vi.mocked(saveBot).mockImplementationOnce(async input => {
+    expect(input.revision).toBe(5)
+    saves.set('a', changed)
+    throw new DOMException('Changed after verification', 'ConflictError')
+  })
+  await session.retrySave()
+  expect(session.memory.issue).toBe(scenario === 'incompatible' ? 'incompatible' : 'conflict')
+  complete(2, 22)
+  session.cancel()
+  await session.chooseBot('')
+  await session.chooseBot('a')
+  await session.retrySave()
+  expect(session.memory.status).toBe('tab')
+  expect(session.memory.selected).toMatchObject({ generation: 2, total: 16, revision: 5 })
+  const panel = await renderToString(h(BotMemory, { lang: 'en' }))
+  expect(panel).not.toContain('data-testid="bot-retry-save"')
+  expect(panel).toContain('data-testid="bot-unsaved"')
+  expect(saveBot).toHaveBeenCalledTimes(scenario === 'during commit' ? 2 : 1)
+  expect(saves.get('a')).toEqual(scenario === 'deleted' ? undefined : scenario === 'incompatible' ? record('a', 8) : changed)
+  session.start(config, 'resume')
+  expect(start.mock.calls[1]![4]?.from?.bytes).toEqual(Uint8Array.of(22))
+})
+
+it('warns across switches and removes the unload handler after recovery and on teardown', async () => {
+  saves.set('a', record('a', 1))
+  saves.set('b', record('b', 2))
+  const session = useSession()
+  await session.chooseBot()
+  const target = new EventTarget()
+  const warn = () => !target.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+  const scope = effectScope()
+  vi.stubGlobal('window', target)
+  try {
+    scope.run(() => useTabWarning(session))
+    expect(warn()).toBe(false)
+    const slow = deferred<BotSave>()
+    vi.mocked(loadBot).mockReturnValueOnce(slow.promise)
+    vi.mocked(saveBot).mockRejectedValueOnce(new Error('Unavailable'))
+    session.start(config)
+    complete(1, 3)
+    expect(warn()).toBe(true)
+    session.cancel()
+    const switchBot = session.chooseBot('b')
+    await vi.waitFor(() => expect(session.memory.unsaved).toEqual(['a']))
+    expect(session.memory).toMatchObject({ status: 'loading', id: 'b' })
+    expect(warn()).toBe(true)
+    slow.resolve(saves.get('b')!)
+    await switchBot
+    expect(session.memory).toMatchObject({ status: 'saved', id: 'b' })
+    expect(warn()).toBe(true)
+    await session.retrySave()
+    expect(saveBot).toHaveBeenCalledOnce()
+    await session.chooseBot('a')
+    const verify = deferred<BotSave>()
+    vi.mocked(loadBot).mockReturnValueOnce(verify.promise)
+    const retry = session.retrySave()
+    await session.chooseBot('b')
+    expect(warn()).toBe(true)
+    verify.resolve(saves.get('a')!)
+    await retry
+    expect(session.memory).toMatchObject({ id: 'b', status: 'saved', unsaved: [] })
+    expect(saves.get('a')?.bytes).toEqual(Uint8Array.of(3))
+    expect(warn()).toBe(false)
+    session.start(config, 'resume')
+    start.mock.calls[1]![2](step(3, true))
+    expect(session.checkpointMissed).toBe(true)
+    expect(warn()).toBe(true)
+    scope.stop()
+    expect(warn()).toBe(false)
+  } finally {
+    scope.stop()
+    vi.unstubAllGlobals()
+  }
 })
 
 it('keeps the previous checkpoint if only a summary arrives and reports a stale writer', async () => {

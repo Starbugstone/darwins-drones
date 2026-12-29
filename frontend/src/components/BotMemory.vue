@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { useSession } from '../session'
-import { botName, screensFor } from '../bot-ui/memory'
+import { botName, canRetrySave, screensFor } from '../bot-ui/memory'
+import { useTabWarning } from '../bot-ui/tabWarning'
 import type { Lang } from '../types'
 
 const props = defineProps<{ lang: Lang }>()
@@ -12,6 +13,9 @@ const editing = ref(false)
 const draft = ref('')
 const input = ref<HTMLInputElement>()
 const rename = ref<HTMLButtonElement>()
+const status = ref<HTMLElement>()
+const unsaved = computed(() => session.memory.unsaved ?? [])
+useTabWarning(session)
 const value = computed({
   get: () => editing.value ? draft.value : session.draftName,
   set: (name: string) => {
@@ -38,6 +42,9 @@ const t = computed(() => props.lang === 'fr' ? {
   loading: 'Lecture des sauvegardes…', tab: 'Cet onglet uniquement. Le navigateur n’a pas pu enregistrer la progression. Les sauvegardes précédentes restent intactes.',
   conflict: 'Un autre onglet a modifié ce bot. Cette progression reste dans cet onglet uniquement.',
   quota: 'Stockage saturé. Cette progression reste dans cet onglet uniquement.',
+  list: 'Impossible de lire la liste des bots enregistrés. Vous pouvez continuer dans cet onglet.',
+  retryList: 'Recharger la liste des bots', retrySave: 'Réessayer la sauvegarde', unsaved: 'Non enregistré',
+  warning: 'Si vous fermez ou actualisez cet onglet, vous perdrez les modifications non enregistrées. Sur mobile, le navigateur peut fermer l’onglet sans prévenir.',
   missed: 'Dernière génération non sauvegardée. Toute sauvegarde précédente reste intacte.',
   failed: 'Impossible de charger ce bot. Réessayez ou choisissez un autre bot.', retry: 'Réessayer',
   incompatible: 'Cette sauvegarde est incompatible ou endommagée. Elle reste intacte. Choisissez un autre bot ou créez-en un.',
@@ -55,6 +62,9 @@ const t = computed(() => props.lang === 'fr' ? {
   loading: 'Reading local saves…', tab: 'This tab only. Browser saving failed. Earlier saves are unchanged.',
   conflict: 'Another tab changed this bot. Your progress stays in this tab only.',
   quota: 'Storage full. Your progress stays in this tab only.',
+  list: 'Couldn’t read the saved bot list. You can keep training in this tab.',
+  retryList: 'Retry loading bots', retrySave: 'Retry save', unsaved: 'Not saved',
+  warning: 'If you close or reload this tab, you’ll lose unsaved changes. On mobile, the browser may close the tab without warning.',
   missed: 'Latest generation not saved. Any previous save is unchanged.',
   failed: 'Couldn’t load this bot. Try again or choose another bot.', retry: 'Retry',
   incompatible: 'This save is incompatible or damaged. It remains unchanged. Choose another bot or create a new one.',
@@ -62,10 +72,22 @@ const t = computed(() => props.lang === 'fr' ? {
   info: 'Each bot keeps its own population, including pilots off screen. Their learning carries into the next level. Short-term memory (GRU) resets on every flight.',
   privacy: 'Saves stay in this browser. Copying a workshop look keeps this bot’s name and leaves your profile unchanged.',
 })
+const statusText = computed(() => {
+  const { list, issue, status } = session.memory
+  if (list) return list === 'retrying' ? t.value.loading : t.value.list
+  return t.value[issue ?? status]
+})
 
 function select(event: Event) {
   editing.value = false
   void session.chooseBot((event.target as HTMLSelectElement).value)
+}
+
+function retry(kind: 'save' | 'list') {
+  // The retry button can disappear as soon as the request starts.
+  status.value?.focus()
+  if (kind === 'save') void session.retrySave()
+  else void session.retryList()
 }
 
 async function editName() {
@@ -103,7 +125,7 @@ watch(() => session.active, () => { editing.value = false })
         :value="session.memory.id" @change="select">
         <option v-if="!session.memory.id" value="" disabled>{{ t.create }}</option>
         <option v-for="item in session.memory.bots" :key="item.id" :value="item.id">
-          #{{ item.id.slice(-6) }} · {{ item.name }}
+          #{{ item.id.slice(-6) }} · {{ item.name }}{{ unsaved.includes(item.id) ? ' · ' + t.unsaved : '' }}
         </option>
       </select>
       <button v-if="bot && !editing" ref="rename" data-testid="bot-rename" :disabled="session.active || !session.available" @click="editName">{{ t.edit }}</button>
@@ -126,9 +148,17 @@ watch(() => session.active, () => { editing.value = false })
     <div class="row counts">
       <span v-if="session.memory.status !== 'loading' && (bot || !session.memory.id)" data-testid="bot-total"
         :data-max-screens="session.maxScreens">{{ t.total }} · <b>{{ bot?.total ?? 0 }}</b></span>
-      <span class="status" data-testid="bot-status" :data-state="session.memory.status"
-        :role="['failed', 'tab'].includes(session.memory.status) ? 'alert' : undefined">{{ t[session.memory.issue ?? session.memory.status] }}</span>
+      <span ref="status" class="status" tabindex="-1" data-testid="bot-status" :data-state="session.memory.status"
+        :role="['failed', 'tab'].includes(session.memory.status) ? 'alert' : session.active ? undefined : 'status'">
+        {{ statusText }}
+      </span>
     </div>
+    <p v-if="unsaved.length" role="alert" data-testid="bot-unsaved">{{ t.warning }}</p>
+    <button v-if="session.memory.list" type="button" class="recover" data-testid="bot-retry-list"
+      :disabled="session.memory.list === 'retrying'" @click="retry('list')">{{ t.retryList }}</button>
+    <button v-if="bot && canRetrySave(session.memory) && !session.incompatibleSave" type="button"
+      class="recover" data-testid="bot-retry-save" :disabled="session.memory.list === 'retrying'"
+      @click="retry('save')">{{ t.retrySave }}</button>
     <p v-if="session.checkpointMissed" role="alert">{{ t.missed }}</p>
     <p v-if="unlocked" role="status" data-testid="bot-unlock">{{ t.unlocked(session.maxScreens) }}</p>
     <button v-if="session.memory.status === 'failed'" @click="session.chooseBot(session.memory.id)">{{ t.retry }}</button>

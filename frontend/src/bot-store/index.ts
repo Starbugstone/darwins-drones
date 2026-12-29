@@ -166,7 +166,8 @@ export async function saveBot(bot: BotSave): Promise<BotSave> {
     // IndexedDB serializes overlapping writers across tabs. Read and write in the same transaction.
     const bots = tx.objectStore('bots')
     const previous: StoredMeta | undefined = await read(bots.get(id))
-    if ((previous?.revision ?? 0) !== revision) {
+    // Revision zero may only create a new bot, even after an unavailable list.
+    if (previous ? !revision || previous.revision !== revision : revision !== 0) {
       throw new DOMException('Bot save conflict. Reload the latest checkpoint.', 'ConflictError')
     }
     if (previous && (previous.id !== id || !/^v2:[0-9a-f]{64}$/.test(previous.integrity ?? ''))) {

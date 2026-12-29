@@ -10,6 +10,9 @@ export interface MemoryView {
   status: Status
   pending?: boolean
   issue?: 'quota' | 'conflict' | 'incompatible'
+  list?: 'failed' | 'retrying'
+  unsaved?: string[]
+  saving?: boolean
 }
 
 export function botName(input: string) {
@@ -38,10 +41,14 @@ export function plainConfig(config: Config): Config {
 interface Entry {
   meta: BotMeta
   bytes?: Uint8Array
-  status: 'saved' | 'saving' | 'tab'
+  status: 'saved' | 'tab'
   issue?: MemoryView['issue']
   revision: number
   writing?: BotMeta
+}
+
+export function canRetrySave({ status, issue }: Pick<MemoryView, 'status' | 'issue'>) {
+  return status === 'tab' && issue !== 'conflict' && issue !== 'incompatible'
 }
 
 // Only the selected bot, outstanding writes and unsaved session copies need
@@ -49,14 +56,21 @@ interface Entry {
 export function createMemory(storage: Storage, show: (view: MemoryView) => void) {
   const entries = new Map<string, Entry>()
   let selected: Entry | undefined
+  let reading: Pick<MemoryView, 'status' | 'id' | 'issue'> | undefined
   let request = 0
-  let unavailable = false
+  let list: MemoryView['list']
 
-  function publish(status: Status, id = selected?.meta.id ?? '', issue = selected?.issue) {
+  function publish() {
+    const all = Array.from(entries.values())
     show({
-      bots: Array.from(entries.values(), entry => entry.meta),
-      selected: selected?.meta, status, id, issue,
-      pending: !!selected?.writing && selected.writing !== selected.meta,
+      bots: all.map(entry => entry.meta), selected: selected?.meta, list,
+      id: selected?.meta.id ?? '',
+      status: selected?.writing ? 'saving' : selected?.status ?? (list ? 'tab' : 'local'),
+      issue: selected?.issue, ...reading,
+      // Retain the warning and protect the pending level until a retry commits.
+      unsaved: all.filter(entry => entry.status === 'tab').map(entry => entry.meta.id),
+      saving: all.some(entry => entry.writing),
+      pending: !!selected?.writing && (selected.status === 'tab' || selected.writing !== selected.meta),
     })
   }
 
@@ -66,32 +80,57 @@ export function createMemory(storage: Storage, show: (view: MemoryView) => void)
     return entry
   }
 
+  // Listing discovers other bots. It must never give an outstanding local
+  // checkpoint another tab's revision, or replace a selection or draft.
+  function discover(bots: BotMeta[]) {
+    for (const meta of bots) {
+      if (!entries.has(meta.id)) register(meta, 'saved')
+    }
+    list = undefined
+  }
+
+  async function retryList() {
+    if (list !== 'failed') return false
+    list = 'retrying'
+    publish()
+    try {
+      discover(await storage.listBots())
+    } catch {
+      list = 'failed'
+    }
+    publish()
+    return !list
+  }
+
   // Undefined opens the most recent bot on first visit. Only an explicit
   // empty selection creates a new identity when saved bots exist.
   async function select(id?: string) {
     const token = ++request
-    if (selected?.status === 'saved') selected.bytes = undefined
+    if (selected?.status === 'saved' && !selected.writing) selected.bytes = undefined
     selected = undefined
-    publish('loading', id)
+    reading = { status: 'loading', id: id ?? '' }
+    publish()
     if (id === undefined) {
       try {
         const bots = await storage.listBots()
         if (token !== request) return false
-        for (const meta of bots) register(meta, 'saved')
+        discover(bots)
         id = bots[0]?.id ?? ''
       } catch {
         if (token !== request) return false
-        unavailable = true
+        list = 'failed'
         id = ''
       }
     }
     if (!id) {
-      publish(unavailable ? 'tab' : 'local')
+      reading = undefined
+      publish()
       return true
     }
     const entry = entries.get(id)
     if (entry && !entry.bytes) {
-      publish('loading', id)
+      reading = { status: 'loading', id }
+      publish()
       try {
         const loaded = await storage.loadBot(id)
         if (token !== request) return false
@@ -103,27 +142,47 @@ export function createMemory(storage: Storage, show: (view: MemoryView) => void)
         }
       } catch (error) {
         if (token === request) {
-          publish('failed', id, error instanceof DOMException && error.name === 'DataError' ? 'incompatible' : undefined)
+          const issue = error instanceof DOMException && error.name === 'DataError' ? 'incompatible' : undefined
+          reading = { status: 'failed', id, issue }
+          publish()
         }
         return false
       }
     }
     if (!entry?.bytes) {
-      publish('failed', id)
+      reading = { status: 'failed', id }
+      publish()
       return false
     }
+    reading = undefined
     selected = entry
-    publish(entry.status)
+    publish()
     return true
   }
 
   // The entry holds only the latest complete state. While IndexedDB commits
   // one checkpoint, newer checkpoints and edits replace the waiting state.
   async function flush(entry: Entry) {
-    while (entry.bytes) {
-      entry.writing = entry.meta
-      if (selected === entry) publish('saving')
-      try {
+    entry.issue = undefined
+    entry.writing = entry.meta
+    publish()
+    try {
+      if (entry.status === 'tab') {
+        // Verify the stored checkpoint again after a failure. Never adopt its
+        // revision. saveBot also checks ownership inside the write transaction.
+        const saved = await storage.loadBot(entry.meta.id)
+        const unchanged = entry.revision === 0
+          ? saved === undefined
+          : saved?.id === entry.meta.id && saved.revision === entry.revision
+        if (!unchanged) {
+          throw new DOMException('Bot changed since the last save.', 'ConflictError')
+        }
+      }
+      while (entry.bytes) {
+        if (entry.writing !== entry.meta) {
+          entry.writing = entry.meta
+          publish()
+        }
         const { bytes: _, ...committed } = await storage.saveBot({
           ...entry.writing, bytes: entry.bytes, revision: entry.revision,
         })
@@ -132,34 +191,46 @@ export function createMemory(storage: Storage, show: (view: MemoryView) => void)
         entry.meta = committed
         entry.status = 'saved'
         if (selected !== entry) entry.bytes = undefined
-      } catch (error) {
-        // Keep the newest checkpoint in this tab, including any queued updates.
-        entry.status = 'tab'
-        if (error instanceof DOMException) {
-          if (error.name === 'QuotaExceededError') entry.issue = 'quota'
-          if (error.name === 'ConflictError') entry.issue = 'conflict'
-        }
+        break
       }
-      break
+    } catch (error) {
+      // Keep the newest checkpoint in this tab, including any queued updates.
+      entry.status = 'tab'
+      if (error instanceof DOMException) {
+        if (error.name === 'QuotaExceededError') entry.issue = 'quota'
+        if (error.name === 'ConflictError') entry.issue = 'conflict'
+        if (error.name === 'DataError') entry.issue = 'incompatible'
+      }
     }
     entry.writing = undefined
-    if (selected === entry) publish(entry.status)
+    publish()
+  }
+
+  async function retrySave() {
+    const entry = selected
+    if (!entry || !canRetrySave(entry)) return
+    const token = request
+    if (list && (!await retryList() || token !== request)) return
+    if (!entry.writing && canRetrySave(entry)) await flush(entry)
   }
 
   function write(save: BotSave) {
     const { bytes, ...meta } = save
-    const entry = selected ?? register(meta, unavailable ? 'tab' : 'saving')
+    const entry = selected ?? register(meta, list ? 'tab' : 'saved')
+    const nextGeneration = meta.total > entry.meta.total
     selected = entry
     entry.meta = meta
     entry.bytes = bytes
-    if (entry.status !== 'tab') entry.status = 'saving'
-    if (entry.writing || entry.status === 'tab') publish(entry.status)
-    else void flush(entry)
+    if (entry.writing) publish()
+    else if (entry.status === 'tab') {
+      publish()
+      if (nextGeneration) void retrySave()
+    } else void flush(entry)
   }
 
   function current(): BotSave | undefined {
     if (selected?.bytes) return { ...selected.meta, bytes: selected.bytes }
   }
 
-  return { select, current, write }
+  return { select, current, write, retrySave, retryList }
 }
