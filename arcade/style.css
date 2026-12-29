@@ -68,13 +68,19 @@ button, select, input { font: inherit; }
   font-weight: 800;
 }
 
-:is(.arcade-header, #settings, .cup-stage) :focus-visible {
+:is(.arcade-header, #settings, .cup-actions) :focus-visible {
   outline: 3px solid white;
   outline-offset: 4px;
   box-shadow: 0 0 0 7px #14173c;
 }
 
 #arcade-main:focus-visible { outline-offset: -3px; }
+
+#arcade-main h1:focus-visible {
+  outline: 3px solid var(--arcade-cyan);
+  outline-offset: .375rem;
+  border-radius: .3rem;
+}
 
 /* Shared navigation */
 .arcade-header {
@@ -359,6 +365,23 @@ body[data-section="home"] {
     transparent 61% 78%, #ffbf5369 78%);
 }
 
+.cup-event {
+  display: flex;
+  align-items: center;
+  gap: .45em;
+}
+
+.cup-demo {
+  padding-inline: .35em;
+  border-radius: .32em;
+  box-shadow: inset 0 0 0 1px #98dcff80;
+  background: #12204a;
+  color: #ceeeff;
+  font-size: max(.6875rem, .75em);
+  line-height: 1.55;
+  letter-spacing: 0;
+}
+
 #cup-title {
   position: relative;
   margin: 0 0 0 -.025em;
@@ -369,6 +392,9 @@ body[data-section="home"] {
   white-space: nowrap;
   filter: drop-shadow(0 .055em .075em #070e30cc);
 }
+
+/* Leave the dimensional lettering inside the ring without shifting the actions. */
+#cup-title:focus-visible { padding-bottom: .08em; margin-bottom: -.08em; }
 
 #cup-title span {
   display: block;
@@ -542,6 +568,10 @@ body[data-section="home"] {
 .cup-health .arcade-icon { color: #ff829c; }
 
 /* Reflow with the effective rem size, including the player's scaling choice. */
+@container cup (width >= 39rem) {
+  .cup-pilot { padding-inline-end: .875rem; }
+}
+
 @container cup (width < 64rem) {
   .cup-strip { padding-inline: 5%; }
   .cup-stats { letter-spacing: .085em; }

@@ -40,7 +40,7 @@ const copy = {
     navigation: 'Main navigation',
     arcade: 'Arcade',
     tiles: 'Studio',
-    standings: 'Rankings',
+    standings: 'Standings',
     profile: 'Profile',
     settings: 'Settings',
     language: 'Language',
@@ -52,6 +52,7 @@ const copy = {
     done: 'Done',
     cup: 'Monthly Cup',
     cave: 'Prism Grotto',
+    demo: 'Demo',
     watch: 'Watch replay',
     replay: 'Replay',
     results: 'Results',
@@ -82,6 +83,7 @@ const copy = {
     done: 'Terminé',
     cup: 'Coupe mensuelle',
     cave: 'Grotte des prismes',
+    demo: 'Démo',
     watch: 'Voir la rediffusion',
     replay: 'Rediffusion',
     results: 'Résultats',
@@ -188,6 +190,7 @@ function render(navigating = false) {
       options.settingsDialog = dialog;
       options.replayState = replayState;
     } else if (section === 'standings' || section === 'profile') {
+      options.embedded = true;
       options.pipPortrait = './art/pip.webp';
     }
     cleanup = views[section](root, options);
