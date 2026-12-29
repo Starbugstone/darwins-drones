@@ -2,7 +2,7 @@
 
 Can a recurrent pilot learn to fly through unfamiliar caves while the player watches only a handful of drones?
 
-Use the [implementation baseline](implementation-baseline.md) for the first run. Record any changes to the starting values. No measurements have been taken.
+Use the [implementation baseline](implementation-baseline.md) for the first run. Record any changes to the starting values. The [Phase 0 checks](phase-0.md) measure hosting feasibility. Record separate results for the actual flight engine.
 
 ## Build the smallest useful flight
 

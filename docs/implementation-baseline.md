@@ -89,11 +89,11 @@ Checkpoint locally at each generation boundary. Sync the latest complete checkpo
 | Shared engine | Rust for physics, neural networks, evolution, terrain, and simulation |
 | Browser | WebAssembly through wasm-bindgen, Web Workers, and IndexedDB |
 | Backend | Symfony, Symfony Security, Doctrine, MariaDB, and a JSON REST API |
-| Official runner | Native build of the shared Rust engine on the server |
+| Official runner | Server-side Rust engine. [Phase 0](phase-0.md) evaluates Node with the shared Wasm module and the native build. |
 | Testing | Rust native tests, Vitest, Playwright, and PHPUnit |
 | Delivery | GitHub Actions, develop for preproduction and main for production. Verify O2switch execution limits before selecting the runner host. |
 
-Plan a monorepo with frontend, backend, engine, assets, docs, and infrastructure directories. Separate the browser bindings and native runner inside the engine. Add GitHub workflows and contributor instructions as implementation begins. Compare official and browser runs on identical test inputs before relying on seed-based replay.
+Plan a monorepo with frontend, backend, engine, assets, docs, and infrastructure directories. Keep the engine independent of the browser and server adapters. Add GitHub workflows and contributor instructions as implementation begins. Compare official and browser runs on identical test inputs before relying on seed-based replay.
 
 ## Accounts and access
 
