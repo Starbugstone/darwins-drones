@@ -447,6 +447,10 @@
   .prism-cup .pc-record .pc-time { font-size: 13cqi; }
 }
 
+@container prism-cup (max-width: 16.5em) {
+  .prism-cup .pc-name > svg { display: none; }
+}
+
 @media (forced-colors: active) {
   .prism-cup .pc-medal {
     padding: 0;

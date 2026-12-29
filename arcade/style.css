@@ -670,6 +670,8 @@ body[data-section="home"] {
   .cup-stats > div { gap: .18rem .55rem; }
   .cup-stats dd { font-size: clamp(1.2rem, 4.75vw, 1.46rem); }
   .cup-stats .cup-pilot { justify-content: center; }
+  .cup-pilot, .cup-gain { padding-inline-end: .4rem; }
+  .cup-rank { padding-inline: .35rem; }
   .cup-portrait { width: 2.4rem; }
   .cup-time, .cup-health, .cup-gain { grid-column: span 2; }
   .cup-stats .cup-gain, .cup-stats .cup-health { grid-template-columns: auto auto; }
@@ -697,6 +699,11 @@ body[data-section="home"] {
   .cup-stats > div { column-gap: .3rem; }
   .cup-portrait { width: 2rem; }
   .cup-gain .arcade-icon, .cup-health .arcade-icon { width: 1.2rem; }
+}
+
+@container cup (width < 18rem) {
+  .cup-stats .cup-pilot { grid-column: 1 / -1; justify-content: center; padding: 0; }
+  .cup-stats .cup-rank { grid-column: span 2; border: 0; }
 }
 
 @container cup (width < 16rem) {
