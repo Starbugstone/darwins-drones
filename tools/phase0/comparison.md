@@ -1,50 +1,65 @@
-# Reproduce the Phase 0.1 mismatch
+# Compare the Phase 0.1 fixture in Node and Chromium
 
-The [synthetic comparison](../../docs/first-experiment.md#phase-01-browser-and-node-comparison)
-still fails exact equality. At revision `0d5cde03bad4c27a420c615c075e82a4ad823b86`,
-each runtime repeated all six `synthetic-v1` runs. Only `finalState.vy` differed.
+Stock Chromium and Node still disagree on `finalState.vy` in
+[the historical JavaScript fixture](../../docs/first-experiment.md#phase-01-browser-and-node-comparison).
+A separate Chromium launch with `--js-flags=--no-use-libm-trig-functions`
+matched Node exactly. That result applies only to `synthetic-v1` with the flag.
+Ordinary browsers and the shared Wasm game need separate checks.
 
-| Runtime | Recorded value |
-| --- | --- |
-| Local Node 24.19.0 | `0.0018341863844810462` |
-| Chromium 149.0.7827.55 with Playwright 1.61.1 | `0.0018341863844810434` |
-
-Chromium 136.0.7103.25 and 159.0.8154.6 produced the same browser value.
-The cause remains unresolved.
-
-## Run the strict comparison
+## Run the strict stock comparison
 
 Use Node 24.19.0 at the root of a clean Git checkout.
 
-1. Run the unit tests with `node tools/phase0/compare.test.cjs`. They need no browser or dependencies.
-2. Install the locked Playwright 1.61.1 with `npm ci --prefix arcade-tests --ignore-scripts --no-audit --no-fund`.
+1. Run `node tools/phase0/compare.test.cjs`. The unit tests need no browser or dependencies.
+2. Install Playwright 1.61.1 with `npm ci --prefix arcade-tests --ignore-scripts --no-audit --no-fund`.
 3. Install Chromium with `arcade-tests/node_modules/.bin/playwright install chromium`.
 4. Run `node tools/phase0/compare.cjs`.
 
-To use an existing Chromium, skip step 3. In step 4, set `CHROME_BIN` to the executable path.
+To use an existing Chromium, skip step 3. Set `CHROME_BIN` to the executable path for either command.
 
 ```sh
 CHROME_BIN=/usr/bin/chromium node tools/phase0/compare.cjs
 ```
 
-Check the revision, runtime versions, and both input reports in the log.
-Each report's `PASS` describes that runtime alone. The comparison prints
-`MISMATCH` and exits with code 1 for any difference in the work or final state.
-Read the fields in order. The comparison ignores timing and runtime metrics.
+The default command runs only stock Chromium. Expect `MISMATCH` and exit code 1
+for any difference in work counts or numeric final state fields.
+Each input report's `PASS` describes that runtime alone.
 
-## Check for a regression
+## Run both Chromium profiles
 
-Run `node tools/phase0/compare.cjs --check-baseline` to reproduce the
-[Actions diagnostic](../../.github/workflows/phase0-comparison.yml).
-The workflow runs on pull requests to `develop` that change `tools/phase0/`
-or the workflow itself. It compares Chromium with CI Node.
+Run the [Actions diagnostic](../../.github/workflows/phase0-comparison.yml) locally with one command.
 
-Both commands require six repeatable runs per runtime and the documented work counts.
-The diagnostic exits with code 0 for either of these outcomes.
+```sh
+node tools/phase0/compare.cjs --check-baseline
+```
 
-- `MATCH` means every numeric final state field agrees exactly.
-- `MISMATCH` with a warning means only `finalState.vy` differs by the exact pair above.
+Both profiles use the same Node report and generated HTML. Each runtime must
+report six repeatable runs and the documented work counts. The comparison
+ignores timing and runtime metrics.
 
-Any other difference, invalid report, or exception fails the diagnostic.
-Keep the shared Wasm game's parity check separate. The historical host report
-lacks raw final states, so neither command establishes host parity.
+1. Check the stock result first. Only the exact `vy` pair below can produce a
+   `MISMATCH` warning and continue. Any other difference stops the diagnostic.
+2. Check the result for a fresh Chromium process with the V8 flag.
+   The diagnostic requires `MATCH` for every numeric field, even if stock Chromium matched.
+
+Any invalid report or exception fails the diagnostic. In Actions, the workflow
+compares both profiles with CI Node on pull requests to `develop` that change
+`tools/phase0/` or the workflow itself.
+
+## Verify the recorded values
+
+Check the revision, runtime versions, flag, and reports in the log.
+With Playwright 1.61.1 and Chromium 149.0.7827.55, the recorded angle
+was `t = 0.5738460272550158`. The script measures `Math.cos(t)` separately
+at the Node report's angle. The comparison uses the original reports.
+
+| Runtime | `Math.cos(t)` | `finalState.vy` |
+| --- | --- | --- |
+| Local Node 24.19.0 | `0.839819314051141` | `0.0018341863844810462` |
+| Stock Chromium | `0.8398193140511411` | `0.0018341863844810434` |
+| Chromium with the V8 flag | `0.839819314051141` | `0.0018341863844810462` |
+
+The stock result at revision `0d5cde03bad4c27a420c615c075e82a4ad823b86`
+also reproduced with Chromium 136.0.7103.25. Chromium 159.0.8154.6 showed
+the same `vy` difference. The historical host report lacks raw final states,
+so neither command establishes host parity.

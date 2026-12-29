@@ -85,6 +85,37 @@ async function browserReport(page, html) {
   return parseReport('Chromium #result', text);
 }
 
+async function runComparisons({ chromium, node, html, baseline = false, log = console.log }) {
+  const runtime = process.env.GITHUB_ACTIONS ? 'CI Node' : 'local Node';
+  const theta = node?.finalState?.theta;
+  if (Number.isFinite(theta)) log(`${runtime} Math.cos(${theta}) = ${Math.cos(theta)}`);
+
+  async function runProfile(name, args, check) {
+    const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN || undefined, args });
+    try {
+      log(`${name} ${browser.version()} | V8 flag: ${args[0] ?? 'none'}`);
+      const page = await browser.newPage();
+      const report = await browserReport(page, html);
+      log(`${name} report ${JSON.stringify(report)}`);
+      if (Number.isFinite(theta)) {
+        const cosine = await page.evaluate(t => Math.cos(t), theta);
+        log(`${name} Math.cos(${theta}) = ${cosine}`);
+      }
+      const outcome = check(node, report);
+      const warning = process.env.GITHUB_ACTIONS ? '::warning::' : 'WARNING ';
+      const prefix = outcome === 'MATCH' ? '' : warning;
+      log(`${prefix}${outcome} | ${name} vs ${runtime} (${node.workload}, six runs each)`);
+    } finally {
+      await browser.close();
+    }
+  }
+
+  await runProfile('Stock Chromium', [], baseline ? checkBaseline : compare);
+  if (baseline) {
+    await runProfile('Flagged Chromium', ['--js-flags=--no-use-libm-trig-functions'], compare);
+  }
+}
+
 async function main() {
   const args = process.argv.slice(2);
   assert(args.length === 0 || (args.length === 1 && args[0] === '--check-baseline'),
@@ -96,8 +127,8 @@ async function main() {
   const revision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: __dirname, encoding: 'utf8' }).trim();
   const label = process.env.GITHUB_ACTIONS ? 'Chromium vs CI Node' : 'Chromium vs local Node';
   console.log(`${label} | ${revision} | Node ${process.version} | Playwright ${playwrightVersion}`);
-  const check = args[0] === '--check-baseline' ? checkBaseline : compare;
-  if (check === checkBaseline) {
+  const baseline = args[0] === '--check-baseline';
+  if (baseline) {
     assert.equal(process.versions.node, '24.19.0', 'The baseline requires Node 24.19.0');
     assert.equal(playwrightVersion, '1.61.1', 'The baseline requires Playwright 1.61.1');
   }
@@ -107,20 +138,10 @@ async function main() {
   const node = parseReport('Node', run());
   console.log('Node report', JSON.stringify(node));
   const html = run('--browser-html');
-  const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN || undefined });
-  try {
-    console.log('Chromium', browser.version());
-    const report = await browserReport(await browser.newPage(), html);
-    console.log('Chromium report', JSON.stringify(report));
-    const outcome = check(node, report);
-    const warning = process.env.GITHUB_ACTIONS && outcome !== 'MATCH' ? '::warning::' : '';
-    console.log(`${warning}${outcome} | ${label} (${node.workload}, six runs each)`);
-  } finally {
-    await browser.close();
-  }
+  await runComparisons({ chromium, node, html, baseline });
 }
 
-module.exports = { compare, checkBaseline, browserReport };
+module.exports = { compare, checkBaseline, browserReport, runComparisons };
 if (require.main === module) {
   main().catch(error => {
     console.error(error);

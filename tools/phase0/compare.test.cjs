@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const test = require('node:test');
-const { browserReport, checkBaseline, compare } = require('./compare.cjs');
+const { browserReport, checkBaseline, compare, runComparisons } = require('./compare.cjs');
 
 function report() {
   return {
@@ -126,4 +126,69 @@ test('rejects missing or failed page output and uncaught errors even with valid 
   page.setContent = () => page.emit('pageerror', new Error('page exception'));
   page.evaluate = () => JSON.stringify(report());
   await assert.rejects(browserReport(page, ''), /page exception/);
+});
+
+function browserStub(...reports) {
+  const events = [];
+  const chromium = {
+    async launch({ args }) {
+      events.push(['launch', ...args]);
+      const result = reports.shift();
+      const page = new EventEmitter();
+      page.setContent = html => events.push(['content', html]);
+      page.evaluate = (fn, input) => input === undefined ? JSON.stringify(result) : fn(input);
+      return {
+        version: () => 'test-version',
+        newPage: () => page,
+        close: () => events.push(['close']),
+      };
+    },
+  };
+  const log = line => events.push(['log', line]);
+  return { events, options: { chromium, log, html: '<html></html>' } };
+}
+
+test('default mode rejects the known stock mismatch and closes its only browser', async () => {
+  const [node, stock] = recordedPair();
+  const { events, options } = browserStub(stock);
+  await assert.rejects(runComparisons({ ...options, node }), /MISMATCH\nfinalState\.vy/);
+  assert.deepEqual(events.filter(([type]) => type !== 'log'), [
+    ['launch'], ['content', options.html], ['close'],
+  ]);
+});
+
+test('the diagnostic reports stock first and uses the same HTML in a fresh browser', async () => {
+  const [node, stock] = recordedPair();
+  const { events, options } = browserStub(stock, node);
+  await runComparisons({ ...options, node, baseline: true });
+  const flag = '--js-flags=--no-use-libm-trig-functions';
+  assert.deepEqual(events.filter(([type]) => type !== 'log'), [
+    ['launch'], ['content', options.html], ['close'],
+    ['launch', flag], ['content', options.html], ['close'],
+  ]);
+  const outcomes = events.filter(([type, line]) => type === 'log' && line.includes('MATCH'));
+  assert.equal(outcomes.length, 2);
+  assert.match(outcomes[0][1], process.env.GITHUB_ACTIONS
+    ? /^::warning::MISMATCH .*Stock Chromium vs CI Node/
+    : /^WARNING MISMATCH .*Stock Chromium vs local Node/);
+  assert.match(outcomes[1][1], /^MATCH .*Flagged Chromium vs/);
+  assert(events.indexOf(outcomes[0]) < events.findIndex(([type]) => type === 'close'));
+  assert(events.some(([, line]) => line === `Flagged Chromium test-version | V8 flag: ${flag}`));
+});
+
+test('an unexpected stock difference stops the diagnostic before the second launch', async () => {
+  const [node, stock] = recordedPair();
+  stock.finalState.x++;
+  const { events, options } = browserStub(stock);
+  await assert.rejects(runComparisons({ ...options, node, baseline: true }), /MISMATCH\nfinalState\.x/);
+  assert.equal(events.filter(([type]) => type === 'launch').length, 1);
+  assert.deepEqual(events.at(-1), ['close']);
+});
+
+test('even after stock equality the flagged browser must reject the known pair', async () => {
+  const [node, changed] = recordedPair();
+  const { events, options } = browserStub(node, changed);
+  await assert.rejects(runComparisons({ ...options, node, baseline: true }), /MISMATCH\nfinalState\.vy/);
+  assert.equal(events.filter(([type]) => type === 'close').length, 2);
+  assert.deepEqual(events.at(-1), ['close']);
 });
