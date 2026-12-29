@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { editor, choices, checkName, useBadge } = require('./workshop.js');
+const { editor, choices, checkName, useBadge, optionScroll } = require('./workshop.js');
 
 const pip = { name: 'Pip', palette: 'sunrise', accessory: 'none', expression: 'smile' };
 const custom = { name: 'Étoile', palette: 'orchid', accessory: 'beret', expression: 'wink' };
@@ -87,6 +87,22 @@ test('only a full-size scene scrolled above the viewport moves Pip to the badge'
   assert.equal(useBadge(entry(0, 0)), false);
   assert.equal(useBadge(entry(300, 180, true)), false);
   assert.equal(useBadge(entry(300, 1200)), false);
+});
+
+test('keyboard scroll clears the whole radio outline and stops once visible', () => {
+  const plate = { left: 11, right: 309, bottom: 90 };
+  // French 320 × 640, enlarged text, Tab from Aucun to Sourire.
+  const smile = { left: 29, right: 291, top: 583.21875, bottom: 641.34375 };
+  const delta = optionScroll(smile, plate, 0, 640);
+  assert.ok(delta > 0 && smile.bottom + 6 - delta <= 640);
+  const visible = { ...smile, top: smile.top - delta, bottom: smile.bottom - delta };
+  assert.equal(optionScroll(visible, plate, 0, 640), 0);
+
+  const palette = { left: 29, right: 154, top: 71.5, bottom: 162 };
+  const reverse = optionScroll(palette, plate, 0, 640);
+  assert.ok(reverse < 0 && palette.top - 6 - reverse >= plate.bottom);
+  const desktop = { left: 710, right: 824, top: 180, bottom: 260 };
+  assert.equal(optionScroll(desktop, { left: 40, right: 640, bottom: 740 }, 0, 800), 0);
 });
 
 test('name limits count Unicode code points after NFC and trimming', () => {

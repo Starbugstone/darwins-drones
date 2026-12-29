@@ -194,6 +194,15 @@
     return !isIntersecting && boundingClientRect.height > 0 && boundingClientRect.bottom <= 0;
   }
 
+  function optionScroll(option, plate, top, bottom) {
+    // The label's 3px outline sits 3px outside it. Leave room for pixel rounding.
+    const inset = 8;
+    const stacked = option.left < plate.right && option.right > plate.left;
+    const start = stacked ? Math.max(top, plate.bottom) : top;
+    if (option.top < start + inset) return Math.floor(option.top - start - inset);
+    return Math.max(0, Math.ceil(option.bottom + inset - bottom));
+  }
+
   let instance = 0;
   function mount(root, ctx) {
     const model = editor(ctx.store);
@@ -247,6 +256,7 @@
     const undo = find('[data-action="undo-look"]');
     const portrait = find('.dw-portrait');
     const scene = find('.dw-scene');
+    const plate = find('.dw-plate');
     const mini = find('.dw-mini');
     const radios = form.querySelectorAll('[type="radio"]');
     const labels = view.querySelectorAll('[data-word]');
@@ -290,6 +300,16 @@
       paint();
     }
 
+    // Native focus scrolling can stop at the invisible radio's inner edge.
+    form.addEventListener('focusin', ({ target }) => {
+      if (!target.matches('input[type="radio"]:focus-visible')) return;
+      const option = target.closest('.dw-option').getBoundingClientRect();
+      const viewport = window.visualViewport;
+      const top = viewport?.offsetTop ?? 0;
+      const bottom = top + (viewport?.height ?? window.innerHeight);
+      const delta = optionScroll(option, plate.getBoundingClientRect(), top, bottom);
+      if (delta) window.scrollBy({ top: delta, behavior: 'instant' });
+    });
     form.addEventListener('input', event => {
       const field = event.target;
       model.edit(field.name, field.value);
@@ -330,5 +350,5 @@
   }
 
   globalThis.DDWorkshop = { mount };
-  if (typeof module !== 'undefined' && module.exports) module.exports = { editor, choices, checkName, useBadge };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { editor, choices, checkName, useBadge, optionScroll };
 })();
