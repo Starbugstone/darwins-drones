@@ -177,6 +177,124 @@ fn independent_histories_survive_resizing_interleaving_and_validation() {
 }
 
 #[test]
+fn scrolling_pilots_share_three_fresh_layouts_with_or_without_live_tracks() {
+    use crate::{game::Recording, Sampling};
+    use std::collections::{BTreeMap, BTreeSet};
+
+    let mut config = plan("custom", VALIDATE_EVERY);
+    config["route"] = json!({"version":4,"seed":4729,"screens":2,"picks":[4,2]});
+    config["sections"] = json!([
+        {"shape":"chimney","difficulty":"easy","hazard":"ice"},
+        {"shape":"drop","difficulty":"medium","hazard":"magma"}
+    ]);
+    let mut hidden = Session::new(&config.to_string(), 73).unwrap();
+    // Reach the last two rounds cheaply. Both measured rounds use the game,
+    // including the live, validation, replay and unseen test calls.
+    for _ in 0..VALIDATE_EVERY - 2 {
+        hidden.advance_with(16, play);
+    }
+    let mut shown = reload(&hidden);
+    let held_out: BTreeSet<_> = hidden.caves.validation[0]
+        .into_iter()
+        .chain(hidden.caves.test)
+        .chain([hidden.caves.replay])
+        .collect();
+    assert_eq!(
+        held_out.len(),
+        hidden.caves.validation[0].len() + hidden.caves.test.len() + 1
+    );
+    let mut expected = held_out.clone();
+    let mut layouts = BTreeMap::<u32, Value>::new();
+    let route = hidden.config.route.clone().unwrap();
+    let sections = hidden.config.sections.clone().unwrap();
+    // A group sample stores just one outline. Recover the whole course
+    // separately for each actual draw, without scoring the extra recording.
+    let probe = |net: &Network, seed| {
+        let mut sample = Sampling::default();
+        sample.visible = 1;
+        game::trial_route(
+            net,
+            seed,
+            "custom",
+            Recording::Live(&mut sample),
+            Some(&sections),
+            &route,
+        );
+        let mut course = json!(sample.finish(1).unwrap());
+        let fields = course.as_object_mut().unwrap();
+        fields.remove("tracks");
+        fields.remove("generation");
+        course
+    };
+    for round in VALIDATE_EVERY - 1..=VALIDATE_EVERY {
+        let batch = hidden.caves.training[round - 1];
+        assert_eq!(batch.len(), 3);
+        for seed in batch {
+            assert!(expected.insert(seed), "reused training seed {seed}");
+        }
+        shown.set_visible(3);
+        let [off, on] = [&mut hidden, &mut shown].map(|run| {
+            assert_eq!(json!(run.config.route), config["route"]);
+            assert_eq!(json!(run.config.sections), config["sections"]);
+            let mut assessments = BTreeSet::new();
+            let mut live = 0;
+            let mut tracks = 0;
+            let mut update = Value::Null;
+            for slot in 0..run.config.population {
+                // One slot per call separates its three trials from any
+                // assessments that the engine schedules immediately after.
+                let mut draws = Vec::new();
+                let reply = run.advance_recorded(1, |net, seed, style, record| {
+                    assert_eq!(style, "custom");
+                    if matches!(record, Recording::Live(_)) {
+                        assert!(draws.is_empty());
+                        live += 1;
+                    }
+                    draws.push(seed);
+                    if draws.len() <= 3 || !layouts.contains_key(&seed) {
+                        if let Some(previous) = layouts.insert(seed, probe(net, seed)) {
+                            assert_eq!(
+                                layouts[&seed], previous,
+                                "round {round}, slot {slot}, seed {seed}"
+                            );
+                        }
+                    }
+                    game::trial_route(net, seed, style, record, Some(&sections), &route)
+                });
+                assert_eq!(&draws[..3], &batch, "round {round}, slot {slot}");
+                assert!(draws[3..].iter().all(|id| held_out.contains(id)));
+                assessments.extend(draws[3..].iter().copied());
+                update = serde_json::from_str(&reply).unwrap();
+                if let Some(sample) = update.get("sample") {
+                    tracks += sample["tracks"].as_array().unwrap().len();
+                    let first: Value =
+                        serde_json::from_str(&layouts[&batch[0]].to_string()).unwrap();
+                    for (key, value) in first.as_object().unwrap() {
+                        assert_eq!(&sample[key], value, "sample {key}");
+                    }
+                }
+            }
+            assert_eq!(live, run.config.visible);
+            assert_eq!(tracks, live);
+            if round == VALIDATE_EVERY {
+                assert_eq!(assessments, held_out);
+            }
+            update
+        });
+        assert_eq!(off["summary"], on["summary"]);
+        assert_eq!(off["validation"], on["validation"]);
+        shown.set_visible(0);
+        assert!(hidden.checkpoint().unwrap() == shown.checkpoint().unwrap());
+    }
+    assert!(layouts.keys().eq(expected.iter()));
+    let mut terrain = BTreeSet::new();
+    for (seed, layout) in layouts {
+        let walls = (layout["floor"].to_string(), layout["roof"].to_string());
+        assert!(terrain.insert(walls), "reused terrain for {seed}");
+    }
+}
+
+#[test]
 fn each_legacy_bot_keeps_its_own_ranks_on_a_scrolling_plan_and_after_resume() {
     let old = [31, 32].map(|seed| {
         let mut bot = Session::new(&plan("gentle", 1).to_string(), seed).unwrap();
