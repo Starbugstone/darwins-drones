@@ -3,6 +3,7 @@
 // Mounting again replaces the previous view. The root emits a bubbling "club-section" event
 // ({ detail: { section } }) when the player changes section here, so the parent can follow.
 // Optional pipPortrait: path of a local picture for Pip, the guest example.
+// Optional embedded: true leaves out the section tabs, for a parent whose own nav has both.
 //   activeName() gives the name to show elsewhere: the profile in use, or Pip for a guest.
 //   paintActiveAvatar(host) does the same for a portrait. Call both each time you draw.
 
@@ -55,15 +56,15 @@ export function paintActiveAvatar(host) {
   if (host && profile) host.innerHTML = avatar(profile.avatar);
 }
 
-function topBar(t, { section, profile }) {
+function topBar(t, { section, profile, embedded }) {
   const link = (id, glyph) =>
     `<button type="button" class="c-tab" data-act="go" data-value="${id}"${section === id ? ' aria-current="page"' : ''}>${icon(glyph)}${t[id]}</button>`;
   const me = profile
     ? `${avatar(profile.avatar)}<span><strong>${HANDLES[profile.handle]}</strong>
         <small>${icon(profile.shown ? 'eye' : 'lock')}${profile.shown ? t.shownState : t.privateState}</small></span>`
     : `${avatar('hidden', 'slate')}<span><strong>${t.guest}</strong><small>${t.noProfile}</small></span>`;
-  return `<nav class="c-tabs" aria-label="${t.sections}">${link('standings', 'board')}${link('profile', 'person')}</nav>
-    <p class="c-me">${me}</p>`;
+  const tabs = `<nav class="c-tabs" aria-label="${t.sections}">${link('standings', 'board')}${link('profile', 'person')}</nav>`;
+  return `${embedded ? '' : tabs}<p class="c-me">${me}</p>`;
 }
 
 const heading = (t, kind, title) =>
@@ -174,11 +175,14 @@ function seenBy(t, profile) {
   return `<span class="c-medal">${RUN.rank}</span>${profile.shown ? avatar(profile.avatar) : avatar('hidden', 'slate')}<strong>${profile.shown ? name : t.privatePlayer}</strong><span class="c-seen-time">${t.number(RUN.time)}</span>`;
 }
 
+// A remount always closes the confirmation, and the parent then restores focus by id, or by
+// position without one. Keep shares its id with the first Delete, and the last Delete takes
+// that button's place, so both lead back to the button that only asks.
 function care(t, name, confirming) {
   const actions = confirming
     ? `<div class="c-confirm" role="group" aria-labelledby="pgc-confirm"><p id="pgc-confirm">${t.confirm(name)}</p>
-        <div class="c-actions"><button type="button" class="c-btn" data-act="keep">${t.keep(name)}</button><button type="button" class="c-btn c-btn-danger" data-act="delete">${t.remove(name)}</button></div></div>`
-    : `<div class="c-actions"><button type="button" class="c-btn" data-act="reset">${t.reset(name)}</button><button type="button" class="c-btn c-btn-danger" data-act="ask">${t.remove(name)}</button></div>`;
+        <div class="c-actions"><button type="button" class="c-btn" id="pgc-ask" data-act="keep">${t.keep(name)}</button><button type="button" class="c-btn c-btn-danger" data-act="delete">${t.remove(name)}</button></div></div>`
+    : `<div class="c-actions"><button type="button" class="c-btn" data-act="reset">${t.reset(name)}</button><button type="button" class="c-btn c-btn-danger" id="pgc-ask" data-act="ask">${t.remove(name)}</button></div>`;
   return `<section class="c-panel" aria-labelledby="pgc-care"><h2 id="pgc-care">${t.careTitle}</h2><p class="c-soft">${t.careText}</p>${actions}</section>`;
 }
 
@@ -206,7 +210,7 @@ function profilePage(t, view) {
   return { hero, body: `<div class="c-grid"><div class="c-badge" data-part="badge">${card}</div><div class="c-stack">${panels}</div></div>` };
 }
 
-export function mount(root, { lang, large = false, reduced = false, particles = true, section, pipPortrait } = {}) {
+export function mount(root, { lang, large = false, reduced = false, particles = true, section, pipPortrait, embedded = false } = {}) {
   store ??= openStore();
   const language = lang === 'fr' ? 'fr' : 'en';
   const t = COPY[language];
@@ -233,7 +237,7 @@ export function mount(root, { lang, large = false, reduced = false, particles = 
     // The draft always points at a name that is still free.
     const free = freeHandles(state);
     if (!ui.draft || !free.includes(ui.draft.handle)) ui.draft = { handle: free[0], avatar: ui.draft?.avatar ?? FIRST_AVATAR };
-    return { ...ui, state, profile: activeProfile(state), particles };
+    return { ...ui, state, profile: activeProfile(state), particles, embedded };
   };
   const paint = (focus) => {
     const now = view();

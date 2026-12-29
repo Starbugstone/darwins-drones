@@ -95,7 +95,7 @@ test('standings show the prewritten demo result in both languages', () => {
   const english = text(open().html);
   for (const part of ['Prism Grotto', 'Pip', '01:08.420', '01:09.670', '1.250 s faster', '90 HP', 'Demo only.', 'Demo player']) assert.ok(english.includes(part), part);
   const french = text(open({ lang: 'fr' }).html);
-  for (const part of ['Grotte des prismes', 'Pip', '01:08,420', '01:09,670', '1,250\u00a0s de mieux', '90\u00a0PV', 'Démo uniquement.']) assert.ok(french.includes(part), part);
+  for (const part of ['Grotte des prismes', 'Pip', '01:08,420', '01:09,670', '1,250\u00a0s de mieux que l’ancien record', 'Ancien record', '90\u00a0PV', 'Démo uniquement.']) assert.ok(french.includes(part), part);
   assert.doesNotMatch(french, /\d\.\d/, 'French never shows a decimal point');
   assert.match(open().html, /<tr role="row" class="is-mine">\s*<td[^>]*><span[^>]*>4<\/span>/);
 });
@@ -283,6 +283,43 @@ test('a draft stays with its root and section, and a delete confirmation never c
   assert.match(mine.parts.page.innerHTML, /data-act="delete"/);
   assert.doesNotMatch(open({ section: 'profile' }).parts.page.innerHTML, /data-act="delete"/);
   assert.equal(activeName(), 'Tock');
+});
+
+test('after a remount closes the confirmation, focus goes back to the button that only asks', () => {
+  // The parent's rule: the control with the same id, or else the one at the same position.
+  const controls = (box) => [...box.html.matchAll(/<(?:button|input)\b[^>]*>/g)].map(([tag]) => ({
+    id: / id="([^"]+)"/.exec(tag)?.[1], act: / data-act="([^"]+)"/.exec(tag)?.[1],
+  }));
+  for (const embedded of [false, true]) {
+    for (const focused of ['keep', 'delete']) {
+      const box = open({ section: 'profile', embedded });
+      if (activeName() === GUEST_EXAMPLE.name) box.submit();
+      box.click('ask');
+      assertSound(box, `confirming, focus on ${focused}`);
+      const before = controls(box);
+      const index = before.findIndex(({ act }) => act === focused);
+      const after = controls(open({ section: 'profile', embedded, reduced: true }));
+      const restored = after.find(({ id }) => id && id === before[index].id) ?? after[index];
+      assert.equal(restored.act, 'ask', `${focused}, embedded ${embedded}`);
+    }
+  }
+});
+
+test('embedded leaves out the section tabs and nothing else', () => {
+  for (const lang of ['en', 'fr']) {
+    const t = COPY[lang];
+    const box = open({ lang, embedded: true });
+    assert.doesNotMatch(box.html, /<nav|aria-current="page"/);
+    for (const kept of [t.guest, t.noProfile, t.notice, t.choose]) assert.ok(text(box.html).includes(kept), kept);
+    box.click('go', 'profile');
+    assert.equal(events.at(-1), 'profile', 'the parent still hears the change');
+    assertSound(box, `${lang} embedded profile`);
+    assert.doesNotMatch(box.html, /<nav/, 'and it stays out after a repaint');
+    box.submit();
+    assert.ok(text(open({ lang, embedded: true }).html).includes(t.manage));
+    open({ lang, section: 'profile', embedded: true }).click('delete');
+  }
+  assert.equal(count(open().html, /<nav/g), 1, 'the tabs stay by default');
 });
 
 test('feedback goes away as soon as an edit or another action makes it stale', () => {
