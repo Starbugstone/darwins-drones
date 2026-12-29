@@ -7,16 +7,29 @@ commit already available locally. No installation or server is required to stage
 python3 local-arcade/preprod/stage.py --stage
 ```
 
-The command prints the path of a fresh private directory under `/tmp`. That
-directory is the static root. Each run produces the same 30 files (500,216
-bytes) in a different directory. There is no destination argument. Remove
-only the printed directory after review.
+The command prints the path of a fresh private static root under `/tmp`.
+Each run produces the same 30 files (500,216 bytes). There is no destination argument.
 
-For a walkthrough, use an isolated loopback static origin with JavaScript
-module support. Open `/` for the integrated shell, Settings, scripted Replay
-and Results, Studio and Club. Check `/tiles/index.html` and `/club/index.html`
-separately. `/?solo` skips Studio and Club, so also check the full shell.
+## Optional local walkthrough
+
+`local-arcade/preview arcade` mounts the checkout’s `arcade/`, so it won’t
+show this staged copy. Use the same user who staged it and keep the directory
+private (`0700`). Replace the example path with the exact path printed above.
+
+```sh
+staged=/tmp/darwins-drones-preprod-EXAMPLE
+python3 -m http.server 0 --bind 127.0.0.1 --directory "${staged:?}"
+```
+
+Port `0` selects a free port. Open the loopback URL Python prints to see
+Settings, scripted Replay and Results, Studio and Club. Also check
+`/tiles/index.html` and `/club/index.html`. `/?solo` skips Studio and Club.
 Opening files directly from disk can break module loading.
+
+Stop with Ctrl+C. In the same shell, confirm `$staged` matches this run’s
+printed path before removing it with `rm -r -- "${staged:?}"`. An abrupt kill
+before staging prints the path can leave a private partial directory. Only
+remove it if you can confirm it belongs to that run. Never use a wildcard.
 
 ## Review boundary
 
@@ -39,6 +52,6 @@ Both holding pages and the existing artifact allowlist stay separate.
 python3 -B local-arcade/preprod/test_stage.py
 ```
 
-The tests check the inventory and use disposable text fixtures for staging,
-exclusions, failure cleanup and preservation of existing files. They do not
-package the actual artwork or exercise the browser.
+CI does not run these five local tests. They check the inventory and use
+disposable text fixtures for staging, exclusions, failure cleanup and
+preservation of existing files. They leave the artwork and browser untouched.
