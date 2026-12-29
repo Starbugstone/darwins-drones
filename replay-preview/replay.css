@@ -374,7 +374,7 @@
   margin: 0;
   cursor: pointer;
   appearance: none;
-  background: linear-gradient(to right, var(--gold) var(--progress), #45597b var(--progress)) center / 100% 5px no-repeat;
+  background: linear-gradient(to right, var(--gold) var(--progress), #5f749b var(--progress)) center / 100% 5px no-repeat;
   accent-color: var(--gold);
 }
 

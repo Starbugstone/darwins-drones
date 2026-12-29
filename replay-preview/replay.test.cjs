@@ -138,6 +138,48 @@ test('the slider advances every frame but writes spoken progress only at interva
   ]);
 });
 
+for (const [lang, label] of [['en', 'Previous split'], ['fr', 'Passage précédent']]) {
+  test(`${label} works during uninterrupted playback at and between splits`, () => {
+    const f = fixture({ lang });
+    const back = f.get('[data-action="back"]');
+    assert.equal(back.getAttribute('aria-label'), label);
+    const writes = [];
+    const set = back.setAttribute;
+    back.setAttribute = (name, value) => {
+      if (name === 'aria-disabled') writes.push(value);
+      set(name, value);
+    };
+
+    f.click('play');
+    f.advance(1500);
+    assert.equal(back.getAttribute('aria-disabled'), 'true');
+    f.advance(0.25);
+    assert.equal(f.slider.value, 1);
+    assert.equal(back.getAttribute('aria-disabled'), 'false');
+    for (let i = 0; i < 60; i++) f.advance(10);
+    f.advance((18000 - f.slider.value) / 4);
+    assert.equal(f.slider.value, 18000);
+    assert.equal(f.active(), true);
+    f.click('back');
+    assert.equal(f.slider.value, 17840);
+    assert.equal(f.active(), false);
+    assert.deepEqual(writes, ['false']);
+
+    f.click('resume');
+    f.advance((34620 - 17840) / 4);
+    assert.equal(f.slider.value, 34620);
+    f.click('back');
+    assert.equal(f.slider.value, 17840);
+    assert.equal(f.active(), false);
+    f.scrub(0);
+    assert.equal(back.getAttribute('aria-disabled'), 'true');
+    f.scrub(1);
+    f.click('back');
+    assert.equal(f.slider.value, 0);
+    assert.deepEqual(writes, ['false', 'true', 'false', 'true']);
+  });
+}
+
 test('spoken progress follows focus, locale, pausing, exact seeking and reduced motion', () => {
   const f = fixture();
   const spoken = () => f.slider.getAttribute('aria-valuetext');

@@ -245,6 +245,8 @@
       }
       elapsed.textContent = clock(ms, lang);
       slider.value = ms;
+      const atStart = String(ms === 0);
+      if (back.getAttribute('aria-disabled') !== atStart) back.setAttribute('aria-disabled', atStart);
       const spoken = spokenPosition();
       if (slider.getAttribute('aria-valuetext') !== spoken) slider.setAttribute('aria-valuetext', spoken);
       slider.style.setProperty('--progress', `${100 * ms / duration}%`);
@@ -257,7 +259,6 @@
       primary.dataset.action = action;
       primary.innerHTML = icon(glyph) + t[action];
       primary.setAttribute('aria-disabled', String(reduced && position === 0));
-      back.setAttribute('aria-disabled', String(position < 1));
       next.setAttribute('aria-disabled', String(done));
       skip.setAttribute('aria-disabled', String(done));
     }
