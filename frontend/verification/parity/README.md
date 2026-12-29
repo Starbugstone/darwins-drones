@@ -40,8 +40,8 @@ node frontend/verification/parity/study.mjs --group training
 
 Each seed starts a fresh population of 256 with balanced unit weights,
 zero visible pilots and ten generations. The default omits `route` to
-reproduce the one-room study. The following historical counts are reference
-points for review. The command computes all results from the loaded build.
+repeat the single-room protocol from #20 with generator 3, motion 2 and
+rewards 2. The command computes all results from the loaded build.
 
 - `unseen` uses Open chamber seeds 1031, 2027, 3041, 4051, 5077, 6089, 7001
   and 8123. Compare `unseen.early` and `unseen.latest` in the pooled record
@@ -52,39 +52,64 @@ points for review. The command computes all results from the loaded build.
   array. The earlier generation-one counts were 1,077 and 108 finishes
   respectively out of 2,304 training trials per style.
 
-Add `--routes` to use two-screen generator v4 and rewards v3 with each
-session seed also used as its route seed. This separate experiment checks
-the versions in each final save and reports gate counts on both replays.
-The default one-room study keeps its original output format.
+The [original study](../../../engine/experiment/README.md#historical-single-room-comparison)
+has no confirmed source revision. The [PR #20 parity build](../../../engine/web/README.md#single-room-checks)
+identifies the separate game checks. A later Node rerun of the single-room
+Open chamber protocol at `f9230dfaf653c204b66d8c34f9d6d5a2e63c41df` used Wasm
+SHA-256 `8efe921832e62791ea3a76efedf64877f7e4a3267033b1dd7b7aeee26b0ba529`.
+It reproduced 35/64 finishes in generation one and 48/64 in generation ten.
+Those counts describe single rooms only.
 
-Output is JSON Lines. The metadata includes the source revision, Node
-version and build hashes. Each seed record includes all training summaries,
-the final validation report, separate eight-cave test results, the single
-replay's end positions and a hash of the raw replies in order. `elapsedMs`
+Add `--routes` for a separate two-screen study with generator 4, motion 3
+and rewards 3. Each session seed also serves as its route seed. The study
+checks the versions in each final save and reports gate counts on both replays.
+
+Output is JSON Lines. The `practice-study-v1` seed and pooled rows retain
+their format. Metadata includes the source revision, Node version, build
+hashes and a `counts` object with `contract: 1`. Each group's `trialsFrom`
+field says where its trial count comes from.
+
+| Group | Trials | Source |
+| --- | ---: | --- |
+| Training, per generation | 768 | `assumed` from the reported 256 pilots and three caves per pilot |
+| Initial validation | 768 | `reported` by the engine |
+| Each validation champion | 3 | `reported` by the engine |
+| Each unseen test result | 8 | `reported` by the engine |
+
+The study infers finishes with `round(completion × trials)` and checks
+that completion, progress and HP agree with whole trial counts. A whole
+result alone cannot confirm the training denominator. The test replies
+also omit the eight unseen cave seeds, so the study can verify the count
+but cannot independently identify those caves.
+
+Each seed record includes all training summaries, the final validation
+report, separate eight-cave test results, the single replay's end positions
+and a hash of the raw replies in order. `elapsedMs`
 times one full-generation `advance` call, including any scheduled evaluation.
 The reply hash excludes this measurement. Pooled records sum finish counts,
 weight means by trial count and report the range of paired changes in unseen
-finishes. Only per-seed test statistics expose median finish times. A null
-median means nobody finished. The [Node tests](#lightweight-node-tests) include
-the study mocks and require no Wasm.
+finishes. The validation and test statistics for each seed report median
+finish times. A null median means nobody finished. The [Node tests](#lightweight-node-tests)
+include the study mocks and require no Wasm.
 
 ## Scrolling routes
 
-Run this suite separately with a build that supports generator v4. The other
-suites keep their original one-room inputs and digests.
+Run this suite separately with generator 4, motion 3 and rewards 3. The
+single-room suites keep their original inputs and digests.
 
 ```sh
 node --test frontend/verification/parity/route.node.mjs
 node frontend/verification/parity/run.mjs --routes
 ```
 
-The `practice-routes-v2` suite uses 16 pilots, balanced rewards, practice seed
-731 and route seed 4729. It checks two generations each of Open chamber
-(two screens), random (three) and custom (six). For each plan it compares
-16, one and zero visible pilots at eight pilots per batch. Every emitted
-reply must match across Node and a fresh Chromium worker. Hidden runs must
-omit all samples and intermediate comparisons. The final comparison and
-every summary must match the all-visible control.
+The three main `practice-routes-v3` plans use 16 pilots, balanced rewards,
+practice seed 731 and route seed 4729. They cover two generations each of
+Open chamber (two screens), random (three) and custom (six). For each plan
+the runner compares 16, five, one and zero visible pilots in that order,
+with eight pilots per batch. Every reply must match across Node and a
+fresh Chromium worker. Hidden runs must omit all samples and intermediate
+comparisons. The final comparison and every summary must match the
+all-visible control.
 
 Scrolling samples pair each track with its `pilots` entry. One visible pilot
 shows slot zero in the first batch. Two or more span the population from
@@ -93,8 +118,11 @@ the evenly spaced slot indices and matches each track and origin to that
 slot in the all-visible control. A fresh first generation contains only
 `fresh` pilots. Later generations and continued plans start with `unchanged`
 pilots, then `mutated` pilots, then `fresh` pilots. The checks use the current
-5% quotas at both ends. Only the engine can inspect the underlying draws.
-One-room samples keep the first slots and omit `pilots`.
+5% quotas at both ends. With five visible pilots out of 16, the slots are
+0, 3, 7, 11 and 15. Each main case records both generations in `sparsePilots`.
+After breeding, those slots show one unchanged pilot, three mutated pilots
+and one fresh pilot. The engine labels each slot with the same rule it uses
+for reproduction. One-room samples keep the first slots and omit `pilots`.
 
 Each screen adds 64 units and 6,000 ms. Checkpoints sit at the screen joins,
 and the finish is five units before the end. Each scrolling replay reports
@@ -104,16 +132,15 @@ all intermediate gates in order. A finish requires that full sequence.
 Progress must lie between the last gate passed and the next target.
 One-room replays must omit both counts.
 
-Rewards v3 gives each gate an equal share of 200 points per cave, scaled
-by the player's checkpoint multiplier. A later crash or timeout preserves
-credit. On a six-screen route, passing one of the five gates earns 40 points
-at unit weight. If the pilot passes no gates in the other two caves, the
-three-cave mean is 40 divided by 3. The runner checks the winner's term
-against whole gate counts across those three attempts. The mean alone
-cannot show how the passes split across caves. A zero multiplier hides
-the total and requires zero points.
+Each ordered gate counts once. A later crash or timeout preserves the
+credit. Rewards 3 sums integer passes across all three training caves,
+divides once by the total available gates, then scales that fraction by
+`weights.checkpoint × 200`. On six screens, the same six passes out of 15
+earn exactly 80 points at unit weight in any cave order. The runner checks
+the winner's term against possible whole counts. The term alone cannot show
+how passes split across caves. A zero multiplier requires zero points.
 
-The runner checks balanced reward ranges, hazards and recorded choices. Replays
+The runner checks reward terms, hazards and recorded choices. Replays
 use 15 frames per second plus the terminal pose. Live tracks take every
 first, second or third frame and keep the last tick, up to 181 poses.
 The runner checks the 1.25-unit radius against
@@ -141,14 +168,27 @@ each must stay fixed for two generations. This checks continuation from
 legacy settings created by the current build. It does not import historical
 save files or exercise the UI's per-bot unlocks.
 
+The signed-weight check starts a two-screen First flight plan from the
+final Open chamber save. It uses practice seed 1987, route seed 4729,
+five visible pilots and batches of eight. The plan carries the `precision`
+label and explicitly sets `time` to −2, `checkpoint` to −1.5 and `damage`
+to 0.5. The runner compares two uninterrupted generations with
+the same plan resumed after generation one. Both time contributions must
+be positive. The receipt records them in `routes.continuation.timeRewards`.
+
 The runner compares each save byte across runtimes. It reads rule versions
 from the bounded JSON header of test saves. Scrolling saves require generator
-4 and rewards 3. The two one-room parent saves require generator 3 and rewards
-2. The runner never decodes pilot records or prints saves.
-`routes.checkpointsSha256`
-covers, for each main plan in order, the three final saves in visibility order,
-the generation-one save and the resumed final save, followed by the two
-one-room saves in seed order.
+4, motion 3 and rewards 3. The two one-room parent saves require generator 3,
+motion 2 and rewards 2. For the signed continuation, it also checks the
+continued flag, generation, preset and exact bits of all eight multipliers.
+The runner never decodes pilot records or prints saves.
+
+The full suite compares 94 replies and 23 saves. Each main plan contributes
+four final saves in visibility order, the generation-one save and the resumed
+final save. Next come the two single-room parents in seed order (731, 1987),
+then the signed continuation's uninterrupted final save, generation-one
+save and resumed final save. `routes.checkpointsSha256` covers the combined
+bytes in that order.
 
 ### First flight finish check
 
@@ -158,12 +198,12 @@ Run the fixed starter case alone with the same Wasm in Node and Chromium.
 node frontend/verification/parity/run.mjs --route-finish
 ```
 
-This runs one generation with all 16 pilots visible, practice seed 731,
-route seed 4729 and two screens. It fails unless the champion replay or
-an observed first-course track finishes with positive HP before 12,000 ms.
-The full suite records the same observation under `routes.starter.finish`,
-or null if no finish occurred. The standalone receipt uses `cases[0].finish`.
-Both prefer a 100 HP finish and mark only that result as `clean`.
+The `practice-route-finish-v2` check repeats the two-screen First flight
+case from `--routes` with all 16 pilots visible, practice seed 731 and route
+seed 4729. The standalone run requires a clean finish with 100 HP before
+12,000 ms. It reports the result in `cases[0].finish`. Compare it with
+`routes.starter.finish` from the full suite. Its one reply repeats the same
+trial and adds no independent evidence of learning.
 
 A replay reports the gate counts and replay seed. A training track reports
 the pilot slot, a measured time between the full-height gate and exit, and
