@@ -5,7 +5,7 @@ const copy = {
     health: '90 HP', pause: 'Pause', resume: 'Resume', skip: 'Skip to result',
     again: 'Replay', home: 'Arcade home', rank: 'Rank', record: 'New personal best!',
     previous: 'Previous best', times: 'Split times', split: 'Split', finish: 'Finish',
-    difference: 'Difference', faster: 'Faster', slower: 'Slower', versus: 'vs',
+    difference: 'Difference', faster: 'Faster', slower: 'Slower',
     readGap: (value, slower) => `${value} seconds ${slower ? 'slower' : 'faster'} than the previous best.`,
   },
   fr: {
@@ -15,7 +15,7 @@ const copy = {
     skip: 'Passer au résultat', again: 'Revoir', home: 'Accueil de l’arcade', rank: 'Rang',
     record: 'Nouveau record personnel !', previous: 'Ancien record', times: 'Temps de passage',
     split: 'Passage', finish: 'Arrivée', difference: 'Écart', faster: 'En avance',
-    slower: 'En retard', versus: 'contre',
+    slower: 'En retard',
     readGap: (value, slower) => `${value} seconde ${slower ? 'de retard' : 'd’avance'} sur l’ancien record.`,
   },
 };
@@ -73,7 +73,12 @@ function splitTable(cards, text) {
         ${cards.map(card => `
           <tr>
             <th scope="row">${card.name}</th>
-            <td>${card.time}<span class="pc-narrow">${text.versus} ${card.previous}</span></td>
+            <td>
+              ${card.time}
+              <span class="pc-narrow">
+                <span aria-hidden="true">vs</span><span class="pc-spoken">${text.previous}</span> ${card.previous}
+              </span>
+            </td>
             <td class="pc-wide">${card.previous}</td>
             <td>${card.difference}</td>
           </tr>`).join('')}

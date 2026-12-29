@@ -380,6 +380,7 @@
 .prism-cup .pc-times thead { font-size: .9em; }
 .prism-cup .pc-times thead, .prism-cup .pc-times .pc-wide { color: var(--pc-muted); }
 .prism-cup .pc-times tbody tr { border-top: 1px solid var(--pc-rule); }
+.prism-cup .pc-times tbody th { white-space: nowrap; }
 .prism-cup .pc-times tbody tr:last-child { background: #59f6ee0d; font-weight: 850; }
 .prism-cup .pc-narrow { display: none; }
 
@@ -416,7 +417,8 @@
   .prism-cup .pc-bar { padding: 1.1em .85em 1.3em; }
   .prism-cup .pc-times { font-size: .9em; }
   .prism-cup .pc-wide, .prism-cup .pc-times .pc-separator { display: none; }
-  .prism-cup .pc-narrow { display: block; color: var(--pc-muted); font-weight: 550; }
+  .prism-cup .pc-narrow { display: block; color: var(--pc-muted); font-weight: 550; font-size: .94em; }
+  .prism-cup .pc-times .pc-gap { white-space: nowrap; }
   .prism-cup .pc-times .pc-gap b { display: block; }
 }
 
@@ -428,7 +430,6 @@
   .prism-cup .pc-card > div:first-child { padding: 0; border: 0; min-width: 0; }
   .prism-cup .pc-action { flex: 1 1 auto; padding-inline: .8em; }
   .prism-cup .pc-times { font-size: min(.9em, 5.25cqi); }
-  .prism-cup .pc-times tr > :first-child { width: 25%; }
   .prism-cup .pc-medal { font-size: clamp(.72em, 2.8cqi, .86em); }
   .prism-cup .pc-record .pc-time { font-size: 10cqi; }
   .prism-cup .pc-record .pc-gap { font-size: 1em; }
@@ -445,8 +446,8 @@
 @media (prefers-reduced-motion: no-preference) {
   .prism-cup:not(.pc-static) .pc-portrait img { animation: pc-bob 3s ease-in-out infinite; }
   .prism-cup.pc-result .pc-portrait img { animation-iteration-count: 1; }
-  .prism-cup:not(.pc-static) .pc-card { animation: pc-appear .32s ease-out; }
-  .prism-cup:not(.pc-static) .pc-medal { animation: pc-appear .5s ease-out; }
+  .prism-cup:not(.pc-static) .pc-card { animation: pc-rise .32s ease-out; }
+  .prism-cup:not(.pc-static) .pc-medal { animation: pc-rise .5s ease-out; }
   .prism-cup:not(.pc-static) .pc-confetti { animation: pc-celebrate 1.4s ease-out; }
   .prism-cup.pc-paused .pc-portrait img { animation-play-state: paused; }
 }
@@ -454,8 +455,8 @@
 @keyframes pc-bob {
   50% { transform: translateY(-.55em); }
 }
-@keyframes pc-appear {
-  from { opacity: 0; transform: translateY(.35em); }
+@keyframes pc-rise {
+  from { transform: translateY(.35em); }
 }
 @keyframes pc-celebrate {
   from { opacity: 0; transform: translateY(-3em); }
