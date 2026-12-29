@@ -120,8 +120,11 @@
     }
 
     function refreshScope() {
-      // The player can change the storage preference in Profile while away.
-      if (store) persistent = store.read().persistent;
+      if (!store) return;
+      const next = store.read().persistent;
+      // Profile can restore device storage without saving the Workshop draft.
+      if (!persistent && next) failed = false;
+      persistent = next;
     }
 
     return { draft, state, edit, save, undo, refreshScope };

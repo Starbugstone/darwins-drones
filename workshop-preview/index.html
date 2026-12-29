@@ -32,6 +32,9 @@
       const language = document.querySelector('[name="lang"]');
       const reduced = document.querySelector('[name="reduced"]');
       const large = document.querySelector('[name="large"]');
+      const preferred = navigator.languages?.find(tag => /^(en|fr)(-|$)/i.test(tag)) ?? navigator.language;
+      language.value = /^fr(-|$)/i.test(preferred) ? 'fr' : 'en';
+      reduced.checked = matchMedia('(prefers-reduced-motion: reduce)').matches;
       const ctx = {};
       let workshop;
       function update() {

@@ -225,3 +225,33 @@ test('returning from Profile refreshes storage scope without replacing an unfini
   view.undo();
   assert.deepEqual(view.draft, custom);
 });
+
+test('Profile storage recovery clears the failure but leaves the draft unsaved', () => {
+  const profile = { alias: 'A', look: { ...custom }, persistent: true };
+  let writes = 0;
+  const view = editor({
+    read: () => profile,
+    saveLook() {
+      writes++;
+      profile.persistent = false;
+      return { ok: false, persistent: false };
+    },
+  });
+  view.edit('accessory', 'crown');
+  assert.equal(view.save(), false);
+  view.refreshScope();
+  assert.equal(view.state('fr').failed, true);
+  assert.equal(view.state('fr').action, 'Appliquer');
+
+  profile.persistent = true;
+  view.refreshScope();
+  assert.equal(view.state('en').failed, false);
+  assert.equal(view.state('en').status, 'Unsaved changes');
+  assert.equal(view.state('fr').status, 'Modifications non enregistrées');
+  assert.equal(view.state('fr').action, 'Enregistrer');
+  assert.equal(view.state('fr').canSave, true);
+  assert.equal(view.draft.accessory, 'crown');
+  assert.equal(writes, 1);
+  view.undo();
+  assert.deepEqual(view.draft, custom);
+});
