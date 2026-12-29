@@ -3,7 +3,7 @@ import { renderToString } from 'vue/server-renderer'
 import { expect, it } from 'vitest'
 import Setup from '../components/Setup.vue'
 import { defaultConfig, type Config, type Lang } from '../types'
-import { applyPreset } from './config'
+import { applyPreset, editMultiplier } from './config'
 import { arrange, chooseCourse, initialSections, sectionChoices, shapes, styles } from './course'
 import { labels } from './labels'
 
@@ -55,6 +55,23 @@ for (const lang of ['en', 'fr'] as const) {
       expect(html).toContain('data-testid="route-reroll"')
     }
     expect(courses.starter.hint).toContain(courses.chamber.name)
+  })
+
+  it(`keeps both elapsed-time controls and their effect in sync in ${lang}`, async () => {
+    const copy = labels[lang]
+    const signed = editMultiplier(defaultConfig(), 'time', '-0.5', true).config
+    for (const config of [signed, applyPreset(signed, 'balanced')]) {
+      const html = await render(lang, config)
+      const row = html.split('<div class="term"').find(part => part.includes('>' + copy.terms.time + '</label>'))!
+      const inputs = row.match(/<input\b[^>]*>/g) ?? []
+      expect(inputs).toHaveLength(2)
+      expect(inputs[0]).toContain(`aria-label="${copy.terms.time}"`)
+      expect(inputs[0]).toContain('type="range"')
+      expect(inputs[1]).toContain('type="number"')
+      for (const input of inputs) expect(input).toContain(`value="${config.weights.time}"`)
+      expect(row).toContain(config === signed ? copy.reward : copy.penalty)
+      expect(html.includes(copy.delay)).toBe(config === signed)
+    }
   })
 
   // Each first pass earns an equal share, even if the flight fails later.

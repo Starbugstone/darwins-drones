@@ -2,7 +2,7 @@
 import { computed, shallowRef, useId, watch } from 'vue'
 import { defaultConfig, type Config, type Lang, type RoutePlan, type Weights } from '../types'
 import {
-  applyPreset, budgets, effect, isEdited, multiplier, presets, readNumber, terms, warnings,
+  applyPreset, budgets, editMultiplier, effect, isEdited, multiplier, presets, readNumber, terms, warnings,
 } from '../setup/config'
 import CoursePlanner from '../setup/CoursePlanner.vue'
 import { chooseCourse, normalizePlan, screenLimit, styles, validCourse } from '../setup/course'
@@ -51,18 +51,37 @@ function setBudget({ population, generations }: Pick<Config, 'population' | 'gen
   update({ ...course.value, population, generations })
 }
 
-function edit(event: Event, key: keyof typeof budgets | keyof Weights) {
+function editBudget(event: Event, key: keyof typeof budgets) {
   const input = event.currentTarget as HTMLInputElement
   const config = course.value
-  const budget = key === 'population' || key === 'generations'
-  const current = budget ? config[key] : config.weights[key]
   const commit = event.type === 'blur'
-  const next = readNumber(input.valueAsNumber, budget ? budgets[key] : multiplier, commit)
-  if (commit) input.value = String(next ?? current)
-  if (next === undefined || next === current) return
-  update(budget
-    ? { ...config, [key]: next }
-    : { ...config, weights: { ...config.weights, [key]: next } })
+  const next = readNumber(input.valueAsNumber, budgets[key], commit)
+  if (commit) input.value = String(next ?? config[key])
+  if (next !== undefined && next !== config[key]) update({ ...config, [key]: next })
+}
+
+const rewardDraft = shallowRef<{ key: keyof Weights; text: string; value: number }>()
+watch(() => props.disabled, () => { rewardDraft.value = undefined })
+
+function rewardText(key: keyof Weights) {
+  const field = rewardDraft.value
+  const value = props.modelValue.weights[key]
+  return !props.disabled && field?.key === key && field.value === value ? field.text : value
+}
+
+function editReward(event: Event, key: keyof Weights) {
+  const input = event.currentTarget as HTMLInputElement
+  const typing = input.type === 'number' && event.type === 'input'
+  const current = course.value
+  const { text, config } = editMultiplier(current, key, input.value, !typing)
+  rewardDraft.value = typing ? { key, text, value: config.weights[key] } : undefined
+  if (!typing && input.type === 'number') input.value = text
+  if (config !== current) update(config)
+}
+
+function selectPreset(preset: Config['preset']) {
+  rewardDraft.value = undefined
+  update(applyPreset(course.value, preset))
 }
 </script>
 
@@ -101,7 +120,7 @@ function edit(event: Event, key: keyof typeof budgets | keyof Weights) {
         <label v-for="preset in presets" :key="preset">
           <input
             type="radio" :name="id + '-preset'" :value="preset" :checked="modelValue.preset === preset"
-            @change="update(applyPreset(course, preset))"
+            @change="selectPreset(preset)"
           />
           {{ copy.presets[preset].name }}
         </label>
@@ -114,7 +133,7 @@ function edit(event: Event, key: keyof typeof budgets | keyof Weights) {
         {{ copy[key] }}
         <input
           type="number" inputmode="numeric" required v-bind="bounds" :value="modelValue[key]"
-          @input="edit($event, key)" @blur="edit($event, key)"
+          @input="editBudget($event, key)" @blur="editBudget($event, key)"
         />
         <span>{{ bounds.min }}–{{ bounds.max }}</span>
       </label>
@@ -135,15 +154,15 @@ function edit(event: Event, key: keyof typeof budgets | keyof Weights) {
         <input
           type="range" v-bind="multiplier" :value="modelValue.weights[key]"
           :aria-label="copy.terms[key]" :aria-describedby="id + key + '-effect'"
-          @input="edit($event, key)"
+          @input="editReward($event, key)"
         />
         <input
-          :id="id + key" type="number" required v-bind="multiplier" :value="modelValue.weights[key]"
+          :id="id + key" type="number" required v-bind="multiplier" :value="rewardText(key)"
           :aria-describedby="id + key + '-effect'"
-          @input="edit($event, key)" @blur="edit($event, key)"
+          @input="editReward($event, key)" @blur="editReward($event, key)" @keydown.enter="editReward($event, key)"
         />
       </div>
-      <button type="button" :disabled="!edited" @click="update(applyPreset(course, modelValue.preset))">
+      <button type="button" :disabled="!edited && !rewardDraft" @click="selectPreset(modelValue.preset)">
         {{ copy.reset }} · {{ copy.presets[modelValue.preset].name }}
       </button>
     </details>

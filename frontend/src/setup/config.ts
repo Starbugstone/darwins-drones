@@ -45,6 +45,18 @@ export function readNumber(
   return bounded === 0 ? 0 : bounded
 }
 
+// Chromium reports +0 for valueAsNumber while the field still contains "-0".
+// Keep the native spelling through re-renders and only normalise it on commit.
+export function editMultiplier(config: Config, key: keyof Weights, raw: string, commit: boolean) {
+  const current = config.weights[key]
+  const parsed = raw === '' ? undefined : readNumber(Number(raw), multiplier, commit)
+  const value = parsed ?? current
+  return {
+    text: commit ? String(value) : raw,
+    config: value === current ? config : { ...config, weights: { ...config.weights, [key]: value } },
+  }
+}
+
 // These four terms already deduct points in the game's score.
 const penalties: (keyof Weights)[] = ['time', 'damage', 'spin', 'loss']
 
