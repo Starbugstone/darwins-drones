@@ -178,6 +178,7 @@ function render(navigating = false) {
   if (section === 'home') {
     root.append(home.content.cloneNode(true));
     root.querySelector('.cup-pilot dd').textContent = playerName;
+    club?.paintActiveAvatar?.(root.querySelector('.cup-portrait'));
   }
   translate(document, copy[lang]);
   if (section !== 'home') {

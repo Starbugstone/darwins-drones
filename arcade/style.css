@@ -525,6 +525,12 @@ body[data-section="home"] {
   top: -4%;
 }
 
+.cup-portrait svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
 .cup-stats .arcade-icon {
   width: clamp(2rem, 2.7vw, 3.1rem);
   height: auto;
