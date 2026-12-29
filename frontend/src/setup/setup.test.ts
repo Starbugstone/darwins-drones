@@ -2,6 +2,7 @@ import { h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { expect, it } from 'vitest'
 import Setup from '../components/Setup.vue'
+import PlanControls from './PlanControls.vue'
 import { defaultConfig, type Config, type Lang } from '../types'
 import { applyPreset, editMultiplier } from './config'
 import { arrange, chooseCourse, initialSections, sectionChoices, shapes, styles } from './course'
@@ -33,6 +34,35 @@ for (const lang of ['en', 'fr'] as const) {
     expect(html).toContain(labels[lang].plan.nextUnlock + ' 5 ' + labels[lang].plan.total)
     expect(html).toMatch(/<button[^>]*data-testid="route-add"[^>]* disabled/)
     expect(html).toMatch(/<button[^>]*data-testid="route-remove"[^>]* disabled/)
+    for (const name of [labels[lang].population, labels[lang].generations]) {
+      const field = html.match(/<input\b[^>]*>/g)?.find(tag => tag.includes('aria-label="' + name + '"'))
+      expect(field).toContain('role="spinbutton"')
+      expect(field).toContain('inputmode="numeric"')
+    }
+  })
+
+  it(`explains pending seeds and offers a keyboard-accessible way back in ${lang}`, async () => {
+    const copy = labels[lang].plan
+    const route = { ...defaultConfig().route!, seed: 138 }
+    const renderSeed = (seedText: string) => renderToString(h(PlanControls, {
+      lang, route, seedText, limit: 2, canUndo: true,
+    }))
+    for (const raw of ['0', '4294967296', '42']) {
+      const html = await renderSeed(raw)
+      const valid = raw === '42'
+      expect(html).toContain(valid ? copy.pending : copy.invalid)
+      expect(html).toContain(copy.applied + ' 138')
+      expect(html).toContain('aria-invalid="' + !valid + '"')
+      expect(html.includes('data-testid="route-reroll"')).toBe(false)
+      expect(html.includes('data-testid="route-undo"')).toBe(false)
+      expect(html).toMatch(/<button[^>]*data-testid="route-revert"[^>]*>/)
+      expect(html).toContain(copy.revert)
+      expect(/<button[^>]*data-testid="route-apply"[^>]* disabled/.test(html)).toBe(!valid)
+    }
+    const applied = await renderSeed('138')
+    expect(applied).toContain('data-testid="route-reroll"')
+    expect(applied).toContain('data-testid="route-undo"')
+    expect(applied).not.toContain('data-testid="route-revert"')
   })
 
   it(`explains the correct gate openings for each course in ${lang}`, async () => {
@@ -55,6 +85,9 @@ for (const lang of ['en', 'fr'] as const) {
       expect(html).toContain('data-testid="route-reroll"')
     }
     expect(courses.starter.hint).toContain(courses.chamber.name)
+    expect(courses.starter.hint).toContain(lang === 'en'
+      ? 'Some untrained pilots finish here.'
+      : 'Certains pilotes terminent ce parcours sans entraînement.')
   })
 
   it(`keeps both elapsed-time controls and their effect in sync in ${lang}`, async () => {
@@ -75,7 +108,11 @@ for (const lang of ['en', 'fr'] as const) {
       expect(inputs[1]).toContain(`aria-valuenow="${config.weights.time}"`)
       expect(row).toContain(`aria-label="${copy.decrease} ${copy.terms.time}"`)
       expect(row).toContain(`aria-label="${copy.increase} ${copy.terms.time}"`)
-      for (const input of inputs) expect(input).toContain(`value="${config.weights.time}"`)
+      expect(row).toContain('data-testid="reward-sign-time"')
+      expect(row).toContain(`aria-label="${copy.sign} ${copy.terms.time}"`)
+      expect(inputs[0]).toContain(`value="${config.weights.time}"`)
+      const text = lang === 'fr' && config === signed ? '-0,5' : String(config.weights.time)
+      expect(inputs[1]).toContain(`value="${text}"`)
       expect(row).toContain(config === signed ? copy.reward : copy.penalty)
       expect(html.includes(copy.delay)).toBe(config === signed)
     }

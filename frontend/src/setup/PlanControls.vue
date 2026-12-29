@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, useId, watch } from 'vue'
+import { computed, ref, useId } from 'vue'
 import type { Lang, RoutePlan } from '../types'
 import { maxScreens, minScreens, newSeed, parseSeed } from './course'
 import HazardIcon from './HazardIcon.vue'
 import { labels } from './labels'
+import { preserveRows, vValidity } from './setupDrafts'
 
 const props = defineProps<{ route: RoutePlan; limit: number; lang: Lang; canUndo: boolean }>()
 const emit = defineEmits<{
@@ -11,15 +12,22 @@ const emit = defineEmits<{
 }>()
 const copy = computed(() => labels[props.lang].plan)
 const id = useId()
-const input = ref(String(props.route.seed))
-const seed = computed(() => parseSeed(input.value))
+const field = ref<HTMLInputElement>()
+const seedText = defineModel<string>('seedText', { required: true })
+const seed = computed(() => parseSeed(seedText.value))
+const pending = computed(() => seed.value !== props.route.seed)
 const unlockAt = computed(() => (props.limit - minScreens + 1) * 5)
 
-function reset() { input.value = String(props.route.seed) }
-watch(() => props.route.seed, reset)
+function reset() {
+  seedText.value = String(props.route.seed)
+  field.value?.focus()
+}
 
 function apply() {
-  if (seed.value && seed.value !== props.route.seed) emit('reseed', seed.value)
+  if (!seed.value) return
+  if (pending.value) emit('reseed', seed.value)
+  else seedText.value = String(props.route.seed)
+  field.value?.focus()
 }
 </script>
 
@@ -45,23 +53,26 @@ function apply() {
     <label :for="id + '-seed'">{{ copy.seed }}</label>
     <span class="announcement" role="status">{{ copy.seed }} {{ route.seed }}</span>
     <div class="seed">
-      <input :id="id + '-seed'" v-model="input" type="text" inputmode="numeric" autocomplete="off"
+      <input ref="field" :id="id + '-seed'" v-model="seedText" name="plan-seed" type="text" inputmode="numeric"
+        required autocomplete="off" @paste="preserveRows" v-validity="seed ? '' : copy.invalid"
         spellcheck="false" data-testid="route-seed" :aria-invalid="!seed" :aria-describedby="id + '-hint'"
         @keydown.enter.prevent="apply" @keydown.esc.prevent="reset" />
-      <button type="button" data-testid="route-apply" :disabled="!seed || seed === route.seed"
+      <button type="button" data-testid="route-apply" :disabled="!seed || !pending"
         @click="apply">{{ copy.apply }}</button>
-      <button type="button" class="roll" data-testid="route-reroll" @click="emit('reseed', newSeed(route.seed))">
+      <button v-if="pending" type="button" data-testid="route-revert" @click="reset">{{ copy.revert }}</button>
+      <button v-else type="button" class="roll" data-testid="route-reroll" @click="emit('reseed', newSeed(route.seed))">
         <HazardIcon kind="random" />{{ copy.reroll }}
       </button>
     </div>
     <p :id="id + '-hint'" aria-live="polite">
-      <strong v-if="!seed">{{ copy.invalid }}</strong>
-      <template v-else>
-        {{ copy.seedHint }}
-        <span v-if="route.picks">{{ copy.replace }}</span>
+      <template v-if="pending">
+        <strong>{{ seed ? copy.pending : copy.invalid }}</strong>
+        {{ copy.applied }} {{ route.seed }}.
       </template>
+      <template v-else>{{ copy.seedHint }}</template>
+      <span v-if="route.picks && seed"> {{ copy.replace }}</span>
     </p>
-    <button v-if="canUndo" type="button" data-testid="route-undo" @click="emit('undo')">↶ {{ copy.undo }}</button>
+    <button v-if="canUndo && !pending" type="button" data-testid="route-undo" @click="emit('undo')">↶ {{ copy.undo }}</button>
   </div>
 </template>
 
@@ -116,7 +127,7 @@ button:enabled:hover { border-color: var(--accent); }
   .seed button { padding-inline: .35rem; }
   .roll svg { display: none; }
 }
-@container (max-width: 15.75rem) {
+@container (max-width: 18.5rem) {
   .seed { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   input { grid-column: 1 / -1; }
   .roll svg { display: block; }

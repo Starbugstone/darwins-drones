@@ -9,6 +9,7 @@ import { labels } from './labels'
 
 const props = defineProps<{ route: RoutePlan; sections?: CourseSection[]; lang: Lang; maxScreens: number }>()
 const emit = defineEmits<{ change: [route: RoutePlan, sections?: CourseSection[]] }>()
+const seedText = defineModel<string>('seedText', { required: true })
 const copy = computed(() => labels[props.lang].plan)
 const hazardName = useId() + '-hazard'
 const sketch = ref<HTMLDivElement>()
@@ -102,7 +103,7 @@ function adjust(action: Action) {
 </script>
 
 <template>
-  <PlanControls :route :lang :limit="maxScreens" :can-undo="!!previous"
+  <PlanControls v-model:seed-text="seedText" :route :lang :limit="maxScreens" :can-undo="!!previous"
     @resize="adjust" @reseed="reseed" @undo="undo" />
   <div v-if="sections && active" class="planner">
     <div class="heading">

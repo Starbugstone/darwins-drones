@@ -1,4 +1,4 @@
-import type { Config, Weights } from '../types'
+import type { Config, Lang, Weights } from '../types'
 
 export const presets = ['balanced', 'speed', 'safety', 'precision'] as const
 
@@ -29,6 +29,15 @@ export const budgets = {
   generations: { min: 1, max: 100, step: 1 },
 }
 export const multiplier = { min: -3, max: 3, step: 0.1 }
+
+export function displayMultiplier(value: number, lang: Lang) {
+  return lang === 'fr' ? String(value).replace('.', ',') : String(value)
+}
+
+export function toggleSign(text: string) {
+  const raw = text.trim()
+  return /^[-−]/.test(raw) ? raw.slice(1) : '-' + raw.replace(/^\+/, '')
+}
 
 // Keep incomplete input local while typing. Resolve it on blur before leaving the field.
 export function readNumber(

@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { plainConfig } from '../bot-ui/memory'
 import { startTraining } from '../runtime'
 import { defaultConfig } from '../types'
-import { applyPreset, editMultiplier, effect, isEdited, stepMultiplier, warnings } from './config'
+import { applyPreset, displayMultiplier, editMultiplier, effect, isEdited, stepMultiplier, toggleSign, warnings } from './config'
 import { normalizePlan } from './course'
 import { useRewardDrafts } from './rewardDrafts'
 
@@ -76,6 +76,24 @@ it('resolves negative zero only on commit', () => {
   expect(zero.text).toBe('0')
   expect(zero.config.weights.time).toBe(0)
   expect(effect('time', zero.config.weights.time)).toBe('off')
+})
+
+it('toggles the sign without a minus key, including fractions entered after zero', () => {
+  const config = defaultConfig()
+  for (const lang of ['en', 'fr'] as const) {
+    const fraction = lang === 'fr' ? '0,5' : '0.5'
+    expect(displayMultiplier(-0.5, lang)).toBe('-' + fraction)
+    expect(toggleSign(fraction)).toBe('-' + fraction)
+    expect(toggleSign('-' + fraction)).toBe(fraction)
+    expect(toggleSign('')).toBe('-')
+    const editor = useRewardDrafts()
+    const zero = editor.change(config, 'time', '0', true)
+    editor.change(zero, 'time', toggleSign('0'), false)
+    expect(editor.drafts.value.time?.text).toBe('-0')
+    const typed = editor.drafts.value.time!.text + fraction.slice(1)
+    expect(editor.change(zero, 'time', typed, true).weights.time).toBe(-0.5)
+    expect(editor.invalidRewards.value).toBe(false)
+  }
 })
 
 it('steps both ways in exact tenths without leaving the slider range', () => {

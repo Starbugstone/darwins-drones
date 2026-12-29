@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, useId, watch, type ObjectDirective } from 'vue'
+import { computed, nextTick, ref, shallowRef, useId, watch } from 'vue'
 import { defaultConfig, type Config, type Lang, type RoutePlan, type Weights } from '../types'
 import {
-  applyPreset, budgets, editMultiplier, effect, isEdited, multiplier, presets, readNumber, stepMultiplier, terms, warnings,
+  applyPreset, budgets, displayMultiplier, editMultiplier, effect, isEdited, multiplier, presets,
+  stepMultiplier, terms, toggleSign, warnings,
 } from '../setup/config'
 import CoursePlanner from '../setup/CoursePlanner.vue'
 import { chooseCourse, normalizePlan, screenLimit, styles, validCourse } from '../setup/course'
 import { labels } from '../setup/labels'
 import { useRewardDrafts } from '../setup/rewardDrafts'
+import { parseBudget, preserveRows, useSetupDrafts, vValidity, type BudgetKey } from '../setup/setupDrafts'
 
 const props = withDefaults(defineProps<{
   modelValue: Config; lang: Lang; disabled: boolean; maxScreens?: number
@@ -48,17 +50,55 @@ function update(config: Config) {
   }
 }
 
-function setBudget({ population, generations }: Pick<Config, 'population' | 'generations'>) {
+const panel = ref<HTMLFieldSetElement>()
+const { seedText, budgetText, pendingSetup, editBudget, reset } = useSetupDrafts(course)
+const plannerKey = ref(0)
+const restored = ref(false)
+watch(() => props.disabled, disabled => { if (!disabled) restored.value = false })
+
+function focusPendingSetup() {
+  const selector = pendingSetup.value === 'seed' ? 'input[name="plan-seed"]' : '.budget input[data-pending]'
+  panel.value?.querySelector<HTMLInputElement>(selector)?.focus()
+}
+
+function clearSetupDrafts() {
+  // Resuming can replace a draft with a saved plan that has the same seed.
+  reset()
+  clearRewardDrafts()
+  draft.value = undefined
+  plannerKey.value++
+  restored.value = true
+}
+
+function setBudget({ population, generations }: Pick<Config, BudgetKey>) {
+  budgetText.value = {}
   update({ ...course.value, population, generations })
 }
 
-function editBudget(event: Event, key: keyof typeof budgets) {
+function budgetValue(key: BudgetKey) {
+  const raw = budgetText.value[key]
+  return raw === undefined ? course.value[key] : parseBudget(key, raw)
+}
+
+function enterBudget(event: Event, key: BudgetKey) {
+  if (props.disabled) return
   const input = event.currentTarget as HTMLInputElement
-  const config = course.value
-  const commit = event.type === 'blur'
-  const next = readNumber(input.valueAsNumber, budgets[key], commit)
-  if (commit) input.value = String(next ?? config[key])
-  if (next !== undefined && next !== config[key]) update({ ...config, [key]: next })
+  const current = course.value
+  const config = editBudget(key, input.value, event.type !== 'input')
+  if (config !== current) update(config)
+}
+
+function revertBudget(key: BudgetKey) {
+  delete budgetText.value[key]
+}
+
+function stepBudget(key: BudgetKey, direction: -1 | 1) {
+  const value = budgetValue(key)
+  if (value === undefined) return
+  const { min, max } = budgets[key]
+  const next = Math.min(max, Math.max(min, value + direction))
+  revertBudget(key)
+  update({ ...course.value, [key]: next })
 }
 
 const rewardsPanel = ref<HTMLDetailsElement>()
@@ -75,13 +115,7 @@ function focusInvalidReward() {
   rewardsPanel.value.querySelector<HTMLInputElement>('input[aria-invalid="true"]')?.focus()
 }
 
-defineExpose({ invalidRewards, focusInvalidReward, clearRewardDrafts })
-
-// A directive also refreshes native validity on slider changes, reset and language switches.
-const vValidity: ObjectDirective<HTMLInputElement, string> = {
-  mounted: (el, binding) => el.setCustomValidity(binding.value),
-  updated: (el, binding) => el.setCustomValidity(binding.value),
-}
+defineExpose({ invalidRewards, focusInvalidReward, clearRewardDrafts, pendingSetup, focusPendingSetup, clearSetupDrafts })
 
 function changeReward(key: keyof Weights, raw: string, commit: boolean) {
   if (props.disabled) return
@@ -95,14 +129,18 @@ function editReward(event: Event, key: keyof Weights) {
   changeReward(key, input.value, input.type === 'range' || event.type !== 'input')
 }
 
-function pasteReward(event: ClipboardEvent, key: keyof Weights) {
-  // Single-line inputs silently join digits from separate clipboard rows.
-  const raw = event.clipboardData?.getData('text/plain')
-  if (!raw || !/[\r\n]/.test(raw)) return
-  event.preventDefault()
-  const input = event.currentTarget as HTMLInputElement
-  input.setRangeText(raw.replace(/[\r\n]+/g, ' '), input.selectionStart!, input.selectionEnd!, 'end')
-  changeReward(key, input.value, false)
+function rewardText(key: keyof Weights) {
+  return rewardDrafts.value[key]?.text ?? displayMultiplier(props.modelValue.weights[key], props.lang)
+}
+
+async function changeSign(key: keyof Weights) {
+  // Some mobile decimal keyboards have no minus. Leave the caret ready for
+  // a fraction after changing a zero to "-0".
+  const input = document.getElementById(id + key) as HTMLInputElement | null
+  input?.focus()
+  changeReward(key, toggleSign(rewardText(key)), false)
+  await nextTick()
+  input?.setSelectionRange(input.value.length, input.value.length)
 }
 
 function stepReward(key: keyof Weights, direction: -1 | 1) {
@@ -122,7 +160,7 @@ function selectPreset(preset: Config['preset']) {
 </script>
 
 <template>
-  <fieldset class="setup" :lang="lang" :disabled="disabled">
+  <fieldset ref="panel" class="setup" :lang="lang" :disabled="disabled">
     <fieldset :aria-describedby="id + '-course-hint'">
       <legend>{{ copy.style }}</legend>
       <div class="options courses">
@@ -145,7 +183,11 @@ function selectPreset(preset: Config['preset']) {
         {{ modelValue.style === 'starter' ? copy.gates.fullHeight : copy.gates.bands }}
         <span class="course-hint">{{ copy.styles[modelValue.style].hint }}</span>
       </p>
-      <CoursePlanner v-if="course.route" :route="course.route" :sections="course.sections"
+      <p v-if="restored && disabled && course.route" role="status" class="course-hint">
+        {{ copy.plan.restored }} {{ course.route.seed }}.
+      </p>
+      <CoursePlanner v-if="course.route" :key="plannerKey" v-model:seed-text="seedText"
+        :route="course.route" :sections="course.sections"
         :max-screens="limit" :lang @change="changeRoute" />
       <p v-else>{{ copy.plan.legacy }}</p>
     </fieldset>
@@ -168,10 +210,21 @@ function selectPreset(preset: Config['preset']) {
       <label v-for="(bounds, key) in budgets" :key="key">
         {{ copy[key] }}
         <input
-          type="number" inputmode="numeric" required v-bind="bounds" :value="modelValue[key]"
-          @input="editBudget($event, key)" @blur="editBudget($event, key)"
+          type="text" inputmode="numeric" role="spinbutton" autocomplete="off" required
+          :aria-label="copy[key]" :aria-describedby="id + key + '-bounds'"
+          :aria-valuemin="bounds.min" :aria-valuemax="bounds.max" :aria-valuenow="budgetValue(key)"
+          :value="budgetText[key] ?? modelValue[key]" :data-pending="budgetText[key] !== undefined ? '' : undefined"
+          :aria-invalid="budgetValue(key) === undefined"
+          v-validity="budgetValue(key) === undefined ? copy.wholeNumber + ' (' + bounds.min + '–' + bounds.max + ').' : ''"
+          @paste="preserveRows" @input="enterBudget($event, key)" @blur="enterBudget($event, key)"
+          @keydown.enter.prevent="enterBudget($event, key)" @keydown.esc.prevent="revertBudget(key)"
+          @keydown.up.exact.prevent="stepBudget(key, 1)" @keydown.down.exact.prevent="stepBudget(key, -1)"
         />
-        <span>{{ bounds.min }}–{{ bounds.max }}</span>
+        <span :id="id + key + '-bounds'" aria-live="polite">
+          <strong v-if="budgetValue(key) === undefined">{{ copy.wholeNumber }} </strong>
+          {{ bounds.min }}–{{ bounds.max }}
+          <template v-if="budgetText[key] !== undefined && budgetValue(key) !== undefined"> · {{ copy.commit }}</template>
+        </span>
       </label>
       <button type="button" @click="setBudget(trial)">
         {{ copy.trial }} · {{ trial.population }} × {{ trial.generations }}
@@ -193,17 +246,19 @@ function selectPreset(preset: Config['preset']) {
             :aria-label="copy.terms[key]" :aria-describedby="id + key + '-effect'"
             @input="editReward($event, key)"
           />
+          <button type="button" :data-testid="'reward-sign-' + key" :aria-label="copy.sign + ' ' + copy.terms[key]"
+            @pointerdown.prevent @click="changeSign(key)">±</button>
           <button type="button" :aria-label="copy.decrease + ' ' + copy.terms[key]"
             :disabled="invalid(key) || modelValue.weights[key] <= multiplier.min"
             @click="stepReward(key, -1)">−</button>
           <input
             :id="id + key" type="text" role="spinbutton" inputmode="decimal" required autocomplete="off"
-            :value="rewardDrafts[key]?.text ?? modelValue.weights[key]"
+            :value="rewardText(key)"
             :aria-valuemin="multiplier.min" :aria-valuemax="multiplier.max" :aria-valuenow="modelValue.weights[key]"
             :aria-invalid="invalid(key)"
             :aria-describedby="id + key + (invalid(key) ? '-error' : '-effect')"
             v-validity="invalid(key) ? copy.invalidMultiplier : ''"
-            @paste="pasteReward($event, key)"
+            @paste="preserveRows"
             @input="editReward($event, key)" @blur="editReward($event, key)" @keydown.enter="editReward($event, key)"
             @keydown.up.exact.prevent="stepReward(key, 1)" @keydown.down.exact.prevent="stepReward(key, -1)"
           />
@@ -259,7 +314,7 @@ p { color: var(--muted); font-size: .8125rem; margin-block-start: .4rem; }
   gap: .375rem;
 }
 
-.options label, button, input[type="number"], input[role="spinbutton"] {
+.options label, button, input[role="spinbutton"] {
   border: 1px solid var(--line);
   border-radius: .45rem;
   background: #132435;
@@ -293,11 +348,18 @@ p { color: var(--muted); font-size: .8125rem; margin-block-start: .4rem; }
 
 input { margin: 0; min-inline-size: 0; }
 input[type="radio"] { flex: none; inline-size: 1rem; block-size: 1rem; }
-input[type="number"], input[type="range"], input[role="spinbutton"] { inline-size: 100%; }
-input[type="number"], input[role="spinbutton"] { background: #0a1623; font-size: 1rem; font-weight: 700; }
+input[type="range"], input[role="spinbutton"] { inline-size: 100%; }
+input[role="spinbutton"] { background: #0a1623; font-size: 1rem; font-weight: 700; }
 input:invalid { border-color: var(--notice); }
-.budget label { display: grid; grid-template-columns: minmax(0, 1fr); align-content: end; gap: .2rem; font-size: .8125rem; }
+.budget label {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 3;
+  gap: .2rem;
+  font-size: .8125rem;
+}
 .budget span { font-size: .75rem; color: var(--muted); }
+.budget strong { color: var(--notice); }
 
 button { color: var(--accent); font-size: .8125rem; font-weight: 700; }
 summary, button:enabled, .options label:has(:enabled), input:is([type="radio"], [type="range"]):enabled {
@@ -309,7 +371,7 @@ button:disabled, input:disabled:not([type="radio"]), .options label:has(:disable
 
 details { border-block-start: 1px solid var(--line); padding-block-start: .75rem; }
 summary { color: var(--accent); }
-.term { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .2rem .75rem; }
+.term { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .2rem .75rem; container-type: inline-size; }
 .term, details > button { margin-block-start: .75rem; }
 .term span { text-align: center; color: var(--muted); font-size: .8125rem; }
 .term input[type="range"] { block-size: 2.25rem; }
@@ -317,12 +379,16 @@ details > button { width: 100%; }
 .multiplier {
   grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 2rem 4rem 2rem;
+  grid-template-columns: minmax(0, 1fr) 2rem 2rem 4rem 2rem;
   gap: .375rem;
   align-items: center;
 }
 .multiplier button { padding: 0; font-size: 1rem; }
 .multiplier input[role="spinbutton"] { text-align: center; padding-inline: .2rem; }
+@container (max-width: 16rem) {
+  .multiplier { grid-template-columns: 2.5rem 2.5rem minmax(0, 1fr) 2.5rem; }
+  .multiplier input[type="range"] { grid-column: 1 / -1; }
+}
 .error { grid-column: 1 / -1; color: var(--notice); }
 .alerts p { color: var(--notice); border-inline-start: 2px solid; padding-inline-start: .6rem; }
 </style>

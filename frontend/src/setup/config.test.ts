@@ -1,8 +1,75 @@
 import { describe, expect, it } from 'vitest'
+import { nextTick, ref } from 'vue'
 import { defaultConfig } from '../types'
 import { applyPreset, budgets, effect, isEdited, multiplier, presets, readNumber, terms, warnings } from './config'
+import { parseBudget, useSetupDrafts } from './setupDrafts'
 
 describe('training setup', () => {
+  it('keeps new levels blocked until the typed seed is applied or reverted', async () => {
+    const config = ref(defaultConfig())
+    config.value.route!.seed = 28
+    const editor = useSetupDrafts(config)
+    expect(editor.seedText.value).toBe('28')
+    for (const raw of ['0', '', '1.2', '1e3', '4294967296', '123']) {
+      editor.seedText.value = raw
+      expect(editor.pendingSetup.value).toBe('seed')
+      expect(config.value.route!.seed).toBe(28)
+    }
+    editor.seedText.value = '28'
+    expect(editor.pendingSetup.value).toBeUndefined()
+    editor.seedText.value = '123'
+    config.value.route!.seed = 123
+    await nextTick()
+    expect(editor.pendingSetup.value).toBeUndefined()
+    config.value.route!.seed = 28
+    await nextTick()
+    expect(editor.seedText.value).toBe('28')
+    expect(editor.pendingSetup.value).toBeUndefined()
+  })
+
+  it('commits only the final population before the visible count is clamped', () => {
+    const config = ref(defaultConfig())
+    const editor = useSetupDrafts(config)
+    let visible = 64
+    function type(raw: string, commit: boolean) {
+      config.value = editor.editBudget('population', raw, commit)
+      visible = Math.min(config.value.population, visible)
+    }
+    for (const raw of ['5', '51', '512']) {
+      type(raw, false)
+      expect(editor.pendingSetup.value).toBe('budget')
+      expect(config.value.population).toBe(256)
+      expect(visible).toBe(64)
+    }
+    type('512', true)
+    expect(config.value.population).toBe(512)
+    expect(visible).toBe(64)
+    expect(editor.pendingSetup.value).toBeUndefined()
+    type('32', true)
+    expect(visible).toBe(32)
+  })
+
+  it('retains invalid budgets and clears both drafts on recovery even for an unchanged seed', () => {
+    const config = ref(defaultConfig())
+    const editor = useSetupDrafts(config)
+    for (const key of ['population', 'generations'] as const) {
+      const { min, max } = budgets[key]
+      expect(parseBudget(key, String(min))).toBe(min)
+      expect(parseBudget(key, String(max))).toBe(max)
+      for (const raw of ['', ' ', '1e2', '2 5', '2,5', '2.5', '-27', String(min - 1), String(max + 1)]) {
+        expect(editor.editBudget(key, raw, true)).toBe(config.value)
+        expect(editor.budgetText.value[key]).toBe(raw)
+        expect(editor.pendingSetup.value).toBe('budget')
+      }
+    }
+    editor.seedText.value = 'invalid'
+    expect(editor.pendingSetup.value).toBe('seed')
+    editor.reset()
+    expect(editor.seedText.value).toBe(String(config.value.route!.seed))
+    expect(editor.budgetText.value).toEqual({})
+    expect(editor.pendingSetup.value).toBeUndefined()
+  })
+
   it('starts on the balanced baseline and leaves other choices intact when switching presets', () => {
     const initial = defaultConfig()
     expect(initial.population).toBe(256)
