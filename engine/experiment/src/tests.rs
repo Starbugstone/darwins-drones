@@ -363,6 +363,118 @@ fn scrolling_credit_averages_each_caves_share_and_changes_no_other_term() {
     assert_eq!(room["terms"]["checkpoint"], 200.0 * (2.0 / 3.0));
 }
 
+// Only the checkpoint multiplier is on, so the total is its contribution.
+fn checkpoint_total(trials: [Trial; 3], multiplier: f64) -> f64 {
+    let mut weights = [0.0; 8];
+    weights[2] = multiplier;
+    Score::new(&trials, Terms::from_values(weights)).total
+}
+
+fn gated(passed: [usize; 3], total: usize) -> [Trial; 3] {
+    passed.map(|passed| Trial {
+        checkpoint: passed == total,
+        gates: Some(Gates { passed, total }),
+        ..outcome(false)
+    })
+}
+
+#[test]
+fn equal_gate_counts_tie_exactly_in_any_cave_order() {
+    assert_eq!(checkpoint_total(gated([4, 1, 1], 5), 1.0), 80.0);
+    assert_eq!(checkpoint_total(gated([1, 1, 4], 5), 1.0), 80.0);
+    for multiplier in [-3.0, -0.5, 0.1, 1.0, 2.5, 3.0] {
+        for total in 1..=5_usize {
+            // One exact value per number of gates passed over the three caves.
+            let mut values = vec![None; 3 * total + 1];
+            for i in 0..(total + 1).pow(3) {
+                let passed = [1, total + 1, (total + 1).pow(2)].map(|step| i / step % (total + 1));
+                let value = checkpoint_total(gated(passed, total), multiplier);
+                let first: &mut f64 = values[passed.iter().sum::<usize>()].get_or_insert(value);
+                assert_eq!(value.to_bits(), first.to_bits(), "{passed:?} of {total}");
+            }
+            let values: Vec<_> = values.into_iter().flatten().collect();
+            assert_eq!(values.len(), 3 * total + 1);
+            assert!(values
+                .windows(2)
+                .all(|pair| (pair[1] - pair[0]) * multiplier > 0.0));
+        }
+        // Rooms keep the original mean of their one-bit checkpoints. A route
+        // with one gate has always scored the same.
+        for i in 0..8 {
+            let passed = [1, 2, 4].map(|step| i / step % 2);
+            let room = passed.map(|passed| Trial {
+                checkpoint: passed == 1,
+                ..outcome(false)
+            });
+            let mean = passed.iter().map(|&n| n as f64).sum::<f64>() / 3.0;
+            let room = checkpoint_total(room, multiplier);
+            assert_eq!(room, multiplier * 200.0 * mean);
+            let route = checkpoint_total(gated(passed, 1), multiplier);
+            assert_eq!(route.to_bits(), room.to_bits());
+        }
+    }
+}
+
+#[test]
+fn tied_checkpoint_scores_keep_the_earlier_slot() {
+    // Slots 1 to 16 pass six gates each, in every order of four splits. The
+    // first slot passes one fewer and the last slot one more.
+    const PASSED: [[usize; 3]; 18] = [
+        [1, 1, 3],
+        [4, 1, 1],
+        [1, 1, 4],
+        [1, 4, 1],
+        [3, 2, 1],
+        [1, 2, 3],
+        [0, 1, 5],
+        [5, 1, 0],
+        [2, 2, 2],
+        [2, 3, 1],
+        [1, 3, 2],
+        [5, 0, 1],
+        [1, 0, 5],
+        [3, 1, 2],
+        [2, 1, 3],
+        [0, 5, 1],
+        [1, 5, 0],
+        [1, 1, 5],
+    ];
+    let mut random = Random::new(0);
+    let born: Vec<_> = (0..PASSED.len())
+        .map(|_| Pilot::fresh(&mut random))
+        .collect();
+    for multiplier in [-3.0, -0.5, 0.1, 1.0, 2.5] {
+        let mut plan = config(1, 0);
+        plan["population"] = json!(PASSED.len());
+        plan["route"] = json!({"version":4,"seed":42,"screens":6});
+        plan["weights"] = json!({
+            "finish":0, "progress":0, "checkpoint":multiplier, "health":0,
+            "time":0, "damage":0, "spin":0, "loss":0
+        });
+        let mut run = Session::new(&plan.to_string(), 0).unwrap();
+        let mut flown = 0;
+        run.advance_with(PASSED.len() as u32, |_, seed, _, record| {
+            let mut trial = outcome(false);
+            if seed >> 28 == 1 {
+                let passed = PASSED[flown / 3][flown % 3];
+                trial.checkpoint = passed == 5;
+                trial.gates = Some(Gates { passed, total: 5 });
+                flown += 1;
+            }
+            trial.tape = record.then(|| tape(0));
+            trial
+        });
+        assert_eq!((run.generation, flown), (1, 3 * PASSED.len()));
+        let mut ranks: Vec<_> = (0..PASSED.len()).collect();
+        if multiplier > 0.0 {
+            ranks.swap(0, PASSED.len() - 1);
+        }
+        for (rank, (parent, slot)) in run.parents.iter().zip(ranks).enumerate() {
+            assert!(parent == &born[slot], "rank {rank} at {multiplier}");
+        }
+    }
+}
+
 #[test]
 fn only_scrolling_runs_report_how_many_checkpoints_they_passed() {
     fn play(gates: Option<Gates>) -> impl FnMut(&Network, u32, &str, bool) -> Trial {

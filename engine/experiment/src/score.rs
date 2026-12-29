@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::evolution::{Candidate, COURSES};
-use crate::game::Trial;
+use crate::game::{Gates, Trial};
 
 // The same eight names describe the user's multipliers and the resulting
 // signed contributions. Only the former default to one on input.
@@ -88,13 +88,22 @@ impl Score {
         let completion = mean(|t| f64::from(t.finished));
         let progress = mean(|t| f64::from(t.progress));
         let hp = mean(|t| f64::from(t.hp));
+        // Every cave of a scrolling plan has the same number of gates, so
+        // their pooled share is the mean share. Add whole gates and divide
+        // once. Adding rounded shares can split exact ties by cave order.
+        let gates = |count: fn(Gates) -> usize| -> usize {
+            trials.iter().filter_map(|t| t.gates).map(count).sum()
+        };
+        let checkpoint = match gates(|g| g.total) {
+            0 => mean(Trial::checkpoint_share),
+            total => gates(|g| g.passed) as f64 / total as f64,
+        };
         // One terminal outcome per cave. The game reports furthest valid
         // progress and first checkpoint passages, even after a reversal.
-        // Scrolling caves split the checkpoint reward evenly between theirs.
         let terms = Terms {
             finish: weights.finish * 1000.0 * completion,
             progress: weights.progress * 500.0 * progress,
-            checkpoint: weights.checkpoint * 200.0 * mean(Trial::checkpoint_share),
+            checkpoint: weights.checkpoint * 200.0 * checkpoint,
             health: weights.health * 0.5 * mean(|t| if t.finished { f64::from(t.hp) } else { 0.0 }),
             time: weights.time * -0.0005 * mean(|t| f64::from(t.ms)),
             damage: weights.damage * -0.5 * (100.0 - hp),
