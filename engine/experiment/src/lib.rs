@@ -8,6 +8,7 @@ mod evolution;
 mod game;
 mod sample;
 mod score;
+mod showcase;
 
 use dd_neural::Network;
 use serde::{Deserialize, Serialize};
@@ -17,8 +18,9 @@ use evaluation::{Archive, Assessment, Comparison, Games, Validation};
 use evolution::{next_pilot, Candidate, Caves, Pilot, Random, VALIDATE_EVERY};
 pub use game::fixtures::practice_fixtures;
 use game::Recording;
-use sample::{Sample, Sampling};
+use sample::Sampling;
 use score::{Score, Summary, Terms};
+use showcase::{spread, Live, Origin, Shown};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -127,7 +129,7 @@ struct Update<'a> {
     population: usize,
     done: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    sample: Option<Sample>,
+    sample: Option<Live>,
     #[serde(skip_serializing_if = "Option::is_none")]
     summary: Option<Summary>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -146,6 +148,7 @@ pub struct Session {
     current: Vec<Candidate>,
     archive: Archive,
     sampling: Sampling,
+    shown: Vec<Shown>,
     early: Option<Assessment>,
     prior: Option<Pilot>,
 }
@@ -166,6 +169,7 @@ impl Session {
             current: Vec::with_capacity(config.population),
             archive: Archive::default(),
             sampling: Sampling::default(),
+            shown: Vec::new(),
             early: None,
             prior: None,
             config,
@@ -175,6 +179,8 @@ impl Session {
     /// Change the number of real first-course tracks from the next generation
     /// start. Zero defers comparisons until visibility returns or the final
     /// generation completes. Oversized requests are capped at this population.
+    /// Single-room plans show the first slots. Scrolling plans spread the same
+    /// number across the population, so two or more arrive with its last pilot.
     pub fn set_visible(&mut self, count: u32) {
         self.config.visible = (count as usize).min(self.config.population);
     }
@@ -218,24 +224,41 @@ impl Session {
         }
 
         let round = self.generation + 1;
+        let scrolling = self.config.route.is_some();
         let take = (count as usize).min(population - self.current.len());
         for _ in 0..take {
             let slot = self.current.len();
+            let before = self.random.0;
             let pilot = next_pilot(&self.parents, population, slot, &mut self.random);
             let network = pilot.network();
             if slot == 0 {
                 self.sampling.visible = self.config.visible;
             }
+            let visible = self.sampling.visible;
+            let live = if scrolling {
+                spread(slot, population, visible)
+            } else {
+                slot < visible
+            };
+            if live && scrolling {
+                self.shown.push(Shown {
+                    slot,
+                    origin: Origin::of(before, self.random.0),
+                });
+            }
             let seeds = self.caves.training[self.generation];
             let trials = std::array::from_fn(|i| {
-                if i == 0 && slot < self.sampling.visible {
+                if i == 0 && live {
                     let trial = (games.play)(
                         &network,
                         seeds[i],
                         games.style,
                         Recording::Live(&mut self.sampling),
                     );
-                    update.sample = self.sampling.finish(round);
+                    update.sample = self.sampling.finish(round).map(|sample| Live {
+                        sample,
+                        pilots: std::mem::take(&mut self.shown),
+                    });
                     trial
                 } else {
                     (games.play)(&network, seeds[i], games.style, Recording::None)
