@@ -201,9 +201,17 @@ function render(navigating = false) {
     window.scrollTo(0, 0);
   } else if (restore) {
     const same = focused.id && document.getElementById(focused.id);
-    const next = same || root.querySelectorAll(controls)[index];
-    next?.focus({ preventScroll: true });
+    const current = [...root.querySelectorAll(controls)];
+    const next = same || (focused.matches('a[href]')
+      ? current.find(control => control.href === focused.href)
+      : current[index]);
+    if (next?.localName === focused.localName) next.focus({ preventScroll: true });
     if (!root.contains(document.activeElement)) focusHeading();
+
+    // A moved link or the heading replacing a missing control may be offscreen.
+    if (!same && index >= 0 && document.activeElement !== current[index]) {
+      document.activeElement.scrollIntoView({ block: 'nearest' });
+    }
   }
 }
 
