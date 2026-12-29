@@ -1,6 +1,7 @@
 //! Seeded draws for the arcade population and its local cave schedule.
 
 use dd_neural::{Network, PARAM_COUNT};
+use serde::Serialize;
 
 use crate::score::Score;
 
@@ -138,21 +139,40 @@ fn tournament(random: &mut Random, population: usize) -> usize {
     ranks[0]
 }
 
+/// How `next_pilot` makes the pilot for one slot.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) enum Origin {
+    Unchanged,
+    Mutated,
+    Fresh,
+}
+
+impl Origin {
+    pub fn of(parents: &[Pilot], population: usize, slot: usize) -> Self {
+        let keep = quota(population);
+        if parents.is_empty() || slot >= population - keep {
+            Self::Fresh
+        } else if slot < keep {
+            Self::Unchanged
+        } else {
+            Self::Mutated
+        }
+    }
+}
+
 pub(super) fn next_pilot(
     parents: &[Pilot],
     population: usize,
     slot: usize,
     random: &mut Random,
 ) -> Pilot {
-    let keep = quota(population);
-    if parents.is_empty() || slot >= population - keep {
-        Pilot::fresh(random)
-    } else if slot < keep {
+    match Origin::of(parents, population, slot) {
+        Origin::Fresh => Pilot::fresh(random),
         // Only a large increase between plans can exhaust the old ranks.
         // Repeat them in order to fill the unchanged elite quota.
-        parents[slot % parents.len()].clone()
-    } else {
-        parents[tournament(random, parents.len())].mutate(random)
+        Origin::Unchanged => parents[slot % parents.len()].clone(),
+        Origin::Mutated => parents[tournament(random, parents.len())].mutate(random),
     }
 }
 

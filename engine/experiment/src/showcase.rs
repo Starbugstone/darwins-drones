@@ -3,7 +3,7 @@
 
 use serde::Serialize;
 
-use crate::evolution::{Pilot, Random};
+use crate::evolution::Origin;
 use crate::sample::Sample;
 
 /// Whether `slot` is one of `visible` slots spaced evenly from the first to
@@ -16,33 +16,6 @@ pub(super) fn spread(slot: usize, population: usize, visible: usize) -> bool {
     // Pick i sits at floor(i * last / gaps). Test the only i that can land here.
     let (last, gaps) = (population - 1, visible - 1);
     (slot * gaps).div_ceil(last) * last / gaps == slot
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) enum Origin {
-    Unchanged,
-    Mutated,
-    Fresh,
-}
-
-impl Origin {
-    /// Classify a pilot by the stream positions around its `next_pilot` call,
-    /// so the elite and fresh quotas stay defined in one place. The stream
-    /// advances by a fixed step per draw. A kept pilot takes no draws, and a
-    /// mutated one always takes more than a fresh one.
-    pub fn of(before: u64, after: u64) -> Self {
-        if before == after {
-            return Self::Unchanged;
-        }
-        let mut replay = Random(before);
-        Pilot::fresh(&mut replay);
-        if replay.0 == after {
-            Self::Fresh
-        } else {
-            Self::Mutated
-        }
-    }
 }
 
 #[derive(Serialize)]
@@ -63,7 +36,7 @@ pub(super) struct Live {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::evolution::{next_pilot, COURSES};
+    use crate::evolution::{next_pilot, Pilot, Random, COURSES};
     use crate::game::Trial;
     use crate::Session;
     use dd_neural::Network;
@@ -162,27 +135,41 @@ mod tests {
 
     #[test]
     fn origins_match_the_pilots_that_reproduction_made() {
+        // Judge each pilot by its weights and draws, not by its slot. A kept
+        // one is a parent and takes no draws. A fresh one repeats from the
+        // same stream position. Anything else went through mutation.
         fn brood(
             parents: &[Pilot],
             population: usize,
             random: &mut Random,
-        ) -> Vec<(Pilot, Origin)> {
+        ) -> (Vec<Pilot>, Vec<Origin>) {
             (0..population)
                 .map(|slot| {
-                    let before = random.0;
+                    let mut replay = Random(random.0);
                     let pilot = next_pilot(parents, population, slot, random);
-                    (pilot, Origin::of(before, random.0))
+                    let origin = if random.0 == replay.0 {
+                        assert!(parents.contains(&pilot));
+                        Origin::Unchanged
+                    } else if pilot == Pilot::fresh(&mut replay) {
+                        assert_eq!(random.0, replay.0);
+                        Origin::Fresh
+                    } else {
+                        assert!(!parents.contains(&pilot));
+                        Origin::Mutated
+                    };
+                    assert_eq!(Origin::of(parents, population, slot), origin);
+                    (pilot, origin)
                 })
-                .collect()
+                .unzip()
         }
 
-        for (population, quota) in [(16, 1), (30, 2), (256, 13)] {
+        // The last plan grows so much that its elite quota repeats old ranks.
+        for (before, population, quota) in [(16, 16, 1), (30, 30, 2), (256, 256, 13), (16, 340, 17)]
+        {
             let mut random = Random::new(3);
-            let (parents, first): (Vec<_>, Vec<_>) =
-                brood(&[], population, &mut random).into_iter().unzip();
-            assert_eq!(first, vec![Origin::Fresh; population]);
-            let (pilots, next): (Vec<_>, Vec<_>) =
-                brood(&parents, population, &mut random).into_iter().unzip();
+            let (parents, first) = brood(&[], before, &mut random);
+            assert_eq!(first, vec![Origin::Fresh; before]);
+            let (_, next) = brood(&parents, population, &mut random);
             let expected = [
                 vec![Origin::Unchanged; quota],
                 vec![Origin::Mutated; population - 2 * quota],
@@ -190,9 +177,6 @@ mod tests {
             ]
             .concat();
             assert_eq!(next, expected);
-            for (pilot, origin) in pilots.iter().zip(next) {
-                assert_eq!(parents.contains(pilot), origin == Origin::Unchanged);
-            }
         }
     }
 

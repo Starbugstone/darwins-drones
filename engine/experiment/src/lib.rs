@@ -15,12 +15,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use evaluation::{Archive, Assessment, Comparison, Games, Validation};
-use evolution::{next_pilot, Candidate, Caves, Pilot, Random, VALIDATE_EVERY};
+use evolution::{next_pilot, Candidate, Caves, Origin, Pilot, Random, VALIDATE_EVERY};
 pub use game::fixtures::practice_fixtures;
 use game::Recording;
 use sample::Sampling;
 use score::{Score, Summary, Terms};
-use showcase::{spread, Live, Origin, Shown};
+use showcase::{spread, Live, Shown};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -228,7 +228,6 @@ impl Session {
         let take = (count as usize).min(population - self.current.len());
         for _ in 0..take {
             let slot = self.current.len();
-            let before = self.random.0;
             let pilot = next_pilot(&self.parents, population, slot, &mut self.random);
             let network = pilot.network();
             if slot == 0 {
@@ -243,7 +242,7 @@ impl Session {
             if live && scrolling {
                 self.shown.push(Shown {
                     slot,
-                    origin: Origin::of(before, self.random.0),
+                    origin: Origin::of(&self.parents, population, slot),
                 });
             }
             let seeds = self.caves.training[self.generation];
