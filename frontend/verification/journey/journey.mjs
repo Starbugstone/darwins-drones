@@ -6,6 +6,7 @@ import { createRequire } from 'node:module'
 import { isAbsolute, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
+import { checkElapsedReward, checkRewardFields, clipboardOptions, elapsedEditor, testRewards } from './rewards.mjs'
 import {
   checkChoices, checkLength, checkPlan, checkRecordings, chooseLength, customChoices,
   observeRoutes, planSeed, repeatSeed, selectedLength, undoReroll,
@@ -30,6 +31,7 @@ const report = {
     cwd: new URL('.', import.meta.url), encoding: 'utf8',
   }).stdout?.trim() || null,
   htmlSha256: digest(await readFile(file)), scriptSha256: digest(await readFile(new URL(import.meta.url))),
+  rewardsSha256: digest(await readFile(new URL('./rewards.mjs', import.meta.url))),
   routesSha256: digest(await readFile(new URL('./routes.mjs', import.meta.url))),
   node: process.version, playwright: require(join(pkg, 'package.json')).version, runs: [], errors: [],
 }
@@ -826,64 +828,17 @@ async function runDetails(page, run, { pilots, completed, workers, group }, capt
   return fields
 }
 
-// Chromium can expose a draft "-0" as positive zero. Exercise each keyboard
-// event and check the committed result, leaving intermediate text to the UI.
-async function elapsedEditor(page, run) {
-  const setup = page.locator('.setup')
-  const panel = setup.locator('details').filter({ hasText: 'Tune rewards' })
-  const toggle = panel.locator('summary')
-  await toggle.press('Enter')
-  const label = { name: 'Elapsed time', exact: true }
-  const field = panel.getByRole('spinbutton', label)
-  const slider = panel.getByRole('slider', label)
-  const reset = button(panel, 'Restore preset · Balanced')
-  run.rewardEdits ??= []
-
-  async function record(action, expected) {
-    const reading = await field.evaluate(input => ({
-      display: input.value, number: input.valueAsNumber, valid: input.validity.valid,
-      effect: document.getElementById(input.getAttribute('aria-describedby'))?.innerText,
-    }))
-    run.rewardEdits.push({
-      action, expected, ...reading, slider: await slider.inputValue(),
-      warning: await setup.locator('.alerts').innerText(), canReset: await reset.isEnabled(),
-    })
-  }
-  return {
-    panel, record, close: () => toggle.press('Enter'),
-    async type(text) {
-      await field.click()
-      await page.keyboard.press('ControlOrMeta+a')
-      for (const key of text) await page.keyboard.press(key)
-      await page.keyboard.press('Tab')
-      await record('Typed ' + text, Number(text))
-    },
-    async arrow(key, expected) {
-      await slider.press(key)
-      await record(key, expected)
-    },
-    async restore() {
-      await reset.press('Enter')
-      await record('Restore preset', 1)
-    },
-  }
-}
-
-// Keep the evidence from the real worker even if the UI lost a minus sign.
-function checkElapsedReward(run, job, multiplier) {
-  assert.equal(job.plan.weights.time, multiplier, 'Worker received the wrong Elapsed time multiplier')
-  assert.equal(job.plan.preset, 'balanced')
-  const points = job.recordings.firstSummary.timePoints
-  assert(Number.isFinite(points) && points * multiplier < 0, 'Elapsed time should reverse the usual penalty for negative weights')
-  for (const edit of run.rewardEdits) {
-    const { action, expected } = edit
-    assert(edit.valid && Number(edit.display) === expected, action + ' produced ' + edit.display)
-    assert.equal(edit.number, expected, action)
-    assert.equal(Number(edit.slider), expected, action)
-    assert.equal(edit.effect, expected < 0 ? 'Reward' : 'Penalty', action)
-    assert.equal(edit.warning, expected < 0 ? 'Extra time earns points. Pilots may learn to wait.' : '', action)
-    assert.equal(edit.canReset, expected !== 1, action)
-  }
+async function rewardTrial(page, run, text, method, first = false) {
+  const editor = await elapsedEditor(page, run)
+  // Begin every attempt at 1 so an ignored edit cannot pass on the last value.
+  if (!first) await editor.restore()
+  await editor.apply(text, method)
+  if (first) await shot(editor.panel, run, 'signed-reward')
+  if (method === 'paste' && text === '-0,5') await shot(editor.panel, run, 'pasted-reward')
+  await editor.close()
+  const job = await finishTrial(page, run, 16, 1)
+  job.rewardInput = run.rewardEdits.at(-1).action
+  return job
 }
 
 async function chamber(page, run) {
@@ -915,21 +870,11 @@ async function chamber(page, run) {
   await largeText(page, run.fr, false)
   await scrollReplay(page, run, 'first', run.firstReplay.tape)
 
-  if (run.id === 'desktop') {
-    const editor = await elapsedEditor(page, run)
-    for (const text of ['-0.5', '-1.5', '-0.7', '-.5']) await editor.type(text)
-    await editor.arrow('ArrowRight', -0.4)
-    await editor.arrow('ArrowLeft', -0.5)
-    await editor.restore()
-    await editor.type('-0.5')
-    await shot(editor.panel, run, 'signed-reward')
-    await editor.close()
-  }
-
-  // A minimum-budget continuation gives a stable mixed recording. Changing
-  // the displayed subset must keep the original first and last pilots.
-  const continued = await finishTrial(page, run, 16, 1)
-  if (run.id === 'desktop') checkElapsedReward(run, continued, -0.5)
+  // The first continuation also checks the historical keyboard regression
+  // with the locale's usual decimal separator.
+  const continued = testRewards(run)
+    ? await rewardTrial(page, run, run.fr ? '-0,5' : '-0.5', 'type', true)
+    : await finishTrial(page, run, 16, 1)
   assert.equal(continued.mode, 'continue')
   assert.deepEqual(await selectedBot(page), run.initialBot)
   await seek(page, 0)
@@ -940,11 +885,35 @@ async function chamber(page, run) {
     assert.equal(await groupEvidence(page, run, 'subset-' + n, n), 1)
   }
 
+  if (testRewards(run)) {
+    // Collect all four worker plans before checking them. Both the keyboard
+    // and paste regressions should be visible in a failing build's report.
+    const trials = [
+      continued,
+      await rewardTrial(page, run, run.fr ? '-0.5' : '-0,5', 'type'),
+      await rewardTrial(page, run, '-0.5', 'paste'),
+      await rewardTrial(page, run, '-0,5', 'paste'),
+    ]
+    for (const job of trials) checkElapsedReward(job, -0.5)
+    checkRewardFields(run)
+    const editor = await elapsedEditor(page, run)
+    await editor.restore()
+    await editor.invalidNextLevel()
+    for (const value of ['-1.5', '-0.7', '-.5']) await editor.apply(value)
+    await editor.steps()
+    await editor.invalid('3,1')
+    await editor.restore()
+    await editor.invalid('--0.5', 'type')
+    await editor.close()
+    checkRewardFields(run)
+  }
+
   // Start the editable course with an independent identity and a clean history.
   await bot(page, 'new').press('Enter')
   await bot(page, 'name').fill('Kite')
   assert.equal(await bot(page, 'select').inputValue(), '')
   assert.equal(await rows(page).count(), 0)
+  assert(await action(page).isEnabled(), 'A new bot inherited a blocked draft')
 }
 
 async function earlierReplay(page, run, pilots) {
@@ -983,9 +952,11 @@ async function train(page, run) {
   assert.equal(await population(page).inputValue(), '256')
   assert(await page.getByTestId('compare').isDisabled())
   await customCave(page, run)
-  if (run.id === 'desktop') {
+  const multiplier = run.fr ? -0.5 : -0.7
+  if (testRewards(run)) {
     const editor = await elapsedEditor(page, run)
-    await editor.type('-0.7')
+    await editor.invalid('-0.76', 'type', 'Enter')
+    await editor.apply(run.fr ? '-0,5' : '-0.7', run.fr ? 'paste' : 'type', 'Enter')
     await editor.close()
   }
   await count.fill('0')
@@ -1058,7 +1029,7 @@ async function train(page, run) {
   await scene(page, run, 'single')
   const stopped = await stopTrial(page, run, worker, job)
   job.recordings = checkRecordings(await page.evaluate(() => window.journeyRoute), true)
-  if (run.id === 'desktop') checkElapsedReward(run, job, -0.7)
+  if (testRewards(run)) checkElapsedReward(job, multiplier)
   run.customBot = { id: stopped.id, name: stopped.name }
   assert.equal(run.customBot.name, 'Kite')
   assert.notEqual(run.customBot.id, run.initialBot.id)
@@ -1074,25 +1045,27 @@ async function train(page, run) {
   await checkLength(page, total, 2)
   const restored = await customChoices(page, run.custom.picks, shortEdits, true)
   assert.deepEqual(restored, run.custom, 'Saved choices changed on reload')
-  if (run.id === 'desktop') {
+  if (testRewards(run)) {
     const editor = await elapsedEditor(page, run)
-    await editor.record('Reload', -0.7)
+    await editor.record('Reload', multiplier)
     await editor.restore() // Resume must use the save even with a different draft.
+    await editor.invalid('-0.5.2')
+    assert(await bot(page, 'resume').isEnabled(), 'An invalid draft blocked the saved level')
     await editor.close()
   }
   const recovery = await start(page, run, pilots, 100, { resume: true })
   assert.deepEqual(recovery.job.plan, job.plan, 'Custom route or rewards changed on recovery')
-  if (run.id === 'desktop') {
+  if (testRewards(run)) {
     await completedRows(page, recovery.job.fromGeneration + 1)
     recovery.job.recordings = checkRecordings(await page.evaluate(() => window.journeyRoute), true)
-    checkElapsedReward(run, recovery.job, -0.7)
+    checkElapsedReward(recovery.job, multiplier)
   }
   run.stopped = await stopTrial(page, run, recovery.worker, recovery.job)
   assert.equal(run.stopped.id, stopped.id)
   assert.deepEqual(run.stopped.scores.slice(0, stopped.scores.length), stopped.scores)
-  if (run.id === 'desktop') {
+  if (testRewards(run)) {
     const editor = await elapsedEditor(page, run)
-    await editor.record('Resume this level', -0.7)
+    await editor.record('Resume this level', multiplier)
     await editor.restore()
     await editor.close()
   }
@@ -1296,6 +1269,9 @@ async function recover(page, run, first) {
   const pilots = 64, rounds = 8
   await radio(page, 'Gentle turns').check()
   await chooseLength(page, 3)
+  const editor = await elapsedEditor(page, run)
+  await editor.apply('-0.5')
+  await editor.close()
   await visible(page).fill('0')
   const { worker, job } = await start(page, run, pilots, rounds, { screens: 3 })
   await page.waitForFunction(prior =>
@@ -1324,9 +1300,15 @@ async function recover(page, run, first) {
     await fullyRandom(restored, false).check()
     await chooseLength(restored, 2)
     await setBudget(restored, 16, 1)
+    const savedRewards = await elapsedEditor(restored, run)
+    await savedRewards.record('Reload', -0.5)
+    await savedRewards.restore()
+    await savedRewards.close()
     await visible(restored).fill('1')
     const resumed = await finishTrial(restored, run, pilots, rounds, { resume: true, screens: job.plan.route.screens })
     assert.deepEqual(resumed.plan, job.plan, 'Recovery used the draft instead of the interrupted route')
+    checkElapsedReward(resumed, -0.5)
+    checkRewardFields(run)
     run.resumed = await checkpoint(restored)
     await checkLength(restored, first.total + rounds, 3, true)
     const { scores: priorScores, ...plan } = partial
@@ -1470,7 +1452,10 @@ async function journey(page, run) {
   await visible(page).fill('0')
   await chooseLength(page, 4)
   const random = await finishTrial(page, run, 32, 3, { screens: 4 })
-  if (run.id === 'desktop') checkElapsedReward(run, random, 1)
+  if (testRewards(run)) {
+    checkElapsedReward(random, 1)
+    checkRewardFields(run)
+  }
   const next = await checkpoint(page, run.fr)
   assert.equal(next.id, run.stopped.id)
   assert.equal(next.inherited, run.stopped.total)
@@ -1501,7 +1486,9 @@ async function scenario(id, fr, fallback) {
   }
   let browser, context, page
   try {
-    browser = await chromium.launch({ executablePath: CHROME_BIN || undefined, args, ignoreDefaultArgs })
+    browser = await chromium.launch({
+      executablePath: CHROME_BIN || undefined, args, ignoreDefaultArgs, ...clipboardOptions(run),
+    })
     run.chromium = browser.version()
     context = await browser.newContext({
       viewport, locale: fr ? 'fr-FR' : 'en-US', reducedMotion: fr ? 'reduce' : 'no-preference',

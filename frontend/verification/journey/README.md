@@ -1,6 +1,6 @@
 # Offline player journey
 
-Use a trusted single-file game build with version 4 scrolling routes, Node 24 and the existing `arcade-tests` Playwright installation. Keep `journey.mjs` and `routes.mjs` together. Run from the repository root with absolute paths and a new output directory. Clear `CHROME_BIN` to use Playwright’s own Chromium.
+Use a trusted single-file game build with version 4 scrolling routes, Node 24 and the existing `arcade-tests` Playwright installation. Keep `journey.mjs`, `routes.mjs` and `rewards.mjs` together. Run from the repository root with absolute paths and a new output directory. Clear `CHROME_BIN` to use Playwright’s own Chromium.
 
 ```sh
 PLAYWRIGHT_ROOT="$PWD/arcade-tests" CHROME_BIN='' \
@@ -21,18 +21,21 @@ A new bot trains on a drop and chimney with 12, 0 and 1 visible. **Resume** cont
 
 ## Signed reward regression
 
-Use the current journey with each single-file build and a fresh output directory.
+Use Linux for the desktop and mobile journeys. Each launches a fresh headless Chromium process without desktop display connections. Only the disposable offline context receives clipboard write permission, scoped to each paste. The test presses Ctrl+V and checks the trusted paste event for the exact text. It never requests clipboard read permission.
 
 ```sh
 export PLAYWRIGHT_ROOT="$PWD/arcade-tests" CHROME_BIN=''
 runner=frontend/verification/journey/journey.mjs
 BUILD_REVISION=1661c56afe313804480f8305fe8a8fca8a384fa4 node "$runner" /absolute/before.html /absolute/before-evidence --only=desktop
-node "$runner" /absolute/after.html /absolute/after-evidence --only=desktop
+BUILD_REVISION=f4dc08e3f2b396088668a5f2441bed93b704188f node "$runner" /absolute/comma-bug.html /absolute/comma-evidence --only=mobile
+node "$runner" /absolute/after.html /absolute/after-evidence --memory
 ```
 
-In Chromium 149 the earlier build sent `+0.5` for a typed `-0.5`. The desktop journey enters **Elapsed time** one key at a time and presses Tab. Check `desktop-signed-reward.png` and `runs[0].rewardEdits` in `report.json` for the committed number, slider, effect, warning and preset reset. The checks include `-0.5`, `-0.7`, `-1.5`, `-.5` and both slider arrows.
+The first two commands target known failures in Chromium 149. The earlier build sent `+0.5` for a typed `-0.5`. The first fix still sent `-3` for French `-0,5` by keyboard and paste. The desktop and mobile journeys each run four one-generation continuations with 16 pilots. Typing and pasting both `-0.5` and `-0,5` must produce `-0.5` in the field, its accessible value, the slider and each worker’s `plan.weights.time`.
 
-The worker’s `plan.weights.time` must be `-0.5` on the short continuation and `-0.7` on the custom level. After reload the journey resets the draft to Balanced, resumes the saved level and waits for one more generation. The resumed multiplier must still be `-0.7`. Each negative multiplier must produce a positive `recordings.firstSummary.timePoints`. Restoring Balanced before the random course must restore the usual time penalty.
+Inspect the `signed-reward` and `pasted-reward` screenshots and each run’s `rewardEdits`, `invalidRewards` and `jobs` in `report.json`. Empty, malformed, out-of-range and excess-precision drafts must stay visible and block Start or Next level. The journey checks the correction shortcut, both arrow controls, reset, presets and localized effects and warnings.
+
+After reload the journey resets the draft to Balanced, resumes the saved level and checks the worker’s multiplier and scoring sign. The custom level keeps `-0.7` on desktop and a pasted `-0,5` on mobile. The English two-tab recovery also keeps `-0.5`. Each negative multiplier must produce a positive `recordings.firstSummary.timePoints`. Restoring Balanced before the random course must restore the usual time penalty.
 
 ## Reviewing the evidence
 
