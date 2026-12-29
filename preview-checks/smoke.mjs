@@ -261,7 +261,7 @@ async function captureForced(page, path) {
 }
 
 async function exercise(page, run) {
-  const { id, width, lang, denied } = run;
+  const { id, width, lang, variant } = run;
   const touch = width < 400;
   const t = (en, fr) => lang === 'fr' ? fr : en;
   const body = page.locator('body');
@@ -415,6 +415,9 @@ async function exercise(page, run) {
   const alias = profile.locator('[name=alias]');
   const remember = profile.locator('[name=remember]');
   const forget = action(profile, 'forget-profile');
+  const profileKey = 'darwins-drones.profile.v1';
+  // Inspect bytes independently of the getItem failure injected in the read test.
+  const savedCopy = () => page.evaluate(key => localStorage[key], profileKey);
   const saveLook = action(workshop, 'save-look');
   const defaults = ['sunrise', 'smile', 'none'];
   const selected = ['lagoon', 'wink', 'beret'];
@@ -522,7 +525,7 @@ async function exercise(page, run) {
     assert.equal(await alias.inputValue(), 'Zoé');
     assert.equal(await remember.isChecked(), optIn);
     await activate(action(profile, 'save-profile'));
-    if (denied) {
+    if (variant === 'storage-write-denied') {
       await status(profile, t('Couldn’t confirm the save.', 'Enregistrement non confirmé.'), { prefix: true });
       await expectText(profile.locator('.dp-mode'), t('Storage unconfirmed', 'Stockage non confirmé'));
       assert.equal(await alias.inputValue(), 'Zoé');
@@ -569,18 +572,17 @@ async function exercise(page, run) {
     await expectText(saveLook, save);
     await edit(name, 'Étoile');
     const pending = await label(workshop.getByRole('status'));
-    const savedCopy = () => page.evaluate(() => localStorage.getItem('darwins-drones.profile.v1'));
     const before = await savedCopy();
     assert(before, 'No saved profile after opt-in');
     // Fail only the next profile write. The player can retry through Profile.
-    await page.evaluate(() => {
+    await page.evaluate(profileKey => {
       const write = Storage.prototype.setItem;
       Storage.prototype.setItem = function (key, value) {
-        if (this !== localStorage || key !== 'darwins-drones.profile.v1') return write.call(this, key, value);
+        if (this !== localStorage || key !== profileKey) return write.call(this, key, value);
         Storage.prototype.setItem = write;
         throw new DOMException('Storage full', 'QuotaExceededError');
       };
-    });
+    }, profileKey);
     await activate(saveLook);
     assert.equal(await savedCopy(), before, 'Failed save altered the stored profile');
     await status(workshop, t(/couldn.t save|failed to save|unable to save/i, /impossible|échec/i));
@@ -678,18 +680,96 @@ async function exercise(page, run) {
       await fresh.close();
     }
   }
+  async function requestForget(accept) {
+    let prompt;
+    page.once('dialog', dialog => {
+      prompt = { type: dialog.type(), message: dialog.message() };
+      return accept ? dialog.accept() : dialog.dismiss();
+    });
+    await activate(forget);
+    assert.equal(prompt?.type, 'confirm', 'Missing native confirmation');
+    assert(prompt.message.includes(t('until you reload', 'rechargement de la page')), prompt.message);
+  }
+  async function deniedRead() {
+    step('deny reads on reopening a saved profile');
+    const before = await savedCopy();
+    assert(before, 'Expected a saved profile before denying reads');
+    await page.addInitScript(profileKey => {
+      const read = Storage.prototype.getItem;
+      Storage.prototype.getItem = function (key) {
+        if (this === localStorage && key === profileKey) throw new DOMException('Read denied', 'SecurityError');
+        return read.call(this, key);
+      };
+    }, profileKey);
+    await reload();
+    await open('profile');
+    const unavailable = t(/unavailable.*reload.*unsaved/i, /indisponible.*recharg.*non enregistr/i);
+    await status(profile, unavailable);
+    assert.equal(await alias.inputValue(), '');
+    assert(!await forget.isVisible(), 'Cannot forget a profile we could not read');
+    await edit(alias, 'Léa');
+    await activate(remember);
+    await activate(action(profile, 'save-profile'));
+    await status(profile, unavailable);
+    await expectText(profile.locator('.dp-mode'), t('Storage unconfirmed', 'Stockage non confirmé'));
+    await expectText(profile.locator('.dp-id bdi'), 'Léa');
+    assert(await remember.isVisible() && !await remember.isChecked());
+    assert.equal(await savedCopy(), before, 'A denied read must not allow replacing the saved profile');
+    await capture('unavailable');
+  }
+  async function failedForget() {
+    step('confirm Forget with removal blocked');
+    const before = await savedCopy();
+    assert(before, 'Expected a saved profile before Forget');
+    await page.evaluate(profileKey => {
+      const remove = Storage.prototype.removeItem;
+      Storage.prototype.removeItem = function (key) {
+        if (this !== localStorage || key !== profileKey) return remove.call(this, key);
+        Storage.prototype.removeItem = remove;
+        throw new DOMException('Removal denied', 'SecurityError');
+      };
+    }, profileKey);
+    await requestForget(true);
+    const warning = t(/(?:couldn.t|cannot|failed|unable).*remov|copy may (?:still|remain)/i,
+      /suppression non confirm|impossible.*supprim|peut-être encore/i);
+    await status(profile, warning);
+    await expectText(profile.locator('.dp-mode'), t('Storage unconfirmed', 'Stockage non confirmé'));
+    assert.equal(await savedCopy(), before);
+    assert.equal(await alias.inputValue(), 'Zoé');
+    await capture('failed-forget');
+
+    step('edit after failed removal without renewing consent');
+    await edit(alias, 'Léa');
+    await activate(action(profile, 'save-profile'));
+    assert.equal(await savedCopy(), before, 'Edited nickname overwrote the copy after failed removal');
+    await expectText(profile.locator('.dp-id bdi'), 'Léa');
+    await expectText(profile.locator('.dp-mode'), t('Storage unconfirmed', 'Stockage non confirmé'));
+    await status(profile, warning);
+    assert(await remember.isVisible() && !await remember.isChecked(), 'Require a fresh opt-in after Forget');
+    await capture('edited-after-forget');
+    if (composed) {
+      await open('workshop');
+      await expectText(saveLook, apply);
+      await edit(name, 'Étoile');
+      await activate(saveLook);
+      assert.equal(await savedCopy(), before, 'Workshop overwrote the copy after failed removal');
+      await open('profile');
+      await expectText(profile.locator('.dp-caption bdi'), 'Étoile');
+    }
+    step('renew consent after failed removal');
+    await activate(remember);
+    await activate(action(profile, 'save-profile'));
+    await reload();
+    await open('profile');
+    assert.equal(await alias.inputValue(), 'Léa');
+    await expectText(profile.locator('.dp-caption bdi'), composed ? 'Étoile' : 'Pip');
+    assert(!await remember.isVisible() && await forget.isVisible());
+  }
   async function forgetProfile() {
     await open('profile');
     for (const accept of [false, true]) {
       step(accept ? 'confirm forget' : 'cancel forget');
-      let prompt;
-      page.once('dialog', dialog => {
-        prompt = { type: dialog.type(), message: dialog.message() };
-        return accept ? dialog.accept() : dialog.dismiss();
-      });
-      await activate(forget);
-      assert.equal(prompt?.type, 'confirm', 'Missing native confirmation');
-      assert(prompt.message.includes(t('until you reload', 'rechargement de la page')), prompt.message);
+      await requestForget(accept);
       await checkProfile('Zoé', !accept, composed);
       if (accept) {
         await status(profile, t('Saved copy removed.', 'Copie supprimée.'));
@@ -697,7 +777,7 @@ async function exercise(page, run) {
       }
       await capture(accept ? 'forgotten' : 'cancelled');
     }
-    assert.deepEqual(await page.evaluate(() => window.removals), ['darwins-drones.profile.v1'],
+    assert.deepEqual(await page.evaluate(() => window.removals), [profileKey],
       'Forget must remove only the preview profile');
     await reopen(false);
     if (composed) {
@@ -739,6 +819,7 @@ async function exercise(page, run) {
     step('initial replay');
     await compare();
     await named(replay, 'slider', t('Replay position', 'Position de lecture'));
+    await named(replay, 'button', t('Previous split', 'Passage précédent'));
     await named(replay, 'button', t('Skip to result', 'Passer au résultat'));
     await named(replay, 'table', t('Standings', 'Classement'));
     await named(replay, 'table', t('Split comparison', 'Comparaison des temps'));
@@ -776,8 +857,22 @@ async function exercise(page, run) {
       await page.keyboard.press('Home');
       assert.equal(await position(), 0);
       await press('play');
-      await page.clock.fastForward(2500);
-      assert(await position() > 0, 'No progress past countdown');
+      // 1.5 s countdown, then 5 s at 4× puts Pip between the first two splits.
+      await page.clock.fastForward(6500);
+      const playing = await position();
+      assert(playing > 17840 && playing < 34620, `Unexpected playback position ${playing}`);
+      assert(await action(replay, 'pause').isVisible(), 'Replay stopped before Previous split');
+      if (await action(replay, 'back').isEnabled()) {
+        await press('back');
+        assert.equal(await position(), 17840);
+        await status(replay, '00:17.840');
+        await still(1000);
+        await press('resume');
+        await page.clock.fastForward(1000);
+        assert(await position() > 17840, 'Playback did not restart from split 1');
+      } else {
+        problem('Previous split still disabled during playback');
+      }
       await press('pause');
       await action(replay, 'resume').waitFor();
       await still(5000);
@@ -792,7 +887,10 @@ async function exercise(page, run) {
     await status(replay, t('Rank 4 / 8 · 90 HP', 'Rang 4 / 8 · 90 PV'));
     await status(replay, localized('01:08.420', lang));
     await compare();
+    assert.equal(await replay.locator('[data-gate].dd-passed:visible').count(), 4);
+    assert.equal(await replay.locator('[data-gem].dd-lit:visible').count(), 8);
     await capture('result');
+    await captureForced(page, join(out, `${id}-result`));
     if (!touch) {
       await press('replay');
       await action(replay, 'pause').waitFor();
@@ -807,23 +905,24 @@ async function exercise(page, run) {
   await page.goto(url);
   await checkDefaults();
   await configure();
-  if (run.variant === 'workshop-quota' || run.variant === 'stale-profile') {
+  if (variant) {
     await updateAlias(true);
-    return run.variant === 'workshop-quota' ? workshopQuota() : staleProfile();
+    if (variant === 'storage-read-denied') return deniedRead();
+    if (variant === 'forget-failed') return failedForget();
+    if (variant === 'workshop-quota') return workshopQuota();
+    if (variant === 'stale-profile') return staleProfile();
+    assert.equal(variant, 'storage-write-denied');
+    await reload();
+    await open('profile');
+    await checkProfile('', false, false);
+    return;
   }
-  if (composed && !touch && !denied) {
+  if (composed && !touch) {
     step('keyboard skip link');
     await page.keyboard.press('Tab');
     assert(await page.locator('.gallery-skip:focus').count(), 'First Tab should reach Skip to content');
     await page.keyboard.press('Enter');
     assert(await workshop.locator('h1:focus').count(), 'Skip link did not focus the Workshop heading');
-  }
-  if (denied) {
-    await updateAlias(true);
-    await reload();
-    await open('profile');
-    await checkProfile('', false, false);
-    return;
   }
   if (composed) await compare();
   if (mode === 'profile' || composed) {
@@ -874,7 +973,7 @@ async function exercise(page, run) {
 async function scenario(browser, width, variant = '') {
   const lang = width === 1280 ? 'en' : 'fr';
   const id = [lang, width, variant].filter(Boolean).join('-');
-  const denied = variant === 'storage-denied';
+  const denied = variant === 'storage-write-denied' || variant === 'storage-read-denied';
   const run = { id, width, lang, variant, denied, audits: {}, steps: [], announcements: [], comparisons: 0 };
   report.runs.push(run);
   const fail = message => report.errors.push(`${id}: ${message}`);
@@ -900,7 +999,7 @@ async function scenario(browser, width, variant = '') {
       fail(`Blocked request ${target}`);
       return route.abort();
     });
-    if (!denied && (mode === 'profile' || composed)) await context.addInitScript(() => {
+    if (!variant && (mode === 'profile' || composed)) await context.addInitScript(() => {
       // Observe deletion without adding test keys or seeding profile data.
       window.removals = [];
       for (const method of ['clear', 'removeItem']) {
@@ -911,7 +1010,7 @@ async function scenario(browser, width, variant = '') {
         };
       }
     });
-    if (denied) await context.addInitScript(() => {
+    if (variant === 'storage-write-denied') await context.addInitScript(() => {
       Storage.prototype.setItem = () => { throw new DOMException('Storage unavailable', 'QuotaExceededError'); };
     });
     page = await context.newPage();
@@ -935,7 +1034,9 @@ try {
   for (const width of [1280, 320, 360]) await scenario(browser, width);
   if (mode === 'profile' || composed) {
     for (const width of [1280, 320]) {
-      await scenario(browser, width, 'storage-denied');
+      await scenario(browser, width, 'storage-write-denied');
+      await scenario(browser, width, 'storage-read-denied');
+      await scenario(browser, width, 'forget-failed');
       if (composed) {
         await scenario(browser, width, 'workshop-quota');
         await scenario(browser, width, 'stale-profile');
