@@ -314,6 +314,12 @@
         : '<img src="../arcade/art/pip.webp" alt="" width="1152" height="1152">';
     }
 
+    form.addEventListener("focusin", ({ target }) => {
+      if (!target.matches(":focus-visible")) return;
+      // The checkbox can fit onscreen while its wrapped label is still clipped.
+      const area = target === remember ? remember.parentElement : target;
+      area.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+    });
     form.addEventListener("input", () => {
       alias.removeAttribute("aria-invalid");
       find(".dp-error").textContent = "";

@@ -202,6 +202,22 @@ test("hiding Remember leaves focus alone when the nickname field has focus", t =
   assert.equal(document.activeElement, alias);
 });
 
+test("keyboard focus reveals the entire Remember label without animation or moving focus", t => {
+  fixture(t);
+  const { node, remember } = mountProfile(t, openStore());
+  const focusIn = node("form").listeners.focusin;
+  const calls = [];
+  remember.parentElement.scrollIntoView = options => calls.push(options);
+  remember.focus();
+  remember.matches = selector => selector === ":focus-visible";
+  focusIn({ target: remember });
+  assert.deepEqual(calls, [{ block: "nearest", inline: "nearest", behavior: "instant" }]);
+  assert.equal(document.activeElement, remember);
+  remember.matches = () => false;
+  focusIn({ target: remember });
+  assert.equal(calls.length, 1);
+});
+
 test("spaces-only guidance explains anonymity in both languages and wow displays as Surprise", t => {
   fixture(t);
   const store = openStore();

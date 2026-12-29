@@ -74,12 +74,14 @@
 .dd-profile .dp-id h2 { min-width: 0; font-size: 1.7em; }
 .dd-profile .dp-id img { width: 3.4em; height: auto; flex: none; }
 .dd-profile :is(input, button) { font: inherit; color: inherit; }
+.dd-profile :is(input, button, .dp-storage label) { scroll-margin-block: 8px; }
 .dd-profile label { display: flex; align-items: center; gap: .75em; font-weight: 800; cursor: pointer; }
 .dd-profile small { color: var(--dp-muted); font-weight: 600; }
 .dd-profile input[type=text] {
   display: block;
   width: 100%;
   margin: .45em 0;
+  scroll-margin-block-start: calc(2em + 8px); /* Include the nickname label on Shift+Tab. */
   background: var(--dp-ink);
   border: 2px solid #8397c0;
   border-radius: .8em;
