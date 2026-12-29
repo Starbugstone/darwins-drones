@@ -151,6 +151,68 @@ test('the palette changes the close-up and never the mosaic', () => {
   assert.match(page.root.byClass('pt-count')[0].textContent, /isn’t used/);
 });
 
+test('spotlight dims other shapes, and nothing when the shape is not in the mosaic', () => {
+  const page = show();
+  const spotlight = page.root.all((node) => node.name === 'button' && node.textContent === 'Spotlight this shape')[0];
+  const dimmed = () => (page.root.byClass('pt-grid')[0].classes.includes('is-spotlit') ? page.cells.filter((cell) => !cell.classes.includes('is-match')).length : 0);
+  const count = () => page.root.byClass('pt-count')[0].textContent;
+  page.cards[3].click();
+  assert.equal(page.name(), 'Velvet Lagoon');
+  assert.equal(dimmed(), 0);
+
+  spotlight.click();
+  const leaves = MOSAICS[3].tiles.filter(({ motif }) => motif === 'L').length;
+  assert.equal(dimmed(), 96 - leaves);
+  assert.ok(count().startsWith(`${leaves} of this shape`));
+
+  page.labelled('Radiant sun').click();
+  assert.equal(dimmed(), 0);
+  assert.equal(count(), 'This shape isn’t used in this mosaic.');
+  assert.match(page.root.all((node) => node.getAttribute('role') === 'status')[0].textContent, /^Radiant sun, .*isn’t used/);
+  assert.equal(spotlight.getAttribute('aria-pressed'), 'true');
+  assert.equal(page.labelled('Radiant sun').getAttribute('aria-pressed'), 'true');
+
+  page.labelled('Crescent moon').click();
+  assert.equal(dimmed(), 0);
+  page.labelled('Rosette').click();
+  assert.equal(dimmed(), 96 - 2);
+  spotlight.click();
+  assert.equal(dimmed(), 0);
+});
+
+test('spotlight dims artwork without dimming the focus and selection rings', () => {
+  const faded = [...source('style.css').matchAll(/([^{};]+)\{[^{}]*opacity: 0\.2;/g)].map(([, selector]) => selector.replace(/\/\*[\s\S]*?\*\//g, '').trim());
+  assert.deepEqual(faded, ['.pt-grid.is-spotlit .pt-cell:not(.is-match) .pt-tile']);
+});
+
+test('every palette colour stands out from the ground behind it', () => {
+  const styles = source('style.css');
+  const tones = (selector) => Object.fromEntries([...styles.split(`  ${selector} {`)[1].split('}')[0].matchAll(/--(\w\d): #(\w{6})/g)]
+    .map(([, name, hex]) => [name, [0, 2, 4].map((from) => parseInt(hex.slice(from, from + 2), 16))]));
+  const light = (colour) => colour.map((part) => part / 255).map((part) => (part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4))
+    .reduce((sum, part, index) => sum + part * [0.2126, 0.7152, 0.0722][index], 0);
+  const contrast = (one, other) => {
+    const [dark, bright] = [light(one), light(other)].sort((a, b) => a - b);
+    return (bright + 0.05) / (dark + 0.05);
+  };
+  const page = show();
+  for (const hue of HUES) {
+    page.labelled(COPY.en.colours[hue]).click();
+    const samples = [page.root.byClass('pt-close')[0], page.root.byClass('pt-shapes')[0]].flatMap((part) => part.all((node) => node.name === 'use'));
+    assert.equal(samples.length, 1 + Object.keys(MOTIFS).length);
+    const [worn, ...others] = new Set(samples.map((use) => use.getAttribute('class')));
+    assert.deepEqual(others, [], 'palette and close-up match');
+    const [shape, ground] = worn.split(' ');
+    const pair = `.${shape}.${ground}`;
+    const { g2, g3 } = tones(`.${ground}`);
+    const marks = { ...tones(`.${shape}`), ...(styles.includes(`${pair} {`) ? tones(pair) : {}) };
+    // The upper left of each ground is lit with half of g3. Shading tones m1 and m2 may recede.
+    for (const behind of [g2, g2.map((part, index) => (part + g3[index]) / 2)]) {
+      for (const tone of ['m3', 'm4', 'm5']) assert.ok(contrast(marks[tone], behind) >= 3, `${COPY.en.colours[hue]} ${tone}`);
+    }
+  }
+});
+
 test('colour buttons can show their names when forced colours hide the swatches', () => {
   for (const lang of ['en', 'fr']) {
     const names = show({ lang }).root.byClass('pt-ink').map((node) => node.getAttribute('aria-label'));

@@ -31,6 +31,9 @@ const SPARKS = [
 const lastShown = new WeakMap();
 let mounts = 0;
 
+// Palette samples need a ground their shape stands out from. Only midnight is dark enough to need a pale one.
+const sampleGround = (hue) => (hue === 'n' ? 'f' : 'n');
+
 function el(name, attributes = {}, ...children) {
   const node = document.createElement(name);
   for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
@@ -140,7 +143,7 @@ export function mount(root, { lang = 'en', large = false, reduced = false, parti
   const zoomOut = button({ class: 'pt-button pt-square', 'aria-label': text.zoomOut }, () => setZoom(state.zoom - 1), icon('minus'));
   const zoomIn = button({ class: 'pt-button pt-square', 'aria-label': text.zoomIn }, () => setZoom(state.zoom + 1), icon('plus'));
   const fit = button({ class: 'pt-button', 'aria-label': text.fitLabel }, () => setZoom(0), text.fit);
-  const spotlight = button({ class: 'pt-button' }, () => { state.spotlight = !state.spotlight; showSpotlight(); }, icon('eye'), text.spotlight);
+  const spotlight = button({ class: 'pt-button' }, () => { state.spotlight = !state.spotlight; drawSpotlight(); }, icon('eye'), text.spotlight);
 
   const cells = MOSAICS[0].tiles.map((each, index) => {
     const art = picture([each]);
@@ -261,8 +264,7 @@ export function mount(root, { lang = 'en', large = false, reduced = false, parti
 
   function pickSample(change) {
     const next = { ...shown(), ...change };
-    // Keep the shape readable: midnight shapes sit on indigo, everything else on midnight.
-    next.ground = next.hue === 'n' ? 'i' : 'n';
+    next.ground = sampleGround(next.hue);
     state.sample = next;
     state.cell = null;
     drawCloseUp();
@@ -286,7 +288,7 @@ export function mount(root, { lang = 'en', large = false, reduced = false, parti
     shapeName.textContent = name;
     colourName.textContent = colour;
     for (const { motif, node, use } of shapes) {
-      dress(use, { motif, hue: current.hue, ground: current.hue === 'n' ? 'i' : 'n', turn: 0 });
+      dress(use, { motif, hue: current.hue, ground: sampleGround(current.hue), turn: 0 });
       node.setAttribute('aria-pressed', String(motif === current.motif));
     }
     for (const { hue, node } of colours) node.setAttribute('aria-pressed', String(hue === current.hue));
@@ -294,11 +296,13 @@ export function mount(root, { lang = 'en', large = false, reduced = false, parti
       node.setAttribute('aria-selected', String(index === state.cell));
       node.classList.toggle('is-match', tiles()[index].motif === current.motif);
     });
+    drawSpotlight();
   }
 
-  function showSpotlight() {
+  function drawSpotlight() {
     spotlight.setAttribute('aria-pressed', String(state.spotlight));
-    grid.classList.toggle('is-spotlit', state.spotlight);
+    // With nothing to light up, the whole board stays bright and the close-up says why.
+    grid.classList.toggle('is-spotlit', state.spotlight && tiles().some(({ motif }) => motif === shown().motif));
   }
 
   function setZoom(level) {
@@ -362,6 +366,5 @@ export function mount(root, { lang = 'en', large = false, reduced = false, parti
       board)));
 
   drawMosaic();
-  showSpotlight();
   drawZoom();
 }

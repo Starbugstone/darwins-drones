@@ -34,8 +34,11 @@
   .pt-g-v { --g1: #34135d; --g2: #552389; --g3: #7a3cb8; }
   .pt-g-r { --g1: #5e1235; --g2: #8d214d; --g3: #bd416e; }
   .pt-g-j { --g1: #07402f; --g2: #0d6349; --g3: #1c8b67; }
-  .pt-g-f { --g1: #3a527c; --g2: #6482ae; --g3: #94b0d5; }
+  .pt-g-f { --g1: #8aa4cc; --g2: #dce9fa; --g3: #f3f8ff; }
   .pt-g-n { --g1: #0a1330; --g2: #14204c; --g3: #223370; }
+  /* Midnight samples sit on frost. The mosaics' own midnight tones are too close together to show
+     a shape's facets there, so this pair spreads them out. No mosaic uses it. */
+  .pt-h-n.pt-g-f { --m1: #0a1230; --m2: #1b2c66; --m3: #2c4492; --m4: #4a66bd; --m5: #6a80cc; }
 
   *, *::before, *::after { box-sizing: border-box; }
   h1, h2, h3, p, ul { margin: 0; padding: 0; }
@@ -150,15 +153,15 @@
   .pt-row { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); }
   .pt-cell {
     position: relative; aspect-ratio: 1; min-width: 0; border-radius: 13%;
-    transition: opacity 0.2s;
     &::after { content: ""; position: absolute; inset: 2%; border-radius: inherit; }
     &:hover::after { box-shadow: inset 0 0 0 2px #fff; }
     &[aria-selected="true"]::after { outline: 3px solid #fff; outline-offset: -3px; box-shadow: inset 0 0 0 5px #15104a; }
     &:focus-visible { outline: 0; }
     &:focus-visible::after { outline: 3px solid var(--cyan); outline-offset: -3px; box-shadow: inset 0 0 0 5px #15104a; }
-    .pt-tile { width: 100%; height: 100%; }
+    .pt-tile { width: 100%; height: 100%; transition: opacity 0.2s; }
   }
-  .pt-grid.is-spotlit .pt-cell:not(.is-match) { opacity: 0.2; }
+  /* Dim the artwork, not the cell, so focus and selection rings stay at full strength. */
+  .pt-grid.is-spotlit .pt-cell:not(.is-match) .pt-tile { opacity: 0.2; }
   .pt-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 2rem; padding: 0.8rem var(--pad) 1rem; }
   .pt-keys { color: #a3aee2; font-size: calc(var(--u) * 0.9); }
 
@@ -178,7 +181,7 @@
     border-radius: 0.6rem;
     .pt-tile { width: 100%; height: auto; }
     &:hover { filter: brightness(1.2); }
-    &[aria-pressed="true"] { outline: 3px solid #fff; outline-offset: 0; }
+    &[aria-pressed="true"] { outline: 3px solid #fff; outline-offset: 2px; }
     &:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
   }
   .pt-ink {
