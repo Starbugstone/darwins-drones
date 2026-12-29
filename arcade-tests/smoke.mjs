@@ -76,78 +76,147 @@ async function checkView(page, label) {
   console.log('ok', label);
 }
 
-function link(page, hash, name = /\S/) {
-  return page.getByRole('link', { name }).and(page.locator(`[href$="#${hash}"]:visible`)).first();
+const button = (root, name) => root.getByRole('button', { name, exact: true });
+const focused = locator => locator.evaluate(el => el === document.activeElement);
+
+async function settings(page, narrow, prefix) {
+  const size = () => page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+  const before = await size();
+  await button(page, 'Settings').press('Enter');
+  const dialog = page.getByRole('dialog');
+  const language = dialog.getByRole('combobox', { name: 'Language' });
+  assert(await focused(language), 'Settings should focus Language');
+  const reduced = dialog.getByRole('switch', { name: /Reduce motion/ });
+  assert.equal(await reduced.isDisabled(), narrow);
+  assert.equal(await reduced.isChecked(), narrow);
+  await page.keyboard.press('Tab');
+  assert(await focused(dialog.getByRole('switch', { name: 'Larger interface' })));
+  await page.keyboard.press('Space');
+  assert(await size() > before, 'Larger interface must increase the type size');
+  await language.selectOption('fr');
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
+  assert(await focused(button(page, 'Paramètres')), 'Escape should return focus to Settings');
+  await page.locator('html[lang="fr"]').waitFor();
+  await page.getByRole('heading', { level: 1, name: /Grotte des prismes/i }).waitFor();
+  await page.getByRole('link', { name: 'Voir la rediffusion' }).waitFor();
+  await checkView(page, prefix + '-fr-large');
 }
 
-async function follow(page, hash) {
-  const heading = page.getByRole('main').getByRole('heading', { level: 1 });
-  const previous = await heading.innerText();
-  await link(page, hash).click();
-  await page.waitForURL(`**#${hash}`);
-  await heading.filter({ hasNotText: previous }).waitFor();
+async function studio(page, prefix) {
+  await checkView(page, prefix + '-tiles');
+  await button(page, 'Sunken Sun').click();
+  const grid = page.getByRole('grid', { name: 'Sunken Sun' });
+  await grid.getByRole('gridcell', { selected: true }).press('Control+Home');
+  await page.keyboard.press('ArrowRight');
+  await grid.getByRole('gridcell', { selected: true, name: /row 1, column 2$/ }).waitFor();
+  await checkView(page, prefix + '-selected');
+}
+
+async function createProfile(page, prefix, composed) {
+  const club = page.getByRole('main');
+  await club.getByRole('rowheader', { name: /Pip/ }).waitFor();
+  await checkView(page, prefix + '-standings');
+  await button(club, 'Profile').click();
+  if (composed) await page.waitForURL(base.href + '#profile');
+  await club.getByRole('radio', { name: 'Fern' }).check();
+  await club.getByRole('radio', { name: 'Gecko' }).check();
+  await button(club, 'Create profile').click();
+  const privacy = club.getByRole('switch', { name: /Show my name/ });
+  assert.equal(await privacy.isChecked(), false);
+  await privacy.check();
+  await checkView(page, prefix + '-profile');
+  await button(club, 'Standings').click();
+  if (composed) await page.waitForURL(base.href + '#standings');
+  await club.getByRole('rowheader', { name: /Fern/ }).waitFor();
+}
+
+async function clearProfile(page) {
+  const club = page.getByRole('main');
+  assert(await club.getByRole('radio', { name: 'Gecko' }).isChecked());
+  await button(club, 'Reset Fern').click();
+  assert(await club.getByRole('radio', { name: 'Lamp bot' }).isChecked());
+  assert.equal(await club.getByRole('switch', { name: /Show my name/ }).isChecked(), false);
+  await button(club, 'Delete Fern').click();
+  await button(club.getByRole('group', { name: /Delete Fern/ }), 'Delete Fern').click();
+  await club.getByText('Guest', { exact: true }).waitFor();
+  assert(await club.getByRole('radio', { name: 'Fern' }).isEnabled());
 }
 
 async function shell(page, variant, narrow) {
   const prefix = variant + (narrow ? '-narrow' : '-wide');
-  await page.goto(new URL(variant === 'solo' ? '?solo#home' : '#home', base).href);
-  await page.getByRole('navigation', { name: /\S/ }).first().waitFor();
-  await page.locator('html[lang|="en"]').waitFor();
+  const composed = variant === 'composed';
+  const start = base.href + (composed ? '' : '?solo');
+  const main = page.getByRole('main');
+  const nav = page.getByRole('navigation', { name: 'Main navigation' });
+  async function menu(hash) {
+    const item = nav.getByRole('link', { name: /\S/ }).and(page.locator(`[href="#${hash}"]`));
+    await item.click();
+    await page.waitForURL(start + '#' + hash);
+    await item.and(page.locator('[aria-current="page"]')).waitFor();
+  }
+  await page.goto(start + '#home');
+  await nav.waitFor();
+  await page.locator('html[lang="en"]').waitFor();
+  assert.equal(await nav.getByRole('link').count(), composed ? 4 : 1);
   await checkView(page, prefix + '-home');
 
-  const replay = link(page, 'replay', /watch replay/i);
-  await replay.waitFor();
-  const focused = () => replay.evaluate(el => el === document.activeElement);
-  for (let i = 0; i < 24 && !await focused(); i++) {
-    await page.keyboard.press('Tab');
+  if (composed) {
+    await menu('tiles');
+    await studio(page, prefix);
+    await menu('standings');
+    await createProfile(page, prefix, true);
+    await menu('home');
   }
-  assert(await focused(), 'Tab must reach Watch replay');
+
+  const replay = main.getByRole('link', { name: 'Watch replay' });
+  for (let i = 0; i < 12 && !await focused(replay); i++) await page.keyboard.press('Tab');
+  assert(await focused(replay), 'Tab must reach Watch replay');
   await page.keyboard.press('Enter');
-  await page.waitForURL('**#replay');
-  const skip = page.getByRole('button', { name: /skip to result/i }).or(link(page, 'results', /skip to result/i));
+  await page.waitForURL(start + '#replay');
+  const skip = main.getByRole('link', { name: 'Skip to result' });
   await skip.waitFor();
+  if (narrow) {
+    await main.getByRole('table').waitFor();
+    assert.equal(await button(main, 'Pause').count(), 0);
+  } else {
+    await button(main, 'Pause').click();
+    await button(page, 'Settings').click();
+    await page.getByRole('switch', { name: 'Particles' }).uncheck();
+    await page.keyboard.press('Escape');
+    await button(main, 'Resume').waitFor();
+  }
+  assert.match(await main.innerText(), composed ? /\bFern\b/i : /\bPip\b/i);
   await checkView(page, prefix + '-replay');
   await skip.click();
-  await page.waitForURL('**#results');
-  await page.getByRole('heading', { level: 1, name: /results?/i }).waitFor();
+  await page.waitForURL(start + '#results');
+  await main.getByRole('heading', { level: 1, name: /result/i }).waitFor();
+  await main.getByRole('table').waitFor();
   await checkView(page, prefix + '-results');
 
-  for (const hash of ['tiles', 'standings', 'profile']) {
-    await follow(page, 'home');
-    await follow(page, hash);
-    await checkView(page, prefix + '-' + hash);
-    if (variant === 'composed' && hash !== 'standings') await selectOption(page, prefix + '-' + hash);
+  if (composed) {
+    await menu('profile');
+    await clearProfile(page);
   }
-  await follow(page, 'home');
-  const french = page.getByRole('button', { name: /français|french|^fr$/i });
-  if (!await french.isVisible()) await page.getByRole('button', { name: /settings/i }).click();
-  await french.click();
-  await page.locator('html[lang|="fr"]').waitFor();
-  await link(page, 'replay', /voir|regarder|revoir/i).waitFor();
-  await checkView(page, prefix + '-fr');
+  await menu('home');
+  await replay.waitFor();
+  await settings(page, narrow, prefix);
+  await main.getByRole('link', { name: 'Résultats' }).click();
+  await page.waitForURL(start + '#results');
+  await main.getByRole('heading', { level: 1, name: /résultat/i }).waitFor();
+  await checkView(page, prefix + '-fr-results');
 }
 
 async function standalone(page, variant) {
   await page.goto(new URL(variant + '/index.html', base).href);
-  await checkView(page, variant);
-  if (variant === 'club') await follow(page, 'profile');
-  await selectOption(page, variant);
+  if (variant === 'tiles') return studio(page, 'standalone');
+  await createProfile(page, 'standalone', false);
+  await button(page, 'Profile').click();
+  await clearProfile(page);
+  await checkView(page, 'standalone-guest');
 }
 
-async function selectOption(page, label) {
-  const main = page.getByRole('main');
-  const choice = main.getByRole('button', { name: /\S/, pressed: false })
-    .or(main.getByRole('radio', { name: /\S/, checked: false })).first();
-  const selected = main.getByRole('button', { pressed: true }).or(main.getByRole('radio', { checked: true }));
-  const labels = () => selected.evaluateAll(nodes => nodes.map(n => n.ariaLabel || n.innerText || n.value));
-  const before = await labels();
-  await choice.click();
-  await selected.first().waitFor();
-  assert.notDeepEqual(await labels(), before, label + ' selection must change');
-  await checkView(page, label + '-selected');
-}
-
-const browser = await chromium.launch();
+const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN });
 try {
   for (const variant of mode === 'all' ? modes : [mode]) {
     const isShell = variant === 'solo' || variant === 'composed';
