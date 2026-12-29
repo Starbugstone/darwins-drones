@@ -1,8 +1,10 @@
 // Invented players, invented results and the demo profile. Nothing here is calculated or fetched.
 
-export const HANDLES = { pip: 'Pip', luma: 'Luma', tock: 'Tock', fern: 'Fern', biscuit: 'Biscuit', nimbus: 'Nimbus' };
+// Names a profile can take. Pip is not one of them: it belongs to the guest example.
+export const HANDLES = { juno: 'Juno', luma: 'Luma', tock: 'Tock', fern: 'Fern', biscuit: 'Biscuit', nimbus: 'Nimbus' };
 export const AVATARS = ['lamp', 'bat', 'axolotl', 'golem', 'moth', 'mole', 'gecko', 'beetle'];
 export const FIRST_AVATAR = 'lamp';
+export const GUEST_EXAMPLE = { name: 'Pip', avatar: FIRST_AVATAR };
 
 /** The one demo result. Whoever is at the controls gets this same prewritten run. */
 export const RUN = { rank: 4, time: '01:08.420', previous: '01:09.670', gain: '1.250', health: 90 };

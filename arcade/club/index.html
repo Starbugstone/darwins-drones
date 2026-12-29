@@ -12,10 +12,10 @@
 </head>
 <body>
   <form class="standalone-bar" aria-label="Preview options" data-options>
-    <label>Language <select name="lang"><option value="en" selected>English</option><option value="fr">Français</option></select></label>
-    <label><input type="checkbox" name="large"> Large text</label>
-    <label><input type="checkbox" name="reduced"> Reduced motion</label>
-    <label><input type="checkbox" name="particles" checked> Particles</label>
+    <label><span data-text="language">Language</span> <select name="lang"><option value="en" lang="en" selected>English</option><option value="fr" lang="fr">Français</option></select></label>
+    <label><input type="checkbox" name="large"> <span data-text="large">Large text</span></label>
+    <label><input type="checkbox" name="reduced"> <span data-text="reduced">Reduced motion</span></label>
+    <label><input type="checkbox" name="particles" checked> <span data-text="particles">Particles</span></label>
   </form>
   <main id="club"></main>
 </body>

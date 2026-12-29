@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const CLUB = fileURLToPath(new URL('../arcade/club/', import.meta.url));
 const source = (name) => readFileSync(CLUB + name, 'utf8');
-const { AVATARS, FIRST_AVATAR, HANDLES, RIVALS, RUN, parse, reduce } = await import('../arcade/club/demo.js');
+const { AVATARS, FIRST_AVATAR, GUEST_EXAMPLE, HANDLES, RIVALS, RUN, parse, reduce } = await import('../arcade/club/demo.js');
 const { COPY } = await import('../arcade/club/copy.js');
 
 class Part {
@@ -39,6 +39,7 @@ let events;
 let root;
 let copyOfView = 0;
 let mount;
+let activeName;
 
 beforeEach(async () => {
   saved = new Map();
@@ -54,7 +55,7 @@ beforeEach(async () => {
     dispatchEvent(event) { events.push(event.detail.section); },
   };
   // A query string gives each test its own module, as a fresh tab would.
-  ({ mount } = await import(`../arcade/club/view.js?tab=${copyOfView += 1}`));
+  ({ mount, activeName } = await import(`../arcade/club/view.js?tab=${copyOfView += 1}`));
 });
 
 const open = (options = {}) => {
@@ -85,7 +86,7 @@ test('standings show the prewritten demo result in both languages', () => {
   const english = text(open().html);
   for (const part of ['Prism Grotto', 'Pip', '01:08.420', '01:09.670', '1.250 s faster', '90 HP', 'Demo only.', 'Demo player']) assert.ok(english.includes(part), part);
   const french = text(open({ lang: 'fr' }).html);
-  for (const part of ['Grotte de prisme', 'Pip', '01:08,420', '01:09,670', '1,250\u00a0s de mieux', '90\u00a0PV', 'Démo uniquement.']) assert.ok(french.includes(part), part);
+  for (const part of ['Grotte des prismes', 'Pip', '01:08,420', '01:09,670', '1,250\u00a0s de mieux', '90\u00a0PV', 'Démo uniquement.']) assert.ok(french.includes(part), part);
   assert.doesNotMatch(french, /\d\.\d/, 'French never shows a decimal point');
   assert.match(open().html, /<tr class="is-mine">\s*<td[^>]*><span[^>]*>4<\/span>/);
 });
@@ -98,7 +99,7 @@ test('every state is well formed in both languages', () => {
     box.submit();
     assertSound(box, `${lang} profile`);
     for (const act of ['ask', 'keep', 'add', 'cancel', 'guest']) { box.click(act); assertSound(box, `${lang} ${act}`); }
-    box.click('switch', 'pip');
+    box.click('switch', 'juno');
     box.click('go', 'standings');
     assertSound(box, `${lang} standings with a profile`);
     box.click('go', 'profile');
@@ -139,19 +140,19 @@ test('profiles switch, and the board follows the one in use', () => {
   const box = open({ section: 'profile' });
   box.submit();
   box.click('add');
-  assert.match(box.parts.page.innerHTML, /value="pip" disabled/);
+  assert.match(box.parts.page.innerHTML, /value="juno" disabled/);
   box.pick('pgc-handle', 'tock');
   box.submit();
   box.click('go', 'standings');
   assert.match(text(box.parts.page.innerHTML), /Tock’s demo run/);
   box.click('go', 'profile');
-  box.click('switch', 'pip');
+  box.click('switch', 'juno');
   box.click('go', 'standings');
-  assert.match(text(box.parts.page.innerHTML), /Pip’s demo run.*Pip You/);
+  assert.match(text(box.parts.page.innerHTML), /Juno’s demo run.*Juno You/);
   assert.deepEqual(events, ['standings', 'profile', 'standings'], 'the parent hears each section change');
   // A language change is a new mount: the profile stays, and focus is left alone.
   const french = open({ lang: 'fr' });
-  assert.match(text(french.parts.page.innerHTML), /Course de démo de Pip.*Pip Vous/);
+  assert.match(text(french.parts.page.innerHTML), /Course de démo de Juno.*Juno Vous/);
   assert.deepEqual(french.asked, []);
 });
 
@@ -164,6 +165,57 @@ test('a guest with every name saved still gets a usable page', () => {
   box.click('guest');
   assertSound(box, 'full guest');
   assert.doesNotMatch(box.parts.page.innerHTML, /type="submit"/);
+  const english = text(box.parts.page.innerHTML);
+  assert.match(english, /Choose one of your profiles below.*Guest.*No profile in use.*Choose a saved profile/);
+  assert.doesNotMatch(english, /Private|Preview|It is kept|01:08/, 'nothing describes a profile that is not in use');
+  assert.match(text(open({ lang: 'fr', section: 'profile' }).parts.page.innerHTML), /Choisissez l’un de vos profils.*Aucun profil actif.*Choisir un profil enregistré/);
+  box.click('switch', 'tock');
+  assert.equal(activeName(), 'Tock');
+});
+
+test('activeName follows the tab store, and Pip is only ever the guest example', () => {
+  assert.equal(activeName(), 'Pip', 'works before the first mount');
+  assert.ok(!Object.values(HANDLES).includes(GUEST_EXAMPLE.name));
+  const box = open({ section: 'profile' });
+  assert.doesNotMatch(box.parts.page.innerHTML, /Pip/);
+  box.pick('pgc-handle', 'fern');
+  assert.equal(activeName(), 'Pip', 'a draft is not a profile');
+  box.submit();
+  assert.equal(activeName(), 'Fern');
+  box.click('guest');
+  assert.equal(activeName(), 'Pip');
+  box.click('switch', 'fern');
+  assert.equal(activeName(), 'Fern');
+  box.click('delete');
+  assert.equal(activeName(), 'Pip');
+  assert.match(text(open().html), /Pip Demo player/);
+});
+
+test('a saved profile is active again after a reload', async () => {
+  open({ section: 'profile' }).submit();
+  const reloaded = await import('../arcade/club/view.js?tab=reload');
+  assert.equal(reloaded.activeName(), 'Juno');
+});
+
+test('the standalone page speaks both languages', async () => {
+  const names = ['language', 'large', 'reduced', 'particles'];
+  const html = source('index.html');
+  const labels = [...html.matchAll(/data-text="(\w+)">([^<]+)</g)].map(([, key, words]) => ({ dataset: { text: key }, textContent: words }));
+  assert.deepEqual(labels.map((label) => label.dataset.text), names);
+  const elements = { lang: { value: 'en' }, large: {}, reduced: {}, particles: {} };
+  const attributes = {};
+  let change;
+  const options = { elements, querySelectorAll: () => labels, setAttribute: (key, value) => { attributes[key] = value; }, addEventListener: (type, listener) => { change = listener; } };
+  root.addEventListener = () => {};
+  Object.assign(globalThis.document, { documentElement: {}, querySelector: (selector) => (selector === '#club' ? root : options) });
+  const before = [html.match(/<title>(.*)<\/title>/)[1], html.match(/aria-label="([^"]+)"/)[1], ...labels.map((label) => label.textContent)];
+  const shown = () => [document.title, attributes['aria-label'], ...labels.map((label) => label.textContent)];
+  await import('../arcade/club/standalone.js');
+  assert.deepEqual(shown(), before, 'the English in the HTML matches the script');
+  elements.lang.value = 'fr';
+  change();
+  assert.equal(document.documentElement.lang, 'fr');
+  assert.deepEqual(shown(), ['Démo du club', 'Options d’aperçu', 'Langue', 'Grand texte', 'Animations réduites', 'Particules']);
 });
 
 test('options reach the wrapper, and blocked storage falls back to memory', () => {
@@ -175,14 +227,14 @@ test('options reach the wrapper, and blocked storage falls back to memory', () =
   Object.assign(globalThis.sessionStorage, { setItem: full, removeItem: full });
   const blocked = open({ section: 'profile' });
   blocked.submit();
-  assert.match(blocked.parts.toast.textContent, /Pip is ready/);
+  assert.match(blocked.parts.toast.textContent, /Juno is ready/);
 });
 
 test('stored text can only produce listed names and avatars', () => {
   const guest = { active: null, profiles: [] };
-  for (const bad of [null, '', '{', '[]', '{"profiles":1}', '{"profiles":[null,{"handle":"<img>","avatar":"bat"},{"handle":"toString","avatar":"bat"},{"handle":"pip","avatar":"x"}],"active":"pip"}']) assert.deepEqual(parse(bad), guest);
-  assert.deepEqual(parse('{"active":"pip","profiles":[{"handle":"pip","avatar":"bat","shown":"yes","email":"x"},{"handle":"pip","avatar":"mole"}]}'),
-    { active: 'pip', profiles: [{ handle: 'pip', avatar: 'bat', shown: false }] });
+  for (const bad of [null, '', '{', '[]', '{"profiles":1}', '{"profiles":[null,{"handle":"<img>","avatar":"bat"},{"handle":"toString","avatar":"bat"},{"handle":"pip","avatar":"bat"},{"handle":"juno","avatar":"x"}],"active":"pip"}']) assert.deepEqual(parse(bad), guest);
+  assert.deepEqual(parse('{"active":"juno","profiles":[{"handle":"juno","avatar":"bat","shown":"yes","email":"x"},{"handle":"juno","avatar":"mole"}]}'),
+    { active: 'juno', profiles: [{ handle: 'juno', avatar: 'bat', shown: false }] });
   assert.deepEqual(reduce(guest, { type: 'create', handle: '<b>', avatar: 'bat' }), guest);
   assert.deepEqual(reduce(guest, { type: 'delete' }), guest);
 });
@@ -191,7 +243,7 @@ test('fixtures and translations are complete', () => {
   assert.deepEqual([...RIVALS.map((row) => row.rank), RUN.rank].sort(), [1, 2, 3, 4, 5, 6, 7, 8]);
   const byRank = [...RIVALS, RUN].sort((a, b) => a.rank - b.rank).map((row) => row.time);
   assert.deepEqual(byRank, [...byRank].sort());
-  assert.ok(RIVALS.every((row) => !Object.values(HANDLES).includes(row.name)));
+  assert.ok(RIVALS.every((row) => ![...Object.values(HANDLES), GUEST_EXAMPLE.name].includes(row.name)));
   assert.deepEqual(Object.keys(COPY.fr), Object.keys(COPY.en));
   for (const key of Object.keys(COPY.en)) assert.equal(typeof COPY.fr[key], typeof COPY.en[key], key);
   for (const { avatars } of Object.values(COPY)) assert.deepEqual(Object.keys(avatars), AVATARS);

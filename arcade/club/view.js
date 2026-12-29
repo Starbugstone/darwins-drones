@@ -2,10 +2,11 @@
 //   mount(root, { lang: 'en' | 'fr', large, reduced, particles, section: 'standings' | 'profile' })
 // Mounting again replaces the previous view. The root emits a bubbling "club-section" event
 // ({ detail: { section } }) when the player changes section here, so the parent can follow.
+//   activeName() gives the name to show elsewhere: the profile in use, or Pip for a guest.
 
 import { avatar, bar, grotto, icon } from './art.js';
 import { COPY } from './copy.js';
-import { AVATARS, FIRST_AVATAR, HANDLES, RIVALS, RUN, activeProfile, freeHandles, openStore } from './demo.js';
+import { AVATARS, FIRST_AVATAR, GUEST_EXAMPLE, HANDLES, RIVALS, RUN, activeProfile, freeHandles, openStore } from './demo.js';
 
 const TOAST_MS = 7000;
 let store = null;
@@ -15,7 +16,12 @@ const cx = (...names) => names.filter(Boolean).join(' ');
 function identity(profile) {
   return profile
     ? { name: HANDLES[profile.handle], avatar: profile.avatar }
-    : { name: HANDLES.pip, avatar: FIRST_AVATAR };
+    : GUEST_EXAMPLE;
+}
+
+export function activeName() {
+  store ??= openStore();
+  return identity(activeProfile(store.state)).name;
 }
 
 function topBar(t, { section, profile }) {
@@ -95,6 +101,10 @@ function badge(t, { name, avatar: face, shown }, preview) {
     <dl class="c-badge-facts"><div><dt>${t.rank}</dt><dd>${RUN.rank}</dd></div><div><dt>${t.time}</dt><dd>${t.number(RUN.time)}</dd></div></dl>`;
 }
 
+function guestBadge(t) {
+  return `${avatar('hidden', 'slate')}<p class="c-badge-name">${t.guest}</p><p class="c-badge-state">${t.noProfile}</p>`;
+}
+
 function avatarTiles(t, name, chosen) {
   return `<div class="c-tiles">${AVATARS.map((id) => `<label class="c-tile">
     <input type="radio" name="${name}" value="${id}"${id === chosen ? ' checked' : ''}>
@@ -121,7 +131,7 @@ function switcher(t, { state, profile }) {
   const items = state.profiles.map((entry) => `<li><button type="button" class="c-who" data-act="switch" data-value="${entry.handle}"${entry === profile ? ' aria-current="true"' : ''}>
       ${avatar(entry.avatar)}<span>${HANDLES[entry.handle]}</span>${entry === profile ? `<span class="c-tag">${t.inUse}</span>` : ''}</button></li>`).join('');
   const add = freeHandles(state).length ? `<button type="button" class="c-btn" data-act="add">${icon('plus')}${t.add}</button>` : '';
-  return `<section class="c-panel" aria-labelledby="pgc-switch"><h2 id="pgc-switch">${t.switchTitle}</h2>
+  return `<section class="c-panel" aria-labelledby="pgc-switch"><h2 id="pgc-switch">${profile ? t.switchTitle : t.pickTitle}</h2>
     <ul class="c-whos">${items}</ul>
     ${profile ? `<div class="c-actions">${add}<button type="button" class="c-btn" data-act="guest">${t.goGuest}</button></div>` : ''}
   </section>`;
@@ -145,11 +155,13 @@ function profilePage(t, view) {
   const creating = !profile || view.adding;
   // A guest who already saved every name can only pick one of them again.
   const full = !freeHandles(state).length && !profile;
+  let lead = creating ? t.leadGuest : t.leadActive;
+  if (full) lead = t.leadFull;
   const hero = `<header class="c-hero c-hero-slim">${grotto(particles)}
-    <div class="c-hero-text">${heading(t, t.profileKind, t.profileTitle)}<p>${creating && !full ? t.leadGuest : t.leadActive}</p></div></header>`;
-  const card = creating
-    ? badge(t, full ? { name: t.guest, avatar: 'hidden' } : { name: HANDLES[draft.handle], avatar: draft.avatar }, true)
-    : badge(t, { ...identity(profile), shown: profile.shown }, false);
+    <div class="c-hero-text">${heading(t, t.profileKind, t.profileTitle)}<p>${lead}</p></div></header>`;
+  let card = guestBadge(t);
+  if (!creating) card = badge(t, { ...identity(profile), shown: profile.shown }, false);
+  else if (!full) card = badge(t, { name: HANDLES[draft.handle], avatar: draft.avatar }, true);
   const panels = creating
     ? `${state.profiles.length && !profile ? switcher(t, view) : ''}${full ? '' : createForm(t, view)}`
     : `${switcher(t, view)}
@@ -185,7 +197,7 @@ export function mount(root, { lang, large = false, reduced = false, particles = 
     const { state } = store;
     // The draft always points at a name that is still free.
     const free = freeHandles(state);
-    if (!ui.draft || !free.includes(ui.draft.handle)) ui.draft = { handle: free[0] ?? 'pip', avatar: ui.draft?.avatar ?? FIRST_AVATAR };
+    if (!ui.draft || !free.includes(ui.draft.handle)) ui.draft = { handle: free[0], avatar: ui.draft?.avatar ?? FIRST_AVATAR };
     return { ...ui, state, profile: activeProfile(state), particles };
   };
   const paint = (focus) => {
@@ -209,7 +221,6 @@ export function mount(root, { lang, large = false, reduced = false, particles = 
     paint('h1');
     root.dispatchEvent(new CustomEvent('club-section', { bubbles: true, detail: { section: next } }));
   };
-  const nameNow = () => identity(activeProfile(store.state)).name;
 
   const clicks = {
     go,
@@ -220,7 +231,7 @@ export function mount(root, { lang, large = false, reduced = false, particles = 
       store.send({ type: 'switch', handle });
       ui.confirming = false;
       paint(wasGuest ? 'h1' : `[data-act="switch"][data-value="${handle}"]`);
-      say(t.switched(nameNow()));
+      say(t.switched(activeName()));
     },
     guest() {
       store.send({ type: 'guest' });
@@ -230,9 +241,9 @@ export function mount(root, { lang, large = false, reduced = false, particles = 
     },
     ask() { ui.confirming = true; paint('[data-act="keep"]'); },
     keep() { ui.confirming = false; paint('[data-act="ask"]'); },
-    reset() { store.send({ type: 'reset' }); paint('[data-act="reset"]'); say(t.wasReset(nameNow())); },
+    reset() { store.send({ type: 'reset' }); paint('[data-act="reset"]'); say(t.wasReset(activeName())); },
     delete() {
-      const name = nameNow();
+      const name = activeName();
       store.send({ type: 'delete' });
       Object.assign(ui, { confirming: false, draft: null });
       paint('h1');
@@ -270,7 +281,7 @@ export function mount(root, { lang, large = false, reduced = false, particles = 
     store.send({ type: 'create', ...draft });
     Object.assign(ui, { adding: false, draft: null });
     paint('h1');
-    say(t.created(nameNow()));
+    say(t.created(activeName()));
   });
 
   paint();
