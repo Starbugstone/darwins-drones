@@ -56,7 +56,7 @@ async function shell(browser) {
 
   const labels = (await nav(page).getByRole('link').allTextContents()).map((text) => text.trim());
   assert.deepEqual(labels, variant === 'composed' ? ['Arcade', 'Studio', 'Standings', 'Profile'] : ['Arcade']);
-  await main(page).getByRole('link', { name: 'Results' }).click();
+  await main(page).getByRole('link', { name: 'Run result', exact: true }).click();
   await page.waitForURL(`${start}#results`);
   let previous = 'results';
   let last = previous;
@@ -103,8 +103,12 @@ async function shell(browser) {
   await panel.getByRole('switch', { name: 'Interface agrandie' }).check();
   assert(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth), 'Settings must not scroll sideways');
   await capture(phone, 'settings-320-fr-large');
+  await panel.getByRole('switch', { name: 'Réduire les animations' }).check();
   await button(panel, 'Terminé').click();
   await panel.waitFor({ state: 'hidden' });
+  await main(phone).getByRole('link', { name: 'Temps de passage', exact: true }).click();
+  await main(phone).getByRole('heading', { level: 1, name: /Temps de passage/i }).waitFor();
+  await main(phone).getByRole('link', { name: 'Voir le résultat', exact: true }).waitFor();
 }
 
 /** Changes the device preference and waits until the shell has redrawn for it. */
@@ -123,11 +127,14 @@ async function replayMotion(browser) {
   const card = (label) => main(page).getByText(label, { exact: true }).waitFor();
   await page.clock.install();
   await visit(page, 'replay');
-  const skip = main(page).getByRole('link', { name: 'Skip to result' });
-  await skip.focus();
+  const onward = (reduced) => main(page).getByRole('link', {
+    name: reduced ? 'View result' : 'Skip to result', exact: true,
+  });
+  await onward(false).focus();
   for (const reduced of [true, false]) {
     await motion(page, reduced);
-    assert(await focused(skip), `Skip to result must keep focus when reduced motion becomes ${reduced}`);
+    assert(await focused(onward(reduced)), `The result link must keep focus when reduced motion becomes ${reduced}`);
+    assert.equal(await onward(reduced).getAttribute('href'), '#results');
   }
   await page.clock.runFor(3600);
   await card('Split 2');
@@ -241,7 +248,8 @@ async function studio(browser) {
   const board = (label) => page.getByRole('grid', { name: label, exact: true }).waitFor();
   // The zoom level is also a status by role, so match the attribute.
   const announced = () => page.locator('main [role="status"]').textContent();
-  await button(page, 'See it on the board').click();
+  await page.locator('.pt-intro').getByText('Display only', { exact: true }).waitFor();
+  await button(page, 'View mosaic').click();
   assert.equal(await page.evaluate(() => document.activeElement.matches('h3') && document.activeElement.textContent), 'Prism Grotto');
   await button(page, 'Next mosaic').click();
   await board('Sunken Sun');
@@ -250,7 +258,7 @@ async function studio(browser) {
   await button(page, 'Previous mosaic').click();
   await board('Moonglass Atrium');
   assert.equal(await announced(), 'Moonglass Atrium is on the board.');
-  await button(page, 'See it on the board').click();
+  await button(page, 'View mosaic').click();
   await board('Prism Grotto');
   assert.equal(await announced(), '', 'The title button must clear the old announcement');
   await button(page, 'Previous mosaic').click();
@@ -373,10 +381,10 @@ async function profile(browser) {
 
 // Solid-colour text on each screen. Gradient and outlined titles need a look at the screenshots.
 const TEXT = {
-  home: ['.cup-primary [data-copy]', '.cup-button:not(.cup-primary) [data-copy]', '.cup-time dt [data-copy]', '.cup-time dd'],
+  home: ['.cup-demo', '.cup-primary [data-copy]', '.cup-button:not(.cup-primary) [data-copy]', '.cup-time dt [data-copy]', '.cup-time dd', '.cup-comparison'],
   replay: ['.pc-kicker', '.pc-health', '.pc-action[href="#results"]'],
   results: ['.pc-medal', '.pc-record p:first-child', '.pc-time', '.pc-record .pc-gap b', '.pc-previous', '.pc-primary', '.pc-action:not(.pc-primary)'],
-  tiles: ['.pt-cup', '.pt-lead', '.pt-intro .pt-main', '.pt-pick[aria-current="true"]', '.pt-card:first-child .pt-caption p'],
+  tiles: ['.pt-cup', '.pt-intro .pt-badge', '.pt-lead', '.pt-intro .pt-main', '.pt-pick[aria-current="true"]', '.pt-card:first-child .pt-caption p'],
   standings: ['.c-kind', '.c-hero-text h1', '.c-hero-text p', '.c-gain span'],
   profile: ['.c-kind', '.c-hero-text h1', '.c-hero-text p', '.c-badge-name', '.c-badge-state'],
 };

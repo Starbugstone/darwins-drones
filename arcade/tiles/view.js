@@ -115,7 +115,8 @@ export function mount(root, { lang = 'en', large = false, reduced = false, parti
     }) : [];
     return el('header', { class: 'pt-hero' }, ...sparks,
       el('div', { class: 'pt-intro' },
-        el('p', { class: 'pt-cup' }, text.cup),
+        el('p', { class: 'pt-cup' }, text.cup, ' ',
+          el('span', { class: 'pt-badge' }, icon('eye'), text.displayOnly)),
         el('h1', {}, text.title),
         el('p', { class: 'pt-lead' }, text.lead),
         button({ class: 'pt-button pt-main' }, () => { showMosaic(0); goToBoard(); }, text.start, icon('arrow'))),
@@ -220,7 +221,6 @@ export function mount(root, { lang = 'en', large = false, reduced = false, parti
   const board = el('section', { class: 'pt-board', 'aria-labelledby': `${id}board` },
     el('div', { class: 'pt-heading' },
       el('h2', { id: `${id}board` }, text.board),
-      el('span', { class: 'pt-badge' }, icon('eye'), text.displayOnly),
       el('p', {}, text.boardLead)),
     el('div', { class: 'pt-desk' }, frame, el('div', { class: 'pt-side' }, closeUp, palette)),
     status);

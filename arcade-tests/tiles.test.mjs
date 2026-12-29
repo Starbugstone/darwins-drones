@@ -120,6 +120,20 @@ test('every reference points at an id drawn by the same mount', () => {
   }
 });
 
+test('the introduction marks the mosaic as display only before inviting a closer look', () => {
+  for (const [lang, badge, action] of [['en', 'Display only', 'View mosaic'], ['fr', 'Affichage seul', 'Voir la mosaïque']]) {
+    const page = show({ lang });
+    const intro = page.root.byClass('pt-intro')[0];
+    assert.equal(intro.byClass('pt-badge')[0].textContent, badge);
+    const start = intro.byClass('pt-main')[0];
+    assert.equal(start.textContent, action);
+    assert.ok(intro.textContent.indexOf(badge) < intro.textContent.indexOf(action));
+    page.cards[1].click();
+    start.click();
+    assert.equal(focused.textContent, COPY[lang].title);
+  }
+});
+
 test('choosing a card puts it on the board and moves focus there', () => {
   const page = show({ reduced: true });
   page.cards[2].click();

@@ -439,6 +439,8 @@
 
 @container prism-cup (max-width: 19em) {
   .prism-cup .pc-heading { justify-content: flex-start; }
+  .prism-cup .pc-name { max-width: calc(100% - 1.6em); gap: .35em; padding-inline: .65em; }
+  .prism-cup .pc-health { margin-left: 0; padding-left: .65em; }
   .prism-cup .pc-action { flex-basis: 100%; }
   .prism-cup .pc-finish { flex-direction: column; text-align: center; }
   .prism-cup .pc-medal { font-size: .68em; }

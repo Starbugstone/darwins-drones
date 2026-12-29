@@ -1,6 +1,7 @@
 const copy = {
   en: {
     title: 'Prism Grotto', replay: 'Cup replay', results: 'Cup result', mock: 'Mock data',
+    profile: 'Profile', viewResult: 'View result',
     scene: 'Pip, an amber star bunny, floats above a glowing row of diamonds.',
     health: '90 HP', pause: 'Pause', resume: 'Resume', skip: 'Skip to result',
     again: 'Replay', home: 'Arcade home', rank: 'Rank', record: 'New personal best!',
@@ -10,6 +11,7 @@ const copy = {
   },
   fr: {
     title: 'Grotte des prismes', replay: 'Rediffusion de la coupe', results: 'Résultat de la coupe',
+    profile: 'Profil', viewResult: 'Voir le résultat',
     scene: 'Pip, un lapin étoilé couleur d’ambre, flotte au-dessus de losanges lumineux.',
     mock: 'Données fictives', health: '90 PV', pause: 'Pause', resume: 'Reprendre',
     skip: 'Passer au résultat', again: 'Revoir', home: 'Accueil de l’arcade', rank: 'Rang',
@@ -19,6 +21,10 @@ const copy = {
     readGap: (value, slower) => `${value} seconde ${slower ? 'de retard' : 'd’avance'} sur l’ancien record.`,
   },
 };
+
+export function splitTimesLabel(lang) {
+  return copy[lang].times;
+}
 
 // Each card compares the player with the same fictional previous best.
 const splits = [
@@ -135,13 +141,17 @@ function score(cards, index, text) {
 
 function actions(text, result, reduced) {
   if (result) {
+    const back = reduced ? text.times : icon('again') + text.again;
     return `
-      <a class="pc-action pc-primary" href="#replay">${icon('again')}${text.again}</a>
+      <a class="pc-action pc-primary" href="#replay">${back}</a>
       <a class="pc-action" href="#home">${icon('home')}${text.home}</a>`;
   }
+  if (reduced) {
+    return `<a class="pc-action pc-primary" href="#results">${text.viewResult}</a>`;
+  }
   return `
-    ${reduced ? '' : '<button class="pc-action pc-primary" type="button"></button>'}
-    <a class="pc-action${reduced ? ' pc-primary' : ''}" href="#results">${text.skip}${icon('skip')}</a>`;
+    <button class="pc-action pc-primary" type="button"></button>
+    <a class="pc-action" href="#results">${text.skip}${icon('skip')}</a>`;
 }
 
 function play(view, cards, text, state, settingsDialog) {
@@ -221,10 +231,11 @@ export function mount(root, {
   const cards = cardsFor(lang, text);
   const result = section === 'results';
   const animated = !result && !reduced;
+  const heading = reduced && !result ? text.times : text[section];
   root.innerHTML = `
     <div class="prism-cup${large ? ' pc-large' : ''}${reduced ? ' pc-static' : ''}${result ? ' pc-result' : ''}" lang="${lang}">
       <header class="pc-heading">
-        <h1><span class="pc-kicker">${text[section]}</span> <strong>${text.title}</strong></h1>
+        <h1><span class="pc-kicker">${heading}</span> <strong>${text.title}</strong></h1>
         <span class="pc-flag">${text.mock}</span>
       </header>
       <div class="pc-frame">
@@ -241,7 +252,11 @@ export function mount(root, {
     </div>`;
 
   const view = root.firstElementChild;
-  for (const label of view.querySelectorAll('[data-pc-player]')) label.textContent = playerName;
+  // Pip is reserved for guests. A profile renames the run, but the picture still shows Pip.
+  const badge = view.querySelector('.pc-name [data-pc-player]');
+  badge.textContent = playerName === 'Pip' ? playerName : `${text.profile} · ${playerName}`;
+  const column = view.querySelector('th[data-pc-player]');
+  if (column) column.textContent = playerName;
   const stop = animated ? play(view, cards, text, replayState, settingsDialog) : null;
   function cleanup() {
     stop?.();
