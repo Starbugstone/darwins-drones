@@ -30,5 +30,5 @@ Preconditions: the baseline. Without both `arcade/tiles/` and `arcade/club/`, on
 
 - `REVIEW` means the text was too small to measure. Judge it from the screenshot.
 - The contrast check covers solid text in English with reduced motion. It skips the gradient home title, icons, borders and the Settings panel, so check those by eye.
-- The Tab check does not open Settings. Smoke covers its keyboard use.
+- The Tab check does not open Settings. Smoke covers its keyboard use, and probe `shell` captures it at 320 pixels.
 - These checks do not replace a screen reader or a real phone. Do not claim either.

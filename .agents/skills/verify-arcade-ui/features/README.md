@@ -6,7 +6,7 @@ Read this index first, then the file for the feature you changed.
 
 - Launch a run and set `V`, `RUN` and `EVIDENCE` as [the skill](../SKILL.md#launch) describes. `"$V" doctor "$RUN"` must pass.
 - Every drive starts in a new browser context: English, no saved settings, no demo profile. No seed data is needed.
-- `composed` is the full arcade. `solo` adds `?solo` to the address, which hides Studio, Rankings and Profile even when they exist.
+- `composed` is the full arcade. `solo` adds `?solo` to the address, which hides Studio, Standings and Profile even when they exist.
 
 ## Features
 
@@ -22,7 +22,7 @@ A change to `arcade/app.js`, `arcade/index.html` or `arcade/style.css` can affec
 
 ## Checks without a browser
 
-These cover structure, wording in both languages and state changes. They do not replace a browser run. Run each only if its files exist:
+These cover structure, wording in both languages and state changes. They do not replace a browser run. Run each only if its files exist. The `node --test` files need Node 22.7 or newer, because they import the arcade's `.js` files as ES modules:
 
 ```sh
 node --test arcade-tests/tiles.test.mjs arcade-tests/club.test.mjs

@@ -54,6 +54,8 @@ async function shell(browser) {
   await page.keyboard.press('Enter');
   assert(await focused(main(page)), 'The skip link must focus the main area');
 
+  const labels = (await nav(page).getByRole('link').allTextContents()).map((text) => text.trim());
+  assert.deepEqual(labels, variant === 'composed' ? ['Arcade', 'Studio', 'Standings', 'Profile'] : ['Arcade']);
   await main(page).getByRole('link', { name: 'Results' }).click();
   await page.waitForURL(`${start}#results`);
   let previous = 'results';
@@ -92,6 +94,17 @@ async function shell(browser) {
   await button(dialog, 'Fermer les paramètres').click();
   await dialog.waitFor({ state: 'hidden' });
   await capture(page, 'settings-kept-after-reload');
+
+  const phone = await open(browser, { width: 320, height: 640, mobile: true });
+  const panel = phone.getByRole('dialog');
+  await visit(phone, 'home');
+  await button(phone, 'Settings').click();
+  await panel.getByRole('combobox', { name: 'Language' }).selectOption('fr');
+  await panel.getByRole('switch', { name: 'Interface agrandie' }).check();
+  assert(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth), 'Settings must not scroll sideways');
+  await capture(phone, 'settings-320-fr-large');
+  await button(panel, 'Terminé').click();
+  await panel.waitFor({ state: 'hidden' });
 }
 
 async function replay(browser) {
@@ -136,6 +149,17 @@ async function replay(browser) {
   await page.waitForURL(`${start}#home`);
 }
 
+/** Counts tiles whose drawing is faded, and tiles faded as a whole, which would fade their focus ring. */
+async function faded(page) {
+  return page.evaluate(async () => {
+    const fades = document.getAnimations().filter((each) => each.effect.getTiming().iterations !== Infinity);
+    await Promise.allSettled(fades.map((each) => each.finished));
+    const cells = [...document.querySelectorAll('[role="gridcell"]')];
+    const count = (nodes) => nodes.filter((node) => getComputedStyle(node).opacity !== '1').length;
+    return { drawings: count(cells.map((cell) => cell.querySelector('svg'))), tiles: count(cells) };
+  });
+}
+
 async function studio(browser) {
   const page = await open(browser);
   await visit(page, 'tiles');
@@ -174,11 +198,23 @@ async function studio(browser) {
   await zoom.getByText('100%', { exact: true }).waitFor();
   await button(page, 'Spotlight this shape').click();
   assert.equal(await button(page, 'Spotlight this shape').getAttribute('aria-pressed'), 'true');
-  await button(page.getByRole('region', { name: 'Tile palette' }), 'Radiant sun').click();
+  const palette = page.getByRole('region', { name: 'Tile palette' });
+  await button(palette, 'Radiant sun').click();
   await closeUp.getByText('From the palette', { exact: true }).waitFor();
   await closeUp.getByText('Radiant sun', { exact: true }).waitFor();
   assert.equal(await selected.count(), 0, 'A palette sample must clear the board selection');
-  await capture(page, 'spotlight-and-palette');
+  assert.deepEqual(await faded(page), { drawings: 0, tiles: 0 }, 'With no matching tile, the board must stay visible');
+  await capture(page, 'spotlight-no-match');
+
+  await button(palette, 'Faceted star').click();
+  const others = await grid.getByRole('gridcell').count() - await grid.getByRole('gridcell', { name: /^Faceted star/ }).count();
+  assert.deepEqual(await faded(page), { drawings: others, tiles: 0 }, 'Only the other drawings must fade');
+  const current = page.locator('[role="gridcell"]:focus');
+  for (let i = 0; i < 40 && !await current.count(); i++) await page.keyboard.press('Shift+Tab');
+  assert.doesNotMatch(await current.getAttribute('aria-label'), /^Faceted star/, 'This check needs a tile that does not match');
+  assert.notEqual(await current.evaluate((el) => getComputedStyle(el, '::after').outlineStyle), 'none', 'The tile must show focus');
+  assert.deepEqual(await faded(page), { drawings: others, tiles: 0 }, 'The focus ring must keep its full strength');
+  await capture(page, 'spotlight-keyboard-return');
 }
 
 async function profile(browser) {
@@ -188,6 +224,7 @@ async function profile(browser) {
   const privacy = club.getByRole('region', { name: 'Privacy' });
   const saved = club.getByRole('region', { name: 'Switch profile' });
   await visit(page, 'standings');
+  assert.equal(await club.getByRole('navigation').count(), 0, 'The header already links to both Club screens');
   await club.getByText('Demo only.', { exact: true }).waitFor();
   assert.equal(await club.getByRole('rowheader').count(), 8);
   await club.getByRole('rowheader', { name: /Pip/ }).waitFor();
@@ -226,9 +263,13 @@ async function profile(browser) {
   await capture(other, 'another-tab-is-guest');
   await other.close();
 
+  await nav(page).getByRole('link', { name: 'Standings' }).click();
+  await club.getByRole('rowheader', { name: /Fern/ }).waitFor();
+  await button(club, 'Manage profile').click();
+  await page.waitForURL(`${start}#profile`);
   await button(club, 'Browse as a guest').click();
   await says('You are browsing as a guest.');
-  await button(club, 'Standings').click();
+  await nav(page).getByRole('link', { name: 'Standings' }).click();
   await club.getByRole('rowheader', { name: /Pip/ }).waitFor();
   assert.equal(await club.getByRole('rowheader', { name: /Fern/ }).count(), 0);
 }

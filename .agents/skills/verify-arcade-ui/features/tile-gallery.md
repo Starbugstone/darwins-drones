@@ -8,7 +8,7 @@ Studio shows six finished mosaics. A visitor puts one on the display board, insp
 - `studio-tile` shows a tile in the close-up.
 - `studio-keys` moves between tiles with the keyboard.
 - `studio-zoom` zooms from 100% to 300% and back.
-- `studio-spotlight` dims the other shapes.
+- `studio-spotlight` dims the drawings of other shapes, if the mosaic has a match.
 - `studio-palette` samples a shape and colour.
 
 ## How to get to it (user POV)
@@ -23,9 +23,11 @@ Preconditions: the baseline, with `arcade/tiles/`. The probe and smoke `composed
 - **Pick a mosaic.** Run `"$V" probe "$RUN" studio`. `See it on the board` moves focus to the board title. `Next mosaic` shows and announces `Sunken Sun`. `Previous mosaic` twice wraps to `Moonglass Atrium`. A gallery card shows `Velvet Lagoon`.
 - **Inspect tiles.** The same probe clicks the first tile. The close-up reads `Row 1, column 1`. Left Arrow stays at the edge, and Control+End selects row 8, column 12.
 - **Zoom.** The same probe chooses `Zoom in` until 300%, where the button is unavailable. `Fit the whole mosaic` returns to 100%.
-- **Spotlight and palette.** The same probe turns on `Spotlight this shape`, then picks `Radiant sun`. The close-up reads `From the palette`, and no tile is selected.
+- **Sample a shape with no match.** The same probe turns on `Spotlight this shape`, then picks `Radiant sun`, which `Velvet Lagoon` does not use. The close-up reads `From the palette`, no tile is selected and the whole board stays visible.
+- **Sample a shape with matches.** The same probe picks `Faceted star`. Only the drawings of other shapes fade.
+- **Return by keyboard.** The same probe presses Shift+Tab until focus is back on the board. The focused tile is not a star, so its drawing is faded, but its focus ring is at full strength.
 - **Check both pages.** Run `"$V" smoke "$RUN" composed` and `"$V" smoke "$RUN" tiles`.
-- **Proof.** Look at `probe-studio/zoomed.png`, `probe-studio/spotlight-and-palette.png` and `smoke-tiles/standalone-selected.png`.
+- **Proof.** Look at `probe-studio/zoomed.png`, `probe-studio/spotlight-no-match.png`, `probe-studio/spotlight-keyboard-return.png` and `smoke-tiles/standalone-selected.png`.
 
 ## Gotchas
 

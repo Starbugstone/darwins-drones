@@ -13,6 +13,12 @@ usage='usage: arcade-verify.sh doctor [RUN]
 skill=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 root=$(cd "${ARCADE_ROOT:-$skill/../../..}" && pwd -P)
 
+# Bash runs these once the current command has ended, so a stopped launch never races Docker.
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 141' PIPE
+trap 'exit 143' TERM
+
 fail() { echo "arcade-verify: $1" >&2; exit "${2:-1}"; }
 ok() { printf 'ok       %s\n' "$*"; }
 bad() { printf 'MISSING  %s\n' "$*"; problems=$((problems + 1)); }
@@ -27,7 +33,7 @@ prerequisites() {
   need local-arcade/preview 'the local web server; without it launch is blocked'
   need arcade-tests/smoke.mjs 'the browser harness; without it smoke and probe are blocked'
   need arcade-tests/package-lock.json 'the pinned Playwright version'
-  for tool in docker curl node npm sha256sum; do
+  for tool in docker curl flock node npm sha256sum; do
     if command -v "$tool" >/dev/null; then ok "$tool"; else bad "$tool (not on PATH)"; fi
   done
   if ! node -e 'process.exit(parseInt(process.versions.node) < 22 ? 1 : 0)' 2>/dev/null; then
@@ -74,6 +80,13 @@ load() {
   url=$(field url)
 }
 
+# One command at a time may use a run. Its child processes inherit the lock, so it holds until
+# the last of them ends, even if this script is killed first.
+lock() {
+  exec 9<"$run/run.txt"
+  flock -n 9 || fail "another command is still using $run; let it finish or stop it, then try again"
+}
+
 # Read-only: is this instance ours, healthy and still the same as the source?
 healthy() {
   local id folder
@@ -92,17 +105,18 @@ healthy() {
 
 launch() {
   local base folder
+  run='' evidence='' project=''
   prerequisites || fail 'prerequisites are missing; nothing was started'
   base=${ARCADE_EVIDENCE:-$root/arcade-tests/screenshots}
   mkdir -p "$base"
   base=$(cd "$base" && pwd -P)
+  trap 'abandon $?' EXIT
   run=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/arcade-verify.XXXXXX")" && pwd -P)
   evidence=$base/verify-$(date +%Y%m%dT%H%M%S)-${run##*.}
-  project=''
-  trap 'abandon $?' EXIT
   mkdir "$evidence"
   printf 'checkout=%s\nevidence=%s\n' "$root" "$evidence" >"$run/run.txt"
-  echo "RUN=$run"
+  lock
+  echo "starting $run"
 
   for folder in arcade local-arcade; do cp -R "$root/$folder" "$run/$folder"; done
   # Apache reads these as another user.
@@ -128,16 +142,21 @@ launch() {
   [[ $url =~ ^http://127\.0\.0\.1:[0-9]+/$ ]] || fail "unexpected preview URL: $url"
   echo "url=$url" >>"$run/run.txt"
   healthy
-  trap - EXIT
+  echo "RUN=$run"
   echo "EVIDENCE=$evidence"
+  # The caller owns the run only from here. Anything earlier removes it.
+  trap - EXIT
 }
 
 abandon() {
+  # A second signal must not interrupt the removal.
+  trap '' HUP INT PIPE TERM
   trap - EXIT
-  (($1 == 0)) && exit 0
-  echo 'arcade-verify: launch failed; removing what it started' >&2
-  clean
-  exit "$1"
+  if [[ -n $run ]]; then
+    echo 'arcade-verify: launch did not finish; removing what it started' >&2
+    clean >&2
+  fi
+  exit "$(($1 == 0 ? 1 : $1))"
 }
 
 harness() {
@@ -150,13 +169,12 @@ harness() {
 }
 
 # Installed into the run: an install in the shared cache can delete other projects' browsers.
+# Drives look for browsers/, so it appears only once the download is complete.
 browser() {
-  mkdir -p "$run/browsers"
   harness
-  npx --no-install playwright install --only-shell chromium || {
-    rm -rf -- "$run/browsers"
-    fail 'the browser download failed'
-  }
+  [[ ! -d $run/browsers ]] || { echo 'ok       this run already has its browser'; return; }
+  PLAYWRIGHT_BROWSERS_PATH=$run/browsers.part npx --no-install playwright install --only-shell chromium
+  mv "$run/browsers.part" "$run/browsers"
 }
 
 # Each drive gets its own folder with screenshots and the console transcript.
@@ -203,7 +221,6 @@ clean() {
     [[ -z $left ]] || fail "$project still has resources; kept $run"
   fi
   rm -rf -- "$run"
-  [[ -s $evidence/source.txt ]] || echo 'arcade-verify: this run saved no source record' >&2
   echo "removed  $run"
   echo "kept     $evidence"
 }
@@ -214,7 +231,7 @@ case $command in
   doctor)
     if [[ -z ${2:-} ]]; then prerequisites; else load "$2"; healthy; fi
     ;;
-  browser|clean) load "${2:-}"; "$command" ;;
-  smoke|probe) load "${2:-}"; "$command" "${3:-}" ;;
+  browser|clean) load "${2:-}"; lock; "$command" ;;
+  smoke|probe) load "${2:-}"; lock; "$command" "${3:-}" ;;
   *) fail "$usage" 2 ;;
 esac

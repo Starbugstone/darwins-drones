@@ -22,7 +22,7 @@ V=.agents/skills/verify-arcade-ui/scripts/arcade-verify.sh
 "$V" doctor
 ```
 
-You need Bash, `curl`, `sha256sum`, Node 22 or newer with npm, and Docker with Compose v2 running on this machine. The UI arrives in stages, so a checkout may hold only part of it:
+You need Bash, `curl`, `flock`, `sha256sum`, Node 22 or newer with npm, and Docker with Compose v2 running on this machine. The UI arrives in stages, so a checkout may hold only part of it:
 
 | Missing | What you can still verify |
 | --- | --- |
@@ -40,14 +40,16 @@ Never write or copy in a missing folder to get past this check. If the folders s
 
 Launch copies `arcade/`, `local-arcade/` and the harness into a new temporary directory and starts the project's own `./preview arcade` there. That preview names its Compose project after its path, so this run gets its own container, network, volume and free loopback port. A preview already open for the checkout is left alone, and several runs can coexist.
 
-The run is ready when launch prints `ok … serves http://127.0.0.1:PORT/` and then `EVIDENCE=…`. By then the container is healthy, PHP answers and the page matches the copied source. Set the two values it prints:
+The run is ready when launch exits 0 and its last lines are `RUN=…` and `EVIDENCE=…`. By then the container is healthy, PHP answers and the page matches the copied source. Set both values:
 
 ```sh
 RUN=<path after RUN=>
 EVIDENCE=<path after EVIDENCE=>
 ```
 
-If launch fails, it removes what it started. The first launch on a machine downloads the `php:8.3-apache` image.
+If launch fails or is interrupted, it exits with an error and removes what it started. After an interruption, give it up to a minute: it lets the current Docker command end first. Only a forced kill can leave a run behind; the `starting` line gives the path to clean.
+
+The first launch on a machine downloads the `php:8.3-apache` image.
 
 The copy is a snapshot. After you edit the UI, clean this run and launch again.
 
@@ -68,6 +70,8 @@ This is read-only. It checks that the healthy container and port belong to this 
 "$V" probe "$RUN"            # or one of: shell replay studio profile a11y
 ```
 
+Only one command can use a run at a time. To drive in parallel, launch another run.
+
 Read the [feature map](features/README.md) to choose commands for a change. For a full proof, run both without a name.
 
 The harness uses its pinned Playwright version. If `arcade-tests/node_modules` lacks it, the locked packages are installed inside the run. For the browser, choose one:
@@ -87,7 +91,7 @@ Everything is saved in `$EVIDENCE`, a new folder under `arcade-tests/screenshots
 | File | Shows |
 | --- | --- |
 | `source.txt` | Revision, uncommitted files and a checksum of every file under test |
-| `smoke-*/`, `probe-*/` | Full-page screenshots, and `console.log` ending with the exit code |
+| `smoke-*/`, `probe-*/` | Full-page screenshots, and `console.log` ending with the exit code. No exit line means the drive was interrupted |
 | `probe-*/*.aria.txt` | What assistive technology receives on the same screen |
 | `probe-a11y/report.txt` | Tab order and contrast for each screen and width |
 | `server.log` | Apache log, saved during clean |
@@ -102,7 +106,7 @@ A valid proof meets these standards:
 
 ## Cleanup
 
-Always clean up, including after a failed drive.
+Always clean up, including after a failed drive. Let `smoke`, `probe` or `browser` finish first, or stop it. Clean refuses while any of their processes is still running, and changes nothing.
 
 ```sh
 "$V" clean "$RUN"
