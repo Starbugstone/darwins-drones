@@ -169,11 +169,11 @@ def rings(name, parent, rows, materials, sub=1, reverse=False):
     return surface(name, parent, [v for row in rows for v in row], faces, mats, slots, sub)
 
 
-def bean(name, parent, center, size, material, rot=(0, 0, 0), taper=0):
+def bean(name, parent, center, size, material, rot=(0, 0, 0)):
     rows = []
     for i in range(1, 20):
         h = -pi / 2 + i * pi / 20
-        r = cos(h) * (1 - taper * sin(h))
+        r = cos(h)
         rows.append([(size[0] * r * cos(a), size[1] * r * sin(a), size[2] * sin(h))
                      for a in angles(40)])
     obj = rings(name, parent, rows, material)
@@ -193,7 +193,7 @@ def oval(a, p):
 
 # Local front is -Y. Turn the face past the camera and tilt the two ears together.
 head = group("01 • Pip", (-.29, 0, .04), (-5, -8, -20))
-body = group("02 • Paws", (.14, .06, -2.05), (-5, -12, -9))
+body = group("02 • Sherbet", (.092, .034, -2.122), (-6, -9, -6))
 wrap = group("03 • Scarf", (.07, 0, -1.77), (0, -5, -9))
 
 # Continuous sculpt from the domed face, through the recessed piping, out to the cheeks.
@@ -348,48 +348,84 @@ ear("Flop", [
     (3.161, -.24, 1.615, -.018, -.025, .04),
 ])
 
-# Small, tucked-in body, with a pair of flung-out mittens.
-bean("Tangerine", body, (0, 0, -.26), (.995, .878, .879), sun, taper=-.08)
-bean("Vanilla bib", body, (-.139, -.6, -.378), (.68, .325, .592), custard, (-10, 0, -9))
-bean("Skipping foot", body, (-.639, -.274, -.81), (.41, .476, .565), sun, (48, 26, -6), .18)
-bean("Kicking foot", body, (.762, .073, -1.152), (.479, .463, .622), sun, (-19, -29, 0), .23)
-# The lifted mitten curves around the cheek, with a soft peach pad.
-hand = [
-    (-.594, -.36, .12, -.091, .261, .27),
-    (-1.085, -.691, .034, .032, .371, .381),
-    (-1.541, -1.019, .107, .164, .319, .384),
-    (-1.878, -1.364, .38, .268, .204, .397),
-    (-2.049, -1.666, .694, .398, .083, .421),
-    (-2.096, -1.807, 1.008, .487, .041, .451),
-    (-2.066, -1.837, 1.291, .431, .017, .37),
-    (-2.025, -1.849, 1.478, .264, -.004, .24),
-    (-2.004, -1.838, 1.547, .032, 0, .027),
-]
+# Three floating sweets repeating the face's dark indigo and icy mint.
+blackberry = candy("Blackberry glaze", [(0, "28115f"), (.34, "302475"), (.77, "5543aa"),
+                                        (1, "6e66ff")], .29, .23, .056)
+ocean = candy("Turquoise edge", "079be8", .25, .16, .64)
+mint = candy("Mint light", "2afaff", .25, .12, 1.55)
+frost = candy("Sugar light", "c6ffff", .18, .07, 2.4)
 
 
-def mitten(a, t, d=0):
-    x, y, z, u, v, r = interpolate(hand, t)
-    return x + u*sin(a), y - r*cos(a) - d, z + v*sin(a)
+def sweet(name, parent, sections):
+    """Sculpt a bonbon from its painted bands, working from bottom to top."""
+    return rings(name, parent, [[(r*cos(a), r*sin(a), z) for a in angles(64)]
+                                for z, r, _ in sections], [m for z, r, m in sections[:-1]], 2)
 
 
-rings("Waving", body, [[mitten(a, i / 64) for a in angles(48)] for i in range(65)], sun)
-bean("Thumb", body, (-1.681, -1.96, .849), (.221, .237, .284), honey, (15, 23, 0))
+def halo(parent, radius, height, tilt, weight):
+    # A continuous loop of luminous icing with a blue underside.
+    section = [(.56, -1.19, blackberry), (.99, -.82, ocean), (1.11, -.07, mint),
+               (1.08, .27, mint), (.84, .62, frost), (.52, .81, frost),
+               (-.55, .81, mint), (-.94, .64, mint), (-1, -.19, ocean),
+               (-.86, -.82, ocean), (-.5, -1.19, blackberry)]
+    n = 64
+    verts, faces, slots = [], [], []
+    palette = [ocean, mint, frost, blackberry]
+    for i, (dr, dz, mat) in enumerate(section):
+        for j, a in enumerate(angles(n)):
+            r = radius + weight*dr
+            verts.append((r*cos(a), r*sin(a), weight*dz))
+            s = (i + 1) % len(section)
+            q = (j + 1) % n
+            faces.append((i*n + j, i*n + q, s*n + q, s*n + j))
+            slots.append(palette.index(mat))
+    obj = surface("Sugar halo", parent, verts, faces, palette, slots, 1)
+    # Keep bright arcs off the cheeks so the expression stays readable.
+    obj.visible_glossy = False
+    obj.location.z = height
+    obj.rotation_euler.x = radians(tilt)
+    return obj
 
 
-def pad(name, angle, t, width, length):
-    patch(name, body, [oval(a, 2.1) for a in angles(40)],
-          lambda x, z, d: mitten(angle + width*x, t + length*z, d),
-          [(1, -.02, pink), (1, .018, pink), (.866, .036, pink), (.61, .052, pink),
-           (.35, .059, pink), (.07, .061, pink)])
+sweet("Pip • sherbet drop", body, [
+    (-.814, .04, frost), (-.791, .296, mint), (-.74, .478, ocean),
+    (-.695, .547, blackberry), (-.654, .676, blackberry), (-.555, .791, blackberry),
+    (-.498, .847, plum), (-.444, .892, honey), (-.365, .975, sun),
+    (-.182, 1.043, sun), (.067, 1.08, sun), (.373, .947, sun), (.462, .809, honey),
+    (.481, .047, honey)
+])
+halo(body, .613, -1.14, -5, .054)
+sparkle("Wish", body, .164, (-.159, -.645, -1.307), (6, 6, 7))
 
 
-pad("Palm", .015, .571, .503, .085)
-pad("Paw pad", -.479, .687, .177, .038)
-pad("Paw pad", -.084, .73, .172, .043)
-pad("Paw pad", .34, .719, .167, .04)
+def paw_pod(name, pos, rot, size, side):
+    pod = group(name, pos, rot)
+    pod.scale = (size, size, size)
+    sweet("Paw • tangerine puff", pod, [
+        (-.524, .045, frost), (-.492, .257, mint), (-.438, .388, ocean),
+        (-.396, .435, blackberry), (-.386, .485, blackberry), (-.31, .586, blackberry),
+        (-.227, .647, honey), (-.171, .698, sun), (-.069, .742, sun),
+        (.057, .74, sun), (.235, .68, sun), (.398, .56, sun),
+        (.58, .341, sun), (.634, .071, sun),
+    ])
+    crest = bean("Paw • medallion", pod, (0, -.673, .095), (.342, .107, .308),
+                 plum, (-18, 0, 0))
+    bean("Paw • heart", crest, (0, -.109, -.073), (.146, .029, .12), ice)
+    for x, z in ((-.157, .08), (0, .145), (.157, .08)):
+        bean("Paw • toe", crest, (x, -.092, z), (.059, .024, .073), ice)
+    bean("Gleam", pod, (.39*side, -.397, .361), (.095, .039, .048), soft_glint,
+         (-43, 29*side, 33*side))
+    loop = halo(pod, .966, .725, 8, .092)
+    sparkle("Halo star", loop, .205, (.856*side, -.626, .091), (-8, 2, 9))
 
 
-bean("Trailing", body, (1.293, -.569, -.556), (.42, .428, .813), sun, (-12, -51, 10), .19)
+paw_pod("04 • Left paw", (-2.28, -2.373, -2.661), (8, 12, 4), .951, -1)
+paw_pod("05 • Right paw", (2.537, -1.57, -2.683), (8, -12, -14), 1.021, 1)
+
+sparkle("Star crumb", body, .134, (1.444, -.91, -.877), (0, 7, 5))
+bean("Sugar bead", body, (1.159, -.84, -.734), (.048, .042, .052), ice)
+sparkle("Star crumb", body, .134, (-1.328, -.94, -.492), (0, 11, 5))
+bean("Sugar bead", body, (-1.102, -.82, -.697), (.053, .044, .056), ice)
 
 
 def collar(name, sections, material, tilt, phase):
@@ -399,7 +435,7 @@ def collar(name, sections, material, tilt, phase):
 
 collar("Scarf • rolled edge", [
     (-.407, .69, .66), (-.401, .94, .893), (-.331, 1.097, 1.014),
-    (-.215, 1.155, 1.068), (-.073, 1.17, 1.124), (.123, 1.098, 1.06), (.163, .78, .68)
+    (-.215, 1.155, 1.068), (-.073, 1.17, 1.124), (.123, 1.13, 1.06), (.163, .78, .68)
 ], berry, .09, 1.7)
 collar("Scarf • fold", [
     (-.217, .813, .865), (-.176, 1.052, 1.124), (-.095, 1.153, 1.188),
@@ -424,23 +460,23 @@ def ribbon(name, sections, mat):
 
 ribbon("Scarf • flutter", [
     (1.01, .28, .09, -.12, .21, .1, 0),
-    (1.517, .41, .368, -.171, .359, .121, .141),
-    (2.095, .47, .614, -.064, .441, .118, .122),
-    (2.699, .532, .471, .12, .464, .132, -.034),
-    (3.238, .59, .294, .026, .451, .103, -.136),
-    (3.662, .64, .502, -.15, .355, .096, -.147),
-    (3.974, .566, .786, -.152, .228, .077, -.112),
-    (4.134, .504, 1.096, -.027, .028, .028, -.016),
+    (1.517, .41, .88, -.171, .359, .121, .141),
+    (2.095, .47, 1.331, -.064, .441, .118, .122),
+    (2.699, .532, 1.404, .12, .464, .132, -.034),
+    (3.238, .59, 1.199, .026, .451, .103, -.136),
+    (3.662, .64, 1.389, -.15, .355, .096, -.147),
+    (3.974, .566, 1.739, -.152, .228, .077, -.112),
+    (4.134, .504, 2.042, -.027, .028, .028, -.016),
 ], scarf)
 ribbon("Scarf • curl", [
     (1.059, .16, .005, .103, .188, .092, 0),
-    (1.544, .144, -.044, .017, .226, .093, .045),
-    (1.998, .205, -.136, .068, .286, .085, .052),
-    (2.41, .183, -.37, .168, .301, .104, .096),
-    (2.763, .163, -.614, .083, .29, .094, .117),
-    (3.082, .132, -.737, -.08, .206, .079, .089),
-    (3.346, .174, -.739, -.13, .122, .06, .048),
-    (3.533, .257, -.707, -.034, .025, .02, .009),
+    (1.544, .144, .564, .017, .226, .093, .045),
+    (1.998, .205, .777, .068, .286, .085, .052),
+    (2.41, .183, .731, .168, .301, .104, .096),
+    (2.763, .163, .565, .083, .29, .094, .117),
+    (3.082, .132, .42, -.08, .206, .079, .089),
+    (3.346, .174, .401, -.13, .122, .06, .048),
+    (3.72, .257, .502, -.034, .025, .02, .009),
 ], berry)
 
 
@@ -488,7 +524,7 @@ softbox("Bounce • pool", (1.29, 2.81, -4.94), 251, "46eeff", 1.7, spread=3.9)
 camera = bpy.data.cameras.new("Portrait")
 camera.type = "ORTHO"
 camera.ortho_scale = 8.16
-scene.camera = pose(bpy.data.objects.new("Portrait", camera), loc=(.619, -18, .099), rot=(90, 0, 0))
+scene.camera = pose(bpy.data.objects.new("Portrait", camera), loc=(.494, -18, .099), rot=(90, 0, 0))
 scene.render.engine = "CYCLES"
 scene.cycles.device = "CPU"
 scene.cycles.samples = args.samples
@@ -504,7 +540,8 @@ scene.view_settings.view_transform = "Khronos PBR Neutral"
 settings = scene.render.image_settings
 settings.file_format = "WEBP" if args.out.suffix.lower() == ".webp" else "PNG"
 settings.color_mode = "RGBA"
-settings.quality = 100
+# Quality 99 keeps the full alpha channel while compressing the colour gradients.
+settings.quality = 99
 args.out.parent.mkdir(parents=True, exist_ok=True)
 scene.render.filepath = str(args.out.resolve())
 if args.blend:
