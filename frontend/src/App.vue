@@ -4,19 +4,17 @@ import { useRoute } from 'vue-router'
 import { PopoverRoot, PopoverTrigger, PopoverContent, PopoverClose, PopoverPortal } from 'reka-ui'
 import Icon from './components/Icon.vue'
 import Notices from './notices/Notices.vue'
+import { useDisplayPreferences } from './displayPreferences'
 import { useSession } from './session'
-import type { Lang } from './guest'
 import type { StageRenderer } from './stage/stage'
 import mark from '../../arcade/art/mark.svg'
 
 const session = useSession()
 const route = useRoute()
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
-const reduced = ref(motion.matches)
-const large = ref(false)
-const use2d = ref(false)
+const browserLang = /^fr(?:-|$)/i.test(navigator.language) ? 'fr' : 'en'
+const { lang, large, reduced, use2d, syncMotion } = useDisplayPreferences(browserLang, motion.matches)
 const renderer = ref<StageRenderer>()
-const lang = ref<Lang>(/^fr(?:-|$)/i.test(navigator.language) ? 'fr' : 'en')
 const main = ref<HTMLElement>()
 const destinations = ['training', 'workshop', 'profile'] as const
 const t = computed(() => lang.value === 'fr' ? {
@@ -40,10 +38,10 @@ const graphicsStatus = computed(() => {
   return use2d.value ? t.value.canvas : t.value.fallback
 })
 
-function syncMotion() { reduced.value = motion.matches }
-motion.addEventListener('change', syncMotion)
+function motionChanged() { syncMotion(motion.matches) }
+motion.addEventListener('change', motionChanged)
 onBeforeUnmount(() => {
-  motion.removeEventListener('change', syncMotion)
+  motion.removeEventListener('change', motionChanged)
   session.cancel()
 })
 watchEffect(() => {
