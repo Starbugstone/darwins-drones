@@ -1,0 +1,205 @@
+import { toRaw } from 'vue'
+import { paintCavern, sceneryKey } from './cavern'
+import { drawGateCue, gateCue } from './gates'
+import { caveMask, clipFlight, flightRadius, readFlightPose } from './hitbox'
+import { comparisonTags, crowdOpacity, marker, rays, sprite, stamp, stopped, trail } from './markers'
+import { rasterize } from './mesh'
+import { overview } from './overview'
+import { makePip } from './pip'
+import { projection } from './projection'
+import { amber, clamp, emptyPose, readPose, visibleCount, wallAt, type Pose, type ReplayNames, type StageProps } from './replay'
+import type { Sample, Tape } from '../types'
+
+export function createStage(background: HTMLCanvasElement, foreground: HTMLCanvasElement, overlay: HTMLCanvasElement, surface: HTMLCanvasElement) {
+  const vista = background.getContext('2d')!
+  const walls = foreground.getContext('2d')!
+  const ctx = overlay.getContext('2d')!
+  let gpu: ReturnType<typeof projection>
+  let w = 0, h = 0, ratio = 1
+  let course: Tape | Sample | undefined
+  let key = ''
+  let scene: ReturnType<typeof paintCavern>
+  let mask: Path2D | undefined
+  let inset: ReturnType<typeof overview> | undefined
+  const poses: Pose[] = [emptyPose(), emptyPose()]
+  const opacity: number[] = []
+  const tags = comparisonTags()
+  const focus = emptyPose(), previous = emptyPose()
+  let pip: HTMLCanvasElement, ghost: HTMLCanvasElement
+  const fleet: HTMLCanvasElement[] = []
+  let flight = false
+  let palette: string | undefined, accessory: string | undefined, expression: string | undefined
+
+  try {
+    gpu = projection(surface)
+  } catch {
+    // A browser can provide a context but fail to initialise the renderer.
+    surface.hidden = true
+  }
+
+  function pose(x: number, y: number, size: number, angle: number) {
+    if (gpu) gpu.pose(x, y, size, angle)
+    else stamp(ctx, pip, x, y, size, angle)
+  }
+
+  function resize(width: number, height: number, density: number) {
+    w = width
+    h = height
+    ratio = density
+    for (const canvas of [background, foreground, overlay]) {
+      const scale = canvas === foreground ? Math.max(ratio, 1.6) : ratio
+      canvas.width = Math.round(w * scale)
+      canvas.height = Math.round(h * scale)
+      canvas.getContext('2d')!.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0)
+    }
+    gpu?.resize(w, h, ratio)
+  }
+
+  function render(props: StageProps, width: number, height: number, density: number, follow: boolean, effects: boolean, names: ReplayNames, full = false) {
+    if (!width || !height) return
+    const sample = toRaw(props.sample), runs = toRaw(props.comparison)
+    const terrain = sample ?? runs?.latest.tape
+    const dpr = clamp(density, 1, 2)
+    const resized = w !== width || h !== height || ratio !== dpr
+    if (resized) resize(width, height, dpr)
+    if (resized || course !== terrain) {
+      course = terrain
+      const next = sceneryKey(course)
+      if (resized || key !== next) {
+        key = next
+        scene = paintCavern(vista, walls, w, h, m => gpu?.cavern(m) ?? rasterize(m, w, h, ratio), key, course)
+        mask = course && caveMask(course)
+        inset = undefined
+      }
+    }
+    const look = props.look
+    if (!pip || flight !== !!terrain || palette !== look?.palette || accessory !== look?.accessory || expression !== look?.expression) {
+      flight = !!terrain
+      palette = look?.palette
+      expression = look?.expression
+      accessory = look?.accessory
+      const model = makePip(look, flight)
+      gpu?.model(model)
+      pip = rasterize(model, 100, 100, 5)
+      if (flight) ghost = sprite(pip, amber, -1)
+      fleet.length = 0
+    }
+    ctx.clearRect(0, 0, w, h)
+    if (!scene || !terrain || !mask) {
+      pose(w * .5, h * .49, Math.min(w * .54, h * .69), .075)
+      return
+    }
+
+    const { timeMs, reduced, showRays, showTrail } = props
+    const n = sample ? visibleCount(sample, props.visible) : 2
+    if (sample && n > 1 && !fleet.length) {
+      for (const [tone, rim] of [['orchid', '#d2bcff'], ['mint', '#7effcf'], ['lagoon', '#89f1ff'], ['sunrise', '#ffe494']] as const) {
+        if (tone === (palette ?? 'sunrise')) continue
+        const avatar = makePip({ name: '', palette: tone, expression: expression ?? 'smile', accessory: accessory ?? 'none' }, true)
+        fleet.push(sprite(rasterize(avatar, 100, 100, 1.28), rim, fleet.length))
+      }
+    }
+    const smooth = !reduced && (!!sample || !showRays)
+    while (poses.length < n) poses.push(emptyPose())
+    for (let i = 0; i < n; i++) {
+      const track = sample ? sample.tracks[i]! : (i ? runs!.early : runs!.latest).tape.frames
+      readFlightPose(poses[i]!, track, timeMs, smooth, terrain)
+    }
+    const { camera } = scene
+    const { view } = camera
+    const lead = poses[0]!
+    if (!n) {
+      scene.draw(ctx, lead, false, false, 0, full)
+      gpu?.clear()
+      return
+    }
+    // A short trailing camera average, recomputed from the tape on every
+    // seek. The selected pilot and all telemetry retain their own timestamp.
+    if (follow && !reduced) {
+      const track = sample ? sample.tracks[0]! : runs!.latest.tape.frames
+      const end = track.at(-1)
+      const t = end ? Math.min(timeMs, Array.isArray(end) ? end[0]! : end.t) : timeMs
+      readPose(focus, track, t, true)
+      readPose(previous, track, Math.max(0, t - 120), true)
+      if (previous.index >= 0) {
+        focus.x += (previous.x - focus.x) * .32
+        focus.y += (previous.y - focus.y) * .32
+      }
+      if (lead.index >= 0) focus.y = camera.followY(lead.y, focus.y)
+    }
+    scene.draw(ctx, follow && !reduced ? focus : lead, follow, effects && !reduced, timeMs, full)
+    const radius = flightRadius(view)
+    const crowd = !!sample && n > 1 && camera.scrolling && lead.index >= 0
+    if (crowd) {
+      const x = view.x(lead.x), y = view.y(lead.y)
+      for (let i = 1; i < n; i++) {
+        const p = poses[i]!
+        opacity[i] = crowdOpacity(Math.hypot(view.x(p.x) - x, view.y(p.y) - y), radius)
+      }
+    }
+    ctx.save()
+    clipFlight(ctx, view, mask)
+    if (!sample && runs && showRays && lead.index >= 0) rays(ctx, view, runs.latest.tape.frames[lead.index]!)
+    if (showTrail) {
+      for (let i = n - 1; i >= 0; i--) {
+        if (crowd) ctx.globalAlpha = i ? opacity[i]! : 1
+        if (sample) trail(ctx, view, sample.tracks[i]!, poses[i]!, false, i === 0 ? 0 : n > 48 ? 4 : 16)
+        else trail(ctx, view, (i ? runs!.early : runs!.latest).tape.frames, poses[i]!, !!i)
+      }
+    }
+
+    const size = 2 * radius
+    for (let i = n - 1; i >= 0; i--) {
+      const p = poses[i]!
+      if (p.index < 0) continue
+      const x = view.x(p.x), y = view.y(p.y)
+      if (x < -size || x > w + size || y < -size || y > h + size) {
+        if (!i) gpu?.clear()
+        continue
+      }
+      if (i === 0) {
+        const roof = view.y(wallAt(terrain.roof, p.x))
+        const headroom = y - (camera.scrolling ? Math.max(60, roof) : roof) - radius
+        marker(ctx, x, y, radius, headroom < (crowd ? 15 : 10) ? 'below' : 'above', reduced, crowd)
+        pose(x, y, size, p.angle)
+      } else if (sample) {
+        const alpha = crowd ? opacity[i]! : 1
+        ctx.globalAlpha = alpha * (p.ended ? .54 : n > 48 ? .68 : .87)
+        stamp(ctx, fleet[(i - 1) % fleet.length]!, x, y, size, p.angle)
+        ctx.globalAlpha = alpha
+      } else {
+        const shared = lead.index >= 0 && Math.hypot(view.x(lead.x) - x, view.y(lead.y) - y) < 3
+        marker(ctx, x, y, radius, shared ? 'overlap' : 'early', reduced)
+        ctx.globalAlpha = .84
+        stamp(ctx, ghost, x, y, size, p.angle)
+      }
+      if (sample && p.ended) stopped(ctx, x, y, radius, p.x > terrain.length / 2)
+      ctx.globalAlpha = 1
+    }
+    ctx.restore()
+    const cue = gateCue(camera, lead, props.lang)
+    if (!sample && runs) {
+      tags.layout(camera, names, lead, poses[1]!, cue)
+      tags.draw(ctx)
+    }
+    if (lead.index < 0) gpu?.clear()
+    if (camera.zoom > 1 || camera.scrolling) {
+      inset ??= overview(terrain, camera)
+      const label = inset(ctx, poses, n, !sample, props.lang)
+      if (cue) drawGateCue(ctx, cue)
+      if (label) return cue ? `${label}. ${cue.description}` : `${label}.`
+    }
+  }
+
+  return {
+    render,
+    fallback() {
+      gpu?.dispose()
+      gpu = undefined
+      surface.hidden = true
+    },
+    dispose() {
+      gpu?.dispose()
+    },
+  }
+}

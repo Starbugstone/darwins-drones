@@ -1,0 +1,135 @@
+import { h } from 'vue'
+import { renderToString } from 'vue/server-renderer'
+import { expect, it } from 'vitest'
+import Setup from '../components/Setup.vue'
+import { defaultConfig, type Config, type Lang } from '../types'
+import { applyPreset } from './config'
+import { arrange, chooseCourse, initialSections, sectionChoices, shapes, styles } from './course'
+import { labels } from './labels'
+
+const render = (lang: Lang, modelValue: Config, maxScreens?: number, disabled = false) =>
+  renderToString(h(Setup, { modelValue, lang, disabled, maxScreens }))
+
+const courseRadios = (html: string) => html.match(/<input\b[^>]*name="[^"]*-style"[^>]*>/g) ?? []
+const offers = (html: string) => html.match(/<button[^>]*data-testid="route-choice"[^>]*>/g) ?? []
+const current = (html: string) => html.match(/data-testid="route-current"[^>]*>(.*?)<\/output>/s)?.[1]
+  .replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
+
+for (const lang of ['en', 'fr'] as const) {
+  it(`starts in the open chamber and keeps the warm-up and other choices in ${lang}`, async () => {
+    const initial = defaultConfig()
+    const html = await render(lang, initial)
+    const radios = courseRadios(html)
+    const names = lang === 'en'
+      ? ['Open chamber', 'First flight', 'Wide bend', 'Gentle turns', 'Fully random', 'Custom']
+      : ['Salle ouverte', 'Premier vol', 'Virage large', 'Virages doux', 'Tout aléatoire', 'Sur mesure']
+    expect(radios.map(tag => tag.match(/aria-label="([^"]+)"/)?.[1])).toEqual(names)
+    expect(radios.filter(tag => tag.includes(' checked'))).toEqual([radios[0]])
+    expect(radios[0]).toContain('value="chamber"')
+    expect(html).toContain(labels[lang].intro.chamber)
+    expect(html).toContain(labels[lang].intro.starter)
+    expect(html).toContain('2 ' + labels[lang].plan.screens)
+    expect(html).toContain('2/6 ' + labels[lang].plan.unlocked)
+    expect(html).toContain(labels[lang].plan.nextUnlock + ' 5 ' + labels[lang].plan.total)
+    expect(html).toMatch(/<button[^>]*data-testid="route-add"[^>]* disabled/)
+    expect(html).toMatch(/<button[^>]*data-testid="route-remove"[^>]* disabled/)
+  })
+
+  it(`explains the correct gate openings for each course in ${lang}`, async () => {
+    const { gates, styles: courses } = labels[lang]
+    for (const style of styles) {
+      const config = chooseCourse(defaultConfig(), style, initialSections())
+      const html = await render(lang, config)
+      const checked = courseRadios(html).filter(tag => tag.includes(' checked'))
+      expect(checked).toHaveLength(1)
+      expect(checked[0]).toContain(`value="${style}"`)
+      expect(html).toContain(courses[style].hint)
+      expect(html.includes(gates.fullHeight)).toBe(style === 'starter')
+      expect(html.includes(gates.bands)).toBe(style !== 'starter')
+      expect(html.includes('class="planner"')).toBe(style === 'custom')
+      expect(html).toContain('data-testid="route-seed"')
+      expect(html).toContain(lang === 'en'
+        ? 'the five Custom suggestions. Each recorded cave has its own seed.'
+        : 'les cinq suggestions du mode Sur mesure. Chaque grotte enregistrée a sa propre graine.')
+      expect(html).toContain('data-testid="route-length"')
+      expect(html).toContain('data-testid="route-reroll"')
+    }
+    expect(courses.starter.hint).toContain(courses.chamber.name)
+  })
+
+  // Each first pass earns an equal share, even if the flight fails later.
+  it(`explains how checkpoints share their reward in ${lang}`, async () => {
+    const [name, share, hint] = lang === 'en'
+      ? ['First pass of each checkpoint', 'the checkpoints in each cave share 200 points equally', 'Extra points for checkpoints']
+      : ['Premier passage à chaque point de contrôle', 'les points de contrôle de chaque grotte se partagent 200 points à parts égales', 'Les points de contrôle rapportent plus']
+    const html = await render(lang, applyPreset(defaultConfig(), 'precision'))
+    expect(html.match(/<label for="[^"]*checkpoint"[^>]*>([^<]+)/)?.[1]).toBe(name)
+    expect(html).toContain(`aria-label="${name}"`)
+    expect(html).toContain(share)
+    expect(html).toContain(hint)
+  })
+
+  it(`renders five labelled offers at the first screen and honours the saved pick in ${lang}`, async () => {
+    const { plan } = labels[lang]
+    const config = chooseCourse(defaultConfig(), 'custom', undefined, [2, 4])
+    const html = await render(lang, config, 3)
+    const cards = offers(html)
+    expect(cards).toHaveLength(5)
+    expect(cards.filter(tag => tag.includes('aria-pressed="true"'))).toEqual([cards[2]])
+    expect(current(html)).toContain(plan.selected + ' ' + plan.option + ' 3')
+    sectionChoices(config.route!.seed, 0).forEach(({ shape, difficulty, hazard }, i) => {
+      expect(cards[i]).toContain([plan.option + ' ' + (i + 1), plan.shapes[shape], plan.levels[difficulty],
+        plan.hazard + ' · ' + plan.hazards[hazard!]].join(', '))
+    })
+    expect(html.match(/data-testid="route-section"/g)).toHaveLength(2)
+    expect(html).toContain(plan.nextUnlock + ' 10 ' + plan.total)
+    expect(html).not.toMatch(/<button[^>]*data-testid="route-add"[^>]* disabled/)
+    expect(html).toMatch(/<button[^>]*data-testid="route-previous"[^>]* disabled/)
+    expect(html).not.toMatch(/<button[^>]*data-testid="route-next"[^>]* disabled/)
+    expect(html).toContain(plan.seedHint)
+    expect(html).toContain(plan.replace)
+  })
+
+  it(`keeps an edited shape outside the five offers visible with its original pick in ${lang}`, async () => {
+    const { plan } = labels[lang]
+    const config = chooseCourse(defaultConfig(), 'custom', undefined, [1, 4])
+    const cards = sectionChoices(config.route!.seed, 0)
+    const missing = shapes.find(shape => shape !== 'random' && !cards.some(card => card.shape === shape))!
+    config.sections![0] = { shape: missing, difficulty: 'hard', hazard: 'magma' }
+    const html = await render(lang, config)
+    expect(current(html)).toBe([plan.edited, plan.original, 2, plan.shapes[missing], plan.levels.hard, plan.hazards.magma].join(' '))
+    expect(offers(html)).toHaveLength(5)
+    expect(offers(html).every(tag => tag.includes('aria-pressed="false"'))).toBe(true)
+    expect(html).toContain('>' + plan.reorder + '<')
+    expect(html).toContain(`aria-label="${plan.left}"`)
+    expect(html).toContain(`aria-label="${plan.right}"`)
+    const sketch = html.split('data-testid="route-current"')[0]
+    expect(sketch).toContain(lang === 'en' ? '>Hard<' : '>Difficile<')
+  })
+
+  it(`follows the stored pick across a move, even if the form matches a different offer in ${lang}`, async () => {
+    const { plan } = labels[lang]
+    const config = chooseCourse(defaultConfig(), 'custom', undefined, [0, 4])
+    const target = sectionChoices(config.route!.seed, 0)[1]
+    config.sections![1] = target
+    const result = arrange(config.sections!, 1, 'left', config.route)!
+    const moved = chooseCourse(config, 'custom', result.sections, result.picks)
+    const html = await render(lang, moved)
+    expect(current(html)).toContain(plan.edited + ' ' + plan.original + ' 5 ' + plan.shapes[target.shape])
+    expect(offers(html).some(tag => tag.includes('aria-pressed="true"'))).toBe(false)
+  })
+
+  it(`limits the preview without rewriting a longer saved plan or an active session in ${lang}`, async () => {
+    const config = chooseCourse({ ...defaultConfig(), route: { version: 4, seed: 98, screens: 6 } }, 'custom')
+    const saved = structuredClone(config)
+    const limited = await render(lang, config)
+    expect(limited.match(/data-testid="route-section"/g)).toHaveLength(2)
+    const unlocked = await render(lang, config, 6)
+    expect(unlocked.match(/data-testid="route-section"/g)).toHaveLength(6)
+    expect(unlocked).not.toContain(labels[lang].plan.nextUnlock)
+    const running = await render(lang, config, 2, true)
+    expect(running).toMatch(/<fieldset[^>]*class="setup"[^>]* disabled/)
+    expect(running.match(/data-testid="route-section"/g)).toHaveLength(6)
+    expect(config).toEqual(saved)
+  })
+}

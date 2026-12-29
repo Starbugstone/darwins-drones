@@ -1,0 +1,114 @@
+import { initSync, Practice } from '../generated/dd_web.js'
+import wasmUrl from '../generated/dd_web_bg.wasm?url&inline'
+import { defaultVisible } from './types'
+import type { Config, Snapshot, TrainingReply, TrainingRequest, TrainingStart } from './types'
+
+const batchSize = 8
+let practice: Practice | undefined
+let config: Config
+let generation = 0
+let evaluated = 0
+let checkpoints = false
+
+function start({ configJson, seed, memory }: TrainingStart) {
+  if (practice) throw new Error('Training already started')
+  config = JSON.parse(configJson)
+  const { population, generations } = config
+  if (!Number.isInteger(population) || population < 16 || population > 1024 ||
+      !Number.isInteger(generations) || generations < 1 || generations > 100) {
+    throw new Error('Invalid training budget')
+  }
+  if (memory?.mode !== 'resume' && config.route?.version !== 4) {
+    throw new Error('A new level requires a scrolling route')
+  }
+
+  const prefix = /^data:[^,]*;base64,/.exec(wasmUrl)
+  if (!prefix) throw new Error('Missing embedded training engine')
+  const binary = atob(wasmUrl.slice(prefix[0].length))
+  const module = Uint8Array.from(binary, byte => byte.charCodeAt(0))
+  initSync({ module })
+  checkpoints = !!memory
+  if (memory?.mode === 'resume') {
+    generation = memory.generation
+    if (!Number.isInteger(generation) || generation < 1 || generation >= generations) {
+      throw new Error('Invalid generation for resuming training')
+    }
+    practice = Practice.resume(memory.bytes)
+    practice.setVisible(config.visible ?? defaultVisible)
+  } else if (memory?.mode === 'continue') {
+    practice = Practice.continueOn(memory.bytes, configJson, seed)
+  } else {
+    practice = new Practice(configJson, seed)
+  }
+}
+
+function advance(current: Practice): Snapshot {
+  const { population, generations } = config
+  // Never ask the engine to cross a generation boundary in a single call.
+  const remaining = evaluated === population ? population : population - evaluated
+  const result: Snapshot = JSON.parse(current.advance(Math.min(batchSize, remaining)))
+  const completed = result.generation === generation + 1
+  if (
+    result.population !== population ||
+    !Number.isInteger(result.evaluated) || result.evaluated < 0 || result.evaluated > population ||
+    (!completed && (result.generation !== generation || result.evaluated <= evaluated)) ||
+    result.generation > generations || result.done !== (result.generation === generations)
+  ) {
+    throw new Error('Invalid training progress')
+  }
+  generation = result.generation
+  // A boundary may report the completed population or the next generation's zero.
+  evaluated = completed && result.evaluated === population ? 0 : result.evaluated
+  return result
+}
+
+function publish(current: Practice, snapshot: Snapshot) {
+  if (checkpoints && snapshot.summary) {
+    try {
+      const checkpoint = current.checkpoint()
+      if (!checkpoint.byteLength) throw new Error('Empty checkpoint')
+      self.postMessage({ snapshot, checkpoint } satisfies TrainingReply, { transfer: [checkpoint.buffer] })
+      return
+    } catch {
+      // Keep the last complete save and retry at the next generation boundary.
+      console.warn('Could not create this generation’s local checkpoint.')
+    }
+  }
+  self.postMessage({ snapshot } satisfies TrainingReply)
+}
+
+function release() {
+  const current = practice
+  practice = undefined
+  current?.free()
+}
+
+function fail(error: unknown) {
+  try {
+    release()
+  } finally {
+    const message = error instanceof Error ? error.message : String(error)
+    self.postMessage({ error: message } satisfies TrainingReply)
+    self.close()
+  }
+}
+
+self.onmessageerror = () => fail('Cannot read training request')
+self.onmessage = ({ data }: MessageEvent<TrainingRequest>) => {
+  try {
+    if (data !== 'advance' && 'configJson' in data) start(data)
+    if (!practice) throw new Error('Training has not started')
+    if (data !== 'advance' && 'visible' in data) {
+      practice.setVisible(data.visible)
+      return
+    }
+    const result = advance(practice)
+    publish(practice, result)
+    if (result.done) {
+      release()
+      self.close()
+    }
+  } catch (error) {
+    fail(error)
+  }
+}

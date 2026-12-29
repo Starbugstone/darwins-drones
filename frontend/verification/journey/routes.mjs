@@ -1,0 +1,282 @@
+import assert from 'node:assert/strict'
+
+// Observe the UI's own worker. Keep metadata and byte counts only.
+// Never send requests, inspect save contents or retain flight tapes.
+export function observeRoutes() {
+  const post = Worker.prototype.postMessage
+  const course = ({ length, height, screenWidth, timeLimitMs, gate, gateWindow, checkpoints, finish, finishWindow, hazards }) =>
+    ({ length, height, screenWidth, timeLimitMs, gate, gateWindow, checkpoints, finish, finishWindow, hazards })
+  Worker.prototype.postMessage = function (request, ...rest) {
+    if (typeof request?.configJson === 'string') {
+      const { style, route, sections, population } = JSON.parse(request.configJson)
+      const recording = {
+        plan: { style, route, sections }, trainingSeed: request.seed, population,
+        mode: request.memory?.mode, fromGeneration: request.memory?.generation ?? 0,
+        groups: [], comparisons: [], saveSizes: {},
+      }
+      window.journeyRoute = recording
+      this.addEventListener('message', ({ data }) => {
+        const { generation, sample, comparison, summary } = data.snapshot ?? {}
+        if (data.checkpoint) recording.saveSizes[generation] = data.checkpoint.byteLength
+        if (summary && !recording.firstSummary) {
+          recording.firstSummary = { generation, completion: summary.completion, best: summary.best, median: summary.median }
+        }
+        if (sample) recording.groups.push({
+          generation: sample.generation, course: course(sample), pilots: sample.pilots, trackCount: sample.tracks.length,
+          withSummary: !!summary && generation === sample.generation,
+        })
+        if (comparison) {
+          const { seed, early, latest } = comparison
+          const { frames } = latest.tape
+          const farthest = frames.reduce((best, frame) => frame.x > best.x ? frame : best)
+          recording.comparisons.push({
+            generation, seed, early: course(early.tape), latest: course(latest.tape),
+            startX: frames[0].x, farthest: { x: farthest.x, ms: farthest.t },
+          })
+        }
+      }, { capture: true })
+    }
+    return post.call(this, request, ...rest)
+  }
+}
+
+export function unlockedScreens(total) {
+  return Math.min(6, 2 + Math.floor(total / 5))
+}
+
+// The displayed limits belong to this bot, independently of the current draft.
+const control = (page, part) => page.getByTestId('route-' + part)
+export const selectedLength = async page => parseInt(await control(page, 'length').locator('strong').innerText(), 10)
+export const planSeed = async page => Number(await control(page, 'seed').inputValue())
+
+export async function checkLength(page, total, selected, unlocked = false) {
+  const limit = unlockedScreens(total)
+  const bot = page.getByTestId('bot-total')
+  assert.equal(Number(await bot.locator('b').textContent()), total)
+  assert.equal(await bot.getAttribute('data-max-screens'), String(limit))
+  const status = await control(page, 'limit').innerText()
+  assert.deepEqual(status.match(/\d+/g).map(Number), limit === 6 ? [6, 6] : [limit, 6, (limit - 1) * 5])
+  assert.equal(await selectedLength(page), selected)
+  assert.equal(await control(page, 'add').isDisabled(), selected === limit)
+  assert.equal(await control(page, 'remove').isDisabled(), selected === 2)
+  const notice = page.getByTestId('bot-unlock')
+  if (unlocked) {
+    await notice.waitFor()
+    assert.deepEqual((await notice.innerText()).match(/\d+/g), [String(limit)])
+  } else assert.equal(await notice.count(), 0)
+}
+
+const descriptions = locator => locator.evaluateAll(nodes => nodes.map(el => el.getAttribute('aria-label')))
+
+export async function chooseLength(page, screens) {
+  const initial = await selectedLength(page)
+  const seed = await planSeed(page)
+  const delta = Math.sign(screens - initial)
+  const button = control(page, delta > 0 ? 'add' : 'remove')
+  const steps = control(page, 'section')
+  for (let i = 1; i <= Math.abs(screens - initial); i++) {
+    const before = await descriptions(steps)
+    assert(await button.isEnabled(), 'Cannot change length to ' + screens)
+    await button.click()
+    assert.equal(await selectedLength(page), initial + delta * i)
+    assert.equal(await planSeed(page), seed)
+    if (before.length && delta > 0) {
+      assert.deepEqual((await descriptions(steps)).slice(0, -1), before, 'Adding a screen changed earlier sections')
+      assert.equal(await steps.last().getAttribute('aria-pressed'), 'true')
+    }
+  }
+  assert.equal(await selectedLength(page), screens)
+}
+
+async function offers(page) {
+  const cards = control(page, 'choice')
+  assert.equal(await cards.count(), 5)
+  assert.equal(await page.locator('[data-testid="route-choice"] > svg:visible').count(), 5)
+  const shapes = await cards.locator('.caption > b').allTextContents()
+  assert.equal(new Set(shapes).size, 5, 'Duplicate section silhouettes')
+  return descriptions(cards)
+}
+
+export async function repeatSeed(page) {
+  const input = control(page, 'seed')
+  const apply = control(page, 'apply')
+  const seed = await input.inputValue()
+  await control(page, 'section').nth(0).click()
+  const first = await offers(page)
+  await input.fill('0')
+  assert.equal(await input.getAttribute('aria-invalid'), 'true')
+  assert(await apply.isDisabled())
+  await input.press('Escape')
+  assert.equal(await input.inputValue(), seed)
+  await control(page, 'reroll').click()
+  const rerolled = await input.inputValue()
+  assert.notEqual(rerolled, seed)
+  await input.fill(seed)
+  await apply.click()
+  assert(await apply.isDisabled())
+  assert.deepEqual(await offers(page), first, 'Reapplying the seed did not reproduce the cards')
+  return { seed, rerolled }
+}
+
+export async function undoReroll(page, draft) {
+  const selected = control(page, 'section').and(page.locator('[aria-pressed=true]'))
+  const before = await selected.getAttribute('aria-label')
+  await control(page, 'reroll').click()
+  assert.notEqual(await planSeed(page), draft.seed)
+  assert.equal(await control(page, 'choice').first().getAttribute('aria-pressed'), 'true')
+  await control(page, 'undo').press('Enter')
+  assert.equal(await control(page, 'undo').count(), 0)
+  assert.equal(await selected.getAttribute('aria-label'), before, 'Undo changed the active section')
+  assert.deepEqual(await customChoices(page, draft.picks, draft.sections, true), draft, 'Undo lost an edit')
+}
+
+export async function customChoices(page, picks, edits, restore = false) {
+  const fr = await page.locator('html').getAttribute('lang') === 'fr'
+  const current = control(page, 'current')
+  const steps = control(page, 'section')
+  const cards = control(page, 'choice')
+  const shape = page.getByRole('combobox', { name: /^(Shape|Forme)$/ })
+  const difficulty = page.getByRole('combobox', { name: /^(Difficulty|Difficulté)$/ })
+  const hazards = page.locator('.planner .hazards')
+  const hazard = hazards.locator('input:checked')
+  const seed = await planSeed(page)
+  assert.equal(await steps.count(), picks.length)
+  const choices = [], sections = []
+  for (const [i, pick] of picks.entries()) {
+    const step = steps.nth(i)
+    if (i === 0) await step.click()
+    else await control(page, 'next').press('Enter')
+    assert.equal(await step.getAttribute('aria-pressed'), 'true')
+    assert.equal(await control(page, 'previous').isDisabled(), i === 0)
+    assert.equal(await control(page, 'next').isDisabled(), i === picks.length - 1)
+    const labels = await offers(page)
+    choices.push(labels)
+    const preset = labels[pick].split(', ').slice(1)
+    if (!restore) {
+      await cards.nth(pick).click()
+      assert.equal(await cards.nth(pick).getAttribute('aria-pressed'), 'true')
+      assert.deepEqual((await step.getAttribute('aria-label')).split(', ').slice(1), preset)
+      if (edits[i]) {
+        await shape.selectOption(edits[i].shape)
+        await difficulty.selectOption(edits[i].difficulty)
+        await hazards.locator('input[value="' + edits[i].hazard + '"]').check()
+      }
+    }
+    const section = {
+      shape: await shape.inputValue(), difficulty: await difficulty.inputValue(), hazard: await hazard.inputValue(),
+    }
+    if (edits[i]) assert.deepEqual(section, edits[i])
+    const description = await step.getAttribute('aria-label')
+    const values = []
+    for (const field of [shape, difficulty, hazard]) {
+      const text = await field.evaluate(el => (el.selectedOptions?.[0] ?? el.labels[0]).textContent.trim())
+      assert(text && description.includes(text), 'Missing ' + text + ' in ' + description)
+      values.push(text)
+    }
+    // A changed preset retains its pick in the plan but loses its highlight.
+    const unchanged = description.split(', ').slice(1).join() === preset.join()
+    assert.equal(await cards.nth(pick).getAttribute('aria-pressed'), String(unchanged))
+    const origin = unchanged ? (fr ? ['Sélectionnée', 'Tracé'] : ['Selected', 'Path'])
+      : (fr ? ['Modifiée', 'Choix initial'] : ['Edited', 'Original pick'])
+    assert(await current.isVisible())
+    const summary = await current.locator('.origin > *, .caption > b, .marks > span').allInnerTexts()
+    assert.deepEqual(summary.map(text => text.trim()), [origin[0], origin[1] + ' ' + (pick + 1), ...values])
+    sections.push(section)
+  }
+  return { seed, picks, choices, sections }
+}
+
+export function checkChoices(plan, { seed, picks, sections }) {
+  assert.equal(plan.route.seed, seed)
+  assert.deepEqual(plan.route.picks, picks, 'Worker picks differ from selected cards')
+  assert.deepEqual(plan.sections.map(section => ({ hazard: 'none', ...section })),
+    sections, 'Worker sections differ from the edited plan')
+}
+
+export function checkPlan(plan, style, screens) {
+  assert.equal(plan.style, style)
+  const { route, sections } = plan
+  assert.equal(route?.version, 4, 'New levels must use scrolling courses')
+  assert(Number.isInteger(route.seed) && route.seed > 0 && route.seed <= 0xffffffff, 'Invalid route seed')
+  assert(Number.isInteger(route.screens) && route.screens >= 2 && route.screens <= 6)
+  assert.equal(route.screens, screens, 'The worker received a different length')
+  if (style === 'custom') {
+    assert.equal(sections?.length, screens)
+    assert.equal(route.picks?.length, screens)
+    for (const pick of route.picks) assert(Number.isInteger(pick) && pick >= 0 && pick < 5)
+  } else {
+    assert.equal(sections, undefined, 'Custom sections leaked into ' + style)
+    assert.equal(route.picks, undefined, 'Custom picks leaked into ' + style)
+  }
+}
+
+function checkCourse(course, { route: { screens }, style, sections }) {
+  assert.equal(course.screenWidth, 64)
+  assert.equal(course.length, screens * 64, 'One screen per section')
+  assert.equal(course.height, 44)
+  assert.equal(course.finish, course.length - 5)
+  assert.equal(course.timeLimitMs, screens * 6000)
+  assert.equal(course.checkpoints?.length, screens - 1, 'Expected one checkpoint between sections')
+  assert.equal(course.gate, course.checkpoints[0].x)
+  assert.deepEqual(course.gateWindow, course.checkpoints[0].window)
+  for (const [i, checkpoint] of course.checkpoints.entries()) {
+    assert.equal(checkpoint.x, (i + 1) * 64, 'Checkpoint ' + (i + 1))
+  }
+  for (const window of [...course.checkpoints.map(c => c.window), course.finishWindow]) {
+    if (style === 'starter') assert.equal(window, undefined)
+    else assert(window?.length === 2 && window[0] <= window[1], 'Invalid gate opening')
+  }
+  const markers = new Map()
+  for (const { tip, kind, side } of course.hazards ?? []) {
+    const screen = Math.floor(tip / 64)
+    assert(screen >= 0 && screen < screens && !markers.has(screen), 'Invalid marker position')
+    assert(['ice', 'magma', 'thorns'].includes(kind))
+    if (kind === 'ice') assert.equal(side, 'roof')
+    if (kind === 'magma') assert.equal(side, 'floor')
+    markers.set(screen, kind)
+  }
+  if (sections) {
+    for (const [i, { hazard = 'none' }] of sections.entries()) {
+      if (hazard === 'random') assert(markers.has(i))
+      else assert.equal(markers.get(i) ?? 'none', hazard, 'Wrong hazard on screen ' + (i + 1))
+    }
+  } else if (style === 'random') {
+    const alternate = Array.from({ length: screens }, (_, i) => i)
+    assert([0, 1].some(offset => alternate.every(i => i % 2 !== offset || markers.has(i))),
+      'Fully random course lost an alternating hazard')
+  }
+}
+
+function checkGroup({ generation, pilots, trackCount: tracks, withSummary }, mode, population) {
+  assert(tracks > 0 && tracks <= population)
+  assert.equal(pilots?.length, tracks, 'Each track needs a pilot origin')
+  if (tracks > 1) assert(withSummary, 'Group arrived before the last pilot')
+  const fresh = mode === 'new' && generation === 1
+  for (const [i, pilot] of pilots.entries()) {
+    const slot = tracks === 1 ? 0 : Math.floor(i * (population - 1) / (tracks - 1))
+    assert.equal(pilot.slot, slot, 'Group does not span the population')
+    if (fresh) assert.equal(pilot.origin, 'fresh')
+    else if (tracks === 1 || tracks === 12) {
+      assert.equal(pilot.origin, i === 0 ? 'unchanged' : i === 11 ? 'fresh' : 'mutated')
+    } else assert(['unchanged', 'mutated', 'fresh'].includes(pilot.origin))
+  }
+}
+
+export function checkRecordings({ plan, mode, population, firstSummary, groups, comparisons }, expectGroup) {
+  assert(firstSummary && Number.isFinite(firstSummary.best) && Number.isFinite(firstSummary.median))
+  if (mode !== 'resume') assert.equal(firstSummary.generation, 1)
+  assert.equal(groups.length > 0, expectGroup, 'Unexpected group recording state')
+  assert(comparisons.length, 'No unseen recording')
+  for (const group of groups) {
+    checkCourse(group.course, plan)
+    checkGroup(group, mode, population)
+  }
+  for (const { early, latest } of comparisons) {
+    checkCourse(latest, plan)
+    assert.deepEqual(early, latest, 'Champions were given different course lengths or gates')
+  }
+  return {
+    firstSummary, groups: groups.length, comparisons: comparisons.length,
+    firstGroup: groups[0], lastGroup: groups.length > 1 ? groups.at(-1) : undefined, lastComparison: comparisons.at(-1),
+  }
+}

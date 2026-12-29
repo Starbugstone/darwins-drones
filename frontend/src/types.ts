@@ -1,0 +1,186 @@
+export type Lang = 'en' | 'fr'
+export type Pace = 'eco' | 'balanced' | 'performance' | 'maximum'
+
+export interface Weights {
+  finish: number
+  progress: number
+  checkpoint: number
+  health: number
+  time: number
+  damage: number
+  spin: number
+  loss: number
+}
+
+/** Absolute x positions along the solid outline, with start < tip < end. */
+export interface Hazard {
+  kind: 'ice' | 'magma' | 'thorns'
+  side: 'floor' | 'roof'
+  start: number
+  tip: number
+  end: number
+}
+
+export interface CourseSection {
+  shape: 'straight' | 'rise' | 'dip' | 'arch' | 'slalom' | 'chimney' | 'drop' | 'random'
+  difficulty: 'easy' | 'medium' | 'hard' | 'random'
+  /** Omit for a section without hazards. */
+  hazard?: 'none' | Hazard['kind'] | 'random'
+}
+
+export interface RoutePlan {
+  version: 4
+  /** Nonzero uint32 for the plan, independent of the level's training seed. */
+  seed: number
+  screens: number
+  /** Custom routes only. One layout choice from 0 to 4 per screen, even after edits. */
+  picks?: number[]
+}
+
+export interface Config {
+  population: number
+  generations: number
+  visible?: number
+  style: 'starter' | 'breeze' | 'chamber' | 'gentle' | 'random' | 'custom'
+  /** Absent on single-room saves from before scrolling courses. */
+  route?: RoutePlan
+  /** Custom caves only. One editable shape, difficulty and hazard per scrolling screen. */
+  sections?: CourseSection[]
+  preset: 'balanced' | 'speed' | 'safety' | 'precision'
+  weights: Weights
+}
+
+export const defaultVisible = 12
+
+export function defaultConfig(): Config {
+  return {
+    population: 256,
+    generations: 10,
+    visible: defaultVisible,
+    style: 'chamber',
+    route: { version: 4, seed: crypto.getRandomValues(new Uint32Array(1))[0] || 1, screens: 2 },
+    preset: 'balanced',
+    weights: {
+      finish: 1, progress: 1, checkpoint: 1, health: 1,
+      time: 1, damage: 1, spin: 1, loss: 1,
+    },
+  }
+}
+
+export interface Frame {
+  t: number
+  x: number
+  y: number
+  a: number
+  hp: number
+  memory: number[]
+  rays: number[][]
+  /** Last pair applied before this early or latest replay frame. At t = 0 the pair is [0, 0]. */
+  choices?: [number, number]
+}
+
+interface Course {
+  /** Total width of the cave, including every screen. */
+  length: number
+  height: number
+  /** One screen spans 64 units on a scrolling course. */
+  screenWidth?: number
+  /** Total flight budget, 6,000 ms times the number of screens. */
+  timeLimitMs?: number
+  /** One gate per screen boundary, excluding the finish. The first also sets gate and gateWindow. */
+  checkpoints?: Array<{ x: number, window?: [lowY: number, highY: number] }>
+  gate: number
+  finish: number
+  /** Checkpoint opening in ascending illustration units. Omit for full height. */
+  gateWindow?: [lowY: number, highY: number]
+  /** Finish opening in ascending illustration units. Omit for full height. */
+  finishWindow?: [lowY: number, highY: number]
+  roof: number[][]
+  floor: number[][]
+  hazards?: Hazard[]
+}
+
+export interface Sample extends Course {
+  /** First layout of this one-based generation. Poses are [tMs, x, y, a, hp]. */
+  generation: number
+  tracks: number[][][]
+  /** One per recorded track in ascending slot order. Legacy samples omit this. */
+  pilots?: { slot: number, origin: 'unchanged' | 'mutated' | 'fresh' }[]
+}
+
+export interface Tape extends Course {
+  frames: Frame[]
+}
+
+export interface Run {
+  finished: boolean
+  /** All intermediate gates passed in order, even if the finish was missed. */
+  checkpoint: boolean
+  /** Scrolling courses only. Checkpoints passed in order, out of checkpointCount. */
+  passedCheckpoints?: number
+  checkpointCount?: number
+  /** Best valid fraction of the full distance from launch to finish. */
+  progress: number
+  hp: number
+  ms: number
+  tape: Tape
+}
+
+export interface Stats {
+  trials: number
+  completion: number
+  progress: number
+  meanHp: number
+  medianMs: number | null
+}
+
+export interface Validation {
+  seeds: [number, number, number]
+  initial: Stats
+  champions: { generation: number, stats: Stats }[]
+}
+
+export interface Comparison {
+  seed: number
+  early: Run
+  latest: Run
+  earlyStats: Stats
+  latestStats: Stats
+}
+
+export interface Summary {
+  best: number
+  median: number
+  completion: number
+  progress: number
+  meanHp: number
+  terms: Record<string, number>
+  /** Sum of Trial.ms over this completed generation's three training trials per pilot. */
+  simulatedMs?: number
+}
+
+export interface Snapshot {
+  generation: number
+  evaluated: number
+  population: number
+  done: boolean
+  summary?: Summary
+  comparison?: Comparison
+  sample?: Sample
+  validation?: Validation
+}
+
+export interface CheckpointSource {
+  mode: 'resume' | 'continue'
+  bytes: Uint8Array
+  generation: number
+}
+
+export interface TrainingStart {
+  configJson: string
+  seed: number
+  memory?: { mode: 'new' } | CheckpointSource
+}
+
+export type TrainingRequest = TrainingStart | 'advance' | { visible: number }
+export type TrainingReply = { snapshot: Snapshot, checkpoint?: Uint8Array } | { error: string }

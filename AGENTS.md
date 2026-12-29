@@ -1,11 +1,13 @@
 # Darwin's Drones development handoff
 
-The project is ready for its first flight prototype. The repository currently contains specifications and synthetic hosting tests. Start with the [project brief](docs/project-brief.md), [implementation baseline](docs/implementation-baseline.md) and [first experiment](docs/first-experiment.md).
+The repository contains the Rust game engine, its shared Wasm build and a Vue game that trains and saves Pip pilots on the player's device. Accounts, official races and the monthly championship are still specifications. Start with the [project brief](docs/project-brief.md), [implementation baseline](docs/implementation-baseline.md) and [first experiment](docs/first-experiment.md).
 
 ## First development tasks
 
+These tasks define the first playable version. Much of the code exists. Check the evidence for each one before you call it complete.
+
 1. Close the [browser comparison](docs/first-experiment.md#phase-01-browser-and-node-comparison) for the existing fixture. Add a repeatable Playwright and Node comparison to CI. Work on the engine can proceed in parallel.
-2. Build the first Rust flight model and a fixed-step test harness. Use a single reference chassis, two fixed thrusters, one HP bar, a seeded cave, one checkpoint and a finish. Test impact and sensor behaviour before training.
+2. Build the Rust flight model and a fixed-step test harness with one reference chassis, two fixed thrusters and one HP bar. Keep the seeded single-room fixture with one checkpoint and a finish. In scrolling caves, place a checkpoint between each pair of adjacent sections. Pilots must pass all checkpoints in order before crossing the finish. Test impact and sensor behaviour before training.
 3. Compile a shared Wasm module. Run the same fixtures through Node and a browser worker. Version the pilot input order, physics, generator, seeds and engine build.
 4. Connect the fixed 32-input GRU, evolution and reward breakdown. Render a side view with detector rays. Let the player vary the visible count independently of training. Preserve identical outcomes with rendering off.
 5. Demonstrate early and late pilots on the same unseen cave. Report completion, progress, time, HP, generation duration and device load. Record failed trials as well as successful ones.
@@ -21,6 +23,24 @@ The project is ready for its first flight prototype. The repository currently co
 ## Handoff evidence
 
 Include the tested revision, build and test commands, fixture versions, observed results and unresolved differences. Keep private hosting details and production data out of commits. Before enabling ranked races, complete the [release checks](docs/phase-0-results.md#before-opening-ranked-play).
+
+## Repeated mistakes and what stops them
+
+Each rule covers a mistake that came back at least once. When the operator corrects you, fix the mistake and add its rule here with the strongest check that works. Drop a rule once its mistake can't happen. `npm test` in `frontend` runs the checks in `frontend/verification/correct`, locally and on pull requests.
+
+| Rule | What stops it |
+| --- | --- |
+| Test in the Chromium that Playwright installs, with its default rendering. Software rendering needs an explicit option. | [browser.test.mjs](frontend/verification/correct/browser.test.mjs) runs each measured script up to its launch and checks the workflows. |
+| Only `App.vue` reads the browser language in the game. Other components take the `lang` prop. | [language.test.mjs](frontend/verification/correct/language.test.mjs) renders the app for ten language tags. Each standalone preview has its own test. |
+| Every JavaScript and Vue test file and every parity option runs in a pull request step that fails its job. | [ci-reach.test.mjs](frontend/verification/correct/ci-reach.test.mjs). Shell, PHP and Python harnesses can stay out of CI if the README beside them gives the command. `local-arcade/preprod/test_stage.py` does, so its result isn't required. |
+| The shared Wasm module carries no path from the machine that built it. | [wasm-paths.test.mjs](frontend/verification/correct/wasm-paths.test.mjs). CI requires the build. Local runs without one skip the check. |
+| Documentation links resolve in the branch that adds them. | [links.test.mjs](frontend/verification/correct/links.test.mjs) |
+| Champion titles, generations and final HP describe the recorded flight. | [replayLabels.ts](frontend/src/replayLabels.ts) names both champions. The [player journey](frontend/verification/journey/README.md) compares the legend, cards and scene description. |
+| Saves match byte for byte in Node and Chromium. Hidden generations skip the comparison. | [Parity](frontend/verification/parity/README.md) with `--recovery`. |
+| Quote a finish rate with its attempts and the generation 1 rate on the same course. First flight finishes alone don't show skill. | The player journey checks the counts on screen. Nothing checks written claims. |
+| Draw Pip's body and the gates at the size the game uses for contact and scoring. Keep his ring and glow out of the rock. | [hitbox.test.ts](frontend/src/stage/hitbox.test.ts) covers his body at every roll, contact with floors, slopes, roofs and end walls, and the cave clip. [replay.test.ts](frontend/src/stage/replay.test.ts) covers the gates. Nothing compares the 1.25 radius in [hitbox.ts](frontend/src/stage/hitbox.ts) with `RADIUS` in [cave.rs](engine/experiment/src/game/cave.rs). Change both together. |
+| Give each course section its own screen at the default zoom. Adding a section never shrinks the others. | [scroll.test.ts](frontend/src/stage/scroll.test.ts) covers the scale, scrolling through joins, Follow and Full course for up to six sections. The [player journey](frontend/verification/journey/README.md) checks the course each worker sends. With the scrolling engine, [parity](frontend/verification/parity/README.md) needs `--routes`. The other suites cover one 96-unit room. |
+| Each checkpoint passed in order earns an equal share of the checkpoint reward, even if the flight fails later. Show the recorded count. The `checkpoint` flag only says whether all were passed. | [setup.test.ts](frontend/src/setup/setup.test.ts) checks the reward text and [session.test.ts](frontend/src/session.test.ts) the result cards, in both languages. Both use fixed examples, so update the text if the engine's 200 points change. |
 
 ## End-of-task housekeeping (required for every agent)
 

@@ -1,0 +1,239 @@
+import { computed, ref, shallowRef } from 'vue'
+import { defineStore } from 'pinia'
+import { startTraining, type TrainingMemory, type TrainingSession } from './runtime'
+import { defaultConfig, defaultVisible, type Config, type Pace, type Snapshot } from './types'
+import * as storage from './bot-store'
+import { botName, compact, createMemory, newBotId, plainConfig, screensFor, type MemoryView } from './bot-ui/memory'
+import { namedLook, sameAppearance } from './bot-ui/look'
+import { newSeed, normalizePlan } from './setup/course'
+import type { Look } from './guest'
+
+type Phase = 'ready' | 'running' | 'paused' | 'cancelled' | 'done' | 'failed'
+
+export const useSession = defineStore('session', () => {
+  const phase = ref<Phase>('ready')
+  const active = computed(() => phase.value === 'running' || phase.value === 'paused')
+  const error = ref('')
+  const config = ref(defaultConfig())
+  const draftKey = ref(0)
+  const visible = ref(config.value.visible ?? defaultVisible)
+  const pace = ref<Pace>('balanced')
+  const plan = shallowRef<Config>()
+  const seed = ref<number>()
+  const snapshot = shallowRef<Snapshot>()
+  const history = shallowRef<Snapshot[]>([])
+  const sample = shallowRef<Snapshot['sample']>()
+  const replayGeneration = ref(0)
+  const origin = ref(0)
+  const checkpointMissed = ref(false)
+  const draftName = ref('Pip')
+  const draftLook = shallowRef<Look>()
+  const memory = shallowRef<MemoryView>({ bots: [], id: '', status: 'local' })
+  const library = createMemory(storage, view => { memory.value = view })
+  const maxScreens = computed(() => screensFor(memory.value.selected?.total ?? 0))
+  const name = computed(() => memory.value.selected?.name ?? botName(draftName.value))
+  const look = computed<Look>(previous => {
+    const bot = memory.value.selected
+    const next = namedLook(name.value || 'Pip', bot ? bot.look : draftLook.value)
+    return previous?.name === next.name && sameAppearance(previous, next) ? previous : next
+  })
+  // Only the engine can validate the rules in a save. Keep the bot selected
+  // so its history stays readable, but don't offer to overwrite rejected data.
+  const incompatibleSave = computed(() => !!memory.value.selected && (
+    error.value.startsWith('incompatible Pip checkpoint ') || error.value.startsWith('unsupported Pip checkpoint version ')
+  ))
+  const available = computed(() => !!name.value && !incompatibleSave.value && !['loading', 'failed'].includes(memory.value.status))
+  // Don't let a new level replace the previous level's last waiting save.
+  const canStart = computed(() => available.value && !memory.value.pending)
+  let worker: TrainingSession | undefined
+  let legacyDraft: Config | undefined
+  let revision = 0
+
+  function clearLevel() {
+    phase.value = 'ready'
+    error.value = ''
+    history.value = []
+    snapshot.value = undefined
+    sample.value = undefined
+    replayGeneration.value = 0
+    origin.value = 0
+    checkpointMissed.value = false
+    plan.value = undefined
+    seed.value = undefined
+  }
+
+  function showSavedLevel(bot: storage.BotMeta) {
+    history.value = bot.history
+    snapshot.value = bot.history.at(-1)
+    origin.value = bot.total - bot.generation
+    seed.value = bot.seed
+  }
+
+  async function chooseBot(id?: string) {
+    if (active.value) return
+    const token = ++revision
+    clearLevel()
+    draftLook.value = undefined
+    if (!await library.select(id) || token !== revision) return
+    const bot = memory.value.selected
+    // Opening an old save prepares a separate plan for the next level. Keep
+    // the original rules and bytes intact for an exact resume.
+    const source = bot?.config ?? (id === '' ? defaultConfig() : config.value)
+    config.value = normalizePlan(plainConfig(source), maxScreens.value)
+    // Reset Setup's local custom choices on selection, never on a checkpoint.
+    draftKey.value++
+    legacyDraft = bot && !bot.config.route ? plainConfig(config.value) : undefined
+    if (bot) {
+      visible.value = pace.value === 'maximum' ? 0 : Math.min(config.value.visible ?? defaultVisible, config.value.population)
+      showSavedLevel(bot)
+    } else {
+      draftName.value = memory.value.bots.length ? 'Pip ' + (memory.value.bots.length + 1) : 'Pip'
+    }
+  }
+
+  function renameBot(input: string) {
+    const next = botName(input)
+    const bot = library.current()
+    if (active.value || !available.value || !bot || !next || next === bot.name) return
+    library.write({ ...bot, name: next, look: namedLook(next, bot.look) })
+  }
+
+  function applyLook(accepted: Look) {
+    if (!available.value || sameAppearance(look.value, accepted)) return
+    const bot = library.current()
+    const next = namedLook(name.value, accepted)
+    if (bot) library.write({ ...bot, look: next })
+    else draftLook.value = next
+  }
+
+  function finish(state: Phase, message = '') {
+    revision++
+    phase.value = state
+    error.value = message
+    worker?.stop()
+    worker = undefined
+    if (legacyDraft && !plan.value?.route) config.value = plainConfig(legacyDraft)
+  }
+
+  function rememberSummary(update: Snapshot) {
+    if (update.summary && update.generation > (history.value.at(-1)?.generation ?? 0)) {
+      history.value = [...history.value, compact(update)]
+    }
+  }
+
+  function receive(update: Snapshot) {
+    // Progress events can omit the last completed summary and replay. Only a
+    // fresh replay changes the generation printed next to the comparison.
+    if (update.comparison) replayGeneration.value = update.generation
+    if (update.sample?.tracks.length && plan.value?.visible) sample.value = update.sample
+    rememberSummary(update)
+    snapshot.value = {
+      ...update,
+      sample: undefined,
+      summary: update.summary ?? snapshot.value?.summary,
+      comparison: update.comparison ?? snapshot.value?.comparison,
+    }
+    if (update.done) finish('done')
+  }
+
+  function start(settings: Config, mode: 'continue' | 'resume' = 'continue') {
+    if (active.value || !canStart.value) return
+    const prior = library.current()
+    if (memory.value.id && prior?.id !== memory.value.id) return
+    const recovery = mode === 'resume' ? prior : undefined
+    if (mode === 'resume' && (!recovery || recovery.done)) return
+
+    const token = ++revision
+    clearLevel()
+    phase.value = 'running'
+    if (recovery) showSavedLevel(recovery)
+    else origin.value = prior?.total ?? 0
+    try {
+      // Check the selected bot again at launch, even for an already edited draft.
+      const level = recovery ? plainConfig(recovery.config) : normalizePlan(plainConfig(settings), maxScreens.value)
+      config.value = plainConfig(level)
+      visible.value = pace.value === 'maximum' ? 0 : Math.min(settings.visible ?? defaultVisible, level.population)
+      plan.value = { ...level, visible: visible.value }
+
+      const id = prior?.id ?? newBotId()
+      const label = name.value
+      const levelSeed = recovery?.seed ?? newSeed(prior?.seed)
+      seed.value = levelSeed
+      let checkpoint = recovery?.generation ?? 0
+      const memoryOptions: TrainingMemory = {
+        from: prior && { mode, bytes: prior.bytes, generation: recovery?.generation ?? 0 },
+        onCheckpoint(bytes, update) {
+          if (token !== revision || !plan.value || !update.summary || update.generation <= checkpoint) return
+          checkpoint = update.generation
+          rememberSummary(update)
+          library.write({
+            id, name: label, look: look.value, bytes, seed: levelSeed, config: plan.value,
+            generation: update.generation, total: origin.value + update.generation,
+            done: update.done, history: history.value, size: bytes.byteLength,
+            revision: memory.value.selected?.revision ?? 0, updated: Date.now(),
+          })
+        },
+      }
+      const current = startTraining(plan.value, levelSeed,
+        update => {
+          if (token !== revision) return
+          if (update.summary) checkpointMissed.value = checkpoint !== update.generation
+          receive(update)
+        },
+        message => {
+          if (token !== revision) return
+          finish('failed', message)
+          if (prior && incompatibleSave.value) {
+            plan.value = undefined
+            showSavedLevel(prior)
+          }
+        },
+        memoryOptions,
+      )
+      if (token === revision) {
+        worker = current
+        worker.setPace?.(pace.value)
+      } else current.stop()
+    } catch (reason) {
+      finish('failed', String(reason))
+    }
+  }
+
+  function setPace(next: Pace) {
+    pace.value = next
+    if (next === 'maximum') setVisible(0)
+    worker?.setPace?.(next)
+  }
+
+  function setVisible(count: number) {
+    if (count > 0 && pace.value === 'maximum') setPace('balanced')
+    visible.value = count
+    if (!active.value || !plan.value) return
+    plan.value = { ...plan.value, visible: count }
+    if (!count) sample.value = undefined
+    worker?.setVisible(count)
+  }
+
+  function pause() {
+    if (phase.value !== 'running') return
+    phase.value = 'paused'
+    worker?.pause()
+  }
+
+  function resume() {
+    if (phase.value !== 'paused') return
+    phase.value = 'running'
+    worker?.resume()
+  }
+
+  function cancel() {
+    if (active.value) finish('cancelled')
+  }
+
+  return {
+    phase, active, snapshot, history, sample, replayGeneration, error, plan, seed,
+    config, visible, memory, maxScreens, chooseBot, draftKey, draftName, renameBot, name,
+    available, canStart, incompatibleSave, origin, checkpointMissed,
+    start, pace, setPace, setVisible, pause, resume, cancel, look, applyLook,
+  }
+})

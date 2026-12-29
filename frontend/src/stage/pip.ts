@@ -1,0 +1,183 @@
+import { mesh, mix, vertex } from './mesh'
+import { clamp, type Look } from './replay'
+
+const sunrise = [0x982134, 0xe5500b, 0xff921f, 0xffc545, 0xffed96]
+const palettes: Record<string, number[]> = {
+  sunrise,
+  lagoon: [0x2b166e, 0x1952d9, 0x0eaeff, 0x45ebff, 0xcaffff],
+  orchid: [0x481679, 0x842cce, 0xc65af7, 0xee96ff, 0xffe2ff],
+  mint: [0x114375, 0x009491, 0x25deae, 0x78ffbd, 0xe2ffbc],
+}
+const berry = [0x590740, 0xb00043, 0xee144e, 0xff4868, 0xffad98]
+const glass = [0x5634a3, 0x261366, 0x080536, 0x0a0636, 0x2b1d68]
+const ice = [0x488eff, 0x44daff, 0x70fffb, 0xf0ffff]
+const gold = [0xde6810, 0xffb521, 0xffdf5b, 0xfff9b9]
+const white = [0xfffbdc, 0xffffff]
+const coral = [0xe4275a, 0xff7c73, 0xffc28f]
+const ink = [0x230f40, 0x441456]
+const turn = Math.PI * 2
+
+function shade(ramp: number[], light: number) {
+  const t = clamp(light, 0, 1) * (ramp.length - 1)
+  const i = Math.min(Math.floor(t), ramp.length - 2)
+  return mix(ramp[i]!, ramp[i + 1]!, t - i)
+}
+
+type Curve = [number, number, number, number, number, number, number, number]
+
+// Modelled in a 100 × 100 portrait box. Curved shells and swept ribbons
+// share a baked key light so the facial features stay legible at any roll.
+export function makePip(look?: Look, flight = false) {
+  const palette = palettes[look?.palette ?? 'sunrise']
+  const body = Array.isArray(palette) ? palette : sunrise
+  const m = mesh()
+  let z = 0
+
+  function surface(cols: number, rows: number, point: (u: number, v: number) => void) {
+    z += 2
+    for (let j = 0; j <= rows; j++) {
+      for (let i = 0; i <= cols; i++) {
+        point(i / cols, j / rows)
+        if (!i || !j) continue
+        const d = m.positions.length / 3 - 1, a = d - cols - 2
+        m.indices.push(a, a + 1, d, a, d, d - 1)
+      }
+    }
+  }
+
+  function dome(x: number, y: number, w: number, h: number, ramp: number[], tilt = 0, power = 1) {
+    const n = Math.max(w, h) > 10 ? 48 : 20
+    const cs = Math.cos(tilt), sn = Math.sin(tilt)
+    surface(n, n / 4, (u, v) => {
+      const a = u * turn, r = Math.sin(v * Math.PI / 2), nz = Math.cos(v * Math.PI / 2)
+      const nx = Math.cos(a) * r, ny = Math.sin(a) * r
+      const dx = Math.sign(nx) * Math.abs(nx) ** power * w
+      const dy = Math.sign(ny) * Math.abs(ny) ** power * h
+      const color = shade(ramp, .32 + .3 * nz - .5 * ny - .21 * nx)
+      const rim = Math.max(0, nx * .9 - ny * .1 - nz) ** 3
+      vertex(m, x + dx * cs - dy * sn, y + dy * cs + dx * sn, z + nz, mix(color, 0xaeffff, rim))
+    })
+  }
+
+  function ribbon(curve: Curve, radius: number, ramp: number[], taper = 0) {
+    const [x0, y0, x1, y1, x2, y2, x3, y3] = curve
+    surface(12, 24, (u, t) => {
+      const s = 1 - t
+      const x = s ** 3 * x0 + 3 * s * s * t * x1 + 3 * s * t * t * x2 + t ** 3 * x3
+      const y = s ** 3 * y0 + 3 * s * s * t * y1 + 3 * s * t * t * y2 + t ** 3 * y3
+      const dx = s * s * (x1 - x0) + 2 * s * t * (x2 - x1) + t * t * (x3 - x2)
+      const dy = s * s * (y1 - y0) + 2 * s * t * (y2 - y1) + t * t * (y3 - y2)
+      const d = Math.hypot(dx, dy), side = Math.cos(u * Math.PI), nz = Math.sin(u * Math.PI)
+      const nx = -dy / d * side, ny = dx / d * side
+      const r = radius * Math.sqrt(1 - t ** 6) * (1 - taper * t)
+      vertex(m, x + r * nx, y + r * ny, z + nz, shade(ramp, .32 + .34 * nz - .44 * ny - .2 * nx))
+    })
+  }
+
+  function star(x: number, y: number, size: number, points = 4) {
+    z += 2
+    const center = vertex(m, x, y, z + 1, 0xfff2ab)
+    for (let i = 0; i <= points * 2; i++) {
+      const a = i * Math.PI / points, r = i % 2 ? size * (points === 4 ? .28 : .54) : size
+      const p = vertex(m, x + r * Math.sin(a), y - r * Math.cos(a), z,
+        points === 4 ? 0xffffff : i % 2 ? 0xffac20 : 0xffec6a)
+      if (i) m.indices.push(center, p - 1, p)
+    }
+  }
+
+  function halo(x: number, y: number, w: number, tilt: number) {
+    surface(40, 8, (u, v) => {
+      const a = turn * u, s = Math.cos(v * Math.PI), dx = (w + 1.15 * s) * Math.cos(a)
+      vertex(m, x + dx, y + (.255 * w + 1.15 * s) * Math.sin(a) + dx * tilt,
+        z + Math.sin(v * Math.PI), shade(ice, .62 - .47 * s * Math.sin(a)))
+    })
+  }
+
+  ribbon([42, 68, 23, 76, 20, 54, 4, 56], 6, berry, .7)
+  ribbon([39, 67, 25, 50, 12, 70, 3, 45], 6.7, berry, .25)
+  ribbon([7, 59, 9, 55, 10, 53, 14, 52], 1, gold)
+  ribbon([5, 56, 6, 53, 9, 51, 12, 50], .56, gold)
+  ribbon([40, 35, 38, 12, 20, 7, 15, 25], 7.5, body)
+  ribbon([38, 31, 33, 17, 24, 11, 16, 25], 4.1, coral)
+  ribbon([66, 34, 69, 24, 68, 5, 85, 7.5], 7.2, body, .03)
+  ribbon([69, 29, 71, 21, 70, 8, 83.5, 8], 4.7, coral)
+  dome(50, 81, 13, 9, body)
+  dome(50, 87, 10, 3.2, glass)
+  dome(50, 89, 7.6, 1.5, ice)
+  halo(50, 94, 8.3, .04)
+  dome(51, 73, 18, 5.7, berry, .03, .76)
+  dome(54, 50, 32, 23, body, .02, .87)
+  dome(59, 50, 24.9, 16.9, [0xffdb65, body[0]!, body[1]!], .015, .77)
+  dome(59, 49.6, 24.1, 16, glass, .015, .77)
+  dome(39, 30.8, 4.1, .9, white, -.29)
+  dome(45, 37.1, 3.8, .72, [0x8679d6, 0xe8e4ff], -.3)
+  dome(50.2, 36, .86, .65, white)
+  star(28, 46, 2.45)
+  const wow = look?.expression === 'wow'
+  for (const x of [49, 70]) {
+    if (x === 70 && look?.expression === 'wink') {
+      ribbon([73, 44, 71, 45, 66, 46, 66, 48], flight ? 2 : 1.3, ice)
+      ribbon([66, 48, 69, 48, 73, 50, 74, 51], flight ? 2 : 1.35, ice)
+    } else {
+      const eye = flight ? 1.25 : 1
+      dome(x, 47.5, eye * (wow ? 4.8 : 3.25), eye * (wow ? 6.5 : 5.7), ice, 0, .9)
+      dome(x - 1, 45, 1.12, 1.52, white)
+      if (wow) star(x + 1.4, 49.4, 1.6)
+    }
+    const cheek = x < 60 ? 44.6 : 74
+    dome(cheek, 55.8, 3.1, 1.63, berry, -.1)
+    dome(cheek - .6, 55.5, .42, .78, coral, .27)
+  }
+  if (wow) {
+    dome(59.5, 55, 3.3, 4.2, coral)
+    dome(59.5, 55, 2.5, 3.3, ink)
+    dome(59.5, 56.9, 1.9, 1.25, berry)
+  } else {
+    ribbon([54.8, 53, 56, 60.3, 64.2, 59.4, 64.8, 52.3], flight ? 1.65 : .94, coral)
+    dome(59.65, 55.2, 4.15, 2.34, ink, -.09)
+    dome(60.2, 56.2, 2.7, 1.19, berry, -.17)
+  }
+  star(46, 75.5, 7.25, 5)
+
+  if (look?.accessory === 'beret') {
+    dome(49, 25, 13, 4, glass)
+    dome(45, 18, 1.65, 6, glass, -.45)
+    dome(48, 21, 16, 7, [0x231655, 0x5341cd, 0x9a98ff], -.12, .8)
+    star(56, 19, 4, 5)
+  } else if (look?.accessory === 'bow') {
+    dome(34, 25, 8, 6.5, berry, .42, .7)
+    dome(47, 22, 8, 6.5, berry, -.65, .7)
+    dome(40, 24, 4.4, 4.8, berry)
+    star(40, 24, 3.1, 5)
+  } else if (look?.accessory === 'crown') {
+    for (const i of [-1, 0, 1]) {
+      const y = i ? 15 : 10
+      ribbon([50 + i * 7, 27, 50 + i * 8, 24, 50 + i * 11, 23, 50 + i * 14, y], 6.4, gold, 1)
+      dome(50 + i * 14, y, 2.05, 2.05, gold)
+    }
+    dome(50, 26, 13, 3.3, gold, 0, .54)
+    dome(50, 23, 3, 4, berry)
+  }
+
+  for (const sign of [-1, 1]) {
+    const x = 50 + 31 * sign
+    dome(x, 85.4, 9.3, 6.4, body, -.18 * sign)
+    dome(x, 85.5, 4.7, 4.5, glass)
+    dome(x, 86.8, 2.16, 1.63, ice)
+    for (const i of [-1, 0, 1]) dome(x + i * 2.1, 83.3 + Math.abs(i), .84, 1.05, ice)
+    halo(x, 76.2, 12, -.22 * sign)
+    star(x + sign * 10, 75, 2.4)
+  }
+  // Fit the square illustration into the round chassis once, before either
+  // renderer caches it. Fold the corners in so the ears and feet stay inside
+  // at every roll while the middle of the face keeps its full width.
+  if (flight) {
+    const p = m.positions
+    for (let i = 0; i < p.length; i += 3) {
+      const x = p[i]! - 50, y = p[i + 1]! - 50
+      p[i] = 50 + x * Math.sqrt(1 - .5 * (y / 50) ** 2)
+      p[i + 1] = 50 + y * Math.sqrt(1 - .5 * (x / 50) ** 2)
+    }
+  }
+  return m
+}
