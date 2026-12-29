@@ -179,6 +179,28 @@ it('releases the acquired context once and draws in 2D if Three fails to constru
   expect(forceContextLoss).not.toHaveBeenCalled()
 })
 
+it('releases the constructed renderer once and draws in 2D if canvas setup fails', () => {
+  const gl = surface(), onLoss = vi.fn()
+  const setWidth = vi.fn().mockImplementationOnce(() => { throw Error('width unavailable') })
+  Object.defineProperty(gl.style, 'width', { set: setWidth })
+  const { ctx, stage, props, names } = testStage(gl, { onLoss })
+  expect(gl.getContext).toHaveBeenCalledOnce()
+  expect(construct).toHaveBeenCalledOnce()
+  expect(construct).toHaveBeenCalledBefore(setWidth)
+  expect(setWidth).toHaveBeenCalledOnce()
+  expect(dispose).toHaveBeenCalledOnce()
+  expect(forceContextLoss).toHaveBeenCalledOnce()
+  expect(stage.renderer).toBe('2d')
+  expect(gl.hidden).toBe(true)
+  gl.dispatchEvent(new Event('webglcontextlost'))
+  stage.render(props, 280, 270, 1, false, false, names)
+  expect(ctx.drawImage).toHaveBeenCalledOnce()
+  stage.dispose()
+  expect(dispose).toHaveBeenCalledOnce()
+  expect(forceContextLoss).toHaveBeenCalledOnce()
+  expect(onLoss).not.toHaveBeenCalled()
+})
+
 it('detaches the loss listener and releases a live context even if disposal throws', () => {
   const onLoss = vi.fn()
   const { gl, stage } = testStage(surface(), { onLoss })
