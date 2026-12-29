@@ -9,32 +9,7 @@ const [mode, file, out, ...extra] = process.argv.slice(2);
 const { PLAYWRIGHT_ROOT, CHROME_BIN } = process.env;
 const composed = mode === 'composed';
 const modules = ['workshop', 'profile', 'replay'];
-assert((composed || modules.includes(mode)) && !extra.length && isAbsolute(file ?? '') &&
-  isAbsolute(out ?? '') && /\.html?$/i.test(file),
-  'Usage: node preview-checks/smoke.mjs workshop|profile|replay|composed /absolute/file.html /absolute/new-directory');
-assert((await stat(file)).isFile(), 'Expected a local HTML file');
-assert(isAbsolute(PLAYWRIGHT_ROOT ?? ''), 'Set PLAYWRIGHT_ROOT to the absolute directory containing node_modules');
-const require = createRequire(import.meta.url);
-const pkg = join(PLAYWRIGHT_ROOT, 'node_modules/playwright');
-const { version } = require(join(pkg, 'package.json'));
-assert.equal(version, '1.61.1');
-const { chromium } = require(pkg);
-const url = pathToFileURL(file).href;
-const digest = async path => createHash('sha256').update(await readFile(path)).digest('hex');
-const report = { mode, file, sha256: await digest(file), script: await digest(new URL(import.meta.url)),
-  node: process.version, playwright: version, runs: [], errors: [] };
-if (!composed) {
-  report.assets = {};
-  const assets = [`${mode}.js`, `${mode}.css`];
-  if (mode === 'workshop') assets.push('portrait.js');
-  for (const asset of assets) report.assets[asset] = await digest(join(dirname(file), asset));
-}
-await mkdir(out); // Exclusive. Never reuse, empty or overwrite an evidence directory.
 
-// Preview contract. Settings are shared in composed mode and local on source pages.
-const view = (page, name) => page.locator(`.dd-${name}:visible`);
-const action = (root, key) => root.locator(`[data-action="${key}"]:visible`);
-const groups = ['palette', 'expression', 'accessory'];
 // Compare visible cells with the original arcade fixtures, independently of the preview.
 const standings = [
   ['Brio', '01:05.310', '96'], ['Quill', '01:06.180', '88'], ['Saffron', '01:07.940', '100'],
@@ -61,9 +36,63 @@ function checkTables(times, places, lang) {
     const title = i === 3 ? (fr ? 'Arrivée' : 'Finish') : `${fr ? 'Passage' : 'Split'} ${i + 1}`;
     const [label, ...cells] = times[i];
     assert(label.startsWith(title), `Expected ${title}, saw ${label}`);
-    assert.deepEqual(cells, [time, previous, '90', `${gap} s ${direction}`]);
+    // Only the finish has recorded HP. Earlier cells must show an em dash (U+2014).
+    assert.deepEqual(cells, [time, previous, i === 3 ? '90' : '—', `${gap} s ${direction}`]);
   }
 }
+
+// Exercise the same cell comparisons offline, before loading Playwright.
+if (mode === '--check-replay' && file === undefined) {
+  for (const lang of ['en', 'fr']) {
+    const fr = lang === 'fr';
+    const places = standings.map(([name, time, hp], i) => [String(i + 1), name, localized(time, lang), hp]);
+    const labels = fr ? ['Passage 1', 'Passage 2', 'Passage 3', 'Arrivée'] : ['Split 1', 'Split 2', 'Split 3', 'Finish'];
+    const health = ['\u2014', '\u2014', '\u2014', '90'];
+    const times = splits.map(([time, previous, gap], i) => {
+      const direction = i ? (fr ? 'En avance' : 'Ahead') : (fr ? 'En retard' : 'Behind');
+      return [labels[i], localized(time, lang), localized(previous, lang),
+        health[i], `${localized(gap, lang)} s ${direction}`];
+    });
+    checkTables(times, places, lang);
+    for (const [i, row] of times.entries()) {
+      const badValues = i === 3 ? ['—', '91', '90.0'] : ['90', '100', '0', '-', '–', '−', ''];
+      for (const value of badValues) {
+        const altered = times.with(i, row.with(3, value));
+        assert.throws(() => checkTables(altered, places, lang), assert.AssertionError,
+          `${lang} ${labels[i]} accepted HP ${JSON.stringify(value)}`);
+      }
+    }
+    console.log(`${lang}: accepted reference table and rejected invalid HP in all four rows`);
+  }
+  process.exit(0);
+}
+
+assert((composed || modules.includes(mode)) && !extra.length && isAbsolute(file ?? '') &&
+  isAbsolute(out ?? '') && /\.html?$/i.test(file),
+  'Usage: node preview-checks/smoke.mjs workshop|profile|replay|composed /absolute/file.html /absolute/new-directory');
+assert((await stat(file)).isFile(), 'Expected a local HTML file');
+assert(isAbsolute(PLAYWRIGHT_ROOT ?? ''), 'Set PLAYWRIGHT_ROOT to the absolute directory containing node_modules');
+const require = createRequire(import.meta.url);
+const pkg = join(PLAYWRIGHT_ROOT, 'node_modules/playwright');
+const { version } = require(join(pkg, 'package.json'));
+assert.equal(version, '1.61.1');
+const { chromium } = require(pkg);
+const url = pathToFileURL(file).href;
+const digest = async path => createHash('sha256').update(await readFile(path)).digest('hex');
+const report = { mode, file, sha256: await digest(file), script: await digest(new URL(import.meta.url)),
+  node: process.version, playwright: version, runs: [], errors: [] };
+if (!composed) {
+  report.assets = {};
+  const assets = [`${mode}.js`, `${mode}.css`];
+  if (mode === 'workshop') assets.push('portrait.js');
+  for (const asset of assets) report.assets[asset] = await digest(join(dirname(file), asset));
+}
+await mkdir(out); // Exclusive. Never reuse, empty or overwrite an evidence directory.
+
+// Preview contract. Settings are shared in composed mode and local on source pages.
+const view = (page, name) => page.locator(`.dd-${name}:visible`);
+const action = (root, key) => root.locator(`[data-action="${key}"]:visible`);
+const groups = ['palette', 'expression', 'accessory'];
 
 // Compare glyph interiors to the same pixels with transparent text. This samples
 // gradients and backdrop illustrations without treating them as flat CSS colours.
@@ -498,8 +527,11 @@ async function exercise(page, run) {
     const rows = table => replay.locator(`.dd-${table} tbody tr:visible`).evaluateAll(items =>
       items.map(row => [...row.cells].map(cell => {
         // Narrow cells repeat the column label in a small element.
-        const prefix = cell.querySelector('small[aria-hidden=true]')?.innerText ?? '';
-        return cell.innerText.replace(prefix, '').replaceAll('−', '-').replace(/\s+/g, ' ').trim();
+        const label = cell.querySelector('small[aria-hidden=true]');
+        const prefix = label?.checkVisibility() ? label.innerText : '';
+        const text = cell.innerText;
+        const value = text.startsWith(prefix) ? text.slice(prefix.length) : text;
+        return value.replaceAll('−', '-').replace(/\s+/g, ' ').trim();
       })));
     const times = await rows('comparison');
     const places = await rows('standings');

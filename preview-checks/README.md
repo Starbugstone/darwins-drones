@@ -4,6 +4,10 @@ Check each standalone file, then the single composed HTML. Use Node 24, existing
 
 Tester chaque page séparément, puis le fichier HTML assemblé. Utiliser des chemins absolus et un nouveau dossier de preuves par fichier. Conserver les ressources locales des pages sources.
 
+Run `node preview-checks/smoke.mjs --check-replay` without Chromium to test the bilingual table checks. Only the finish has recorded HP. Require exactly `—` (U+2014) at splits 1–3 and `90` at the finish. Reject invented HP, blank cells and substitute dashes.
+
+La commande `--check-replay` vérifie les deux langues sans navigateur. Seuls les PV à l’arrivée sont connus. Exiger le tiret cadratin `—` (U+2014) aux trois premiers passages et `90` à l’arrivée. Refuser les valeurs inventées, les cellules vides et les autres tirets.
+
 ```sh
 export PLAYWRIGHT_ROOT=/absolute/path/to/arcade-tests
 export CHROME_BIN=/absolute/path/to/chromium
