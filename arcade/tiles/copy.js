@@ -96,7 +96,7 @@ export const COPY = {
     key: 'Carreaux à repérer',
 
     board: 'Tableau d’exposition',
-    displayOnly: 'Exposition seule',
+    displayOnly: 'Affichage seul',
     boardLead: 'Choisissez un carreau pour le voir de près.',
     previous: 'Mosaïque précédente',
     next: 'Mosaïque suivante',
