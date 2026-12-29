@@ -58,6 +58,7 @@ it('credits each runtime dependency at its locked version', () => {
     ['vue ', 'Yuxi (Evan) You'], ['three ', 'three.js authors'], ['wasm-bindgen ', 'Alex Crichton'],
     ['rust ', 'The Rust Project is dual-licensed'], ['dlmalloc 0.2.7', 'Alex Crichton'],
     ['compiler_builtins 0.1.140', 'compiler-builtins as a whole'], ['compiler_builtins 0.1.140', 'Sun Microsystems'],
+    ['compiler_builtins 0.1.140', 'Copyright (c) 2018 Jorge Aparicio'], ['compiler_builtins 0.1.140', 'Rich Felker, et al.'],
     ['Exo 2', 'SIL Open Font License'], ['Manrope', 'SIL Open Font License'],
   ]) expect(entries.find(entry => entry.names.some(item => item.startsWith(name)))?.texts.join(''), name).toContain(text)
 })

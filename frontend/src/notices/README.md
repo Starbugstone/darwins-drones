@@ -19,8 +19,10 @@ A build stops if:
 | compiler_builtins 0.1.140 | [static.crates.io](https://static.crates.io/crates/compiler_builtins/compiler_builtins-0.1.140.crate) | `df14d41c5d172a886df3753d54238eefb0f61c96cbd8b363c33ccc92c457bee3` |
 | dlmalloc 0.2.7 | [static.crates.io](https://static.crates.io/crates/dlmalloc/dlmalloc-0.2.7.crate) | `d9b5e0d321d61de16390ed273b647ce51605b575916d3c25e6ddf27a1e140035` |
 
-`NOTICE-math.txt` isn't a file in the `compiler_builtins` archive. It holds the copyright header of each maths source file linked into the game, copied unchanged under the file's path. `LICENSE.txt` doesn't include these headers.
+`LICENSE-libm.txt` is the [license of libm](https://github.com/rust-lang/libm/blob/f4e5b38aee0e0c592a82ed45b21cd068c9b6c89a/LICENSE.txt), renamed but otherwise unchanged. The `compiler_builtins` archive includes the libm maths sources without this file. The archive records its source commit, [ff0ca1f](https://github.com/rust-lang/compiler-builtins/tree/ff0ca1f39bd86258fcd9b4d930d139a054f7e82f), which pins libm at `f4e5b38aee0e0c592a82ed45b21cd068c9b6c89a`. All 120 libm files in the archive match that revision. The license has Git blob hash `2f8e41f147472510b05e0adeadf350df6f5a6b96`.
+
+`NOTICE-math.txt` isn't a file in the `compiler_builtins` archive. It holds the copyright header of each maths source file linked into the game, copied unchanged under the file's path. The license files don't include these headers.
 
 ## Update a notice
 
-Check the archive's SHA-256 before you copy its license files to `rust/<name>-<version>/`. Then update `rust.json`. For a new Rust version, also check the two standard library crates and the toolchain commit.
+Check the archive's SHA-256 before you copy its license files to `rust/<name>-<version>/`. Then update `rust.json`. For a new Rust version, also check the two standard library crates, the libm revision and the toolchain commit.
