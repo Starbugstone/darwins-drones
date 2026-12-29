@@ -4,6 +4,7 @@ import vue from '@vitejs/plugin-vue'
 import UnoCSS from '@unocss/vite'
 import presetWind3 from '@unocss/preset-wind3'
 import { viteSingleFile } from 'vite-plugin-singlefile'
+import notices from './src/notices/plugin.ts'
 
 const local = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 
@@ -31,10 +32,13 @@ export default defineConfig(({ command, mode }) => ({
   } : undefined,
   plugins: [
     profileArt,
+    notices(),
     vue(),
     UnoCSS({ presets: [presetWind3({ prefix: 'u-', preflight: false })], inspector: false }),
     mode === 'offline' && viteSingleFile(),
   ],
+  // Vite bundles the training worker separately, so check its packages too.
+  worker: { plugins: () => [notices()] },
   server: {
     fs: {
       allow: ['.', '../arcade/art', '../arcade/fonts', '../workshop-preview', '../profile-preview'].map(local),

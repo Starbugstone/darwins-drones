@@ -3,11 +3,10 @@ import { computed, nextTick, onBeforeUnmount, ref, watch, watchEffect } from 'vu
 import { useRoute } from 'vue-router'
 import { PopoverRoot, PopoverTrigger, PopoverContent, PopoverClose, PopoverPortal } from 'reka-ui'
 import Icon from './components/Icon.vue'
+import Notices from './notices/Notices.vue'
 import { useSession } from './session'
 import type { Lang } from './guest'
 import mark from '../../arcade/art/mark.svg'
-import exoLicense from '../../arcade/fonts/exo-2-LICENSE.txt?raw'
-import manropeLicense from '../../arcade/fonts/manrope-LICENSE.txt?raw'
 
 const session = useSession()
 const route = useRoute()
@@ -20,11 +19,11 @@ const destinations = ['training', 'workshop', 'profile'] as const
 const t = computed(() => lang.value === 'fr' ? {
   skip: 'Aller au contenu', nav: 'Navigation principale', training: 'Entraînement', workshop: 'Atelier',
   profile: 'Profil', settings: 'Affichage', language: 'Langue', large: 'Agrandir le texte', reduced: 'Réduire les animations',
-  close: 'Fermer', licenses: 'Licences des polices', running: 'En cours', paused: 'En pause',
+  close: 'Fermer', running: 'En cours', paused: 'En pause',
 } : {
   skip: 'Skip to content', nav: 'Main navigation', training: 'Training', workshop: 'Workshop',
   profile: 'Profile', settings: 'Display settings', language: 'Language', large: 'Larger text', reduced: 'Reduced motion',
-  close: 'Close', licenses: 'Font licenses', running: 'In progress', paused: 'Paused',
+  close: 'Close', running: 'In progress', paused: 'Paused',
 })
 
 function syncMotion() { reduced.value = motion.matches }
@@ -79,10 +78,6 @@ watch(() => route.name, async (_, previous) => {
               </div>
               <label><input v-model="large" type="checkbox">{{ t.large }}</label>
               <label><input v-model="reduced" type="checkbox">{{ t.reduced }}</label>
-              <details>
-                <summary>{{ t.licenses }}</summary>
-                <pre tabindex="0" lang="en">{{ exoLicense }}{{ manropeLicense }}</pre>
-              </details>
             </PopoverContent>
           </PopoverPortal>
         </PopoverRoot>
@@ -96,4 +91,5 @@ watch(() => route.name, async (_, previous) => {
       </KeepAlive>
     </RouterView>
   </main>
+  <Notices :lang />
 </template>
