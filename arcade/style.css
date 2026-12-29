@@ -47,7 +47,7 @@ button, select, input { font: inherit; }
   stroke-linecap: round;
 }
 
-.arcade-sr, .arcade-skip:not(:focus) {
+.arcade-sr, .arcade-skip:not(:focus), [data-section="home"] .arcade-brand span {
   position: absolute;
   height: 1px;
   width: 1px;
@@ -102,6 +102,7 @@ button, select, input { font: inherit; }
 .arcade-brand {
   display: inline-flex;
   align-items: center;
+  min-height: 2.75rem;
   gap: .42em;
   white-space: nowrap;
   text-transform: uppercase;
@@ -113,6 +114,8 @@ button, select, input { font: inherit; }
   width: 2.28em;
   height: auto;
 }
+
+[data-section="home"] .arcade-brand img { width: clamp(2.75rem, 5vw, 4.5rem); }
 
 .arcade-brand strong {
   font-weight: inherit;
@@ -207,6 +210,19 @@ button, select, input { font: inherit; }
   }
 
   .arcade-nav:has(a:only-child) { grid-column: 2; grid-row: 1; }
+
+  [data-section="home"] .arcade-bar {
+    grid-template-columns: auto 1fr auto;
+    gap: .25rem;
+    padding: 0 2%;
+    min-height: 4rem;
+  }
+
+  [data-section="home"] .arcade-nav {
+    grid-column: 2;
+    grid-row: 1;
+    justify-content: space-evenly;
+  }
 }
 
 @container arcade-bar (width < 34rem) {
@@ -313,25 +329,34 @@ body[data-section="home"] {
 
 .cup-kicker {
   margin: 0 0 clamp(.5rem, 1vh, 1rem) .5rem;
+  max-width: 42.5vw;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: .7em;
-  color: var(--arcade-amber);
-  font-size: clamp(.9rem, .7rem + .46vw, 1.4rem);
+  gap: .22em .8em;
+  color: #e4edff;
+  font-size: clamp(.85rem, .45rem + .7vw, 1.4rem);
   font-weight: 800;
-  letter-spacing: .19em;
-  text-transform: uppercase;
+  letter-spacing: .025em;
   text-shadow: 0 2px 6px #090b29;
 }
 
-.cup-kicker::after {
+.cup-label {
+  display: flex;
+  align-items: center;
+  gap: .65em;
+  color: var(--arcade-amber);
+  letter-spacing: .16em;
+  text-transform: uppercase;
+}
+
+.cup-label::after {
   content: "";
-  width: 4.75em;
+  width: 1.55em;
   height: .64em;
   transform: skew(-25deg);
-  background: linear-gradient(90deg, currentColor 7%, transparent 7% 12%, #ffbf53a6 12% 19%,
-    transparent 19% 24%, #ffbf5369 24% 31%, transparent 31%),
-    linear-gradient(90deg, transparent 38%, #ffbf5380 38%, transparent) center / 100% 1px no-repeat;
+  background: linear-gradient(90deg, currentColor 22%, transparent 22% 39%, #ffbf53a6 39% 61%,
+    transparent 61% 78%, #ffbf5369 78%);
 }
 
 #cup-title {
@@ -339,7 +364,7 @@ body[data-section="home"] {
   margin: 0 0 0 -.025em;
   color: white;
   text-transform: uppercase;
-  font: italic 900 clamp(4.875rem, min(11.25vw, 20.5svh), 16rem)/.86 var(--display);
+  font: italic 900 clamp(4.6rem, min(10.85vw, 21svh), 16rem)/.86 var(--display);
   letter-spacing: -.012em;
   white-space: nowrap;
   filter: drop-shadow(0 .055em .075em #070e30cc);
@@ -356,7 +381,10 @@ body[data-section="home"] {
           drop-shadow(-.004em .024em #283783);
 }
 
-#cup-title span:first-child { margin-left: .065em; }
+#cup-title span:first-child {
+  font-size: .78em;
+  margin-left: .1em;
+}
 
 #cup-title span:nth-child(2) {
   background-image: linear-gradient(#bdfffb 4%, #64fff1 42%, #24e6e9 78%, #2cc4ef);
@@ -366,14 +394,11 @@ body[data-section="home"] {
 
 #cup-title svg {
   position: absolute;
-  left: 3.04em;
+  left: 3.65em;
   top: -.075em;
   width: .32em;
   filter: drop-shadow(0 0 .05em #70f4ff);
 }
-
-:lang(fr) #cup-title span:nth-child(2) { font-size: .61em; margin-top: .07em; }
-:lang(fr) #cup-title svg { left: 3.75em; }
 
 /* Raised, slanted controls keep their lettering and icons upright. */
 .cup-actions {
@@ -534,8 +559,17 @@ body[data-section="home"] {
     background: linear-gradient(160deg, #090d30e0, #0d12326e 32%, transparent 60%);
   }
 
-  .cup-kicker { font-size: clamp(.775rem, 2.8vw, 1rem); margin-left: .2rem; }
-  #cup-title { font-size: min(20.8vw, 9.5rem); }
+  .cup-kicker {
+    max-width: calc(100% - .2rem);
+    margin-left: .2rem;
+    font-size: clamp(.775rem, 2.8vw, 1rem);
+    column-gap: .5em;
+    letter-spacing: .01em;
+  }
+
+  .cup-label { gap: .5em; letter-spacing: .075em; }
+  .cup-label::after { width: 1.25em; }
+  #cup-title { font-size: min(21.3vw, 9.5rem); }
 
   .cup-pip {
     position: relative;
@@ -544,6 +578,7 @@ body[data-section="home"] {
     align-self: center;
     width: 100%;
     flex: 1;
+    margin-block: .3rem .4rem;
     min-height: min(57vw, 22rem);
     height: auto;
   }
@@ -600,7 +635,6 @@ body[data-section="home"] {
 }
 
 @container cup (width < 19rem) {
-  .cup-kicker::after { display: none; }
   .cup-actions { flex-direction: column; width: 100%; gap: 1.05em; }
   .cup-stats > div { column-gap: .3rem; }
   .cup-portrait { width: 2rem; }

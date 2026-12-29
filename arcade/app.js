@@ -1,25 +1,37 @@
 import { mount as mountReplay } from './replay/view.js';
 
-const views = { replay: mountReplay, results: mountReplay };
-let activeName = () => 'Pip';
-if (new URLSearchParams(location.search).has('solo')) {
-  for (const link of document.querySelectorAll('[data-optional]')) link.remove();
-} else {
-  for (const href of ['./tiles/style.css', './club/style.css']) {
-    const link = document.createElement('link');
-    link.rel = 'stylesheet';
-    link.href = href;
-    document.head.append(link);
+async function optionalView(script, stylesheet) {
+  let view;
+  try {
+    view = await import(script);
+  } catch (error) {
+    // A module can throw TypeError during evaluation too. Only skip an absent file.
+    if (!(error instanceof TypeError)) throw error;
+    const probe = await fetch(new URL(script, import.meta.url), { method: 'HEAD' });
+    if (probe.status !== 404 && probe.status !== 410) throw error;
+    return null;
   }
 
-  const [{ mount: mountTiles }, { mount: mountClub, activeName: clubName }] = await Promise.all([
-    import('./tiles/view.js'),
-    import('./club/view.js'),
-  ]);
-  views.tiles = mountTiles;
-  views.standings = mountClub;
-  views.profile = mountClub;
-  activeName = clubName;
+  const link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = stylesheet;
+  document.head.append(link);
+  return view;
+}
+
+const solo = new URLSearchParams(location.search).has('solo');
+const [tiles, club] = solo ? [] : await Promise.all([
+  optionalView('./tiles/view.js', './tiles/style.css'),
+  optionalView('./club/view.js', './club/style.css'),
+]);
+const views = { replay: mountReplay, results: mountReplay };
+if (tiles) views.tiles = tiles.mount;
+if (club) {
+  views.standings = club.mount;
+  views.profile = club.mount;
+}
+for (const link of document.querySelectorAll('[data-optional]')) {
+  if (!Object.hasOwn(views, link.hash.slice(1))) link.remove();
 }
 
 const copy = {
@@ -39,8 +51,7 @@ const copy = {
     close: 'Close settings',
     done: 'Done',
     cup: 'Monthly Cup',
-    first: 'Prism',
-    second: 'Grotto',
+    cave: 'Prism Grotto',
     watch: 'Watch replay',
     replay: 'Replay',
     results: 'Results',
@@ -70,8 +81,7 @@ const copy = {
     close: 'Fermer les paramètres',
     done: 'Terminé',
     cup: 'Coupe mensuelle',
-    first: 'Grotte',
-    second: 'des prismes',
+    cave: 'Grotte des prismes',
     watch: 'Voir la rediffusion',
     replay: 'Rediffusion',
     results: 'Résultats',
@@ -87,6 +97,7 @@ const copy = {
   },
 };
 
+const gameTitle = document.title;
 const root = document.querySelector('#arcade-main');
 const home = document.querySelector('#arcade-home');
 const dialog = document.querySelector('#settings');
@@ -117,8 +128,7 @@ function translate(container, words) {
 function updateNavigation(section) {
   const words = copy[preferences.lang];
   document.body.dataset.section = section;
-  const title = section === 'home' ? words.first + ' ' + words.second : words[section];
-  document.title = title + ' · Darwin’s Drones';
+  document.title = section === 'home' ? gameTitle : gameTitle + ' · ' + words[section];
 
   const active = section === 'replay' || section === 'results' ? 'home' : section;
   for (const link of document.querySelectorAll('.arcade-nav a')) {
@@ -164,7 +174,7 @@ function render(navigating = false) {
   fields.particles.checked = particles;
   dialog.querySelector('small').hidden = !motion.matches;
 
-  const playerName = activeName();
+  const playerName = club?.activeName() ?? 'Pip';
   if (section === 'home') {
     root.append(home.content.cloneNode(true));
     root.querySelector('.cup-pilot dd').textContent = playerName;
@@ -176,6 +186,8 @@ function render(navigating = false) {
     if (section === 'replay' || section === 'results') {
       options.settingsDialog = dialog;
       options.replayState = replayState;
+    } else if (section === 'standings' || section === 'profile') {
+      options.pipPortrait = './art/pip.webp';
     }
     cleanup = views[section](root, options);
   }
