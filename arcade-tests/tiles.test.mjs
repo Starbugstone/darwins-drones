@@ -77,8 +77,15 @@ const words = (value) => (typeof value === 'function' ? [value(2, 1, 1, 1)] : ty
   for (const phrase of words(COPY.fr)) assert.doesNotMatch(phrase, /[^\u00a0\u202f][:;!?]/, 'French punctuation needs a no-break space');
 });
 
+test('the preview page starts in the English that copy.js holds', () => {
+  const page = source('index.html');
+  const { title, options, ...labels } = COPY.en.preview;
+  assert.ok(page.includes(`<title>${title}</title>`) && page.includes(`<nav aria-label="${options}">`));
+  assert.deepEqual(Object.fromEntries([...page.matchAll(/data-text="(\w+)">([^<]+)</g)].map(([, key, words]) => [key, words])), labels);
+});
+
 test('mount draws one h1, six cards and 96 tiles in either language', () => {
-  for (const [lang, title] of [['en', 'Prism Grotto'], ['fr', 'Grotte de prisme']]) {
+  for (const [lang, title] of [['en', 'Prism Grotto'], ['fr', 'Grotte des prismes']]) {
     const { root, cards, cells, selected } = show({ lang });
     const headings = root.all((node) => node.name === 'h1');
     assert.deepEqual(headings.map((node) => node.textContent), [title]);

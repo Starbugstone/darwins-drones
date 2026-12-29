@@ -16,10 +16,10 @@
 </head>
 <body>
   <nav aria-label="Preview options">
-    <label>Language <select name="lang"><option value="en">English</option><option value="fr">Français</option></select></label>
-    <label><input type="checkbox" name="large"> Large text</label>
-    <label><input type="checkbox" name="reduced"> Reduced motion</label>
-    <label><input type="checkbox" name="particles" checked> Sparkles</label>
+    <label><span data-text="lang">Language</span> <select name="lang"><option value="en" lang="en">English</option><option value="fr" lang="fr">Français</option></select></label>
+    <label><input type="checkbox" name="large"> <span data-text="large">Large text</span></label>
+    <label><input type="checkbox" name="reduced"> <span data-text="reduced">Reduced motion</span></label>
+    <label><input type="checkbox" name="particles" checked> <span data-text="particles">Sparkles</span></label>
   </nav>
   <main></main>
   <script type="module" src="./standalone.js"></script>

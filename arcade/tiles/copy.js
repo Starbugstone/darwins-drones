@@ -67,6 +67,15 @@ export const COPY = {
       Q: ['Quarter ring', 'One corner of a circle. It takes four to close the ring.'],
       T: ['Half tile', 'A single diagonal cut. Pairs make peaks, points and arrowheads.'],
     },
+    // Only the standalone preview page uses these.
+    preview: {
+      title: 'Prism Grotto tile gallery',
+      options: 'Preview options',
+      lang: 'Language',
+      large: 'Large text',
+      reduced: 'Reduced motion',
+      particles: 'Sparkles',
+    },
     colours: {
       c: 'Lagoon cyan', a: 'Lantern amber', i: 'Deep indigo', v: 'Amethyst violet',
       r: 'Rose quartz', j: 'Jade green', f: 'Frost white', n: 'Midnight blue',
@@ -75,7 +84,7 @@ export const COPY = {
 
   fr: {
     cup: 'Thème de la coupe principale',
-    title: 'Grotte de prisme',
+    title: 'Grotte des prismes',
     lead: 'Du cristal taillé, des lanternes et du laiton, posés carreau par carreau. Parcourez six mosaïques, puis placez-en une sur le tableau pour l’observer de près.',
     start: 'La voir sur le tableau',
 
@@ -114,7 +123,7 @@ export const COPY = {
     nowShowing: (name) => `Sur le tableau\u00a0: ${name}.`,
 
     mosaics: {
-      'prism-grotto': ['Grotte de prisme', 'Une lanterne brûle derrière un grand diamant taillé, et chaque flèche en capte un éclat.'],
+      'prism-grotto': ['Grotte des prismes', 'Une lanterne brûle derrière un grand diamant taillé, et chaque flèche en capte un éclat.'],
       'sunken-sun': ['Soleil englouti', 'La dernière heure chaude, quand le soleil s’enfonce dans une eau en écailles.'],
       'starlit-foundry': ['Fonderie étoilée', 'Rouages et rivets veillent la nuit sous une étoile en fusion.'],
       'velvet-lagoon': ['Lagune de velours', 'Des fleurs en feuilles taillées s’ouvrent au crépuscule, et la lune s’étire sur l’eau.'],
@@ -137,6 +146,14 @@ export const COPY = {
       N: ['Carreau émaillé', 'Un carreau biseauté tout simple. Il laisse briller les autres.'],
       Q: ['Quart d’anneau', 'Un coin de cercle. Il en faut quatre pour fermer l’anneau.'],
       T: ['Demi-carreau', 'Une seule coupe en diagonale. Par paires, elles forment des pics et des pointes.'],
+    },
+    preview: {
+      title: 'Galerie de carreaux de la Grotte des prismes',
+      options: 'Options de l’aperçu',
+      lang: 'Langue',
+      large: 'Grand texte',
+      reduced: 'Animations réduites',
+      particles: 'Étincelles',
     },
     colours: {
       c: 'Cyan lagon', a: 'Ambre lanterne', i: 'Indigo profond', v: 'Violet améthyste',
