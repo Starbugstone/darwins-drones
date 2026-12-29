@@ -14,6 +14,10 @@ function gallery(hash = '', language) {
       removeAttribute(key) { delete this.attrs[key]; },
       toggleAttribute(key, on) { this.attrs[key] = on; },
       focus() { document.activeElement = this; },
+      closest(selector) {
+        assert.equal(selector, '[hidden]');
+        return this.hidden ? this : this.parentElement?.closest(selector);
+      },
       scrollIntoView() {},
     };
   }
@@ -32,14 +36,18 @@ function gallery(hash = '', language) {
   const store = { persistent: false };
   let opens = 0;
   function module(name) {
+    const actions = name === 'profile' ? {
+      remember: { ...element('input'), parentElement: element('label') },
+      save: element('button'), forget: element('button'),
+    } : {};
     const root = roots[name] = {
-      ...element(), hidden: true, mounts: 0, refreshes: 0, pauses: 0,
+      ...element(), ...actions, hidden: true, mounts: 0, refreshes: 0, pauses: 0,
       querySelector() { return this.heading; },
       querySelectorAll(selector) {
         const fields = this.input ? [this.input] : [];
-        return selector.startsWith('h1') ? [this.heading, ...fields] : fields;
+        return selector.startsWith('h1') ? [this.heading, ...fields, ...Object.values(actions)] : fields;
       },
-      contains(node) { return !!node && (node === this.heading || node === this.input); },
+      contains(node) { return !!node && this.querySelectorAll('h1, input, button').includes(node); },
     };
     function render() {
       root.heading = element('h1');
@@ -63,7 +71,7 @@ function gallery(hash = '', language) {
         root.ctx = ctx;
         render();
         return {
-          refresh() { root.refreshes++; render(); },
+          refresh() { root.refreshes++; render(); root.afterRefresh?.(); },
           pause() { root.pauses++; root.playing = false; },
           destroy() { root.destroyed = true; },
         };
@@ -148,6 +156,32 @@ test('profile storage changes, clear and page restore recheck only the visible e
   assert.equal(workshop.persistent, false);
   window.events.pageshow({ persisted: true });
   assert.equal(workshop.refreshes, 3);
+});
+
+test('a storage conflict preserves Profile’s chosen focus and the nickname selection', () => {
+  for (const [locale, from, to] of [['en', 'forget', 'input'], ['fr', 'remember', 'save']]) {
+    const { profile, document, window } = gallery('#profile', locale);
+    profile.input.value = 'Étoile';
+    profile.input.setSelectionRange(1, 4, 'backward');
+    profile[from].focus();
+    profile.afterRefresh = () => {
+      profile[to].focus();
+      profile.forget.hidden = true;
+      profile.remember.parentElement.hidden = true;
+    };
+    window.events.storage({ key: 'darwins-drones.profile.v1' });
+    assert.equal(document.activeElement, profile[to]);
+    const { value, selectionStart, selectionEnd, selectionDirection } = profile.input;
+    assert.deepEqual([value, selectionStart, selectionEnd, selectionDirection], ['Étoile', 1, 4, 'backward']);
+  }
+});
+
+test('a control hidden without a focus transfer falls back to the panel heading', () => {
+  const { profile, document, window } = gallery('#profile');
+  profile.remember.focus();
+  profile.afterRefresh = () => { profile.remember.parentElement.hidden = true; };
+  window.events.storage({ key: null });
+  assert.equal(document.activeElement, profile.heading);
 });
 
 test('Replay refreshes for display changes only and stays paused on return', () => {

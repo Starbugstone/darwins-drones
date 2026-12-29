@@ -99,9 +99,11 @@
         field.setSelectionRange(draft.start, draft.end, draft.direction);
       }
     });
-    if (index >= 0 && (focused.hidden || !root.contains(document.activeElement))) {
+    // Profile can move focus before hiding a control after a storage conflict.
+    const current = document.activeElement;
+    if (index >= 0 && (!root.contains(current) || current.closest('[hidden]'))) {
       const replacement = root.querySelectorAll(controls)[index];
-      if (replacement?.localName === focused.localName && !replacement.hidden) {
+      if (replacement?.localName === focused.localName && !replacement.closest('[hidden]')) {
         if (replacement.localName === 'h1') replacement.tabIndex = -1;
         replacement.focus({ preventScroll: true });
       } else focusContent();
