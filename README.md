@@ -8,7 +8,9 @@ Train an autonomous drone to navigate procedural caves. Watch its sensors and st
 
 | Document | What it covers |
 | --- | --- |
-| [Project brief](docs/project-brief.md) | Confirmed decisions, proposed mechanics, architecture, open questions, and delivery order. |
+| [Project brief](docs/project-brief.md) | Approved scope, drone roster, training styles, and delivery order. |
+| [Monthly championship](docs/monthly-championship.md) | Five daily attempts, ranking, a checkpoint replay during the month, and the course reveal afterwards. |
+| [Implementation baseline](docs/implementation-baseline.md) | Flight, 32 inputs, GRU evolution, browser workload, stack, accounts, and presentation. |
 | [First experiment](docs/first-experiment.md) | How to test recurrent learning, compare pilots on unfamiliar terrain, and measure browser performance. |
 
 ## How a season works
@@ -16,6 +18,8 @@ Train an autonomous drone to navigate procedural caves. Watch its sensors and st
 Players choose a drone and a training style independently. They tune rewards, train on fresh random layouts, and compare saved pilots on unfamiliar practice courses. The monthly theme describes the challenges ahead. The official course seed stays out of training.
 
 For example, a player preparing for tight bends could train a narrow Scout on slalom courses, then compare it with a wider Acrobat on the same unseen caves. Both entries would face the same official course and scoring rules.
+
+After a ranked attempt, watch your drone race your previous best along two straight lanes. Each gate shows your split time and remaining HP. The actual terrain stays hidden until the month ends.
 
 ## Design decisions
 
@@ -26,4 +30,4 @@ For example, a player preparing for tight bends could train a narrow Scout on sl
 - Save training runs and multiple pilots per account.
 - Rotate the official course monthly. Keep player-defined training rewards separate from competition scoring.
 
-The proposed implementation uses Vue, Three.js, and Rust compiled to WebAssembly for browser training, with Symfony and MariaDB for accounts and persistence. The first experiment will test the simulation and training approach before the team commits to performance targets.
+The planned implementation uses Vue, Three.js, and Rust compiled to WebAssembly for browser training, with Symfony and MariaDB for accounts and persistence. The first experiment will test the simulation and training approach before the team commits to performance targets.

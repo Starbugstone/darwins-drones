@@ -1,0 +1,114 @@
+# Implementation baseline
+
+Accepted on 29 December 2026. Use these choices for the first implementation. Values marked as starting points require measurement. Record any tuning changes with the engine or rules version used in each run.
+
+See the [project brief](project-brief.md) for gameplay and the [championship rules](monthly-championship.md) for official submissions. The [first experiment](first-experiment.md) defines how to evaluate the baseline.
+
+## Flight model
+
+Use a lightweight custom Rust solver for 2D rigid bodies. The reference drone starts stationary on a platform and can rotate through a full circle or fly backwards. Two independent fixed engines provide lift and torque. No automatic stabilisation. Fuel is unlimited at launch.
+
+| Reference parameter | Starting value |
+| --- | ---: |
+| Mass | 2 kg |
+| Width and height | 0.8 m by 0.3 m |
+| Gravity | 9.81 m/s² |
+| Maximum thrust | 20 N per engine |
+| Total thrust divided by weight | 2.04 at reference gravity |
+| Engine response time | 80 ms |
+| Physics | 120 Hz |
+| Sensors and neural decisions | 30 Hz, once every four physics ticks |
+| Starting health | 100 HP |
+
+Include linear and angular drag, rotational inertia, gradual thrust response, friction, restitution, and support for environmental wind. Let drag and thrust determine speed. Measure collision damage using velocity into the surface, charging once per distinct impact. Tune thresholds, drag coefficients, and engine response against controlled tests.
+
+The generator exposes course length, clearance bounds, vertical variation, turn frequency, surface roughness, obstacle density, checkpoint spacing, gravity, wind, and environmental events. Build a seeded centreline with variable corridor widths and surface noise. Check physical feasibility for every eligible chassis before publishing a monthly course.
+
+## Pilot interface
+
+All chassis share the same 32 inputs and two outputs. Use drone-relative sensor orientation, disable sensor noise initially, and let players toggle each drone's visible rays. Never supply absolute world coordinates, a map, a seed, or future checkpoint locations.
+
+| Input indices, starting at zero | Count | Meaning |
+| --- | ---: | --- |
+| 0 to 15 | 16 | Distance rays covering 360 degrees, range 10 m |
+| 16 to 21 | 6 | Extended forward rays, range 30 m |
+| 22 to 23 | 2 | Horizontal and vertical velocity |
+| 24 to 25 | 2 | Sine and cosine of orientation |
+| 26 | 1 | Angular velocity |
+| 27 to 28 | 2 | Relative horizontal and vertical displacement to the next checkpoint |
+| 29 to 30 | 2 | Previous left and right engine outputs |
+| 31 | 1 | Remaining health |
+
+Document exact ray angles, coordinate signs, normalisation, and initial values before recording pilots. Version the input order with the network. A pilot has its own recurrent state. Reset it before each independent flight.
+
+Use Float32 values. Feed the 32 inputs through a 24-unit dense layer, a gated recurrent unit with 16 memory units, and a 12-unit dense layer. Use tanh for the dense hidden layers and standard GRU gates. Two sigmoid outputs control left and right thrust between zero and one. Keep this architecture fixed initially. Benchmark a feedforward pilot internally. Player-configurable architectures come later.
+
+## Evolution and rewards
+
+| Parameter | Starting value |
+| --- | --- |
+| Population | 256 by default, configurable from 16 to 1,024 |
+| Elite pilots | Preserve 5% unchanged |
+| Parent selection | Tournament of five |
+| Mutation | Independent 10% probability per weight, Gaussian changes with adaptive strength |
+| Crossover | Disabled initially |
+| Fresh random pilots | 5% per generation |
+| Training | Three fresh random courses per generation, shared by every pilot in that generation |
+| Validation | Every ten generations on separate courses, excluded from parent selection |
+
+Retain at least one elite and introduce at least one fresh pilot at the smallest population. Benchmark the mutation schedule and record the rounding policy. Aggregate results only after every pilot has finished its assigned trials.
+
+| Balanced preset | Terms |
+| --- | --- |
+| Very strong reward | Completing the course |
+| Strong reward | New maximum valid progress and first passage through each ordered checkpoint |
+| Positive reward | Health remaining at finish |
+| Small penalty | Elapsed time and excessive rotation |
+| Moderate penalty | Damage received |
+| Penalty | Destruction |
+| Disabled by default | Survival time, smooth controls, altitude maintenance, and flying close to obstacles |
+
+Support basic and advanced editing, signed weights, sliders, numeric fields, thresholds, reward curves, reset, duplication, and saved presets. Display contributions and flag contradictory incentives. Tune numeric coefficients with tests for hovering, backtracking, wall sliding, and repeated checkpoint crossings. Preset sharing and progressive curricula are later features.
+
+## Workload and recovery
+
+Run a short local benchmark at first launch. Start with 256 pilots, 12 visible drones, and roughly half the available logical processors allocated to workers. Tune concurrency separately. Target 60 FPS for rendering. Pausing rendering in a hidden tab must not change the simulation clock or selection rules. Browsers can suspend training.
+
+Run at the fastest rate within the player's resource budget. Offer Eco, Balanced, Performance, Maximum with rendering off, and Custom. Display simulated seconds per real second, generations per minute, evaluations per second, active workers, FPS, elapsed training time, and estimated checkpoint size.
+
+Stop by elapsed time, generation count, target validation success, or stalled improvement. Allow indefinite training while the browser is active. Reserve independent final test courses when using validation for early stopping.
+
+Checkpoint locally at each generation boundary. Sync the latest complete checkpoint to the cloud every five minutes for signed-in players. Preserve the last complete save when interrupted. Test recovery and measure checkpoint size before finalising storage limits.
+
+## Stack and repository layout
+
+| Area | Choice |
+| --- | --- |
+| Frontend | Vue 3, TypeScript, Vite, Vue Router, Pinia, UnoCSS, and Reka UI with custom styling |
+| Graphics | Three.js with glTF or GLB models |
+| Shared engine | Rust for physics, neural networks, evolution, terrain, and simulation |
+| Browser | WebAssembly through wasm-bindgen, Web Workers, and IndexedDB |
+| Backend | Symfony, Symfony Security, Doctrine, MariaDB, and a JSON REST API |
+| Official runner | Native build of the shared Rust engine on the server |
+| Testing | Rust native tests, Vitest, Playwright, and PHPUnit |
+| Delivery | GitHub Actions, develop for preproduction and main for production. Verify O2switch execution limits before selecting the runner host. |
+
+Plan a monorepo with frontend, backend, engine, assets, docs, and infrastructure directories. Separate the browser bindings and native runner inside the engine. Add GitHub workflows and contributor instructions as implementation begins. Compare official and browser runs on identical test inputs before relying on seed-based replay.
+
+## Accounts and access
+
+Guests can train and save locally. Use email and password for accounts. Require email verification for competition. Provide registered players with cloud saves, optional public profiles, data export, and account deletion. Keep weights private by default. AI sharing requires explicit player choice. Google sign-in can follow later.
+
+Initial per-account allowances are five active training sessions, 50 saved pilots, ten published champions, 25 reward presets, and 100 MB of cloud storage. Check these limits against actual save sizes before launch.
+
+## Presentation and accessibility
+
+Use industrial science fiction with restrained humour, mechanical drones, graphite and navy panels, cyan and amber instruments, and white text. Keep the flight silhouette visible against cave lighting, particles, and illuminated crystals. Prepare concept views of training, the memory inspector, workshop, rewards, garage comparisons, and championship.
+
+Ship English and French from the start. Support keyboard navigation, interface scaling, reduced motion, colour-independent cues, particle controls, and plain-language learning explanations. Prioritise desktop and provide observation, competition results, management, and training on mobile where performance permits.
+
+Use dynamic engine audio only for the followed drone. Include cave ambience, impacts, checkpoint cues, interface feedback, milestone sounds, and optional original ambient music. Provide independent audio controls.
+
+## Commercial boundaries
+
+Keep training, competition, and every eligible drone type free. Never sell extra ranked attempts, faster learning, or superior hardware. Defer advertising until retention can be measured. Cosmetic purchases, supporter storage, and optional rewarded ads for cosmetics remain possibilities.

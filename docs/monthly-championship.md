@@ -1,0 +1,68 @@
+# Monthly championship
+
+One course per calendar month. Players train against fresh random terrain and submit a frozen pilot and drone. Every official attempt runs on the server. During the month, players can watch their performance without seeing the course.
+
+## Rules
+
+| Rule | Decision |
+| --- | --- |
+| Rotation | Open the new course at 00:00 UTC on the first day of each month. Archive the previous standings. |
+| Practice | Unlimited random layouts in the player's chosen styles. Publish the theme and challenges. Reserve every official seed for competition permanently. |
+| Eligibility | Verified account, any eligible chassis, new or previously saved pilot. The player can enter a different pairing on the next attempt. |
+| Attempts | Five per account per UTC day across all pilots and chassis. Keep the best result of the month. Rewatching a result costs no attempt. |
+| Simulation | Freeze the pilot weights, chassis specification, engine, rules, course, and environmental events. Reset recurrent memory. Run each entry independently without contact between drones. |
+| Finish | Pass all checkpoints in order and cross the finish within the course time limit with positive HP. No respawn. |
+| Ranking | Fastest finish wins. Break ties by higher remaining HP, then earlier submission. Use official simulation time, independent of playback speed. |
+| Incomplete flights | Rank separately by furthest valid progress. Distinguish timeout from destruction. A failed run cannot displace a finish. |
+| Rewards | Cosmetic items and profile achievements. Training rewards never affect race scoring. |
+
+## Watching an official attempt
+
+The player should be able to tell where they gained time, when they lost health, and how close they came to beating their best. The following presentation is the initial design for that requirement.
+
+### Race view
+
+Show the player's customised drone in a straight illuminated lane. Put their previous best finish in a second lane as a translucent ghost. Draw evenly spaced gates labelled by checkpoint number. The distance between gates on screen is always the same, regardless of the cave's shape or length.
+
+1. **Start.** Display the drone, pilot, monthly theme, and attempts remaining. Use a short countdown. Label the animation "Checkpoint replay" so players know how it relates to the simulation.
+2. **Race.** Animate both markers between successive checkpoint times. Crossing a gate triggers a pulse and reveals elapsed time, HP, and the time difference against the previous best at that gate. Use words and signed numbers as well as colour. The gap between gates is illustrative.
+3. **Damage.** Show an impact effect at the next reported gate if HP dropped since the previous one. Show the total loss for that interval. Do not depict the actual collision angle, time, or location.
+4. **Finish.** Show the official time, HP, personal best difference, and current leaderboard rank. Highlight the interval with the largest time gain or loss. Keep the result available immediately through **Skip to result**.
+5. **Incomplete flight.** Stop at the last confirmed gate and mark the following interval as unfinished. Show the cause and final HP. For a failure before gate one, keep the marker at launch. Never interpolate a finish or estimate the crash location.
+
+On a first attempt, run a single lane and establish a baseline. Until the first finish, compare against the furthest prior attempt only at gates both reached. Omit unavailable comparisons. Reduced motion mode presents the same split table with static markers. Localise times, labels, and accessible text in English and French.
+
+### Example from a completed attempt
+
+| Gate | Elapsed | Previous best | Cumulative gap | HP |
+| --- | ---: | ---: | --- | ---: |
+| 1 | 8.40 s | 8.70 s | 0.30 s ahead | 100 |
+| 2 | 17.90 s | 17.40 s | 0.50 s behind | 82 |
+| Finish | 26.10 s | 26.30 s | 0.20 s ahead | 82 |
+
+At gate two the player sees the lead change and the loss of 18 HP. The final interval takes 8.20 seconds against the ghost's 8.90. The player gains 0.70 seconds and wins by 0.20. None of those figures identifies the direction of a turn.
+
+## What reaches the browser
+
+While a month is active, create a separate race summary on the server. Render the entire checkpoint replay from this summary and the player's cosmetic choices. A local timer can play back a completed result. The server does not need to stream the simulation.
+
+| Available during the month | Kept on the server during the month |
+| --- | --- |
+| Theme, rules, pilot and drone display details, attempts remaining | Seed, generated geometry, world positions, event schedule, course assets specific to the layout |
+| Ordered gate numbers, elapsed split times, HP at gates | Distances between gates, sensor rays, checkpoint vectors, heading, velocity, throttle, memory state |
+| Result, time, remaining HP, rank, comparison to own best | Per-tick state, exact impact details, full replay, raw simulation logs |
+
+Apply this boundary to shared results, exports, and replays as well as the main UI. Do not send the map to a hidden renderer. Use decorative motion independent of the pilot's controls. The split times reveal relative difficulty, so keep the feedback coarse and enforce the daily submission limit.
+
+Practice flights always allow full visualisation. After the month closes, unlock each player's full official replays. Only include opted-in public runs in a championship replay of up to 20 leading drones. Replay access does not release the seed, expose neural weights, or enable official courses in training.
+
+## Acceptance checks
+
+- Two different layouts with identical summaries produce the same lane animation and split table.
+- First attempts, lost leads, recovered leads, timeouts, destruction before gate one, and slower finishes have useful, honest results.
+- The player can skip, replay, or use reduced motion without changing a result or consuming attempts.
+- The sixth submission in a UTC day is refused even when the player switches chassis. The next UTC day restores the allowance.
+- A month rollover archives the best standings, opens the new course, and releases only the appropriate replays. Training saves and pilots survive the change.
+- A player who declines public replay sharing is absent from the championship replay. Active-month responses contain only the published summary fields.
+
+[Return to the project brief](project-brief.md)
