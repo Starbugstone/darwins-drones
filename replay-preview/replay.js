@@ -17,7 +17,7 @@
     ['Onyx', 72230, 61],
     ['Wick', 74900, 78],
   ];
-  const health = standings[3][2];
+  const finishHealth = standings[3][2];
   const mounted = new WeakMap();
 
   const copy = {
@@ -25,6 +25,7 @@
       title: 'Prism Grotto', kicker: 'Checkpoint replay', mock: 'Scripted replay · Mock data',
       scene: 'Pip on the upper lane and a translucent ghost below pass four equally spaced gates in a crystal cavern.',
       hp: 'HP', previous: 'Previous best', time: 'Time', rank: 'Rank', name: 'Pilot',
+      finishHP: `${finishHealth} HP at finish`, missingHP: 'HP not recorded',
       start: 'Start', split: 'Split', finish: 'Finish', best: 'New personal best', gap: 'Gap',
       ahead: 'Ahead', behind: 'Behind', level: 'Even', lead: 'Pip takes the lead',
       standings: 'Standings', compare: 'Split comparison', gain: 'Biggest gain',
@@ -32,11 +33,13 @@
       play: 'Play', pause: 'Pause', resume: 'Resume', skip: 'Skip to result', replay: 'Replay',
       back: 'Previous split', next: 'Next split', reset: 'Back to start', static: 'Still frames',
       seek: 'Replay position', of: 'of',
+      countdown: 'Countdown', upcoming: 'Next', waiting: 'Pip has finished. The ghost is still moving.',
     },
     fr: {
       title: 'Grotte des prismes', kicker: 'Rediffusion par passage', mock: 'Rediffusion scénarisée · Données fictives',
       scene: 'Dans une grotte de cristal, Pip en haut et son fantôme translucide en bas franchissent quatre portes équidistantes.',
       hp: 'PV', previous: 'Ancien record', time: 'Temps', rank: 'Rang', name: 'Pilote',
+      finishHP: `${finishHealth} PV à l’arrivée`, missingHP: 'PV non enregistrés',
       start: 'Départ', split: 'Passage', finish: 'Arrivée', best: 'Nouveau record personnel', gap: 'Écart',
       ahead: 'En avance', behind: 'En retard', level: 'À égalité', lead: 'Pip prend la tête',
       standings: 'Classement', compare: 'Comparaison des temps', gain: 'Meilleur gain',
@@ -44,6 +47,7 @@
       play: 'Lire', pause: 'Pause', resume: 'Reprendre', skip: 'Passer au résultat', replay: 'Revoir',
       back: 'Passage précédent', next: 'Passage suivant', reset: 'Retour au départ', static: 'Images fixes',
       seek: 'Position de lecture', of: 'sur',
+      countdown: 'Compte à rebours', upcoming: 'À suivre', waiting: 'Pip a terminé. Le fantôme continue.',
     },
   };
 
@@ -90,7 +94,7 @@
   function scene() {
     return `<div class="dd-scene">
       <div class="dd-legend">
-        <span>${icon('star')} Pip <b>${icon('heart')} ${health} <span data-label="hp"></span></b></span>
+        <span>${icon('star')} Pip <b>${icon('heart')} <span data-label="finishHP"></span></b></span>
         <span>${icon('ghost')}<span data-label="previous"></span></span>
       </div>
       <div class="dd-cave" role="img">
@@ -105,12 +109,14 @@
   }
 
   function tables(t, lang) {
+    const hpLabel = `<small aria-hidden="true">${t.hp}</small>`;
+    const missingHP = `<td aria-label="${t.missingHP}" title="${t.missingHP}">${hpLabel}—</td>`;
     const times = [1, 2, 3, 4].map(i => `
       <tr data-row="${i}">
         <th scope="row">${splitName(i, t)}${i === 2 ? `<small>${t.lead}</small>` : ''}</th>
         <td><small aria-hidden="true">Pip</small>${clock(pip[i], lang)}</td>
         <td><small aria-hidden="true">${t.previous}</small>${clock(ghost[i], lang)}</td>
-        <td><small aria-hidden="true">${t.hp}</small>${health}</td>
+        ${i === 4 ? `<td>${hpLabel}${finishHealth}</td>` : missingHP}
         <td><small aria-hidden="true">${t.gap}</small>${gap(i, t, lang)}</td>
       </tr>`).join('');
     const places = standings.map(([name, time, hp], i) => `
@@ -202,7 +208,7 @@
     function snapshot(i) {
       lastSplit = i;
       const title = i === 4 ? t.best : splitName(i, t);
-      const note = i === 4 ? `${t.rank} 4 / 8 · ${health} ${t.hp}` : i === 2 ? t.lead : t.gap;
+      const note = i === 4 ? `${t.rank} 4 / 8 · ${finishHealth} ${t.hp}` : i === 2 ? t.lead : t.gap;
       get('.dd-status').innerHTML = `
         <div><span>${title}</span><strong>${clock(pip[i], lang)}</strong></div>
         <div><span>${t.previous}</span><b>${clock(ghost[i], lang)}</b></div>
@@ -211,6 +217,15 @@
         gate.classList.toggle('dd-passed', n < i);
         get(`[data-row="${n + 1}"]`).classList.toggle('dd-highlight', n + 1 === i);
       });
+    }
+
+    // Keep the description valid throughout each interval, even on focus changes.
+    // The native range value and visible clock still track every frame.
+    function spokenPosition() {
+      if (!running) return `${elapsed.textContent} ${t.of} ${clock(duration, lang)}`;
+      if (position < 0) return t.countdown;
+      if (lastSplit === 4) return t.waiting;
+      return `${t.upcoming} · ${splitName(lastSplit + 1, t)}`;
     }
 
     function draw() {
@@ -230,7 +245,8 @@
       }
       elapsed.textContent = clock(ms, lang);
       slider.value = ms;
-      slider.setAttribute('aria-valuetext', `${elapsed.textContent} ${t.of} ${clock(duration, lang)}`);
+      const spoken = spokenPosition();
+      if (slider.getAttribute('aria-valuetext') !== spoken) slider.setAttribute('aria-valuetext', spoken);
       slider.style.setProperty('--progress', `${100 * ms / duration}%`);
     }
 
@@ -247,14 +263,12 @@
     }
 
     function pause() {
-      if (!running) return;
-      running = false;
-      cancelAnimationFrame(request);
-      buttons();
+      if (running) seek(position);
     }
 
     function seek(ms) {
-      pause();
+      if (running) cancelAnimationFrame(request);
+      running = false;
       position = ms;
       draw();
       buttons();
@@ -265,9 +279,9 @@
       if (!view.isConnected || !view.getClientRects().length || document.hidden) return pause();
       position = Math.min(duration, position + Math.max(0, now - lastTick) * speed);
       lastTick = now;
+      if (position === duration) return pause();
       draw();
-      if (position === duration) pause();
-      else request = requestAnimationFrame(tick);
+      request = requestAnimationFrame(tick);
     }
 
     function play() {

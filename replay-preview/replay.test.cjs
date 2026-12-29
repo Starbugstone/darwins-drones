@@ -88,9 +88,9 @@ test('same four comparisons and eight historical examples for any profile', () =
     .map(([, body]) => [...body.matchAll(/<tr[^>]*>([\s\S]+?)<\/tr>/g)]
       .map(([, row]) => row.replace(/<small[^>]*>.*?<\/small>|<[^>]+>/g, ' ').trim().replace(/\s+/g, ' ')));
   assert.deepEqual(splits, [
-    'Split 1 00:17.840 00:17.600 90 +0.240 s Behind',
-    'Split 2 00:34.620 00:34.770 90 −0.150 s Ahead',
-    'Split 3 00:50.950 00:51.830 90 −0.880 s Ahead',
+    'Split 1 00:17.840 00:17.600 — +0.240 s Behind',
+    'Split 2 00:34.620 00:34.770 — −0.150 s Ahead',
+    'Split 3 00:50.950 00:51.830 — −0.880 s Ahead',
     'Finish 01:08.420 01:09.670 90 −1.250 s Ahead',
   ]);
   assert.deepEqual(ranks, [
@@ -98,6 +98,73 @@ test('same four comparisons and eight historical examples for any profile', () =
     '4 Pip 01:08.420 90', '5 Marble 01:09.050 72', '6 Ziggy 01:10.760 84',
     '7 Onyx 01:12.230 61', '8 Wick 01:14.900 78',
   ]);
+});
+
+test('only the finish has recorded HP, including narrow-screen labels in both languages', () => {
+  const f = fixture();
+  for (const [lang, legend, missing, unit] of [
+    ['en', '90 HP at finish', 'HP not recorded', 'HP'],
+    ['fr', '90 PV à l’arrivée', 'PV non enregistrés', 'PV'],
+  ]) {
+    f.ctx.lang = lang;
+    f.api.refresh();
+    assert.equal(f.labels.finishHP.textContent, legend);
+    const rows = [...f.get('.dd-tables').innerHTML.matchAll(/<tr data-row="\d">([\s\S]+?)<\/tr>/g)];
+    const cells = rows.map(([, row]) => row.match(/<td\b[^>]*>.*?<\/td>/g)[2]);
+    const label = `<small aria-hidden="true">${unit}</small>`;
+    assert.deepEqual(cells.map(cell => cell.replace(label, '').replace(/<[^>]+>/g, '')), ['—', '—', '—', '90']);
+    for (const cell of cells.slice(0, 3)) assert.ok(cell.includes(`aria-label="${missing}"`));
+    f.click('skip');
+    assert.ok(f.status().includes(`4 / 8 · 90 ${unit}`));
+  }
+});
+
+test('the slider advances every frame but writes spoken progress only at interval changes', () => {
+  const f = fixture();
+  const writes = [];
+  const set = f.slider.setAttribute;
+  f.slider.setAttribute = (name, value) => {
+    if (name === 'aria-valuetext') writes.push(value);
+    set(name, value);
+  };
+  f.click('play');
+  for (let frame = 1; frame <= 1892; frame++) {
+    f.advance(10);
+    assert.equal(f.slider.value, Math.min(69670, Math.max(0, frame * 40 - 6000)));
+  }
+  assert.deepEqual(writes, [
+    'Countdown', 'Next · Split 1', 'Next · Split 2', 'Next · Split 3', 'Next · Finish',
+    'Pip has finished. The ghost is still moving.', '01:09.670 of 01:09.670',
+  ]);
+});
+
+test('spoken progress follows focus, locale, pausing, exact seeking and reduced motion', () => {
+  const f = fixture();
+  const spoken = () => f.slider.getAttribute('aria-valuetext');
+  f.click('play');
+  f.advance(6000);
+  f.slider.dispatchEvent(new Event('focus'));
+  assert.equal(spoken(), 'Next · Split 2');
+  f.slider.dispatchEvent(new Event('blur'));
+  f.advance(4500);
+  f.slider.dispatchEvent(new Event('focus'));
+  assert.equal(spoken(), 'Next · Split 3');
+  f.ctx.lang = 'fr';
+  f.api.refresh();
+  assert.equal(spoken(), 'À suivre · Passage 3');
+  f.click('pause');
+  assert.equal(spoken(), '00:36,000 sur 01:09,670');
+  f.click('resume');
+  f.scrub(50949);
+  assert.equal(spoken(), '00:50,949 sur 01:09,670');
+  f.click('resume');
+  f.advance(100);
+  assert.equal(spoken(), 'À suivre · Arrivée');
+  f.ctx.reduced = true;
+  f.api.refresh();
+  assert.equal(spoken(), '00:51,349 sur 01:09,670');
+  f.click('skip');
+  assert.equal(spoken(), '01:09,670 sur 01:09,670');
 });
 
 test('each ribbon lands at its own keys and the result holds without looping', () => {

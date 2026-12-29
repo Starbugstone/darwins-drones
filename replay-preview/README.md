@@ -7,9 +7,10 @@ network, storage, build or dependency installation.
 The illustration always shows Pip and a ghost in the same decorative cave.
 The four time pairs come from [the arcade replay](../arcade/replay/view.js).
 The eight fictional results come from [the club demo](../arcade/club/demo.js)
-at revision `ddea1215a0dbc2ccf245fa85b64701284d9231a4`. The preview holds
-Pip at the only recorded value of 90 HP at every split. It never reads a
-profile, submits a result or represents a course.
+at revision `ddea1215a0dbc2ccf245fa85b64701284d9231a4`. The legend shows
+Pip’s finish value of 90 HP. An em dash (—) marks each earlier split where
+HP was not recorded. The preview never reads a profile, submits a result
+or represents a course.
 
 ## Playback
 
@@ -21,6 +22,10 @@ tracks both ribbons. The readout holds the most recent Pip split.
 
 Tab to a button and use Enter or Space. The native range supports arrow keys
 in milliseconds and Home and End. Seeking and stepping pause playback.
+During playback the slider’s accessible value describes the countdown,
+the next split or the wait for the ghost. The visible time and slider thumb
+keep advancing every frame. Pausing, seeking, switching to reduced motion
+or reaching the end restores exact elapsed and total times in the selected language.
 Previous and next visit the start, the three intermediate Pip splits and the
 completed result. The split comparison and standings remain visible throughout.
 Reduced motion provides manual stills with no countdown, pulses or animation.
@@ -66,6 +71,7 @@ node --test replay-preview/replay.test.cjs
 ```
 
 The tests use a small event and clock harness. They check the fixed data,
-script syntax, local references, timing, controls, refresh and teardown.
-Browser checks still cover actual rendering, native focus, offline font loading,
-and narrow or enlarged layouts in both languages.
+missing HP labels, slider description updates, script syntax, local references,
+timing, controls, refresh and teardown. Rendering, native focus, screen reader
+speech, offline font loading and narrow or enlarged layouts in both languages
+need separate browser checks.
