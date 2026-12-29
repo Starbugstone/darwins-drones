@@ -118,8 +118,9 @@ once. Free it on failure or cancellation too.
 
 Construction and the three save calls throw the session's error string on
 failure. A [v2 save](../experiment/README.md#local-saves-v2) requires generator
-3 for single rooms or 4 for scrolling caves. Both loaders reject generator 2
-saves. Keep the last complete save until the next write succeeds.
+3 with rewards 2 for single rooms or generator 4 with rewards 3 for scrolling
+caves. Both loaders reject generator 2 saves and scrolling saves with rewards
+2. Keep the last complete save until the next write succeeds.
 
 ### Scrolling samples
 
@@ -129,6 +130,24 @@ argument to `Practice`. Set `visible` to 3 to record slots 0, 7, and 15.
 The [sample](../experiment/README.md#live-samples) arrives with the last batch.
 Read `sample.pilots[i]` alongside `sample.tracks[i]`. A single-room plan
 omits `pilots` and records the first slots instead.
+
+### Reading checkpoint credit
+
+For each scrolling run in `comparison.early` and `comparison.latest`, read
+`run.passedCheckpoints` and use `run.tape.checkpoints.length` for the total.
+Use `run.checkpointCount` if the recorded course is unavailable. Single-room
+runs omit both counts and use only `checkpoint`.
+
+For example, a five-screen replay can include these fields after a timeout.
+
+```json
+{ "passedCheckpoints": 2, "checkpointCount": 4, "checkpoint": false, "finished": false }
+```
+
+`checkpoint` stays false until Pip clears all four joins. In training, this
+result would earn `200 × 2 / 4 = 100` checkpoint points before the multiplier.
+The [training score](../experiment/README.md#rewards-v2-and-v3) averages
+three training caves and excludes this replay.
 
 ## Game verification
 

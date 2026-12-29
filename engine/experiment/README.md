@@ -29,7 +29,7 @@ and a local practice seed. Keep competition seeds out of every practice run.
 | `sections` | Required for `custom`. Omit for all other styles. |
 | `route` | Optional [scrolling plan](#scrolling-caves-v4). Omit for a single room. |
 | `preset` | `balanced`, `speed`, `safety`, or `precision`. |
-| `weights` | Optional object of [reward multipliers](#rewards-v2) from −3 to 3. Omitted terms default to 1. |
+| `weights` | Optional object of [reward multipliers](#rewards-v2-and-v3) from −3 to 3. Omitted terms default to 1. |
 
 Rust validates `preset` as a label and reads the multipliers from `weights`.
 If you set `preset` to `speed` and omit `weights`, all eight multipliers stay at 1.
@@ -117,7 +117,11 @@ right with HP left before time expires. The game interpolates the crossing
 height between ticks and accepts both window edges. The bands do not block
 Pip or the look lines. After a miss, Pip must return left and cross again.
 
-## Rewards v2
+## Rewards v2 and v3
+
+Single rooms use generator 3 and rewards 2. Scrolling caves use generator 4
+and rewards 3. Only the checkpoint term changes. Practice rewards have no
+effect on championship scoring.
 
 Progress starts at zero and keeps the best valid route fraction. On approach, the
 fraction is `(targetX − startX − distance) / (finishX − startX)`. Distance
@@ -135,12 +139,21 @@ A zero multiplier disables a term. A negative multiplier reverses its effect.
 | --- | ---: |
 | `finish` | +1,000 on completion |
 | `progress` | +500 × best valid fraction |
-| `checkpoint` | +200 once, after all checkpoints |
+| `checkpoint` | +200 for the single-room checkpoint, or +200 × `passedCheckpoints / checkpointCount` in a scrolling cave |
 | `health` | +0.5 per remaining HP on completion only |
 | `time` | −0.5 per second |
 | `damage` | −0.5 per HP lost |
 | `spin` | −1.5 per absolute turn beyond the first, summed across both directions |
 | `loss` | −60 at zero HP |
+
+Each checkpoint counts once, on its first valid crossing in order. Pip keeps
+the credit after a reversal, timeout, or loss of all HP. Crossing the same
+checkpoint again earns nothing. Pip must still clear them all to finish.
+
+For example, a five-screen cave has four checkpoints worth 50 points each.
+With `weights.checkpoint` set to 1.5, passing two before timing out earns
+150 points. Passing two, one, and zero across three such caves contributes
+`(150 + 75 + 0) / 3 = 75` to the pilot's training score.
 
 ## Seed schedule and evolution v1
 
@@ -247,8 +260,13 @@ and `finishWindow`, the inclusive `[lowY, highY]` ranges.
 
 Scrolling courses add `screenWidth`, `timeLimitMs`, and ordered `checkpoints`.
 Each join has an `x` and, except on `starter`, a `window`. `gate` and
-`gateWindow` describe the first join. The run's `checkpoint` flag becomes
-true only after the last join.
+`gateWindow` describe the first join.
+
+Only scrolling runs in `comparison.early` and `comparison.latest` add two
+integers. `passedCheckpoints` counts the joins Pip cleared in order.
+`checkpointCount` equals `tape.checkpoints.length` (`screens − 1`).
+`checkpoint` becomes true when the counts match, even if Pip misses the
+finish. Single-room runs omit both counts.
 
 ## Local saves v2
 
@@ -268,11 +286,13 @@ through the 16 saved ranks to fill 51 unchanged slots. The 35 repeats limit
 variety in the first generation of the new plan.
 
 Both loaders check the whole [PIPS v2 container](src/checkpoint.rs).
-The saved generator must be 3 without `route` or 4 with a valid `route`.
-Resume keeps the saved plan. A continuation can take single-room parents
-into a scrolling plan. Both loaders require `dd-experiment@0.1.0`, motion 2,
-rewards 2, and version 1 of the input order, seed schedule, evolution, and
-network layout.
+Without `route`, the save must specify generator 3 and rewards 2. A valid
+`route` requires generator 4 and rewards 3. Both loaders reject earlier
+scrolling saves with rewards 2. Resume keeps the saved plan. A continuation
+can take single-room parents into a scrolling plan under rewards 3.
+
+Both loaders require `dd-experiment@0.1.0`, motion 2, and version 1 of the
+input order, seed schedule, evolution, and network layout.
 The layout has dimensions `[32, 24, 16, 12, 2]` and 2,990 parameters.
 Both methods reject v1 containers and generator 2 saves in v2 containers.
 Invalid headers, lengths, checksums, or pilot values also cause errors.
