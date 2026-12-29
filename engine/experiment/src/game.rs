@@ -1,0 +1,326 @@
+//! Pip's practice game, motion v2 and generator v3, for dd-neural layout 1.
+//! One trial owns its room, inputs, memory and clock. All distances are
+//! in illustration units.
+//!
+//! Screen right is +x, up is +y. Angles start at zero and grow CCW.
+//! Both glows push towards the top of the sprite. A brighter left glow
+//! turns Pip clockwise, a brighter right glow counterclockwise. The glows
+//! and look lines turn with Pip. Pip has a round hitbox and never auto-levels.
+//! The checkpoint and finish are curtains that only test the centre as it
+//! crosses rightward. Starter alone accepts the full height of the cave.
+//!
+//! Input order (v1), sampled before choosing the next pair of boosts:
+//! 0..16: from Pip's facing, every 22.5° CCW, fraction of 20 visible.
+//! 16..22: -37.5° to +37.5° in steps of 15°, fraction of 60 visible.
+//! 22..27: x step / 0.5, y step / 0.3, sin, cos, turn per tick / 0.06.
+//! 27..29: offset to the current opening's middle / (60, 22).
+//! 29..32: previous left and right choices, HP / 100. Signed readings
+//! clamp to ±1. Steps, turn, choices and memory start at zero, HP at 100.
+
+#[cfg(test)]
+mod baseline;
+mod cave;
+pub(crate) mod fixtures;
+mod hazards;
+mod motion;
+mod sections;
+#[cfg(test)]
+mod tests;
+
+use crate::sample::{Course, Marker, Pose, Sampling};
+use cave::{Cave, HEIGHT, LENGTH, RADIUS};
+use dd_neural::{Network, State, INPUTS};
+pub(crate) use sections::{valid_course, CourseSection};
+use serde_json::{json, Value};
+use std::f32::consts::TAU;
+use std::ops::Range;
+
+const TICKS_PER_SECOND: u32 = 120;
+const DECISION_TICKS: u32 = TICKS_PER_SECOND / 30;
+const FRAME_TICKS: u32 = TICKS_PER_SECOND / 15;
+const TIMEOUT_TICKS: u32 = 10 * TICKS_PER_SECOND;
+const FRAME_CAPACITY: usize = TIMEOUT_TICKS.div_ceil(FRAME_TICKS) as usize + 1;
+const X_STEP: f32 = 0.5;
+const Y_STEP: f32 = 0.3;
+const TURN_STEP: f32 = 0.06;
+
+// Layout v1 places the two fans first, then motion, target and feedback.
+const NEAR: Range<usize> = 0..16;
+const FAR: Range<usize> = NEAR.end..NEAR.end + 6;
+const RAYS: Range<usize> = NEAR.start..FAR.end;
+const MOTION: Range<usize> = RAYS.end..RAYS.end + 5;
+const TARGET: Range<usize> = MOTION.end..MOTION.end + 2;
+const FEEDBACK: Range<usize> = TARGET.end..TARGET.end + 3;
+const _: () = {
+    assert!(Network::LAYOUT.version == 1);
+    assert!(Network::LAYOUT.inputs == FEEDBACK.end);
+    assert!(Network::LAYOUT.outputs + 1 == FEEDBACK.end - FEEDBACK.start);
+};
+
+/// Progress is the best valid fraction from ledge to finish. Spin sums
+/// absolute turns, so spinning back the other way does not cancel it.
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct Trial {
+    pub(crate) finished: bool,
+    pub(crate) checkpoint: bool,
+    pub(crate) progress: f32,
+    pub(crate) hp: u8,
+    pub(crate) ms: u32,
+    pub(crate) spin: f32,
+    pub(crate) tape: Option<Value>,
+}
+
+impl Trial {
+    fn advance(&mut self, cave: &Cave, tick: u32, from: [f32; 2], pip: &Pip) {
+        self.ms = (tick * 1000 + TICKS_PER_SECOND / 2) / TICKS_PER_SECOND;
+        self.hp = pip.hp;
+        self.spin += pip.turn.abs() / TAU;
+        if self.hp == 0 || tick >= TIMEOUT_TICKS {
+            return;
+        }
+        let crossed = |x, window: Option<[f32; 2]>| {
+            if !(from[0] < x && x <= pip.x) {
+                return false;
+            }
+            window.is_none_or(|[low, high]| {
+                // Interpolate between actual poses, including any contact
+                // correction. Widen before testing the inclusive edges.
+                let [x0, y0] = from.map(f64::from);
+                let t = (f64::from(x) - x0) / (f64::from(pip.x) - x0);
+                let y = y0 + t * (f64::from(pip.y) - y0);
+                (f64::from(low)..=f64::from(high)).contains(&y)
+            })
+        };
+        if !self.checkpoint && crossed(cave.gate, cave.gate_window) {
+            self.checkpoint = true;
+            let fraction = (cave.gate - cave.start) / (cave.finish - cave.start);
+            self.progress = self.progress.max(fraction);
+        }
+        if self.checkpoint && crossed(cave.finish, cave.finish_window) {
+            self.finished = true;
+            self.progress = 1.0;
+            return;
+        }
+
+        let (target, window) = cave.target(self.checkpoint);
+        let Some([low, high]) = window else {
+            // Preserve the original full-height warm-up, including slides.
+            let progress = (pip.x.min(target) - cave.start) / (cave.finish - cave.start);
+            self.progress = self.progress.max(progress);
+            return;
+        };
+        // A miss needs another approach from the left. Sliding along a
+        // surface or lining up beyond the curtain earns no new progress.
+        if pip.x >= target || pip.touching.contains(&true) {
+            return;
+        }
+        // Credit distance closed to the nearest point of the active window.
+        // In line with it this is simply the horizontal fraction travelled.
+        let dx = f64::from(target) - f64::from(pip.x);
+        let dy = f64::from(pip.y) - f64::from(pip.y.clamp(low, high));
+        let remaining = (dx * dx + dy * dy).sqrt();
+        let start = f64::from(cave.start);
+        let progress = (f64::from(target) - start - remaining) / (f64::from(cave.finish) - start);
+        self.progress = self.progress.max(progress as f32);
+    }
+}
+
+struct Pip {
+    x: f32,
+    y: f32,
+    a: f32,
+    dx: f32,
+    dy: f32,
+    turn: f32,
+    glow: [f32; 2],
+    touching: [bool; 4],
+    hp: u8,
+}
+
+impl Pip {
+    fn new(cave: &Cave) -> Self {
+        Self {
+            x: cave.start,
+            y: cave.floor[0] + RADIUS,
+            a: 0.0,
+            dx: 0.0,
+            dy: 0.0,
+            turn: 0.0,
+            glow: [0.0; 2],
+            touching: [false; 4],
+            hp: 100,
+        }
+    }
+
+    fn lines<'a>(&'a self, cave: &'a Cave) -> impl Iterator<Item = (f32, f32, f32)> + 'a {
+        let fan = |start: f32, step: f32, count, range| {
+            let (s, c) = step.to_radians().sin_cos();
+            let (mut dy, mut dx) = start.sin_cos();
+            (0..count).map(move |_| {
+                let line = (dx * range, dy * range);
+                (dx, dy) = (dx * c - dy * s, dx * s + dy * c);
+                line
+            })
+        };
+        fan(self.a, 22.5, NEAR.len(), 20.0)
+            .chain(fan(self.a - 37.5_f32.to_radians(), 15.0, FAR.len(), 60.0))
+            .map(move |(dx, dy)| (dx, dy, cave.visible(self.x, self.y, dx, dy)))
+    }
+
+    fn inputs(&self, cave: &Cave, checkpoint: bool, previous: [f32; 2]) -> [f32; INPUTS] {
+        let mut values = [0.0; INPUTS];
+        for (slot, (_, _, fraction)) in values[RAYS].iter_mut().zip(self.lines(cave)) {
+            *slot = fraction;
+        }
+        let (target, window) = cave.target(checkpoint);
+        let centre = window.map_or_else(|| cave.middle(target), |[low, high]| (low + high) * 0.5);
+        let (sin, cos) = self.a.sin_cos();
+        values[MOTION].copy_from_slice(&[
+            (self.dx / X_STEP).clamp(-1.0, 1.0),
+            (self.dy / Y_STEP).clamp(-1.0, 1.0),
+            sin,
+            cos,
+            (self.turn / TURN_STEP).clamp(-1.0, 1.0),
+        ]);
+        values[TARGET].copy_from_slice(&[
+            ((target - self.x) / 60.0).clamp(-1.0, 1.0),
+            ((centre - self.y) / 22.0).clamp(-1.0, 1.0),
+        ]);
+        values[FEEDBACK].copy_from_slice(&[previous[0], previous[1], self.hp as f32 / 100.0]);
+        values
+    }
+
+    fn frame(&self, cave: &Cave, t: u32, state: &State, choices: [f32; 2]) -> Value {
+        let rays: Vec<_> = self
+            .lines(cave)
+            .map(|(dx, dy, fraction)| {
+                // Rounding at an end wall can otherwise put x just outside.
+                [
+                    (self.x + dx * fraction).clamp(0.0, LENGTH),
+                    self.y + dy * fraction,
+                ]
+            })
+            .collect();
+        json!({
+            "t": t, "x": self.x, "y": self.y, "a": self.a, "hp": self.hp,
+            "memory": state.as_array(), "rays": rays, "choices": choices,
+        })
+    }
+}
+
+impl Cave {
+    fn course(&self) -> Course {
+        Course {
+            length: LENGTH.into(),
+            height: HEIGHT.into(),
+            gate: self.gate.into(),
+            finish: self.finish.into(),
+            gate_window: self.gate_window.map(|w| w.map(f64::from)),
+            finish_window: self.finish_window.map(|w| w.map(f64::from)),
+            roof: self.outline(&self.roof),
+            floor: self.outline(&self.floor),
+            hazards: self
+                .hazards
+                .iter()
+                .flatten()
+                .map(|h| Marker {
+                    kind: h.kind.into(),
+                    side: h.side.into(),
+                    start: h.start.into(),
+                    tip: h.tip.into(),
+                    end: h.end.into(),
+                })
+                .collect(),
+        }
+    }
+}
+
+pub(crate) enum Recording<'a> {
+    None,
+    Live(&'a mut Sampling),
+    Comparison,
+}
+
+/// Session input must pass `valid_course` before reaching a trial.
+pub(crate) fn trial_planned<'a>(
+    network: &Network,
+    seed: u32,
+    style: &str,
+    record: impl Into<Recording<'a>>,
+    sections: Option<&[CourseSection]>,
+) -> Trial {
+    assert!(valid_course(style, sections), "invalid cave plan");
+    match style {
+        "chamber" | "gentle" | "starter" | "breeze" => trial(network, seed, style, record),
+        _ => play(network, Cave::planned(seed, sections), record.into()),
+    }
+}
+
+fn trial<'a>(network: &Network, seed: u32, style: &str, record: impl Into<Recording<'a>>) -> Trial {
+    play(network, Cave::new(seed, style), record.into())
+}
+
+// Ordinary play specializes the loop with an empty tick observer.
+fn ignore_tick(_: u32, _: &Pip, _: [f32; 2], _: &Trial) {}
+
+fn play(network: &Network, cave: Cave, record: Recording<'_>) -> Trial {
+    match record {
+        Recording::None => simulate(network, &cave, ignore_tick, |_, _, _, _| {}),
+        Recording::Live(sampling) => {
+            let poses = sampling.begin(|| cave.course());
+            poses.reserve_exact(FRAME_CAPACITY);
+            simulate(network, &cave, ignore_tick, |pip, t, _, _| {
+                poses.push(Pose {
+                    t,
+                    x: pip.x,
+                    y: pip.y,
+                    a: pip.a,
+                    hp: pip.hp,
+                });
+            })
+        }
+        Recording::Comparison => {
+            let mut frames = Vec::with_capacity(FRAME_CAPACITY);
+            let mut result = simulate(network, &cave, ignore_tick, |pip, t, state, choices| {
+                frames.push(pip.frame(&cave, t, state, choices));
+            });
+            let mut tape = json!(cave.course());
+            tape["frames"] = Value::Array(frames);
+            result.tape = Some(tape);
+            result
+        }
+    }
+}
+
+/// A practice seed makes one room. Cross both gates rightward with HP
+/// remaining strictly before 10 seconds. Both recordings sample before
+/// each alternate decision, plus the exact last tick.
+fn simulate(
+    network: &Network,
+    cave: &Cave,
+    mut observe: impl FnMut(u32, &Pip, [f32; 2], &Trial),
+    mut capture: impl FnMut(&Pip, u32, &State, [f32; 2]),
+) -> Trial {
+    let mut pip = Pip::new(cave);
+    let mut state = State::default();
+    let mut choices = [0.0; 2];
+    let mut result = Trial::default();
+    for tick in 0..=TIMEOUT_TICKS {
+        let done = result.finished || pip.hp == 0 || tick == TIMEOUT_TICKS;
+        if tick % FRAME_TICKS == 0 || done {
+            // Report the pair that produced this pose, still zero at tick 0.
+            capture(&pip, result.ms, &state, choices);
+        }
+        if done {
+            break;
+        }
+        if tick % DECISION_TICKS == 0 {
+            choices = network.step(&pip.inputs(cave, result.checkpoint, choices), &mut state);
+        }
+        let from = [pip.x, pip.y];
+        pip.step(cave, choices);
+        result.advance(cave, tick + 1, from, &pip);
+        observe(tick + 1, &pip, choices, &result);
+    }
+    result
+}

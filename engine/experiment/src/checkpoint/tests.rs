@@ -1,0 +1,486 @@
+use super::*;
+use crate::{game, Comparison, Games};
+use dd_neural::{Network, State, INPUTS};
+use serde_json::{json, Value};
+
+fn plan(style: &str, generations: usize) -> Value {
+    json!({
+        "population":16, "generations":generations, "visible":0,
+        "style":style, "preset":"precision", "weights":{"progress":0.12345678901234567,"spin":-0.0}
+    })
+}
+
+// A short deterministic fixture for many generations. Each outcome depends on
+// the actual pilot and course so restoring the wrong frozen pilot is observable.
+fn play(network: &Network, seed: u32, style: &str, record: bool) -> game::Trial {
+    let mut inputs = [0.0; INPUTS];
+    inputs[0] = (seed & 0xffff) as f32 / 65536.0;
+    inputs[1] = style.len() as f32 / 10.0;
+    let [progress, y] = network.step(&inputs, &mut State::default());
+    game::Trial {
+        progress,
+        hp: 100,
+        tape: record.then(|| {
+            json!({
+                "length":22, "height":8, "gate":11, "finish":20, "roof":[], "floor":[],
+                "frames":[{"t":5,"x":progress,"y":y,"a":0,"hp":100}]
+            })
+        }),
+        ..Default::default()
+    }
+}
+
+fn reload(run: &Session) -> Session {
+    let saved = run.checkpoint().unwrap();
+    let mut restored = Session::resume(&saved).unwrap();
+    assert!(restored.parents == run.parents);
+    assert!(restored.prior == run.prior);
+    assert!(restored.archive.champions == run.archive.champions);
+    assert!(restored.archive.initial == run.archive.initial);
+    assert_eq!(restored.caves.training, run.caves.training);
+    assert_eq!(restored.caves.validation, run.caves.validation);
+    assert_eq!(restored.caves.test, run.caves.test);
+    assert_eq!(restored.caves.replay, run.caves.replay);
+    assert_eq!(restored.random.0, run.random.0);
+    assert_eq!(
+        restored.config.weights.values().map(f64::to_bits),
+        run.config.weights.values().map(f64::to_bits)
+    );
+    assert_eq!(restored.generation, run.generation);
+    assert!(restored.checkpoint().unwrap() == saved);
+    assert_eq!(
+        serde_json::from_str::<Value>(&restored.advance(0)).unwrap()["evaluated"],
+        0
+    );
+    restored
+}
+
+#[test]
+fn same_output_and_next_population_across_two_validation_boundaries() {
+    let mut config = plan("custom", 21);
+    config["sections"] = json!([
+        {"shape":"chimney","difficulty":"easy","hazard":"ice"},
+        {"shape":"drop","difficulty":"hard","hazard":"magma"},
+        {"shape":"slalom","difficulty":"medium","hazard":"thorns"},
+        {"shape":"dip","difficulty":"random","hazard":"none"},
+        {"shape":"random","difficulty":"hard","hazard":"random"}
+    ]);
+    let mut full = Session::new(&config.to_string(), u32::MAX).unwrap();
+    let mut split = Session::new(&config.to_string(), u32::MAX).unwrap();
+    for round in 1..=21 {
+        for count in [5, 11] {
+            let expected = full.advance_with(count, play);
+            let actual = split.advance_with(count, play);
+            assert_eq!(actual, expected);
+            if count == 11 && round % 10 == 0 {
+                let v: Value = serde_json::from_str(&actual).unwrap();
+                assert_eq!(
+                    v["validation"]["champions"].as_array().unwrap().len(),
+                    1 + round / 10
+                );
+            }
+        }
+        if round == 9 {
+            full.set_visible(3);
+            split.set_visible(3);
+        }
+        if matches!(round, 1 | 9 | 10 | 19 | 20 | 21) {
+            split = reload(&split);
+            assert_eq!(
+                serde_json::to_value(&split.config.sections).unwrap(),
+                serde_json::to_value(&full.config.sections).unwrap()
+            );
+            assert!(split.archive.initial == full.archive.initial);
+            assert!(full.checkpoint().unwrap() == split.checkpoint().unwrap());
+        }
+    }
+    assert_eq!(split.advance(16), full.advance(0));
+}
+
+#[test]
+fn independent_histories_survive_resizing_interleaving_and_validation() {
+    let mut original = plan("gentle", 3);
+    let mut a = Session::new(&original.to_string(), 77).unwrap();
+    original["weights"]["progress"] = json!(-1);
+    let mut b = Session::new(&original.to_string(), 77).unwrap();
+    for _ in 0..3 {
+        a.advance_with(16, play);
+        b.advance_with(16, play);
+    }
+    assert!(a.parents[0] != b.parents[0]);
+    let saves = [a.checkpoint().unwrap(), b.checkpoint().unwrap()];
+    let mut next = plan("random", 11);
+    next["population"] = json!(30);
+    // Keep comparisons visible. Both chunk sizes deliver the sample at the boundary.
+    next["visible"] = json!(3);
+    let start = |i: usize| Session::continue_on(&saves[i], &next.to_string(), 123).unwrap();
+    let alone = [0, 1].map(|i| {
+        let mut bot = start(i);
+        let updates: Vec<_> = (0..11).map(|_| bot.advance_with(30, play)).collect();
+        (updates, bot.checkpoint().unwrap())
+    });
+    // The second bot's previous rewards favoured the opposite outcome.
+    // Its old winner must remain on the early side even after losing round one.
+    let update: Value = serde_json::from_str(&alone[1].0[0]).unwrap();
+    let comparison = &update["comparison"];
+    let replay = comparison["seed"].as_u64().unwrap() as u32;
+    let old = play(&b.parents[0].network(), replay, "random", true);
+    let old_tape: Value = serde_json::from_str(&old.tape.unwrap().to_string()).unwrap();
+    assert_eq!(comparison["early"]["tape"], old_tape);
+    assert_ne!(comparison["latest"]["tape"], old_tape);
+    let mut bots = [start(0), start(1)];
+    for (i, old) in [&a, &b].into_iter().enumerate() {
+        let bot = &mut bots[i];
+        assert!(bot.checkpoint().is_err());
+        assert_eq!(bot.generation, 0);
+        assert!(bot.prior.as_ref() == Some(&old.parents[0]));
+        bot.advance_with(2, play);
+        assert!(bot.current[0].pilot == old.parents[0]);
+        assert!(bot.current[1].pilot == old.parents[1]);
+        assert!(bot.checkpoint().is_err());
+        assert!(Session::resume(&saves[i]).unwrap().parents == old.parents);
+    }
+    for round in 1..=11 {
+        if round != 1 {
+            bots[0].advance_with(2, play);
+            bots[1].advance_with(2, play);
+        }
+        for i in [1, 0] {
+            let actual = bots[i].advance_with(28, play);
+            assert_eq!(actual, alone[i].0[round - 1]);
+            if matches!(round, 1 | 9 | 10) {
+                bots[i] = reload(&bots[i]);
+            }
+        }
+    }
+    for (i, bot) in bots.iter().enumerate() {
+        assert!(bot.checkpoint().unwrap() == alone[i].1);
+    }
+    assert!(bots[0].parents != bots[1].parents);
+    let smaller = plan("chamber", 1);
+    let mut run =
+        Session::continue_on(&bots[1].checkpoint().unwrap(), &smaller.to_string(), 5).unwrap();
+    run.advance_with(1, play);
+    assert!(run.current[0].pilot == bots[1].parents[0]);
+    run.advance_with(15, play);
+    assert_eq!(run.parents.len(), 16);
+    reload(&run);
+
+    let mut larger = plan("chamber", 1);
+    larger["population"] = json!(1024);
+    let mut expanded = Session::continue_on(&saves[0], &larger.to_string(), 6).unwrap();
+    expanded.advance_with(51, play);
+    for (slot, candidate) in expanded.current.iter().enumerate() {
+        assert!(candidate.pilot == a.parents[slot % a.parents.len()]);
+    }
+}
+
+#[test]
+fn transferred_winner_records_the_requested_training_cave() {
+    let mut previous = Session::new(&plan("gentle", 2).to_string(), 88).unwrap();
+    previous.advance_with(16, play);
+    previous.advance_with(16, play);
+    let saved = previous.checkpoint().unwrap();
+    for style in ["random", "custom"] {
+        let mut config = plan(style, 1);
+        config["visible"] = json!(1);
+        if style == "custom" {
+            config["sections"] = json!([
+                {"shape":"dip","difficulty":"easy"},
+                {"shape":"rise","difficulty":"hard"}
+            ]);
+        }
+        let mut run = Session::continue_on(&saved, &config.to_string(), 89).unwrap();
+        let actual: Value = serde_json::from_str(&run.advance(1)).unwrap();
+        let trial = game::trial_planned(
+            &previous.parents[0].network(),
+            run.caves.training[0][0],
+            style,
+            true,
+            run.config.sections.as_deref(),
+        );
+        let tape = trial.tape.unwrap();
+        for field in ["floor", "roof", "gateWindow", "finishWindow", "hazards"] {
+            let expected = tape
+                .get(field)
+                .map(|v| serde_json::from_str::<Value>(&v.to_string()).unwrap());
+            assert_eq!(actual["sample"].get(field), expected.as_ref());
+        }
+    }
+}
+
+#[test]
+fn new_cave_replays_the_old_winner_and_reassesses_both_sides_in_the_game() {
+    let mut old = Session::new(&plan("gentle", 1).to_string(), 31).unwrap();
+    let previous: Value = serde_json::from_str(&old.advance(16)).unwrap();
+    let saved = old.checkpoint().unwrap();
+    assert!(saved.len() <= 16 * PILOT_BYTES + MAX_HEADER + 11);
+    let mut next = plan("chamber", 2);
+    next["visible"] = json!(1);
+    let mut run = Session::continue_on(&saved, &next.to_string(), 32).unwrap();
+    let actual: Value = serde_json::from_str(&run.advance(16)).unwrap();
+    let mut games = Games {
+        play: &mut |net, seed, style, record| game::trial_planned(net, seed, style, record, None),
+        style: "chamber",
+    };
+    let early = games.assess(&old.parents[0].network(), &run.caves);
+    let latest = games.assess(&run.parents[0].network(), &run.caves);
+    let expected = Comparison::new(run.caves.replay, &early, &latest);
+    let expected: Value = serde_json::from_str(&serde_json::to_string(&expected).unwrap()).unwrap();
+    assert!(actual["comparison"] == expected);
+    assert_ne!(
+        actual["comparison"]["early"]["tape"]["roof"],
+        previous["comparison"]["latest"]["tape"]["roof"]
+    );
+    assert_eq!(
+        actual["comparison"]["early"]["tape"]["frames"][0]["memory"],
+        json!(vec![0.0; 16])
+    );
+    assert!(reload(&run).advance(16) == run.advance(16));
+    assert!(old.checkpoint().unwrap() == saved);
+}
+
+fn records_start(bytes: &[u8]) -> usize {
+    7 + usize::from(u16::from_le_bytes([bytes[5], bytes[6]]))
+}
+
+fn reseal(bytes: &mut [u8]) {
+    let (body, sum) = bytes.split_at_mut(bytes.len() - 4);
+    sum.copy_from_slice(&checksum(body).to_le_bytes());
+}
+
+// Keep the checksum valid so these cases exercise the compatibility checks.
+fn edit_header(bytes: &[u8], edit: impl FnOnce(&mut Value)) -> Vec<u8> {
+    let start = records_start(bytes);
+    let mut metadata: Value = serde_json::from_slice(&bytes[7..start]).unwrap();
+    edit(&mut metadata);
+    let encoded = serde_json::to_vec(&metadata).unwrap();
+    let mut updated = bytes[..5].to_vec();
+    updated.extend((encoded.len() as u16).to_le_bytes());
+    updated.extend(encoded);
+    updated.extend(&bytes[start..]);
+    reseal(&mut updated);
+    updated
+}
+
+fn reject_both(bytes: &[u8], message: &str) {
+    for result in [
+        Session::resume(bytes),
+        Session::continue_on(bytes, &plan("chamber", 2).to_string(), 3),
+    ] {
+        let Err(error) = result else {
+            panic!("accepted invalid checkpoint")
+        };
+        assert!(error.contains(message), "expected {message:?} in {error:?}");
+    }
+}
+
+#[test]
+fn v2_container_with_generator_3_and_first_generation_match_the_frozen_vector() {
+    // All candidates tie, so their weights follow the original SplitMix64
+    // draws. The fixture is independent of platform-specific tanh and exp.
+    let mut run = Session::new(
+        r#"{"population":16,"generations":10,"visible":0,"style":"gentle","preset":"balanced","weights":{"progress":0}}"#,
+        42,
+    ).unwrap();
+    run.advance_with(16, play);
+    let saved = run.checkpoint().unwrap();
+    let header = concat!(
+        r#"{"build":"dd-experiment@0.1.0","rules":{"motion":2,"input_order":1,"generator":3,"#,
+        r#""seed_schedule":1,"evolution":1,"rewards":2,"layout":1,"dimensions":[32,24,16,12,2],"parameters":2990},"#,
+        r#""seed":42,"random":13761673125212443786,"generation":1,"continued":false,"population":16,"#,
+        r#""generations":10,"visible":0,"style":"gentle","preset":"balanced","weights":["#,
+        "4607182418800017408,0,4607182418800017408,4607182418800017408,4607182418800017408,",
+        "4607182418800017408,4607182418800017408,4607182418800017408]}",
+    );
+    assert_eq!(saved.len(), 191_928);
+    assert_eq!(&saved[..7], b"PIPS\x02\xed\x01");
+    assert_eq!(&saved[7..500], header.as_bytes());
+    let (records, sum) = saved[500..].split_last_chunk::<4>().unwrap();
+    assert_eq!(
+        &records[..12],
+        &[0x8f, 0xc2, 0xf5, 0x3d, 0x59, 0x27, 0x2d, 0x3e, 0xb7, 0xc6, 0x73, 0xbe]
+    );
+    assert_eq!(checksum(records), 0x0f40_3a8b);
+    assert_eq!(u32::from_le_bytes(*sum), 0x00dc_861f);
+    assert!(Session::resume(&saved).unwrap().checkpoint().unwrap() == saved);
+
+    // Same population and byte framing as the old frozen vector. Neither
+    // loader may silently re-rank it under the new crossing rules.
+    let mut previous = saved.clone();
+    let old_header = header
+        .replace(r#""generator":3"#, r#""generator":2"#)
+        .replace(r#""rewards":2"#, r#""rewards":1"#);
+    previous[7..500].copy_from_slice(old_header.as_bytes());
+    reseal(&mut previous);
+    assert_eq!(
+        &previous[previous.len() - 4..],
+        &0x83b5_bd71u32.to_le_bytes()
+    );
+    reject_both(&previous, "generator 2 saves");
+}
+
+#[test]
+fn both_loaders_reject_incompatible_versions_rules_and_same_length_layouts() {
+    let mut run = Session::new(&plan("random", 11).to_string(), 8).unwrap();
+    run.advance_with(16, play);
+    let saved = run.checkpoint().unwrap();
+    let mut old = edit_header(&saved, |h| {
+        let h = h.as_object_mut().unwrap();
+        h.remove("build");
+        h.remove("rules");
+    });
+    old[4] = 1;
+    reseal(&mut old);
+    reject_both(&old, "version 1, expected 2");
+    let mut future = saved.clone();
+    future[4] = 3;
+    reseal(&mut future);
+    reject_both(&future, "version 3, expected 2");
+
+    let other_build = edit_header(&saved, |h| h["build"] = json!("dd-experiment@0.2.0"));
+    reject_both(&other_build, "incompatible Pip checkpoint build");
+    for (field, changed) in [
+        ("motion", json!(1)),
+        ("generator", json!(1)),
+        ("input_order", json!(2)),
+        ("seed_schedule", json!(2)),
+        ("evolution", json!(2)),
+        ("rewards", json!(1)),
+        ("layout", json!(2)),
+        ("parameters", json!(2991)),
+        ("dimensions", json!([33, 24, 16, 12, 2])),
+        // These different dense layer widths still give exactly 2,990 values.
+        ("dimensions", json!([32, 5, 16, 93, 2])),
+    ] {
+        let bad = edit_header(&saved, |h| h["rules"][field] = changed);
+        reject_both(&bad, "incompatible Pip checkpoint rules");
+    }
+}
+
+#[test]
+fn header_budget_includes_eight_full_hazard_sections() {
+    // Exercise the codec bound independently of the game's section limit.
+    let mut run = Session::new(&plan("random", 10).to_string(), u32::MAX).unwrap();
+    run.advance_with(16, play);
+    let mut header = Checkpoint::read(&run.checkpoint().unwrap()).unwrap().header;
+    header.population = 1024;
+    header.visible = 1024;
+    header.generation = 100;
+    header.generations = 100;
+    header.random = u64::MAX;
+    header.weights = [(-3.0f64).to_bits(); 8];
+    header.style = "custom".into();
+    let section = serde_json::from_value(json!({
+        "shape":"straight","difficulty":"medium","hazard":"thorns"
+    }))
+    .unwrap();
+    header.sections = Some(vec![section; 8]);
+    let encoded = serde_json::to_vec(&header).unwrap();
+    assert_eq!(encoded.len(), 1037);
+    assert!(encoded.len() <= MAX_HEADER);
+    assert_eq!(
+        serde_json::from_slice::<Header>(&encoded)
+            .unwrap()
+            .sections
+            .unwrap()
+            .len(),
+        8
+    );
+}
+
+#[test]
+fn continuation_validates_the_old_archive_but_only_uses_ranked_parents() {
+    let config = plan("gentle", 11).to_string();
+    let mut original = Session::new(&config, 77).unwrap();
+    original.advance_with(16, play);
+    let fresh = original.checkpoint().unwrap();
+    let mut second = Session::continue_on(&fresh, &config, 78).unwrap();
+    assert!(second.archive.initial.is_empty());
+    assert!(second.archive.champions.is_empty());
+    assert!(second.parents == original.parents);
+    second.advance_with(16, play);
+    second.advance_with(16, play);
+    let saved = second.checkpoint().unwrap();
+    // One older champion and sixteen frozen initial pilots, all borrowed.
+    let read = Checkpoint::read(&saved).unwrap();
+    assert_eq!(read.archive.len(), 17 * PILOT_BYTES);
+    let end = saved.len() - 4;
+    let last = end - 4;
+    let mut changed = saved.clone();
+    changed[last..end].copy_from_slice(&f32::NAN.to_le_bytes());
+    reseal(&mut changed);
+    reject_both(&changed, "weight out of range");
+    changed[last..end].copy_from_slice(&1.0f32.to_le_bytes());
+    reseal(&mut changed);
+    assert!(Session::resume(&changed).unwrap().archive.initial != second.archive.initial);
+
+    let next = plan("chamber", 2).to_string();
+    let mut a = Session::continue_on(&saved, &next, 79).unwrap();
+    let mut b = Session::continue_on(&changed, &next, 79).unwrap();
+    assert!(a.parents == second.parents);
+    assert!(a.prior.as_ref() == Some(&second.parents[0]));
+    assert_eq!((a.generation, a.random.0, a.caves.seed), (0, 79, 79));
+    assert!(a.archive.initial.is_empty() && a.archive.champions.is_empty());
+    for _ in 0..2 {
+        assert_eq!(a.advance_with(16, play), b.advance_with(16, play));
+        assert!(a.checkpoint().unwrap() == b.checkpoint().unwrap());
+    }
+}
+
+#[test]
+fn rejects_partial_corrupt_and_out_of_range_saves_without_losing_the_last_boundary() {
+    let config = plan("chamber", 2).to_string();
+    let mut run = Session::new(&config, 9).unwrap();
+    assert!(run.checkpoint().is_err());
+    run.advance_with(16, play);
+    let good = run.checkpoint().unwrap();
+    run.advance_with(1, play);
+    assert!(run.checkpoint().is_err());
+    for end in [0, 3, 5, 7, 42, good.len() / 2, good.len() - 1] {
+        reject_both(&good[..end], "truncated checkpoint");
+    }
+    let mut longer = good.clone();
+    longer.push(0);
+    reject_both(&longer, "trailing bytes");
+    for (offset, reason) in [
+        (0, "not a Pip checkpoint"),
+        (4, "unsupported Pip checkpoint version"),
+        (6, "header too large"),
+        (good.len() / 2, "checksum mismatch"),
+        (good.len() - 1, "checksum mismatch"),
+    ] {
+        let mut bad = good.clone();
+        bad[offset] ^= 0xff;
+        reject_both(&bad, reason);
+    }
+    let start = records_start(&good);
+    for (key, value) in [
+        ("generation", json!(0)),
+        ("generation", json!(3)),
+        ("population", json!(u64::MAX)),
+        ("visible", json!(17)),
+        ("generations", json!(101)),
+        ("weights", json!(vec![f64::NAN.to_bits(); 8])),
+        ("style", json!("custom")),
+        ("continued", json!(true)),
+    ] {
+        let bad = edit_header(&good, |h| h[key] = value);
+        assert!(Session::resume(&bad).is_err());
+        assert!(Session::continue_on(&bad, &config, 2).is_err());
+    }
+    for (offset, value) in [
+        (0, 0.01),
+        (0, 0.31),
+        (0, f32::NAN),
+        (4, f32::INFINITY),
+        (4, f32::MAX),
+    ] {
+        let mut bad = good.clone();
+        bad[start + offset..start + offset + 4].copy_from_slice(&value.to_le_bytes());
+        reseal(&mut bad);
+        reject_both(&bad, "out of range");
+    }
+    let mut restored = Session::resume(&good).unwrap();
+    assert_eq!(restored.advance_with(16, play), run.advance_with(15, play));
+}
