@@ -231,10 +231,10 @@ it.each(['en', 'fr'] as const)('labels the selected and available generations se
   expect(await renderToString(h(LatestReplay, { lang }))).not.toContain('button')
 })
 
-it('suspends playback off screen and restores the camera choices on fresh stage instances', async () => {
-  const { view, screen, queued, reduced, tick, send } = setup()
-  const stage = () => renderToString(h(Stage, {
-    lang: 'en', comparison: view.comparison.value, timeMs: view.timeMs.value,
+it('keeps the viewed run and camera across fresh stages in both graphics modes', async () => {
+  const { view, screen, queued, reduced, tick, send, first } = setup()
+  const stage = (use2d: boolean) => renderToString(h(Stage, {
+    lang: 'en', comparison: view.comparison.value, timeMs: view.timeMs.value, use2d,
     reduced: reduced.value, showRays: false, showTrail: true, camera: view.camera.value,
   }))
   await nextTick()
@@ -242,7 +242,7 @@ it('suspends playback off screen and restores the camera choices on fresh stage 
   tick(400)
   for (const follow of [false, true]) {
     view.camera.value = { follow, full: true, effects: false }
-    const before = await stage()
+    const before = await stage(false)
     screen.value = false
     await nextTick()
     expect(queued()).toBe(false)
@@ -251,8 +251,11 @@ it('suspends playback off screen and restores the camera choices on fresh stage 
     await nextTick()
     tick(8000)
     expect(view.timeMs.value).toBe(400)
-    const after = await stage()
+    const after = await stage(true)
+    expect(view.comparison.value).toBe(first)
+    expect(startTraining).toHaveBeenCalledOnce()
     expect(after).toBe(before)
+    expect(await stage(false)).toBe(before)
     expect(after).toContain(`aria-pressed="${follow}" aria-label="Follow Pip"`)
     expect(after).toContain(`aria-pressed="${!follow}" aria-label="Full course"`)
     expect(after).toContain('aria-pressed="false" aria-label="Animated effects"')

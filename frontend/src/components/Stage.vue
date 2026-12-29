@@ -4,9 +4,10 @@ import { copy } from '../activity/copy'
 import { defaultCamera } from '../playback'
 import { replayLabels } from '../replayLabels'
 import { describeReplay, replayTags, sectionCount, visibleCount, type StageProps } from '../stage/replay'
-import { createStage } from '../stage/stage'
+import { createStage, type StageRenderer } from '../stage/stage'
 
-const props = defineProps<StageProps & { pinned?: boolean }>()
+const props = defineProps<StageProps & { pinned?: boolean; use2d?: boolean }>()
+const emit = defineEmits<{ renderer: [mode?: StageRenderer] }>()
 const camera = defineModel<ReturnType<typeof defaultCamera>>('camera', { default: defaultCamera })
 const host = ref<HTMLDivElement>()
 const background = ref<HTMLCanvasElement>()
@@ -94,14 +95,15 @@ function resize() {
   density.value = window.devicePixelRatio || 1
 }
 
-function lost() {
-  stage?.fallback()
-  draw()
-}
-
 onMounted(() => {
-  stage = createStage(background.value!, foreground.value!, overlay.value!, surface.value!)
-  surface.value!.addEventListener('webglcontextlost', lost)
+  stage = createStage(background.value!, foreground.value!, overlay.value!, surface.value!, {
+    use2d: props.use2d,
+    onLoss() {
+      emit('renderer', '2d')
+      draw()
+    },
+  })
+  emit('renderer', stage.renderer)
   resize()
   if (typeof ResizeObserver !== 'undefined') {
     observer = new ResizeObserver(resize)
@@ -114,9 +116,9 @@ onMounted(() => {
 onBeforeUnmount(() => {
   observer?.disconnect()
   window.removeEventListener('resize', resize)
-  surface.value?.removeEventListener('webglcontextlost', lost)
   stage?.dispose()
   stage = undefined
+  emit('renderer')
 })
 </script>
 

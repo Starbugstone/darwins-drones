@@ -69,7 +69,7 @@ it('holds the recorded pose if a sparse blend would cut through a floor or roof 
 
 // Keep the real stage, camera, mesh and marker code. Skip static scenery
 // and record the draw calls going to the two independent layers.
-const buffer = vi.fn(), clear = vi.fn()
+const buffer = vi.fn(), clear = vi.fn(), dispose = vi.fn()
 const drawScene = vi.fn(), drawInset = vi.fn()
 vi.mock('three', async importOriginal => ({
   ...await importOriginal<typeof import('three')>(),
@@ -77,7 +77,7 @@ vi.mock('three', async importOriginal => ({
     setDrawingBufferSize = buffer
     clear = clear
     render() {}
-    dispose() {}
+    dispose = dispose
     forceContextLoss() {}
   },
 }))
@@ -111,10 +111,13 @@ afterEach(() => {
   drawScene.mockReset()
   drawInset.mockClear()
   clear.mockClear()
+  dispose.mockReset()
 })
 
 function surface() {
-  return { style: {}, getContext: () => ({ isContextLost: () => false }) } as unknown as HTMLCanvasElement
+  return Object.assign(new EventTarget(), {
+    style: {}, getContext: vi.fn(() => ({ isContextLost: () => false })),
+  }) as unknown as HTMLCanvasElement
 }
 
 it('retains the WebGL buffer when panning changes the last bits of a projected diameter', () => {
@@ -127,17 +130,52 @@ it('retains the WebGL buffer when panning changes the last bits of a projected d
   gpu.dispose()
 })
 
-function testStage() {
+function testStage(gl = surface(), options?: Parameters<typeof createStage>[4]) {
   const ctx = context()
   const canvas = (c = context()) => ({ getContext: () => c }) as unknown as HTMLCanvasElement
   vi.stubGlobal('document', { createElement: () => canvas() })
   vi.stubGlobal('Path2D', class { lineTo = vi.fn(); closePath = vi.fn() })
-  const gl = surface()
-  const stage = createStage(canvas(), canvas(), canvas(ctx), gl)
+  const stage = createStage(canvas(), canvas(), canvas(ctx), gl, options)
   const props = { reduced: false, showTrail: false, showRays: false, lang: 'en', timeMs: 0 } as const
   const names = { early: 'First', latest: 'Latest' }
   return { ctx, gl, stage, props, names }
 }
+
+it.each(['manual', 'unavailable', 'failed'])('uses a visible 2D portrait with %s graphics', reason => {
+  const gl = surface()
+  if (reason === 'unavailable') vi.mocked(gl.getContext).mockReturnValue(null)
+  if (reason === 'failed') vi.mocked(gl.getContext).mockImplementation(() => { throw Error('unavailable') })
+  const { ctx, stage, props, names } = testStage(gl, { use2d: reason === 'manual' })
+  expect(gl.getContext).toHaveBeenCalledTimes(reason === 'manual' ? 0 : 1)
+  expect(stage.renderer).toBe('2d')
+  expect(gl.hidden).toBe(true)
+  stage.render(props, 280, 270, 1, false, false, names)
+  expect(ctx.drawImage).toHaveBeenCalledOnce()
+  stage.dispose()
+})
+
+it('drops old listeners and falls back once even if the lost renderer fails to dispose', () => {
+  const onLoss = vi.fn()
+  const first = testStage(surface(), { onLoss })
+  expect(first.stage.renderer).toBe('webgl2')
+  expect(first.gl.hidden).toBe(false)
+  first.stage.dispose()
+  const manual = testStage(surface(), { use2d: true, onLoss })
+  first.gl.dispatchEvent(new Event('webglcontextlost'))
+  manual.gl.dispatchEvent(new Event('webglcontextlost'))
+  expect(onLoss).not.toHaveBeenCalled()
+  manual.stage.dispose()
+  const next = testStage(surface(), { onLoss })
+  expect(next.stage.renderer).toBe('webgl2')
+  dispose.mockImplementationOnce(() => { throw Error('lost') })
+  next.gl.dispatchEvent(new Event('webglcontextlost'))
+  next.gl.dispatchEvent(new Event('webglcontextlost'))
+  expect(onLoss).toHaveBeenCalledOnce()
+  expect(next.stage.renderer).toBe('2d')
+  expect(next.gl.hidden).toBe(true)
+  next.stage.dispose()
+  expect(dispose).toHaveBeenCalledTimes(2)
+})
 
 it('culls offscreen pilots during ordinary scrolling and forwards Full even with no visible pilots', () => {
   const { ctx, stage, props, names } = testStage()
@@ -199,7 +237,7 @@ it('uses the same measured circle and cached cave clip for WebGL, the fleet and 
   stage.render(props, 280, 270, 2, false, false, names)
   expect(gl.style.transform).toContain(`scale(${280 * .54 / 100})`)
 
-  stage.fallback()
+  gl.dispatchEvent(new Event('webglcontextlost'))
   ctx.drawImage.mockClear()
   const run = { finished: false, checkpoint: false, progress: 0, ms: 0, hp: 100,
     tape: { ...room, frames: room.tracks[1]!.map(frame) } }

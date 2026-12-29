@@ -9,6 +9,7 @@ import { inProgress } from './performance/throughput'
 import { useSession } from './session'
 import { usePlayback } from './playback'
 import { replayLabels } from './replayLabels'
+import type { StageRenderer } from './stage/stage'
 import Setup from './components/Setup.vue'
 import Activity from './components/Activity.vue'
 import Stage from './components/Stage.vue'
@@ -20,7 +21,8 @@ import LatestReplay from './components/LatestReplay.vue'
 import Results from './components/Results.vue'
 import Icon from './components/Icon.vue'
 
-const props = defineProps<Preferences>()
+const props = defineProps<Preferences & { use2d?: boolean }>()
+const emit = defineEmits<{ renderer: [mode?: StageRenderer] }>()
 const session = useSession()
 const { config, visible, look } = storeToRefs(session)
 const controls = ref<InstanceType<typeof RunControls>>()
@@ -141,7 +143,8 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
         <PaceControl :lang :pace="session.pace" @change="session.setPace" />
       </div>
       <div v-if="comparison || (visible && (sample || session.active || !session.plan))" class="scene">
-        <Stage v-if="onScreen" v-model:camera="camera" :comparison :sample :visible="sample ? shown : visible"
+        <Stage v-if="onScreen" :key="use2d ? '2d' : 'auto'" :use2d @renderer="emit('renderer', $event)"
+          v-model:camera="camera" :comparison :sample :visible="sample ? shown : visible"
           :time-ms :lang :reduced :show-rays :show-trail :look :inherited="session.origin > 0"
           :earlier-replay :replay-generation="replayGeneration" :pinned="!!pendingReplayGeneration" />
         <div class="scene-label">

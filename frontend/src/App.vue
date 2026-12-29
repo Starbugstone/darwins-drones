@@ -6,6 +6,7 @@ import Icon from './components/Icon.vue'
 import Notices from './notices/Notices.vue'
 import { useSession } from './session'
 import type { Lang } from './guest'
+import type { StageRenderer } from './stage/stage'
 import mark from '../../arcade/art/mark.svg'
 
 const session = useSession()
@@ -13,17 +14,30 @@ const route = useRoute()
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
 const reduced = ref(motion.matches)
 const large = ref(false)
+const use2d = ref(false)
+const renderer = ref<StageRenderer>()
 const lang = ref<Lang>(/^fr(?:-|$)/i.test(navigator.language) ? 'fr' : 'en')
 const main = ref<HTMLElement>()
 const destinations = ['training', 'workshop', 'profile'] as const
 const t = computed(() => lang.value === 'fr' ? {
   skip: 'Aller au contenu', nav: 'Navigation principale', training: 'Entraînement', workshop: 'Atelier',
   profile: 'Profil', settings: 'Affichage', language: 'Langue', large: 'Agrandir le texte', reduced: 'Réduire les animations',
+  use2d: 'Utiliser le rendu 2D', graphicsHint: 'À essayer si la lecture est saccadée.',
+  webgl: 'WebGL 2 actif.', canvas: 'Rendu 2D actif.', fallback: 'WebGL indisponible. Rendu 2D actif.', off: 'Aucune scène active.',
   close: 'Fermer', running: 'En cours', paused: 'En pause',
 } : {
   skip: 'Skip to content', nav: 'Main navigation', training: 'Training', workshop: 'Workshop',
   profile: 'Profile', settings: 'Display settings', language: 'Language', large: 'Larger text', reduced: 'Reduced motion',
+  use2d: 'Use 2D graphics', graphicsHint: 'Try this if playback stutters.',
+  webgl: 'WebGL 2 active.', canvas: '2D graphics active.', fallback: 'WebGL unavailable. Using 2D graphics.', off: 'No active scene.',
   close: 'Close', running: 'In progress', paused: 'Paused',
+})
+
+function reportRenderer(mode?: StageRenderer) { renderer.value = mode }
+const graphicsStatus = computed(() => {
+  if (!renderer.value) return t.value.off
+  if (renderer.value === 'webgl2') return t.value.webgl
+  return use2d.value ? t.value.canvas : t.value.fallback
 })
 
 function syncMotion() { reduced.value = motion.matches }
@@ -78,6 +92,14 @@ watch(() => route.name, async (_, previous) => {
               </div>
               <label><input v-model="large" type="checkbox">{{ t.large }}</label>
               <label><input v-model="reduced" type="checkbox">{{ t.reduced }}</label>
+              <label>
+                <input v-model="use2d" type="checkbox" data-testid="use-2d" aria-describedby="graphics-hint graphics-status">
+                {{ t.use2d }}
+              </label>
+              <div class="graphics-info">
+                <p id="graphics-hint">{{ t.graphicsHint }}</p>
+                <p id="graphics-status" role="status" data-testid="graphics-status" :data-renderer="renderer ?? 'off'">{{ graphicsStatus }}</p>
+              </div>
             </PopoverContent>
           </PopoverPortal>
         </PopoverRoot>
@@ -87,7 +109,8 @@ watch(() => route.name, async (_, previous) => {
   <main id="content" ref="main" class="shell" tabindex="-1">
     <RouterView v-slot="{ Component }">
       <KeepAlive>
-        <component :is="Component" :key="route.name" :lang :reduced :large />
+        <component :is="Component" :key="route.name" :lang :reduced :large
+          v-bind="route.name === 'training' ? { use2d, onRenderer: reportRenderer } : {}" />
       </KeepAlive>
     </RouterView>
   </main>

@@ -10,7 +10,10 @@ import { projection } from './projection'
 import { amber, clamp, emptyPose, readPose, visibleCount, wallAt, type Pose, type ReplayNames, type StageProps } from './replay'
 import type { Sample, Tape } from '../types'
 
-export function createStage(background: HTMLCanvasElement, foreground: HTMLCanvasElement, overlay: HTMLCanvasElement, surface: HTMLCanvasElement) {
+export type StageRenderer = 'webgl2' | '2d'
+
+export function createStage(background: HTMLCanvasElement, foreground: HTMLCanvasElement, overlay: HTMLCanvasElement,
+  surface: HTMLCanvasElement, options: { use2d?: boolean; onLoss?: () => void } = {}) {
   const vista = background.getContext('2d')!
   const walls = foreground.getContext('2d')!
   const ctx = overlay.getContext('2d')!
@@ -31,10 +34,27 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
   let palette: string | undefined, accessory: string | undefined, expression: string | undefined
 
   try {
-    gpu = projection(surface)
+    if (!options.use2d) gpu = projection(surface)
   } catch {
     // A browser can provide a context but fail to initialise the renderer.
+  }
+  surface.hidden = !gpu
+  if (gpu) surface.addEventListener('webglcontextlost', lost, { once: true })
+
+  function lost() {
+    releaseProjection()
+    options.onLoss?.()
+  }
+
+  function releaseProjection() {
+    const previous = gpu
+    gpu = undefined
     surface.hidden = true
+    try {
+      previous?.dispose()
+    } catch {
+      // Disposing a lost context must not prevent the 2D redraw.
+    }
   }
 
   function pose(x: number, y: number, size: number, angle: number) {
@@ -193,13 +213,11 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
 
   return {
     render,
-    fallback() {
-      gpu?.dispose()
-      gpu = undefined
-      surface.hidden = true
-    },
+    get renderer(): StageRenderer { return gpu ? 'webgl2' : '2d' },
     dispose() {
-      gpu?.dispose()
+      // Releasing Three's resources may itself trigger context loss.
+      surface.removeEventListener('webglcontextlost', lost)
+      releaseProjection()
     },
   }
 }
