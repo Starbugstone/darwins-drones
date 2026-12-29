@@ -1,4 +1,5 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import type { Plugin } from 'vite'
 
@@ -8,6 +9,16 @@ const local = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 export const rust = local('./rust/')
 const modules = local('../../node_modules/')
 const fonts = local('../../../arcade/fonts/')
+export const wasm = local('../../generated/dd_web_bg.wasm')
+
+// See README.md for where each text came from.
+export const pins: {
+  toolchain: { version: string; commit: string }
+  standardLibrary: string[]
+  archives: Record<string, string>
+  files: Record<string, string>
+} = JSON.parse(readFileSync(local('./rust.json'), 'utf8'))
+export const crates = [...new Set(Object.keys(pins.files).map(file => file.split('/')[0]))]
 
 // npm packages with code in either build. The last three supply small runtime helpers.
 export const packages = [
@@ -31,6 +42,18 @@ function npm(name: string): [string, string[]] {
   return [name + ' ' + version, name === 'vite' ? [texts[0].split('\n# Licenses of bundled dependencies')[0]] : texts]
 }
 
+/** Read a Rust notice, or stop if it isn't the exact text that was checked. */
+export function pinned(file: string, sha256: string) {
+  const bytes = readFileSync(rust + file)
+  if (createHash('sha256').update(bytes).digest('hex') !== sha256) throw new Error('Restore src/notices/rust/' + file)
+  return bytes.toString('utf8')
+}
+
+function crate(name: string): [string, string[]] {
+  const files = Object.entries(pins.files).filter(([file]) => file.startsWith(name + '/'))
+  return [name.replace(/-(?=\d)/, ' '), files.map(([file, sha256]) => pinned(file, sha256))]
+}
+
 // List packages with the same texts together.
 function group(entries: [string, string[]][]) {
   const notices = new Map<string, Notice>()
@@ -45,7 +68,7 @@ function group(entries: [string, string[]][]) {
 
 export const collect = () => ({
   interface: group(packages.map(npm)),
-  engine: group(readdirSync(rust).sort().map(crate => [crate.replace(/-(?=\d)/, ' '), read(rust + crate + '/')])),
+  engine: group(crates.map(crate)),
   fonts: group(['Exo 2', 'Manrope'].map(name =>
     [name, [readFileSync(fonts + name.toLowerCase().replace(' ', '-') + '-LICENSE.txt', 'utf8')]])),
 })
@@ -58,6 +81,20 @@ export function uncredited(ids: string[]) {
   return [...new Set(owners)].filter(name => name && !packages.includes(name)).sort()
 }
 
+/** Rust code named in the Wasm module that has no notice. */
+export function uncreditedRust(module: string) {
+  const all = (pattern: RegExp) => [...module.matchAll(pattern)].map(match => match[1])
+  const math = crate('compiler_builtins-0.1.140')[1].join('')
+  return [...new Set([
+    ...all(/(?:registry\/src\/[^/]+|rust\/deps)\/([\w-]+?-\d+\.\d+\.\d+[^/]*)\//g).filter(name => !crates.includes(name)),
+    // Standard library crates may appear only in function names, without a version.
+    ...all(/(addr2line|adler|compiler_builtins|dlmalloc|gimli|hashbrown|miniz_oxide|(?<!_)object|rustc_demangle)::/g)
+      .filter(name => !crates.some(crate => crate.startsWith(name + '-'))),
+    ...all(/compiler_builtins::math::libm::(\w+)::/g).map(name => `libm/src/math/${name}.rs`).filter(path => !math.includes(path)),
+    ...all(/\/rustc\/([0-9a-f]{40})\//g).filter(commit => commit !== pins.toolchain.commit).map(commit => 'rustc ' + commit),
+  ])].sort()
+}
+
 export default function notices(): Plugin {
   return {
     name: 'notices',
@@ -67,6 +104,8 @@ export default function notices(): Plugin {
       const missing = uncredited(Object.values(bundle).flatMap(file => file.type === 'chunk'
         ? Object.entries(file.modules).filter(([, module]) => module.renderedLength).map(([id]) => id) : []))
       if (missing.length) this.error('Add these bundled packages to src/notices/plugin.ts: ' + missing.join(', '))
+      const engine = existsSync(wasm) ? uncreditedRust(readFileSync(wasm, 'latin1')) : []
+      if (engine.length) this.error('Add notices for this Rust code as src/notices/README.md describes: ' + engine.join(', '))
     },
   }
 }
