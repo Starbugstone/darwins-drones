@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, useId } from 'vue'
 import type { Config } from '../types'
 import type { Lang } from '../guest'
 import { useSession } from '../session'
@@ -11,13 +11,18 @@ const props = defineProps<{ config: Config; lang: Lang; comparing: boolean; fps?
 const emit = defineEmits<{ compare: []; fixRewards: [] }>()
 const session = useSession()
 const primary = ref<HTMLButtonElement>()
+const noticeId = useId()
 defineExpose({ focus: () => primary.value?.focus() })
 const t = computed(() => props.lang === 'fr' ? {
   ready: 'Entraînez', suffix: '', returning: 'Continuer avec', running: 'Entraînement', paused: 'En pause',
   fixRewards: 'Corriger les récompenses avant de démarrer',
   done: 'Entraînement terminé', cancelled: 'Entraînement arrêté', failed: 'Entraînement interrompu',
   compare: 'Comparer les vols', start: 'Démarrer', pause: 'Pause', resume: 'Reprendre', cancel: 'Arrêter', again: 'Nouvel essai', next: 'Niveau suivant', retry: 'Réessayer',
-  inherit: 'Un nouveau niveau reprend les acquis de ce bot avec les réglages actuels.',
+  inherit: 'Le niveau suivant utilise la population entraînée de ce bot avec vos réglages actuels.',
+  overwrite: 'La première génération sauvegardée remplace la population précédente. L’historique ne garde que les résultats.',
+  history: 'L’historique ne garde que les résultats. Dès la première sauvegarde, la population précédente est perdue.',
+  tab: 'La première génération remplace la population dans cet onglet uniquement.',
+  recover: 'Pour continuer avec les réglages enregistrés, choisissez « Reprendre ce niveau » dans Mémoire du bot.',
   interrupted: 'Un nouveau niveau remplacera la sauvegarde après une génération. Vous pouvez aussi reprendre ce niveau dans Mémoire du bot.',
   local: 'Les pilotes s’entraînent sur cet appareil.',
   intro: 'Comparez ensuite les champions dans une grotte inédite.',
@@ -32,7 +37,11 @@ const t = computed(() => props.lang === 'fr' ? {
   fixRewards: 'Fix reward values before starting',
   done: 'Training complete', cancelled: 'Training stopped', failed: 'Training interrupted',
   compare: 'Compare flights', start: 'Start training', pause: 'Pause training', resume: 'Resume', cancel: 'Stop', again: 'New run', next: 'Next level', retry: 'Try again',
-  inherit: 'Start a new level with this bot’s learned population and your current settings.',
+  inherit: 'Next level uses this bot’s learned population and your current settings.',
+  overwrite: 'The first saved generation replaces the previous population. History keeps results only.',
+  history: 'History keeps results only. After the first save you can’t restore the previous population.',
+  tab: 'The first generation replaces the population in this tab only.',
+  recover: 'To continue with saved settings, choose Resume this level in Bot memory.',
   interrupted: 'A new level replaces this save after one generation. You can also resume it in Bot memory.',
   local: 'Pilots practise on this device.',
   intro: 'Then compare the champions in an unseen cave.',
@@ -44,10 +53,7 @@ const t = computed(() => props.lang === 'fr' ? {
   failure: 'Check that your browser allows WebAssembly and workers, then try again.',
 })
 const offerComparison = computed(() => !props.comparing && !session.active && !!session.snapshot?.comparison)
-const prompt = computed(() => {
-  const saved = session.memory.selected
-  if (saved) return saved.done ? t.value.inherit : t.value.interrupted
-  if (session.phase !== 'ready') return t.value.replace
+const introduction = computed(() => {
   const style = props.config.style
   const hint = style === 'chamber' || style === 'starter' ? t.value[style] : t.value.intro
   return t.value.local + ' ' + hint
@@ -55,6 +61,16 @@ const prompt = computed(() => {
 const action = computed(() => !session.active && session.memory.selected ? 'next' : ({
   ready: 'start', running: 'pause', paused: 'resume', cancelled: 'again', done: 'again', failed: 'retry',
 } as const)[session.phase])
+const nextLevel = computed(() => {
+  const saved = session.memory.selected
+  if (!saved || session.active || session.incompatibleSave) return
+  const recovery = saved.done ? '' : t.value.recover
+  if (session.memory.status === 'tab') return { warning: t.value.tab, recovery }
+  if (!saved.done && session.phase !== 'failed') {
+    return { warning: t.value.history, recovery: t.value.interrupted }
+  }
+  return { warning: t.value.overwrite, recovery }
+})
 const completed = computed(() => session.snapshot?.generation ?? 0)
 const total = computed(() => session.plan?.generations ?? props.config.generations)
 const population = computed(() => session.plan?.population ?? props.config.population)
@@ -84,8 +100,7 @@ async function cancel() {
         <template v-else-if="session.active">{{ t[session.phase] }} · <bdi>{{ session.name }}</bdi></template>
         <template v-else>{{ t[session.phase] }}</template>
       </h1>
-      <p v-if="session.phase === 'ready'">{{ prompt }}</p>
-      <template v-else-if="session.active">
+      <template v-if="session.active">
         <p v-if="!session.snapshot">{{ t.loading }}</p>
         <p v-else>
           {{ t.generation }} {{ Math.min(completed + 1, total) }}/{{ total }}
@@ -94,10 +109,17 @@ async function cancel() {
         <progress :value="progress" :max="total" :aria-label="t.complete" />
       </template>
       <p v-else-if="session.incompatibleSave" role="alert">{{ t.incompatible }}</p>
-      <p v-else-if="session.phase === 'failed'" role="alert">{{ t.failure }} {{ session.error }}</p>
       <p v-else>
-        {{ completed }}/{{ total }} {{ t.complete }} · {{ t.seed }} {{ session.seed }} ({{ t.training }})<br>
-        {{ prompt }}
+        <span v-if="session.phase === 'failed'" role="alert">{{ t.failure }} {{ session.error }}</span>
+        <template v-else-if="session.phase !== 'ready'">
+          {{ completed }}/{{ total }} {{ t.complete }} · {{ t.seed }} {{ session.seed }} ({{ t.training }})<br>
+        </template>
+        <span v-if="nextLevel" :id="noticeId" data-testid="next-level-notice">
+          {{ t.inherit }}
+          <strong>{{ nextLevel.warning }}</strong>
+          {{ nextLevel.recovery }}
+        </span>
+        <template v-else-if="session.phase !== 'failed'">{{ session.phase === 'ready' ? introduction : t.replace }}</template>
       </p>
     </div>
     <div class="actions u-flex u-items-center u-flex-wrap u-gap-2">
@@ -108,6 +130,7 @@ async function cancel() {
         {{ t.fixRewards }}
       </button>
       <button ref="primary" type="button" :class="offerComparison ? 'cancel' : 'launch'" data-testid="training-action"
+        :aria-describedby="nextLevel ? noticeId : undefined"
         :disabled="!session.active && (!session.canStart || invalidRewards)" @click="run">
         <Icon :name="action === 'pause' ? 'pause' : action === 'again' || action === 'retry' ? 'restart' : 'play'" />
         {{ t[action] }}
@@ -133,7 +156,8 @@ async function cancel() {
 h1 { margin: 0; font: italic 900 clamp(1.5rem, 3.3cqi, 2.15rem)/1.1 var(--display); }
 bdi { color: var(--amber); }
 p { margin: .4rem 0 0; color: var(--muted); font-size: .92rem; max-width: 65ch; }
-[role=alert] { color: #ffcbaf; }
+[role=alert] { display: block; color: #ffcbaf; }
+.report strong { display: block; color: var(--amber); margin-block: .25rem; }
 progress { display: block; width: 100%; height: .6rem; margin-top: .6rem; color: var(--cyan); }
 .actions { min-width: 0; max-width: 100%; }
 button {

@@ -1,0 +1,93 @@
+import { beforeEach, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { h } from 'vue'
+import { renderToString } from 'vue/server-renderer'
+import { startTraining } from '../runtime'
+import { useSession } from '../session'
+import { defaultConfig, type Lang } from '../types'
+import RunControls from './RunControls.vue'
+
+vi.mock('../runtime', () => ({ startTraining: vi.fn() }))
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  vi.clearAllMocks()
+})
+
+function selectBot(done: boolean) {
+  const session = useSession()
+  const selected = {
+    id: 'a', name: 'Pip', seed: 8, total: 14, revision: 5, updated: 500, done,
+    config: defaultConfig(), generation: done ? 10 : 2, history: [], size: 1,
+  }
+  session.memory = { selected, id: selected.id, bots: [selected], status: 'saved' }
+  session.config.population = 16
+  session.config.weights.time = -.5
+  return session
+}
+
+function render(lang: Lang) {
+  return renderToString(h(RunControls, { lang, config: useSession().config, comparing: false }))
+}
+
+function nextLevelNotice(html: string) {
+  const notice = html.match(/<span[^>]*data-testid="next-level-notice"[^>]*>.*?<\/span>/s)?.[0]
+  const id = notice?.match(/ id="([^"]+)"/)?.[1]
+  expect(id).toBeTruthy()
+  const action = html.match(/<button[^>]*data-testid="training-action"[^>]*>/)?.[0]
+  expect(action).toContain(`aria-describedby="${id}"`)
+  return notice
+}
+
+it.each([
+  ['en', 'Next level', 'learned population', 'current settings', 'first saved generation replaces the previous population',
+    'History keeps results only', 'Resume this level', 'in this tab only'],
+  ['fr', 'Niveau suivant', 'population entraînée', 'réglages actuels', 'première génération sauvegardée remplace la population précédente',
+    'L’historique ne garde que les résultats', 'Reprendre ce niveau', 'dans cet onglet uniquement'],
+] as const)('explains what Next level replaces after completion, reload or failure in %s',
+  async (lang, next, learned, settings, overwrite, history, resume, tab) => {
+    const session = selectBot(true)
+    for (const phase of ['done', 'ready', 'failed'] as const) {
+      session.phase = phase
+      const html = await render(lang)
+      expect(html).toContain(next)
+      const notice = nextLevelNotice(html)
+      for (const part of [learned, settings, overwrite, history]) expect(notice).toContain(part)
+      expect(notice).not.toContain(resume)
+    }
+
+    selectBot(false)
+    session.error = 'Worker unavailable'
+    const failed = await render(lang)
+    expect(failed).toContain('role="alert"')
+    expect(failed).toContain(session.error)
+    const notice = nextLevelNotice(failed)
+    for (const part of [overwrite, history, resume]) expect(notice).toContain(part)
+    session.phase = 'cancelled'
+    const stopped = nextLevelNotice(await render(lang))
+    for (const part of [learned, history, lang === 'en' ? 'resume it in Bot memory' : 'reprendre ce niveau dans Mémoire du bot']) {
+      expect(stopped).toContain(part)
+    }
+    session.memory = { ...session.memory, status: 'tab' }
+    const local = nextLevelNotice(await render(lang))
+    expect(local).toContain(tab)
+    expect(local).not.toContain(overwrite)
+    expect(session.config).toMatchObject({ population: 16, weights: { time: -.5 } })
+    expect(startTraining).not.toHaveBeenCalled()
+  })
+
+it('omits the replacement notice on a fresh retry, during training and for incompatible saves', async () => {
+  const session = useSession()
+  session.phase = 'failed'
+  const retry = await render('en')
+  expect(retry).toContain('Try again')
+  expect(retry).not.toContain('next-level-notice')
+  selectBot(false)
+  session.error = 'incompatible Pip checkpoint rules'
+  expect(await render('en')).not.toContain('next-level-notice')
+  session.error = ''
+  for (const phase of ['running', 'paused'] as const) {
+    session.phase = phase
+    expect(await render('en')).not.toContain('next-level-notice')
+  }
+})
