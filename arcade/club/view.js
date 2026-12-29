@@ -4,6 +4,7 @@
 // ({ detail: { section } }) when the player changes section here, so the parent can follow.
 // Optional pipPortrait: path of a local picture for Pip, the guest example.
 //   activeName() gives the name to show elsewhere: the profile in use, or Pip for a guest.
+//   paintActiveAvatar(host) does the same for a portrait. Call both each time you draw.
 
 import { avatar, bar, grotto, icon } from './art.js';
 import { COPY } from './copy.js';
@@ -45,6 +46,13 @@ function showPicture(spot, path) {
 export function activeName() {
   store ??= openStore();
   return identity(activeProfile(store.state)).name;
+}
+
+/** Puts the avatar of the profile in use inside `host`. A guest leaves `host` as it is. */
+export function paintActiveAvatar(host) {
+  store ??= openStore();
+  const profile = activeProfile(store.state);
+  if (host && profile) host.innerHTML = avatar(profile.avatar);
 }
 
 function topBar(t, { section, profile }) {

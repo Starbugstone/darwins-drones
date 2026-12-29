@@ -9,6 +9,7 @@ const CLUB = fileURLToPath(new URL('../arcade/club/', import.meta.url));
 const source = (name) => readFileSync(CLUB + name, 'utf8');
 const { AVATARS, FIRST_AVATAR, GUEST_EXAMPLE, HANDLES, RIVALS, RUN, parse, reduce } = await import('../arcade/club/demo.js');
 const { COPY } = await import('../arcade/club/copy.js');
+const { avatar } = await import('../arcade/club/art.js');
 
 class Part {
   innerHTML = '';
@@ -48,6 +49,7 @@ let root;
 let copyOfView = 0;
 let mount;
 let activeName;
+let paintActiveAvatar;
 
 beforeEach(async () => {
   saved = new Map();
@@ -62,7 +64,7 @@ beforeEach(async () => {
     dispatchEvent(event) { events.push(event.detail.section); },
   };
   // A query string gives each test its own module, as a fresh tab would.
-  ({ mount, activeName } = await import(`../arcade/club/view.js?tab=${copyOfView += 1}`));
+  ({ mount, activeName, paintActiveAvatar } = await import(`../arcade/club/view.js?tab=${copyOfView += 1}`));
 });
 
 const open = (options = {}) => {
@@ -300,6 +302,28 @@ test('feedback goes away as soon as an edit or another action makes it stale', (
   assert.ok(box.innerHTML.indexOf('data-part="hero"') < box.innerHTML.indexOf('role="status"'));
   assert.ok(box.innerHTML.indexOf('role="status"') < box.innerHTML.indexOf('data-part="page"'));
   assert.doesNotMatch(source('style.css'), /position:\s*(fixed|sticky)/);
+});
+
+test('paintActiveAvatar shows the profile in use, and leaves a guest portrait alone', () => {
+  const pip = '<img src="./art/pip.webp" alt="">';
+  const painted = () => { const host = { innerHTML: pip }; paintActiveAvatar(host); return host.innerHTML; };
+  assert.equal(painted(), pip, 'a guest, before the first mount');
+  paintActiveAvatar(null); // A page without the portrait is fine.
+
+  const box = open({ section: 'profile' });
+  box.pick('pgc-handle', 'fern');
+  box.pick('pgc-face', 'gecko');
+  assert.equal(painted(), pip, 'a draft is not a profile');
+  box.submit();
+  assert.equal(painted(), avatar('gecko'));
+  assert.ok(box.parts.top.innerHTML.includes(painted()), 'the same drawing as in the club');
+  box.pick('pgc-wear', 'bat');
+  assert.equal(painted(), avatar('bat'), 'follows an avatar change');
+  box.click('guest');
+  assert.equal(painted(), pip);
+  box.click('switch', 'fern');
+  box.click('delete');
+  assert.equal(painted(), pip);
 });
 
 test('a saved profile is active again after a reload', async () => {
