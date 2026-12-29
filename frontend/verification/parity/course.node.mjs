@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { test } from 'node:test'
 import './ticks.node.mjs'
-import { chamberRanges, checkCourse, inspect, sameTrace } from './check.mjs'
+import { chamberRanges, checkCourse, inspect, sameTrace, verifyCheckpoints } from './check.mjs'
+import { play } from './play.mjs'
 
 function outline(step, gate = 50) {
   const floor = Array.from({ length: 96 / step + 1 }, (_, i) => {
@@ -70,6 +72,52 @@ test('completed generations report bounded training time', () => {
     summary.simulatedMs = ms
     assert.throws(check, /simulatedMs/)
   }
+})
+
+test('hidden generations omit comparisons until the final reply', () => {
+  const { summary, comparison } = generation()
+  const first = { generation: 1, population: 16, evaluated: 0, done: false, summary }
+  const last = { ...first, generation: 2, done: true }
+  const reference = { results: [{ ...first, comparison }, { ...last, comparison }] }
+  const config = { style: 'chamber', population: 16, generations: 2 }
+  const check = (a, b) => inspect([JSON.stringify(a), JSON.stringify(b)],
+    { seed: 731, config, batch: 16, visible: [0, 0] }, { reference })
+  check(first, reference.results[1])
+  assert.throws(() => check(...reference.results), /generation=1 hidden generation must omit comparison/)
+  assert.throws(() => check(first, last), /generation=2 missing comparison/)
+})
+
+test('recovery checks saved and final bytes across runtimes without printing their values', () => {
+  class Session {
+    constructor(_, seed) { this.seed = seed }
+    generation = 0
+    advance() { return String(++this.generation) }
+    checkpoint() { return Uint8Array.of(this.generation, this.seed, 202) }
+    static resume(bytes) { return Object.assign(new Session('', bytes[1]), { generation: bytes[0] }) }
+    static continueOn() { return new Session() }
+    setVisible() {}
+    free() {}
+  }
+  const run = { config: { population: 1, generations: 2, visible: 0 }, seed: 201, visible: [0, 0], batch: 1 }
+  const runs = [{ ...run, child: run }]
+  const saved = play(Session, runs, { checkpointAt: 1 })
+  const final = play(Session, runs, { compareSaves: true })
+  const digest = createHash('sha256')
+  for (const { checkpoints } of [final, saved]) {
+    const worker = structuredClone(checkpoints)
+    const check = () => verifyCheckpoints(checkpoints, worker, 1, 'test', digest)
+    assert.deepEqual(check(), [3])
+    worker[0].fill(203, 1)
+    assert.throws(check, { message: 'test run[0] checkpoint differs at byte 1' })
+    worker[0] = worker[0].slice(0, 2)
+    assert.throws(check, /checkpoint length differs/)
+    worker.pop()
+    assert.throws(check, /worker checkpoint count/)
+  }
+  const bytes = Uint8Array.of(2, 201, 202, 1, 201, 202)
+  assert.equal(digest.digest('hex'), createHash('sha256').update(bytes).digest('hex'))
+  assert.throws(() => play(Session, [run, { ...run, seed: 204 }], { compareSaves: true }),
+    /checkpoint differs at byte 1/)
 })
 
 test('early and latest choices start at zero and stay within the game range', () => {

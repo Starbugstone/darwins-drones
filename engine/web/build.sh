@@ -7,8 +7,10 @@ fail() {
 }
 
 web=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
-target_dir=${CARGO_TARGET_DIR:-"$web/target"}
-frontend="$web/../../frontend"
+project=$(realpath -- "$web/../..")
+cargo_home=$(realpath -m -- "${CARGO_HOME:-"$HOME/.cargo"}")
+target_dir=$(realpath -m -- "${CARGO_TARGET_DIR:-"$web/target"}")
+frontend="$project/frontend"
 out="$frontend/generated"
 target=wasm32-unknown-unknown
 
@@ -18,6 +20,25 @@ target=wasm32-unknown-unknown
 [[ $(cargo --version) == "cargo 1.85.0 "* ]] || fail "Expected cargo 1.85.0"
 [[ $(wasm-bindgen --version) == "wasm-bindgen 0.2.100" ]] || fail "Expected wasm-bindgen 0.2.100"
 
+# Preserve Cargo's environment flag precedence, including the private Wasm sysroot.
+# The encoded form keeps each path in one argument even when it contains spaces.
+if [[ -v CARGO_ENCODED_RUSTFLAGS ]]; then
+    flags=$CARGO_ENCODED_RUSTFLAGS
+else
+    target_flags=${CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS-${CARGO_BUILD_RUSTFLAGS-}}
+    flags=${RUSTFLAGS-$target_flags}
+    # The isolated setup passes a single --sysroot=<directory> argument.
+    if [[ $flags != --sysroot=* || ! -d ${flags#--sysroot=} ]]; then
+        read -r -a args <<< "$flags"
+        flags=$(IFS=$'\x1f'; printf '%s' "${args[*]}")
+    fi
+fi
+
+# Give source locations in Wasm panic messages stable names across checkouts.
+flags+="${flags:+$'\x1f'}--remap-path-prefix=$project=/dd"
+flags+=$'\x1f'"--remap-path-prefix=$cargo_home=/cargo"
+flags+=$'\x1f'"--remap-path-prefix=$target_dir=/target"
+CARGO_HOME="$cargo_home" CARGO_ENCODED_RUSTFLAGS="$flags" \
 cargo build --manifest-path "$web/Cargo.toml" --lib --release --frozen \
     --target "$target" --target-dir "$target_dir" ||
     fail "Check the Wasm standard library and fetch the locked dependencies (see engine/web/README.md)"

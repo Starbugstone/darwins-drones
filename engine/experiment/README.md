@@ -1,6 +1,6 @@
 # Pip's local cave experiment
 
-[`dd-experiment`](src/lib.rs) runs one bot's practice plan in the arcade game.
+[`dd-experiment`](src/lib.rs) trains one bot locally in Pip's arcade caves.
 The [browser adapter](../web/README.md) exposes `Session` as `Practice`.
 Pilots and their weights stay private to the bot.
 
@@ -30,9 +30,11 @@ and a local practice seed. Keep competition seeds out of every practice run.
 | `preset` | `balanced`, `speed`, `safety`, or `precision`. |
 | `weights` | Optional object of [reward multipliers](#rewards-v2) from −3 to 3. Omitted terms default to 1. |
 
-Rust checks the preset name and uses only the supplied multipliers and defaults.
+Rust validates `preset` as a label and reads the multipliers from `weights`.
+If you set `preset` to `speed` and omit `weights`, all eight multipliers stay at 1.
 Invalid values, missing required fields, and unknown fields return `Err(String)`.
-The later Vue client sets preset values in `frontend/src/setup/config.ts`.
+The [separate Vue client](../web/README.md#vue-client-integration) sends all
+eight values when you start training.
 
 ## Cave generator v3
 
@@ -61,11 +63,16 @@ Each `random` field gets a fresh draw per cave.
 
 ## Motion v2 and crossings
 
-[Pip](src/game/motion.rs) moves in illustration units at 120 game ticks per
-second. Right is positive x, up is positive y, and angles increase
+Cave distances use illustration units with no defined SI scale.
+[Pip's motion](src/game/motion.rs) updates 120 times per game second.
+Right is positive x, up is positive y, and angles increase
 counterclockwise in radians. Both glows turn with Pip. A brighter left glow
 turns Pip clockwise and a brighter right glow turns Pip counterclockwise.
-A hard bump costs HP once per contact. Damage leaves handling unchanged.
+
+The game tracks contact separately for the floor, roof, and each end wall.
+A hard bump costs HP only when contact starts. Sliding onto another spike
+on the same surface costs no extra HP until Pip separates and hits it again.
+Damage leaves handling unchanged.
 
 Each pilot starts every [trial](src/game.rs) with 100 HP, zero previous
 choices, and zeroed [GRU memory](../neural/README.md). Every four ticks
@@ -193,9 +200,12 @@ generations. Keep each bot's last complete save until the next write succeeds.
   pilots, archives, and random stream. A finished plan stays finished.
 - `Session::continue_on(bytes, config_json, seed)` starts at generation zero
   with the saved ranks as parents. Use a new seed for new layouts.
-  The new population sets both quotas.
-  Slot zero keeps the saved winner. If necessary, elite slots cycle through
-  the old ranks. Tournaments draw from the old ranks for this first generation.
+  The new population sets both quotas. Slot zero keeps the saved winner.
+  First-generation tournaments draw from the saved ranks.
+
+If you expand a saved population from 16 to 1,024 pilots, the game cycles
+through the 16 saved ranks to fill 51 unchanged slots. The 35 repeats limit
+variety in the first generation of the new plan.
 
 Both loaders check the whole [PIPS v2 container](src/checkpoint.rs).
 They require `dd-experiment@0.1.0`, motion 2, generator 3, rewards 2, and

@@ -51,8 +51,14 @@ checks each row from tick one through termination, including the final state.
 It checks the eight signed score terms against the last row using the default
 weights and sums them in the game's order.
 
-`tickFixtures.sha256` covers the raw diagnostic text. The diagnostic leaves
-`replies` and `repliesSha256` unchanged. Each entry in `tickFixtures.fixtures`
+After those checks, the runner compares `tickFixtures.sha256` with the
+versioned baseline in [ticks.mjs](ticks.mjs). The hash covers the exact UTF-8
+text returned by `practiceFixtures()`, including the version, all three cases,
+and JSON formatting. The run fails if both runtimes produce the same changed
+trace or report an unexpected version.
+
+The diagnostic leaves `replies` and `repliesSha256` unchanged.
+Each entry in `tickFixtures.fixtures`
 reports the checkpoint, finish, and terminal ticks, final HP, and total score.
 An unreached gate has a null tick. `contacts` lists the ticks when contact
 begins on each side. `hpLoss` lists each `[tick, pointsLost]` pair. If several
@@ -62,6 +68,22 @@ These results cover the three fixed pilots. The tick rows omit the cave walls
 and gate heights, so the runner checks the reported crossing flags and order
 without independently reconstructing the openings. The ordinary training
 replays still contain sampled frames.
+
+### Updating the tick baseline
+
+1. For a deliberate change to the fixed traces, increment the report version
+   in [fixtures.rs](../../../engine/experiment/src/game/fixtures.rs). Update
+   `baseline.version` in [ticks.mjs](ticks.mjs), the synthetic tests and the
+   affected expectations. Keep the previous digest during review.
+2. Rebuild with `bash engine/web/build.sh` and run
+   `node frontend/verification/parity/run.mjs --ticks`. Compare the old and
+   new traces and confirm the first changed tick, events and scores follow
+   from the intended change. Investigate unexplained differences even when
+   both runtimes agree.
+3. Use the SHA-256 reported for both runtimes in the mismatch message as
+   `baseline.sha256` once the changes are accounted for. Rerun `--ticks` and
+   `node --test frontend/verification/parity/course.node.mjs`. Commit the
+   version and digest together with the rule change and its explanation.
 
 ## Replay evidence
 
@@ -94,10 +116,10 @@ Use 16 pilots, balanced unit multipliers, practice seed 731 in chamber for
 
 - Compare every raw `advance` reply across runtimes and repeat the 8-at-a-time,
   12-visible run exactly. Compare every completed generation across all
-  schedules after separating the live `sample`. A hidden intermediate boundary
-  may omit `comparison` only when the latched count is zero.
-  Every emitted comparison must match the all-visible run exactly. Always
-  require the final comparison and all summaries and scheduled validation.
+  schedules after separating the live `sample`. An intermediate generation
+  must omit `comparison` if it started with zero visible pilots and include
+  it otherwise. Always require the final comparison, all summaries and
+  scheduled validation. Every comparison must match the all-visible run.
 - Check zero, one, 12 and all 16 visible. During the five-at-a-time run,
   request the next count after the first batch. Check sample timing, geometry,
   shared start, increasing times, HP, terminal pose and the exact prefix of
@@ -139,9 +161,10 @@ The sprite's centre must cross each lit band to the right, checkpoint first.
 The bands do not block movement. A recorded pose beyond a line alone cannot
 prove a valid crossing.
 
-The Node tests use synthetic outlines and tick reports. They include deliberate
-differences in tick fields, scores, and raw encoding. They require no browser
-or Wasm.
+The Node tests use synthetic outlines, tick reports and checkpoints. They
+check the hidden comparison rule and introduce deliberate differences in
+tick fields, scores, raw encoding and save bytes. They require no browser or
+Wasm.
 
 ```sh
 node --test frontend/verification/parity/course.node.mjs
@@ -174,8 +197,16 @@ sessions at batch size five. Compare every non-sample field, including partial
 updates, against the 12-visible control under the same omission rule. After
 the final reply, set visibility to zero in all three sessions because the
 display preference is saved. Compare all checkpoint bytes across those counts
-within each runtime. Only sizes cross the runtime boundary. `finalBytes`
-lists the common size per seed. The test never parses save headers.
+within each runtime. `finalBytes` lists the common size per seed.
+
+The worker also returns the nine final saves and three generation-five saves
+to the local runner. It compares each byte with Node's corresponding save.
+A mismatch reports the run and first differing byte offset or a length
+difference. The runner never parses or prints the saves. The receipt gives
+`recovery.checkpointsSha256` for the concatenated bytes in execution order.
+First come the final saves in `seeds` order, with counts in `visible` order
+for each seed. The generation-five saves follow in `seeds` order with lengths
+in `sizes`. Checkpoint bytes stay separate from the reply and tick digests.
 
 `--courses` repeats the matrix for four generations at seed 731 with a custom
 easy rise then hard dip, and with fully random style. The replay geometry must

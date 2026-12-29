@@ -2,6 +2,12 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { equal } from './check.mjs'
 
+// Pin the entire practiceFixtures() text to the version emitted by the game.
+const baseline = {
+  version: 1,
+  sha256: '733121eee04f7a86e66d83a6bee026ace0c2b8e7fb3fa9915501f934c38267e5',
+}
+
 const scenarios = [
   { id: 'finish', tag: 'Pip!', style: 'chamber' },
   { id: 'impact', tag: 'BOOM', style: 'chamber' },
@@ -116,17 +122,33 @@ function inspectFixture(fixture, index) {
   return { id, seed, style, checkpointTick, finishTick, contacts, hpLoss, terminalTick, hp, score: score.total }
 }
 
-export function verifyTicks(nodeRaw, workerRaw) {
-  assert.equal(typeof nodeRaw, 'string', 'Node practiceFixtures must return JSON text')
-  assert.equal(typeof workerRaw, 'string', 'Worker practiceFixtures must return JSON text')
-  const report = JSON.parse(nodeRaw)
-  if (nodeRaw !== workerRaw) compareReports(report, JSON.parse(workerRaw))
+function parseReport(raw, runtime) {
+  assert.equal(typeof raw, 'string', runtime + ' practiceFixtures must return JSON text')
+  try {
+    return JSON.parse(raw)
+  } catch {
+    throw Error(runtime + ' practiceFixtures returned invalid JSON')
+  }
+}
+
+export function compareTicks(nodeRaw, workerRaw) {
+  const report = parseReport(nodeRaw, 'Node')
+  if (nodeRaw !== workerRaw) compareReports(report, parseReport(workerRaw, 'Worker'))
   shape(report, ['version', 'fixtures'], 'practiceFixtures')
-  equal(1, report.version, 'practiceFixtures.version')
+  equal(baseline.version, report.version, 'practiceFixtures.version')
   assert(Array.isArray(report.fixtures) && report.fixtures.length === scenarios.length, 'expected three fixtures')
   return {
     version: report.version,
     sha256: createHash('sha256').update(nodeRaw).digest('hex'),
     fixtures: report.fixtures.map(inspectFixture),
   }
+}
+
+export function verifyTicks(nodeRaw, workerRaw) {
+  const receipt = compareTicks(nodeRaw, workerRaw)
+  if (receipt.sha256 !== baseline.sha256) {
+    throw Error(`practiceFixtures v${receipt.version} SHA-256 mismatch. Expected ${baseline.sha256}, ` +
+      `got ${receipt.sha256} in both runtimes. Review the trace before updating the baseline.`)
+  }
+  return receipt
 }

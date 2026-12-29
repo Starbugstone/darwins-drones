@@ -142,7 +142,21 @@ compares every completed tick through termination and checks the score terms.
 It reports the first differing tick or score field. Only these cases supply
 tick rows. Champion replays still use sampled frames.
 
-## Worker contract for the later Vue client
+With `--recovery`, the runner compares 12 checkpoints byte for byte between
+Node and the Chromium worker. Three come from generation 5. The other nine
+come from generation 10 across three seeds and visible counts of 0, 1, and
+12. The runner sets the saved visibility to zero for those nine after the
+final replies. The receipt records the combined digest in
+`recovery.checkpointsSha256`.
+
+## Vue client integration
+
+The Vue client, its worker, and its runtime ship in a later change.
+The paths in this section belong to that client.
+
+Choosing **Speed** sets the time multiplier to 2 and progress to 1.5 in
+`frontend/src/setup/config.ts`. The client sends all eight multipliers,
+including any edits, when you select **Start training**.
 
 `frontend/src/training.worker.ts` embeds the Wasm bytes in both builds.
 The offline build inlines the worker. In the production web build,
@@ -167,16 +181,19 @@ changes visibility without advancing or sending a reply.
 
 A normal reply contains `{ snapshot }`. With `memory` enabled, the worker also
 transfers `checkpoint` at each completed generation. Check every snapshot for
-`sample`. At zero visibility, the session skips live tracks and intermediate
+`sample`.
+
+In **Group**, set **Visible bots** to zero to turn off live graphics.
+Generations that start at zero visibility skip live tracks and intermediate
 comparisons. All pilots still fly three caves. The worker still reports
 summaries, scheduled validation, and the final comparison.
-`frontend/src/session.ts` keeps the last comparison with its
-recorded generation until another arrives.
+Once a replay is available, **Compare** shows the recorded pair and its
+generation until `frontend/src/session.ts` receives a new pair.
 
 If checkpoint creation fails, the worker warns, sends the snapshot alone,
 and retries at the next boundary if one remains. If storage fails,
-`frontend/src/bot-ui/memory.ts` keeps the latest save in
-the current tab. Closing the tab can lose that progress.
+`frontend/src/bot-ui/memory.ts` keeps the latest save in the current tab.
+Closing the tab can lose that progress.
 
 The worker frees the instance and closes after the final reply. An invalid
 budget, missing embedded module, rejected save, or inconsistent progress

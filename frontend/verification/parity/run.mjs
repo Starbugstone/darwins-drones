@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
-import { chamberRanges, equal, inspect, recordReplays, sameTrace } from './check.mjs'
+import { chamberRanges, equal, inspect, recordReplays, sameTrace, verifyCheckpoints } from './check.mjs'
 import { play } from './play.mjs'
 import { verifyTicks } from './ticks.mjs'
 
@@ -158,11 +158,13 @@ try {
   const page = await browser.newPage({ offline: true })
   const workerJob = { url: workerUrl, binary: wasm.toString('base64') }
   const digest = createHash('sha256')
+  const checkpointDigest = createHash('sha256')
   let replies = 0
   async function compare(label, runs, options) {
     const node = play(Practice, runs, options)
     const worker = await page.evaluate(inWorker, { ...workerJob, label, runs, options })
-    equal(node.sizes, worker.sizes, label + ' checkpoint sizes')
+    const count = options?.checkpointAt || options?.compareSaves ? runs.length : 0
+    const sizes = verifyCheckpoints(node.checkpoints, worker.checkpoints, count, label, checkpointDigest)
     for (const key of ['traces', 'children']) {
       assert.equal(node[key].length, worker[key].length)
       node[key].forEach((trace, i) => {
@@ -171,7 +173,7 @@ try {
         replies += trace.length
       })
     }
-    return node
+    return { traces: node.traces, children: node.children, sizes }
   }
 
   const revision = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: import.meta.dirname, encoding: 'utf8' })
@@ -192,7 +194,10 @@ try {
     assert.equal(starter.replaySeed, breeze.replaySeed)
     assert(starter.distanceRange[1] < breeze.distanceRange[0], 'First flight must be shorter than Wide bend')
   }
-  if (values.recovery) receipt.recovery = await recovery(compare, examples)
+  if (values.recovery) {
+    receipt.recovery = await recovery(compare, examples)
+    receipt.recovery.checkpointsSha256 = checkpointDigest.digest('hex')
+  }
   if (values.ticks) {
     const node = practiceFixtures()
     const worker = await page.evaluate(inWorker, { ...workerJob, label: 'practiceFixtures', ticks: true })

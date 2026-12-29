@@ -1,5 +1,16 @@
 import assert from 'node:assert/strict'
 import { isDeepStrictEqual } from 'node:util'
+import { sameCheckpoint } from './play.mjs'
+
+export function verifyCheckpoints(node, worker, count, label, digest) {
+  assert.equal(node.length, count, label + ' Node checkpoint count')
+  assert.equal(worker.length, count, label + ' worker checkpoint count')
+  return node.map((bytes, i) => {
+    sameCheckpoint(bytes, worker[i], `${label} run[${i}]`)
+    digest.update(bytes)
+    return bytes.length
+  })
+}
 
 // Practice records rounded milliseconds. At 120 Hz a recorded time identifies
 // a unique tick, but events between consecutive frames are not timestamped.
@@ -300,19 +311,20 @@ export function inspect(trace, { seed, config, batch, visible }, { inherited, re
           equal({ ...all, tracks: all.tracks.slice(0, count) }, sample, 'sample ' + g)
         }
       } else assert.equal(sample, undefined, 'unexpected sample')
+      // The first batch fixes visibility for this whole generation.
+      const hidden = end && count === 0 && !reply.done
       if (end) {
+        assert.equal('comparison' in reply, !hidden, label + (hidden
+          ? ' hidden generation must omit comparison' : ' missing comparison'))
         results.push(reply)
         if (!reference) boundary(reply, inherited ?? results[0].comparison, config, label)
       } else {
         for (const key of ['summary', 'comparison', 'validation']) assert(!(key in reply))
       }
       if (reference && (end || reference.batch === batch)) {
-        // Visibility is latched at the start of the round, including when
-        // the next count is requested after the first batch.
         const expected = end ? reference.results[g - 1] : reference.updates[i - 1]
         const { comparison, ...rest } = expected
-        const omit = end && count === 0 && !reply.done && !('comparison' in reply)
-        equal(omit ? rest : expected, reply, `batch=${batch} visible=${visible} reply[${i - 1}]`)
+        equal(hidden ? rest : expected, reply, `batch=${batch} visible=${visible} reply[${i - 1}]`)
       }
     }
   }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { test } from 'node:test'
-import { verifyTicks } from './ticks.mjs'
+import { compareTicks, verifyTicks } from './ticks.mjs'
 
 const row = (tick, fields = {}) => ({
   tick, x: 8, y: 6, a: 0, dx: 0, dy: 0, turn: 0, glow: [0, 0], choices: [0.5, 0.5],
@@ -34,7 +34,7 @@ function change(edit) {
 }
 
 test('tick receipt distinguishes new contacts, continued contact and simultaneous sides', () => {
-  const { version, sha256, fixtures: [finish, impact, timeout] } = verifyTicks(raw, raw)
+  const { version, sha256, fixtures: [finish, impact, timeout] } = compareTicks(raw, raw)
   assert.equal(version, 1)
   assert.equal(sha256, createHash('sha256').update(raw).digest('hex'))
   assert.equal(finish.checkpointTick, 2)
@@ -46,6 +46,20 @@ test('tick receipt distinguishes new contacts, continued contact and simultaneou
   assert.equal(timeout.finishTick, null)
   assert.equal(timeout.score, -5)
   assert(!('rows' in timeout))
+})
+
+test('the real fixture check rejects matching traces that drift from the versioned digest', () => {
+  const drift = change(finish => { finish.rows[0].x += 0.125 })
+  const hash = createHash('sha256').update(drift).digest('hex')
+  assert.throws(() => verifyTicks(drift, drift),
+    new RegExp(`practiceFixtures v1 SHA-256 mismatch. Expected [a-f0-9]{64}, got ${hash} in both runtimes`))
+})
+
+test('invalid JSON and an unexpected fixture version fail before the digest check', () => {
+  assert.throws(() => verifyTicks('{', '{'), /Node practiceFixtures returned invalid JSON/)
+  assert.throws(() => verifyTicks(raw, '{'), /Worker practiceFixtures returned invalid JSON/)
+  const unknown = JSON.stringify({ ...JSON.parse(raw), version: 2 })
+  assert.throws(() => verifyTicks(unknown, unknown), /practiceFixtures\.version: expected 1, got 2/)
 })
 
 test('the first changed tick and field precede later drift and the final score', () => {

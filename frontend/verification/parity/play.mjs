@@ -1,15 +1,22 @@
-// Shared verbatim by Node and the dedicated module worker. Return only public
-// JSON replies and checkpoint lengths. Keep the opaque saves in this runtime.
+// Shared verbatim by Node and the dedicated module worker. Opaque checkpoint
+// bytes travel back to the local test runner for comparison only.
+export function sameCheckpoint(expected, actual, label) {
+  if (!(actual instanceof Uint8Array)) throw Error(label + ' invalid checkpoint')
+  if (actual.length !== expected.length) throw Error(label + ' checkpoint length differs')
+  const offset = actual.findIndex((byte, i) => byte !== expected[i])
+  if (offset >= 0) throw Error(label + ' checkpoint differs at byte ' + offset)
+}
+
 export function play(Practice, runs, { checkpointAt, compareSaves } = {}) {
   const sessions = []
   const traces = runs.map(() => [])
-  const sizes = []
+  const checkpoints = []
   const children = []
 
   function checkpoint(session) {
     const bytes = session.checkpoint()
     if (!(bytes instanceof Uint8Array) || !bytes.length) throw Error('Empty or invalid checkpoint')
-    sizes.push(bytes.length)
+    checkpoints.push(bytes)
     return bytes
   }
 
@@ -32,7 +39,7 @@ export function play(Practice, runs, { checkpointAt, compareSaves } = {}) {
       while (sessions.length) sessions.pop().free()
       for (const bytes of saves) sessions.push(Practice.resume(bytes))
 
-      // Run a different plan while both resumed populations are still live.
+      // Run a different plan while the resumed populations are still live.
       runs.forEach(({ child }, i) => {
         const branch = Practice.continueOn(saves[i], JSON.stringify(child.config), child.seed)
         const trace = []
@@ -51,12 +58,10 @@ export function play(Practice, runs, { checkpointAt, compareSaves } = {}) {
       const [hidden, ...shown] = sessions.map(checkpoint)
       shown.forEach((bytes, i) => {
         const label = `seed=${runs[i + 1].seed} visible=${runs[i + 1].config.visible}`
-        if (bytes.length !== hidden.length) throw Error(label + ' checkpoint length differs')
-        const offset = bytes.findIndex((byte, j) => byte !== hidden[j])
-        if (offset >= 0) throw Error(label + ' checkpoint differs at byte ' + offset)
+        sameCheckpoint(hidden, bytes, label)
       })
     }
-    return { traces, sizes, children }
+    return { traces, checkpoints, children }
   } finally {
     while (sessions.length) sessions.pop().free()
   }
