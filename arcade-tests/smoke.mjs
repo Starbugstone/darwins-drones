@@ -72,12 +72,21 @@ async function checkView(page, label) {
     return errors;
   });
   assert.deepEqual([...failures, ...issues], [], label);
-  if (screenshots) await page.screenshot({ path: join(screenshots, label + '.png'), fullPage: true });
+  if (screenshots) {
+    await page.screenshot({ path: join(screenshots, label + '.png'), fullPage: true, animations: 'disabled' });
+  }
   console.log('ok', label);
 }
 
 const button = (root, name) => root.getByRole('button', { name, exact: true });
 const focused = locator => locator.evaluate(el => el === document.activeElement);
+
+async function checkHome(page, label, theme) {
+  const main = page.getByRole('main');
+  await main.getByRole('heading', { level: 1, name: /^Darwin[’']s Drones$/i }).waitFor();
+  await main.getByText(theme).waitFor();
+  await checkView(page, label);
+}
 
 async function settings(page, narrow, prefix) {
   const size = () => page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
@@ -98,9 +107,8 @@ async function settings(page, narrow, prefix) {
   await dialog.waitFor({ state: 'hidden' });
   assert(await focused(button(page, 'Paramètres')), 'Escape should return focus to Settings');
   await page.locator('html[lang="fr"]').waitFor();
-  await page.getByRole('heading', { level: 1, name: /Grotte des prismes/i }).waitFor();
   await page.getByRole('link', { name: 'Voir la rediffusion' }).waitFor();
-  await checkView(page, prefix + '-fr-large');
+  await checkHome(page, prefix + '-fr-large', /Grotte des prismes/i);
 }
 
 async function studio(page, prefix) {
@@ -119,7 +127,17 @@ async function createProfile(page, prefix, composed) {
   await checkView(page, prefix + '-standings');
   await button(club, 'Profile').click();
   if (composed) await page.waitForURL(base.href + '#profile');
-  await club.getByRole('radio', { name: 'Fern' }).check();
+  const fern = club.getByRole('radio', { name: 'Fern' });
+  await fern.check();
+  if (composed) {
+    const original = await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
+    for (const reduce of [!original, original]) {
+      await page.emulateMedia({ reducedMotion: reduce ? 'reduce' : 'no-preference' });
+      // Wait for the shell to apply the preference before reading the draft again.
+      await page.waitForFunction(value => document.body.hasAttribute('data-reduced') === value, reduce);
+      assert(await fern.isChecked(), 'Changing device motion preference cleared the draft name');
+    }
+  }
   await club.getByRole('radio', { name: 'Gecko' }).check();
   await button(club, 'Create profile').click();
   const privacy = club.getByRole('switch', { name: /Show my name/ });
@@ -159,7 +177,7 @@ async function shell(page, variant, narrow) {
   await nav.waitFor();
   await page.locator('html[lang="en"]').waitFor();
   assert.equal(await nav.getByRole('link').count(), composed ? 4 : 1);
-  await checkView(page, prefix + '-home');
+  await checkHome(page, prefix + '-home', /Prism Grotto/i);
 
   if (composed) {
     await menu('tiles');
