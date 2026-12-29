@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const [mode, file, out, ...extra] = process.argv.slice(2);
@@ -23,75 +23,107 @@ const url = pathToFileURL(file).href;
 const digest = async path => createHash('sha256').update(await readFile(path)).digest('hex');
 const report = { mode, file, sha256: await digest(file), script: await digest(new URL(import.meta.url)),
   node: process.version, playwright: version, runs: [], errors: [] };
+if (!composed) {
+  report.assets = {};
+  const assets = [`${mode}.js`, `${mode}.css`];
+  if (mode === 'workshop') assets.push('portrait.js');
+  for (const asset of assets) report.assets[asset] = await digest(join(dirname(file), asset));
+}
 await mkdir(out); // Exclusive. Never reuse, empty or overwrite an evidence directory.
 
 // Preview contract. Settings are shared in composed mode and local on source pages.
 const view = (page, name) => page.locator(`.dd-${name}:visible`);
 const action = (root, key) => root.locator(`[data-action="${key}"]:visible`);
-const setting = (page, key) => page.locator(`[data-setting="${key}"]:visible`);
 const groups = ['palette', 'expression', 'accessory'];
-const option = (root, group) => root.locator(`input[name="${group}"][type=radio]`);
-const board = root => root.locator('table:visible');
-const mock = { en: /\b(mock|demo|fictional|sample)\b/i, fr: /\b(ficti(?:fs?|ves?)|démo|démonstration)\b/i };
-const fallback = {
-  en: /unavailable|could(n’t|n't| not)|cannot|only (?:in|for) this|until (?:you )?reload/i,
-  fr: /indisponible|impossible|uniquement|seulement|jusqu.au rechargement/i,
-};
-// Independent oracle for the four authored comparisons in arcade/replay/view.js.
+// Compare visible cells with the original arcade fixtures, independently of the preview.
+const standings = [
+  ['Brio', '01:05.310', '96'], ['Quill', '01:06.180', '88'], ['Saffron', '01:07.940', '100'],
+  ['Pip', '01:08.420', '90'], ['Marble', '01:09.050', '72'], ['Ziggy', '01:10.760', '84'],
+  ['Onyx', '01:12.230', '61'], ['Wick', '01:14.900', '78'],
+];
 const splits = [
   ['00:17.840', '00:17.600', '+0.240'],
   ['00:34.620', '00:34.770', '-0.150'],
   ['00:50.950', '00:51.830', '-0.880'],
   ['01:08.420', '01:09.670', '-1.250'],
 ];
+const localized = (value, lang) => lang === 'fr' ? value.replace('.', ',') : value;
+const clean = value => value.replaceAll('−', '-').replace(/\s+/g, ' ').trim();
 
-function checkSplits(rows, lang) {
-  assert.equal(rows.length, splits.length, 'Expected exactly four visible split rows');
-  const words = lang === 'fr' ? [/retard/i, /avance/i] : [/slower|behind/i, /faster|ahead/i];
+function checkTables(times, places, lang) {
+  const fr = lang === 'fr';
+  assert.deepEqual(places, standings.map(([name, time, hp], i) =>
+    [String(i + 1), name, localized(time, lang), hp]));
+  assert.equal(times.length, 4, 'Expected exactly four visible split rows');
   for (const [i, values] of splits.entries()) {
-    const row = rows[i].replaceAll('−', '-');
-    for (const value of values) {
-      const expected = lang === 'fr' ? value.replace('.', ',') : value;
-      assert(row.includes(expected), `Missing ${expected} in ${row}`);
-    }
-    assert.match(row, words[i === 0 ? 0 : 1], 'Give the direction in words too');
+    const [time, previous, gap] = values.map(value => localized(value, lang));
+    const direction = fr ? (i ? 'En avance' : 'En retard') : (i ? 'Ahead' : 'Behind');
+    const title = i === 3 ? (fr ? 'Arrivée' : 'Finish') : `${fr ? 'Passage' : 'Split'} ${i + 1}`;
+    const [label, ...cells] = times[i];
+    assert(label.startsWith(title), `Expected ${title}, saw ${label}`);
+    assert.deepEqual(cells, [time, previous, '90', `${gap} s ${direction}`]);
   }
 }
 
-// Only score opaque CSS text on a solid background. Keep artwork for visual review.
-function inspectLayout() {
+// Compare glyph interiors to the same pixels with transparent text. This samples
+// gradients and backdrop illustrations without treating them as flat CSS colours.
+async function inspectLayout(shots) {
   const issues = [];
   const contrast = [];
-  const rgb = color => /^rgb\((\d+), (\d+), (\d+)\)$/.exec(color)?.slice(1).map(Number);
+  const pixels = [];
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  for (const png of shots) {
+    const img = new Image();
+    img.src = 'data:image/png;base64,' + png;
+    await img.decode();
+    canvas.width = img.width;
+    canvas.height = img.height;
+    ctx.drawImage(img, 0, 0);
+    pixels.push(ctx.getImageData(0, 0, img.width, img.height).data);
+  }
   const light = color => color.map(v => v / 255)
     .map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
     .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0.05);
   const root = document.documentElement;
-  if (root.scrollWidth > root.clientWidth)
-    issues.push(`Viewport ${innerWidth}, content ${root.scrollWidth}`);
-  for (const el of document.querySelectorAll('h1,h2,p,label,button,th,td,small,span,legend,li')) {
-    if (!el.checkVisibility({ opacityProperty: true }) || el.getBoundingClientRect().width <= 1) continue;
-    const text = [...el.childNodes].filter(n => n.nodeType === Node.TEXT_NODE)
-      .map(n => n.textContent.trim()).join(' ').trim().slice(0, 80);
-    if (!text) continue;
+  if (root.scrollWidth > root.clientWidth) issues.push(`Viewport ${innerWidth}, content ${root.scrollWidth}`);
+  const [ink, paper] = pixels;
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    const el = node.parentElement;
+    const text = node.data.trim().slice(0, 90);
+    if (!text || !el.checkVisibility({ opacityProperty: true }) || el.closest('svg,select,script,style,.dw-sr')) continue;
+    if (el.closest('thead')?.offsetWidth === 1) continue; // Repeated mobile column labels
     const style = getComputedStyle(el);
-    if (el.clientWidth && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1) &&
-        /hidden|clip/.test(style.overflow)) issues.push(`Check clipped text: ${text}`);
-    const fg = rgb(style.webkitTextFillColor);
-    let bg;
-    for (let node = el; node; node = node.parentElement) {
-      const s = getComputedStyle(node);
-      if (s.opacity !== '1' || s.filter !== 'none' || s.backgroundImage !== 'none') break;
-      if (s.backgroundColor === 'rgba(0, 0, 0, 0)') continue;
-      bg = rgb(s.backgroundColor);
-      break;
-    }
+    if (el.clientWidth && /hidden|clip/.test(style.overflow) &&
+      (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1))
+      issues.push(`Check clipped text: ${text}`);
+    const fg = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(style.webkitTextFillColor)?.slice(1).map(Number);
     const size = parseFloat(style.fontSize);
     const needed = size >= 24 || (size >= 56 / 3 && Number(style.fontWeight) >= 700) ? 3 : 4.5;
-    const ratio = fg && bg ? light(fg) / light(bg) : null;
-    const score = ratio && Math.max(ratio, 1 / ratio);
-    if (score && score < needed) issues.push(`Low contrast: ${text}`);
-    contrast.push({ text, size, needed, ratio: score ? score.toFixed(2) : 'REVIEW' });
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    let count = 0;
+    let lowest = Infinity;
+    for (const box of range.getClientRects()) {
+      if (box.bottom < 0 || !box.width) continue;
+      if (box.left < -1 || box.right > innerWidth + 1) issues.push(`Text outside viewport: ${text}`);
+      if (!fg) continue;
+      for (let y = Math.max(0, Math.floor(box.top)); y < Math.min(canvas.height, box.bottom); y++) {
+        for (let x = Math.max(0, Math.floor(box.left)); x < Math.min(canvas.width, box.right); x++) {
+          const at = (y * canvas.width + x) * 4;
+          if (fg.some((v, j) => Math.abs(ink[at + j] - v) > 18)) continue;
+          if (fg.every((_, j) => Math.abs(ink[at + j] - paper[at + j]) < 8)) continue;
+          const ratio = light(fg) / light([...paper.subarray(at, at + 3)]);
+          lowest = Math.min(lowest, Math.max(ratio, 1 / ratio));
+          count++;
+        }
+      }
+    }
+    const ratio = count < 10 ? 'REVIEW' : lowest.toFixed(2);
+    if (count >= 10 && lowest < needed) issues.push(`Contrast ${ratio} < ${needed}: ${text}`);
+    contrast.push({ text, size, count, needed, ratio });
   }
   return { issues, contrast };
 }
@@ -102,7 +134,7 @@ function inspectControls() {
     .filter(el => el.tabIndex >= 0 && !el.matches(':disabled') && !el.closest('[inert]') && el.checkVisibility());
   const host = el => el.matches('input[type=radio],input[type=checkbox]') ? el.labels?.[0] ?? el : el;
   const name = el => (el.ariaLabel || el.labels?.[0]?.innerText || el.innerText || el.name || el.outerHTML.slice(0, 70)).trim();
-  const outline = el => [...new Set([el, host(el)])].flatMap(node => [null, '::before', '::after'].map(p => {
+  const outline = el => [...new Set([el, host(el), el.parentElement])].flatMap(node => [null, '::before', '::after'].map(p => {
     const s = getComputedStyle(node, p);
     if ((p && s.content === 'none') || s.outlineStyle === 'none' || !parseFloat(s.outlineWidth) ||
         s.outlineColor === 'rgba(0, 0, 0, 0)') return '';
@@ -140,10 +172,16 @@ function inspectControls() {
 }
 
 async function audit(page, run, label) {
-  const layout = await page.evaluate(inspectLayout);
+  const shots = [];
+  for (const fill of ['', '-webkit-text-fill-color: transparent !important;']) {
+    const style = `body * { text-shadow: none !important; ${fill} }`;
+    const image = await page.screenshot({ scale: 'css', fullPage: true, style });
+    shots.push(image.toString('base64'));
+  }
+  const layout = await page.evaluate(inspectLayout, shots);
   const { issues } = layout;
   run.audits[label] = { ...layout, tabs: [] };
-  for (const role of ['button', 'link', 'checkbox', 'switch', 'textbox', 'radio', 'combobox', 'tab']) {
+  for (const role of ['button', 'link', 'checkbox', 'switch', 'textbox', 'radio', 'combobox', 'slider', 'tab']) {
     if (await page.getByRole(role, { name: '', exact: true }).count()) issues.push(`Unnamed ${role}`);
   }
   const controls = await page.evaluateHandle(inspectControls);
@@ -156,8 +194,10 @@ async function audit(page, run, label) {
       if (!stop) continue;
       if (stop.repeat) break;
       run.audits[label].tabs.push(stop);
-      if (!stop.ring || !stop.changed || !stop.visible || Math.min(stop.width, stop.height) < 24)
-        issues.push(`Check focus, obstruction or target size: ${stop.name}`);
+      if (!stop.ring || !stop.changed) issues.push(`No new focus outline: ${stop.name}`);
+      if (!stop.visible) issues.push(`Focus offscreen or covered: ${stop.name} at ${stop.x}, ${stop.y}`);
+      if (Math.min(stop.width, stop.height) < 24)
+        issues.push(`Small target: ${stop.name} (${stop.width} × ${stop.height})`);
     }
     for (const item of await controls.evaluate(probe => probe.missed())) issues.push(`Tab missed ${item}`);
   } finally {
@@ -169,40 +209,36 @@ async function audit(page, run, label) {
 async function exercise(page, run) {
   const { id, width, lang, denied } = run;
   const touch = width < 400;
+  const t = (en, fr) => lang === 'fr' ? fr : en;
   const body = page.locator('body');
-  const current = () => page.locator(modules.map(m => `.dd-${m}:visible`).join(','));
-  const ready = async root => {
-    await root.waitFor();
-    await page.evaluate(() => document.fonts.ready.then(() => undefined));
-    assert.equal(await current().count(), 1, 'Expected one visible module');
-    assert.equal(await page.getByRole('heading', { level: 1 }).count(), 1, 'Expected one main heading');
-    assert.equal(await root.getByRole('heading', { level: 1, name: /\S/ }).count(), 1);
-    assert.equal(await page.evaluate(() => innerWidth), width, 'Unexpected viewport width');
-    assert.match(await body.innerText(), mock[lang], 'Keep the fictional data notice visible');
-    if (touch) {
-      const continuous = await page.evaluate(() => document.getAnimations().some(animation =>
-        animation.playState === 'running' && animation.effect?.getTiming().iterations === Infinity));
-      assert(!continuous, 'Continuous animation with motion reduced');
-    }
+  const current = page.locator(modules.map(m => `.dd-${m}:visible`).join(','));
+  const workshop = view(page, 'workshop');
+  const profile = view(page, 'profile');
+  const replay = view(page, 'replay');
+  const setting = key => page.locator(composed ? `header [data-setting="${key}"]` :
+    mode === 'replay' ? `header #${key}` : `header [name="${key}"]`);
+  const label = async locator => clean(await locator.innerText());
+  const step = name => { run.steps.push(name); };
+  const problem = message => report.errors.push(`${id} ${run.steps.at(-1)}: ${message}`);
+  const expectText = async (control, expected) => {
+    const actual = await label(control);
+    if (actual !== expected) problem(`Expected “${expected}”, got “${actual}” on ${control}`);
   };
-  async function capture(label, inspect = false) {
-    await ready(current());
-    const path = join(out, `${id}-${label}`);
-    await writeFile(path + '.aria.txt', await body.ariaSnapshot());
-    await page.screenshot({ path: path + '.png', fullPage: true });
-    if (!inspect) return;
-    await audit(page, run, label);
-    await page.emulateMedia({ forcedColors: 'active' });
-    try {
-      await page.screenshot({ path: path + '-forced.png', fullPage: true });
-    } finally {
-      await page.emulateMedia({ forcedColors: 'none' });
-    }
-  }
+  const named = async (root, role, name) => {
+    if (await root.getByRole(role, { name, exact: true }).count() !== 1)
+      problem(`Expected one accessible ${role} named “${name}”`);
+  };
+  const status = async (root, expected) => {
+    const live = root.getByRole('status');
+    await live.waitFor();
+    const text = await label(live);
+    run.announcements.push({ step: run.steps.at(-1), text });
+    if (!text.includes(expected)) problem(`Expected announcement “${expected}”, got DOM text “${text}”`);
+  };
 
   async function tabTo(control) {
-    await control.waitFor({ state: 'attached' });
-    const limit = await page.locator('button,input,select,a[href],[tabindex],textarea,summary').count() + 3;
+    await control.waitFor();
+    const limit = await page.locator('button,input,select,a[href],[tabindex]').count() + 3;
     for (let i = 0; i < limit; i++) {
       if (await control.evaluate(el => document.activeElement === el)) return;
       await page.keyboard.press('Tab');
@@ -211,13 +247,12 @@ async function exercise(page, run) {
   }
   async function activate(control) {
     if (touch) {
-      const target = control.locator('xpath=ancestor::label[1]');
-      if (await target.count()) return target.tap();
+      if (await control.evaluate(el => el.matches('input[type=checkbox],input[type=radio]')))
+        return control.locator('xpath=ancestor::label[1]').tap();
       return control.tap();
     }
     await tabTo(control);
-    const toggle = await control.evaluate(el => el.matches('input[type=checkbox],input[type=radio],[role=switch]'));
-    await page.keyboard.press(toggle ? 'Space' : 'Enter');
+    await page.keyboard.press(await control.evaluate(el => el.matches('input[type=checkbox]')) ? 'Space' : 'Enter');
   }
   async function edit(control, text) {
     if (touch) await control.tap();
@@ -226,149 +261,381 @@ async function exercise(page, run) {
     await page.keyboard.insertText(text);
     assert.equal(await control.inputValue(), text);
   }
+  async function language(value) {
+    if (await page.locator('html').getAttribute('lang') === value) return;
+    if (composed) await activate(setting('lang'));
+    else if (touch) await setting('lang').selectOption(value);
+    else {
+      await tabTo(setting('lang'));
+      await page.keyboard.press(value === 'fr' ? 'End' : 'Home');
+    }
+    await page.locator(`html[lang="${value}"]`).waitFor({ state: 'attached' });
+  }
+  const enabled = key => setting(key).evaluate(el => el.matches(':checked,[aria-pressed=true]'));
+  async function configure() {
+    await current.waitFor();
+    await language(lang);
+    if (!touch) return;
+    const size = () => current.evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+    if (!await enabled('large')) {
+      const before = await size();
+      await activate(setting('large'));
+      assert(await size() > before, 'Enlarged text did not increase module type size');
+    }
+    // Workshop standalone uses the system media query directly at 320.
+    if (width === 360 && !await enabled('reduced')) await activate(setting('reduced'));
+  }
+  async function reload() {
+    step('reload and reapply display preferences');
+    await page.reload();
+    await configure();
+  }
+  async function ready() {
+    await current.waitFor();
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await Promise.all([...document.images].filter(el => el.checkVisibility()).map(el => el.decode()));
+    });
+    assert.equal(await current.count(), 1);
+    assert.equal(await page.getByRole('heading', { level: 1 }).count(), 1, 'Expected one main heading');
+    assert.equal(await current.getByRole('heading', { level: 1, name: /\S/ }).count(), 1);
+    assert.equal(await current.getAttribute('lang'), lang);
+    assert.equal(await page.evaluate(() => innerWidth), width, 'Unexpected viewport width');
+    if (touch) {
+      assert(await enabled('large'), 'Lost enlarged text');
+      if (mode !== 'workshop' || width === 360) assert(await enabled('reduced'), 'Lost reduced motion');
+      const continuous = await page.evaluate(() => document.getAnimations().some(animation =>
+        animation.playState === 'running' && animation.effect?.getTiming().iterations === Infinity));
+      if (continuous) problem('Continuous animation with motion reduced');
+    }
+  }
   async function open(key) {
     const root = view(page, key);
-    if (composed && !await root.count()) await activate(page.locator(`[data-view="${key}"]:visible`));
-    await ready(root);
-    return root;
-  }
-  async function save(root, key) {
-    const selector = '[role=status],[role=alert],[aria-live=polite],[aria-live=assertive]';
-    const live = page.locator(selector);
-    const before = await live.allTextContents();
-    await activate(action(root, key));
-    await page.waitForFunction(({ selector, before }) => [...document.querySelectorAll(selector)]
-      .some(el => el.checkVisibility() && el.textContent.trim() && !before.includes(el.textContent)), { selector, before });
-    run.announcements[key] = await live.allTextContents();
-  }
-  async function configure() {
-    await current().waitFor();
-    const language = setting(page, 'lang');
-    if (!await page.locator(`html[lang|="${lang}"]`).count()) {
-      if (await language.evaluate(el => el.tagName === 'SELECT')) await language.selectOption(lang);
-      else await activate(language);
+    if (composed && !await root.isVisible()) {
+      const link = page.locator(`header [data-view="${key}"]`);
+      await activate(link);
+      await root.waitFor();
+      assert.equal(await link.getAttribute('aria-current'), 'page');
+      if (!await root.locator('h1:focus').count()) problem(`Heading did not receive focus entering ${key}`);
     }
-    await page.locator(`html[lang|="${lang}"]`).waitFor({ state: 'attached' });
-    if (!touch) return;
-    const size = () => current().getByRole('heading', { level: 1 }).evaluate(el => parseFloat(getComputedStyle(el).fontSize));
-    const before = await size();
-    await activate(setting(page, 'large'));
-    assert(await size() > before, 'Enlarged text did not increase heading size');
-    if (width === 360) await activate(setting(page, 'reduced'));
+    await ready();
+  }
+  async function capture(name, inspect = false) {
+    await ready();
+    const path = join(out, `${id}-${name}`);
+    await page.evaluate(() => scrollTo(0, 0));
+    await writeFile(path + '.aria.txt', await body.ariaSnapshot());
+    await page.screenshot({ path: path + '.png', fullPage: true });
+    if (!inspect) return;
+    await audit(page, run, name);
+    await page.emulateMedia({ forcedColors: 'active' });
+    try {
+      await page.evaluate(() => scrollTo(0, 0));
+      await page.screenshot({ path: path + '-forced.png', fullPage: true });
+    } finally {
+      await page.emulateMedia({ forcedColors: 'none' });
+    }
   }
 
+  // Compare rendered artwork across mounts, ignoring per-instance SVG paint IDs.
+  const portrait = async root => {
+    const svg = root.locator('.dw-portrait svg, .dp-portrait svg');
+    await svg.waitFor();
+    const markup = await svg.evaluate(el => el.outerHTML.replace(/dd-pip-\d+-/g, 'dd-pip-'));
+    return createHash('sha256').update(markup).digest('hex');
+  };
+  const name = workshop.locator('[name=name]');
+  const alias = profile.locator('[name=alias]');
+  const remember = profile.locator('[name=remember]');
+  const forget = action(profile, 'forget-profile');
+  const saveLook = action(workshop, 'save-look');
+  const defaults = ['sunrise', 'smile', 'none'];
+  const selected = ['lagoon', 'wink', 'beret'];
+  const choices = () => Promise.all(groups.map(group => workshop.locator(`[name=${group}]:checked`).inputValue()));
+  const apply = t('Apply look', 'Appliquer');
+  const save = t('Save look', 'Enregistrer');
+  let originalArt, savedArt;
+  async function checkLook(character, values, art) {
+    assert.equal(await name.inputValue(), character);
+    await expectText(workshop.getByTestId('preview-name'), character);
+    assert.deepEqual(await choices(), values);
+    assert.equal(await portrait(workshop), art, 'Unexpected workshop illustration');
+  }
+  async function customize(persist) {
+    step(persist ? 'remembered workshop' : 'guest workshop');
+    await open('workshop');
+    await named(workshop, 'textbox', t('Name', 'Nom'));
+    await named(workshop, 'button', t('Undo edits', 'Annuler'));
+    originalArt = await portrait(workshop);
+    await checkLook('Pip', defaults, originalArt);
+    await expectText(saveLook, persist ? save : apply);
+    const scope = persist ? t('Saves on this device only.', 'Enregistrement sur cet appareil uniquement.')
+      : composed ? t('This session only.', 'Pour cette session uniquement.')
+        : t('Reloading or closing this page clears the look.', 'Fermer ou recharger la page efface ce style.');
+    await status(workshop, scope);
+    if (!persist) await capture('workshop', true);
+    await edit(name, 'Étoile');
+    let art = originalArt;
+    for (const [i, group] of groups.entries()) {
+      if (touch) await activate(workshop.locator(`[name=${group}][value=${selected[i]}]`));
+      else {
+        await tabTo(workshop.locator(`[name=${group}]:checked`));
+        await page.keyboard.press('ArrowRight');
+      }
+      const next = await portrait(workshop);
+      assert.notEqual(next, art, `${group} did not change illustration`);
+      art = next;
+    }
+    const pending = composed ? t('Unsaved changes', 'Modifications non enregistrées') :
+      t('Changes to apply', 'Modifications à appliquer');
+    await status(workshop, pending);
+    const description = workshop.locator('[aria-live=polite][data-testid=description]');
+    const spoken = await description.textContent();
+    for (const part of ['Étoile', t('Lagoon', 'Lagon'), t('Beret', 'Béret'), t('Wink', 'Clin d’œil')])
+      assert(spoken.includes(part), `Missing ${part} in live description ${spoken}`);
+    if (composed) {
+      await open('profile');
+      await expectText(profile.locator('.dp-caption bdi'), 'Pip');
+      await open('workshop');
+    }
+    await language(t('fr', 'en'));
+    await language(lang);
+    await checkLook('Étoile', selected, art);
+    await status(workshop, pending);
+    await capture(persist ? 'save-pending' : 'apply-pending');
+    await activate(saveLook);
+    const message = persist ? t('Look saved', 'Style enregistré') : t('Look applied', 'Style appliqué');
+    await status(workshop, message);
+    assert(await saveLook.isDisabled(), 'Unmodified saved look can still be submitted');
+    await edit(name, 'Brouillon');
+    await activate(action(workshop, 'undo-look'));
+    await checkLook('Étoile', selected, art);
+    await status(workshop, message);
+    savedArt = art;
+    await capture(persist ? 'saved' : 'applied');
+  }
+
+  async function checkProfile(nickname, persistent, styled) {
+    assert.equal(await alias.inputValue(), nickname);
+    await expectText(profile.locator('.dp-id bdi'), nickname || t('Guest', 'Invité'));
+    await expectText(profile.locator('.dp-caption bdi'), styled ? 'Étoile' : 'Pip');
+    assert.equal(await remember.isVisible(), !persistent, 'Consent availability');
+    assert.equal(await forget.isVisible(), persistent, 'Forget availability');
+    await expectText(profile.locator('.dp-mode'), persistent ? t('Saved in this browser', 'Enregistré dans ce navigateur')
+      : t('This tab only', 'Dans cet onglet uniquement'));
+    if (styled) assert.deepEqual((await profile.locator('dd').allInnerTexts()).map(clean),
+      [t('Lagoon', 'Lagon'), t('Beret', 'Béret'), t('Wink', 'Clin d’œil')]);
+    if (composed && originalArt) assert.equal(await portrait(profile), styled ? savedArt : originalArt);
+  }
+  async function updateAlias(optIn) {
+    step(optIn ? 'remember nickname' : 'temporary nickname');
+    await open('profile');
+    await named(profile, 'checkbox', t('Remember me in this browser', 'Mémoriser mon profil dans ce navigateur'));
+    await named(profile, 'button', t('Save profile', 'Enregistrer le profil'));
+    assert.equal(await remember.isChecked(), false, 'Remember must be opt-in');
+    await edit(alias, 'Zoé');
+    if (optIn) await activate(remember);
+    await language(t('fr', 'en'));
+    await language(lang);
+    assert.equal(await alias.inputValue(), 'Zoé');
+    assert.equal(await remember.isChecked(), optIn);
+    await activate(action(profile, 'save-profile'));
+    if (denied) {
+      await status(profile, t('Couldn’t confirm the save.', 'Enregistrement non confirmé.'));
+      await expectText(profile.locator('.dp-mode'), t('Storage unconfirmed', 'Stockage non confirmé'));
+      assert.equal(await alias.inputValue(), 'Zoé');
+      assert(!await forget.isVisible());
+      await capture('failed-write');
+      return;
+    }
+    await status(profile, optIn ? t('Profile saved in this browser.', 'Profil enregistré dans ce navigateur.')
+      : t('Profile updated in this tab.', 'Profil mis à jour dans cet onglet.'));
+    await checkProfile('Zoé', optIn, false);
+    await capture(optIn ? 'remember' : 'temporary');
+  }
+  async function forgetProfile() {
+    await open('profile');
+    for (const accept of [false, true]) {
+      step(accept ? 'confirm forget' : 'cancel forget');
+      let prompt;
+      page.once('dialog', dialog => {
+        prompt = { type: dialog.type(), message: dialog.message() };
+        return accept ? dialog.accept() : dialog.dismiss();
+      });
+      await activate(forget);
+      assert.equal(prompt?.type, 'confirm', 'Missing native confirmation');
+      assert(prompt.message.includes(t('until you reload', 'rechargement de la page')), prompt.message);
+      await checkProfile('Zoé', !accept, composed);
+      if (accept) {
+        await status(profile, t('Saved copy removed.', 'Copie supprimée.'));
+        assert(await alias.evaluate(el => el === document.activeElement), 'Return focus to nickname');
+      }
+      await capture(accept ? 'forgotten' : 'cancelled');
+    }
+    assert.deepEqual(await page.evaluate(() => window.removals), ['darwins-drones.profile.v1'],
+      'Forget must remove only the preview profile');
+    if (composed) {
+      await open('workshop');
+      await expectText(saveLook, apply);
+      await checkLook('Étoile', selected, savedArt);
+      await compare();
+    }
+    await reload();
+    await open('profile');
+    await checkProfile('', false, false);
+    if (composed) {
+      await open('workshop');
+      await checkLook('Pip', defaults, originalArt);
+      await compare();
+    }
+  }
+
+  async function compare() {
+    await open('replay');
+    const notice = replay.locator('[data-label=mock]');
+    await notice.waitFor();
+    await expectText(notice, t('Scripted replay · Mock data', 'Rediffusion scénarisée · Données fictives'));
+    const rows = table => replay.locator(`.dd-${table} tbody tr:visible`).evaluateAll(items =>
+      items.map(row => [...row.cells].map(cell => {
+        // Narrow cells repeat the column label in a small element.
+        const prefix = cell.querySelector('small[aria-hidden=true]')?.innerText ?? '';
+        return cell.innerText.replace(prefix, '').replaceAll('−', '-').replace(/\s+/g, ' ').trim();
+      })));
+    const times = await rows('comparison');
+    const places = await rows('standings');
+    checkTables(times, places, lang);
+    run.comparisons++;
+  }
+  async function playback() {
+    step('initial replay');
+    await compare();
+    await named(replay, 'slider', t('Replay position', 'Position de lecture'));
+    await named(replay, 'button', t('Skip to result', 'Passer au résultat'));
+    await named(replay, 'table', t('Standings', 'Classement'));
+    await named(replay, 'table', t('Split comparison', 'Comparaison des temps'));
+    await capture('replay', true);
+    const seek = action(replay, 'seek');
+    const position = async () => Number(await seek.inputValue());
+    const press = async key => {
+      step(`replay ${key}`);
+      await activate(action(replay, key));
+    };
+    const markers = () => replay.locator('[data-lane] img').evaluateAll(images =>
+      images.map(img => img.getBoundingClientRect().x));
+    const still = async ms => {
+      const before = [await position(), await markers(), await label(replay.getByRole('status'))];
+      await page.clock.fastForward(ms);
+      assert.deepEqual([await position(), await markers(), await label(replay.getByRole('status'))], before,
+        'Position, markers or readout changed while stopped');
+    };
+    if (touch) {
+      await expectText(replay.locator('.dd-rate'), 'Images fixes');
+      assert(!await action(replay, 'play').count());
+      await press('next');
+      await status(replay, '00:17,840');
+      await still(20000);
+      await capture('static');
+      await press('back');
+      assert.equal(await position(), 0);
+      await press('next');
+      await press('reset');
+      assert.equal(await position(), 0);
+    } else {
+      await tabTo(seek);
+      await page.keyboard.press('ArrowRight');
+      assert.equal(await position(), 1);
+      await page.keyboard.press('Home');
+      assert.equal(await position(), 0);
+      await press('play');
+      await page.clock.fastForward(2500);
+      assert(await position() > 0, 'No progress past countdown');
+      await press('pause');
+      await action(replay, 'resume').waitFor();
+      await still(5000);
+      await capture('paused');
+      const paused = await position();
+      await press('resume');
+      await page.clock.fastForward(1000);
+      assert(await position() > paused, 'Resume did not advance');
+    }
+    await press('skip');
+    assert.equal(await position(), 69670);
+    await status(replay, t('Rank 4 / 8 · 90 HP', 'Rang 4 / 8 · 90 PV'));
+    await status(replay, localized('01:08.420', lang));
+    await compare();
+    await capture('result');
+    if (!touch) {
+      await press('replay');
+      await action(replay, 'pause').waitFor();
+      assert(await position() < 69670);
+      await press('skip');
+      await compare();
+    }
+  }
+
+  step('load');
   await page.clock.install();
   await page.goto(url);
   await configure();
-  let original;
+  if (composed && !touch && !denied) {
+    step('keyboard skip link');
+    await page.keyboard.press('Tab');
+    assert(await page.locator('.gallery-skip:focus').count(), 'First Tab should reach Skip to content');
+    await page.keyboard.press('Enter');
+    assert(await workshop.locator('h1:focus').count(), 'Skip link did not focus the Workshop heading');
+  }
+  if (denied) {
+    await updateAlias(true);
+    await reload();
+    await open('profile');
+    await checkProfile('', false, false);
+    return;
+  }
+  if (composed) await compare();
   if (mode === 'profile' || composed) {
-    const profile = await open('profile');
-    const alias = profile.locator('[name=alias]');
-    const remember = profile.locator('[name=remember]');
-    original = await board(profile).innerText();
-    assert(original.trim(), 'Missing mock standings');
-    assert.equal(await remember.isChecked(), false, 'Remember must be opt-in');
+    step('anonymous guest');
+    await open('profile');
+    await checkProfile('', false, false);
     await capture('guest', true);
-    await edit(alias, 'Zoé');
-    await activate(remember);
-    assert(await remember.isChecked());
-    await save(profile, 'save-profile');
-    assert.equal(await alias.inputValue(), 'Zoé');
-    assert.equal(await board(profile).innerText(), original, 'Alias changed mock standings');
-    await capture('profile');
-    if (denied) {
-      assert.match(await body.innerText(), fallback[lang], 'Explain unavailable storage');
-      await page.reload();
-      if (composed && !await profile.count()) await activate(page.locator('[data-view=profile]:visible'));
-      assert.notEqual(await alias.inputValue(), 'Zoé', 'Failed storage write persisted');
-      return;
-    }
+    await updateAlias(false);
   }
   if (mode === 'workshop' || composed) {
-    const workshop = await open('workshop');
-    const name = workshop.locator('[name=name]');
-    const choices = async () => Promise.all(groups.map(group => option(workshop, group)
-      .evaluateAll(items => items.find(el => el.checked)?.value)));
-    await capture('workshop', true);
-    const initial = await choices();
-    await edit(name, 'Étoile');
-    for (const group of groups) {
-      const radios = option(workshop, group);
-      assert(await radios.count() >= 2, `Missing ${group} choices`);
-      if (touch) await activate(radios.and(page.locator(':not(:checked)')).first());
-      else {
-        await tabTo(radios.and(page.locator(':checked')));
-        await page.keyboard.press('ArrowRight');
-      }
-    }
-    const selected = await choices();
-    assert(selected.every((value, i) => value && value !== initial[i]), 'Each cosmetic choice should change');
-    await save(workshop, 'save-look');
-    assert.equal(await name.inputValue(), 'Étoile');
-    assert.deepEqual(await choices(), selected);
-    await capture('applied');
-    await edit(name, 'Brouillon');
-    await activate(action(workshop, 'revert-look'));
-    assert.equal(await name.inputValue(), 'Étoile');
-    assert.deepEqual(await choices(), selected);
-    await capture('reverted');
+    await customize(false);
     if (composed) {
-      await page.reload();
+      await open('profile');
+      await checkProfile('Zoé', false, true);
+    }
+  }
+  if (mode !== 'replay') {
+    await reload();
+    if (mode !== 'profile') {
       await open('workshop');
-      assert.equal(await name.inputValue(), 'Étoile');
-      assert.deepEqual(await choices(), selected);
+      await checkLook('Pip', defaults, originalArt);
+    }
+    if (mode === 'workshop') return;
+    await open('profile');
+    await checkProfile('', false, false);
+    await updateAlias(true);
+    if (composed) await customize(true);
+    await reload();
+    if (composed) {
+      await open('workshop');
+      await checkLook('Étoile', selected, savedArt);
+      await expectText(saveLook, save);
       await capture('restored');
     }
+    await open('profile');
+    await checkProfile('Zoé', true, composed);
+    await capture('remembered', true);
   }
-  if (mode === 'profile' || composed) {
-    if (!composed) await page.reload();
-    const profile = await open('profile');
-    assert.equal(await profile.locator('[name=alias]').inputValue(), 'Zoé');
-    assert(await profile.locator('[name=remember]').isChecked());
-    assert.equal(await board(profile).innerText(), original);
-    await capture('remembered');
-  }
-  if (mode === 'replay' || composed) {
-    const replay = await open('replay');
-    const press = key => activate(action(replay, key));
-    const compare = async () => {
-      const rows = replay.locator('tbody tr:visible');
-      await rows.first().waitFor();
-      checkSplits(await rows.allInnerTexts(), lang);
-    };
-    if (touch) {
-      await compare();
-      const text = await replay.innerText();
-      await page.clock.fastForward(15000);
-      assert.equal(await replay.innerText(), text, 'Static replay changed');
-      assert.equal(await action(replay, 'pause').count(), 0);
-      await capture('static', true);
-    } else {
-      await press('play');
-      await press('pause');
-      await action(replay, 'resume').waitFor();
-      const paused = await replay.innerText();
-      await page.clock.fastForward(5000);
-      assert.equal(await replay.innerText(), paused, 'Replay progressed while paused');
-      await capture('paused', true);
-      await press('resume');
-      await action(replay, 'pause').waitFor();
-      await press('skip');
-      await compare();
-      await capture('result', true);
-      await press('replay');
-      await action(replay, 'pause').waitFor();
-      await press('skip');
-      await compare();
-    }
-    if (composed) assert.equal(await board(await open('profile')).innerText(), original, 'Replay changed standings');
-  }
+  if (mode !== 'profile') await playback();
+  if (mode === 'profile' || composed) await forgetProfile();
 }
 
 async function scenario(browser, width, denied = false) {
   const lang = width === 1280 ? 'en' : 'fr';
   const id = `${lang}-${width}${denied ? '-storage-denied' : ''}`;
-  const run = { id, width, lang, denied, audits: {}, announcements: {} };
+  const run = { id, width, lang, denied, audits: {}, steps: [], announcements: [], comparisons: 0 };
   report.runs.push(run);
   const fail = message => report.errors.push(`${id}: ${message}`);
   const context = await browser.newContext({
@@ -393,6 +660,17 @@ async function scenario(browser, width, denied = false) {
       fail(`Blocked request ${target}`);
       return route.abort();
     });
+    if (!denied && (mode === 'profile' || composed)) await context.addInitScript(() => {
+      // Observe deletion without adding test keys or seeding profile data.
+      window.removals = [];
+      for (const method of ['clear', 'removeItem']) {
+        const original = Storage.prototype[method];
+        Storage.prototype[method] = function (...args) {
+          window.removals.push(method === 'clear' ? 'clear' : args[0]);
+          return original.apply(this, args);
+        };
+      }
+    });
     if (denied) await context.addInitScript(() => {
       Storage.prototype.setItem = () => { throw new DOMException('Storage unavailable', 'QuotaExceededError'); };
     });
@@ -400,7 +678,7 @@ async function scenario(browser, width, denied = false) {
     await exercise(page, run);
     run.finished = true;
   } catch (error) {
-    fail(error.stack);
+    fail(`${run.steps.at(-1)}: ${error.stack}`);
     if (page && !page.isClosed()) await page.screenshot({ path: join(out, id + '-failed.png'), fullPage: true })
       .catch(err => fail(err.message));
   } finally {
