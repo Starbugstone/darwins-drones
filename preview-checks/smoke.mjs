@@ -528,6 +528,41 @@ async function exercise(page, run) {
     assert(run.optInFocus.outline, 'No visible focus outline after opting in');
     await capture('remember-keyboard');
   }
+  async function longNames() {
+    step('24-character guest names');
+    const full = 'W'.repeat(24);
+    if (mode !== 'profile') {
+      await open('workshop');
+      await edit(name, full);
+      await activate(saveLook);
+      await checkLook(full, selected, savedArt);
+      await capture('long-character');
+    }
+    if (mode !== 'workshop') {
+      await open('profile');
+      await edit(alias, full);
+      await activate(action(profile, 'save-profile'));
+      await expectText(profile.locator('.dp-id bdi'), full);
+      await expectText(profile.locator('.dp-caption bdi'), composed ? full : 'Pip');
+      await capture('long-profile');
+    }
+  }
+  async function reopen(saved) {
+    step(saved ? 'reopen saved profile' : 'reopen forgotten profile');
+    const fresh = await page.context().newPage();
+    try {
+      await fresh.goto(composed ? url + '#profile' : url);
+      const panel = view(fresh, 'profile');
+      assert.equal(await panel.locator('[name=alias]').inputValue(), saved ? 'Zoé' : '');
+      await expectText(panel.locator('.dp-caption bdi'), composed && saved ? 'Étoile' : 'Pip');
+      assert.equal(await panel.locator('[name=remember]').isVisible(), !saved);
+      if (composed) assert.equal(await portrait(panel), saved ? savedArt : originalArt);
+      await writeFile(join(out, `${id}-reopen-${saved ? 'saved' : 'forgotten'}.aria.txt`),
+        await panel.ariaSnapshot());
+    } finally {
+      await fresh.close();
+    }
+  }
   async function forgetProfile() {
     await open('profile');
     for (const accept of [false, true]) {
@@ -549,6 +584,7 @@ async function exercise(page, run) {
     }
     assert.deepEqual(await page.evaluate(() => window.removals), ['darwins-drones.profile.v1'],
       'Forget must remove only the preview profile');
+    await reopen(false);
     if (composed) {
       await open('workshop');
       await expectText(saveLook, apply);
@@ -685,6 +721,7 @@ async function exercise(page, run) {
     }
   }
   if (mode !== 'replay') {
+    await longNames();
     await reload();
     if (mode !== 'profile') {
       await open('workshop');
@@ -695,6 +732,7 @@ async function exercise(page, run) {
     await checkProfile('', false, false);
     await updateAlias(true);
     if (composed) await customize(true);
+    await reopen(true);
     await reload();
     if (composed) {
       await open('workshop');
