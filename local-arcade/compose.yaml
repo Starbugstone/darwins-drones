@@ -1,12 +1,15 @@
 # Local preview only: Apache with PHP 8.3 on loopback, serving read-only files.
-name: darwins-drones-local-arcade
+# Set by ./preview from the checkout path, so checkouts never share containers or volumes.
+name: ${ARCADE_PROJECT:?run ./preview instead}
 
 services:
   web:
     image: php:8.3-apache
     ports:
-      - "127.0.0.1:${ARCADE_PORT:-8080}:80"
+      # Port 0 lets Docker pick a free one.
+      - "127.0.0.1:${ARCADE_PORT:-0}:80"
     volumes:
+      - web-cache:/var/cache/apache2
       # compose.arcade.yaml replaces this mount by reusing its target.
       - type: bind
         source: ./placeholder
@@ -43,3 +46,7 @@ services:
       timeout: 5s
       retries: 3
       start_period: 10s
+
+volumes:
+  web-cache:
+    driver: local

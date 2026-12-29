@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Runs the preview as a Compose project that belongs to this checkout alone.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")"
+
+fail() { echo "preview: $1" >&2; exit "${2:-1}"; }
+usage='usage: ./preview {placeholder|arcade|status|logs|stop|clean|config|config-arcade}'
+command=${1:-}
+
+# The physical path keeps the name stable through symlinks and unique per checkout.
+suffix=$(pwd -P | sha256sum)
+export ARCADE_PROJECT="arcade-${suffix:0:16}"
+compose=(docker compose --env-file /dev/null -p "$ARCADE_PROJECT" -f compose.yaml)
+
+case $command in
+  placeholder|arcade|config|config-arcade)
+    # Compose also accepts port ranges; allow one port, or 0 for any free one.
+    port=${ARCADE_PORT:-0}
+    if [[ ! $port =~ ^(0|[1-9][0-9]{0,4})$ ]] || ((port > 65535)); then
+      fail "ARCADE_PORT must be a number from 0 to 65535, got '$port'" 2
+    fi
+    ;;
+esac
+
+case $command in
+  arcade|config-arcade) compose+=(-f compose.arcade.yaml) ;;
+esac
+
+case $command in
+  placeholder|arcade)
+    # Checked first so that a running preview is not replaced by one that cannot start.
+    [[ $command == placeholder || -d ../arcade ]] || fail "no arcade/ folder next to local-arcade/"
+    "${compose[@]}" up -d --wait --wait-timeout 60
+    printf 'http://%s/\n' "$("${compose[@]}" port web 80)"
+    ;;
+  status) "${compose[@]}" ps ;;
+  logs) "${compose[@]}" logs web ;;
+  stop) "${compose[@]}" down ;;
+  clean) "${compose[@]}" down --volumes ;;
+  config|config-arcade) "${compose[@]}" config --format json ;;
+  *) fail "$usage" 2 ;;
+esac
