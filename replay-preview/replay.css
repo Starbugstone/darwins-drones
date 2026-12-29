@@ -224,6 +224,8 @@
   position: absolute;
   left: 50%;
   transform: translate(-50%, -50%);
+  width: max-content;
+  white-space: nowrap;
   padding: .25em .6em;
   border: 1px solid #96ceff;
   border-radius: .45em;
@@ -392,6 +394,37 @@
   border-radius: 50%;
   border: 3px solid #fff4df;
   background: #ed9627;
+}
+
+@media (forced-colors: active) {
+  .dd-replay [data-label="mock"] {
+    background: Canvas;
+    color: CanvasText;
+    border-color: CanvasText;
+  }
+
+  /* Keep the full input hit area and draw the rail inside it. */
+  .dd-replay input { background: Canvas; }
+  .dd-replay input::-webkit-slider-runnable-track {
+    forced-color-adjust: none;
+    background: CanvasText;
+    height: 4px;
+  }
+  .dd-replay input::-webkit-slider-thumb {
+    margin-top: -6px;
+    background: Canvas;
+    border-color: CanvasText;
+    box-shadow: none;
+  }
+  .dd-replay input::-moz-range-track {
+    forced-color-adjust: none;
+    background: CanvasText;
+    height: 4px;
+  }
+  .dd-replay input::-moz-range-thumb {
+    background: Canvas;
+    border-color: CanvasText;
+  }
 }
 
 .dd-replay button {
