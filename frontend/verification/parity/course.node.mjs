@@ -82,6 +82,14 @@ test('one-room samples keep the first slots, arrive with their last track and om
   assert.throws(() => check({ tracks: [tracks[0], tracks[15]] }), /tracks\[1\]/)
 })
 
+test('one-room comparison reports omit scrolling gate counts', () => {
+  for (const key of ['passedCheckpoints', 'checkpointCount']) {
+    const { check, comparison } = generation()
+    comparison.early[key] = 0
+    assert.throws(check, /unexpected route counts/)
+  }
+})
+
 test('completed generations report bounded training time', () => {
   const { check, summary } = generation()
   check()

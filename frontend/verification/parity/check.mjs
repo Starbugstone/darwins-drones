@@ -251,6 +251,7 @@ function replay(run, config, label) {
   assert(frames[0].memory.every(v => v === 0))
   const limit = geometry.timeLimitMs ?? 10000
   if (config.route) checkProgress(run, label)
+  else assert(!('passedCheckpoints' in run || 'checkpointCount' in run), label + ' unexpected route counts')
   if (run.finished) {
     assert(run.checkpoint && run.hp > 0 && run.ms < limit && run.progress === 1)
     assert(frames.at(-1).x >= geometry.finish)
@@ -265,6 +266,10 @@ export function recordReplays(examples, { seed, style }, results) {
     const { tape, finished, checkpoint, ms, hp, progress } = comparison.latest
     const result = { seed, style, generation, replaySeed: comparison.seed,
       finished, checkpoint, progress, ms, terminalTick: tickAt(ms), hp }
+    if (tape.checkpoints) {
+      result.passedCheckpoints = comparison.latest.passedCheckpoints
+      result.checkpointCount = comparison.latest.checkpointCount
+    }
     if (finished && hp === 100) examples.cleanFinish ??= result
     if (!finished && ms === (tape.timeLimitMs ?? 10000) && hp > 0) examples.timeout ??= result
     if (hp < 100 && !examples.hpLoss) {
@@ -283,7 +288,7 @@ function boundary({ generation, population, summary, comparison: c, validation }
   tuple(['finish', 'progress', 'checkpoint', 'health', 'time', 'damage', 'spin', 'loss']
     .map(key => summary.terms[key]), 8)
   assert(Number.isInteger(c.seed))
-  if (config.route) checkTraining(summary, population, label)
+  if (config.route) checkTraining(summary, config, label)
   equal(replay(c.early, config, label + ' early'), replay(c.latest, config, label + ' latest'), label + ' replay course')
   stats(c.earlyStats, 8)
   stats(c.latestStats, 8)

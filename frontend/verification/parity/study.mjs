@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
+import { checkProgress, checkSaveRules, checkTraining } from './route.mjs'
 
 const budget = { population: 256, generations: 10, visible: 0, preset: 'balanced' }
 const studies = [
@@ -44,6 +45,7 @@ export function measure(Practice, style, seed, routes) {
       assert(!('sample' in reply), 'unexpected hidden sample')
       assert.equal('comparison' in reply, reply.done)
       assert.equal('validation' in reply, reply.done)
+      if (routes) checkTraining(reply.summary, config, `${style} seed=${seed} generation=${generation}`)
       training.push({ generation, elapsedMs, ...counted(reply.summary, budget.population * 3) })
     }
     const { comparison, validation } = reply
@@ -57,9 +59,14 @@ export function measure(Practice, style, seed, routes) {
       unseen[key] = counted(stats, 8)
       const { tape, ...result } = comparison[key]
       assert.equal(tape.length, routes ? 128 : 96, 'unexpected course length')
+      if (routes) {
+        assert.equal(result.checkpointCount, config.route.screens - 1, key + ' checkpointCount')
+        checkProgress(comparison[key], key)
+      } else assert(!('passedCheckpoints' in result || 'checkpointCount' in result), key + ' unexpected route counts')
       const { x, y } = tape.frames.at(-1)
       replay[key] = { ...result, x, y }
     }
+    if (routes) checkSaveRules(session.checkpoint(), true, style + ' seed=' + seed)
     return { seed, config, training, unseen, validation, replay, repliesSha256: hash.digest('hex') }
   } finally {
     session.free()
@@ -95,6 +102,7 @@ if (import.meta.main) {
   const head = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: import.meta.dirname, encoding: 'utf8' })
   const emit = row => console.log(JSON.stringify(row))
   emit({ type: 'metadata', study: 'practice-study-v1', group, generator: routes ? 4 : 3,
+    ...(routes && { rewards: 3 }),
     revision: process.env.SOURCE_REVISION || head.stdout?.trim() || null, node: process.version,
     wasmSha256: sha(wasm), glueSha256: sha(glue), budget, trainingCaves: 3, unseenCaves: 8 })
   for (const study of studies) {

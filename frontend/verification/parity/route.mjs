@@ -4,6 +4,23 @@ const radius = 1.25
 // Allow a few Float32 rounding steps near the far end of a 384-unit course.
 const clearance = radius - 0.0001
 
+// Inspect rule versions only in the length-delimited JSON header of our
+// own test saves. Keep binary pilot records and header contents private.
+export function checkSaveRules(bytes, scrolling, label) {
+  const view = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  assert(view.length >= 7 && view.toString('utf8', 0, 4) === 'PIPS' && view[4] === 2, label + ' save prefix')
+  const size = view.readUInt16LE(5)
+  assert(size > 0 && size <= 2048 && 7 + size < view.length, label + ' save header length')
+  let rules
+  try {
+    rules = JSON.parse(view.toString('utf8', 7, 7 + size)).rules
+  } catch {
+    throw Error(label + ' invalid save header')
+  }
+  assert.equal(rules?.generator, scrolling ? 4 : 3, label + ' generator version')
+  assert.equal(rules?.rewards, scrolling ? 3 : 2, label + ' rewards version')
+}
+
 // Check the public labels against the current 5% quotas. Only the engine
 // can verify the underlying draws that produced these pilots.
 export function expectedPilots(population, count, bred) {
@@ -98,12 +115,21 @@ export function checkRoute(room, { route, style, sections }, label) {
   } else assert.equal(room.hazards, undefined, label + ' unexpected hazards')
 }
 
-export function checkProgress({ tape, progress, checkpoint }, label) {
+export function checkProgress(run, label) {
+  const { tape, progress, checkpoint, checkpointCount, passedCheckpoints: passed } = run
+  const total = tape.checkpoints?.length ?? checkpointCount
+  assert(Number.isInteger(total) && total >= 1 && total <= 5 && checkpointCount === total,
+    label + ' invalid checkpointCount')
+  assert(Number.isInteger(passed) && passed >= 0 && passed <= total, label + ' invalid passedCheckpoints')
+  assert.equal(checkpoint, passed === total, label + ' checkpoint flag')
+  assert.equal(typeof run.finished, 'boolean', label + ' finish flag')
+  assert(!run.finished || passed === total, label + ' finish without checkpoint sequence')
+  assert(Number.isFinite(progress) && progress >= 0 && progress <= 1, label + ' progress outside route')
+  if (!tape.checkpoints) return
   const start = tape.frames[0].x
-  const fraction = (tape.checkpoints.at(-1).x - start) / (tape.finish - start)
-  assert(progress >= 0 && progress <= 1, label + ' progress outside route')
-  if (checkpoint) assert(progress >= fraction - 1e-6, label + ' progress behind gate')
-  else assert(progress <= fraction + 1e-6, label + ' progress past missed gate')
+  const fraction = i => (tape.checkpoints[i].x - start) / (tape.finish - start)
+  if (passed > 0) assert(progress >= fraction(passed - 1) - 1e-6, label + ' progress behind gate')
+  if (passed < total) assert(progress <= fraction(passed) + 1e-6, label + ' progress past missed gate')
 }
 
 export function checkLiveTiming(track, label) {
@@ -118,21 +144,31 @@ export function checkLiveTiming(track, label) {
   }
 }
 
-export function checkTraining(summary, population, label) {
+export function checkTraining(summary, { population, route, weights }, label) {
   const { completion, progress, meanHp, terms } = summary
   assert(completion >= 0 && progress >= completion && progress <= 1, label + ' training progress')
   assert(meanHp >= 0 && meanHp <= 100, label + ' mean HP')
   const whole = n => Math.abs(n - Math.round(n)) < 1e-5
   const trials = population * 3
   assert(whole(completion * trials) && whole(meanHp * trials), label + ' trial counts')
-  // The winner earns one boolean per cave after the last intermediate gate.
-  // Match Score::for_trials by taking the mean before multiplying by 200.
-  const passes = [0, 1, 2, 3].find(n => terms.checkpoint === 200 * (n / 3))
-  assert(passes !== undefined, `${label} checkpoint normalization failed for ${terms.checkpoint}`)
   const finishes = terms.finish / 1000 * 3
   assert(terms.finish >= 0 && terms.finish <= 1000 && whole(finishes), label + ' finish normalization')
-  assert(Math.round(finishes) <= passes, label + ' finish without checkpoint')
   assert(terms.progress >= 0 && terms.progress <= 500, label + ' progress normalization')
+  // The winner's term averages three equal-length routes. Only the sum of
+  // their integer gate counts can be recovered from this public report.
+  const gates = route.screens - 1
+  const points = 200 * (weights?.checkpoint ?? 1)
+  if (points === 0) {
+    assert(terms.checkpoint === 0, label + ' disabled checkpoint reward')
+    return
+  }
+  const count = terms.checkpoint / points * (3 * gates)
+  const passes = Math.round(count)
+  // Summing three per-cave fractions may differ by a few binary64 ulps.
+  assert(Number.isFinite(terms.checkpoint) && count >= 0 && count <= 3 * gates &&
+    Math.abs(count - passes) <= 16 * Number.EPSILON * (3 * gates),
+    `${label} checkpoint normalization failed for ${terms.checkpoint}`)
+  assert(Math.round(finishes) * gates <= passes, label + ' finish without checkpoint sequence')
 }
 
 // Each visible final pose contributes one of the three outcomes per pilot.

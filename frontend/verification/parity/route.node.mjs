@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { checkCourse, inspect } from './check.mjs'
 import { checkBatch, checkLiveTiming, checkPosition, checkProgress, checkTraining, expectedPilots } from './route.mjs'
 import { play } from './play.mjs'
+import { starterFinish } from './routes.mjs'
 
 const config = { style: 'chamber', route: { version: 4, screens: 6, seed: 4729 } }
 
@@ -59,25 +60,74 @@ test('markers match selected hazards and cover alternating screens for random ro
   assert.throws(() => check('random'), /missing alternating hazards/)
 })
 
-test('the checkpoint flag tracks progress past the last intermediate gate', () => {
+test('ordered gate counts bound progress and only the complete sequence permits a finish', () => {
   const tape = { ...room(), frames: [{ x: 8 }] }
-  checkProgress({ tape, progress: 0.75, checkpoint: false }, 'run')
-  checkProgress({ tape, progress: 0.9, checkpoint: true }, 'run')
-  assert.throws(() => checkProgress({ tape, progress: 0.9, checkpoint: false }, 'run'), /missed gate/)
-  assert.throws(() => checkProgress({ tape, progress: 0.75, checkpoint: true }, 'run'), /behind gate/)
+  const check = changes => checkProgress({ tape, progress: 0.75, checkpoint: false, finished: false,
+    passedCheckpoints: 4, checkpointCount: 5, ...changes }, 'run')
+  check({})
+  check({ progress: 0.9, passedCheckpoints: 5, checkpoint: true })
+  check({ progress: 1, passedCheckpoints: 5, checkpoint: true, finished: true })
+  assert.throws(() => check({ progress: 0.9 }), /missed gate/)
+  assert.throws(() => check({ passedCheckpoints: 5, checkpoint: true }), /behind gate/)
+  assert.throws(() => check({ finished: true }), /finish without checkpoint sequence/)
+  assert.throws(() => check({ checkpoint: true }), /checkpoint flag/)
+  assert.throws(() => check({ passedCheckpoints: 5 }), /checkpoint flag/)
+  for (const n of [undefined, null, -1, 2.5, '4', 6]) {
+    assert.throws(() => check({ passedCheckpoints: n }), /passedCheckpoints/)
+    assert.throws(() => check({ checkpointCount: n }), /checkpointCount/)
+  }
+  assert.throws(() => check({ checkpointCount: 4 }), /checkpointCount/)
+  check({ tape: { frames: tape.frames } })
 })
 
-test('balanced checkpoint credit counts whole passes over three caves, even with five gates', () => {
-  const check = (checkpoint, finish = 0) => {
-    const terms = { checkpoint, progress: 450, finish }
-    checkTraining({ completion: finish ? 1 / 48 : 0, progress: 0.25, meanHp: 75, terms }, 16, 'summary')
+test('every attainable partial score uses integer passes across three routes', () => {
+  const check = (gates, checkpoint, finishes = 0, weight = 1) => {
+    const terms = { checkpoint, progress: 450, finish: 1000 * (finishes / 3) }
+    const plan = { population: 16, route: { screens: gates + 1 }, weights: { checkpoint: weight } }
+    checkTraining({ completion: finishes / 48, progress: 0.25, meanHp: 75, terms }, plan, 'summary')
   }
-  for (const passes of [0, 1, 2, 3]) check(200 * (passes / 3))
-  check(200 * (1 / 3), 1000 * (1 / 3))
-  for (const invalid of [200 / 15, 200 / 16, 100, -1, 201]) {
-    assert.throws(() => check(invalid), /checkpoint normalization/)
+  for (let gates = 1; gates <= 5; gates++) {
+    for (let passed = 0; passed <= gates; passed++) {
+      const checkpoints = room().checkpoints.slice(0, gates)
+      const tape = { checkpoints, frames: [{ x: 8 }], finish: 64 * (gates + 1) - 5 }
+      const progress = passed ? (checkpoints[passed - 1].x - 8) / (tape.finish - 8) : 0
+      checkProgress({ tape, progress, checkpoint: passed === gates, passedCheckpoints: passed,
+        checkpointCount: gates, finished: false }, 'run')
+      for (let b = 0; b <= gates; b++) for (let c = 0; c <= gates; c++) {
+        const score = 200 * ((passed / gates + b / gates + c / gates) / 3)
+        const full = [passed, b, c].filter(n => n === gates).length
+        check(gates, score, full)
+      }
+    }
+    assert.throws(() => check(gates, 200 * ((gates - 1) / gates / 3), 1), /finish without checkpoint/)
+    assert.throws(() => check(gates, 200 * (0.5 / gates / 3)), /checkpoint normalization/)
   }
-  assert.throws(() => check(0, 1000 * (1 / 3)), /finish without checkpoint/)
+  check(5, 200 / 15)
+  check(5, -400 / 15, 0, -2)
+  check(5, 0, 1, 0)
+  assert.throws(() => check(5, 1, 0, 0), /disabled checkpoint/)
+  assert.throws(() => check(1, 200 / 15), /checkpoint normalization/)
+  for (const invalid of [200 / 16, 100, -1, 201, null, '0']) {
+    assert.throws(() => check(5, invalid), /checkpoint normalization/)
+  }
+})
+
+test('starter evidence identifies a measured finish without mistaking timeouts or crashes for one', () => {
+  const track = (ms, hp) => [[0, 5, 6, 0, 100], [4000, 65, 20, 0, 100], [ms, 123, 14, 0, hp]]
+  const sample = { gate: 64, finish: 123, timeLimitMs: 12000, pilots: [{ slot: 0 }, { slot: 15 }],
+    tracks: [track(12000, 100), track(9000, 0)] }
+  const comparison = { seed: 33, latest: { finished: false } }
+  assert.equal(starterFinish(sample, comparison), null)
+  sample.tracks[0] = track(8400, 60)
+  assert.equal(starterFinish(sample, comparison).clean, false)
+  sample.tracks[1] = track(9200, 100)
+  assert.deepEqual(starterFinish(sample, comparison),
+    { source: 'training', slot: 15, afterGateMs: 4000, x: 123, y: 14, ms: 9200, hp: 100, clean: true })
+  comparison.latest = { finished: true, hp: 100, ms: 8200, passedCheckpoints: 1, checkpointCount: 1,
+    tape: { frames: [{ x: 123, y: 15 }] } }
+  assert.equal(starterFinish(sample, comparison).source, 'replay')
+  sample.tracks[1].splice(1, 1)
+  assert.throws(() => starterFinish(sample, comparison), /between gate and exit/)
 })
 
 test('a live route sample may outlast the legacy time limit but cannot exceed its own', () => {

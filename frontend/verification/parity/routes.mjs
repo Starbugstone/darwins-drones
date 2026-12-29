@@ -2,11 +2,12 @@ import assert from 'node:assert/strict'
 import { isDeepStrictEqual } from 'node:util'
 import { equal, inspect, recordReplays, sameTrace } from './check.mjs'
 import { sameCheckpoint } from './play.mjs'
-import { checkBatch } from './route.mjs'
+import { checkBatch, checkSaveRules } from './route.mjs'
 
 const visible = [16, 1, 0]
 const route = screens => ({ version: 4, seed: 4729, screens })
 const chamber = { style: 'chamber', route: route(2) }
+const starter = { style: 'starter', route: route(2), seed: 731, generations: 1 }
 const random = { style: 'random', route: route(3) }
 const custom = { style: 'custom', route: { ...route(6), picks: [4, 2, 0, 3, 1, 2] },
   sections: [
@@ -31,6 +32,7 @@ async function matrix(compare, plan, config, examples) {
   const resumed = await compare(label + ' resume', [runs[0]], { checkpointAt: 1, compareSaves: true })
   sameTrace(control.traces[0], resumed.traces[0], label + ' resume')
   sameCheckpoint(control.checkpoints[0], resumed.checkpoints[1], label + ' resumed final')
+  for (const bytes of [...control.checkpoints, ...resumed.checkpoints]) checkSaveRules(bytes, true, label)
 
   const { samples, results } = reference
   const replay = results[0].comparison.early.tape
@@ -69,8 +71,9 @@ async function continueLegacy(compare, plan) {
   const runs = seeds.map(seed => ({
     ...plan({ style: 'chamber', seed, generations: 1 }, 16, [1]), child,
   }))
-  const { traces, children } = await compare('legacy to six screens', runs, { checkpointAt: 1 })
+  const { traces, children, checkpoints } = await compare('legacy to six screens', runs, { checkpointAt: 1 })
   const earlyRuns = runs.map((run, i) => {
+    checkSaveRules(checkpoints[i], false, 'legacy parent ' + run.seed)
     inspect(traces[i], run)
     // The old replay used a different course. Freeze the first assessment
     // on this course for the next generation instead.
@@ -81,6 +84,37 @@ async function continueLegacy(compare, plan) {
   equal(left, right, 'continued route geometry')
   assert(!isDeepStrictEqual(a, b), 'different legacy populations produced identical early replays')
   return seeds
+}
+
+// Inspect only the fixed starter plan. Its single gate is full height.
+// Tracks expose poses, not the replay's checkpoint or finish flags.
+export function starterFinish(sample, comparison) {
+  const { latest, seed } = comparison
+  const candidates = []
+  if (latest.finished) {
+    const { x, y } = latest.tape.frames.at(-1)
+    candidates.push({ source: 'replay', replaySeed: seed, x, y, ms: latest.ms, hp: latest.hp,
+      passedCheckpoints: latest.passedCheckpoints, checkpointCount: latest.checkpointCount })
+  }
+  for (const [i, track] of sample.tracks.entries()) {
+    const [ms, x, y, , hp] = track.at(-1)
+    if (ms >= sample.timeLimitMs || hp <= 0 || x < sample.finish) continue
+    const afterGate = track.find(p => p[1] >= sample.gate && p[1] < sample.finish)
+    assert(afterGate && afterGate[0] < ms, 'starter finish lacks a recorded pose between gate and exit')
+    candidates.push({ source: 'training', slot: sample.pilots[i].slot, afterGateMs: afterGate[0], x, y, ms, hp })
+  }
+  const result = candidates.find(c => c.hp === 100) ?? candidates[0]
+  return result ? { ...result, clean: result.hp === 100 } : null
+}
+
+export async function verifyStarter(compare, plan, examples) {
+  const run = plan(starter, 16, [16])
+  const { traces } = await compare('two-screen starter', [run])
+  const { samples, results } = inspect(traces[0], run)
+  checkBatch(samples[0], results[0].summary, 'starter')
+  recordReplays(examples, starter, results)
+  const finish = starterFinish(samples[0], results[0].comparison)
+  return { sample: samples[0], receipt: { ...starter, finish } }
 }
 
 export async function verifyRoutes(compare, plan, examples) {
@@ -96,12 +130,14 @@ export async function verifyRoutes(compare, plan, examples) {
     assert(layout(samples[0]) !== layouts[0], config.style + ' route seed ignored in training')
     assert(layout(results[0].comparison.early.tape) !== layouts.at(-1), config.style + ' route seed ignored in replay')
   }
-  const styles = ['starter', 'breeze', 'gentle']
+  const probe = await verifyStarter(compare, plan, examples)
+  const styles = ['breeze', 'gentle']
   const runs = styles.map(style => plan({ style, route: route(2), seed: 731, generations: 1 }, 16, [1]))
   const { traces } = await compare('two-screen styles', runs)
-  const rooms = runs.map((run, i) => inspect(traces[i], run).samples[0])
-  assert.equal(new Set(rooms.map(layout)).size, styles.length, 'repeated introductory route')
+  const rooms = [probe.sample, ...runs.map((run, i) => inspect(traces[i], run).samples[0])]
+  assert.equal(new Set(rooms.map(layout)).size, rooms.length, 'repeated introductory route')
   const starterGap = minGap(rooms[0])
   assert(cases.find(c => c.style === 'custom').minGap < starterGap, 'hard custom route no narrower than starter')
-  return { visible, cases, variantSeed: 4730, styles, starterGap, legacySeeds: await continueLegacy(compare, plan) }
+  return { rewards: 3, visible, cases, variantSeed: 4730, styles: ['starter', ...styles],
+    starter: probe.receipt, starterGap, legacySeeds: await continueLegacy(compare, plan) }
 }

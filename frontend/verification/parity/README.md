@@ -52,8 +52,10 @@ points for review. The command computes all results from the loaded build.
   array. The earlier generation-one counts were 1,077 and 108 finishes
   respectively out of 2,304 training trials per style.
 
-Add `--routes` to use two-screen generator v4 with each session seed also
-used as its route seed. This runs a separate experiment on a compatible build.
+Add `--routes` to use two-screen generator v4 and rewards v3 with each
+session seed also used as its route seed. This separate experiment checks
+the versions in each final save and reports gate counts on both replays.
+The default one-room study keeps its original output format.
 
 Output is JSON Lines. The metadata includes the source revision, Node
 version and build hashes. Each seed record includes all training summaries,
@@ -76,7 +78,7 @@ node --test frontend/verification/parity/route.node.mjs
 node frontend/verification/parity/run.mjs --routes
 ```
 
-The `practice-routes-v1` suite uses 16 pilots, balanced rewards, practice seed
+The `practice-routes-v2` suite uses 16 pilots, balanced rewards, practice seed
 731 and route seed 4729. It checks two generations each of Open chamber
 (two screens), random (three) and custom (six). For each plan it compares
 16, one and zero visible pilots at eight pilots per batch. Every emitted
@@ -95,12 +97,23 @@ pilots, then `mutated` pilots, then `fresh` pilots. The checks use the current
 One-room samples keep the first slots and omit `pilots`.
 
 Each screen adds 64 units and 6,000 ms. Checkpoints sit at the screen joins,
-and the finish is five units before the end. The checkpoint flag means the
-pilot passed every intermediate gate. For the winning pilot, the balanced
-checkpoint term equals 200 times the fraction of the three training caves
-where that flag is true. Clearing only some gates in a cave earns no
-checkpoint credit. The runner checks progress against the last gate,
-balanced reward ranges, hazards and recorded choices. Replays
+and the finish is five units before the end. Each scrolling replay reports
+integer `passedCheckpoints` and `checkpointCount`. The latter must match the
+recorded course. The `checkpoint` flag is true exactly when the pilot passed
+all intermediate gates in order. A finish requires that full sequence.
+Progress must lie between the last gate passed and the next target.
+One-room replays must omit both counts.
+
+Rewards v3 gives each gate an equal share of 200 points per cave, scaled
+by the player's checkpoint multiplier. A later crash or timeout preserves
+credit. On a six-screen route, passing one of the five gates earns 40 points
+at unit weight. If the pilot passes no gates in the other two caves, the
+three-cave mean is 40 divided by 3. The runner checks the winner's term
+against whole gate counts across those three attempts. The mean alone
+cannot show how the passes split across caves. A zero multiplier hides
+the total and requires zero points.
+
+The runner checks balanced reward ranges, hazards and recorded choices. Replays
 use 15 frames per second plus the terminal pose. Live tracks take every
 first, second or third frame and keep the last tick, up to 181 poses.
 The runner checks the 1.25-unit radius against
@@ -128,10 +141,35 @@ each must stay fixed for two generations. This checks continuation from
 legacy settings created by the current build. It does not import historical
 save files or exercise the UI's per-bot unlocks.
 
-The runner compares each save byte across runtimes. `routes.checkpointsSha256`
+The runner compares each save byte across runtimes. It reads rule versions
+from the bounded JSON header of test saves. Scrolling saves require generator
+4 and rewards 3. The two one-room parent saves require generator 3 and rewards
+2. The runner never decodes pilot records or prints saves.
+`routes.checkpointsSha256`
 covers, for each main plan in order, the three final saves in visibility order,
 the generation-one save and the resumed final save, followed by the two
 one-room saves in seed order.
+
+### First flight finish check
+
+Run the fixed starter case alone with the same Wasm in Node and Chromium.
+
+```sh
+node frontend/verification/parity/run.mjs --route-finish
+```
+
+This runs one generation with all 16 pilots visible, practice seed 731,
+route seed 4729 and two screens. It fails unless the champion replay or
+an observed first-course track finishes with positive HP before 12,000 ms.
+The full suite records the same observation under `routes.starter.finish`,
+or null if no finish occurred. The standalone receipt uses `cases[0].finish`.
+Both prefer a 100 HP finish and mark only that result as `clean`.
+
+A replay reports the gate counts and replay seed. A training track reports
+the pilot slot, a measured time between the full-height gate and exit, and
+the terminal pose at or beyond the exit. This identifies the training trial
+without inferring an exact crossing tick. Training tracks stay separate from
+the replay coverage below.
 
 ## Fixed game ticks
 
@@ -200,12 +238,13 @@ recovery controls. Each generation contributes once per control. A single
 replay can satisfy more than one category. `missing` lists categories absent
 from this invocation. Run all suites to check coverage across course types.
 
-- A clean finish requires the checkpoint, full progress, a terminal position
-  at or beyond the finish and 100 HP before 10,000 ms. Finishes with lower
+- A clean finish requires all checkpoints, full progress, a terminal position
+  at or beyond the finish and 100 HP before the time limit. Finishes with lower
   positive HP are valid but do not count as clean.
 - HP loss is evidence of damage. The first detected drop reports the time
   interval between recorded frames and the total HP lost in that interval.
-  A timeout requires positive HP at 10,000 ms without a finish.
+  A timeout requires positive HP at the time limit without a finish.
+  One-room plans use 10,000 ms.
 - The game records every eighth tick and the terminal pose. At 120 Hz the
   rounded milliseconds uniquely identify each recorded tick. The runner
   checks this cadence. The adapter exposes checkpoint and finish flags,
@@ -213,7 +252,7 @@ from this invocation. Run all suites to check coverage across course types.
   exact contact or checkpoint ticks, individual impact events, a per-replay
   score or a way to inject a fixed pilot. A matching receipt cannot establish
   equality between samples. Build hashes and the source revision identify the
-  rules used. No private save fields are read to infer versions.
+  rules used alongside the route checks above.
 
 ## Default matrix
 
@@ -312,7 +351,7 @@ within each runtime. `finalBytes` lists the common size per seed.
 The worker also returns the nine final saves and three generation-five saves
 to the local runner. It compares each byte with Node's corresponding save.
 A mismatch reports the run and first differing byte offset or a length
-difference. The runner never parses or prints the saves. The receipt gives
+difference. The `--recovery` suite never parses or prints the saves. The receipt gives
 `recovery.checkpointsSha256` for the concatenated bytes in execution order.
 First come the final saves in `seeds` order, with counts in `visible` order
 for each seed. The generation-five saves follow in `seeds` order with lengths

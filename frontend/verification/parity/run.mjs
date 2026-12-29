@@ -7,14 +7,15 @@ import { resolve } from 'node:path'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
 import { chamberRanges, equal, inspect, recordReplays, sameTrace, verifyCheckpoints } from './check.mjs'
 import { play } from './play.mjs'
-import { verifyRoutes } from './routes.mjs'
+import { verifyRoutes, verifyStarter } from './routes.mjs'
 import { verifyTicks } from './ticks.mjs'
 
 const { values } = parseArgs({ options: {
   recovery: { type: 'boolean' }, courses: { type: 'boolean' }, ticks: { type: 'boolean' },
-  routes: { type: 'boolean' },
+  routes: { type: 'boolean' }, 'route-finish': { type: 'boolean' },
 } })
-if (values.routes && (values.courses || values.recovery || values.ticks)) throw Error('Run --routes separately')
+const finishOnly = values['route-finish']
+if ((values.routes || finishOnly) && Object.keys(values).length > 1) throw Error('Run each route suite separately')
 const playwrightRoot = process.env.PLAYWRIGHT_ROOT || resolve(import.meta.dirname, '../../../arcade-tests')
 const require = createRequire(resolve(playwrightRoot, 'package.json'))
 const { chromium } = require('playwright')
@@ -186,8 +187,13 @@ try {
     node: process.version, playwright: require('playwright/package.json').version,
     chromium: browser.version(), wasmSha256: sha(wasm), glueSha256: sha(glue), population, cases: [],
   }
-  if (values.routes) {
-    receipt.fixture = 'practice-routes-v1'
+  if (finishOnly) {
+    receipt.fixture = 'practice-route-finish-v1'
+    const { receipt: starter } = await verifyStarter(compare, plan, examples)
+    assert(starter.finish, 'No completed first-course track or champion replay on the fixed starter plan')
+    receipt.cases.push(starter)
+  } else if (values.routes) {
+    receipt.fixture = 'practice-routes-v2'
     const { cases, ...routes } = await verifyRoutes(compare, plan, examples)
     receipt.cases = cases
     receipt.routes = { ...routes, checkpointsSha256: checkpointDigest.digest('hex') }
