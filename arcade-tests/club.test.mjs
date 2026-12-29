@@ -371,6 +371,23 @@ test('fixtures and translations are complete', () => {
   for (const line of french) assert.doesNotMatch(line, /(^|[^\u00a0\u202f])[:;?!»]|«[^\u00a0]|'/, line);
 });
 
+test('banner text keeps its contrast even over pure white artwork', () => {
+  const css = source('style.css');
+  const token = (name) => new RegExp(`--c-${name}: ([^;]+);`).exec(css)[1];
+  const [r, g, b, alpha] = token('veil').match(/[\d.]+/g).map(Number);
+  const light = (rgb) => rgb.map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+    .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const behind = light([r, g, b].map((v) => v * alpha + 255 * (1 - alpha)));
+  const amber = token('amber').match(/\w\w/g).map((pair) => parseInt(pair, 16));
+  for (const [name, colour] of [['white', [255, 255, 255]], ['amber', amber]]) {
+    const ratio = (light(colour) + 0.05) / (behind + 0.05);
+    assert.ok(ratio >= 4.5, `${name} ${ratio.toFixed(2)}`);
+  }
+  // Tied to the text box: a veil sized from the banner lets long headings run past it.
+  assert.doesNotMatch(css, /\.c-hero(-slim)?::before/);
+  assert.equal(count(css, /var\(--c-veil\) calc\(100% - var\(--fade\)\), transparent/g), 2);
+});
+
 test('styles stay inside the wrapper and the module stays offline', () => {
   const css = source('style.css').replace(/\/\*[\s\S]*?\*\//g, '');
   const top = [];
