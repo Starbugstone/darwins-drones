@@ -32,25 +32,35 @@
       const language = document.querySelector('[name="lang"]');
       const reduced = document.querySelector('[name="reduced"]');
       const large = document.querySelector('[name="large"]');
-      const preferred = navigator.languages?.find(tag => /^(en|fr)(-|$)/i.test(tag)) ?? navigator.language;
-      language.value = /^fr(-|$)/i.test(preferred) ? 'fr' : 'en';
-      reduced.checked = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      language.value = /^fr/i.test(navigator.language) ? 'fr' : 'en';
+      const motion = matchMedia('(prefers-reduced-motion: reduce)');
+      let manualReduction = false;
       const ctx = {};
       let workshop;
       function update() {
         ctx.lang = language.value;
-        ctx.reduced = reduced.checked;
+        ctx.reduced = manualReduction || motion.matches;
         ctx.large = large.checked;
         const fr = ctx.lang === 'fr';
         document.documentElement.lang = ctx.lang;
         document.title = (fr ? 'Atelier' : 'Workshop') + ' · Darwin’s Drones';
         document.body.classList.toggle('dw-large', ctx.large);
         language.setAttribute('aria-label', fr ? 'Langue' : 'Language');
-        reduced.nextElementSibling.textContent = fr ? 'Réduire les animations' : 'Reduce motion';
+        reduced.checked = ctx.reduced;
+        reduced.setAttribute('aria-disabled', String(motion.matches));
+        const system = fr ? 'Animations réduites par l’appareil' : 'Motion reduced by device';
+        reduced.nextElementSibling.textContent = motion.matches ? system : (fr ? 'Réduire les animations' : 'Reduce motion');
         large.nextElementSibling.textContent = fr ? 'Agrandir le texte' : 'Larger text';
         workshop?.refresh();
       }
-      document.querySelector('.dw-settings').addEventListener('change', update);
+      reduced.addEventListener('click', event => {
+        if (motion.matches) event.preventDefault();
+      });
+      document.querySelector('.dw-settings').addEventListener('change', event => {
+        if (event.target === reduced && !motion.matches) manualReduction = reduced.checked;
+        update();
+      });
+      motion.addEventListener('change', update);
       update();
       workshop = globalThis.DDWorkshop.mount(document.querySelector('main'), ctx);
     })();

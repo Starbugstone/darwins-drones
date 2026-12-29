@@ -1,9 +1,55 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { runInNewContext } = require('node:vm');
 const { editor, choices, checkName, useBadge, optionScroll } = require('./workshop.js');
 
 const pip = { name: 'Pip', palette: 'sunrise', accessory: 'none', expression: 'smile' };
 const custom = { name: 'Étoile', palette: 'orchid', accessory: 'beret', expression: 'wink' };
+
+test('standalone uses the primary locale and restores manual motion choices after device changes', () => {
+  const html = readFileSync(require.resolve('./index.html'), 'utf8');
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  for (const [language, expected] of [['de-DE', 'en'], ['fr-CA', 'fr']]) {
+    const lang = { setAttribute() {} };
+    const reduced = Object.assign(new EventTarget(), { nextElementSibling: {}, setAttribute() {} });
+    const large = { checked: false, nextElementSibling: {} };
+    const motion = Object.assign(new EventTarget(), { matches: true });
+    let change, ctx;
+    const settings = { addEventListener(type, fn) { change = fn; } };
+    const controls = {
+      '[name="lang"]': lang, '[name="reduced"]': reduced, '[name="large"]': large,
+      '.dw-settings': settings,
+    };
+    runInNewContext(script, {
+      navigator: { language, languages: [language, 'fr'] },
+      document: { documentElement: {}, body: { classList: { toggle() {} } }, querySelector: key => controls[key] },
+      matchMedia: () => motion,
+      DDWorkshop: { mount(root, options) { ctx = options; return { refresh() {} }; } },
+    });
+    assert.equal(ctx.lang, expected);
+    assert.equal(ctx.reduced, true);
+    assert.equal(reduced.dispatchEvent(new Event('click', { cancelable: true })), false);
+    const chosen = expected === 'en' ? 'fr' : 'en';
+    lang.value = chosen;
+    change({ target: lang });
+    motion.matches = false;
+    motion.dispatchEvent(new Event('change'));
+    assert.equal(reduced.checked, false);
+    reduced.checked = true;
+    change({ target: reduced });
+    for (const matches of [true, false]) {
+      motion.matches = matches;
+      motion.dispatchEvent(new Event('change'));
+      assert.equal(ctx.lang, chosen);
+      assert.equal(ctx.reduced, true);
+      assert.equal(reduced.checked, true);
+    }
+    reduced.checked = false;
+    change({ target: reduced });
+    assert.equal(ctx.reduced, false);
+  }
+});
 
 test('standalone edits preview immediately and undo returns to the last application', () => {
   const view = editor();

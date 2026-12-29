@@ -43,6 +43,7 @@
   & strong { color: #59f6ee; }
   & .dw-settings { flex-wrap: wrap; gap: .1em 1.4em; font-size: .94em; }
   & label, & select { cursor: pointer; min-height: 44px; }
+  & label:has([aria-disabled="true"]) { cursor: default; }
   & input { margin: 0; width: 1.3em; height: 1.3em; accent-color: #59f6ee; }
   & select {
     font: inherit;
@@ -466,7 +467,7 @@
       background: linear-gradient(90deg, #091327d9, #162957, #091327ed);
       box-shadow: 0 .25em .75em #09132777;
     }
-    & .dw-plate:has(.dw-mini:not(:empty)) { background: #122143; }
+    & .dw-plate:where(:has(.dw-mini:not(:empty))) { background: #122143; }
     & .dw-mini:not(:empty) + .dw-moniker { font-size: 1.25em; }
     & .dw-mini:not(:empty) + .dw-moniker::before,
     & .dw-mini:not(:empty) + .dw-moniker::after { display: none; }
@@ -501,12 +502,17 @@
 
   @media (forced-colors: active) {
     & .dw-board::before, & .dw-halo, & .dw-plinth { display: none; }
+    /* Keep the sticky caption opaque even before the miniature moves in. */
+    & .dw-plate, & .dw-moniker::before, & .dw-moniker::after {
+      background: Canvas;
+      border-radius: 0;
+    }
     & .dw-option:has(:checked), & .dw-tick { border: 2px solid Highlight; }
     & .dw-swatch, & .dw-art, & .dw-portrait { forced-color-adjust: none; }
     & .dw-option:has(:focus-visible), & .dw-input:focus-within, & :is(h1, button):focus-visible {
       outline-color: Highlight;
     }
-    & button[aria-disabled="true"] { color: GrayText; }
+    & .dw-actions button[aria-disabled="true"] { color: GrayText; filter: none; }
   }
 }
 @keyframes dw-select {
