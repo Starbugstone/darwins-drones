@@ -1,0 +1,121 @@
+name: Game checks
+on:
+  pull_request:
+    branches: [develop]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: game-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  game:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    env:
+      RUSTUP_TOOLCHAIN: '1.85.0'
+      CARGO_BUILD_JOBS: '1'
+      RUST_TEST_THREADS: '1'
+      PLAYWRIGHT_ROOT: ${{ github.workspace }}/arcade-tests
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Check the frontend layout
+        id: layout
+        run: |
+          # Include the PR base so deleting the app cannot turn off its checks.
+          app=$(git ls-files --with-tree=HEAD^1 -- frontend \
+            ':!frontend/.gitignore' ':!frontend/verification/parity')
+          if [[ -z "$app" ]]; then
+            echo 'Only the engine and parity fixtures are expected on this PR.'
+            echo 'rust_only=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          for file in frontend/{package.json,package-lock.json,index.html,src/main.ts} \
+                      frontend/{tsconfig.json,vite.config.ts,verification/journey/journey.mjs}; do
+            if [[ ! -s "$file" ]]; then
+              echo "::error::Missing or empty $file"
+              exit 1
+            fi
+          done
+
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6
+        with:
+          node-version: '24.19.0'
+          package-manager-cache: false
+
+      - name: Test the arcade and available preview fixtures
+        run: |
+          shopt -s nullglob
+          node --test --test-concurrency=1 \
+            arcade-tests/club.test.mjs arcade-tests/tiles.test.mjs ./*-preview/*.test.cjs
+          if [[ -f preview-checks/smoke.mjs ]]; then
+            node preview-checks/smoke.mjs --check-replay
+          fi
+
+      - name: Set up Rust and the Wasm target
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update \
+            --component rustfmt --component clippy --target wasm32-unknown-unknown
+          echo "CARGO_TARGET_DIR=$RUNNER_TEMP/target" >> "$GITHUB_ENV"
+
+      - name: Check formatting, lint and test each native crate
+        run: |
+          for manifest in engine/{neural,experiment,web}/Cargo.toml; do
+            cargo fmt --manifest-path "$manifest" --check
+            cargo fetch --manifest-path "$manifest" --locked
+            cargo clippy --manifest-path "$manifest" --frozen --all-targets -- -D warnings
+            cargo test --manifest-path "$manifest" --frozen
+            cargo test --manifest-path "$manifest" --frozen --release
+          done
+
+      - name: Verify wasm-bindgen and build the shared Wasm module once
+        run: |
+          # Release and SHA-256 from engine/web/README.md.
+          tools=$(mktemp -d "$RUNNER_TEMP/wasm-bindgen.XXXXXXXX")
+          trap 'rm -rf -- "$tools"' EXIT
+          cli=wasm-bindgen-0.2.100-x86_64-unknown-linux-musl
+          curl -q --proto '=https' --proto-redir '=https' -fsSL --retry 3 -o "$tools/$cli.tar.gz" \
+            "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.100/$cli.tar.gz"
+          echo "63d6a38deb65bd7023c02bdf382ab66b0d2c0241c8582fd3413b5a808b8aeb5b  $tools/$cli.tar.gz" | sha256sum -c -
+          tar -xzf "$tools/$cli.tar.gz" -C "$tools" --strip-components=1 "$cli/wasm-bindgen"
+          PATH="$tools:$PATH" bash engine/web/build.sh
+
+      - name: Install locked Playwright and headless Chromium
+        run: |
+          npm ci --prefix arcade-tests --ignore-scripts --no-audit --no-fund
+          arcade-tests/node_modules/.bin/playwright install --with-deps --only-shell chromium
+
+      - name: Compare Node and Chromium worker outcomes
+        run: |
+          node frontend/verification/parity/run.mjs
+          node frontend/verification/parity/run.mjs --courses
+          node frontend/verification/parity/run.mjs --recovery
+
+      - name: Check, test and build the Vue app
+        if: steps.layout.outputs.rust_only != 'true'
+        working-directory: frontend
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run typecheck
+          npm test
+          npm run build
+          npm run build:offline
+
+      - name: Exercise the offline game and saved bots in isolated browsers
+        if: steps.layout.outputs.rust_only != 'true'
+        env:
+          BUILD_REVISION: ${{ github.sha }}
+        run: |
+          evidence=$(mktemp -d "$RUNNER_TEMP/journey.XXXXXXXX")
+          trap 'rm -rf -- "$evidence"' EXIT
+          node frontend/verification/journey/journey.mjs \
+            "$PWD/frontend/dist-offline/index.html" "$evidence/results" --memory
