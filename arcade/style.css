@@ -181,8 +181,11 @@ button, select, input { font: inherit; }
 }
 
 .arcade-gear .arcade-icon { width: 1.72rem; height: 1.72rem; }
-.arcade-nav a:hover { color: white; }
 .arcade-gear:hover, .arcade-close:hover { background: #a4baff22; color: white; }
+
+@media (hover: hover) {
+  .arcade-nav a:hover { color: white; }
+}
 
 @container arcade-bar (width < 59rem) {
   .arcade-bar {
@@ -636,6 +639,8 @@ body[data-section="home"] {
 }
 
 @container cup (width < 39rem) {
+  [data-copy="watch"]:lang(en), [data-copy="cave"]:lang(en) { word-spacing: .1em; }
+
   .cup-kicker { position: relative; z-index: 0; }
 
   .cup-kicker::before {
