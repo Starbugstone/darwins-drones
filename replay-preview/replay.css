@@ -403,6 +403,42 @@
     border-color: CanvasText;
   }
 
+  /* Match the legend's solid and dashed borders over the cave artwork. */
+  .dd-replay .dd-lane::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    forced-color-adjust: none;
+    background: Canvas;
+    border-top: 4px solid CanvasText;
+    outline: 1px solid Canvas;
+  }
+  .dd-replay .dd-ghost::before { border-top-style: dashed; }
+
+  .dd-replay .dd-gate b, .dd-replay .dd-lane i {
+    forced-color-adjust: none;
+    color: CanvasText;
+    background: Canvas;
+    border-color: CanvasText;
+    box-shadow: none;
+  }
+  .dd-replay .dd-lane i::after { forced-color-adjust: auto; }
+  .dd-replay .dd-lane i.dd-lit {
+    background: CanvasText;
+    outline: 2px solid Canvas;
+  }
+  .dd-replay .dd-passed b, .dd-replay .dd-standings .dd-highlight b {
+    forced-color-adjust: none;
+    background: CanvasText;
+    color: Canvas;
+    border-color: Canvas;
+    border-radius: 0;
+  }
+  .dd-replay .dd-standings tr.dd-highlight {
+    outline: 2px solid CanvasText;
+    outline-offset: -3px;
+  }
+
   /* Keep the full input hit area and draw the rail inside it. */
   .dd-replay input { background: Canvas; }
   .dd-replay input::-webkit-slider-runnable-track {
