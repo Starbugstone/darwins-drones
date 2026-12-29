@@ -30,11 +30,11 @@ const t = computed(() => props.lang === 'fr' ? {
 </template>
 
 <style scoped>
-.notices { padding-block: .35rem 1.25rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .86rem; }
+.notices { padding-block: .75rem 1.25rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .86rem; }
 summary { padding-block: .75rem; font-weight: 800; overflow-wrap: anywhere; }
 summary:hover { color: white; }
 section summary { color: var(--cyan); }
-h2 { margin: 1rem 0 0; color: white; font: italic 900 1.05rem var(--display); }
-p { margin: 0; }
-pre { margin: 0 0 1rem; font-size: .8rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+h2 { margin: 1rem 0 .75rem; color: white; font: italic 900 1.05rem var(--display); }
+p { margin: .75rem 0 0; }
+pre { margin: .75rem 0 1rem; font-size: .8rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 </style>
