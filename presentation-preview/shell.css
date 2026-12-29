@@ -14,7 +14,8 @@
 }
 
 :root { color-scheme: dark; }
-:root[data-large] { font-size: 120%; }
+/* Each panel applies its own 1.2rem size from ctx.large. */
+:root[data-large] :is(.gallery-header, .gallery-skip) { font-size: 120%; }
 
 body {
   margin: 0;
@@ -67,7 +68,7 @@ body {
 
 .gallery-brand {
   gap: .55rem;
-  font: italic 900 1.45rem/1 "Exo 2", system-ui, sans-serif;
+  font: italic 900 1.45em/1 "Exo 2", system-ui, sans-serif;
   text-transform: uppercase;
   white-space: nowrap;
 }
@@ -94,7 +95,7 @@ body {
   border-color: #506786;
   background: #0a162b;
   font: inherit;
-  font-size: .85rem;
+  font-size: .85em;
   max-width: 12rem;
 }
 
@@ -137,28 +138,28 @@ body {
   outline-offset: .15rem;
 }
 
-@container gallery (width < 78rem) {
+@container gallery (width < 78em) {
   .gallery-bar { flex-wrap: wrap; gap: .65rem; }
   .gallery-settings { width: 100%; }
   .gallery-header a { flex: 1; max-width: 13rem; }
 }
 
-@container gallery (width < 49rem) {
+@container gallery (width < 49em) {
   .gallery-bar { justify-content: center; padding: .7rem 2%; }
-  .gallery-brand { font-size: 1.22rem; }
+  .gallery-brand { font-size: 1.22em; }
   .gallery-header nav { width: 100%; }
   .gallery-settings { gap: .25rem; }
-  .gallery-header a { font-size: .88rem; padding-inline: .35rem; }
+  .gallery-header a { font-size: .88em; padding-inline: .35rem; }
   .gallery-header button { padding: .4rem .5rem; min-width: 0; }
 }
 
-@container gallery (width < 26rem) {
-  .gallery-header button { font-size: .8rem; padding-inline: .25rem; overflow-wrap: anywhere; }
+@container gallery (width < 26em) {
+  .gallery-header button { font-size: .8em; padding-inline: .25rem; overflow-wrap: anywhere; }
   .gallery-settings { align-items: stretch; }
   .gallery-header a { flex: auto; padding-inline: .2rem; }
 }
 
-@container gallery (width < 22rem) {
+@container gallery (width < 22em) {
   .gallery-settings { display: grid; grid-template-columns: auto 1fr 1.5fr; }
   .gallery-header [aria-pressed] { flex-direction: column; }
 }

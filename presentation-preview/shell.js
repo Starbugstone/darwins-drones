@@ -68,40 +68,51 @@
     root.hidden = false;
     updateHeader();
     if (!mounted.has(active)) mounted.set(active, views[active].mount(root, ctx));
-    else if (active === 'profile') mounted.get(active).refresh();
+    else refreshStorage();
     if (!initial) focusContent();
     window.scrollTo(0, 0);
+  }
+
+  // Both editors recheck this tab's store on refresh. Never import another tab's drafts.
+  function refreshStorage() {
+    if (active !== 'replay') refreshEditor(active);
+  }
+
+  function refreshEditor(name) {
+    const panel = mounted.get(name);
+    // A module may rebuild its form while translating. Keep drafts in the DOM only.
+    const root = document.getElementById(name);
+    const fields = 'input[type="text"], input:not([type]), textarea';
+    const drafts = Array.from(root.querySelectorAll(fields), field => ({
+      value: field.value, start: field.selectionStart, end: field.selectionEnd, direction: field.selectionDirection,
+    }));
+    const controls = 'h1, button, input, select, textarea, a[href], [tabindex]';
+    const focused = document.activeElement;
+    const index = root.contains(focused) ? [...root.querySelectorAll(controls)].indexOf(focused) : -1;
+    panel.refresh();
+    root.querySelectorAll(fields).forEach((field, i) => {
+      const draft = drafts[i];
+      if (!draft) return;
+      if (field.value !== draft.value) field.value = draft.value;
+      if (field.selectionStart !== draft.start || field.selectionEnd !== draft.end || field.selectionDirection !== draft.direction) {
+        field.setSelectionRange(draft.start, draft.end, draft.direction);
+      }
+    });
+    if (index >= 0 && (focused.hidden || !root.contains(document.activeElement))) {
+      const replacement = root.querySelectorAll(controls)[index];
+      if (replacement?.localName === focused.localName && !replacement.hidden) {
+        if (replacement.localName === 'h1') replacement.tabIndex = -1;
+        replacement.focus({ preventScroll: true });
+      } else focusContent();
+    }
   }
 
   function refresh() {
     ctx.reduced = manualReduction || motion.matches;
     updateHeader();
-    // A module may rebuild its form while translating. Keep drafts in the DOM only.
     for (const [name, panel] of mounted) {
-      const root = document.getElementById(name);
-      const fields = 'input[type="text"], input:not([type]), textarea';
-      const drafts = Array.from(root.querySelectorAll(fields), field => ({
-        value: field.value, start: field.selectionStart, end: field.selectionEnd, direction: field.selectionDirection,
-      }));
-      const controls = 'h1, button, input, select, textarea, a[href], [tabindex]';
-      const focused = document.activeElement;
-      const index = root.contains(focused) ? [...root.querySelectorAll(controls)].indexOf(focused) : -1;
-      panel.refresh();
-      root.querySelectorAll(fields).forEach((field, i) => {
-        const draft = drafts[i];
-        if (!draft) return;
-        if (field.value !== draft.value) field.value = draft.value;
-        if (field.selectionStart !== draft.start || field.selectionEnd !== draft.end || field.selectionDirection !== draft.direction) {
-          field.setSelectionRange(draft.start, draft.end, draft.direction);
-        }
-      });
-      if (index >= 0 && !root.contains(document.activeElement)) {
-        const replacement = root.querySelectorAll(controls)[index];
-        if (replacement?.localName === focused.localName) {
-          if (replacement.localName === 'h1') replacement.tabIndex = -1;
-          replacement.focus({ preventScroll: true });
-        } else focusContent();
-      }
+      if (name === 'replay') panel.refresh();
+      else refreshEditor(name);
     }
   }
 
@@ -133,6 +144,13 @@
     document.activeElement.scrollIntoView({ block: 'start' });
   });
   window.addEventListener('hashchange', navigate);
+  window.addEventListener('storage', event => {
+    // A null key indicates a storage clear. Hidden editors catch up on entry.
+    if (event.key === 'darwins-drones.profile.v1' || event.key === null) refreshStorage();
+  });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) refreshStorage();
+  });
   window.addEventListener('pagehide', event => {
     mounted.get('replay')?.pause();
     if (!event.persisted) for (const panel of mounted.values()) panel.destroy();

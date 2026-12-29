@@ -8,7 +8,7 @@ function gallery(hash = '') {
   const document = {};
   function element(localName = 'div') {
     return {
-      localName, attrs: {}, events: {}, hidden: true,
+      localName, attrs: {}, events: {}, hidden: false,
       addEventListener(name, callback) { this.events[name] = callback; },
       setAttribute(key, value) { this.attrs[key] = value; },
       removeAttribute(key) { delete this.attrs[key]; },
@@ -29,11 +29,11 @@ function gallery(hash = '') {
   document.documentElement = element('html');
   const roots = {};
   document.getElementById = id => roots[id];
-  const store = {};
+  const store = { persistent: false };
   let opens = 0;
   function module(name) {
     const root = roots[name] = {
-      ...element(), mounts: 0, refreshes: 0, pauses: 0,
+      ...element(), hidden: true, mounts: 0, refreshes: 0, pauses: 0,
       querySelector() { return this.heading; },
       querySelectorAll(selector) {
         const fields = this.input ? [this.input] : [];
@@ -43,11 +43,13 @@ function gallery(hash = '') {
     };
     function render() {
       root.heading = element('h1');
-      if (name === 'profile') {
+      if (name !== 'replay') {
+        root.persistent = store.persistent;
         root.input = {
-          ...element('input'), value: '', setSelectionRange(start, end) {
+          ...element('input'), value: '', setSelectionRange(start, end, direction) {
             this.selectionStart = start;
             this.selectionEnd = end;
+            this.selectionDirection = direction;
           },
         };
       }
@@ -62,7 +64,7 @@ function gallery(hash = '') {
         render();
         return {
           refresh() { root.refreshes++; render(); },
-          pause() { root.pauses++; },
+          pause() { root.pauses++; root.playing = false; },
           destroy() { root.destroyed = true; },
         };
       },
@@ -80,8 +82,67 @@ function gallery(hash = '') {
     location.hash = hash;
     window.events.hashchange();
   }
-  return { ...roots, go, links, motion, buttons, skip, document, window, opens: () => opens };
+  return { ...roots, store, go, links, motion, buttons, skip, document, window, opens: () => opens };
 }
+
+test('Workshop follows Remember and Forget on return without losing either draft', () => {
+  const { workshop, profile, store, go, buttons, document } = gallery();
+  workshop.input.value = 'Pipette';
+  workshop.input.setSelectionRange(1, 5, 'backward');
+  for (const remember of [true, false]) {
+    go('#profile');
+    store.persistent = remember;
+    profile.input.value = 'Étoile';
+    go('#workshop');
+    assert.equal(workshop.persistent, remember);
+    assert.equal(document.activeElement, workshop.heading);
+    buttons.lang.events.click();
+    assert.equal(workshop.input.value, 'Pipette');
+    assert.equal(workshop.input.selectionDirection, 'backward');
+    assert.equal(profile.input.value, 'Étoile');
+  }
+  assert.equal(workshop.mounts, 1);
+});
+
+test('profile storage changes, clear and page restore recheck only the visible editor', () => {
+  const { workshop, profile, store, window, go, document } = gallery();
+  store.persistent = true;
+  go('#profile');
+  profile.input.value = 'Draft';
+  profile.input.focus();
+  store.persistent = false;
+  window.events.storage({ key: 'other' });
+  assert.equal(profile.refreshes, 0);
+  window.events.storage({ key: 'darwins-drones.profile.v1' });
+  assert.equal(profile.persistent, false);
+  assert.equal(document.activeElement, profile.input);
+  assert.equal(profile.input.value, 'Draft');
+  assert.equal(workshop.refreshes, 0);
+  store.persistent = true;
+  go('#workshop');
+  assert.equal(workshop.persistent, true);
+  store.persistent = false;
+  window.events.storage({ key: null });
+  assert.equal(workshop.persistent, false);
+  window.events.pageshow({ persisted: true });
+  assert.equal(workshop.refreshes, 3);
+});
+
+test('Replay refreshes for display changes only and stays paused on return', () => {
+  const { replay, buttons, go, window } = gallery('#replay');
+  replay.playing = true;
+  window.events.storage({ key: 'darwins-drones.profile.v1' });
+  assert.equal(replay.refreshes, 0);
+  buttons.lang.events.click();
+  buttons.large.events.click();
+  assert.equal(replay.playing, true);
+  go('#workshop');
+  go('#replay');
+  assert.equal(replay.playing, false);
+  assert.equal(replay.pauses, 1);
+  assert.equal(replay.refreshes, 2);
+  assert.equal(replay.mounts, 1);
+});
 
 test('Workshop first, one shared store, replay paused, profile refreshed on return', () => {
   const { workshop, profile, replay, go, links, skip, document, window, opens } = gallery();
