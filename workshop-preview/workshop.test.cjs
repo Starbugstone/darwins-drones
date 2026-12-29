@@ -10,7 +10,8 @@ const custom = { name: 'Étoile', palette: 'orchid', accessory: 'beret', express
 test('standalone uses the primary locale and restores manual motion choices after device changes', () => {
   const html = readFileSync(require.resolve('./index.html'), 'utf8');
   const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
-  for (const [language, expected] of [['de-DE', 'en'], ['fr-CA', 'fr']]) {
+  const locales = [['de-DE', 'en'], ['fr', 'fr'], ['FR-CA', 'fr'], ['fr_FR', 'fr'], ['frr', 'en']];
+  for (const [language, expected] of locales) {
     const lang = { setAttribute() {} };
     const reduced = Object.assign(new EventTarget(), { nextElementSibling: {}, setAttribute() {} });
     const large = { checked: false, nextElementSibling: {} };
@@ -27,7 +28,7 @@ test('standalone uses the primary locale and restores manual motion choices afte
       matchMedia: () => motion,
       DDWorkshop: { mount(root, options) { ctx = options; return { refresh() {} }; } },
     });
-    assert.equal(ctx.lang, expected);
+    assert.equal(ctx.lang, expected, language);
     assert.equal(ctx.reduced, true);
     assert.equal(reduced.dispatchEvent(new Event('click', { cancelable: true })), false);
     const chosen = expected === 'en' ? 'fr' : 'en';

@@ -32,7 +32,7 @@
       const language = document.querySelector('[name="lang"]');
       const reduced = document.querySelector('[name="reduced"]');
       const large = document.querySelector('[name="large"]');
-      language.value = /^fr/i.test(navigator.language) ? 'fr' : 'en';
+      language.value = /^fr(?:[-_]|$)/i.test(navigator.language) ? 'fr' : 'en';
       const motion = matchMedia('(prefers-reduced-motion: reduce)');
       let manualReduction = false;
       const ctx = {};
