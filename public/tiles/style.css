@@ -1,0 +1,266 @@
+/* Everything is nested under .prism-tiles so the page around it is untouched. Only the pt-
+   keyframes are global. Layout follows the width of the view, not the window, through the
+   pt container; em in those queries is the view's own text size, so larger text reflows sooner. */
+.prism-tiles {
+  --u: 1rem;
+  --cyan: #59f6ee;
+  --amber: #ffbf53;
+  --soft: #c6cff5;
+  --edge: rgb(150 164 255 / 0.22);
+  --panel: linear-gradient(170deg, #1c2465, #131a4b);
+  container: pt / inline-size;
+  color: #fff;
+  font-family: var(--body, system-ui), sans-serif;
+  font-size: var(--u);
+  line-height: 1.55;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+
+  /* max() stops this adding to a page that has already enlarged its own root text. */
+  &.is-large { --u: max(1rem, 19px); }
+
+  /* Tile colours: m1 to m5 run dark to bright, g1 to g3 are the ground behind the shape. */
+  .pt-h-c { --m1: #0a5470; --m2: #128aa3; --m3: #2bc5d0; --m4: #59f6ee; --m5: #d6fffb; }
+  .pt-h-a { --m1: #8a3f10; --m2: #cf741c; --m3: #f3992b; --m4: #ffbf53; --m5: #ffecbd; }
+  .pt-h-i { --m1: #292a88; --m2: #4146bd; --m3: #6169ea; --m4: #929bff; --m5: #d5daff; }
+  .pt-h-v { --m1: #4c1d86; --m2: #7932c0; --m3: #a254ec; --m4: #ca8eff; --m5: #f1deff; }
+  .pt-h-r { --m1: #861b4d; --m2: #c22f69; --m3: #ee5488; --m4: #ff93b1; --m5: #ffdfe8; }
+  .pt-h-j { --m1: #0b5644; --m2: #138a67; --m3: #2abf89; --m4: #74ecb5; --m5: #d9ffeb; }
+  .pt-h-f { --m1: #4c689a; --m2: #83a3ce; --m3: #b6d0ed; --m4: #dcecfc; --m5: #ffffff; }
+  .pt-h-n { --m1: #0e1838; --m2: #172653; --m3: #20326b; --m4: #2f468c; --m5: #6a80cc; }
+  .pt-g-c { --g1: #06394c; --g2: #0b5a70; --g3: #1b8595; }
+  .pt-g-a { --g1: #6b3209; --g2: #a9590f; --g3: #d38426; }
+  .pt-g-i { --g1: #1c1c60; --g2: #2c2d88; --g3: #474bb4; }
+  .pt-g-v { --g1: #34135d; --g2: #552389; --g3: #7a3cb8; }
+  .pt-g-r { --g1: #5e1235; --g2: #8d214d; --g3: #bd416e; }
+  .pt-g-j { --g1: #07402f; --g2: #0d6349; --g3: #1c8b67; }
+  .pt-g-f { --g1: #8aa4cc; --g2: #dce9fa; --g3: #f3f8ff; }
+  .pt-g-n { --g1: #0a1330; --g2: #14204c; --g3: #223370; }
+  /* Midnight samples sit on frost. The mosaics' own midnight tones are too close together to show
+     a shape's facets there, so this pair spreads them out. No mosaic uses it. */
+  .pt-h-n.pt-g-f { --m1: #0a1230; --m2: #1b2c66; --m3: #2c4492; --m4: #4a66bd; --m5: #6a80cc; }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  h1, h2, h3, p, ul { margin: 0; padding: 0; }
+  h1, h2, h3, .pt-name {
+    color: #fff;
+    font-family: var(--display, system-ui), sans-serif;
+    font-style: italic;
+    font-weight: 900;
+    letter-spacing: -0.01em;
+    line-height: 1.08;
+    text-wrap: balance;
+  }
+  h2 { font-size: calc(var(--u) * 2.1); }
+  h3 { font-size: calc(var(--u) * 1.3); }
+  p { color: var(--soft); text-wrap: pretty; }
+  svg { display: block; }
+  :focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
+  [tabindex="-1"]:focus-visible { outline-offset: 6px; border-radius: 0.25rem; }
+
+  .pt-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .pt-page, .pt-hero, .pt-desk, .pt-side, .pt-cards { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .pt-page { gap: clamp(3rem, 7cqi, 5rem); max-width: calc(1200px + 2 * var(--pad)); margin-inline: auto; padding: var(--pad); --pad: clamp(1rem, 4cqi, 2.5rem); }
+  .pt-icon { flex: none; width: 1.25em; height: 1.25em; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* Buttons */
+  button { margin: 0; border: 0; padding: 0; background: none; color: inherit; font: inherit; cursor: pointer; touch-action: manipulation; }
+  .pt-button {
+    display: inline-flex; align-items: center; justify-content: center; gap: 0.5em;
+    min-width: calc(var(--u) * 2.75); min-height: calc(var(--u) * 2.75); padding: 0.4rem 0.9rem;
+    border: 1px solid rgb(150 164 255 / 0.38); border-radius: 0.7rem;
+    background: #2b358c; box-shadow: 0 3px 0 #0a1038;
+    font-weight: 700; line-height: 1.2;
+    &:hover { background: #3a46ab; }
+    &:active:not([aria-disabled="true"]) { transform: translateY(2px); box-shadow: 0 1px 0 #0a1038; }
+    &[aria-disabled="true"] { background: #1a2260; color: #929dd0; cursor: default; }
+    &[aria-pressed="true"] { border-color: var(--amber); background: var(--amber); color: #1a1338; }
+  }
+  .pt-square { padding: 0; }
+  .pt-main {
+    min-height: calc(var(--u) * 3.1); padding-inline: 1.3rem;
+    border-color: #ffdc9c; background: var(--amber); box-shadow: 0 4px 0 #a45c12; color: #1a1338;
+    &:hover { background: #ffd07d; }
+    &:active:not([aria-disabled="true"]) { box-shadow: 0 2px 0 #a45c12; }
+  }
+
+  /* Title */
+  .pt-hero { position: relative; isolation: isolate; gap: 2rem; align-items: center; padding-block: clamp(0.5rem, 3cqi, 2.5rem); }
+  .pt-intro { display: grid; justify-items: start; gap: 1.1rem; }
+  .pt-cup { color: var(--amber); font-weight: 700; }
+  h1 { font-size: clamp(var(--u) * 2.7, 7.2cqi, var(--u) * 5.4); line-height: 0.95; text-shadow: 0 0.05em 0 #4335b8; }
+  .pt-lead { max-width: 34em; font-size: calc(var(--u) * 1.15); }
+  .pt-cluster {
+    display: grid; grid-template: repeat(3, minmax(0, 1fr)) / repeat(5, minmax(0, 1fr)); gap: 0.6rem;
+    width: 100%; max-width: 32rem; aspect-ratio: 5 / 3; margin-inline: auto;
+    background: radial-gradient(closest-side, rgb(110 92 255 / 0.5), transparent);
+    .pt-tile { width: 100%; height: 100%; animation: pt-bob 7s ease-in-out infinite alternate; }
+    .pt-tile:nth-child(3n + 1) { animation-delay: -2.4s; }
+    .pt-tile:nth-child(3n + 2) { animation-delay: -5.1s; }
+  }
+  .pt-spark {
+    position: absolute; z-index: -1; aspect-ratio: 1; background: #d9e2ff; opacity: 0.25; pointer-events: none;
+    clip-path: polygon(50% 0, 58% 42%, 100% 50%, 58% 58%, 50% 100%, 42% 58%, 0 50%, 42% 42%);
+    animation: pt-twinkle 4s ease-in-out infinite;
+  }
+
+  /* Section headings */
+  .pt-heading { display: grid; align-items: center; gap: 0.6rem 1rem; margin-bottom: 1.5rem; }
+  .pt-heading p { grid-column: 1 / -1; max-width: 46em; }
+  .pt-badge { display: inline-flex; justify-self: start; align-items: center; gap: 0.4em; padding: 0.2rem 0.7rem; border: 1px solid rgb(89 246 238 / 0.5); border-radius: 0.6rem; color: var(--cyan); font-size: calc(var(--u) * 0.9); font-weight: 700; }
+
+  /* Gallery */
+  .pt-cards { gap: 1.25rem; list-style: none; }
+  .pt-card {
+    position: relative; display: flex; flex-direction: column; overflow: hidden;
+    border: 1px solid var(--edge); border-radius: 1rem; background: var(--panel);
+    transition: transform 0.2s, border-color 0.2s;
+    &:hover { border-color: var(--cyan); transform: translateY(-3px); }
+    &.is-current { border-color: var(--amber); box-shadow: inset 0 0 0 1px var(--amber); }
+    &.is-current .pt-cue { color: var(--amber); }
+    &.is-current .pt-cue .pt-icon { display: none; }
+  }
+  .pt-picture { flex: none; width: 100%; height: auto; padding: 0.6rem; background: #0a1233; }
+  .pt-caption { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 0.4rem; padding: 0.9rem 1.1rem 1.1rem; }
+  .pt-pick {
+    text-align: start;
+    &::after { content: ""; position: absolute; inset: 0; border-radius: 1rem; }
+    &:focus-visible { outline: 0; }
+    &:focus-visible::after { outline: 3px solid var(--cyan); outline-offset: -3px; }
+  }
+  .pt-cue { display: inline-flex; align-items: center; gap: 0.4em; margin-top: auto; padding-top: 0.3rem; color: var(--cyan); font-weight: 700; }
+
+  .pt-key { display: none; color: var(--soft); font-size: calc(var(--u) * 0.9); line-height: 1.3; list-style: none; text-align: center; .pt-tile { width: min(100%, var(--u) * 5); } }
+
+  /* Display board. On phones the frame runs edge to edge: twelve tiles only clear 24px each at
+     320px when they get the full width. */
+  .pt-board { scroll-margin-top: 5rem; }
+  .pt-desk, .pt-side { gap: 1.25rem; align-items: start; min-width: 0; }
+  .pt-frame, .pt-panel { min-width: 0; border: 1px solid var(--edge); background: var(--panel); }
+  .pt-frame { margin-inline: calc(-1 * var(--pad)); border-inline-width: 0; box-shadow: 0 5px 0 #0a1038; }
+  .pt-bar, .pt-title, .pt-tools, .pt-zoom { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+  .pt-bar { justify-content: space-between; gap: 0.75rem 1.25rem; padding: 0.9rem var(--pad); }
+  .pt-title { flex-wrap: nowrap; }
+  .pt-title h3 { margin-inline-start: 0.4rem; font-size: calc(var(--u) * 1.3); }
+  .pt-tools { flex: 1 1 100%; gap: 0.6rem 1rem; .pt-button:not(.pt-square) { flex: 1 1 auto; padding-inline: 0.6rem; } }
+  .pt-zoom { flex: 1 1 auto; gap: 0.4rem; }
+  output { flex: 1 1 auto; min-width: 3em; color: #fff; font-variant-numeric: tabular-nums; font-weight: 700; text-align: center; }
+  /* The height limit keeps a fitted mosaic whole on short screens too. */
+  .pt-view {
+    position: relative; width: min(100%, max(300px, (100svh - 6rem) * 1.5)); aspect-ratio: 3 / 2; margin-inline: auto; overflow: hidden; background: #060c24;
+    &.is-zoomed { overflow: auto; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: #6a78dc #111a4a; }
+  }
+  .pt-row { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .pt-cell {
+    position: relative; aspect-ratio: 1; min-width: 0; border-radius: 13%;
+    &::after { content: ""; position: absolute; inset: 2%; border-radius: inherit; }
+    &:hover::after { box-shadow: inset 0 0 0 2px #fff; }
+    &[aria-selected="true"]::after { outline: 3px solid #fff; outline-offset: -3px; box-shadow: inset 0 0 0 5px #15104a; }
+    &:focus-visible { outline: 0; }
+    &:focus-visible::after { outline: 3px solid var(--cyan); outline-offset: -3px; box-shadow: inset 0 0 0 5px #15104a; }
+    .pt-tile { width: 100%; height: 100%; transition: opacity 0.2s; }
+  }
+  /* Dim the artwork, not the cell, so focus and selection rings stay at full strength. */
+  .pt-grid.is-spotlit .pt-cell:not(.is-match) .pt-tile { opacity: 0.2; }
+  .pt-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 2rem; padding: 0.8rem var(--pad) 1rem; }
+  .pt-keys { color: #a3aee2; font-size: calc(var(--u) * 0.9); }
+
+  /* Close-up and palette */
+  .pt-panel { display: grid; gap: 0.75rem; padding: 1.1rem; border-radius: 1rem; }
+  .pt-close {
+    display: grid; grid-template-columns: calc(var(--u) * 5.5) minmax(0, 1fr); gap: 1rem; align-items: center;
+    .pt-tile { width: 100%; height: auto; filter: drop-shadow(0 4px 0 #0a1038); }
+  }
+  .pt-name { font-size: calc(var(--u) * 1.25); margin-bottom: 0.3rem; }
+  .pt-count { padding-top: 0.75rem; border-top: 1px solid var(--edge); color: #fff; }
+  .pt-legend { display: flex; flex-wrap: wrap; gap: 0 0.6rem; b { color: #fff; } }
+  .pt-shapes, .pt-colours { display: grid; gap: 0.4rem; }
+  .pt-shapes { grid-template-columns: repeat(auto-fill, minmax(calc(var(--u) * 2.75), 1fr)); }
+  .pt-colours { grid-template-columns: repeat(4, 1fr); }
+  .pt-swatch {
+    border-radius: 0.6rem;
+    .pt-tile { width: 100%; height: auto; }
+    &:hover { filter: brightness(1.2); }
+    &[aria-pressed="true"] { outline: 3px solid #fff; outline-offset: 2px; }
+    &:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
+  }
+  .pt-ink {
+    min-height: calc(var(--u) * 2.75); border: 1px solid rgb(255 255 255 / 0.25);
+    --ink: linear-gradient(105deg, var(--m5) 18%, var(--m4) 0 42%, var(--m3) 0 66%, var(--m2) 0 86%, var(--m1) 0);
+    background: var(--ink);
+  }
+
+  /* Forced colours remove the gradient, which is all a colour button shows. There, each one
+     becomes a chip that keeps its colour beside its name, taken from the button's own label. */
+  @media (forced-colors: active) {
+    .pt-colours { grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--u) * 8), 1fr)); }
+    .pt-ink {
+      display: flex; align-items: center; gap: 0.4rem; padding: 0.4rem;
+      &::before { content: ""; flex: none; width: calc(var(--u) * 1.4); aspect-ratio: 1; border: 1px solid ButtonText; border-radius: 0.3rem; background: var(--ink); forced-color-adjust: none; }
+      &::after { content: attr(aria-label); flex: 1; min-width: 0; font-size: calc(var(--u) * 0.9); line-height: 1.2; text-align: start; }
+      &[aria-pressed="true"] { forced-color-adjust: none; border-color: Highlight; outline-color: Highlight; background: Highlight; color: HighlightText; }
+      &:focus-visible { outline-color: CanvasText; }
+    }
+    /* The amber fill goes too, so a pressed toggle gets a system fill and a ring inside its edge.
+       Keyboard focus keeps its own ring outside. */
+    .pt-button[aria-pressed="true"] {
+      position: relative; forced-color-adjust: none; border-color: Highlight; background: Highlight; box-shadow: none; color: HighlightText;
+      &::after { content: ""; position: absolute; inset: 2px; border: 2px solid HighlightText; border-radius: 0.5rem; }
+      &:focus-visible { outline-color: CanvasText; }
+    }
+  }
+
+  @media (hover: none) { .pt-keys { display: none; } }
+
+  /* The rules above are the phone layout. These only ever add to it: at an exact breakpoint a
+     browser can match both sides of a "below / from" pair. */
+  @container pt (width >= 34em) {
+    .pt-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .pt-card:first-child, .pt-card:last-child { grid-column: span 2; }
+    .pt-card:last-child { flex-direction: row; }
+    .pt-card:last-child .pt-picture { width: 50%; }
+    .pt-frame { margin-inline: 0; padding: 0.6rem; border-inline-width: 1px; border-radius: 1rem; }
+    .pt-bar { padding: 0.3rem 0.3rem 0.9rem; }
+    .pt-foot { padding: 0.8rem 0.4rem 0.3rem; }
+    .pt-view { border-radius: 0.7rem; }
+    .pt-close { grid-template-columns: calc(var(--u) * 6.5) minmax(0, 1fr); }
+  }
+  @container pt (width >= 40em) {
+    .pt-heading { grid-template-columns: auto 1fr; }
+    .pt-side { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .pt-title h3 { font-size: calc(var(--u) * 1.45); }
+    .pt-tools, .pt-zoom { flex: none; }
+    .pt-tools .pt-button:not(.pt-square) { flex: none; padding-inline: 0.9rem; }
+  }
+  @container pt (width >= 50em) {
+    .pt-hero { grid-template-columns: minmax(0, 1fr) minmax(0, 0.85fr); gap: 3rem; }
+  }
+  @container pt (width >= 60em) {
+    .pt-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .pt-card:last-child { grid-column: auto; flex-direction: column; }
+    .pt-card:last-child .pt-picture { width: 100%; }
+    /* The featured card is as tall as the two beside it. Its caption uses that height for a
+       key to the mosaic's tiles, with the status moved up beside the name. */
+    .pt-card:first-child {
+      grid-row: span 2;
+      h3 { font-size: calc(var(--u) * 2); }
+      .pt-caption { display: grid; grid-template: auto auto 1fr / minmax(0, 1fr) auto; gap: 0.5rem 1.5rem; padding: 1.2rem 1.5rem; }
+      .pt-caption > p { grid-area: 2 / 1 / 3 / 3; font-size: calc(var(--u) * 1.1); }
+      .pt-caption > .pt-cue { grid-area: 1 / 2; align-self: center; margin: 0; padding: 0; }
+    }
+    .pt-key {
+      grid-area: 3 / 1 / 4 / 3; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); align-content: center; gap: 0.75rem;
+      margin-top: 0.5rem; padding-top: 1rem; border-top: 1px solid var(--edge);
+      li { display: grid; justify-items: center; align-content: start; gap: 0.4rem; }
+    }
+    .pt-desk { grid-template-columns: minmax(0, 1fr) calc(var(--u) * 19); }
+    .pt-side { grid-template-columns: minmax(0, 1fr); }
+    .pt-close { grid-template-columns: calc(var(--u) * 7.5) minmax(0, 1fr); }
+  }
+
+  &.is-still { *, *::before, *::after { animation: none !important; transition: none !important; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+}
+
+@keyframes pt-bob { from { transform: translateY(-3%); } to { transform: translateY(3%); } }
+@keyframes pt-twinkle { 0%, 100% { opacity: 0.15; transform: scale(0.6); } 50% { opacity: 0.9; transform: scale(1); } }
