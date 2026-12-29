@@ -554,7 +554,13 @@ async function exercise(page, run) {
     const target = profile.locator('[name=alias]:focus-visible, [data-action=save-profile]:focus-visible');
     assert(await target.isVisible(), 'Expected keyboard focus on Nickname or Save profile after Remember disappeared');
     assert(await target.isEnabled(), 'Profile returned focus to a disabled control');
-    run.optInFocus = await target.evaluate(el => {
+    run.optInFocus = await focusEvidence(target);
+    assert(run.optInFocus.visible, 'Focused profile control is covered or offscreen');
+    assert(run.optInFocus.outline, 'No visible focus outline after opting in');
+    await capture('remember-keyboard');
+  }
+  function focusEvidence(target) {
+    return target.evaluate(el => {
       const { x, y, width, height } = el.getBoundingClientRect();
       const hit = document.elementFromPoint(x + width / 2, y + height / 2);
       const style = getComputedStyle(el);
@@ -562,9 +568,6 @@ async function exercise(page, run) {
         style.outlineColor !== 'rgba(0, 0, 0, 0)' ? style.outline : '';
       return { control: el.name || el.dataset.action, visible: el.contains(hit), outline };
     });
-    assert(run.optInFocus.visible, 'Focused profile control is covered or offscreen');
-    assert(run.optInFocus.outline, 'No visible focus outline after opting in');
-    await capture('remember-keyboard');
   }
   async function workshopQuota() {
     step('Workshop write fails after consent');
@@ -611,24 +614,42 @@ async function exercise(page, run) {
     await open('profile');
     await expectText(profile.locator('.dp-caption bdi'), 'Étoile');
   }
-  async function staleProfile() {
-    step('another tab saves a newer profile');
+  const conflict = t(/(?=.*\btab\b)(?=.*reload)/i, /(?=.*onglet)(?=.*recharg)/i);
+  async function conflictFocus(panel) {
+    step('another tab saves while Forget has keyboard focus');
+    const field = panel.locator('[name=alias]');
+    assert.equal(await field.inputValue(), 'Zoé');
+    await field.fill('Léa');
+    await page.bringToFront();
     await edit(alias, 'Brouillon');
+    await tabTo(forget);
+    assert(await forget.evaluate(el => el.matches(':focus-visible')), 'Forget must have keyboard focus');
+    await field.press('Enter');
+    await expectText(panel.locator('.dp-id bdi'), 'Léa');
+
+    // Inspect the storage event's result before any navigation or locator can move focus.
+    await profile.getByRole('status').filter({ hasText: conflict }).waitFor();
+    assert(!await forget.isVisible(), 'Forget stayed visible after a conflict');
+    assert.equal(await alias.inputValue(), 'Brouillon', 'The other tab replaced an unsaved draft');
+    assert(await alias.evaluate(el => document.activeElement === el && el.matches(':focus-visible')),
+      'Expected focus to transfer from Forget to Nickname and stay there');
+    run.conflictFocus = await focusEvidence(alias);
+    assert(run.conflictFocus.visible && run.conflictFocus.outline, 'Nickname focus is covered or missing');
+    await page.screenshot({ path: join(out, `${id}-conflict-focus.png`) });
+    await page.keyboard.press('End');
+    await page.keyboard.press('x');
+    assert.equal(await alias.inputValue(), 'Brouillonx', 'Keyboard input did not reach Nickname');
+    await page.keyboard.press('Backspace');
+    assert.equal(await alias.inputValue(), 'Brouillon');
+  }
+  async function staleProfile() {
     const other = await page.context().newPage();
     try {
       await other.goto(url + '#profile');
-      const panel = view(other, 'profile');
-      const field = panel.locator('[name=alias]');
-      assert.equal(await field.inputValue(), 'Zoé');
-      await field.fill('Léa');
-      await field.press('Enter');
-      await expectText(panel.locator('.dp-id bdi'), 'Léa');
+      await conflictFocus(view(other, 'profile'));
     } finally {
       await other.close();
     }
-    // The active editor must react to the storage event before navigation refreshes it.
-    const conflict = t(/(?=.*\btab\b)(?=.*reload)/i, /(?=.*onglet)(?=.*recharg)/i);
-    await profile.getByRole('status').filter({ hasText: conflict }).waitFor();
     await open('workshop');
     await expectText(saveLook, apply);
     await capture('stale-workshop');
@@ -676,6 +697,14 @@ async function exercise(page, run) {
       if (composed) assert.equal(await portrait(panel), saved ? savedArt : originalArt);
       await writeFile(join(out, `${id}-reopen-${saved ? 'saved' : 'forgotten'}.aria.txt`),
         await panel.ariaSnapshot());
+      if (!composed && saved && width !== 360) {
+        await conflictFocus(panel);
+        // Restore the nickname from the newer tab for the existing reload and Forget checks.
+        const field = panel.locator('[name=alias]');
+        await field.fill('Zoé');
+        await field.press('Enter');
+        await expectText(panel.locator('.dp-id bdi'), 'Zoé');
+      }
     } finally {
       await fresh.close();
     }
