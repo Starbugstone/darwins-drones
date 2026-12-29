@@ -32,7 +32,7 @@ Mutations return `{ ok, persistent }`. An ordinary in-memory save succeeds. Inva
 
 Profile keeps a valid nickname edit in memory. For a failed look save, Profile keeps the last accepted look and Workshop retains the draft. **Undo** restores the accepted look in Workshop. A subsequent explicit **Apply** updates the look in this tab only.
 
-A failed removal never reports success. Unreadable records require explicit removal before replacement. If access was denied at startup, reload to retry.
+A failed removal never reports success. Unreadable records require explicit removal before replacement. Reloading after a conflict or storage denial discards unsaved edits in this tab and tries to open the latest saved copy.
 
 Before a write or removal, the store compares the exact bytes seen earlier and checks the result afterward. A detected conflict blocks replacement until reload. Web Storage has no atomic compare-and-swap, so truly simultaneous updates can still race.
 
