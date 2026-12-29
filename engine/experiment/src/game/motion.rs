@@ -19,6 +19,7 @@ const _: () = assert!((2.0 * PUSH + FALL) / DRAG < RADIUS);
 impl Pip {
     pub(super) fn step(&mut self, cave: &Cave, choices: [f32; 2]) {
         self.drift(choices);
+        let scrolling = cave.scroll.is_some();
         let left = RADIUS - self.x;
         let end = cave.length() - RADIUS;
         let right = self.x - end;
@@ -30,11 +31,11 @@ impl Pip {
             let Some([nx, ny, _]) = hit else { continue };
             // The other face of a corner can also be the room's end.
             if self.x < RADIUS {
-                self.clear_corner(nx, ny, [1.0, 0.0, RADIUS - self.x]);
+                self.clear_corner(nx, ny, [1.0, 0.0, RADIUS - self.x], scrolling);
             } else if self.x > end {
-                self.clear_corner(nx, ny, [-1.0, 0.0, self.x - end]);
+                self.clear_corner(nx, ny, [-1.0, 0.0, self.x - end], scrolling);
             } else if let Some(second) = cave.touch(wall, self.x, self.y) {
-                self.clear_corner(nx, ny, second);
+                self.clear_corner(nx, ny, second, scrolling);
             }
         }
     }
@@ -89,7 +90,13 @@ impl Pip {
     // Where two steep faces meet, pushing straight out of the second can
     // put the bubble back inside the first. Slide along the first face to
     // clear both, without a second bounce or damage charge.
-    fn clear_corner(&mut self, first_x: f32, first_y: f32, [nx, ny, depth]: [f32; 3]) {
+    fn clear_corner(
+        &mut self,
+        first_x: f32,
+        first_y: f32,
+        [nx, ny, depth]: [f32; 3],
+        scrolling: bool,
+    ) {
         let dot = first_x * nx + first_y * ny;
         if dot < 0.0 {
             let travel = depth / (1.0 - dot * dot);
@@ -103,10 +110,18 @@ impl Pip {
         if into > 0.0 {
             self.dx += nx * into;
             self.dy += ny * into;
-            if self.dx * first_x + self.dy * first_y < 0.0 {
+            // The first contact left no speed into its face. Undoing speed
+            // into the second can only drive Pip back there if they face
+            // each other. Otherwise a negative value is rounding, often from
+            // touching one slope twice. Single rooms keep that v2 stop.
+            let wedged = dot < 0.0 || !scrolling;
+            if wedged && self.dx * first_x + self.dy * first_y < 0.0 {
                 self.dx = 0.0;
                 self.dy = 0.0;
             }
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
