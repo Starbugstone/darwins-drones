@@ -37,6 +37,12 @@ let focused;
 let scrolled;
 globalThis.document = { createElement: (name) => new Node(name), createElementNS: (_, name) => new Node(name) };
 globalThis.matchMedia = () => ({ matches: false });
+const observers = new Set();
+globalThis.ResizeObserver = class {
+  constructor(callback) { this.callback = callback; }
+  observe() { observers.add(this); }
+  disconnect() { observers.delete(this); }
+};
 
 function show(options, root = new Node('main')) {
   mount(root, options);
@@ -260,6 +266,109 @@ test('zoom stops at both ends, and a language change keeps the place', () => {
   assert.equal(french.root.byClass('pt-grid')[0].style.width, '300%');
   french.labelled('Ajuster pour voir toute la mosaïque').click();
   assert.equal(french.root.byClass('pt-grid')[0].style.width, '100%');
+});
+
+// Gives a mounted board real sizes, and scrolling that is cut short at the edges as in a browser.
+function layOut(page, width, scrollbar = 0) {
+  const view = page.root.byClass('pt-view')[0];
+  const fit = (outer) => ({ width: Math.max(outer - scrollbar, 0), height: Math.max((outer * 2) / 3 - scrollbar, 0) });
+  const size = fit(width);
+  const zoom = () => parseFloat(page.root.byClass('pt-grid')[0].style.width) / 100;
+  const whole = { width: () => size.width * zoom(), height: () => (size.width * zoom() * 2) / 3 };
+  const pan = { left: 0, top: 0 };
+  const cut = (side, value) => Math.min(Math.max(Math.round(value), 0), Math.round(whole[side]() - size[side]));
+  const read = (target, name, get, set) => Object.defineProperty(target, name, { get, set, configurable: true });
+  read(view, 'clientWidth', () => size.width);
+  read(view, 'clientHeight', () => size.height);
+  read(view, 'scrollWidth', whole.width);
+  read(view, 'scrollHeight', whole.height);
+  read(view, 'scrollLeft', () => pan.left, (value) => { pan.left = cut('width', value); });
+  read(view, 'scrollTop', () => pan.top, (value) => { pan.top = cut('height', value); });
+  const cell = () => (size.width * zoom()) / COLUMNS;
+  page.cells.forEach((node, index) => {
+    read(node, 'offsetLeft', () => (index % COLUMNS) * cell());
+    read(node, 'offsetTop', () => Math.floor(index / COLUMNS) * cell());
+    read(node, 'offsetWidth', cell);
+    read(node, 'offsetHeight', cell);
+  });
+  const scrolled = () => view.listeners.scroll();
+  return {
+    pan,
+    panTo(left, top) { view.scrollLeft = left; view.scrollTop = top; scrolled(); },
+    resize(next, { scrollFirst = false } = {}) {
+      Object.assign(size, fit(next));
+      view.scrollLeft = pan.left;
+      view.scrollTop = pan.top;
+      if (scrollFirst) scrolled();
+      for (const { callback } of observers) callback();
+      scrolled();
+    },
+    middle: () => [(pan.left + size.width / 2) / whole.width(), (pan.top + size.height / 2) / whole.height()],
+    shows(index) {
+      const [left, top] = [(index % COLUMNS) * cell(), Math.floor(index / COLUMNS) * cell()];
+      return left >= pan.left - 1 && top >= pan.top - 1 && left + cell() <= pan.left + size.width + 1 && top + cell() <= pan.top + size.height + 1;
+    },
+  };
+}
+
+function zoomedBoard(cell = 95, scrollbar = 0) {
+  observers.clear();
+  const page = show();
+  const board = layOut(page, 855, scrollbar);
+  page.cards[3].click();
+  page.cells[cell].click();
+  for (let i = 0; i < 3; i += 1) page.labelled('Zoom in').click();
+  return { page, board };
+}
+
+test('a zoomed board keeps the selected tile in view when it is resized', () => {
+  for (const scrollFirst of [false, true]) {
+    const { page, board } = zoomedBoard();
+    assert.deepEqual(board.pan, { left: 1710, top: 1140 });
+    for (const width of [686, 320, 32, 0, 855]) {
+      board.resize(width, { scrollFirst });
+      if (width) assert.ok(board.shows(95), `row 8, column 12 at ${width}px`);
+    }
+    assert.deepEqual(board.pan, { left: 1710, top: 1140 });
+    assert.equal(page.selected(), 95);
+  }
+
+  // Scrollbars stay the same width on a smaller board, so they take more from a tile at the edge.
+  const { board } = zoomedBoard(40, 15);
+  board.panTo(420, 285);
+  assert.ok(board.shows(40));
+  board.resize(320);
+  assert.ok(board.shows(40), 'row 4, column 5 at the bottom edge');
+});
+
+test('resizing keeps the place the visitor panned to and leaves focus alone', () => {
+  const { page, board } = zoomedBoard();
+  board.panTo(500, 300);
+  assert.ok(!board.shows(95));
+  const before = board.middle();
+  focused = page.labelled('Zoom in');
+  for (const width of [686, 320, 855]) {
+    board.resize(width);
+    board.middle().forEach((place, axis) => assert.ok(Math.abs(place - before[axis]) < 0.001, `${width}px`));
+  }
+  assert.deepEqual(board.pan, { left: 500, top: 300 });
+  assert.equal(focused, page.labelled('Zoom in'));
+  assert.equal(page.selected(), 95);
+
+  board.resize(686);
+  board.panTo(0, 0);
+  board.resize(855);
+  assert.deepEqual(board.pan, { left: 0, top: 0 });
+});
+
+test('only the current view watches for resizing, and its cleanup stops that', () => {
+  observers.clear();
+  const root = new Node('main');
+  mount(root);
+  const stop = mount(root);
+  assert.equal(observers.size, 1);
+  stop();
+  assert.equal(observers.size, 0);
 });
 
 test('sparkles and motion follow their options', () => {

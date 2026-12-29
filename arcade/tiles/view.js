@@ -5,6 +5,12 @@ import { COPY } from './copy.js';
 const SVG = 'http://www.w3.org/2000/svg';
 const ZOOMS = [1, 1.5, 2, 3];
 
+// The two directions a zoomed board pans in, with the tile index and tile count along each.
+const AXES = [
+  { start: 'scrollLeft', shown: 'clientWidth', total: 'scrollWidth', count: COLUMNS, at: (cell) => cell % COLUMNS },
+  { start: 'scrollTop', shown: 'clientHeight', total: 'scrollHeight', count: ROWS, at: (cell) => Math.floor(cell / COLUMNS) },
+];
+
 const ICONS = {
   arrow: 'M4 10H15M10.5 5L15.5 10L10.5 15',
   back: 'M12.5 4.5L7 10L12.5 15.5',
@@ -29,6 +35,7 @@ const SPARKS = [
 
 // What each root was last showing, so a language or text-size change keeps the visitor's place.
 const lastShown = new WeakMap();
+const running = new WeakMap();
 let mounts = 0;
 
 // Palette samples need a ground their shape stands out from. Only midnight is dark enough to need a pale one.
@@ -60,7 +67,8 @@ function button(attributes, onClick, ...children) {
  * Draws the tile gallery and display board inside `root`, replacing whatever is there.
  * `large` raises text to at least 19px, `reduced` stops all motion, `particles` adds the sparkles.
  * Calling it again on the same `root` keeps the chosen mosaic, tile, zoom and spotlight.
- * It adds no timers and no listeners outside `root`, so clearing `root` removes it completely.
+ * It adds no timers and no listeners outside `root`. Returns a function that stops watching the
+ * board's size. Call it before clearing `root`; mounting again on the same `root` does it for you.
  */
 export function mount(root, { lang = 'en', large = false, reduced = false, particles = true } = {}) {
   const language = Object.hasOwn(COPY, lang) ? lang : 'en';
@@ -68,6 +76,7 @@ export function mount(root, { lang = 'en', large = false, reduced = false, parti
   const id = `pt${++mounts}-`;
   const state = lastShown.get(root) ?? { mosaic: 0, cell: focusCell(0), sample: null, zoom: 0, spotlight: false };
   lastShown.set(root, state);
+  running.get(root)?.();
 
   function focusCell(index) {
     const [row, column] = MOSAICS[index].focus;
@@ -157,6 +166,7 @@ export function mount(root, { lang = 'en', large = false, reduced = false, parti
       ...cells.slice(row * COLUMNS, (row + 1) * COLUMNS).map(({ node }) => node))));
   grid.addEventListener('keydown', moveBetweenTiles);
   const view = el('div', { class: 'pt-view' }, grid);
+  view.addEventListener('scroll', notePan);
 
   const step = (by) => {
     showMosaic((state.mosaic + by + MOSAICS.length) % MOSAICS.length);
@@ -217,6 +227,8 @@ export function mount(root, { lang = 'en', large = false, reduced = false, parti
 
   // Showing things
 
+  let chosen;
+  let placed;
   const tiles = () => MOSAICS[state.mosaic].tiles;
   const isStill = () => reduced || matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -326,14 +338,44 @@ export function mount(root, { lang = 'en', large = false, reduced = false, parti
   }
 
   function centreView() {
-    if (state.zoom === 0) {
-      view.scrollLeft = 0;
-      view.scrollTop = 0;
-      return;
-    }
     const target = cells[state.cell ?? focusCell(state.mosaic)].node;
-    view.scrollLeft = target.offsetLeft + (target.offsetWidth - view.clientWidth) / 2;
-    view.scrollTop = target.offsetTop + (target.offsetHeight - view.clientHeight) / 2;
+    view.scrollLeft = state.zoom && target.offsetLeft + (target.offsetWidth - view.clientWidth) / 2;
+    view.scrollTop = state.zoom && target.offsetTop + (target.offsetHeight - view.clientHeight) / 2;
+    chosen = placed = measure();
+  }
+
+  // Resizing. The browser cuts a pan short when the board shrinks and leaves it there when the board
+  // grows back. `chosen` is where the visitor last panned to; `placed` is where the board is now.
+
+  function measure() {
+    return AXES.map(({ start, shown, total }) => ({ start: view[start], shown: view[shown], total: view[total] }));
+  }
+
+  function notePan() {
+    const now = measure();
+    // Scrolling that comes from a resize, or from keepPan itself, is not the visitor's choice.
+    const resized = now.some(({ shown }, i) => shown !== placed[i].shown);
+    if (resized || now.every(({ start }, i) => start === placed[i].start)) return;
+    chosen = placed = now;
+  }
+
+  function keepPan() {
+    const now = measure();
+    if (state.zoom === 0 || !now[0].shown) return;
+    AXES.forEach(({ start, count, at }, i) => {
+      const was = chosen[i];
+      const { shown, total } = now[i];
+      let next = ((was.start + was.shown / 2) / was.total) * total - shown / 2;
+      if (state.cell !== null) {
+        // The same middle can still trim a tile at the edge, as scrollbars do not scale with the board.
+        const from = at(state.cell) / count;
+        const to = (at(state.cell) + 1) / count;
+        const wasWhole = from * was.total >= was.start - 1 && to * was.total <= was.start + was.shown + 1;
+        if (wasWhole) next = Math.min(Math.max(next, to * total - shown), from * total);
+      }
+      view[start] = next;
+    });
+    placed = measure();
   }
 
   function moveBetweenTiles(event) {
@@ -371,4 +413,10 @@ export function mount(root, { lang = 'en', large = false, reduced = false, parti
 
   drawMosaic();
   drawZoom();
+
+  const observer = new ResizeObserver(keepPan);
+  observer.observe(view);
+  const stop = () => observer.disconnect();
+  running.set(root, stop);
+  return stop;
 }
