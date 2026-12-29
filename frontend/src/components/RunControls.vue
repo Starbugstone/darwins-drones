@@ -3,6 +3,7 @@ import { computed, nextTick, ref, useId } from 'vue'
 import type { Config } from '../types'
 import type { Lang } from '../guest'
 import { useSession } from '../session'
+import { canRetrySave } from '../bot-ui/memory'
 import { inProgress } from '../performance/throughput'
 import Icon from './Icon.vue'
 import PerformanceReadout from './PerformanceReadout.vue'
@@ -29,8 +30,9 @@ const t = computed(() => props.lang === 'fr' ? {
   inherit: 'Le niveau suivant utilise la population entraînée de ce bot avec vos réglages actuels.',
   overwrite: 'La première génération sauvegardée remplace la population précédente. L’historique ne garde que les résultats.',
   history: 'L’historique ne garde que les résultats. Dès la première sauvegarde, la population précédente est perdue.',
-  tab: 'La première génération remplace la population dans cet onglet uniquement.',
-  recover: 'Pour continuer avec les réglages enregistrés, choisissez « Reprendre ce niveau » dans Mémoire du bot.',
+  retrySave: 'La première génération remplace la population de cet onglet. Le jeu peut réessayer la sauvegarde automatiquement. La première sauvegarde du nouveau niveau remplace la population enregistrée de ce bot, s’il en a une. L’historique ne garde que les résultats enregistrés.',
+  tab: 'La première génération remplace la population dans cet onglet uniquement. La sauvegarde reste intacte. L’historique ne permet pas de retrouver la progression non enregistrée.',
+  recover: 'Pour continuer ce niveau, choisissez « Reprendre ce niveau » dans Mémoire du bot.',
   interrupted: 'Un nouveau niveau remplacera la sauvegarde après une génération. Vous pouvez aussi reprendre ce niveau dans Mémoire du bot.',
   local: 'Les pilotes s’entraînent sur cet appareil.',
   intro: 'Comparez ensuite les champions dans une grotte inédite.',
@@ -49,8 +51,9 @@ const t = computed(() => props.lang === 'fr' ? {
   inherit: 'Next level uses this bot’s learned population and your current settings.',
   overwrite: 'The first saved generation replaces the previous population. History keeps results only.',
   history: 'History keeps results only. After the first save you can’t restore the previous population.',
-  tab: 'The first generation replaces the population in this tab only.',
-  recover: 'To continue with saved settings, choose Resume this level in Bot memory.',
+  retrySave: 'The first generation replaces this tab’s population. The game may retry saving automatically. The first successful save of the new level replaces this bot’s stored population, if any. History keeps saved results only.',
+  tab: 'The first generation replaces the population in this tab only. Any existing save stays unchanged. History can’t restore unsaved progress.',
+  recover: 'To continue this level, choose Resume this level in Bot memory.',
   interrupted: 'A new level replaces this save after one generation. You can also resume it in Bot memory.',
   local: 'Pilots practise on this device.',
   intro: 'Then compare the champions in an unseen cave.',
@@ -72,10 +75,15 @@ const action = computed(() => !session.active && session.memory.selected ? 'next
   ready: 'start', running: 'pause', paused: 'resume', cancelled: 'again', done: 'again', failed: 'retry',
 } as const)[session.phase])
 const nextLevel = computed(() => {
-  const saved = session.memory.selected
+  const memory = session.memory
+  const saved = memory.selected
   if (!saved || session.active || session.incompatibleSave) return
   const recovery = saved.done ? '' : t.value.recover
-  if (session.memory.status === 'tab') return { warning: t.value.tab, recovery }
+  // An outstanding retry still has the unsaved copy until the write commits.
+  if (canRetrySave(memory) || (memory.status === 'saving' && memory.unsaved?.includes(saved.id))) {
+    return { warning: t.value.retrySave, recovery }
+  }
+  if (memory.status === 'tab') return { warning: t.value.tab, recovery }
   if (!saved.done && session.phase !== 'failed') {
     return { warning: t.value.history, recovery: t.value.interrupted }
   }
@@ -124,7 +132,7 @@ async function cancel() {
         <template v-else-if="session.phase !== 'ready'">
           {{ completed }}/{{ total }} {{ t.complete }} · {{ t.seed }} {{ session.seed }} ({{ t.training }})<br>
         </template>
-        <span v-if="nextLevel" :id="noticeId" data-testid="next-level-notice">
+        <span v-if="nextLevel" :id="noticeId" data-testid="next-level-notice" aria-live="polite" aria-atomic="true">
           {{ t.inherit }}
           <strong>{{ nextLevel.warning }}</strong>
           {{ nextLevel.recovery }}
@@ -144,7 +152,7 @@ async function cancel() {
         {{ t.fixRewards }}
       </button>
       <button ref="primary" type="button" :class="offerComparison ? 'cancel' : 'launch'" data-testid="training-action"
-        :aria-describedby="nextLevel ? noticeId : undefined"
+        :data-state="session.memory.status" :aria-describedby="nextLevel ? noticeId : undefined"
         :disabled="!session.active && blocked" @click="run">
         <Icon :name="action === 'pause' ? 'pause' : action === 'again' || action === 'retry' ? 'restart' : 'play'" />
         {{ t[action] }}

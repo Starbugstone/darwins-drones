@@ -30,12 +30,13 @@ function render(lang: Lang, pendingSetup?: 'seed' | 'budget', invalidRewards = f
   return renderToString(h(RunControls, { lang, config: useSession().config, comparing: false, pendingSetup, invalidRewards }))
 }
 
-function nextLevelNotice(html: string) {
+function nextLevelNotice(html: string, state = 'saved') {
   const notice = html.match(/<span[^>]*data-testid="next-level-notice"[^>]*>.*?<\/span>/s)?.[0]
   const id = notice?.match(/ id="([^"]+)"/)?.[1]
   expect(id).toBeTruthy()
   const action = html.match(/<button[^>]*data-testid="training-action"[^>]*>/)?.[0]
   expect(action).toContain(`aria-describedby="${id}"`)
+  expect(action).toContain(`data-state="${state}"`)
   return notice
 }
 
@@ -68,12 +69,39 @@ it.each([
     for (const part of [learned, history, lang === 'en' ? 'resume it in Bot memory' : 'reprendre ce niveau dans Mémoire du bot']) {
       expect(stopped).toContain(part)
     }
-    session.memory = { ...session.memory, status: 'tab' }
-    const local = nextLevelNotice(await render(lang))
-    expect(local).toContain(tab)
-    expect(local).not.toContain(overwrite)
+    for (const issue of ['conflict', 'incompatible'] as const) {
+      session.memory = { ...session.memory, status: 'tab', issue, unsaved: ['a'] }
+      const local = nextLevelNotice(await render(lang), 'tab')
+      expect(local).toContain(tab)
+      expect(local).toContain(lang === 'en' ? 'History can’t restore unsaved progress' : 'progression non enregistrée')
+      expect(local).not.toContain(overwrite)
+      expect(local).not.toContain(lang === 'en' ? 'automatically' : 'automatiquement')
+    }
     expect(session.config).toMatchObject({ population: 16, weights: { time: -.5 } })
     expect(startTraining).not.toHaveBeenCalled()
+  })
+
+it.each([
+  ['en', 'retry saving automatically', 'replaces this bot’s stored population', 'History keeps saved results only', 'in this tab only'],
+  ['fr', 'réessayer la sauvegarde automatiquement', 'remplace la population enregistrée de ce bot', 'les résultats enregistrés', 'dans cet onglet uniquement'],
+] as const)('warns about automatic retries until the selected bot’s save commits in %s',
+  async (lang, automatic, replace, history, tab) => {
+    const session = selectBot(true)
+    for (const phase of ['done', 'failed'] as const) {
+      session.phase = phase
+      for (const issue of ['quota', undefined] as const) {
+        session.memory = { ...session.memory, status: 'tab', issue, unsaved: ['a'] }
+        const notice = nextLevelNotice(await render(lang), 'tab')
+        for (const part of [automatic, replace, history]) expect(notice).toContain(part)
+        expect(notice).not.toContain(tab)
+      }
+    }
+    session.memory = { ...session.memory, status: 'saving', pending: true }
+    const pending = await render(lang)
+    expect(nextLevelNotice(pending, 'saving')).toContain(automatic)
+    expect(pending).toMatch(/<button[^>]*data-testid="training-action"[^>]* disabled/)
+    session.memory = { ...session.memory, status: 'saved', pending: false, unsaved: ['other'] }
+    expect(nextLevelNotice(await render(lang))).not.toContain(automatic)
   })
 
 it('omits the replacement notice on a fresh retry, during training and for incompatible saves', async () => {
