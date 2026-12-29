@@ -134,6 +134,20 @@ test('the introduction marks the mosaic as display only before inviting a closer
   }
 });
 
+test('each Studio heading is described by its own translated display-only badge', () => {
+  const ids = new Set();
+  for (const lang of ['en', 'fr']) {
+    const { root } = show({ lang });
+    const [heading] = root.all((node) => node.name === 'h1');
+    const [badge] = root.byClass('pt-badge');
+    const id = badge.getAttribute('id');
+    assert.ok(id && !ids.has(id));
+    ids.add(id);
+    assert.equal(heading.getAttribute('aria-describedby'), id);
+    assert.equal(badge.textContent, COPY[lang].displayOnly);
+  }
+});
+
 test('choosing a card puts it on the board and moves focus there', () => {
   const page = show({ reduced: true });
   page.cards[2].click();

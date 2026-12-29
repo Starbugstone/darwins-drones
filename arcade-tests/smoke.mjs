@@ -149,6 +149,19 @@ async function settings(page, narrow, prefix) {
 
 async function studio(page, prefix) {
   await checkView(page, prefix + '-tiles');
+  // Playwright's text snapshot omits descriptions. Check the heading Chromium exposes on entry.
+  const session = await page.context().newCDPSession(page);
+  try {
+    const { nodes } = await session.send('Accessibility.getFullAXTree');
+    const heading = nodes.find(node => node.role?.value === 'heading' &&
+      node.properties.some(prop => prop.name === 'level' && prop.value.value === 1));
+    assert.equal(heading?.name?.value, 'Prism Grotto');
+    assert.equal(heading.description?.value, 'Display only');
+    if (prefix !== 'standalone') assert(await focused(page.getByRole('heading', { level: 1 })));
+    console.log(prefix, 'Studio h1', heading.name.value, 'description', heading.description.value);
+  } finally {
+    await session.detach();
+  }
   await button(page, 'Sunken Sun').click();
   const grid = page.getByRole('grid', { name: 'Sunken Sun' });
   await grid.getByRole('gridcell', { selected: true }).press('Control+Home');

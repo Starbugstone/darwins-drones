@@ -116,8 +116,8 @@ export function mount(root, { lang = 'en', large = false, reduced = false, parti
     return el('header', { class: 'pt-hero' }, ...sparks,
       el('div', { class: 'pt-intro' },
         el('p', { class: 'pt-cup' }, text.cup, ' ',
-          el('span', { class: 'pt-badge' }, icon('eye'), text.displayOnly)),
-        el('h1', {}, text.title),
+          el('span', { class: 'pt-badge', id: `${id}display-only` }, icon('eye'), text.displayOnly)),
+        el('h1', { 'aria-describedby': `${id}display-only` }, text.title),
         el('p', { class: 'pt-lead' }, text.lead),
         button({ class: 'pt-button pt-main' }, () => { showMosaic(0); goToBoard(); }, text.start, icon('arrow'))),
       cluster);
