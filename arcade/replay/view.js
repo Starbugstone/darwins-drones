@@ -5,20 +5,22 @@ const copy = {
     health: '90 HP', pause: 'Pause', resume: 'Resume', skip: 'Skip to result',
     again: 'Replay', home: 'Arcade home', rank: 'Rank', record: 'New personal best!',
     previous: 'Previous best', times: 'Split times', split: 'Split', finish: 'Finish',
-    difference: 'Difference', faster: 'faster', slower: 'slower', versus: 'vs',
+    difference: 'Difference', faster: 'Faster', slower: 'Slower', versus: 'vs',
+    readGap: (value, slower) => `${value} seconds ${slower ? 'slower' : 'faster'} than the previous best.`,
   },
   fr: {
-    title: 'Grotte de prisme', replay: 'Rediffusion de la coupe', results: 'Résultat de la coupe',
+    title: 'Grotte des prismes', replay: 'Rediffusion de la coupe', results: 'Résultat de la coupe',
     scene: 'Pip, un lapin étoilé couleur d’ambre, flotte au-dessus de losanges lumineux.',
     mock: 'Données fictives', health: '90 PV', pause: 'Pause', resume: 'Reprendre',
     skip: 'Passer au résultat', again: 'Revoir', home: 'Accueil de l’arcade', rank: 'Rang',
     record: 'Nouveau record personnel !', previous: 'Ancien record', times: 'Temps de passage',
-    split: 'Passage', finish: 'Arrivée', difference: 'Écart', faster: 'd’avance',
-    slower: 'de retard', versus: 'contre',
+    split: 'Passage', finish: 'Arrivée', difference: 'Écart', faster: 'En avance',
+    slower: 'En retard', versus: 'contre',
+    readGap: (value, slower) => `${value} seconde ${slower ? 'de retard' : 'd’avance'} sur l’ancien record.`,
   },
 };
 
-// Each card compares Pip with the same fictional previous best.
+// Each card compares the player with the same fictional previous best.
 const splits = [
   { time: '00:17.840', previous: '00:17.600', gap: '+0.240' },
   { time: '00:34.620', previous: '00:34.770', gap: '−0.150' },
@@ -52,7 +54,9 @@ function cardsFor(lang, text) {
       time: format(time),
       previous: format(previous),
       difference: `<span class="pc-gap${slower ? ' pc-slower' : ''}">
-        <b>${format(gap)} s</b> ${slower ? text.slower : text.faster}</span>`,
+        <span aria-hidden="true"><b>${format(gap)} s</b> <span class="pc-separator">· </span>${slower ? text.slower : text.faster}</span>
+        <span class="pc-spoken">${text.readGap(format(gap.slice(1)), slower)}</span>
+      </span>`,
     };
   });
 }
@@ -62,7 +66,7 @@ function splitTable(cards, text) {
     <table class="pc-times">
       <caption>${text.times}</caption>
       <thead>
-        <tr><th scope="col">${text.split}</th><th scope="col">Pip</th>
+        <tr><th scope="col">${text.split}</th><th scope="col" data-pc-player></th>
           <th scope="col" class="pc-wide">${text.previous}</th><th scope="col">${text.difference}</th></tr>
       </thead>
       <tbody>
@@ -87,7 +91,10 @@ function scene(text, particles, result) {
       </div>
       ${particles && result ? '<div class="pc-confetti"></div>' : ''}
     </div>
-    <div class="pc-name">${icon('star')} Pip <span>${icon('heart')} ${text.health}</span></div>`;
+    <div class="pc-name">
+      ${icon('star')} <span data-pc-player></span>
+      <span class="pc-health">${icon('heart')} ${text.health}</span>
+    </div>`;
 }
 
 function finish(card, text) {
@@ -128,53 +135,82 @@ function actions(text, result, reduced) {
       <a class="pc-action" href="#home">${icon('home')}${text.home}</a>`;
   }
   return `
-    ${reduced ? '' : `<button class="pc-action pc-primary" type="button">${icon('pause')}${text.pause}</button>`}
+    ${reduced ? '' : '<button class="pc-action pc-primary" type="button"></button>'}
     <a class="pc-action${reduced ? ' pc-primary' : ''}" href="#results">${text.skip}${icon('skip')}</a>`;
 }
 
-function play(view, cards, text) {
+function play(view, cards, text, state, settingsDialog) {
   const panel = view.querySelector('.pc-score');
   const button = view.querySelector('button');
   const skip = view.querySelector('[href="#results"]');
-  let index = 0;
-  let remaining = cardDuration;
+  state.index ??= 0;
+  state.remaining ??= cardDuration;
+  state.paused ??= false;
   let started;
   let timer;
 
-  function schedule() {
-    started = performance.now();
-    timer = setTimeout(() => {
-      if (index === cards.length - 1) {
-        skip.click();
-        return;
-      }
-      panel.innerHTML = score(cards, ++index, text);
-      remaining = cardDuration;
-      schedule();
-    }, remaining);
+  function suspend() {
+    if (timer === undefined) return;
+    clearTimeout(timer);
+    timer = undefined;
+    state.remaining = Math.max(0, state.remaining - (performance.now() - started));
   }
 
-  function toggle() {
-    const paused = view.classList.toggle('pc-paused');
-    if (paused) {
-      clearTimeout(timer);
-      remaining = Math.max(0, remaining - (performance.now() - started));
-    } else {
-      schedule();
+  function advance() {
+    timer = undefined;
+    if (settingsDialog?.open) {
+      state.remaining = 0;
+      return;
     }
-    const label = paused ? 'resume' : 'pause';
+    if (state.index === cards.length - 1) {
+      skip.click();
+      return;
+    }
+    state.index++;
+    state.remaining = cardDuration;
+    panel.innerHTML = score(cards, state.index, text);
+    sync();
+  }
+
+  // Only an explicit Pause survives closing Settings.
+  function sync() {
+    const suspended = state.paused || Boolean(settingsDialog?.open);
+    view.classList.toggle('pc-paused', suspended);
+    if (suspended) {
+      suspend();
+    } else if (timer === undefined) {
+      started = performance.now();
+      timer = setTimeout(advance, state.remaining);
+    }
+  }
+
+  function updateButton() {
+    const label = state.paused ? 'resume' : 'pause';
     button.innerHTML = icon(label) + text[label];
   }
 
+  function toggle() {
+    state.paused = !state.paused;
+    updateButton();
+    sync();
+  }
+
+  const observer = settingsDialog ? new MutationObserver(sync) : null;
+  observer?.observe(settingsDialog, { attributes: true, attributeFilter: ['open'] });
+  panel.innerHTML = score(cards, state.index, text);
+  updateButton();
   button.addEventListener('click', toggle);
-  schedule();
+  sync();
   return () => {
-    clearTimeout(timer);
+    observer?.disconnect();
+    suspend();
     button.removeEventListener('click', toggle);
   };
 }
 
-export function mount(root, { lang, large, reduced, particles, section }) {
+export function mount(root, {
+  lang, large, reduced, particles, section, settingsDialog, replayState = {}, playerName = 'Pip',
+}) {
   mounted.get(root)?.();
   const text = copy[lang];
   const cards = cardsFor(lang, text);
@@ -192,7 +228,7 @@ export function mount(root, { lang, large, reduced, particles, section }) {
           ${result ? finish(cards.at(-1), text) : ''}
         </div>
         <div class="pc-bar">
-          ${animated ? `<div class="pc-score" role="status" aria-atomic="true">${score(cards, 0, text)}</div>` : ''}
+          ${animated ? '<div class="pc-score" role="status" aria-atomic="true"></div>' : ''}
           <div class="pc-actions">${actions(text, result, reduced)}</div>
         </div>
         ${animated ? '' : splitTable(cards, text)}
@@ -200,7 +236,8 @@ export function mount(root, { lang, large, reduced, particles, section }) {
     </div>`;
 
   const view = root.firstElementChild;
-  const stop = animated ? play(view, cards, text) : null;
+  for (const label of view.querySelectorAll('[data-pc-player]')) label.textContent = playerName;
+  const stop = animated ? play(view, cards, text, replayState, settingsDialog) : null;
   function cleanup() {
     stop?.();
     view.remove();
