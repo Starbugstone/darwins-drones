@@ -31,7 +31,8 @@
     header strong { font: italic 900 1.3em/1.1 "Profile Exo 2", sans-serif; }
     header form { gap: .35em 1.4em; }
     header label { cursor: pointer; min-height: 2.75em; }
-    header input { margin: 0; width: 1.3em; height: 1.3em; font: inherit; accent-color: #59f6ee; }
+    header label:has([name="reduced"]) { flex-wrap: nowrap; }
+    header input { flex: none; margin: 0; width: 1.3em; height: 1.3em; font: inherit; accent-color: #59f6ee; }
     header select {
       background: #16284a;
       color: inherit;
@@ -55,7 +56,7 @@
         </select>
       </label>
       <label><input type="checkbox" name="large"><span id="large">Large text</span></label>
-      <label><input type="checkbox" name="reduced"><span id="reduced">Reduced motion</span></label>
+      <label><input type="checkbox" name="reduced"><span id="reduced">Reduce motion</span></label>
     </form>
   </header>
   <main></main>
@@ -65,13 +66,15 @@
       const header = document.querySelector("header");
       const settings = header.querySelector("form");
       const { lang, large, reduced } = settings.elements;
-      lang.value = navigator.language.startsWith("fr") ? "fr" : "en";
-      reduced.checked = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      lang.value = /^fr(?:-|$)/i.test(navigator.language) ? "fr" : "en";
+      const motion = matchMedia("(prefers-reduced-motion: reduce)");
+      let manualReduction = false;
       const ctx = { store: DDProfile.openStore() };
+      let profile;
       function updateSettings() {
         ctx.lang = lang.value;
         ctx.large = large.checked;
-        ctx.reduced = reduced.checked;
+        ctx.reduced = manualReduction || motion.matches;
         const fr = ctx.lang === "fr";
         document.documentElement.lang = ctx.lang;
         document.title = (fr ? "Profil" : "Profile") + " · Darwin’s Drones";
@@ -79,14 +82,22 @@
         settings.setAttribute("aria-label", fr ? "Réglages" : "Settings");
         document.getElementById("language").textContent = fr ? "Langue" : "Language";
         document.getElementById("large").textContent = fr ? "Texte agrandi" : "Large text";
-        document.getElementById("reduced").textContent = fr ? "Réduire les animations" : "Reduced motion";
+        reduced.checked = ctx.reduced;
+        reduced.setAttribute("aria-disabled", String(motion.matches));
+        const system = fr ? "Animations réduites par l’appareil" : "Motion reduced by device";
+        reduced.nextElementSibling.textContent = motion.matches ? system : (fr ? "Réduire les animations" : "Reduce motion");
+        profile?.refresh();
       }
-      updateSettings();
-      const profile = DDProfile.mount(document.querySelector("main"), ctx);
-      settings.addEventListener("change", () => {
-        updateSettings();
-        profile.refresh();
+      reduced.addEventListener("click", event => {
+        if (motion.matches) event.preventDefault();
       });
+      settings.addEventListener("change", event => {
+        if (event.target === reduced && !motion.matches) manualReduction = reduced.checked;
+        updateSettings();
+      });
+      motion.addEventListener("change", updateSettings);
+      updateSettings();
+      profile = DDProfile.mount(document.querySelector("main"), ctx);
       window.addEventListener("storage", profile.refresh);
     })();
   </script>
