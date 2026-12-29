@@ -2,6 +2,7 @@
 //   mount(root, { lang: 'en' | 'fr', large, reduced, particles, section: 'standings' | 'profile' })
 // Mounting again replaces the previous view. The root emits a bubbling "club-section" event
 // ({ detail: { section } }) when the player changes section here, so the parent can follow.
+// Optional pipPortrait: path of a local picture for Pip, the guest example.
 //   activeName() gives the name to show elsewhere: the profile in use, or Pip for a guest.
 
 import { avatar, bar, grotto, icon } from './art.js';
@@ -19,6 +20,26 @@ function identity(profile) {
   return profile
     ? { name: HANDLES[profile.handle], avatar: profile.avatar }
     : GUEST_EXAMPLE;
+}
+
+/** The portrait next to a result. The guest's can be swapped for the parent's own picture. */
+const face = (profile, tone) => (profile
+  ? avatar(profile.avatar, tone)
+  : `<span class="c-pip" data-pip>${avatar(GUEST_EXAMPLE.avatar, tone)}</span>`);
+
+/** Only a plain path on this site: no scheme, no host, no markup. */
+const localPicture = (path) => (typeof path === 'string' && /^(?!\/\/)[\w./-]+\.(?:avif|jpe?g|png|webp)$/.test(path) ? path : null);
+
+function showPicture(spot, path) {
+  const drawing = spot.firstElementChild;
+  const frame = document.createElement('span');
+  const picture = document.createElement('img');
+  frame.className = 'c-ava c-frame';
+  picture.alt = '';
+  picture.addEventListener('error', () => spot.replaceChildren(drawing));
+  picture.src = path;
+  frame.append(picture);
+  spot.replaceChildren(frame);
 }
 
 export function activeName() {
@@ -54,11 +75,11 @@ function runCard(t, profile) {
   let note = t.runGuest;
   if (profile) note = profile.shown ? t.runShown(me.name) : t.runPrivate;
   return `<section class="c-panel c-run" aria-labelledby="pgc-run">
-    <div class="c-run-top">${avatar(me.avatar)}<h2 id="pgc-run">${t.runTitle(me.name)}</h2></div>
+    <div class="c-run-top">${face(profile)}<h2 id="pgc-run">${t.runTitle(me.name)}</h2></div>
     <dl class="c-facts">
       <div class="c-fact-time"><dt>${t.time}</dt><dd>${t.number(RUN.time)}</dd></div>
-      <div><dt>${t.rank}</dt><dd>${RUN.rank}</dd></div>
-      <div><dt>${t.previous}</dt><dd>${t.number(RUN.previous)}</dd></div>
+      <div class="c-fact-row"><dt>${t.rank}</dt><dd>${RUN.rank}</dd></div>
+      <div class="c-fact-row"><dt>${t.previous}</dt><dd>${t.number(RUN.previous)}</dd></div>
       <div><dt>${t.healthLeft}</dt><dd>${t.health(RUN.health)}${bar(RUN.health)}</dd></div>
     </dl>
     <p class="c-gain">${icon('faster')}<span>${t.gain(t.number(RUN.gain))}</span></p>
@@ -68,21 +89,20 @@ function runCard(t, profile) {
 }
 
 function board(t, profile) {
-  const me = identity(profile);
-  const mine = { ...RUN, ...me, tone: 'indigo', mine: true };
+  const mine = { ...RUN, name: identity(profile).name, mine: true };
   const rows = [...RIVALS, mine].sort((a, b) => a.rank - b.rank).map((row) => `
-    <tr${row.mine ? ' class="is-mine"' : ''}>
-      <td class="c-cell-rank"><span class="c-medal c-medal-${row.rank}">${row.rank}</span></td>
-      <th scope="row"><span class="c-pilot">${avatar(row.avatar, row.tone)}<span>${row.name}${row.mine ? ` <span class="c-tag">${profile ? t.you : t.demoPlayer}</span>` : ''}</span></span></th>
-      <td class="c-cell-time">${t.number(row.time)}</td>
-      <td class="c-cell-health"><span>${t.health(row.health)}</span>${bar(row.health)}</td>
+    <tr role="row"${row.mine ? ' class="is-mine"' : ''}>
+      <td role="cell" class="c-cell-rank"><span class="c-medal c-medal-${row.rank}">${row.rank}</span></td>
+      <th role="rowheader" scope="row"><span class="c-pilot">${row.mine ? face(profile) : avatar(row.avatar, row.tone)}<span>${row.name}${row.mine ? ` <span class="c-tag">${profile ? t.you : t.demoPlayer}</span>` : ''}</span></span></th>
+      <td role="cell" class="c-cell-time">${t.number(row.time)}</td>
+      <td role="cell" class="c-cell-health"><span>${t.health(row.health)}</span>${bar(row.health)}</td>
     </tr>`).join('');
   return `<section class="c-panel" aria-labelledby="pgc-board">
     <h2 id="pgc-board">${t.allPilots}</h2>
-    <table class="c-table">
+    <table class="c-table" role="table">
       <caption>${t.tableNote}</caption>
-      <thead><tr><th scope="col">${t.rank}</th><th scope="col">${t.pilot}</th><th scope="col">${t.time}</th><th scope="col">${t.healthColumn}</th></tr></thead>
-      <tbody>${rows}</tbody>
+      <thead role="rowgroup"><tr role="row">${[t.rank, t.pilot, t.time, t.healthColumn].map((name) => `<th role="columnheader" scope="col">${name}</th>`).join('')}</tr></thead>
+      <tbody role="rowgroup">${rows}</tbody>
     </table>
   </section>`;
 }
@@ -178,10 +198,11 @@ function profilePage(t, view) {
   return { hero, body: `<div class="c-grid"><div class="c-badge" data-part="badge">${card}</div><div class="c-stack">${panels}</div></div>` };
 }
 
-export function mount(root, { lang, large = false, reduced = false, particles = true, section } = {}) {
+export function mount(root, { lang, large = false, reduced = false, particles = true, section, pipPortrait } = {}) {
   store ??= openStore();
   const language = lang === 'fr' ? 'fr' : 'en';
   const t = COPY[language];
+  const portrait = localPicture(pipPortrait);
   const target = section === 'profile' ? 'profile' : 'standings';
   const before = sessions.get(root);
   // A half-finished form carries over. A delete confirmation has to be asked for again.
@@ -212,6 +233,7 @@ export function mount(root, { lang, large = false, reduced = false, particles = 
     const { hero, body } = now.section === 'profile' ? profilePage(t, now) : standings(t, now);
     part('hero').innerHTML = hero;
     part('page').innerHTML = body;
+    if (portrait) for (const spot of box.querySelectorAll('[data-pip]')) showPicture(spot, portrait);
     if (focus) box.querySelector(focus)?.focus();
   };
 

@@ -13,8 +13,11 @@ const { COPY } = await import('../arcade/club/copy.js');
 class Part {
   innerHTML = '';
   textContent = '';
-  focused = 0;
-  focus() { this.focused += 1; }
+  children = [];
+  get firstElementChild() { return this.children[0]; }
+  append(...next) { this.children.push(...next); }
+  replaceChildren(...next) { this.children = next; }
+  focus() {}
 }
 
 class Box extends Part {
@@ -27,6 +30,11 @@ class Box extends Part {
     if (name) return (this.parts[name] ??= new Part());
     this.asked.push(selector);
     return null;
+  }
+  // Stands in for the marked spots, each holding its drawn avatar.
+  querySelectorAll(selector) {
+    assert.equal(selector, '[data-pip]');
+    return (this.spots = Array.from({ length: count(this.html, /data-pip/g) }, () => Object.assign(new Part(), { children: ['drawing'] })));
   }
   get html() { return this.innerHTML + ['top', 'hero', 'page'].map((name) => this.parts[name]?.innerHTML ?? '').join(''); }
   click(act, value) { this.listeners.click({ target: { closest: () => ({ dataset: { act, value } }) } }); }
@@ -87,7 +95,7 @@ test('standings show the prewritten demo result in both languages', () => {
   const french = text(open({ lang: 'fr' }).html);
   for (const part of ['Grotte des prismes', 'Pip', '01:08,420', '01:09,670', '1,250\u00a0s de mieux', '90\u00a0PV', 'Démo uniquement.']) assert.ok(french.includes(part), part);
   assert.doesNotMatch(french, /\d\.\d/, 'French never shows a decimal point');
-  assert.match(open().html, /<tr class="is-mine">\s*<td[^>]*><span[^>]*>4<\/span>/);
+  assert.match(open().html, /<tr role="row" class="is-mine">\s*<td[^>]*><span[^>]*>4<\/span>/);
 });
 
 test('every state is well formed in both languages', () => {
@@ -188,6 +196,40 @@ test('activeName follows the tab store, and Pip is only ever the guest example',
   box.click('delete');
   assert.equal(activeName(), 'Pip');
   assert.match(text(open().html), /Pip Demo player/);
+});
+
+test('table roles are spelled out, so the phone layout keeps its associations', () => {
+  const table = /<table[\s\S]*<\/table>/.exec(open().html)[0];
+  const tally = (role) => count(table, new RegExp(` role="${role}"`, 'g'));
+  assert.deepEqual(['table', 'rowgroup', 'row', 'columnheader', 'rowheader', 'cell'].map(tally), [1, 2, 9, 4, 8, 24]);
+  assert.equal(count(table, /<(table|thead|tbody|tr|th|td)[\s>]/g), 1 + 2 + 9 + 12 + 24, 'no table element is without one');
+  assert.equal(count(table, /<th [^>]*scope="col"/g), 4);
+  assert.equal(count(table, /<th [^>]*scope="row"/g), 8);
+});
+
+test('the parent can lend a picture of Pip, for the guest example only', () => {
+  const pipPortrait = './art/pip.webp';
+  let box = open({ pipPortrait });
+  assert.equal(box.spots.length, 2, 'the run card and the table row');
+  for (const spot of box.spots) {
+    const [frame] = spot.children;
+    const [picture] = frame.children;
+    assert.deepEqual([frame.className, picture.src, picture.alt], ['c-ava c-frame', pipPortrait, '']);
+    picture.listeners.error();
+    assert.deepEqual(spot.children, ['drawing'], 'a missing file brings the drawing back');
+  }
+  assert.doesNotMatch(box.html, /pip\.webp/, 'the path never goes through HTML');
+
+  assert.equal(open().spots, undefined, 'without the option the drawing stays');
+  for (const bad of ['https://example.org/pip.webp', '//example.org/pip.webp', 'javascript:x.png', 'data:image/png', './pip.webp" onload="x', './pip.svg', {}, null]) {
+    assert.equal(open({ pipPortrait: bad }).spots, undefined, String(bad));
+  }
+
+  box = open({ section: 'profile', pipPortrait });
+  assert.equal(box.spots.length, 0, 'the profile page never shows Pip');
+  box.submit();
+  box.click('go', 'standings');
+  assert.equal(box.spots.length, 0, 'a real profile keeps its own avatar');
 });
 
 const checked = (box, name) => new RegExp(`name="${name}" value="(\\w+)" checked`).exec(box.parts.page.innerHTML)?.[1];
