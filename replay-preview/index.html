@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#091327">
+  <title>Prism Grotto · Darwin’s Drones</title>
+  <link rel="icon" href="../arcade/art/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./replay.css">
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color-scheme: dark;
+      color: #f7fbff;
+      background: radial-gradient(ellipse at 18% 0, #1d3265, transparent 53rem),
+        radial-gradient(ellipse at 100% 50%, #18193e, transparent 45rem), #080e21;
+      font: 750 1rem/1.4 "DD Replay Text", system-ui, sans-serif;
+    }
+    header { background: #070e24d9; border-bottom: 1px solid #a2bdff40; }
+    .bar, .options, .brand, label { display: flex; align-items: center; flex-wrap: wrap; gap: .55em; }
+    .bar {
+      max-width: 88rem;
+      box-sizing: border-box;
+      margin-inline: auto;
+      padding: .8em clamp(12px, 2.5vw, 36px);
+      justify-content: space-between;
+    }
+    .brand { font: italic 900 1.25em/1 "DD Replay Display", "Arial Black", sans-serif; }
+    .brand b { font-weight: inherit; color: #69f9ef; }
+    .options { font-size: .9em; gap: .45em 1.3em; }
+    .large { font-size: 1.2rem; }
+    label { cursor: pointer; min-height: 2.8em; }
+    input { accent-color: #69f9ef; width: 1.35em; height: 1.35em; margin: 0; font: inherit; }
+    select { cursor: pointer; padding: .55em .75em; border-radius: .65em; border: 1px solid #7189b4; background: #162341; color: white; font: inherit; }
+    :focus-visible { outline: 3px solid white; outline-offset: 3px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="bar">
+      <div class="brand">
+        <img src="../arcade/art/mark.svg" width="48" height="36" alt="">
+        <span>Darwin’s <b>Drones</b></span>
+      </div>
+      <div class="options">
+        <label><input id="large" type="checkbox"><span>Large text</span></label>
+        <label><input id="reduced" type="checkbox"><span>Reduce motion</span></label>
+        <select id="lang" aria-label="Language">
+          <option value="en" lang="en">English</option>
+          <option value="fr" lang="fr">Français</option>
+        </select>
+      </div>
+    </div>
+  </header>
+  <main></main>
+  <script src="./replay.js"></script>
+  <script>
+    (() => {
+      const language = document.querySelector('#lang');
+      const reduced = document.querySelector('#reduced');
+      const large = document.querySelector('#large');
+      const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
+      reduced.checked = motionPreference.matches;
+      language.value = navigator.language.startsWith('fr') ? 'fr' : 'en';
+      const ctx = {};
+      function updateHeader() {
+        ctx.lang = language.value;
+        ctx.reduced = reduced.checked;
+        ctx.large = large.checked;
+        const fr = ctx.lang === 'fr';
+        document.documentElement.lang = ctx.lang;
+        document.title = (fr ? 'Grotte des prismes' : 'Prism Grotto') + ' · Darwin’s Drones';
+        document.querySelector('header').classList.toggle('large', ctx.large);
+        language.setAttribute('aria-label', fr ? 'Langue' : 'Language');
+        reduced.nextElementSibling.textContent = fr ? 'Réduire les animations' : 'Reduce motion';
+        large.nextElementSibling.textContent = fr ? 'Grands caractères' : 'Large text';
+      }
+      updateHeader();
+      const viewer = DDReplay.mount(document.querySelector('main'), ctx);
+      function update() {
+        updateHeader();
+        viewer.refresh();
+      }
+      document.querySelector('header').addEventListener('change', update);
+      motionPreference.addEventListener('change', () => {
+        reduced.checked = motionPreference.matches;
+        update();
+      });
+    })();
+  </script>
+</body>
+</html>
