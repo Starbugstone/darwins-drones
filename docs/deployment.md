@@ -7,7 +7,7 @@
 
 Work lands on `develop` first. Merging `develop` into `main` updates production.
 
-**Current state (29 December 2026):** Dot has installed both targets, and both serve the static page. Polling is on, with one cron job each. The host's other cron jobs were verified unchanged.
+**Initial installation (29 December 2026)** — Dot installed both targets with the same static holding page and enabled polling with one cron job each. The host's other cron jobs were verified unchanged.
 
 | Target | First deployed source commit | Artifact commit |
 | --- | --- | --- |
@@ -20,9 +20,7 @@ Later pushes deploy automatically, so `/release.txt` is the record of what is li
 - `/release.txt` starts with the source commit above.
 - `/` is the page in [`site/`](../site/index.html) and sends `X-Robots-Tag: noindex, nofollow`.
 
-A rollback has been tested in CI, not on the host. The [installation steps](#install-a-target) remain for rebuilding a target.
-
-These targets publish a static page saying the site is not open yet. Publishing anything else is separate work and needs the owner's approval.
+The [installation steps](#install-a-target) remain for rebuilding a target. The rollback test runs on a disposable installation only.
 
 ## What reaches the host
 
@@ -30,12 +28,12 @@ After CI passes, [`publish-artifact.sh`](../scripts/publish-artifact.sh) commits
 
 ```text
 deploy-<target> branch
-├── public/         index.html and .htaccess, copied from site/
+├── public/         target-specific static files described below
 ├── installer/      the files in scripts/o2switch/
 └── source.json     the source branch and commit
 ```
 
-Only `public/` goes into a release:
+Production keeps exactly [the holding page](../site/index.html) and [the Apache rules](../site/.htaccess). Preprod keeps the same Apache rules and serves the approved fictional mock at `/` with its menu, Studio, mock Club and labelled scripted replay. Its 30 files include both font licences. The host adds `release.txt` to each target. Only `public/` goes into a release.
 
 ```text
 ~/apps/darwins-drones-<target>/
@@ -43,11 +41,19 @@ Only `public/` goes into a release:
 ├── control/ state/ logs/ builds/ shared/      private
 ├── releases/<source commit>-<time>-<random>/
 │   ├── deployment.json      private record
-│   └── public/              .htaccess, index.html, release.txt
+│   └── public/              artifact public/ plus release.txt
 └── current -> releases/<active release>
 ```
 
-[CI](../tests/o2switch/site-test.sh) fails if the artifact or a release holds any other file.
+[CI](../tests/o2switch/site-test.sh) checks the exact artifact trees and release inventories, the private deployment record, Apache responses and rollback to the previously deployed holding page.
+
+### Keeping the preview fixed
+
+The publisher reads Git objects from the supplied source commit, even in a shallow checkout. Both targets require the original `site/` tree `d1901b4a097e4cde675937e3cb06ed4c123602b7`. Only `develop` reads `arcade/`, whose tree must match `622ecbaf4024811f9a4763c1fd88a7befdcd3815` from `2d5d2d2b61a69d287b5d53fb8f1ae101502cf0f3`.
+
+The fixture independently hashes the 500,216 bytes in the preview and compares every file with the response from Apache. The sorted SHA-256 inventory matches the one reviewed in #15 (`76a98788804847b059040ede40da2b56aa3f0c46f64c1eb8c24e772c55c5c204`).
+
+Keep further drafts on a separate branch or outside `arcade/`. Any missing, added, edited or mode-changed entry stops preprod publication and leaves the previous artifact in place. To change the preview, obtain fresh owner approval and review the new tree and inventory pins together. On `main` and pull requests into it, if the draft has moved, the preprod fixture verifies refusal and uses two historical holding-page fixtures for the deployment and rollback checks. Production publication never reads the draft.
 
 ## How a release goes live
 
@@ -94,7 +100,45 @@ curl --fail --silent --show-error "https://$host/release.txt"
 curl --fail --silent --show-error "https://$host/" | grep -c '<html'
 ```
 
-The holding page and the page shown before the first deployment have no `release.txt`, so they never pass as healthy.
+Dot's temporary `holding/public` and the bootstrap page have no `release.txt`. A successful release of the `site/` holding page does have one and can pass health checks after rollback.
+
+### Roll back the preview on preprod only
+
+Before rollout, record the full preprod release ID from `/release.txt` and confirm it serves the holding page. The controller keeps three releases. Once the preview goes live, two more successful deployments can displace the holding page. Even a documentation-only push can use a slot.
+
+Run each step separately in the same terminal. If any command prints `skipping`, it did nothing even if it exited with status 0. Wait for the lock to be released and retry that command before continuing.
+
+**1. Check preprod status.**
+
+```bash
+preprod_control() {
+  /opt/alt/php83/usr/bin/php "$HOME/apps/darwins-drones-preprod/control/deploy.php" \
+    "$HOME/apps/darwins-drones-preprod/control/config.json" "$@"
+}
+preprod_control status
+```
+
+Confirm the recorded ID appears in `state.successful`. If it has expired, stop here and restore the previous holding-page packaging through a reviewed revert on `develop`.
+
+**2. Insert the verified full ID between the quotes before running this assignment.**
+
+```bash
+holding_id=''
+```
+
+**3. Roll back preprod.** This pauses polling.
+
+```bash
+preprod_control rollback "${holding_id:?A verified release ID is required}"
+```
+
+**4. Verify the rollback.**
+
+```bash
+preprod_control status
+```
+
+Confirm `enabled` is `false` and `current` equals the recorded ID. From outside the host, verify the same ID at preprod `/release.txt`, the original holding page at `/`, and a 404 for `/app.js`. Keep polling paused until the next preprod artifact is approved. Leave `main`, production, the document roots and both cron jobs alone.
 
 ## Install a target
 
