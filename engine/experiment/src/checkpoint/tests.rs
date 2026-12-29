@@ -488,7 +488,7 @@ fn v2_container_with_generator_3_and_first_generation_match_the_frozen_vector() 
 }
 
 #[test]
-fn v2_saves_require_generator_4_and_rewards_3_exactly_when_a_route_is_present() {
+fn v2_saves_require_generator_4_motion_3_and_rewards_3_only_for_routes() {
     let mut config = plan("random", 10);
     let mut original = Session::new(&config.to_string(), 9).unwrap();
     original.advance_with(16, play);
@@ -502,6 +502,7 @@ fn v2_saves_require_generator_4_and_rewards_3_exactly_when_a_route_is_present() 
     };
     let mut expected = header(&legacy);
     assert!(expected.get("route").is_none());
+    expected["rules"]["motion"] = json!(3);
     expected["rules"]["generator"] = json!(4);
     expected["rules"]["rewards"] = json!(3);
     expected["route"] = config["route"].clone();
@@ -514,18 +515,21 @@ fn v2_saves_require_generator_4_and_rewards_3_exactly_when_a_route_is_present() 
     );
     reload(&scrolling);
 
-    // Generator 4 with rewards 2 is the unreleased all-or-nothing scoring.
-    // Its ranks must not carry over into per-checkpoint scoring.
-    for (bytes, own) in [(&legacy, [3, 2]), (&saved, [4, 3])] {
-        for pair in [[3, 2], [3, 3], [4, 2], [4, 3]] {
-            let changed = edit_header(bytes, |h| {
-                h["rules"]["generator"] = json!(pair[0]);
-                h["rules"]["rewards"] = json!(pair[1]);
-            });
-            if pair == own {
-                assert!(Session::resume(&changed).is_ok());
-            } else {
-                reject_both(&changed, "incompatible Pip checkpoint rules");
+    // Neither the all-or-nothing scoring draft nor the later per-gate
+    // scoring draft with motion 2 can supply scrolling ranks.
+    for (bytes, own) in [(&legacy, [3, 2, 2]), (&saved, [4, 3, 3])] {
+        for generator in [3, 4] {
+            for [motion, rewards] in [[2, 2], [2, 3], [3, 2], [3, 3]] {
+                let changed = edit_header(bytes, |h| {
+                    h["rules"]["generator"] = json!(generator);
+                    h["rules"]["motion"] = json!(motion);
+                    h["rules"]["rewards"] = json!(rewards);
+                });
+                if [generator, motion, rewards] == own {
+                    assert!(Session::resume(&changed).is_ok());
+                } else {
+                    reject_both(&changed, "incompatible Pip checkpoint rules");
+                }
             }
         }
     }
@@ -556,6 +560,30 @@ fn v2_saves_require_generator_4_and_rewards_3_exactly_when_a_route_is_present() 
         let invalid = edit_header(&saved, |h| h["route"][key] = value);
         reject_both(&invalid, "invalid cave");
     }
+}
+
+#[test]
+fn legacy_ranks_can_start_a_route_but_motion_2_route_drafts_cannot() {
+    let mut room = Session::new(&plan("gentle", 1).to_string(), 41).unwrap();
+    room.advance_with(16, play);
+    let legacy = room.checkpoint().unwrap();
+    let mut config = plan("starter", 2);
+    config["route"] = json!({"version":4,"seed":73,"screens":2});
+    let next = |bytes: &[u8]| Session::continue_on(bytes, &config.to_string(), 42);
+    let mut route = next(&legacy).unwrap();
+    assert!(route.parents == room.parents);
+    route.advance_with(16, play);
+    let current = route.checkpoint().unwrap();
+    let rules = Checkpoint::read(&current).unwrap().header.rules;
+    assert_eq!((rules.generator, rules.motion, rules.rewards), (4, 3, 3));
+    assert!(next(&current).unwrap().parents == route.parents);
+    assert!(Session::resume(&legacy).unwrap().checkpoint().unwrap() == legacy);
+
+    // Keep the route, rewards, records and checksum valid. Changing the
+    // destination plan must never let a motion 2 scrolling save through.
+    let draft = edit_header(&current, |h| h["rules"]["motion"] = json!(2));
+    reject_both(&draft, "incompatible Pip checkpoint rules");
+    assert!(matches!(next(&draft), Err(e) if e.contains("incompatible Pip checkpoint rules")));
 }
 
 #[test]

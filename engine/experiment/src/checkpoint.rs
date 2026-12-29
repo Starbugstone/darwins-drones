@@ -29,13 +29,14 @@ const RULES: Rules = Rules {
     parameters: 2990,
 };
 
-// A scrolling plan opts into generator 4 and rewards 3, which splits the
-// checkpoint reward between its gates. Never infer the generator from the
-// section count or use a saved rules value to choose the plan format.
+// The route selects the entire scrolling ruleset. Earlier generator 4
+// drafts used motion 2, so the generator alone cannot identify compatible
+// ranks. Single rooms retain the original rules and byte format.
 fn rules_for(route: Option<&Route>) -> Rules {
     match route {
         None => RULES,
         Some(_) => Rules {
+            motion: 3,
             generator: 4,
             rewards: 3,
             ..RULES
