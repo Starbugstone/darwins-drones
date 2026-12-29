@@ -95,7 +95,7 @@ impl Score {
             trials.iter().filter_map(|t| t.gates).map(count).sum()
         };
         let checkpoint = match gates(|g| g.total) {
-            0 => mean(Trial::checkpoint_share),
+            0 => mean(|t| f64::from(t.checkpoint)),
             total => gates(|g| g.passed) as f64 / total as f64,
         };
         // One terminal outcome per cave. The game reports furthest valid

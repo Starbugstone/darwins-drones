@@ -214,9 +214,9 @@ contains measured `[t, x, y, a, hp]` poses, including that pilot's final pose.
 
 Scrolling samples pair `sample.pilots[i]` with `sample.tracks[i]` in ascending
 slot order. For example, `{"slot":23,"origin":"mutated"}` describes a copy
-that went through mutation. The engine identifies origins from the draws
-that created each pilot. Recording origins leaves the reproduction stream
-unchanged.
+that went through mutation. The label uses the same rule as reproduction,
+based on the available parents, population size and slot. Labelling a pilot
+creates no extra network and consumes no random draws.
 
 With one visible pilot, the only track shows slot 0. In generation 1 of
 a fresh plan, all pilots are `fresh` and slot 0 is the first pilot drawn.

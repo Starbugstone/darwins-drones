@@ -83,14 +83,6 @@ pub(crate) struct Trial {
 }
 
 impl Trial {
-    /// Share of the checkpoint reward. A later crash or timeout keeps it.
-    pub(crate) fn checkpoint_share(&self) -> f64 {
-        match self.gates {
-            Some(Gates { passed, total }) => passed as f64 / total as f64,
-            None => f64::from(self.checkpoint),
-        }
-    }
-
     // Single-room fixtures use the original one-bit checkpoint cursor.
     #[cfg(test)]
     fn advance(&mut self, cave: &Cave, tick: u32, from: [f32; 2], pip: &Pip) {
