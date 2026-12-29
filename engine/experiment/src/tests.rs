@@ -1,7 +1,7 @@
 //! Session fixtures use synthetic populations. Recording tests replay individual games.
 
 use super::*;
-use game::Trial;
+use game::{Gates, Trial};
 use serde_json::json;
 
 // Existing game and checkpoint fixtures request either a full tape or no tape.
@@ -68,6 +68,7 @@ fn outcome(finished: bool) -> Trial {
         hp: if finished { 80 } else { 0 },
         ms: 4000,
         spin: if finished { 3.0 } else { 0.0 },
+        gates: None,
         tape: None,
     }
 }
@@ -323,6 +324,82 @@ fn rewards_apply_signed_edits_once_and_pay_no_survival_bonus() {
     assert_eq!(before, -2.0);
     hover[0].ms += 1000;
     assert!(Score::new(&hover, Terms::default()).total < before);
+}
+
+#[test]
+fn scrolling_credit_averages_each_caves_share_and_changes_no_other_term() {
+    let caves = |passed: [usize; 3]| {
+        passed.map(|passed| Trial {
+            checkpoint: passed == 5,
+            gates: Some(Gates { passed, total: 5 }),
+            ..outcome(false)
+        })
+    };
+    let none = json!(Score::new(&caves([0; 3]), Terms::default()));
+    for (passed, credit) in [
+        ([0, 0, 1], 40.0 / 3.0),
+        ([1, 2, 5], 320.0 / 3.0),
+        ([5; 3], 200.0),
+    ] {
+        for multiplier in [-3.0, -0.5, 0.0, 1.0, 2.5] {
+            let mut weights = [1.0; 8];
+            weights[2] = multiplier;
+            let score = json!(Score::new(&caves(passed), Terms::from_values(weights)));
+            let earned = score["terms"]["checkpoint"].as_f64().unwrap();
+            assert!((earned - multiplier * credit).abs() < 1e-9);
+            let change = score["total"].as_f64().unwrap() - none["total"].as_f64().unwrap();
+            assert!((change - earned).abs() < 1e-9);
+            let mut others = score["terms"].clone();
+            others["checkpoint"] = none["terms"]["checkpoint"].clone();
+            assert_eq!(others, none["terms"]);
+        }
+    }
+    // A single room still pays all or nothing for its one checkpoint.
+    let room = [false, true, true].map(|checkpoint| Trial {
+        checkpoint,
+        ..outcome(false)
+    });
+    let room = json!(Score::new(&room, Terms::default()));
+    assert_eq!(room["terms"]["checkpoint"], 200.0 * (2.0 / 3.0));
+}
+
+#[test]
+fn only_scrolling_runs_report_how_many_checkpoints_they_passed() {
+    fn play(gates: Option<Gates>) -> impl FnMut(&Network, u32, &str, bool) -> Trial {
+        move |_, _, _, record| Trial {
+            gates,
+            tape: record.then(|| tape(0)),
+            ..outcome(false)
+        }
+    }
+    let mut plan = config(2, 1);
+    let room = Session::new(&plan.to_string(), 0)
+        .unwrap()
+        .advance_with(16, play(None));
+    plan["route"] = json!({"version":4,"seed":42,"screens":6});
+    let partial = play(Some(Gates {
+        passed: 2,
+        total: 5,
+    }));
+    let route = Session::new(&plan.to_string(), 0)
+        .unwrap()
+        .advance_with(16, partial);
+    // Match the reply's text, so rooms keep their exact bytes.
+    for run in ["early", "latest"] {
+        for (reply, count) in [
+            (&room, ""),
+            (&route, r#""passedCheckpoints":2,"checkpointCount":5,"#),
+        ] {
+            let expected = format!(
+                r#""{run}":{{"finished":false,"checkpoint":false,{count}"progress":0.25,"hp":0,"ms":4000,"tape":{{"#
+            );
+            assert!(reply.contains(&expected), "{expected} in {reply}");
+        }
+    }
+    assert!(!room.contains("passedCheckpoints") && !room.contains("checkpointCount"));
+    let update: Value = serde_json::from_str(&route).unwrap();
+    let credit = update["summary"]["terms"]["checkpoint"].as_f64().unwrap();
+    assert!((credit - 80.0).abs() < 1e-9);
 }
 
 #[test]

@@ -2,6 +2,7 @@
 //! obstacle checks against the complete outline, including every join.
 
 use super::*;
+use crate::score::{Score, Terms};
 
 fn plan(screens: usize, custom: bool) -> Route {
     Route {
@@ -269,6 +270,101 @@ fn the_next_window_stays_active_until_a_living_rightward_crossing() {
             assert_eq!(run.progress, earned);
         }
     }
+}
+
+// Leave only the checkpoint multiplier on, so the total is its contribution.
+fn checkpoint_credit(cave: &Cave, passed: usize, multiplier: f64) -> f64 {
+    let run = Trial {
+        checkpoint: passed == cave.gate_count(),
+        gates: cave.gates(passed),
+        ..Default::default()
+    };
+    let mut weights = [0.0; 8];
+    weights[2] = multiplier;
+    Score::for_trials(&[run], Terms::from_values(weights)).total
+}
+
+#[test]
+fn each_checkpoint_earns_its_share_once_in_order_and_alive() {
+    for total in [1, 2, 3, 5] {
+        let cave = Cave::scrolling(PIP, "gentle", None, &plan(total + 1, false));
+        for earned in 0..=total {
+            let mut pip = Pip::new(&cave);
+            let mut run = Trial::default();
+            let mut passed = 0usize;
+            let mut cross = |i: usize, tick: u32, hp: u8, rightward: bool| {
+                let (x, window) = cave.target(i);
+                let [low, high] = window.unwrap();
+                let side = if rightward { 0.125 } else { -0.125 };
+                pip.x = x + side;
+                pip.y = (low + high) * 0.5;
+                pip.hp = hp;
+                run.advance_route(&cave, tick, [x - side, pip.y], &pip, &mut passed);
+                (passed, run.checkpoint, run.finished)
+            };
+            for i in 0..earned {
+                // Skipping ahead, even to the finish, or flying back through
+                // the active checkpoint counts for nothing.
+                for later in i + 1..=total {
+                    assert_eq!(cross(later, 1, 100, true), (i, false, false));
+                }
+                assert_eq!(cross(i, 1, 100, false), (i, false, false));
+                for again in (0..=i).rev() {
+                    assert_eq!(cross(again, 1, 100, true), (i + 1, i + 1 == total, false));
+                }
+            }
+            // A crossing on the last tick or a lethal one adds nothing. It
+            // also takes nothing away from the checkpoints before it.
+            let all = earned == total;
+            for (tick, hp) in [(cave.timeout_ticks(), 100), (1, 0)] {
+                assert_eq!(cross(earned, tick, hp, true), (earned, all, false));
+            }
+            if all {
+                // The finish has its own reward and isn't another checkpoint.
+                assert_eq!(cross(total, 1, 1, true), (total, true, true));
+            }
+            assert_eq!(
+                cave.gates(passed),
+                Some(Gates {
+                    passed: earned,
+                    total
+                })
+            );
+            let full = 200.0 * earned as f64 / total as f64;
+            for multiplier in [-3.0, -0.5, 0.0, 1.0, 3.0] {
+                let credit = checkpoint_credit(&cave, passed, multiplier);
+                assert!((credit - multiplier * full).abs() < 1e-9);
+            }
+        }
+        assert_eq!(checkpoint_credit(&cave, total, 1.0), 200.0);
+    }
+    assert_eq!(Cave::new(PIP, "gentle").gates(1), None);
+}
+
+#[test]
+fn a_flight_reports_every_checkpoint_it_reached_alive() {
+    // Starter curtains span the full height, so the furthest living position
+    // counts them independently of the cursor. This pilot clears the first.
+    for screens in [2, 3, 6] {
+        let cave = Cave::scrolling(PIP, "starter", None, &plan(screens, false));
+        let mut furthest = 0.0_f32;
+        let run = simulate(
+            &finish_pilot(),
+            &cave,
+            |tick, pip, _, _| {
+                if pip.hp > 0 && tick < cave.timeout_ticks() {
+                    furthest = furthest.max(pip.x);
+                }
+            },
+            |_, _, _, _| {},
+        );
+        let total = screens - 1;
+        let passed = (0..total).filter(|&i| cave.target(i).0 <= furthest).count();
+        assert!(passed > 0);
+        assert_eq!(run.gates, Some(Gates { passed, total }));
+        assert_eq!(run.checkpoint, passed == total);
+    }
+    assert_eq!(trial(&finish_pilot(), PIP, "starter", false).gates, None);
 }
 
 #[test]

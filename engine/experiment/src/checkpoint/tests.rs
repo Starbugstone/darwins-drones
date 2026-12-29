@@ -488,7 +488,7 @@ fn v2_container_with_generator_3_and_first_generation_match_the_frozen_vector() 
 }
 
 #[test]
-fn v2_saves_require_generator_4_exactly_when_a_route_is_present() {
+fn v2_saves_require_generator_4_and_rewards_3_exactly_when_a_route_is_present() {
     let mut config = plan("random", 10);
     let mut original = Session::new(&config.to_string(), 9).unwrap();
     original.advance_with(16, play);
@@ -503,6 +503,7 @@ fn v2_saves_require_generator_4_exactly_when_a_route_is_present() {
     let mut expected = header(&legacy);
     assert!(expected.get("route").is_none());
     expected["rules"]["generator"] = json!(4);
+    expected["rules"]["rewards"] = json!(3);
     expected["route"] = config["route"].clone();
     assert_eq!(&saved[..5], b"PIPS\x02");
     assert_eq!(header(&saved), expected);
@@ -513,9 +514,20 @@ fn v2_saves_require_generator_4_exactly_when_a_route_is_present() {
     );
     reload(&scrolling);
 
-    for (bytes, generator) in [(&legacy, 4), (&saved, 3)] {
-        let changed = edit_header(bytes, |h| h["rules"]["generator"] = json!(generator));
-        reject_both(&changed, "incompatible Pip checkpoint rules");
+    // Generator 4 with rewards 2 is the unreleased all-or-nothing scoring.
+    // Its ranks must not carry over into per-checkpoint scoring.
+    for (bytes, own) in [(&legacy, [3, 2]), (&saved, [4, 3])] {
+        for pair in [[3, 2], [3, 3], [4, 2], [4, 3]] {
+            let changed = edit_header(bytes, |h| {
+                h["rules"]["generator"] = json!(pair[0]);
+                h["rules"]["rewards"] = json!(pair[1]);
+            });
+            if pair == own {
+                assert!(Session::resume(&changed).is_ok());
+            } else {
+                reject_both(&changed, "incompatible Pip checkpoint rules");
+            }
+        }
     }
     let no_plan = edit_header(&saved, |h| {
         h.as_object_mut().unwrap().remove("route");

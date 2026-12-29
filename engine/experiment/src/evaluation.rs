@@ -34,6 +34,8 @@ impl Games<'_> {
             run: Run {
                 finished: trial.finished,
                 checkpoint: trial.checkpoint,
+                passed_checkpoints: trial.gates.map(|g| g.passed),
+                checkpoint_count: trial.gates.map(|g| g.total),
                 progress: trial.progress,
                 hp: trial.hp,
                 ms: trial.ms,
@@ -45,9 +47,15 @@ impl Games<'_> {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct Run {
     finished: bool,
     checkpoint: bool,
+    // Both only for scrolling caves, where `checkpoint` means all of them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    passed_checkpoints: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    checkpoint_count: Option<usize>,
     progress: f32,
     hp: u8,
     ms: u32,

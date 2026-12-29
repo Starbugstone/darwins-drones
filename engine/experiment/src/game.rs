@@ -60,6 +60,13 @@ const _: () = {
     assert!(Network::LAYOUT.outputs + 1 == FEEDBACK.end - FEEDBACK.start);
 };
 
+/// Intermediate checkpoints of one scrolling cave, passed alive and in order.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Gates {
+    pub(crate) passed: usize,
+    pub(crate) total: usize,
+}
+
 /// Progress is the best valid fraction from ledge to finish. Spin sums
 /// absolute turns, so spinning back the other way does not cancel it.
 #[derive(Debug, Default, PartialEq)]
@@ -70,10 +77,20 @@ pub(crate) struct Trial {
     pub(crate) hp: u8,
     pub(crate) ms: u32,
     pub(crate) spin: f32,
+    /// Only for scrolling caves. A single room has just the `checkpoint` flag.
+    pub(crate) gates: Option<Gates>,
     pub(crate) tape: Option<Value>,
 }
 
 impl Trial {
+    /// Share of the checkpoint reward. A later crash or timeout keeps it.
+    pub(crate) fn checkpoint_share(&self) -> f64 {
+        match self.gates {
+            Some(Gates { passed, total }) => passed as f64 / total as f64,
+            None => f64::from(self.checkpoint),
+        }
+    }
+
     // Single-room fixtures use the original one-bit checkpoint cursor.
     #[cfg(test)]
     fn advance(&mut self, cave: &Cave, tick: u32, from: [f32; 2], pip: &Pip) {
@@ -229,6 +246,13 @@ impl Pip {
 }
 
 impl Cave {
+    fn gates(&self, passed: usize) -> Option<Gates> {
+        self.scroll.as_ref().map(|_| Gates {
+            passed,
+            total: self.gate_count(),
+        })
+    }
+
     fn course(&self) -> Course {
         Course {
             length: self.length().into(),
@@ -360,5 +384,6 @@ fn simulate(
         result.advance_route(cave, tick + 1, from, &pip, &mut passed);
         observe(tick + 1, &pip, choices, &result);
     }
+    result.gates = cave.gates(passed);
     result
 }

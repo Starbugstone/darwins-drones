@@ -89,11 +89,12 @@ impl Score {
         let progress = mean(|t| f64::from(t.progress));
         let hp = mean(|t| f64::from(t.hp));
         // One terminal outcome per cave. The game reports furthest valid
-        // progress and first checkpoint passage, even after a reversal.
+        // progress and first checkpoint passages, even after a reversal.
+        // Scrolling caves split the checkpoint reward evenly between theirs.
         let terms = Terms {
             finish: weights.finish * 1000.0 * completion,
             progress: weights.progress * 500.0 * progress,
-            checkpoint: weights.checkpoint * 200.0 * mean(|t| f64::from(t.checkpoint)),
+            checkpoint: weights.checkpoint * 200.0 * mean(Trial::checkpoint_share),
             health: weights.health * 0.5 * mean(|t| if t.finished { f64::from(t.hp) } else { 0.0 }),
             time: weights.time * -0.0005 * mean(|t| f64::from(t.ms)),
             damage: weights.damage * -0.5 * (100.0 - hp),

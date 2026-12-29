@@ -29,13 +29,15 @@ const RULES: Rules = Rules {
     parameters: 2990,
 };
 
-// A scrolling plan opts into generator 4. Never infer the generator from
-// the section count or use a saved rules value to choose the plan format.
+// A scrolling plan opts into generator 4 and rewards 3, which splits the
+// checkpoint reward between its gates. Never infer the generator from the
+// section count or use a saved rules value to choose the plan format.
 fn rules_for(route: Option<&Route>) -> Rules {
     match route {
         None => RULES,
         Some(_) => Rules {
             generator: 4,
+            rewards: 3,
             ..RULES
         },
     }
