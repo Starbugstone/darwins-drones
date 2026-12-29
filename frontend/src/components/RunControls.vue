@@ -7,14 +7,22 @@ import { inProgress } from '../performance/throughput'
 import Icon from './Icon.vue'
 import PerformanceReadout from './PerformanceReadout.vue'
 
-const props = defineProps<{ config: Config; lang: Lang; comparing: boolean; fps?: number; invalidRewards?: boolean }>()
-const emit = defineEmits<{ compare: []; fixRewards: [] }>()
+const props = defineProps<{
+  config: Config
+  lang: Lang
+  comparing: boolean
+  fps?: number
+  invalidRewards?: boolean
+  pendingSetup?: 'seed' | 'budget'
+}>()
+const emit = defineEmits<{ compare: []; fixRewards: []; fixSetup: [] }>()
 const session = useSession()
 const primary = ref<HTMLButtonElement>()
 const noticeId = useId()
 defineExpose({ focus: () => primary.value?.focus() })
 const t = computed(() => props.lang === 'fr' ? {
   ready: 'Entraînez', suffix: '', returning: 'Continuer avec', running: 'Entraînement', paused: 'En pause',
+  fixSetup: { seed: 'Vérifier la graine du plan', budget: 'Vérifier le budget d’entraînement' },
   fixRewards: 'Corriger les récompenses avant de démarrer',
   done: 'Entraînement terminé', cancelled: 'Entraînement arrêté', failed: 'Entraînement interrompu',
   compare: 'Comparer les vols', start: 'Démarrer', pause: 'Pause', resume: 'Reprendre', cancel: 'Arrêter', again: 'Nouvel essai', next: 'Niveau suivant', retry: 'Réessayer',
@@ -34,6 +42,7 @@ const t = computed(() => props.lang === 'fr' ? {
   failure: 'Vérifiez que votre navigateur accepte WebAssembly et les workers, puis réessayez.',
 } : {
   ready: 'Teach', suffix: 'to fly', returning: 'Continue with', running: 'Training', paused: 'Training paused',
+  fixSetup: { seed: 'Review plan seed', budget: 'Review training budget' },
   fixRewards: 'Fix reward values before starting',
   done: 'Training complete', cancelled: 'Training stopped', failed: 'Training interrupted',
   compare: 'Compare flights', start: 'Start training', pause: 'Pause training', resume: 'Resume', cancel: 'Stop', again: 'New run', next: 'Next level', retry: 'Try again',
@@ -53,6 +62,7 @@ const t = computed(() => props.lang === 'fr' ? {
   failure: 'Check that your browser allows WebAssembly and workers, then try again.',
 })
 const offerComparison = computed(() => !props.comparing && !session.active && !!session.snapshot?.comparison)
+const blocked = computed(() => !session.canStart || !!props.pendingSetup || !!props.invalidRewards)
 const introduction = computed(() => {
   const style = props.config.style
   const hint = style === 'chamber' || style === 'starter' ? t.value[style] : t.value.intro
@@ -80,7 +90,7 @@ const progress = computed(() => Math.min(total.value, completed.value + measured
 function run() {
   if (session.phase === 'running') session.pause()
   else if (session.phase === 'paused') session.resume()
-  else if (!props.invalidRewards) session.start(props.config)
+  else if (!blocked.value) session.start(props.config)
 }
 async function cancel() {
   session.cancel()
@@ -126,12 +136,16 @@ async function cancel() {
       <button v-if="offerComparison" type="button" class="launch" @click="emit('compare')">
         <Icon name="play" />{{ t.compare }}
       </button>
-      <button v-if="invalidRewards && !session.active" type="button" class="cancel" @click="emit('fixRewards')">
+      <button v-if="pendingSetup && !session.active" type="button" class="cancel"
+        data-testid="fix-setup" :data-pending="pendingSetup" @click="emit('fixSetup')">
+        {{ t.fixSetup[pendingSetup] }}
+      </button>
+      <button v-else-if="invalidRewards && !session.active" type="button" class="cancel" @click="emit('fixRewards')">
         {{ t.fixRewards }}
       </button>
       <button ref="primary" type="button" :class="offerComparison ? 'cancel' : 'launch'" data-testid="training-action"
         :aria-describedby="nextLevel ? noticeId : undefined"
-        :disabled="!session.active && (!session.canStart || invalidRewards)" @click="run">
+        :disabled="!session.active && blocked" @click="run">
         <Icon :name="action === 'pause' ? 'pause' : action === 'again' || action === 'retry' ? 'restart' : 'play'" />
         {{ t[action] }}
       </button>

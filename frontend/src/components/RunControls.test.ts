@@ -26,8 +26,8 @@ function selectBot(done: boolean) {
   return session
 }
 
-function render(lang: Lang) {
-  return renderToString(h(RunControls, { lang, config: useSession().config, comparing: false }))
+function render(lang: Lang, pendingSetup?: 'seed' | 'budget', invalidRewards = false) {
+  return renderToString(h(RunControls, { lang, config: useSession().config, comparing: false, pendingSetup, invalidRewards }))
 }
 
 function nextLevelNotice(html: string) {
@@ -89,5 +89,33 @@ it('omits the replacement notice on a fresh retry, during training and for incom
   for (const phase of ['running', 'paused'] as const) {
     session.phase = phase
     expect(await render('en')).not.toContain('next-level-notice')
+  }
+})
+
+it.each([
+  ['en', 'Review plan seed', 'Review training budget', 'Fix reward values before starting'],
+  ['fr', 'Vérifier la graine du plan', 'Vérifier le budget d’entraînement', 'Corriger les récompenses avant de démarrer'],
+] as const)('directs the player to the pending setup before rewards in %s', async (lang, seed, budget, rewards) => {
+  const session = useSession()
+  const disabled = /<button[^>]*data-testid="training-action"[^>]* disabled/
+  for (const [pending, label] of [['seed', seed], ['budget', budget]] as const) {
+    const fresh = await render(lang, pending)
+    expect(fresh).toMatch(disabled)
+    expect(fresh).toContain(`data-pending="${pending}"`)
+    expect(fresh).toContain(label)
+  }
+  selectBot(false)
+  const both = await render(lang, 'seed', true)
+  expect(both).toMatch(disabled)
+  expect(both).toContain('data-testid="fix-setup"')
+  expect(both).not.toContain(rewards)
+  expect(await render(lang, undefined, true)).toContain(rewards)
+  expect(await render(lang)).not.toMatch(disabled)
+  for (const phase of ['running', 'paused'] as const) {
+    session.phase = phase
+    const active = await render(lang, 'budget', true)
+    expect(active).not.toMatch(disabled)
+    expect(active).not.toContain('fix-setup')
+    expect(active).not.toContain(rewards)
   }
 })

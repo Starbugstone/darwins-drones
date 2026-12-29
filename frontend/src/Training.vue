@@ -16,6 +16,7 @@ import RunControls from './components/RunControls.vue'
 import BotMemory from './components/BotMemory.vue'
 import VisibleBots from './components/VisibleBots.vue'
 import PaceControl from './components/PaceControl.vue'
+import LatestReplay from './components/LatestReplay.vue'
 import Results from './components/Results.vue'
 import Icon from './components/Icon.vue'
 
@@ -27,7 +28,7 @@ const setup = ref<InstanceType<typeof Setup>>()
 onMounted(() => { void session.chooseBot() })
 async function recover() {
   session.start(plan.value, 'resume')
-  if (session.active) setup.value?.clearRewardDrafts()
+  if (session.active) setup.value?.clearSetupDrafts()
   await nextTick()
   controls.value?.focus()
 }
@@ -62,6 +63,7 @@ onDeactivated(() => {
 
 const {
   comparing, comparison, sample, pending, latest, timeMs, duration, playing, speed, fps, toggle, seek, frozen,
+  replayGeneration, earlierReplay, activitySnapshot, pendingReplayGeneration, loadLatestComparison, camera,
 } = usePlayback(session, visible, toRef(props, 'reduced'), onScreen)
 const measuredPopulation = computed(() => session.plan?.population ?? config.value.population)
 const shown = computed(() => sample.value?.tracks.length ?? 0)
@@ -72,8 +74,9 @@ const playingEarlier = computed(() => {
   const current = session.snapshot
   return sample.value && current && sample.value.generation < current.generation + (inProgress(current) ? 1 : 0)
 })
-const earlierReplay = computed(() => session.replayGeneration < (session.snapshot?.generation ?? 0))
-const champions = computed(() => replayLabels(props.lang, session.replayGeneration, session.origin > 0, earlierReplay.value))
+const champions = computed(() => replayLabels(
+  props.lang, replayGeneration.value, session.origin > 0, earlierReplay.value, !!pendingReplayGeneration.value,
+))
 const compareButton = ref<HTMLButtonElement>()
 async function openComparison() {
   comparing.value = true
@@ -138,8 +141,9 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
         <PaceControl :lang :pace="session.pace" @change="session.setPace" />
       </div>
       <div v-if="comparison || (visible && (sample || session.active || !session.plan))" class="scene">
-        <Stage v-if="onScreen" :comparison :sample :visible="sample ? shown : visible" :time-ms :lang :reduced :show-rays :show-trail :look
-          :inherited="session.origin > 0" :earlier-replay :replay-generation="session.replayGeneration" />
+        <Stage v-if="onScreen" v-model:camera="camera" :comparison :sample :visible="sample ? shown : visible"
+          :time-ms :lang :reduced :show-rays :show-trail :look :inherited="session.origin > 0"
+          :earlier-replay :replay-generation="replayGeneration" :pinned="!!pendingReplayGeneration" />
         <div class="scene-label">
           <Icon name="cave" />
           <template v-if="comparison">{{ t.test }}</template>
@@ -157,11 +161,13 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
       </div>
 
       <RunControls ref="controls" :config="plan" :lang :comparing :fps @compare="openComparison"
+        :pending-setup="setup?.pendingSetup" @fix-setup="setup?.focusPendingSetup()"
         :invalid-rewards="setup?.invalidRewards" @fix-rewards="setup?.focusInvalidReward()" />
       <div v-if="sample || comparison || (visible && session.active)" class="playback">
         <div v-if="comparison" class="legend u-flex u-items-center u-flex-wrap">
           <span class="early"><span class="pilot-line" aria-hidden="true" />{{ champions.early }}</span>
           <span class="latest"><span class="pilot-line" aria-hidden="true" />{{ champions.latest }}</span>
+          <LatestReplay :lang :generation="pendingReplayGeneration" @load="loadLatestComparison" />
           <span v-if="!visible && session.active" class="earlier">{{ t.deferred }}</span>
         </div>
         <div v-else-if="sample" class="group-info u-flex u-items-center u-flex-wrap u-gap-2">
@@ -185,7 +191,8 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
           </select>
         </div>
       </div>
-      <Results v-if="comparison" :comparison :generation="session.replayGeneration" :inherited="session.origin > 0" :earlier-replay :lang />
+      <Results v-if="comparison" :comparison :generation="replayGeneration" :inherited="session.origin > 0"
+        :earlier-replay :pinned="!!pendingReplayGeneration" :lang />
     </section>
     <aside aria-labelledby="plan-heading">
       <div class="pilot">
@@ -211,8 +218,8 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
       <details class="guide"><summary>{{ t.how }}</summary><p>{{ t.gates }}</p>{{ t.guide }}</details>
     </aside>
     <section class="activity">
-      <Activity :snapshot="session.snapshot" :history="session.history" :time-ms="comparison ? timeMs : 0"
-        :inherited="session.origin > 0" :earlier-replay :replay-generation="session.replayGeneration" :lang :reduced />
+      <Activity :snapshot="activitySnapshot" :history="session.history" :time-ms="comparison ? timeMs : 0"
+        :inherited="session.origin > 0" :earlier-replay :replay-generation="replayGeneration" :lang :reduced />
     </section>
   </div>
 </template>
