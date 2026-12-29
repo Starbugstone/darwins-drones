@@ -1,0 +1,603 @@
+@font-face {
+  font-family: "DD Replay Display";
+  src: url("../arcade/fonts/exo-2-latin-900-italic.woff2") format("woff2");
+  font-style: italic;
+  font-weight: 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "DD Replay Text";
+  src: url("../arcade/fonts/manrope-latin-wght-normal.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+.dd-replay {
+  --gold: #ffc561;
+  --ice: #69f9ef;
+  --quiet: #b6c6e2;
+  --line: #a0baff30;
+  --display: "DD Replay Display", "Arial Black", sans-serif;
+  container: replay / inline-size;
+  color: #f6faff;
+  color-scheme: dark;
+  font: 650 1rem/1.45 "DD Replay Text", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  max-width: 88rem;
+  margin-inline: auto;
+  padding: clamp(12px, 2.5vw, 36px);
+}
+
+.dd-replay.dd-large { font-size: 1.2rem; }
+.dd-replay, .dd-replay *, .dd-replay *::before, .dd-replay *::after { box-sizing: border-box; }
+.dd-replay :is(h1, p) { margin: 0; }
+.dd-replay svg { width: 1.3em; height: 1.3em; fill: currentColor; flex: none; vertical-align: middle; }
+.dd-replay :focus-visible { outline: 3px solid white; outline-offset: 3px; }
+
+.dd-replay .dd-sheet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .75em 1.25em;
+}
+
+.dd-replay [data-label="kicker"] {
+  font-size: .79em;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--ice);
+  font-weight: 800;
+}
+
+.dd-replay [data-label="kicker"]::before {
+  content: "";
+  display: inline-block;
+  transform: skewX(-24deg);
+  width: 1.75em;
+  height: .83em;
+  margin-inline: .15em .7em;
+  background: linear-gradient(90deg, #28768b 24%, transparent 24% 38%, #30c4cf 38% 62%, transparent 62% 76%, var(--ice) 76%);
+}
+
+.dd-replay h1 {
+  margin-top: .06em;
+  font: italic 900 clamp(2em, 4.7cqi, 3.5em)/1.07 var(--display);
+  text-shadow: 0 3px #294575;
+  padding-right: .12em;
+}
+
+.dd-replay [data-label="mock"] {
+  position: sticky;
+  top: .4em;
+  z-index: 2;
+  justify-self: start;
+  font-size: .875em;
+  color: #ffda92;
+  border: 1px solid #ffc56166;
+  border-radius: .6em;
+  background: linear-gradient(110deg, #402d26, #211d27);
+  padding: .55em .9em;
+}
+
+.dd-replay .dd-layout {
+  grid-column: 1 / -1;
+  margin-top: .5em;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.2em;
+}
+
+.dd-replay .dd-tables { display: contents; }
+.dd-replay :is(button, input) { scroll-margin-block-start: 5em; }
+
+@container replay (max-width: 47em) {
+  .dd-replay .dd-sheet { grid-template-columns: minmax(0, 1fr); }
+}
+
+.dd-replay .dd-panel {
+  background: linear-gradient(130deg, #182544, #0d162e 75%);
+  border: 1px solid #a2bdff40;
+  border-radius: 1.15em;
+  box-shadow: inset 0 1px #e3f6ff0e, 0 16px 35px #02061e42;
+  min-width: 0;
+  overflow: hidden;
+}
+
+@container replay (min-width: 68em) {
+  .dd-replay .dd-layout { grid-template-columns: minmax(0, 1fr) 22em; }
+  .dd-replay .dd-standings { grid-column: 2; grid-row: 1; }
+  .dd-replay .dd-comparison { grid-column: 1 / -1; }
+}
+
+/* The cavern, the paired ribbons of light and the near bank are separate layers. */
+.dd-replay .dd-player {
+  container: player / inline-size;
+  display: flex;
+  flex-direction: column;
+}
+
+.dd-replay .dd-scene {
+  position: relative;
+  isolation: isolate;
+  flex: 1;
+  background:
+    linear-gradient(#060d27cc, #0a113a21 28%, #10153914 68%, #030a23ad),
+    url("../arcade/art/grotto.svg") 53% 52% / cover no-repeat, #131c49;
+}
+
+.dd-replay .dd-scene::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(ellipse at 68% 28%, #71fbff2e, transparent 37%),
+    linear-gradient(118deg, transparent 54%, #6df6ff19 54.5%, transparent 59%, #9af9ff17 61%, transparent 63%);
+}
+
+.dd-replay .dd-scene::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 12%;
+  background: linear-gradient(167deg, #434797, #101737 32%, #0c1430 66%, #212861);
+  clip-path: polygon(0 8%, 4% 42%, 7% 37%, 10% 66%, 17% 71%, 20% 93%, 62% 100%,
+    73% 80%, 79% 87%, 84% 61%, 89% 66%, 92% 23%, 96% 33%, 100% 0, 100% 100%, 0 100%);
+}
+
+.dd-replay .dd-legend {
+  display: flex;
+  justify-content: space-between;
+  gap: .5em;
+  flex-wrap: wrap;
+  padding: 1.12em 1.25em 0;
+  font-size: .92em;
+  font-weight: 800;
+}
+
+.dd-replay .dd-legend > span, .dd-replay .dd-legend b {
+  display: inline-flex;
+  align-items: center;
+  gap: .45em;
+}
+
+.dd-replay .dd-legend > span {
+  border-radius: .55em;
+  padding: .42em .7em;
+  color: var(--gold);
+  border: 1px solid #ffcb684d;
+  background: #070f29ec;
+}
+
+.dd-replay .dd-legend b {
+  color: white;
+  padding-left: .65em;
+  margin-left: .25em;
+  border-left: 1px solid var(--line);
+  gap: .25em;
+}
+
+.dd-replay .dd-legend b svg { color: #ff7894; width: 1em; }
+.dd-replay .dd-legend > span + span { color: var(--ice); border: 1px dashed #7bffff99; }
+
+.dd-replay .dd-cave {
+  position: relative;
+  --cave-height: clamp(15em, 42cqi, 25em);
+  height: var(--cave-height);
+  --size: clamp(48px, 12cqi, 120px);
+}
+
+.dd-replay .dd-track {
+  position: absolute;
+  inset: 0 10% 0;
+}
+
+.dd-replay .dd-gate {
+  position: absolute;
+  top: 11%;
+  bottom: 11%;
+  width: clamp(12px, 3.5cqi, 32px);
+  transform: translateX(-50%);
+  border-inline: 1px solid #b5efff88;
+  background: linear-gradient(90deg, #65d8ff66, #1828618c 23% 77%, #91deff80);
+  box-shadow: inset 0 0 12px #9ffaff66, 0 0 14px #2b6eff99;
+}
+
+.dd-replay .dd-gate::after {
+  content: "";
+  position: absolute;
+  bottom: -6px;
+  left: -50%;
+  width: 200%;
+  height: 13px;
+  clip-path: polygon(0 0, 100% 0, 75% 100%, 25% 100%);
+  border-top: 3px solid #dafbff;
+  background: #33429f;
+}
+
+.dd-replay .dd-gate[data-gate="4"] {
+  background: repeating-conic-gradient(#dbfeff9c 0 25%, #1b2c5dad 25% 50%) 0 0 / 100% 24px;
+}
+
+.dd-replay .dd-gate b {
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: max-content;
+  white-space: nowrap;
+  padding: .25em .6em;
+  border: 1px solid #96ceff;
+  border-radius: .45em;
+  color: white;
+  font: italic 900 clamp(.94em, 2.25cqi, 1.2em)/1.2 var(--display);
+  background: linear-gradient(#314783, #121b42);
+  box-shadow: 0 3px #0e1947, 0 0 12px #5ec9ff7d;
+}
+
+.dd-replay .dd-passed b {
+  color: #142037;
+  background: var(--gold);
+  border-color: #fff1b2;
+  box-shadow: 0 3px #9f5033, 0 0 18px #ffae32;
+}
+
+.dd-replay .dd-lane {
+  --glow: #ffb13c;
+  position: absolute;
+  inset-inline: 0;
+  top: 43%;
+  height: 4px;
+  background: #fff4d6;
+  box-shadow: 0 0 4px 1px var(--glow), 0 0 15px 3px var(--glow), 0 6px 0 #091535aa;
+}
+
+.dd-replay .dd-ghost {
+  --glow: #39ffff;
+  top: 80%;
+  background: repeating-linear-gradient(90deg, #d7ffff 0 14px, #218ca9 14px 19px);
+}
+
+.dd-replay .dd-light {
+  position: absolute;
+  inset: -8px auto -4px 0;
+  width: var(--at);
+  background: linear-gradient(transparent, var(--glow) 65%, white 70%, var(--glow) 80%, transparent);
+}
+
+.dd-replay .dd-lane i {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%) rotate(45deg);
+  width: clamp(11px, 2.1cqi, 19px);
+  aspect-ratio: 1;
+  background: #0e1e49;
+  border: 2px solid white;
+  box-shadow: 0 0 0 3px var(--glow), 0 0 12px 3px var(--glow);
+}
+
+.dd-replay .dd-lane i.dd-lit { background: var(--glow); }
+.dd-replay .dd-lane i::after {
+  content: "";
+  position: absolute;
+  inset: -2em;
+  border: 3px solid white;
+  box-shadow: 0 0 22px 10px var(--glow), inset 0 0 20px var(--glow);
+  border-radius: 50%;
+  transform: scale(calc(1.65 - var(--flare)));
+  opacity: var(--flare);
+}
+
+.dd-replay .dd-lane img {
+  position: absolute;
+  left: var(--at);
+  width: var(--size);
+  height: var(--size);
+  transform: translate(-50%, -77%) scaleX(-1);
+  filter: drop-shadow(0 4px 4px #07133b) drop-shadow(0 0 8px #ffc55b9e);
+}
+
+.dd-replay .dd-ghost img {
+  opacity: .8;
+  filter: grayscale(1) sepia(1) hue-rotate(130deg) saturate(3) brightness(1.23)
+    drop-shadow(0 3px 4px #07133b) drop-shadow(0 0 5px #4effff);
+}
+
+.dd-replay .dd-count {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%,-50%);
+  font: italic 900 4.5em/1.35 var(--display);
+  text-align: center;
+  width: 1.45em;
+  background: #090f29e6;
+  border: 2px solid var(--ice);
+  border-radius: 50%;
+  box-shadow: 0 0 30px #59f6ee70;
+}
+
+/* Static gate readout and transport */
+.dd-replay .dd-status {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr 1.15fr;
+  align-items: center;
+  gap: .75em;
+  padding: 1em 1.3em;
+  background: linear-gradient(110deg, #252b49, #142445);
+  border-block: 1px solid var(--line);
+}
+
+.dd-replay .dd-status > div { display: grid; gap: .2em; }
+.dd-replay .dd-status > div > span:first-child {
+  font-size: .83em;
+  color: var(--quiet);
+  font-weight: 800;
+}
+
+.dd-replay .dd-status strong {
+  font: italic 900 clamp(1.45em, 3.6cqi, 2em)/1.1 var(--display);
+  color: var(--gold);
+}
+
+.dd-replay .dd-status > div > b { font-size: 1.18em; }
+.dd-replay .dd-gap { color: var(--ice); display: inline-flex; gap: .15em .5em; flex-wrap: wrap; align-items: baseline; }
+.dd-replay .dd-gap[data-behind="true"] { color: #ffa099; }
+.dd-replay .dd-status .dd-gap b { font-size: 1.18em; }
+.dd-replay .dd-controls { padding: .8em 1.3em 1.25em; }
+.dd-replay .dd-progress, .dd-replay .dd-actions {
+  display: flex;
+  align-items: center;
+  gap: .65em;
+  flex-wrap: wrap;
+}
+
+.dd-replay .dd-progress {
+  color: var(--quiet);
+  font-size: .88em;
+  font-weight: 800;
+  margin-bottom: .85em;
+}
+
+.dd-replay .dd-rate {
+  border: 1px solid var(--line);
+  border-radius: .4em;
+  padding: .1em .45em;
+  color: var(--ice);
+}
+
+.dd-replay .dd-elapsed { color: white; }
+.dd-replay input {
+  flex: 1;
+  height: 36px;
+  min-width: 0;
+  margin: 0;
+  cursor: pointer;
+  appearance: none;
+  background: linear-gradient(to right, var(--gold) var(--progress), #5f749b var(--progress)) center / 100% 5px no-repeat;
+  accent-color: var(--gold);
+}
+
+.dd-replay input::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 3px solid #fff4df;
+  background: #ed9627;
+  box-shadow: 0 0 12px #ffa3478c;
+}
+
+.dd-replay input::-moz-range-thumb {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 3px solid #fff4df;
+  background: #ed9627;
+}
+
+@media (forced-colors: active) {
+  .dd-replay [data-label="mock"] {
+    background: Canvas;
+    color: CanvasText;
+    border-color: CanvasText;
+  }
+
+  /* Match the legend's solid and dashed borders over the cave artwork. */
+  .dd-replay .dd-lane::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    forced-color-adjust: none;
+    background: Canvas;
+    border-top: 4px solid CanvasText;
+    outline: 1px solid Canvas;
+  }
+  .dd-replay .dd-ghost::before { border-top-style: dashed; }
+
+  /* The first rail sits 32% of the cave height below the gate numbers.
+     Leave room for the badge above and the outlined diamond below. */
+  .dd-replay .dd-lane img {
+    --size: min(16cqi, calc(.32 * var(--cave-height) - 1.25em - 16px));
+    transform: translate(-50%, calc(-100% - 16px)) scaleX(-1);
+  }
+
+  .dd-replay .dd-gate b, .dd-replay .dd-lane i {
+    forced-color-adjust: none;
+    color: CanvasText;
+    background: Canvas;
+    border-color: CanvasText;
+    box-shadow: none;
+  }
+  .dd-replay .dd-lane i::after { forced-color-adjust: auto; }
+  .dd-replay .dd-lane i.dd-lit {
+    background: CanvasText;
+    outline: 2px solid Canvas;
+  }
+  .dd-replay .dd-passed b, .dd-replay .dd-standings .dd-highlight b {
+    forced-color-adjust: none;
+    background: CanvasText;
+    color: Canvas;
+    border-color: Canvas;
+    border-radius: 0;
+  }
+  .dd-replay tr.dd-highlight {
+    outline: 2px solid CanvasText;
+    outline-offset: -3px;
+  }
+
+  /* Keep the full input hit area and draw the rail inside it. */
+  .dd-replay input { background: Canvas; }
+  .dd-replay input::-webkit-slider-runnable-track {
+    forced-color-adjust: none;
+    background: CanvasText;
+    height: 4px;
+  }
+  .dd-replay input::-webkit-slider-thumb {
+    margin-top: -6px;
+    background: Canvas;
+    border-color: CanvasText;
+    box-shadow: none;
+  }
+  .dd-replay input::-moz-range-track {
+    forced-color-adjust: none;
+    background: CanvasText;
+    height: 4px;
+  }
+  .dd-replay input::-moz-range-thumb {
+    background: Canvas;
+    border-color: CanvasText;
+  }
+}
+
+.dd-replay button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: .48em;
+  min-height: 2.95em;
+  min-width: 2.95em;
+  padding: .6em;
+  border-radius: .75em;
+  border: 1px solid #a8c7ff4a;
+  color: #eaf3ff;
+  background: #1d2c4b;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.dd-replay button.dd-primary {
+  background: linear-gradient(120deg, #ffdb7c, #ffac44);
+  color: #211828;
+  box-shadow: inset 0 -3px #c46b25, 0 3px 18px #ff962a26;
+  padding-inline: 1.25em;
+  min-width: min(9em, 100%);
+}
+
+.dd-replay button[data-action="skip"] { margin-left: auto; padding-inline: 1em; }
+.dd-replay button[aria-disabled="true"] { cursor: default; }
+.dd-replay button[aria-disabled="true"]:focus-visible { border-style: dashed; }
+.dd-replay button[aria-disabled="true"]:not(:focus-visible) { opacity: .58; }
+.dd-replay button:not([aria-disabled="true"]):hover { filter: brightness(1.18); border-color: white; }
+.dd-replay button:not([aria-disabled="true"]):active { box-shadow: inset 0 2px 6px #0006; }
+
+@container player (max-width: 37em) {
+  .dd-replay .dd-status { grid-template-columns: repeat(2, 1fr); }
+  .dd-replay .dd-status > div:last-child { grid-column: 1/-1; display: flex; flex-wrap: wrap; align-items: center; gap: .55em; }
+  .dd-replay .dd-status, .dd-replay .dd-controls { padding-inline: .9em; }
+  .dd-replay button[data-action="skip"] { width: 100%; }
+  .dd-replay .dd-primary { flex: 1; }
+  .dd-replay .dd-progress { justify-content: space-between; gap: .25em; }
+  .dd-replay input { order: 1; flex-basis: 100%; }
+}
+
+@container player (max-width: 22em) {
+  .dd-replay .dd-legend { padding: .8em .8em 0; font-size: .82em; }
+  .dd-replay .dd-status { grid-template-columns: 1fr; gap: .45em; }
+  .dd-replay .dd-status > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+  .dd-replay .dd-actions { gap: .5em; }
+  .dd-replay button.dd-primary { min-width: 0; padding-inline: .6em; }
+  .dd-replay .dd-gate b { padding-inline: .35em; }
+}
+
+/* Comparison and fictional standings */
+.dd-replay table { border-collapse: collapse; width: 100%; text-align: left; }
+.dd-replay caption {
+  padding: .92em 1em;
+  text-align: left;
+  font: italic 900 1.35em/1.15 var(--display);
+}
+
+.dd-replay caption svg { width: 1em; height: 1em; margin: -.12em .55em 0 0; color: var(--ice); }
+.dd-replay :is(td, th) { padding: .85em 1.3em; border-block: 1px solid var(--line); }
+.dd-replay thead th, .dd-replay td small { color: var(--quiet); font-size: .82em; font-weight: 800; }
+.dd-replay thead { background: #040e2359; }
+.dd-replay tbody tr:nth-child(even) { background: #788ef006; }
+.dd-replay tbody tr.dd-highlight {
+  color: var(--gold);
+  background: linear-gradient(90deg, #ffb4432e, #ffb4430f);
+  box-shadow: inset 4px 0 var(--gold);
+}
+
+.dd-replay th small { display: block; color: var(--ice); }
+.dd-replay td small { display: none; }
+.dd-replay .dd-gain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4em .65em;
+  padding: 1.15em 1.3em;
+  color: var(--gold);
+  font-size: .94em;
+}
+
+.dd-replay .dd-gain span { color: #ecf5ff; }
+.dd-replay .dd-standings table { height: calc(100% - 4.05em); }
+.dd-replay .dd-standings :is(td, th) { padding: .7em .4em; }
+.dd-replay .dd-standings :is(td, th):first-child { text-align: center; }
+.dd-replay .dd-standings :is(td, th):last-child { text-align: right; padding-right: 1.25em; }
+.dd-replay .dd-standings b {
+  display: inline-block;
+  min-width: 1.95em;
+  padding-block: .2em;
+  border-radius: .42em;
+  background: #97abdc15;
+}
+
+.dd-replay .dd-standings tbody tr:first-child b { background: #ffcf69; color: #3a1c16; }
+.dd-replay .dd-standings tbody tr:nth-child(2) b { background: #c6d9fc; color: #1a2849; }
+.dd-replay .dd-standings tbody tr:nth-child(3) b { background: #efa882; color: #44222c; }
+
+@container replay (max-width: 48em) {
+  .dd-replay .dd-comparison thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .dd-replay .dd-comparison :is(table, tbody, caption) { display: block; }
+  .dd-replay .dd-comparison tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .7em;
+    padding: .9em;
+    border-top: 1px solid var(--line);
+  }
+  .dd-replay .dd-comparison :is(td, th) { padding: 0; border: 0; }
+  .dd-replay .dd-comparison tbody th { grid-column: 1/-1; }
+  .dd-replay .dd-comparison td small { display: block; }
+}
+
+@container replay (max-width: 22em) {
+  .dd-replay .dd-standings :is(td, th) { padding-inline: .2em; }
+  .dd-replay .dd-standings :is(td, th):last-child { padding-right: .5em; }
+  .dd-replay .dd-standings table { font-size: .9em; }
+}
+
+@container replay (max-width: 16em) {
+  .dd-replay .dd-comparison tbody tr { grid-template-columns: 1fr; }
+  .dd-replay .dd-standings table { font-size: .82em; }
+}

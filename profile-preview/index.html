@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Profile · Darwin’s Drones</title>
+  <link rel="icon" href="../arcade/art/mark.svg">
+  <link rel="stylesheet" href="./profile.css">
+  <style>
+    body {
+      margin: 0;
+      color-scheme: dark;
+      background: radial-gradient(ellipse at 70% 0, #18274c, transparent 70%), #091327;
+      min-height: 100vh;
+      color: #f7fbff;
+      font: 700 1rem/1.5 "Profile Manrope", system-ui, sans-serif;
+    }
+    header, header strong, header label, header form {
+      display: flex;
+      align-items: center;
+      gap: .55em;
+      flex-wrap: wrap;
+    }
+    header {
+      padding: 1em 4%;
+      justify-content: space-between;
+      background: #0c162c;
+      border-bottom: 1px solid #33436a;
+    }
+    header strong { font: italic 900 1.3em/1.1 "Profile Exo 2", sans-serif; }
+    header form { gap: .35em 1.4em; }
+    header label { cursor: pointer; min-height: 2.75em; }
+    header label:has([name="reduced"]) { flex-wrap: nowrap; }
+    header input { flex: none; margin: 0; width: 1.3em; height: 1.3em; font: inherit; accent-color: #59f6ee; }
+    header select {
+      background: #16284a;
+      color: inherit;
+      border: 1px solid #8296c0;
+      border-radius: .65em;
+      padding: .5em;
+      font: inherit;
+    }
+    header :focus-visible { outline: 3px solid #ffbf53; outline-offset: 4px; }
+    header.large { font-size: 1.2rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <strong><img src="../arcade/art/mark.svg" alt="" width="44" height="33"> Darwin’s Drones</strong>
+    <form aria-label="Settings" autocomplete="off">
+      <label><span id="language">Language</span>
+        <select name="lang">
+          <option value="en" lang="en">English</option>
+          <option value="fr" lang="fr">Français</option>
+        </select>
+      </label>
+      <label><input type="checkbox" name="large"><span id="large">Larger text</span></label>
+      <label><input type="checkbox" name="reduced"><span id="reduced">Reduce motion</span></label>
+    </form>
+  </header>
+  <main></main>
+  <script src="./profile.js"></script>
+  <script>
+    (() => {
+      const header = document.querySelector("header");
+      const settings = header.querySelector("form");
+      const { lang, large, reduced } = settings.elements;
+      lang.value = /^fr(?:-|$)/i.test(navigator.language) ? "fr" : "en";
+      const motion = matchMedia("(prefers-reduced-motion: reduce)");
+      let manualReduction = false;
+      const ctx = { store: DDProfile.openStore() };
+      let profile;
+      function updateSettings() {
+        ctx.lang = lang.value;
+        ctx.large = large.checked;
+        ctx.reduced = manualReduction || motion.matches;
+        const fr = ctx.lang === "fr";
+        document.documentElement.lang = ctx.lang;
+        document.title = (fr ? "Profil" : "Profile") + " · Darwin’s Drones";
+        header.classList.toggle("large", ctx.large);
+        settings.setAttribute("aria-label", fr ? "Réglages" : "Settings");
+        document.getElementById("language").textContent = fr ? "Langue" : "Language";
+        document.getElementById("large").textContent = fr ? "Texte agrandi" : "Larger text";
+        reduced.checked = ctx.reduced;
+        reduced.setAttribute("aria-disabled", String(motion.matches));
+        const system = fr ? "Animations réduites par l’appareil" : "Motion reduced by device";
+        reduced.nextElementSibling.textContent = motion.matches ? system : (fr ? "Réduire les animations" : "Reduce motion");
+        profile?.refresh();
+      }
+      reduced.addEventListener("click", event => {
+        if (motion.matches) event.preventDefault();
+      });
+      settings.addEventListener("change", event => {
+        if (event.target === reduced && !motion.matches) manualReduction = reduced.checked;
+        updateSettings();
+      });
+      motion.addEventListener("change", updateSettings);
+      updateSettings();
+      profile = DDProfile.mount(document.querySelector("main"), ctx);
+      window.addEventListener("storage", profile.refresh);
+    })();
+  </script>
+</body>
+</html>

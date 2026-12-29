@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#091327">
+  <meta name="robots" content="noindex">
+  <title>Workshop · Darwin’s Drones</title>
+  <link rel="icon" type="image/svg+xml" href="../arcade/art/mark.svg">
+  <link rel="stylesheet" href="./workshop.css">
+</head>
+<body class="dd-workshop-page">
+  <header>
+    <div class="dw-brand">
+      <img src="../arcade/art/mark.svg" alt="" width="64" height="48">
+      <span>Darwin’s <strong>Drones</strong></span>
+    </div>
+    <div class="dw-settings">
+      <label><input type="checkbox" name="reduced"><span>Reduce motion</span></label>
+      <label><input type="checkbox" name="large"><span>Larger text</span></label>
+      <select name="lang" aria-label="Language">
+        <option value="en" lang="en">English</option>
+        <option value="fr" lang="fr">Français</option>
+      </select>
+    </div>
+  </header>
+  <main></main>
+  <script src="./portrait.js"></script>
+  <script src="./workshop.js"></script>
+  <script>
+    (() => {
+      const language = document.querySelector('[name="lang"]');
+      const reduced = document.querySelector('[name="reduced"]');
+      const large = document.querySelector('[name="large"]');
+      language.value = /^fr(?:[-_]|$)/i.test(navigator.language) ? 'fr' : 'en';
+      const motion = matchMedia('(prefers-reduced-motion: reduce)');
+      let manualReduction = false;
+      const ctx = {};
+      let workshop;
+      function update() {
+        ctx.lang = language.value;
+        ctx.reduced = manualReduction || motion.matches;
+        ctx.large = large.checked;
+        const fr = ctx.lang === 'fr';
+        document.documentElement.lang = ctx.lang;
+        document.title = (fr ? 'Atelier' : 'Workshop') + ' · Darwin’s Drones';
+        document.body.classList.toggle('dw-large', ctx.large);
+        language.setAttribute('aria-label', fr ? 'Langue' : 'Language');
+        reduced.checked = ctx.reduced;
+        reduced.setAttribute('aria-disabled', String(motion.matches));
+        const system = fr ? 'Animations réduites par l’appareil' : 'Motion reduced by device';
+        reduced.nextElementSibling.textContent = motion.matches ? system : (fr ? 'Réduire les animations' : 'Reduce motion');
+        large.nextElementSibling.textContent = fr ? 'Texte agrandi' : 'Larger text';
+        workshop?.refresh();
+      }
+      reduced.addEventListener('click', event => {
+        if (motion.matches) event.preventDefault();
+      });
+      document.querySelector('.dw-settings').addEventListener('change', event => {
+        if (event.target === reduced && !motion.matches) manualReduction = reduced.checked;
+        update();
+      });
+      motion.addEventListener('change', update);
+      update();
+      workshop = globalThis.DDWorkshop.mount(document.querySelector('main'), ctx);
+    })();
+  </script>
+</body>
+</html>

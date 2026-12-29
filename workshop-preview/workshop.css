@@ -1,0 +1,520 @@
+@font-face {
+  font-family: "Workshop Exo";
+  src: url("../arcade/fonts/exo-2-latin-900-italic.woff2") format("woff2");
+  font-style: italic;
+  font-weight: 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Workshop Manrope";
+  src: url("../arcade/fonts/manrope-latin-wght-normal.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+/* The file-open page owns the header. The embedded view starts below it. */
+.dd-workshop-page {
+  margin: 0;
+  color-scheme: dark;
+  color: #f7fbff;
+  background: #091327;
+  font: 700 1rem/1.4 "Workshop Manrope", system-ui, sans-serif;
+
+  &.dw-large { font-size: 1.2rem; }
+  & header, & .dw-brand, & .dw-settings, & label {
+    display: flex;
+    align-items: center;
+    gap: .55em;
+  }
+  & header {
+    justify-content: space-between;
+    flex-wrap: wrap;
+    padding: .9em 4%;
+    background: linear-gradient(#090e26, #0d1234);
+    border-bottom: 1px solid #495582;
+  }
+  & .dw-brand {
+    gap: .4em;
+    font: italic 900 clamp(1.1em, 2.2vw, 1.65em)/1 "Workshop Exo", "Arial Black", sans-serif;
+    text-transform: uppercase;
+    letter-spacing: -.025em;
+  }
+  & .dw-brand img { width: 2.1em; height: auto; }
+  & strong { color: #59f6ee; }
+  & .dw-settings { flex-wrap: wrap; gap: .1em 1.4em; font-size: .94em; }
+  & label, & select { cursor: pointer; min-height: 44px; }
+  & label:has([aria-disabled="true"]) { cursor: default; }
+  & input { margin: 0; width: 1.3em; height: 1.3em; accent-color: #59f6ee; }
+  & select {
+    font: inherit;
+    color: inherit;
+    background: #18244b;
+    padding: .45em .7em;
+    border-radius: .7em;
+    border: 1px solid #7789b8;
+  }
+  & header :focus-visible { outline: 3px solid #ffbf53; outline-offset: 3px; }
+}
+
+.dd-workshop {
+  --dw-display: "Workshop Exo", "Arial Black", sans-serif;
+  --dw-cyan: #59f6ee;
+  --dw-amber: #ffbf53;
+  --dw-muted: #c1d1ef;
+  --dw-rim: #647aa9;
+  --dw-night: #091327;
+  container: dw-view / inline-size;
+  overflow-x: clip;
+  color-scheme: dark;
+  color: #f7fbff;
+  background: var(--dw-night);
+  font: 650 1rem/1.4 "Workshop Manrope", system-ui, sans-serif;
+  text-align: start;
+  overflow-wrap: anywhere;
+
+  &.dw-large { font-size: 1.2rem; }
+  & *, & *::before, & *::after { box-sizing: border-box; }
+  & :where(h1, figure, p, fieldset, legend, input, button) { margin: 0; border: 0; padding: 0; }
+  & :where(button, input) { font: inherit; color: inherit; }
+  & :where(button, label) { touch-action: manipulation; }
+  & :where(figure, fieldset, button, input) { min-width: 0; }
+  & .dw-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  & .dw-icon {
+    width: 1.3em;
+    height: 1.3em;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+
+  /* The cave is washed into the dark edges behind the title and console. */
+  & .dw-board {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(25em, .9fr);
+    gap: 3cqi;
+    align-items: center;
+    width: min(100%, 88em);
+    min-height: calc(100svh - 5em);
+    margin-inline: auto;
+    padding: clamp(1.5em, 4svh, 3em) 4cqi;
+  }
+  & .dw-board::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 100cqi;
+    height: 100%;
+    background:
+      linear-gradient(0deg, #091327 0%, #09132742 25%, transparent 57%, #080e2a99 100%),
+      linear-gradient(90deg, #09132744 0%, transparent 30%, #091327ef 75%),
+      #091327 url("../arcade/art/grotto.svg") 100% 50% / cover no-repeat;
+  }
+  & .dw-display {
+    position: sticky;
+    top: var(--dd-workshop-top, 0px);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    align-content: center;
+    gap: .45em;
+    text-align: center;
+    margin: 0;
+  }
+  & h1 {
+    position: relative;
+    max-width: 100%;
+    margin: 0;
+    color: white;
+    font: italic 900 clamp(2.35em, 5cqi, 4.5em)/1.07 var(--dw-display);
+    text-transform: uppercase;
+    letter-spacing: -.035em;
+    text-shadow: 0 .065em #2e5596, 0 .13em #0d2055, 0 .17em .35em #040c32;
+  }
+  & h1 i, & .dw-halo::before, & .dw-halo::after {
+    position: absolute;
+    width: .44em;
+    aspect-ratio: 4 / 5;
+    background: #ffe294;
+    clip-path: polygon(50% 0, 62% 34%, 100% 50%, 62% 60%, 50% 100%, 36% 62%, 0 50%, 36% 37%);
+  }
+  & h1 i { top: -.08em; right: -.53em; transform: rotate(12deg); }
+  & .dw-scene {
+    position: relative;
+    width: min(100%, 39em, max(24em, 66svh));
+    aspect-ratio: 1;
+    margin-block: .4em;
+  }
+  & .dw-halo {
+    position: absolute;
+    inset: -4% -4% 1%;
+    border-radius: 50%;
+    background:
+      radial-gradient(ellipse at 50% 79%, #6dfaff9c 2%, transparent 49%),
+      radial-gradient(ellipse closest-side, #88ffff 0, #2de5fb87 62%, transparent);
+  }
+  & .dw-halo::before { content: ""; left: 7%; top: 51%; width: 4%; background: #b6ffff; }
+  & .dw-halo::after { content: ""; right: 15%; top: 26%; width: 5%; transform: rotate(9deg); }
+  & .dw-portrait {
+    position: absolute;
+    width: min(88%, 550px);
+    aspect-ratio: 1;
+    top: 45%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    filter: drop-shadow(0 .9em 1em #140d4e66);
+  }
+  & .dw-plinth {
+    position: absolute;
+    bottom: 1.5%;
+    left: 5%;
+    width: 90%;
+    height: 15%;
+    border-radius: 50%;
+    background: linear-gradient(90deg, #0d193c, #405490 7%, #142653 22%, #11204c 78%, #425a9d 93%, #0c193c);
+    box-shadow: inset 0 -.3em .3em #060d2a, 0 .35em 0 #070e26, 0 1.25em 1.1em #050922ac;
+  }
+  & .dw-plinth::before {
+    content: "";
+    position: absolute;
+    inset: -16% 0 16%;
+    border-radius: 50%;
+    background: radial-gradient(ellipse closest-side,
+      #153469 8%, #2885ab 40%, #4fdeda 62%, #baffff 64%, #4edeee 66%, #23548c 70%,
+      #132653 83%, #5f8ec2 86%, #17326c 88%, #162857 94%, #82faff 96%, #23bccd 99%);
+    box-shadow: 0 2px .4em #43fbff99, 0 -1em 2em #4bfafa4a;
+  }
+  & .dw-plinth::after {
+    content: "";
+    position: absolute;
+    width: 10%;
+    height: 5%;
+    bottom: 6%;
+    left: 45%;
+    transform: skew(-25deg);
+    background: linear-gradient(90deg, #ffdb82 29%, transparent 29% 35%, #ffdb82 35% 64%, transparent 64% 70%, #ffdb82 70%);
+    filter: drop-shadow(0 0 .25em #ffb456);
+  }
+  & .dw-plate, & .dw-moniker {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    width: 100%;
+  }
+  & .dw-moniker {
+    gap: .5em;
+    text-align: center;
+    font: italic 900 clamp(1.85em, 3.2cqi, 3em)/1.14 var(--dw-display);
+    color: white;
+    text-shadow: 0 .08em #25417d, 0 .15em .24em #08122c;
+  }
+  & .dw-moniker bdi { min-width: 0; }
+  & .dw-moniker::before, & .dw-moniker::after {
+    content: "";
+    width: 1.6em;
+    min-width: .5em;
+    height: .22em;
+    background: linear-gradient(90deg, transparent, var(--dw-amber) 75%, transparent 75% 82%, var(--dw-amber) 82%);
+    transform: skew(-25deg);
+  }
+  & .dw-moniker::after { transform: skew(-25deg) scaleX(-1); }
+  & .dw-mini:empty { display: none; }
+  & .dw-mini .dw-portrait { position: static; transform: none; width: 80px; }
+
+  /* The console */
+  & .dw-console {
+    container: dw-form / inline-size;
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(.85em, 2.1svh, 1.4em);
+    padding: clamp(1.1em, 2.1cqi, 2em);
+    background: linear-gradient(147deg, #203365f7, #111e44fa 55%, #101837fa);
+    border: 1px solid #617bb2;
+    border-radius: 1.6em;
+    box-shadow: inset 0 2px #c9eeff29, 0 .38em #080e25, 0 1.3em 3.5em #05091a88;
+  }
+  & .dw-console::before {
+    content: "";
+    position: absolute;
+    inset: -2px 32% auto;
+    height: 4px;
+    border-radius: 1em;
+    transform: skew(-30deg);
+    background: var(--dw-cyan);
+    box-shadow: 0 0 1em #59f6ee8c;
+  }
+  & .dw-label {
+    display: flex;
+    gap: .5em;
+    align-items: center;
+    margin-bottom: .48em;
+    font-weight: 800;
+    font-size: 1.05em;
+  }
+  & .dw-label .dw-icon { color: var(--dw-cyan); }
+  & .dw-input {
+    display: flex;
+    align-items: center;
+    gap: .75em;
+    padding-inline: .85em;
+    border: 1px solid var(--dw-rim);
+    border-radius: .7em;
+    background: #09132e;
+    box-shadow: inset 0 .2em .5em #040b237a;
+    color: var(--dw-muted);
+  }
+  & .dw-input input {
+    flex: 1;
+    width: 0;
+    min-height: max(44px, 2.65em);
+    font-size: 1.12em;
+    font-weight: 800;
+    color: #fff;
+    caret-color: var(--dw-cyan);
+    background: transparent;
+    outline: none;
+  }
+  & .dw-input span { font-size: .85em; font-variant-numeric: tabular-nums; }
+  & .dw-input .dw-icon { width: 1.1em; }
+  & .dw-error { color: #ffb7ab; }
+  & .dw-error:not(:empty) { margin-top: .5em; font-size: .92em; }
+  & .dw-input:has([aria-invalid="true"]) { border-color: #ff927f; }
+  & .dw-options {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: .62em;
+  }
+  & .dw-expression { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  & .dw-option {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: .35em;
+    padding: .68em .22em .55em;
+    min-height: 5em;
+    font-size: .9em;
+    font-weight: 800;
+    text-align: center;
+    cursor: pointer;
+    background: linear-gradient(#263b70, #192955);
+    box-shadow: inset 0 1px #ffffff18, 0 .2em #0a1330;
+    border-radius: .86em;
+    border: 1px solid var(--dw-rim);
+  }
+  & .dw-option input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+  & .dw-option:has(:checked) {
+    background: linear-gradient(#144865, #103454);
+    border-color: var(--dw-cyan);
+    color: #ccfffb;
+    box-shadow: inset 0 0 0 1px var(--dw-cyan), 0 0 1em #36f9f11c;
+  }
+  & .dw-tick {
+    position: absolute;
+    right: -.27em;
+    top: -.27em;
+    display: none;
+    padding: .09em;
+    border-radius: 50%;
+    background: var(--dw-cyan);
+    color: #05293f;
+    box-shadow: 0 2px 5px #06153080;
+    pointer-events: none;
+  }
+  & .dw-tick .dw-icon { width: 1.18em; height: 1.18em; stroke-width: 3.4; }
+  & input:checked ~ .dw-tick { display: flex; }
+  & .dw-art {
+    width: min(100%, 4.15em);
+    height: 2.65em;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    filter: drop-shadow(0 2px 2px #02042566);
+  }
+  & .dw-sunrise { --base: #ffb142; --accent: #ff4764; --light: #fff098; }
+  & .dw-lagoon { --base: #2edfed; --accent: #3564eb; --light: #adffff; }
+  & .dw-orchid { --base: #b083ff; --accent: #ff62a9; --light: #f5ceff; }
+  & .dw-mint { --base: #54ebb0; --accent: #188377; --light: #ddffaf; }
+  & .dw-swatch {
+    width: min(82%, 4.4em);
+    height: 2.2em;
+    border-radius: .7em;
+    border: 1px solid #ffffff85;
+    background:
+      linear-gradient(160deg, #fff5, transparent 55%, #18023430),
+      linear-gradient(118deg, var(--light) 22%, var(--base) 23% 64%, var(--accent) 65%);
+    box-shadow: inset 0 .16em #fff4, inset 0 -.2em #250d4129, 0 .12em .3em #0c0a36aa;
+  }
+  & .dw-actions {
+    display: grid;
+    grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr);
+    gap: .75em;
+    padding-top: .25em;
+  }
+  &:lang(fr) .dw-actions {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    text-wrap: balance;
+  }
+  & button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .5em;
+    padding: .68em .45em;
+    min-height: max(44px, 3.05em);
+    font-weight: 800;
+    cursor: pointer;
+    background: #22345d;
+    border: 1px solid #7289b6;
+    border-radius: .82em;
+    box-shadow: inset 0 1px #ffffff20, 0 .2em #070e28;
+  }
+  & button[type="submit"] {
+    font-size: 1.06em;
+    color: #281c33;
+    background: linear-gradient(175deg, #ffdc7f, var(--dw-amber) 54%, #ffad46);
+    border-color: #ffe198;
+    box-shadow: inset 0 .12em #fff7, 0 .24em #b25d25, 0 .32em .8em #0d0e25;
+  }
+  & button[type="submit"] .dw-icon { stroke-width: 3.2; }
+  & button[aria-disabled="true"] { cursor: default; filter: saturate(.42); }
+  & button[type="button"][aria-disabled="true"] { color: #b7c8e8; background: #172549; }
+  & .dw-feedback {
+    text-align: center;
+    font-size: .865em;
+    color: var(--dw-muted);
+    line-height: 1.5;
+    text-wrap: pretty;
+  }
+  & .dw-feedback strong { color: var(--dw-cyan); font-weight: 800; }
+  & .dw-feedback strong::after { content: "  ·  "; color: var(--dw-muted); }
+  &.dw-dirty .dw-feedback strong { color: var(--dw-amber); }
+  &.dw-failed .dw-feedback strong { color: #ffb7ab; }
+
+  & :is(h1, button):focus-visible, & .dw-input:focus-within, & .dw-option:has(:focus-visible) {
+    outline: 3px solid white;
+    outline-offset: 3px;
+  }
+  @media (hover: hover) {
+    & .dw-option:hover, & button[aria-disabled="false"]:hover {
+      border-color: white;
+      filter: brightness(1.13);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    &:not(.dw-reduced) :is(.dw-option, button) { transition: transform .14s, filter .14s, border-color .14s; }
+    &:not(.dw-reduced) :is(.dw-option, button[aria-disabled="false"]):active { transform: translateY(2px); }
+    &:not(.dw-reduced) .dw-option:has(:checked) :is(.dw-art, .dw-swatch) {
+      animation: dw-select .25s ease-out;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    & .dw-portrait, & .dw-portrait * { animation: none !important; transition: none !important; }
+  }
+  &.dw-reduced .dw-portrait, &.dw-reduced .dw-portrait * { animation: none !important; transition: none !important; }
+
+  @media (height < 51em) {
+    & .dw-board { padding-block: 1.15em; }
+    & .dw-console { gap: .82em; padding-block: 1.25em; }
+  }
+  @container dw-view (width < 53em) {
+    & .dw-board {
+      grid-template-columns: minmax(0, 1fr);
+      gap: .9em;
+      padding: 1.5em 3.5cqi 2em;
+      max-width: 36em;
+      align-content: start;
+    }
+    & .dw-board::before {
+      height: min(45em, 110cqi + 8em);
+      background:
+        linear-gradient(#09132766, transparent 40%, #091327 98%),
+        #091327 url("../arcade/art/grotto.svg") 79% center / cover no-repeat;
+    }
+    & .dw-display { display: contents; }
+    & h1 { justify-self: center; font-size: min(10cqi, 3.25em); }
+    & .dw-scene { justify-self: center; width: min(86%, 23em, 48svh); margin: 0; }
+    & .dw-plate {
+      position: sticky;
+      top: var(--dd-workshop-top, 0px);
+      z-index: 1;
+      min-height: calc(80px + .5em);
+      padding: .25em .6em;
+      border-radius: 1em;
+      background: linear-gradient(90deg, #091327d9, #162957, #091327ed);
+      box-shadow: 0 .25em .75em #09132777;
+    }
+    & .dw-plate:where(:has(.dw-mini:not(:empty))) { background: #122143; }
+    & .dw-mini:not(:empty) + .dw-moniker { font-size: 1.25em; }
+    & .dw-mini:not(:empty) + .dw-moniker::before,
+    & .dw-mini:not(:empty) + .dw-moniker::after { display: none; }
+    & .dw-console { padding: clamp(.85em, 4cqi, 1.5em); }
+    & .dw-console :is(input, button) { scroll-margin-block-start: calc(var(--dd-workshop-top, 0px) + 8em); }
+  }
+  @container dw-form (width < 24em) {
+    & .dw-palette, & .dw-accessory { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @container dw-form (width < 22em) {
+    &:lang(fr) .dw-actions { grid-template-columns: minmax(0, 1fr); }
+  }
+  @container dw-form (width < 19em) {
+    & .dw-actions { grid-template-columns: minmax(0, 1fr); }
+  }
+  @container dw-form (width < 16em) {
+    & .dw-expression { grid-template-columns: minmax(0, 1fr); }
+    & .dw-expression .dw-option {
+      flex-direction: row;
+      min-height: 3em;
+      padding: .3em;
+      gap: .8em;
+    }
+    & .dw-input .dw-icon { display: none; }
+  }
+  @container dw-form (width < 11em) {
+    & .dw-palette, & .dw-accessory { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (height < 30em) {
+    & .dw-plate, & .dw-display { position: static; }
+  }
+
+  @media (forced-colors: active) {
+    & .dw-board::before, & .dw-halo, & .dw-plinth { display: none; }
+    /* Keep the sticky caption opaque even before the miniature moves in. */
+    & .dw-plate, & .dw-moniker::before, & .dw-moniker::after {
+      background: Canvas;
+      border-radius: 0;
+    }
+    & .dw-option:has(:checked), & .dw-tick { border: 2px solid Highlight; }
+    & .dw-swatch, & .dw-art, & .dw-portrait { forced-color-adjust: none; }
+    & .dw-option:has(:focus-visible), & .dw-input:focus-within, & :is(h1, button):focus-visible {
+      outline-color: Highlight;
+    }
+    & .dw-actions button[aria-disabled="true"] { color: GrayText; filter: none; }
+  }
+}
+@keyframes dw-select {
+  50% { transform: translateY(-.13em) scale(1.08); }
+}
