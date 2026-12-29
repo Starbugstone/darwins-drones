@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { editor, choices, checkName } = require('./workshop.js');
+const { editor, choices, checkName, useBadge } = require('./workshop.js');
 
 const pip = { name: 'Pip', palette: 'sunrise', accessory: 'none', expression: 'smile' };
 const custom = { name: 'Étoile', palette: 'orchid', accessory: 'beret', expression: 'wink' };
@@ -61,6 +61,34 @@ test('every option has a distinct description in each language', () => {
   }
 });
 
+test('typing changes the accessible name without changing the live appearance text', () => {
+  for (const lang of ['en', 'fr']) {
+    const view = editor();
+    const initial = view.state(lang).appearance;
+    for (const name of ['É', 'Ét', 'Étoile']) {
+      view.edit('name', name);
+      const state = view.state(lang);
+      assert.ok(state.identity.includes(name));
+      assert.equal(state.appearance, initial);
+      assert.equal(state.description, state.identity + state.appearance);
+    }
+    view.edit('expression', 'wow');
+    assert.match(view.state(lang).appearance, /Surprise/);
+    view.undo();
+    assert.equal(view.state(lang).appearance, initial);
+  }
+});
+
+test('only a full-size scene scrolled above the viewport moves Pip to the badge', () => {
+  const entry = (height, bottom, isIntersecting = false) => ({
+    boundingClientRect: { height, bottom }, isIntersecting,
+  });
+  assert.equal(useBadge(entry(300, -1)), true);
+  assert.equal(useBadge(entry(0, 0)), false);
+  assert.equal(useBadge(entry(300, 180, true)), false);
+  assert.equal(useBadge(entry(300, 1200)), false);
+});
+
 test('name limits count Unicode code points after NFC and trimming', () => {
   const raw = ' E\u0301' + '🌟'.repeat(23) + ' ';
   assert.deepEqual(checkName(raw), { name: raw.trim().normalize('NFC'), count: 24, error: '' });
@@ -71,6 +99,16 @@ test('name limits count Unicode code points after NFC and trimming', () => {
   for (const unsafe of ['\n', '\x00', '\x7f', '\u061c', '\u200f', '\u202e', '\u2066', '\u2069']) {
     assert.equal(checkName(unsafe + 'Pip').error, 'invalid');
   }
+});
+
+test('name errors explain invisible format characters without rejecting ordinary emoji', () => {
+  const view = editor();
+  view.edit('name', 'Pip 🌟');
+  assert.equal(view.state('en').error, '');
+  view.edit('name', 'Pip 👩\u200d🎨');
+  assert.match(view.state('en').error, /formatting.*joiners.*emoji/);
+  assert.match(view.state('fr').error, /mise en forme.*invisibles.*émojis/);
+  assert.equal(view.save(), false);
 });
 
 test('shared profile is untouched by preview, undo, validation and future drafts', () => {
@@ -114,6 +152,9 @@ test('save failure keeps edits and undo point, retry uses actual session scope',
   view.edit('expression', 'wow');
   assert.equal(view.save(), false);
   assert.equal(view.state('fr').failed, true);
+  assert.equal(view.state('en').action, 'Save look');
+  assert.match(view.state('en').scope, /Profile.*on-device/);
+  assert.match(view.state('fr').scope, /Profil.*appareil/);
   assert.equal(view.draft.expression, 'wow');
   view.undo();
   assert.deepEqual(view.draft, pip);
@@ -125,6 +166,33 @@ test('save failure keeps edits and undo point, retry uses actual session scope',
   assert.match(view.state('en').scope, /session.*Profile/);
   assert.match(view.state('fr').scope, /session.*Profil/);
   assert.equal(view.state('fr').dirty, false);
+});
+
+test('failed default save offers Profile help and waits for explicit session application', () => {
+  const writes = [];
+  const view = editor({
+    read: () => ({ alias: '', look: null, persistent: true }),
+    saveLook(look) {
+      writes.push(look);
+      return { ok: writes.length > 1, persistent: false };
+    },
+  });
+  assert.equal(view.save(), false);
+  const en = view.state('en');
+  const fr = view.state('fr');
+  assert.equal(en.dirty, false);
+  assert.equal(en.canSave, true);
+  assert.equal(en.action, 'Apply look');
+  assert.equal(fr.action, 'Appliquer');
+  assert.match(en.status, /Couldn’t save this look/);
+  assert.match(fr.status, /Impossible d’enregistrer ce style/);
+  assert.match(en.scope, /Apply look.*session only.*Profile.*on-device/);
+  assert.match(fr.scope, /Appliquer.*session uniquement.*Profil.*appareil/);
+  assert.deepEqual(writes, [pip]);
+  assert.equal(view.save(), true);
+  assert.deepEqual(writes, [pip, pip]);
+  assert.equal(view.state('fr').status, 'Style appliqué');
+  assert.equal(view.state('en').canSave, false);
 });
 
 test('returning from Profile refreshes storage scope without replacing an unfinished look', () => {

@@ -16,10 +16,12 @@
       smile: 'Smile', wink: 'Wink', wow: 'Surprise',
       apply: 'Apply look', save: 'Save look', undo: 'Undo edits',
       empty: 'Enter a name.', long: 'Choose a name of up to 24 characters.',
-      invalid: 'Remove control or text direction characters from the name.',
+      invalid: 'Remove control or formatting characters, including the invisible joiners in some emoji.',
       ready: 'Original look', saved: 'Look saved', applied: 'Look applied',
       draft: 'Unsaved changes', pending: 'Changes to apply',
-      failure: 'Couldn’t save. Your edits are still here. Try again.',
+      failure: 'Couldn’t save this look',
+      saveOptions: 'See Profile for on-device save options.',
+      fallback: 'Choose “Apply look” to use it for this session only.',
       local: 'Saves on this device only.', memory: 'Reloading or closing this page clears the look.',
       session: 'This session only. See Profile for save options.',
     },
@@ -29,12 +31,14 @@
       sunrise: 'Aurore', lagoon: 'Lagon', orchid: 'Orchidée', mint: 'Menthe',
       none: 'Aucun', beret: 'Béret', bow: 'Nœud', crown: 'Couronne',
       smile: 'Sourire', wink: 'Clin d’œil', wow: 'Surprise',
-      apply: 'Appliquer', save: 'Enregistrer', undo: 'Annuler',
+      apply: 'Appliquer', save: 'Enregistrer', undo: 'Annuler les modifications',
       empty: 'Saisissez un nom.', long: 'Choisissez un nom de 24 caractères maximum.',
-      invalid: 'Retirez du nom les caractères de contrôle ou de direction du texte.',
+      invalid: 'Retirez les caractères de contrôle ou de mise en forme, y compris les signes invisibles qui relient certains émojis.',
       ready: 'Style d’origine', saved: 'Style enregistré', applied: 'Style appliqué',
       draft: 'Modifications non enregistrées', pending: 'Modifications à appliquer',
-      failure: 'Échec de l’enregistrement. Vos modifications sont toujours là. Réessayez.',
+      failure: 'Impossible d’enregistrer ce style',
+      saveOptions: 'Dans Profil, consultez les options d’enregistrement sur cet appareil.',
+      fallback: 'Choisissez « Appliquer » pour utiliser ce style pendant cette session uniquement.',
       local: 'Enregistrement sur cet appareil uniquement.', memory: 'Fermer ou recharger la page efface ce style.',
       session: 'Pour cette session uniquement. Consultez les options d’enregistrement dans Profil.',
     },
@@ -68,13 +72,17 @@
       let status = t.ready;
       if (applied) status = persistent ? t.saved : t.applied;
       if (dirty) status = store ? t.draft : t.pending;
-      if (failed) status = t.failure;
-      const scope = !store ? t.memory : persistent ? t.local : t.session;
+      let scope = !store ? t.memory : persistent ? t.local : t.session;
+      if (failed) {
+        status = t.failure;
+        scope = persistent ? t.saveOptions : t.fallback + ' ' + t.saveOptions;
+      }
       const displayName = error ? baseline.name : name;
-      const description = [t.preview, displayName,
-        ...Object.keys(choices).map(key => t[key] + ' · ' + t[draft[key]])].join(', ');
+      const identity = t.preview + ', ' + displayName + ', ';
+      const appearance = Object.keys(choices).map(key => t[key] + ' · ' + t[draft[key]]).join(', ');
       return {
-        dirty, canSave, count, failed, status, scope, description,
+        dirty, canSave, count, failed, status, scope, identity, appearance,
+        description: identity + appearance,
         action: store && persistent ? t.save : t.apply,
         error: error ? t[error] : '', displayName,
       };
@@ -181,6 +189,11 @@
     </fieldset>`;
   }
 
+  function useBadge({ isIntersecting, boundingClientRect }) {
+    // Hidden views have an empty rectangle at the origin, even without scrolling.
+    return !isIntersecting && boundingClientRect.height > 0 && boundingClientRect.bottom <= 0;
+  }
+
   let instance = 0;
   function mount(root, ctx) {
     const model = editor(ctx.store);
@@ -199,7 +212,9 @@
           <figcaption class="dw-plate">
             <div class="dw-mini" aria-hidden="true"></div>
             <span class="dw-moniker" aria-hidden="true"><bdi data-testid="preview-name"></bdi></span>
-            <span class="dw-sr" aria-live="polite" aria-atomic="true" data-testid="description"></span>
+            <span class="dw-sr" data-testid="description">
+              <span class="dw-identity"></span><span class="dw-appearance" aria-live="polite" aria-atomic="true"></span>
+            </span>
           </figcaption>
         </figure>
 
@@ -254,7 +269,9 @@
       setText(find('.dw-error'), state.error);
       setText(find('[data-testid="count"]'), state.count + '/24');
       setText(find('bdi'), state.displayName);
-      setText(find('.dw-sr'), state.description);
+      // The input already speaks typing. Only the appearance is a live region.
+      setText(find('.dw-identity'), state.identity);
+      setText(find('.dw-appearance'), state.appearance);
       setText(find('[data-testid="status"]'), state.status);
       setText(find('[data-testid="scope"]'), state.scope);
       setText(save.querySelector('span'), state.action);
@@ -293,9 +310,8 @@
 
     // Keep the same portrait visible beside the name when the full-size
     // display has scrolled out of view. Its square stays in the layout.
-    const observer = globalThis.IntersectionObserver && new IntersectionObserver(([entry]) => {
-      const away = !entry.isIntersecting && entry.boundingClientRect.bottom <= 0;
-      const slot = away ? mini : scene;
+    const observer = globalThis.IntersectionObserver && new IntersectionObserver(entries => {
+      const slot = useBadge(entries.at(-1)) ? mini : scene;
       if (portrait.parentNode !== slot) slot.append(portrait);
     });
     observer?.observe(scene);
@@ -307,11 +323,12 @@
       },
       destroy() {
         observer?.disconnect();
+        observer?.takeRecords();
         view.remove();
       },
     };
   }
 
   globalThis.DDWorkshop = { mount };
-  if (typeof module !== 'undefined' && module.exports) module.exports = { editor, choices, checkName };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { editor, choices, checkName, useBadge };
 })();

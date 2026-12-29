@@ -291,7 +291,7 @@
   }
   & .dw-input span { font-size: .85em; font-variant-numeric: tabular-nums; }
   & .dw-input .dw-icon { width: 1.1em; }
-  & .dw-error, &.dw-failed .dw-feedback strong { color: #ffb7ab; }
+  & .dw-error { color: #ffb7ab; }
   & .dw-error:not(:empty) { margin-top: .5em; font-size: .92em; }
   & .dw-input:has([aria-invalid="true"]) { border-color: #ff927f; }
   & .dw-options {
@@ -373,6 +373,10 @@
     gap: .75em;
     padding-top: .25em;
   }
+  &:lang(fr) .dw-actions {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    text-wrap: balance;
+  }
   & button {
     display: flex;
     align-items: center;
@@ -407,6 +411,7 @@
   & .dw-feedback strong { color: var(--dw-cyan); font-weight: 800; }
   & .dw-feedback strong::after { content: "  ·  "; color: var(--dw-muted); }
   &.dw-dirty .dw-feedback strong { color: var(--dw-amber); }
+  &.dw-failed .dw-feedback strong { color: #ffb7ab; }
 
   & :is(h1, button):focus-visible, & .dw-input:focus-within, & .dw-option:has(:focus-visible) {
     outline: 3px solid white;
@@ -470,6 +475,9 @@
   }
   @container dw-form (width < 24em) {
     & .dw-palette, & .dw-accessory { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @container dw-form (width < 22em) {
+    &:lang(fr) .dw-actions { grid-template-columns: minmax(0, 1fr); }
   }
   @container dw-form (width < 19em) {
     & .dw-actions { grid-template-columns: minmax(0, 1fr); }
