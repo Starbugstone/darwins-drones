@@ -19,11 +19,12 @@ cargo fetch --locked --manifest-path engine/web/Cargo.toml --target wasm32-unkno
 bash engine/web/build.sh
 ```
 
-The script checks tool versions, runs Cargo with `--release --frozen`, then
-runs `wasm-bindgen --target web --typescript`. `CARGO_TARGET_DIR` defaults to
-`engine/web/target`. If the frozen build lacks dependencies, check the target
-library and repeat the fetch with the same `CARGO_HOME`. Rebuild after engine
-changes and before bundling the frontend.
+The script checks tool versions and builds in a temporary Cargo workspace
+with a copy of the lockfile. It remaps build paths, runs Cargo with
+`--release --frozen`, then runs `wasm-bindgen --target web --typescript`.
+`CARGO_TARGET_DIR` defaults to `engine/web/target`. If the frozen build lacks
+dependencies, check the target library and repeat the fetch with the same
+`CARGO_HOME`. Rebuild after engine changes and before bundling the frontend.
 
 The script stages `dd_web.js`, `dd_web_bg.wasm`, `dd_web.d.ts`, and
 `dd_web_bg.wasm.d.ts` in `frontend/generated/`. It records their SHA-256
@@ -116,21 +117,34 @@ once. Free it on failure or cancellation too.
 | `Practice.continueOn(bytes, configJson, seed)` | A new plan at generation zero with the saved ranks as parents and the previous winner as the early pilot. |
 
 Construction and the three save calls throw the session's error string on
-failure. Both loaders require a [compatible v2 save](../experiment/README.md#local-saves-v2)
-with generator 3, motion 2, and rewards 2. They reject generator 2 saves.
-Keep each bot's last complete bytes until the next save succeeds.
+failure. A [v2 save](../experiment/README.md#local-saves-v2) requires generator
+3 for single rooms or 4 for scrolling caves. Both loaders reject generator 2
+saves. Keep the last complete save until the next write succeeds.
+
+### Scrolling samples
+
+For a two-screen Open chamber, add `route: { version: 4, seed: 4729, screens: 2 }`
+to the example configuration. Keep the session seed as the separate second
+argument to `Practice`. Set `visible` to 3 to record slots 0, 7, and 15.
+The [sample](../experiment/README.md#live-samples) arrives with the last batch.
+Read `sample.pilots[i]` alongside `sample.tracks[i]`. A single-room plan
+omits `pilots` and records the first slots instead.
 
 ## Game verification
 
 The [practice parity runner](../../frontend/verification/parity/README.md)
 loads the same generated JavaScript and game Wasm bytes in Node and a Chromium
-worker. Its `practice-parity-v4` receipt records `revision`, `glueSha256`,
-`wasmSha256`, and runtime versions.
+worker. Its receipts record `revision`, `glueSha256`, `wasmSha256`, and runtime
+versions.
 
-The optional `--ticks` flag adds three fixed cases to the selected suites.
 Use Node 24, Playwright, and Chromium. For an engine-only checkout, set
 `PLAYWRIGHT_ROOT` to the directory containing `node_modules/playwright`.
 Run from the repository root after building the module.
+
+### Single-room checks
+
+`practice-parity-v4` uses generator 3. The optional `--ticks` flag adds
+three fixed cases to the default suite.
 
 ```sh
 node frontend/verification/parity/run.mjs --ticks
@@ -139,8 +153,8 @@ node frontend/verification/parity/run.mjs --ticks
 The module export `practiceFixtures()` takes no arguments and returns a v1
 JSON string for a clean finish, damaging contacts, and a timeout. The runner
 compares every completed tick through termination and checks the score terms.
-It reports the first differing tick or score field. Only these cases supply
-tick rows. Champion replays still use sampled frames.
+It reports the first differing tick or score field and checks the raw JSON
+digest against the v1 baseline. Champion replays still use sampled frames.
 
 With `--recovery`, the runner compares 12 checkpoints byte for byte between
 Node and the Chromium worker. Three come from generation 5. The other nine
@@ -149,10 +163,39 @@ come from generation 10 across three seeds and visible counts of 0, 1, and
 final replies. The receipt records the combined digest in
 `recovery.checkpointsSha256`.
 
+### Scrolling checks
+
+Run `practice-routes-v1` separately from the single-room suites.
+
+```sh
+node --test frontend/verification/parity/route.node.mjs
+node frontend/verification/parity/run.mjs --routes
+```
+
+The suite compares route geometry, replies, and saves across runtimes.
+It checks sample timing, matches tracks and origins by slot, and tests
+continuation from a single room to six screens.
+
+### Population studies
+
+The optional Node study uses the game Wasm without a browser. To repeat the
+[historical Open chamber comparison](../experiment/README.md#historical-single-room-comparison),
+omit `--routes` and compare pooled `unseen.early` and `unseen.latest` finishes.
+
+```sh
+node frontend/verification/parity/study.mjs --group unseen
+```
+
+The two-screen study reuses each session seed as `route.seed`. It generates
+separate layout seeds for each training batch. Report its results separately.
+
+```sh
+node frontend/verification/parity/study.mjs --group unseen --routes
+```
+
 ## Vue client integration
 
-The Vue client, its worker, and its runtime ship in a later change.
-The paths in this section belong to that client.
+The paths in this section refer to the separate Vue client.
 
 Choosing **Speed** sets the time multiplier to 2 and progress to 1.5 in
 `frontend/src/setup/config.ts`. The client sends all eight multipliers,
