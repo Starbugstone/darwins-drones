@@ -30,7 +30,10 @@ export function play(Practice, runs, { checkpointAt, compareSaves } = {}) {
   }
 
   try {
-    for (const { config, seed } of runs) sessions.push(new Practice(JSON.stringify(config), seed))
+    for (const { config, seed, parent } of runs) {
+      const json = JSON.stringify(config)
+      sessions.push(parent === undefined ? new Practice(json, seed) : Practice.continueOn(parent, json, seed))
+    }
     for (let index = 0; index < runs[0].config.generations; index++) {
       runs.forEach((run, i) => round(sessions[i], run, index, traces[i]))
       if (index + 1 !== checkpointAt) continue
@@ -41,6 +44,7 @@ export function play(Practice, runs, { checkpointAt, compareSaves } = {}) {
 
       // Run a different plan while the resumed populations are still live.
       runs.forEach(({ child }, i) => {
+        if (!child) return
         const branch = Practice.continueOn(saves[i], JSON.stringify(child.config), child.seed)
         const trace = []
         try {

@@ -8,17 +8,19 @@ mod evolution;
 mod game;
 mod sample;
 mod score;
+mod showcase;
 
 use dd_neural::Network;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use evaluation::{Archive, Assessment, Comparison, Games, Validation};
-use evolution::{next_pilot, Candidate, Caves, Pilot, Random, VALIDATE_EVERY};
+use evolution::{next_pilot, Candidate, Caves, Origin, Pilot, Random, VALIDATE_EVERY};
 pub use game::fixtures::practice_fixtures;
 use game::Recording;
-use sample::{Sample, Sampling};
+use sample::Sampling;
 use score::{Score, Summary, Terms};
+use showcase::{spread, Live, Shown};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -30,6 +32,7 @@ struct Config {
     visible: usize,
     style: String,
     sections: Option<Vec<game::CourseSection>>,
+    route: Option<game::Route>,
     preset: String,
     #[serde(default)]
     weights: Terms,
@@ -43,27 +46,43 @@ fn default_visible() -> usize {
     12
 }
 
+// Serde accepts positional structs and treats explicit null as omission.
+// Check the JSON shape for both new plans and saves, then deserialize from
+// the original bytes so duplicate fields are still rejected.
+fn plan_object(bytes: &[u8]) -> Result<Value, String> {
+    let input: Value = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+    if !input.is_object() {
+        return Err("plan must be an object".into());
+    }
+    if let Some(route) = input.get("route") {
+        if !route.is_object() || route.get("picks").is_some_and(|p| !p.is_array()) {
+            return Err("route must be an object and picks must be an array".into());
+        }
+    }
+    if let Some(sections) = input.get("sections") {
+        let named_section = |part: &Value| {
+            part.as_object()
+                .is_some_and(|fields| fields.values().all(Value::is_string))
+        };
+        if !sections
+            .as_array()
+            .is_some_and(|items| items.iter().all(named_section))
+        {
+            return Err("sections must be objects with string choices".into());
+        }
+    }
+    Ok(input)
+}
+
 impl Config {
     fn parse(json: &str) -> Result<Self, String> {
-        // Serde also accepts positional arrays for structs. The worker's
-        // contract only accepts named objects, including for partial edits.
-        let input: Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
-        if !input.is_object() || input.get("weights").is_some_and(|w| !w.is_object()) {
-            return Err("config and weights must be objects".into());
+        if plan_object(json.as_bytes())?
+            .get("weights")
+            .is_some_and(|w| !w.is_object())
+        {
+            return Err("weights must be an object".into());
         }
-        if let Some(sections) = input.get("sections") {
-            let named_section = |part: &Value| {
-                part.as_object()
-                    .is_some_and(|fields| fields.values().all(Value::is_string))
-            };
-            if !sections
-                .as_array()
-                .is_some_and(|items| items.iter().all(named_section))
-            {
-                return Err("sections must be objects with string choices".into());
-            }
-        }
-        let config: Self = serde_json::from_value(input).map_err(|e| e.to_string())?;
+        let config: Self = serde_json::from_str(json).map_err(|e| e.to_string())?;
         config.validate()
     }
 
@@ -77,8 +96,13 @@ impl Config {
         if !(1..=100).contains(&self.generations) {
             return Err("generations must be in 1..=100".into());
         }
-        if !game::valid_course(&self.style, self.sections.as_deref()) {
-            return Err("invalid cave style or sections".into());
+        let sections = self.sections.as_deref();
+        let valid = match &self.route {
+            Some(route) => game::valid_route(&self.style, sections, route),
+            None => game::valid_course(&self.style, sections),
+        };
+        if !valid {
+            return Err("invalid cave style, sections or route".into());
         }
         if !matches!(
             self.preset.as_str(),
@@ -105,7 +129,7 @@ struct Update<'a> {
     population: usize,
     done: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    sample: Option<Sample>,
+    sample: Option<Live>,
     #[serde(skip_serializing_if = "Option::is_none")]
     summary: Option<Summary>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -124,6 +148,7 @@ pub struct Session {
     current: Vec<Candidate>,
     archive: Archive,
     sampling: Sampling,
+    shown: Vec<Shown>,
     early: Option<Assessment>,
     prior: Option<Pilot>,
 }
@@ -144,6 +169,7 @@ impl Session {
             current: Vec::with_capacity(config.population),
             archive: Archive::default(),
             sampling: Sampling::default(),
+            shown: Vec::new(),
             early: None,
             prior: None,
             config,
@@ -153,6 +179,8 @@ impl Session {
     /// Change the number of real first-course tracks from the next generation
     /// start. Zero defers comparisons until visibility returns or the final
     /// generation completes. Oversized requests are capped at this population.
+    /// Single-room plans show the first slots. Scrolling plans spread the same
+    /// number across the population, so two or more arrive with its last pilot.
     pub fn set_visible(&mut self, count: u32) {
         self.config.visible = (count as usize).min(self.config.population);
     }
@@ -161,8 +189,13 @@ impl Session {
     /// boundary. A zero count or an exhausted budget only reports counters.
     pub fn advance(&mut self, count: u32) -> String {
         let sections = self.config.sections.clone();
+        let route = self.config.route.clone();
         self.advance_recorded(count, |network, seed, style, record| {
-            game::trial_planned(network, seed, style, record, sections.as_deref())
+            let sections = sections.as_deref();
+            match &route {
+                Some(route) => game::trial_route(network, seed, style, record, sections, route),
+                None => game::trial_planned(network, seed, style, record, sections),
+            }
         })
     }
 
@@ -191,6 +224,7 @@ impl Session {
         }
 
         let round = self.generation + 1;
+        let scrolling = self.config.route.is_some();
         let take = (count as usize).min(population - self.current.len());
         for _ in 0..take {
             let slot = self.current.len();
@@ -199,16 +233,31 @@ impl Session {
             if slot == 0 {
                 self.sampling.visible = self.config.visible;
             }
+            let visible = self.sampling.visible;
+            let live = if scrolling {
+                spread(slot, population, visible)
+            } else {
+                slot < visible
+            };
+            if live && scrolling {
+                self.shown.push(Shown {
+                    slot,
+                    origin: Origin::of(&self.parents, population, slot),
+                });
+            }
             let seeds = self.caves.training[self.generation];
             let trials = std::array::from_fn(|i| {
-                if i == 0 && slot < self.sampling.visible {
+                if i == 0 && live {
                     let trial = (games.play)(
                         &network,
                         seeds[i],
                         games.style,
                         Recording::Live(&mut self.sampling),
                     );
-                    update.sample = self.sampling.finish(round);
+                    update.sample = self.sampling.finish(round).map(|sample| Live {
+                        sample,
+                        pilots: std::mem::take(&mut self.shown),
+                    });
                     trial
                 } else {
                     (games.play)(&network, seeds[i], games.style, Recording::None)

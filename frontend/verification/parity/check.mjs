@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { isDeepStrictEqual } from 'node:util'
 import { sameCheckpoint } from './play.mjs'
+import { checkLiveTiming, checkRoute, checkPosition, checkProgress, checkTraining, expectedPilots } from './route.mjs'
 
 export function verifyCheckpoints(node, worker, count, label, digest) {
   assert.equal(node.length, count, label + ' Node checkpoint count')
@@ -82,7 +83,9 @@ export function chamberRanges(samples) {
   return ranges
 }
 
-export function checkCourse(room, { style, sections = [] }, label) {
+export function checkCourse(room, config, label) {
+  if (config.route) return checkRoute(room, config, label)
+  const { style, sections = [] } = config
   const { length, height, gate, finish, roof, floor, hazards } = room
   tuple([length, height, gate, finish], 4)
   assert.equal(length, 96, label + ' length')
@@ -168,13 +171,14 @@ function checkIntro({ floor, roof, finish, gate }, style, label) {
   }
 }
 
-function poses(track) {
+function poses(track, room, label) {
   assert(track.length >= 2)
   let time = -1, health = 100
   for (const pose of track) {
     tuple(pose, 5)
-    const [t, , , , hp] = pose
-    assert(Number.isInteger(t) && t > time && t <= 10000)
+    const [t, x, y, , hp] = pose
+    assert(Number.isInteger(t) && t > time && t <= (room.timeLimitMs ?? 10000), label + ' invalid pose time ' + t)
+    if (room.screenWidth) checkPosition(room, x, y, label + ' at ' + t + 'ms')
     assert(Number.isInteger(hp) && hp >= 0 && hp <= health)
     time = t
     health = hp
@@ -185,7 +189,7 @@ function poses(track) {
 function start(course, x, y, style) {
   assert(x > 1.25 && x < course.gate, 'start must precede checkpoint')
   assert.equal(y, Math.fround(course.floor[0][1] + 1.25), 'start on ledge')
-  if (style === 'starter' || style === 'breeze') {
+  if (!course.screenWidth && (style === 'starter' || style === 'breeze')) {
     const fraction = style === 'starter' ? 1 / 3 : 2 / 3
     const distance = course.finish - x
     assert(distance >= 75 * fraction && distance <= 86 * fraction, style + ' route length')
@@ -193,17 +197,21 @@ function start(course, x, y, style) {
   }
 }
 
-function checkSample({ generation, tracks, ...room }, round, count, config, label) {
+function checkSample({ generation, tracks, pilots, ...room }, round, count, config, label, continued) {
   assert.equal(generation, round)
   assert.equal(tracks.length, count)
+  if (config.route) {
+    equal(expectedPilots(config.population, count, round > 1 || continued), pilots, label + ' pilots')
+  } else assert.equal(pilots, undefined, 'legacy sample must omit pilots')
   checkCourse(room, config, label + ' sample')
   start(room, tracks[0][0][1], tracks[0][0][2], config.style)
   for (const track of tracks) {
-    assert(track.length <= 100)
-    poses(track)
+    poses(track, room, label + ' sample')
+    if (config.route) checkLiveTiming(track, label)
+    else assert(track.length <= 100)
     equal(tracks[0][0], track[0], 'shared starting pose')
     const [ms, x, , , hp] = track.at(-1)
-    assert(ms === 10000 || hp === 0 || x >= room.finish, 'missing terminal training pose')
+    assert(ms === (room.timeLimitMs ?? 10000) || hp === 0 || x >= room.finish, 'missing terminal training pose')
   }
   if (count > 1) assert(tracks.some(t => !isDeepStrictEqual(t, tracks[0])), 'duplicate tracks')
 }
@@ -236,15 +244,18 @@ function replay(run, config, label) {
     assert.equal(frame.rays.length, 22)
     for (const point of frame.rays) tuple(point, 2)
   }
-  poses(frames.map(f => [f.t, f.x, f.y, f.a, f.hp]))
+  poses(frames.map(f => [f.t, f.x, f.y, f.a, f.hp]), geometry, label)
   assert.equal(frames.at(-1).hp, run.hp)
   assert.equal(frames.at(-1).t, run.ms)
   start(geometry, frames[0].x, frames[0].y, config.style)
   assert(frames[0].memory.every(v => v === 0))
+  const limit = geometry.timeLimitMs ?? 10000
+  if (config.route) checkProgress(run, label)
+  else assert(!('passedCheckpoints' in run || 'checkpointCount' in run), label + ' unexpected route counts')
   if (run.finished) {
-    assert(run.checkpoint && run.hp > 0 && run.ms < 10000 && run.progress === 1)
+    assert(run.checkpoint && run.hp > 0 && run.ms < limit && run.progress === 1)
     assert(frames.at(-1).x >= geometry.finish)
-  } else assert(run.hp === 0 || run.ms === 10000)
+  } else assert(run.hp === 0 || run.ms === limit)
   return geometry
 }
 
@@ -255,8 +266,12 @@ export function recordReplays(examples, { seed, style }, results) {
     const { tape, finished, checkpoint, ms, hp, progress } = comparison.latest
     const result = { seed, style, generation, replaySeed: comparison.seed,
       finished, checkpoint, progress, ms, terminalTick: tickAt(ms), hp }
+    if (tape.checkpoints) {
+      result.passedCheckpoints = comparison.latest.passedCheckpoints
+      result.checkpointCount = comparison.latest.checkpointCount
+    }
     if (finished && hp === 100) examples.cleanFinish ??= result
-    if (!finished && ms === 10000 && hp > 0) examples.timeout ??= result
+    if (!finished && ms === (tape.timeLimitMs ?? 10000) && hp > 0) examples.timeout ??= result
     if (hp < 100 && !examples.hpLoss) {
       const i = tape.frames.findIndex(frame => frame.hp < 100)
       const before = tape.frames[i - 1], after = tape.frames[i]
@@ -265,20 +280,21 @@ export function recordReplays(examples, { seed, style }, results) {
   }
 }
 
-function boundary({ generation, population, summary, comparison: c, validation }, first, config, label) {
+function boundary({ generation, population, summary, comparison: c, validation }, first, config, label, changedCourse) {
   tuple([summary.best, summary.median, summary.completion, summary.progress, summary.meanHp], 5)
-  const limit = population * 3 * 10000
+  const limit = population * 3 * (config.route ? config.route.screens * 6000 : 10000)
   assert(Number.isInteger(summary.simulatedMs) && summary.simulatedMs > 0 && summary.simulatedMs <= limit,
     `${label} simulatedMs must be an integer from 1 to ${limit}, got ${summary.simulatedMs}`)
   tuple(['finish', 'progress', 'checkpoint', 'health', 'time', 'damage', 'spin', 'loss']
     .map(key => summary.terms[key]), 8)
   assert(Number.isInteger(c.seed))
+  if (config.route) checkTraining(summary, config, label)
   equal(replay(c.early, config, label + ' early'), replay(c.latest, config, label + ' latest'), label + ' replay course')
   stats(c.earlyStats, 8)
   stats(c.latestStats, 8)
   assert.equal(c.seed, first.seed)
-  equal(first.latest, c.early, 'frozen early replay')
-  equal(first.latestStats, c.earlyStats, 'frozen early stats')
+  equal(changedCourse ? first.early : first.latest, c.early, 'frozen early replay')
+  equal(changedCourse ? first.earlyStats : first.latestStats, c.earlyStats, 'frozen early stats')
   if (generation === 10) {
     assert.equal(validation.seeds.length, 3)
     assert.equal(new Set([...validation.seeds, c.seed]).size, 4)
@@ -288,13 +304,14 @@ function boundary({ generation, population, summary, comparison: c, validation }
   } else assert.equal(validation, undefined)
 }
 
-export function inspect(trace, { seed, config, batch, visible }, { inherited, reference } = {}) {
+export function inspect(trace, { seed, config, batch, visible }, { inherited, reference, changedCourse } = {}) {
   const { population, generations } = config
   const samples = [], results = [], updates = []
   let i = 0
   for (let g = 1; g <= generations; g++) {
     const label = `${config.style} seed=${seed} generation=${g}`
     const count = visible[g - 1]
+    const lastSlot = config.route && count > 1 ? population - 1 : count - 1
     for (let slot = 0; slot < population; slot += batch) {
       const { sample, ...reply } = JSON.parse(trace[i++])
       updates.push(reply)
@@ -303,21 +320,27 @@ export function inspect(trace, { seed, config, batch, visible }, { inherited, re
       assert.equal(reply.generation, end ? g : g - 1)
       assert.equal(reply.evaluated, end ? 0 : slot + batch)
       assert.equal(reply.done, end && g === generations)
-      if (slot < count && count <= slot + batch) {
-        checkSample(sample, g, count, config, label)
+      if (slot <= lastSlot && lastSlot < slot + batch) {
+        assert(sample, label + ' missing sample for slot ' + lastSlot)
+        checkSample(sample, g, count, config, label, changedCourse || !!inherited)
         samples[g - 1] = sample
         if (reference) {
           const all = reference.samples[g - 1]
-          equal({ ...all, tracks: all.tracks.slice(0, count) }, sample, 'sample ' + g)
+          if (config.route) {
+            const slots = sample.pilots.map(p => p.slot)
+            const tracks = slots.map(s => all.tracks[s])
+            const pilots = slots.map(s => all.pilots[s])
+            equal({ ...all, tracks, pilots }, sample, 'sample ' + g)
+          } else equal({ ...all, tracks: all.tracks.slice(0, count) }, sample, 'sample ' + g)
         }
-      } else assert.equal(sample, undefined, 'unexpected sample')
+      } else assert(sample === undefined, label + ' unexpected sample at slot ' + slot)
       // The first batch fixes visibility for this whole generation.
       const hidden = end && count === 0 && !reply.done
       if (end) {
         assert.equal('comparison' in reply, !hidden, label + (hidden
           ? ' hidden generation must omit comparison' : ' missing comparison'))
         results.push(reply)
-        if (!reference) boundary(reply, inherited ?? results[0].comparison, config, label)
+        if (!reference) boundary(reply, inherited ?? results[0].comparison, config, label, changedCourse)
       } else {
         for (const key of ['summary', 'comparison', 'validation']) assert(!(key in reply))
       }

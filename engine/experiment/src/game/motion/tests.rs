@@ -1,0 +1,279 @@
+//! Contacts in single rooms (motion v2) and scrolling caves (motion v3).
+//! Pip stays level with steady glows, so no case depends on a platform's
+//! sine, tanh or exp. Every position and speed here is synthetic, except
+//! the one recorded contact.
+
+use super::super::fixtures::PIP;
+use super::super::route::Route;
+use super::*;
+
+const FLOOR: usize = 2;
+const ROOF: usize = 3;
+const FACET: f32 = 4.0;
+
+fn close(a: f32, b: f32) {
+    assert!((a - b).abs() < 0.0001, "{a} vs {b}");
+}
+
+fn state(pip: &Pip) -> ([u32; 4], u8, [bool; 4]) {
+    let motion = [pip.x, pip.y, pip.dx, pip.dy].map(f32::to_bits);
+    (motion, pip.hp, pip.touching)
+}
+
+fn scrolling(style: &str, screens: usize) -> Cave {
+    let route = Route {
+        version: 4,
+        seed: u32::from_be_bytes(*b"Glow"),
+        screens,
+        picks: None,
+    };
+    Cave::scrolling(PIP, style, None, &route)
+}
+
+// The same drawn walls under both rules. Only the longer cave scrolls.
+fn both(height: impl Fn(usize) -> f32, gap: f32) -> [Cave; 2] {
+    [Cave::new(PIP, "starter"), scrolling("starter", 2)].map(|mut cave| {
+        assert_eq!(cave.spacing(), FACET);
+        cave.floor = (0..=cave.spans).map(&height).collect();
+        cave.roof = cave.floor.iter().map(|y| y + gap).collect();
+        cave
+    })
+}
+
+// Rest Pip against one facet, already in contact and moving along it.
+// On the roof both glows are full, so the push holds Pip there.
+fn slide(cave: &Cave, edge: usize, facet: usize, offset: f32, speed: f32) -> (Pip, [f32; 2]) {
+    let (wall, side, glow) = match edge {
+        FLOOR => (&cave.floor, 1.0, 0.0),
+        _ => (&cave.roof, -1.0, 1.0),
+    };
+    let slope = (wall[facet + 1] - wall[facet]) / FACET;
+    let long = (1.0 + slope * slope).sqrt();
+    let start = facet as f32 * FACET;
+    let x = start + FACET * 0.5 + offset;
+    let mut pip = Pip {
+        x,
+        y: wall[facet] + slope * (x - start) + side * RADIUS * long,
+        dx: speed / long,
+        dy: speed / long * slope,
+        glow: [glow; 2],
+        ..Pip::new(cave)
+    };
+    pip.touching[edge] = true;
+    (pip, [1.0 / long, slope / long])
+}
+
+fn coast(pip: &mut Pip, cave: &Cave) {
+    let choices = pip.glow;
+    pip.step(cave, choices);
+}
+
+// One tick can take drag, then at most the whole net push plus its friction.
+fn slowest(edge: usize, speed: f32) -> f32 {
+    let push = match edge {
+        FLOOR => FALL,
+        _ => 2.0 * PUSH - FALL,
+    };
+    speed - DRAG * speed - push * (1.0 + FRICTION) - 0.0001
+}
+
+fn meet(scrolling: bool, speed: [f32; 2], first: [f32; 2], second: [f32; 3]) -> Pip {
+    let mut pip = Pip::new(&Cave::new(PIP, "starter"));
+    [pip.dx, pip.dy] = speed;
+    pip.clear_corner(first[0], first[1], second, scrolling);
+    pip
+}
+
+#[test]
+fn the_recorded_same_slope_contact_stops_only_under_the_frozen_rule() {
+    // First flight practice 917, slot 144, tick 879. The roof was touched
+    // twice on one straight facet. The normals differ in their last bits.
+    let first = [0xbe5e_ef6a, 0xbf79_dc05].map(f32::from_bits);
+    let second = [0xbe5e_ef6b, 0xbf79_dc06, 0x3610_0000].map(f32::from_bits);
+    let speed = [0x3d92_a070, 0xbc82_d39a].map(f32::from_bits);
+    let old = meet(false, speed, first, second);
+    let new = meet(true, speed, first, second);
+    assert_eq!([old.dx, old.dy], [0.0; 2]);
+    assert_eq!([new.dx, new.dy].map(f32::to_bits), speed.map(f32::to_bits));
+    assert_eq!(
+        [old.x, old.y].map(f32::to_bits),
+        [new.x, new.y].map(f32::to_bits)
+    );
+    assert_eq!((old.hp, new.hp), (100, 100));
+}
+
+#[test]
+fn faces_that_wedge_stop_pip_and_open_joints_do_not_under_either_rule() {
+    for (first, second, speed, after) in [
+        // A notch, then a slope running down into the end wall.
+        ([0.8, 0.6], [-0.8, 0.6], [0.12, -0.16], [0.0, 0.0]),
+        ([0.6, 0.8], [-1.0, 0.0], [0.16, -0.12], [0.0, 0.0]),
+        // An open valley and a slope running up to the end wall.
+        ([0.0, 1.0], [-0.6, 0.8], [0.2, 0.0], [0.128, 0.096]),
+        ([-0.6, 0.8], [-1.0, 0.0], [0.16, 0.12], [0.0, 0.12]),
+    ] {
+        for flip_x in [1.0_f32, -1.0] {
+            for flip_y in [1.0_f32, -1.0] {
+                let flip = |[x, y]: [f32; 2]| [x * flip_x, y * flip_y];
+                let [nx, ny] = flip(second);
+                let run = |scrolling| meet(scrolling, flip(speed), flip(first), [nx, ny, 0.01]);
+                let (old, new) = (run(false), run(true));
+                let [dx, dy] = flip(after);
+                close(new.dx, dx);
+                close(new.dy, dy);
+                if after == [0.0; 2] {
+                    assert_eq!([new.dx, new.dy], after);
+                }
+                assert_eq!(state(&old), state(&new));
+            }
+        }
+    }
+}
+
+#[test]
+fn only_a_false_stop_separates_the_rules_on_the_same_slopes() {
+    let rises = [0.4_f32, -0.4, 0.9, -0.9, 1.7, -1.7, 0.0, 0.0];
+    let height = |knot: usize| {
+        rises
+            .iter()
+            .cycle()
+            .take(knot)
+            .fold(10.0, |y: f32, rise| y + rise)
+    };
+    let [room, route] = both(height, 24.0);
+    let mut stops = [0; 2];
+    for edge in [FLOOR, ROOF] {
+        for facet in 1..room.spans - 1 {
+            for offset in -32..=32 {
+                for speed in [0.05, 0.15, 0.2, -0.05, -0.15, -0.2] {
+                    let offset = offset as f32 / 64.0;
+                    let (mut old, _) = slide(&room, edge, facet, offset, speed);
+                    let (mut new, _) = slide(&route, edge, facet, offset, speed);
+                    assert_eq!(state(&old), state(&new));
+                    coast(&mut old, &room);
+                    coast(&mut new, &route);
+                    assert!(new.touching[edge] && new.dx * speed > 0.0);
+                    if [old.dx, old.dy] == [0.0; 2] {
+                        stops[edge - FLOOR] += 1;
+                        assert_ne!(room.floor[facet], room.floor[facet + 1]);
+                        [old.dx, old.dy] = [new.dx, new.dy];
+                    }
+                    // Position, damage and contact never differ in that tick.
+                    assert_eq!(state(&old), state(&new));
+                }
+            }
+        }
+    }
+    // Keep this comparison able to catch the original fault on both walls.
+    assert!(stops.iter().all(|&n| n > 0), "{stops:?}");
+}
+
+#[test]
+fn every_facet_of_a_scrolling_cave_lets_a_slide_continue() {
+    // First flight and gentle turns, from the first screen to the last.
+    for style in ["starter", "gentle"] {
+        let cave = scrolling(style, 6);
+        for edge in [FLOOR, ROOF] {
+            for facet in 1..cave.spans - 1 {
+                for offset in -16..=16 {
+                    for speed in [0.05_f32, 0.1, 0.2, -0.05, -0.1, -0.2] {
+                        let offset = offset as f32 / 32.0;
+                        let (mut pip, along) = slide(&cave, edge, facet, offset, speed);
+                        coast(&mut pip, &cave);
+                        let kept = (pip.dx * along[0] + pip.dy * along[1]) * speed.signum();
+                        assert!(
+                            kept >= slowest(edge, speed.abs()),
+                            "{style} edge {edge} facet {facet} at {offset}: {speed} to {kept}"
+                        );
+                        assert!(pip.touching[edge]);
+                        assert_eq!(pip.hp, 100);
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_long_slide_crosses_joints_in_one_straight_slope() {
+    let mut cave = scrolling("starter", 6);
+    // An eight-facet ramp on the first screen, then on the last.
+    for base in [3, 83] {
+        for rise in [0.3_f32, -0.3, 0.9, -0.9] {
+            cave.floor = (0..=cave.spans)
+                .map(|knot| 12.0 + rise * knot.saturating_sub(base).min(8) as f32)
+                .collect();
+            cave.roof = cave.floor.iter().map(|y| y + 24.0).collect();
+            for edge in [FLOOR, ROOF] {
+                for way in [1.0_f32, -1.0] {
+                    let (mut pip, along) = slide(&cave, edge, base + 4, way, 0.2 * way);
+                    let from = (pip.x / FACET) as usize;
+                    let mut speed = 0.2;
+                    for _ in 0..8 {
+                        coast(&mut pip, &cave);
+                        let kept = (pip.dx * along[0] + pip.dy * along[1]) * way;
+                        assert!(kept >= slowest(edge, speed), "{speed} to {kept}");
+                        assert!(pip.touching[edge]);
+                        speed = kept;
+                    }
+                    assert_ne!((pip.x / FACET) as usize, from);
+                    assert_eq!(pip.hp, 100);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_steep_notch_holds_pip_under_either_rule() {
+    let height = |knot: usize| if knot == 8 || knot == 10 { 28.0 } else { 12.0 };
+    for cave in both(height, 28.0) {
+        let x = 9.0 * FACET;
+        let y = 12.0 + RADIUS * 17.0_f32.sqrt();
+        for dx in [0.0_f32, 0.02, -0.02] {
+            let mut pip = Pip {
+                x,
+                y,
+                dx,
+                dy: -4.0 * dx.abs(),
+                ..Pip::new(&cave)
+            };
+            pip.touching[FLOOR] = true;
+            for _ in 0..120 {
+                coast(&mut pip, &cave);
+                close(pip.x, x);
+                close(pip.y, y);
+                close(pip.dx, 0.0);
+                close(pip.dy, 0.0);
+            }
+            assert_eq!(pip.hp, 100);
+        }
+    }
+}
+
+#[test]
+fn a_hard_slope_impact_charges_only_a_new_contact_under_either_rule() {
+    let height = |knot: usize| if knot % 2 == 0 { 10.0 } else { 10.9 };
+    let [room, route] = both(height, 24.0);
+    for edge in [FLOOR, ROOF] {
+        let toward = if edge == FLOOR { -0.15 } else { 0.15 };
+        for facet in [3, 4] {
+            for touching in [false, true] {
+                let [old, new] = [&room, &route].map(|cave| {
+                    let (mut pip, _) = slide(cave, edge, facet, 0.0, 0.1);
+                    pip.dy += toward;
+                    pip.touching[edge] = touching;
+                    coast(&mut pip, cave);
+                    pip
+                });
+                assert_eq!(state(&old), state(&new));
+                assert!(new.touching[edge]);
+                if touching {
+                    assert_eq!(new.hp, 100);
+                } else {
+                    assert!((60..=70).contains(&new.hp), "{} HP", new.hp);
+                }
+            }
+        }
+    }
+}

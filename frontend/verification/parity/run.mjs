@@ -7,11 +7,15 @@ import { resolve } from 'node:path'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
 import { chamberRanges, equal, inspect, recordReplays, sameTrace, verifyCheckpoints } from './check.mjs'
 import { play } from './play.mjs'
+import { verifyRoutes, verifyStarter } from './routes.mjs'
 import { verifyTicks } from './ticks.mjs'
 
 const { values } = parseArgs({ options: {
   recovery: { type: 'boolean' }, courses: { type: 'boolean' }, ticks: { type: 'boolean' },
+  routes: { type: 'boolean' }, 'route-finish': { type: 'boolean' },
 } })
+const finishOnly = values['route-finish']
+if ((values.routes || finishOnly) && Object.keys(values).length > 1) throw Error('Run each route suite separately')
 const playwrightRoot = process.env.PLAYWRIGHT_ROOT || resolve(import.meta.dirname, '../../../arcade-tests')
 const require = createRequire(resolve(playwrightRoot, 'package.json'))
 const { chromium } = require('playwright')
@@ -163,7 +167,7 @@ try {
   async function compare(label, runs, options) {
     const node = play(Practice, runs, options)
     const worker = await page.evaluate(inWorker, { ...workerJob, label, runs, options })
-    const count = options?.checkpointAt || options?.compareSaves ? runs.length : 0
+    const count = (options?.checkpointAt ? runs.length : 0) + (options?.compareSaves ? runs.length : 0)
     const sizes = verifyCheckpoints(node.checkpoints, worker.checkpoints, count, label, checkpointDigest)
     for (const key of ['traces', 'children']) {
       assert.equal(node[key].length, worker[key].length)
@@ -173,7 +177,7 @@ try {
         replies += trace.length
       })
     }
-    return { traces: node.traces, children: node.children, sizes }
+    return { ...node, sizes }
   }
 
   const revision = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: import.meta.dirname, encoding: 'utf8' })
@@ -183,7 +187,16 @@ try {
     node: process.version, playwright: require('playwright/package.json').version,
     chromium: browser.version(), wasmSha256: sha(wasm), glueSha256: sha(glue), population, cases: [],
   }
-  if (!values.recovery && !values.courses) {
+  if (finishOnly) {
+    receipt.fixture = 'practice-route-finish-v2'
+    const { receipt: starter } = await verifyStarter(compare, plan, examples, { requireClean: true })
+    receipt.cases.push(starter)
+  } else if (values.routes) {
+    receipt.fixture = 'practice-routes-v3'
+    const { cases, ...routes } = await verifyRoutes(compare, plan, examples)
+    receipt.cases = cases
+    receipt.routes = { ...routes, checkpointsSha256: checkpointDigest.digest('hex') }
+  } else if (!values.recovery && !values.courses) {
     for (const fixture of basics) receipt.cases.push(await matrix(compare, fixture, examples))
   }
   if (values.courses) {

@@ -19,11 +19,12 @@ cargo fetch --locked --manifest-path engine/web/Cargo.toml --target wasm32-unkno
 bash engine/web/build.sh
 ```
 
-The script checks tool versions, runs Cargo with `--release --frozen`, then
-runs `wasm-bindgen --target web --typescript`. `CARGO_TARGET_DIR` defaults to
-`engine/web/target`. If the frozen build lacks dependencies, check the target
-library and repeat the fetch with the same `CARGO_HOME`. Rebuild after engine
-changes and before bundling the frontend.
+The script checks tool versions and builds in a temporary Cargo workspace
+with a copy of the lockfile. It remaps build paths, runs Cargo with
+`--release --frozen`, then runs `wasm-bindgen --target web --typescript`.
+`CARGO_TARGET_DIR` defaults to `engine/web/target`. If the frozen build lacks
+dependencies, check the target library and repeat the fetch with the same
+`CARGO_HOME`. Rebuild after engine changes and before bundling the frontend.
 
 The script stages `dd_web.js`, `dd_web_bg.wasm`, `dd_web.d.ts`, and
 `dd_web_bg.wasm.d.ts` in `frontend/generated/`. It records their SHA-256
@@ -116,31 +117,70 @@ once. Free it on failure or cancellation too.
 | `Practice.continueOn(bytes, configJson, seed)` | A new plan at generation zero with the saved ranks as parents and the previous winner as the early pilot. |
 
 Construction and the three save calls throw the session's error string on
-failure. Both loaders require a [compatible v2 save](../experiment/README.md#local-saves-v2)
-with generator 3, motion 2, and rewards 2. They reject generator 2 saves.
-Keep each bot's last complete bytes until the next save succeeds.
+failure. Both loaders accept compatible [v2 saves](../experiment/README.md#local-saves-v2)
+for single rooms (generator 3, motion 2, rewards 2) and scrolling caves
+(generator 4, motion 3, rewards 3). They reject generator 2 saves and
+scrolling saves with motion 2 or rewards 2. Keep the last complete save
+until the next write succeeds.
+
+### Scrolling samples
+
+For a two-screen Open chamber, add `route: { version: 4, seed: 4729, screens: 2 }`
+to the example configuration. Keep the session seed as the separate second
+argument to `Practice`. Set `visible` to 3 to record slots 0, 7, and 15.
+The [sample](../experiment/README.md#live-samples) arrives with the last batch.
+Read `sample.pilots[i]` alongside `sample.tracks[i]`. A single-room plan
+omits `pilots` and records the first slots instead.
+
+### Reading checkpoint credit
+
+For each scrolling run in `comparison.early` and `comparison.latest`, read
+`run.passedCheckpoints` and use `run.tape.checkpoints.length` for the total.
+Use `run.checkpointCount` if the recorded course is unavailable. Single-room
+runs omit both counts and use only `checkpoint`.
+
+For example, a five-screen replay can include these fields after a timeout.
+
+```json
+{ "passedCheckpoints": 2, "checkpointCount": 4, "checkpoint": false, "finished": false }
+```
+
+`checkpoint` stays false until Pip clears all four joins. In training, this
+result would earn `200 × 2 / 4 = 100` checkpoint points before the multiplier.
+The [training score](../experiment/README.md#rewards-v2-and-v3) divides
+total passes by total available checkpoints across three training caves.
+It excludes this replay.
 
 ## Game verification
 
 The [practice parity runner](../../frontend/verification/parity/README.md)
 loads the same generated JavaScript and game Wasm bytes in Node and a Chromium
-worker. Its `practice-parity-v4` receipt records `revision`, `glueSha256`,
-`wasmSha256`, and runtime versions.
+worker. Its receipts record `revision`, `glueSha256`, `wasmSha256`, and runtime
+versions.
 
-The optional `--ticks` flag adds three fixed cases to the selected suites.
 Use Node 24, Playwright, and Chromium. For an engine-only checkout, set
 `PLAYWRIGHT_ROOT` to the directory containing `node_modules/playwright`.
 Run from the repository root after building the module.
 
+### Single-room checks
+
+`practice-parity-v4` uses generator 3, motion 2, and rewards 2. Run each
+command separately. The `--ticks` flag adds three fixed cases to the default
+suite. The `--courses` flag selects five more course configurations.
+
 ```sh
 node frontend/verification/parity/run.mjs --ticks
+node frontend/verification/parity/run.mjs --courses
+node frontend/verification/parity/run.mjs --recovery
 ```
 
 The module export `practiceFixtures()` takes no arguments and returns a v1
 JSON string for a clean finish, damaging contacts, and a timeout. The runner
 compares every completed tick through termination and checks the score terms.
-It reports the first differing tick or score field. Only these cases supply
-tick rows. Champion replays still use sampled frames.
+It reports the first differing tick or score field. The raw JSON must keep
+the [v1 SHA-256 digest](../../frontend/verification/parity/ticks.mjs)
+`733121eee04f7a86e66d83a6bee026ace0c2b8e7fb3fa9915501f934c38267e5`.
+Champion replays still use sampled frames.
 
 With `--recovery`, the runner compares 12 checkpoints byte for byte between
 Node and the Chromium worker. Three come from generation 5. The other nine
@@ -149,10 +189,48 @@ come from generation 10 across three seeds and visible counts of 0, 1, and
 final replies. The receipt records the combined digest in
 `recovery.checkpointsSha256`.
 
+The historical single-room checks for PR #20 used revision
+`3e7c15be6ac1ad9ae0b345c411b5467e6927d473` and Wasm SHA-256
+`ef902e506549fe514d1d4d2b84516cbf06feb4e19d613637ebe37e16a9c8e9e6`.
+Node 24.19.0 and a Chromium 149.0.7827.55 worker matched byte for byte on
+1,542 replies, 12 saves, and the three fixed traces. Both runtimes used
+the same Wasm module. The 16-pilot plans and fixed cases covered only
+single rooms. These checks excluded native Rust.
+
+### Scrolling checks
+
+Run the scrolling suite separately with generator 4, motion 3, and rewards 3.
+
+```sh
+node --test frontend/verification/parity/route.node.mjs
+node frontend/verification/parity/run.mjs --routes
+```
+
+The suite compares route geometry, replies, and saves across runtimes.
+It checks sample timing, matches tracks and origins by slot, and tests
+continuation from a single room to six screens.
+
+### Population studies
+
+The optional Node study uses the game Wasm without a browser. To repeat the
+[historical Open chamber protocol](../experiment/README.md#historical-single-room-comparison),
+omit `--routes` and compare pooled `unseen.early` and `unseen.latest` finishes.
+Keep each run's revision and build hashes with its results.
+
+```sh
+node frontend/verification/parity/study.mjs --group unseen
+```
+
+The two-screen study reuses each session seed as `route.seed`. It generates
+separate layout seeds for each training batch. Report its results separately.
+
+```sh
+node frontend/verification/parity/study.mjs --group unseen --routes
+```
+
 ## Vue client integration
 
-The Vue client, its worker, and its runtime ship in a later change.
-The paths in this section belong to that client.
+The paths in this section refer to the separate Vue client.
 
 Choosing **Speed** sets the time multiplier to 2 and progress to 1.5 in
 `frontend/src/setup/config.ts`. The client sends all eight multipliers,
@@ -166,6 +244,9 @@ loads when training starts.
 `TrainingStart` in `frontend/src/types.ts` carries `configJson`, `seed`, and
 optional `memory`. The worker requires explicit integer `population` and
 `generations` values, even though Rust defaults the population to 256.
+The worker requires a scrolling `route` for new levels and continuations.
+It can resume an unfinished single-room save under its original rules.
+The direct `Practice` API also supports new single-room plans.
 
 | `memory` | Behaviour |
 | --- | --- |
@@ -183,12 +264,17 @@ A normal reply contains `{ snapshot }`. With `memory` enabled, the worker also
 transfers `checkpoint` at each completed generation. Check every snapshot for
 `sample`.
 
-In **Group**, set **Visible bots** to zero to turn off live graphics.
+In **Group**, set **Visible pilots** to zero to turn off group graphics.
 Generations that start at zero visibility skip live tracks and intermediate
 comparisons. All pilots still fly three caves. The worker still reports
 summaries, scheduled validation, and the final comparison.
-Once a replay is available, **Compare** shows the recorded pair and its
-generation until `frontend/src/session.ts` receives a new pair.
+
+With one visible pilot, the first scrolling sample arrives in the first
+batch. With two or more, it arrives when the generation ends. **Group**
+can keep playing an earlier recording while training advances. Its
+generation and origins describe the displayed tracks. **Show latest group**
+switches to the newest available recording. **Compare** shows the recorded
+pair and its generation until `frontend/src/session.ts` receives a new pair.
 
 If checkpoint creation fails, the worker warns, sends the snapshot alone,
 and retries at the next boundary if one remains. If storage fails,

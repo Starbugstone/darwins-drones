@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { test } from 'node:test'
+import './route.node.mjs'
+import './study.node.mjs'
 import './ticks.node.mjs'
 import { chamberRanges, checkCourse, inspect, sameTrace, verifyCheckpoints } from './check.mjs'
 import { play } from './play.mjs'
@@ -63,6 +65,29 @@ test('diagnostics identify malformed live samples and replay tapes', () => {
   assert.throws(() => check(sample), /chamber seed=731 generation=1 sample finishWindow/)
   comparison.early.tape = room
   assert.throws(check, /chamber seed=731 generation=1 early finishWindow/)
+})
+
+test('one-room samples keep the first slots, arrive with their last track and omit pilots', () => {
+  const config = { style: 'chamber', population: 16, generations: 1 }
+  const first = { generation: 0, population: 16, evaluated: 8, done: false }
+  const last = { generation: 1, population: 16, evaluated: 0, done: true, comparison: {} }
+  const tracks = Array.from({ length: 16 }, (_, i) => [[0, 8, 5.25, 0, 100], [8, 8, 5.25, i / 100, 0]])
+  const all = { ...outline(8), ...bands, generation: 1, tracks }
+  const sample = { ...all, tracks: tracks.slice(0, 2) }
+  const reference = { samples: [all], results: [last] }
+  const check = changes => inspect([JSON.stringify({ ...first, sample: { ...sample, ...changes } }), JSON.stringify(last)],
+    { config, seed: 731, batch: 8, visible: [2] }, { reference })
+  check({})
+  assert.throws(() => check({ pilots: [] }), /legacy sample must omit pilots/)
+  assert.throws(() => check({ tracks: [tracks[0], tracks[15]] }), /tracks\[1\]/)
+})
+
+test('one-room comparison reports omit scrolling gate counts', () => {
+  for (const key of ['passedCheckpoints', 'checkpointCount']) {
+    const { check, comparison } = generation()
+    comparison.early[key] = 0
+    assert.throws(check, /unexpected route counts/)
+  }
 })
 
 test('completed generations report bounded training time', () => {

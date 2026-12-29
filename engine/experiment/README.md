@@ -1,6 +1,6 @@
 # Pip's local cave experiment
 
-[`dd-experiment`](src/lib.rs) trains one bot locally in Pip's arcade caves.
+[`dd-experiment`](src/lib.rs) trains one bot locally in Pip's unranked arcade caves.
 The [browser adapter](../web/README.md) exposes `Session` as `Practice`.
 Pilots and their weights stay private to the bot.
 
@@ -27,20 +27,20 @@ and a local practice seed. Keep competition seeds out of every practice run.
 | `visible` | Integer from 0 to `population`. Defaults to 12. |
 | `style` | One of the six [cave styles](#cave-generator-v3). |
 | `sections` | Required for `custom`. Omit for all other styles. |
+| `route` | Optional [scrolling plan](#scrolling-caves-v4). Omit for a single room. |
 | `preset` | `balanced`, `speed`, `safety`, or `precision`. |
-| `weights` | Optional object of [reward multipliers](#rewards-v2) from −3 to 3. Omitted terms default to 1. |
+| `weights` | Optional object of [reward multipliers](#rewards-v2-and-v3) from −3 to 3. Omitted terms default to 1. |
 
 Rust validates `preset` as a label and reads the multipliers from `weights`.
 If you set `preset` to `speed` and omit `weights`, all eight multipliers stay at 1.
 Invalid values, missing required fields, and unknown fields return `Err(String)`.
-The [separate Vue client](../web/README.md#vue-client-integration) sends all
-eight values when you start training.
+The Vue client sends all eight values when you start training.
 
 ## Cave generator v3
 
-All trials use the same recipe. The [generator](src/game/cave.rs) sizes
-each window as a fraction of the height available to Pip's centre after
-placing walls and hazards.
+Without `route`, each trial uses one room, one checkpoint, and a 10-second
+limit. The [generator](src/game/cave.rs) sizes each window as a fraction
+of the height available to Pip's centre after placing walls and hazards.
 
 | `style` | Course | Checkpoint and finish |
 | --- | --- | --- |
@@ -61,7 +61,40 @@ Each `random` field gets a fresh draw per cave.
 | `difficulty` | `easy`, `medium`, `hard`, `random` |
 | `hazard` | `none` by default, `ice`, `magma`, `thorns`, `random` |
 
-## Motion v2 and crossings
+## Scrolling caves v4
+
+Add `route` to opt into generator 4 for any of the six styles. Set `version`
+to 4, `seed` to a nonzero `u32`, and `screens` to an integer from 2 to 6.
+For `custom`, supply one section and one integer pick from 0 to 4 per screen.
+Other styles omit `sections` and `route.picks`. Explicit `null` is invalid.
+
+```json
+{
+	"population": 256,
+	"generations": 2,
+	"style": "custom",
+	"preset": "balanced",
+	"route": { "version": 4, "seed": 4729, "screens": 2, "picks": [4, 2] },
+	"sections": [
+		{ "shape": "chimney", "difficulty": "easy", "hazard": "ice" },
+		{ "shape": "drop", "difficulty": "medium", "hazard": "magma" }
+	]
+}
+```
+
+Reusing the session seed repeats the layout seed schedule, including tests.
+`route.seed` and the picks vary each screen without changing that schedule
+or consuming pilot draws. A fixed route still gets three fresh training
+layouts per generation. To reproduce a cave, keep the style, sections, route,
+and layout seed together.
+
+Each screen adds 64 illustration units and six seconds to one continuous
+flight. HP, motion, and memory carry across joins. Each join is a checkpoint.
+The finish sits five units before the end. The example has a checkpoint at
+x = 64, a finish at x = 123, and a 12-second limit. Only a test walks the
+centreline of a 24-screen cave. Practice rejects that length.
+
+## Motion v2 and v3
 
 Cave distances use illustration units with no defined SI scale.
 [Pip's motion](src/game/motion.rs) updates 120 times per game second.
@@ -74,40 +107,64 @@ A hard bump costs HP only when contact starts. Sliding onto another spike
 on the same surface costs no extra HP until Pip separates and hits it again.
 Damage leaves handling unchanged.
 
+Single rooms retain motion 2. Rounding on a second contact with the same
+slope can stop Pip's slide. In scrolling caves, motion 3 requires opposing
+contact normals (`dot < 0`) for a corner stop. Pip stops only if correcting
+the second contact would send Pip back into the first face. Touching the
+same slope twice cannot trigger that stop. The corner correction costs no
+extra HP in either version.
+
 Each pilot starts every [trial](src/game.rs) with 100 HP, zero previous
 choices, and zeroed [GRU memory](../neural/README.md). Every four ticks
 the pilot reads 32 inputs and chooses both glows. Inputs 27 and 28 give
 the offset to the active opening's centre.
 
-Pip's centre must cross the checkpoint and then the finish to the right,
-with HP left, strictly before 10 seconds. The game interpolates the crossing
+Pip's centre must cross every checkpoint in order, then the finish, moving
+right with HP left before time expires. The game interpolates the crossing
 height between ticks and accepts both window edges. The bands do not block
 Pip or the look lines. After a miss, Pip must return left and cross again.
 
-## Rewards v2
+## Rewards v2 and v3
+
+Single rooms use generator 3 and rewards 2. Scrolling caves use generator 4
+and rewards 3. Only the checkpoint term differs between reward versions.
+Practice rewards have no effect on championship scoring.
 
 Progress starts at zero and keeps the best valid route fraction. On approach, the
 fraction is `(targetX − startX − distance) / (finishX − startX)`. Distance
 measures the shortest line to the active window. Wall contact and positions
 at or beyond a missed window earn no new approach credit.
 
-Crossing the checkpoint guarantees at least its route fraction. Finishing
+Crossing each checkpoint guarantees at least its route fraction. Finishing
 sets progress to 1. First flight uses horizontal progress up to the active
 marker, including slides.
 
-The [score](src/score.rs) averages each term over three caves in `f64`.
+The [score](src/score.rs) combines three training caves per pilot in `f64`.
 A zero multiplier disables a term. A negative multiplier reverses its effect.
 
 | Term | Points per cave before the multiplier |
 | --- | ---: |
 | `finish` | +1,000 on completion |
 | `progress` | +500 × best valid fraction |
-| `checkpoint` | +200 on first passage |
+| `checkpoint` | +200 for the single-room checkpoint, or +200 × `passedCheckpoints / checkpointCount` in a scrolling cave |
 | `health` | +0.5 per remaining HP on completion only |
 | `time` | −0.5 per second |
 | `damage` | −0.5 per HP lost |
 | `spin` | −1.5 per absolute turn beyond the first, summed across both directions |
 | `loss` | −60 at zero HP |
+
+Each checkpoint counts once, on its first valid crossing in order. Pip keeps
+the credit after a reversal, timeout, or loss of all HP. Crossing the same
+checkpoint again earns nothing. Pip must still clear them all to finish.
+
+For scrolling checkpoint credit, sum the integer counts across all three
+caves. Divide total passes by total available checkpoints once. Multiply
+that fraction by `weights.checkpoint × 200`. The other terms use the mean
+over the three caves.
+
+For example, three six-screen caves have 15 checkpoints in total. With
+the default multiplier, both `[4, 1, 1]` and `[1, 1, 4]` passes earn
+`(6 / 15) × 200 = 80` points. Cave order cannot break a tie on this term.
 
 ## Seed schedule and evolution v1
 
@@ -136,16 +193,42 @@ completed `generation` count, `evaluated` pilots in the current generation,
 and `done`. At a boundary, `evaluated` resets to zero. A zero count or a call
 after completion returns only these fields.
 
-`set_visible(count: u32)` caps the request at the population. The session
-reads the count at each generation start. Zero skips live tracks and
-intermediate comparisons. Training, scheduled validation, and the final
-comparison still run.
+`set_visible(count: u32)` caps the request at the population. Slot 0 fixes
+the count for that generation. Zero skips live tracks and intermediate
+comparisons. Training, scheduled validation, and the final comparison still
+run. Visibility changes neither selection nor scores. Match the saved
+visibility setting before comparing checkpoint bytes.
 
-Check every reply for `sample`. If `visible` is positive, the first
-`visible` pilots record their first training cave. The session sends `sample.tracks`
-once, in the reply that completes the set. The one-based `sample.generation`
-can exceed `generation` by one. Each [track](src/sample.rs) keeps at most
-100 measured `[t, x, y, a, hp]` poses, including that pilot's final pose.
+### Live samples
+
+Check every reply for `sample`. The session sends the selected pilots' first
+training flights once, in the reply that completes the set. The one-based
+`sample.generation` can exceed `generation` by one. Each [track](src/sample.rs)
+contains measured `[t, x, y, a, hp]` poses, including that pilot's final pose.
+
+| Plan | Slots for `n` visible pilots | Sample arrives | Maximum poses per track |
+| --- | --- | --- | ---: |
+| Single room, one or more | First `n` slots | In the batch containing slot `n − 1` | 100 |
+| Scrolling, one visible | Slot 0 | In the first batch | 181 |
+| Scrolling, two or more | `floor(i × (population − 1) / (n − 1))` for zero-based index `i` | In the generation's final reply | 181 |
+
+Scrolling samples pair `sample.pilots[i]` with `sample.tracks[i]` in ascending
+slot order. For example, `{"slot":23,"origin":"mutated"}` describes a copy
+that went through mutation. The label uses the same rule as reproduction,
+based on the available parents, population size and slot. Labelling a pilot
+creates no extra network and consumes no random draws.
+
+With one visible pilot, the only track shows slot 0. In generation 1 of
+a fresh plan, all pilots are `fresh` and slot 0 is the first pilot drawn.
+A continuation starts with the `unchanged` saved winner. From generation 2
+onward, slot 0 is the previous generation's winner, also `unchanged`.
+
+When a generation has parents, two visible pilots show one unchanged and one
+fresh pilot. Three or more cover all three origins. At 256 pilots and 12
+visible, scrolling shows one unchanged, ten mutated, and one fresh pilot.
+Their slots are `0, 23, 46, 69, 92, 115, 139, 162, 185, 208, 231, 255`.
+Single-room samples omit `pilots`. The same settings show only unchanged
+pilots because the first 13 slots keep the previous leaders.
 
 ### Generation results
 
@@ -190,6 +273,16 @@ Each tape and live sample carries one course with `length`, `height`, `gate`,
 `finish`, `roof`, `floor`, and any `hazards`. Only `starter` omits `gateWindow`
 and `finishWindow`, the inclusive `[lowY, highY]` ranges.
 
+Scrolling courses add `screenWidth`, `timeLimitMs`, and ordered `checkpoints`.
+Each join has an `x` and, except on `starter`, a `window`. `gate` and
+`gateWindow` describe the first join.
+
+Only scrolling runs in `comparison.early` and `comparison.latest` add two
+integers. `passedCheckpoints` counts the joins Pip cleared in order.
+`checkpointCount` equals `tape.checkpoints.length` (`screens − 1`).
+`checkpoint` becomes true when the counts match, even if Pip misses the
+finish. Single-room runs omit both counts.
+
 ## Local saves v2
 
 `checkpoint()` returns opaque bytes at a completed generation boundary,
@@ -208,8 +301,20 @@ through the 16 saved ranks to fill 51 unchanged slots. The 35 repeats limit
 variety in the first generation of the new plan.
 
 Both loaders check the whole [PIPS v2 container](src/checkpoint.rs).
-They require `dd-experiment@0.1.0`, motion 2, generator 3, rewards 2, and
-version 1 of the input order, seed schedule, evolution, and network layout.
+The saved plan determines the required versions.
+
+| Saved plan | Generator | Motion | Rewards |
+| --- | ---: | ---: | ---: |
+| Single room without `route` | 3 | 2 | 2 |
+| Scrolling cave with a valid `route` | 4 | 3 | 3 |
+
+Both loaders reject earlier scrolling saves with motion 2 or rewards 2.
+Single-room saves keep their original byte format. Resume keeps the saved
+rules. A continuation can use the same parents in a new single room or
+switch to a scrolling plan.
+
+Both loaders require `dd-experiment@0.1.0` and version 1 of the
+input order, seed schedule, evolution, and network layout.
 The layout has dimensions `[32, 24, 16, 12, 2]` and 2,990 parameters.
 Both methods reject v1 containers and generator 2 saves in v2 containers.
 Invalid headers, lengths, checksums, or pilot values also cause errors.
@@ -234,7 +339,9 @@ cargo test --manifest-path engine/experiment/Cargo.toml --locked --offline --lib
 `practice_fixtures()` runs three fixed cases outside any session. The
 [Wasm comparison](../web/README.md#game-verification) checks every game tick.
 
-The optional native audits run from `engine/experiment/`.
+### Historical single-room comparison
+
+The optional native audits run from `engine/experiment/` without `route`.
 
 ```sh
 cargo test --release --locked --offline --jobs 1 --lib game::baseline:: -- --ignored --nocapture --test-threads=1
@@ -249,7 +356,27 @@ cargo test --release --locked --offline --jobs 1 --lib game::baseline:: -- --ign
   session seeds with fresh GRU state at every decision. The pilot still
   receives its previous choices.
 
-Training totals alone cannot establish learning. The [controlled comparison](../../docs/first-experiment.md#run-a-controlled-comparison)
-uses independent runs and common unseen caves. [Record the results](../../docs/first-experiment.md#record-the-results)
-with the revision, rule versions, seeds, configuration, and failed trials.
+The original Open chamber study has no confirmed Git revision. The build
+recorded for the [Node and Chromium checks](../web/README.md#single-room-checks)
+applies only to those checks. Record any rerun separately.
+
+The generator 3 Open chamber runs used 256 pilots, balanced rewards,
+zero visible, and eight test caves per seed. The session seeds were 1031,
+2027, 3041, 4051, 5077, 6089, 7001, and 8123. Each column counts finishes
+out of 64.
+
+| Pilot | Generation 1 | Generation 10 |
+| --- | ---: | ---: |
+| Native Rust | 35 | 46 |
+| Wasm in Node | 35 | 48 |
+| Native with memory reset at every decision | 51 | 41 |
+
+Five native runs improved, two tied, and seed 2027 fell from seven finishes
+to four. The fixed command pairs finished 29 of 64. The native and Wasm
+differences in this study remain unexplained. The reset group started
+16 finishes ahead. These results do not establish a general memory
+advantage or predict performance on scrolling routes.
+
+Training totals alone cannot establish learning. Record the revision,
+commands, rule versions, seeds, configuration, and failures with each run.
 If nobody finishes, report progress and failure locations and leave finish time blank.

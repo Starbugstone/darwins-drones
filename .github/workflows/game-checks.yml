@@ -69,6 +69,7 @@ jobs:
         run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update \
             --component rustfmt --component clippy --target wasm32-unknown-unknown
+          echo "CARGO_HOME=$RUNNER_TEMP/cargo-home" >> "$GITHUB_ENV"
           echo "CARGO_TARGET_DIR=$RUNNER_TEMP/target" >> "$GITHUB_ENV"
 
       - name: Check formatting, lint and test each native crate
@@ -81,17 +82,63 @@ jobs:
             cargo test --manifest-path "$manifest" --frozen --release
           done
 
-      - name: Verify wasm-bindgen and build the shared Wasm module once
+      - name: Verify wasm-bindgen and reproduce the Wasm build in two clean directories
         run: |
+          set -euo pipefail
           # Release and SHA-256 from engine/web/README.md.
-          tools=$(mktemp -d "$RUNNER_TEMP/wasm-bindgen.XXXXXXXX")
+          tools=$(mktemp -d "$RUNNER_TEMP/wasm-build.XXXXXXXX")
           trap 'rm -rf -- "$tools"' EXIT
-          cli=wasm-bindgen-0.2.100-x86_64-unknown-linux-musl
+          cli='wasm-bindgen-0.2.100-x86_64-unknown-linux-musl'
           curl -q --proto '=https' --proto-redir '=https' -fsSL --retry 3 -o "$tools/$cli.tar.gz" \
             "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.100/$cli.tar.gz"
           echo "63d6a38deb65bd7023c02bdf382ab66b0d2c0241c8582fd3413b5a808b8aeb5b  $tools/$cli.tar.gz" | sha256sum -c -
           tar -xzf "$tools/$cli.tar.gz" -C "$tools" --strip-components=1 "$cli/wasm-bindgen"
-          PATH="$tools:$PATH" bash engine/web/build.sh
+
+          # Extract the same commit twice. Reuse only the locked downloads and registry index.
+          git archive --format=tar "$GITHUB_SHA" -- engine > "$tools/engine.tar"
+          epoch=$(git show -s --format=%ct "$GITHUB_SHA")
+          rustup_home=${RUSTUP_HOME:-"$HOME/.rustup"}
+          first="$tools/a"
+          second="$tools/second-build"
+          for build in "$first" "$second"; do
+            mkdir -p "$build"/{src,tmp,home,cargo/registry}
+            tar -xf "$tools/engine.tar" -C "$build/src"
+            cp -a -- "$CARGO_HOME"/registry/{cache,index} "$build/cargo/registry/"
+            (
+              cd "$build/src"
+              env -i PATH="$tools:$PATH" HOME="$build/home" TMPDIR="$build/tmp" \
+                RUSTUP_HOME="$rustup_home" RUSTUP_TOOLCHAIN="$RUSTUP_TOOLCHAIN" \
+                CARGO_HOME="$build/cargo" CARGO_TARGET_DIR="$build/target" \
+                CARGO_BUILD_JOBS="$CARGO_BUILD_JOBS" CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 \
+                LC_ALL=C TZ=UTC SOURCE_DATE_EPOCH="$epoch" bash engine/web/build.sh
+            )
+          done
+
+          # Compare the raw module and the entire generated tree, including the hidden checksum file.
+          wasm=target/wasm32-unknown-unknown/release/dd_web.wasm
+          generated=src/frontend/generated
+          cmp "$first/$wasm" "$second/$wasm"
+          diff -qr --no-dereference "$first/$generated" "$second/$generated"
+          (
+            cd "$first/$generated"
+            sha256sum dd_web.js dd_web.d.ts dd_web_bg.wasm dd_web_bg.wasm.d.ts | cmp - .dd-web.sha256
+          )
+
+          # Identical bytes can still contain shared runner paths. Allow the remapped virtual roots.
+          status=0
+          LC_ALL=C grep -raFl -e "$GITHUB_WORKSPACE" -e "$RUNNER_TEMP" -e "$HOME" -e "$rustup_home" \
+            -e '/tmp/' -e '/home/' -e '/opt/' -e '/usr/' -- "$first/$wasm" "$first/$generated" || status=$?
+          if [[ $status != 1 ]]; then
+            echo '::error::Found an absolute build path or could not scan the Wasm outputs'
+            exit 1
+          fi
+
+          # All consumers use one verified set of bytes.
+          if [[ ! -d frontend || -L frontend || -e frontend/generated || -L frontend/generated ]]; then
+            echo '::error::Expected a clean frontend directory without generated files or symlinks'
+            exit 1
+          fi
+          mv -T -- "$first/$generated" frontend/generated
 
       - name: Install locked Playwright and headless Chromium
         run: |
@@ -103,6 +150,13 @@ jobs:
           node frontend/verification/parity/run.mjs --ticks
           node frontend/verification/parity/run.mjs --courses
           node frontend/verification/parity/run.mjs --recovery
+
+      - name: Compare scrolling routes in Node and the Chromium worker
+        run: node frontend/verification/parity/run.mjs --routes
+
+      - name: Require a finish on the two-screen starter route
+        timeout-minutes: 3
+        run: node frontend/verification/parity/run.mjs --route-finish
 
       - name: Check, test and build the Vue app
         if: steps.layout.outputs.rust_only != 'true'

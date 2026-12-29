@@ -1,5 +1,5 @@
-//! Pip's practice game, motion v2 and generator v3, for dd-neural layout 1.
-//! One trial owns its room, inputs, memory and clock. All distances are
+//! Pip's practice game, motion v2 and generators v3/v4, for dd-neural layout 1.
+//! One trial owns its cave, inputs, memory and clock. All distances are
 //! in illustration units.
 //!
 //! Screen right is +x, up is +y. Angles start at zero and grow CCW.
@@ -23,13 +23,17 @@ mod cave;
 pub(crate) mod fixtures;
 mod hazards;
 mod motion;
+mod route;
 mod sections;
 #[cfg(test)]
 mod tests;
 
-use crate::sample::{Course, Marker, Pose, Sampling};
-use cave::{Cave, HEIGHT, LENGTH, RADIUS};
+use crate::sample::{Checkpoint, Course, Marker, Pose, Sampling};
+#[cfg(test)]
+use cave::LENGTH;
+use cave::{Cave, HEIGHT, RADIUS};
 use dd_neural::{Network, State, INPUTS};
+pub(crate) use route::{trial_route, valid_route, Route};
 pub(crate) use sections::{valid_course, CourseSection};
 use serde_json::{json, Value};
 use std::f32::consts::TAU;
@@ -39,7 +43,6 @@ const TICKS_PER_SECOND: u32 = 120;
 const DECISION_TICKS: u32 = TICKS_PER_SECOND / 30;
 const FRAME_TICKS: u32 = TICKS_PER_SECOND / 15;
 const TIMEOUT_TICKS: u32 = 10 * TICKS_PER_SECOND;
-const FRAME_CAPACITY: usize = TIMEOUT_TICKS.div_ceil(FRAME_TICKS) as usize + 1;
 const X_STEP: f32 = 0.5;
 const Y_STEP: f32 = 0.3;
 const TURN_STEP: f32 = 0.06;
@@ -57,6 +60,13 @@ const _: () = {
     assert!(Network::LAYOUT.outputs + 1 == FEEDBACK.end - FEEDBACK.start);
 };
 
+/// Intermediate checkpoints of one scrolling cave, passed alive and in order.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Gates {
+    pub(crate) passed: usize,
+    pub(crate) total: usize,
+}
+
 /// Progress is the best valid fraction from ledge to finish. Spin sums
 /// absolute turns, so spinning back the other way does not cancel it.
 #[derive(Debug, Default, PartialEq)]
@@ -67,15 +77,31 @@ pub(crate) struct Trial {
     pub(crate) hp: u8,
     pub(crate) ms: u32,
     pub(crate) spin: f32,
+    /// Only for scrolling caves. A single room has just the `checkpoint` flag.
+    pub(crate) gates: Option<Gates>,
     pub(crate) tape: Option<Value>,
 }
 
 impl Trial {
+    // Single-room fixtures use the original one-bit checkpoint cursor.
+    #[cfg(test)]
     fn advance(&mut self, cave: &Cave, tick: u32, from: [f32; 2], pip: &Pip) {
+        let mut passed = usize::from(self.checkpoint);
+        self.advance_route(cave, tick, from, pip, &mut passed);
+    }
+
+    fn advance_route(
+        &mut self,
+        cave: &Cave,
+        tick: u32,
+        from: [f32; 2],
+        pip: &Pip,
+        passed: &mut usize,
+    ) {
         self.ms = (tick * 1000 + TICKS_PER_SECOND / 2) / TICKS_PER_SECOND;
         self.hp = pip.hp;
         self.spin += pip.turn.abs() / TAU;
-        if self.hp == 0 || tick >= TIMEOUT_TICKS {
+        if self.hp == 0 || tick >= cave.timeout_ticks() {
             return;
         }
         let crossed = |x, window: Option<[f32; 2]>| {
@@ -91,18 +117,21 @@ impl Trial {
                 (f64::from(low)..=f64::from(high)).contains(&y)
             })
         };
-        if !self.checkpoint && crossed(cave.gate, cave.gate_window) {
-            self.checkpoint = true;
-            let fraction = (cave.gate - cave.start) / (cave.finish - cave.start);
+        // One step is shorter than Pip's radius. It cannot reach a
+        // second curtain. Missing one keeps it active, even far beyond it.
+        let (mut target, mut window) = cave.target(*passed);
+        if crossed(target, window) {
+            if *passed == cave.gate_count() {
+                self.finished = true;
+                self.progress = 1.0;
+                return;
+            }
+            *passed += 1;
+            self.checkpoint = *passed == cave.gate_count();
+            let fraction = (target - cave.start) / (cave.finish - cave.start);
             self.progress = self.progress.max(fraction);
+            (target, window) = cave.target(*passed);
         }
-        if self.checkpoint && crossed(cave.finish, cave.finish_window) {
-            self.finished = true;
-            self.progress = 1.0;
-            return;
-        }
-
-        let (target, window) = cave.target(self.checkpoint);
         let Some([low, high]) = window else {
             // Preserve the original full-height warm-up, including slides.
             let progress = (pip.x.min(target) - cave.start) / (cave.finish - cave.start);
@@ -167,12 +196,12 @@ impl Pip {
             .map(move |(dx, dy)| (dx, dy, cave.visible(self.x, self.y, dx, dy)))
     }
 
-    fn inputs(&self, cave: &Cave, checkpoint: bool, previous: [f32; 2]) -> [f32; INPUTS] {
+    fn inputs(&self, cave: &Cave, passed: impl Into<usize>, previous: [f32; 2]) -> [f32; INPUTS] {
         let mut values = [0.0; INPUTS];
         for (slot, (_, _, fraction)) in values[RAYS].iter_mut().zip(self.lines(cave)) {
             *slot = fraction;
         }
-        let (target, window) = cave.target(checkpoint);
+        let (target, window) = cave.target(passed);
         let centre = window.map_or_else(|| cave.middle(target), |[low, high]| (low + high) * 0.5);
         let (sin, cos) = self.a.sin_cos();
         values[MOTION].copy_from_slice(&[
@@ -196,7 +225,7 @@ impl Pip {
             .map(|(dx, dy, fraction)| {
                 // Rounding at an end wall can otherwise put x just outside.
                 [
-                    (self.x + dx * fraction).clamp(0.0, LENGTH),
+                    (self.x + dx * fraction).clamp(0.0, cave.length()),
                     self.y + dy * fraction,
                 ]
             })
@@ -209,9 +238,32 @@ impl Pip {
 }
 
 impl Cave {
+    fn gates(&self, passed: usize) -> Option<Gates> {
+        self.scroll.as_ref().map(|_| Gates {
+            passed,
+            total: self.gate_count(),
+        })
+    }
+
     fn course(&self) -> Course {
         Course {
-            length: LENGTH.into(),
+            length: self.length().into(),
+            screen_width: self.scroll.as_ref().map(|_| route::SCREEN_WIDTH),
+            time_limit_ms: self
+                .scroll
+                .as_ref()
+                .map(|s| s.timeout_ticks() * 1000 / TICKS_PER_SECOND),
+            checkpoints: self.scroll.as_ref().map(|_| {
+                (0..self.gate_count())
+                    .map(|i| {
+                        let (x, window) = self.target(i);
+                        Checkpoint {
+                            x: x.into(),
+                            window: window.map(|w| w.map(f64::from)),
+                        }
+                    })
+                    .collect()
+            }),
             height: HEIGHT.into(),
             gate: self.gate.into(),
             finish: self.finish.into(),
@@ -264,11 +316,12 @@ fn trial<'a>(network: &Network, seed: u32, style: &str, record: impl Into<Record
 fn ignore_tick(_: u32, _: &Pip, _: [f32; 2], _: &Trial) {}
 
 fn play(network: &Network, cave: Cave, record: Recording<'_>) -> Trial {
+    let capacity = cave.timeout_ticks().div_ceil(FRAME_TICKS) as usize + 1;
     match record {
         Recording::None => simulate(network, &cave, ignore_tick, |_, _, _, _| {}),
         Recording::Live(sampling) => {
             let poses = sampling.begin(|| cave.course());
-            poses.reserve_exact(FRAME_CAPACITY);
+            poses.reserve_exact(capacity);
             simulate(network, &cave, ignore_tick, |pip, t, _, _| {
                 poses.push(Pose {
                     t,
@@ -280,7 +333,7 @@ fn play(network: &Network, cave: Cave, record: Recording<'_>) -> Trial {
             })
         }
         Recording::Comparison => {
-            let mut frames = Vec::with_capacity(FRAME_CAPACITY);
+            let mut frames = Vec::with_capacity(capacity);
             let mut result = simulate(network, &cave, ignore_tick, |pip, t, state, choices| {
                 frames.push(pip.frame(&cave, t, state, choices));
             });
@@ -292,9 +345,8 @@ fn play(network: &Network, cave: Cave, record: Recording<'_>) -> Trial {
     }
 }
 
-/// A practice seed makes one room. Cross both gates rightward with HP
-/// remaining strictly before 10 seconds. Both recordings sample before
-/// each alternate decision, plus the exact last tick.
+/// Carry one clock, pilot and gate cursor from launch to finish. Both
+/// recordings sample before alternate decisions, plus the exact last tick.
 fn simulate(
     network: &Network,
     cave: &Cave,
@@ -305,8 +357,10 @@ fn simulate(
     let mut state = State::default();
     let mut choices = [0.0; 2];
     let mut result = Trial::default();
-    for tick in 0..=TIMEOUT_TICKS {
-        let done = result.finished || pip.hp == 0 || tick == TIMEOUT_TICKS;
+    let mut passed = 0usize;
+    let timeout = cave.timeout_ticks();
+    for tick in 0..=timeout {
+        let done = result.finished || pip.hp == 0 || tick == timeout;
         if tick % FRAME_TICKS == 0 || done {
             // Report the pair that produced this pose, still zero at tick 0.
             capture(&pip, result.ms, &state, choices);
@@ -315,12 +369,13 @@ fn simulate(
             break;
         }
         if tick % DECISION_TICKS == 0 {
-            choices = network.step(&pip.inputs(cave, result.checkpoint, choices), &mut state);
+            choices = network.step(&pip.inputs(cave, passed, choices), &mut state);
         }
         let from = [pip.x, pip.y];
         pip.step(cave, choices);
-        result.advance(cave, tick + 1, from, &pip);
+        result.advance_route(cave, tick + 1, from, &pip, &mut passed);
         observe(tick + 1, &pip, choices, &result);
     }
+    result.gates = cave.gates(passed);
     result
 }

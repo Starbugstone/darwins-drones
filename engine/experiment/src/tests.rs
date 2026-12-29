@@ -1,7 +1,7 @@
 //! Session fixtures use synthetic populations. Recording tests replay individual games.
 
 use super::*;
-use game::Trial;
+use game::{Gates, Trial};
 use serde_json::json;
 
 // Existing game and checkpoint fixtures request either a full tape or no tape.
@@ -68,6 +68,7 @@ fn outcome(finished: bool) -> Trial {
         hp: if finished { 80 } else { 0 },
         ms: 4000,
         spin: if finished { 3.0 } else { 0.0 },
+        gates: None,
         tape: None,
     }
 }
@@ -216,6 +217,91 @@ fn sections_are_ordered_objects_only_for_custom_caves() {
 }
 
 #[test]
+fn scrolling_plans_accept_all_styles_and_keep_the_layout_schedule_separate() {
+    let mut input = config(10, 0);
+    let legacy = session(10, 0);
+    for screens in 2..=6 {
+        input["route"] = json!({"version":4,"seed":u32::MAX,"screens":screens});
+        for style in ["starter", "breeze", "gentle", "chamber", "random"] {
+            input["style"] = json!(style);
+            let run = Session::new(&input.to_string(), 0).unwrap();
+            assert_eq!(run.caves.training, legacy.caves.training);
+            assert_eq!(run.caves.validation, legacy.caves.validation);
+            assert_eq!(run.caves.test, legacy.caves.test);
+            assert_eq!(run.caves.replay, legacy.caves.replay);
+        }
+        let mut custom = input.clone();
+        custom["style"] = json!("custom");
+        custom["sections"] = Value::Array(vec![
+            json!({"shape":"straight","difficulty":"medium","hazard":"thorns"});
+            screens
+        ]);
+        custom["route"]["picks"] = json!(&[0, 1, 2, 3, 4, 0][..screens]);
+        let run = Session::new(&custom.to_string(), 0).unwrap();
+        assert_eq!(
+            serde_json::to_value(run.config.route).unwrap(),
+            custom["route"]
+        );
+    }
+}
+
+#[test]
+fn scrolling_plans_reject_malformed_routes_and_mismatched_choices() {
+    let mut input = config(1, 0);
+    for route in [
+        Value::Null,
+        json!([4, 42, 2, null]),
+        json!({"version":4,"screens":2}),
+        json!({"version":3,"seed":42,"screens":2}),
+        json!({"version":5,"seed":42,"screens":2}),
+        json!({"version":4,"seed":0,"screens":2}),
+        json!({"version":4,"seed":4294967296u64,"screens":2}),
+        json!({"version":4,"seed":42,"screens":1}),
+        json!({"version":4,"seed":42,"screens":7}),
+        json!({"version":4,"seed":42,"screens":2.5}),
+        json!({"version":4,"seed":42,"screens":2,"extra":0}),
+        json!({"version":4,"seed":42,"screens":2,"picks":null}),
+        json!({"version":4,"seed":42,"screens":2,"picks":[]}),
+        json!({"version":4,"seed":42,"screens":2,"picks":[0,1]}),
+    ] {
+        input["route"] = route;
+        assert!(Session::new(&input.to_string(), 1).is_err(), "{input}");
+    }
+    let section = json!({"shape":"rise","difficulty":"easy"});
+    input["route"] = json!({"version":4,"seed":42,"screens":2});
+    input["sections"] = json!([section, section]);
+    assert!(Config::parse(&input.to_string()).is_err());
+    input["style"] = json!("custom");
+    assert!(Config::parse(&input.to_string()).is_err());
+    for picks in [
+        json!(null),
+        json!([0]),
+        json!([0, 1, 2]),
+        json!([5, 0]),
+        json!([0, -1]),
+        json!([1.5, 2]),
+    ] {
+        input["route"]["picks"] = picks;
+        assert!(Config::parse(&input.to_string()).is_err(), "{input}");
+    }
+    input["route"]["picks"] = json!([0, 4]);
+    for sections in [
+        Value::Null,
+        json!([section]),
+        json!([section, section, section]),
+        json!([section, ["dip", "easy", "ice"]]),
+    ] {
+        input["sections"] = sections;
+        assert!(Config::parse(&input.to_string()).is_err(), "{input}");
+    }
+    assert!(Config::parse(
+        r#"{"generations":1,"style":"gentle","preset":"speed",
+        "route":{"version":4,"seed":1,"seed":2,"screens":2}}"#
+    )
+    .is_err());
+}
+
+#[test]
 fn rewards_apply_signed_edits_once_and_pay_no_survival_bonus() {
     let finished = std::array::from_fn(|_| outcome(true));
     let lost = std::array::from_fn(|_| outcome(false));
@@ -238,6 +324,194 @@ fn rewards_apply_signed_edits_once_and_pay_no_survival_bonus() {
     assert_eq!(before, -2.0);
     hover[0].ms += 1000;
     assert!(Score::new(&hover, Terms::default()).total < before);
+}
+
+#[test]
+fn scrolling_credit_averages_each_caves_share_and_changes_no_other_term() {
+    let caves = |passed: [usize; 3]| {
+        passed.map(|passed| Trial {
+            checkpoint: passed == 5,
+            gates: Some(Gates { passed, total: 5 }),
+            ..outcome(false)
+        })
+    };
+    let none = json!(Score::new(&caves([0; 3]), Terms::default()));
+    for (passed, credit) in [
+        ([0, 0, 1], 40.0 / 3.0),
+        ([1, 2, 5], 320.0 / 3.0),
+        ([5; 3], 200.0),
+    ] {
+        for multiplier in [-3.0, -0.5, 0.0, 1.0, 2.5] {
+            let mut weights = [1.0; 8];
+            weights[2] = multiplier;
+            let score = json!(Score::new(&caves(passed), Terms::from_values(weights)));
+            let earned = score["terms"]["checkpoint"].as_f64().unwrap();
+            assert!((earned - multiplier * credit).abs() < 1e-9);
+            let change = score["total"].as_f64().unwrap() - none["total"].as_f64().unwrap();
+            assert!((change - earned).abs() < 1e-9);
+            let mut others = score["terms"].clone();
+            others["checkpoint"] = none["terms"]["checkpoint"].clone();
+            assert_eq!(others, none["terms"]);
+        }
+    }
+    // A single room still pays all or nothing for its one checkpoint.
+    let room = [false, true, true].map(|checkpoint| Trial {
+        checkpoint,
+        ..outcome(false)
+    });
+    let room = json!(Score::new(&room, Terms::default()));
+    assert_eq!(room["terms"]["checkpoint"], 200.0 * (2.0 / 3.0));
+}
+
+// Only the checkpoint multiplier is on, so the total is its contribution.
+fn checkpoint_total(trials: [Trial; 3], multiplier: f64) -> f64 {
+    let mut weights = [0.0; 8];
+    weights[2] = multiplier;
+    Score::new(&trials, Terms::from_values(weights)).total
+}
+
+fn gated(passed: [usize; 3], total: usize) -> [Trial; 3] {
+    passed.map(|passed| Trial {
+        checkpoint: passed == total,
+        gates: Some(Gates { passed, total }),
+        ..outcome(false)
+    })
+}
+
+#[test]
+fn equal_gate_counts_tie_exactly_in_any_cave_order() {
+    assert_eq!(checkpoint_total(gated([4, 1, 1], 5), 1.0), 80.0);
+    assert_eq!(checkpoint_total(gated([1, 1, 4], 5), 1.0), 80.0);
+    for multiplier in [-3.0, -0.5, 0.1, 1.0, 2.5, 3.0] {
+        for total in 1..=5_usize {
+            // One exact value per number of gates passed over the three caves.
+            let mut values = vec![None; 3 * total + 1];
+            for i in 0..(total + 1).pow(3) {
+                let passed = [1, total + 1, (total + 1).pow(2)].map(|step| i / step % (total + 1));
+                let value = checkpoint_total(gated(passed, total), multiplier);
+                let first: &mut f64 = values[passed.iter().sum::<usize>()].get_or_insert(value);
+                assert_eq!(value.to_bits(), first.to_bits(), "{passed:?} of {total}");
+            }
+            let values: Vec<_> = values.into_iter().flatten().collect();
+            assert_eq!(values.len(), 3 * total + 1);
+            assert!(values
+                .windows(2)
+                .all(|pair| (pair[1] - pair[0]) * multiplier > 0.0));
+        }
+        // Rooms keep the original mean of their one-bit checkpoints. A route
+        // with one gate has always scored the same.
+        for i in 0..8 {
+            let passed = [1, 2, 4].map(|step| i / step % 2);
+            let room = passed.map(|passed| Trial {
+                checkpoint: passed == 1,
+                ..outcome(false)
+            });
+            let mean = passed.iter().map(|&n| n as f64).sum::<f64>() / 3.0;
+            let room = checkpoint_total(room, multiplier);
+            assert_eq!(room, multiplier * 200.0 * mean);
+            let route = checkpoint_total(gated(passed, 1), multiplier);
+            assert_eq!(route.to_bits(), room.to_bits());
+        }
+    }
+}
+
+#[test]
+fn tied_checkpoint_scores_keep_the_earlier_slot() {
+    // Slots 1 to 16 pass six gates each, in every order of four splits. The
+    // first slot passes one fewer and the last slot one more.
+    const PASSED: [[usize; 3]; 18] = [
+        [1, 1, 3],
+        [4, 1, 1],
+        [1, 1, 4],
+        [1, 4, 1],
+        [3, 2, 1],
+        [1, 2, 3],
+        [0, 1, 5],
+        [5, 1, 0],
+        [2, 2, 2],
+        [2, 3, 1],
+        [1, 3, 2],
+        [5, 0, 1],
+        [1, 0, 5],
+        [3, 1, 2],
+        [2, 1, 3],
+        [0, 5, 1],
+        [1, 5, 0],
+        [1, 1, 5],
+    ];
+    let mut random = Random::new(0);
+    let born: Vec<_> = (0..PASSED.len())
+        .map(|_| Pilot::fresh(&mut random))
+        .collect();
+    for multiplier in [-3.0, -0.5, 0.1, 1.0, 2.5] {
+        let mut plan = config(1, 0);
+        plan["population"] = json!(PASSED.len());
+        plan["route"] = json!({"version":4,"seed":42,"screens":6});
+        plan["weights"] = json!({
+            "finish":0, "progress":0, "checkpoint":multiplier, "health":0,
+            "time":0, "damage":0, "spin":0, "loss":0
+        });
+        let mut run = Session::new(&plan.to_string(), 0).unwrap();
+        let mut flown = 0;
+        run.advance_with(PASSED.len() as u32, |_, seed, _, record| {
+            let mut trial = outcome(false);
+            if seed >> 28 == 1 {
+                let passed = PASSED[flown / 3][flown % 3];
+                trial.checkpoint = passed == 5;
+                trial.gates = Some(Gates { passed, total: 5 });
+                flown += 1;
+            }
+            trial.tape = record.then(|| tape(0));
+            trial
+        });
+        assert_eq!((run.generation, flown), (1, 3 * PASSED.len()));
+        let mut ranks: Vec<_> = (0..PASSED.len()).collect();
+        if multiplier > 0.0 {
+            ranks.swap(0, PASSED.len() - 1);
+        }
+        for (rank, (parent, slot)) in run.parents.iter().zip(ranks).enumerate() {
+            assert!(parent == &born[slot], "rank {rank} at {multiplier}");
+        }
+    }
+}
+
+#[test]
+fn only_scrolling_runs_report_how_many_checkpoints_they_passed() {
+    fn play(gates: Option<Gates>) -> impl FnMut(&Network, u32, &str, bool) -> Trial {
+        move |_, _, _, record| Trial {
+            gates,
+            tape: record.then(|| tape(0)),
+            ..outcome(false)
+        }
+    }
+    let mut plan = config(2, 1);
+    let room = Session::new(&plan.to_string(), 0)
+        .unwrap()
+        .advance_with(16, play(None));
+    plan["route"] = json!({"version":4,"seed":42,"screens":6});
+    let partial = play(Some(Gates {
+        passed: 2,
+        total: 5,
+    }));
+    let route = Session::new(&plan.to_string(), 0)
+        .unwrap()
+        .advance_with(16, partial);
+    // Match the reply's text, so rooms keep their exact bytes.
+    for run in ["early", "latest"] {
+        for (reply, count) in [
+            (&room, ""),
+            (&route, r#""passedCheckpoints":2,"checkpointCount":5,"#),
+        ] {
+            let expected = format!(
+                r#""{run}":{{"finished":false,"checkpoint":false,{count}"progress":0.25,"hp":0,"ms":4000,"tape":{{"#
+            );
+            assert!(reply.contains(&expected), "{expected} in {reply}");
+        }
+    }
+    assert!(!room.contains("passedCheckpoints") && !room.contains("checkpointCount"));
+    let update: Value = serde_json::from_str(&route).unwrap();
+    let credit = update["summary"]["terms"]["checkpoint"].as_f64().unwrap();
+    assert!((credit - 80.0).abs() < 1e-9);
 }
 
 #[test]
