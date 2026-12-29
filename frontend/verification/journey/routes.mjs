@@ -8,9 +8,9 @@ export function observeRoutes() {
     ({ length, height, screenWidth, timeLimitMs, gate, gateWindow, checkpoints, finish, finishWindow, hazards })
   Worker.prototype.postMessage = function (request, ...rest) {
     if (typeof request?.configJson === 'string') {
-      const { style, route, sections, population } = JSON.parse(request.configJson)
+      const { style, route, sections, population, preset, weights } = JSON.parse(request.configJson)
       const recording = {
-        plan: { style, route, sections }, trainingSeed: request.seed, population,
+        plan: { style, route, sections, preset, weights }, trainingSeed: request.seed, population,
         mode: request.memory?.mode, fromGeneration: request.memory?.generation ?? 0,
         groups: [], comparisons: [], saveSizes: {},
       }
@@ -19,7 +19,10 @@ export function observeRoutes() {
         const { generation, sample, comparison, summary } = data.snapshot ?? {}
         if (data.checkpoint) recording.saveSizes[generation] = data.checkpoint.byteLength
         if (summary && !recording.firstSummary) {
-          recording.firstSummary = { generation, completion: summary.completion, best: summary.best, median: summary.median }
+          recording.firstSummary = {
+            generation, completion: summary.completion, best: summary.best, median: summary.median,
+            timePoints: summary.terms?.time,
+          }
         }
         if (sample) recording.groups.push({
           generation: sample.generation, course: course(sample), pilots: sample.pilots, trackCount: sample.tracks.length,

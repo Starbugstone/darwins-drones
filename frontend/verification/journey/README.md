@@ -19,6 +19,23 @@ The custom planner offers five illustrated paths per screen. The **Plan seed** m
 
 A new bot trains on a drop and chimney with 12, 0 and 1 visible. **Resume** continues a paused worker. After **Stop** and reload, **Resume this level** must restore the saved generation, scores, training seed and plan. **Next level** starts a four-screen random course with a new training seed and the same bot’s accumulated progress. Shortening the next draft, toggling trails and sensors, and visiting Workshop and Profile must preserve the recorded comparison.
 
+## Signed reward regression
+
+Use the current journey with each single-file build and a fresh output directory.
+
+```sh
+export PLAYWRIGHT_ROOT="$PWD/arcade-tests" CHROME_BIN=''
+runner=frontend/verification/journey/journey.mjs
+BUILD_REVISION=1661c56afe313804480f8305fe8a8fca8a384fa4 node "$runner" /absolute/before.html /absolute/before-evidence --only=desktop
+node "$runner" /absolute/after.html /absolute/after-evidence --only=desktop
+```
+
+In Chromium 149 the earlier build sent `+0.5` for a typed `-0.5`. The desktop journey enters **Elapsed time** one key at a time and presses Tab. Check `desktop-signed-reward.png` and `runs[0].rewardEdits` in `report.json` for the committed number, slider, effect, warning and preset reset. The checks include `-0.5`, `-0.7`, `-1.5`, `-.5` and both slider arrows.
+
+The worker’s `plan.weights.time` must be `-0.5` on the short continuation and `-0.7` on the custom level. After reload the journey resets the draft to Balanced, resumes the saved level and waits for one more generation. The resumed multiplier must still be `-0.7`. Each negative multiplier must produce a positive `recordings.firstSummary.timePoints`. Restoring Balanced before the random course must restore the usual time penalty.
+
+## Reviewing the evidence
+
 All commands go through the UI. A passive observer reads plan and course metadata from the game’s own worker without collecting save bytes. It checks each recorded group and both champions for 64 units and six seconds per screen, one checkpoint between sections, the finish and hazard placement.
 
 Compare `chamber-full`, `chamber-scroll`, `chamber-follow` and `chamber-restored` at the same replay time. Only `*-full` marks a fixed **Full course** capture. It requires the pressed button, matching stage description and a wall canvas redrawn to fit the stage. The scrolling view shows one section at a time. Compare `*-comparison` with `*-farthest` for the latest champion’s peak progress. A pilot that never advances has no later peak. The reported `offsetScreens` includes wall strip refills. Check `travelScreens` before claiming the camera moved. Review the pictures for composition and body clearance.
