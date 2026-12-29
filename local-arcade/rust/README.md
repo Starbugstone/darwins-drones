@@ -15,5 +15,6 @@ Each run gets an empty `/scratch`, no network or ports, and no mounts or shared 
 Cargo runs offline. Exiting removes the container and its files. The image stays local.
 
 Each checkout has its own Compose project and allows one Rust session at a time.
-Use Ctrl+C to interrupt a command or `exit` to leave the shell. If interrupted cleanup
-leaves a session running, use `./toolchain stop` from the same checkout before moving it.
+Use Ctrl+C to interrupt a command or `exit` to leave the shell. If a launch or cleanup
+is interrupted, `./toolchain stop` forcibly removes this checkout's scratch container,
+even if it never started.

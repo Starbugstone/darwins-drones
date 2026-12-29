@@ -4,16 +4,18 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 
 suffix=$(pwd -P | sha256sum)
 export ARCADE_RUST_PROJECT="arcade-rust-${suffix:0:16}"
+session="$ARCADE_RUST_PROJECT-scratch"
 compose=(docker compose --env-file /dev/null -p "$ARCADE_RUST_PROJECT" -f compose.yaml)
 
 case ${1:-} in
   config) exec "${compose[@]}" config --format json ;;
   stop)
-    # One-off containers can outlive an interrupted Compose client.
-    id=$(docker ps -q --filter "label=com.docker.compose.project=$ARCADE_RUST_PROJECT" \
+    # An interrupted launch can reserve the name before the container starts.
+    id=$(docker ps --all --quiet --no-trunc --filter "name=^/$session$" \
+      --filter "label=com.docker.compose.project=$ARCADE_RUST_PROJECT" \
       --filter "label=com.docker.compose.service=rust")
     if [[ -n $id ]]; then
-      docker stop --timeout 5 "$id"
+      docker rm --force "$id"
     fi
     exit 0
     ;;
@@ -26,4 +28,4 @@ case ${1:-} in
   *) echo 'usage: ./toolchain {rustc|cargo|sh|smoke|config|stop} [args...]' >&2; exit 2 ;;
 esac
 
-exec "${compose[@]}" run --rm --no-deps --name "$ARCADE_RUST_PROJECT-scratch" rust "$@"
+exec "${compose[@]}" run --rm --no-deps --name "$session" rust "$@"
