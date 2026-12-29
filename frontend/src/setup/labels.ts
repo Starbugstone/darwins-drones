@@ -80,7 +80,7 @@ const en = {
     loss: 'Destruction',
   },
   noScore: 'All rewards are off. Every pilot scores zero.',
-  route: 'Finishing and approaching the finish have opposite effects on the score.',
+  route: 'Some course goals add points while others deduct them. Check the signs for progress, checkpoints and the finish.',
   survival: 'Conflicting incentives for survival. Check the signs for HP, damage and destruction.',
   delay: 'Extra time earns points. Pilots may learn to wait.',
 }
@@ -167,7 +167,7 @@ export const labels: Record<Lang, typeof en> = {
       loss: 'Destruction',
     },
     noScore: 'Toutes les récompenses sont désactivées. Chaque pilote marque zéro point.',
-    route: 'Franchir la ligne et s’en approcher ont des effets opposés sur le score.',
+    route: 'Certains objectifs du parcours rapportent des points, d’autres en retirent. Vérifiez les signes pour la progression, les points de contrôle et l’arrivée.',
     survival: 'Objectifs de survie contradictoires. Vérifiez les signes pour les PV, les dégâts et la destruction.',
     delay: 'Le temps écoulé rapporte des points. Les pilotes risquent d’apprendre à attendre.',
   },

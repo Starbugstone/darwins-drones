@@ -118,6 +118,17 @@ for (const lang of ['en', 'fr'] as const) {
     }
   })
 
+  it(`explains conflicting progress and checkpoint rewards with finishing off in ${lang}`, async () => {
+    const config = defaultConfig()
+    config.weights.finish = 0
+    config.weights.checkpoint = -1
+    const html = await render(lang, config)
+    expect(html).toContain(lang === 'en'
+      ? 'Check the signs for progress, checkpoints and the finish.'
+      : 'Vérifiez les signes pour la progression, les points de contrôle et l’arrivée.')
+    expect(config.weights).toMatchObject({ finish: 0, progress: 1, checkpoint: -1 })
+  })
+
   // Each first pass earns an equal share, even if the flight fails later.
   it(`explains how checkpoints share their reward in ${lang}`, async () => {
     const [name, share, hint] = lang === 'en'

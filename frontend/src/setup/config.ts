@@ -89,7 +89,8 @@ export function effect(key: keyof Weights, value: number) {
 export function warnings(weights: Weights) {
   const flags: ('noScore' | 'route' | 'survival' | 'delay')[] = []
   if (terms.every(key => weights[key] === 0)) flags.push('noScore')
-  if (weights.finish * weights.progress < 0 || weights.finish * weights.checkpoint < 0) {
+  if (weights.finish * weights.progress < 0 || weights.finish * weights.checkpoint < 0 ||
+      weights.progress * weights.checkpoint < 0) {
     flags.push('route')
   }
   if (weights.health * weights.damage < 0 || weights.health * weights.loss < 0 ||

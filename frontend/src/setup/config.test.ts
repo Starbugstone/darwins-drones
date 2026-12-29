@@ -135,8 +135,25 @@ describe('training setup', () => {
     }
   })
 
+  it.each([
+    ['finish', 'progress'],
+    ['finish', 'checkpoint'],
+    ['progress', 'checkpoint'],
+  ] as const)('checks both signs for %s and %s with the third route term off', (first, second) => {
+    const idle = { ...defaultConfig().weights, finish: 0, progress: 0, checkpoint: 0 }
+    expect(warnings(idle)).toEqual([])
+    for (const sign of [1, -1]) {
+      expect(warnings({ ...idle, [first]: sign, [second]: -sign })).toEqual(['route'])
+      expect(warnings({ ...idle, [first]: sign, [second]: sign })).toEqual([])
+      expect(warnings({ ...idle, [first]: sign })).toEqual([])
+      expect(warnings({ ...idle, [second]: sign })).toEqual([])
+    }
+  })
+
   it('flags conflicting incentives, waiting and a disabled score', () => {
     const { weights } = defaultConfig()
+    expect(warnings({ ...weights, finish: -1, progress: -1, checkpoint: -1 })).toEqual([])
+    expect(warnings({ ...weights, finish: 0, checkpoint: -1, loss: -1, time: -1 })).toEqual(['route', 'survival', 'delay'])
     expect(warnings({ ...weights, finish: -1, loss: -1, time: -1 })).toEqual(['route', 'survival', 'delay'])
     expect(warnings({ ...weights, damage: -1, health: 0 })).toEqual(['survival'])
     for (const key of terms) weights[key] = 0
