@@ -6,6 +6,7 @@ const vm = require('node:vm');
 
 const read = file => fs.readFileSync(path.join(__dirname, file), 'utf8');
 const script = new vm.Script(read('replay.js'));
+const entry = new vm.Script(read('index.html').match(/<script>([\s\S]+?)<\/script>/)[1]);
 
 // Only the event, style and selector hooks the viewer uses. No DOM package,
 // wall-clock sleeps or browser. Layout and native focus need a separate UI pass.
@@ -71,13 +72,70 @@ function fixture(ctx = { lang: 'en', reduced: false, large: false }) {
 
 test('standalone classic scripts compile and reference only local assets', () => {
   const page = read('index.html');
-  new vm.Script(page.match(/<script>([\s\S]+?)<\/script>/)[1]);
   assert.match(page, /<script src="\.\/replay\.js"><\/script>/);
   const source = page + read('replay.js') + read('replay.css');
   assert.doesNotMatch(source, /https?:|\b(fetch|XMLHttpRequest|WebSocket|localStorage|sessionStorage)\b/);
   const assets = [...source.matchAll(/"(\.\.\/arcade\/[^"]+)"/g)].map(m => m[1]);
   assert.equal(new Set(assets).size, 5);
   for (const asset of assets) assert.ok(fs.existsSync(path.join(__dirname, asset)), asset);
+});
+
+function standalone(language, matches = false) {
+  function control() {
+    return {
+      checked: false, nextElementSibling: {}, classList: { toggle() {} },
+      setAttribute(name, value) { this[name] = value; },
+      addEventListener(type, handler) { this[type] = handler; },
+    };
+  }
+  const header = control(), reduced = control(), large = control(), lang = control();
+  const elements = { header, '#reduced': reduced, '#large': large, '#lang': lang, main: {} };
+  const motion = Object.assign(control(), { matches });
+  let viewer;
+  entry.runInNewContext({
+    navigator: { language },
+    document: { documentElement: {}, querySelector: key => elements[key] },
+    matchMedia: () => motion,
+    DDReplay: { mount(root, ctx) { viewer = fixture(ctx); return viewer.api; } },
+  });
+  return { viewer, header, reduced, large, lang, motion };
+}
+
+test('standalone recognizes French tags and uses the shared larger text labels', () => {
+  for (const [tag, expected] of [['fr', 'fr'], ['FR-ca', 'fr'], ['frr', 'en'], ['frr-DE', 'en'], ['en', 'en']]) {
+    const { viewer, large } = standalone(tag);
+    assert.equal(viewer.view.lang, expected, tag);
+    assert.equal(large.nextElementSibling.textContent, expected === 'fr' ? 'Texte agrandi' : 'Larger text');
+  }
+});
+
+test('device reduction locks motion, permits stepping and preserves the manual choice', () => {
+  const { viewer, header, reduced, lang, motion } = standalone('en', true);
+  assert.equal(reduced.checked, true);
+  assert.equal(reduced['aria-disabled'], 'true');
+  assert.equal(reduced.nextElementSibling.textContent, 'Motion reduced by device');
+  const click = new Event('click', { cancelable: true });
+  reduced.click(click);
+  assert.equal(click.defaultPrevented, true);
+  lang.value = 'fr';
+  header.change({ target: lang });
+  assert.equal(reduced.nextElementSibling.textContent, 'Animations réduites par l’appareil');
+  viewer.click('next');
+  assert.equal(viewer.slider.value, 17840);
+  assert.equal(viewer.primary.dataset.action, 'reset');
+  motion.matches = false;
+  motion.change();
+  assert.equal(reduced['aria-disabled'], 'false');
+  assert.equal(viewer.primary.dataset.action, 'resume');
+  reduced.checked = true;
+  header.change({ target: reduced });
+  motion.matches = true;
+  motion.change();
+  motion.matches = false;
+  motion.change();
+  assert.equal(reduced.checked, true);
+  assert.equal(viewer.primary.dataset.action, 'reset');
+  assert.equal(viewer.active(), false);
 });
 
 test('same four comparisons and eight historical examples for any profile', () => {

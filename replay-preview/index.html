@@ -45,7 +45,7 @@
         <span>Darwin’s <b>Drones</b></span>
       </div>
       <div class="options">
-        <label><input id="large" type="checkbox"><span>Large text</span></label>
+        <label><input id="large" type="checkbox"><span>Larger text</span></label>
         <label><input id="reduced" type="checkbox"><span>Reduce motion</span></label>
         <select id="lang" aria-label="Language">
           <option value="en" lang="en">English</option>
@@ -79,7 +79,7 @@
         reduced.setAttribute('aria-disabled', String(motion.matches));
         const system = fr ? 'Animations réduites par l’appareil' : 'Motion reduced by device';
         reduced.nextElementSibling.textContent = motion.matches ? system : (fr ? 'Réduire les animations' : 'Reduce motion');
-        large.nextElementSibling.textContent = fr ? 'Grands caractères' : 'Large text';
+        large.nextElementSibling.textContent = fr ? 'Texte agrandi' : 'Larger text';
         viewer?.refresh();
       }
       reduced.addEventListener('click', event => {

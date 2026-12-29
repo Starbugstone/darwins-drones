@@ -184,7 +184,8 @@
 
 .dd-replay .dd-cave {
   position: relative;
-  height: clamp(15em, 42cqi, 25em);
+  --cave-height: clamp(15em, 42cqi, 25em);
+  height: var(--cave-height);
   --size: clamp(48px, 12cqi, 120px);
 }
 
@@ -415,6 +416,13 @@
   }
   .dd-replay .dd-ghost::before { border-top-style: dashed; }
 
+  /* The first rail sits 32% of the cave height below the gate numbers.
+     Leave room for the badge above and the outlined diamond below. */
+  .dd-replay .dd-lane img {
+    --size: min(16cqi, calc(.32 * var(--cave-height) - 1.25em - 16px));
+    transform: translate(-50%, calc(-100% - 16px)) scaleX(-1);
+  }
+
   .dd-replay .dd-gate b, .dd-replay .dd-lane i {
     forced-color-adjust: none;
     color: CanvasText;
@@ -434,7 +442,7 @@
     border-color: Canvas;
     border-radius: 0;
   }
-  .dd-replay .dd-standings tr.dd-highlight {
+  .dd-replay tr.dd-highlight {
     outline: 2px solid CanvasText;
     outline-offset: -3px;
   }
@@ -489,7 +497,9 @@
 }
 
 .dd-replay button[data-action="skip"] { margin-left: auto; padding-inline: 1em; }
-.dd-replay button[aria-disabled="true"] { opacity: .58; cursor: default; }
+.dd-replay button[aria-disabled="true"] { cursor: default; }
+.dd-replay button[aria-disabled="true"]:focus-visible { border-style: dashed; }
+.dd-replay button[aria-disabled="true"]:not(:focus-visible) { opacity: .58; }
 .dd-replay button:not([aria-disabled="true"]):hover { filter: brightness(1.18); border-color: white; }
 .dd-replay button:not([aria-disabled="true"]):active { box-shadow: inset 0 2px 6px #0006; }
 
