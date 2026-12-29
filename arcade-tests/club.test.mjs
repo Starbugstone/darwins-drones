@@ -28,7 +28,7 @@ class Box extends Part {
     this.asked.push(selector);
     return null;
   }
-  get html() { return this.innerHTML + this.parts.top.innerHTML + this.parts.page.innerHTML; }
+  get html() { return this.innerHTML + ['top', 'hero', 'page'].map((name) => this.parts[name]?.innerHTML ?? '').join(''); }
   click(act, value) { this.listeners.click({ target: { closest: () => ({ dataset: { act, value } }) } }); }
   pick(name, value, checked = true) { this.listeners.change({ target: { name, value, checked } }); }
   submit() { this.listeners.submit({ preventDefault() {} }); }
@@ -48,7 +48,6 @@ beforeEach(async () => {
   Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: {
     getItem: (key) => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value), removeItem: (key) => saved.delete(key),
   } });
-  globalThis.setTimeout = () => 0; // The toast timer would keep the process alive.
   root = {
     children: ['old'],
     replaceChildren(...next) { this.children = next; },
@@ -165,10 +164,10 @@ test('a guest with every name saved still gets a usable page', () => {
   box.click('guest');
   assertSound(box, 'full guest');
   assert.doesNotMatch(box.parts.page.innerHTML, /type="submit"/);
-  const english = text(box.parts.page.innerHTML);
+  const english = text(box.html);
   assert.match(english, /Choose one of your profiles below.*Guest.*No profile in use.*Choose a saved profile/);
   assert.doesNotMatch(english, /Private|Preview|It is kept|01:08/, 'nothing describes a profile that is not in use');
-  assert.match(text(open({ lang: 'fr', section: 'profile' }).parts.page.innerHTML), /Choisissez l’un de vos profils.*Aucun profil actif.*Choisir un profil enregistré/);
+  assert.match(text(open({ lang: 'fr', section: 'profile' }).html), /Choisissez l’un de vos profils.*Aucun profil actif.*Choisir un profil enregistré/);
   box.click('switch', 'tock');
   assert.equal(activeName(), 'Tock');
 });
@@ -191,6 +190,76 @@ test('activeName follows the tab store, and Pip is only ever the guest example',
   assert.match(text(open().html), /Pip Demo player/);
 });
 
+const checked = (box, name) => new RegExp(`name="${name}" value="(\\w+)" checked`).exec(box.parts.page.innerHTML)?.[1];
+
+test('an unfinished form survives a remount of the same section on the same root', () => {
+  // Reported: Tab to the names, ArrowRight from Juno to Luma, then the reduced-motion setting changes.
+  let box = open({ section: 'profile' });
+  assert.equal(checked(box, 'pgc-handle'), 'juno');
+  box.pick('pgc-handle', 'luma');
+  box.pick('pgc-face', 'moth');
+  box = open({ section: 'profile', reduced: true });
+  assert.deepEqual([checked(box, 'pgc-handle'), checked(box, 'pgc-face')], ['luma', 'moth']);
+  assert.match(box.parts.badge?.innerHTML ?? box.parts.page.innerHTML, /c-badge-name">Luma/);
+  assert.equal(saved.size, 0, 'a draft is never stored');
+  box.submit();
+  assert.equal(activeName(), 'Luma', 'the kept draft is the one that gets created');
+
+  // The same while adding a second profile, and through several changes in a row.
+  box.click('add');
+  box.pick('pgc-handle', 'fern');
+  box.pick('pgc-face', 'gecko');
+  for (const options of [{ lang: 'fr' }, { large: true }, { particles: false }]) box = open({ section: 'profile', ...options });
+  assert.match(box.parts.page.innerHTML, /data-act="cancel"/, 'still adding');
+  assert.deepEqual([checked(box, 'pgc-handle'), checked(box, 'pgc-face')], ['fern', 'gecko']);
+  assert.doesNotMatch([...saved.values()].join(), /fern/);
+  box.click('cancel');
+  box.click('add');
+  assert.equal(checked(box, 'pgc-face'), FIRST_AVATAR, 'cancel drops the draft');
+});
+
+test('a draft stays with its root and section, and a delete confirmation never carries over', () => {
+  const start = () => { const box = open({ section: 'profile' }); box.pick('pgc-handle', 'tock'); return box; };
+  start();
+  open({ section: 'standings' });
+  assert.equal(checked(open({ section: 'profile' }), 'pgc-handle'), 'juno', 'the parent moved to another section');
+  const box = start();
+  box.click('go', 'standings');
+  box.click('go', 'profile');
+  assert.equal(checked(box, 'pgc-handle'), 'juno', 'the player moved to another section');
+  start();
+  const first = root;
+  root = { ...first, children: [] };
+  assert.equal(checked(open({ section: 'profile' }), 'pgc-handle'), 'juno', 'another root');
+
+  root = first;
+  const mine = open({ section: 'profile' });
+  mine.submit();
+  mine.click('ask');
+  assert.match(mine.parts.page.innerHTML, /data-act="delete"/);
+  assert.doesNotMatch(open({ section: 'profile' }).parts.page.innerHTML, /data-act="delete"/);
+  assert.equal(activeName(), 'Tock');
+});
+
+test('feedback goes away as soon as an edit or another action makes it stale', () => {
+  const box = open({ section: 'profile' });
+  const toast = () => box.parts.toast.textContent;
+  box.submit();
+  for (const edit of [
+    () => box.pick('pgc-shown', 'on', true), () => box.pick('pgc-wear', 'bat'),
+    () => box.click('ask'), () => box.click('keep'), () => box.click('add'), () => box.pick('pgc-handle', 'fern'), () => box.click('cancel'),
+  ]) {
+    box.click('reset');
+    assert.equal(toast(), 'Juno was reset. The profile is private.');
+    edit();
+    assert.equal(toast(), '');
+  }
+  // It sits in the page, ahead of the controls. Pinned to the screen, it would cover them.
+  assert.ok(box.innerHTML.indexOf('data-part="hero"') < box.innerHTML.indexOf('role="status"'));
+  assert.ok(box.innerHTML.indexOf('role="status"') < box.innerHTML.indexOf('data-part="page"'));
+  assert.doesNotMatch(source('style.css'), /position:\s*(fixed|sticky)/);
+});
+
 test('a saved profile is active again after a reload', async () => {
   open({ section: 'profile' }).submit();
   const reloaded = await import('../arcade/club/view.js?tab=reload');
@@ -206,7 +275,8 @@ test('the standalone page speaks both languages', async () => {
   const attributes = {};
   let change;
   const options = { elements, querySelectorAll: () => labels, setAttribute: (key, value) => { attributes[key] = value; }, addEventListener: (type, listener) => { change = listener; } };
-  root.addEventListener = () => {};
+  let follow;
+  root.addEventListener = (type, listener) => { follow = listener; };
   Object.assign(globalThis.document, { documentElement: {}, querySelector: (selector) => (selector === '#club' ? root : options) });
   const before = [html.match(/<title>(.*)<\/title>/)[1], html.match(/aria-label="([^"]+)"/)[1], ...labels.map((label) => label.textContent)];
   const shown = () => [document.title, attributes['aria-label'], ...labels.map((label) => label.textContent)];
@@ -216,6 +286,14 @@ test('the standalone page speaks both languages', async () => {
   change();
   assert.equal(document.documentElement.lang, 'fr');
   assert.deepEqual(shown(), ['Démo du club', 'Options d’aperçu', 'Langue', 'Grand texte', 'Animations réduites', 'Particules']);
+
+  root.children[0].click('go', 'profile');
+  follow({ detail: { section: 'profile' } });
+  root.children[0].pick('pgc-handle', 'luma');
+  elements.reduced.checked = true;
+  change();
+  assert.match(root.children[0].className, /is-still/);
+  assert.equal(checked(root.children[0], 'pgc-handle'), 'luma', 'its options keep the draft too');
 });
 
 test('options reach the wrapper, and blocked storage falls back to memory', () => {

@@ -8,8 +8,10 @@ import { avatar, bar, grotto, icon } from './art.js';
 import { COPY } from './copy.js';
 import { AVATARS, FIRST_AVATAR, GUEST_EXAMPLE, HANDLES, RIVALS, RUN, activeProfile, freeHandles, openStore } from './demo.js';
 
-const TOAST_MS = 7000;
 let store = null;
+// What each root was showing, so that a remount for a language or motion change keeps an
+// unfinished form. Memory only: a draft is never stored.
+const sessions = new WeakMap();
 
 const cx = (...names) => names.filter(Boolean).join(' ');
 
@@ -86,11 +88,13 @@ function board(t, profile) {
 }
 
 function standings(t, { profile, particles }) {
-  return `<header class="c-hero">${grotto(particles)}
+  return {
+    hero: `<header class="c-hero">${grotto(particles)}
       <div class="c-hero-text">${heading(t, t.boardKind, t.grotto)}<p>${t.boardLead(identity(profile).name)}</p></div>
       ${podium()}
-    </header>
-    <div class="c-grid">${runCard(t, profile)}${board(t, profile)}</div>`;
+    </header>`,
+    body: `<div class="c-grid">${runCard(t, profile)}${board(t, profile)}</div>`,
+  };
 }
 
 function badge(t, { name, avatar: face, shown }, preview) {
@@ -171,26 +175,28 @@ function profilePage(t, view) {
         <p class="c-soft" id="pgc-hint">${t.showHint}</p>
         <h3>${t.seenTitle}</h3><p class="c-seen" data-part="seen">${seenBy(t, profile)}</p></section>
       ${care(t, HANDLES[profile.handle], confirming)}`;
-  return `${hero}<div class="c-grid"><div class="c-badge" data-part="badge">${card}</div><div class="c-stack">${panels}</div></div>`;
+  return { hero, body: `<div class="c-grid"><div class="c-badge" data-part="badge">${card}</div><div class="c-stack">${panels}</div></div>` };
 }
 
 export function mount(root, { lang, large = false, reduced = false, particles = true, section } = {}) {
   store ??= openStore();
   const language = lang === 'fr' ? 'fr' : 'en';
   const t = COPY[language];
-  const ui = {
-    section: section === 'profile' ? 'profile' : 'standings',
-    adding: false,
-    confirming: false,
-    draft: null,
-  };
+  const target = section === 'profile' ? 'profile' : 'standings';
+  const before = sessions.get(root);
+  // A half-finished form carries over. A delete confirmation has to be asked for again.
+  const ui = before?.section === target
+    ? { ...before, confirming: false }
+    : { section: target, adding: false, confirming: false, draft: null };
+  sessions.set(root, ui);
   const box = document.createElement('div');
   box.className = cx('pg-club', large && 'is-large', reduced && 'is-still');
   box.lang = language;
   box.innerHTML = `<div class="c-wrap"><div class="c-top" data-part="top"></div>
     <p class="c-notice">${icon('info')}<span><strong>${t.notice}</strong> ${t.noticeMore}</span></p>
-    <div data-part="page"></div>
-    <p class="c-toast" role="status" data-part="toast"></p></div>`;
+    <div data-part="hero"></div>
+    <div class="c-say"><p class="c-toast" role="status" data-part="toast"></p></div>
+    <div data-part="page"></div></div>`;
   const part = (name) => box.querySelector(`[data-part="${name}"]`);
 
   const view = () => {
@@ -203,21 +209,18 @@ export function mount(root, { lang, large = false, reduced = false, particles = 
   const paint = (focus) => {
     const now = view();
     part('top').innerHTML = topBar(t, now);
-    part('page').innerHTML = now.section === 'profile' ? profilePage(t, now) : standings(t, now);
+    const { hero, body } = now.section === 'profile' ? profilePage(t, now) : standings(t, now);
+    part('hero').innerHTML = hero;
+    part('page').innerHTML = body;
     if (focus) box.querySelector(focus)?.focus();
   };
 
-  let clearing;
-  const say = (text) => {
-    clearTimeout(clearing);
-    part('toast').textContent = text;
-    if (text) clearing = setTimeout(() => say(''), TOAST_MS);
-  };
+  // Feedback stays until the next action or edit, which would make it stale.
+  const say = (text) => { part('toast').textContent = text; };
 
   const go = (next) => {
     if (next === ui.section) return;
-    Object.assign(ui, { section: next, adding: false, confirming: false });
-    say('');
+    Object.assign(ui, { section: next, adding: false, confirming: false, draft: null });
     paint('h1');
     root.dispatchEvent(new CustomEvent('club-section', { bubbles: true, detail: { section: next } }));
   };
@@ -225,7 +228,7 @@ export function mount(root, { lang, large = false, reduced = false, particles = 
   const clicks = {
     go,
     add() { Object.assign(ui, { adding: true, confirming: false, draft: null }); paint('h1'); },
-    cancel() { ui.adding = false; paint('[data-act="add"]'); },
+    cancel() { Object.assign(ui, { adding: false, draft: null }); paint('[data-act="add"]'); },
     switch(handle) {
       const wasGuest = !store.state.active;
       store.send({ type: 'switch', handle });
@@ -241,7 +244,7 @@ export function mount(root, { lang, large = false, reduced = false, particles = 
     },
     ask() { ui.confirming = true; paint('[data-act="keep"]'); },
     keep() { ui.confirming = false; paint('[data-act="ask"]'); },
-    reset() { store.send({ type: 'reset' }); paint('[data-act="reset"]'); say(t.wasReset(activeName())); },
+    reset() { store.send({ type: 'reset' }); paint('h1'); say(t.wasReset(activeName())); },
     delete() {
       const name = activeName();
       store.send({ type: 'delete' });
@@ -253,11 +256,14 @@ export function mount(root, { lang, large = false, reduced = false, particles = 
 
   box.addEventListener('click', (event) => {
     const button = event.target.closest('[data-act]');
-    if (button) clicks[button.dataset.act](button.dataset.value);
+    if (!button) return;
+    say('');
+    clicks[button.dataset.act](button.dataset.value);
   });
 
   // Choices repaint only what depends on them, so the control being used keeps its focus.
   box.addEventListener('change', ({ target }) => {
+    say('');
     if (target.name === 'pgc-handle') ui.draft.handle = target.value;
     else if (target.name === 'pgc-face') ui.draft.avatar = target.value;
     else if (target.name === 'pgc-wear') store.send({ type: 'avatar', avatar: target.value });

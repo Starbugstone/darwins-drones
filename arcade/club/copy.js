@@ -70,7 +70,7 @@ const en = {
   created: (name) => `${name} is ready. The profile is private.`,
   switched: (name) => `You are now using ${name}.`,
   nowGuest: 'You are browsing as a guest.',
-  wasReset: (name) => `${name} has the first avatar again and is private.`,
+  wasReset: (name) => `${name} was reset. The profile is private.`,
   removed: (name) => `${name} was deleted from this tab.`,
 
   avatars: {
@@ -149,7 +149,7 @@ const fr = {
   created: (name) => `Le profil ${name} est prêt. Il est privé.`,
   switched: (name) => `Vous utilisez maintenant ${name}.`,
   nowGuest: 'Vous visitez en mode invité.',
-  wasReset: (name) => `Le profil ${name} a retrouvé le premier avatar et il est privé.`,
+  wasReset: (name) => `Le profil ${name} est réinitialisé. Il est privé.`,
   removed: (name) => `Le profil ${name} a été supprimé de cet onglet.`,
 
   avatars: {
