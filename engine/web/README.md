@@ -184,7 +184,7 @@ final replies. The receipt records the combined digest in
 
 ### Scrolling checks
 
-Run `practice-routes-v1` separately from the single-room suites.
+Run `practice-routes-v2` separately from the single-room suites.
 
 ```sh
 node --test frontend/verification/parity/route.node.mjs
