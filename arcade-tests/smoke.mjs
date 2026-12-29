@@ -97,8 +97,12 @@ async function checkHome(page, label, french = false) {
   await main.locator('.cup-demo + .cup-actions').waitFor();
   await link(main, french ? 'Résultat' : 'Run result').waitFor();
   const spoken = await main.locator('.cup-gain').ariaSnapshot();
-  assert(spoken.includes(french ? 'par rapport à 01:09,670' : 'compared with 01:09.670'), spoken);
-  assert(!spoken.includes(comparison), 'The comparison should be announced only once');
+  const previous = french
+    ? 'par rapport à l’ancien record de 01:09,670'
+    : 'compared with the previous best of 01:09.670';
+  assert(spoken.includes(previous), spoken);
+  assert.equal(spoken.match(/previous best|ancien record/gi)?.length, 1, spoken);
+  assert.equal(spoken.match(/01:09[.,]670/g)?.length, 1, spoken);
   await checkView(page, label);
 }
 
