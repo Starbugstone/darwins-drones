@@ -151,6 +151,16 @@ test('the palette changes the close-up and never the mosaic', () => {
   assert.match(page.root.byClass('pt-count')[0].textContent, /isn’t used/);
 });
 
+test('colour buttons can show their names when forced colours hide the swatches', () => {
+  for (const lang of ['en', 'fr']) {
+    const names = show({ lang }).root.byClass('pt-ink').map((node) => node.getAttribute('aria-label'));
+    assert.deepEqual(names, HUES.map((hue) => COPY[lang].colours[hue]));
+  }
+  const forced = source('style.css').split('@media (forced-colors: active) {')[1];
+  assert.match(forced, /\.pt-ink \{[^}]*?&::before \{[^}]*forced-color-adjust: none/);
+  assert.match(forced, /&::after \{ content: attr\(aria-label\)/);
+});
+
 test('zoom stops at both ends, and a language change keeps the place', () => {
   const page = show();
   page.cards[4].click();
