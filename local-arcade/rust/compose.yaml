@@ -1,0 +1,10 @@
+name: ${ARCADE_RUST_PROJECT:?run ./toolchain instead}
+
+services:
+  rust:
+    image: rust:1.85.1-slim-bookworm
+    working_dir: /scratch
+    network_mode: none
+    init: true
+    environment:
+      CARGO_NET_OFFLINE: "true"
