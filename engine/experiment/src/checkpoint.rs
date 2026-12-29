@@ -4,7 +4,10 @@
 use dd_neural::Network;
 use serde::{Deserialize, Serialize};
 
-use crate::{game::CourseSection, Config, Pilot, Random, Session, Terms, VALIDATE_EVERY};
+use crate::{
+    game::{CourseSection, Route},
+    plan_object, Config, Pilot, Random, Session, Terms, VALIDATE_EVERY,
+};
 
 const MAGIC: &[u8; 4] = b"PIPS";
 const VERSION: u8 = 2;
@@ -25,6 +28,18 @@ const RULES: Rules = Rules {
     dimensions: [32, 24, 16, 12, 2],
     parameters: 2990,
 };
+
+// A scrolling plan opts into generator 4. Never infer the generator from
+// the section count or use a saved rules value to choose the plan format.
+fn rules_for(route: Option<&Route>) -> Rules {
+    match route {
+        None => RULES,
+        Some(_) => Rules {
+            generator: 4,
+            ..RULES
+        },
+    }
+}
 
 #[derive(Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -67,12 +82,21 @@ struct Header {
     style: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     sections: Option<Vec<CourseSection>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    route: Option<Route>,
     preset: String,
     // Preserve the actual multipliers, including the last bit and signed zero.
     weights: [u64; 8],
 }
 
 impl Header {
+    fn parse(metadata: &[u8]) -> Result<Self, String> {
+        if !plan_object(metadata)?["rules"].is_object() {
+            return Err("rules must be an object".into());
+        }
+        serde_json::from_slice(metadata).map_err(|e| e.to_string())
+    }
+
     fn config(&self) -> Result<Config, String> {
         if self.build != GAME_BUILD {
             return Err(format!(
@@ -84,7 +108,7 @@ impl Header {
                 "incompatible Pip checkpoint rules, generator 2 saves use full-height gates and cannot be loaded with generator 3".into(),
             );
         }
-        if self.rules != RULES {
+        if self.rules != rules_for(self.route.as_ref()) {
             return Err("incompatible Pip checkpoint rules, input order or pilot layout".into());
         }
         Config {
@@ -93,6 +117,7 @@ impl Header {
             visible: self.visible,
             style: self.style.clone(),
             sections: self.sections.clone(),
+            route: self.route.clone(),
             preset: self.preset.clone(),
             weights: Terms::from_values(self.weights.map(f64::from_bits)),
         }
@@ -173,8 +198,8 @@ impl<'a> Checkpoint<'a> {
         let (metadata, rest) = rest
             .split_at_checked(len)
             .ok_or("truncated checkpoint header")?;
-        let header: Header = serde_json::from_slice(metadata)
-            .map_err(|e| format!("invalid checkpoint header: {e}"))?;
+        let header =
+            Header::parse(metadata).map_err(|e| format!("invalid checkpoint header: {e}"))?;
         let config = header.config()?;
         if !(1..=config.generations).contains(&header.generation) {
             return Err("checkpoint generation out of range".into());
@@ -217,7 +242,7 @@ impl Session {
         }
         let header = Header {
             build: GAME_BUILD.to_owned(),
-            rules: RULES,
+            rules: rules_for(self.config.route.as_ref()),
             seed: self.caves.seed,
             random: self.random.0,
             generation: self.generation,
@@ -227,6 +252,7 @@ impl Session {
             visible: self.config.visible,
             style: self.config.style.clone(),
             sections: self.config.sections.clone(),
+            route: self.config.route.clone(),
             preset: self.config.preset.clone(),
             weights: self.config.weights.values().map(f64::to_bits),
         };

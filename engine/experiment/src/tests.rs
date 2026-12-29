@@ -216,6 +216,91 @@ fn sections_are_ordered_objects_only_for_custom_caves() {
 }
 
 #[test]
+fn scrolling_plans_accept_all_styles_and_keep_the_layout_schedule_separate() {
+    let mut input = config(10, 0);
+    let legacy = session(10, 0);
+    for screens in 2..=6 {
+        input["route"] = json!({"version":4,"seed":u32::MAX,"screens":screens});
+        for style in ["starter", "breeze", "gentle", "chamber", "random"] {
+            input["style"] = json!(style);
+            let run = Session::new(&input.to_string(), 0).unwrap();
+            assert_eq!(run.caves.training, legacy.caves.training);
+            assert_eq!(run.caves.validation, legacy.caves.validation);
+            assert_eq!(run.caves.test, legacy.caves.test);
+            assert_eq!(run.caves.replay, legacy.caves.replay);
+        }
+        let mut custom = input.clone();
+        custom["style"] = json!("custom");
+        custom["sections"] = Value::Array(vec![
+            json!({"shape":"straight","difficulty":"medium","hazard":"thorns"});
+            screens
+        ]);
+        custom["route"]["picks"] = json!(&[0, 1, 2, 3, 4, 0][..screens]);
+        let run = Session::new(&custom.to_string(), 0).unwrap();
+        assert_eq!(
+            serde_json::to_value(run.config.route).unwrap(),
+            custom["route"]
+        );
+    }
+}
+
+#[test]
+fn scrolling_plans_reject_malformed_routes_and_mismatched_choices() {
+    let mut input = config(1, 0);
+    for route in [
+        Value::Null,
+        json!([4, 42, 2, null]),
+        json!({"version":4,"screens":2}),
+        json!({"version":3,"seed":42,"screens":2}),
+        json!({"version":5,"seed":42,"screens":2}),
+        json!({"version":4,"seed":0,"screens":2}),
+        json!({"version":4,"seed":4294967296u64,"screens":2}),
+        json!({"version":4,"seed":42,"screens":1}),
+        json!({"version":4,"seed":42,"screens":7}),
+        json!({"version":4,"seed":42,"screens":2.5}),
+        json!({"version":4,"seed":42,"screens":2,"extra":0}),
+        json!({"version":4,"seed":42,"screens":2,"picks":null}),
+        json!({"version":4,"seed":42,"screens":2,"picks":[]}),
+        json!({"version":4,"seed":42,"screens":2,"picks":[0,1]}),
+    ] {
+        input["route"] = route;
+        assert!(Session::new(&input.to_string(), 1).is_err(), "{input}");
+    }
+    let section = json!({"shape":"rise","difficulty":"easy"});
+    input["route"] = json!({"version":4,"seed":42,"screens":2});
+    input["sections"] = json!([section, section]);
+    assert!(Config::parse(&input.to_string()).is_err());
+    input["style"] = json!("custom");
+    assert!(Config::parse(&input.to_string()).is_err());
+    for picks in [
+        json!(null),
+        json!([0]),
+        json!([0, 1, 2]),
+        json!([5, 0]),
+        json!([0, -1]),
+        json!([1.5, 2]),
+    ] {
+        input["route"]["picks"] = picks;
+        assert!(Config::parse(&input.to_string()).is_err(), "{input}");
+    }
+    input["route"]["picks"] = json!([0, 4]);
+    for sections in [
+        Value::Null,
+        json!([section]),
+        json!([section, section, section]),
+        json!([section, ["dip", "easy", "ice"]]),
+    ] {
+        input["sections"] = sections;
+        assert!(Config::parse(&input.to_string()).is_err(), "{input}");
+    }
+    assert!(Config::parse(
+        r#"{"generations":1,"style":"gentle","preset":"speed",
+        "route":{"version":4,"seed":1,"seed":2,"screens":2}}"#
+    )
+    .is_err());
+}
+
+#[test]
 fn rewards_apply_signed_edits_once_and_pay_no_survival_bonus() {
     let finished = std::array::from_fn(|_| outcome(true));
     let lost = std::array::from_fn(|_| outcome(false));

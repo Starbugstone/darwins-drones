@@ -30,6 +30,7 @@ struct Config {
     visible: usize,
     style: String,
     sections: Option<Vec<game::CourseSection>>,
+    route: Option<game::Route>,
     preset: String,
     #[serde(default)]
     weights: Terms,
@@ -43,27 +44,43 @@ fn default_visible() -> usize {
     12
 }
 
+// Serde accepts positional structs and treats explicit null as omission.
+// Check the JSON shape for both new plans and saves, then deserialize from
+// the original bytes so duplicate fields are still rejected.
+fn plan_object(bytes: &[u8]) -> Result<Value, String> {
+    let input: Value = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+    if !input.is_object() {
+        return Err("plan must be an object".into());
+    }
+    if let Some(route) = input.get("route") {
+        if !route.is_object() || route.get("picks").is_some_and(|p| !p.is_array()) {
+            return Err("route must be an object and picks must be an array".into());
+        }
+    }
+    if let Some(sections) = input.get("sections") {
+        let named_section = |part: &Value| {
+            part.as_object()
+                .is_some_and(|fields| fields.values().all(Value::is_string))
+        };
+        if !sections
+            .as_array()
+            .is_some_and(|items| items.iter().all(named_section))
+        {
+            return Err("sections must be objects with string choices".into());
+        }
+    }
+    Ok(input)
+}
+
 impl Config {
     fn parse(json: &str) -> Result<Self, String> {
-        // Serde also accepts positional arrays for structs. The worker's
-        // contract only accepts named objects, including for partial edits.
-        let input: Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
-        if !input.is_object() || input.get("weights").is_some_and(|w| !w.is_object()) {
-            return Err("config and weights must be objects".into());
+        if plan_object(json.as_bytes())?
+            .get("weights")
+            .is_some_and(|w| !w.is_object())
+        {
+            return Err("weights must be an object".into());
         }
-        if let Some(sections) = input.get("sections") {
-            let named_section = |part: &Value| {
-                part.as_object()
-                    .is_some_and(|fields| fields.values().all(Value::is_string))
-            };
-            if !sections
-                .as_array()
-                .is_some_and(|items| items.iter().all(named_section))
-            {
-                return Err("sections must be objects with string choices".into());
-            }
-        }
-        let config: Self = serde_json::from_value(input).map_err(|e| e.to_string())?;
+        let config: Self = serde_json::from_str(json).map_err(|e| e.to_string())?;
         config.validate()
     }
 
@@ -77,8 +94,13 @@ impl Config {
         if !(1..=100).contains(&self.generations) {
             return Err("generations must be in 1..=100".into());
         }
-        if !game::valid_course(&self.style, self.sections.as_deref()) {
-            return Err("invalid cave style or sections".into());
+        let sections = self.sections.as_deref();
+        let valid = match &self.route {
+            Some(route) => game::valid_route(&self.style, sections, route),
+            None => game::valid_course(&self.style, sections),
+        };
+        if !valid {
+            return Err("invalid cave style, sections or route".into());
         }
         if !matches!(
             self.preset.as_str(),
@@ -161,8 +183,13 @@ impl Session {
     /// boundary. A zero count or an exhausted budget only reports counters.
     pub fn advance(&mut self, count: u32) -> String {
         let sections = self.config.sections.clone();
+        let route = self.config.route.clone();
         self.advance_recorded(count, |network, seed, style, record| {
-            game::trial_planned(network, seed, style, record, sections.as_deref())
+            let sections = sections.as_deref();
+            match &route {
+                Some(route) => game::trial_route(network, seed, style, record, sections, route),
+                None => game::trial_planned(network, seed, style, record, sections),
+            }
         })
     }
 

@@ -42,6 +42,7 @@ fn reload(run: &Session) -> Session {
     assert_eq!(restored.caves.test, run.caves.test);
     assert_eq!(restored.caves.replay, run.caves.replay);
     assert_eq!(restored.random.0, run.random.0);
+    assert_eq!(restored.config.route, run.config.route);
     assert_eq!(
         restored.config.weights.values().map(f64::to_bits),
         run.config.weights.values().map(f64::to_bits)
@@ -172,6 +173,54 @@ fn independent_histories_survive_resizing_interleaving_and_validation() {
     expanded.advance_with(51, play);
     for (slot, candidate) in expanded.current.iter().enumerate() {
         assert!(candidate.pilot == a.parents[slot % a.parents.len()]);
+    }
+}
+
+#[test]
+fn each_legacy_bot_keeps_its_own_ranks_on_a_scrolling_plan_and_after_resume() {
+    let old = [31, 32].map(|seed| {
+        let mut bot = Session::new(&plan("gentle", 1).to_string(), seed).unwrap();
+        bot.advance_with(16, play);
+        bot
+    });
+    let saves = old.each_ref().map(|bot| bot.checkpoint().unwrap());
+    let mut next = plan("custom", 2);
+    next["route"] = json!({"version":4,"seed":73,"screens":2,"picks":[4,0]});
+    next["sections"] = json!([
+        {"shape":"dip","difficulty":"easy","hazard":"ice"},
+        {"shape":"rise","difficulty":"medium","hazard":"none"}
+    ]);
+    let [mut full, mut other] = saves
+        .each_ref()
+        .map(|save| Session::continue_on(save, &next.to_string(), 33).unwrap());
+    assert!(full.parents == old[0].parents && other.parents == old[1].parents);
+    assert!(full.parents != other.parents);
+    assert!(full.prior.as_ref() == Some(&old[0].parents[0]));
+    let first: Value = serde_json::from_str(&full.advance(16)).unwrap();
+    assert!(first.get("sample").is_none() && first.get("comparison").is_none());
+    let mut split = reload(&full);
+    other.advance(1);
+    assert!(other.current[0].pilot == old[1].parents[0]);
+    assert_eq!(other.generation, 0);
+
+    // Compare the resumed public API against explicit route trials for
+    // all three training draws, the replay and the unseen tests.
+    full.set_visible(1);
+    split.set_visible(1);
+    let route = serde_json::from_value(next["route"].clone()).unwrap();
+    let sections: Vec<CourseSection> = serde_json::from_value(next["sections"].clone()).unwrap();
+    let expected = full.advance_recorded(16, |net, seed, style, record| {
+        game::trial_route(net, seed, style, record, Some(&sections), &route)
+    });
+    let actual = split.advance(16);
+    assert!(actual == expected);
+    assert!(split.checkpoint().unwrap() == full.checkpoint().unwrap());
+    let update: Value = serde_json::from_str(&actual).unwrap();
+    assert_eq!(update["sample"]["tracks"].as_array().unwrap().len(), 1);
+    assert_eq!(update["comparison"]["earlyStats"]["trials"], 8);
+    assert_eq!(update["comparison"]["seed"], full.caves.replay);
+    for (bot, save) in old.iter().zip(saves) {
+        assert!(bot.checkpoint().unwrap() == save);
     }
 }
 
@@ -318,6 +367,114 @@ fn v2_container_with_generator_3_and_first_generation_match_the_frozen_vector() 
         &0x83b5_bd71u32.to_le_bytes()
     );
     reject_both(&previous, "generator 2 saves");
+}
+
+#[test]
+fn v2_saves_require_generator_4_exactly_when_a_route_is_present() {
+    let mut config = plan("random", 10);
+    let mut original = Session::new(&config.to_string(), 9).unwrap();
+    original.advance_with(16, play);
+    let legacy = original.checkpoint().unwrap();
+    config["route"] = json!({"version":4,"seed":u32::MAX,"screens":6});
+    let mut scrolling = Session::new(&config.to_string(), 9).unwrap();
+    scrolling.advance_with(16, play);
+    let saved = scrolling.checkpoint().unwrap();
+    let header = |bytes: &[u8]| -> Value {
+        serde_json::from_slice(&bytes[7..records_start(bytes)]).unwrap()
+    };
+    let mut expected = header(&legacy);
+    assert!(expected.get("route").is_none());
+    expected["rules"]["generator"] = json!(4);
+    expected["route"] = config["route"].clone();
+    assert_eq!(&saved[..5], b"PIPS\x02");
+    assert_eq!(header(&saved), expected);
+    // With identical synthetic trials only the header and checksum change.
+    assert!(
+        saved[records_start(&saved)..saved.len() - 4]
+            == legacy[records_start(&legacy)..legacy.len() - 4]
+    );
+    reload(&scrolling);
+
+    for (bytes, generator) in [(&legacy, 4), (&saved, 3)] {
+        let changed = edit_header(bytes, |h| h["rules"]["generator"] = json!(generator));
+        reject_both(&changed, "incompatible Pip checkpoint rules");
+    }
+    let no_plan = edit_header(&saved, |h| {
+        h.as_object_mut().unwrap().remove("route");
+    });
+    reject_both(&no_plan, "incompatible Pip checkpoint rules");
+    let old = edit_header(&saved, |h| h["rules"]["generator"] = json!(2));
+    reject_both(&old, "generator 2 saves");
+    let incompatible = edit_header(&saved, |h| h["rules"]["motion"] = json!(1));
+    reject_both(&incompatible, "incompatible Pip checkpoint rules");
+    for route in [
+        Value::Null,
+        json!([4, 42, 2, null]),
+        json!({"version":4,"seed":42,"screens":2,"picks":null}),
+    ] {
+        let invalid = edit_header(&saved, |h| h["route"] = route);
+        reject_both(&invalid, "invalid checkpoint header");
+    }
+    let null = edit_header(&legacy, |h| h["route"] = Value::Null);
+    reject_both(&null, "invalid checkpoint header");
+    for (key, value) in [
+        ("version", json!(3)),
+        ("seed", json!(0)),
+        ("screens", json!(7)),
+        ("picks", json!([0, 1, 2, 3, 4, 0])),
+    ] {
+        let invalid = edit_header(&saved, |h| h["route"][key] = value);
+        reject_both(&invalid, "invalid cave");
+    }
+}
+
+#[test]
+fn six_screen_custom_checkpoint_stays_bounded_through_validation() {
+    let mut short = plan("starter", 1);
+    short["route"] = json!({"version":4,"seed":1,"screens":2});
+    let mut bot = Session::new(&short.to_string(), 42).unwrap();
+    bot.advance_with(16, play);
+
+    let mut config = plan("custom", 10);
+    config["sections"] = Value::Array(vec![
+        json!({"shape":"straight","difficulty":"medium","hazard":"thorns"});
+        6
+    ]);
+    config["route"] = json!({"version":4,"seed":u32::MAX,"screens":6,"picks":[0,1,2,3,4,0]});
+    let mut full =
+        Session::continue_on(&bot.checkpoint().unwrap(), &config.to_string(), u32::MAX).unwrap();
+    assert!(full.parents == bot.parents);
+    for _ in 0..9 {
+        full.advance_with(16, play);
+    }
+    let saved = full.checkpoint().unwrap();
+    assert!(records_start(&saved) <= 7 + MAX_HEADER);
+    // Sixteen ranks, the first champion and sixteen frozen initial pilots.
+    assert_eq!(saved.len(), records_start(&saved) + 33 * PILOT_BYTES + 4);
+    let mut resumed = reload(&full);
+    let timeout = |net: &Network, seed, style: &str, record| {
+        let mut trial = play(net, seed, style, record);
+        if seed >> 28 == 1 {
+            trial.ms = 36_000;
+        }
+        trial
+    };
+    let result = resumed.advance_with(16, timeout);
+    assert_eq!(result, full.advance_with(16, timeout));
+    let update: Value = serde_json::from_str(&result).unwrap();
+    assert_eq!(update["summary"]["simulatedMs"], 16 * 3 * 36_000);
+    assert_eq!(
+        update["validation"]["seeds"],
+        json!(full.caves.validation[0])
+    );
+    assert!(resumed.checkpoint().unwrap() == full.checkpoint().unwrap());
+
+    let missing = edit_header(&saved, |h| h["route"]["picks"] = json!([0, 1, 2, 3, 4]));
+    reject_both(&missing, "invalid cave");
+    let positional = edit_header(&saved, |h| h["sections"][0] = json!(["dip", "easy", "ice"]));
+    reject_both(&positional, "invalid checkpoint header");
+    let oversized = edit_header(&saved, |h| h["padding"] = json!("x".repeat(MAX_HEADER)));
+    reject_both(&oversized, "checkpoint header too large");
 }
 
 #[test]
