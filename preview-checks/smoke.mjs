@@ -257,12 +257,13 @@ async function exercise(page, run) {
     if (await root.getByRole(role, { name, exact: true }).count() !== 1)
       problem(`Expected one accessible ${role} named “${name}”`);
   };
-  const status = async (root, expected) => {
+  const status = async (root, expected, { prefix = false } = {}) => {
     const live = root.getByRole('status');
     await live.waitFor();
     const text = await label(live);
     run.announcements.push({ step: run.steps.at(-1), text });
-    if (!text.includes(expected)) problem(`Expected announcement “${expected}”, got DOM text “${text}”`);
+    const matches = prefix ? text.startsWith(expected) : text.includes(expected);
+    if (!matches) problem(`Expected announcement ${prefix ? 'starting with' : 'containing'} “${expected}”, got “${text}”`);
   };
 
   async function tabTo(control) {
@@ -374,6 +375,8 @@ async function exercise(page, run) {
     return createHash('sha256').update(markup).digest('hex');
   };
   const name = workshop.locator('[name=name]');
+  const description = workshop.getByTestId('description');
+  const appearance = description.locator('[aria-live=polite]');
   const alias = profile.locator('[name=alias]');
   const remember = profile.locator('[name=remember]');
   const forget = action(profile, 'forget-profile');
@@ -390,11 +393,25 @@ async function exercise(page, run) {
     assert.deepEqual(await choices(), values);
     assert.equal(await portrait(workshop), art, 'Unexpected workshop illustration');
   }
+  async function typeCharacterName() {
+    // The full description includes the name. Only cosmetics should be live.
+    assert(await description.evaluate(el => !el.closest('[aria-live=polite],[aria-live=assertive]')),
+      'The entire Workshop description is live');
+    const initial = await appearance.textContent();
+    assert(initial.trim(), 'Missing live appearance description');
+    await edit(name, 'É');
+    assert.equal(await appearance.textContent(), initial, 'Typing changed the live appearance');
+    for (const letter of 'toile') {
+      await page.keyboard.insertText(letter);
+      assert.equal(await appearance.textContent(), initial, 'Typing changed the live appearance');
+    }
+    assert.equal(await name.inputValue(), 'Étoile');
+  }
   async function customize(persist) {
     step(persist ? 'remembered workshop' : 'guest workshop');
     await open('workshop');
     await named(workshop, 'textbox', t('Name', 'Nom'));
-    await named(workshop, 'button', t('Undo edits', 'Annuler'));
+    await named(workshop, 'button', t('Undo edits', 'Annuler les modifications'));
     originalArt = await portrait(workshop);
     await checkLook('Pip', defaults, originalArt);
     await expectText(saveLook, persist ? save : apply);
@@ -403,7 +420,7 @@ async function exercise(page, run) {
         : t('Reloading or closing this page clears the look.', 'Fermer ou recharger la page efface ce style.');
     await status(workshop, scope);
     if (!persist) await capture('workshop', true);
-    await edit(name, 'Étoile');
+    await typeCharacterName();
     let art = originalArt;
     for (const [i, group] of groups.entries()) {
       if (touch) await activate(workshop.locator(`[name=${group}][value=${selected[i]}]`));
@@ -418,9 +435,10 @@ async function exercise(page, run) {
     const pending = composed ? t('Unsaved changes', 'Modifications non enregistrées') :
       t('Changes to apply', 'Modifications à appliquer');
     await status(workshop, pending);
-    const description = workshop.locator('[aria-live=polite][data-testid=description]');
-    const spoken = await description.textContent();
-    for (const part of ['Étoile', t('Lagoon', 'Lagon'), t('Beret', 'Béret'), t('Wink', 'Clin d’œil')])
+    assert((await description.textContent()).includes('Étoile'), 'Character name missing from description');
+    const spoken = await appearance.textContent();
+    run.announcements.push({ step: run.steps.at(-1), text: spoken });
+    for (const part of [t('Lagoon', 'Lagon'), t('Beret', 'Béret'), t('Wink', 'Clin d’œil')])
       assert(spoken.includes(part), `Missing ${part} in live description ${spoken}`);
     if (composed) {
       await open('profile');
@@ -470,9 +488,10 @@ async function exercise(page, run) {
     assert.equal(await remember.isChecked(), optIn);
     await activate(action(profile, 'save-profile'));
     if (denied) {
-      await status(profile, t('Couldn’t confirm the save.', 'Enregistrement non confirmé.'));
+      await status(profile, t('Couldn’t confirm the save.', 'Enregistrement non confirmé.'), { prefix: true });
       await expectText(profile.locator('.dp-mode'), t('Storage unconfirmed', 'Stockage non confirmé'));
       assert.equal(await alias.inputValue(), 'Zoé');
+      assert(await remember.isVisible() && !await remember.isChecked(), 'Retry must offer a fresh opt-in');
       assert(!await forget.isVisible());
       await capture('failed-write');
       return;
@@ -481,6 +500,33 @@ async function exercise(page, run) {
       : t('Profile updated in this tab.', 'Profil mis à jour dans cet onglet.'));
     await checkProfile('Zoé', optIn, false);
     await capture(optIn ? 'remember' : 'temporary');
+  }
+  async function keyboardOptIn() {
+    step('Space then Enter on Remember');
+    await open('profile');
+    await edit(alias, 'Zoé');
+    await tabTo(remember);
+    assert(!await remember.isChecked(), 'Remember must start unchecked');
+    await page.keyboard.press('Space');
+    assert(await remember.isChecked(), 'Space did not select Remember');
+    assert(await remember.evaluate(el => el === document.activeElement), 'Space moved focus off Remember');
+    await page.keyboard.press('Enter');
+    await checkProfile('Zoé', true, false);
+    await status(profile, 'Profile saved in this browser.');
+    const target = profile.locator('[name=alias]:focus-visible, [data-action=save-profile]:focus-visible');
+    assert(await target.isVisible(), 'Expected keyboard focus on Nickname or Save profile after Remember disappeared');
+    assert(await target.isEnabled(), 'Profile returned focus to a disabled control');
+    run.optInFocus = await target.evaluate(el => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(x + width / 2, y + height / 2);
+      const style = getComputedStyle(el);
+      const outline = style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0 &&
+        style.outlineColor !== 'rgba(0, 0, 0, 0)' ? style.outline : '';
+      return { control: el.name || el.dataset.action, visible: el.contains(hit), outline };
+    });
+    assert(run.optInFocus.visible, 'Focused profile control is covered or offscreen');
+    assert(run.optInFocus.outline, 'No visible focus outline after opting in');
+    await capture('remember-keyboard');
   }
   async function forgetProfile() {
     await open('profile');
@@ -661,7 +707,10 @@ async function exercise(page, run) {
     await capture('remembered', true);
   }
   if (mode !== 'profile') await playback();
-  if (mode === 'profile' || composed) await forgetProfile();
+  if (mode === 'profile' || composed) {
+    await forgetProfile();
+    if (!touch) await keyboardOptIn();
+  }
 }
 
 async function scenario(browser, width, denied = false) {
