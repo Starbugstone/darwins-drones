@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Prism Grotto tile gallery</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./style.css">
+  <style>
+    body { margin: 0; background: #091327; color: #fff; }
+    nav { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; padding: .75rem 1rem; border-bottom: 1px solid #2a3470; font: 1rem/1.5 system-ui, sans-serif; }
+    nav label { display: inline-flex; align-items: center; gap: .4rem; min-height: 2.75rem; }
+    nav select { font: inherit; padding: .3rem; }
+  </style>
+</head>
+<body>
+  <nav aria-label="Preview options">
+    <label>Language <select name="lang"><option value="en">English</option><option value="fr">Français</option></select></label>
+    <label><input type="checkbox" name="large"> Large text</label>
+    <label><input type="checkbox" name="reduced"> Reduced motion</label>
+    <label><input type="checkbox" name="particles" checked> Sparkles</label>
+  </nav>
+  <main></main>
+  <script type="module" src="./standalone.js"></script>
+</body>
+</html>

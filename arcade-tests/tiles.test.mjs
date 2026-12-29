@@ -1,0 +1,185 @@
+// Run with: node --test arcade-tests/tiles.test.mjs
+// No packages and no browser. The view runs against the small DOM stand-in below, which covers
+// structure and state. Layout, colour and real focus behaviour still need the manual review.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+
+import { HUES, MOTIFS } from '../arcade/tiles/art.js';
+import { COPY } from '../arcade/tiles/copy.js';
+import { COLUMNS, MOSAICS, ROWS } from '../arcade/tiles/mosaics.js';
+import { mount } from '../arcade/tiles/view.js';
+
+const source = (name) => readFileSync(new URL(`../arcade/tiles/${name}`, import.meta.url), 'utf8');
+
+class Node {
+  constructor(name) { Object.assign(this, { name, attributes: {}, children: [], listeners: {}, style: {}, own: '' }); }
+  setAttribute(key, value) { this.attributes[key] = String(value); }
+  getAttribute(key) { return this.attributes[key] ?? null; }
+  removeAttribute(key) { delete this.attributes[key]; }
+  append(...nodes) { this.children.push(...nodes); }
+  replaceChildren(...nodes) { this.children = nodes; }
+  addEventListener(type, listener) { this.listeners[type] = listener; }
+  get firstChild() { return this.children[0]; }
+  get textContent() { return this.own + this.children.map((child) => child.textContent ?? child).join(''); }
+  set textContent(value) { this.own = value; this.children = []; }
+  get classes() { return (this.attributes.class ?? '').split(' ').filter(Boolean); }
+  get classList() {
+    return { toggle: (name, on) => this.setAttribute('class', [...this.classes.filter((each) => each !== name), ...(on ? [name] : [])].join(' ')) };
+  }
+  focus() { focused = this; }
+  scrollIntoView(options) { scrolled = options; }
+  click() { this.listeners.click(); }
+  all(match) { return this.children.flatMap((child) => (child instanceof Node ? [...(match(child) ? [child] : []), ...child.all(match)] : [])); }
+  byClass(name) { return this.all((node) => node.classes.includes(name)); }
+}
+let focused;
+let scrolled;
+globalThis.document = { createElement: (name) => new Node(name), createElementNS: (_, name) => new Node(name) };
+globalThis.matchMedia = () => ({ matches: false });
+
+function show(options, root = new Node('main')) {
+  mount(root, options);
+  const cells = root.byClass('pt-cell');
+  return {
+    root, cells,
+    cards: root.byClass('pt-pick'),
+    name: () => root.byClass('pt-title')[0].all((node) => node.name === 'h3')[0].textContent,
+    selected: () => cells.findIndex((cell) => cell.getAttribute('aria-selected') === 'true'),
+    press(key, from) {
+      let prevented = false;
+      root.byClass('pt-grid')[0].listeners.keydown({ key, target: cells[from], preventDefault: () => { prevented = true; } });
+      return prevented;
+    },
+    labelled: (label) => root.all((node) => node.getAttribute('aria-label') === label)[0],
+  };
+}
+
+test('every mosaic is a full board of tiles that exist', () => {
+  for (const { id, tiles, focus } of MOSAICS) {
+    assert.equal(tiles.length, COLUMNS * ROWS, id);
+    assert.ok(focus[0] >= 1 && focus[0] <= ROWS && focus[1] >= 1 && focus[1] <= COLUMNS, id);
+    tiles.forEach(({ motif, hue, ground, turn }, index) => {
+      const where = `${id} tile ${index}`;
+      assert.ok(turn >= 0 && turn < MOTIFS[motif], where);
+      assert.ok(HUES.includes(hue) && HUES.includes(ground), where);
+    });
+  }
+});
+
+test('English and French carry the same words', () => {
+  const outline = (value) => (typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, outline(inner)])) : typeof value);
+  assert.deepEqual(outline(COPY.fr), outline(COPY.en));
+  assert.deepEqual(Object.keys(COPY.en.mosaics), MOSAICS.map(({ id }) => id));
+  assert.deepEqual(Object.keys(COPY.en.shapes).sort(), Object.keys(MOTIFS).sort());
+  assert.deepEqual(Object.keys(COPY.en.colours).sort(), [...HUES].sort());
+const words = (value) => (typeof value === 'function' ? [value(2, 1, 1, 1)] : typeof value === 'object' ? Object.values(value).flatMap(words) : [value]);
+  for (const phrase of words(COPY.fr)) assert.doesNotMatch(phrase, /[^\u00a0\u202f][:;!?]/, 'French punctuation needs a no-break space');
+});
+
+test('mount draws one h1, six cards and 96 tiles in either language', () => {
+  for (const [lang, title] of [['en', 'Prism Grotto'], ['fr', 'Grotte de prisme']]) {
+    const { root, cards, cells, selected } = show({ lang });
+    const headings = root.all((node) => node.name === 'h1');
+    assert.deepEqual(headings.map((node) => node.textContent), [title]);
+    assert.equal(root.children[0].getAttribute('lang'), lang);
+    assert.equal(cards.length, 6);
+    assert.equal(cells.length, 96);
+    assert.equal(cells.filter((cell) => cell.getAttribute('tabindex') === '0').length, 1);
+    assert.ok(selected() >= 0);
+    assert.ok(!root.textContent.includes('undefined'));
+  }
+});
+
+test('every reference points at an id drawn by the same mount', () => {
+  const root = new Node('main');
+  mount(root);
+  mount(root);
+  const drawn = root.all((node) => 'innerHTML' in node)[0].innerHTML;
+  const ids = [...drawn.matchAll(/ id="([^"]+)"/g)].map(([, id]) => id).concat(root.all((node) => node.getAttribute('id')).map((node) => node.getAttribute('id')));
+  assert.equal(new Set(ids).size, ids.length);
+  for (const node of root.all(() => true)) {
+    for (const key of ['href', 'aria-labelledby', 'aria-describedby']) {
+      const target = node.getAttribute(key);
+      if (target) assert.ok(ids.includes(target.replace('#', '')), `${key} ${target}`);
+    }
+  }
+});
+
+test('choosing a card puts it on the board and moves focus there', () => {
+  const page = show({ reduced: true });
+  page.cards[2].click();
+  assert.equal(page.name(), 'Starlit Foundry');
+  assert.equal(focused.textContent, 'Starlit Foundry');
+  assert.equal(scrolled.behavior, 'auto');
+  assert.deepEqual(page.cards.map((card) => card.getAttribute('aria-current')), [null, null, 'true', null, null, null]);
+  page.labelled('Next mosaic').click();
+  assert.equal(page.name(), 'Velvet Lagoon');
+});
+
+test('arrow keys move between tiles and stop at the edges', () => {
+  const page = show();
+  page.cells[0].click();
+  assert.ok(page.press('ArrowRight', 0));
+  assert.equal(page.selected(), 1);
+  assert.equal(focused, page.cells[1]);
+  page.press('ArrowDown', 1);
+  assert.equal(page.selected(), 13);
+  page.press('End', 13);
+  page.press('ArrowRight', 23);
+  assert.equal(page.selected(), 23);
+  assert.ok(!page.press('Tab', 23));
+});
+
+test('the palette changes the close-up and never the mosaic', () => {
+  const page = show();
+  const board = () => page.cells.map((cell) => cell.firstChild.firstChild.attributes.href + cell.firstChild.firstChild.attributes.class);
+  const before = board();
+  page.labelled('Radiant sun').click();
+  page.labelled('Jade green').click();
+  assert.deepEqual(board(), before);
+  assert.equal(page.selected(), -1);
+  assert.match(page.root.byClass('pt-close')[0].textContent, /Radiant sun.*Jade green.*From the palette/);
+  assert.match(page.root.byClass('pt-count')[0].textContent, /isn’t used/);
+});
+
+test('zoom stops at both ends, and a language change keeps the place', () => {
+  const page = show();
+  page.cards[4].click();
+  for (let i = 0; i < 6; i += 1) page.labelled('Zoom in').click();
+  assert.equal(page.labelled('Zoom in').getAttribute('aria-disabled'), 'true');
+  assert.equal(page.root.byClass('pt-grid')[0].style.width, '300%');
+  const french = show({ lang: 'fr' }, page.root);
+  assert.equal(french.name(), 'Fleur de cuivre');
+  assert.equal(french.root.byClass('pt-grid')[0].style.width, '300%');
+  french.labelled('Ajuster pour voir toute la mosaïque').click();
+  assert.equal(french.root.byClass('pt-grid')[0].style.width, '100%');
+});
+
+test('sparkles and motion follow their options', () => {
+  assert.ok(show().root.byClass('pt-spark').length > 0);
+  const quiet = show({ particles: false, reduced: true, large: true }).root;
+  assert.equal(quiet.byClass('pt-spark').length, 0);
+  assert.deepEqual(quiet.children[0].classes, ['prism-tiles', 'is-large', 'is-still']);
+});
+
+test('the module stays self-contained and its styles stay scoped', () => {
+  for (const name of ['view.js', 'art.js', 'mosaics.js', 'copy.js']) {
+    assert.doesNotMatch(source(name), /\bfetch\(|XMLHttpRequest|localStorage|sessionStorage|(window|document)\.addEventListener|history\.|location\b|setInterval|setTimeout|Math\.random/, name);
+  }
+  for (const name of ['view.js', 'art.js', 'mosaics.js', 'copy.js', 'style.css', 'index.html', 'standalone.js']) {
+    assert.doesNotMatch(source(name).replaceAll('http://www.w3.org/2000/svg', ''), /https?:|@import/, name);
+  }
+  // Nothing sits at the top level of the stylesheet except the wrapper and its own keyframes.
+  let depth = 0;
+  let top = '';
+  for (const character of source('style.css').replace(/\/\*[\s\S]*?\*\//g, '')) {
+    if (character === '}') depth -= 1;
+    if (depth === 0) top += character;
+    if (character === '{') depth += 1;
+  }
+  assert.equal(depth, 0);
+  for (const selector of top.split(/[{}]/).map((part) => part.trim()).filter(Boolean)) assert.match(selector, /^(\.prism-tiles|@keyframes pt-[a-z]+)$/);
+  const styles = source('style.css');
+  for (const hue of HUES) assert.ok(styles.includes(`.pt-h-${hue} {`) && styles.includes(`.pt-g-${hue} {`), hue);
+});
