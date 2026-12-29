@@ -17,7 +17,8 @@
   const mounted = new Map();
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const store = DDProfile.openStore();
-  const ctx = { lang: 'en', reduced: motion.matches, large: false, store };
+  const lang = /^fr(?:[-_]|$)/i.test(globalThis.navigator?.language) ? 'fr' : 'en';
+  const ctx = { lang, reduced: motion.matches, large: false, store };
   const skip = document.querySelector('.gallery-skip');
   const nav = document.querySelector('.gallery-header nav');
   const links = nav.querySelectorAll('[data-view]');

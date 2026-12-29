@@ -4,7 +4,7 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const vm = require('node:vm');
 
-function gallery(hash = '') {
+function gallery(hash = '', language) {
   const document = {};
   function element(localName = 'div') {
     return {
@@ -74,7 +74,7 @@ function gallery(hash = '') {
   const motion = { ...element(), matches: false };
   const location = { hash };
   vm.runInNewContext(readFileSync(join(__dirname, 'shell.js'), 'utf8'), {
-    window, document, location, matchMedia: () => motion,
+    window, document, location, navigator: { language }, matchMedia: () => motion,
     DDProfile: { ...module('profile'), openStore() { opens++; return store; } },
     DDWorkshop: module('workshop'), DDReplay: module('replay'),
   });
@@ -84,6 +84,28 @@ function gallery(hash = '') {
   }
   return { ...roots, store, go, links, motion, buttons, skip, document, window, opens: () => opens };
 }
+
+test('browser locale sets the initial language only', () => {
+  for (const locale of ['fr', 'FR', 'fr-CA', 'FR-fr', 'fr_BE']) {
+    const { document, workshop, buttons } = gallery('', locale);
+    assert.equal(document.documentElement.lang, 'fr');
+    assert.equal(document.title, 'Atelier · Darwin’s Drones');
+    assert.equal(workshop.ctx.lang, 'fr');
+    assert.equal(buttons.lang.textContent, 'English');
+  }
+  for (const locale of ['en-US', 'de-DE', 'frisian', undefined]) {
+    assert.equal(gallery('', locale).workshop.ctx.lang, 'en');
+  }
+  const { buttons, go, profile, document } = gallery('#profile', 'fr-FR');
+  buttons.large.events.click();
+  buttons.reduced.events.click();
+  buttons.lang.events.click();
+  go('#workshop');
+  go('#profile');
+  assert.equal(document.title, 'Profile · Darwin’s Drones');
+  assert.equal(profile.ctx.large, true);
+  assert.equal(profile.ctx.reduced, true);
+});
 
 test('Workshop follows Remember and Forget on return without losing either draft', () => {
   const { workshop, profile, store, go, buttons, document } = gallery();
