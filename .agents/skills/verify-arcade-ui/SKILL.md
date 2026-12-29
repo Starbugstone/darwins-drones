@@ -91,7 +91,7 @@ Everything is saved in `$EVIDENCE`, a new folder under `arcade-tests/screenshots
 | File | Shows |
 | --- | --- |
 | `source.txt` | Revision, uncommitted files and a checksum of every file under test |
-| `smoke-*/`, `probe-*/` | Full-page screenshots, and `console.log` ending with the exit code. No exit line means the drive was interrupted |
+| `smoke-*/`, `probe-*/` | Screenshots, and `console.log` ending with the exit code. No exit line means the drive was interrupted |
 | `probe-*/*.aria.txt` | What assistive technology receives on the same screen |
 | `probe-a11y/report.txt` | Tab order and contrast for each screen and width |
 | `server.log` | Apache log, saved during clean |

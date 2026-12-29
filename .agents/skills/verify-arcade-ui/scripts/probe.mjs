@@ -40,8 +40,8 @@ async function visit(page, hash) {
   await page.evaluate(() => document.fonts.ready);
 }
 
-async function capture(page, label) {
-  await page.screenshot({ path: join(out, `${label}.png`), fullPage: true, animations: 'disabled' });
+async function capture(page, label, fullPage = true) {
+  await page.screenshot({ path: join(out, `${label}.png`), fullPage, animations: 'disabled' });
   await writeFile(join(out, `${label}.aria.txt`), await page.locator('body').ariaSnapshot());
   console.log('ok', label);
 }
@@ -276,11 +276,17 @@ async function studio(browser) {
     await selectedInView(page, `at ${level}`);
   }
   assert.equal(await button(zoom, 'Zoom in').getAttribute('aria-disabled'), 'true');
-  // What the player sees. A full-page capture can lay the page out at another height.
-  await page.screenshot({ path: join(out, 'zoomed-viewport.png') });
-  await selectedInView(page, 'before the full-page capture');
-  await capture(page, 'zoomed');
-  await selectedInView(page, 'after the full-page capture');
+  await selectedInView(page, 'before the capture');
+  // Not full-page: that changes the board's scroll position, so it would not show what a player sees.
+  await capture(page, 'zoomed', false);
+  await selectedInView(page, 'after the capture');
+  for (const size of [{ width: 768, height: 1024 }, { width: 1280, height: 800 }]) {
+    await page.setViewportSize(size);
+    // Let the page lay out and react to its new size.
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await zoom.getByText('300%', { exact: true }).waitFor();
+    await selectedInView(page, `after resizing to ${size.width}x${size.height}`);
+  }
   await button(zoom, 'Fit the whole mosaic').click();
   await zoom.getByText('100%', { exact: true }).waitFor();
   await button(page, 'Spotlight this shape').click();
