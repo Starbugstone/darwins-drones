@@ -55,7 +55,7 @@
           <option value="fr" lang="fr">Français</option>
         </select>
       </label>
-      <label><input type="checkbox" name="large"><span id="large">Large text</span></label>
+      <label><input type="checkbox" name="large"><span id="large">Larger text</span></label>
       <label><input type="checkbox" name="reduced"><span id="reduced">Reduce motion</span></label>
     </form>
   </header>
@@ -81,7 +81,7 @@
         header.classList.toggle("large", ctx.large);
         settings.setAttribute("aria-label", fr ? "Réglages" : "Settings");
         document.getElementById("language").textContent = fr ? "Langue" : "Language";
-        document.getElementById("large").textContent = fr ? "Texte agrandi" : "Large text";
+        document.getElementById("large").textContent = fr ? "Texte agrandi" : "Larger text";
         reduced.checked = ctx.reduced;
         reduced.setAttribute("aria-disabled", String(motion.matches));
         const system = fr ? "Animations réduites par l’appareil" : "Motion reduced by device";

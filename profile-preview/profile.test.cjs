@@ -1,7 +1,9 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
 const test = require("node:test");
+const { runInNewContext } = require("node:vm");
 require("./profile.js");
 
 const KEY = "darwins-drones.profile.v1";
@@ -11,6 +13,81 @@ const saved = { version: 1, alias: "Étoile", look };
 const memory = { ok: true, persistent: false };
 const stored = { ok: true, persistent: true };
 const failed = { ok: false, persistent: false };
+
+// Exercise the standalone settings script without opening browser storage.
+function standalone(language) {
+  const html = readFileSync(require.resolve("./index.html"), "utf8");
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const labels = { language: {}, large: {}, reduced: {} };
+  const lang = {};
+  const reduced = Object.assign(new EventTarget(), {
+    nextElementSibling: labels.reduced,
+    setAttribute(key, value) { this[key] = value; }
+  });
+  const motion = Object.assign(new EventTarget(), { matches: true });
+  const form = {
+    elements: { lang, reduced, large: { checked: false } },
+    setAttribute() {},
+    addEventListener(type, handler) { this[type] = handler; }
+  };
+  const header = { classList: { toggle() {} }, querySelector: () => form };
+  const document = {
+    documentElement: {}, getElementById: id => labels[id],
+    querySelector: selector => selector === "header" ? header : {}
+  };
+  const view = {};
+  runInNewContext(script, {
+    navigator: { language }, document, window: new EventTarget(), matchMedia: () => motion,
+    DDProfile: {
+      openStore() { return {}; },
+      mount(root, ctx) {
+        function refresh() { Object.assign(view, ctx); }
+        refresh();
+        return { refresh };
+      }
+    }
+  });
+  function device(matches) {
+    motion.matches = matches;
+    motion.dispatchEvent(new Event("change"));
+  }
+  return { view, labels, lang, reduced, form, device };
+}
+
+test("standalone selects French by primary language and uses the shared larger text labels", () => {
+  for (const [locale, expected] of [["fr", "fr"], ["FR-ca", "fr"], ["frr", "en"], ["en-US", "en"]]) {
+    const { view, labels } = standalone(locale);
+    assert.equal(view.lang, expected, locale);
+    assert.equal(labels.large.textContent, expected === "fr" ? "Texte agrandi" : "Larger text");
+  }
+});
+
+test("standalone locks device motion reduction and restores the manual preference on release", () => {
+  const { view, labels, lang, reduced, form, device } = standalone("fr");
+  assert.equal(view.reduced, true);
+  assert.equal(reduced.checked, true);
+  assert.equal(reduced["aria-disabled"], "true");
+  assert.equal(labels.reduced.textContent, "Animations réduites par l’appareil");
+  assert.equal(reduced.dispatchEvent(new Event("click", { cancelable: true })), false);
+  lang.value = "en";
+  form.change({ target: lang });
+  assert.equal(labels.reduced.textContent, "Motion reduced by device");
+  device(false);
+  assert.equal(view.reduced, false);
+  assert.equal(reduced.checked, false);
+  assert.equal(reduced["aria-disabled"], "false");
+  assert.equal(reduced.dispatchEvent(new Event("click", { cancelable: true })), true);
+  for (const manual of [true, false]) {
+    reduced.checked = manual;
+    form.change({ target: reduced });
+    device(true);
+    assert.equal(view.reduced, true);
+    assert.equal(reduced.checked, true);
+    device(false);
+    assert.equal(view.reduced, manual);
+    assert.equal(reduced.checked, manual);
+  }
+});
 
 // No real browser data. Fail the test even if the store catches an unexpected access.
 function fixture(t, raw = null) {
