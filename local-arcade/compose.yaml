@@ -1,0 +1,52 @@
+# Local preview only: Apache with PHP 8.3 on loopback, serving read-only files.
+# Set by ./preview from the checkout path, so checkouts never share containers or volumes.
+name: ${ARCADE_PROJECT:?run ./preview instead}
+
+services:
+  web:
+    image: php:8.3-apache
+    ports:
+      # Port 0 lets Docker pick a free one.
+      - "127.0.0.1:${ARCADE_PORT:-0}:80"
+    volumes:
+      - web-cache:/var/cache/apache2
+      # compose.arcade.yaml replaces this mount by reusing its target.
+      - type: bind
+        source: ./placeholder
+        target: /var/www/html
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./health
+        target: /opt/local-arcade
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./apache/local-arcade.conf
+        target: /etc/apache2/conf-enabled/local-arcade.conf
+        read_only: true
+        bind:
+          create_host_path: false
+    read_only: true
+    tmpfs:
+      - /run
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      # The first request proves PHP runs; the second that the web root has a page to serve.
+      test:
+        - CMD-SHELL
+        - >-
+          curl -fsS --max-time 2 http://127.0.0.1/__health | grep -qx ok
+          && curl -fsS --max-time 2 -o /dev/null http://127.0.0.1/
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  web-cache:
+    driver: local

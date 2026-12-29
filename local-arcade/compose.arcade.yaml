@@ -1,0 +1,11 @@
+# Use with compose.yaml to serve ../arcade in place of the placeholder.
+services:
+  web:
+    volumes:
+      - type: bind
+        source: ../arcade
+        target: /var/www/html
+        read_only: true
+        bind:
+          # Fail when ../arcade is missing; do not create an empty folder.
+          create_host_path: false
