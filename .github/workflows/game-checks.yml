@@ -103,6 +103,7 @@ jobs:
           node frontend/verification/parity/run.mjs --ticks
           node frontend/verification/parity/run.mjs --courses
           node frontend/verification/parity/run.mjs --recovery
+          node frontend/verification/parity/run.mjs --routes
 
       - name: Check, test and build the Vue app
         if: steps.layout.outputs.rust_only != 'true'
