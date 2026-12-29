@@ -131,6 +131,21 @@ export async function elapsedEditor(page, run) {
         await record(name, expected)
       }
     },
+    async keypad() {
+      // Some mobile decimal keyboards have no minus key.
+      await field.press('ControlOrMeta+a')
+      await page.keyboard.press('0')
+      const name = fr ? 'Changer le signe de Temps écoulé' : 'Change sign for Elapsed time'
+      const sign = panel.getByTestId('reward-sign-time').and(panel.getByRole('button', { name, exact: true }))
+      if (fr) await sign.tap()
+      else await sign.press('Enter')
+      await field.and(page.locator(':focus')).waitFor()
+      assert.equal(await field.inputValue(), '-0')
+      await page.keyboard.press(fr ? ',' : '.')
+      await page.keyboard.press('5')
+      await page.keyboard.press('Tab')
+      await record(name, -0.5, { method: 'keypad' })
+    },
     async restore() {
       await reset.press('Enter')
       await record('Restore preset', 1)
@@ -167,7 +182,7 @@ export function checkRewardFields(run) {
     : 'Extra time earns points. Pilots may learn to wait.'
   for (const edit of run.rewardEdits) {
     const { action, expected } = edit
-    assert.equal(edit.display, String(expected), action)
+    assert.equal(edit.display, run.fr ? String(expected).replace('.', ',') : String(expected), action)
     assert.equal(edit.mode, 'decimal', action)
     assert(edit.valid && edit.invalid !== 'true' && !edit.blocked, action)
     assert.equal(edit.number, expected, action)

@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url'
 import { checkElapsedReward, checkRewardFields, clipboardOptions, elapsedEditor, testRewards } from './rewards.mjs'
 import {
   checkChoices, checkLength, checkPlan, checkRecordings, chooseLength, customChoices,
-  observeRoutes, planSeed, repeatSeed, selectedLength, undoReroll,
+  observeRoutes, pendingSeed, planSeed, repeatSeed, selectedLength, undoReroll,
 } from './routes.mjs'
 
 const [file, out, flag, ...extra] = process.argv.slice(2)
@@ -76,6 +76,34 @@ async function setBudget(page, pilots, rounds) {
   await population(page).fill(String(pilots))
   await generations(page).fill(String(rounds))
   await generations(page).press('Tab')
+}
+
+async function typePopulation(page, run) {
+  const field = population(page)
+  const count = visible(page)
+  const label = run.fr ? 'Vérifier le budget d’entraînement' : 'Review training budget'
+  const fix = page.getByTestId('fix-setup').and(button(page, label))
+  await count.fill('64')
+  await field.press('ControlOrMeta+a')
+  run.populationDraft = []
+  for (const draft of ['5', '51', '512']) {
+    await page.keyboard.press(draft.at(-1))
+    const state = { draft: await field.inputValue(), visible: await count.inputValue() }
+    run.populationDraft.push(state)
+    assert.deepEqual(state, { draft, visible: '64' }, 'Interim population changed visibility')
+    assert(await action(page).isDisabled())
+    assert.equal(await fix.getAttribute('data-pending'), 'budget')
+  }
+  await field.press('Tab')
+  assert.equal(await count.inputValue(), '64')
+  assert.equal(await count.getAttribute('max'), '512')
+  assert.equal(await field.getAttribute('aria-valuenow'), '512')
+  assert(await action(page).isEnabled())
+  // Restore the factory settings before the first real generation.
+  await count.fill('12')
+  await field.fill('256')
+  await field.press('Enter')
+  assert.equal(await count.getAttribute('max'), '256')
 }
 
 async function start(page, run, pilots, rounds, { resume = false, screens = 2 } = {}) {
@@ -150,8 +178,25 @@ async function finishTrial(page, run, pilots, rounds, options) {
   return job
 }
 
+async function replacementNotice(page, fr, complete = true) {
+  const next = action(page)
+  const notice = page.getByTestId('next-level-notice')
+  assert(await next.and(button(page, nextLabel(fr))).isVisible())
+  assert(await notice.isVisible(), 'Missing warning before replacing a saved level')
+  const id = await notice.getAttribute('id')
+  assert(id && (await next.getAttribute('aria-describedby'))?.split(/\s+/).includes(id))
+  const text = await notice.innerText()
+  assert.match(text, fr ? /remplac/i : /replac/i)
+  assert.match(text, fr ? /génération/i : /generation/i)
+  const warning = fr ? 'La première génération sauvegardée remplace la population précédente.'
+    : 'The first saved generation replaces the previous population.'
+  if (complete) assert(text.includes(warning))
+  assert(text.includes(fr ? 'L’historique ne garde que les résultats.' : 'History keeps results only.'))
+  return text
+}
+
 async function stoppedChoices(page, fr) {
-  assert(await action(page).and(button(page, nextLabel(fr))).isVisible())
+  await replacementNotice(page, fr, false)
   assert(await bot(page, 'resume').and(button(page, resumeLabel(fr))).isVisible())
   const prompt = fr
     ? 'Un nouveau niveau remplacera la sauvegarde après une génération. Vous pouvez aussi reprendre ce niveau dans Mémoire du bot.'
@@ -173,7 +218,7 @@ async function stopTrial(page, run, worker, job) {
   return state
 }
 
-async function pause(page, run) {
+async function pause(page, run, comparing = false) {
   await action(page).press('Space')
   await action(page).and(button(page, run.fr ? 'Reprendre' : 'Resume')).waitFor()
   assert.equal(await bot(page, 'resume').count(), 0, 'A paused worker is still active')
@@ -184,7 +229,7 @@ async function pause(page, run) {
   assert.equal(await progress.evaluate(p => p.value), paused)
   if (position !== null) {
     assert.equal(await timeline(page).inputValue(), position)
-    assert(await page.locator('.timeline button').isDisabled())
+    assert.equal(await page.locator('.timeline button').isDisabled(), !comparing)
   }
   return { paused, positionMs: position === null ? null : Number(position) }
 }
@@ -383,7 +428,7 @@ async function customCave(page, run) {
   assert(hint?.startsWith(run.fr
     ? 'Cette graine influence le relief dans tous les modes et détermine les cinq suggestions du mode Sur mesure. Chaque grotte enregistrée a sa propre graine.'
     : 'This seed shapes the terrain in every mode and sets the five Custom suggestions. Each recorded cave has its own seed.'))
-  run.seedCheck = await repeatSeed(page)
+  run.seedCheck = await repeatSeed(page, run.fr)
   run.custom = await customChoices(page, [4, 1], shortEdits)
   await undoReroll(page, run.custom)
   await shot(page.locator('.planner'), run, 'custom')
@@ -652,12 +697,15 @@ function expectedChampions(fr, inherited, earlier, recorded) {
   }
 }
 
-async function openReplay(page, run, { inherited = false, earlier = false, prompt = false } = {}) {
-  const { fr } = run
+async function openReplay(page, run, options = {}) {
   const compare = page.getByTestId('compare')
-  const trigger = prompt ? button(page, fr ? 'Comparer les vols' : 'Compare flights') : compare
+  const trigger = options.prompt ? button(page, run.fr ? 'Comparer les vols' : 'Compare flights') : compare
   await trigger.press('Enter')
   assert.equal(await compare.getAttribute('aria-pressed'), 'true')
+  return inspectReplay(page, run, options)
+}
+
+async function inspectReplay(page, { fr }, { inherited = false, earlier = false, pinned = false } = {}) {
   await noGroup(page)
   await page.getByText(fr ? 'Grotte inédite' : 'Unseen cave', { exact: true }).waitFor()
   const results = page.getByTestId('results')
@@ -677,6 +725,7 @@ async function openReplay(page, run, { inherited = false, earlier = false, promp
   const duration = Number(await timeline(page).getAttribute('max'))
   assert(duration > 0 && duration <= tape.latest.timeLimitMs)
   const expected = expectedChampions(fr, inherited, earlier, recorded)
+  if (pinned) expected.titles[1] = (fr ? 'Champion enregistré · Gén. ' : 'Recorded champion · Gen ') + recorded
   const baseline = (await legend.locator('.early').textContent()).trim()
   assert.deepEqual([baseline, recent], expected.titles, 'Replay legend')
   const titles = await results.getByRole('heading', { level: 3 }).allTextContents()
@@ -845,6 +894,7 @@ async function chamber(page, run) {
   // Keep the factory population and display count. Limit this first run to
   // one generation so both columns must show the same first champion.
   const initial = await finishTrial(page, run, 256, 1)
+  run.completedNotice = await replacementNotice(page, run.fr)
   assert.equal(initial.recordings.firstGroup.generation, 1)
   assert.equal(initial.recordings.firstGroup.trackCount, 12)
   run.initialBot = await selectedBot(page)
@@ -901,6 +951,7 @@ async function chamber(page, run) {
     await editor.invalidNextLevel()
     for (const value of ['-1.5', '-0.7', '-.5']) await editor.apply(value)
     await editor.steps()
+    await editor.keypad()
     await editor.invalid('3,1')
     await editor.restore()
     await editor.invalid('--0.5', 'type')
@@ -914,6 +965,51 @@ async function chamber(page, run) {
   assert.equal(await bot(page, 'select').inputValue(), '')
   assert.equal(await rows(page).count(), 0)
   assert(await action(page).isEnabled(), 'A new bot inherited a blocked draft')
+}
+
+// Enter and leave with training paused. Only the real worker can provide a
+// newer pair, and pausing it again makes the latest generation unambiguous.
+async function pinReplay(page, run) {
+  const { fr } = run
+  const before = await openReplay(page, run)
+  const position = before.tape.readings[1].ms
+  assert(position > 0 && position < before.tape.readings.at(-1).ms)
+  await seek(page, position)
+  const cards = page.getByTestId('results').locator('dd')
+  const stats = page.locator('table.comparison tbody')
+  const values = await cards.allTextContents()
+  const rates = await stats.innerText()
+  // The keyboard target can stay mounted after loading, without a generation.
+  const load = page.locator('[data-testid="load-latest-replay"][data-generation]')
+  assert.equal(await load.count(), 0)
+  await action(page).press('Enter')
+  await load.waitFor()
+  const paused = await pause(page, run, true)
+  const latest = await page.evaluate(() => window.journeyRoute.comparisons.at(-1).generation)
+  assert(latest > before.recorded, 'No new comparison arrived while inspecting the replay')
+  assert.equal(await load.getAttribute('data-generation'), String(latest))
+  const label = (fr ? 'Charger la dernière rediffusion · Gén. ' : 'Load latest replay · Gen ') + latest
+  assert(await load.and(button(page, label)).isVisible())
+  const pinned = await inspectReplay(page, run, { earlier: true, pinned: true })
+  assert.equal(pinned.recorded, before.recorded)
+  assert.equal(await timeline(page).inputValue(), String(position))
+  assert.deepEqual(await cards.allTextContents(), values)
+  assert.equal(await stats.innerText(), rates)
+  const readings = await replayReadings(page, run, pinned.tape, position)
+  await shot(page.locator('.playback'), run, 'pinned')
+  if (fr) await load.tap()
+  else await load.press('Enter')
+  const updated = await inspectReplay(page, run)
+  assert.equal(updated.recorded, latest)
+  assert.equal(await timeline(page).inputValue(), '0')
+  assert.equal(await load.count(), 0)
+  if (!fr) {
+    const focused = button(page, 'Latest replay loaded').and(page.locator(':focus'))
+    assert(await focused.isVisible() && await focused.isDisabled())
+  }
+  run.pinned = { position, recorded: pinned.recorded, title: pinned.titles[1], readings, latest, label }
+  await button(page, fr ? 'Groupe' : 'Group').click()
+  return paused
 }
 
 async function earlierReplay(page, run, pilots) {
@@ -1017,8 +1113,9 @@ async function train(page, run) {
   run.pause = await pause(page, run)
   assert.notEqual(run.pause.positionMs, null)
   await compactLabels(page, run, false)
+  const previous = run.fallback ? run.pause : await pinReplay(page, run)
   await action(page).press('Enter')
-  await page.waitForFunction(previous => document.querySelector('progress')?.value > previous, run.pause.paused)
+  await page.waitForFunction(value => document.querySelector('progress')?.value > value, previous.paused)
   run.pause.resumed = await progress.evaluate(p => p.value)
   await change(0)
   await shot(page, run, 'graphics-off')
@@ -1052,6 +1149,9 @@ async function train(page, run) {
     await editor.invalid('-0.5.2')
     assert(await bot(page, 'resume').isEnabled(), 'An invalid draft blocked the saved level')
     await editor.close()
+    const pending = run.fr ? '0' : run.custom.seed === 17 ? '18' : '17'
+    run.resumeSeed = await pendingSeed(page, pending, run.fr)
+    assert(await bot(page, 'resume').isEnabled(), 'A pending seed blocked the saved level')
   }
   const recovery = await start(page, run, pilots, 100, { resume: true })
   assert.deepEqual(recovery.job.plan, job.plan, 'Custom route or rewards changed on recovery')
@@ -1062,6 +1162,7 @@ async function train(page, run) {
   }
   run.stopped = await stopTrial(page, run, recovery.worker, recovery.job)
   assert.equal(run.stopped.id, stopped.id)
+  assert.equal(run.stopped.planSeed, stopped.planSeed)
   assert.deepEqual(run.stopped.scores.slice(0, stopped.scores.length), stopped.scores)
   if (testRewards(run)) {
     const editor = await elapsedEditor(page, run)
@@ -1071,25 +1172,31 @@ async function train(page, run) {
   }
 }
 
-function checkReadings(fields, fr, start) {
-  for (const command of fr ? ['Gauche', 'Droite'] : ['Left', 'Right']) {
+function checkReadings(fields, fr, ms, frame) {
+  const commands = fr ? ['Gauche', 'Droite'] : ['Left', 'Right']
+  const percent = new Intl.NumberFormat(fr ? 'fr' : 'en', { style: 'percent', maximumFractionDigits: 1 })
+  assert(frame.t >= 0 && frame.t <= ms, 'Missing worker frame at ' + ms)
+  assert.equal(frame.choices?.length, 2, 'Expected both recorded commands')
+  for (const [index, command] of commands.entries()) {
     const text = fields[command]
     assert.match(text, fr ? /^\d+(,\d)?\s%$/ : /^\d+(\.\d)?%$/, command + ' command')
     const value = parseFloat(text.replace(',', '.'))
     assert(value <= 100, command + ' command out of range')
-    if (start) assert.equal(value, 0, command + ' must start idle')
+    if (!ms) assert.equal(value, 0, command + ' must start idle')
+    assert.equal(text, percent.format(frame.choices[index]), command + ' at worker frame ' + frame.t)
   }
   const hp = fields[fr ? 'PV' : 'HP']
   assert.match(hp, /^\d+$/)
   assert(Number(hp) <= 100)
+  assert.equal(Number(hp), frame.hp, 'HP at worker frame ' + frame.t)
   return hp
 }
 
 // Fresh comparisons record both commands. Check their displayed percentages
 // at the same positions as HP and memory, including the shorter flight's end.
-async function replayReadings(page, run, recorded, duration) {
+async function replayReadings(page, run, tape, pinnedAt) {
   const { fr } = run
-  const caption = (fr ? 'Mémoire en rediffusion · Gén. ' : 'Replay memory · Gen ') + recorded
+  const caption = (fr ? 'Mémoire en rediffusion · Gén. ' : 'Replay memory · Gen ') + tape.generation
   const panel = page.locator('section.activity details').filter({ has: page.getByText(caption, { exact: true }) })
   const toggle = panel.locator('summary')
   await toggle.press('Enter')
@@ -1101,26 +1208,31 @@ async function replayReadings(page, run, recorded, duration) {
   assert.equal(pilots.length, 2)
   for (const pilot of pilots) assert.equal(await pilot.locator('.units dd').count(), 16)
   const results = await resultHealth(page, fr)
-  run.readings = {}
-  for (const ms of [0, Math.round(duration * 0.55), duration]) {
-    await seek(page, ms)
+  const duration = Number(await timeline(page).getAttribute('max'))
+  const byTime = {}
+  assert.deepEqual(tape.readings.map(entry => entry.ms), [0, Math.round(duration * 0.55), duration])
+  for (const { ms, pilots: frames } of tape.readings) {
+    if (pinnedAt !== undefined && ms !== pinnedAt) continue
+    if (pinnedAt === undefined) await seek(page, ms)
+    else assert.equal(await timeline(page).inputValue(), String(ms))
     const readings = {}
     for (const [i, pilot] of pilots.entries()) {
       const row = pilot.locator('.readings')
       assert.equal(await row.getAttribute('aria-label'), fr ? 'Commandes et santé' : 'Commands and health')
       const heading = await pilot.locator('h3').textContent()
       const fields = await row.evaluate(namedFields)
-      const hp = checkReadings(fields, fr, ms === 0)
+      const hp = checkReadings(fields, fr, ms, frames[i])
       if (ms === duration) {
-        assert.notEqual(heading, run.readings[0][columns[i]].heading, 'Replay sample time did not advance')
+        assert.notEqual(heading, byTime[0][columns[i]].heading, 'Replay sample time did not advance')
         assert.equal(hp, results[i], columns[i] + ' final HP differs from result card')
       }
       readings[columns[i]] = { heading, ...fields }
     }
-    run.readings[ms] = readings
-    if (ms > 0 && ms < duration) await shot(panel, run, 'replay-readings')
+    byTime[ms] = readings
+    if (ms > 0 && ms < duration && pinnedAt === undefined) await shot(panel, run, 'replay-readings')
   }
   await toggle.press('Enter')
+  return byTime
 }
 
 async function replayRate(page, run, duration) {
@@ -1187,7 +1299,7 @@ async function compare(page, run) {
   await shot(results, run, 'results')
   await slider.press('End')
   assert.equal(Number(await slider.inputValue()), duration)
-  await replayReadings(page, run, current.recorded, duration)
+  run.readings = await replayReadings(page, run, current.tape)
   await replayRate(page, run, duration)
   assert.equal(await results.innerText(), run.results)
   await button(page, fr ? 'Groupe' : 'Group').click()
@@ -1222,6 +1334,40 @@ async function editors(page, run) {
   run.look = await recordingDescription(page, run.fr, run.randomReplay.seed, run.titles)
 }
 
+async function credits(page, run) {
+  const viewport = page.viewportSize()
+  const footer = page.getByTestId('notices')
+  const title = run.fr ? 'Crédits et licences' : 'Credits and licenses'
+  const toggle = footer.getByText(title, { exact: true })
+  const first = footer.locator('section summary').first()
+  const text = footer.locator('pre').first()
+  try {
+    if (run.fr) await page.setViewportSize({ width: 320, height: viewport.height })
+    assert(await first.isHidden())
+    await toggle.press('Enter')
+    assert.deepEqual(await footer.locator('h2').allTextContents(), run.fr
+      ? ['Interface et graphismes', 'Moteur de vol', 'Polices']
+      : ['Interface and graphics', 'Flight engine', 'Fonts'])
+    await page.keyboard.press('Tab')
+    assert(await first.and(page.locator(':focus-visible')).isVisible())
+    await page.keyboard.press('Space')
+    assert(await text.isVisible())
+    assert.equal(await text.getAttribute('lang'), 'en')
+    run.notices = await text.evaluate(el => ({
+      width: innerWidth, pageWidth: document.documentElement.scrollWidth,
+      overflow: el.scrollWidth - el.clientWidth, characters: el.innerText.trim().length,
+    }))
+    assert(run.notices.characters > 0 && run.notices.overflow <= 1)
+    assert(run.notices.pageWidth <= run.notices.width)
+    await first.press('Space')
+    assert(await text.isHidden())
+    await toggle.press('Enter')
+    assert(await first.isHidden())
+  } finally {
+    if (run.fr) await page.setViewportSize(viewport)
+  }
+}
+
 async function history(page) {
   return rows(page).evaluateAll(list => list.map(row => [...row.cells].map(cell => cell.textContent)))
 }
@@ -1254,6 +1400,7 @@ async function finalOutcomes(page, run) {
 
 async function loadedBot(page, expected) {
   assert.deepEqual(await checkpoint(page), expected)
+  await replacementNotice(page, false, expected.scores.length === expected.rounds)
   await checkLength(page, expected.total, expected.screens)
   // Saved scores survive a reload or selection. Replay tapes are session-only.
   assert(await page.getByTestId('compare').isDisabled())
@@ -1337,9 +1484,18 @@ async function recover(page, run, first) {
   await finished(page, run, job)
   await graphicsOff(page, run)
   await bot(page, 'status').filter({ hasText: 'Another tab changed this bot' }).waitFor()
+  assert(await bot(page, 'unsaved').isVisible())
+  assert.equal(await bot(page, 'retry-save').count(), 0, 'Conflicts cannot overwrite another tab')
   run.controlOutcomes = await finalOutcomes(page, run)
   assert.deepEqual(run.controlOutcomes, run.recoveredOutcomes)
-  await page.reload()
+  // Only discard the stale test copy after comparing it with the saved one.
+  const leave = dialog => {
+    if (dialog.type() === 'beforeunload') return dialog.accept()
+    report.errors.push('Unexpected dialog on stale tab: ' + dialog.type())
+    return dialog.dismiss()
+  }
+  page.once('dialog', leave)
+  try { await page.reload() } finally { page.off('dialog', leave) }
   await loadedBot(page, run.resumed)
   assert.equal(await bot(page, 'resume').count(), 0)
 }
@@ -1375,6 +1531,78 @@ async function longerCourses(page, run) {
   await page.reload()
   await loadedBot(page, run.longest)
   assert.deepEqual(await customChoices(page, picks, edits, true), run.longCustom)
+}
+
+// Inject a single failure before the transaction opens, only in this offline
+// test document. Every retry goes to the original IndexedDB implementation.
+function failBotTransaction(mode) {
+  if (location.protocol !== 'file:' || window !== window.top) return
+  const transaction = IDBDatabase.prototype.transaction
+  IDBDatabase.prototype.transaction = function (stores, access, ...rest) {
+    const target = Array.isArray(stores) && stores.includes('bots') && (mode === 'readwrite' || stores.length === 1)
+    if (this.name === 'darwins-drones-bots' && access === mode && target) {
+      IDBDatabase.prototype.transaction = transaction
+      const error = mode === 'readwrite' ? 'QuotaExceededError' : 'InvalidStateError'
+      window.journeyStorageFault = { mode, error }
+      throw new DOMException('Offline journey storage test', error)
+    }
+    return transaction.call(this, stores, access, ...rest)
+  }
+}
+
+async function retryList(page, run, first) {
+  const reader = await page.context().newPage()
+  try {
+    await reader.addInitScript(failBotTransaction, 'readonly')
+    await reader.goto(url)
+    const retry = bot(reader, 'retry-list').and(button(reader, 'Retry loading bots'))
+    await retry.waitFor()
+    run.listFault = await reader.evaluate(() => window.journeyStorageFault)
+    assert.equal(run.listFault.error, 'InvalidStateError')
+    assert(await retry.isEnabled() && await bot(reader, 'name').isEditable())
+    assert.equal(await bot(reader, 'status').getAttribute('role'), 'alert')
+    await bot(reader, 'name').fill('Draft')
+    await retry.press('Enter')
+    const select = bot(reader, 'select')
+    await select.waitFor()
+    assert.equal(await bot(reader, 'name').inputValue(), 'Draft', 'Retry discarded the unsaved draft')
+    assert.equal(await retry.count(), 0)
+    // The failed fifth-generation write must have left generation four intact.
+    await select.selectOption(first.id)
+    await loadedBot(reader, first)
+  } catch (error) {
+    await shot(reader, run, 'list-failed').catch(e => report.errors.push(e.message))
+    throw error
+  } finally {
+    await reader.close()
+    await page.bringToFront()
+  }
+}
+
+async function retryCheckpoint(page, run, first) {
+  await page.evaluate(failBotTransaction, 'readwrite')
+  const { job } = await start(page, run, 16, 1)
+  await finished(page, run, job)
+  const retry = bot(page, 'retry-save').and(button(page, 'Retry save'))
+  await retry.waitFor()
+  run.saveFault = await page.evaluate(() => window.journeyStorageFault)
+  assert.equal(run.saveFault.error, 'QuotaExceededError')
+  assert(await retry.isEnabled() && await bot(page, 'unsaved').isVisible())
+  assert.equal(await bot(page, 'unsaved').getAttribute('role'), 'alert')
+  assert.equal(await bot(page, 'status').getAttribute('data-state'), 'tab')
+  assert.match(await bot(page, 'status').innerText(), /Storage full/)
+  assert.equal(await bot(page, 'select').inputValue(), first.id)
+  const scores = await history(page)
+  await shot(bot(page, 'memory'), run, 'unsaved')
+  await retryList(page, run, first)
+  await retry.press('Enter')
+  const restored = await checkpoint(page)
+  assert.equal(await retry.count(), 0)
+  assert.equal(await bot(page, 'unsaved').count(), 0)
+  assert.equal(restored.trainingSeed, job.trainingSeed)
+  assert.deepEqual(restored.scores, scores)
+  assert(await page.getByTestId('compare').isEnabled(), 'Retry dropped the replay')
+  return restored
 }
 
 async function savedBots(page, run) {
@@ -1419,12 +1647,13 @@ async function savedBots(page, run) {
   await loadedBot(page, second)
   await select.selectOption(first.id)
   await loadedBot(page, first)
-  await finishTrial(page, run, 16, 1)
-  const unlocked = await checkpoint(page)
+  const unlocked = await retryCheckpoint(page, run, first)
   assert.equal(unlocked.id, first.id)
   assert.equal(unlocked.total, 5)
   await checkLength(page, unlocked.total, 2, true)
   await shot(bot(page, 'memory'), run, 'unlocked')
+  await page.reload()
+  await loadedBot(page, unlocked)
   await recover(page, run, unlocked)
   await longerCourses(page, run)
   await select.selectOption(second.id)
@@ -1444,6 +1673,7 @@ async function journey(page, run) {
   await checkCourses(page, run)
   if (run.id === 'memory') return savedBots(page, run)
 
+  if (!run.fallback) await typePopulation(page, run)
   await chamber(page, run)
   await train(page, run)
   await fullyRandom(page, run.fr).check()
@@ -1466,6 +1696,7 @@ async function journey(page, run) {
   assert.equal(random.plan.style, 'random')
   await compare(page, run)
   await editors(page, run)
+  if (!run.fallback) await credits(page, run)
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Horizontal overflow')
 }
 

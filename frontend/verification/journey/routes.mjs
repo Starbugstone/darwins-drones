@@ -4,6 +4,18 @@ import assert from 'node:assert/strict'
 // Never send requests, inspect save contents or retain flight tapes.
 export function observeRoutes() {
   const post = Worker.prototype.postMessage
+  // Keep only the two command pairs at the three positions the player inspects.
+  // The shorter tape holds its last frame while the longer one continues.
+  function readings(early, latest) {
+    const end = Math.max(early.ms, latest.ms)
+    return [0, Math.round(end * 0.55), end].map(ms => ({
+      ms,
+      pilots: [early, latest].map(({ tape }) => {
+        const frame = tape.frames.findLast(frame => frame.t <= ms)
+        return { t: frame?.t, hp: frame?.hp, choices: frame?.choices }
+      }),
+    }))
+  }
   const course = ({ length, height, screenWidth, timeLimitMs, gate, gateWindow, checkpoints, finish, finishWindow, hazards }) =>
     ({ length, height, screenWidth, timeLimitMs, gate, gateWindow, checkpoints, finish, finishWindow, hazards })
   Worker.prototype.postMessage = function (request, ...rest) {
@@ -34,6 +46,7 @@ export function observeRoutes() {
           const farthest = frames.reduce((best, frame) => frame.x > best.x ? frame : best)
           recording.comparisons.push({
             generation, seed, early: course(early.tape), latest: course(latest.tape),
+            readings: readings(early, latest),
             startX: frames[0].x, farthest: { x: farthest.x, ms: farthest.t },
           })
         }
@@ -100,25 +113,61 @@ async function offers(page) {
   return descriptions(cards)
 }
 
-export async function repeatSeed(page) {
+// A draft must survive blur, without changing the course or letting the player
+// start with a different value. Resume can still restore the saved plan.
+export async function pendingSeed(page, text, fr) {
+  const field = control(page, 'seed')
+  const applied = await field.inputValue()
+  assert.notEqual(text, applied)
+  await field.press('ControlOrMeta+a')
+  await field.pressSequentially(text)
+  await field.press('Tab')
+  assert.equal(await field.inputValue(), text)
+  assert.equal(await control(page, 'apply').isDisabled(), text === '0')
+  if (text === '0') assert.equal(await field.getAttribute('aria-invalid'), 'true')
+  const hint = await field.evaluate(el => document.getElementById(el.getAttribute('aria-describedby'))?.innerText)
+  assert(hint?.includes((fr ? 'Graine actuelle ' : 'Current seed ') + applied + '.'))
+  assert(await page.getByTestId('training-action').isDisabled())
+  const fix = page.getByTestId('fix-setup')
+  const name = fr ? 'Vérifier la graine du plan' : 'Review plan seed'
+  assert(await fix.and(page.getByRole('button', { name, exact: true })).isVisible())
+  assert.equal(await fix.getAttribute('data-pending'), 'seed')
+  assert(await control(page, 'revert').isEnabled())
+  return { applied, draft: text, hint }
+}
+
+export async function repeatSeed(page, fr) {
   const input = control(page, 'seed')
   const apply = control(page, 'apply')
+  const action = page.getByTestId('training-action')
   const seed = await input.inputValue()
   await control(page, 'section').nth(0).click()
   const first = await offers(page)
-  await input.fill('0')
-  assert.equal(await input.getAttribute('aria-invalid'), 'true')
-  assert(await apply.isDisabled())
+  const invalid = await pendingSeed(page, '0', fr)
+  await page.getByTestId('fix-setup').press('Enter')
+  await input.and(page.locator(':focus')).waitFor()
   await input.press('Escape')
   assert.equal(await input.inputValue(), seed)
+  assert(await action.isEnabled())
+  const revert = control(page, 'revert')
+  await pendingSeed(page, seed === '17' ? '18' : '17', fr)
+  if (fr) await revert.tap()
+  else await revert.press('Enter')
+  assert.equal(await input.inputValue(), seed)
+  assert.deepEqual(await offers(page), first)
   await control(page, 'reroll').click()
   const rerolled = await input.inputValue()
   assert.notEqual(rerolled, seed)
-  await input.fill(seed)
-  await apply.click()
+  const previous = await offers(page)
+  const pending = await pendingSeed(page, seed, fr)
+  assert.deepEqual(await offers(page), previous, 'Typing a seed replaced the current choices')
+  if (fr) await apply.tap()
+  else await input.press('Enter')
   assert(await apply.isDisabled())
+  assert(await action.isEnabled())
+  assert.equal(await input.inputValue(), seed)
   assert.deepEqual(await offers(page), first, 'Reapplying the seed did not reproduce the cards')
-  return { seed, rerolled }
+  return { seed, rerolled, invalid, pending }
 }
 
 export async function undoReroll(page, draft) {

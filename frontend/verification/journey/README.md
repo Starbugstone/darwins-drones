@@ -15,7 +15,9 @@ Each visual journey starts on a two-screen **Open chamber** with 256 pilots and 
 
 Compare `fresh-group` with `inherited-group`. One extra generation with 16 pilots tests a continued level with one unchanged, ten mutated and one fresh pilot visible. The journey reduces the displayed group to three, two and one, then restores twelve. Each job’s `groups` records the visible caption, slots and generation. During live training, **Show latest group** must advance the displayed recording. Hiding graphics or opening a comparison must remove the group labels.
 
-The custom planner offers five illustrated paths per screen. The **Plan seed** must reproduce the choices. Undo must restore the selected section and the summary of its original pick and edits. The training report and Bot memory must show the worker’s **training seed**. The comparison heading and scene description must use the recorded **cave seed**.
+The custom planner offers five illustrated paths per screen. Typing a **Plan seed** leaves the existing choices and applied seed in view until the player applies or reverts the draft. A pending seed or invalid zero blocks a new run. Resume must discard either draft. Undo must restore the selected section and the summary of its original pick and edits. The training report and Bot memory must show the worker’s **training seed**. The comparison heading and scene description must use the recorded **cave seed**.
+
+The desktop and mobile journeys type a population of 512 one key at a time with 64 pilots visible. Check `populationDraft` for the intermediate 51. Visibility must stay at 64 through the final commit. The test restores the defaults before training. After a completed level, the visible warning linked to **Next level** must explain when the previous population is replaced.
 
 A new bot trains on a drop and chimney with 12, 0 and 1 visible. **Resume** continues a paused worker. After **Stop** and reload, **Resume this level** must restore the saved generation, scores, training seed and plan. **Next level** starts a four-screen random course with a new training seed and the same bot’s accumulated progress. Shortening the next draft, toggling trails and sensors, and visiting Workshop and Profile must preserve the recorded comparison.
 
@@ -25,13 +27,15 @@ Use Linux for the desktop and mobile journeys. Each launches a fresh headless Ch
 
 ```sh
 export PLAYWRIGHT_ROOT="$PWD/arcade-tests" CHROME_BIN=''
-runner=frontend/verification/journey/journey.mjs
-BUILD_REVISION=1661c56afe313804480f8305fe8a8fca8a384fa4 node "$runner" /absolute/before.html /absolute/before-evidence --only=desktop
-BUILD_REVISION=f4dc08e3f2b396088668a5f2441bed93b704188f node "$runner" /absolute/comma-bug.html /absolute/comma-evidence --only=mobile
-node "$runner" /absolute/after.html /absolute/after-evidence --memory
+legacy=/absolute/34ed5db/frontend/verification/journey/journey.mjs
+BUILD_REVISION=1661c56afe313804480f8305fe8a8fca8a384fa4 node "$legacy" /absolute/before.html /absolute/before-evidence --only=desktop
+BUILD_REVISION=f4dc08e3f2b396088668a5f2441bed93b704188f node "$legacy" /absolute/comma-bug.html /absolute/comma-evidence --only=mobile
+node frontend/verification/journey/journey.mjs /absolute/after.html /absolute/after-evidence --memory
 ```
 
-The first two commands target known failures in Chromium 149. The earlier build sent `+0.5` for a typed `-0.5`. The first fix still sent `-3` for French `-0,5` by keyboard and paste. The desktop and mobile journeys each run four one-generation continuations with 16 pilots. Typing and pasting both `-0.5` and `-0,5` must produce `-0.5` in the field, its accessible value, the slider and each worker’s `plan.weights.time`.
+The first two commands target known failures in Chromium 149. The earlier build sent `+0.5` for a typed `-0.5`. The first fix still sent `-3` for French `-0,5` by keyboard and paste. Use the runner at `34ed5db` with these historical builds because they predate the setup and replay controls.
+
+The desktop and mobile journeys each run four one-generation continuations with 16 pilots. Typing and pasting either spelling must show `-0.5` in English and `-0,5` in French. The accessible value, slider and worker’s `plan.weights.time` must all equal numeric `-0.5`. A separate keypad check enters zero, activates the sign button and types the fractional part without a minus key.
 
 Inspect the `signed-reward` and `pasted-reward` screenshots and each run’s `rewardEdits`, `invalidRewards` and `jobs` in `report.json`. Empty, malformed, out-of-range and excess-precision drafts must stay visible and block Start or Next level. The journey checks the correction shortcut, both arrow controls, reset, presets and localized effects and warnings.
 
@@ -45,10 +49,16 @@ Compare `chamber-full`, `chamber-scroll`, `chamber-follow` and `chamber-restored
 
 English desktop and French mobile briefly resize to 320 CSS pixels for `compact-training` and `compact-comparison`. These captures show the flight panel with its controls. The journey checks label bounds. Inspect the canvas tags for overlap.
 
+The keyboard check opens the credits footer and the first license, then closes both. The `notices` entry records page width and license overflow, including French at 320 CSS pixels.
+
 The replay legend and result cards must agree on each champion’s origin and recorded generation. The accessible scene description must pair each title with the correct line style and final HP. Activity uses shorter headings and a separate generation label. Inspect `mobile-first-comparison.png` and `mobile-inherited-comparison.png` at the starting position for overlapping tags. Compare `last-recorded-scene` with `last-recorded` to review the earlier replay.
+
+For `pinned`, the player pauses a comparison by seeking to 55% and lets training advance until a newer worker recording arrives. The generation, position, cards and comparison table must hold until the player loads the latest replay. Both the paused comparison and the final random course check each champion’s displayed commands and HP against the last worker frame at or before the inspected time. The observer retains those readings at the start, 55% and end.
 
 The `run-details` capture shows game seconds per active second and the idle playback indicator. The save row must match the generation and byte count from the worker. After recovery the save includes restored generations, while throughput counts only new work. Quarter-speed playback checks the callback rate when the replay lasts at least two sampling windows. The `replay-readings` capture shows both champions’ commands and HP. Saved history alone must show no live measurements.
 
 The memory journey renames Pip after four generations of **First flight**, trains another bot on **Wide bend**, then returns to Pip for the fifth generation. Only Pip gains a third screen. A second tab resumes a partial three-screen level with a different visible count. Its results must match the original paused worker’s final scores and champion comparison. The stale tab must report a conflict and leave the recovered save intact. Pip continues to six screens, gaining one per five lifetime generations. Reload must restore all six sections and scores without replay tapes. Switching bots must restore the other bot’s two-screen limit.
+
+The memory journey simulates two transient IndexedDB failures in disposable local pages. It raises `QuotaExceededError` on the fifth generation’s bot write and `InvalidStateError` on a separate tab’s initial bot list read. Each hook restores the original transaction method before throwing. The list retry must preserve a draft and reveal the intact fourth generation. The save retry must keep the replay available in the current page. After reload, the fifth generation’s scores must still match. No checkpoint data is read or fabricated by the hooks.
 
 Inspect the training and comparison PNGs for bot visibility and composition. Scene captures require the entire cave view to fit the viewport and hold the same bounds for two frames. Changed scene hashes detect frozen images but cannot judge visual quality. `report.json` includes the invocation, checkout, HTML and script SHA-256 digests, browser version, launch options, canvas contexts, scene bounds, worker timings, results, errors and teardown status. Set `BUILD_REVISION` if the build revision is known separately. Frame intervals sample browser animation callbacks during playback on this machine. They do not measure GPU throughput or physical mobile performance.
