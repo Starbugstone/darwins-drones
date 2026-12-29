@@ -445,6 +445,23 @@
   .prism-cup .pc-record .pc-time { font-size: 13cqi; }
 }
 
+@media (forced-colors: active) {
+  .prism-cup .pc-medal {
+    padding: 0;
+    row-gap: .5em;
+    border: 2px solid CanvasText;
+    border-radius: 50%;
+    background: Canvas;
+    color: CanvasText;
+    filter: none;
+  }
+  .prism-cup .pc-medal strong {
+    position: static;
+    line-height: 1.2;
+    color: inherit;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .prism-cup:not(.pc-static) .pc-portrait img { animation: pc-bob 3s ease-in-out infinite; }
   .prism-cup.pc-result .pc-portrait img { animation-iteration-count: 1; }
