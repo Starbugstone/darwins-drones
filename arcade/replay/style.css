@@ -340,6 +340,8 @@
 }
 
 .prism-cup .pc-medal strong {
+  position: relative;
+  bottom: .125em;
   font: var(--pc-display);
   font-size: 3.2em;
   line-height: .96;
