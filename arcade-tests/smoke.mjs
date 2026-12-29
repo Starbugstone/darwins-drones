@@ -88,6 +88,18 @@ async function checkHome(page, label, theme) {
   await checkView(page, label);
 }
 
+async function checkPilot(main, fernAvatar) {
+  const pip = 'img[src$="/pip.webp"]';
+  await main.locator(`.cup-pip ${pip}`).waitFor();
+  const pilot = main.locator('.cup-pilot');
+  await pilot.getByText(fernAvatar ? 'Fern' : 'Pip', { exact: true }).waitFor();
+  const badge = pilot.locator('.cup-portrait');
+  if (!fernAvatar) return badge.locator(`${pip}:only-child`).waitFor();
+  const avatar = badge.locator('svg[aria-hidden="true"]:only-child');
+  await avatar.waitFor();
+  assert.equal(await avatar.innerHTML(), fernAvatar, 'Pilot badge should match Fern’s standings portrait');
+}
+
 async function settings(page, narrow, prefix) {
   const size = () => page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
   const before = await size();
@@ -180,11 +192,16 @@ async function shell(page, variant, narrow) {
   await checkHome(page, prefix + '-home', /Prism Grotto/i);
 
   if (composed) {
+    await checkPilot(main);
     await menu('tiles');
     await studio(page, prefix);
     await menu('standings');
     await createProfile(page, prefix, true);
+    const fern = main.getByRole('rowheader', { name: /Fern/ });
+    const avatar = await fern.locator('svg[aria-hidden="true"]').innerHTML();
     await menu('home');
+    await checkPilot(main, avatar);
+    await checkView(page, prefix + '-personalized');
   }
 
   const replay = main.getByRole('link', { name: 'Watch replay' });
@@ -218,6 +235,7 @@ async function shell(page, variant, narrow) {
   }
   await menu('home');
   await replay.waitFor();
+  if (composed) await checkPilot(main);
   await settings(page, narrow, prefix);
   await main.getByRole('link', { name: 'Résultats' }).click();
   await page.waitForURL(start + '#results');
