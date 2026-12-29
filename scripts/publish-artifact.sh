@@ -20,14 +20,24 @@ head=$(remote_head "$source_branch") # A separate assignment, so a failed lookup
 
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
-mkdir "$work/source" "$work/artifact"
-git archive "$sha" site scripts/o2switch | tar -xf - -C "$work/source"
-mv "$work/source/site" "$work/artifact/public"
-mv "$work/source/scripts/o2switch" "$work/artifact/installer"
-printf '{"branch":"%s","commit":"%s"}\n' "$source_branch" "$sha" > "$work/artifact/source.json"
-
 export GIT_INDEX_FILE="$work/index"
-git --work-tree="$work/artifact" add --all --force .
+# Copy Git objects directly. Tree IDs cover every path, mode and byte, including nested files.
+holding=d1901b4a097e4cde675937e3cb06ed4c123602b7
+[[ "$(git ls-tree "$sha" site)" == "040000 tree $holding"$'\tsite' ]] || {
+  echo 'Expected the reviewed site/ holding page and .htaccess.' >&2; exit 1
+}
+git read-tree --prefix=installer/ "$sha:scripts/o2switch"
+git read-tree --prefix=public/ "$sha:site"
+if [[ "$source_branch" == develop ]]; then
+  reviewed=622ecbaf4024811f9a4763c1fd88a7befdcd3815
+  [[ "$(git ls-tree "$sha" arcade)" == "040000 tree $reviewed"$'\tarcade' ]] || {
+    echo 'Preprod requires the reviewed arcade/ tree. See docs/deployment.md.' >&2; exit 1
+  }
+  git update-index --force-remove public/index.html
+  git read-tree --prefix=public/ "$sha:arcade"
+fi
+record=$(printf '{"branch":"%s","commit":"%s"}\n' "$source_branch" "$sha" | git hash-object -w --stdin)
+git update-index --add --cacheinfo 100644 "$record" source.json
 tree=$(git write-tree)
 parent=()
 if previous=$(remote_head "$deploy_branch"); then
