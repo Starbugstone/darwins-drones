@@ -136,6 +136,8 @@ export function mount(root, { lang = 'en', large = false, reduced = false, parti
 
   // Display board
 
+  // Speaks only for changes that leave focus where it was. When focus lands on the new mosaic's name
+  // or tile, that is announced already, so the last message is cleared instead of going stale.
   const status = el('p', { class: 'pt-hidden', role: 'status' });
   const boardName = el('h3', { tabindex: '-1' });
   const boardNote = el('p');
@@ -227,6 +229,7 @@ export function mount(root, { lang = 'en', large = false, reduced = false, parti
     state.mosaic = index;
     state.cell = focusCell(index);
     state.sample = null;
+    status.textContent = '';
     drawMosaic();
   }
 
@@ -258,6 +261,7 @@ export function mount(root, { lang = 'en', large = false, reduced = false, parti
     cells[index].node.setAttribute('tabindex', '0');
     state.cell = index;
     state.sample = null;
+    status.textContent = '';
     drawCloseUp();
     if (focus) cells[index].node.focus();
   }

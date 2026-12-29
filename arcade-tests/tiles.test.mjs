@@ -151,6 +151,32 @@ test('the palette changes the close-up and never the mosaic', () => {
   assert.match(page.root.byClass('pt-count')[0].textContent, /isn’t used/);
 });
 
+test('the status message never outlives what it describes', () => {
+  const page = show();
+  const status = () => page.root.all((node) => node.getAttribute('role') === 'status')[0].textContent;
+  const sample = () => {
+    page.labelled('Radiant sun').click();
+    assert.match(status(), /^Radiant sun, /);
+  };
+  page.labelled('Previous mosaic').click();
+  assert.equal(status(), 'Moonglass Atrium is on the board.');
+  page.cards[3].click();
+  assert.equal(status(), '');
+  page.labelled('Next mosaic').click();
+  assert.equal(status(), 'Copper Bloom is on the board.');
+  page.root.byClass('pt-main')[0].click();
+  assert.equal(page.name(), 'Prism Grotto');
+  assert.equal(status(), '');
+
+  sample();
+  page.cells[0].click();
+  assert.equal(status(), '');
+  sample();
+  page.press('ArrowRight', 0);
+  assert.equal(page.selected(), 1);
+  assert.equal(status(), '');
+});
+
 test('spotlight dims other shapes, and nothing when the shape is not in the mosaic', () => {
   const page = show();
   const spotlight = page.root.all((node) => node.name === 'button' && node.textContent === 'Spotlight this shape')[0];
