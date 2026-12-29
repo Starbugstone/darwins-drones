@@ -198,6 +198,13 @@
       &[aria-pressed="true"] { forced-color-adjust: none; border-color: Highlight; outline-color: Highlight; background: Highlight; color: HighlightText; }
       &:focus-visible { outline-color: CanvasText; }
     }
+    /* The amber fill goes too, so a pressed toggle gets a system fill and a ring inside its edge.
+       Keyboard focus keeps its own ring outside. */
+    .pt-button[aria-pressed="true"] {
+      position: relative; forced-color-adjust: none; border-color: Highlight; background: Highlight; box-shadow: none; color: HighlightText;
+      &::after { content: ""; position: absolute; inset: 2px; border: 2px solid HighlightText; border-radius: 0.5rem; }
+      &:focus-visible { outline-color: CanvasText; }
+    }
   }
 
   @media (hover: none) { .pt-keys { display: none; } }
