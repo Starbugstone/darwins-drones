@@ -6,6 +6,7 @@ const { createRequire } = require('node:module');
 const path = require('node:path');
 const { inspect } = require('node:util');
 
+const baselineChromium = '149.0.7827.55';
 const work = {
   workload: 'synthetic-v1',
   simulatedSecondsPerRun: 120,
@@ -85,15 +86,24 @@ async function browserReport(page, html) {
   return parseReport('Chromium #result', text);
 }
 
-async function runComparisons({ chromium, node, html, baseline = false, log = console.log }) {
-  const runtime = process.env.GITHUB_ACTIONS ? 'CI Node' : 'local Node';
+async function runComparisons({ chromium, node, html, baseline = false, log = console.log, env = process.env }) {
+  const ci = env.GITHUB_ACTIONS || (env.CI && env.CI !== 'false');
+  const runtime = ci ? 'CI Node' : 'local Node';
+  const executablePath = ci ? undefined : env.CHROME_BIN || undefined;
+  const source = executablePath ? 'local CHROME_BIN' : 'Playwright Chromium headless shell';
+  log(`Chromium vs ${runtime} | Browser source: ${source}`);
   const theta = node?.finalState?.theta;
   if (Number.isFinite(theta)) log(`${runtime} Math.cos(${theta}) = ${Math.cos(theta)}`);
 
   async function runProfile(name, args, check) {
-    const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN || undefined, args });
+    const browser = await chromium.launch({ headless: true, executablePath, args });
     try {
-      log(`${name} ${browser.version()} | V8 flag: ${args[0] ?? 'none'}`);
+      const version = browser.version();
+      log(`${name} ${version} | V8 flag: ${args[0] ?? 'none'}`);
+      if (baseline && version !== baselineChromium) {
+        throw new Error(`${name} baseline requires ${baselineChromium}, launched ${version}. ` +
+          'Use the Chromium headless shell installed by Playwright 1.61.1.');
+      }
       const page = await browser.newPage();
       const report = await browserReport(page, html);
       log(`${name} report ${JSON.stringify(report)}`);
@@ -102,7 +112,7 @@ async function runComparisons({ chromium, node, html, baseline = false, log = co
         log(`${name} Math.cos(${theta}) = ${cosine}`);
       }
       const outcome = check(node, report);
-      const warning = process.env.GITHUB_ACTIONS ? '::warning::' : 'WARNING ';
+      const warning = env.GITHUB_ACTIONS ? '::warning::' : 'WARNING ';
       const prefix = outcome === 'MATCH' ? '' : warning;
       log(`${prefix}${outcome} | ${name} vs ${runtime} (${node.workload}, six runs each)`);
     } finally {
@@ -125,8 +135,7 @@ async function main() {
   const { chromium } = arcade('playwright');
   const playwrightVersion = arcade('playwright/package.json').version;
   const revision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: __dirname, encoding: 'utf8' }).trim();
-  const label = process.env.GITHUB_ACTIONS ? 'Chromium vs CI Node' : 'Chromium vs local Node';
-  console.log(`${label} | ${revision} | Node ${process.version} | Playwright ${playwrightVersion}`);
+  console.log(`Revision ${revision} | Node ${process.version} | Playwright ${playwrightVersion}`);
   const baseline = args[0] === '--check-baseline';
   if (baseline) {
     assert.equal(process.versions.node, '24.19.0', 'The baseline requires Node 24.19.0');

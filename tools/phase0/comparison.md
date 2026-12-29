@@ -12,10 +12,10 @@ Use Node 24.19.0 at the root of a clean Git checkout.
 
 1. Run `node tools/phase0/compare.test.cjs`. The unit tests need no browser or dependencies.
 2. Install Playwright 1.61.1 with `npm ci --prefix arcade-tests --ignore-scripts --no-audit --no-fund`.
-3. Install Chromium with `arcade-tests/node_modules/.bin/playwright install chromium`.
+3. Install the Chromium headless shell with `arcade-tests/node_modules/.bin/playwright install --only-shell chromium`.
 4. Run `node tools/phase0/compare.cjs`.
 
-To use an existing Chromium, skip step 3. Set `CHROME_BIN` to the executable path for either command.
+To test a different stock Chromium locally, skip step 3. Set `CHROME_BIN` to the executable path.
 
 ```sh
 CHROME_BIN=/usr/bin/chromium node tools/phase0/compare.cjs
@@ -30,8 +30,13 @@ Each input report's `PASS` describes that runtime alone.
 Run the [Actions diagnostic](../../.github/workflows/phase0-comparison.yml) locally with one command.
 
 ```sh
-node tools/phase0/compare.cjs --check-baseline
+CHROME_BIN= node tools/phase0/compare.cjs --check-baseline
 ```
+
+Clearing `CHROME_BIN` selects Playwright's headless shell. You can also set
+`CHROME_BIN` locally to a matching executable. The diagnostic checks for
+Chromium `149.0.7827.55` before each browser loads the fixture. If the check
+fails, compare the logged browser source and version with the required version.
 
 Both profiles use the same Node report and generated HTML. Each runtime must
 report six repeatable runs and the documented work counts. The comparison
@@ -42,9 +47,10 @@ ignores timing and runtime metrics.
 2. Check the result for a fresh Chromium process with the V8 flag.
    The diagnostic requires `MATCH` for every numeric field, even if stock Chromium matched.
 
-Any invalid report or exception fails the diagnostic. In Actions, the workflow
-compares both profiles with CI Node on pull requests to `develop` that change
-`tools/phase0/` or the workflow itself.
+Any invalid report or exception fails the diagnostic. CI ignores `CHROME_BIN`
+and uses the headless shell installed by Playwright 1.61.1. The workflow runs
+on pull requests to `develop` that change `tools/phase0/`,
+`arcade-tests/package*.json`, or the workflow itself.
 
 ## Verify the recorded values
 

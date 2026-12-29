@@ -130,22 +130,26 @@ test('rejects missing or failed page output and uncaught errors even with valid 
 
 function browserStub(...reports) {
   const events = [];
+  const launches = [];
+  const versions = [];
   const chromium = {
-    async launch({ args }) {
-      events.push(['launch', ...args]);
+    async launch(options) {
+      launches.push(options);
+      events.push(['launch', ...options.args]);
+      const version = versions.shift() ?? '149.0.7827.55';
       const result = reports.shift();
       const page = new EventEmitter();
       page.setContent = html => events.push(['content', html]);
       page.evaluate = (fn, input) => input === undefined ? JSON.stringify(result) : fn(input);
       return {
-        version: () => 'test-version',
+        version: () => version,
         newPage: () => page,
         close: () => events.push(['close']),
       };
     },
   };
   const log = line => events.push(['log', line]);
-  return { events, options: { chromium, log, html: '<html></html>' } };
+  return { events, launches, versions, options: { chromium, log, html: '<html></html>' } };
 }
 
 test('default mode rejects the known stock mismatch and closes its only browser', async () => {
@@ -160,7 +164,7 @@ test('default mode rejects the known stock mismatch and closes its only browser'
 test('the diagnostic reports stock first and uses the same HTML in a fresh browser', async () => {
   const [node, stock] = recordedPair();
   const { events, options } = browserStub(stock, node);
-  await runComparisons({ ...options, node, baseline: true });
+  await runComparisons({ ...options, node, baseline: true, env: { GITHUB_ACTIONS: 'true' } });
   const flag = '--js-flags=--no-use-libm-trig-functions';
   assert.deepEqual(events.filter(([type]) => type !== 'log'), [
     ['launch'], ['content', options.html], ['close'],
@@ -168,12 +172,48 @@ test('the diagnostic reports stock first and uses the same HTML in a fresh brows
   ]);
   const outcomes = events.filter(([type, line]) => type === 'log' && line.includes('MATCH'));
   assert.equal(outcomes.length, 2);
-  assert.match(outcomes[0][1], process.env.GITHUB_ACTIONS
-    ? /^::warning::MISMATCH .*Stock Chromium vs CI Node/
-    : /^WARNING MISMATCH .*Stock Chromium vs local Node/);
+  assert.match(outcomes[0][1], /^::warning::MISMATCH .*Stock Chromium vs CI Node/);
   assert.match(outcomes[1][1], /^MATCH .*Flagged Chromium vs/);
   assert(events.indexOf(outcomes[0]) < events.findIndex(([type]) => type === 'close'));
-  assert(events.some(([, line]) => line === `Flagged Chromium test-version | V8 flag: ${flag}`));
+  assert(events.some(([, line]) => line === `Flagged Chromium 149.0.7827.55 | V8 flag: ${flag}`));
+});
+
+test('both CI launches use Playwright headless Chromium despite an inherited CHROME_BIN', async () => {
+  for (const marker of ['GITHUB_ACTIONS', 'CI']) {
+    const { launches, options } = browserStub(report(), report());
+    const env = { [marker]: 'true', CHROME_BIN: '/system/chromium' };
+    await runComparisons({ ...options, node: report(), baseline: true, env });
+    assert.equal(launches.length, 2);
+    for (const launch of launches) {
+      assert.equal(launch.headless, true);
+      assert.equal(launch.executablePath, undefined);
+    }
+  }
+});
+
+test('local CHROME_BIN supports other stock versions and matching baseline browsers', async () => {
+  const env = { CHROME_BIN: '/local/chromium' };
+  const stock = browserStub(report());
+  stock.versions.push('159.0.8154.58');
+  await runComparisons({ ...stock.options, node: report(), env });
+  assert.equal(stock.launches[0].executablePath, env.CHROME_BIN);
+  const paired = browserStub(report(), report());
+  await runComparisons({ ...paired.options, node: report(), baseline: true, env });
+  assert.deepEqual(paired.launches.map(launch => launch.executablePath), [env.CHROME_BIN, env.CHROME_BIN]);
+});
+
+test('either baseline browser with the wrong version closes before loading the fixture', async () => {
+  for (const [index, profile] of ['Stock', 'Flagged'].entries()) {
+    const { events, versions, options } = browserStub(report(), report());
+    versions[index] = '159.0.8154.58';
+    await assert.rejects(runComparisons({ ...options, node: report(), baseline: true }), {
+      message: `${profile} Chromium baseline requires 149.0.7827.55, launched 159.0.8154.58. ` +
+        'Use the Chromium headless shell installed by Playwright 1.61.1.',
+    });
+    assert.equal(events.filter(([type]) => type === 'content').length, index);
+    assert.equal(events.filter(([type]) => type === 'close').length, index + 1);
+    assert.deepEqual(events.at(-1), ['close']);
+  }
 });
 
 test('an unexpected stock difference stops the diagnostic before the second launch', async () => {
