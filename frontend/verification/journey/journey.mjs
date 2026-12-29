@@ -6,6 +6,7 @@ import { createRequire } from 'node:module'
 import { isAbsolute, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
+import { artwork, graphicsMenu, observeRenderer, surfaceState } from './graphics.mjs'
 import { checkElapsedReward, checkRewardFields, clipboardOptions, elapsedEditor, testRewards } from './rewards.mjs'
 import {
   checkChoices, checkLength, checkPlan, checkRecordings, chooseLength, customChoices,
@@ -31,6 +32,7 @@ const report = {
     cwd: new URL('.', import.meta.url), encoding: 'utf8',
   }).stdout?.trim() || null,
   htmlSha256: digest(await readFile(file)), scriptSha256: digest(await readFile(new URL(import.meta.url))),
+  graphicsSha256: digest(await readFile(new URL('./graphics.mjs', import.meta.url))),
   rewardsSha256: digest(await readFile(new URL('./rewards.mjs', import.meta.url))),
   routesSha256: digest(await readFile(new URL('./routes.mjs', import.meta.url))),
   node: process.version, playwright: require(join(pkg, 'package.json')).version, runs: [], errors: [],
@@ -247,24 +249,6 @@ async function shot(target, run, name, options = {}) {
   return run.shots[image]
 }
 
-// Observe successful context creation without asking the app's canvas for a new context.
-function observeRenderer() {
-  const contexts = new WeakMap()
-  const getContext = HTMLCanvasElement.prototype.getContext
-  HTMLCanvasElement.prototype.getContext = function (...args) {
-    const result = getContext.apply(this, args)
-    if (result) contexts.set(this, { type: args[0], context: result })
-    return result
-  }
-  window.journeyContext = canvas => {
-    const observed = contexts.get(canvas)
-    return {
-      type: observed?.type, lost: observed?.context.isContextLost?.(),
-      bitmapX: observed?.context.getTransform?.().e,
-    }
-  }
-}
-
 // Use the two paint frames needed by the renderer to check layout as well.
 // A viewport clip avoids a second scroll and stability wait during playback.
 async function sceneClip(page) {
@@ -320,7 +304,7 @@ function framing(frame, fr, screens, view) {
   return { view, screens }
 }
 
-async function scene(page, run, name, view = 'scroll') {
+async function scene(page, run, name, view = 'scroll', manual = false) {
   assert.equal(name.endsWith('-full'), view === 'full', 'Only a fixed full-course scene can be labeled full')
   const clip = await sceneClip(page)
   const image = stageImage(page)
@@ -334,7 +318,8 @@ async function scene(page, run, name, view = 'scroll') {
   run.scenes[name] = frame
   assert(canvases.some(c => c.type === '2d'), 'Missing cave layers at ' + name)
   assert(!canvases.some(c => c.lost), 'Lost canvas context at ' + name)
-  assert.equal(canvases.some(c => c.type === 'webgl2'), !run.fallback, 'Unexpected canvas route at ' + name)
+  if (manual) assert.deepEqual(canvases.map(c => c.type), ['2d', '2d', '2d'])
+  else assert.equal(canvases.some(c => c.type === 'webgl2'), !run.fallback, 'Unexpected canvas route at ' + name)
   const screens = await page.evaluate(() => window.journeyRoute.plan.route.screens)
   frame.camera = framing(frame, run.fr, screens, view)
   return shot(page, run, name, { clip, scale: 'css' })
@@ -821,6 +806,40 @@ async function largeText(page, fr, enabled) {
   await settings.and(page.locator(':focus-visible')).waitFor()
 }
 
+// Exercise the preference on the preview before any training worker exists.
+async function previewGraphics(page, run) {
+  const viewport = page.viewportSize()
+  try {
+    if (run.fr) {
+      await page.setViewportSize({ width: 320, height: viewport.height })
+      await largeText(page, true, true)
+    }
+    const menu = await graphicsMenu(page, run)
+    const initial = await menu.read(false)
+    await surfaceState(page, run, false)
+    await menu.tabToChoice()
+    const manual = await menu.switchTo(true)
+    await surfaceState(page, run, true)
+    // The preview has no tracks or labels. Its overlay contains just the 2D bot.
+    const previewColours = await page.locator('.dd-stage canvas:visible').evaluateAll(artwork)
+    assert(previewColours[2] > 1, 'Missing 2D bot in preview')
+    const layout = await menu.panel.evaluate(el => {
+      const box = el.getBoundingClientRect()
+      return { width: innerWidth, left: box.left, right: box.right, overflow: el.scrollWidth - el.clientWidth }
+    })
+    run.graphicsPreview = { initial, manual, layout, previewColours }
+    await shot(menu.panel, run, 'graphics-settings')
+    assert(layout.left >= 0 && layout.right <= layout.width && layout.overflow <= 1, 'Clipped graphics settings')
+    assert.deepEqual(await menu.switchTo(false), initial)
+    await surfaceState(page, run, false)
+    await menu.close()
+    if (run.fr) await largeText(page, true, false)
+    assert.equal(run.workerStarts, 0)
+  } finally {
+    if (run.fr) await page.setViewportSize(viewport)
+  }
+}
+
 // Read the definition list as shown. A missing measurement must not turn into zero.
 function namedFields(list) {
   return Object.fromEntries([...list.querySelectorAll('dt')].map(term =>
@@ -967,9 +986,69 @@ async function chamber(page, run) {
   assert(await action(page).isEnabled(), 'A new bot inherited a blocked draft')
 }
 
+// Compare the same paused position in both renderers while a newer pair is
+// waiting. The training session and the recorded pilot must survive both swaps.
+async function switchGraphics(page, run, worker, pinned, latest) {
+  const { fr } = run
+  await saved(page)
+  const selected = await selectedBot(page)
+  const follow = button(page, (fr ? 'Suivre ' : 'Follow ') + selected.name)
+  const effects = button(page, fr ? 'Effets animés' : 'Animated effects')
+  await follow.press('Enter')
+  if (!fr) await effects.press('Space')
+  const scores = await history(page)
+  const job = run.jobs.at(-1)
+  assert.equal(scores.length, latest)
+  const position = pinned.tape.readings[1].ms
+  run.graphics = { selected, latest, replay: pinned.recorded, position, stages: [] }
+
+  for (const phase of ['auto', 'manual', 'restored']) {
+    const manual = phase === 'manual'
+    const menu = await graphicsMenu(page, run)
+    const settings = phase === 'auto' ? await menu.read(false) : await menu.switchTo(manual)
+    await menu.close()
+    const surface = await surfaceState(page, run, manual)
+    const name = 'graphics-' + phase
+    await scene(page, run, name, 'follow', manual)
+    const frame = run.scenes[name]
+    const layers = stageImage(page).locator('canvas:visible')
+    const colours = await layers.evaluateAll(artwork)
+    const checkpoint = await page.evaluate(gen => {
+      const { trainingSeed, population, saveSizes } = window.journeyRoute
+      return { trainingSeed, population, bytes: saveSizes[gen] }
+    }, latest)
+    const state = {
+      checkpoint, workerStarts: run.workerStarts, progress: await page.getByRole('progressbar').evaluate(el => el.value),
+      pace: await page.locator('.pace-control select').inputValue(), speed: await page.locator('.timeline select').inputValue(),
+      camera: await layers.nth(1).evaluate(el => el.style.transform), description: frame.description,
+    }
+    run.graphics.stages.push({ phase, settings, surface, colours, state })
+    assert(colours.length === 3 && colours.every(n => n > 1), 'Unpainted background, walls or replay overlay')
+    assert.deepEqual(state, run.graphics.stages[0].state, 'Renderer switch changed the scene or run')
+    assert.equal(checkpoint.trainingSeed, job.trainingSeed)
+    assert.equal(checkpoint.population, job.pilots)
+    assert(checkpoint.bytes > 0)
+    assert.equal(frame.positionMs, position)
+    assert.equal(await follow.getAttribute('aria-pressed'), 'true')
+    if (fr) assert.equal(await effects.count(), 0)
+    else assert.equal(await effects.getAttribute('aria-pressed'), 'false')
+    assert.equal(await page.getByTestId('results').innerText(), pinned.comparison)
+    assert.equal(await page.getByTestId('load-latest-replay').getAttribute('data-generation'), String(latest))
+    assert.equal(await population(page).inputValue(), String(job.pilots))
+    assert.equal(await bot(page, 'total').locator('b').textContent(), String(latest))
+    assert.equal(await bot(page, 'status').getAttribute('data-state'), 'saved')
+    assert.deepEqual(await selectedBot(page), selected)
+    assert.deepEqual(await history(page), scores)
+    assert(await action(page).and(button(page, fr ? 'Reprendre' : 'Resume')).isVisible())
+    assert(page.workers().length === 1 && page.workers()[0] === worker, 'Paused training worker was replaced')
+  }
+  await follow.press('Enter')
+  if (!fr) await effects.press('Space')
+}
+
 // Enter and leave with training paused. Only the real worker can provide a
 // newer pair, and pausing it again makes the latest generation unambiguous.
-async function pinReplay(page, run) {
+async function pinReplay(page, run, worker) {
   const { fr } = run
   const before = await openReplay(page, run)
   const position = before.tape.readings[1].ms
@@ -997,6 +1076,7 @@ async function pinReplay(page, run) {
   assert.equal(await stats.innerText(), rates)
   const readings = await replayReadings(page, run, pinned.tape, position)
   await shot(page.locator('.playback'), run, 'pinned')
+  await switchGraphics(page, run, worker, pinned, latest)
   if (fr) await load.tap()
   else await load.press('Enter')
   const updated = await inspectReplay(page, run)
@@ -1009,6 +1089,7 @@ async function pinReplay(page, run) {
   }
   run.pinned = { position, recorded: pinned.recorded, title: pinned.titles[1], readings, latest, label }
   await button(page, fr ? 'Groupe' : 'Group').click()
+  assert.equal(await visible(page).inputValue(), '12')
   return paused
 }
 
@@ -1018,6 +1099,9 @@ async function earlierReplay(page, run, pilots) {
   await completedRows(page, 10)
   const { paused } = await pause(page, run)
   await graphicsOff(page, run)
+  const menu = await graphicsMenu(page, run)
+  run.graphics.off = await menu.read(false, true)
+  await menu.close()
   run.pausedDetails = await runDetails(page, run, {
     pilots: Math.round(paused * pilots), completed: await rows(page).count(), workers: 1,
   })
@@ -1113,7 +1197,7 @@ async function train(page, run) {
   run.pause = await pause(page, run)
   assert.notEqual(run.pause.positionMs, null)
   await compactLabels(page, run, false)
-  const previous = run.fallback ? run.pause : await pinReplay(page, run)
+  const previous = await pinReplay(page, run, worker)
   await action(page).press('Enter')
   await page.waitForFunction(value => document.querySelector('progress')?.value > value, previous.paused)
   run.pause.resumed = await progress.evaluate(p => p.value)
@@ -1661,6 +1745,10 @@ async function savedBots(page, run) {
 }
 
 async function journey(page, run) {
+  if (run.id !== 'memory') {
+    run.workerStarts = 0
+    page.on('worker', () => { run.workerStarts++ })
+  }
   await page.goto(url)
   await action(page).waitFor()
   assert.equal(await page.locator('html').getAttribute('lang'), run.fr ? 'fr' : 'en')
@@ -1673,6 +1761,7 @@ async function journey(page, run) {
   await checkCourses(page, run)
   if (run.id === 'memory') return savedBots(page, run)
 
+  await previewGraphics(page, run)
   if (!run.fallback) await typePopulation(page, run)
   await chamber(page, run)
   await train(page, run)
@@ -1697,6 +1786,7 @@ async function journey(page, run) {
   await compare(page, run)
   await editors(page, run)
   if (!run.fallback) await credits(page, run)
+  assert.equal(run.workerStarts, run.jobs.length, 'Unexpected worker launch')
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Horizontal overflow')
 }
 

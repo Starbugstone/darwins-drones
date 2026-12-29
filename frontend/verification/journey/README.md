@@ -1,6 +1,6 @@
 # Offline player journey
 
-Use a trusted single-file game build with version 4 scrolling routes, Node 24 and the existing `arcade-tests` Playwright installation. Keep `journey.mjs`, `routes.mjs` and `rewards.mjs` together. Run from the repository root with absolute paths and a new output directory. Clear `CHROME_BIN` to use Playwright’s own Chromium.
+Use a trusted single-file game build with version 4 scrolling routes, Node 24 and the existing `arcade-tests` Playwright installation. Keep `journey.mjs`, `graphics.mjs`, `routes.mjs` and `rewards.mjs` together. Run from the repository root with absolute paths and a new output directory. Clear `CHROME_BIN` to use Playwright’s own Chromium.
 
 ```sh
 PLAYWRIGHT_ROOT="$PWD/arcade-tests" CHROME_BIN='' \
@@ -54,6 +54,10 @@ The keyboard check opens the credits footer and the first license, then closes b
 The replay legend and result cards must agree on each champion’s origin and recorded generation. The accessible scene description must pair each title with the correct line style and final HP. Activity uses shorter headings and a separate generation label. Inspect `mobile-first-comparison.png` and `mobile-inherited-comparison.png` at the starting position for overlapping tags. Compare `last-recorded-scene` with `last-recorded` to review the earlier replay.
 
 For `pinned`, the player pauses a comparison by seeking to 55% and lets training advance until a newer worker recording arrives. The generation, position, cards and comparison table must hold until the player loads the latest replay. Both the paused comparison and the final random course check each champion’s displayed commands and HP against the last worker frame at or before the inspected time. The observer retains those readings at the start, 55% and end.
+
+Before training, the keyboard opens **Display settings** or **Affichage** and toggles 2D twice. Check `graphics-settings` for focus and the active renderer, including French at 320 CSS pixels with larger text. The journey compares the localized status with the actual canvas contexts. Manual 2D must skip WebGL entirely. Returning to automatic must restore WebGL on desktop and mobile, or report its absence in the fallback run. Zero visible pilots in group view must report no active scene.
+
+Compare `graphics-auto`, `graphics-manual` and `graphics-restored` at the same paused position with Follow active. The journey checks the pinned pair, camera, preferences, training worker, population and saved generation across both changes. It samples the background, walls and overlay for paint. Inspect the screenshots for the pilots and cave details. These captures do not measure renderer speed.
 
 The `run-details` capture shows game seconds per active second and the idle playback indicator. The save row must match the generation and byte count from the worker. After recovery the save includes restored generations, while throughput counts only new work. Quarter-speed playback checks the callback rate when the replay lasts at least two sampling windows. The `replay-readings` capture shows both champions’ commands and HP. Saved history alone must show no live measurements.
 
