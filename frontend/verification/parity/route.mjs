@@ -1,0 +1,139 @@
+import assert from 'node:assert/strict'
+
+const radius = 1.25
+// Allow a few Float32 rounding steps near the far end of a 384-unit course.
+const clearance = radius - 0.0001
+
+function heightAt(wall, x) {
+  const i = Math.floor(x / wall[1][0])
+  const [a, low] = wall[i], [b, high] = wall[i + 1]
+  return low + (high - low) * (x - a) / (b - a)
+}
+
+export function checkPosition({ length, floor, roof }, x, y, label) {
+  assert(x >= clearance && x <= length - clearance, label + ' end contact')
+  assert(y >= heightAt(floor, x) && y <= heightAt(roof, x), label + ' outside passage')
+  // Project onto each nearby wall segment, including the corner endpoints.
+  const step = floor[1][0]
+  for (const wall of [floor, roof]) {
+    const first = Math.max(0, Math.floor((x - radius) / step))
+    const last = Math.min(wall.length - 2, Math.floor((x + radius) / step))
+    for (let i = first; i <= last; i++) {
+      const [x0, y0] = wall[i], dy = wall[i + 1][1] - y0
+      const t = ((x - x0) * step + (y - y0) * dy) / (step * step + dy * dy)
+      const u = Math.max(0, Math.min(1, t))
+      const distance = Math.hypot(x - x0 - u * step, y - y0 - u * dy)
+      assert(distance >= clearance, `${label} intersects ${wall === floor ? 'floor' : 'roof'} segment ${i}`)
+    }
+  }
+}
+
+export function checkRoute(room, { route, style, sections }, label) {
+  const { length, height, floor, roof, checkpoints, gate, finish } = room
+  assert.equal(route.version, 4)
+  assert.equal(room.screenWidth, 64, label + ' screen width')
+  assert.equal(room.timeLimitMs, 6000 * route.screens, label + ' time limit')
+  assert.equal(length, 64 * route.screens, label + ' length')
+  assert.equal(height, 44, label + ' height')
+  for (const wall of [floor, roof]) {
+    assert(Array.isArray(wall) && wall.length === length / 4 + 1, label + ' wall knot count')
+    wall.forEach((point, i) => {
+      assert(Array.isArray(point) && point.length === 2 && point[0] === 4 * i &&
+        Number.isFinite(point[1]) && point[1] >= 0 && point[1] <= height, label + ' wall knot ' + i)
+    })
+  }
+  assert(floor.every((p, i) => roof[i][1] - p[1] > 2 * radius), label + ' insufficient passage')
+  assert(Array.isArray(checkpoints) && checkpoints.length === route.screens - 1, label + ' checkpoint count')
+  assert.equal(gate, checkpoints[0].x, label + ' gate')
+  assert.deepEqual(room.gateWindow, checkpoints[0].window, label + ' gate window')
+  checkpoints.forEach(({ x }, i) => assert.equal(x, (i + 1) * 64, label + ' gate order at ' + i))
+  assert.equal(finish, length - 5, label + ' finish')
+  for (const { x, window } of [...checkpoints, { x: finish, window: room.finishWindow }]) {
+    if (style === 'starter') assert.equal(window, undefined, label + ' starter window')
+    else {
+      assert(Array.isArray(window) && window.length === 2 && window.every(Number.isFinite) &&
+        heightAt(floor, x) < window[0] && window[0] < window[1] && window[1] < heightAt(roof, x),
+        label + ' invalid window at ' + x)
+    }
+  }
+  const { hazards = [] } = room
+  assert(Array.isArray(hazards), label + ' hazard list')
+  let end = 0
+  for (const h of hazards) {
+    assert(['ice', 'magma', 'thorns'].includes(h.kind), label + ' hazard kind')
+    assert(h.side === 'roof' ? h.kind !== 'magma' : h.side === 'floor' && h.kind !== 'ice', label + ' hazard side')
+    assert(h.tip % 4 === 0 && h.tip % 64 !== 0 && h.start >= end &&
+      h.start === h.tip - 4 && h.end === h.tip + 4 && h.end <= length, label + ' hazard extent')
+    end = h.end
+    const wall = h.side === 'roof' ? roof : floor
+    const sign = h.side === 'roof' ? -1 : 1
+    assert(sign * wall[h.tip / 4][1] > Math.max(sign * wall[h.start / 4][1], sign * wall[h.end / 4][1]),
+      label + ' flat hazard')
+  }
+  const screens = new Map(hazards.map(h => [Math.floor(h.tip / 64), h.kind]))
+  assert.equal(screens.size, hazards.length, label + ' duplicate hazard on one screen')
+  if (style === 'custom') {
+    sections.forEach(({ hazard }, i) => {
+      if (hazard === 'random') assert(screens.has(i), label + ' missing random marker')
+      else assert.equal(screens.get(i), hazard === 'none' ? undefined : hazard, label + ' hazard at screen ' + i)
+    })
+  } else if (style === 'random') {
+    const alternating = start => {
+      for (let i = start; i < route.screens; i += 2) if (!screens.has(i)) return false
+      return true
+    }
+    assert(alternating(0) || alternating(1), label + ' missing alternating hazards')
+  } else assert.equal(room.hazards, undefined, label + ' unexpected hazards')
+}
+
+export function checkProgress({ tape, progress, checkpoint }, label) {
+  const start = tape.frames[0].x
+  const fraction = (tape.checkpoints.at(-1).x - start) / (tape.finish - start)
+  assert(progress >= 0 && progress <= 1, label + ' progress outside route')
+  if (checkpoint) assert(progress >= fraction - 1e-6, label + ' progress behind gate')
+  else assert(progress <= fraction + 1e-6, label + ' progress past missed gate')
+}
+
+export function checkLiveTiming(track, label) {
+  const last = track.at(-1)[0]
+  const tick = Math.round(last * 120 / 1000)
+  assert.equal(last, Math.round(tick * 1000 / 120), label + ' terminal tick')
+  const earlier = Math.ceil(tick / 8)
+  const stride = Math.min(3, Math.max(1, Math.ceil(earlier / 99)))
+  assert.equal(track.length, Math.ceil(earlier / stride) + 1, label + ' live pose count')
+  for (let i = 0; i < track.length - 1; i++) {
+    assert.equal(track[i][0], Math.round(i * stride * 1000 / 15), label + ' live pose time ' + i)
+  }
+}
+
+export function checkTraining(summary, population, route, label) {
+  const { completion, progress, meanHp, terms } = summary
+  assert(completion >= 0 && progress >= completion && progress <= 1, label + ' training progress')
+  assert(meanHp >= 0 && meanHp <= 100, label + ' mean HP')
+  const whole = n => Math.abs(n - Math.round(n)) < 1e-5
+  const trials = population * 3
+  assert(whole(completion * trials) && whole(meanHp * trials), label + ' trial counts')
+  const gates = route.screens - 1
+  assert(terms.checkpoint >= 0 && terms.checkpoint <= 200 &&
+    whole(terms.checkpoint / 200 * gates * 3), label + ' checkpoint normalization')
+  assert(terms.finish >= 0 && terms.finish <= 1000 && whole(terms.finish / 1000 * 3), label + ' finish normalization')
+  assert(terms.progress >= 0 && terms.progress <= 500, label + ' progress normalization')
+}
+
+// Each visible final pose contributes one of the three outcomes per pilot.
+export function checkBatch({ tracks, timeLimitMs }, summary, label) {
+  let time = 0, health = 0, finishes = 0
+  for (const track of tracks) {
+    const [ms, , , , hp] = track.at(-1)
+    time += ms
+    health += hp
+    if (ms < timeLimitMs && hp > 0) finishes++
+  }
+  const trials = tracks.length * 3, remaining = tracks.length * 2
+  const otherMs = summary.simulatedMs - time
+  const otherHp = Math.round(summary.meanHp * trials) - health
+  const otherFinishes = Math.round(summary.completion * trials) - finishes
+  assert(otherMs > 0 && otherMs <= remaining * timeLimitMs, label + ' three-trial time budget')
+  assert(otherHp >= 0 && otherHp <= remaining * 100, label + ' three-trial health')
+  assert(otherFinishes >= 0 && otherFinishes <= remaining, label + ' three-trial finishes')
+}

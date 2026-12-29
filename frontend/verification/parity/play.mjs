@@ -41,6 +41,7 @@ export function play(Practice, runs, { checkpointAt, compareSaves } = {}) {
 
       // Run a different plan while the resumed populations are still live.
       runs.forEach(({ child }, i) => {
+        if (!child) return
         const branch = Practice.continueOn(saves[i], JSON.stringify(child.config), child.seed)
         const trace = []
         try {

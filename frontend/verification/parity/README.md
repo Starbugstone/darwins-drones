@@ -1,6 +1,6 @@
 # Practice outcome parity v4
 
-Use Node 24, Chromium, and generator v3. The repository pins Playwright 1.61.1
+Use Node 24 and Chromium. The repository pins Playwright 1.61.1
 in `arcade-tests`. Run the comparisons from the repository root with the
 [offline build prerequisites](../../../engine/web/README.md) already present.
 
@@ -25,6 +25,60 @@ samples. `outcomesSha256` covers parsed all-visible boundaries without samples.
 On failure, the process exits nonzero. A cross-runtime mismatch reports the
 first differing reply and field, including frame index, measured time and the
 corresponding recorded tick where available. An encoding-only difference fails too.
+
+## Scrolling routes
+
+Run this suite separately with a build that supports generator v4. The other
+suites keep their original one-room inputs and digests.
+
+```sh
+node --test frontend/verification/parity/route.node.mjs
+node frontend/verification/parity/run.mjs --routes
+```
+
+The `practice-routes-v1` suite uses 16 pilots, balanced rewards, practice seed
+731 and route seed 4729. It checks two generations each of Open chamber
+(two screens), random (three) and custom (six). For each plan it compares
+16, one and zero visible pilots at eight pilots per batch. Every emitted
+reply must match across Node and a fresh Chromium worker. Hidden runs must
+omit all samples and intermediate comparisons. The final comparison and
+every summary must match the all-visible control.
+
+Each screen adds 64 units and 6,000 ms. Checkpoints sit at the screen joins,
+and the finish is five units before the end. The checkpoint flag means the
+pilot passed every intermediate gate. The runner checks progress against
+the last gate, balanced reward ranges, hazards and recorded choices. Replays
+use 15 frames per second plus the terminal pose. Live tracks take every
+first, second or third frame and keep the last tick, up to 181 poses.
+The runner checks the 1.25-unit radius against
+the end walls and nearest wall segments at each recorded pose, allowing
+0.0001 unit for rounding. This cannot identify contact ticks between poses.
+Each generation's first shared training layout must differ from the other
+generation's and the replay's. Changing just the route seed to 4730 must
+change the training and replay outlines. Four more custom runs rotate all
+six picks through the remaining options. Each screen must show five distinct
+outlines. Two-screen runs also cover First flight, Wide bend and gentle.
+The narrowest gap at a wall knot must be smaller on the chosen custom
+course than on First flight.
+
+The runner checks three-trial time, HP and finish totals against all 16
+first-course terminal poses. The public sample only shows the first course.
+Aggregate times, HP and completion counts cannot prove that the other two
+courses were shared by every pilot.
+
+After generation one the runner saves and resumes an all-visible run of
+each main plan. All replies must match uninterrupted play. Final saves must
+match across visibility settings and after resume once the saved display
+preference is zero. Two one-room plans with different practice seeds also
+continue on the same six-screen route. Their early replays must differ and
+each must stay fixed for two generations. This checks continuation from
+legacy settings created by the current build. It does not import historical
+save files or exercise the UI's per-bot unlocks.
+
+The runner compares each save byte across runtimes. `routes.checkpointsSha256`
+covers, for each main plan in order, the three final saves in visibility order,
+the generation-one save and the resumed final save, followed by the two
+one-room saves in seed order.
 
 ## Fixed game ticks
 

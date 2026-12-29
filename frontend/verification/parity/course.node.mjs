@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { test } from 'node:test'
+import './route.node.mjs'
 import './ticks.node.mjs'
 import { chamberRanges, checkCourse, inspect, sameTrace, verifyCheckpoints } from './check.mjs'
 import { play } from './play.mjs'
