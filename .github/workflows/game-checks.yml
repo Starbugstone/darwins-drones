@@ -99,7 +99,7 @@ jobs:
 
       - name: Compare Node and Chromium worker outcomes
         run: |
-          node frontend/verification/parity/run.mjs
+          node frontend/verification/parity/run.mjs --ticks
           node frontend/verification/parity/run.mjs --courses
           node frontend/verification/parity/run.mjs --recovery
 
