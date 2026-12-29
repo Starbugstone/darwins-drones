@@ -77,6 +77,80 @@ test("alias accepts 24 normalized Unicode code points and refuses controls or ba
   assert.equal(profile.read().alias, "<b>Jo</b>");
 });
 
+test("Zoé can save and reload Étoile independently of her guest nickname", t => {
+  fixture(t);
+  const profile = openStore();
+  const character = { name: "Étoile", palette: "lagoon", accessory: "beret", expression: "wink" };
+  assert.deepEqual(profile.saveAlias("Zoé", true), stored);
+  assert.deepEqual(profile.saveLook(character), stored);
+  const next = openStore();
+  assert.deepEqual(next.read(), { alias: "Zoé", look: character, persistent: true });
+  assert.deepEqual(next.saveAlias(""), stored);
+  assert.deepEqual(openStore().read(), { alias: "", look: character, persistent: true });
+});
+
+test("character names trim and normalize before counting without changing the caller", t => {
+  fixture(t);
+  const profile = openStore();
+  const input = Object.freeze({ ...look, name: "  " + "🐝".repeat(23) + "e\u0301  " });
+  assert.deepEqual(profile.saveLook(input), memory);
+  assert.equal(profile.read().look.name, "🐝".repeat(23) + "é");
+  assert.deepEqual(openStore().read(), guest);
+  assert.deepEqual(profile.saveAlias("Zoé", true), stored);
+  assert.deepEqual(openStore().read(), profile.read());
+  for (const name of ["É", "W".repeat(24), "<b>Étoile</b>"]) {
+    assert.deepEqual(profile.saveLook({ ...look, name }), stored);
+    assert.equal(openStore().read().look.name, name);
+  }
+});
+
+test("the summary keeps the full 24-character label separate from the nickname and portrait HTML", t => {
+  fixture(t);
+  // Text sinks only. No browser or layout engine is involved.
+  const nodes = new Map();
+  function node(selector) {
+    if (!nodes.has(selector)) nodes.set(selector, {
+      classList: { toggle() {} }, dataset: {}, addEventListener() {}
+    });
+    return nodes.get(selector);
+  }
+  node("form").elements = { alias: { hasAttribute: () => false }, remember: { parentElement: {} } };
+  const panel = { ...node("panel"), querySelector: node, querySelectorAll: () => [] };
+  globalThis.document = { createElement: () => panel };
+  globalThis.DDLook = { render: look => `<span>${look.name}</span>` };
+  t.after(() => {
+    delete globalThis.document;
+    delete globalThis.DDLook;
+  });
+  const store = openStore();
+  store.saveAlias("Zoé", true);
+  const view = DDProfile.mount({ replaceChildren() {} }, { store, lang: "en", large: true, reduced: true });
+  assert.equal(node(".dp-caption bdi").textContent, "Pip");
+  for (const name of ["Étoile", "W".repeat(24), "<b>Étoile</b>"]) {
+    store.saveLook({ ...look, name });
+    view.refresh();
+    assert.equal(node(".dp-id bdi").textContent, "Zoé");
+    assert.equal(node(".dp-caption bdi").textContent, name);
+    assert.equal(node(".dp-portrait").innerHTML.includes(name), false);
+  }
+});
+
+test("invalid character names fail on save and reload without overwriting storage", t => {
+  const { values } = fixture(t, JSON.stringify(saved));
+  const profile = openStore();
+  for (const name of ["", "   ", null, 2, [], {}, "🐝".repeat(25), "Pip\n", "\tPip", "a\u0000",
+    "x\u0085", "\uD800", "a\u2028", "a\u2029", "\u061cx", "x\u200e", "x\u202e", "\u2066x"]) {
+    assert.deepEqual(profile.saveLook({ ...look, name }), { ok: false, persistent: true });
+    assert.deepEqual(profile.read(), { alias: saved.alias, look, persistent: true });
+    assert.equal(values.get(KEY), JSON.stringify(saved));
+    const raw = JSON.stringify({ ...saved, look: { ...look, name } });
+    values.set(KEY, raw);
+    assert.deepEqual(openStore().read(), guest);
+    assert.equal(values.get(KEY), raw);
+    values.set(KEY, JSON.stringify(saved));
+  }
+});
+
 test("only exact looks are accepted and callers never hold a reference to the stored look", t => {
   fixture(t);
   const profile = openStore();
@@ -85,7 +159,7 @@ test("only exact looks are accepted and callers never hold a reference to the st
   profile.saveLook(next);
   next.name = "Changed";
   profile.read().look.palette = "Changed";
-  for (const invalid of [null, 4, [], {}, { ...look, name: "Pep" }, { ...look, palette: "lime" },
+  for (const invalid of [null, 4, [], {}, { ...look, palette: "lime" },
     { ...look, accessory: "cap" }, { ...look, expression: "grin" }, { ...look, extra: true },
     { ...look, palette: ["mint"] }, { ...look, [Symbol()]: true }, { name: "Pip", palette: "sunrise" },
     { ...look, get palette() { throw new Error("not a data field"); } }]) {
@@ -101,6 +175,7 @@ test("invalid or unknown records stay intact until explicitly forgotten", t => {
     { ...saved, version: 2 }, { ...saved, version: "1" }, { ...saved, extra: true },
     { ...saved, alias: null }, { ...saved, alias: " Tabs " }, { ...saved, alias: "e\u0301" },
     { ...saved, alias: "\u202e" }, { ...saved, alias: "a".repeat(25) },
+    { ...saved, look: { ...look, name: "  Pip" } }, { ...saved, look: { ...look, name: "E\u0301toile" } },
     { ...saved, look: { ...look, extra: 0 } }, { ...saved, look: { ...look, accessory: "hat" } },
     { version: 1, alias: "" }
   ].map(row => JSON.stringify(row))]) {

@@ -13,16 +13,17 @@
       });
   }
 
-  function validLook(look) {
-    return exact(look, ["name", "palette", "accessory", "expression"])
-      && look.name === "Pip"
-      && ["sunrise", "lagoon", "orchid", "mint"].includes(look.palette)
-      && ["none", "beret", "bow", "crown"].includes(look.accessory)
-      && ["smile", "wink", "wow"].includes(look.expression);
+  function normalizeLook(look) {
+    if (!exact(look, ["name", "palette", "accessory", "expression"])
+      || !["sunrise", "lagoon", "orchid", "mint"].includes(look.palette)
+      || !["none", "beret", "bow", "crown"].includes(look.accessory)
+      || !["smile", "wink", "wow"].includes(look.expression)) return null;
+    const name = normalizeName(look.name);
+    return name ? { ...look, name } : null;
   }
 
-  // Empty means anonymous. Reject controls before trimming, including tabs and newlines.
-  function nickname(value) {
+  // Only the guest alias may be empty. Check controls before trimming tabs or newlines.
+  function normalizeName(value) {
     if (typeof value !== "string" || /[\p{Cc}\p{Cs}\p{Bidi_Control}\p{Zl}\p{Zp}]/u.test(value)) return null;
     const name = value.trim().normalize("NFC");
     if (value !== "" && name === "") return null;
@@ -33,9 +34,13 @@
     if (raw.length > 1024) return null;
     try {
       const row = JSON.parse(raw);
-      if (exact(row, ["version", "alias", "look"]) && row.version === 1
-        && typeof row.alias === "string" && nickname(row.alias) === row.alias
-        && (row.look === null || validLook(row.look))) return row;
+      if (!exact(row, ["version", "alias", "look"]) || row.version !== 1
+        || typeof row.alias !== "string" || normalizeName(row.alias) !== row.alias) return null;
+      if (row.look !== null) {
+        const look = normalizeLook(row.look);
+        if (!look || look.name !== row.look.name) return null;
+      }
+      return row;
     } catch {
       // Preserve unreadable copies until the guest explicitly forgets them.
     }
@@ -114,13 +119,14 @@
     }
 
     function saveLook(next) {
-      if (!validLook(next)) return result(false);
-      look = { ...next };
+      const normalized = normalizeLook(next);
+      if (!normalized) return result(false);
+      look = normalized;
       return persistent ? write() : result(true);
     }
 
     function saveAlias(value, remember) {
-      const name = nickname(value);
+      const name = normalizeName(value);
       if (name === null) return result(false);
       alias = name;
       return persistent || remember === true ? write() : result(true);
@@ -167,9 +173,9 @@
       uncertain: "Storage unconfirmed",
       alias: "Nickname", optional: "Optional", hint: "Up to 24 characters. Leave blank to stay anonymous.",
       remember: "Remember me in this browser",
-      privacy: "Your nickname and Pip’s look stay here. Anyone using this browser can see a saved profile.",
+      privacy: "Your nickname, character name and look stay here. Anyone using this browser can see a saved profile.",
       save: "Save profile", forget: "Forget saved profile",
-      confirm: "Remove the saved nickname and look from this browser? They’ll stay in this tab until you reload or close it.",
+      confirm: "Remove your saved nickname, character name and look from this browser? They’ll stay in this tab until you reload or close it.",
       forgotten: "Saved copy removed. This tab still has your profile.",
       updated: "Profile updated in this tab.", stored: "Profile saved in this browser.",
       invalidName: "Use up to 24 characters without control or direction marks.",
@@ -189,9 +195,9 @@
       uncertain: "Stockage non confirmé",
       alias: "Pseudo", optional: "Facultatif", hint: "24 caractères maximum. Laissez ce champ vide pour rester anonyme.",
       remember: "Mémoriser mon profil dans ce navigateur",
-      privacy: "Votre pseudo et le style de Pip restent ici. Toute personne utilisant ce navigateur peut voir un profil enregistré.",
+      privacy: "Votre pseudo, le nom et le style de votre personnage restent ici. Toute personne utilisant ce navigateur peut voir un profil enregistré.",
       save: "Enregistrer le profil", forget: "Oublier le profil enregistré",
-      confirm: "Supprimer le pseudo et le style enregistrés dans ce navigateur ? Ils resteront dans cet onglet jusqu’à sa fermeture ou au rechargement de la page.",
+      confirm: "Supprimer de ce navigateur votre pseudo, le nom et le style de votre personnage ? Ils resteront dans cet onglet jusqu’à sa fermeture ou au rechargement de la page.",
       forgotten: "Copie supprimée. Votre profil reste dans cet onglet.",
       updated: "Profil mis à jour dans cet onglet.", stored: "Profil enregistré dans ce navigateur.",
       invalidName: "Limitez le pseudo à 24 caractères, sans caractères de contrôle ni marques de direction.",
@@ -241,7 +247,7 @@
           <section>
             <div class="dp-scene">
               <div class="dp-portrait" aria-hidden="true"></div>
-              <div class="dp-caption"><h2>Pip</h2><strong></strong></div>
+              <div class="dp-caption"><h2><bdi></bdi></h2><strong></strong></div>
             </div>
             <p data-copy="portrait"></p>
             <dl>
@@ -275,7 +281,7 @@
       for (const node of panel.querySelectorAll("[data-copy]")) {
         node.textContent = t[node.dataset.copy];
       }
-      find("bdi").textContent = profile.alias || t.guest;
+      find(".dp-id bdi").textContent = profile.alias || t.guest;
       const uncertain = ["unavailable", "writeFailed", "removeFailed"].includes(warning);
       find(".dp-mode").textContent = profile.persistent ? t.saved : uncertain ? t.uncertain : t.memory;
       remember.parentElement.hidden = profile.persistent;
@@ -287,13 +293,14 @@
       const look = profile.look || { ...DEFAULT_LOOK };
       const illustrated = typeof globalThis.DDLook?.render === "function";
       find("section").dataset.palette = look.palette;
+      find(".dp-caption bdi").textContent = look.name;
       find(".dp-caption strong").textContent = profile.look ? t.look : t.defaultLook;
       find("[data-copy=portrait]").hidden = illustrated || !profile.look;
       find(".dp-palette").textContent = t[look.palette];
       find(".dp-accessory").textContent = t[look.accessory];
       find(".dp-expression").textContent = t[look.expression];
-      // Only trusted decorative markup and a validated look cross this boundary.
-      portrait.innerHTML = illustrated ? globalThis.DDLook.render(look)
+      // Keep user text out of decorative HTML, even if a renderer includes a title.
+      portrait.innerHTML = illustrated ? globalThis.DDLook.render({ ...look, name: DEFAULT_LOOK.name })
         : '<img src="../arcade/art/pip.webp" alt="" width="1152" height="1152">';
     }
 
@@ -305,7 +312,7 @@
     });
     form.addEventListener("submit", event => {
       event.preventDefault();
-      if (nickname(alias.value) === null) {
+      if (normalizeName(alias.value) === null) {
         alias.setAttribute("aria-invalid", "true");
         refresh();
         alias.focus();

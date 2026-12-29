@@ -139,6 +139,7 @@
 .dd-profile [data-palette=mint] { --dp-tint: #91ffd0; --dp-shade: #26c9ad; }
 .dd-profile .dp-scene {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   isolation: isolate;
   position: relative;
   flex: 1;
@@ -170,6 +171,12 @@
   width: 100%;
   margin-top: -2.3em;
   padding: 0 clamp(1em, 4cqi, 2em) .85em;
+}
+.dd-profile .dp-caption h2 {
+  min-width: 0;
+  max-width: 100%;
+  font-size: clamp(1.35em, 4cqi, 2em);
+  overflow-wrap: anywhere;
 }
 .dd-profile .dp-caption strong { color: var(--dp-tint); }
 .dd-profile section p { padding-inline: clamp(1em, 4cqi, 2em); }
