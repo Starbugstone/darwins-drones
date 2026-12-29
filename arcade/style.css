@@ -606,6 +606,17 @@ body[data-section="home"] {
 }
 
 @container cup (width < 39rem) {
+  .cup-kicker { position: relative; z-index: 0; }
+
+  .cup-kicker::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: -.65em -.8em;
+    background: #090d30cc;
+    filter: blur(.35em);
+  }
+
   .cup-strip { padding: 1.1rem 5%; }
 
   .cup-stats {
@@ -772,6 +783,9 @@ body:has(#settings[open]) { overflow: hidden; }
 }
 
 @media (forced-colors: active) {
+  body[data-section="home"], [data-section="home"] .arcade-header { background: Canvas; }
+  .cup-kicker::before { content: none; }
+  #cup-title { padding-block-start: .16em; }
   #cup-title, #cup-title span, #cup-title span:nth-child(2) { color: CanvasText; filter: none; }
   #settings input { appearance: auto; }
   #settings input::before { display: none; }
