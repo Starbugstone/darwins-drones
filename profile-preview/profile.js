@@ -1,0 +1,334 @@
+(() => {
+  "use strict";
+
+  const KEY = "darwins-drones.profile.v1";
+  const DEFAULT_LOOK = { name: "Pip", palette: "sunrise", accessory: "none", expression: "smile" };
+
+  function exact(value, fields) {
+    return value !== null && typeof value === "object" && !Array.isArray(value)
+      && Reflect.ownKeys(value).length === fields.length
+      && fields.every(field => {
+        const property = Object.getOwnPropertyDescriptor(value, field);
+        return property?.enumerable && "value" in property;
+      });
+  }
+
+  function validLook(look) {
+    return exact(look, ["name", "palette", "accessory", "expression"])
+      && look.name === "Pip"
+      && ["sunrise", "lagoon", "orchid", "mint"].includes(look.palette)
+      && ["none", "beret", "bow", "crown"].includes(look.accessory)
+      && ["smile", "wink", "wow"].includes(look.expression);
+  }
+
+  // Empty means anonymous. Reject controls before trimming, including tabs and newlines.
+  function nickname(value) {
+    if (typeof value !== "string" || /[\p{Cc}\p{Cs}\p{Bidi_Control}\p{Zl}\p{Zp}]/u.test(value)) return null;
+    const name = value.trim().normalize("NFC");
+    if (value !== "" && name === "") return null;
+    return name.length <= 48 && [...name].length <= 24 ? name : null;
+  }
+
+  function decode(raw) {
+    if (raw.length > 1024) return null;
+    try {
+      const row = JSON.parse(raw);
+      if (exact(row, ["version", "alias", "look"]) && row.version === 1
+        && typeof row.alias === "string" && nickname(row.alias) === row.alias
+        && (row.look === null || validLook(row.look))) return row;
+    } catch {
+      // Preserve unreadable copies until the guest explicitly forgets them.
+    }
+    return null;
+  }
+
+  function openStore() {
+    let alias = "";
+    let look = null;
+    let persistent = false;
+    // undefined means access was denied. null means we saw an empty key.
+    let expected;
+    let unreadable = false;
+    let warning = "";
+
+    try {
+      expected = globalThis.localStorage.getItem(KEY);
+      if (expected !== null) {
+        const row = decode(expected);
+        if (row) {
+          ({ alias, look } = row);
+          persistent = true;
+        } else {
+          unreadable = true;
+          warning = "invalid";
+        }
+      }
+    } catch {
+      warning = "unavailable";
+    }
+
+    function result(ok) {
+      return { ok, persistent };
+    }
+
+    function unchanged() {
+      if (globalThis.localStorage.getItem(KEY) === expected) return true;
+      warning = "changed";
+      persistent = false;
+      return false;
+    }
+
+    function read() {
+      if (persistent) {
+        try {
+          unchanged();
+        } catch {
+          persistent = false;
+          if (warning !== "removeFailed") warning = "unavailable";
+        }
+      }
+      return { alias, look: look && { ...look }, persistent };
+    }
+
+    function write() {
+      persistent = false;
+      if (expected === undefined || unreadable || warning === "changed") return result(false);
+      try {
+        if (!unchanged()) return result(false);
+        const raw = JSON.stringify({ version: 1, alias, look });
+        const previous = expected;
+        globalThis.localStorage.setItem(KEY, raw);
+        expected = raw;
+        const current = globalThis.localStorage.getItem(KEY);
+        if (current !== raw) {
+          expected = previous;
+          warning = current === previous ? "writeFailed" : "changed";
+          return result(false);
+        }
+        persistent = true;
+        warning = "";
+      } catch {
+        warning = "writeFailed";
+      }
+      return result(persistent);
+    }
+
+    function saveLook(next) {
+      if (!validLook(next)) return result(false);
+      look = { ...next };
+      return persistent ? write() : result(true);
+    }
+
+    function saveAlias(value, remember) {
+      const name = nickname(value);
+      if (name === null) return result(false);
+      alias = name;
+      return persistent || remember === true ? write() : result(true);
+    }
+
+    // Only the UI can obtain confirmation. A storage error must never imply deletion.
+    function forget() {
+      if (expected == null || warning === "changed") return result(false);
+      try {
+        if (!unchanged()) return result(false);
+        globalThis.localStorage.removeItem(KEY);
+        const current = globalThis.localStorage.getItem(KEY);
+        if (current !== null) {
+          if (current !== expected) {
+            persistent = false;
+            warning = "changed";
+          } else {
+            warning = "removeFailed";
+          }
+          return result(false);
+        }
+        expected = null;
+        unreadable = false;
+        persistent = false;
+        warning = "";
+        return result(true);
+      } catch {
+        warning = "removeFailed";
+        read();
+        return result(false);
+      }
+    }
+
+    function status() {
+      return { warning, canForget: expected != null && warning !== "changed" };
+    }
+
+    return { read, saveLook, saveAlias, forget, status };
+  }
+
+  const copy = {
+    en: {
+      title: "Profile", guest: "Guest", memory: "This tab only", saved: "Saved in this browser",
+      uncertain: "Storage unconfirmed",
+      alias: "Nickname", optional: "Optional", hint: "Up to 24 characters. Leave blank to stay anonymous.",
+      remember: "Remember me in this browser",
+      privacy: "Your nickname and Pip’s look stay here. Anyone using this browser can see a saved profile.",
+      save: "Save profile", forget: "Forget saved profile",
+      confirm: "Remove the saved nickname and look from this browser? They’ll stay in this tab until you reload or close it.",
+      forgotten: "Saved copy removed. This tab still has your profile.",
+      updated: "Profile updated in this tab.", stored: "Profile saved in this browser.",
+      invalidName: "Use up to 24 characters without control or direction marks.",
+      invalid: "Can’t read this saved profile. Forget the unreadable copy before saving a new one.",
+      unavailable: "Browser storage is unavailable. Changes stay in this tab. Reload to try again.",
+      changed: "The saved profile changed in another tab. Your edits stay here. Reload to use the latest copy.",
+      writeFailed: "Couldn’t confirm the save. Your edits are in this tab. A copy may remain in this browser.",
+      removeFailed: "Couldn’t confirm removal. The saved copy may still be in this browser.",
+      look: "Current look", defaultLook: "Default look", portrait: "Standard portrait • look details below",
+      palette: "Palette", accessory: "Accessory", expression: "Expression",
+      sunrise: "Sunrise", lagoon: "Lagoon", orchid: "Orchid", mint: "Mint",
+      none: "None", beret: "Beret", bow: "Bow", crown: "Crown",
+      smile: "Smile", wink: "Wink", wow: "Wow"
+    },
+    fr: {
+      title: "Profil", guest: "Invité", memory: "Dans cet onglet uniquement", saved: "Enregistré dans ce navigateur",
+      uncertain: "Stockage non confirmé",
+      alias: "Pseudo", optional: "Facultatif", hint: "24 caractères maximum. Laissez ce champ vide pour rester anonyme.",
+      remember: "Mémoriser mon profil dans ce navigateur",
+      privacy: "Votre pseudo et le style de Pip restent ici. Toute personne utilisant ce navigateur peut voir un profil enregistré.",
+      save: "Enregistrer le profil", forget: "Oublier le profil enregistré",
+      confirm: "Supprimer le pseudo et le style enregistrés dans ce navigateur ? Ils resteront dans cet onglet jusqu’à sa fermeture ou au rechargement de la page.",
+      forgotten: "Copie supprimée. Votre profil reste dans cet onglet.",
+      updated: "Profil mis à jour dans cet onglet.", stored: "Profil enregistré dans ce navigateur.",
+      invalidName: "Limitez le pseudo à 24 caractères, sans caractères de contrôle ni marques de direction.",
+      invalid: "Profil enregistré illisible. Oubliez cette copie avant d’en enregistrer une nouvelle.",
+      unavailable: "Stockage indisponible. Vos modifications restent dans cet onglet. Rechargez la page pour réessayer.",
+      changed: "Le profil enregistré a changé dans un autre onglet. Vos modifications restent ici. Rechargez la page pour utiliser la dernière copie.",
+      writeFailed: "Enregistrement non confirmé. Vos modifications restent dans cet onglet. Une copie peut subsister dans ce navigateur.",
+      removeFailed: "Suppression non confirmée. La copie est peut-être encore dans ce navigateur.",
+      look: "Style actuel", defaultLook: "Style par défaut", portrait: "Portrait standard • détails du style ci-dessous",
+      palette: "Palette", accessory: "Accessoire", expression: "Expression",
+      sunrise: "Aurore", lagoon: "Lagon", orchid: "Orchidée", mint: "Menthe",
+      none: "Aucun", beret: "Béret", bow: "Nœud", crown: "Couronne",
+      smile: "Sourire", wink: "Clin d’œil", wow: "Surprise"
+    }
+  };
+
+  let instance = 0;
+  function mount(root, ctx) {
+    const id = "dd-profile-" + ++instance;
+    const panel = document.createElement("div");
+    panel.className = "dd-profile";
+    panel.innerHTML = `
+      <div class="dp-wrap">
+        <div class="dp-title">
+          <h1 tabindex="-1" data-copy="title"></h1>
+          <span class="dp-mode"></span>
+        </div>
+        <div class="dp-layout">
+          <form autocomplete="off">
+            <div class="dp-id">
+              <img src="../arcade/art/mark.svg" alt="" width="56" height="42">
+              <h2><bdi></bdi></h2>
+            </div>
+            <label for="${id}-alias"><span data-copy="alias"></span> <small data-copy="optional"></small></label>
+            <input id="${id}-alias" type="text" name="alias" dir="auto" spellcheck="false"
+              aria-describedby="${id}-hint ${id}-error" autocomplete="off">
+            <p id="${id}-hint" data-copy="hint"></p>
+            <p id="${id}-error" class="dp-error" role="alert"></p>
+            <div class="dp-storage">
+              <label><input type="checkbox" name="remember"> <span data-copy="remember"></span></label>
+              <p data-copy="privacy"></p>
+            </div>
+            <button type="submit" data-action="save-profile" data-copy="save"></button>
+            <button type="button" data-action="forget-profile" data-copy="forget"></button>
+            <p role="status"></p>
+          </form>
+          <section>
+            <div class="dp-scene">
+              <div class="dp-portrait" aria-hidden="true"></div>
+              <div class="dp-caption"><h2>Pip</h2><strong></strong></div>
+            </div>
+            <p data-copy="portrait"></p>
+            <dl>
+              <div><dt data-copy="palette"></dt><dd><span class="dp-swatch" aria-hidden="true"></span><span class="dp-palette"></span></dd></div>
+              <div><dt data-copy="accessory"></dt><dd class="dp-accessory"></dd></div>
+              <div><dt data-copy="expression"></dt><dd class="dp-expression"></dd></div>
+            </dl>
+          </section>
+        </div>
+      </div>`;
+    root.replaceChildren(panel);
+
+    const find = selector => panel.querySelector(selector);
+    const form = find("form");
+    const { alias, remember } = form.elements;
+    const forget = find("[data-action=forget-profile]");
+    const portrait = find(".dp-portrait");
+    const status = find("[role=status]");
+    const { store } = ctx;
+    alias.value = store.read().alias;
+    remember.checked = false;
+    let message = "";
+
+    function refresh() {
+      const t = copy[ctx.lang];
+      const profile = store.read();
+      const { warning, canForget } = store.status();
+      panel.lang = ctx.lang;
+      panel.classList.toggle("dp-large", ctx.large);
+      panel.classList.toggle("dp-reduced", ctx.reduced);
+      for (const node of panel.querySelectorAll("[data-copy]")) {
+        node.textContent = t[node.dataset.copy];
+      }
+      find("bdi").textContent = profile.alias || t.guest;
+      const uncertain = ["unavailable", "writeFailed", "removeFailed"].includes(warning);
+      find(".dp-mode").textContent = profile.persistent ? t.saved : uncertain ? t.uncertain : t.memory;
+      remember.parentElement.hidden = profile.persistent;
+      forget.hidden = !canForget;
+      find(".dp-error").textContent = alias.hasAttribute("aria-invalid") ? t.invalidName : "";
+      status.classList.toggle("dp-error", Boolean(warning));
+      status.textContent = t[warning] || t[message] || "";
+
+      const look = profile.look || { ...DEFAULT_LOOK };
+      const illustrated = typeof globalThis.DDLook?.render === "function";
+      find("section").dataset.palette = look.palette;
+      find(".dp-caption strong").textContent = profile.look ? t.look : t.defaultLook;
+      find("[data-copy=portrait]").hidden = illustrated || !profile.look;
+      find(".dp-palette").textContent = t[look.palette];
+      find(".dp-accessory").textContent = t[look.accessory];
+      find(".dp-expression").textContent = t[look.expression];
+      // Only trusted decorative markup and a validated look cross this boundary.
+      portrait.innerHTML = illustrated ? globalThis.DDLook.render(look)
+        : '<img src="../arcade/art/pip.webp" alt="" width="1152" height="1152">';
+    }
+
+    form.addEventListener("input", () => {
+      alias.removeAttribute("aria-invalid");
+      find(".dp-error").textContent = "";
+      message = "";
+      if (!store.status().warning) status.textContent = "";
+    });
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      if (nickname(alias.value) === null) {
+        alias.setAttribute("aria-invalid", "true");
+        refresh();
+        alias.focus();
+        return;
+      }
+      const result = store.saveAlias(alias.value, remember.checked);
+      alias.value = store.read().alias;
+      if (result.persistent) remember.checked = false;
+      message = result.persistent ? "stored" : "updated";
+      refresh();
+    });
+    forget.addEventListener("click", () => {
+      if (!globalThis.confirm(copy[ctx.lang].confirm)) return;
+      const result = store.forget();
+      message = result.ok ? "forgotten" : "";
+      remember.checked = false;
+      refresh();
+      if (forget.hidden) alias.focus();
+    });
+
+    refresh();
+    return { refresh, destroy() { panel.remove(); } };
+  }
+
+  globalThis.DDProfile = { openStore, mount };
+})();
