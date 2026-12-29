@@ -196,6 +196,14 @@ Private leagues, endurance events, achievements, and engineering budgets remain 
 - Validate monthly courses with each chassis. Confirm server execution capacity, replay consistency, and month rollover behaviour.
 - Review concept art and confirm the deployment domains before launch.
 
+## Character art and animation (approved backlog)
+
+- Pip’s cute, expressive cartoon appearance is the confirmed visual language for the fictional roster. Use a consistent stylized art direction with readable faces and playful personalities.
+- Give different character archetypes distinct illustrative silhouettes, expressions and decorative motifs. A sturdy-looking character can be stockier with a stern expression, while a sprightly character can look light and cheerful. These are cosmetic character cues, not physical engineering specifications. Recognizability must not depend on colour alone.
+- Leave space for player personalization: palettes, expressive faces, decals, hats, scarves and decorative accessories. Preserve the signature silhouettes so character types remain distinguishable after customization.
+- Plan a reusable Blender character rig for expressive facial gestures, ears and cartoon limbs, squash-and-stretch and cosmetic accessory attachment. Preserve editable artist source and reusable visual animations. This is a purely decorative animation requirement, not a physical or flight-control model.
+- Treat the above as a future visual-art backlog. Schedule implementation when the visual asset workflow is ready; avoid interrupting the current teaser and interface work.
+
 ## Garage capacity (approved backlog)
 
 - Limit each player’s fictional garage to five occupied slots at launch.
