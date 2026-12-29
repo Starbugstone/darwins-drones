@@ -1,0 +1,227 @@
+// Run with: node --test arcade-tests/club.test.mjs
+// No browser and no packages: the DOM below is only what mount() touches.
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { beforeEach, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const CLUB = fileURLToPath(new URL('../arcade/club/', import.meta.url));
+const source = (name) => readFileSync(CLUB + name, 'utf8');
+const { AVATARS, FIRST_AVATAR, HANDLES, RIVALS, RUN, parse, reduce } = await import('../arcade/club/demo.js');
+const { COPY } = await import('../arcade/club/copy.js');
+
+class Part {
+  innerHTML = '';
+  textContent = '';
+  focused = 0;
+  focus() { this.focused += 1; }
+}
+
+class Box extends Part {
+  listeners = {};
+  parts = {};
+  asked = [];
+  addEventListener(type, listener) { this.listeners[type] = listener; }
+  querySelector(selector) {
+    const name = /^\[data-part="(\w+)"\]$/.exec(selector)?.[1];
+    if (name) return (this.parts[name] ??= new Part());
+    this.asked.push(selector);
+    return null;
+  }
+  get html() { return this.innerHTML + this.parts.top.innerHTML + this.parts.page.innerHTML; }
+  click(act, value) { this.listeners.click({ target: { closest: () => ({ dataset: { act, value } }) } }); }
+  pick(name, value, checked = true) { this.listeners.change({ target: { name, value, checked } }); }
+  submit() { this.listeners.submit({ preventDefault() {} }); }
+}
+
+let saved;
+let events;
+let root;
+let copyOfView = 0;
+let mount;
+
+beforeEach(async () => {
+  saved = new Map();
+  events = [];
+  globalThis.document = { createElement: () => new Box() };
+  Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: {
+    getItem: (key) => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value), removeItem: (key) => saved.delete(key),
+  } });
+  globalThis.setTimeout = () => 0; // The toast timer would keep the process alive.
+  root = {
+    children: ['old'],
+    replaceChildren(...next) { this.children = next; },
+    dispatchEvent(event) { events.push(event.detail.section); },
+  };
+  // A query string gives each test its own module, as a fresh tab would.
+  ({ mount } = await import(`../arcade/club/view.js?tab=${copyOfView += 1}`));
+});
+
+const open = (options = {}) => {
+  mount(root, { lang: 'en', large: false, reduced: false, particles: true, section: 'standings', ...options });
+  assert.equal(root.children.length, 1);
+  return root.children[0];
+};
+const text = (html) => html.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]+>/g, ' ').replace(/ +|\n/g, ' ').replace(/ {2,}/g, ' ');
+const count = (html, pattern) => (html.match(pattern) ?? []).length;
+
+function assertSound(box, label) {
+  const { html } = box;
+  assert.equal(count(html, /<h1[\s>]/g), 1, `${label}: one h1`);
+  assert.equal(/\b(undefined|NaN|null)\b|\[object/.exec(html)?.[0], undefined, label);
+  const ids = [...html.matchAll(/ id="([^"]+)"/g)].map((match) => match[1]);
+  assert.equal(new Set(ids).size, ids.length, `${label}: unique ids`);
+  assert.ok(ids.every((id) => id.startsWith('pgc-')), `${label}: prefixed ids`);
+  for (const [, id] of html.matchAll(/aria-(?:labelledby|describedby)="([^"]+)"/g)) assert.ok(ids.includes(id), `${label}: ${id} exists`);
+  const stack = [];
+  for (const [tag, close, name, self] of html.matchAll(/<(\/?)([a-z][\w-]*)[^>]*?(\/?)>/gi)) {
+    if (self || ['input', 'br'].includes(name)) continue;
+    if (close) assert.equal(stack.pop(), name, `${label}: ${tag} closes its own element`); else stack.push(name);
+  }
+  assert.deepEqual(stack, [], `${label}: every element closed`);
+}
+
+test('standings show the prewritten demo result in both languages', () => {
+  const english = text(open().html);
+  for (const part of ['Prism Grotto', 'Pip', '01:08.420', '01:09.670', '1.250 s faster', '90 HP', 'Demo only.', 'Demo player']) assert.ok(english.includes(part), part);
+  const french = text(open({ lang: 'fr' }).html);
+  for (const part of ['Grotte de prisme', 'Pip', '01:08,420', '01:09,670', '1,250\u00a0s de mieux', '90\u00a0PV', 'Démo uniquement.']) assert.ok(french.includes(part), part);
+  assert.doesNotMatch(french, /\d\.\d/, 'French never shows a decimal point');
+  assert.match(open().html, /<tr class="is-mine">\s*<td[^>]*><span[^>]*>4<\/span>/);
+});
+
+test('every state is well formed in both languages', () => {
+  for (const lang of ['en', 'fr']) {
+    saved.clear();
+    for (const section of ['standings', 'profile']) assertSound(open({ lang, section }), `${lang} guest ${section}`);
+    const box = open({ lang, section: 'profile' });
+    box.submit();
+    assertSound(box, `${lang} profile`);
+    for (const act of ['ask', 'keep', 'add', 'cancel', 'guest']) { box.click(act); assertSound(box, `${lang} ${act}`); }
+    box.click('switch', 'pip');
+    box.click('go', 'standings');
+    assertSound(box, `${lang} standings with a profile`);
+    box.click('go', 'profile');
+    box.click('delete');
+    assertSound(box, `${lang} deleted`);
+  }
+});
+
+test('a guest creates a private profile, edits it, resets it and deletes it', () => {
+  const box = open({ section: 'profile' });
+  assert.equal(saved.size, 0, 'a guest stores nothing');
+  assert.doesNotMatch(box.html, /<(input type="(?!radio|checkbox)|textarea|select)/, 'nothing to type');
+  box.pick('pgc-handle', 'luma');
+  box.pick('pgc-face', 'moth');
+  assert.match(box.parts.badge.innerHTML, /Luma/);
+  box.submit();
+  const stored = () => JSON.parse([...saved.values()][0]);
+  assert.deepEqual(stored(), { active: 'luma', profiles: [{ handle: 'luma', avatar: 'moth', shown: false }] });
+  assert.match(box.parts.toast.textContent, /Luma is ready. The profile is private./);
+  assert.match(box.parts.page.innerHTML, /Private player/);
+
+  box.pick('pgc-shown', 'on', true);
+  assert.equal(stored().profiles[0].shown, true);
+  assert.match(box.parts.seen.innerHTML, /Luma/);
+  box.pick('pgc-wear', 'gecko');
+  assert.equal(stored().profiles[0].avatar, 'gecko');
+  box.click('reset');
+  assert.deepEqual(stored().profiles, [{ handle: 'luma', avatar: FIRST_AVATAR, shown: false }]);
+
+  box.click('ask');
+  assert.equal(box.asked.at(-1), '[data-act="keep"]', 'focus lands on the safe choice');
+  assert.equal(stored().profiles.length, 1, 'asking deletes nothing');
+  box.click('delete');
+  assert.equal(saved.size, 0, 'the last delete leaves nothing behind');
+});
+
+test('profiles switch, and the board follows the one in use', () => {
+  const box = open({ section: 'profile' });
+  box.submit();
+  box.click('add');
+  assert.match(box.parts.page.innerHTML, /value="pip" disabled/);
+  box.pick('pgc-handle', 'tock');
+  box.submit();
+  box.click('go', 'standings');
+  assert.match(text(box.parts.page.innerHTML), /Tock’s demo run/);
+  box.click('go', 'profile');
+  box.click('switch', 'pip');
+  box.click('go', 'standings');
+  assert.match(text(box.parts.page.innerHTML), /Pip’s demo run.*Pip You/);
+  assert.deepEqual(events, ['standings', 'profile', 'standings'], 'the parent hears each section change');
+  // A language change is a new mount: the profile stays, and focus is left alone.
+  const french = open({ lang: 'fr' });
+  assert.match(text(french.parts.page.innerHTML), /Course de démo de Pip.*Pip Vous/);
+  assert.deepEqual(french.asked, []);
+});
+
+test('a guest with every name saved still gets a usable page', () => {
+  const box = open({ section: 'profile' });
+  box.submit();
+  for (let i = 1; i < Object.keys(HANDLES).length; i += 1) { box.click('add'); box.submit(); }
+  assertSound(box, 'full');
+  assert.doesNotMatch(box.parts.page.innerHTML, /data-act="add"/);
+  box.click('guest');
+  assertSound(box, 'full guest');
+  assert.doesNotMatch(box.parts.page.innerHTML, /type="submit"/);
+});
+
+test('options reach the wrapper, and blocked storage falls back to memory', () => {
+  const box = open({ large: true, reduced: true, particles: false });
+  assert.equal(box.className, 'pg-club is-large is-still');
+  assert.doesNotMatch(box.html, /c-mote/);
+  assert.match(open().html, /c-mote/);
+  const full = () => { throw new Error('blocked'); };
+  Object.assign(globalThis.sessionStorage, { setItem: full, removeItem: full });
+  const blocked = open({ section: 'profile' });
+  blocked.submit();
+  assert.match(blocked.parts.toast.textContent, /Pip is ready/);
+});
+
+test('stored text can only produce listed names and avatars', () => {
+  const guest = { active: null, profiles: [] };
+  for (const bad of [null, '', '{', '[]', '{"profiles":1}', '{"profiles":[null,{"handle":"<img>","avatar":"bat"},{"handle":"toString","avatar":"bat"},{"handle":"pip","avatar":"x"}],"active":"pip"}']) assert.deepEqual(parse(bad), guest);
+  assert.deepEqual(parse('{"active":"pip","profiles":[{"handle":"pip","avatar":"bat","shown":"yes","email":"x"},{"handle":"pip","avatar":"mole"}]}'),
+    { active: 'pip', profiles: [{ handle: 'pip', avatar: 'bat', shown: false }] });
+  assert.deepEqual(reduce(guest, { type: 'create', handle: '<b>', avatar: 'bat' }), guest);
+  assert.deepEqual(reduce(guest, { type: 'delete' }), guest);
+});
+
+test('fixtures and translations are complete', () => {
+  assert.deepEqual([...RIVALS.map((row) => row.rank), RUN.rank].sort(), [1, 2, 3, 4, 5, 6, 7, 8]);
+  const byRank = [...RIVALS, RUN].sort((a, b) => a.rank - b.rank).map((row) => row.time);
+  assert.deepEqual(byRank, [...byRank].sort());
+  assert.ok(RIVALS.every((row) => !Object.values(HANDLES).includes(row.name)));
+  assert.deepEqual(Object.keys(COPY.fr), Object.keys(COPY.en));
+  for (const key of Object.keys(COPY.en)) assert.equal(typeof COPY.fr[key], typeof COPY.en[key], key);
+  for (const { avatars } of Object.values(COPY)) assert.deepEqual(Object.keys(avatars), AVATARS);
+  const french = Object.values(COPY.fr).flatMap((entry) => (typeof entry === 'function' ? entry('1') : typeof entry === 'string' ? entry : Object.values(entry)));
+  for (const line of french) assert.doesNotMatch(line, /(^|[^\u00a0\u202f])[:;?!»]|«[^\u00a0]|'/, line);
+});
+
+test('styles stay inside the wrapper and the module stays offline', () => {
+  const css = source('style.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const top = [];
+  let depth = 0;
+  let head = '';
+  for (const char of css) {
+    if (char === '{') { if (!depth) top.push(head.trim()); depth += 1; head = ''; }
+    else if (char === '}') { depth -= 1; head = ''; }
+    else head += char;
+  }
+  assert.equal(depth, 0);
+  assert.deepEqual(top, ['.pg-club', '@keyframes pg-club-glow', '@keyframes pg-club-mote']);
+  assert.doesNotMatch(css, /@import|url\(|:root/);
+
+  const modules = ['view.js', 'demo.js', 'copy.js', 'art.js'].map(source).join('\n');
+  const classes = new Set([...modules.matchAll(/[" ](c-[\w-]+)/g)].map((match) => match[1]).filter((name) => !name.endsWith('-')));
+  const unstyled = [...classes].filter((name) => !css.includes(`.${name}`));
+  assert.deepEqual(unstyled, [], 'every class has a rule');
+
+  for (const name of readdirSync(CLUB)) {
+    const file = source(name);
+    assert.doesNotMatch(file, /https?:|\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|localStorage|document\.cookie|\bimport\(/, name);
+    for (const [, path] of file.matchAll(/from '([^']+)'/g)) assert.ok(readdirSync(CLUB).includes(path.replace('./', '')), path);
+  }
+  assert.doesNotMatch(modules, /(window|document)\.addEventListener| style="/);
+});

@@ -1,0 +1,278 @@
+// The club: fictional standings and a demo profile that stays in this tab.
+//   mount(root, { lang: 'en' | 'fr', large, reduced, particles, section: 'standings' | 'profile' })
+// Mounting again replaces the previous view. The root emits a bubbling "club-section" event
+// ({ detail: { section } }) when the player changes section here, so the parent can follow.
+
+import { avatar, bar, grotto, icon } from './art.js';
+import { COPY } from './copy.js';
+import { AVATARS, FIRST_AVATAR, HANDLES, RIVALS, RUN, activeProfile, freeHandles, openStore } from './demo.js';
+
+const TOAST_MS = 7000;
+let store = null;
+
+const cx = (...names) => names.filter(Boolean).join(' ');
+
+function identity(profile) {
+  return profile
+    ? { name: HANDLES[profile.handle], avatar: profile.avatar }
+    : { name: HANDLES.pip, avatar: FIRST_AVATAR };
+}
+
+function topBar(t, { section, profile }) {
+  const link = (id, glyph) =>
+    `<button type="button" class="c-tab" data-act="go" data-value="${id}"${section === id ? ' aria-current="page"' : ''}>${icon(glyph)}${t[id]}</button>`;
+  const me = profile
+    ? `${avatar(profile.avatar)}<span><strong>${HANDLES[profile.handle]}</strong>
+        <small>${icon(profile.shown ? 'eye' : 'lock')}${profile.shown ? t.shownState : t.privateState}</small></span>`
+    : `${avatar('hidden', 'slate')}<span><strong>${t.guest}</strong><small>${t.noProfile}</small></span>`;
+  return `<nav class="c-tabs" aria-label="${t.sections}">${link('standings', 'board')}${link('profile', 'person')}</nav>
+    <p class="c-me">${me}</p>`;
+}
+
+const heading = (t, kind, title) =>
+  `<h1 tabindex="-1"><span class="c-kind">${kind}</span><span class="c-vh">${t.colon}</span>${title}</h1>`;
+
+function podium() {
+  const step = (rank) => {
+    const rival = RIVALS.find((entry) => entry.rank === rank);
+    return `<div class="c-step c-step-${rank}">${avatar(rival.avatar, rival.tone)}<span class="c-step-name">${rival.name}</span><span class="c-step-block">${rank}</span></div>`;
+  };
+  // The table below carries the same three results for assistive technology.
+  return `<div class="c-podium" aria-hidden="true">${step(2)}${step(1)}${step(3)}</div>`;
+}
+
+function runCard(t, profile) {
+  const me = identity(profile);
+  let note = t.runGuest;
+  if (profile) note = profile.shown ? t.runShown(me.name) : t.runPrivate;
+  return `<section class="c-panel c-run" aria-labelledby="pgc-run">
+    <div class="c-run-top">${avatar(me.avatar)}<h2 id="pgc-run">${t.runTitle(me.name)}</h2></div>
+    <dl class="c-facts">
+      <div class="c-fact-time"><dt>${t.time}</dt><dd>${t.number(RUN.time)}</dd></div>
+      <div><dt>${t.rank}</dt><dd>${RUN.rank}</dd></div>
+      <div><dt>${t.previous}</dt><dd>${t.number(RUN.previous)}</dd></div>
+      <div><dt>${t.healthLeft}</dt><dd>${t.health(RUN.health)}${bar(RUN.health)}</dd></div>
+    </dl>
+    <p class="c-gain">${icon('faster')}<span>${t.gain(t.number(RUN.gain))}</span></p>
+    <p class="c-soft">${note}</p>
+    <button type="button" class="${cx('c-btn', !profile && 'c-btn-main')}" data-act="go" data-value="profile">${profile ? t.manage : t.choose}</button>
+  </section>`;
+}
+
+function board(t, profile) {
+  const me = identity(profile);
+  const mine = { ...RUN, ...me, tone: 'indigo', mine: true };
+  const rows = [...RIVALS, mine].sort((a, b) => a.rank - b.rank).map((row) => `
+    <tr${row.mine ? ' class="is-mine"' : ''}>
+      <td class="c-cell-rank"><span class="c-medal c-medal-${row.rank}">${row.rank}</span></td>
+      <th scope="row"><span class="c-pilot">${avatar(row.avatar, row.tone)}<span>${row.name}${row.mine ? ` <span class="c-tag">${profile ? t.you : t.demoPlayer}</span>` : ''}</span></span></th>
+      <td class="c-cell-time">${t.number(row.time)}</td>
+      <td class="c-cell-health"><span>${t.health(row.health)}</span>${bar(row.health)}</td>
+    </tr>`).join('');
+  return `<section class="c-panel" aria-labelledby="pgc-board">
+    <h2 id="pgc-board">${t.allPilots}</h2>
+    <table class="c-table">
+      <caption>${t.tableNote}</caption>
+      <thead><tr><th scope="col">${t.rank}</th><th scope="col">${t.pilot}</th><th scope="col">${t.time}</th><th scope="col">${t.healthColumn}</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+  </section>`;
+}
+
+function standings(t, { profile, particles }) {
+  return `<header class="c-hero">${grotto(particles)}
+      <div class="c-hero-text">${heading(t, t.boardKind, t.grotto)}<p>${t.boardLead(identity(profile).name)}</p></div>
+      ${podium()}
+    </header>
+    <div class="c-grid">${runCard(t, profile)}${board(t, profile)}</div>`;
+}
+
+function badge(t, { name, avatar: face, shown }, preview) {
+  return `<p class="c-badge-top"><span>${t.badge}</span>${preview ? `<span class="c-tag">${t.preview}</span>` : ''}</p>
+    ${avatar(face)}
+    <p class="c-badge-name">${name}</p>
+    <p class="c-badge-state">${icon(shown ? 'eye' : 'lock')}${shown ? t.shownState : t.privateState}</p>
+    <dl class="c-badge-facts"><div><dt>${t.rank}</dt><dd>${RUN.rank}</dd></div><div><dt>${t.time}</dt><dd>${t.number(RUN.time)}</dd></div></dl>`;
+}
+
+function avatarTiles(t, name, chosen) {
+  return `<div class="c-tiles">${AVATARS.map((id) => `<label class="c-tile">
+    <input type="radio" name="${name}" value="${id}"${id === chosen ? ' checked' : ''}>
+    ${avatar(id)}<span>${t.avatars[id]}</span><span class="c-tick">${icon('check')}</span></label>`).join('')}</div>`;
+}
+
+function createForm(t, { state, draft, adding }) {
+  const free = freeHandles(state);
+  const names = Object.entries(HANDLES).map(([id, name]) => {
+    const taken = !free.includes(id);
+    return `<label class="c-tile c-tile-name"><input type="radio" name="pgc-handle" value="${id}"${id === draft.handle ? ' checked' : ''}${taken ? ' disabled' : ''}>
+      <span>${name}${taken ? ` <small>${t.taken}</small>` : ''}</span><span class="c-tick">${icon('check')}</span></label>`;
+  }).join('');
+  return `<form class="c-panel c-form" aria-labelledby="pgc-create">
+    <h2 id="pgc-create">${t.createTitle}</h2>
+    <fieldset><legend>${t.name}</legend><div class="c-tiles c-tiles-names">${names}</div></fieldset>
+    <fieldset><legend>${t.avatar}</legend>${avatarTiles(t, 'pgc-face', draft.avatar)}</fieldset>
+    <p class="c-soft c-line">${icon('lock')}<span>${t.startsPrivate}</span></p>
+    <div class="c-actions"><button type="submit" class="c-btn c-btn-main">${t.create}</button>${adding ? `<button type="button" class="c-btn" data-act="cancel">${t.cancel}</button>` : ''}</div>
+  </form>`;
+}
+
+function switcher(t, { state, profile }) {
+  const items = state.profiles.map((entry) => `<li><button type="button" class="c-who" data-act="switch" data-value="${entry.handle}"${entry === profile ? ' aria-current="true"' : ''}>
+      ${avatar(entry.avatar)}<span>${HANDLES[entry.handle]}</span>${entry === profile ? `<span class="c-tag">${t.inUse}</span>` : ''}</button></li>`).join('');
+  const add = freeHandles(state).length ? `<button type="button" class="c-btn" data-act="add">${icon('plus')}${t.add}</button>` : '';
+  return `<section class="c-panel" aria-labelledby="pgc-switch"><h2 id="pgc-switch">${t.switchTitle}</h2>
+    <ul class="c-whos">${items}</ul>
+    ${profile ? `<div class="c-actions">${add}<button type="button" class="c-btn" data-act="guest">${t.goGuest}</button></div>` : ''}
+  </section>`;
+}
+
+function seenBy(t, profile) {
+  const { name } = identity(profile);
+  return `<span class="c-medal">${RUN.rank}</span>${profile.shown ? avatar(profile.avatar) : avatar('hidden', 'slate')}<strong>${profile.shown ? name : t.privatePlayer}</strong><span class="c-seen-time">${t.number(RUN.time)}</span>`;
+}
+
+function care(t, name, confirming) {
+  const actions = confirming
+    ? `<div class="c-confirm" role="group" aria-labelledby="pgc-confirm"><p id="pgc-confirm">${t.confirm(name)}</p>
+        <div class="c-actions"><button type="button" class="c-btn" data-act="keep">${t.keep(name)}</button><button type="button" class="c-btn c-btn-danger" data-act="delete">${t.remove(name)}</button></div></div>`
+    : `<div class="c-actions"><button type="button" class="c-btn" data-act="reset">${t.reset(name)}</button><button type="button" class="c-btn c-btn-danger" data-act="ask">${t.remove(name)}</button></div>`;
+  return `<section class="c-panel" aria-labelledby="pgc-care"><h2 id="pgc-care">${t.careTitle}</h2><p class="c-soft">${t.careText}</p>${actions}</section>`;
+}
+
+function profilePage(t, view) {
+  const { profile, state, draft, confirming, particles } = view;
+  const creating = !profile || view.adding;
+  // A guest who already saved every name can only pick one of them again.
+  const full = !freeHandles(state).length && !profile;
+  const hero = `<header class="c-hero c-hero-slim">${grotto(particles)}
+    <div class="c-hero-text">${heading(t, t.profileKind, t.profileTitle)}<p>${creating && !full ? t.leadGuest : t.leadActive}</p></div></header>`;
+  const card = creating
+    ? badge(t, full ? { name: t.guest, avatar: 'hidden' } : { name: HANDLES[draft.handle], avatar: draft.avatar }, true)
+    : badge(t, { ...identity(profile), shown: profile.shown }, false);
+  const panels = creating
+    ? `${state.profiles.length && !profile ? switcher(t, view) : ''}${full ? '' : createForm(t, view)}`
+    : `${switcher(t, view)}
+      <form class="c-panel" aria-labelledby="pgc-face"><fieldset><legend><h2 id="pgc-face">${t.avatar}</h2></legend>${avatarTiles(t, 'pgc-wear', profile.avatar)}</fieldset></form>
+      <section class="c-panel" aria-labelledby="pgc-privacy"><h2 id="pgc-privacy">${t.privacy}</h2>
+        <label class="c-switch"><input type="checkbox" role="switch" name="pgc-shown" aria-describedby="pgc-hint"${profile.shown ? ' checked' : ''}><span class="c-track"></span><span>${t.showName}</span></label>
+        <p class="c-soft" id="pgc-hint">${t.showHint}</p>
+        <h3>${t.seenTitle}</h3><p class="c-seen" data-part="seen">${seenBy(t, profile)}</p></section>
+      ${care(t, HANDLES[profile.handle], confirming)}`;
+  return `${hero}<div class="c-grid"><div class="c-badge" data-part="badge">${card}</div><div class="c-stack">${panels}</div></div>`;
+}
+
+export function mount(root, { lang, large = false, reduced = false, particles = true, section } = {}) {
+  store ??= openStore();
+  const language = lang === 'fr' ? 'fr' : 'en';
+  const t = COPY[language];
+  const ui = {
+    section: section === 'profile' ? 'profile' : 'standings',
+    adding: false,
+    confirming: false,
+    draft: null,
+  };
+  const box = document.createElement('div');
+  box.className = cx('pg-club', large && 'is-large', reduced && 'is-still');
+  box.lang = language;
+  box.innerHTML = `<div class="c-wrap"><div class="c-top" data-part="top"></div>
+    <p class="c-notice">${icon('info')}<span><strong>${t.notice}</strong> ${t.noticeMore}</span></p>
+    <div data-part="page"></div>
+    <p class="c-toast" role="status" data-part="toast"></p></div>`;
+  const part = (name) => box.querySelector(`[data-part="${name}"]`);
+
+  const view = () => {
+    const { state } = store;
+    // The draft always points at a name that is still free.
+    const free = freeHandles(state);
+    if (!ui.draft || !free.includes(ui.draft.handle)) ui.draft = { handle: free[0] ?? 'pip', avatar: ui.draft?.avatar ?? FIRST_AVATAR };
+    return { ...ui, state, profile: activeProfile(state), particles };
+  };
+  const paint = (focus) => {
+    const now = view();
+    part('top').innerHTML = topBar(t, now);
+    part('page').innerHTML = now.section === 'profile' ? profilePage(t, now) : standings(t, now);
+    if (focus) box.querySelector(focus)?.focus();
+  };
+
+  let clearing;
+  const say = (text) => {
+    clearTimeout(clearing);
+    part('toast').textContent = text;
+    if (text) clearing = setTimeout(() => say(''), TOAST_MS);
+  };
+
+  const go = (next) => {
+    if (next === ui.section) return;
+    Object.assign(ui, { section: next, adding: false, confirming: false });
+    say('');
+    paint('h1');
+    root.dispatchEvent(new CustomEvent('club-section', { bubbles: true, detail: { section: next } }));
+  };
+  const nameNow = () => identity(activeProfile(store.state)).name;
+
+  const clicks = {
+    go,
+    add() { Object.assign(ui, { adding: true, confirming: false, draft: null }); paint('h1'); },
+    cancel() { ui.adding = false; paint('[data-act="add"]'); },
+    switch(handle) {
+      const wasGuest = !store.state.active;
+      store.send({ type: 'switch', handle });
+      ui.confirming = false;
+      paint(wasGuest ? 'h1' : `[data-act="switch"][data-value="${handle}"]`);
+      say(t.switched(nameNow()));
+    },
+    guest() {
+      store.send({ type: 'guest' });
+      Object.assign(ui, { confirming: false, draft: null });
+      paint('h1');
+      say(t.nowGuest);
+    },
+    ask() { ui.confirming = true; paint('[data-act="keep"]'); },
+    keep() { ui.confirming = false; paint('[data-act="ask"]'); },
+    reset() { store.send({ type: 'reset' }); paint('[data-act="reset"]'); say(t.wasReset(nameNow())); },
+    delete() {
+      const name = nameNow();
+      store.send({ type: 'delete' });
+      Object.assign(ui, { confirming: false, draft: null });
+      paint('h1');
+      say(t.removed(name));
+    },
+  };
+
+  box.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-act]');
+    if (button) clicks[button.dataset.act](button.dataset.value);
+  });
+
+  // Choices repaint only what depends on them, so the control being used keeps its focus.
+  box.addEventListener('change', ({ target }) => {
+    if (target.name === 'pgc-handle') ui.draft.handle = target.value;
+    else if (target.name === 'pgc-face') ui.draft.avatar = target.value;
+    else if (target.name === 'pgc-wear') store.send({ type: 'avatar', avatar: target.value });
+    else if (target.name === 'pgc-shown') store.send({ type: 'shown', shown: target.checked });
+    const now = view();
+    if (!now.profile || now.adding) {
+      part('badge').innerHTML = badge(t, { name: HANDLES[now.draft.handle], avatar: now.draft.avatar }, true);
+      return;
+    }
+    part('top').innerHTML = topBar(t, now);
+    part('badge').innerHTML = badge(t, { ...identity(now.profile), shown: now.profile.shown }, false);
+    part('seen').innerHTML = seenBy(t, now.profile);
+    const mine = box.querySelector('.c-who[aria-current] .c-ava');
+    if (mine) mine.outerHTML = avatar(now.profile.avatar);
+  });
+
+  box.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const { profile, adding, draft } = view();
+    if (profile && !adding) return;
+    store.send({ type: 'create', ...draft });
+    Object.assign(ui, { adding: false, draft: null });
+    paint('h1');
+    say(t.created(nameNow()));
+  });
+
+  paint();
+  root.replaceChildren(box);
+}
