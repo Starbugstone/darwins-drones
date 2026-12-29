@@ -4,21 +4,38 @@ const radius = 1.25
 // Allow a few Float32 rounding steps near the far end of a 384-unit course.
 const clearance = radius - 0.0001
 
-// Inspect rule versions only in the length-delimited JSON header of our
-// own test saves. Keep binary pilot records and header contents private.
-export function checkSaveRules(bytes, scrolling, label) {
+// The header stores reward multipliers as u64 bit patterns. Use the original
+// JSON digits for numeric array entries so a low bit cannot get rounded away.
+function exactBits(_key, value, context) {
+  return Array.isArray(this) && typeof value === 'number' ? BigInt(context.source) : value
+}
+
+// Inspect only the bounded header of our own test saves. Never print it or
+// decode any binary pilot records.
+export function checkSaveRules(bytes, scrolling, label, child) {
   const view = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   assert(view.length >= 7 && view.toString('utf8', 0, 4) === 'PIPS' && view[4] === 2, label + ' save prefix')
   const size = view.readUInt16LE(5)
   assert(size > 0 && size <= 2048 && 7 + size < view.length, label + ' save header length')
-  let rules
+  let header
   try {
-    rules = JSON.parse(view.toString('utf8', 7, 7 + size)).rules
+    header = JSON.parse(view.toString('utf8', 7, 7 + size), child ? exactBits : undefined)
   } catch {
     throw Error(label + ' invalid save header')
   }
+  const rules = header?.rules
   assert.equal(rules?.generator, scrolling ? 4 : 3, label + ' generator version')
   assert.equal(rules?.rewards, scrolling ? 3 : 2, label + ' rewards version')
+  assert.equal(rules?.motion, scrolling ? 3 : 2, label + ' motion version')
+  if (child) {
+    assert(header.continued === true && header.generation === child.generation, label + ' continued generation')
+    assert(header.preset === child.preset, label + ' continued preset')
+    const names = ['finish', 'progress', 'checkpoint', 'health', 'time', 'damage', 'spin', 'loss']
+    const weights = Float64Array.from(names, name => child.weights[name] ?? 1)
+    const bits = new BigUint64Array(weights.buffer)
+    assert(Array.isArray(header.weights) && header.weights.length === bits.length &&
+      bits.every((value, i) => value === header.weights[i]), label + ' continued reward multipliers')
+  }
 }
 
 // Check the public labels against the current 5% quotas. Only the engine

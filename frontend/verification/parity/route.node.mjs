@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { checkCourse, inspect } from './check.mjs'
-import { checkBatch, checkLiveTiming, checkPosition, checkProgress, checkTraining, expectedPilots } from './route.mjs'
+import {
+  checkBatch, checkLiveTiming, checkPosition, checkProgress, checkSaveRules, checkTraining, expectedPilots,
+} from './route.mjs'
 import { play } from './play.mjs'
-import { starterFinish } from './routes.mjs'
+import { starterFinish, verifyContinuation } from './routes.mjs'
 
 const config = { style: 'chamber', route: { version: 4, screens: 6, seed: 4729 } }
 
@@ -117,15 +119,22 @@ test('starter evidence identifies a measured finish without mistaking timeouts o
   const sample = { gate: 64, finish: 123, timeLimitMs: 12000, pilots: [{ slot: 0 }, { slot: 15 }],
     tracks: [track(12000, 100), track(9000, 0)] }
   const comparison = { seed: 33, latest: { finished: false } }
+  const strict = () => starterFinish(sample, comparison, { requireClean: true })
   assert.equal(starterFinish(sample, comparison), null)
+  assert.throws(strict, /100 HP/)
   sample.tracks[0] = track(8400, 60)
   assert.equal(starterFinish(sample, comparison).clean, false)
-  sample.tracks[1] = track(9200, 100)
-  assert.deepEqual(starterFinish(sample, comparison),
-    { source: 'training', slot: 15, afterGateMs: 4000, x: 123, y: 14, ms: 9200, hp: 100, clean: true })
-  comparison.latest = { finished: true, hp: 100, ms: 8200, passedCheckpoints: 1, checkpointCount: 1,
+  assert.throws(strict, /100 HP/)
+  comparison.latest = { finished: true, hp: 99, ms: 8200, passedCheckpoints: 1, checkpointCount: 1,
     tape: { frames: [{ x: 123, y: 15 }] } }
+  assert.equal(starterFinish(sample, comparison).hp, 99)
+  assert.throws(strict, /100 HP/)
+  sample.tracks[1] = track(9200, 100)
+  assert.deepEqual(strict(),
+    { source: 'training', slot: 15, afterGateMs: 4000, x: 123, y: 14, ms: 9200, hp: 100, clean: true })
+  comparison.latest.hp = 100
   assert.equal(starterFinish(sample, comparison).source, 'replay')
+  assert.equal(strict().source, 'replay')
   sample.tracks[1].splice(1, 1)
   assert.throws(() => starterFinish(sample, comparison), /between gate and exit/)
 })
@@ -179,6 +188,40 @@ test('a partial route sample waits for the last slot and matches those exact tra
   }
 })
 
+test('five visible pilots match both generations of a full run, including learning in each batch', () => {
+  const run = { config: { ...config, population: 16, generations: 2 }, seed: 731, batch: 8, visible: [5, 5] }
+  const reference = { batch: 8, samples: [], updates: [], results: [] }
+  const replies = []
+  for (const generation of [1, 2]) {
+    const first = { generation: generation - 1, population: 16, evaluated: 8, done: false }
+    const last = { generation, population: 16, evaluated: 0, done: generation === 2, summary: { best: generation },
+      comparison: { seed: 42 } }
+    const tracks = Array.from({ length: 16 }, (_, i) => [[0, 8, 5.25, 0, 100], [8, 8, 5.25, i / 100, 0]])
+    const pilots = expectedPilots(16, 16, generation === 2)
+    const all = { ...room(), generation, pilots, tracks }
+    reference.samples.push(all)
+    reference.updates.push(first, last)
+    reference.results.push(last)
+    const slots = [0, 3, 7, 11, 15]
+    const sample = { ...all, tracks: slots.map(s => tracks[s]), pilots: slots.map(s => pilots[s]) }
+    replies.push(first, { ...last, sample })
+  }
+  const check = () => inspect(replies.map(reply => JSON.stringify(reply)), run, { reference })
+  check()
+  const last = replies[3]
+  last.sample.pilots[2] = { slot: 7, origin: 'fresh' }
+  assert.throws(check, /pilots\[2\].origin/)
+  last.sample.pilots[2].origin = 'mutated'
+  last.sample.tracks[2] = reference.samples[1].tracks[8]
+  assert.throws(check, /sample 2.tracks\[2\]/)
+  last.sample.tracks[2] = reference.samples[1].tracks[7]
+  replies[2] = { ...replies[2], extra: true }
+  assert.throws(check, /reply\[2\].extra/)
+  delete replies[2].extra
+  last.summary = { best: 3 }
+  assert.throws(check, /reply\[3\].summary.best/)
+})
+
 test('live samples keep the measured stride and exact last tick', () => {
   for (const [stride, count, lastTick] of [[1, 99, 785], [2, 50, 793], [3, 67, 1585]]) {
     const poses = Array.from({ length: count }, (_, i) => [Math.round(i * stride * 1000 / 15)])
@@ -203,6 +246,107 @@ test('a resumed plan returns both saves and needs no continuation plan', () => {
   assert.deepEqual(result.traces, [['1', '2']])
   assert.deepEqual(result.children, [])
   assert.deepEqual(result.checkpoints, [Uint8Array.of(1), Uint8Array.of(2)])
+})
+
+function save(header, marker = 0) {
+  const json = Buffer.from(JSON.stringify(header))
+  const prefix = Buffer.from('PIPS\x02\x00\x00')
+  prefix.writeUInt16LE(json.length, 5)
+  return Buffer.concat([prefix, json, Buffer.from([marker])])
+}
+
+const scrolling = { generator: 4, rewards: 3, motion: 3 }
+test('motion must match the generation of the course, including on legacy parent saves', () => {
+  const legacy = { generator: 3, rewards: 2, motion: 2 }
+  for (const rules of [scrolling, legacy]) {
+    const check = motion => checkSaveRules(save({ rules: { ...rules, motion } }), rules === scrolling, 'mock')
+    check(rules.motion)
+    assert.throws(() => check(undefined), /motion version/)
+    assert.throws(() => check(rules.motion === 3 ? 2 : 3), /motion version/)
+  }
+})
+
+// Binary64 bit patterns in the save's reward order. Set checkpoint to
+// -1.5, time to -2 and damage to 0.5. Keep the low bits for the drift test.
+const one = 4607182418800017408n
+const weights = [one, one, 13832806255468478464n, one, 13835058055282163712n, 4602678819172646912n, one, one]
+  .map(value => JSON.rawJSON(String(value)))
+const child = { rules: scrolling, continued: true, preset: 'precision', weights }
+
+test('the restored child must retain the parent link, generation, preset and exact signed multipliers', () => {
+  const expected = { generation: 1, preset: 'precision', weights: { checkpoint: -1.5, time: -2, damage: 0.5 } }
+  const check = changes => checkSaveRules(save({ ...child, generation: 1, ...changes }), true, 'child', expected)
+  check({})
+  assert.throws(() => check({ continued: false }), /continued generation/)
+  assert.throws(() => check({ generation: 2 }), /continued generation/)
+  assert.throws(() => check({ preset: 'balanced' }), /continued preset/)
+  assert.throws(() => check({ weights: weights.with(4, weights[0]) }), /multipliers/)
+  assert.throws(() => check({ weights: weights.with(0, JSON.rawJSON(String(one + 1n))) }), /multipliers/)
+})
+
+test('signed continuation resumes its own checkpoint and matches all replies and final bytes', async () => {
+  const parent = Uint8Array.of(17)
+  const plan = ({ seed, ...config }, batch, [visible]) => ({
+    seed, config: { ...config, population: 16, visible }, visible: [visible, visible], batch,
+  })
+  const wall = y => Array.from({ length: 33 }, (_, i) => [4 * i, y])
+  const course = { length: 128, height: 44, screenWidth: 64, timeLimitMs: 12000, floor: wall(4), roof: wall(38),
+    gate: 64, checkpoints: [{ x: 64 }], finish: 123 }
+  const frames = [0, 8].map(t => ({ t, x: 8, y: 5.25, a: 0, hp: t ? 0 : 100,
+    choices: [0, 0], memory: Array(16).fill(0), rays: Array(22).fill([0, 0]) }))
+  const replay = { finished: false, checkpoint: false, checkpointCount: 1, passedCheckpoints: 0,
+    progress: 0, ms: 8, hp: 0, tape: { ...course, frames } }
+  const stats = { trials: 8, meanHp: 0, progress: 0, completion: 0, medianMs: null }
+  const comparison = { seed: 33, early: replay, latest: replay, earlyStats: stats, latestStats: stats }
+  const terms = { finish: 0, progress: 0, checkpoint: 0, health: 0, time: 0.008, damage: -25, spin: 0, loss: -60 }
+  const pilots = expectedPilots(16, 5, true)
+  const tracks = pilots.map(({ slot }) => [[0, 8, 5.25, 0, 100], [8, 8, 5.25, slot / 100, 0]])
+  let fault, continuations = 0, restores = 0
+  class Session {
+    batches = 0
+    static continueOn(bytes, json, seed) {
+      assert.deepEqual(bytes, parent)
+      assert.equal(seed, 1987)
+      assert.equal(JSON.parse(json).weights.time, -2)
+      continuations++
+      return new Session()
+    }
+    static resume(bytes) {
+      assert.deepEqual(bytes, save({ ...child, generation: 1 }))
+      restores++
+      return Object.assign(new Session(), { batches: 2, restored: true })
+    }
+    advance(count) {
+      assert.equal(count, 8)
+      const generation = Math.floor(++this.batches / 2)
+      if (this.batches % 2) return JSON.stringify({ generation, population: 16, evaluated: 8, done: false })
+      const best = this.restored && fault === 'score' ? 1 : 0
+      const summary = { best, median: 0, completion: 0, progress: 0, meanHp: 0, simulatedMs: 384, terms }
+      return JSON.stringify({ generation, population: 16, evaluated: 0, done: generation === 2, comparison, summary,
+        sample: { ...course, tracks, pilots, generation } })
+    }
+    checkpoint() { return save({ ...child, generation: this.batches / 2 }, this.restored && fault === 'save' ? 1 : 0) }
+    setVisible(n) { assert.equal(n, 0) }
+    free() {}
+  }
+  const compare = (_label, runs, options) => {
+    const result = play(Session, runs, options)
+    return { ...result, sizes: result.checkpoints.map(bytes => bytes.length) }
+  }
+  const check = () => verifyContinuation(compare, plan, parent)
+  await assert.rejects(() => verifyContinuation(compare, plan), /Missing chamber save/)
+  const receipt = await check()
+  assert.equal(continuations, 2)
+  assert.equal(restores, 1)
+  assert.equal(receipt.saveBytes.length, 3)
+  assert(!('parent' in receipt))
+  fault = 'score'
+  await assert.rejects(check, /reply\[3\].*summary.best/)
+  fault = 'save'
+  await assert.rejects(check, /checkpoint differs at byte/)
+  fault = undefined
+  terms.time = -0.004
+  await assert.rejects(check, /lost signed time reward/)
 })
 
 test('three-trial totals must account for the entire first course', () => {

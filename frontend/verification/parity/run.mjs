@@ -188,12 +188,11 @@ try {
     chromium: browser.version(), wasmSha256: sha(wasm), glueSha256: sha(glue), population, cases: [],
   }
   if (finishOnly) {
-    receipt.fixture = 'practice-route-finish-v1'
-    const { receipt: starter } = await verifyStarter(compare, plan, examples)
-    assert(starter.finish, 'No completed first-course track or champion replay on the fixed starter plan')
+    receipt.fixture = 'practice-route-finish-v2'
+    const { receipt: starter } = await verifyStarter(compare, plan, examples, { requireClean: true })
     receipt.cases.push(starter)
   } else if (values.routes) {
-    receipt.fixture = 'practice-routes-v2'
+    receipt.fixture = 'practice-routes-v3'
     const { cases, ...routes } = await verifyRoutes(compare, plan, examples)
     receipt.cases = cases
     receipt.routes = { ...routes, checkpointsSha256: checkpointDigest.digest('hex') }
