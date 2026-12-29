@@ -287,7 +287,8 @@ async function exercise(page, run) {
     await live.waitFor();
     const text = await label(live);
     run.announcements.push({ step: run.steps.at(-1), text });
-    const matches = prefix ? text.startsWith(expected) : text.includes(expected);
+    const matches = expected instanceof RegExp ? expected.test(text)
+      : prefix ? text.startsWith(expected) : text.includes(expected);
     if (!matches) problem(`Expected announcement ${prefix ? 'starting with' : 'containing'} “${expected}”, got “${text}”`);
   };
 
@@ -327,6 +328,22 @@ async function exercise(page, run) {
     await page.locator(`html[lang="${value}"]`).waitFor({ state: 'attached' });
   }
   const enabled = key => setting(key).evaluate(el => el.matches(':checked,[aria-pressed=true]'));
+  async function checkDefaults() {
+    await current.waitFor();
+    run.initial = {
+      document: await page.locator('html').getAttribute('lang'),
+      module: await current.getAttribute('lang'),
+      reduced: await enabled('reduced'),
+    };
+    assert.deepEqual(run.initial, { document: lang, module: lang, reduced: width === 320 },
+      'Check browser preferences before changing any settings');
+    if (mode === 'workshop' || composed) {
+      assert.equal((await workshop.locator('h1').textContent()).trim(), t('Workshop', 'Atelier'));
+      if (!composed) assert.equal(await setting('lang').inputValue(), lang);
+      assert.equal(await workshop.evaluate(el => el.classList.contains('dw-reduced')), run.initial.reduced,
+        'Workshop motion does not match the initial setting');
+    }
+  }
   async function configure() {
     await current.waitFor();
     await language(lang);
@@ -337,7 +354,6 @@ async function exercise(page, run) {
       await activate(setting('large'));
       assert(await size() > before, 'Enlarged text did not increase module type size');
     }
-    // Workshop standalone uses the system media query directly at 320.
     if (width === 360 && !await enabled('reduced')) await activate(setting('reduced'));
   }
   async function reload() {
@@ -358,7 +374,7 @@ async function exercise(page, run) {
     assert.equal(await page.evaluate(() => innerWidth), width, 'Unexpected viewport width');
     if (touch) {
       assert(await enabled('large'), 'Lost enlarged text');
-      if (mode !== 'workshop' || width === 360) assert(await enabled('reduced'), 'Lost reduced motion');
+      assert(await enabled('reduced'), 'Lost reduced motion');
       const continuous = await page.evaluate(() => document.getAnimations().some(animation =>
         animation.playState === 'running' && animation.effect?.getTiming().iterations === Infinity));
       if (continuous) problem('Continuous animation with motion reduced');
@@ -547,6 +563,86 @@ async function exercise(page, run) {
     assert(run.optInFocus.outline, 'No visible focus outline after opting in');
     await capture('remember-keyboard');
   }
+  async function workshopQuota() {
+    step('Workshop write fails after consent');
+    await open('workshop');
+    await expectText(saveLook, save);
+    await edit(name, 'Étoile');
+    const pending = await label(workshop.getByRole('status'));
+    const savedCopy = () => page.evaluate(() => localStorage.getItem('darwins-drones.profile.v1'));
+    const before = await savedCopy();
+    assert(before, 'No saved profile after opt-in');
+    // Fail only the next profile write. The player can retry through Profile.
+    await page.evaluate(() => {
+      const write = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (this !== localStorage || key !== 'darwins-drones.profile.v1') return write.call(this, key, value);
+        Storage.prototype.setItem = write;
+        throw new DOMException('Storage full', 'QuotaExceededError');
+      };
+    });
+    await activate(saveLook);
+    assert.equal(await savedCopy(), before, 'Failed save altered the stored profile');
+    await status(workshop, t(/couldn.t save|failed to save|unable to save/i, /impossible|échec/i));
+    await expectText(saveLook, apply);
+    assert(await saveLook.isEnabled(), 'Cannot apply the draft after a failed save');
+    assert.match(await label(workshop.getByTestId('scope')), t(/session|tab/i, /session|onglet/i));
+    assert.equal(await name.inputValue(), 'Étoile');
+    await capture('quota-draft');
+
+    step('renew consent without saving the draft');
+    await open('profile');
+    await expectText(profile.locator('.dp-caption bdi'), 'Pip');
+    await expectText(profile.locator('.dp-mode'), t('Storage unconfirmed', 'Stockage non confirmé'));
+    assert(await remember.isVisible() && !await remember.isChecked());
+    await capture('quota-profile');
+    await activate(remember);
+    await activate(action(profile, 'save-profile'));
+    await checkProfile('Zoé', true, false);
+    await open('workshop');
+    await expectText(saveLook, save);
+    assert.equal(await name.inputValue(), 'Étoile');
+    assert.equal(await label(workshop.getByRole('status')), pending, 'Stale failure after restoring storage');
+    await capture('quota-recovered');
+    await activate(saveLook);
+    await reload();
+    await open('profile');
+    await expectText(profile.locator('.dp-caption bdi'), 'Étoile');
+  }
+  async function staleProfile() {
+    step('another tab saves a newer profile');
+    await edit(alias, 'Brouillon');
+    const other = await page.context().newPage();
+    try {
+      await other.goto(url + '#profile');
+      const panel = view(other, 'profile');
+      const field = panel.locator('[name=alias]');
+      assert.equal(await field.inputValue(), 'Zoé');
+      await field.fill('Léa');
+      await field.press('Enter');
+      await expectText(panel.locator('.dp-id bdi'), 'Léa');
+    } finally {
+      await other.close();
+    }
+    // The active editor must react to the storage event before navigation refreshes it.
+    const conflict = t(/(?=.*\btab\b)(?=.*reload)/i, /(?=.*onglet)(?=.*recharg)/i);
+    await profile.getByRole('status').filter({ hasText: conflict }).waitFor();
+    await open('workshop');
+    await expectText(saveLook, apply);
+    await capture('stale-workshop');
+    await open('profile');
+    assert.equal(await alias.inputValue(), 'Brouillon', 'The other tab replaced an unsaved draft');
+    await status(profile, conflict);
+    assert(!await forget.isVisible(), 'The older tab can remove the newer copy');
+    await capture('stale-profile');
+    if (await remember.isVisible() && await remember.isEnabled()) await activate(remember);
+    const submit = action(profile, 'save-profile');
+    if (await submit.isEnabled()) await activate(submit);
+    await reload();
+    await open('profile');
+    await checkProfile('Léa', true, false);
+    await capture('latest-profile');
+  }
   async function longNames() {
     step('24-character guest names');
     const full = 'W'.repeat(24);
@@ -709,7 +805,12 @@ async function exercise(page, run) {
   step('load');
   await page.clock.install();
   await page.goto(url);
+  await checkDefaults();
   await configure();
+  if (run.variant === 'workshop-quota' || run.variant === 'stale-profile') {
+    await updateAlias(true);
+    return run.variant === 'workshop-quota' ? workshopQuota() : staleProfile();
+  }
   if (composed && !touch && !denied) {
     step('keyboard skip link');
     await page.keyboard.press('Tab');
@@ -770,10 +871,11 @@ async function exercise(page, run) {
   }
 }
 
-async function scenario(browser, width, denied = false) {
+async function scenario(browser, width, variant = '') {
   const lang = width === 1280 ? 'en' : 'fr';
-  const id = `${lang}-${width}${denied ? '-storage-denied' : ''}`;
-  const run = { id, width, lang, denied, audits: {}, steps: [], announcements: [], comparisons: 0 };
+  const id = [lang, width, variant].filter(Boolean).join('-');
+  const denied = variant === 'storage-denied';
+  const run = { id, width, lang, variant, denied, audits: {}, steps: [], announcements: [], comparisons: 0 };
   report.runs.push(run);
   const fail = message => report.errors.push(`${id}: ${message}`);
   const context = await browser.newContext({
@@ -832,8 +934,13 @@ try {
   report.chromium = browser.version();
   for (const width of [1280, 320, 360]) await scenario(browser, width);
   if (mode === 'profile' || composed) {
-    await scenario(browser, 1280, true);
-    await scenario(browser, 320, true);
+    for (const width of [1280, 320]) {
+      await scenario(browser, width, 'storage-denied');
+      if (composed) {
+        await scenario(browser, width, 'workshop-quota');
+        await scenario(browser, width, 'stale-profile');
+      }
+    }
   }
 } catch (error) {
   report.errors.push(error.stack);
