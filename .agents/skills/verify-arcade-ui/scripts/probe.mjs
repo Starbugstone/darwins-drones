@@ -211,6 +211,28 @@ async function faded(page) {
   });
 }
 
+/** The selected tile must be whole inside the board's own scroll area. Reads only, never scrolls. */
+async function selectedInView(page, when) {
+  const state = await page.locator('.pt-view').evaluate((view) => {
+    const tile = view.querySelector('[role="gridcell"][aria-selected="true"]');
+    const outer = view.getBoundingClientRect();
+    const { left, top, right, bottom } = tile.getBoundingClientRect();
+    // The client box leaves out borders and scrollbars, which would hide a tile.
+    const x = outer.left + view.clientLeft;
+    const y = outer.top + view.clientTop;
+    return {
+      name: tile.getAttribute('aria-label'),
+      tile: { left, top, right, bottom },
+      view: { left: x, top: y, right: x + view.clientWidth, bottom: y + view.clientHeight },
+      scroll: { left: view.scrollLeft, top: view.scrollTop, width: view.scrollWidth, height: view.scrollHeight },
+    };
+  });
+  const { tile, view } = state;
+  assert.match(state.name, /row 8, column 12$/);
+  assert(tile.left >= view.left - 1 && tile.top >= view.top - 1 && tile.right <= view.right + 1 && tile.bottom <= view.bottom + 1,
+    `The selected tile is out of view ${when}: ${JSON.stringify(state)}`);
+}
+
 async function studio(browser) {
   const page = await open(browser);
   await visit(page, 'tiles');
@@ -251,9 +273,14 @@ async function studio(browser) {
   for (const level of ['150%', '200%', '300%']) {
     await button(zoom, 'Zoom in').click();
     await zoom.getByText(level, { exact: true }).waitFor();
+    await selectedInView(page, `at ${level}`);
   }
   assert.equal(await button(zoom, 'Zoom in').getAttribute('aria-disabled'), 'true');
+  // What the player sees. A full-page capture can lay the page out at another height.
+  await page.screenshot({ path: join(out, 'zoomed-viewport.png') });
+  await selectedInView(page, 'before the full-page capture');
   await capture(page, 'zoomed');
+  await selectedInView(page, 'after the full-page capture');
   await button(zoom, 'Fit the whole mosaic').click();
   await zoom.getByText('100%', { exact: true }).waitFor();
   await button(page, 'Spotlight this shape').click();
