@@ -18,10 +18,36 @@ function geometry(data: MeshData) {
   return shape
 }
 
+function release(gl: WebGL2RenderingContext, renderer?: WebGLRenderer) {
+  try {
+    renderer?.dispose()
+  } finally {
+    if (!gl.isContextLost()) {
+      // Three can throw before its constructor returns a renderer.
+      if (renderer) renderer.forceContextLoss()
+      else gl.getExtension('WEBGL_lose_context')?.loseContext()
+    }
+  }
+}
+
 export function projection(canvas: HTMLCanvasElement) {
   const gl = canvas.getContext('webgl2', { alpha: true, antialias: true })
   if (!gl) return
-  const renderer = new WebGLRenderer({ canvas, context: gl, alpha: true, antialias: true })
+  let renderer: WebGLRenderer | undefined
+  try {
+    renderer = new WebGLRenderer({ canvas, context: gl, alpha: true, antialias: true })
+    return setup(canvas, gl, renderer)
+  } catch (error) {
+    try {
+      release(gl, renderer)
+    } catch {
+      // Keep the original setup failure for the stage's 2D fallback.
+    }
+    throw error
+  }
+}
+
+function setup(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, renderer: WebGLRenderer) {
   const camera = new OrthographicCamera(0, 1, 1, 0, .1, 2000)
   const portrait = new OrthographicCamera(0, 100, 100, 0, .1, 2000)
   camera.position.z = portrait.position.z = 1000
@@ -35,6 +61,7 @@ export function projection(canvas: HTMLCanvasElement) {
   // The top layer displays Pip's 100 × 100 portrait. Walls use the same
   // drawing buffer temporarily, copied at full resolution before the next pose.
   canvas.style.width = canvas.style.height = '100px'
+  let disposed = false
   let ratio = 1
   let portraitPixels = 0
   let buffer: { width: number, height: number, scale: number } | undefined
@@ -93,10 +120,14 @@ export function projection(canvas: HTMLCanvasElement) {
       renderer.clear()
     },
     dispose() {
-      pip.geometry.dispose()
-      material.dispose()
-      renderer.dispose()
-      if (!gl.isContextLost()) renderer.forceContextLoss()
+      if (disposed) return
+      disposed = true
+      try {
+        pip.geometry.dispose()
+        material.dispose()
+      } finally {
+        release(gl, renderer)
+      }
     },
   }
 }

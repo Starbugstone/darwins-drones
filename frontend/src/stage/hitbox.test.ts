@@ -71,15 +71,17 @@ it('holds the recorded pose if a sparse blend would cut through a floor or roof 
 // Keep the real stage, camera, mesh and marker code. Skip static scenery
 // and record the draw calls going to the two independent layers.
 const buffer = vi.fn(), clear = vi.fn(), dispose = vi.fn()
+const construct = vi.fn(), forceContextLoss = vi.fn()
 const drawScene = vi.fn(), drawInset = vi.fn()
 vi.mock('three', async importOriginal => ({
   ...await importOriginal<typeof import('three')>(),
   WebGLRenderer: class {
+    constructor() { construct() }
     setDrawingBufferSize = buffer
     clear = clear
     render() {}
     dispose = dispose
-    forceContextLoss() {}
+    forceContextLoss = forceContextLoss
   },
 }))
 vi.mock('./overview', () => ({ overview: () => drawInset }))
@@ -113,12 +115,14 @@ afterEach(() => {
   drawScene.mockReset()
   drawInset.mockClear()
   clear.mockClear()
+  construct.mockReset()
   dispose.mockReset()
+  forceContextLoss.mockReset()
 })
 
-function surface() {
+function surface(gl = { isContextLost: () => false }) {
   return Object.assign(new EventTarget(), {
-    style: {}, getContext: vi.fn(() => ({ isContextLost: () => false })),
+    style: {}, getContext: vi.fn(() => gl),
   }) as unknown as HTMLCanvasElement
 }
 
@@ -156,20 +160,56 @@ it.each(['manual', 'unavailable', 'failed'])('uses a visible 2D portrait with %s
   stage.dispose()
 })
 
+it('releases the acquired context once and draws in 2D if Three fails to construct', () => {
+  const loseContext = vi.fn(), onLoss = vi.fn()
+  const context = { isContextLost: () => false, getExtension: vi.fn(() => ({ loseContext })) }
+  construct.mockImplementationOnce(() => { throw Error('renderer unavailable') })
+  const { ctx, gl, stage, props, names } = testStage(surface(context), { onLoss })
+  expect(gl.getContext).toHaveBeenCalledOnce()
+  expect(context.getExtension).toHaveBeenCalledWith('WEBGL_lose_context')
+  expect(loseContext).toHaveBeenCalledOnce()
+  expect(stage.renderer).toBe('2d')
+  expect(gl.hidden).toBe(true)
+  gl.dispatchEvent(new Event('webglcontextlost'))
+  expect(onLoss).not.toHaveBeenCalled()
+  stage.render(props, 280, 270, 1, false, false, names)
+  expect(ctx.drawImage).toHaveBeenCalledOnce()
+  stage.dispose()
+  expect(loseContext).toHaveBeenCalledOnce()
+  expect(forceContextLoss).not.toHaveBeenCalled()
+})
+
+it('detaches the loss listener and releases a live context even if disposal throws', () => {
+  const onLoss = vi.fn()
+  const { gl, stage } = testStage(surface(), { onLoss })
+  expect(stage.renderer).toBe('webgl2')
+  expect(forceContextLoss).not.toHaveBeenCalled()
+  dispose.mockImplementationOnce(() => { throw Error('dispose failed') })
+  forceContextLoss.mockImplementationOnce(() => { gl.dispatchEvent(new Event('webglcontextlost')) })
+  stage.dispose()
+  stage.dispose()
+  expect(dispose).toHaveBeenCalledOnce()
+  expect(forceContextLoss).toHaveBeenCalledOnce()
+  expect(onLoss).not.toHaveBeenCalled()
+})
+
 it('drops old listeners and falls back once even if the lost renderer fails to dispose', () => {
   const onLoss = vi.fn()
   const first = testStage(surface(), { onLoss })
   expect(first.stage.renderer).toBe('webgl2')
   expect(first.gl.hidden).toBe(false)
   first.stage.dispose()
+  expect(forceContextLoss).toHaveBeenCalledOnce()
   const manual = testStage(surface(), { use2d: true, onLoss })
   first.gl.dispatchEvent(new Event('webglcontextlost'))
   manual.gl.dispatchEvent(new Event('webglcontextlost'))
   expect(onLoss).not.toHaveBeenCalled()
   manual.stage.dispose()
-  const next = testStage(surface(), { onLoss })
+  let lost = false
+  const next = testStage(surface({ isContextLost: () => lost }), { onLoss })
   expect(next.stage.renderer).toBe('webgl2')
   dispose.mockImplementationOnce(() => { throw Error('lost') })
+  lost = true
   next.gl.dispatchEvent(new Event('webglcontextlost'))
   next.gl.dispatchEvent(new Event('webglcontextlost'))
   expect(onLoss).toHaveBeenCalledOnce()
@@ -177,6 +217,7 @@ it('drops old listeners and falls back once even if the lost renderer fails to d
   expect(next.gl.hidden).toBe(true)
   next.stage.dispose()
   expect(dispose).toHaveBeenCalledTimes(2)
+  expect(forceContextLoss).toHaveBeenCalledOnce()
 })
 
 it('waits for context loss before rasterizing the WebGL lead and reuses its 2D portrait', () => {
