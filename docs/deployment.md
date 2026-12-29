@@ -104,7 +104,11 @@ Dot's temporary `holding/public` and the bootstrap page have no `release.txt`. A
 
 ### Roll back the preview on preprod only
 
-Before rollout, record the full preprod release ID from `/release.txt` and confirm it serves the holding page. The controller keeps three releases. Once the preview goes live, two more successful deployments can displace the holding page. Even a documentation-only push can use a slot. Before relying on rollback, use the preprod configuration below to confirm the recorded ID is still listed under `successful`. If it has expired, use the reviewed revert described below.
+Before rollout, record the full preprod release ID from `/release.txt` and confirm it serves the holding page. The controller keeps three releases. Once the preview goes live, two more successful deployments can displace the holding page. Even a documentation-only push can use a slot.
+
+Run each step separately in the same terminal. If any command prints `skipping`, it did nothing even if it exited with status 0. Wait for the lock to be released and retry that command before continuing.
+
+**1. Check preprod status.**
 
 ```bash
 preprod_control() {
@@ -112,12 +116,29 @@ preprod_control() {
     "$HOME/apps/darwins-drones-preprod/control/config.json" "$@"
 }
 preprod_control status
-read -r -p 'Verified preprod holding-page release ID > ' holding_id
+```
+
+Confirm the recorded ID appears in `state.successful`. If it has expired, stop here and restore the previous holding-page packaging through a reviewed revert on `develop`.
+
+**2. Insert the verified full ID between the quotes before running this assignment.**
+
+```bash
+holding_id=''
+```
+
+**3. Roll back preprod.** This pauses polling.
+
+```bash
 preprod_control rollback "${holding_id:?A verified release ID is required}"
+```
+
+**4. Verify the rollback.**
+
+```bash
 preprod_control status
 ```
 
-Rollback pauses polling. Verify the recorded ID at preprod `/release.txt`, the original holding page at `/`, and a 404 for `/app.js`. Keep polling paused until the next preprod artifact is approved. If the release has expired, restore the previous holding-page packaging through a reviewed revert on `develop`. Leave `main`, production, the document roots and both cron jobs alone.
+Confirm `enabled` is `false` and `current` equals the recorded ID. From outside the host, verify the same ID at preprod `/release.txt`, the original holding page at `/`, and a 404 for `/app.js`. Keep polling paused until the next preprod artifact is approved. Leave `main`, production, the document roots and both cron jobs alone.
 
 ## Install a target
 
