@@ -202,6 +202,53 @@ test("hiding Remember leaves focus alone when the nickname field has focus", t =
   assert.equal(document.activeElement, alias);
 });
 
+for (const control of ["Forget", "Remember"]) {
+  test("a conflict moves focus before hiding " + control + " and preserves the draft", t => {
+    const { values } = fixture(t, control === "Forget" ? JSON.stringify(saved) : null);
+    const store = openStore();
+    const { node, alias, remember, ctx, view, submit } = mountProfile(t, store);
+    const forget = node("[data-action=forget-profile]");
+    const focused = control === "Forget" ? forget : remember;
+    const container = focused === forget ? forget : remember.parentElement;
+    const destination = focused === forget ? alias : node("[data-action=save-profile]");
+    const focus = destination.focus.bind(destination);
+    destination.focus = () => {
+      assert.equal(container.hidden, false);
+      focus();
+    };
+    alias.value = "  Zoé  ";
+    focused.focus();
+    if (focused === remember) remember.checked = true;
+    const other = JSON.stringify({ ...saved, alias: "Lune" });
+    values.set(KEY, other);
+    view.refresh();
+    assert.equal(document.activeElement, destination);
+    assert.equal(forget.hidden, true);
+    assert.equal(remember.parentElement.hidden, true);
+    assert.equal(remember.checked, false);
+    const status = node("[role=status]");
+    assert.match(status.textContent, /another tab.*Reloading discards unsaved edits in this tab.*latest saved copy/);
+    ctx.lang = "fr";
+    view.refresh();
+    assert.match(status.textContent, /autre onglet.*Recharger la page efface les modifications non enregistrées de cet onglet.*dernière copie enregistrée/);
+    assert.equal(alias.value, "  Zoé  ");
+    submit();
+    assert.equal(store.read().alias, "Zoé");
+    assert.deepEqual(store.forget(), failed);
+    assert.equal(values.get(KEY), other);
+  });
+}
+
+test("storage access warnings explain the cost of reloading in both languages", t => {
+  fixture(t).storage.getItem = denied;
+  const { node, ctx, view } = mountProfile(t, openStore());
+  const status = node("[role=status]");
+  assert.match(status.textContent, /Reloading discards unsaved edits in this tab/);
+  ctx.lang = "fr";
+  view.refresh();
+  assert.match(status.textContent, /rechargez la page, vous perdrez les modifications non enregistrées de cet onglet/);
+});
+
 test("keyboard focus reveals the entire Remember label without animation or moving focus", t => {
   fixture(t);
   const { node, remember } = mountProfile(t, openStore());
@@ -351,35 +398,72 @@ for (const failure of ["denied", "silent", "stale"]) {
   });
 }
 
-test("denied removal reports failure and a successful retry forgets only the local copy", t => {
-  const { storage } = fixture(t, JSON.stringify(saved));
-  const profile = openStore();
-  const remove = storage.removeItem;
+for (const failure of ["throwing", "silent"]) {
+  test(failure + " removal stops writes immediately and allows a safe retry", t => {
+    const raw = JSON.stringify(saved);
+    const { storage, values, calls } = fixture(t, raw);
+    const profile = openStore();
+    const remove = storage.removeItem;
+    storage.removeItem = failure === "throwing" ? denied : () => {};
+    assert.deepEqual(profile.forget(), failed);
+    assert.deepEqual(profile.status(), { warning: "removeFailed", canForget: true });
+    const next = { ...look, name: "Nimbus" };
+    assert.deepEqual(profile.saveAlias("Lune"), memory);
+    assert.deepEqual(profile.saveLook(next), memory);
+    assert.deepEqual(profile.read(), { alias: "Lune", look: next, persistent: false });
+    assert.equal(profile.status().warning, "removeFailed");
+    assert.equal(calls.some(([operation]) => operation === "set"), false);
+    assert.equal(values.get(KEY), raw);
+
+    storage.removeItem = remove;
+    assert.deepEqual(profile.forget(), memory);
+    assert.equal(values.has(KEY), false);
+    assert.deepEqual(profile.status(), { warning: "", canForget: false });
+    assert.deepEqual(profile.read(), { alias: "Lune", look: next, persistent: false });
+    assert.deepEqual(profile.saveAlias("Zoé"), memory);
+    assert.deepEqual(openStore().read(), guest);
+    assert.deepEqual(profile.saveAlias("Zoé", true), stored);
+    assert.deepEqual(openStore().read(), { alias: "Zoé", look: next, persistent: true });
+  });
+}
+
+test("only confirmation stops automatic saves and failed removal explains how to retry", t => {
+  const { storage, values } = fixture(t, JSON.stringify(saved));
+  const store = openStore();
+  const { node, alias, remember, ctx, view, submit } = mountProfile(t, store);
+  const forget = node("[data-action=forget-profile]");
+  const status = node("[role=status]");
+  globalThis.confirm = () => false;
+  t.after(() => { delete globalThis.confirm; });
+  alias.value = "Zoé";
+  forget.listeners.click();
+  assert.equal(store.read().persistent, true);
+
+  globalThis.confirm = () => true;
   storage.removeItem = denied;
-  assert.deepEqual(profile.forget(), { ok: false, persistent: true });
-  assert.equal(profile.status().warning, "removeFailed");
-  assert.equal(openStore().read().persistent, true);
-  storage.removeItem = remove;
-  assert.deepEqual(profile.forget(), memory);
-  assert.deepEqual(profile.read(), { alias: saved.alias, look, persistent: false });
-  assert.deepEqual(profile.saveLook(look), memory);
-  assert.deepEqual(openStore().read(), guest);
+  forget.listeners.click();
+  assert.equal(forget.hidden, false);
+  assert.equal(remember.parentElement.hidden, false);
+  assert.equal(remember.checked, false);
+  assert.equal(alias.value, "Zoé");
+  assert.match(status.textContent, /Automatic saving is off.*Forget saved profile/);
+  ctx.lang = "fr";
+  view.refresh();
+  assert.match(status.textContent, /automatique est désactivé.*Oublier le profil enregistré/);
+  submit();
+  assert.equal(values.get(KEY), JSON.stringify(saved));
+  remember.checked = true;
+  submit();
+  assert.deepEqual(openStore().read(), { alias: "Zoé", look, persistent: true });
+  assert.equal(store.status().warning, "");
 });
 
-test("readback catches silent write and removal failures", t => {
+test("readback catches a silent write failure", t => {
   const { storage } = fixture(t);
-  const write = storage.setItem;
   storage.setItem = () => {};
   const memoryProfile = openStore();
   assert.deepEqual(memoryProfile.saveAlias("Lune", true), failed);
   assert.equal(memoryProfile.status().warning, "writeFailed");
-  storage.setItem = write;
-  const profile = openStore();
-  profile.saveAlias("Lune", true);
-  storage.removeItem = () => {};
-  assert.equal(profile.forget().ok, false);
-  assert.equal(profile.status().warning, "removeFailed");
-  assert.equal(openStore().read().alias, "Lune");
 });
 
 test("a failed removal never authorizes replacing an unreadable copy", t => {
@@ -390,6 +474,21 @@ test("a failed removal never authorizes replacing an unreadable copy", t => {
   assert.equal(profile.status().warning, "removeFailed");
   assert.deepEqual(profile.saveAlias("Lune", true), failed);
   assert.equal(values.get(KEY), "unreadable");
+});
+
+test("a removal retry cannot erase a newer copy from another tab", t => {
+  const { storage, values } = fixture(t, JSON.stringify(saved));
+  const profile = openStore();
+  const remove = storage.removeItem;
+  storage.removeItem = denied;
+  assert.deepEqual(profile.forget(), failed);
+  storage.removeItem = remove;
+  const newer = JSON.stringify({ ...saved, alias: "Lune" });
+  values.set(KEY, newer);
+  assert.deepEqual(profile.forget(), failed);
+  assert.deepEqual(profile.status(), { warning: "changed", canForget: false });
+  assert.deepEqual(profile.saveAlias("Zoé", true), failed);
+  assert.equal(values.get(KEY), newer);
 });
 
 test("losing access mid-session gives a warning and stops automatic writes", t => {

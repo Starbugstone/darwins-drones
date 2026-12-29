@@ -85,8 +85,8 @@
       return false;
     }
 
-    function read() {
-      if (persistent) {
+    function read({ checkStorage = false } = {}) {
+      if ((persistent || checkStorage) && expected !== undefined && warning !== "changed") {
         try {
           unchanged();
         } catch {
@@ -136,30 +136,24 @@
       return persistent || remember === true ? write() : result(true);
     }
 
-    // Only the UI can obtain confirmation. A storage error must never imply deletion.
+    // Confirmation revokes automatic writes even if the old copy can't be removed.
     function forget() {
+      persistent = false;
       if (expected == null || warning === "changed") return result(false);
       try {
         if (!unchanged()) return result(false);
         globalThis.localStorage.removeItem(KEY);
         const current = globalThis.localStorage.getItem(KEY);
         if (current !== null) {
-          if (current !== expected) {
-            persistent = false;
-            warning = "changed";
-          } else {
-            warning = "removeFailed";
-          }
+          warning = current === expected ? "removeFailed" : "changed";
           return result(false);
         }
         expected = null;
         unreadable = false;
-        persistent = false;
         warning = "";
         return result(true);
       } catch {
         warning = "removeFailed";
-        read();
         return result(false);
       }
     }
@@ -186,9 +180,9 @@
       spacesOnly: "A nickname can’t be just spaces. Leave the field empty to stay anonymous.",
       invalid: "Can’t read this saved profile. Forget the unreadable copy before saving a new one.",
       unavailable: "Browser storage is unavailable. Reloading discards unsaved edits in this tab and tries to open the saved profile again.",
-      changed: "The saved profile changed in another tab. Reloading discards unsaved edits in this tab and opens the latest saved copy, if one remains.",
+      changed: "The saved profile changed in another tab. Saving here won’t update the browser copy. Reloading discards unsaved edits in this tab and opens the latest saved copy, if one remains.",
       writeFailed: "Couldn’t confirm the save. A copy may remain in this browser. To retry, tick “Remember me in this browser” again, then select “Save profile”.",
-      removeFailed: "Couldn’t confirm removal. The saved copy may still be in this browser.",
+      removeFailed: "Couldn’t confirm removal. The saved copy may still be in this browser. Automatic saving is off in this tab. Try “Forget saved profile” again before reloading.",
       look: "Current look", defaultLook: "Default look", portrait: "Standard portrait • look details below",
       palette: "Palette", accessory: "Accessory", expression: "Expression",
       sunrise: "Sunrise", lagoon: "Lagoon", orchid: "Orchid", mint: "Mint",
@@ -209,9 +203,9 @@
       spacesOnly: "Un pseudo ne peut pas contenir que des espaces. Laissez le champ vide pour rester anonyme.",
       invalid: "Profil enregistré illisible. Oubliez cette copie avant d’en enregistrer une nouvelle.",
       unavailable: "Stockage indisponible. Si vous rechargez la page, vous perdrez les modifications non enregistrées de cet onglet. Le navigateur tentera de rouvrir le profil enregistré.",
-      changed: "Le profil enregistré a changé dans un autre onglet. Recharger la page efface les modifications non enregistrées de cet onglet et ouvre la dernière copie enregistrée, si elle existe encore.",
+      changed: "Le profil enregistré a changé dans un autre onglet. Vos modifications restent dans cet onglet uniquement. Recharger la page efface les modifications non enregistrées de cet onglet et ouvre la dernière copie enregistrée, si elle existe encore.",
       writeFailed: "Enregistrement non confirmé. Une copie peut subsister dans ce navigateur. Pour réessayer, cochez à nouveau « Mémoriser mon profil dans ce navigateur », puis sélectionnez « Enregistrer le profil ».",
-      removeFailed: "Suppression non confirmée. La copie est peut-être encore dans ce navigateur.",
+      removeFailed: "Suppression non confirmée. La copie est peut-être encore dans ce navigateur. L’enregistrement automatique est désactivé dans cet onglet. Avant de recharger la page, sélectionnez à nouveau « Oublier le profil enregistré ».",
       look: "Style actuel", defaultLook: "Style par défaut", portrait: "Portrait standard • détails du style ci-dessous",
       palette: "Palette", accessory: "Accessoire", expression: "Expression",
       sunrise: "Aurore", lagoon: "Lagon", orchid: "Orchidée", mint: "Menthe",
@@ -279,7 +273,8 @@
 
     function refresh() {
       const t = copy[ctx.lang];
-      const profile = store.read();
+      // Another tab can create a copy even while this guest is still editing in memory.
+      const profile = store.read({ checkStorage: true });
       const { warning, canForget } = store.status();
       panel.lang = ctx.lang;
       panel.classList.toggle("dp-large", ctx.large);
@@ -290,10 +285,13 @@
       find(".dp-id bdi").textContent = profile.alias || t.guest;
       const uncertain = ["unavailable", "writeFailed", "removeFailed"].includes(warning);
       find(".dp-mode").textContent = profile.persistent ? t.saved : uncertain ? t.uncertain : t.memory;
-      if (profile.persistent && document.activeElement === remember) {
+      const hideRemember = profile.persistent || warning === "changed";
+      if (hideRemember && document.activeElement === remember) {
         find("[data-action=save-profile]").focus();
       }
-      remember.parentElement.hidden = profile.persistent;
+      if (!canForget && document.activeElement === forget) alias.focus();
+      if (hideRemember) remember.checked = false;
+      remember.parentElement.hidden = hideRemember;
       forget.hidden = !canForget;
       const nameError = alias.value.trim() ? t.invalidName : t.spacesOnly;
       find(".dp-error").textContent = alias.hasAttribute("aria-invalid") ? nameError : "";
@@ -345,8 +343,8 @@
       const result = store.forget();
       message = result.ok ? "forgotten" : "";
       remember.checked = false;
+      if (result.ok) alias.focus();
       refresh();
-      if (forget.hidden) alias.focus();
     });
 
     refresh();
