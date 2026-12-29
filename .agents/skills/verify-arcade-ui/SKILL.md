@@ -38,10 +38,14 @@ Never write or copy in a missing folder to get past this check. If the folders s
 
 ## Launch
 
-Before launch, note the running containers with `docker ps`. Save this run's launch and cleanup output, including stderr and exit status. For a disposable checkout, set `ARCADE_EVIDENCE` to a persistent parent directory outside it.
+Before launch, note the running containers with `docker ps`. For a disposable checkout, set `ARCADE_EVIDENCE` to a persistent parent directory outside it.
+
+Save stdout, stderr and the command's exit status for both launch and cleanup. An unchecked pipe to `tee` can hide a failure by reporting only the exit status of `tee`.
 
 ```sh
-"$V" launch
+launch_status=0
+"$V" launch || launch_status=$?
+echo "launch exit $launch_status"
 ```
 
 Launch copies `arcade/`, `local-arcade/` and the harness into a new temporary directory and starts the project's own `./preview arcade` there. That preview names its Compose project after its path, so this run gets its own container, network, volume and free loopback port. A preview already open for the checkout is left alone, and several runs can coexist.
@@ -127,4 +131,6 @@ docker ps
 
 Clean removes the project's container, network and cache volume, checks for remaining resources by Compose project label, then removes the temporary directory. If project removal fails, keep the directory in place for retry. Never substitute checkout preview commands, prune Docker or clear shared images or caches.
 
-For the cleanup receipt, confirm exit 0, the `removed` and `kept` paths and the outcome of the project resource checks. Compare running containers with your starting list. Report the revision, results, evidence path and any leftovers. List any newly retained preview image separately.
+For the cleanup receipt, confirm exit 0 and the `removed` and `kept` paths. Successful project-label queries are normally silent when no resources remain. Inspect stderr for Docker errors. Any query error makes the resource check inconclusive, even if `clean` exited 0.
+
+Compare running containers with your starting list. Report the revision, results, evidence path and any leftovers. List any newly retained preview image separately.
