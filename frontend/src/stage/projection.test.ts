@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { mesh } from './mesh'
 import { projection } from './projection'
 
@@ -16,8 +16,36 @@ vi.mock('three', async importOriginal => ({
   },
 }))
 
+beforeEach(() => {
+  buffer.mockClear()
+  render.mockClear()
+})
+
+function surface() {
+  return { style: {}, getContext: () => ({ isContextLost: () => false }) } as unknown as HTMLCanvasElement
+}
+
+it('draws every wall tile without resetting the same viewport between tiles', () => {
+  const gpu = projection(surface())!
+  gpu.resize(968, 557, 1)
+  for (let tile = 0; tile < 4; tile++) gpu.cavern(mesh())
+  expect(render).toHaveBeenCalledTimes(4)
+  expect(buffer.mock.calls).toEqual([[968, 557, 1]])
+
+  gpu.resize(968, 557, 2)
+  gpu.cavern(mesh())
+  gpu.resize(336, 270, 2)
+  gpu.cavern(mesh())
+  gpu.pose(80, 120, 25, 0)
+  gpu.cavern(mesh())
+  expect(buffer.mock.calls.slice(1)).toEqual([
+    [968, 557, 2], [336, 270, 2], [100, 100, 1], [336, 270, 2],
+  ])
+  gpu.dispose()
+})
+
 it('moves the retained portrait and restores it after the shared surface changes', () => {
-  const canvas = { style: {}, getContext: () => ({ isContextLost: () => false }) } as unknown as HTMLCanvasElement
+  const canvas = surface()
   const gpu = projection(canvas)!
   gpu.resize(968, 557, 1)
   gpu.model(mesh())

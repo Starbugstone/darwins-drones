@@ -37,6 +37,15 @@ export function projection(canvas: HTMLCanvasElement) {
   canvas.style.width = canvas.style.height = '100px'
   let ratio = 1
   let portraitPixels = 0
+  let buffer: { width: number, height: number, scale: number } | undefined
+
+  // Three resets both canvas dimensions even for an unchanged size. Each
+  // wall tile needs a fresh render, but they share one viewport and DPR.
+  function sizeBuffer(width: number, height: number, scale: number) {
+    if (buffer?.width === width && buffer.height === height && buffer.scale === scale) return
+    renderer.setDrawingBufferSize(width, height, scale)
+    buffer = { width, height, scale }
+  }
 
   return {
     resize(width: number, height: number, scale: number) {
@@ -53,7 +62,7 @@ export function projection(canvas: HTMLCanvasElement) {
       pip.visible = false
       scene.add(wall)
       portraitPixels = 0
-      renderer.setDrawingBufferSize(camera.right, camera.top, ratio)
+      sizeBuffer(camera.right, camera.top, ratio)
       renderer.render(scene, camera)
       scene.remove(wall)
       wall.geometry.dispose()
@@ -73,7 +82,7 @@ export function projection(canvas: HTMLCanvasElement) {
       const edge = Math.ceil(Math.max(pixels, Math.min(2 * pixels, 512)) - 1e-6)
       if (portraitPixels !== edge) {
         pip.visible = true
-        renderer.setDrawingBufferSize(edge, edge, 1)
+        sizeBuffer(edge, edge, 1)
         renderer.render(scene, portrait)
         portraitPixels = edge
       }
