@@ -1,29 +1,42 @@
-# Arcade UI smoke tests
+# Arcade UI tests
 
-Use Node 22.7 or newer. The optional Club and Studio unit tests rely on
-automatic ES module detection. With both modules present, run
-`node --test club.test.mjs tiles.test.mjs` from `arcade-tests/`.
+## Preferred browser run
 
-The browser checks need an existing local server with `arcade/` at its web root.
-For the Apache preview, run `./preview arcade` in `local-arcade/` and copy the
-printed URL. From `arcade-tests/`, install once and run with that URL.
+Follow the [verification skill](../.agents/skills/verify-arcade-ui/SKILL.md)
+from the repository root. Use its launcher and bundled probe together.
+Launch a fresh disposable preview per concurrent job. The launcher assigns
+a loopback port, selects available modes and records each drive separately.
+Set `ARCADE_EVIDENCE` outside a disposable checkout before launch and keep
+the [cleanup receipt](../.agents/skills/verify-arcade-ui/SKILL.md#cleanup)
+with the results.
+
+The browser harness requires Node 22 or newer and pins Playwright 1.61.1.
+If Chromium is missing, prefer the skill's per-run browser install.
+Installing into the shared cache can remove other projects' browsers.
+
+## Unit tests
+
+Use Node 22.7 or newer for automatic ES module detection in the arcade's
+`.js` files. No packages, browser or server are needed. From `arcade-tests/`,
+run the tests for the modules present in your checkout.
 
 ```sh
-npm ci
-npx playwright install chromium
-node smoke.mjs http://127.0.0.1:8080/
+node --test club.test.mjs tiles.test.mjs
 ```
 
-Replace the example port with your server's port. Only loopback origins are
-accepted. The script blocks off-origin requests and redirects. A failed
-check exits nonzero. The script never starts or stops a server.
+## Direct smoke check
 
-To reuse an installed Chromium, skip the browser install and set
-`CHROME_BIN` to its executable path. The pinned Playwright browser is
-the default. Other versions may behave differently.
+Use a local server with `arcade/` at its web root. Running `./preview arcade`
+in `local-arcade/` shares the checkout's Compose project, so only start it
+if you have exclusive use of that preview. Set `URL` to the printed loopback
+origin, including the assigned port and trailing slash.
+
+From `arcade-tests/` in your own checkout, run `npm ci` if needed. Use
+Playwright's installed Chromium or set `CHROME_BIN` to a compatible executable.
 
 ```sh
-CHROME_BIN=/usr/bin/chromium node smoke.mjs http://127.0.0.1:8080/ solo
+node smoke.mjs "$URL" solo
+ARCADE_SCREENSHOTS=screenshots node smoke.mjs "$URL" composed
 ```
 
 By default the script checks the shell with `?solo`, the assembled UI and
@@ -32,10 +45,9 @@ the two standalone modules. To run just one, append `solo`, `composed`,
 Each run uses fresh browser contexts. All profile actions, including reset
 and deletion, apply only to a fictional profile created during the test.
 Set `ARCADE_SCREENSHOTS` to save full-page PNGs and a narrow viewport
-capture of the enlarged French settings dialog, for example
+capture of the enlarged French settings dialog.
 
-```sh
-ARCADE_SCREENSHOTS=screenshots node smoke.mjs http://127.0.0.1:8080/ composed
-```
-
-If you started the preview, run `./preview stop` in `local-arcade/` when done.
+The script blocks off-origin requests and redirects, exits nonzero on
+failure and never starts or stops a server. If you started a manual preview,
+run `./preview stop` in `local-arcade/` when done. Never stop a checkout
+preview to clean a skill run.

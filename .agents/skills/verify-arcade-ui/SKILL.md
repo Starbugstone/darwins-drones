@@ -22,36 +22,43 @@ V=.agents/skills/verify-arcade-ui/scripts/arcade-verify.sh
 "$V" doctor
 ```
 
-You need Bash, `curl`, `flock`, `sha256sum`, Node 22 or newer with npm, and Docker with Compose v2 running on this machine. The UI arrives in stages, so a checkout may hold only part of it:
+For browser runs, use Bash, `curl`, `flock`, `sha256sum`, Node 22 or newer with npm, Chromium and a local Docker daemon with Compose v2. `doctor` checks the Node major version. The [unit tests](../../../arcade-tests/README.md#unit-tests) need Node 22.7 or newer for automatic ES module detection.
+
+A passing `doctor` does not guarantee offline readiness. Launch may pull `php:8.3-apache`, and the harness may need packages or a browser download. If these are unavailable offline, report the affected checks as blocked.
+
+Use the `modes` line to see which smoke checks the checkout supports.
 
 | Missing | What you can still verify |
 | --- | --- |
 | `arcade/` | Nothing. Report the run as blocked. |
 | `local-arcade/` or `arcade-tests/` | Nothing in a browser. Report the run as blocked. |
-| `arcade/tiles/` or `arcade/club/` | The shell without them: smoke `solo` and probes `shell`, `replay` and `a11y`. Smoke `tiles` or `club` also runs if its folder is there. |
+| `arcade/tiles/view.js` or `arcade/club/view.js` | Smoke `solo` and probes `shell`, `replay` and `a11y`. Each available `view.js` also enables its standalone smoke mode. |
 
 Never write or copy in a missing folder to get past this check. If the folders sit in another assembled checkout that you were asked to verify, set `ARCADE_ROOT` to its path for `doctor` and `launch`.
 
 ## Launch
 
+Before launch, note the running containers with `docker ps`. For a disposable checkout, set `ARCADE_EVIDENCE` to a persistent parent directory outside it.
+
+Save stdout, stderr and the command's exit status for both launch and cleanup. An unchecked pipe to `tee` can hide a failure by reporting only the exit status of `tee`.
+
 ```sh
-"$V" launch
+launch_status=0
+"$V" launch || launch_status=$?
+echo "launch exit $launch_status"
 ```
 
 Launch copies `arcade/`, `local-arcade/` and the harness into a new temporary directory and starts the project's own `./preview arcade` there. That preview names its Compose project after its path, so this run gets its own container, network, volume and free loopback port. A preview already open for the checkout is left alone, and several runs can coexist.
 
-The run is ready when launch exits 0 and its last lines are `RUN=…` and `EVIDENCE=…`. By then the container is healthy, PHP answers and the page matches the copied source. Set both values:
+Wait for exit 0 and the final `RUN=…` and `EVIDENCE=…` lines. Set both variables to the printed paths, quoting each value. Save the launch receipt with your operator or session ID, the `starting` path, checkout, Compose project, assigned URL and evidence directory. Keep a copy of the run metadata alongside it.
 
 ```sh
-RUN=<path after RUN=>
-EVIDENCE=<path after EVIDENCE=>
+cp "$RUN/run.txt" "$EVIDENCE/run.txt"
 ```
 
-If launch fails or is interrupted, it exits with an error and removes what it started. After an interruption, give it up to a minute: it lets the current Docker command end first. Only a forced kill can leave a run behind; the `starting` line gives the path to clean.
+After a successful launch **you own cleanup**, even if a later command fails or is interrupted. Clean before moving the run or removing the checkout. After edits, launch a fresh copy.
 
-The first launch on a machine downloads the `php:8.3-apache` image.
-
-The copy is a snapshot. After you edit the UI, clean this run and launch again.
+On failure or interruption during launch, the launcher attempts cleanup once the current command ends. A forced exit or removal error can leave resources behind. Check the final output and follow [Cleanup](#cleanup) if removal is unconfirmed.
 
 ## Doctor
 
@@ -59,7 +66,7 @@ The copy is a snapshot. After you edit the UI, clean this run and launch again.
 "$V" doctor "$RUN"
 ```
 
-This is read-only. It checks that the healthy container and port belong to this run, that the page is this run's copy, and that the source has not changed since launch. `smoke` and `probe` check it first and refuse to drive anything else.
+This read-only check matches the healthy container, port and served index to the run and compares `arcade/` and `local-arcade/` with the checkout. It does not compare the harness. `smoke` and `probe` repeat the check before driving.
 
 ## Drive
 
@@ -70,11 +77,11 @@ This is read-only. It checks that the healthy container and port belong to this 
 "$V" probe "$RUN"            # or one of: shell replay studio profile a11y
 ```
 
-Only one command can use a run at a time. To drive in parallel, launch another run.
+Each drive starts with a fresh browser context. `smoke`, `probe`, `browser` and `clean` share an exclusive lock. Launch a separate run per concurrent job.
 
 Read the [feature map](features/README.md) to choose commands for a change. For a full proof, run both without a name.
 
-The harness uses its pinned Playwright version. If `arcade-tests/node_modules` lacks it, the locked packages are installed inside the run. For the browser, choose one:
+The harness pins Playwright 1.61.1. It reuses copied dependencies if `npm ls playwright` succeeds and otherwise runs `npm ci` inside the run. Choose one browser option.
 
 - Use the pinned Chromium if Playwright already has it. There is nothing to set.
 - Set `CHROME_BIN` to an installed Chromium. Say which version you used, because it may behave differently.
@@ -86,15 +93,20 @@ To explore by hand, open the URL launch printed. Use roles and visible names, as
 
 ## Evidence
 
-Everything is saved in `$EVIDENCE`, a new folder under `arcade-tests/screenshots/`, which Git ignores. Set `ARCADE_EVIDENCE` before launch to use another parent folder, for example when the worktree will be deleted.
+The default evidence parent is the Git-ignored `arcade-tests/screenshots/`. Add the following to `$EVIDENCE` yourself.
+
+- Launch and cleanup receipts, exact commands, selected modes and probe groups, skips and reasons, failures, retries and visual review status.
+- Actual Node, npm, Playwright and Chromium versions and the running preview's image ID or digest. Collect these before cleanup and mark unknown versions explicitly.
 
 | File | Shows |
 | --- | --- |
-| `source.txt` | Revision, uncommitted files and a checksum of every file under test |
-| `smoke-*/`, `probe-*/` | Screenshots, and `console.log` ending with the exit code. No exit line means the drive was interrupted |
-| `probe-*/*.aria.txt` | What assistive technology receives on the same screen |
-| `probe-a11y/report.txt` | Tab order and contrast for each screen and width |
-| `server.log` | Apache log, saved during clean |
+| `source.txt` | Git revision and scoped status when available, plus SHA-256 checksums of the copied site, preview and harness files excluding `node_modules` |
+| `smoke-*/`, `probe-*/` | Screenshots and `console.log` per attempt. A missing final `exit` line leaves the result incomplete |
+| `probe-*/*.aria.txt` | Playwright ARIA snapshots. Record any screen reader testing separately |
+| `probe-a11y/report.txt` | Tab order and sampled contrast by screen and width. Review flagged items and screenshots |
+| `server.log` | Preview log captured before removal. It cannot confirm cleanup |
+
+The checksums omit the launcher and unit tests. For an assembled archive, also keep its digest. An empty change list outside Git cannot establish a clean checkout.
 
 A valid proof meets these standards:
 
@@ -106,15 +118,19 @@ A valid proof meets these standards:
 
 ## Cleanup
 
-Always clean up, including after a failed drive. Let `smoke`, `probe` or `browser` finish first, or stop it. Clean refuses while any of their processes is still running, and changes nothing.
+If the session was interrupted, match your saved `starting` path and launch details against that directory's `run.txt` before restoring `RUN`. Compare the checkout, evidence path, project and URL where recorded. A shared account, checkout or directory name alone cannot establish ownership. Leave ambiguous runs untouched and report them.
+
+Clean the exact run you started. If the lock is busy, wait for the command and its children to finish or stop only your own drive, then retry.
 
 ```sh
-"$V" clean "$RUN"
-ls "$EVIDENCE"
+clean_status=0
+"$V" clean "$RUN" || clean_status=$?
+echo "clean exit $clean_status"
+docker ps
 ```
 
-Clean removes this run's container, network, volume and temporary directory, then checks that no container, network or volume remains. It never removes images, prunes Docker, stops processes by name or deletes evidence. If removal fails, it keeps the directory so you can retry. Do not replace it with `./preview stop` or `./preview clean` in the checkout, because that would close someone else's preview.
+Clean removes the project's container, network and cache volume, checks for remaining resources by Compose project label, then removes the temporary directory. If project removal fails, keep the directory in place for retry. Never substitute checkout preview commands, prune Docker or clear shared images or caches.
 
-If `RUN` is lost, look for `arcade-verify.*` in your temporary directory. Its `run.txt` names the checkout it came from. Clean only runs you started.
+For the cleanup receipt, confirm exit 0 and the `removed` and `kept` paths. Successful project-label queries are normally silent when no resources remain. Inspect stderr for Docker errors. Any query error makes the resource check inconclusive, even if `clean` exited 0.
 
-In your report, give the revision, commands, results, evidence folder and anything you left in place, including a newly downloaded image.
+Compare running containers with your starting list. Report the revision, results, evidence path and any leftovers. List any newly retained preview image separately.
