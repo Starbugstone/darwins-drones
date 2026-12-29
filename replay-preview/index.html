@@ -30,8 +30,9 @@
     .brand b { font-weight: inherit; color: #69f9ef; }
     .options { font-size: .9em; gap: .45em 1.3em; }
     .large { font-size: 1.2rem; }
-    label { cursor: pointer; min-height: 2.8em; }
-    input { accent-color: #69f9ef; width: 1.35em; height: 1.35em; margin: 0; font: inherit; }
+    label { cursor: pointer; min-height: 2.8em; flex-wrap: nowrap; }
+    label:has([aria-disabled="true"]) { cursor: default; }
+    input { accent-color: #69f9ef; width: 1.35em; height: 1.35em; margin: 0; font: inherit; flex: none; }
     select { cursor: pointer; padding: .55em .75em; border-radius: .65em; border: 1px solid #7189b4; background: #162341; color: white; font: inherit; }
     :focus-visible { outline: 3px solid white; outline-offset: 3px; }
   </style>
@@ -60,33 +61,37 @@
       const language = document.querySelector('#lang');
       const reduced = document.querySelector('#reduced');
       const large = document.querySelector('#large');
-      const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
-      reduced.checked = motionPreference.matches;
-      language.value = navigator.language.startsWith('fr') ? 'fr' : 'en';
+      language.value = /^fr(?:-|$)/i.test(navigator.language) ? 'fr' : 'en';
+      const motion = matchMedia('(prefers-reduced-motion: reduce)');
+      let manualReduction = false;
       const ctx = {};
-      function updateHeader() {
+      let viewer;
+      function update() {
         ctx.lang = language.value;
-        ctx.reduced = reduced.checked;
+        ctx.reduced = manualReduction || motion.matches;
         ctx.large = large.checked;
         const fr = ctx.lang === 'fr';
         document.documentElement.lang = ctx.lang;
         document.title = (fr ? 'Grotte des prismes' : 'Prism Grotto') + ' · Darwin’s Drones';
         document.querySelector('header').classList.toggle('large', ctx.large);
         language.setAttribute('aria-label', fr ? 'Langue' : 'Language');
-        reduced.nextElementSibling.textContent = fr ? 'Réduire les animations' : 'Reduce motion';
+        reduced.checked = ctx.reduced;
+        reduced.setAttribute('aria-disabled', String(motion.matches));
+        const system = fr ? 'Animations réduites par l’appareil' : 'Motion reduced by device';
+        reduced.nextElementSibling.textContent = motion.matches ? system : (fr ? 'Réduire les animations' : 'Reduce motion');
         large.nextElementSibling.textContent = fr ? 'Grands caractères' : 'Large text';
+        viewer?.refresh();
       }
-      updateHeader();
-      const viewer = DDReplay.mount(document.querySelector('main'), ctx);
-      function update() {
-        updateHeader();
-        viewer.refresh();
-      }
-      document.querySelector('header').addEventListener('change', update);
-      motionPreference.addEventListener('change', () => {
-        reduced.checked = motionPreference.matches;
+      reduced.addEventListener('click', event => {
+        if (motion.matches) event.preventDefault();
+      });
+      document.querySelector('header').addEventListener('change', event => {
+        if (event.target === reduced && !motion.matches) manualReduction = reduced.checked;
         update();
       });
+      motion.addEventListener('change', update);
+      update();
+      viewer = globalThis.DDReplay.mount(document.querySelector('main'), ctx);
     })();
   </script>
 </body>
