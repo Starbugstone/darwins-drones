@@ -344,7 +344,9 @@ cargo test --manifest-path engine/experiment/Cargo.toml --locked --offline --lib
 The optional native audits run from `engine/experiment/` without `route`.
 
 ```sh
-cargo test --release --locked --offline --jobs 1 --lib game::baseline:: -- --ignored --nocapture --test-threads=1
+cargo test --release --locked --offline --jobs 1 --lib game::baseline::generation_one -- --exact --ignored --nocapture --test-threads=1
+cargo test --release --locked --offline --jobs 1 --lib game::baseline::paired_chamber -- --exact --ignored --nocapture --test-threads=1
+cargo test --release --locked --offline --jobs 1 --lib game::baseline::memory::reset_each_decision -- --exact --ignored --nocapture --test-threads=1
 ```
 
 - `generation_one` counts finishes per pilot across three training caves.
@@ -380,3 +382,81 @@ advantage or predict performance on scrolling routes.
 Training totals alone cannot establish learning. Record the revision,
 commands, rule versions, seeds, configuration, and failures with each run.
 If nobody finishes, report progress and failure locations and leave finish time blank.
+
+### Optional native studies, protocol 2
+
+Run each command separately from `engine/experiment/` with cached dependencies.
+Keep `--exact` so a name cannot also select its replication. Record the commit,
+platform, `rustc -vV`, command and wall time with each log.
+
+```sh
+out=$(mktemp -d)
+cargo test --release --locked --offline --jobs 1 --lib tests::attribution::study -- --exact --ignored --nocapture --test-threads=1 > "$out/attribution-original.log"
+cargo test --release --locked --offline --jobs 1 --lib tests::attribution::replication -- --exact --ignored --nocapture --test-threads=1 > "$out/attribution-replication.log"
+cargo test --release --locked --offline --jobs 1 --lib game::baseline::feedforward::chamber_arms -- --exact --ignored --nocapture --test-threads=1 > "$out/feedforward-original.log"
+cargo test --release --locked --offline --jobs 1 --lib game::baseline::feedforward::chamber_arms_replication -- --exact --ignored --nocapture --test-threads=1 > "$out/feedforward-replication.log"
+```
+
+Check that exactly one test passed per log. Keep lines beginning with `{` as
+JSON Lines, including failed flights. Check the counts **in each set** before
+interpreting any results.
+
+| Study | Set field | Version field | Expected rows per log |
+| --- | --- | --- | --- |
+| [Attribution](src/tests/attribution.rs) | `study` | `protocolVersion` = `"2.0"` | 469 = 1 protocol, 33 condition, 330 generation, 25 divergence, 8 randomSearch, 56 champion, 7 pooled, 6 contrast, 3 claim |
+| [Feedforward](src/game/baseline/feedforward.rs) | `set` | `version.protocol` = `2` | 103 = 1 protocol, 32 training, 64 champion, 6 contrast |
+
+Report `original` and `replication` separately, whatever either shows. The
+original seeds revisit known results. Only the replication uses fresh seeds.
+Each set pairs eight session seeds across conditions. For each seed and
+condition, 256 pilots fly three caves each for ten generations, or 7,680
+scored flights. Training rewards alone select champions. All champions in
+a set fly the same 64 unseen Open chamber caves in seed order. The historical
+table used only each winner's own eight (`ownCaves`, end exclusive).
+These studies cover native single rooms with generator 3 and rewards 2.
+They cannot establish results for Wasm or scrolling routes.
+
+#### Check the shared reference
+
+Compare the protocol rows' ordered `seeds`, `examCaves`, `examStyle` and
+training counts. Match the attribution reference's `engine.build` and
+`engine.rules` to feedforward's `version.build` and `version.rules`. Both
+use Open chamber, balanced multipliers of 1, zero visible and no route.
+For each seed, match `reference.first` and `reference.final` to `gru` at
+rounds 1 and 10. Check `pilot` (64-bit FNV-1a over the little-endian bits of
+mutation strength and all 2,990 weights), `stats`, checkpoint and crash counts.
+Compare each cave's HP, elapsed time and finish status. Feedforward uses
+`null` finish times for failures and rounds per-flight progress to four
+decimals. Compare the ten reference summaries' `best` values and summed
+`simulatedMs` with `winnerRewards` and `gameMs`. Feedforward skips unscored
+session flights. Agreement on shared pilots checks reproducibility and
+provides no independent replication across studies.
+
+#### Primary outcomes
+
+Use the eight paired seed differences per set. The 64 caves per champion
+are repeated measurements. The two-sided sign-flip tests assume independent
+seeds and differences symmetric around zero under no effect, conditional on
+the chosen caves. Eight pairs give low power. A missed threshold cannot
+establish equality. Treat other outcomes as exploratory.
+
+**Attribution** records how often each setting changes training. The extra
+first-seed run changes only the preset label. For unseen outcomes, subtract
+the generation 10 reference from the changed condition. Compare mean HP
+after raising the damage multiplier from 1 to 3 and completion after training
+on Gentle turns. Report HP beside progress and completion because staying
+still can preserve HP.
+
+For inheritance, subtract each random search winner's completion from the
+generation 10 reference. `random.best` has the highest single-round reward
+at equal budget. `random.rescored` wins after the ten round winners each fly
+all 30 training caves again, adding 300 flights. Each attribution claim
+needs every required difference in the same direction with `p ≤ 0.05/3` in
+both sets. An inheritance advantage needs all four comparisons to be positive.
+
+**Feedforward** compares generation 10 completion for `ff16` minus `gru`.
+Replication requires the same direction and `p < 0.05` in both sets.
+Removing the gates and memory also changes the number of active weights.
+The wider `ff58` and memory-reset `zero_state` comparisons are exploratory.
+Every arm still sees its previous commands. Equal flight counts allow
+different simulated times and mutation effects.

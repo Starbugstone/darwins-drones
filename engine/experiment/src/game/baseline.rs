@@ -1,7 +1,8 @@
 //! Native practice audit. Motion v2, generator v3, rewards v2, neural layout 1.
-//! Run the diagnostics from engine/experiment with
-//! cargo test --release --locked --offline --jobs 1 --lib game::baseline:: -- --ignored --nocapture --test-threads=1
+//! Use the exact test names under Verification in engine/experiment/README.md
+//! to run the historical audits separately from the feedforward study.
 
+mod feedforward;
 mod memory;
 
 use super::*;
