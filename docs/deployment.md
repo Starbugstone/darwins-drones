@@ -157,6 +157,8 @@ If the game already on preprod can't be played, every pull request fails, even o
    ```
 
    Each entry in that list is a different game. If the second one can't be played either, take the third.
+
+   **A release that reset every brain can't be skipped.** CI refuses an older game from before the reset, because the bots trained since then would never be rehearsed. Change the script so that it can play that release instead.
 2. Work in the pull request that fixes or reverts the broken game. In [build-preprod.sh](../scripts/build-preprod.sh), put both full IDs in the line `skipped='' older=''`. Name the skipped game and the owner's agreement in the description. Don't merge the line without the fix: it would publish nothing and could then skip saves for an unrelated game.
 3. Merge it. CI follows the bots from the older game to the new one, shows a warning that names the skipped artifact, and publishes as usual.
 
