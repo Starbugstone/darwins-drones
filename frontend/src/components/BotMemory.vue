@@ -63,6 +63,8 @@ const t = computed(() => props.lang === 'fr' ? {
   memoryOnly: 'Ce navigateur ne permet pas la sauvegarde. Votre bot restera dans cet onglet uniquement.',
   unverified: 'Sur cette page, ce navigateur ne peut pas vérifier les sauvegardes, donc le jeu n’en fait aucune. Les bots déjà enregistrés dans ce navigateur n’ont pas changé. Votre bot restera dans cet onglet uniquement. Pour garder un bot, ouvrez le jeu à une adresse qui commence par https://. Si vous avez ouvert un fichier, essayez un autre navigateur.',
   tabOnly: 'Vous jouez sans sauvegarder, car vos sauvegardes n’ont pas pu être ouvertes. Elles n’ont pas changé. Recharger la page relance leur lecture, mais ce bot sera perdu.', playInTab: 'Jouer sans sauvegarder',
+  tabOnlyFull: 'Vous jouez sans sauvegarder, car le stockage est saturé. Les bots déjà enregistrés n’ont pas changé. Pour les retrouver, rechargez la page, mais ce bot sera perdu.',
+  full: 'Stockage saturé. Il n’y a plus de place pour enregistrer un bot. Aucune sauvegarde n’a changé. Libérez de l’espace sur votre appareil et réessayez, ou jouez sans sauvegarder avec un nouveau bot. Vous perdrez ce bot si vous fermez ou actualisez cet onglet.',
   offered: 'Impossible d’ouvrir les sauvegardes. Le stockage de ce navigateur est peut-être bloqué ou saturé. Rien n’a été modifié. Réessayez, ou jouez sans sauvegarder. Vous perdrez ce bot si vous fermez ou actualisez cet onglet.',
   checking: 'Vérification des sauvegardes…', blocked: 'Impossible de lire les bots de ce navigateur. Rien n’a été modifié. Réessayez avant de commencer.',
   refused: 'Ce bot a peut-être changé dans un autre onglet, ou le navigateur n’a pas pu lire ses sauvegardes.',
@@ -92,6 +94,8 @@ const t = computed(() => props.lang === 'fr' ? {
   memoryOnly: 'This browser doesn’t allow saves. Your bot will stay in this tab only.',
   unverified: 'This browser can’t check saves on this page, so the game makes none. Bots already saved in this browser haven’t changed. Your bot will stay in this tab only. To keep a bot, open the game at an address that starts with https://. If you opened a file, try another browser.',
   tabOnly: 'You’re playing without saving because your saves couldn’t be opened. They haven’t changed. Reloading the page tries them again, but you’ll lose this bot.', playInTab: 'Play without saving',
+  tabOnlyFull: 'You’re playing without saving because storage is full. Bots already saved haven’t changed. Reload the page to get back to them, but you’ll lose this bot.',
+  full: 'Storage full. There’s no room left to save a bot. No save was changed. Free some space on your device and try again, or play without saving, with a new bot. You’ll lose that bot if you close or reload this tab.',
   offered: 'Couldn’t open your saves. This browser’s storage may be blocked or full. Nothing was changed. Try again, or play without saving. You’ll lose that bot if you close or reload this tab.',
   checking: 'Checking your saves…', blocked: 'Couldn’t read the bots in this browser. Nothing was changed. Try again before you start.',
   refused: 'Another tab may have changed this bot, or the browser couldn’t read its saves.',
@@ -123,10 +127,11 @@ const statusText = computed(() => {
     if (slot.value.incompatible) return t.value.incompatible
     if (stuck.value) return t.value.stuck
     if (bot.value) return t.value.refused + ' ' + (unsaved.value.length ? t.value.kept : t.value.latest)
+    if (slot.value.full) return t.value.full
     return offered.value ? t.value.offered : t.value.blocked
   }
   if (list) return list === 'retrying' ? t.value.loading : t.value.list
-  if (slot.value?.memoryOnly && !issue) return t.value[slot.value.tabOnly ? 'tabOnly' : slot.value.unverified ? 'unverified' : 'memoryOnly']
+  if (slot.value?.memoryOnly && !issue) return t.value[slot.value.tabOnly ? slot.value.full ? 'tabOnlyFull' : 'tabOnly' : slot.value.unverified ? 'unverified' : 'memoryOnly']
   if (issue) return t.value[issue]
   return status === 'saved' ? saveLabel(session, guest.status, props.lang).text : t.value[status]
 })

@@ -338,6 +338,29 @@ it.each(languages)('offers play without saving only beside Retry, with its price
   expect(report).toContain('training-action')
 })
 
+it.each(languages)('says that storage is full before a new bot can start, and what the player can do, in %s', async lang => {
+  const fr = lang === 'fr'
+  slot('blocked', { saving: 'tab', tabOnly: 'offered', full: true })
+  const report = await dock(lang), panel = await render(BotMemory, lang)
+  expect(report).toContain(`<h1>${fr ? 'Stockage saturé' : 'Storage full'}</h1>`)
+  expect(panel).toContain(fr ? 'Stockage saturé. Il n’y a plus de place' : 'Storage full. There’s no room left')
+  for (const html of [report, panel]) {
+    expect(html).toContain(fr ? 'Libérez de l’espace' : 'Free some space')
+    expect(html).toContain(fr ? 'Aucune sauvegarde n’a changé' : 'No save was changed')
+    expect(html).toContain(fr ? 'perdrez ce bot si vous fermez ou actualisez cet onglet' : 'lose that bot if you close or reload this tab')
+    expect(html).toMatch(/dock-tab-only|guest-tab-only/)
+    expect(html).toMatch(/dock-retry|guest-retry/)
+    // The saves could be read. Saying anything else sends the player after the wrong problem.
+    expect(html).not.toMatch(fr ? /illisibles|Impossible d/ : /Couldn’t (read|open)/)
+  }
+
+  setActivePinia(createPinia())
+  slot('empty', { memoryOnly: true, tabOnly: 'chosen', full: true, saving: 'tab' })
+  const playing = await render(BotMemory, lang)
+  expect(playing).toContain(fr ? 'car le stockage est saturé. Les bots déjà enregistrés n’ont pas changé' : 'because storage is full. Bots already saved haven’t changed')
+  expect(playing).not.toContain(fr ? 'n’ont pas pu être ouvertes' : 'couldn’t be opened')
+})
+
 it.each(languages)('gives erase advice that works after a failed save in %s', async lang => {
   const fr = lang === 'fr'
   const retry = fr ? 'Réessayer la sauvegarde' : 'Retry save'

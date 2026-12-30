@@ -453,6 +453,137 @@ it.each(refusals.flatMap(by => ['UnknownError', 'QuotaExceededError'].map(name =
     expect([db.bots, db.checkpoints, db.levels, db.guest]).toStrictEqual(stored)
   })
 
+const noRoom = { status: 'blocked', full: true, tabOnly: 'offered', memoryOnly: false, canReset: false }
+
+it('says that storage is full when a new bot can’t start, and keeps it as the player set it up', async () => {
+  const { db } = storage()
+  const player = tab()
+  await player.chooseBot()
+  player.draftName = 'Lune'
+  player.applyLook(look)
+  player.config = { ...player.config, population: 40 }
+  const asSetUp = () => [player.name, player.look.palette, player.config.population]
+  db.full = true
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await player.start(player.config)
+    expect(player.guestSlot).toMatchObject(noRoom)
+    expect(player.canStart).toBe(false)
+    // The saves can be read, so trying again leads back to Start with nothing lost.
+    expect(await player.retryList()).toBe(true)
+    expect(player.guestSlot).toMatchObject({ status: 'empty', full: false, memoryOnly: false })
+    expect(player.guestSlot?.tabOnly).toBeUndefined()
+    expect(asSetUp()).toEqual(['Lune', 'mint', 40])
+  }
+  expect(start).not.toHaveBeenCalled()
+  expect(db.guest.size).toBe(0)
+
+  db.full = false
+  await player.start(player.config)
+  complete()
+  player.cancel()
+  await vi.waitFor(() => expect(player.memory.status).toBe('saved'))
+  expect(player.memory.selected).toMatchObject({ name: 'Lune', config: { population: 40 } })
+
+  // Another tab ran out of room before that. Trying again opens the bot that was saved since.
+  db.bots.clear()
+  db.checkpoints.clear()
+  db.guest.clear()
+  const late = tab()
+  await late.chooseBot()
+  late.draftName = 'Brume'
+  db.full = true
+  await late.start(config)
+  db.full = false
+  await saveBot(bot('a'))
+  expect(await late.retryList()).toBe(true)
+  expect(late.memory.selected).toMatchObject({ id: 'a', name: 'Pip' })
+  expect(late.history).toHaveLength(1)
+})
+
+it('can play a new bot in the tab when storage is full, with every saved bot left alone', async () => {
+  const { db, open } = storage()
+  const player = tab()
+  await player.chooseBot()
+  player.draftName = 'Lune'
+  player.config = { ...player.config, population: 40 }
+  db.full = true
+  await player.start(player.config)
+  open.mockClear()
+  expect(await player.playInTab()).toBe(true)
+  expect(player.guestSlot).toMatchObject({ status: 'empty', full: true, tabOnly: 'chosen', memoryOnly: true, choices: [], archived: 0 })
+  expect([player.name, player.config.population, player.canStart]).toEqual(['Lune', 40, true])
+  await player.start(player.config)
+  complete()
+  player.cancel()
+  expect(player.memory).toMatchObject({ status: 'tab', selected: { name: 'Lune', total: 1 } })
+  expect(open).not.toHaveBeenCalled()
+
+  // Keeping the choice between several saved bots needs the same small write.
+  await seedLegacy(Object.assign(db, { full: false }), bot('a'))
+  await seedLegacy(db, bot('b'))
+  const stored = structuredClone([db.bots, db.checkpoints, db.levels, db.guest])
+  db.full = true
+  const chooser = tab()
+  await chooser.chooseBot()
+  expect(await chooser.chooseBot('a')).toBe(false)
+  expect(chooser.guestSlot).toMatchObject(noRoom)
+  expect(await chooser.retryList()).toBe(true)
+  expect(chooser.guestSlot).toMatchObject({ status: 'choose', full: false })
+  expect(await chooser.chooseBot('b')).toBe(false)
+  expect(await chooser.playInTab()).toBe(true)
+  expect(chooser.guestSlot).toMatchObject({ status: 'empty', memoryOnly: true, choices: [] })
+  await chooser.start(config)
+  complete()
+  chooser.cancel()
+  expect(chooser.memory).toMatchObject({ status: 'tab', selected: { name: 'Pip', total: 1 } })
+  expect(['a', 'b']).not.toContain(chooser.memory.id)
+  expect([db.bots, db.checkpoints, db.levels, db.guest]).toStrictEqual(stored)
+})
+
+it('takes over an old bot’s name and look in a full browser, once', async () => {
+  const { db } = storage()
+  await seedLegacy(db, trained('a'))
+  db.guest.set(slotKey, { state: 'occupied', id: 'a' })
+  const original = raw(db, 'a')
+  const player = tab()
+  await player.chooseBot()
+  db.full = true
+  await player.start(player.config)
+  expect(player.guestSlot).toMatchObject(noRoom)
+  await player.playInTab()
+  expect(player.guestSlot).toMatchObject({ status: 'empty', memoryOnly: true, before: { id: 'a' } })
+  expect([player.name, player.look, player.config.population]).toEqual(['Nova', look, 40])
+  await player.start(player.config)
+  complete()
+  player.cancel()
+  const { id, revision } = player.memory.selected!
+  expect(await player.resetGuestBot(id, revision)).toBe(true)
+  expect(player.guestSlot).toMatchObject({ status: 'empty', memoryOnly: true })
+  expect(player.guestSlot?.before).toBeUndefined()
+  expect(player.name).toBe('Pip')
+  await player.start(config)
+  complete()
+  expect(player.memory.id).not.toBe(id)
+  expect(raw(db, 'a')).toStrictEqual(original)
+  expect(db.guest.get(slotKey)).toEqual({ state: 'occupied', id: 'a' })
+})
+
+it('never offers to leave an open bot behind because storage is full', async () => {
+  const { db } = storage()
+  await saveBot(bot('a'))
+  const player = tab()
+  await player.chooseBot()
+  db.refusal = { by: 'event', error: denied('QuotaExceededError') }
+  await player.start(config)
+  expect(player.guestSlot).toMatchObject({ status: 'blocked', full: false })
+  expect(player.guestSlot?.tabOnly).toBeUndefined()
+  expect(await player.playInTab()).toBe(false)
+  expect(await player.retryList()).toBe(false)
+  expect(player.guestSlot?.tabOnly).toBeUndefined()
+  expect(player.memory.selected?.id).toBe('a')
+  expect(start).not.toHaveBeenCalled()
+})
+
 it.each([
   ['another tab holding an older version', 'blocked'],
   ['a newer version', new DOMException('Newer', 'VersionError')],

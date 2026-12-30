@@ -15,6 +15,8 @@ export function storage(oldVersion = 0) {
   const guest = new Map<string, unknown>()
   const db = {
     bots, checkpoints, levels, guest, error: undefined as DOMException | undefined, failDelete: false,
+    // No room left: every read still works, and every commit that writes something fails.
+    full: false,
     // Browsers refuse to open a database either by throwing or through the request's error event.
     refusal: undefined as { by: 'throw' | 'event', error: Error } | undefined,
   }
@@ -68,6 +70,7 @@ export function storage(oldVersion = 0) {
       oncomplete: () => {}, onabort: () => {}, error: db.error,
     }
     setTimeout(() => {
+      if (db.full && writes.length) tx.error ??= new DOMException('No room left', 'QuotaExceededError')
       if (tx.error) tx.onabort()
       else {
         writes.forEach(commit => commit())

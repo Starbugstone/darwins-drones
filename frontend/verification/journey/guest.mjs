@@ -106,6 +106,7 @@ export async function olderFormat(page, id) {
 
 // One failure, on the actual read or write. In particular, do not consume
 // the quota fault on the admission transaction before the worker starts.
+// `fillBotStorage` below covers that one.
 export function failBotOperation(mode) {
   if (location.protocol !== 'file:' || window !== window.top) return
   const writing = mode === 'readwrite'
@@ -122,6 +123,19 @@ export function failBotOperation(mode) {
       throw new DOMException('Offline journey storage test', error)
     }
     return original.call(this, key, ...rest)
+  }
+}
+
+// A disk without room for one more record. Every read works and every write fails, so a new bot
+// can't even hold its place before the first worker starts.
+export function fillBotStorage() {
+  if (location.protocol !== 'file:' || window !== window.top) return
+  window.journeyRefusals = 0
+  const { put } = IDBObjectStore.prototype
+  IDBObjectStore.prototype.put = function (...args) {
+    if (this.transaction.db.name !== 'darwins-drones-bots') return put.apply(this, args)
+    window.journeyRefusals++
+    throw new DOMException('Offline journey storage test', 'QuotaExceededError')
   }
 }
 

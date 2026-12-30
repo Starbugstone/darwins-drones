@@ -41,6 +41,7 @@ const t = computed(() => props.lang === 'fr' ? {
   choose: 'Choisissez votre bot', chooseWhy: 'Sans compte, vous entraînez un seul bot. Les autres restent sur cet appareil.',
   blocked: 'Sauvegardes illisibles', blockedWhy: 'Réessayez avant de commencer. Aucune sauvegarde n’a changé.',
   offeredWhy: 'Aucune sauvegarde n’a changé. Réessayez, ou jouez sans sauvegarder. Vous perdrez ce bot si vous fermez ou actualisez cet onglet.', tabOnly: 'Jouer sans sauvegarder',
+  full: 'Stockage saturé', fullWhy: 'Aucune sauvegarde n’a changé. Libérez de l’espace et réessayez, ou jouez sans sauvegarder. Vous perdrez ce bot si vous fermez ou actualisez cet onglet.',
   refused: 'Sauvegarde à vérifier', refusedWhy: 'Ce bot a peut-être changé dans un autre onglet, ou le navigateur n’a pas pu lire ses sauvegardes.',
   latest: 'Réessayez pour voir ce qui est enregistré maintenant.', kept: 'Réessayez. Cet onglet garde la progression non enregistrée.',
   broken: 'Sauvegarde inutilisable', stuck: 'Bot modifié ailleurs', stuckWhy: 'Un autre onglet a modifié ou effacé ce bot. Rechargez la page pour voir ce qui est enregistré maintenant. La progression non enregistrée de cet onglet sera perdue.',
@@ -83,6 +84,7 @@ const t = computed(() => props.lang === 'fr' ? {
   choose: 'Choose your bot', chooseWhy: 'Without an account you train one bot. The others stay on this device.',
   blocked: 'Couldn’t read your saves', blockedWhy: 'Try again before you start. No save was changed.',
   offeredWhy: 'No save was changed. Try again, or play without saving. You’ll lose that bot if you close or reload this tab.', tabOnly: 'Play without saving',
+  full: 'Storage full', fullWhy: 'No save was changed. Free some space and try again, or play without saving. You’ll lose that bot if you close or reload this tab.',
   refused: 'Couldn’t check this save', refusedWhy: 'Another tab may have changed this bot, or the browser couldn’t read its saves.',
   latest: 'Try again to see what’s saved now.', kept: 'Try again. This tab keeps its unsaved progress.',
   broken: 'This save can’t be used', stuck: 'Changed in another tab', stuckWhy: 'Another tab changed or erased this bot. Reload the page to see what’s saved now. This tab’s unsaved progress will be lost.',
@@ -167,6 +169,7 @@ const held = computed(() => {
   if (broken.value) return { title: w.broken, why: w.unusable + ' ' + w.keep }
   if (stuck.value) return { title: w.stuck, why: w.stuckWhy }
   if (session.memory.selected) return { title: w.refused, why: w.refusedWhy + ' ' + (session.memory.unsaved?.length ? w.kept : w.latest) }
+  if (session.guestSlot?.full) return { title: w.full, why: w.fullWhy }
   return { title: w.blocked, why: offered.value ? w.offeredWhy : w.blockedWhy }
 })
 const completed = computed(() => session.snapshot?.generation ?? 0)

@@ -56,7 +56,7 @@ When you open the game, you get a new bot with your old bot's name, look, plan, 
 - **Your profile, display settings, and sound** stay as they were.
 - **Your old bot** stays on this device, unchanged. The game counts it in **Bot** and can't fly it any more.
 - **If you had several old bots**, the new one takes the name and look of the one you used last. All of them stay on this device.
-- **Old bots keep using a little storage**, and the game has no button to erase them yet. If the new bot shows **Storage full**, free some space on your device, then select **Retry save**.
+- **Old bots keep using a little storage**, and the game has no button to erase them yet. If the new bot shows **Storage full**, free some space on your device, then select **Retry save**. If you see **Storage full** as soon as you select **Start training**, select **Try again** instead, or [play without saving](#play-without-saving).
 
 ### Start fresh with a blank brain
 
@@ -171,7 +171,8 @@ Keep the tab open. A notice on the **Training** page says what this tab alone st
 | **Check save** | You see this under the bot's name on its own pages or, on a wide screen, in the bottom bar. After a missed generation, **Bot** shows it too. The bot was saved before, but the latest check failed or the latest generation was missed. Open **Bot** and follow the message there. |
 | **Saving…** | Wait for **Saved here**. A retry keeps the unsaved warning until the write succeeds. |
 | **Latest generation not saved** | The worker sent a summary without a checkpoint. The previous checkpoint still applies. The worker tries again at the next generation boundary. **Retry save** cannot recreate a missing checkpoint. If you stop training first, that generation is lost, and the notice above **Next level** says so. |
-| **This tab only** or **Storage full** | If storage is full, free some space on your device. Choose **Retry save** to write the newest checkpoint and edits. The game also retries automatically when a later generation produces a checkpoint, even with group graphics off. If training has ended, use the button. |
+| **Storage full** when you start a new bot, or when you choose one of several | There's no room left to save a bot, so training waits. No save was changed. Free some space on your device, then select **Try again**. You can also [play without saving](#play-without-saving). |
+| **This tab only** or **Storage full** after a generation | If storage is full, free some space on your device. Choose **Retry save** to write the newest checkpoint and edits. The game also retries automatically when a later generation produces a checkpoint, even with group graphics off. If training has ended, use the button. |
 | **Couldn’t read the bots in this browser** in **Bot**, or **Couldn’t read your saves** in the bottom bar | Select **Try again**. Training stays blocked until the read succeeds. No save was changed. If you also see **Play without saving**, [read what it does](#play-without-saving) before you choose it. |
 | **Couldn’t open your saves** in **Bot** | The browser may be blocking storage. [Try again or play without saving](#play-without-saving). |
 | **Couldn’t check this save** in the bottom bar, or **Another tab may have changed this bot** in **Bot** | The browser may also have failed to read the saves. Select **Try again**. If this tab has no unsaved progress, that opens the latest save. If it does, the tab keeps that progress. You see the next message if another tab changed or erased the bot. |
@@ -184,14 +185,16 @@ Keep the tab open. A notice on the **Training** page says what this tab alone st
 
 Sometimes the first read of your saves fails, and the browser doesn't say whether it blocks storage or can't open the saves. A full disk can cause this too. Your saves may still be there, so the game lets you decide.
 
+You get the same choice if storage is full when you start a new bot, or when you choose one of several. The game could read your saves, but it has no room to write anything more.
+
 | Choice | What happens |
 | --- | --- |
-| **Try again** in **Bot** or the bottom bar | The game reads your saves again. First allow storage for this site or free some space. If the read succeeds, your bot loads. |
-| **Play without saving** | You train a separate new bot in this tab only. Your saves aren't touched, and this tab never opens them again. You lose the new bot if you close or reload the tab. |
+| **Try again** in **Bot** or the bottom bar | The game reads your saves again. First allow storage for this site or free some space. If the read succeeds, your bot loads. A new bot keeps its name, look and plan, so select **Start training** again. |
+| **Play without saving** | You train a separate new bot in this tab only. Your saves aren't touched, and this tab never opens them again. You lose the new bot if you close or reload the tab. If you were starting a new bot, it keeps its name, look and plan. |
 
 To get back to your saves, reload the page. The game then tries to read them again.
 
-The game offers this choice only before the tab has read your saves. If a later check fails, your bot and its unsaved progress stay in the tab. You can try again, or reload if another tab changed the bot. If the browser clearly refuses storage, there is no choice to make. You see **This browser doesn’t allow saves** and can train one bot in the tab.
+Once your bot is open in the tab, the game no longer offers this choice. If a later check fails, your bot and its unsaved progress stay in the tab. You can try again, or reload if another tab changed the bot. If the browser clearly refuses storage, there is no choice to make. You see **This browser doesn’t allow saves** and can train one bot in the tab.
 
 ### The warning when you close the tab
 

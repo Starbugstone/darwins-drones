@@ -11,8 +11,11 @@ interface GuestView {
   memoryOnly: boolean
   /** Why this tab is memory only: the browser can't check saves on this page. Older ones may exist. */
   unverified?: boolean
-  /** The saves couldn't be opened and may still exist. Only the player can choose to go on without them. */
+  /** The saves couldn't be opened and may still exist, or there's no room for a new bot.
+   * Only the player can choose to go on without saving. */
   tabOnly?: 'offered' | 'chosen'
+  /** The saves were read, but storage has no room left to start a bot or to keep the player's choice. */
+  full?: boolean
   resetError?: 'conflict' | 'failed'
   incompatible?: BotMeta
   /** How many of the archived bots can't fly any more. */
@@ -90,6 +93,8 @@ export function canRetrySave({ status, issue, guest }: Pick<MemoryView, 'status'
   return !guest?.memoryOnly && status === 'tab' && issue !== 'conflict' && issue !== 'incompatible'
 }
 
+const noSaves = (): GuestLibrary => ({ choices: [], retired: [], version: '', needsChoice: false })
+
 // Only the selected bot, outstanding writes and unsaved session copies need
 // bytes. Components and the Pinia state receive metadata alone.
 export function createMemory(storage: Storage, show: (view: MemoryView) => void) {
@@ -103,8 +108,9 @@ export function createMemory(storage: Storage, show: (view: MemoryView) => void)
   const unverified = !!guest && !missing && noChecksum()
   let memoryOnly = missing || unverified
   let tabOnly: GuestView['tabOnly']
+  let full = false
   let opened = false
-  let catalogue: GuestLibrary = { choices: [], retired: [], version: '', needsChoice: false }
+  let catalogue = noSaves()
   let initialized = !guest || memoryOnly
   let busy = false
   let blocked = false
@@ -117,7 +123,7 @@ export function createMemory(storage: Storage, show: (view: MemoryView) => void)
       : blocked || selected?.issue === 'conflict' || selected?.issue === 'incompatible' ? 'blocked'
       : !initialized ? 'checking' : selected ? 'occupied' : catalogue.needsChoice ? 'choose' : 'empty'
     return {
-      status, memoryOnly, unverified, tabOnly, resetError, incompatible,
+      status, memoryOnly, unverified, tabOnly, full, resetError, incompatible,
       archived: catalogue.choices.length + catalogue.retired.length, retired: catalogue.retired.length,
       before: selected ? undefined : catalogue.before,
       choices: status === 'empty' || status === 'choose' ? catalogue.choices : [],
@@ -165,9 +171,20 @@ export function createMemory(storage: Storage, show: (view: MemoryView) => void)
   function playInTab() {
     if (tabOnly !== 'offered' || busy) return false
     tabOnly = 'chosen'
+    // The stored bots stay where they are, out of reach of this tab. The new one still takes over
+    // the name, look and plan of a bot that can't fly any more.
+    catalogue = { ...noSaves(), before: catalogue.before }
     useMemoryOnly()
     publish()
     return true
+  }
+
+  // Chromium uses UnknownError for blocked site data and for a store it can't open. A full disk can
+  // stop the first read too, or the small write before a new bot trains. Then trying again may never
+  // help. A bot that is already open has something to lose, so it keeps Try again alone.
+  function offerTab(error: unknown) {
+    full = opened && !selected && named(error, 'QuotaExceededError')
+    tabOnly = full || (!opened && named(error, 'UnknownError', 'QuotaExceededError')) ? 'offered' : undefined
   }
 
   // Once another tab owns the bot, no retry can store this tab's copy. Say so
@@ -247,6 +264,7 @@ export function createMemory(storage: Storage, show: (view: MemoryView) => void)
       initialized = true
       list = undefined
       tabOnly = undefined
+      full = false
       return true
     } catch (error) {
       // A tab that has read the saves never drops them. On the first read, a
@@ -256,9 +274,7 @@ export function createMemory(storage: Storage, show: (view: MemoryView) => void)
         useMemoryOnly()
         return true
       }
-      // Chromium uses UnknownError for blocked site data and for a store it
-      // can't open. A full disk can also stop the first open.
-      tabOnly = !opened && named(error, 'UnknownError', 'QuotaExceededError') ? 'offered' : undefined
+      offerTab(error)
       blocked = true
       const damaged = named(error, 'DataError')
       if (damaged) incompatible = candidate
@@ -287,6 +303,7 @@ export function createMemory(storage: Storage, show: (view: MemoryView) => void)
       return true
     } catch (error) {
       refused(error)
+      offerTab(error)
       return false
     } finally {
       busy = false
@@ -307,11 +324,10 @@ export function createMemory(storage: Storage, show: (view: MemoryView) => void)
     resetError = undefined
     publish()
     try {
-      if (!memoryOnly) {
-        catalogue = preserve || incompatible
+      catalogue = memoryOnly ? noSaves()
+        : preserve || incompatible
           ? await guest.keepInactive(id, revision, catalogue.version, newBotId())
           : await guest.release(id, revision, newBotId())
-      }
       initialized = true
       blocked = false
       incompatible = undefined

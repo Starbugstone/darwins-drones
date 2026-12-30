@@ -140,12 +140,23 @@ export const useSession = defineStore('session', () => {
     return true
   }
 
-  function retryList() {
-    return guestSlot.value && !memory.value.unsaved?.length ? chooseBot() : library.retryList()
+  // Storage without room turns up at Start, once the player has set the new bot up. Keep its name, look and plan.
+  async function retryList() {
+    if (!guestSlot.value || memory.value.unsaved?.length) return library.retryList()
+    if (!guestSlot.value.full) return chooseBot()
+    const token = ++revision
+    if (!await library.select() || token !== revision) return false
+    // Another tab may have stored a bot in the meantime.
+    if (memory.value.selected) {
+      clearLevel()
+      prepareBot()
+    }
+    return true
   }
 
   function playInTab() {
-    return library.playInTab() ? chooseBot() : false
+    const ready = guestSlot.value?.full
+    return library.playInTab() && (ready || chooseBot())
   }
 
   function renameBot(input: string) {
