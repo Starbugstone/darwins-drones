@@ -72,14 +72,17 @@ it('plays only the last line when several were asked for while the speaker opene
 })
 
 it.each([
-  ['joins her line in progress', 150, [[0, .15]]],
-  ['says all of it on a slow speaker', 400, [[0, 0]]],
-  ['still does after a second', 1100, [[0, 0]]],
-  ['stays quiet once it is too late', 1300, []],
-])('%s when the speaker opens %s ms after her line began', async (_, late, starts) => {
+  ['wow', 'joins her line in progress', 150, [[0, .15]]],
+  ['wow', 'says all of it on a slow speaker', 400, [[0, 0]]],
+  ['wow', 'still does after a second', 1100, [[0, 0]]],
+  ['wow', 'stays quiet once it is too late', 1300, []],
+  ['boop', 'joins a short one early on', 40, [[0, .04]]],
+  ['boop', 'says all of a short one that is half over', 60, [[0, 0]]],
+  ['boop', 'never loses a short one that is just over', 150, [[0, 0]]],
+] as const)('%s: %s when the speaker opens %s ms after her line began', async (line, _, late, starts) => {
   const voice = createdVoice(), clock = vi.spyOn(performance, 'now').mockReturnValue(1000)
   browser.press()
-  voice.say('wow', 0, false)
+  voice.say(line, 0, false)
   clock.mockReturnValue(1000 + late)
   await settle()
   clock.mockRestore()

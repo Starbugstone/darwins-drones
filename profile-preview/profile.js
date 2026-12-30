@@ -384,5 +384,5 @@
     return { refresh, destroy() { panel.remove(); } };
   }
 
-  globalThis.DDProfile = { openStore, mount };
+  globalThis.DDProfile = { KEY, openStore, mount };
 })();

@@ -1,4 +1,4 @@
-import { incompatible, read, transaction } from './database'
+import { incompatible, read, transaction, tryRead } from './database'
 import type { BotMeta, BotSave } from './index'
 
 const stores = ['checkpoints', 'bots', 'levels']
@@ -22,7 +22,7 @@ export function markOccupied(tx: IDBTransaction, id: string) {
 // An absent marker is a pre-limit database. An explicit vacancy after a
 // release must survive reload, even with exactly one archived bot remaining.
 type Marker =
-  | { state: 'empty'; version: string }
+  | { state: 'empty'; version: string; before?: string }
   | { state: 'draft'; id: string; name: string; before?: string }
   | { state: 'occupied'; id: string }
 
@@ -35,6 +35,8 @@ function retired(bytes: unknown) {
     String.fromCharCode(...bytes.subarray(0, 4)) === 'PIPS' && bytes[4]! < oldestThatFlies
 }
 
+export type Before = Omit<BotMeta, 'config'> & Partial<Pick<BotMeta, 'config'>>
+
 export interface GuestLibrary {
   version: string
   active?: BotMeta
@@ -43,8 +45,9 @@ export interface GuestLibrary {
   needsChoice: boolean
   /** Bots that can't fly any more. They stay stored, and are never offered. */
   retired: BotMeta[]
-  /** The retired bot whose name, look and plan a fresh one takes over, until that one is saved. */
-  before?: BotMeta
+  /** The retired bot whose name, look and plan a fresh one takes over, until that one is saved.
+   * Without its plan when the record fails its check. */
+  before?: Before
 }
 
 function conflict(): never {
@@ -82,7 +85,10 @@ async function inspect(tx: IDBTransaction): Promise<GuestLibrary> {
   const old = new Set<BotMeta>()
   // One at a time, because each save can take several megabytes.
   for (const bot of bots) {
-    if (retired(await read(tx.objectStore('checkpoints').get(bot.id)))) old.add(bot)
+    const request = tx.objectStore('checkpoints').get(bot.id)
+    // Only the bot in the slot has to be readable. Another one stays on offer, and choosing it says what is wrong.
+    const bytes = slot?.state === 'occupied' && slot.id === bot.id ? read(request) : tryRead(request)
+    if (retired(await bytes)) old.add(bot)
   }
   const able = bots.filter(bot => !old.has(bot))
   const active = slot?.state === 'occupied' ? able.find(bot => bot.id === slot.id)
@@ -90,8 +96,8 @@ async function inspect(tx: IDBTransaction): Promise<GuestLibrary> {
   // A retired bot leaves its place free. Nothing is written until the fresh one starts training, so a
   // reload finds the same state and an earlier game still opens the old bot. Without a choice made
   // before the limit, the fresh bot follows the one used last.
-  const last = slot?.state === 'occupied' ? slot.id : slot?.state === 'draft' ? slot.before
-    : !slot && !able.length ? bots[0]?.id : undefined
+  const last = slot?.state === 'occupied' ? slot.id : slot ? slot.before
+    : !able.length ? bots[0]?.id : undefined
   return {
     active, version: slot ? (slot.state === 'empty' ? slot.version : slot.id) : '',
     draft: slot?.state === 'draft' ? { id: slot.id, name: slot.name } : undefined,
@@ -126,8 +132,16 @@ export function createGuestAccess(loadBot: (id: string) => Promise<BotSave | und
     return saved
   }
 
+  // The checksum covers the plan. A record that fails it can hold anything there, so the fresh bot
+  // gets the default plan and keeps the name and look.
+  async function checked(state: GuestLibrary): Promise<GuestLibrary> {
+    const { before } = state
+    if (!before || await loadBot(before.id).catch(() => undefined)) return state
+    return { ...state, before: { ...before, config: undefined } }
+  }
+
   return {
-    inspect: () => transaction(stores, 'readonly', inspect),
+    inspect: async () => checked(await transaction(stores, 'readonly', inspect)),
 
     // Verify the population before committing a permanent choice. Check its
     // revision again after Web Crypto has yielded, inside the writer lock.
@@ -173,15 +187,16 @@ export function createGuestAccess(loadBot: (id: string) => Promise<BotSave | und
 
     // An incompatible original cannot be verified for deletion. Only an
     // explicit confirmation can move it to the inactive list unchanged.
-    keepInactive(id: string, revision: number, expected: string, version: string): Promise<GuestLibrary> {
-      return transaction(stores, 'readwrite', async tx => {
-        const { active, choices, retired, version: current } = await inspect(tx)
+    async keepInactive(id: string, revision: number, expected: string, version: string): Promise<GuestLibrary> {
+      return checked(await transaction(stores, 'readwrite', async tx => {
+        const { active, choices, retired, before, version: current } = await inspect(tx)
         const candidate = active ?? choices.find(item => item.id === id)
         if (!candidate || candidate.id !== id || candidate.revision !== revision || current !== expected ||
             !validKey(version)) conflict()
-        setMarker(tx, { state: 'empty', version })
-        return { choices: active ? [active, ...choices] : choices, retired, needsChoice: false, version }
-      })
+        // The player hasn't started the fresh bot yet, so it still takes over from the retired one.
+        setMarker(tx, { state: 'empty', version, ...before && { before: before.id } })
+        return { choices: active ? [active, ...choices] : choices, retired, before, needsChoice: false, version }
+      }))
     },
 
     async release(id: string, revision: number, version: string): Promise<GuestLibrary> {

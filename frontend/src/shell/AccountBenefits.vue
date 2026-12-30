@@ -11,6 +11,14 @@ const props = defineProps<{ lang: Lang }>()
 const session = useSession()
 const guest = useGuestView()
 const unsaved = computed(() => unsavedReason(session))
+const risk = computed(() => {
+  switch (unsaved.value) {
+    case 'memoryOnly': case 'unverified': case 'tabOnly': return t.value[unsaved.value]
+    // Once training has stopped, a missed generation is gone whatever the player does with the tab.
+    case 'missed': return session.active ? t.value.atRisk : t.value.missed
+    default: return t.value.atRisk
+  }
+})
 // The Bot panel owns every way to recover a save that couldn't be opened or checked.
 const blocked = computed(() => guest.status === 'blocked')
 const t = computed(() => props.lang === 'fr' ? {
@@ -20,7 +28,8 @@ const t = computed(() => props.lang === 'fr' ? {
   memoryOnly: 'Ce navigateur ne permet pas la sauvegarde. Votre bot reste dans cet onglet uniquement. Si vous fermez ou actualisez cet onglet, vous le perdrez.',
   unverified: 'Ce navigateur ne peut pas sauvegarder de bots depuis cette page. Votre bot reste dans cet onglet uniquement. Si vous fermez ou actualisez cet onglet, vous le perdrez.',
   tabOnly: 'Vous jouez sans sauvegarder. Votre bot reste dans cet onglet uniquement. Si vous fermez ou actualisez cet onglet, vous le perdrez.',
-  atRisk: 'Vos derniers progrès ne sont pas sauvegardés. Si vous fermez ou actualisez cet onglet, vous les perdrez.', openBot: 'Ouvrir Bot',
+  atRisk: 'Vos derniers progrès ne sont pas sauvegardés. Si vous fermez ou actualisez cet onglet, vous les perdrez.',
+  missed: 'La dernière génération n’est pas sauvegardée.', openBot: 'Ouvrir Bot',
   free: 'Le jeu reste gratuit. L’entraînement ne demande pas de compte.', train: 'Continuer l’entraînement',
   soon: 'Prévu',
   saves: { title: 'Sauvegardes privées sur plusieurs appareils',
@@ -35,7 +44,8 @@ const t = computed(() => props.lang === 'fr' ? {
   memoryOnly: 'This browser doesn’t allow saves. Your bot stays in this tab only. If you close or reload this tab, you’ll lose it.',
   unverified: 'This browser can’t save bots from this page. Your bot stays in this tab only. If you close or reload this tab, you’ll lose it.',
   tabOnly: 'You’re playing without saving. Your bot stays in this tab only. If you close or reload this tab, you’ll lose it.',
-  atRisk: 'Your latest progress isn’t saved. If you close or reload this tab, you’ll lose it.', openBot: 'Open Bot',
+  atRisk: 'Your latest progress isn’t saved. If you close or reload this tab, you’ll lose it.',
+  missed: 'The latest generation isn’t saved.', openBot: 'Open Bot',
   free: 'The game stays free. Training never needs an account.', train: 'Keep training',
   soon: 'Planned',
   saves: { title: 'Private saves across devices',
@@ -51,7 +61,7 @@ const t = computed(() => props.lang === 'fr' ? {
     <div class="lead">
       <h2 id="account-title">{{ t.title }}</h2>
       <p>{{ t.closed }} <template v-if="savesStay(session, guest.status)">{{ t.kept }}</template><template v-else-if="blocked && !unsaved">{{ t.check }}</template></p>
-      <p v-if="unsaved" class="risk" data-testid="profile-unsaved" :data-reason="unsaved">{{ unsaved === 'memoryOnly' || unsaved === 'unverified' || unsaved === 'tabOnly' ? t[unsaved] : t.atRisk }}</p>
+      <p v-if="unsaved" class="risk" data-testid="profile-unsaved" :data-reason="unsaved">{{ risk }}</p>
       <RouterLink v-if="unsaved || blocked" :to="{ name: 'training', query: { panel: 'bot' } }">{{ t.openBot }}</RouterLink>
       <RouterLink v-else :to="trainingLink">{{ t.train }}</RouterLink>
       <p class="free">{{ t.free }}</p>

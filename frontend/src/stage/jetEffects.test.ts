@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Frame, Jets, Sample } from '../types'
 import { flightRadius } from './hitbox'
-import { jetEffects, nozzles, type JetRole } from './jetEffects'
+import { hasPuffs, jetEffects, nozzles, puffCrowd, type JetRole } from './jetEffects'
 import { hasJets, readJets } from './jets'
 import { emptyPose, fitCave, makeCamera, readPose } from './replay'
 
@@ -217,6 +217,23 @@ it('bounds the work of a full group and paints its one sheet of pictures once', 
     expect(pictures.length).toBeLessThan(63 * 4 + 60)
   }
   expect(create).toHaveBeenCalledOnce()
+})
+
+it('gives puffs to everyone in a group of 128 and to exactly 128 in any larger one, evenly', () => {
+  for (let count = 1; count <= 1024; count++) {
+    const chosen = Array.from({ length: count }, (_, i) => i).filter(i => hasPuffs(i, count))
+    expect(chosen).toHaveLength(Math.min(count, puffCrowd))
+    expect(chosen[0]).toBe(0)
+    if (count < 2 * puffCrowd) continue
+    // The pilots behind the first one wear three colours in turn.
+    const colours = [0, 1, 2].map(colour => chosen.filter(i => i && (i - 1) % 3 === colour).length)
+    expect(Math.max(...colours) - Math.min(...colours)).toBeLessThanOrEqual(1)
+    // Each eighth of the recording has about its share.
+    for (let part = 0; part < 8; part++) {
+      const share = chosen.filter(i => Math.floor(i * 8 / count) === part).length
+      expect(Math.abs(share - puffCrowd / 8)).toBeLessThanOrEqual(3)
+    }
+  }
 })
 
 it('draws the four nozzles on the ring and leaves them out of small views', () => {

@@ -1,5 +1,5 @@
 import {
-  BufferGeometry, Color, DirectionalLight, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial,
+  BufferGeometry, Color, DirectionalLight, DoubleSide, Float32BufferAttribute, Group, Matrix4, Mesh, MeshBasicMaterial,
   NeutralToneMapping, PerspectiveCamera, Plane, PlaneGeometry, PMREMGenerator, PointLight, Points, Scene, TorusGeometry, Vector3, Vector4,
   WebGLRenderer, type Object3D,
 } from 'three'
@@ -7,7 +7,7 @@ import { angles, clay, oval, type Finish, type Paint, type Part } from './clay'
 import { bent, createBurst, createFinishes, createGlow, createMotes, type Flex } from './finishes'
 import { outfit } from './outfits'
 import { ease, type Pose } from './performance'
-import { faceSlope, paint, sculptPip, skeleton, type Joint, type Piece } from './sculpt'
+import { faceSlope, nearHead, paint, sculptPip, skeleton, type Joint, type Piece } from './sculpt'
 
 const ground = -3.95, perch = .02
 
@@ -264,6 +264,40 @@ function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer) {
     return over > knee ? over : (over + knee) ** 2 / (4 * knee)
   }
 
+  // The edge of a hover ring and the widest parts of a paw, from the paw's joint.
+  const round = (r: number, y: number, n: number) => angles(n).map(a => new Vector3(r * Math.cos(a), y, r * Math.sin(a)))
+  const edges = [...round(1.09, home.ringR.y, 20), ...round(.75, .05, 8), ...round(.5, .48, 8)]
+  // The tips of the twinkle that goes round the ring, from the ring's.
+  const tips = [[0, .25], [0, -.25], [.2, 0], [-.2, 0]].map(([x, y]) => new Vector3(.856 + x, .09 + y, .626))
+  const toHead = new Matrix4(), out = new Vector3(), probe = new Vector3()
+  /** Moves a paw down and outwards until it and its ring pass her head and scarf,
+   * whatever she was doing before. It eases in, like her ducking. */
+  function reachAround(side: 'L' | 'R') {
+    const paw = joints[`paw${side}`], ring = joints[`ring${side}`]
+    paw.updateMatrix()
+    ring.updateMatrix()
+    out.copy(paw.position).setY(0).normalize().setY(-.75)
+    let over = 0
+    const pass = (from: Vector3) => {
+      const touches = (way: number) => {
+        const { x, y, z } = probe.copy(from).addScaledVector(out, way)
+        if (Math.hypot(x, z, 1.4 * (y - home.wrap.y)) < 1.32) return true
+        probe.applyMatrix4(toHead)
+        return nearHead(probe.x, probe.y, probe.z)
+      }
+      if (!touches(over)) return
+      let far = 4
+      for (let i = 0; i < 12; i++) {
+        const middle = (over + far) / 2
+        if (touches(middle)) over = middle
+        else far = middle
+      }
+    }
+    for (const at of edges) pass(spot.copy(at).applyMatrix4(paw.matrix))
+    for (const { x, y, z } of tips) pass(spot.set(side === 'L' ? -x : x, y, z).applyMatrix4(ring.matrix).applyMatrix4(paw.matrix))
+    paw.position.addScaledVector(out, over ** 2 / (over + .04))
+  }
+
   function pose(p: Pose, yaw: number, pitch: number) {
     const { body, head, tail, wrap, hat, pin, ringL, ringR, ringB } = joints
     tilt.rotation.x = pitch * Math.PI / 180
@@ -275,12 +309,17 @@ function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer) {
     figure.rotation.set(p.leanX, 0, p.leanZ)
 
     head.rotation.set(p.nod, p.turn, p.tilt)
+    head.updateMatrix()
+    toHead.copy(head.matrix).invert()
     body.rotation.set(-.5 * p.leanX, .12 * p.turn, -.8 * p.leanZ)
     // Her neck follows a glance. When she looks over her shoulder it stops, or
     // the knot would push into her tail.
     wrap.rotation.set(.35 * p.nod, .12 * Math.tanh(2.5 * p.turn), .3 * p.tilt)
     pin.rotation.z = .5 * p.tilt
     tail.rotation.set(0, .55 * p.tail, .2 * p.tail)
+    ringL.rotation.y = whirl
+    ringR.rotation.y = -whirl
+    ringB.rotation.y = .7 * whirl
     for (const side of ['L', 'R'] as const) {
       const ear = joints[`ear${side}`], lean = p[`ear${side}`], fold = p[`fold${side}`]
       ear.rotation.set(.45 * fold, 0, .55 * lean)
@@ -289,6 +328,7 @@ function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer) {
       const paw = joints[`paw${side}`], from = home[`paw${side}`]
       paw.position.set(from.x + p[`paw${side}X`], from.y + p[`paw${side}Y`], from.z + p[`paw${side}Z`])
       paw.rotation.z = p[`paw${side}R`]
+      reachAround(side)
 
       const dx = .12 * p.gazeX, dy = .1 * p.gazeY
       const arc = p[`arc${side}`] >= .5, shut = p[`shut${side}`]
@@ -327,9 +367,6 @@ function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer) {
     hat.position.y = home.hat.y + 1.1 * (1 - ease(popping / .28))
     hat.rotation.z = p.hat
 
-    ringL.rotation.y = whirl
-    ringR.rotation.y = -whirl
-    ringB.rotation.y = .7 * whirl
     joints.flutter.rotation.set(0, -.04 * p.breeze, .09 * p.breeze)
     joints.curl.rotation.set(0, -.03 * p.breeze, .05 * p.breeze)
     bends.flutter.value.set(0, 0, .1 + .17 * p.breeze, breeze)

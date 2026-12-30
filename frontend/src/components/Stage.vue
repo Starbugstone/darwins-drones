@@ -4,6 +4,7 @@ import { copy } from '../activity/copy'
 import { defaultCamera } from '../playback'
 import { replayLabels } from '../replayLabels'
 import { restingPuffOpacity } from '../stage/damage'
+import { puffCrowd } from '../stage/jetEffects'
 import { hasJets } from '../stage/jets'
 import type { PipPerformance } from '../stage/reaction'
 import { describeReplay, replayTags, sectionCount, visibleCount, type StageProps } from '../stage/replay'
@@ -70,7 +71,10 @@ const description = computed(() => {
   // Describe only crash markers that remain visible with motion off.
   const puff = fr.value ? ' Un nuage rond signale un crash à zéro PV.' : ' A round puff marks a crash at zero HP.'
   const recorded = props.sample?.tracks[0] ?? props.comparison?.latest.tape.frames
+  const crowded = !!props.sample && visibleCount(props.sample, props.visible) > puffCrowd
   const jets = !recorded || !hasJets(recorded) ? ''
+    : crowded ? fr.value ? ` Des bouffées montrent les propulseurs actifs de la première pilote et de ${puffCrowd - 1} autres dans tout le groupe.`
+      : ` Puffs show the working jets of the first pilot and ${puffCrowd - 1} others across the group.`
     : fr.value ? ' Des bouffées montrent chaque propulseur actif et sa puissance.' : ' Puffs show each working jet and its power.'
   if (props.sample) {
     const n = visibleCount(props.sample, props.visible)

@@ -109,13 +109,13 @@ export function createVoice() {
     }
     // The gesture that changed her look may also be the one that opens the
     // speaker. That is quick as a rule, and she joins her line in progress.
-    // Bluetooth can take longer. Then she says all of it, or drops it once her
-    // answer would come too late to be one.
+    // Bluetooth can take longer, and a short line may be half over by then. She
+    // says all of it, or drops it once her answer would come too late to be one.
     const mine = asked, from = performance.now()
     void speaker.opened().then(open => {
       const late = performance.now() - from - startIn
       if (!open || open !== speaker.output() || mine !== asked || late > 1200) return
-      const missed = late > 220 ? 0 : Math.max(0, late)
+      const missed = late > Math.min(220, lineMs(line) / 2) ? 0 : Math.max(0, late)
       begin(open, line + index, word(open, line, index), Math.max(0, -late) / 1000, missed / 1000, strength)
     })
     return 0

@@ -15,6 +15,10 @@ export function storage(oldVersion = 0) {
   const guest = new Map<string, unknown>()
   const db = {
     bots, checkpoints, levels, guest, error: undefined as DOMException | undefined, failDelete: false,
+    // No room left: every read still works, and every commit that writes something fails.
+    full: false,
+    // Checkpoints the browser finds and can't read.
+    unreadable: new Set<string>(),
     // Browsers refuse to open a database either by throwing or through the request's error event.
     refusal: undefined as { by: 'throw' | 'event', error: Error } | undefined,
   }
@@ -40,7 +44,8 @@ export function storage(oldVersion = 0) {
         put: (meta: BotMeta) => writes.push(() => bots.set(meta.id, structuredClone(meta))),
       },
       checkpoints: {
-        get: (id: string | string[]) => request(Array.isArray(id) ? guest.get(JSON.stringify(id)) : checkpoints.get(id)),
+        get: (id: string | string[]) => Array.isArray(id) ? request(guest.get(JSON.stringify(id)))
+          : db.unreadable.has(id) ? failure() : request(checkpoints.get(id)),
         put: (value: Uint8Array, key: string | string[]) => Array.isArray(key)
           ? writes.push(() => guest.set(JSON.stringify(key), structuredClone(value))) : write(value, key),
         add: write,
@@ -59,6 +64,17 @@ export function storage(oldVersion = 0) {
         }),
       },
     }
+    // As in a browser, an error that nobody handles ends the transaction.
+    const failure = () => {
+      const error = new DOMException('Unreadable record', 'UnknownError')
+      const event = { error, onsuccess: () => {}, onerror: (_event: { preventDefault: () => void }) => {} }
+      queueMicrotask(() => {
+        let handled = false
+        event.onerror({ preventDefault: () => { handled = true } })
+        if (!handled) tx.error ??= error
+      })
+      return event
+    }
     const tx = {
       objectStore: (name: keyof typeof stores) => {
         if (!_stores.includes(name)) throw new Error('Store outside transaction')
@@ -68,6 +84,7 @@ export function storage(oldVersion = 0) {
       oncomplete: () => {}, onabort: () => {}, error: db.error,
     }
     setTimeout(() => {
+      if (db.full && writes.length) tx.error ??= new DOMException('No room left', 'QuotaExceededError')
       if (tx.error) tx.onabort()
       else {
         writes.forEach(commit => commit())

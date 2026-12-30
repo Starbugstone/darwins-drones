@@ -54,9 +54,9 @@ export const useSession = defineStore('session', () => {
     const incompatible = guest.incompatible ?? (incompatibleSave.value ? memory.value.selected : undefined)
     return {
       ...guest, incompatible, limit: 1 as const,
+      // A generation without a checkpoint is lost once training stops, so it never holds this back.
       canReset: (guest.status === 'occupied' || (guest.status === 'blocked' && !!guest.incompatible)) &&
-        !active.value && !checkpointMissed.value &&
-        !saving && (guest.memoryOnly || !unsaved?.length),
+        !active.value && !saving && (guest.memoryOnly || !unsaved?.length),
     }
   })
   const available = computed(() => {
@@ -101,8 +101,8 @@ export const useSession = defineStore('session', () => {
     if (active.value || !library.canSelect(id)) return false
     const token = ++revision
     clearLevel()
-    draftLook.value = undefined
     if (!await library.select(id) || token !== revision) return false
+    draftLook.value = undefined
     prepareBot(id)
     return true
   }
@@ -112,7 +112,7 @@ export const useSession = defineStore('session', () => {
     // Opening an old save prepares a separate plan for the next level. Keep
     // the original rules and bytes intact for an exact resume.
     const before = memory.value.guest?.before
-    const source = (bot ?? before)?.config ?? (id === '' ? defaultConfig() : config.value)
+    const source = (bot ?? before)?.config ?? (id === '' || before ? defaultConfig() : config.value)
     config.value = normalizePlan(plainConfig(source), maxScreens.value)
     // Reset Setup's local custom choices on selection, never on a checkpoint.
     draftKey.value++
@@ -140,12 +140,23 @@ export const useSession = defineStore('session', () => {
     return true
   }
 
-  function retryList() {
-    return guestSlot.value && !memory.value.unsaved?.length ? chooseBot() : library.retryList()
+  // Storage without room turns up at Start, once the player has set the new bot up. Keep its name, look and plan.
+  async function retryList() {
+    if (!guestSlot.value || memory.value.unsaved?.length) return library.retryList()
+    if (!guestSlot.value.full) return chooseBot()
+    const token = ++revision
+    if (!await library.select() || token !== revision) return false
+    // Another tab may have stored a bot in the meantime.
+    if (memory.value.selected) {
+      clearLevel()
+      prepareBot()
+    }
+    return true
   }
 
   function playInTab() {
-    return library.playInTab() ? chooseBot() : false
+    const ready = guestSlot.value?.full
+    return library.playInTab() && (ready || chooseBot())
   }
 
   function renameBot(input: string) {

@@ -48,8 +48,9 @@ function wide(width: number): MapGeometry {
   const pip = { x: 92, y: top + 88 }
   const first = pip.x + longLine
   // Each gap keeps its labels apart at the narrowest width, then takes a share of what is left.
+  // The last one also has two long headings over it: Décodeur and Propulseurs.
   const spare = width - narrow
-  const encoder = first + 84 + spare * 0.2
+  const encoder = first + 64 + spare * 0.2
   const memory = encoder + 177 + spare * 0.25
   const decoder = memory + 137 + spare * 0.3
   const ring = { x: memory, y: top + 262, radius: ringSize }
@@ -57,7 +58,7 @@ function wide(width: number): MapGeometry {
     x: x + (i % 2 ? zigzag : -zigzag), y: ring.y + (i - (count - 1) / 2) * step,
   }))
   const x: Record<Layer, number> = {
-    input: pip.x + 30, encoder, memory, decoder, output: decoder + 96 + spare * 0.2,
+    input: pip.x + 30, encoder, memory, decoder, output: decoder + 116 + spare * 0.2,
   }
   const jets = { x: x.output, y: ring.y }
   return {
@@ -67,7 +68,7 @@ function wide(width: number): MapGeometry {
       encoder: column(24, x.encoder, 21.5, 13),
       memory: times(16, i => onRing(i, ring)),
       decoder: column(12, x.decoder, 40),
-      output: cross(jets, 37, 78),
+      output: cross(jets, 37, 94),
     },
     headings: Object.fromEntries(layers.map(layer => [layer, { x: x[layer], y: 0 }])) as Record<Layer, Point>,
   }
@@ -102,13 +103,14 @@ function tall(width: number, shown: readonly Layer[]): MapGeometry {
       ]
       y = readings + 4 * pitch + 18
     } else if (layer === 'memory') {
-      ring.y = y + ringSize + 28
+      // A heading in larger text reaches past its row, so the top labels start lower.
+      ring.y = y + ringSize + 36
       units.memory = times(16, i => onRing(i, ring))
       y = ring.y + ringSize + 34
     } else if (layer === 'output') {
-      jets.y = y + 104
+      jets.y = y + 118
       units.output = cross(jets, 64, 72)
-      y += 214
+      y += 230
     } else {
       const columns = layer === 'encoder' ? 8 : 6
       units[layer] = rows(sizes[layer], columns, y + 14)

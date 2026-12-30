@@ -146,6 +146,26 @@ async function drawn(page, expected, step) {
   return { step, ...map }
 }
 
+// The stages sit closest together just before the map turns to run down the page. Their names must
+// still read as separate words, in both text sizes.
+async function checkHeadings(page, height) {
+  await page.setViewportSize({ width: 860, height })
+  await page.locator('.map:not(.tall)').waitFor()
+  const seen = {}
+  for (const size of ['normal', 'large']) {
+    seen[size] = await page.evaluate(async large => {
+      document.documentElement.toggleAttribute('data-large', large)
+      await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
+      const names = Array.from(document.querySelectorAll('.map .heading strong'), el => ({ name: el.textContent, box: el.getBoundingClientRect() }))
+      return names.slice(1).map(({ name, box }, i) => ({ after: names[i].name, name, gap: Math.round(box.left - names[i].box.right) }))
+    }, size === 'large')
+    assert.equal(seen[size].length, layers.length - 1)
+    for (const { after, name, gap } of seen[size]) assert(gap >= 6, `${after} and ${name} are ${gap} px apart with ${size} text`)
+  }
+  await page.evaluate(() => document.documentElement.removeAttribute('data-large'))
+  return seen
+}
+
 // A narrow map draws the open layer and the one it reads. Units of that other
 // layer have links to a third layer that isn't there. Reach them with a real
 // mouse and with Tab and the arrow keys, then narrow the window under the mouse.
@@ -214,6 +234,7 @@ async function checkMap(page, { fr }) {
     await press('Tab', 'encoder-0', memory, heading(page, 'memory'))
     await page.keyboard.press('Escape')
     await unit(page, 'input-0').waitFor({ state: 'attached' })
+    seen.push({ headings: await checkHeadings(page, viewport.height) })
   } finally {
     await page.setViewportSize(viewport)
   }

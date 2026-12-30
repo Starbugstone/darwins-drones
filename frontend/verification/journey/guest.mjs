@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { panel } from './deck.mjs'
+import { dialogFits, panel } from './deck.mjs'
 
 // Both identities originate in real training runs. Keep the saved records
 // inside this offline document. Only their fingerprints cross into Node.
@@ -75,28 +75,40 @@ export async function legacyLibrary(page, released = null) {
 }
 
 // Model a save from the game before the four jets. The game tells them apart by the format number
-// after the first four bytes, so put back the number that game wrote. The rest is this game's own.
+// after the first four bytes, so put back the number that game wrote. The rest is this game's own,
+// with the checksum that belongs to the changed bytes. A real old save passes its check too.
 export async function olderFormat(page, id) {
   await page.evaluate(async id => {
     if (location.protocol !== 'file:' || window !== window.top) throw Error('Expected the offline guest profile')
-    const db = await new Promise((resolve, reject) => {
-      const request = indexedDB.open('darwins-drones-bots', 2)
+    const read = request => new Promise((resolve, reject) => {
       request.onsuccess = () => resolve(request.result)
       request.onerror = () => reject(request.error)
     })
+    const checksum = async (meta, bytes) => {
+      const { id, revision, updated, total, seed, generation, done, size, history } = meta
+      const { visible: _, ...plan } = meta.config
+      const header = new TextEncoder().encode(JSON.stringify({
+        id, revision, updated, total, seed, generation, done, size, history, plan,
+      }))
+      const input = new Uint8Array([...header, ...bytes])
+      const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', input))
+      return 'v2:' + Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('')
+    }
+    const db = await read(indexedDB.open('darwins-drones-bots', 2))
     try {
+      const saves = db.transaction(['bots', 'checkpoints'], 'readonly')
+      const [meta, bytes] = await Promise.all([
+        read(saves.objectStore('bots').get(id)), read(saves.objectStore('checkpoints').get(id)),
+      ])
+      if (bytes?.[4] !== 3 || meta.integrity !== await checksum(meta, bytes)) throw Error('Expected a save of this game')
+      bytes[4] = 2
+      const integrity = await checksum(meta, bytes)
       await new Promise((resolve, reject) => {
-        const tx = db.transaction('checkpoints', 'readwrite')
+        const tx = db.transaction(['bots', 'checkpoints'], 'readwrite')
         tx.oncomplete = resolve
         tx.onabort = () => reject(tx.error ?? Error('Older format setup aborted'))
-        const checkpoints = tx.objectStore('checkpoints')
-        const read = checkpoints.get(id)
-        read.onsuccess = () => {
-          const bytes = read.result
-          if (bytes?.[4] !== 3) return tx.abort()
-          bytes[4] = 2
-          checkpoints.put(bytes, id)
-        }
+        tx.objectStore('bots').put({ ...meta, integrity })
+        tx.objectStore('checkpoints').put(bytes, id)
       })
     } finally {
       db.close()
@@ -106,6 +118,7 @@ export async function olderFormat(page, id) {
 
 // One failure, on the actual read or write. In particular, do not consume
 // the quota fault on the admission transaction before the worker starts.
+// `fillBotStorage` below covers that one.
 export function failBotOperation(mode) {
   if (location.protocol !== 'file:' || window !== window.top) return
   const writing = mode === 'readwrite'
@@ -122,6 +135,19 @@ export function failBotOperation(mode) {
       throw new DOMException('Offline journey storage test', error)
     }
     return original.call(this, key, ...rest)
+  }
+}
+
+// A disk without room for one more record. Every read works and every write fails, so a new bot
+// can't even hold its place before the first worker starts.
+export function fillBotStorage() {
+  if (location.protocol !== 'file:' || window !== window.top) return
+  window.journeyRefusals = 0
+  const { put } = IDBObjectStore.prototype
+  IDBObjectStore.prototype.put = function (...args) {
+    if (this.transaction.db.name !== 'darwins-drones-bots') return put.apply(this, args)
+    window.journeyRefusals++
+    throw new DOMException('Offline journey storage test', 'QuotaExceededError')
   }
 }
 
@@ -178,6 +204,7 @@ export async function release(page, run, bot, place = 'panel') {
   assert(warning.includes(bot.name) && warning.includes('#' + bot.id.slice(-6)), 'Missing identity in erase warning')
   assert.match(warning, run.fr ? /Vous perdez.*pilotes entraînés.*résultats.*niveaux/ : /You lose.*trained pilot.*results.*levels/)
   assert.match(warning, run.fr ? /Vous gardez.*profil.*atelier/ : /You keep.*profile.*Workshop/)
+  if (['desktop', 'mobile'].includes(run.id)) await dialogFits(page, run)
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'hidden' })
   assert(await erase.and(page.locator(':focus')).isVisible())

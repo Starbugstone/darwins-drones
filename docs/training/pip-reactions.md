@@ -41,7 +41,7 @@ Browsers keep a page silent until you use it. The first sound comes after your f
 2. Open **Sound settings** under the cave to set the five volumes. The replay goes quiet while this panel is open.
 3. Select **Sound** to mute everything. Select it again to turn the sound back on.
 
-**Sound** in the **Workshop** is the same switch, so turning it off in one place turns it off in the other.
+**Sound** in the **Workshop** is the same switch, so turning it off in one place turns it off in the other. Other tabs with the game follow your choice and your volumes too. When you turn the sound on, each of them stays quiet until you click, tap, or press a key there.
 
 | Volume | What you hear |
 | --- | --- |
@@ -69,7 +69,7 @@ Pip has four jets on her ring. Each one is named after the way it pushes her, an
 
 - A longer, wider, brighter puff means more power. A weak jet leaves only a small, faint puff, and a jet at rest leaves none.
 - In **Compare**, the champion with the solid line has whole puffs. The one with the dashed line has puffs in three beads, so you can tell them apart without colour.
-- In **Group**, every pilot has her own puffs. Those of the first pilot are the brightest.
+- In **Group**, every pilot has her own puffs. Those of the first pilot are the brightest. With more than 128 visible pilots, only the first pilot and 127 others across the group have puffs. They stay the same for the whole flight.
 
 Her upward jet is the strongest, because it has to beat gravity. Pip leans a little into a sideways push. Neither the lean nor the puffs change the flight.
 

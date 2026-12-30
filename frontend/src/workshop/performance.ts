@@ -57,6 +57,17 @@ function ears(p: Pose, spread: number, back = 0) {
   p.foldR += back
 }
 
+/** Lifts one paw round her head as `k` runs from 0 to 1. Its hover ring is wide,
+ * so the paw swings out or forwards before it goes up, and comes back the same
+ * way. A positive lean tips its top towards her. */
+function raise(p: Pose, side: 1 | -1, k: number, up: number, out: number, lean = 0, forwards = 0) {
+  const paw = side < 0 ? 'L' : 'R', swing = k * (2 - k), climb = k * k
+  p[`paw${paw}X`] += side * out * swing
+  p[`paw${paw}Y`] += up * climb
+  p[`paw${paw}Z`] += forwards * swing
+  p[`paw${paw}R`] += side * lean * climb
+}
+
 const acts = {
   // A new accessory drops in. She looks up at it, gasps, then beams.
   wow: { ms: 1450, line: 'wow', at: 70, peak: 330, play(t, p, side, said) {
@@ -74,12 +85,7 @@ const acts = {
     p.laugh = Math.max(joy, 0)
     squint(p, joy)
     ears(p, .1 * beat(t, 240, 190) + .06 * beat(t, 520, 150), -.16 * awe + .1 * beat(t, 1010, 180))
-    p.pawLY += .55 * awe
-    p.pawRY += .55 * awe
-    p.pawLX -= .2 * awe
-    p.pawRX += .2 * awe
-    p.pawLR += .3 * awe
-    p.pawRR -= .3 * awe
+    for (const paw of [-1, 1] as const) raise(p, paw, awe, .4, .4, -.05)
     p.tail += .5 * Math.sin(t / 42) * joy
     p.breeze += .7 * awe
     p.light = beat(t, 300, 420)
@@ -94,8 +100,7 @@ const acts = {
     p.open = said
     p.tilt += side * (.1 * beat(t, 260, 240) - .1 * beat(t, 640, 240))
     ears(p, .1 * beat(t, 300, 130) + .08 * beat(t, 670, 130), .12 * beat(t, 420, 160))
-    p.pawLY += .7 * beat(t, 230, 210)
-    p.pawRY += .7 * beat(t, 590, 210)
+    for (const [paw, up] of [[-1, beat(t, 230, 210)], [1, beat(t, 590, 210)]] as const) raise(p, paw, up, .65, .5, .25)
     p.tail += .55 * Math.sin(t / 38) * k
     p.breeze += .6 * k
     p.light = .7 * k
@@ -104,19 +109,14 @@ const acts = {
   // as it reaches her ears.
   admire: { ms: 1700, line: 'giggle', at: 740, peak: 940, play(t, p, side, said) {
     const first = hold(t, 40, 430, 120, 130), second = hold(t, 390, 790, 120, 130), joy = hold(t, 720, 1700, 130, 280)
-    const [near, far] = side < 0 ? ['L', 'R'] as const : ['R', 'L'] as const
     p.gazeX += side * (first - second)
     p.gazeY -= .75 * (first + second)
     p.turn += side * .24 * (first - second)
     p.nod += .13 * (first + second) - .06 * joy
-    p[`paw${near}Y`] += .95 * first
-    p[`paw${far}Y`] += .95 * second
-    p[`paw${near}Z`] += .55 * first
-    p[`paw${far}Z`] += .55 * second
-    p[`paw${near}X`] -= side * .35 * first
-    p[`paw${far}X`] += side * .35 * second
-    p[`paw${near}R`] += .3 * Math.sin(t / 60) * first
-    p[`paw${far}R`] += .3 * Math.sin(t / 60) * second
+    // Each paw comes round to where she can see it, just below her chin.
+    for (const [paw, up] of [[side, hold(t, 0, 510, 270, 250)], [side < 0 ? 1 : -1, hold(t, 330, 880, 270, 270)]] as const) {
+      raise(p, paw, up, .7, -.65, .2 * Math.sin(t / 60), 1.85)
+    }
     p.wide = .5 * Math.max(first, second)
     p.hum = Math.max(first, second)
     squint(p, joy)
@@ -136,7 +136,7 @@ const acts = {
     p.brow = puzzled
     p.hum = puzzled
     p.open = said
-    p[side < 0 ? 'pawLY' : 'pawRY'] += 1.1 * puzzled + .14 * Math.sin(t / 58) * puzzled
+    raise(p, side, puzzled, .95 + .1 * Math.sin(t / 58), .65, .45)
     ears(p, .13 * beat(t, 420, 150) + .09 * beat(t, 640, 120))
     squint(p, joy)
     p.laugh = joy
@@ -160,12 +160,10 @@ const acts = {
     p.spin = side * Math.PI * 2 * (turn < 1 ? turn : 0)
     p.leanX -= .1 * beat(t, 60, 90)
     hop(t, p, 480, .42)
-    p.pawLX -= .5 * beat(t, 480, 330) + .45 * pride
-    p.pawRX += .5 * beat(t, 480, 330) + .45 * pride
-    p.pawLY += .75 * pride
-    p.pawRY += .75 * pride
-    p.pawLR += .5 * pride
-    p.pawRR -= .5 * pride
+    for (const paw of [-1, 1] as const) {
+      raise(p, paw, beat(t, 480, 330), 0, .35)
+      raise(p, paw, pride, .5, .45, -.1)
+    }
     p.breeze += 1.5 * beat(t, 480, 400) + .3 * pride
     squint(p, pride)
     p.laugh = pride
@@ -234,7 +232,7 @@ const acts = {
     p.gazeX += side * .2 * up
     p.nod -= .09 * up
     p.hat = .13 * Math.sin(t / 68) * hold(t, 320, 1050, 120, 160)
-    p[side < 0 ? 'pawLY' : 'pawRY'] += 1.05 * up
+    raise(p, side, up, .9, .65, .4)
     p.turn += side * .28 * (hold(t, 900, 1500, 180, 180) - hold(t, 1480, 2150, 180, 220))
     p.hum = Math.max(up, joy)
     p.open = said
@@ -251,12 +249,10 @@ const acts = {
     p.open = said
   } },
   wave: { ms: 1900, line: 'happy', at: 260, peak: 0, play(t, p, side, said) {
-    const k = hold(t, 60, 1780, 200, 260), paw = side < 0 ? 'L' : 'R'
-    p[`paw${paw}Y`] += 1.25 * k
-    p[`paw${paw}X`] += side * .25 * k
-    p[`paw${paw}Z`] += .3 * k
-    p[`paw${paw}R`] += .42 * Math.sin(t / 82) * k
-    p.tilt -= side * .11 * k
+    const k = hold(t, 60, 1780, 200, 260)
+    // It rocks to and from her cheek, and her head leans away to make room.
+    raise(p, side, k, .95, .6, .42 + .32 * Math.sin(t / 82), .2)
+    p.tilt += side * .11 * k
     p.laugh = k
     p.open = said
     p.blush = .6 * k
@@ -270,10 +266,7 @@ const acts = {
     p.shutL = p.shutR = hold(t, 260, 1440, 180, 160)
     p.wow = hold(t, 330, 1180, 130, 160)
     p.open = said
-    p.pawLY += .9 * k
-    p.pawRY += .9 * k
-    p.pawLX -= .4 * k
-    p.pawRX += .4 * k
+    for (const paw of [-1, 1] as const) raise(p, paw, k, .75, .7, .2)
     ears(p, -.07 * k, .2 * k)
     p.turn += side * .13 * Math.sin(t / 44) * shake
     ears(p, .11 * Math.sin(t / 44) * shake)
@@ -319,7 +312,7 @@ export interface Scene {
   spin: number
   /** Where the cursor is from her face, from -1 to 1 each way. */
   look?: { x: number; y: number }
-  /** False with reduced motion, effects off or an explicit pause. */
+  /** False with reduced motion or an explicit pause. */
   animated: boolean
 }
 
@@ -491,8 +484,10 @@ export function performer(voice: Voice, random: () => number = Math.random) {
 
     if (blendFrom) {
       blendAge += ms
-      // Her head takes longer to come back from over her shoulder.
-      const k = ease(blendAge / (110 + 140 * Math.abs(blendFrom.turn)))
+      // Her head takes longer to come back from over her shoulder, and a paw from further out.
+      const { turn, pawLX, pawLY, pawLZ, pawRX, pawRY, pawRZ } = blendFrom
+      const far = Math.max(Math.hypot(pawLX, pawLY, pawLZ), Math.hypot(pawRX, pawRY, pawRZ))
+      const k = ease(blendAge / (110 + 140 * Math.abs(turn) + 60 * far))
       for (const key of Object.keys(p) as (keyof Pose)[]) p[key] = blendFrom[key] + (p[key] - blendFrom[key]) * k
       if (k === 1) blendFrom = undefined
     }

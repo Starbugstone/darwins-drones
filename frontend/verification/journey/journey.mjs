@@ -10,7 +10,7 @@ import { makeClip } from '../../src/sound/clips.ts'
 import { emptyBrain, inspectBrain, offsets } from './brain.mjs'
 import { closePanel, controlsFit, generation, landing, panel as openPanel, record, revertDraft, rows } from './deck.mjs'
 import {
-  captureBot, chooseLegacy, denyBotStorage, failBotOperation, fingerprint, legacyLibrary, olderFormat, refuseBotOpen, release,
+  captureBot, chooseLegacy, denyBotStorage, failBotOperation, fillBotStorage, fingerprint, legacyLibrary, olderFormat, refuseBotOpen, release,
   stallBotStorage,
 } from './guest.mjs'
 import {
@@ -545,9 +545,33 @@ async function soundShows(control, state) {
   assert.equal(await control.getAttribute('aria-pressed'), String(state !== 'off'))
 }
 
+// Every click on a Sound button, before the game hears of it. The list survives a reload, so it can
+// tell a press from a choice that was never saved. sessionStorage belongs to this tab and the game never reads it.
+function observeSpeakers() {
+  if (location.protocol !== 'file:' || window !== window.top) return
+  addEventListener('click', event => {
+    const speaker = event.target.closest?.('[data-speaker]')
+    if (!speaker) return
+    const presses = JSON.parse(sessionStorage.getItem('journey-speakers') ?? '[]')
+    presses.push({
+      at: new Date().toISOString(), page: location.hash, was: speaker.dataset.speaker,
+      real: event.isTrusted, by: event.pointerType || 'keyboard', x: event.clientX, y: event.clientY,
+    })
+    sessionStorage.setItem('journey-speakers', JSON.stringify(presses))
+  }, true)
+}
+
 // The player turned the sound off beside the first flight. Until soundRemembered, nothing may bring it back.
-async function soundStaysOff(page, run, when) {
-  assert.equal(await flightSound(page, run).getAttribute('data-speaker'), 'off', 'Sound came back on ' + when)
+// If `muted` is false in the storage, something pressed the button or the last write was lost.
+// If the key is missing, the browser never got the choice. Look for a script that touched localStorage too early.
+async function soundStaysOff(page, run, when, control = flightSound(page, run)) {
+  const state = await control.getAttribute('data-speaker')
+  if (state === 'off') return
+  run.soundTrace = await page.evaluate(() => ({
+    at: new Date().toISOString(), storage: { ...localStorage },
+    presses: JSON.parse(sessionStorage.getItem('journey-speakers') ?? '[]'),
+  }))
+  assert.fail('Sound is ' + state + ' ' + when + ': ' + JSON.stringify(run.soundTrace))
 }
 
 // Browsers hold sound back until the player does something. Until then it is on, and no trouble to report.
@@ -568,6 +592,8 @@ async function soundRemembered(page, run) {
   const gesture = () => run.fr ? page.locator('.hub h1, .dock h1').first().tap() : page.keyboard.press('Tab')
   // Turned off beside the flight, before the reload that brought the page here.
   await page.locator('a[href="#/workshop"]').press('Enter')
+  await workshop.waitFor()
+  await soundStaysOff(page, run, 'in the Workshop', workshop)
   await soundShows(workshop, 'off')
   assert.equal((await soundLog(page)).contexts, 0, 'Sound that is off opened an audio device')
   await press(workshop)
@@ -2218,20 +2244,23 @@ async function creditsLink(page, run) {
   const footer = page.getByTestId('notices')
   await trainingPage(page)
   assert.equal(await footer.count(), 0)
-  const menu = await graphicsMenu(page, run)
-  const link = menu.panel.getByRole('link', { name: title, exact: true })
-  if (run.fr) await link.tap()
-  else await link.press('Enter')
   const toggle = footer.getByText(title, { exact: true })
-  await toggle.and(page.locator(':focus')).waitFor()
-  await menu.panel.waitFor({ state: 'hidden' })
-  assert(await toggle.and(page.locator(':focus')).isVisible(), 'Closing the settings took the focus from the credits')
   const first = footer.locator('section summary').first()
-  assert(await first.isVisible(), 'The link left the credits closed')
-  const { y, height } = await toggle.boundingBox()
-  assert(y >= 0 && y + height <= page.viewportSize().height, 'The credits opened off the screen')
-  await toggle.press('Enter')
-  assert(await first.isHidden())
+  // The second time the address stays the same, so nothing but the link itself can open the credits.
+  for (const from of ['Training', 'the credits']) {
+    const menu = await graphicsMenu(page, run)
+    const link = menu.panel.getByRole('link', { name: title, exact: true })
+    if (run.fr) await link.tap()
+    else await link.press('Enter')
+    await toggle.and(page.locator(':focus')).waitFor()
+    await menu.panel.waitFor({ state: 'hidden' })
+    assert(await toggle.and(page.locator(':focus')).isVisible(), 'Closing the settings took the focus from the credits, coming from ' + from)
+    assert(await first.isVisible(), 'The link left the credits closed, coming from ' + from)
+    const { y, height } = await toggle.boundingBox()
+    assert(y >= 0 && y + height <= page.viewportSize().height, 'The credits opened off the screen, coming from ' + from)
+    await toggle.press('Enter')
+    assert(await first.isHidden())
+  }
 }
 
 async function credits(page, run) {
@@ -2702,6 +2731,7 @@ async function beforeJets(page, run, old) {
     assert.deepEqual(await fingerprint(page, old.id), kept, 'Opening the game changed an old save')
   }
   await shot(page, run, 'before-jets')
+  await fullStorage(page, run, old, kept)
   await finishTrial(page, run, 16, 1)
   assert.equal(await note.count(), 0, 'The note outlived the new save')
   const fresh = await checkpoint(page)
@@ -2713,6 +2743,66 @@ async function beforeJets(page, run, old) {
   assert.equal(await note.count(), 0)
   assert.deepEqual(await fingerprint(page, old.id), kept, 'Training changed an old save')
   run.beforeJets = { old: old.id, fresh: fresh.id }
+}
+
+// A new bot needs a small write before it trains. Without room for it, the player hears why, can try
+// again without losing the name just typed, and can still play in this tab.
+async function fullStorage(page, run, old, kept) {
+  const tab = await page.context().newPage()
+  const local = run.fullStorage = { jobs: [], workerStarts: 0 }
+  tab.on('worker', () => { local.workerStarts++ })
+  try {
+    await tab.addInitScript(fillBotStorage)
+    await tab.goto(url)
+    await tab.getByTestId('bot-reset').waitFor()
+    await openPanel(tab, 'bot')
+    const name = bot(tab, 'name'), play = tab.getByTestId('dock-tab-only')
+    await name.fill('Brume')
+    const refused = async () => {
+      await action(tab).press('Enter')
+      await play.waitFor()
+      const text = await tab.getByTestId('dock').innerText()
+      assert.match(text, /Storage full.*No save was changed.*Free some space.*lose that bot if you close or reload this tab/s)
+      assert.match(await bot(tab, 'status').innerText(), /^Storage full\. There’s no room left to save a bot/)
+      assert.equal(await action(tab).count(), 0, 'Full storage permitted training')
+      return text
+    }
+    const ready = async () => {
+      await action(tab).and(tab.locator(':focus')).waitFor()
+      assert.equal(await name.inputValue(), 'Brume', 'Full storage lost the name of the new bot')
+      assert(await tab.getByTestId('bot-reset').isVisible())
+    }
+    local.offer = await refused()
+    await shot(tab, run, 'storage-full')
+    await tab.getByTestId('dock-retry').press('Enter')
+    await ready()
+    assert.equal(await refused(), local.offer)
+    assert.equal(local.workerStarts, 0)
+    const refusals = await tab.evaluate(() => window.journeyRefusals)
+    assert.equal(refusals, 2)
+    await play.press('Enter')
+    await ready()
+    local.status = await bot(tab, 'status').innerText()
+    assert.match(local.status, /because storage is full/)
+    await visible(tab).fill('0')
+    const { job } = await start(tab, local, 16, 1)
+    await finished(tab, local, job)
+    await openPanel(tab, 'bot')
+    const selected = await selectedBot(tab)
+    assert.equal(selected.name, 'Brume')
+    assert.equal(await bot(tab, 'status').getAttribute('data-state'), 'tab')
+    assert.equal(await bot(tab, 'retry-save').count(), 0)
+    assert.equal(local.workerStarts, 1)
+    assert.equal(await tab.evaluate(() => window.journeyRefusals), refusals, 'A bot that stays in this tab reached the database')
+    assert.equal(await fingerprint(page, selected.id), null)
+  } catch (error) {
+    await shot(tab, run, 'storage-full-failed').catch(e => report.errors.push(e.message))
+    throw error
+  } finally {
+    await tab.close()
+    await page.bringToFront()
+  }
+  assert.deepEqual(await fingerprint(page, old.id), kept, 'Playing without room changed an old save')
 }
 
 // Exercise the tab-only fallback without denying access to the primary
@@ -3020,6 +3110,7 @@ async function scenario(id, fr, fallback) {
     await context.addInitScript(observePuffs)
     await context.addInitScript(observeRoutes, offsets)
     await context.addInitScript(observeSound, clipAttacks())
+    await context.addInitScript(observeSpeakers)
     page = await context.newPage()
     return storage
   }
@@ -3029,14 +3120,15 @@ async function scenario(id, fr, fallback) {
     })
     run.chromium = browser.version()
     run.initialStorage = await openProfile()
-    // Capture counts before the app can create its empty bot database.
+    // Ask for the databases before the app can create its empty one. Read the storage only after the answer.
+    // Chromium can refuse a page that touches localStorage while it is still opening. That page sees its
+    // own writes, but the browser never gets them, and no error says so.
     await page.addInitScript(() => {
       if (location.protocol !== 'file:' || window !== window.top) return
-      const state = {
+      window.journeyProfile = indexedDB.databases().then(dbs => ({
         protocol: location.protocol, online: navigator.onLine,
-        local: localStorage.length, session: sessionStorage.length,
-      }
-      window.journeyProfile = indexedDB.databases().then(dbs => ({ ...state, databases: dbs.length }))
+        local: localStorage.length, session: sessionStorage.length, databases: dbs.length,
+      }))
     })
     await journey(page, run)
     if (id === 'desktop') {

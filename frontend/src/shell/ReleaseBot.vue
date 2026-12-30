@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import {
   AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogOverlay, AlertDialogPortal,
   AlertDialogRoot, AlertDialogTitle,
@@ -28,6 +28,10 @@ const changed = computed(() => {
 const ready = computed(() => !busy.value && !changed.value && !failure.value && session.guestSlot?.canReset)
 const problem = computed(() => failure.value ? t.value[failure.value] : busy.value || released.value ? undefined
   : changed.value ? t.value.conflict : why.value)
+const cancelButton = ref<InstanceType<typeof AlertDialogCancel>>()
+const warning = ref<HTMLElement>()
+// The player may have scrolled past it before pressing Erase.
+watch(warning, shown => shown?.scrollIntoView({ block: 'nearest' }))
 watch(asking, button => {
   if (!button) return
   opener = button
@@ -48,14 +52,23 @@ async function release() {
   const done = await session.resetGuestBot(bot.id, bot.revision)
   released.value = done
   busy.value = false
-  if (!done) { failure.value = session.guestSlot?.resetError ?? 'failed'; return }
+  if (!done) {
+    failure.value = session.guestSlot?.resetError ?? 'failed'
+    // Erase stays off now, so the focus goes to the one button left.
+    await nextTick()
+    cancelButton.value?.$el.focus({ preventScroll: true })
+    return
+  }
   close()
   emit('released')
 }
 // Once the bot has gone, the page moves on to the new one's name.
 function restoreFocus(event: Event) {
   event.preventDefault()
-  if (!released.value) opener?.focus()
+  if (released.value) return
+  opener?.focus()
+  // If the bot changed meanwhile, that button can be gone or off.
+  if (document.activeElement !== opener) document.getElementById('content')?.focus({ preventScroll: true })
 }
 const t = computed(() => props.lang === 'fr' ? {
   title: 'Repartir de zéro avec un cerveau vierge ?', about: 'Vous allez effacer',
@@ -85,6 +98,8 @@ const t = computed(() => props.lang === 'fr' ? {
       <AlertDialogContent class="release-dialog" :class="{ keep }" :lang data-testid="release-dialog" @close-auto-focus="restoreFocus">
         <AlertDialogTitle v-if="keep">{{ t.keepTitle }} <bdi>{{ target?.name }}</bdi> <code>#{{ target?.id.slice(-6) }}</code></AlertDialogTitle>
         <AlertDialogTitle v-else>{{ t.title }}</AlertDialogTitle>
+        <!-- Above the text, because the buttons can cover its end. -->
+        <p v-if="problem" ref="warning" class="problem" role="alert">{{ problem }}</p>
         <AlertDialogDescription as="div">
           <template v-if="keep">
             <p><b>{{ target?.total }} {{ lifetimeWords(target?.total ?? 0, lang) }}.</b> {{ t.keepLoss }}</p>
@@ -97,9 +112,8 @@ const t = computed(() => props.lang === 'fr' ? {
             <p>{{ t.next }}</p>
           </template>
         </AlertDialogDescription>
-        <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
         <div class="choices">
-          <AlertDialogCancel :disabled="busy" data-testid="release-cancel">{{ t.cancel }}</AlertDialogCancel>
+          <AlertDialogCancel ref="cancelButton" :disabled="busy" data-testid="release-cancel">{{ t.cancel }}</AlertDialogCancel>
           <!-- A plain button. AlertDialogAction would close before the store answers. -->
           <button type="button" class="confirm" :disabled="!ready" data-testid="release-confirm" @click="release">
             {{ busy ? keep ? t.keepBusy : t.busy : keep ? t.keepGo : t.erase }}</button>

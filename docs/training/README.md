@@ -55,13 +55,13 @@ Select your bot's name at the top, then **Workshop** (**Atelier**). Pip stands t
 | Turn her | Drag her, or focus her and use the arrow keys. Hold Shift for bigger steps. Home returns to the front. | Same keys |
 | See one side | Select **Front**, **Side**, **Back**, **Top**, or **Under**. Select **Side** again for her other side. | **Face**, **Côté**, **Dos**, **Dessus**, **Dessous** |
 | Say hello | Tap her, or focus her and press Enter. | Same key |
-| Hold her still, or turn off her voice | Select **Pause** or **Workshop sound**. You can still turn her while she's paused. | **Pause**, **Son de l’atelier** |
+| Hold her still, or turn off the sound | Select **Pause** or **Sound**. You can still turn her while she's paused. **Sound** [covers the whole game](pip-reactions.md#set-the-sound). | **Pause**, **Son** |
 | Try on a reward | Under **Rewards**, select **Try on**. Select **Take off** when you're done. | **Récompenses**, **Essayer**, **Retirer** |
 | Dress your bot | Select **Apply look** or **Save look**, then **Put this look on** with your bot's name. [Read what each one keeps](bot-memory.md#change-its-look). | **Appliquer**, **Enregistrer**, **Mettre ce style sur** |
 
 With **Reduced motion**, she already stands still, so there's no **Pause**. Trying a reward on is only a preview. You can't save it or wear it in flight, and [nobody can earn one yet](../project-brief.md#what-can-unlock-a-reward).
 
-Without WebGL, or with **Use 2D graphics** ticked, you see her flat portrait. You can't turn it, pause it, or try rewards on it. **Workshop sound** still works.
+Without WebGL, or with **Use 2D graphics** ticked, you see her flat portrait. You can't turn it, pause it, or try rewards on it. **Sound** still works, there and in the rest of the game.
 
 ## What generation 1 means
 

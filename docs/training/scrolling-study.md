@@ -1,5 +1,7 @@
 # How often did Pip finish two-screen Open chamber?
 
+These results come from the game as it was before 30 December 2026, when Pip had two boosters, could turn, and read 32 inputs. She now has [four jets and never turns](architecture.md), so don't compare these finish rates with today's bots.
+
 **50 of 4,096 fresh pilots (1.2%) finished on their first try.** Across three tries, 124 finished at least once and 13 finished all three.
 The 16 winners of that first generation finished **1,230 of 2,048 unseen flights (60%)**. The generation 10 winners finished **1,636 of 2,048 (80%)**.
 

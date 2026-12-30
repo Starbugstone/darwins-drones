@@ -150,7 +150,7 @@ function label(layer: Layer, index: number) {
     const angle = Math.atan2(y - map.value.ring.y, x - map.value.ring.x)
     return { x: x + Math.cos(angle) * 23, y: y + Math.sin(angle) * 22 + 4, anchor: 'middle' }
   }
-  if (map.value.tall) return { x, y: y + (layer === 'output' ? 34 : 23), anchor: 'middle' }
+  if (map.value.tall) return { x, y: y + (layer === 'output' ? 37 : 23), anchor: 'middle' }
   // Between two decoder labels.
   if (layer === 'output') return { x, y: y + 40, anchor: 'middle' }
   const right = layer === 'decoder' || index % 2
@@ -283,7 +283,7 @@ function focused(event: FocusEvent, over: Unit) {
         </template>
         <template v-if="moment && shown.includes('output')">
           <text v-for="(value, index) in moment.jets" :key="index" class="power" text-anchor="middle"
-            :x="map.units.output[index]!.x" :y="map.units.output[index]!.y - (map.tall ? 23 : 25)">{{ fmt.percent(value) }}</text>
+            :x="map.units.output[index]!.x" :y="map.units.output[index]!.y - (map.tall ? 27 : 26)">{{ fmt.percent(value) }}</text>
         </template>
         <image v-if="shown.includes('output')" :href="pip" :x="map.jets.x - 14" :y="map.jets.y - 14" width="28" height="28" />
       </g>
@@ -310,7 +310,7 @@ svg { display: block; position: absolute; inset: 0; overflow: visible; }
   gap: .05rem;
   min-width: 5.4rem;
   min-height: 2.75rem;
-  padding: .3rem .6rem;
+  padding: .3rem .4rem;
   transform: translateX(-50%);
   border: 1px solid transparent;
   border-radius: 6px;
@@ -322,7 +322,7 @@ svg { display: block; position: absolute; inset: 0; overflow: visible; }
 .heading:hover { background: var(--raised); }
 .heading[aria-pressed=true] { border-color: var(--cyan); background: var(--raised); }
 .heading[aria-pressed=true] strong { color: var(--cyan); }
-.tall .heading { transform: none; display: flex; align-items: center; gap: .5rem; min-height: 2.75rem; border-color: var(--line); background: #0b1830; }
+.tall .heading { transform: none; display: flex; align-items: center; gap: .5rem; min-height: 2.75rem; padding: .3rem .6rem; border-color: var(--line); background: #0b1830; }
 .looks line { stroke: var(--line); }
 .looks .positive, .edges .positive { stroke: var(--plus); }
 .looks .negative, .edges .negative { stroke: var(--minus); stroke-dasharray: 5 4; }

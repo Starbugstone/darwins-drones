@@ -129,7 +129,11 @@ it.each(languages)('never says progress is kept when only this tab has it in %s'
     ['quota', () => slot('occupied', { selected: bot('a', 'Nova'), saving: 'tab', issue: 'quota' })],
     ['conflict', () => slot('blocked', { selected: bot('a', 'Nova'), saving: 'tab', issue: 'conflict' })],
     ['tab', () => slot('occupied', { selected: bot('a', 'Nova'), saving: 'tab' })],
-    ['missed', () => { slot('occupied', { selected: bot('a', 'Nova') }).checkpointMissed = true }],
+    ['missed', () => {
+      const session = slot('occupied', { selected: bot('a', 'Nova') })
+      session.checkpointMissed = true
+      session.phase = 'paused'
+    }],
   ] as const
   for (const [reason, arrange] of cases) {
     // Rendering on the server stops the guest view's watcher, so each case needs a new store.
@@ -144,6 +148,13 @@ it.each(languages)('never says progress is kept when only this tab has it in %s'
     expect(panel).not.toContain('account-invite')
     expect(panel).toContain(wear)
   }
+  // Once training stops, a missed generation is already gone. Closing the tab can't lose it.
+  useSession().phase = 'ready'
+  const gone = await render(AccountBenefits, lang)
+  expect(gone).toContain('data-reason="missed"')
+  expect(gone).toContain(fr ? 'La dernière génération n’est pas sauvegardée.' : 'The latest generation isn’t saved.')
+  expect(gone).not.toContain(lost)
+  expect(gone).not.toMatch(kept)
 })
 
 it.each(languages)('sends a guest to the Bot panel instead of promising a save it could not open or check in %s', async lang => {
@@ -336,6 +347,29 @@ it.each(languages)('offers play without saving only beside Retry, with its price
   expect(report).toContain('data-reason="tabOnly"')
   expect(report).toContain(fr ? 'Si vous fermez ou actualisez cet onglet, vous le perdrez' : 'If you close or reload this tab, you’ll lose it')
   expect(report).toContain('training-action')
+})
+
+it.each(languages)('says that storage is full before a new bot can start, and what the player can do, in %s', async lang => {
+  const fr = lang === 'fr'
+  slot('blocked', { saving: 'tab', tabOnly: 'offered', full: true })
+  const report = await dock(lang), panel = await render(BotMemory, lang)
+  expect(report).toMatch(fr ? /<h1[^>]*>Stockage saturé<\/h1>/ : /<h1[^>]*>Storage full<\/h1>/)
+  expect(panel).toContain(fr ? 'Stockage saturé. Il n’y a plus de place' : 'Storage full. There’s no room left')
+  for (const html of [report, panel]) {
+    expect(html).toContain(fr ? 'Libérez de l’espace' : 'Free some space')
+    expect(html).toContain(fr ? 'Aucune sauvegarde n’a changé' : 'No save was changed')
+    expect(html).toContain(fr ? 'perdrez ce bot si vous fermez ou actualisez cet onglet' : 'lose that bot if you close or reload this tab')
+    expect(html).toMatch(/dock-tab-only|guest-tab-only/)
+    expect(html).toMatch(/dock-retry|guest-retry/)
+    // The saves could be read. Saying anything else sends the player after the wrong problem.
+    expect(html).not.toMatch(fr ? /illisibles|Impossible d/ : /Couldn’t (read|open)/)
+  }
+
+  setActivePinia(createPinia())
+  slot('empty', { memoryOnly: true, tabOnly: 'chosen', full: true, saving: 'tab' })
+  const playing = await render(BotMemory, lang)
+  expect(playing).toContain(fr ? 'car le stockage est saturé. Les bots déjà enregistrés n’ont pas changé' : 'because storage is full. Bots already saved haven’t changed')
+  expect(playing).not.toContain(fr ? 'n’ont pas pu être ouvertes' : 'couldn’t be opened')
 })
 
 it.each(languages)('gives erase advice that works after a failed save in %s', async lang => {

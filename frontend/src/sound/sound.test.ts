@@ -9,7 +9,7 @@ import { createMixer, type Levels } from './mixer'
 import { fakeBrowser, fakeDevice, settle, soundButton } from './testSpeaker'
 
 const levels: Levels = { voice: 100, impacts: 100, gates: 100, engine: 100, cave: 100 }
-const choice = 'darwins-drones.workshop.v1'
+const choice = 'darwins-drones.workshop.v1', volumes = 'darwins-drones.sound.v1'
 
 function setup() {
   const browser = fakeBrowser()
@@ -316,7 +316,7 @@ it.each([
 
 it('persists validated independent levels and tolerates blocked storage', async () => {
   const { browser, open, gesture, devices, store, scope } = setup()
-  store.set('darwins-drones.sound.v1', '{"engine":0,"voice":105,"impacts":"0","cave":12}')
+  store.set(volumes, '{"engine":0,"voice":105,"impacts":"0","cave":12}')
   const { speaker, sound } = open()
   expect(speaker.levels).toMatchObject({ engine: 0, voice: 75, impacts: 65, cave: 12 })
   await gesture()
@@ -373,4 +373,248 @@ it('says that sound is unavailable only to a player who pressed the button, and 
   expect(speaker.status).toBe('on')
   expect(await button()).not.toContain('unavailable')
   scope.stop()
+})
+
+it('gives a healthy device its time after a press, when the player looks at another tab or it is interrupted', async () => {
+  vi.useFakeTimers()
+  const { open, hide, devices, create, scope } = setup()
+  const { speaker } = open()
+  const pressTwice = async () => {
+    speaker.toggle()
+    speaker.toggle()
+    await settle()
+  }
+  await pressTwice()
+  expect(speaker.status).toBe('on')
+  const [device] = devices
+  const slowly = () => {
+    let wake!: () => void
+    device.resume.mockReturnValueOnce(new Promise<void>(resolve => {
+      wake = () => {
+        device.state = 'running'
+        resolve()
+      }
+    }))
+    return async () => {
+      wake()
+      await settle()
+    }
+  }
+
+  // It had started, and takes a while to wake after the visit.
+  await hide(true)
+  vi.advanceTimersByTime(40)
+  let wake = slowly()
+  await hide(false)
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(speaker.status).toBe('waiting')
+  await wake()
+  expect(speaker.status).toBe('on')
+
+  // The player leaves before it has started.
+  speaker.toggle()
+  vi.advanceTimersByTime(40)
+  const first = slowly()
+  speaker.toggle()
+  await hide(true)
+  vi.advanceTimersByTime(40)
+  await first()
+  device.state = 'suspended'
+  wake = slowly()
+  await hide(false)
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(speaker.status).toBe('waiting')
+  await wake()
+  expect(speaker.status).toBe('on')
+  expect(device.close).not.toHaveBeenCalled()
+  expect(create).toHaveBeenCalledOnce()
+
+  // An interruption soon after the press keeps its own message.
+  await pressTwice()
+  device.state = 'suspended'
+  device.onstatechange!()
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(speaker.status).toBe('interrupted')
+  scope.stop()
+})
+
+it.each(['hidden', 'off'] as const)('opens a new device when the browser closed the old one while the sound was %s', async away => {
+  vi.useFakeTimers()
+  const { open, gesture, hide, devices, create, scope } = setup()
+  const { speaker, sound } = open()
+  await gesture()
+  const [device] = devices
+  if (away === 'hidden') await hide(true)
+  else speaker.toggle()
+  vi.advanceTimersByTime(40)
+  device.state = 'closed'
+  device.resume.mockRejectedValue(new Error('closed'))
+  device.onstatechange!()
+  if (away === 'hidden') await hide(false)
+  else speaker.toggle()
+  await settle()
+  expect(speaker.status).toBe('on')
+  expect(create).toHaveBeenCalledTimes(2)
+  // The wait after the press is over too.
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(speaker.status).toBe('on')
+  sound.play('progress', 1)
+  expect(devices.map(({ sources }) => sources.length)).toEqual([0, 1])
+  scope.stop()
+})
+
+it('never gives up a newer attempt because an older one failed late', async () => {
+  vi.useFakeTimers()
+  const { open, gesture, create, scope } = setup()
+  /** A device whose attempts end only when the test says so. */
+  const slow = () => {
+    const device = fakeDevice(), attempts: { start(): void; fail(): void }[] = []
+    device.resume.mockImplementation(() => new Promise<void>((resolve, reject) => {
+      attempts.push({
+        start() {
+          device.state = 'running'
+          resolve()
+        },
+        fail() { reject(new Error('refused')) },
+      })
+    }))
+    create.mockImplementationOnce(function () { return device })
+    return { device, attempts }
+  }
+  /** Turns the sound off and on, then clicks elsewhere before it has started. */
+  const press = async (between = () => {}) => {
+    const { speaker } = open()
+    speaker.toggle()
+    speaker.toggle()
+    between()
+    await gesture()
+    return speaker
+  }
+
+  const { device, attempts } = slow()
+  let speaker = await press()
+  attempts[0].fail()
+  await settle()
+  expect(speaker.status).toBe('waiting')
+  expect(device.close).not.toHaveBeenCalled()
+  attempts[1].start()
+  await settle()
+  expect(speaker.status).toBe('on')
+
+  // The same, but the browser closes the device in between.
+  const old = slow(), next = slow()
+  speaker = await press(() => { old.device.state = 'closed' })
+  old.attempts[0].fail()
+  await settle()
+  expect(speaker.status).toBe('waiting')
+  next.attempts[0].start()
+  await settle()
+  expect(speaker.status).toBe('on')
+  expect(next.device.close).not.toHaveBeenCalled()
+
+  // The newer one never answers. The player still hears about it in time.
+  const stuck = slow()
+  speaker = await press()
+  stuck.attempts[0].fail()
+  await vi.advanceTimersByTimeAsync(2499)
+  expect(speaker.status).toBe('waiting')
+  await vi.advanceTimersByTimeAsync(1)
+  expect(speaker.status).toBe('unavailable')
+  expect(stuck.device.close).toHaveBeenCalledOnce()
+  scope.stop()
+})
+
+it('asks again after the browser refuses to start the device, and tells only a player who pressed the button', async () => {
+  vi.useFakeTimers()
+  const { open, gesture, create, devices, scope } = setup()
+  const { speaker, sound } = open()
+  const refusing = fakeDevice()
+  refusing.resume.mockRejectedValueOnce(new Error('refused'))
+  create.mockImplementationOnce(function () { return refusing })
+  await gesture()
+  expect(refusing.resume).toHaveBeenCalledOnce()
+  expect(speaker.status).toBe('waiting')
+  sound.play('progress', 1)
+  expect(refusing.sources).toHaveLength(0)
+  await gesture()
+  expect(speaker.status).toBe('on')
+  expect(create).toHaveBeenCalledOnce()
+
+  speaker.toggle()
+  refusing.resume.mockRejectedValueOnce(new Error('refused'))
+  speaker.toggle()
+  await settle()
+  expect(speaker.status).toBe('unavailable')
+  expect(refusing.close).toHaveBeenCalledOnce()
+  await gesture()
+  expect(speaker.status).toBe('on')
+  expect(devices).toHaveLength(1)
+  scope.stop()
+})
+
+it('follows the choice and the volumes of another tab, and starts only with a gesture in this one', async () => {
+  vi.useFakeTimers()
+  const { open, gesture, hide, elsewhere, create, devices, scope } = setup()
+  const { speaker, sound } = open()
+  await gesture()
+  sound.flight(true, 1, .5)
+  const [device] = devices, [cave, engine] = device.sources
+  await elsewhere(volumes, { cave: 0, voice: 20 })
+  expect(speaker.levels).toMatchObject({ cave: 0, voice: 20, engine: 50 })
+  expect(cave.stop).toHaveBeenCalledOnce()
+  // Pause in the Workshop is saved beside the choice. It says nothing about sound.
+  await elsewhere(choice, { muted: false, paused: true })
+  expect(speaker.status).toBe('on')
+  expect(engine.stop).not.toHaveBeenCalled()
+
+  await elsewhere(choice, { muted: true, paused: true })
+  expect(speaker.status).toBe('off')
+  expect(engine.stop).toHaveBeenCalledOnce()
+  vi.advanceTimersByTime(40)
+  expect(device.suspend).toHaveBeenCalledOnce()
+  await gesture()
+  expect(speaker.status).toBe('off')
+
+  await hide(true)
+  await elsewhere(choice, { muted: false, paused: true })
+  await hide(false)
+  sound.play('progress', 1)
+  expect(speaker.status).toBe('waiting')
+  expect(device.resume).toHaveBeenCalledOnce()
+  expect(create).toHaveBeenCalledOnce()
+  expect(device.sources).toHaveLength(2)
+  await gesture()
+  expect(speaker.status).toBe('on')
+  expect(create).toHaveBeenCalledTimes(2)
+  scope.stop()
+})
+
+it('keeps a choice that the browser could not save when another tab only pauses Pip', async () => {
+  const browser = fakeBrowser(), { store, gesture, elsewhere } = browser
+  const unsaved = (speaker: ReturnType<typeof browser.visit>) => {
+    browser.blocked = true
+    speaker.toggle()
+    browser.blocked = false
+  }
+  let speaker = browser.visit()
+  await gesture()
+  unsaved(speaker)
+  await elsewhere(choice, { muted: false, paused: true })
+  expect(speaker.status).toBe('off')
+
+  store.set(choice, JSON.stringify({ muted: true }))
+  speaker = browser.visit()
+  unsaved(speaker)
+  await settle()
+  await elsewhere(choice, { muted: true, paused: true })
+  expect(speaker.status).toBe('on')
+  // A real change still counts, and so does a first one.
+  await elsewhere(choice, { muted: false, paused: true })
+  await elsewhere(choice, { muted: true, paused: true })
+  expect(speaker.status).toBe('off')
+  store.clear()
+  speaker = browser.visit()
+  await gesture()
+  await elsewhere(choice, { muted: true, paused: false })
+  expect(speaker.status).toBe('off')
 })

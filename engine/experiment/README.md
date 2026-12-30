@@ -422,8 +422,8 @@ This section describes the recorded studies, which also belong to the two
 boosters. To repeat them, check out the revisions in the
 [results](../../docs/training/results.md) first. The same commands in this
 version fly the four jets with 2,992 weights, motion 6 and rewards 6.
-Feedforward then writes protocol 3. Attribution still writes `"2.0"`, so check
-`rules` in its protocol row before you compare logs.
+Feedforward then writes protocol 3 and attribution writes `"3.0"`. Never compare
+those logs with the recorded ones.
 
 Run each command separately from `engine/experiment/` with cached dependencies.
 Keep `--exact` so a name cannot also select its replication. Record the commit,

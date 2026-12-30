@@ -41,6 +41,7 @@ const t = computed(() => props.lang === 'fr' ? {
   choose: 'Choisissez votre bot', chooseWhy: 'Sans compte, vous entraînez un seul bot. Les autres restent sur cet appareil.',
   blocked: 'Sauvegardes illisibles', blockedWhy: 'Réessayez avant de commencer. Aucune sauvegarde n’a changé.',
   offeredWhy: 'Aucune sauvegarde n’a changé. Réessayez, ou jouez sans sauvegarder. Vous perdrez ce bot si vous fermez ou actualisez cet onglet.', tabOnly: 'Jouer sans sauvegarder',
+  full: 'Stockage saturé', fullWhy: 'Aucune sauvegarde n’a changé. Libérez de l’espace et réessayez, ou jouez sans sauvegarder. Vous perdrez ce bot si vous fermez ou actualisez cet onglet.',
   refused: 'Sauvegarde à vérifier', refusedWhy: 'Ce bot a peut-être changé dans un autre onglet, ou le navigateur n’a pas pu lire ses sauvegardes.',
   latest: 'Réessayez pour voir ce qui est enregistré maintenant.', kept: 'Réessayez. Cet onglet garde la progression non enregistrée.',
   broken: 'Sauvegarde inutilisable', stuck: 'Bot modifié ailleurs', stuckWhy: 'Un autre onglet a modifié ou effacé ce bot. Rechargez la page pour voir ce qui est enregistré maintenant. La progression non enregistrée de cet onglet sera perdue.',
@@ -61,6 +62,8 @@ const t = computed(() => props.lang === 'fr' ? {
   jets: ' a quatre nouveaux propulseurs, donc son entraînement repart de zéro. Son nom et son look ne changent pas.',
   onward: ' garde ses acquis : le niveau suivant part de ses pilotes entraînés, avec vos réglages actuels.',
   resuming: ' garde ses acquis. La reprise continue ce niveau après la dernière génération terminée.',
+  onwardMissed: ' a perdu sa dernière génération. Le niveau suivant part de la dernière qui a été gardée, avec vos réglages actuels.',
+  resumingMissed: ' a perdu sa dernière génération. La reprise continue ce niveau après la dernière qui a été gardée.',
   fresh: ' part de zéro, avec des cerveaux aléatoires.', unnamed: 'Votre bot',
   overwrite: 'La première génération sauvegardée remplace définitivement les pilotes actuels.',
   lost: 'Dès la première sauvegarde du nouveau niveau, les pilotes actuels seront perdus.',
@@ -72,7 +75,7 @@ const t = computed(() => props.lang === 'fr' ? {
   chamber: 'Les pilotes visent chaque point de contrôle lumineux dans l’ordre, puis l’arrivée. La hauteur des portes varie selon la salle.',
   starter: 'Pour cet échauffement, les portes occupent toute la hauteur de la grotte. Même les débutants peuvent finir.',
   loading: 'Préparation de la première grotte…', pilots: 'pilotes évalués', generation: 'Génération',
-  complete: 'générations terminées', replace: 'Un nouvel essai remplacera ces résultats.', seed: 'Graine', training: 'entraînement',
+  complete: 'générations terminées', replace: 'Un nouvel essai part de zéro, avec des cerveaux aléatoires, et remplace ces résultats.', seed: 'Graine', training: 'entraînement',
   incompatible: 'Cette sauvegarde est incompatible avec les règles de cette version du jeu. Elle reste intacte.',
   unusable: 'La sauvegarde est endommagée ou provient d’une version incompatible. Elle n’a pas été modifiée.',
   keep: 'Vous pouvez la garder et créer un nouveau bot dans l’onglet Bot.', other: 'Choisissez un autre bot ou créez-en un dans l’onglet Bot.',
@@ -81,6 +84,7 @@ const t = computed(() => props.lang === 'fr' ? {
   choose: 'Choose your bot', chooseWhy: 'Without an account you train one bot. The others stay on this device.',
   blocked: 'Couldn’t read your saves', blockedWhy: 'Try again before you start. No save was changed.',
   offeredWhy: 'No save was changed. Try again, or play without saving. You’ll lose that bot if you close or reload this tab.', tabOnly: 'Play without saving',
+  full: 'Storage full', fullWhy: 'No save was changed. Free some space and try again, or play without saving. You’ll lose that bot if you close or reload this tab.',
   refused: 'Couldn’t check this save', refusedWhy: 'Another tab may have changed this bot, or the browser couldn’t read its saves.',
   latest: 'Try again to see what’s saved now.', kept: 'Try again. This tab keeps its unsaved progress.',
   broken: 'This save can’t be used', stuck: 'Changed in another tab', stuckWhy: 'Another tab changed or erased this bot. Reload the page to see what’s saved now. This tab’s unsaved progress will be lost.',
@@ -100,6 +104,8 @@ const t = computed(() => props.lang === 'fr' ? {
   jets: ' has four new jets, so her training starts from zero. Her name and look are the same.',
   onward: '’s pilots keep what they’ve learned. Next level continues from them with your current settings.',
   resuming: '’s pilots keep what they’ve learned. Resuming continues this level from the last complete generation.',
+  onwardMissed: '’s latest generation is lost. Next level continues from the last one that was kept, with your current settings.',
+  resumingMissed: '’s latest generation is lost. Resuming continues this level from the last one that was kept.',
   fresh: ' starts fresh, with random brains.', unnamed: 'Your bot',
   overwrite: 'The first saved generation replaces the current pilots for good.',
   lost: 'Once a new level saves, you can’t get the current pilots back.',
@@ -111,7 +117,7 @@ const t = computed(() => props.lang === 'fr' ? {
   chamber: 'Pilots aim for each glowing checkpoint in order, then the finish. Gate heights vary by chamber.',
   starter: 'This warm-up has full-height gates. Even untrained pilots can finish.',
   loading: 'Preparing the first cave…', pilots: 'pilots evaluated', generation: 'Generation',
-  complete: 'generations complete', replace: 'A new run replaces these results.', seed: 'Seed', training: 'training',
+  complete: 'generations complete', replace: 'A new run starts fresh, with random brains, and replaces these results.', seed: 'Seed', training: 'training',
   incompatible: 'This save is incompatible with this version’s game rules. It remains unchanged.',
   unusable: 'The save is damaged or comes from an incompatible version. It hasn’t been changed.',
   keep: 'You can keep it and start a new bot from the Bot tab.', other: 'Choose another bot or start a new one in the Bot tab.',
@@ -137,7 +143,8 @@ const nextLevel = computed(() => {
   if (!saved || session.active || session.incompatibleSave) return
   const recovery = saved.done ? '' : t.value.recover
   // What the next flights build on. It never promises better ones: caves and rewards can change.
-  const from = saved.done ? t.value.onward : t.value.resuming
+  const missed = session.checkpointMissed
+  const from = saved.done ? missed ? t.value.onwardMissed : t.value.onward : missed ? t.value.resumingMissed : t.value.resuming
   // An outstanding retry still has the unsaved copy until the write commits.
   if (canRetrySave(memory) || (memory.status === 'saving' && memory.unsaved?.includes(saved.id))) {
     return { from, warning: t.value.retrySave, recovery }
@@ -151,6 +158,8 @@ const nextLevel = computed(() => {
 })
 // Progress that only this tab holds. The panel with the details may be closed or behind another tab.
 const unsaved = computed(() => unsavedReason(session))
+// Once training has stopped, a missed generation is gone whatever the player does with the tab.
+const risk = computed(() => session.guestSlot?.memoryOnly ? t.value.riskBot : unsaved.value === 'missed' && !session.active ? '' : t.value.risk)
 const offered = computed(() => session.guestSlot?.tabOnly === 'offered')
 // A bot was already open, so the last check failed. The library doesn't say whether another tab
 // saved first or the read failed, and trying again only opens the stored copy if nothing is unsaved.
@@ -160,6 +169,7 @@ const held = computed(() => {
   if (broken.value) return { title: w.broken, why: w.unusable + ' ' + w.keep }
   if (stuck.value) return { title: w.stuck, why: w.stuckWhy }
   if (session.memory.selected) return { title: w.refused, why: w.refusedWhy + ' ' + (session.memory.unsaved?.length ? w.kept : w.latest) }
+  if (session.guestSlot?.full) return { title: w.full, why: w.fullWhy }
   return { title: w.blocked, why: offered.value ? w.offeredWhy : w.blockedWhy }
 })
 const completed = computed(() => session.snapshot?.generation ?? 0)
@@ -215,7 +225,7 @@ watch(() => session.phase, async phase => {
   <div class="run-controls">
     <div class="notices">
     <p v-if="unsaved && !botOpen && !(slot === 'blocked' && (stuck || broken))" class="notice" data-tone="alert" data-testid="save-notice" :data-reason="unsaved">
-      <span role="alert">{{ t.unsaved[unsaved] }} {{ session.guestSlot?.memoryOnly ? t.riskBot : t.risk }}</span>
+      <span role="alert">{{ t.unsaved[unsaved] }} {{ risk }}</span>
       <button type="button" @click="emit('openBot')">{{ t.openBot }}</button>
     </p>
     <p v-if="before" class="notice" data-tone="info" data-testid="bot-reset"><span><bdi>{{ before.name }}</bdi>{{ t.jets }}</span></p>
@@ -392,6 +402,8 @@ button:disabled { opacity: .55; box-shadow: none; }
   .actions:has(> :nth-child(3)) button:not(.launch) { flex: 1 1 8rem; min-height: 2.75rem; padding: .3em .4em; font-size: .88rem; line-height: 1.2; }
   /* With Larger text they would still cover the camera buttons. Resume says that training stopped, so only its title is hidden from view. */
   :root[data-large] .notice { padding-block: .35rem; line-height: 1.3; }
+  /* So would the line about accounts. The Results and Bot tabs say more about them. */
+  :root[data-large] .report :slotted(.line) { display: none; }
   :root[data-large] .pod:has(.actions > :nth-child(3)) { row-gap: 0; padding-block: .4rem .5rem; }
   :root[data-large] .pod:has(.actions > :nth-child(3)) h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   :root[data-large] .actions:has(> :nth-child(3)) { gap: .4rem; }

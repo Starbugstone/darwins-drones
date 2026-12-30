@@ -14,5 +14,7 @@ const note = computed(() => soundWords(props.lang, speaker.status).message)
 
 <style scoped>
 .sound-note { margin: 0; padding: 0 1.25rem .55rem; color: var(--amber); font-size: .85rem; line-height: 1.3; }
+/* The rows around it in Training.vue have the same edges. */
+@media (max-width: 60rem), (max-height: 33rem) { .sound-note { padding-inline: 1rem; } }
 .sound-note:empty { padding: 0; }
 </style>
