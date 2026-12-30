@@ -2521,10 +2521,14 @@ async function leaveWorkshop(page, run, savedBot) {
     const tab = await page.context().newPage()
     try {
       await tab.goto(url + '#/workshop')
-      await tab.locator('input[name=palette][value=' + palette + ']').check()
-      await tab.locator('[data-action=save-look]').click()
-      const wear = tab.getByTestId('hub-look')
-      await wear.waitFor()
+      // A reload drops the look: the player hasn't chosen to keep a profile here.
+      const wear = tab.getByTestId('hub-look').and(tab.locator(':enabled'))
+      const pick = async () => {
+        await tab.locator('input[name=palette][value=' + palette + ']').check()
+        await tab.locator('[data-action=save-look]').click()
+        await wear.waitFor()
+      }
+      await pick()
       assert.equal(await tab.getByTestId('dock').count(), 0, 'Training was opened first')
       // The page has had a real click, so a warning could show here. Nothing is at risk yet.
       const early = dialog => {
@@ -2535,7 +2539,7 @@ async function leaveWorkshop(page, run, savedBot) {
       await tab.reload()
       tab.off('dialog', early)
       assert.equal(await tab.evaluate(() => location.hash), '#/workshop')
-      await wear.and(tab.locator(':enabled')).waitFor()
+      await pick()
       await tab.evaluate(prepare, 'readwrite')
       await wear.click()
       const status = tab.locator('.hub header p').filter({ hasText: words })
