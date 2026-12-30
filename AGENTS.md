@@ -21,6 +21,16 @@ These tasks define the first playable version. Much of the code exists. Check th
 - Guest play is the demo. A guest has one trainable bot per browser profile and origin, starter looks only, no championship entry and no account rewards. Only the server may grant a cosmetic reward, to an eligible signed-in account, from a flight it ran and verified itself. The Blue striped scarf waits for a flight milestone that isn't defined yet. Championship cosmetics are separate and need verified official results and final standings. Keep [every reward locked](docs/project-brief.md#what-can-unlock-a-reward). Never accept client state as proof, and deny the reward if the server can't confirm it. Past guest play, imports, backups, restores, sync and sign-ins earn nothing. Never delete older guest saves silently. The game enforces the one-bot limit. Accounts and rewards in this [guest policy](docs/project-brief.md#guest-play-and-free-accounts-approved-backlog) aren't built yet.
 - Use the existing [synthetic benchmark](tools/phase0/drone-runner-check.cjs) for comparison only. Hosted Phase 0 checks are complete for the selected route. New development can run locally and in CI without touching the live account.
 
+## Checks while you work and before review
+
+| When | Run | What to expect |
+| --- | --- | --- |
+| After each edit | `npm --prefix frontend test` | All unit tests, in 19 to 27 seconds on GitHub's runner. It needs `npm ci --prefix frontend --ignore-scripts` once, but no browser or engine build. |
+| After an edit in `engine/` | `cargo +1.85.0 test --manifest-path engine/experiment/Cargo.toml --locked --release` | 3 to 4 seconds of tests after compiling. The same tests take 50 to 91 seconds, one at a time, in the debug build, which also checks for overflow. Pull requests run both. |
+| Before review | Push the pull request | [Game checks](.github/workflows/game-checks.yml) runs every suite. Its `game` check passes only if all the others did. To run them yourself, follow the [build guide](docs/training/build.md). |
+
+For one screen or journey in a real browser, use the [game verification skill](.agents/skills/verify-playable-game/SKILL.md#drive).
+
 ## Handoff evidence
 
 Include the tested revision, build and test commands, fixture versions, observed results and unresolved differences. Keep private hosting details and production data out of commits. Before enabling ranked races, complete the [release checks](docs/phase-0-results.md#before-opening-ranked-play).
