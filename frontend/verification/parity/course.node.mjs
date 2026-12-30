@@ -43,7 +43,7 @@ test('each style requires its own grid and only starter omits both windows', () 
 })
 
 function generation(route) {
-  const frame = { t: 0, x: 5, y: 5.25, a: 0, hp: 100, memory: Array(16).fill(0),
+  const frame = { t: 0, x: 5, y: 5.25, a: 0, hp: 100, memory: Array(32).fill(0),
     rays: Array(22).fill([5, 5.25]), choices: [0, 0, 0, 0], jets: [0, 0, 0, 0] }
   const frames = [frame, { ...frame, t: 8, hp: 0, choices: [1, 0.25, 0, 0.5], jets: [0.1, 0.025, 0, 0.05] }]
   const room = route ? { ...outline(4, 64, 128), screenWidth: 64, timeLimitMs: 12000, finish: 123,

@@ -126,7 +126,7 @@ The camera scrolls horizontally with one section per screen. The inset shows the
 
 In **Compare**, turn on **Sensors** to see that champion's 22 rays. The view uses recorded poses so the rays start at the measured position. Move the playback slider to pause at a point in the flight. Then open **Replay memory** on your bot's **Record** page. It keeps the same pair and time.
 
-Each champion's row shows the last sample at or before that time. The cross shows the power of each jet at that moment, as its puff does: **Up**, **Down**, **Left**, and **Right**. All four start at zero. The row also shows HP and 16 memory values. A dash means no reading. When one flight ends first, its final readings stay visible.
+Each champion's row shows the last sample at or before that time. The cross shows the power of each jet at that moment, as its puff does: **Up**, **Down**, **Left**, and **Right**. All four start at zero. The row also shows HP and 32 memory values. A dash means no reading. When one flight ends first, its final readings stay visible.
 
 ## How to hold a frame
 

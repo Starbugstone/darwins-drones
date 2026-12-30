@@ -1,24 +1,5 @@
 import type { BotMeta } from '../bot-store'
-
-// Layout 2. Offsets count scalar parameters, including the biases.
-const blocks = [
-  { name: 'encoder',   rows: 24, cols: 31, w: 0,    u: null, b: 744 },
-  { name: 'update',    rows: 16, cols: 24, w: 768,  u: 1152, b: 1408 },
-  { name: 'reset',     rows: 16, cols: 24, w: 1424, u: 1808, b: 2064 },
-  { name: 'candidate', rows: 16, cols: 24, w: 2080, u: 2464, b: 2720 },
-  { name: 'decoder',   rows: 12, cols: 16, w: 2736, u: null, b: 2928 },
-  { name: 'output',    rows: 4,  cols: 12, w: 2940, u: null, b: 2988 },
-] as const
-const dimensions = [31, 24, 16, 12, 4] as const
-
-export type Block = Readonly<{
-  name: typeof blocks[number]['name']
-  rows: number
-  cols: number
-  w: number
-  u: number | null
-  b: number
-}>
+import { blocks, dimensions, layout, parameterCount, type Block } from './shape'
 
 export type Champion = Readonly<{
   seed: number
@@ -30,10 +11,10 @@ export type Champion = Readonly<{
   generator: 3 | 4
   routeSeed: number | null
   screens: number
-  layout: 2
+  layout: typeof layout
   inputOrder: 2
   dimensions: typeof dimensions
-  parameters: 2992
+  parameters: number
   sigma: number
   blocks: readonly Block[]
   weights: readonly number[]
@@ -50,12 +31,12 @@ function float32(n: number) {
 
 function validPilot({ sigma, weights }: Pick<Champion, 'weights' | 'sigma'>) {
   return float32(sigma) && sigma >= Math.fround(.02) && sigma <= Math.fround(.3) &&
-    Array.isArray(weights) && weights.length === 2992 &&
+    Array.isArray(weights) && weights.length === parameterCount &&
     weights.every(n => float32(n) && Math.abs(n) <= Math.fround(1e18))
 }
 
 function matchesLayout(data: Champion) {
-  return data.layout === 2 && data.inputOrder === 2 && data.parameters === 2992 &&
+  return data.layout === layout && data.inputOrder === 2 && data.parameters === parameterCount &&
     Array.isArray(data.dimensions) && data.dimensions.length === dimensions.length &&
     dimensions.every((n, i) => data.dimensions[i] === n) &&
     Array.isArray(data.blocks) && data.blocks.length === blocks.length &&

@@ -292,7 +292,7 @@ caves. `latest` always uses the current winner, even after a regression.
 
 Each run reports `finished`, `checkpoint`, `progress`, `hp`, `ms`, and `tape`.
 The game records `tape.frames` every eighth tick and on the final tick.
-Times are in milliseconds. Each frame adds 16 `memory` values, 22 ray
+Times are in milliseconds. Each frame adds 32 `memory` values, 22 ray
 endpoints in `rays`, `choices` and `jets` to the pose. Both hold four values
 from 0 to 1 in the order up, down, left, right, and start at zero. `choices`
 are the network's raw answers before that frame, as inputs 26 to 29 read them
@@ -313,7 +313,7 @@ integers. `passedCheckpoints` counts the joins Pip cleared in order.
 `checkpoint` becomes true when the counts match, even if Pip misses the
 finish. Single-room runs omit both counts.
 
-## Local saves v3
+## Local saves
 
 `checkpoint()` returns opaque bytes at a completed generation boundary,
 including the last. It fails before the first result and during partial
@@ -330,30 +330,34 @@ If you expand a saved population from 16 to 1,024 pilots, the game cycles
 through the 16 saved ranks to fill 51 unchanged slots. The 35 repeats limit
 variety in the first generation of the new plan.
 
-Both loaders check the whole [PIPS v3 container](src/checkpoint.rs).
+Both loaders check the whole [PIPS v4 container](src/checkpoint.rs).
 Every save uses motion 6 and rewards 6. The saved plan determines the
 generator: 3 for a single room without `route`, 4 for a scrolling cave with a
 valid `route`. Resume keeps the saved rules. A continuation can use the same
 parents in a new single room or switch to a scrolling plan.
 
-Both loaders require `dd-experiment@0.1.0`, version 2 of the input order and
-network layout, and version 1 of the seed schedule and evolution. The layout
-has dimensions `[31, 24, 16, 12, 4]` and 2,992 parameters.
+Both loaders require `dd-experiment@0.1.0`, version 2 of the input order,
+version 3 of the network layout, and version 1 of the seed schedule and
+evolution. The layout has dimensions `[31, 24, 32, 12, 4]` and 6,688
+parameters.
 
-Saves from before the four jets use container 2. Both loaders and the champion
-inspection stop at that number with `unsupported Pip checkpoint version 2,
-expected 3`. The older game refuses a container 3 save in the same way. A
-container 3 save with any other rule number fails with `incompatible Pip
-checkpoint rules`. Earlier games and drafts used 1 to 5 for motion and rewards.
+Saves from before the four jets use container 1 or 2. Bots with 16 memory
+values use container 3. Both loaders and the champion inspection stop at that
+number, for example with `unsupported Pip checkpoint version 3, expected 4`.
+An older game refuses a container 4 save in the same way. A container 4 save
+with any other rule number fails with `incompatible Pip checkpoint rules`. Earlier games and drafts used 1 to 5 for motion and rewards.
 Invalid headers, lengths, checksums, or pilot values also cause errors.
 Keep rejected bytes for a compatible build or restore a known good save.
 
 The JSON header allows 2,048 bytes. Framing and checksum add 11 bytes.
-Each pilot record uses 11,972 bytes of little-endian `f32` values for
+Each pilot record uses 26,756 bytes of little-endian `f32` values for
 mutation strength and weights. Saves include the ranks and older champions.
 A fresh plan rebuilds its initial pilots from the seed. A continuation also
 stores its initial group while validation remains, then only the prior
-winner. Saves omit frames, working memory, partial trials, and score history.
+winner. So the usual save holds two groups: after generations 1 to 9 of a
+continued ten-generation plan it takes 13.7 MB with 256 pilots, or 54.8 MB
+with 1,024. With one group, the same populations take 6.9 MB and 27.4 MB.
+Saves omit frames, working memory, partial trials, and score history.
 
 ## Verification
 
@@ -421,9 +425,9 @@ If nobody finishes, report progress and failure locations and leave finish time 
 This section describes the recorded studies, which also belong to the two
 boosters. To repeat them, check out the revisions in the
 [results](../../docs/training/results.md) first. The same commands in this
-version fly the four jets with 2,992 weights, motion 6 and rewards 6.
-Feedforward then writes protocol 3 and attribution writes `"3.0"`. Never compare
-those logs with the recorded ones.
+version fly the four jets with 32 memory values, 6,688 weights, motion 6 and
+rewards 6. Feedforward then writes protocol 4 and attribution writes `"4.0"`.
+Never compare those logs with the recorded ones.
 
 Run each command separately from `engine/experiment/` with cached dependencies.
 Keep `--exact` so a name cannot also select its replication. Record the commit,

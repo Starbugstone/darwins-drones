@@ -1,8 +1,12 @@
 import type { Lang } from '../types'
 import { share } from '../activity/measurements'
 import { exact } from './network'
+import { layout, memoryCells, parameterCount } from '../brain-data/shape'
 import { inputAt, inputGroup, lookAngle, lookCount, lookRange, type Gate, type InputGroup, type Layer, type Unit } from './layout'
 import type { Moment } from './recording'
+
+const count = (lang: Lang, n: number) => new Intl.NumberFormat(lang).format(n)
+const weightCount = (lang: Lang) => count(lang, parameterCount)
 
 const en = {
   title: 'Neural network',
@@ -29,12 +33,12 @@ const en = {
   groups: { network: 'Network', champion: 'Champion' },
   sectionNames: { map: 'Map', matrix: 'Matrix', spread: 'Distributions', results: 'Results', source: 'Source', glossary: 'Glossary' },
   modes: 'What to show',
-  learned: 'Learned weights', learnedCount: '2,992 numbers',
+  learned: 'Learned weights', learnedCount: `${weightCount('en')} numbers`,
   learnedNote: 'Fixed during every flight. Only a mutated copy in a later generation gets different ones. The save keeps them.',
   change: 'Compare winners', changeCount: { first: 'with this level’s first champion', previous: 'with the previous level’s champion' },
   changeNote: 'The difference between two winners, current minus earlier. It doesn’t show which mutations happened or prove better flying.',
   noChange: 'This is the level’s first champion, so there is no earlier winner to compare.',
-  recorded: 'Short-term memory', recordedCount: '16 values',
+  recorded: 'Short-term memory', recordedCount: `${memoryCells} values`,
   recordedNote: 'Changes at every decision. It restarts at zero on each flight, and the save leaves it out.',
   noRecording: 'No flight recorded for this champion. A recording lasts until you reload the page, or start or resume a level. With group graphics off, only a level’s last generation gets one.',
   noRecordingLibrary: 'No flight recorded for this champion. A recording lasts until you reload the page, start or resume a level, or change bots. With group graphics off, only a level’s last generation gets one.',
@@ -48,7 +52,7 @@ const en = {
   steps: {
     input: 'Pip reads her sensors, her movement and the next marker.',
     encoder: '24 units each mix all 31 readings in their own way.',
-    memory: '16 values carry what Pip has met so far in the flight.',
+    memory: `${memoryCells} values carry what Pip has met so far in the flight.`,
     decoder: '12 units read the updated memory.',
     output: 'Four answers set the power of the four jets.',
   },
@@ -57,8 +61,8 @@ const en = {
   about: {
     input: 'The game works out 27 of these numbers. The other four repeat Pip’s last answer for each jet. None are learned. The bars compare the typical size (RMS) of the weights that read each group.',
     encoder: 'Each unit multiplies all 31 readings by its own weights, adds them up with a bias, then squeezes the total between −1 and +1.',
-    memory: 'Two gates and a candidate update the 16 memory values at every decision. Each of the three has its own weights.',
-    decoder: 'Each unit weighs all 16 memory values just after they update, adds a bias, then squeezes the total between −1 and +1.',
+    memory: `Two gates and a candidate update the ${memoryCells} memory values at every decision. Each of the three has its own weights.`,
+    decoder: `Each unit weighs all ${memoryCells} memory values just after they update, adds a bias, then squeezes the total between −1 and +1.`,
     output: 'Each jet weighs the 12 decoder units, adds a bias, and a sigmoid keeps Pip’s answer between 0 and 1. The up jet takes its answer as its power. The other three stay off up to 0.5 and reach full power at 1. Power builds up and fades smoothly, so it follows the answer a little later. A jet is named after the way it pushes Pip, so its puff leaves on the other side. All four can work at once.',
   },
   gateLabel: 'Weights of the memory', gateMap: 'Old memory and the candidate are blended into the new memory. The update gate sets the share of each. The reset gate limits the old memory the candidate reads.',
@@ -99,7 +103,7 @@ const en = {
   bias: 'Bias', biasNote: 'Added to the total whatever Pip reads.',
   incoming: 'Largest incoming weights', outgoing: 'Largest outgoing weights',
   allIncoming: (n: number) => `All ${n} incoming weights and the bias`, allOutgoing: (n: number) => `All ${n} outgoing weights`,
-  source: 'From', target: 'To', weight: 'Weight', index: 'Index', indexNote: 'Index is the position in the saved list, from 0 to 2,991.',
+  source: 'From', target: 'To', weight: 'Weight', index: 'Index', indexNote: `Index is the position in the saved list, from 0 to ${count('en', parameterCount - 1)}.`,
   deltaNote: 'Difference is current minus earlier, rounded to 7 significant digits. + is an increase and − a decrease.',
   matrix: (to: string, from: string) => `${to}: weights from ${from}`,
   matrixHelp: 'Arrow keys move between weights. Enter opens the unit in that row.',
@@ -152,7 +156,7 @@ const en = {
 
   spread: 'Where the weights sit now',
   spreadNote: 'A brand-new pilot draws each weight and bias evenly between −0.35 and +0.35. Only a mutation, in this pilot or an ancestor, can put one outside that range.',
-  spreadCount: (n: string, share: string) => `${n} of this champion’s 2,992 weights and biases (${share}) are outside it.`,
+  spreadCount: (n: string, share: string) => `${n} of this champion’s ${weightCount('en')} weights and biases (${share}) are outside it.`,
   spreadInside: 'Those still inside may have changed too.',
   blocks: {
     encoder: 'Encoder', update: 'Memory · update gate', reset: 'Memory · reset gate', candidate: 'Memory · candidate', decoder: 'Decoder', output: 'Jets',
@@ -178,7 +182,7 @@ const en = {
   saveFact: (revision: number, date: string) => `Revision ${revision}, ${date}`,
   storage: { browser: 'Saved in this browser', unverified: 'Check this save in the Bot panel', saving: 'Being saved now', tab: 'In this tab only, not saved', replaced: 'Replaced by a newer champion, still shown here' },
   scrolling: (n: number) => `Scrolling cave, ${n} screens`, room: 'Single room',
-  networkFact: 'Layout 2, 2,992 Float32 values', sigmaNote: 'About the standard deviation of each change in a mutated copy of this pilot',
+  networkFact: `Layout ${layout}, ${weightCount('en')} Float32 values`, sigmaNote: 'About the standard deviation of each change in a mutated copy of this pilot',
 
   glossary: 'Words used here',
   terms: [
@@ -187,7 +191,7 @@ const en = {
     ['Unit', 'It adds up its weighted inputs and a bias, then turns the total into one value.'],
     ['tanh and sigmoid', 'Curves that squeeze any total into a fixed range. tanh gives −1 to +1. Sigmoid gives 0 to 1.'],
     ['Gate', 'A value from 0 to 1 that decides how much of something passes.'],
-    ['GRU', 'Gated recurrent unit. The design of Pip’s 16-value memory, with an update gate, a reset gate and a candidate.'],
+    ['GRU', `Gated recurrent unit. The design of Pip’s ${memoryCells}-value memory, with an update gate, a reset gate and a candidate.`],
     ['Generation', 'One round of flights for the whole population. In the next one, a few top pilots return unchanged, a few are brand new and the rest are mutated copies.'],
     ['Mutation', 'Random changes made to one copy of a pilot. In a mutated copy, each weight and bias has a 10% chance of changing.'],
     ['Spread (SD)', 'Standard deviation. How far values typically sit from their mean.'],
@@ -219,12 +223,12 @@ const fr: typeof en = {
   groups: { network: 'Réseau', champion: 'Champion' },
   sectionNames: { map: 'Carte', matrix: 'Matrice', spread: 'Répartitions', results: 'Résultats', source: 'Origine', glossary: 'Vocabulaire' },
   modes: 'Affichage',
-  learned: 'Poids appris', learnedCount: '2 992 nombres',
+  learned: 'Poids appris', learnedCount: `${weightCount('fr')} nombres`,
   learnedNote: 'Fixes pendant tout le vol. Seule une copie mutée, dans une génération suivante, en reçoit d’autres. La sauvegarde les conserve.',
   change: 'Comparer les vainqueurs', changeCount: { first: 'avec le premier champion du niveau', previous: 'avec le champion du niveau précédent' },
   changeNote: 'L’écart entre deux vainqueurs, valeur actuelle moins ancienne. Il ne montre pas quelles mutations ont eu lieu et ne prouve pas un meilleur vol.',
   noChange: 'C’est le premier champion du niveau. Il n’y a pas encore de vainqueur précédent à comparer.',
-  recorded: 'Mémoire à court terme', recordedCount: '16 valeurs',
+  recorded: 'Mémoire à court terme', recordedCount: `${memoryCells} valeurs`,
   recordedNote: 'Change à chaque décision. Elle repart de zéro à chaque vol et n’est pas sauvegardée.',
   noRecording: 'Aucun vol enregistré pour ce champion. Un enregistrement disparaît quand vous rechargez la page ou que vous commencez ou reprenez un niveau. Sans affichage du groupe, seule la dernière génération d’un niveau en produit un.',
   noRecordingLibrary: 'Aucun vol enregistré pour ce champion. Un enregistrement disparaît quand vous rechargez la page, commencez ou reprenez un niveau, ou changez de bot. Sans affichage du groupe, seule la dernière génération d’un niveau en produit un.',
@@ -238,7 +242,7 @@ const fr: typeof en = {
   steps: {
     input: 'Pip lit ses capteurs, son mouvement et le prochain repère.',
     encoder: '24 unités combinent les 31 mesures, chacune à sa façon.',
-    memory: '16 valeurs gardent la trace de ce que Pip a rencontré pendant le vol.',
+    memory: `${memoryCells} valeurs gardent la trace de ce que Pip a rencontré pendant le vol.`,
     decoder: '12 unités lisent la mémoire mise à jour.',
     output: 'Quatre réponses règlent la puissance des quatre propulseurs.',
   },
@@ -247,8 +251,8 @@ const fr: typeof en = {
   about: {
     input: 'Le jeu calcule 27 de ces nombres. Les quatre autres reprennent la dernière réponse de Pip pour chaque propulseur. Aucun n’est appris. Les barres comparent la taille typique (RMS) des poids qui lisent chaque groupe.',
     encoder: 'Chaque unité multiplie les 31 mesures par ses propres poids, les additionne avec un biais, puis ramène le total entre −1 et +1.',
-    memory: 'Deux portes et un candidat mettent à jour les 16 valeurs de mémoire à chaque décision. Chacun des trois a ses propres poids.',
-    decoder: 'Chaque unité pondère les 16 valeurs de mémoire juste après leur mise à jour, ajoute un biais, puis ramène le total entre −1 et +1.',
+    memory: `Deux portes et un candidat mettent à jour les ${memoryCells} valeurs de mémoire à chaque décision. Chacun des trois a ses propres poids.`,
+    decoder: `Chaque unité pondère les ${memoryCells} valeurs de mémoire juste après leur mise à jour, ajoute un biais, puis ramène le total entre −1 et +1.`,
     output: 'Chaque propulseur pondère les 12 unités du décodeur, ajoute un biais, puis une sigmoïde garde la réponse de Pip entre 0 et 1. Pour le propulseur du haut, cette réponse est sa puissance. Les trois autres restent éteints jusqu’à 0,5 et donnent toute leur puissance à 1. La puissance monte et retombe en douceur, donc elle suit la réponse un peu plus tard. Un propulseur porte le nom du sens dans lequel il pousse Pip. Sa bouffée sort donc du côté opposé. Les quatre peuvent fonctionner en même temps.',
   },
   gateLabel: 'Poids de la mémoire', gateMap: 'L’ancienne mémoire et le candidat se mélangent pour former la nouvelle mémoire. La porte de mise à jour règle la part de chacun. La porte de réinitialisation limite l’ancienne mémoire que lit le candidat.',
@@ -289,7 +293,7 @@ const fr: typeof en = {
   bias: 'Biais', biasNote: 'Ajouté au total, quelles que soient les mesures.',
   incoming: 'Plus grands poids entrants', outgoing: 'Plus grands poids sortants',
   allIncoming: n => `Les ${n} poids entrants et le biais`, allOutgoing: n => `Les ${n} poids sortants`,
-  source: 'Depuis', target: 'Vers', weight: 'Poids', index: 'Indice', indexNote: 'L’indice est la position dans la liste enregistrée, de 0 à 2 991.',
+  source: 'Depuis', target: 'Vers', weight: 'Poids', index: 'Indice', indexNote: `L’indice est la position dans la liste enregistrée, de 0 à ${count('fr', parameterCount - 1)}.`,
   deltaNote: 'L’écart est la valeur actuelle moins l’ancienne, arrondi à 7 chiffres significatifs. + indique une hausse et − une baisse.',
   matrix: (to, from) => `${to} : poids depuis ${from}`,
   matrixHelp: 'Les flèches passent d’un poids à l’autre. Entrée ouvre l’unité de cette ligne.',
@@ -342,7 +346,7 @@ const fr: typeof en = {
 
   spread: 'Où se situent les poids',
   spreadNote: 'Un tout nouveau pilote tire chaque poids et chaque biais uniformément entre −0,35 et +0,35. Seule une mutation, chez ce pilote ou un ancêtre, peut en placer un hors de cet intervalle.',
-  spreadCount: (n, share) => `${n} des 2 992 poids et biais de ce champion (${share}) se trouvent en dehors.`,
+  spreadCount: (n, share) => `${n} des ${weightCount('fr')} poids et biais de ce champion (${share}) se trouvent en dehors.`,
   spreadInside: 'Ceux qui y restent ont pu changer aussi.',
   blocks: {
     encoder: 'Encodeur', update: 'Mémoire · mise à jour', reset: 'Mémoire · réinitialisation', candidate: 'Mémoire · candidat', decoder: 'Décodeur', output: 'Propulseurs',
@@ -368,7 +372,7 @@ const fr: typeof en = {
   saveFact: (revision, date) => `Révision ${revision}, ${date}`,
   storage: { browser: 'Enregistrée dans ce navigateur', unverified: 'À vérifier dans le panneau Bot', saving: 'Enregistrement en cours', tab: 'Dans cet onglet uniquement, non enregistrée', replaced: 'Remplacée par celle d’un champion plus récent, toujours affichée ici' },
   scrolling: n => `Grotte défilante, ${n} écrans`, room: 'Salle unique',
-  networkFact: 'Disposition 2, 2 992 valeurs Float32', sigmaNote: 'Environ l’écart type de chaque changement dans une copie mutée de ce pilote',
+  networkFact: `Disposition ${layout}, ${weightCount('fr')} valeurs Float32`, sigmaNote: 'Environ l’écart type de chaque changement dans une copie mutée de ce pilote',
 
   glossary: 'Vocabulaire',
   terms: [
@@ -377,7 +381,7 @@ const fr: typeof en = {
     ['Unité', 'Elle additionne ses entrées pondérées et un biais, puis transforme le total en une valeur.'],
     ['tanh et sigmoïde', 'Des courbes qui ramènent n’importe quel total dans un intervalle fixe. tanh donne de −1 à +1. La sigmoïde donne de 0 à 1.'],
     ['Porte', 'Une valeur de 0 à 1 qui décide de la part qui passe.'],
-    ['GRU', 'Unité récurrente à portes. La structure de la mémoire de Pip : 16 valeurs, une porte de mise à jour, une porte de réinitialisation et un candidat.'],
+    ['GRU', `Unité récurrente à portes. La structure de la mémoire de Pip : ${memoryCells} valeurs, une porte de mise à jour, une porte de réinitialisation et un candidat.`],
     ['Génération', 'Une série de vols pour toute la population. Dans la suivante, quelques-uns des meilleurs pilotes reviennent inchangés, quelques pilotes sont nouveaux et les autres sont des copies mutées.'],
     ['Mutation', 'Des changements aléatoires dans une copie d’un pilote. Dans une copie mutée, chaque poids et chaque biais a 10 % de chances de changer.'],
     ['Dispersion (écart type)', 'L’écart typique entre les valeurs et leur moyenne.'],

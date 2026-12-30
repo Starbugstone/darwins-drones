@@ -6,9 +6,9 @@
 
 - `record-scores` lists the scores of each generation and the test caves.
 - `record-readings` shows the four jets, HP and memory at the paused moment of a comparison.
-- `brain-weights` shows each of the 2,992 learned numbers.
+- `brain-weights` shows each of the 6,688 learned numbers.
 - `brain-compare` shows what changed since the first or previous champion.
-- `brain-memory` replays the 16 memory values during the recorded comparison flight.
+- `brain-memory` replays the 32 memory values during the recorded comparison flight.
 
 ## How to get to it (user POV)
 

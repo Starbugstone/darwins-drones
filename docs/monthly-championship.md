@@ -1,4 +1,6 @@
-# Monthly championship
+# The monthly challenge
+
+This is the main game. Training is how players get ready for it. Other documents also call it the monthly championship. It isn't built yet.
 
 One course per calendar month. Players train against fresh random terrain and submit a frozen pilot and drone. Every official attempt runs on the server. During the month, players can watch their performance without seeing the course.
 

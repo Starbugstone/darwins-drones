@@ -119,9 +119,10 @@ once. Free it on failure or cancellation too.
 | `inspectChampion(bytes)` | JSON for the first ranked pilot of the saved generation and any earlier comparison winner. This module function creates no session. |
 
 Construction, saving, loading and inspection throw the session's error string on
-failure. All readers accept compatible [v3 saves](../experiment/README.md#local-saves-v3)
+failure. All readers accept compatible [v4 saves](../experiment/README.md#local-saves)
 for single rooms (generator 3) and scrolling caves (generator 4). Both use
-motion 6 and rewards 6. They reject every save from before the four jets.
+motion 6 and rewards 6. They reject every earlier save: those from before the
+four jets, and those of bots with 16 memory values.
 Keep the last complete save until the next write succeeds.
 
 ### Inspect a saved champion
@@ -143,9 +144,9 @@ Differences between winners cannot establish ancestry or how either pilot
 will perform on a new course.
 
 `layout`, `inputOrder`, `dimensions` and `parameters` describe the
-[network](../../docs/training/neural-network.md#weight-layout-2).
+[network](../../docs/training/neural-network.md#weight-layout).
 `sigma` is the pilot's mutation strength. `Float32Array.from(report.weights)`
-recovers all 2,992 parameters exactly. Each entry in `blocks` names a
+recovers all 6,688 parameters exactly. Each entry in `blocks` names a
 layer or gate. Its zero-based offsets count parameters. Read `w` as a
 row-major matrix of `rows` by `cols`, `u` as a square matrix of width
 `rows` when present, and `b` as `rows` biases.
@@ -381,7 +382,7 @@ The client follows these steps for each request:
 5. Freeze the report. If the bot or its checkpoint changed during the read,
    drop the report and return `changed`.
 
-The report carries all 2,992 weights as exact Float32 values. Round them for
+The report carries all 6,688 weights as exact Float32 values. Round them for
 display only. `reference` holds the earlier winner. Subtract its weights to
 compare the two pilots. The difference can't show that one descends from the
 other, or which mutations happened.

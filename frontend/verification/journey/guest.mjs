@@ -74,7 +74,7 @@ export async function legacyLibrary(page, released = null) {
   }, released)
 }
 
-// Model a save from the game before the four jets. The game tells them apart by the format number
+// Model a save from the game before the bigger memory. The game tells them apart by the format number
 // after the first four bytes, so put back the number that game wrote. The rest is this game's own,
 // with the checksum that belongs to the changed bytes. A real old save passes its check too.
 export async function olderFormat(page, id) {
@@ -100,8 +100,8 @@ export async function olderFormat(page, id) {
       const [meta, bytes] = await Promise.all([
         read(saves.objectStore('bots').get(id)), read(saves.objectStore('checkpoints').get(id)),
       ])
-      if (bytes?.[4] !== 3 || meta.integrity !== await checksum(meta, bytes)) throw Error('Expected a save of this game')
-      bytes[4] = 2
+      if (bytes?.[4] !== 4 || meta.integrity !== await checksum(meta, bytes)) throw Error('Expected a save of this game')
+      bytes[4] = 3
       const integrity = await checksum(meta, bytes)
       await new Promise((resolve, reject) => {
         const tx = db.transaction(['bots', 'checkpoints'], 'readwrite')

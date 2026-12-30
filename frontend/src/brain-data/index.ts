@@ -5,7 +5,8 @@ import type { Comparison } from '../types'
 import type { Champion } from './champion'
 import { snapshot } from './source'
 
-export type { Block, Champion } from './champion'
+export type { Champion } from './champion'
+export type { Block } from './shape'
 
 type Newer = Readonly<{ generation: number, total: number, state: 'waiting' | 'loading' | 'failed' }>
 type Ready = Readonly<{

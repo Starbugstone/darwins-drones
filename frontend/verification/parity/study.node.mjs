@@ -5,7 +5,7 @@ import { checkSaveRules } from './route.mjs'
 
 function mockSave(motion, generator, rewards) {
   const header = Buffer.from(JSON.stringify({ rules: { motion, generator, rewards } }))
-  const prefix = Buffer.from('PIPS\x03\x00\x00')
+  const prefix = Buffer.from('PIPS\x04\x00\x00')
   prefix.writeUInt16LE(header.length, 5)
   return Buffer.concat([prefix, header, Buffer.from([255])])
 }

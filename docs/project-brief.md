@@ -2,16 +2,19 @@
 
 29 December 2026 · Approved design baseline
 
+**The main game is the [monthly challenge](monthly-championship.md):** one secret cave a month, where players' bots compete for the fastest finish. Training is how you get ready for it.
+
 A player trains an autonomous drone to navigate procedural caves and watches it learn. The player can change the incentives, inspect the pilot's decisions, and compare different generations on the same course.
 
 You can [train Pip offline](training/first-run.md), save one bot in your browser, and compare champions on unseen caves. The [implementation baseline](implementation-baseline.md#local-practice-and-the-original-plan) distinguishes the scrolling game from the [original single-room experiment](first-experiment.md).
 
-The launch plan also includes accounts, cloud saves, and the [monthly championship](monthly-championship.md). These features are unavailable in the game. See the [training guides](training/README.md) for the controls you can use now.
+The monthly challenge, accounts and cloud saves aren't in the game yet. See the [training guides](training/README.md) for the controls you can use now.
 
 ## Confirmed scope
 
 | Area | Decision |
 | --- | --- |
+| Monthly challenge | The main game. Everyone competes on the same secret level for one calendar month. Replace it each month. |
 | Flight | Use 2.5D only. Render the world in 3D and constrain flight, collisions, and terrain sensing to a single 2D plane. |
 | Learning | Start with recurrent neural networks. Make the learning process visible, including mistakes and unexpected strategies. |
 | Terrain | Generate varied courses procedurally. Show what each drone detects as it flies. |
@@ -20,9 +23,36 @@ The launch plan also includes accounts, cloud saves, and the [monthly championsh
 | Player control | Let players choose a drone type and a training level style independently. All players, including guests, can adjust the [reward weights](#reward-editor) used in training. |
 | Appearance | Guests choose from the [starter looks](#guest-play-and-free-accounts-approved-backlog). Signed-in players can earn more. |
 | Persistence | Guests keep [one bot](#guest-play-and-free-accounts-approved-backlog) in their browser. Accounts will save training runs on a backend. Keep multiple trained pilots so players can compare them. |
-| Competition | Everyone races the same seeded level for one calendar month. Replace it each month. |
 
 Full 3D flight has no planned milestone. A 3D workshop camera remains compatible with 2.5D flight.
+
+## Simple first, nerdy on demand
+
+Decided by the owner on 30 December 2026.
+
+The game teaches how an AI brain works. It should be very nerdy for players who want to dig, and fun and easy for people who have never heard of a neural network. Both play the same game. They only open different doors, and every door leads to the monthly challenge: training is how a bot gets ready for it.
+
+**The base screen is simple.** It shows Pip, one clear next action and the few facts needed for it. Everything else is one step away, in a dialog or on its own screen. Nothing nerdy is removed.
+
+| Level | Who it is for | What it offers |
+| --- | --- | --- |
+| **Play** | Everyone, from the first minute | Choose a cave and a goal in plain words, train, watch Pip improve, compare her first and latest flights |
+| **Tune** | Players who want to steer the learning | The full course planner, every reward weight, population, generations and pace |
+| **Understand** | Curious and nerdy players | Pip's senses, network, memory and decisions, how evolution chooses pilots, the numbers behind each flight |
+
+**Pip stays Pip.** Her cute look, her reactions and her sounds are what makes the game warm, and simplifying must never cost any of them. She is visible and expressive on the base screen. Her [reactions](training/pip-reactions.md) tell a beginner how a flight went before any number does. Any change to her look, voice or reactions needs the owner's agreement.
+
+### Rules for every screen
+
+1. One main action, and it is obvious.
+2. If a beginner can play without a control or a number, it moves to **Tune** or **Understand**.
+3. Simple choices and detailed settings change the same plan. A player can start simple, open the details, and see what the simple choice did.
+4. A term, number or symbol is explained where it appears, in one plain sentence, with a way to learn more.
+5. Explanations use the player's own bot and flights. "Pip saw the wall and pushed up" comes before "output 0 rose to 0.8".
+6. Opening details never stops training or loses the flight on screen. Closing them returns to the same place.
+7. Phones come first, at 360 px and with Larger text. Keyboard and screen reader users reach the same details, in English and French.
+
+The [training guides](training/README.md) describe the screens that exist today. The simpler base screen is planned and not built yet.
 
 ## Monthly competition rules
 
@@ -120,7 +150,9 @@ Launch stationary from a platform. Pass every checkpoint in order and cross the 
 
 A rigid drone translates horizontally and vertically and rotates in the flight plane. Gravity pulls it down. Two independently controlled thrusters provide lift and torque. Each pilot learns to balance thrust. Use one reference chassis for the first physics test, then add selectable drone types before competitive play.
 
-**30 December 2026.** Pip has four jets instead of two thrusters: up, down, left, and right, each with variable power. The replay shows a puff at each working jet. She no longer rotates or flies backward. The chassis in the launch roster still have to be redesigned around this.
+**30 December 2026.** Pip has four jets instead of two thrusters: up, down, left, and right, each with variable power. The replay shows a puff at each working jet. She no longer rotates, but her left jet can still fly her backwards. The chassis in the launch roster still have to be redesigned around this.
+
+**30 December 2026.** Pip's memory grows from 16 to 32 cells, to leave room for harder caves. Every bot starts again with a fresh brain.
 
 Each drone starts with 100 HP. Use the speed into the surface to calculate damage. A gentle landing costs nothing. A hard head-on collision costs more than a glancing scrape. Charge once per distinct impact to avoid draining health on every physics tick during sustained contact.
 
@@ -149,7 +181,7 @@ Make procedural caves look distinct and illustrated. Each course now takes one o
 
 Keep background rock softer than the walls that can hit Pip. With reduced motion or effects off, hold one still picture per section. Never show the same landmark twice at a join. The [scenery guide](training/levels.md#read-the-scenery) tells players what counts as contact.
 
-The proposed setting is an underground research facility on an alien planet. Possible environments include crystal caverns, abandoned mines, ice, magma, and bioluminescent vegetation. Lighting, exhaust, particles, and background depth should preserve the readability of the flight path.
+The setting is a cave system deep under an alien planet, with an abandoned research facility. The [story](story.md) explains why Darwin and Pip are there. It gives a reason to fly and adds no resources, collecting or survival rules to the game. Possible environments include crystal caverns, abandoned mines, ice, magma, and bioluminescent vegetation. Lighting, exhaust, particles, and background depth should preserve the readability of the flight path.
 
 ### Sensors and control
 
@@ -353,6 +385,8 @@ The invitations in **Results**, **Record**, and **Bot** say that accounts aren't
 - This is a player-facing product requirement for the backlog, not a new implementation task. Defer implementation until the existing garage frontend and backend are ready; do not interrupt the current milestone.
 
 ## Delivery order
+
+The monthly challenge is the goal of this order. Judge each step by how much closer it brings players to entering a bot.
 
 **[Phase 0](phase-0-results.md)** confirmed scheduled execution for the synthetic workload. Start the [browser comparison](first-experiment.md#phase-01-browser-and-node-comparison) alongside the flight experiment. Repeat parity and performance checks with the real engine before ranked play.
 

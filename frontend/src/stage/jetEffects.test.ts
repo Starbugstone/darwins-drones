@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Frame, Jets, Sample } from '../types'
 import { flightRadius } from './hitbox'
 import { hasPuffs, jetEffects, nozzles, puffCrowd, type JetRole } from './jetEffects'
-import { hasJets, readJets } from './jets'
+import { blend, hasJets, readJets } from './jets'
 import { emptyPose, fitCave, makeCamera, readPose } from './replay'
 
 const cave: Sample = {
@@ -90,6 +90,31 @@ it('reads the applied power of both formats, blended only between close samples'
   expect(out[0]).toBe(1)
 })
 
+it('never blends past a sample when two of them share a moment or run backwards', () => {
+  const out = [0, 0, 0, 0]
+  for (const make of [group, frames]) {
+    const [first, second, last] = [[20, 0, 0, 0], [80, 0, 0, 0], [40, 0, 0, 0]]
+    const track = make([first!, second!, last!]), times = (a: number, b: number, c: number) => {
+      [a, b, c].forEach((t, i) => {
+        const p = track[i]!
+        if (Array.isArray(p)) p[0] = t
+        else p.t = t
+      })
+      return track
+    }
+    for (const [a, b, c, ms] of [[0, 0, 100, 0], [0, 100, 100, 100], [100, 50, 200, 120], [0, 200, 100, 150]] as const) {
+      readJets(out, times(a, b, c), ms, true)
+      expect(out.every(n => n >= 0 && n <= .8), `${a} ${b} ${c} at ${ms}: ${out}`).toBe(true)
+    }
+  }
+})
+
+it('blends only between samples in order and close together', () => {
+  for (const [from, next, ms, share] of [
+    [0, 100, 25, .25], [0, 200, 200, 1], [0, 201, 100, 0], [100, 100, 100, 0], [100, 50, 75, 0], [100, 200, 50, 0], [100, 200, 250, 1],
+  ] as const) expect(blend(from, next, ms), `${from} ${next} at ${ms}`).toBe(share)
+})
+
 it('plays a recording without puffs when it is older or holds one bad value', () => {
   const tracks: Track[] = [[], group(steady([50, 0, 0, 0])).map(p => p.slice(0, 5)), frames(steady([50, 0, 0, 0])).map(({ jets: _, ...p }) => p)]
   for (const bad of [-1, 101, 33.5, NaN, null, '40', undefined]) {
@@ -100,6 +125,11 @@ it('plays a recording without puffs when it is older or holds one bad value', ()
   for (const count of [8, 10]) {
     const track = group(steady([50, 0, 0, 0]))
     track[3] = Array.from({ length: count }, (_, i) => track[3]![i] ?? 0)
+    tracks.push(track)
+  }
+  for (const missing of [null, undefined]) for (const make of [group, frames]) {
+    const track = make(steady([50, 0, 0, 0]))
+    ;(track as unknown[])[7] = missing
     tracks.push(track)
   }
   for (const bad of [[.5, 0, 0], [.5, 0, 0, 0, 0], [.5, 0, 0, 1.01], [.5, 0, -.1, 0], [.5, NaN, 0, 0], [.5, '0', 0, 0], .5, null]) {

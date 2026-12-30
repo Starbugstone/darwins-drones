@@ -865,10 +865,7 @@ fn a_network_can_finish_and_recording_is_observational() {
         assert_eq!(frames[0]["y"], cave.floor[0] + RADIUS);
         assert_eq!(frames[0]["a"], 0.0);
         assert_eq!(frames[0]["hp"], 100);
-        assert_eq!(
-            frames[0]["memory"],
-            serde_json::to_value([0.0; 16]).unwrap()
-        );
+        assert_eq!(frames[0]["memory"], json!(vec![0.0; dd_neural::HIDDEN]));
         assert!(frames[1]["memory"][0].as_f64().unwrap() > 0.0);
         for pair in frames.windows(2) {
             assert!(pair[0]["t"].as_u64() < pair[1]["t"].as_u64());
@@ -877,7 +874,7 @@ fn a_network_can_finish_and_recording_is_observational() {
             if i + 1 < frames.len() {
                 assert_eq!(frame["t"], ((i * 1000 + 7) / 15) as u64);
             }
-            assert_eq!(frame["memory"].as_array().unwrap().len(), 16);
+            assert_eq!(frame["memory"].as_array().unwrap().len(), 32);
             let rays = frame["rays"].as_array().unwrap();
             assert_eq!(rays.len(), 22);
             for point in rays {

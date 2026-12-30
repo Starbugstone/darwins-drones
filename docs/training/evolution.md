@@ -1,14 +1,14 @@
 # How Pip's pilots learn across generations
 
-Each bot trains its own population of pilots. A pilot keeps its [neural network weights](neural-network.md#weight-layout-2) fixed across three cave trials. Its short-term memory starts at zero in each cave. A high training score gives the pilot a better chance of passing its weights to the next generation.
+Each bot trains its own population of pilots. A pilot keeps its [neural network weights](neural-network.md#weight-layout) fixed across three cave trials. Its short-term memory starts at zero in each cave. A high training score gives the pilot a better chance of passing its weights to the next generation.
 
-The [project brief](../project-brief.md#learning-and-experiments) calls this process neuroevolution. The [implementation baseline](../implementation-baseline.md#evolution-and-rewards) sets the population rules. The [training results](results.md#single-rooms-and-scrolling-caves) cover specific settings and courses. All pilots use `GameV2`. The game uses no backpropagation, NEAT, PPO, or crossover.
+The [project brief](../project-brief.md#learning-and-experiments) calls this process neuroevolution. The [implementation baseline](../implementation-baseline.md#evolution-and-rewards) sets the population rules. The [training results](results.md#single-rooms-and-scrolling-caves) cover specific settings and courses. All pilots use `GameV3`. The game uses no backpropagation, NEAT, PPO, or crossover.
 
 ## What decides the next generation
 
 A fresh plan starts with 256 random pilots by default. You can choose 16 to 1,024 pilots and 1 to 100 generations. A continued plan uses the bot's saved population as parents.
 
-`Pilot::fresh` in `engine/experiment/src/evolution.rs` draws all 2,992 values, including biases, uniformly from −0.35 inclusive to 0.35 exclusive. Mutation strength `sigma` starts at 0.12. The browser draws a training seed for each new level. That seed fixes the random pilot draws. The editable [plan seed](levels.md#fly-the-course) shapes the caves.
+`Pilot::fresh` in `engine/experiment/src/evolution.rs` draws all 6,688 values, including biases, uniformly from −0.35 inclusive to 0.35 exclusive. Mutation strength `sigma` starts at 0.12. The browser draws a training seed for each new level. That seed fixes the random pilot draws. The editable [plan seed](levels.md#fly-the-course) shapes the caves.
 
 The [network](neural-network.md#one-decision) draws no random numbers during a trial. A sigmoid returns 0.5 at zero input. Random weights and biases already push the four [jet choices](neural-network.md#four-choices-four-jets) a little above or below that on the first decision, before any selection.
 
@@ -32,7 +32,7 @@ flowchart TD
 
 `Session` in `engine/experiment/src/lib.rs` ranks the population once every pilot has completed all three trials. The highest mean score wins. A stable sort keeps the earlier slot first when the full `f64` totals tie. Two scores that look equal after rounding can still rank differently. A pilot cannot become a parent during its own generation.
 
-The player influences selection through the course plan and the eight [reward multipliers](#what-a-reward-preset-changes). The game measures progress, crossings, health, and time during each trial. The score uses those outcomes after the trial. A pilot never receives its score as an input.
+The player influences selection through the course plan and the seven [reward multipliers](#what-a-reward-preset-changes) on the page. The game measures progress, crossings, health, and time during each trial. The score uses those outcomes after the trial. A pilot never receives its score as an input.
 
 Validation, replay, and the eight held-out test caves measure frozen pilots. None contributes points, changes a parent, or stops training early. The plan ends after its chosen generation count unless the player stops it.
 
@@ -155,7 +155,7 @@ Three identical trials give the pilot a mean of 1,728.
 
 ## What a reward preset changes
 
-The plan's `weights` object supplies eight reward multipliers to `Score::new`. A multiplier can change which pilots become parents without changing any pilot's 2,992 network weights.
+Players see seven multipliers on the page. The plan's `weights` object supplies an eighth to `Score::new`, the retired `spin`, which changes nothing. A multiplier can change which pilots become parents without changing any pilot's 6,688 network weights.
 
 Each multiplier ranges from −3 to 3. Zero disables a term. A negative multiplier reverses its sign. In the four-second example, a `time` multiplier of −1 changes the contribution from −2 to +2 points.
 
@@ -185,11 +185,11 @@ An elite keeps its weights and its mutation strength. At 256 pilots, several of 
 
 `Pilot::mutate` uses adaptive Gaussian mutation. For each child, the game draws a standard normal value `Z` with the Box-Muller method. The child's strength is `clamp(parent_sigma × exp(0.2 × Z), 0.02, 0.30)`.
 
-Each of the 2,992 weights, including the biases, has an independent 10% chance of mutation. For each mutation, the game adds the child's strength times a separate standard normal draw. The expected count is 299 mutations per copy. The actual count varies.
+Each of the 6,688 weights, including the biases, has an independent 10% chance of mutation. For each mutation, the game adds the child's strength times a separate standard normal draw. The expected count is 669 mutations per copy. The actual count varies.
 
 ## What a bot keeps between plans
 
-The [resume checkpoint](../project-brief.md#saves-and-competition) preserves the bot's ranked population, including each pilot's weights and mutation strength. `Session::checkpoint` in `engine/experiment/src/checkpoint.rs` accepts only a completed generation. The checkpoint excludes partial trials, replay frames, score history, and each pilot's 16 memory values.
+The [resume checkpoint](../project-brief.md#saves-and-competition) preserves the bot's ranked population, including each pilot's weights and mutation strength. `Session::checkpoint` in `engine/experiment/src/checkpoint.rs` accepts only a completed generation. The checkpoint excludes partial trials, replay frames, score history, and each pilot's 32 memory values.
 
 ```mermaid
 flowchart TD
@@ -262,6 +262,8 @@ The generation 1 champion, the generation 10 champion, and the best fixed settin
 
 ### How the four jets were tuned
 
+These runs used bots with 16 memory values. The strengths haven't changed since, but don't pool these rows with results from bots with 32.
+
 The jet strengths come from training runs on the engine's local practice caves. Each run used 256 pilots, 10 generations, two screens and **Balanced** rewards. Seven session seeds trained separately: 1031, 2027, 3041, 4051, 5077, 6089 and 7001. The champions of generations 1, 5 and 10 then flew the same 64 caves that no run had trained on. The two games flew the same seeds and caves. No official seed was used.
 
 **Champion finishes** is the share of those 448 flights per row that finished. **All training finishes** is the share of the whole population's 5,376 training flights in that generation. Checkpoints, HP and time describe the champions, and time covers finishes only.
@@ -306,6 +308,35 @@ The table below shows the other settings tried on **Open chamber**, as champion 
 | Gap on down, left, right | 0.020 | 0.010 | 0.015 | 0.15 | 49% | 83% | 73% |
 
 The chosen row differs slightly from the first table because it covers 16 caves per seed instead of 64. Some rows score higher at generation 10. They lost because every jet burned all the time, too many untrained pilots stayed on the ledge, or too many flights hit the roof. The last row crashed in 13% of its generation 10 flights.
+
+### Does a larger memory help?
+
+There's no reliable sign of it so far. Before Pip's memory grew from 16 to 32 values, eight bots of each size trained with 256 pilots, two screens and **Balanced** rewards. Both sizes used the same eight session seeds. Every champion then flew the same 128 unseen caves in native Rust, so each champion figure covers 1,024 flights. The code and logs of this test aren't in the repository.
+
+| Course | Generation | Champion finishes, 16 values | Champion finishes, 32 values | All training finishes, 16 values | All training finishes, 32 values |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| **Open chamber** | 1 | 635 (62.0%) | 795 (77.6%) | 0.6% | 0.8% |
+| **Open chamber** | 5 | 767 (74.9%) | 866 (84.6%) | 30.1% | 26.5% |
+| **Open chamber** | 10 | 928 (90.6%) | 903 (88.2%) | 54.9% | 53.0% |
+| **Open chamber** | 20 | 844 (82.4%) | 909 (88.8%) | 69.5% | 67.7% |
+| **Fully random** | 1 | 352 (34.4%) | 321 (31.3%) | 0.3% | 0.5% |
+| **Fully random** | 5 | 607 (59.3%) | 746 (72.9%) | 26.2% | 22.7% |
+| **Fully random** | 10 | 677 (66.1%) | 760 (74.2%) | 37.4% | 34.6% |
+| **Fully random** | 20 | 845 (82.5%) | 840 (82.0%) | 71.9% | 66.3% |
+
+The two sizes trade places from row to row, and single bots differ far more than the averages do. A paired sign-flip test over the eight seeds gives p values from 0.055 to 0.92 for the eight rows, so chance alone could explain each gap. The closest is **Fully random** at generation 5, where 32 values led by 14 points. By generation 20 that lead was gone. Eight bots can't rule out a small gain or a small loss. The larger memory leaves room for harder caves, and it has costs in time and storage.
+
+The costs below come from the current Wasm in headless Chromium 149 on one desktop. The two builds took turns on the same four seeds: 1031, 2027, 3041 and 4051. Levels had ten generations and two screens.
+
+| Cost | 16 values | 32 values |
+| --- | ---: | ---: |
+| Mean time per generation, 256 pilots | 1.43 s | 2.25 s |
+| Usual save, 256 pilots | 6.1 MB | 13.7 MB |
+| Usual save, 1,024 pilots | 24.5 MB | 54.8 MB |
+| Save during a bot's first level, 256 pilots | 3.1 MB | 6.9 MB |
+| Save during a bot's first level, 1,024 pilots | 12.3 MB | 27.4 MB |
+
+A generation took 1.57 times as long on average, between 1.49 and 1.65 times by seed. The usual save is the one after generations 1 to 9 of any level but a bot's first. It holds two groups: the current pilots and the ones that started the level. The last generation of a ten-generation level needs only one group, as every save of a first level does.
 
 ### What counts as evidence
 

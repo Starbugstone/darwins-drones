@@ -2,6 +2,8 @@
 
 These guides describe the game in the same commit of this repository. The [preprod site](../../README.md#play-in-your-browser) can serve another version, so [check which one you have open](#which-version-you-are-playing). Before a release, run the [release checks](../project-brief.md#before-the-first-release).
 
+Training prepares your bot for the [monthly challenge](../monthly-championship.md), one secret cave a month where bots compete for the fastest finish. The challenge isn't open yet.
+
 [Train your first bot](first-run.md) in a two-screen **Open chamber**. If you need the local game file, [build the offline game](build.md) first. New to the screen? [Find the three panels](first-run.md#find-the-three-panels).
 
 ## Which version you are playing

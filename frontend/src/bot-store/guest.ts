@@ -26,10 +26,10 @@ type Marker =
   | { state: 'draft'; id: string; name: string; before?: string }
   | { state: 'occupied'; id: string }
 
-// Every save starts with "PIPS" and its format. Format 3 came with Pip's four jets. An earlier brain
-// reads other inputs and has two outputs, so no later game can fly it. Read the bytes themselves:
+// Every save starts with "PIPS" and its format. Format 3 came with Pip's four jets, format 4 with her
+// memory of 32 cells. A brain of another shape can't fly in this game. Read the bytes themselves:
 // earlier games drop any field they don't know from a bot's details.
-const oldestThatFlies = 3
+export const oldestThatFlies = 4
 function retired(bytes: unknown) {
   return bytes instanceof Uint8Array && bytes.length > 4 &&
     String.fromCharCode(...bytes.subarray(0, 4)) === 'PIPS' && bytes[4]! < oldestThatFlies

@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict'
 import { filled, forcedBars } from './graphics.mjs'
+import { blocks, layout, memoryCells, parameterCount } from '../../src/brain-data/shape.ts'
 
-// Layout 2, zero-based. Choose the cells independently of the inspector's
-// reported index so swapping rows/columns or reading W instead of U fails.
+// Zero-based. Work out each cell from the start of its block, independently of the
+// inspector's reported index, so swapping rows/columns or reading W instead of U fails.
+const start = (name, part) => blocks.find(block => block.name === name)[part]
 const cells = [
   { block: 'encoder', part: 'w', row: 1, col: 2, index: 33 },
-  { block: 'update', part: 'u', row: 1, col: 2, index: 1152 + 16 + 2 },
-  { block: 'output', part: 'w', row: 1, col: 12, index: 2989 },
+  { block: 'update', part: 'u', row: 1, col: 2, index: start('update', 'u') + memoryCells + 2 },
+  { block: 'output', part: 'w', row: 1, col: 12, index: start('output', 'b') + 1 },
 ]
 // The bias of encoder unit E2, which reads the first cell's row.
 const bias = 745
@@ -359,7 +361,7 @@ export async function inspectBrain(page, run, bot, job, reloaded = false) {
   assert.deepEqual(source, {
     pending: { state: 'loading', stale: 0 },
     checkpointBytes: tape.checkpointBytes, seed: job.trainingSeed, generation: job.rounds, population: job.pilots,
-    routeSeed: job.plan.route.seed, rank: 1, layout: 2, parameters: 2992, reference,
+    routeSeed: job.plan.route.seed, rank: 1, layout, parameters: parameterCount, reference,
   })
   assert.equal(await identity.getAttribute('data-bot'), bot.id)
   assert.equal(await identity.locator('bdi').innerText(), bot.name)

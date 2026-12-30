@@ -71,10 +71,10 @@ mod tests {
     use super::*;
 
     // Offsets are written out so a mistake in the constants above cannot hide.
-    const UPDATE_B: usize = 640;
-    const RESET_B: usize = 1296;
-    const CANDIDATE_U: usize = 1696;
-    const CANDIDATE_B: usize = 1952;
+    const UPDATE_B: usize = 1792;
+    const RESET_B: usize = 3616;
+    const CANDIDATE_U: usize = 4416;
+    const CANDIDATE_B: usize = 5440;
 
     /// A bias that drives a sigmoid to exactly 0 or 1 in f32.
     const SATURATE: f32 = 200.0;
@@ -83,12 +83,12 @@ mod tests {
         std::array::from_fn(|j| ((j * 5 % 13) as f32 - 6.0) / 8.0)
     }
 
-    fn memory() -> [f32; 16] {
+    fn memory() -> [f32; 32] {
         std::array::from_fn(|i| ((i * 3 % 17) as f32 - 8.0) / 16.0)
     }
 
     fn dense_weights() -> Vec<f32> {
-        (0..1968)
+        (0..5472)
             .map(|n| ((n * 37 % 101) as f32 - 50.0) / 64.0)
             .collect()
     }
@@ -107,18 +107,18 @@ mod tests {
     /// order `W` left to right, then `U` left to right, then `b`.
     #[test]
     fn weighted_sums_add_terms_in_documented_order() {
-        let mut block = [0.0; 656];
+        let mut block = [0.0; 1824];
         // Unit 0 spans `W`, `U` and `b`: 1e8 - 1e8 + 1 + 0.25.
         block[23] = 1e8;
-        block[384..386].copy_from_slice(&[-1e8, 1.0]);
-        block[640] = 0.25;
+        block[768..770].copy_from_slice(&[-1e8, 1.0]);
+        block[1792] = 0.25;
         // Unit 1 stays within `W` and loses the 1: 1 + 1e8 - 1e8 + 0.25.
         block[24..27].copy_from_slice(&[1.0, 1e8, -1e8]);
-        block[641] = 0.25;
+        block[1793] = 0.25;
 
-        let mut expected = [0.0; 16];
+        let mut expected = [0.0; 32];
         expected[..2].copy_from_slice(&[1.25, 0.25]);
-        assert_eq!(weighted_sums(&block, &[1.0; 24], &[1.0; 16]), expected);
+        assert_eq!(weighted_sums(&block, &[1.0; 24], &[1.0; 32]), expected);
     }
 
     /// Changes one weight at a time and checks which gate, unit and source value
@@ -127,21 +127,21 @@ mod tests {
     fn every_weight_has_its_documented_position() {
         const CHANGE: f32 = 0.75;
         let x: [f32; 24] = std::array::from_fn(|j| (j as f32 + 1.0) / 16.0);
-        let old: [f32; 16] = std::array::from_fn(|i| (i as f32 + 1.0) / 32.0);
-        let mut weights = vec![0.0; 1968];
-        for i in 0..16 {
-            weights[CANDIDATE_U + 17 * i] = 1.0;
+        let old: [f32; 32] = std::array::from_fn(|i| (i as f32 + 1.0) / 32.0);
+        let mut weights = vec![0.0; 5472];
+        for i in 0..32 {
+            weights[CANDIDATE_U + 33 * i] = 1.0;
         }
 
         // Each entry is a weight's unit, its source value, and whether it is in U.
         let mut block = Vec::new();
-        for unit in 0..16 {
+        for unit in 0..32 {
             block.extend(x.map(|value| (unit, value, false)));
         }
-        for unit in 0..16 {
+        for unit in 0..32 {
             block.extend(old.map(|value| (unit, value, true)));
         }
-        block.extend((0..16).map(|unit| (unit, 1.0, false)));
+        block.extend((0..32).map(|unit| (unit, 1.0, false)));
         assert_eq!(3 * block.len(), weights.len());
 
         for index in 0..weights.len() {
@@ -153,7 +153,7 @@ mod tests {
             step(&weights, &x, &mut h);
             weights[index] = original;
 
-            for i in 0..16 {
+            for i in 0..32 {
                 let previous = f64::from(old[i]);
                 let (mut z, mut r, mut extra) = (0.5, 0.5, 0.0);
                 if i == unit {
@@ -175,21 +175,21 @@ mod tests {
     #[test]
     fn zero_weights_halve_the_memory() {
         let mut h = memory();
-        step(&[0.0; 1968], &inputs(), &mut h);
+        step(&[0.0; 5472], &inputs(), &mut h);
         assert_eq!(h, memory().map(|v| v / 2.0));
     }
 
     #[test]
     fn update_gate_at_one_keeps_memory_and_at_zero_replaces_it() {
         let mut weights = dense_weights();
-        weights[..656].fill(0.0);
-        weights[UPDATE_B..656].fill(SATURATE);
+        weights[..1824].fill(0.0);
+        weights[UPDATE_B..1824].fill(SATURATE);
         let mut h = memory();
         step(&weights, &inputs(), &mut h);
         assert_eq!(h, memory());
 
-        let mut weights = [0.0; 1968];
-        weights[UPDATE_B..656].fill(-SATURATE);
+        let mut weights = [0.0; 5472];
+        weights[UPDATE_B..1824].fill(-SATURATE);
         weights[CANDIDATE_B..].fill(0.25);
         step(&weights, &inputs(), &mut h);
         for value in h {
@@ -203,18 +203,18 @@ mod tests {
     #[test]
     fn units_mix_old_memory_through_the_source_reset_gate() {
         const CLOSED: usize = 5;
-        let mut weights = [0.0; 1968];
-        weights[UPDATE_B..656].fill(-SATURATE);
-        weights[RESET_B..1312].fill(SATURATE);
+        let mut weights = [0.0; 5472];
+        weights[UPDATE_B..1824].fill(-SATURATE);
+        weights[RESET_B..3648].fill(SATURATE);
         weights[RESET_B + CLOSED] = -SATURATE;
-        for i in 0..16 {
-            weights[CANDIDATE_U + 16 * i + (i + 15) % 16] = 1.0;
+        for i in 0..32 {
+            weights[CANDIDATE_U + 32 * i + (i + 31) % 32] = 1.0;
         }
         let old = memory();
         let mut h = old;
         step(&weights, &inputs(), &mut h);
         for (i, &value) in h.iter().enumerate() {
-            let source = (i + 15) % 16;
+            let source = (i + 31) % 32;
             let reset = if source == CLOSED { 0.0 } else { 1.0 };
             let expected = (reset * f64::from(old[source])).tanh();
             assert_close(value, expected, &format!("unit {i}"));
@@ -224,20 +224,20 @@ mod tests {
     #[test]
     fn memory_stays_finite_and_within_one() {
         // Both blend inputs at 1, with update gate biases from -20 to 20.
-        let mut weights = [0.0; 1968];
+        let mut weights = [0.0; 5472];
         weights[CANDIDATE_B..].fill(SATURATE);
-        for n in 0..160 {
-            for i in 0..16 {
-                weights[UPDATE_B + i] = (16 * n + i) as f32 / 64.0 - 20.0;
+        for n in 0..80 {
+            for i in 0..32 {
+                weights[UPDATE_B + i] = (32 * n + i) as f32 / 64.0 - 20.0;
             }
-            let mut h = [1.0; 16];
+            let mut h = [1.0; 32];
             step(&weights, &[0.0; 24], &mut h);
             assert!(h.iter().all(|v| v.abs() <= 1.0), "row {n}: {h:?}");
         }
 
         for scale in [1.0, 1e3, 1e30] {
             let weights: Vec<f32> = dense_weights().iter().map(|w| w * scale).collect();
-            let mut h: [f32; 16] = std::array::from_fn(|i| if i % 2 == 0 { 1.0 } else { -1.0 });
+            let mut h: [f32; 32] = std::array::from_fn(|i| if i % 2 == 0 { 1.0 } else { -1.0 });
             for _ in 0..200 {
                 step(&weights, &inputs(), &mut h);
                 assert!(h.iter().all(|v| v.abs() <= 1.0), "scale {scale}: {h:?}");
@@ -248,12 +248,12 @@ mod tests {
     #[test]
     #[should_panic(expected = "wrong GRU weight count")]
     fn rejects_a_missing_weight() {
-        step(&[0.0; 1967], &[0.0; 24], &mut [0.0; 16]);
+        step(&[0.0; 5471], &[0.0; 24], &mut [0.0; 32]);
     }
 
     #[test]
     #[should_panic(expected = "wrong GRU weight count")]
     fn rejects_an_extra_weight() {
-        step(&[0.0; 1969], &[0.0; 24], &mut [0.0; 16]);
+        step(&[0.0; 5473], &[0.0; 24], &mut [0.0; 32]);
     }
 }

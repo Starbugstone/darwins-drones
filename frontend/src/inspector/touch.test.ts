@@ -162,7 +162,7 @@ const comparison = (() => {
     const angle = lookAngle(i)! * Math.PI / 180
     return [pose.x + Math.cos(angle) * lookRange(i)! / 2, pose.y + Math.sin(angle) * lookRange(i)! / 2]
   })
-  const frame = (t: number) => ({ t, ...pose, hp: 80, memory: new Array(16).fill(0.5), choices: [0.2, 0.9, 0, 0.5], jets: [0.2, 0.75, 0, 0], rays })
+  const frame = (t: number) => ({ t, ...pose, hp: 80, memory: new Array(sizes.memory).fill(0.5), choices: [0.2, 0.9, 0, 0.5], jets: [0.2, 0.75, 0, 0], rays })
   const stats = { trials: 8, completion: 1, progress: 1, meanHp: 90, medianMs: 4200 }
   const latest = { finished: true, hp: 80, ms: 67, tape: { frames: [frame(0), frame(67)] } }
   return { seed: 77, early: latest, latest, earlyStats: stats, latestStats: stats }

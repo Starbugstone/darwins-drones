@@ -25,7 +25,7 @@ pub struct Layout {
 /// ```
 /// use dd_neural::Preset;
 ///
-/// type Experiment = Preset<3, 33, 10, 40, 7, 2>;
+/// type Experiment = Preset<4, 33, 10, 40, 7, 2>;
 /// let weights = vec![0.0; Experiment::PARAM_COUNT];
 /// let network = Experiment::from_slice(&weights)?;
 /// let mut state = Experiment::initial_state();
@@ -38,7 +38,7 @@ pub struct Layout {
 ///
 /// ```compile_fail
 /// use dd_neural::Preset;
-/// const COUNT: usize = Preset::<3, 33, 10, 0, 7, 2>::PARAM_COUNT;
+/// const COUNT: usize = Preset::<4, 33, 10, 0, 7, 2>::PARAM_COUNT;
 /// ```
 #[derive(Clone, Debug)]
 pub struct Preset<
@@ -139,11 +139,11 @@ impl<
     /// ±1e18 keep all sums finite. Wider presets need their own overflow check.
     /// A NaN input makes the outputs and memory NaN until [`Memory::reset`].
     ///
-    /// The game state has 16 memory values. A 40-unit GRU cannot use it.
+    /// The game state has 32 memory values. A 40-unit GRU cannot use it.
     ///
     /// ```compile_fail
     /// use dd_neural::{Preset, State};
-    /// type Experiment = Preset<3, 33, 10, 40, 7, 2>;
+    /// type Experiment = Preset<4, 33, 10, 40, 7, 2>;
     /// let network = Experiment::from_slice(&[0.0; Experiment::PARAM_COUNT]).unwrap();
     /// network.step(&[0.0; 33], &mut State::default());
     /// ```

@@ -2,6 +2,8 @@
 
 Train Nova for ten generations in **Open chamber**. You choose the cave and the rewards. The pilots steer. Compare the first and latest champions on unfamiliar caves.
 
+That last step matters most. The [monthly challenge](../monthly-championship.md), once it opens, takes place in a cave no bot has seen.
+
 ## Open the local game
 
 If you need the game, [build it from `develop`](build.md#choose-the-source) and [make a permanent copy](build.md#keep-a-permanent-copy) before you play.
@@ -120,7 +122,7 @@ An invalid value such as `-0.55` blocks a new run. Select **Fix reward values be
 1. Select Nova's name in the header. **Brain** opens on the champion of the last saved generation.
 2. Select a unit on the map to see the weights beside it. On a phone, use the arrows above the map to move one layer at a time.
 3. Select **Compare winners** to see how far each value differs from the first champion's. [Read one change](network-inspector.md#read-a-change-between-champions) under **Matrix**.
-4. Select **Short-term memory** to replay the 16 values from a recorded flight. The recording lasts until you reload the page, start or resume a level, or start over with another bot. A newer save also replaces or clears it.
+4. Select **Short-term memory** to replay the 32 values from a recorded flight. The recording lasts until you reload the page, start or resume a level, or start over with another bot. A newer save also replaces or clears it.
 5. Select **Results** in the section bar to see how this champion flew.
 
 The weights can't show whether Nova flies better. [Explore Pip's brain](network-inspector.md) explains what each view can and can't tell you.

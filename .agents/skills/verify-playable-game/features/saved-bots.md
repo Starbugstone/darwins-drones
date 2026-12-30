@@ -45,5 +45,5 @@ Preconditions: the baseline.
 - Browsers differ on local files. Do not promise that a moved or renamed offline file keeps its saves, or that it loses them.
 - A reload clears recordings and training rates, not scores.
 - Choosing between older saves happens once. The others stay on the device, but a guest cannot switch to them later without erasing the current bot.
-- A damaged save, or one from another version, is set aside and not erased. No drive covers this.
+- A damaged save, or one from another version, is set aside and not erased. The `memory` journey drives a save from an older game. No drive covers a damaged one.
 - Erasing, older saves, resume, several tabs and storage failures are driven only in the offline version.

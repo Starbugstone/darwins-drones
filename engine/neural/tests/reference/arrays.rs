@@ -19,7 +19,7 @@ fn sequence(seed: u32, length: usize, divisor: f32) -> Vec<f32> {
 }
 
 pub fn parameters() -> Vec<f32> {
-    sequence(1, 2992, 256.0)
+    sequence(1, 6688, 256.0)
 }
 
 pub fn inputs() -> [[f32; 31]; STEPS] {

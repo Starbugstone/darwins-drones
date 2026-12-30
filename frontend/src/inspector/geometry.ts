@@ -1,6 +1,8 @@
 import { layers, lookAngle, sizes, type Layer, type Unit } from './layout'
 
 export interface Point { x: number, y: number }
+/** The memory's ring: two half circles, joined by straight sides where the map has no room for a round one. */
+export interface Ring extends Point { radius: number, side: number }
 
 interface MapGeometry {
   width: number
@@ -11,7 +13,7 @@ interface MapGeometry {
   pip: Point
   /** Empty for a layer the map leaves out. */
   units: Record<Layer, Point[]>
-  ring: Point & { radius: number }
+  ring: Ring
   /** Pip again, between her four jets. */
   jets: Point
   headings: Record<Layer, Point>
@@ -20,7 +22,8 @@ interface MapGeometry {
 // Fixed pixels keep neighbouring units at least 24 px apart at every width.
 const shortLine = 70
 const longLine = 128
-const ringSize = 88
+/** From one memory cell to the next, along their ring. */
+const cellStep = 26
 /** Below this width the stages run down the page. */
 export const narrow = 778
 
@@ -30,9 +33,28 @@ function look(index: number, centre: Point): Point {
   return { x: centre.x + Math.cos(angle) * length, y: centre.y - Math.sin(angle) * length }
 }
 
-function onRing(index: number, centre: Point): Point {
-  const angle = (index / sizes.memory) * 2 * Math.PI - Math.PI / 2
-  return { x: centre.x + Math.cos(angle) * ringSize, y: centre.y + Math.sin(angle) * ringSize }
+/** As round as `widest` allows. The straight sides then make up the length that every cell needs. */
+function ringAt(x: number, widest: number): Ring {
+  const half = sizes.memory * cellStep / 2
+  const radius = Math.min(widest, half / Math.PI)
+  return { x, y: 0, radius, side: half - Math.PI * radius }
+}
+
+/** Clockwise from the top. */
+function onRing(index: number, { x, y, radius, side }: Ring): Point {
+  const half = sizes.memory / 2
+  // The left half is the right one, turned round.
+  const turned = index < half ? 1 : -1
+  const along = (index % half) / half * (Math.PI * radius + side) - Math.PI * radius / 2
+  const straight = Math.max(0, Math.min(side, along))
+  const angle = (along - straight) / radius
+  return { x: x + turned * Math.cos(angle) * radius, y: y + turned * (straight - side / 2 + Math.sin(angle) * radius) }
+}
+
+/** The direction that leaves the ring at one of its cells. */
+export function outward({ x, y, radius, side }: Ring, cell: Point): Point {
+  const middle = Math.max(y - side / 2, Math.min(y + side / 2, cell.y))
+  return { x: (cell.x - x) / radius, y: (cell.y - middle) / radius }
 }
 
 /** Each jet sits on the side it pushes Pip towards, in the order up, down, left, right. */
@@ -53,7 +75,7 @@ function wide(width: number): MapGeometry {
   const encoder = first + 64 + spare * 0.2
   const memory = encoder + 177 + spare * 0.25
   const decoder = memory + 137 + spare * 0.3
-  const ring = { x: memory, y: top + 262, radius: ringSize }
+  const ring = { ...ringAt(memory, 88), y: top + 262 }
   const column = (count: number, x: number, step: number, zigzag = 0) => times(count, i => ({
     x: x + (i % 2 ? zigzag : -zigzag), y: ring.y + (i - (count - 1) / 2) * step,
   }))
@@ -66,7 +88,7 @@ function wide(width: number): MapGeometry {
     units: {
       input: [...times(22, i => look(i, pip)), ...times(9, i => ({ x: first - 8, y: top + 212 + i * 34 }))],
       encoder: column(24, x.encoder, 21.5, 13),
-      memory: times(16, i => onRing(i, ring)),
+      memory: times(sizes.memory, i => onRing(i, ring)),
       decoder: column(12, x.decoder, 40),
       output: cross(jets, 37, 94),
     },
@@ -79,7 +101,8 @@ function tall(width: number, shown: readonly Layer[]): MapGeometry {
   const heading = 48
   const centre = width / 2
   const pip = { x: Math.max(88, centre - 40), y: 0 }
-  const ring = { x: centre, y: 0, radius: ringSize }
+  // The names beside the ring take 36 px on each side.
+  const ring = ringAt(centre, centre - 36)
   const jets = { x: centre, y: 0 }
   const units = Object.fromEntries(layers.map(layer => [layer, []])) as unknown as Record<Layer, Point[]>
   const headings = Object.fromEntries(layers.map(layer => [layer, { x: 0, y: 0 }])) as Record<Layer, Point>
@@ -104,9 +127,10 @@ function tall(width: number, shown: readonly Layer[]): MapGeometry {
       y = readings + 4 * pitch + 18
     } else if (layer === 'memory') {
       // A heading in larger text reaches past its row, so the top labels start lower.
-      ring.y = y + ringSize + 36
-      units.memory = times(16, i => onRing(i, ring))
-      y = ring.y + ringSize + 34
+      const reach = ring.radius + ring.side / 2
+      ring.y = y + reach + 36
+      units.memory = times(sizes.memory, i => onRing(i, ring))
+      y = ring.y + reach + 34
     } else if (layer === 'output') {
       jets.y = y + 118
       units.output = cross(jets, 64, 72)
@@ -136,7 +160,7 @@ export function weightMark(weight: number, scale: number, room: number) {
   return { shape: 'hollow', width: side, height: side } as const
 }
 
-export const traces = { look: 6, memory: 21, jet: 24, caption: 18 } as const
+export const traces = { look: 6, memory: 16, jet: 24, caption: 18 } as const
 
 /** Tops of the parts of the flight chart. Sensors come first, as they do in a decision. */
 export function traceLayout(looks: boolean, chosen: boolean) {
@@ -166,11 +190,9 @@ export function curve({ units, ring, tall }: MapGeometry, from: Unit, to: Unit):
   if (from.layer === to.layer) {
     if (from.index === to.index) {
       // A unit that feeds itself loops outside the ring.
-      const out = (turn: number, reach: number) => {
-        const angle = Math.atan2(a.y - ring.y, a.x - ring.x) + turn
-        return `${round(ring.x + Math.cos(angle) * reach)} ${round(ring.y + Math.sin(angle) * reach)}`
-      }
-      return `${start}C${out(-0.35, ring.radius + 42)} ${out(0.35, ring.radius + 42)} ${end}`
+      const { x, y } = outward(ring, a)
+      const out = (aside: number) => `${round(a.x + x * 34 - y * aside)} ${round(a.y + y * 34 + x * aside)}`
+      return `${start}C${out(-44)} ${out(44)} ${end}`
     }
     return `${start}Q${round(ring.x + (a.x + b.x - 2 * ring.x) * 0.12)} ${round(ring.y + (a.y + b.y - 2 * ring.y) * 0.12)} ${end}`
   }

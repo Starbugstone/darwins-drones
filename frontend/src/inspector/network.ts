@@ -1,6 +1,6 @@
 import { startRange, type Matrix } from './layout'
 
-/** All 2,992 numbers in storage order, or their differences. */
+/** Every weight and bias in storage order, or their differences. */
 export type Values = Float32Array | Float64Array
 
 interface Link {

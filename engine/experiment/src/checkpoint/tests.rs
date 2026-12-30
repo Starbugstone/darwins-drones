@@ -182,24 +182,24 @@ fn inspection_uses_the_first_tied_winner_even_after_a_level_change() {
 }
 
 #[test]
-fn inspection_preserves_float32_limits_and_layout_two_offsets() {
+fn inspection_preserves_float32_limits_and_layout_three_offsets() {
     let mut run = Session::new(&plan("gentle", 2).to_string(), 42).unwrap();
     run.advance_with(16, play);
     run.parents[0].weights[..5].copy_from_slice(&[-0.0, f32::from_bits(1), -1e18, 1e18, 0.1]);
     let report = check_inspection(&run);
-    assert_eq!(report["layout"], 2);
+    assert_eq!(report["layout"], 3);
     assert_eq!(report["inputOrder"], 2);
-    assert_eq!(report["dimensions"], json!([31, 24, 16, 12, 4]));
-    assert_eq!(report["parameters"], 2992);
+    assert_eq!(report["dimensions"], json!([31, 24, 32, 12, 4]));
+    assert_eq!(report["parameters"], 6688);
     assert_eq!(
         report["blocks"],
         json!([
             {"name":"encoder",   "rows":24,"cols":31,"w":0,   "u":null,"b":744},
-            {"name":"update",    "rows":16,"cols":24,"w":768, "u":1152,"b":1408},
-            {"name":"reset",     "rows":16,"cols":24,"w":1424,"u":1808,"b":2064},
-            {"name":"candidate", "rows":16,"cols":24,"w":2080,"u":2464,"b":2720},
-            {"name":"decoder",   "rows":12,"cols":16,"w":2736,"u":null,"b":2928},
-            {"name":"output",    "rows":4, "cols":12,"w":2940,"u":null,"b":2988}
+            {"name":"update",    "rows":32,"cols":24,"w":768, "u":1536,"b":2560},
+            {"name":"reset",     "rows":32,"cols":24,"w":2592,"u":3360,"b":4384},
+            {"name":"candidate", "rows":32,"cols":24,"w":4416,"u":5184,"b":6208},
+            {"name":"decoder",   "rows":12,"cols":32,"w":6240,"u":null,"b":6624},
+            {"name":"output",    "rows":4, "cols":12,"w":6636,"u":null,"b":6684}
         ])
     );
 }
@@ -549,7 +549,7 @@ fn new_cave_replays_the_old_winner_and_reassesses_both_sides_in_the_game() {
     );
     assert_eq!(
         actual["comparison"]["early"]["tape"]["frames"][0]["memory"],
-        json!(vec![0.0; 16])
+        json!(vec![0.0; 32])
     );
     assert!(reload(&run).advance(16) == run.advance(16));
     assert!(old.checkpoint().unwrap() == saved);
@@ -590,10 +590,10 @@ fn reject_all(bytes: &[u8], message: &str) {
 }
 
 #[test]
-fn v3_container_with_generator_3_and_first_generation_match_the_frozen_vector() {
+fn v4_container_with_generator_3_and_first_generation_match_the_frozen_vector() {
     // All candidates tie, so their weights follow the original SplitMix64
     // draws. A separate program worked these bytes out from the format alone.
-    // It also reproduces the vector frozen before the four jets.
+    // It also reproduces the vectors frozen for the two earlier containers.
     let mut run = Session::new(
         r#"{"population":16,"generations":10,"visible":0,"style":"gentle","preset":"balanced","weights":{"progress":0}}"#,
         42,
@@ -602,54 +602,68 @@ fn v3_container_with_generator_3_and_first_generation_match_the_frozen_vector() 
     let saved = run.checkpoint().unwrap();
     let header = concat!(
         r#"{"build":"dd-experiment@0.1.0","rules":{"motion":6,"input_order":2,"generator":3,"#,
-        r#""seed_schedule":1,"evolution":1,"rewards":6,"layout":2,"dimensions":[31,24,16,12,4],"parameters":2992},"#,
-        r#""seed":42,"random":9649665869363762986,"generation":1,"continued":false,"population":16,"#,
+        r#""seed_schedule":1,"evolution":1,"rewards":6,"layout":3,"dimensions":[31,24,32,12,4],"parameters":6688},"#,
+        r#""seed":42,"random":10718815429336910378,"generation":1,"continued":false,"population":16,"#,
         r#""generations":10,"visible":0,"style":"gentle","preset":"balanced","weights":["#,
         "4607182418800017408,0,4607182418800017408,4607182418800017408,4607182418800017408,",
         "4607182418800017408,4607182418800017408,4607182418800017408]}",
     );
-    assert_eq!(saved.len(), 192_055);
-    assert_eq!(&saved[..7], b"PIPS\x03\xec\x01");
-    assert_eq!(&saved[7..499], header.as_bytes());
-    let (records, sum) = saved[499..].split_last_chunk::<4>().unwrap();
+    assert_eq!(saved.len(), 428_600);
+    assert_eq!(&saved[..7], b"PIPS\x04\xed\x01");
+    assert_eq!(&saved[7..500], header.as_bytes());
+    let (records, sum) = saved[500..].split_last_chunk::<4>().unwrap();
     assert_eq!(
         &records[..12],
         &[0x8f, 0xc2, 0xf5, 0x3d, 0x59, 0x27, 0x2d, 0x3e, 0xb7, 0xc6, 0x73, 0xbe]
     );
-    assert_eq!(checksum(records), 0x14ea_1401);
-    assert_eq!(u32::from_le_bytes(*sum), 0xc7af_5f45);
+    assert_eq!(checksum(records), 0xd13b_b604);
+    assert_eq!(u32::from_le_bytes(*sum), 0x4736_7a87);
     assert!(Session::resume(&saved).unwrap().checkpoint().unwrap() == saved);
 }
 
 #[test]
-fn saves_from_before_the_four_jets_are_refused_in_rooms_and_routes() {
+fn saves_of_both_earlier_brains_are_refused_in_rooms_and_routes() {
     let mut routed = plan("chamber", 10);
     routed["route"] = json!({"version":4,"seed":7,"screens":2});
-    for (config, generator, old) in [(plan("chamber", 10), 3, 2), (routed, 4, 3)] {
+    for (config, generator, two_boosters) in [(plan("chamber", 10), 3, 2), (routed, 4, 3)] {
         let mut run = Session::new(&config.to_string(), 9).unwrap();
         run.advance_with(16, play);
         let saved = run.checkpoint().unwrap();
         assert!(Session::resume(&saved).is_ok());
 
-        // Everything the last two-booster game wrote before its records, which
-        // held two weights fewer per pilot.
-        let mut before = edit_header(&saved, |h| {
-            h["rules"] = json!({"motion":old,"input_order":1,"generator":generator,
-                "seed_schedule":1,"evolution":1,"rewards":old,"layout":1,
-                "dimensions":[32,24,16,12,2],"parameters":2990});
-        });
-        // Those rules stay unknown even if the save claims the new version.
-        reject_all(&before, "incompatible Pip checkpoint rules");
-        let records = records_start(&before);
-        before[4] = 2;
-        before.truncate(records + 16 * 4 * 2991 + 4);
-        reseal(&mut before);
-        reject_all(&before, "unsupported Pip checkpoint version 2, expected 3");
+        // Everything each earlier game wrote before its records: the last with
+        // two boosters, then the one with four jets and 16 memory values.
+        for (version, parameters, rules) in [
+            (
+                2,
+                2990,
+                json!({"motion":two_boosters,"input_order":1,"generator":generator,
+                "seed_schedule":1,"evolution":1,"rewards":two_boosters,"layout":1,
+                "dimensions":[32,24,16,12,2],"parameters":2990}),
+            ),
+            (
+                3,
+                2992,
+                json!({"motion":6,"input_order":2,"generator":generator,
+                "seed_schedule":1,"evolution":1,"rewards":6,"layout":2,
+                "dimensions":[31,24,16,12,4],"parameters":2992}),
+            ),
+        ] {
+            let mut before = edit_header(&saved, |h| h["rules"] = rules);
+            // Those rules stay unknown even if the save claims the new version.
+            reject_all(&before, "incompatible Pip checkpoint rules");
+            let records = records_start(&before);
+            before[4] = version;
+            before.truncate(records + 16 * 4 * (parameters + 1) + 4);
+            reseal(&mut before);
+            let refusal = format!("unsupported Pip checkpoint version {version}, expected 4");
+            reject_all(&before, &refusal);
+        }
     }
 }
 
 #[test]
-fn v3_saves_require_generator_4_only_for_routes() {
+fn v4_saves_require_generator_4_only_for_routes() {
     let mut config = plan("random", 10);
     let mut original = Session::new(&config.to_string(), 9).unwrap();
     original.advance_with(16, play);
@@ -665,7 +679,7 @@ fn v3_saves_require_generator_4_only_for_routes() {
     assert!(expected.get("route").is_none());
     expected["rules"]["generator"] = json!(4);
     expected["route"] = config["route"].clone();
-    assert_eq!(&saved[..5], b"PIPS\x03");
+    assert_eq!(&saved[..5], b"PIPS\x04");
     assert_eq!(header(&saved), expected);
     // With identical synthetic trials only the header and checksum change.
     assert!(
@@ -803,11 +817,11 @@ fn all_readers_reject_incompatible_versions_rules_and_same_length_layouts() {
     });
     old[4] = 1;
     reseal(&mut old);
-    reject_all(&old, "version 1, expected 3");
+    reject_all(&old, "version 1, expected 4");
     let mut future = saved.clone();
-    future[4] = 4;
+    future[4] = 5;
     reseal(&mut future);
-    reject_all(&future, "version 4, expected 3");
+    reject_all(&future, "version 5, expected 4");
 
     let other_build = edit_header(&saved, |h| h["build"] = json!("dd-experiment@0.2.0"));
     reject_all(&other_build, "incompatible Pip checkpoint build");
@@ -819,11 +833,11 @@ fn all_readers_reject_incompatible_versions_rules_and_same_length_layouts() {
         ("seed_schedule", json!(2)),
         ("evolution", json!(2)),
         ("rewards", json!(7)),
-        ("layout", json!(1)),
-        ("parameters", json!(2991)),
-        ("dimensions", json!([32, 24, 16, 12, 4])),
-        // These different dense layer widths still give exactly 2,992 values.
-        ("dimensions", json!([31, 3, 16, 92, 4])),
+        ("layout", json!(2)),
+        ("parameters", json!(6687)),
+        ("dimensions", json!([31, 24, 16, 12, 4])),
+        // These other widths still give exactly 6,688 values.
+        ("dimensions", json!([31, 18, 34, 18, 4])),
     ] {
         let bad = edit_header(&saved, |h| h["rules"][field] = changed);
         reject_all(&bad, "incompatible Pip checkpoint rules");

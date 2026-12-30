@@ -19,7 +19,7 @@ The [training guides](training/README.md) describe the local game. The sections 
 | Workload and saves | One worker runs training, even with no visible bots. The browser stores [each bot's checkpoint](training/bot-memory.md) locally. Cloud saves and ranked submissions remain planned. |
 | Reactions and sound | A portrait of the watched pilot shows [her expression, HP, and latest event](training/pip-reactions.md). **Group** marks events as rewards or penalties. **Compare** is unscored. One sound setting covers flights and the Workshop. It's on for a new player and remembers one who turns it off. Sound has five volumes. |
 | Guest bots | A guest trains [one bot for each browser profile and address](training/bot-memory.md#one-bot-without-an-account). Older bots stay on the device, unchanged and inactive. If the browser allows no saves, the bot lasts as long as the tab. If the saves may exist but can't be opened, the game [asks before it plays without them](training/bot-memory.md#play-without-saving). The game says that accounts aren't open yet. It has no sign-up form and uploads no saves. |
-| Network view | The [Brain page](training/network-inspector.md) reads the saved champion's 2,992 weights and biases with the shared engine. It can't change, export, or upload them. It also shows changes since an earlier champion, and recorded sensors, memory, and jets while the tab holds that flight. |
+| Network view | The [Brain page](training/network-inspector.md) reads the saved champion's 6,688 weights and biases with the shared engine. It can't change, export, or upload them. It also shows changes since an earlier champion, and recorded sensors, memory, and jets while the tab holds that flight. |
 | Cave art | Each course takes one of [eight illustrated places](training/levels.md#read-the-scenery) from its seed and obstacles. The art never changes contact. |
 
 Both generators use 120 ticks per game second and one decision every four ticks. The name `practice-parity-v4` identifies the [test suite](training/results.md#node-and-chromium-agreement). Its recorded comparison used generator v3. Measure scrolling routes separately.
@@ -42,7 +42,7 @@ Use a lightweight custom Rust solver for 2D rigid bodies. The reference drone st
 | Sensors and neural decisions | 30 Hz, once every four physics ticks |
 | Starting health | 100 HP |
 
-**30 December 2026.** Four jets replace the two engines. They push Pip up, down, left, and right in fixed screen directions, and each has its own power from zero to full. She no longer turns, so there is no torque, angular drag, or backward flight. She leans a little for show. Every bot trained before this change starts again from zero, and [keeps its name and look](training/bot-memory.md#a-bot-from-before-the-four-jets).
+**30 December 2026.** Four jets replace the two engines. They push Pip up, down, left, and right in fixed screen directions, and each has its own power from zero to full. She no longer turns, so there is no torque or angular drag. Her left jet can still fly her backwards. She leans a little for show. Every bot trained before this change starts again from zero, and [keeps its name and look](training/bot-memory.md#a-bot-from-before-the-four-jets).
 
 Include linear and angular drag, rotational inertia, gradual thrust response, friction, restitution, and support for environmental wind. Let drag and thrust determine speed. Measure collision damage using velocity into the surface, charging once per distinct impact. Tune thresholds, drag coefficients, and engine response against controlled tests.
 
@@ -68,6 +68,8 @@ All chassis share the same 32 inputs and two outputs. Use drone-relative sensor 
 Document exact ray angles, coordinate signs, normalisation, and initial values before recording pilots. Version the input order with the network. A pilot has its own recurrent state. Reset it before each independent flight.
 
 Use Float32 values. Feed the 32 inputs through a 24-unit dense layer, a gated recurrent unit with 16 memory units, and a 12-unit dense layer. Use tanh for the dense hidden layers and standard GRU gates. Two sigmoid outputs control left and right thrust between zero and one. Keep this architecture fixed initially. Benchmark a feedforward pilot internally. Player-configurable architectures come later.
+
+**30 December 2026.** The recurrent unit has 32 memory units instead of 16, and every bot starts again from zero. The other layers stay the same width. The aim is room for harder caves. [Tests so far](training/evolution.md#does-a-larger-memory-help) show no reliable gain in finishes.
 
 ## Evolution and rewards
 

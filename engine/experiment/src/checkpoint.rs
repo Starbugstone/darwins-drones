@@ -1,4 +1,4 @@
-//! Private Pip save v3. A small bounded header describes the exact number and
+//! Private Pip save v4. A small bounded header describes the exact number and
 //! order of fixed-size records. Never persist game frames or recurrent state.
 
 use dd_neural::Network;
@@ -10,9 +10,10 @@ use crate::{
 };
 
 const MAGIC: &[u8; 4] = b"PIPS";
-// Version 3 came with four jets. A game that knows only version 2 stops at this
-// byte with a clear message, whatever the header holds.
-const VERSION: u8 = 3;
+// Version 3 came with four jets and version 4 with 32 memory values. A game that
+// knows only an earlier version stops at this byte with a clear message,
+// whatever the header holds.
+const VERSION: u8 = 4;
 const MAX_HEADER: usize = 2048;
 const PILOT_BYTES: usize = (Network::PARAM_COUNT + 1) * size_of::<f32>();
 
@@ -26,9 +27,9 @@ const RULES: Rules = Rules {
     seed_schedule: 1,
     evolution: 1,
     rewards: 6,
-    layout: 2,
-    dimensions: [31, 24, 16, 12, 4],
-    parameters: 2992,
+    layout: 3,
+    dimensions: [31, 24, 32, 12, 4],
+    parameters: 6688,
 };
 
 // Rooms and routes share motion 6, which brought the four jets, and rewards 6,
@@ -217,7 +218,7 @@ impl<'a> Checkpoint<'a> {
             if !(Pilot::MIN_SIGMA..=Pilot::MAX_SIGMA).contains(&sigma) {
                 return Err("checkpoint mutation strength out of range".into());
             }
-            // dd-neural's finite arithmetic guarantee for layout 2.
+            // dd-neural's finite arithmetic guarantee for layout 3.
             if !weights.all(|w| w.abs() <= 1e18) {
                 return Err("checkpoint weight out of range".into());
             }

@@ -10,7 +10,7 @@ mod memory;
 
 use super::*;
 use crate::{evolution::COURSES, score::Outcomes, Score, Session, Terms};
-use dd_neural::PARAM_COUNT;
+use dd_neural::{HIDDEN, PARAM_COUNT};
 use serde::Serialize;
 
 type Point = [f32; 2];

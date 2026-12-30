@@ -20,7 +20,7 @@ interface GuestView {
   incompatible?: BotMeta
   /** How many of the archived bots can't fly any more. */
   retired?: number
-  /** A bot from before the four jets. The fresh one takes over its name, look and plan. */
+  /** A bot whose brain has an older shape. The fresh one takes over its name, look and plan. */
   before?: Before
 }
 

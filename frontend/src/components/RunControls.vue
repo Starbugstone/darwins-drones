@@ -25,7 +25,7 @@ const session = useSession()
 const guest = useGuestView()
 const slot = computed(() => guest.status)
 const broken = computed(() => session.guestSlot?.incompatible)
-/** A bot trained before the four jets. The fresh one has its name and look until it is saved. A failed start has more urgent news. */
+/** A bot whose brain has an older shape. The fresh one has its name and look until it is saved. A failed start has more urgent news. */
 const before = computed(() => slot.value === 'empty' && !session.active && session.phase !== 'failed' ? session.guestSlot?.before : undefined)
 const stuck = computed(() => needsReload(session.memory))
 const primary = ref<HTMLButtonElement>()
@@ -59,7 +59,7 @@ const t = computed(() => props.lang === 'fr' ? {
   done: 'Entraînement terminé', cancelled: 'Entraînement arrêté', failed: 'Entraînement interrompu',
   compare: 'Comparer les vols', start: 'Démarrer', pause: 'Pause', resume: 'Reprendre', cancel: 'Arrêter', again: 'Nouvel essai', next: 'Niveau suivant', retry: 'Réessayer',
   // The bot's name comes first in these four.
-  jets: ' a quatre nouveaux propulseurs, donc son entraînement repart de zéro. Son nom et son look ne changent pas.',
+  grown: ' a maintenant une plus grande mémoire, donc son entraînement repart de zéro. Son nom et son look ne changent pas. L’ancien bot reste sur cet appareil, inchangé.',
   onward: ' garde ses acquis : le niveau suivant part de ses pilotes entraînés, avec vos réglages actuels.',
   resuming: ' garde ses acquis. La reprise continue ce niveau après la dernière génération terminée.',
   onwardMissed: ' a perdu sa dernière génération. Le niveau suivant part de la dernière qui a été gardée, avec vos réglages actuels.',
@@ -101,7 +101,7 @@ const t = computed(() => props.lang === 'fr' ? {
   fixRewards: 'Fix reward values before starting',
   done: 'Training complete', cancelled: 'Training stopped', failed: 'Training interrupted',
   compare: 'Compare flights', start: 'Start training', pause: 'Pause training', resume: 'Resume', cancel: 'Stop', again: 'New run', next: 'Next level', retry: 'Try again',
-  jets: ' has four new jets, so her training starts from zero. Her name and look are the same.',
+  grown: ' has a bigger memory now, so her training starts from zero. Her name and look are the same. The old bot stays on this device, unchanged.',
   onward: '’s pilots keep what they’ve learned. Next level continues from them with your current settings.',
   resuming: '’s pilots keep what they’ve learned. Resuming continues this level from the last complete generation.',
   onwardMissed: '’s latest generation is lost. Next level continues from the last one that was kept, with your current settings.',
@@ -228,7 +228,7 @@ watch(() => session.phase, async phase => {
       <span role="alert">{{ t.unsaved[unsaved] }} {{ risk }}</span>
       <button type="button" @click="emit('openBot')">{{ t.openBot }}</button>
     </p>
-    <p v-if="before" class="notice" data-tone="info" data-testid="bot-reset"><span><bdi>{{ before.name }}</bdi>{{ t.jets }}</span></p>
+    <p v-if="before" class="notice" data-tone="info" data-testid="bot-reset"><span><bdi>{{ before.name }}</bdi>{{ t.grown }}</span></p>
     <p v-if="slot !== 'choose' && slot !== 'blocked' && !before && !session.active && (session.phase !== 'ready' || nextLevel || session.incompatibleSave)" class="notice" :data-tone="session.incompatibleSave || session.phase === 'failed' ? 'alert' : nextLevel ? 'warning' : 'info'">
       <span v-if="session.incompatibleSave" role="alert">{{ t.incompatible }} {{ session.guestSlot ? t.keep : t.other }}</span>
       <template v-else>
