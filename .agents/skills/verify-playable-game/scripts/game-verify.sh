@@ -65,7 +65,7 @@ healthy() {
   ours "$(field server)" || { echo 'BAD      this run no longer has its server'; return 1; }
   curl -fsS --noproxy '*' --max-time 5 "$url" | cmp -s - "$run/src/frontend/dist/index.html" ||
     { echo "BAD      $url does not serve this run's game"; return 1; }
-  manifest | cmp -s - "$run/source.sha256" ||
+  [[ $(manifest) == "$(<"$run/source.sha256")" ]] ||
     { echo 'BAD      the game or its tests changed since launch; clean this run and launch again'; return 1; }
   echo "ok       the Vue game is at $url"
   echo "offline  $run/src/frontend/dist-offline/index.html"
