@@ -22,7 +22,15 @@ fetch_artifact() {
   git -C "$repo" archive "$artifact" -- public source.json | tar -xf - -C "$game/$2"
 }
 fetch_artifact ce9803a7c6d6ed2b949c2b9d72525808a0950086 first
-fetch_artifact "$served" served
+# Only for a game on preprod that can't be played through: name its artifact, and an older one to start from.
+# See "If the rehearsal fails" in docs/deployment.md. It stops applying once preprod has a newer artifact.
+skipped='' older=''
+start=$served
+if [[ "$served" == "$skipped" ]]; then
+  start=${older:?Name the older artifact to start from}
+  echo "::warning::Saves from the game on preprod ($skipped) are not rehearsed. Starting from $older instead."
+fi
+fetch_artifact "$start" served
 
 [[ "$(node --version)" == v24.19.0 ]]
 if [[ $(wasm-bindgen --version 2>/dev/null) != "wasm-bindgen 0.2.100" ]]; then

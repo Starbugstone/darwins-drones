@@ -82,6 +82,25 @@ If any of this fails, nothing is published. A new save format therefore needs a 
 
 One set of scripts plays every release: [play-preprod.mjs](../tests/o2switch/play-preprod.mjs), and the journey's [deck.mjs](../frontend/verification/journey/deck.mjs) and [guest.mjs](../frontend/verification/journey/guest.mjs). If a pull request changes a control that they use, make them accept both versions until the new one is on preprod. If you revert that pull request, keep the scripts that accept both.
 
+### If the rehearsal fails
+
+Preprod keeps the game it has, so players notice nothing. If the new game broke the save, fix the game. Otherwise the way out is a rerun or an ordinary pull request. Nobody needs the host. Never push to `deploy-preprod` by hand or switch the rehearsal off.
+
+| What the log shows | What to do |
+| --- | --- |
+| A download, an install or a timeout failed | Choose **Re-run all jobs** on the newest `develop` run. |
+| `deploy-preprod has moved since the save rehearsal` | The same. Another run published first, so saves must be rehearsed from that game. |
+| The script can't find a control that a player can see and use | Fix the script in a pull request, so that it accepts both the old and the new control. Merging the fix publishes the game. |
+| The rehearsal stops in the game already on preprod, before it reaches the new one | Skip that game once, as described below. |
+
+In the last case every pull request fails, even one that reverts the new game. A host rollback doesn't help, because the rehearsal starts from the `deploy-preprod` branch. **Skipping a game leaves its saves untested, so the owner must agree each time.**
+
+1. List the artifacts with `git log origin/deploy-preprod`. The first one is the game to skip. Choose the newest one below it that serves a different game and still plays.
+2. In [build-preprod.sh](../scripts/build-preprod.sh), put both full commit IDs in the line `skipped='' older=''`. Name the skipped game and the owner's agreement in the pull request.
+3. Merge it. CI follows a bot from the older game to the new one, shows a warning that names the skipped artifact, and publishes as usual.
+
+The line stops applying by itself once preprod has a newer artifact. Empty it in the next pull request.
+
 ### Test locally
 
 Use Linux with Git, PHP 8.3, Docker and the [game build prerequisites](training/build.md). Run from the repository root. The build uses the last commit, or the one you name after the directory, and leaves out uncommitted changes. The production fixture works independently with `bash tests/o2switch/site-test.sh production`. The preprod fixture needs Playwright's Chromium system libraries. Both fixtures publish to disposable local repositories and run Apache on loopback.
