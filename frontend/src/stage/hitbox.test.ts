@@ -286,10 +286,7 @@ it('keeps both rings together on identical recordings but never borrows a hit fo
   stage.dispose()
 })
 
-it('marks a crash once when both roles show the same recording', () => {
-  const { ctx, stage, props, names } = testStage()
-  const styles: string[] = []
-  Object.defineProperty(ctx, 'fillStyle', { set: (style: string) => { styles.push(style) } })
+function sharedWallCrash() {
   const tape: Tape = {
     length: 128, screenWidth: 64, height: 44, gate: 64, finish: 123,
     floor: [[0, 4], [128, 4]], roof: [[0, 35], [128, 35]],
@@ -299,8 +296,15 @@ it('marks a crash once when both roles show the same recording', () => {
   const leadEvents = [hit(7200, 126.75, 19, 0, 0), { t: 7200, kind: 'loss' as const }]
   const latest = { ...run, tape: { ...tape, leadEvents } }
   const stats = { trials: 1, completion: 0, progress: 0, meanHp: 0, medianMs: null }
-  const same = { seed: 1, early: structuredClone(run), latest, earlyStats: stats, latestStats: stats }
-  const tied = { ...same, early: structuredClone(run) }
+  return { seed: 1, early: structuredClone(run), latest, earlyStats: stats, latestStats: stats }
+}
+
+it('marks a crash once when both roles show the same recording', () => {
+  const { ctx, stage, props, names } = testStage()
+  const styles: string[] = []
+  Object.defineProperty(ctx, 'fillStyle', { set: (style: string) => { styles.push(style) } })
+  const same = sharedWallCrash()
+  const tied = structuredClone(same)
   tied.early.tape.frames[0]!.x = 123
   const poofs = (comparison: typeof same) => {
     styles.length = 0
@@ -308,6 +312,30 @@ it('marks a crash once when both roles show the same recording', () => {
     return styles.filter(style => style === '#b9a4ea').length
   }
   for (const [pair, expected] of [[same, 1], [tied, 2], [same, 1]] as const) expect(poofs(pair)).toBe(expected)
+  stage.dispose()
+})
+
+it('clears the shared crash burst in Follow and keeps both names on a short stage', () => {
+  const { ctx, stage, props, names } = testStage()
+  const comparison = sharedWallCrash()
+  const contact = { ...emptyPose(), index: 1, x: 126.75, y: 19, ended: true }
+  drawScene.mockImplementation((camera: Camera) => camera.focus(contact, true))
+  const labels: number[] = []
+  vi.spyOn(ctx, 'fillText').mockImplementation(() => { labels.push(ctx.translate.mock.lastCall![1]) })
+  for (const height of [489, 352, 489]) {
+    labels.length = 0
+    stage.render({ ...props, comparison, timeMs: 7200 }, 848, height, 1, true, true, names)
+    const { view } = drawScene.mock.lastCall![0] as Camera
+    const y = view.y(contact.y), radius = flightRadius(view)
+    expect(view.x(contact.x) + radius).toBeCloseTo(view.x(128))
+    expect(labels).toHaveLength(2)
+    // The dashed name is drawn first, below the solid one.
+    const gap = height === 489 ? 3.2 * radius + 2 : radius
+    expect(labels[0]! - 11).toBeGreaterThan(y + gap)
+    expect(labels[1]! + 11).toBeLessThan(y - gap)
+    expect(labels[0]! + 11).toBeLessThan(height)
+    expect(labels[1]! - 11).toBeGreaterThan(60)
+  }
   stage.dispose()
 })
 

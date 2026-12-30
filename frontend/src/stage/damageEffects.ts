@@ -16,6 +16,7 @@ const starMs = 320
 const sparkMs = 460
 const smokeMs = 900
 const puffMs = 600
+export const crashScale = 3.2
 
 function noise(seed: number, k: number) {
   let n = Math.imul(seed ^ Math.imul(k + 1, 0x9e3779b1), 0x85ebca6b)
@@ -144,7 +145,7 @@ function poof(ctx: Context, x: number, y: number, scale: number, seed: number, a
   const alpha = ctx.globalAlpha
   if (age < starMs && !plain) {
     ctx.globalAlpha = alpha * clamp((starMs - age) / 190, 0, 1)
-    star(ctx, x, y, scale * (2.1 + 1.1 * settle(age / 210)), scale * 3.2, seed, 12, ends)
+    star(ctx, x, y, scale * (2.1 + 1.1 * settle(age / 210)), scale * crashScale, seed, 12, ends)
     ctx.globalAlpha = alpha
   }
   lobes(ctx, x, y, scale, seed, p, count, 2, 1, 0, ends)

@@ -1,7 +1,7 @@
 import { toRaw } from 'vue'
 import { paintCavern, sceneryKey } from './cavern'
 import { readDamage } from './damage'
-import { damageEffects } from './damageEffects'
+import { crashScale, damageEffects } from './damageEffects'
 import { drawGateCue, gateCue } from './gates'
 import { caveMask, clipFlight, flightRadius, readFlightPose } from './hitbox'
 import { comparisonTags, crowdOpacity, marker, rays, sprite, stamp, stopped, trail } from './markers'
@@ -247,7 +247,8 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
     ctx.restore()
     const cue = gateCue(camera, lead, props.lang)
     if (!sample && runs) {
-      tags.layout(camera, names, lead, poses[1]!, cue)
+      const sharedCrash = sharedRecording && lead.ended && runs.latest.tape.frames[lead.index]?.hp === 0
+      tags.layout(camera, names, lead, poses[1]!, cue, sharedCrash ? Math.max(radius, 7) * crashScale : 0)
       tags.draw(ctx)
     }
     if (lead.index < 0) gpu?.clear()
