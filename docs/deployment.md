@@ -352,7 +352,7 @@ control status
 
 - It refuses links that could take a build outside its own folder. The original wrote `release.txt` before it looked, so a link with that name could change a file outside the release.
   - **`custom`, which this project uses:** the [build step](../scripts/o2switch/build.sh) copies into a new, empty folder and keeps links as links, so it can't write through one. The controller then checks the public files before it writes to them.
-  - **The two Vite profiles:** Composer, npm and the build follow links. Before the first of them runs, no link in the commit may lead out of it or to nothing, and the frontend and backend must be real folders. The build's output is checked again before it is copied. The Symfony profile then moves the backend into the release, so its links are checked once more from there, including those that Composer or the build made. The original published files from a linked frontend folder.
+  - **The two Vite profiles:** Composer, npm and the build follow links. Before the first of them runs, no link in the commit may lead out of it or to nothing, and the frontend and backend must be real folders. The build's output is checked again before it is copied. The Symfony profile then moves the backend into the release, so its links are checked once more from there, including those that Composer or the build made. Replace links from the backend to the rest of the repository with real files. The original published files from a linked frontend folder.
 - It deletes only old release logs. The original could also delete `cron.log` and `control.log`.
 - It moves `control.log` to `control.log.previous` above 1 MB, as `run.sh` does for `cron.log`. The original stopped recording there for good at 2 MB.
 
