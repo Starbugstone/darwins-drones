@@ -312,8 +312,8 @@ it.each([undefined, { use2d: true }])('paints the puffs under the look lines and
   expect(shared).toBeGreaterThan(4)
   expect(puffs(frames.map(p => ({ ...p, x: 50 })), frames, 100)).toBe(2 * shared)
   expect(puffs(older, frames, 100)).toBe(shared)
-  // Two jets, each with its hot middle.
-  expect(puffs(older, frames, 100, false)).toBe(4)
+  // Two jets, each with its hot middle, and a glow behind the strong one.
+  expect(puffs(older, frames, 100, false)).toBe(5)
   expect(puffs(older, older, 100)).toBe(0)
   expect(puffs(structuredClone(frames), frames, 133)).toBe(0)
   stage.dispose()

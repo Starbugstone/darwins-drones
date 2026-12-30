@@ -17,18 +17,18 @@ const turn = Math.PI * 2
 const away = [[0, 1], [0, -1], [1, 0], [-1, 0]] as const
 
 // Every picture lives in one canvas, already turned each way, so a puff is a
-// single drawImage. A cell is 128 by 64 pixels along its own direction. The
-// cloud and its outline fill 104 by 52 of them and the glow has the rest.
-const long = 128, wide = 64, fill = 104 / 128, body = 52 / 64
+// single drawImage. A cell is 128 by 96 pixels along its own direction. The
+// cloud and its outline fill 104 by 62 of them and the glow has the rest.
+const long = 128, wide = 96, fill = 104 / 128, body = 62 / 96
 const cells = [[0, 0], [wide, 0], [2 * wide, 0], [2 * wide, wide]] as const
-const block = 2 * wide + long
+const block = 2 * wide + long, rowHeight = 2 * wide
 const rows: Record<JetRole, number> = { latest: 0, early: 1, other: 2 }
 const tones: Record<JetRole, string> = { latest: cyan, early: amber, other: '#cfc4ff' }
 
 function paintAtlas() {
   const canvas = document.createElement('canvas')
   canvas.width = 2 * block + wide
-  canvas.height = 3 * long
+  canvas.height = 3 * rowHeight
   const ctx = canvas.getContext('2d')!
 
   // The dashed pilot has dashed puffs: three separate beads instead of a
@@ -37,19 +37,19 @@ function paintAtlas() {
     ctx.beginPath()
     if (role !== 'early') {
       ctx.moveTo(0, -5 - grow)
-      ctx.lineTo(62, -14 - grow)
-      ctx.lineTo(62, 14 + grow)
-      ctx.lineTo(0, 5 + grow)
+      ctx.quadraticCurveTo(34, -9 - grow, 60, -23 - grow)
+      ctx.lineTo(60, 23 + grow)
+      ctx.quadraticCurveTo(34, 9 + grow, 0, 5 + grow)
       ctx.closePath()
     }
-    for (const [u, v, r] of role === 'early' ? [[9, 0, 7], [37, 0, 12], [78, 0, 20]] : [[66, -9, 11], [66, 9, 11], [84, 0, 14]]) {
+    for (const [u, v, r] of role === 'early' ? [[9, 0, 8], [37, 0, 14], [77, 0, 21]] : [[64, -13, 12], [62, 14, 11], [81, -7, 15], [85, 8, 13], [70, 3, 13]]) {
       ctx.moveTo(u! + r! + grow, v!)
       ctx.arc(u!, v!, r! + grow, 0, turn)
     }
   }
 
   for (const role of ['latest', 'early', 'other'] as const) {
-    const tone = tones[role], top = rows[role] * long
+    const tone = tones[role], top = rows[role] * rowHeight
     const paint = ctx.createLinearGradient(0, 0, 104, 0)
     paint.addColorStop(0, '#ffffff')
     paint.addColorStop(.3, tone)
@@ -71,19 +71,19 @@ function paintAtlas() {
           ctx.fillStyle = heat
           ctx.beginPath()
           if (role === 'early') {
-            for (const [u, r] of [[9, 4], [37, 7], [76, 12]] as const) {
+            for (const [u, r] of [[9, 4], [37, 8], [75, 12]] as const) {
               ctx.moveTo(u + r, 0)
               ctx.arc(u, 0, r, 0, turn)
             }
           } else {
             ctx.moveTo(0, -4)
-            ctx.quadraticCurveTo(50, -13, 92, 0)
-            ctx.quadraticCurveTo(50, 13, 0, 4)
+            ctx.quadraticCurveTo(54, -22, 92, 0)
+            ctx.quadraticCurveTo(54, 22, 0, 4)
           }
           ctx.fill()
         } else {
           ctx.shadowColor = tone
-          ctx.shadowBlur = 11
+          ctx.shadowBlur = 16
           outline(role, 6)
           ctx.fillStyle = ink
           ctx.fill()
@@ -95,6 +95,7 @@ function paintAtlas() {
         ctx.restore()
       }
     }
+    // A round wisp of gas, then the wide glow behind a strong push.
     const x = 2 * block + wide / 2, y = top + wide / 2
     const wisp = ctx.createRadialGradient(x, y, 0, x, y, wide / 2)
     wisp.addColorStop(0, '#ffffff')
@@ -104,6 +105,12 @@ function paintAtlas() {
     wisp.addColorStop(1, ink + '00')
     ctx.fillStyle = wisp
     ctx.fillRect(x - wide / 2, y - wide / 2, wide, wide)
+    const flare = ctx.createRadialGradient(x, y + wide, 0, x, y + wide, wide / 2)
+    flare.addColorStop(0, tone + 'cc')
+    flare.addColorStop(.45, tone + '55')
+    flare.addColorStop(1, tone + '00')
+    ctx.fillStyle = flare
+    ctx.fillRect(x - wide / 2, y + wide / 2, wide, wide)
   }
   return canvas
 }
@@ -114,12 +121,20 @@ function noise(k: number, jet: number) {
   return ((n ^ (n >>> 16)) >>> 0) / 4294967296
 }
 
-// A fifth, half and full power are about .7, 1.4 and 2.4 times her radius
-// long. Untrained pilots hold every jet near half, so that has to stay modest.
-const puffLength = (power: number) => 2.4 * power ** .8
-const puffWidth = (power: number) => .3 + .66 * power
-// Below this a jet is idling and its puff would be less than a pixel.
+// Pilots who haven't learned to rest a jet hold all four near half power. Low
+// and middle powers stay small, thin and faint so that a strong push flares up:
+// a fifth, half and full power are about .6, 1 and 2.7 times her radius long.
+const puffLength = (power: number) => .55 + 2.15 * power ** 2.2
+const puffWidth = (power: number) => .34 + .97 * power ** 1.8
+const puffLight = (power: number) => .42 + .58 * power ** 1.5
+// In a group only the strong pushes of the others should catch the eye.
+const distantLight = (power: number) => .22 + .78 * power ** 2
+// A brain can't quite switch a jet off. Less than this counts as off.
 const idle = .015
+/** Small views keep the puffs of the followed pilots large enough to see. */
+const puffScale = (radius: number) => Math.max(radius, 8)
+/** Room beside the ring for a puff of up to half power. */
+export const puffRoom = (radius: number) => puffScale(radius) * 1.05
 
 const stepMs = 45
 const wispMs = 300
@@ -145,12 +160,12 @@ export function jetEffects() {
     length /= fill
     width /= body
     const w = dx ? length : width, h = dx ? width : length
-    ctx.drawImage(atlas!, left + (hot ? block : 0), rows[role] * long + top, dx ? long : wide, dx ? wide : long,
+    ctx.drawImage(atlas!, left + (hot ? block : 0), rows[role] * rowHeight + top, dx ? long : wide, dx ? wide : long,
       x + dx * along - w / 2, y + dy * along - h / 2, w, h)
   }
 
-  function wisp(role: JetRole, x: number, y: number, size: number) {
-    ctx.drawImage(atlas!, 2 * block, rows[role] * long, wide, wide, x - size / 2, y - size / 2, size, size)
+  function round(role: JetRole, x: number, y: number, size: number, flare = false) {
+    ctx.drawImage(atlas!, 2 * block, rows[role] * rowHeight + (flare ? wide : 0), wide, wide, x - size / 2, y - size / 2, size, size)
   }
 
   // What left the nozzles a moment ago. It keeps going while the jet is on,
@@ -172,12 +187,12 @@ export function jetEffects() {
         const [dx, dy] = away[jet]!
         const side = noise(k, jet) - .5, length = scale * puffLength(power)
         const reach = radius + length * (.5 + .7 * q), off = side * scale * puffWidth(power) * (.3 + .7 * q)
-        ctx.globalAlpha = opacity * (.2 + .5 * power) * (1 - q) ** 1.5
-        wisp(role, x + dx * reach + dy * off, y + dy * reach + dx * off, scale * (.35 + .5 * power) * (.7 + .7 * q))
+        ctx.globalAlpha = opacity * (.12 + .6 * power ** 1.5) * (1 - q) ** 1.5
+        round(role, x + dx * reach + dy * off, y + dy * reach + dx * off, scale * (.35 + .5 * power) * (.7 + .7 * q))
         if (power < strong || (k + jet) % 2) continue
         const far = radius + length * (.7 + 1.1 * q), drift = side * scale * 2.2 * q
         ctx.globalAlpha = opacity * (1 - q)
-        wisp(role, x + dx * far + dy * drift, y + dy * far + dx * drift, scale * .34)
+        round(role, x + dx * far + dy * drift, y + dy * far + dx * drift, scale * .4)
       }
     }
   }
@@ -197,8 +212,7 @@ export function jetEffects() {
     /** Add the pilot in front first. Without motion each power is held until the next sample. */
     add(track: Track, pose: Pose, role: JetRole, opacity = 1, events?: FlightEvent[]) {
       if (pose.index < 0 || pose.ended || !hasJets(track)) return
-      // Small views keep the puffs large enough to see.
-      const scale = role === 'other' ? Math.max(radius * .8, 4.5) : Math.max(radius, 7)
+      const scale = role === 'other' ? Math.max(radius * .8, 4.5) : puffScale(radius)
       const x = view.x(pose.x), y = view.y(pose.y), margin = radius + 4 * scale
       if (x < -margin || x > view.width + margin || y < -margin || y > view.height + margin) return
       atlas ??= paintAtlas()
@@ -215,13 +229,17 @@ export function jetEffects() {
             length *= 1 + .05 * Math.sin(beat) + .04 * Math.sin(beat * 2.3)
             width *= 1 + .05 * Math.sin(beat * 1.6)
           }
-          const light = opacity * clamp(power / .08, 0, 1)
+          const light = opacity * clamp(power / .04, 0, 1)
           if (role !== 'other') {
             ctx.globalAlpha = light * power
             cone(role, true, jet, x, y, radius, length, width)
           }
-          ctx.globalAlpha = light * (.66 + .34 * power)
+          ctx.globalAlpha = light * (role === 'other' ? distantLight(power) : puffLight(power))
           cone(role, false, jet, x, y, radius, length, width)
+          if (role === 'other' || power < strong) continue
+          const [dx, dy] = away[jet]!, middle = radius + length * .6
+          ctx.globalAlpha = light * (power - strong) / (1 - strong)
+          round(role, x + dx * middle, y + dy * middle, length * 1.5, true)
         }
       }
       if (moving && role !== 'other') wisps(role, track, pose, scale, opacity, events)

@@ -4,7 +4,7 @@ import { readDamage } from './damage'
 import { crashScale, damageEffects } from './damageEffects'
 import { drawGateCue, gateCue } from './gates'
 import { caveMask, clipFlight, flightRadius, readFlightPose } from './hitbox'
-import { jetEffects, nozzles } from './jetEffects'
+import { jetEffects, nozzles, puffRoom } from './jetEffects'
 import { hasJets } from './jets'
 import { comparisonTags, crowdOpacity, marker, rays, sprite, stamp, stopped, trail } from './markers'
 import { rasterize } from './mesh'
@@ -232,6 +232,7 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
     damage.around(ctx, view, radius, lead, dim)
 
     const size = 2 * radius
+    const lift = hasJets(sample ? sample.tracks[0]! : runs!.latest.tape.frames) ? puffRoom(radius) : 0
     for (let i = n - 1; i >= 0; i--) {
       const p = poses[i]!
       if (p.index < 0) continue
@@ -243,8 +244,8 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
       if (i === 0) {
         const roof = view.y(wallAt(terrain.roof, p.x))
         const headroom = y - (camera.scrolling ? Math.max(60, roof) : roof) - radius
-        marker(ctx, x, y, radius, headroom < (crowd ? 15 : 10) ? 'below' : 'above', reduced, crowd)
-        if (hasJets(sample ? sample.tracks[0]! : runs!.latest.tape.frames)) nozzles(ctx, x, y, radius)
+        marker(ctx, x, y, radius, headroom < lift + (crowd ? 15 : 10) ? 'below' : 'above', reduced, crowd, lift)
+        if (lift) nozzles(ctx, x, y, radius)
         damage.scuffs(ctx, x, y, radius, p.angle)
         pose(x, y, size, p.angle, performance)
       } else if (sample) {
@@ -267,7 +268,7 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
     const cue = gateCue(camera, lead, props.lang)
     if (!sample && runs) {
       const sharedCrash = sharedRecording && lead.ended && runs.latest.tape.frames[lead.index]?.hp === 0
-      tags.layout(camera, names, lead, poses[1]!, cue, sharedCrash ? Math.max(radius, 7) * crashScale : 0)
+      tags.layout(camera, names, lead, poses[1]!, cue, sharedCrash ? Math.max(radius, 7) * crashScale : 0, lift)
       tags.draw(ctx)
     }
     if (lead.index < 0) gpu?.clear()
