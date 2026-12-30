@@ -319,6 +319,38 @@ it.each([undefined, { use2d: true }])('paints the puffs under the look lines and
   stage.dispose()
 })
 
+it('keeps the trails below the puffs, and leaves the order in older recordings alone', () => {
+  const { ctx, stage, props, names } = testStage()
+  const pen = ctx as unknown as CanvasRenderingContext2D
+  const modes: GlobalCompositeOperation[] = []
+  let order: string[] = []
+  pen.globalCompositeOperation = 'source-over'
+  pen.save = () => { modes.push(pen.globalCompositeOperation) }
+  pen.restore = () => { pen.globalCompositeOperation = modes.pop()! }
+  pen.stroke = () => { order.push(`${pen.strokeStyle} ${pen.globalCompositeOperation}`) }
+  ctx.drawImage.mockImplementation((...args) => { if (args.length === 9) order.push('puff') })
+  const strokes = (jets?: Frame['jets']) => {
+    const frames = [0, 67, 133].map((t): Frame => ({ ...frame([t, 40 + t / 20, 20, -.2, 100]), jets }))
+    const run = { finished: false, checkpoint: false, progress: 0, ms: 133, hp: 100, tape: { ...room, frames } }
+    const stats = { trials: 1, completion: 0, progress: 0, meanHp: 100, medianMs: null }
+    const early = { ...run, tape: { ...run.tape, frames: frames.map(p => ({ ...p, x: p.x + 9 })) } }
+    order = []
+    stage.render({ ...props, comparison: { seed: 1, early, latest: run, earlyStats: stats, latestStats: stats },
+      timeMs: 100, showTrail: true }, 968, 557, 1, false, true, names)
+    const edge = order.findIndex(what => what.startsWith('#031329c9'))
+    return order.slice(jets ? edge - 1 : edge).slice(0, 4)
+  }
+  // Under the canvas the first line painted ends up on top.
+  const line = '#6de8ff', dashes = '#ffce75', edge = '#031329c9'
+  expect(strokes([.5, 0, 0, 1])).toEqual([line, edge, dashes, edge].map(style => `${style} destination-over`))
+  expect(order.lastIndexOf('puff')).toBeLessThan(order.indexOf(`${line} destination-over`))
+  expect(order).toContain('puff')
+  expect(strokes()).toEqual([edge, dashes, edge, line].map(style => `${style} source-over`))
+  expect(order).not.toContain('puff')
+  expect(modes).toEqual([])
+  stage.dispose()
+})
+
 function sharedWallCrash() {
   const tape: Tape = {
     length: 128, screenWidth: 64, height: 44, gate: 64, finish: 123,

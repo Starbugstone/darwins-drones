@@ -221,18 +221,25 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
     if (!sample && runs && showRays && lead.index >= 0 && !performance?.contact) {
       rays(ctx, view, runs.latest.tape.frames[lead.index]!)
     }
+    const lift = hasJets(sample ? sample.tracks[0]! : runs!.latest.tape.frames) ? puffRoom(radius) : 0
     if (showTrail) {
-      for (let i = n - 1; i >= 0; i--) {
+      // Her own trail runs along the puff that pushes her forward. Keep it below
+      // the puffs, like them under what is there already, the front pilot first.
+      const under = lift > 0
+      ctx.save()
+      if (under) ctx.globalCompositeOperation = 'destination-over'
+      for (let k = 0; k < n; k++) {
+        const i = under ? k : n - 1 - k
         if (crowd) ctx.globalAlpha = i ? opacity[i]! : 1
-        if (sample) trail(ctx, view, sample.tracks[i]!, poses[i]!, false, i === 0 ? 0 : n > 48 ? 4 : 16)
-        else trail(ctx, view, (i ? runs!.early : runs!.latest).tape.frames, poses[i]!, !!i)
+        if (sample) trail(ctx, view, sample.tracks[i]!, poses[i]!, false, i === 0 ? 0 : n > 48 ? 4 : 16, under)
+        else trail(ctx, view, (i ? runs!.early : runs!.latest).tape.frames, poses[i]!, !!i, 0, under)
       }
+      ctx.restore()
     }
 
     damage.around(ctx, view, radius, lead, dim)
 
     const size = 2 * radius
-    const lift = hasJets(sample ? sample.tracks[0]! : runs!.latest.tape.frames) ? puffRoom(radius) : 0
     for (let i = n - 1; i >= 0; i--) {
       const p = poses[i]!
       if (p.index < 0) continue

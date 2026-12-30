@@ -239,7 +239,7 @@ export function rays(ctx: Context, view: View, frame: Frame) {
   ctx.stroke()
 }
 
-export function trail(ctx: Context, view: View, frames: Frame[] | number[][], pose: Pose, early: boolean, tail = 0) {
+export function trail(ctx: Context, view: View, frames: Frame[] | number[][], pose: Pose, early: boolean, tail = 0, under = false) {
   const { index } = pose
   if (index < 0) return
   ctx.beginPath()
@@ -253,14 +253,14 @@ export function trail(ctx: Context, view: View, frames: Frame[] | number[][], po
   ctx.lineCap = 'round'
   ctx.setLineDash(early ? broken : solid)
   const weight = clamp(flightRadius(view) / 6, .5, 1)
-  if (!tail) {
-    ctx.strokeStyle = '#031329c9'
-    ctx.lineWidth = 6 * weight
+  // The dark edge goes below the line. Painting under the canvas turns the order round.
+  for (let step = 0; step < 2; step++) {
+    const edge = under ? step === 1 : step === 0
+    if (edge && tail) continue
+    ctx.strokeStyle = edge ? '#031329c9' : tail ? '#c1eaff99' : early ? amber : cyan
+    ctx.lineWidth = (edge ? 6 : tail ? 1.5 : 3) * weight
     ctx.stroke()
   }
-  ctx.strokeStyle = tail ? '#c1eaff99' : early ? amber : cyan
-  ctx.lineWidth = (tail ? 1.5 : 3) * weight
-  ctx.stroke()
   ctx.setLineDash(solid)
 }
 
