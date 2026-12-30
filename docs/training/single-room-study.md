@@ -1,5 +1,7 @@
 # What helped Pip finish Open chamber?
 
+These results come from the game as it was before 30 December 2026, when Pip had two boosters, could turn, and read 32 inputs. She now has [four jets and never turns](architecture.md), so don't compare these finish rates with today's bots.
+
 **For an Open chamber exam, training on Open chamber beat training on Gentle turns on every seed.**
 On fresh seeds, the Open chamber champions finished 333 of 512 flights. The Gentle turns champions finished 121 on the same unseen caves.
 

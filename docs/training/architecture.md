@@ -43,7 +43,7 @@ Generator 4 adds two integers to each replay run, `comparison.early` and `compar
 
 The Boolean `checkpoint` means the pilot cleared every intermediate checkpoint in order. A pilot that passes one of two has `passedCheckpoints: 1`, `checkpointCount: 2`, and `checkpoint: false`. That pilot earns half the [checkpoint points](evolution.md#how-a-cave-contributes-to-the-score) on an equivalent training flight. A true flag alone never proves a finish.
 
-**First flight** alone uses the full height at every crossing. A random pilot can finish by drifting right. **Wide bend**, **Gentle turns**, **Fully random** and **Custom** use bands.
+**First flight** alone uses the full height at every crossing. On this short warm-up, a steady push to the right can be enough to finish. **Wide bend**, **Gentle turns**, **Fully random** and **Custom** use bands.
 
 The **Plan seed** shapes the terrain in every scrolling course. In **Custom**, it also repeats the five path options for each screen. Only this style stores a choice from 0 to 4 in `route.picks` and a matching entry in `sections` for every screen. The choice helps seed the layout. The section sets the shape, difficulty and hazard after edits.
 
