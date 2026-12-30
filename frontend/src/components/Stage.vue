@@ -3,10 +3,11 @@ import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'v
 import { copy } from '../activity/copy'
 import { defaultCamera } from '../playback'
 import { replayLabels } from '../replayLabels'
+import type { PipPerformance } from '../stage/reaction'
 import { describeReplay, replayTags, sectionCount, visibleCount, type StageProps } from '../stage/replay'
 import { createStage, type StageRenderer } from '../stage/stage'
 
-const props = defineProps<StageProps & { pinned?: boolean; use2d?: boolean }>()
+const props = defineProps<StageProps & { pinned?: boolean; use2d?: boolean; performance?: PipPerformance }>()
 const emit = defineEmits<{ renderer: [mode?: StageRenderer] }>()
 const camera = defineModel<ReturnType<typeof defaultCamera>>('camera', { default: defaultCamera })
 const host = ref<HTMLDivElement>()
@@ -85,7 +86,8 @@ let observer: ResizeObserver | undefined
 const width = ref(0), height = ref(0), density = ref(1)
 
 function draw() {
-  locator.value = stage?.render(props, width.value, height.value, density.value, follow.value, camera.value.effects, tags.value, fullView.value) ?? ''
+  locator.value = stage?.render(props, width.value, height.value, density.value, follow.value,
+    camera.value.effects, tags.value, fullView.value, props.performance) ?? ''
 }
 
 function resize() {

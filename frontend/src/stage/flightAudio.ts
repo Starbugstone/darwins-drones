@@ -1,0 +1,27 @@
+import { onScopeDispose, watch } from 'vue'
+import type { useFlightSound } from '../sound'
+import type { LeadFrame } from './flightTimeline'
+
+type Player = Pick<ReturnType<typeof useFlightSound>, 'flight' | 'play' | 'stop'>
+
+interface Playback {
+  track: object
+  frame: LeadFrame
+  follow: boolean
+  speed: number
+}
+
+/** Use the last rendered time as the exclusive cue boundary. There is no
+ * queue to drain on resume, no sound on seeks and no separate audio timer. */
+export function watchFlightAudio(sound: Player, playback: () => Playback | undefined) {
+  watch(playback, (current, previous) => {
+    if (!current) return sound.stop()
+    const { track, frame, follow, speed } = current
+    const continuing = previous && previous.track === track && previous.frame.timeMs <= frame.timeMs
+    if (previous && !continuing) sound.stop()
+    sound.flight(!frame.ended, speed, follow ? frame.thrust : -1)
+    const event = frame.event
+    if (continuing && event && previous.frame.timeMs < event.t) sound.play(event.kind, event.sign)
+  }, { immediate: true })
+  onScopeDispose(() => sound.stop())
+}

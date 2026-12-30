@@ -82,12 +82,28 @@ export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref
     timeMs.value = 0
   }
 
+  // Give the lead's last expression and sound a moment on screen before
+  // replacing a completed group. A seek or replay cancels this handover.
+  const showingEnding = ref(false)
+  watch([atEnd, recording, held, onScreen], ([done, group, stopped, shown], [wasDone], cleanup) => {
+    const last = group?.leadEvents?.at(-1)
+    if (!done || wasDone || stopped || !shown || !last) return
+    const remaining = 600 - (duration.value - last.t) / speed.value
+    if (remaining <= 0) return
+    showingEnding.value = true
+    const timer = setTimeout(() => { showingEnding.value = false }, remaining)
+    cleanup(() => {
+      clearTimeout(timer)
+      showingEnding.value = false
+    })
+  })
+
   // At most the displayed tracks and the worker's newest batch stay alive.
   // A natural finish can advance to a newer group. A seek to the end holds
   // that frame, and a training pause defers the switch until training resumes.
-  watch([() => session.sample, visible, comparing, held], () => {
+  watch([() => session.sample, visible, comparing, held, atEnd, showingEnding], () => {
     if (!visible.value || comparing.value || !session.sample) recording.value = undefined
-    else if (!recording.value || (pending.value && atEnd.value && !held.value)) latest()
+    else if (!recording.value || (pending.value && atEnd.value && !held.value && !showingEnding.value)) latest()
   }, { immediate: true })
   watch(duration, end => { timeMs.value = Math.min(timeMs.value, end) })
   watch(comparing, () => { paused.value = reduced.value }, { flush: 'sync' })
@@ -123,7 +139,7 @@ export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref
     timeMs.value = Math.max(0, Math.min(ms, duration.value))
   }
 
-  watch([playing, pinned], ([enabled], _, cleanup) => {
+  watch([playing, pinned, recording], ([enabled], _, cleanup) => {
     if (!enabled) return
     let previous: number | undefined
     let intervals = 0
@@ -145,7 +161,6 @@ export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref
         // After a stall of a second or more, even 2× playback advances at most 20% of the flight.
         const step = elapsed >= 1000 ? Math.min(100, duration.value / 10) : elapsed
         timeMs.value = Math.min(duration.value, timeMs.value + step * speed.value)
-        if (atEnd.value && pending.value) latest()
       }
       previous = now
       if (playing.value) frame = requestAnimationFrame(advance)
@@ -158,6 +173,6 @@ export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref
 
   return {
     comparing, comparison, replayGeneration, earlierReplay, activitySnapshot, pendingReplayGeneration,
-    loadLatestComparison, camera, sample, pending, latest, timeMs, duration, playing, speed, fps, toggle, seek, frozen,
+    loadLatestComparison, camera, sample, pending, latest, timeMs, duration, playing, speed, fps, toggle, seek, frozen, held,
   }
 }

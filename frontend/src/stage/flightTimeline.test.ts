@@ -1,0 +1,131 @@
+import { expect, it, vi } from 'vitest'
+import { effectScope, nextTick, ref, shallowRef } from 'vue'
+import { defaultConfig, type FlightEvent, type Frame, type Run, type Sample } from '../types'
+import { watchFlightAudio } from './flightAudio'
+import { flightTimeline } from './flightTimeline'
+import { surpriseMs } from './reaction'
+
+const weights = defaultConfig().weights
+const cave = { length: 128, height: 44, gate: 64, finish: 123, roof: [], floor: [] }
+const lead = [
+  [0, 5, 0, 0, 100], [1000, 25, 0, 0, 100], [1200, 27, 0, 0, 74],
+  [2000, 62, 0, 0, 74], [2200, 65, 0, 0, 74], [3600, 124, 0, 0, 74],
+]
+const events: FlightEvent[] = [
+  { t: 320, kind: 'progress' }, { t: 520, kind: 'progress' },
+  { t: 1175, kind: 'impact' }, { t: 1183, kind: 'impact' },
+  { t: 2108, kind: 'checkpoint' }, { t: 2133, kind: 'progress' },
+  { t: 3600, kind: 'progress' }, { t: 3600, kind: 'finish' },
+]
+const group: Sample = { ...cave, generation: 1, tracks: [lead, [[0, 0, 0, 0, 100], [4200, 6, 0, 0, 0]]], leadEvents: events }
+
+function comparison(): Run {
+  const frames = lead.map(([t, x, y, a, hp]): Frame => ({ t, x, y, a, hp, memory: [], rays: [], choices: [.8, .4] }))
+  return { finished: true, checkpoint: true, progress: 1, hp: 74, ms: 3600, tape: { ...cave, frames, leadEvents: events } }
+}
+
+it('reads the lead at engine times, including between sparse samples and on backward seeks', () => {
+  const { at } = flightTimeline(group, undefined, weights)!
+  const impact = at(1175, true)
+  expect(impact).toMatchObject({ mood: 'surprised', ageMs: 0, event: { kind: 'impact', sign: -1 } })
+  expect(at(1174, true).mood).toBe('focus')
+  expect(at(1175 + surpriseMs, true)).toMatchObject({ mood: 'sad', ageMs: 0, hp: 74 })
+  expect(at(320, true)).toMatchObject({ mood: 'happy', event: { kind: 'progress', sign: 1 } })
+  expect(at(520, true).ageMs).toBe(200)
+  expect(at(2200, true)).toMatchObject({ mood: 'happy', event: { kind: 'checkpoint', sign: 1 } })
+  expect(at(3600, true)).toMatchObject({ mood: 'proud', ended: true, event: { kind: 'finish', sign: 1 } })
+  expect(at(4200, true)).toEqual(at(3600, true))
+  expect(at(1175, true)).toEqual(impact)
+  expect(at(1175, false)).toMatchObject({ mood: 'surprised', animated: false })
+  expect(at(2200, false).intensity).toBe(1)
+})
+
+it('binds each sign to the accepted training term and keeps disabled rewards neutral', () => {
+  const inverted = { ...weights, progress: -1, checkpoint: -1, damage: -.5, finish: -1 }
+  const { at } = flightTimeline(group, undefined, inverted)!
+  for (const ms of [320, 2200, 3600]) expect(at(ms, true)).toMatchObject({ mood: 'sad', event: { sign: -1 } })
+  expect(at(1175, true).mood).toBe('surprised')
+  expect(at(1450, true)).toMatchObject({ mood: 'happy', event: { kind: 'impact', sign: 1 } })
+
+  const off = flightTimeline(group, undefined, { ...weights, damage: 0, progress: 0, finish: 0, checkpoint: 0 })!
+  expect(off.at(320, true).event).toBeUndefined()
+  for (const ms of [1450, 2200]) expect(off.at(ms, true)).toMatchObject({ mood: 'focus', event: { sign: 0 } })
+  expect(off.at(3600, true)).toMatchObject({ mood: 'proud', event: { sign: 0 } })
+})
+
+it('uses only recorded HP drops or known results on legacy tracks, never guesses gates from x', () => {
+  const legacy = { ...group, leadEvents: undefined }
+  const { at } = flightTimeline(legacy, undefined, weights)!
+  expect(at(1175, true).event).toBeUndefined()
+  expect(at(1200, true).mood).toBe('surprised')
+  expect(at(2340, true).event).toBeUndefined()
+  expect(at(3600, true).event).toBeUndefined()
+  const run = comparison()
+  delete run.tape.leadEvents
+  expect(flightTimeline(undefined, run)!.at(3600, true).event).toMatchObject({ kind: 'finish', sign: 0 })
+  expect(flightTimeline()).toBeUndefined()
+})
+
+it('reacts to the pinned test champion without scoring a test flight', () => {
+  const { at } = flightTimeline(undefined, comparison(), { ...weights, checkpoint: -1, damage: -1 })!
+  expect(at(1450, true)).toMatchObject({ mood: 'sad', event: { sign: 0, kind: 'impact' } })
+  expect(at(2300, true)).toMatchObject({ mood: 'happy', event: { sign: 0, kind: 'checkpoint' } })
+  expect(at(2300, true).thrust).toBeCloseTo(.6)
+  expect(at(3600, true)).toMatchObject({ mood: 'proud', thrust: 0, event: { sign: 0, kind: 'finish' } })
+})
+
+it('prioritises a terminal loss over the last impact, and never charges a timeout as a loss', () => {
+  const fatal: Sample = { ...group, tracks: [[...lead.slice(0, -1), [3600, 60, 2, 0, 0]]],
+    leadEvents: [{ t: 3600, kind: 'impact' }, { t: 3600, kind: 'loss' }] }
+  expect(flightTimeline(fatal, undefined, { ...weights, loss: -1 })!.at(3600, true))
+    .toMatchObject({ mood: 'happy', event: { kind: 'loss', sign: 1 } })
+  const timeout: Sample = { ...group, leadEvents: [{ t: 3600, kind: 'timeout' }] }
+  expect(flightTimeline(timeout, undefined, weights)!.at(3600, true))
+    .toMatchObject({ mood: 'tired', event: { kind: 'timeout', sign: 0 } })
+})
+
+it('sounds one crossed event, never a seek, resume, speed edit, stale pilot or hidden frame', async () => {
+  const scope = effectScope()
+  const sound = { play: vi.fn(), stop: vi.fn(), flight: vi.fn() }
+  const selected = shallowRef(flightTimeline(group, undefined, weights)!)
+  const ms = ref(0), speed = ref(1), audible = ref(true), follow = ref(false)
+  scope.run(() => watchFlightAudio(sound, () => audible.value ? {
+    track: selected.value.track, frame: selected.value.at(ms.value, true),
+    follow: follow.value, speed: speed.value,
+  } : undefined))
+  expect(sound.flight).toHaveBeenLastCalledWith(true, 1, -1)
+  ms.value = 650
+  await nextTick()
+  speed.value = .25
+  follow.value = true
+  ms.value = 1000
+  await nextTick()
+  expect(sound.flight).toHaveBeenLastCalledWith(true, .25, expect.closeTo(1 / 3))
+  expect(sound.play.mock.calls).toEqual([['progress', 1]])
+  audible.value = false
+  ms.value = 1200
+  await nextTick()
+  expect(sound.stop).toHaveBeenCalledOnce()
+  ms.value = 1450
+  await nextTick()
+  audible.value = true
+  await nextTick()
+  selected.value = flightTimeline(undefined, comparison())!
+  ms.value = 2200
+  await nextTick()
+  expect(sound.play).toHaveBeenCalledOnce()
+  ms.value = 3550
+  await nextTick()
+  ms.value = 3600
+  await nextTick()
+  expect(sound.flight).toHaveBeenLastCalledWith(false, .25, 0)
+  expect(sound.play.mock.calls.at(-1)).toEqual(['finish', 0])
+  ms.value = 0
+  await nextTick()
+  ms.value = 1280
+  await nextTick()
+  expect(sound.play.mock.calls).toEqual([['progress', 1], ['finish', 0], ['impact', 0]])
+  sound.stop.mockClear()
+  scope.stop()
+  expect(sound.stop).toHaveBeenCalledOnce()
+})
