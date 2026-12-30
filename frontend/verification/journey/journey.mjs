@@ -2167,20 +2167,23 @@ async function creditsLink(page, run) {
   const footer = page.getByTestId('notices')
   await trainingPage(page)
   assert.equal(await footer.count(), 0)
-  const menu = await graphicsMenu(page, run)
-  const link = menu.panel.getByRole('link', { name: title, exact: true })
-  if (run.fr) await link.tap()
-  else await link.press('Enter')
   const toggle = footer.getByText(title, { exact: true })
-  await toggle.and(page.locator(':focus')).waitFor()
-  await menu.panel.waitFor({ state: 'hidden' })
-  assert(await toggle.and(page.locator(':focus')).isVisible(), 'Closing the settings took the focus from the credits')
   const first = footer.locator('section summary').first()
-  assert(await first.isVisible(), 'The link left the credits closed')
-  const { y, height } = await toggle.boundingBox()
-  assert(y >= 0 && y + height <= page.viewportSize().height, 'The credits opened off the screen')
-  await toggle.press('Enter')
-  assert(await first.isHidden())
+  // The second time the address stays the same, so nothing but the link itself can open the credits.
+  for (const from of ['Training', 'the credits']) {
+    const menu = await graphicsMenu(page, run)
+    const link = menu.panel.getByRole('link', { name: title, exact: true })
+    if (run.fr) await link.tap()
+    else await link.press('Enter')
+    await toggle.and(page.locator(':focus')).waitFor()
+    await menu.panel.waitFor({ state: 'hidden' })
+    assert(await toggle.and(page.locator(':focus')).isVisible(), 'Closing the settings took the focus from the credits, coming from ' + from)
+    assert(await first.isVisible(), 'The link left the credits closed, coming from ' + from)
+    const { y, height } = await toggle.boundingBox()
+    assert(y >= 0 && y + height <= page.viewportSize().height, 'The credits opened off the screen, coming from ' + from)
+    await toggle.press('Enter')
+    assert(await first.isHidden())
+  }
 }
 
 async function credits(page, run) {
