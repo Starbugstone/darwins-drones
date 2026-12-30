@@ -37,7 +37,7 @@ impl Session {
 impl Sampling {
     fn record_fixture(&mut self, tape: &Value) {
         use serde::Deserialize;
-        let poses = self.begin(|| sample::Course::deserialize(tape).unwrap());
+        let (poses, _) = self.begin(|| sample::Course::deserialize(tape).unwrap());
         poses.extend(
             tape["frames"]
                 .as_array()
@@ -712,6 +712,58 @@ fn visibility_only_changes_observation_and_records_each_requested_slot_once() {
         }
         assert!(fixtures[0].recorded.is_empty());
     }
+}
+
+#[test]
+fn lead_events_are_optional_and_leave_replies_and_saves_intact() {
+    let mut plan = config(2, 5);
+    plan["route"] = json!({"version":4,"seed":4729,"screens":2});
+    plan["style"] = json!("starter");
+    let start = || Session::new(&plan.to_string(), 731).unwrap();
+    let (mut original, mut display) = (start(), start());
+    display.enable_lead_events();
+    for generation in 1..=2 {
+        // The group spans batches, while a hidden final generation still
+        // records a comparison. The first pair shares one actual flight.
+        assert_eq!(original.advance(8), display.advance(8));
+        let expected = original.advance(8);
+        assert!(!expected.contains("leadEvents"));
+        let mut expected: Value = serde_json::from_str(&expected).unwrap();
+        let mut actual: Value = serde_json::from_str(&display.advance(8)).unwrap();
+        if generation == 1 {
+            let sample = &mut actual["sample"];
+            let events = take_field(sample, "leadEvents");
+            let terminal = events.as_array().unwrap().last().unwrap();
+            let last = sample["tracks"][0].as_array().unwrap().last().unwrap();
+            assert_eq!(terminal["t"].as_f64(), last[0].as_f64());
+        } else {
+            assert!(actual.get("sample").is_none());
+            take_field(&mut expected, "sample");
+            // Match the visible count stored in the save header.
+            display.set_visible(5);
+        }
+        let latest = &mut actual["comparison"]["latest"];
+        let events = take_field(&mut latest["tape"], "leadEvents");
+        let events = events.as_array().unwrap();
+        assert!(events.len() <= 116);
+        assert_eq!(events.last().unwrap()["t"], latest["ms"]);
+        assert_eq!(
+            events.iter().filter(|e| e["kind"] == "checkpoint").count(),
+            latest["passedCheckpoints"]
+        );
+        assert!(actual == expected);
+        let bytes = display.checkpoint().unwrap();
+        assert!(original.checkpoint().unwrap() == bytes);
+        if generation == 1 {
+            display = Session::resume(&bytes).unwrap();
+            assert!(!display.sampling.record_lead);
+            display.enable_lead_events();
+            display.set_visible(0);
+        }
+    }
+    let mut legacy = session(1, 1);
+    legacy.enable_lead_events();
+    assert!(!legacy.sampling.record_lead);
 }
 
 #[test]

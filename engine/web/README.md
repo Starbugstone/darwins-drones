@@ -111,6 +111,7 @@ once. Free it on failure or cancellation too.
 | --- | --- |
 | `new Practice(configJson, seed)` | A fresh plan using the [session configuration](../experiment/README.md#session-configuration). |
 | `practice.advance(count)` | A [JSON report](../experiment/README.md#updates-and-recordings) string for up to `count` pilots. Stops at a generation boundary. |
+| `practice.enableLeadEvents()` | Enables scrolling playback annotations for this instance. Call before the first batch, including after loading a save. |
 | `practice.setVisible(count)` | Caps the count at the population and applies it at the next generation start. |
 | `practice.checkpoint()` | An opaque `Uint8Array` after any complete generation, including the last. |
 | `Practice.resume(bytes)` | A new instance at the saved boundary. A completed plan stays complete. |
@@ -131,6 +132,25 @@ argument to `Practice`. Set `visible` to 3 to record slots 0, 7, and 15.
 The [sample](../experiment/README.md#live-samples) arrives with the last batch.
 Read `sample.pilots[i]` alongside `sample.tracks[i]`. A single-room plan
 omits `pilots` and records the first slots instead.
+
+### Optional lead events
+
+The local training worker opts in. Each scrolling group then carries
+`sample.leadEvents` for `tracks[0]`. Each comparison carries
+`comparison.latest.tape.leadEvents` for the latest champion. The early
+tape stays unchanged even when both champions share their first flight.
+
+Each entry has a `kind` and a `t` in elapsed game milliseconds, rounded
+like the poses. A tick can fall between poses. Each new tenth of valid
+progress yields `progress`, each ordered first passage yields `checkpoint`,
+and a tick that reduces HP yields `impact`. The last entry is `finish`,
+`loss` at zero HP, or `timeout` with HP remaining. Keep tied entries in
+order, including an impact followed by a loss at the same time.
+
+These are observations. They carry no points or reward signs. Saves omit
+them. Older recordings, single rooms and calls without opt-in omit the
+arrays. Treat missing annotations as unknown. Poses alone cannot establish
+which openings the game credited.
 
 ### Reading checkpoint credit
 

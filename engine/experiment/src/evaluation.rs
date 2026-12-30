@@ -5,7 +5,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::evolution::{Caves, Pilot, COURSES, VALIDATE_EVERY};
-use crate::game::{Recording, Trial};
+use crate::game::{FlightEvent, Recording, Trial};
 use crate::score::{Outcomes, Stats};
 
 type Play<'a> = dyn FnMut(&Network, u32, &str, Recording<'_>) -> Trial + 'a;
@@ -28,19 +28,16 @@ impl Games<'_> {
         outcomes.stats()
     }
 
-    pub fn assess(&mut self, pilot: &Network, caves: &Caves) -> Assessment {
-        let trial = (self.play)(pilot, caves.replay, self.style, Recording::Comparison);
+    pub fn assess(&mut self, pilot: &Network, caves: &Caves, record_lead: bool) -> Assessment {
+        let mut lead_events = Vec::new();
+        let recording = if record_lead {
+            Recording::LeadComparison(&mut lead_events)
+        } else {
+            Recording::Comparison
+        };
         Assessment {
-            run: Run {
-                finished: trial.finished,
-                checkpoint: trial.checkpoint,
-                passed_checkpoints: trial.gates.map(|g| g.passed),
-                checkpoint_count: trial.gates.map(|g| g.total),
-                progress: trial.progress,
-                hp: trial.hp,
-                ms: trial.ms,
-                tape: trial.tape.expect("recorded game must supply a tape"),
-            },
+            trial: (self.play)(pilot, caves.replay, self.style, recording),
+            lead_events,
             stats: self.stats(pilot, &caves.test),
         }
     }
@@ -48,7 +45,7 @@ impl Games<'_> {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Run {
+struct Run<'a> {
     finished: bool,
     checkpoint: bool,
     // Both only for scrolling caves, where `checkpoint` means all of them.
@@ -59,20 +56,62 @@ struct Run {
     progress: f32,
     hp: u8,
     ms: u32,
-    tape: Value,
+    tape: Tape<'a>,
+}
+
+// The first champion can play both roles in one comparison. Borrow that
+// one recording twice, adding annotations only to the latest side.
+#[derive(Serialize)]
+#[serde(untagged)]
+enum Tape<'a> {
+    Plain(&'a Value),
+    Annotated {
+        #[serde(flatten)]
+        tape: &'a Value,
+        #[serde(rename = "leadEvents")]
+        events: &'a [FlightEvent],
+    },
 }
 
 pub(super) struct Assessment {
-    run: Run,
+    trial: Trial,
+    lead_events: Vec<FlightEvent>,
     stats: Stats,
+}
+
+impl Assessment {
+    fn run(&self, latest: bool) -> Run<'_> {
+        let trial = &self.trial;
+        let tape = trial
+            .tape
+            .as_ref()
+            .expect("recorded game must supply a tape");
+        Run {
+            finished: trial.finished,
+            checkpoint: trial.checkpoint,
+            passed_checkpoints: trial.gates.map(|g| g.passed),
+            checkpoint_count: trial.gates.map(|g| g.total),
+            progress: trial.progress,
+            hp: trial.hp,
+            ms: trial.ms,
+            tape: if latest && !self.lead_events.is_empty() {
+                Tape::Annotated {
+                    tape,
+                    events: &self.lead_events,
+                }
+            } else {
+                Tape::Plain(tape)
+            },
+        }
+    }
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Comparison<'a> {
     seed: u32,
-    early: &'a Run,
-    latest: &'a Run,
+    early: Run<'a>,
+    latest: Run<'a>,
     early_stats: &'a Stats,
     latest_stats: &'a Stats,
 }
@@ -81,8 +120,8 @@ impl<'a> Comparison<'a> {
     pub fn new(seed: u32, early: &'a Assessment, latest: &'a Assessment) -> Self {
         Self {
             seed,
-            early: &early.run,
-            latest: &latest.run,
+            early: early.run(false),
+            latest: latest.run(true),
             early_stats: &early.stats,
             latest_stats: &latest.stats,
         }

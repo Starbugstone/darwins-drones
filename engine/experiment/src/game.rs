@@ -20,6 +20,7 @@
 #[cfg(test)]
 mod baseline;
 mod cave;
+mod events;
 pub(crate) mod fixtures;
 mod hazards;
 mod motion;
@@ -33,6 +34,7 @@ use crate::sample::{Checkpoint, Course, Marker, Pose, Sampling};
 use cave::LENGTH;
 use cave::{Cave, HEIGHT, RADIUS};
 use dd_neural::{Network, State, INPUTS};
+pub(crate) use events::FlightEvent;
 pub(crate) use route::{trial_route, valid_route, Route};
 pub(crate) use sections::{valid_course, CourseSection};
 use serde_json::{json, Value};
@@ -291,6 +293,7 @@ pub(crate) enum Recording<'a> {
     None,
     Live(&'a mut Sampling),
     Comparison,
+    LeadComparison(&'a mut Vec<FlightEvent>),
 }
 
 /// Session input must pass `valid_course` before reaching a trial.
@@ -313,16 +316,16 @@ fn trial<'a>(network: &Network, seed: u32, style: &str, record: impl Into<Record
 }
 
 // Ordinary play specializes the loop with an empty tick observer.
-fn ignore_tick(_: u32, _: &Pip, _: [f32; 2], _: &Trial) {}
+fn ignore_tick(_: u32, _: &Pip, _: [f32; 2], _: &Trial, _: usize) {}
 
 fn play(network: &Network, cave: Cave, record: Recording<'_>) -> Trial {
     let capacity = cave.timeout_ticks().div_ceil(FRAME_TICKS) as usize + 1;
     match record {
         Recording::None => simulate(network, &cave, ignore_tick, |_, _, _, _| {}),
         Recording::Live(sampling) => {
-            let poses = sampling.begin(|| cave.course());
+            let (poses, events) = sampling.begin(|| cave.course());
             poses.reserve_exact(capacity);
-            simulate(network, &cave, ignore_tick, |pip, t, _, _| {
+            record_flight(network, &cave, events, |pip, t, _, _| {
                 poses.push(Pose {
                     t,
                     x: pip.x,
@@ -332,9 +335,13 @@ fn play(network: &Network, cave: Cave, record: Recording<'_>) -> Trial {
                 });
             })
         }
-        Recording::Comparison => {
+        Recording::Comparison | Recording::LeadComparison(_) => {
+            let events = match record {
+                Recording::LeadComparison(events) => Some(events),
+                _ => None,
+            };
             let mut frames = Vec::with_capacity(capacity);
-            let mut result = simulate(network, &cave, ignore_tick, |pip, t, state, choices| {
+            let mut result = record_flight(network, &cave, events, |pip, t, state, choices| {
                 frames.push(pip.frame(&cave, t, state, choices));
             });
             let mut tape = json!(cave.course());
@@ -345,12 +352,32 @@ fn play(network: &Network, cave: Cave, record: Recording<'_>) -> Trial {
     }
 }
 
+fn record_flight(
+    network: &Network,
+    cave: &Cave,
+    events: Option<&mut Vec<FlightEvent>>,
+    capture: impl FnMut(&Pip, u32, &State, [f32; 2]),
+) -> Trial {
+    let Some(events) = events else {
+        return simulate(network, cave, ignore_tick, capture);
+    };
+    let mut lead = events::Lead::new(events);
+    let trial = simulate(
+        network,
+        cave,
+        |_, _, _, trial, passed| lead.observe(trial, passed),
+        capture,
+    );
+    lead.end(&trial);
+    trial
+}
+
 /// Carry one clock, pilot and gate cursor from launch to finish. Both
 /// recordings sample before alternate decisions, plus the exact last tick.
 fn simulate(
     network: &Network,
     cave: &Cave,
-    mut observe: impl FnMut(u32, &Pip, [f32; 2], &Trial),
+    mut observe: impl FnMut(u32, &Pip, [f32; 2], &Trial, usize),
     mut capture: impl FnMut(&Pip, u32, &State, [f32; 2]),
 ) -> Trial {
     let mut pip = Pip::new(cave);
@@ -374,7 +401,7 @@ fn simulate(
         let from = [pip.x, pip.y];
         pip.step(cave, choices);
         result.advance_route(cave, tick + 1, from, &pip, &mut passed);
-        observe(tick + 1, &pip, choices, &result);
+        observe(tick + 1, &pip, choices, &result, passed);
     }
     result.gates = cave.gates(passed);
     result

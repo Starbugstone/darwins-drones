@@ -100,16 +100,29 @@ interface Course {
   hazards?: Hazard[]
 }
 
+/** Observations in elapsed game ms, independent of configured reward signs.
+ * Ties are retained, with the terminal event last. Progress marks each new
+ * tenth of valid distance. Missing annotations on older recordings mean
+ * unknown events, even when a pose appears to cross a gate. */
+export interface FlightEvent {
+  t: number
+  kind: 'progress' | 'impact' | 'checkpoint' | 'finish' | 'loss' | 'timeout'
+}
+
 export interface Sample extends Course {
   /** First layout of this one-based generation. Poses are [tMs, x, y, a, hp]. */
   generation: number
   tracks: number[][][]
+  /** Scrolling group lead (tracks[0]) only. */
+  leadEvents?: FlightEvent[]
   /** One per recorded track in ascending slot order. Legacy samples omit this. */
   pilots?: { slot: number, origin: 'unchanged' | 'mutated' | 'fresh' }[]
 }
 
 export interface Tape extends Course {
   frames: Frame[]
+  /** Scrolling comparison lead (latest) only. */
+  leadEvents?: FlightEvent[]
 }
 
 export interface Run {
