@@ -163,13 +163,25 @@ try {
         return $git('rev-parse', 'HEAD');
     };
     $page = ['index.html' => '<html>', 'assets/game.js' => 'game'];
-    // Stand-ins that write where the real ones do. With link-output, the build leaves its result behind a link.
-    file_put_contents("$bin/composer", '<?php touch("vendor-installed");');
+    // Stand-ins that write where the real ones do. A site can ask them to leave a link:
+    // link-package for a Composer package elsewhere in the commit, link-output for the build's own folder,
+    // and link-after ("path target") for any other link that the build makes.
+    file_put_contents("$bin/composer", <<<'PHP'
+        <?php
+        mkdir('vendor/bin', 0755, true);
+        mkdir('vendor/acme');
+        file_put_contents('vendor/acme/tool', 'tool');
+        symlink('../acme/tool', 'vendor/bin/tool');
+        if (is_file('link-package')) symlink(file_get_contents('link-package'), 'vendor/acme/package');
+        PHP);
     file_put_contents("$bin/npm", <<<'SH'
         #!/bin/sh
         if [ "$1" != run ]; then touch packages-installed
         elif [ -f link-output ]; then ln -s "$(cat link-output)" dist
-        else cp -R public dist; fi
+        else
+          cp -R public dist
+          if [ -f link-after ]; then read -r path target < link-after; ln -s "$target" "$path"; fi
+        fi
         SH);
     chmod("$bin/npm", 0700);
     putenv("PATH=$bin:".getenv('PATH')); // PHP finds npm through its own PATH, not the one it gives the command.
@@ -196,8 +208,12 @@ try {
             try { $builder->command('deploy'); } catch (RuntimeException $e) { $reason = $e->getMessage(); }
             verify(file_get_contents($secret) === 'private' && (fileperms($secret) & 0777) === 0600, "$profile: a link at $path must not change a file outside the release");
             verify(!file_exists("$base/shared/created"), "$profile: a link at $path must not create a file outside the release");
-            $expected = $profile === 'custom' ? 'Public output must not contain symlinks.' : 'A link leads out of the commit';
-            verify(str_starts_with($reason, $expected), "$profile: a link at $path must be refused, got: $reason");
+            $expected = match (true) {
+                $profile === 'custom' => 'Public output must not contain symlinks.',
+                $path === '.htaccess' => 'This link leads to nothing: public/.htaccess',
+                default => "This link leads outside the build: public/$path",
+            };
+            verify($reason === $expected, "$profile: a link at $path must be refused, got: $reason");
             verify(readlink("$base/current") === $live && count(glob("$base/releases/*")) === 1, "$profile: a refused link must leave the live release alone");
         }
         // The public folder, or the static profile's output folder, can itself arrive as a link.
@@ -235,7 +251,7 @@ try {
         mkdir("$outside/$folder", 0755, true);
         file_put_contents("$outside/$folder/index.html", '<html>outside');
     }
-    $listing = fn (): string => $gitDeployer->execute(['find', $outside, '-printf', '%p %s %T@\n']);
+    $listing = fn (): string => $gitDeployer->execute(['find', $outside, '-printf', '%p %m %s %T@\n']);
     $before = $listing();
     $nested = "$root/nested";
     mkdir($nested);
@@ -248,8 +264,8 @@ try {
         ]));
         $build = function (array $links, array $files = []) use ($gitDeployer, $nested, $builder): string {
             HostingDeployer::removeTree($nested);
-            foreach (['web/frontend/public', 'api/backend/public', 'other/frontend/public'] as $folder) mkdir("$nested/$folder", 0755, true);
-            foreach ($files + ['web/frontend/public/index.html' => '<html>', 'api/backend/public/index.php' => '<?php', 'other/frontend/public/index.html' => '<html>'] as $path => $text) file_put_contents("$nested/$path", $text);
+            foreach (['web/frontend/public', 'api/backend/public', 'other/frontend/public', 'shared'] as $folder) mkdir("$nested/$folder", 0755, true);
+            foreach ($files + ['web/frontend/public/index.html' => '<html>', 'api/backend/public/index.php' => '<?php', 'other/frontend/public/index.html' => '<html>', 'shared/notes' => 'notes'] as $path => $text) file_put_contents("$nested/$path", $text);
             foreach ($links as $path => $to) { HostingDeployer::removeTree("$nested/$path"); symlink($to, "$nested/$path"); }
             $git = ['git', '-C', $nested, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com'];
             foreach ([['init', '--initial-branch=main'], ['add', '-A'], ['commit', '-m', 'Fixture']] as $arguments) $gitDeployer->execute([...$git, ...$arguments]);
@@ -257,23 +273,31 @@ try {
             try { $builder->command('deploy'); } catch (RuntimeException $e) { return $e->getMessage(); }
             return '';
         };
-        // A link that stays inside the commit, away from the folders below, is harmless.
-        $reason = $build(['README.md' => 'web/frontend/public/index.html']);
+        // Links that stay inside the commit, away from the folders below, are harmless. So is one to its top folder.
+        $reason = $build(['README.md' => 'web/frontend/public/index.html', 'top' => '.', 'api/backend/self' => '.']);
         verify($reason === '' && file_get_contents("$base/current/public/index.html") === '<html>', "$profile: an ordinary nested site must deploy, got: $reason");
         $live = readlink("$base/current");
+        if ($profile === 'symfony-vite') verify(is_link("$live/vendor/bin/tool") && file_get_contents("$live/vendor/bin/tool") === 'tool', 'Links inside vendor must still work in the release');
         $cases = [
-            'a linked frontend' => [['web/frontend' => "$outside/frontend"], 'A link leads out of the commit: web/frontend'],
-            'a linked folder above the frontend' => [['web' => "$outside/web"], 'A link leads out of the commit: web'],
-            'a linked output folder in the commit' => [['web/frontend/dist' => "$outside/dist"], 'A link leads out of the commit: web/frontend/dist'],
-            'a link to nothing' => [['web/frontend/dist' => "$outside/created"], 'A link leads out of the commit: web/frontend/dist'],
+            'a linked frontend' => [['web/frontend' => "$outside/frontend"], 'This link leads outside the build: web/frontend'],
+            'a linked folder above the frontend' => [['web' => "$outside/web"], 'This link leads outside the build: web'],
+            'a linked output folder in the commit' => [['web/frontend/dist' => "$outside/dist"], 'This link leads outside the build: web/frontend/dist'],
+            'a link to nothing' => [['web/frontend/dist' => "$outside/created"], 'This link leads to nothing: web/frontend/dist'],
             'a frontend linked to another folder of the commit' => [['web/frontend' => '../other/frontend'], 'Build folders must exist and must not be links: frontend'],
             'a folder above the frontend linked inside the commit' => [['web' => 'other'], 'Build folders must exist and must not be links: frontend'],
             'an output folder that the build linked' => [[], 'Build folders must exist and must not be links: dist', ['web/frontend/link-output' => "$outside/dist"]],
+            // The static profile would write its own .htaccess through this one.
+            'a link that the build left in its output' => [[], 'Public output must not contain symlinks.', ['web/frontend/link-after' => "dist/.htaccess $outside/created"]],
         ];
         if ($profile === 'symfony-vite') $cases += [
-            'a linked backend' => [['api/backend' => "$outside/backend"], 'A link leads out of the commit: api/backend'],
-            'a linked folder above the backend' => [['api' => $outside], 'A link leads out of the commit: api'],
-            'a link where the built page goes' => [['api/backend/public/index.html' => "$outside/dist/index.html"], 'A link leads out of the commit: api/backend/public/index.html'],
+            'a linked backend' => [['api/backend' => "$outside/backend"], 'This link leads outside the build: api/backend'],
+            'a linked folder above the backend' => [['api' => $outside], 'This link leads outside the build: api'],
+            'a link where the built page goes' => [['api/backend/public/index.html' => "$outside/dist/index.html"], 'This link leads outside the build: api/backend/public/index.html'],
+            'a link that the build left where its page goes' => [[], 'Public output must not contain symlinks.', ['web/frontend/link-after' => "../../api/backend/public/index.html $outside/dist/index.html"]],
+            // Inside the commit both of these reach its shared folder. In a release they would reach the host's, with .env.local.
+            'a link that leads elsewhere after the move' => [['api/backend/data' => '../../shared'], 'This link leads outside the build: data'],
+            'a Composer package linked from elsewhere in the commit' => [[], 'This link leads outside the build: vendor/acme/package', ['api/backend/link-package' => '../../../../shared']],
+            'a link whose target stays behind' => [['api/backend/data' => '../../web/frontend/public'], 'This link leads to nothing: data'],
         ];
         foreach ($cases as $case => $parts) {
             [$links, $expected] = $parts;

@@ -283,6 +283,8 @@ class HostingDeployer
                 self::refuseLinks($backend, "$backend/public");
                 $this->run(['cp', '-R', "$output/.", "$backend/public/"]);
                 if (!rename($backend, $destination)) throw new RuntimeException('Cannot move build into releases.');
+                // Relative links lead somewhere else from here, and Composer or the build may have added some.
+                self::refuseLinksOutOf($destination);
             } else {
                 mkdir("$destination/public", 0750, true);
                 $this->run(['cp', '-R', "$output/.", "$destination/public/"]);
@@ -311,13 +313,15 @@ class HostingDeployer
         return new RecursiveIteratorIterator(new RecursiveDirectoryIterator($folder, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::SELF_FIRST);
     }
 
-    /** A commit may hold links between its own files. */
-    private static function refuseLinksOutOf(string $work): void
+    /** Links between the folder's own files are fine, such as those in vendor/bin. */
+    private static function refuseLinksOutOf(string $folder): void
     {
-        foreach (self::filesIn($work) as $file) {
-            if ($file->isLink() && !str_starts_with((string) realpath($file->getPathname()), "$work/")) {
-                throw new RuntimeException('A link leads out of the commit: '.substr($file->getPathname(), strlen($work) + 1));
-            }
+        foreach (self::filesIn($folder) as $file) {
+            if (!$file->isLink()) continue;
+            $name = substr($file->getPathname(), strlen($folder) + 1);
+            $target = realpath($file->getPathname());
+            if ($target === false) throw new RuntimeException("This link leads to nothing: $name");
+            if ($target !== $folder && !str_starts_with($target, "$folder/")) throw new RuntimeException("This link leads outside the build: $name");
         }
     }
 
