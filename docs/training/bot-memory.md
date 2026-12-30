@@ -58,7 +58,7 @@ Erasing a bot is permanent. You lose its trained population, history and levels.
 
 This erases one bot. The game has no button that erases them all.
 
-Unless you play without saving, you can't erase a bot while its latest progress is unsaved. The message under the button says what to do. If a save failed, select **Retry save**. If storage is full, free some space on your device first.
+Unless you play without saving, you can't erase a bot while its latest progress is unsaved. The message under the button says what to do. If a save failed, select **Retry save**. If storage is full, free some space on your device first. If you can't, reload the page. You lose this tab's unsaved progress, but you can then erase the bot's last save, if it has one.
 
 You can then name a new bot. If older bots remain, **Or bring back an older bot** offers them. If the bot changes while the message is open, nothing is erased.
 

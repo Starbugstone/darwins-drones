@@ -324,8 +324,12 @@ it.each(languages)('gives erase advice that works after a failed save in %s', as
     expect(erase).toContain(retry)
     expect(erase).not.toContain(wait)
     expect(erase.includes(space)).toBe(issue === 'quota')
-    // A reload would lose what Retry can still save.
-    expect(erase).not.toMatch(/reload|refresh|recharg|actualis/i)
+    // A reload loses what Retry can still save. Only a full disk makes it worth offering, with its price.
+    if (issue === 'quota') {
+      expect(erase.indexOf(fr ? 'recharger la page' : 'reload the page')).toBeGreaterThan(erase.indexOf(retry))
+      expect(erase).toContain(fr ? 'vous perdrez la progression non enregistrée de cet onglet' : 'you’ll lose this tab’s unsaved progress')
+      expect(erase).toContain(fr ? 'effacer la dernière sauvegarde de ce bot, s’il en a une' : 'erase this bot’s last save, if it has one')
+    } else expect(erase).not.toMatch(/reload|refresh|recharg|actualis/i)
   }
   slot('occupied', { selected: bot('a', 'Nova') }).phase = 'running'
   const { button, erase } = await advice()
