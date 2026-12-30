@@ -192,7 +192,10 @@
         border-radius: 0 0 .7rem .7rem;
         box-shadow: 0 10px 24px #04091acc;
       }
-      & > :not(.training-bar) { --dd-workshop-top: 3.75rem; }
+      /* The end of the page pushes the display up. Give it the empty room below,
+         the page's and then the board's, or her stage would slide under the bar. */
+      & > :not(.training-bar) { --dd-workshop-top: 3.75rem; margin-bottom: -3rem; }
+      & .dd-workshop .dw-display { margin-bottom: -.75em; }
     }
   }
 
@@ -200,10 +203,9 @@
      The last length is the room its title, buttons and name take. */
   @container dw-studio (width >= 53em) {
     & .dd-workshop .dw-display { align-self: start; margin-top: var(--dd-workshop-top, 0px); }
-    & .dd-workshop .dw-scene { max-width: max(12em, 100svh - var(--dd-workshop-top, 0px) - 15em); }
-    @media (height < 47em) {
-      & .dd-workshop h1 { font-size: 2em; }
-      & .dd-workshop .dw-scene { max-width: max(12em, 100svh - var(--dd-workshop-top, 0px) - 13.2em); }
-    }
+    & .dd-workshop .dw-scene { max-width: max(10em, 100svh - var(--dd-workshop-top, 0px) - 15em); }
+    @media (height < 47em) { & .dd-workshop h1 { font-size: 2em; } }
+    /* Here the display scrolls away, so only her stage and buttons have to fit. */
+    @media (height < 30em) { & .dd-workshop .dw-scene { max-width: max(10em, 100svh - 13.2em); } }
   }
 }

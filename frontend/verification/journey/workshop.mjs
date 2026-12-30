@@ -5,9 +5,9 @@ import assert from 'node:assert/strict'
 // that Pip's square must keep. With `beside`, the form sits next to her.
 const sizes = [
   { name: 'desktop', width: 1280, height: 800, stage: 480, beside: true },
-  { name: 'laptop', width: 1280, height: 720, stage: 432, beside: true },
-  { name: 'small-window', width: 1024, height: 640, stage: 368, beside: true },
-  { name: 'short-window', width: 1280, height: 540, stage: 268, beside: true },
+  { name: 'laptop', width: 1280, height: 720, stage: 420, beside: true },
+  { name: 'small-window', width: 1024, height: 640, stage: 340, beside: true },
+  { name: 'short-window', width: 1280, height: 540, stage: 240, beside: true },
   { name: 'wide-phone', width: 932, height: 430, stage: 218 },
   { name: 'landscape', width: 844, height: 390, stage: 195 },
   { name: 'narrow-landscape', width: 667, height: 375, stage: 187 },
