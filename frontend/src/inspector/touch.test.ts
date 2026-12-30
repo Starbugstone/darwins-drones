@@ -271,6 +271,14 @@ for (const lang of ['en', 'fr'] as const) {
   })
 }
 
+it('starts the details of another unit at its name', async () => {
+  const { page, unit } = await opened('memory')
+  const panel = page.find('class', 'panel detail')[0]!
+  const scrolled = Object.assign(panel, { scrollTop: 120 })
+  await unit('memory', 3).fire('onClick')
+  expect(scrolled.scrollTop).toBe(0)
+})
+
 it('keeps the sign of the smallest weights in their shape', () => {
   // A phone draws the encoder in squares of about 9 px, and a computer in squares of up to 24 px.
   for (const room of [7.6, 22.5]) {

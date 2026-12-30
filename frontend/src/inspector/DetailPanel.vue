@@ -92,6 +92,9 @@ function step(by: number) {
   emit('select', { layer, index: (index + by + sizes[layer]) % sizes[layer] })
 }
 
+const panel = ref<HTMLElement>()
+// Beside a recording the panel scrolls by itself. Another unit or layer starts at its name.
+watch(() => props.target, () => { panel.value!.scrollTop = 0 })
 const title = ref<HTMLElement>()
 /** The link just used may be gone, and a new list starts at its top. */
 async function open(target?: Target) {
@@ -102,7 +105,7 @@ async function open(target?: Target) {
 </script>
 
 <template>
-  <section class="panel" :aria-label="unit ? heading : layer ? text.layers[layer] : text.overview">
+  <section ref="panel" class="panel" :aria-label="unit ? heading : layer ? text.layers[layer] : text.overview">
     <button v-if="target" type="button" class="back" @click="open(parent)">
       <span aria-hidden="true">‹</span>
       <span class="visually-hidden">{{ text.back }}</span>

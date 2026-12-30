@@ -312,6 +312,12 @@ h3 { margin: 0; font: italic 900 1.5rem/1.2 var(--display); color: var(--ink); }
 @media (min-height: 50rem) {
   @container inspector (min-width: 74rem) {
     .explore > * { position: sticky; top: calc(var(--nav) + 1rem); }
+    /* A recording makes the map's column taller than the screen, which would hold the end of the details out of reach.
+       They scroll by themselves above the bar at the bottom. The padding leaves room for focus rings. */
+    .figure:has(> .transport) + .detail {
+      top: calc(var(--nav) + .5rem); max-height: calc(100dvh - var(--nav) - 4rem);
+      margin: -.5rem; padding: .5rem; overflow-y: auto; scrollbar-width: thin;
+    }
   }
 }
 @media (forced-colors: active) {
