@@ -102,7 +102,7 @@ async function crowded() {
     ])
     return { controls, problems }
   }
-  const strip = find('.strip', '.switcher button, .timeline > *, .visible-bots > *, .tools > button, .sound button, .facts > span, .newest > span, .facts button')
+  const strip = find('.strip', '.switcher button, .timeline > *, .visible-bots > *, .tools > button, .sound button, .facts > span, .newest > span, .facts button, .sound-note')
   const dock = find('.dock', '.opener, .report, .pace-control, .actions button')
   const pinned = !matchMedia('(min-width: 60.01rem) and (min-height: 33.01rem)').matches
   // innerWidth also counts a scrollbar, which could hide an overflow as wide as itself.
