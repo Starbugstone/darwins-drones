@@ -1,4 +1,4 @@
-//! Private Pip save v2. A small bounded header describes the exact number and
+//! Private Pip save v3. A small bounded header describes the exact number and
 //! order of fixed-size records. Never persist game frames or recurrent state.
 
 use dd_neural::Network;
@@ -10,7 +10,9 @@ use crate::{
 };
 
 const MAGIC: &[u8; 4] = b"PIPS";
-const VERSION: u8 = 2;
+// Version 3 came with four jets. A game that knows only version 2 stops at this
+// byte with a clear message, whatever the header holds.
+const VERSION: u8 = 3;
 const MAX_HEADER: usize = 2048;
 const PILOT_BYTES: usize = (Network::PARAM_COUNT + 1) * size_of::<f32>();
 
@@ -18,27 +20,25 @@ const PILOT_BYTES: usize = (Network::PARAM_COUNT + 1) * size_of::<f32>();
 // relevant rule even for changes that leave every record the same length.
 const GAME_BUILD: &str = concat!(env!("CARGO_PKG_NAME"), "@", env!("CARGO_PKG_VERSION"));
 const RULES: Rules = Rules {
-    motion: 2,
-    input_order: 1,
+    motion: 6,
+    input_order: 2,
     generator: 3,
     seed_schedule: 1,
     evolution: 1,
-    rewards: 2,
-    layout: 1,
-    dimensions: [32, 24, 16, 12, 2],
-    parameters: 2990,
+    rewards: 6,
+    layout: 2,
+    dimensions: [31, 24, 16, 12, 4],
+    parameters: 2992,
 };
 
-// The route selects the entire scrolling ruleset. Earlier generator 4
-// drafts used motion 2, so the generator alone cannot identify compatible
-// ranks. Single rooms retain the original rules and byte format.
+// Rooms and routes share motion 6, which brought the four jets, and rewards 6,
+// which stopped scoring rotation. Only the generator tells them apart. Earlier
+// games and unmerged drafts used 1 to 5 for both rules, so never reuse those.
 fn rules_for(route: Option<&Route>) -> Rules {
     match route {
         None => RULES,
         Some(_) => Rules {
-            motion: 3,
             generator: 4,
-            rewards: 3,
             ..RULES
         },
     }
@@ -105,11 +105,6 @@ impl Header {
             return Err(format!(
                 "incompatible Pip checkpoint build, expected {GAME_BUILD}"
             ));
-        }
-        if self.rules.generator == 2 {
-            return Err(
-                "incompatible Pip checkpoint rules, generator 2 saves use full-height gates and cannot be loaded with generator 3".into(),
-            );
         }
         if self.rules != rules_for(self.route.as_ref()) {
             return Err("incompatible Pip checkpoint rules, input order or pilot layout".into());
@@ -222,7 +217,7 @@ impl<'a> Checkpoint<'a> {
             if !(Pilot::MIN_SIGMA..=Pilot::MAX_SIGMA).contains(&sigma) {
                 return Err("checkpoint mutation strength out of range".into());
             }
-            // dd-neural's finite arithmetic guarantee for layout 1.
+            // dd-neural's finite arithmetic guarantee for layout 2.
             if !weights.all(|w| w.abs() <= 1e18) {
                 return Err("checkpoint weight out of range".into());
             }

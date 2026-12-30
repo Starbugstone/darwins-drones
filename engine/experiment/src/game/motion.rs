@@ -1,23 +1,34 @@
 //! Pip's motion in illustration units per game tick. The scales used to
 //! display velocity to the pilot are independent of these game rules.
 
-use super::{Cave, Pip, RADIUS};
+use super::{Cave, Jets, Pip, RADIUS};
 
-const GLOW_RESPONSE: f32 = 0.1;
-const PUSH: f32 = 0.009;
+// Each jet's power moves this share of the way to its choice every tick.
+const RESPONSE: f32 = 0.1;
+const UP: f32 = 0.018;
+const DOWN: f32 = 0.006;
+const SIDE: f32 = 0.009;
 const FALL: f32 = 0.008;
 const DRAG: f32 = 0.022;
-const TWIST: f32 = 0.0006;
-const TURN_DRAG: f32 = 0.05;
+// Pip leans at most this far, more slowly than her jets build up.
+const LEAN: f32 = 0.35;
+const LEAN_RESPONSE: f32 = 0.06;
 const SOFT_LANDING: f32 = 0.045;
 const FRICTION: f32 = 0.35;
 
-// Even upside down with both glows at full brightness, drag keeps every
-// step from rest shorter than the radius. The centre can't cross a facet.
-const _: () = assert!((2.0 * PUSH + FALL) / DRAG < RADIUS);
+// Whatever the jets do, drag keeps every step from rest shorter than the
+// radius, so the centre can't cross a facet. Compare squares of the fastest
+// climb or fall with the fastest sideways step.
+const _: () = {
+    let climb = UP - FALL;
+    let sink = DOWN + FALL;
+    let steepest = if climb > sink { climb } else { sink };
+    let limit = RADIUS * DRAG;
+    assert!(steepest * steepest + SIDE * SIDE < limit * limit);
+};
 
 impl Pip {
-    pub(super) fn step(&mut self, cave: &Cave, choices: [f32; 2]) {
+    pub(super) fn step(&mut self, cave: &Cave, choices: Jets) {
         self.drift(choices);
         let scrolling = cave.scroll.is_some();
         let left = RADIUS - self.x;
@@ -40,21 +51,18 @@ impl Pip {
         }
     }
 
-    fn drift(&mut self, choices: [f32; 2]) {
-        for (glow, choice) in self.glow.iter_mut().zip(choices) {
-            *glow += (choice - *glow) * GLOW_RESPONSE;
+    fn drift(&mut self, choices: Jets) {
+        for (jet, choice) in self.jets.iter_mut().zip(choices) {
+            *jet += (choice - *jet) * RESPONSE;
         }
-        let [left, right] = self.glow;
-        let (sin, cos) = self.a.sin_cos();
-        let push = PUSH * (left + right);
-        // Local up is perpendicular to Pip's first look line. Only the
-        // fall stays screen-relative, even when Pip is upside down.
-        self.dx += -sin * push - DRAG * self.dx;
-        self.dy += cos * push - FALL - DRAG * self.dy;
-        self.turn += (right - left) * TWIST - TURN_DRAG * self.turn;
+        let [up, down, left, right] = self.jets;
+        // Every push stays screen-relative. Equal side jets cancel exactly.
+        self.dx += SIDE * (right - left) - DRAG * self.dx;
+        self.dy += UP * up - DOWN * down - FALL - DRAG * self.dy;
         self.x += self.dx;
         self.y += self.dy;
-        self.a += self.turn;
+        // Clockwise is negative, so a push to the right leans her that way.
+        self.a += (LEAN * (left - right) - self.a) * LEAN_RESPONSE;
     }
 
     pub(super) fn bump(&mut self, edge: usize, hit: Option<[f32; 3]>) {
