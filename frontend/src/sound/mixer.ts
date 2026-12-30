@@ -1,0 +1,118 @@
+import { makeClip, type Clip, type Voice } from './clips'
+
+export type Cue = 'progress' | 'checkpoint' | 'impact' | 'finish' | 'loss' | 'timeout'
+export type Sign = -1 | 0 | 1
+export const channels = ['voice', 'impacts', 'gates', 'engine', 'cave'] as const
+export type Channel = typeof channels[number]
+export type Levels = Record<Channel, number>
+
+function reaction(cue: Cue, sign: Sign): Voice | undefined {
+  if (cue === 'impact') return 'surprised'
+  if (cue === 'timeout') return 'tired'
+  if (cue === 'finish' && sign >= 0) return 'proud'
+  if (sign < 0 || (cue === 'loss' && !sign)) return 'sad'
+  if (sign > 0) return 'happy'
+}
+
+interface Sound {
+  source: AudioBufferSourceNode
+  gain: GainNode
+  strength: number
+  rate: number
+}
+
+export function createMixer(context: BaseAudioContext, levels: Levels) {
+  const buffers = new Map<string, AudioBuffer>()
+  const live: Partial<Record<Channel, Sound>> = {}
+  let variation = 0
+  let voiceUntil = 0, priority = 0, nextBonk = 0, nextGate = 0
+
+  function release(channel: Channel, immediate = false) {
+    const sound = live[channel]
+    if (!sound) return
+    const now = context.currentTime
+    if (immediate) sound.source.stop(now)
+    else {
+      sound.gain.gain.setTargetAtTime(0, now, .003)
+      sound.source.stop(now + .018)
+    }
+    delete live[channel]
+  }
+
+  function adjust(channel: Channel) {
+    const sound = live[channel]
+    if (!sound) return
+    if (!levels[channel]) return release(channel)
+    sound.gain.gain.setTargetAtTime(levels[channel] / 100 * sound.strength, context.currentTime, .008)
+  }
+
+  function start(channel: Channel, clip: Clip, variant = 0) {
+    release(channel)
+    const key = clip + variant
+    if (!buffers.has(key)) buffers.set(key, makeClip(context, clip, variant))
+    const source = context.createBufferSource()
+    source.buffer = buffers.get(key)!
+    source.loop = channel === 'engine' || channel === 'cave'
+    const gain = context.createGain()
+    gain.gain.value = source.loop ? 0 : levels[channel] / 100
+    source.connect(gain).connect(context.destination)
+    source.start()
+    const sound = { source, gain, strength: 1, rate: 1 }
+    live[channel] = sound
+    source.onended = () => {
+      source.disconnect()
+      gain.disconnect()
+      if (live[channel] === sound) delete live[channel]
+    }
+    if (source.loop) adjust(channel)
+    return sound
+  }
+
+  function play(cue: Cue, sign: Sign) {
+    const now = context.currentTime
+    if (cue === 'impact' && levels.impacts && now >= nextBonk) {
+      nextBonk = now + .23
+      start('impacts', 'bonk')
+    }
+    if ((cue === 'checkpoint' || cue === 'finish') && levels.gates && now >= nextGate) {
+      nextGate = now + .24
+      start('gates', 'gate')
+    }
+    // A fatal hit keeps the bonk, but the terminal expression gets the voice.
+    // Frequent progress and scraping contacts never queue up behind it.
+    const voice = reaction(cue, sign)
+    const rank = cue === 'progress' ? 1 : cue === 'checkpoint' ? 2 : cue === 'impact' ? 3 : 4
+    if (!voice || !levels.voice || (rank <= priority && now < voiceUntil)) return
+    priority = rank
+    voiceUntil = now + (cue === 'progress' ? .64 : .38)
+    start('voice', voice, variation++ % 3)
+  }
+
+  function flight(active: boolean, speed: number, thrust: number) {
+    if (!active) {
+      release('engine')
+      release('cave')
+      return
+    }
+    if (levels.cave && !live.cave) start('cave', 'air')
+    if (!levels.engine || thrust < 0) return release('engine')
+    const motor = live.engine ?? start('engine', 'motor')
+    const power = .45 + .55 * thrust
+    const rate = .62 + .64 * thrust + .12 * speed
+    if (Math.abs(motor.strength - power) > .01) {
+      motor.strength = power
+      adjust('engine')
+    }
+    if (Math.abs(motor.rate - rate) > .01) {
+      motor.rate = rate
+      motor.source.playbackRate.setTargetAtTime(rate, context.currentTime, .045)
+    }
+  }
+
+  function stop(immediate = false) {
+    for (const channel of channels) release(channel, immediate)
+    voiceUntil = nextBonk = nextGate = variation = 0
+  }
+
+  return { play, flight, stop, adjust }
+}
