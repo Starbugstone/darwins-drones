@@ -48,8 +48,6 @@ export async function checkSceneClip(page, clip, name) {
   assert.deepEqual(after, clip, 'Scene bounds changed during ' + name + ' ' + JSON.stringify({ clip, after }))
 }
 
-// Observe the game's own requests. An unavailable WebGL context and an
-// explicit choice to skip WebGL both display 2D, for different reasons.
 // Pip's ring is drawn after the scenery in the same call. Keep the canvas size of the first two
 // draws. A different size means the scenery was painted again before the first flight could move.
 export function observeScenery() {
@@ -63,6 +61,8 @@ export function observeScenery() {
   }
 }
 
+// Observe the game's own requests. An unavailable WebGL context and an
+// explicit choice to skip WebGL both display 2D, for different reasons.
 export function observeRenderer() {
   const contexts = new WeakMap()
   const attempted = new WeakSet()
