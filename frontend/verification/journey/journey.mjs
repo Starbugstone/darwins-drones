@@ -384,7 +384,7 @@ async function forcedHealth(page, run, hp, name) {
 async function forcedResults(page, run) {
   const panel = page.locator('.results-panel')
   const rewards = (await panel.locator('.terms .bar').all()).map(bar => [bar, el => {
-    const { width } = el.firstElementChild.getBoundingClientRect()
+    const width = el.clientWidth / 2 * parseFloat(el.firstElementChild.style.getPropertyValue('--r'))
     return 1 + (el.closest('.minus') ? Math.min(width, 2) : width)
   }])
   const flights = (await panel.locator('.distance').all()).map(bar => [bar, filled])
@@ -1541,7 +1541,7 @@ async function pausedPhoneBar(page, run, completed) {
     })
     const progress = page.getByTestId('back-to-training').locator('i')
     assert(await progress.evaluate(el => el.offsetWidth) > 5, 'Too little progress to check')
-    await forcedBars(page, run, 'back', [[progress, el => el.offsetWidth]])
+    await forcedBars(page, run, 'back', [[progress, el => el.parentElement.clientWidth * parseFloat(el.style.width) / 100]])
   } finally {
     await page.setViewportSize(viewport)
     await largeText(page, true, false)
