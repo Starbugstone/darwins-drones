@@ -102,13 +102,27 @@ browser() {
   }
 }
 
+# Background steps get their own process groups, so an interruption can stop their children too.
+stop_jobs() {
+  local pid pids
+  pids=$(jobs -p)
+  for pid in $pids; do kill -- "-$pid" 2>/dev/null || true; done
+  for pid in $pids; do
+    for _ in {1..100}; do kill -0 -- "-$pid" 2>/dev/null || break; sleep 0.1; done
+    kill -KILL -- "-$pid" 2>/dev/null || true
+  done
+  wait
+}
+
 together() {
   local step pids=() failed=0
+  set -m
   for step in "$@"; do (set -e; "$step") >"$evidence/build-$step.log" 2>&1 & pids+=($!); done
   for step in "$@"; do
     wait "${pids[0]}" || { echo "FAILED   $step"; tail -n 20 "$evidence/build-$step.log"; failed=1; }
     pids=("${pids[@]:1}")
   done
+  set +m
   return "$failed"
 }
 packages() { npm ci --prefix "$run/src/frontend" --ignore-scripts --no-audit --no-fund; }
@@ -172,6 +186,7 @@ abandon() {
   trap - EXIT
   if [[ -n $run ]]; then
     echo 'game-verify: launch did not finish; removing what it started' >&2
+    stop_jobs
     clean >&2
   fi
   exit "$(($1 == 0 ? 1 : $1))"
@@ -201,6 +216,8 @@ record() {
 each() {
   local group=$1 name failed=0 pids=() pid
   shift
+  trap stop_jobs EXIT
+  set -m
   for name in "$@"; do
     "$group" "$name" & pids+=($!)
     (($(nproc) >= 8)) || wait "$!" || true

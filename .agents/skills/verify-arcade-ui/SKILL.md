@@ -81,6 +81,8 @@ This read-only check matches the healthy container, port and served index to the
 
 Each drive starts with a fresh browser context. `smoke`, `probe`, `browser` and `clean` share an exclusive lock. Launch a separate run per concurrent job.
 
+The probes wait at most five seconds for each step, so a busy machine can cause a timeout. Run that probe again alone and report both attempts.
+
 Read the [feature map](features/README.md) to choose commands for a change. For a full proof, run both without a name.
 
 The harness pins Playwright 1.61.1. It reuses copied dependencies if `npm ls playwright` succeeds and otherwise runs `npm ci` inside the run. Choose one browser option.
