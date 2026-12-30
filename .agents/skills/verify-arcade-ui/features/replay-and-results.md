@@ -1,6 +1,6 @@
 # Replay and results
 
-Replay presents one prewritten run as four timed cards, then opens Results. It is a slideshow of fixed numbers. No race is simulated.
+Replay presents one prewritten run as four timed cards, then opens Results. It is a slideshow of fixed numbers. No race is simulated. The game's recorded flights are a [different feature](../../verify-playable-game/features/recorded-flights.md).
 
 ## Sub-features
 

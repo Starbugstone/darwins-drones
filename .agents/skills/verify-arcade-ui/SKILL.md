@@ -1,17 +1,19 @@
 ---
 name: verify-arcade-ui
-description: Verify the Darwin's Drones fictional arcade UI in a local browser, using a disposable Apache preview and the repository's Playwright harness. Use when a change touches arcade/, arcade-tests/ or local-arcade/, or when asked to prove the arcade menus, settings, Studio tile gallery, demo profiles, demo standings, fixed replay or results, or their keyboard, contrast and mobile behaviour. Not for the simulation engine, training or hosting.
+description: Verify the Darwin's Drones mock arcade screens in a local browser, using a disposable Apache preview and the repository's Playwright harness. Use when a change touches arcade/, arcade-tests/ or local-arcade/, or when asked to prove the arcade menus, settings, Studio tile gallery, demo profiles, demo standings, fixed replay or results, or their keyboard, contrast and mobile behaviour. Never proof that the playable game works. For the real Vue game (training, saves, recorded flights) use verify-playable-game.
 ---
 
 # Verify the arcade UI
 
 The arcade is a static site of mock screens. Every pilot, time and result is invented, and nothing leaves the browser. This skill serves a disposable copy of it on localhost, drives it as a player would and keeps the proof.
 
+**This is not the game.** The playable game is the Vue app in `frontend/`, which preprod serves. Its training, saves and recorded flights belong to [verify-playable-game](../verify-playable-game/SKILL.md). Report a pass here as "mock arcade passed".
+
 ## Scope
 
 In scope: the menus and settings, the Studio gallery, demo profiles and standings, the fixed replay and its result, and their accessibility.
 
-Out of scope: the simulation engine, training or evolution, real drone algorithms, physical flight or targeting, hardware, weapons and security exploitation. Do not use live sites, real accounts, credentials or deployment tools. A pass here says nothing about any of them.
+Out of scope: the playable game, any hosted address, the simulation engine, training or evolution, real drone algorithms, physical flight or targeting, hardware, weapons and security exploitation. Do not use live sites, real accounts, credentials or deployment tools. A pass here says nothing about any of them.
 
 ## Prerequisites
 
@@ -66,7 +68,7 @@ On failure or interruption during launch, the launcher attempts cleanup once the
 "$V" doctor "$RUN"
 ```
 
-This read-only check matches the healthy container, port and served index to the run and compares `arcade/` and `local-arcade/` with the checkout. It does not compare the harness. `smoke` and `probe` repeat the check before driving.
+This read-only check matches the healthy container, port and served index to the run and compares `arcade/`, `local-arcade/`, `smoke.mjs` and `probe.mjs` with the checkout. It does not compare the installed packages. `smoke` and `probe` repeat the check before driving.
 
 ## Drive
 
@@ -78,6 +80,8 @@ This read-only check matches the healthy container, port and served index to the
 ```
 
 Each drive starts with a fresh browser context. `smoke`, `probe`, `browser` and `clean` share an exclusive lock. Launch a separate run per concurrent job.
+
+The probes wait at most five seconds for each step, so a busy machine can cause a timeout. Run that probe again alone and report both attempts.
 
 Read the [feature map](features/README.md) to choose commands for a change. For a full proof, run both without a name.
 
@@ -129,7 +133,7 @@ echo "clean exit $clean_status"
 docker ps
 ```
 
-Clean removes the project's container, network and cache volume, checks for remaining resources by Compose project label, then removes the temporary directory. If project removal fails, keep the directory in place for retry. Never substitute checkout preview commands, prune Docker or clear shared images or caches.
+Clean removes the project's container, network and cache volume, checks for remaining resources by Compose project label, then removes the temporary directory. If project removal fails, keep the directory in place for retry. Clean takes only the exact `RUN` path that launch printed. It refuses links and other spellings of it, and a folder that launch did not make or that was copied, moved or replaced since. Leave such a folder and report it. Never substitute checkout preview commands, prune Docker or clear shared images or caches.
 
 For the cleanup receipt, confirm exit 0 and the `removed` and `kept` paths. Successful project-label queries are normally silent when no resources remain. Inspect stderr for Docker errors. Any query error makes the resource check inconclusive, even if `clean` exited 0.
 

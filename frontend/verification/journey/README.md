@@ -1,5 +1,7 @@
 # Offline player journey
 
+The [game verification skill](../../../.agents/skills/verify-playable-game/SKILL.md) builds the game and runs this journey beside the web checks.
+
 Use a trusted single-file game build with version 4 scrolling routes, Node 24 and the existing `arcade-tests` Playwright installation. Keep `journey.mjs`, `graphics.mjs`, `routes.mjs` and `rewards.mjs` together. Run from the repository root with absolute paths and a new output directory. Clear `CHROME_BIN` to use Playwright’s own Chromium.
 
 ```sh

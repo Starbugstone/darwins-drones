@@ -1,0 +1,35 @@
+# Training
+
+A player picks a cave, rewards and a budget, then watches generations of pilots train on their own device.
+
+## Sub-features
+
+- `train-start` trains a new bot and shows its progress and scores.
+- `train-pause` pauses, resumes and stops a run.
+- `train-course` chooses a course, its length and, in `Custom`, each section.
+- `train-rewards` tunes rewards, including negative values.
+- `train-visible` changes how many pilots are shown without changing the training.
+
+## How to get to it (user POV)
+
+- Open the game, or choose `Training` or the logo in the header.
+- Choose `Start training`. With a saved bot the button reads `Next level`.
+- Change the course, `Pilots per generation` and `Generations` under `Training plan`, and `Visible pilots` and `Training pace` above the cave.
+
+## Driving it with game-verify
+
+Preconditions: the baseline.
+
+- **Train on the web.** Run `"$G" web "$RUN" saves`. No worker loads before `Start training`. Then one generation reaches `Training complete` with one score row.
+- **Pause, resume and stop.** Run `"$G" offline "$RUN" desktop`. `Pause training` freezes the count, `Resume` continues the same worker and `Stop` offers both `Next level` and `Resume this level`.
+- **Plan a cave.** The same drive builds a `Custom` cave from five options per section and checks that the worker flies that plan. `memory` goes up to six screens.
+- **Tune rewards.** The same drive types and pastes `-0.5` and `-0,5` and blocks invalid values. `mobile` does it in French.
+- **Hide the group.** The same drive changes `Visible pilots` to 0 during training. `Group graphics off` appears and generations keep completing.
+- **Proof.** Look at `desktop-training.png`, `desktop-custom.png`, `desktop-graphics-off.png` and `mobile-pasted-reward.png`.
+
+## Gotchas
+
+- Training results are random. Check that counts agree, not that a pilot finishes.
+- `Training pace` is not changed by any drive. Try `Eco` and `Maximum` by hand if you change it.
+- `First flight` has full-height gates. Finishes there do not show learning.
+- Training stops when the tab closes.
