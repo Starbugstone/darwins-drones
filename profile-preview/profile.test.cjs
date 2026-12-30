@@ -202,8 +202,22 @@ function mountProfile(t, store) {
   });
   const remember = node("remember");
   remember.parentElement = {};
+  const forget = node("[data-action=forget-profile]");
+  const cancel = node("[data-action=keep-profile]");
+  // As in a browser: only a dialog that is still modal gives the focus back.
+  const question = Object.assign(node("dialog"), {
+    open: false, modal: false,
+    showModal() { this.open = this.modal = true; cancel.focus(); },
+    close() {
+      const { modal } = this;
+      this.open = this.modal = false;
+      if (modal) forget.focus();
+    },
+    matches(selector) { assert.equal(selector, ":modal"); return this.modal; }
+  });
   node("form").elements = { alias, remember };
-  const panel = { ...node("panel"), querySelector: node, querySelectorAll: () => [] };
+  const words = ["ask", "loss", "cancel", "confirm"].map(copy => Object.assign(node("copy " + copy), { dataset: { copy } }));
+  const panel = { ...node("panel"), querySelector: node, querySelectorAll: () => words };
   globalThis.document = { createElement: () => panel };
   globalThis.DDLook = { render: look => `<span>${look.name}</span>` };
   t.after(() => {
@@ -213,7 +227,8 @@ function mountProfile(t, store) {
   const ctx = { store, lang: "en", large: true, reduced: true };
   const view = DDProfile.mount({ replaceChildren() {} }, ctx);
   const submit = () => node("form").listeners.submit({ preventDefault() {} });
-  return { node, alias, remember, ctx, view, submit };
+  const asked = () => words.map(({ textContent }) => textContent);
+  return { node, alias, remember, ctx, view, submit, forget, cancel, question, asked };
 }
 
 test("the summary keeps the full 24-character label separate from the nickname and portrait HTML", t => {
@@ -534,21 +549,64 @@ for (const failure of ["throwing", "silent"]) {
   });
 }
 
+test("Forget asks in the player's language and says what stays, with Cancel first", t => {
+  const { values } = fixture(t, JSON.stringify(saved));
+  const { cancel, forget, question, ctx, view, asked } = mountProfile(t, openStore());
+  assert.deepEqual(asked(), ["Forget saved profile?",
+    "Your nickname, character name and look will be removed from this browser. They’ll stay in this tab until you reload or close it.",
+    "Cancel", "Forget profile"]);
+  forget.listeners.click();
+  assert.equal(question.modal, true);
+  assert.equal(document.activeElement, cancel);
+  // Changing the language keeps the question open.
+  ctx.lang = "fr";
+  view.refresh();
+  assert.equal(question.modal, true);
+  assert.deepEqual(asked(), ["Oublier le profil enregistré ?",
+    "Votre pseudo, le nom et le style de votre personnage seront supprimés de ce navigateur. Ils resteront dans cet onglet jusqu’à sa fermeture ou au rechargement de la page.",
+    "Annuler", "Oublier le profil"]);
+  cancel.listeners.click();
+  assert.equal(question.open, false);
+  assert.equal(document.activeElement, forget);
+  assert.equal(values.get(KEY), JSON.stringify(saved));
+});
+
+test("the question closes, and nothing is removed, once its page is left or another tab changes the profile", t => {
+  const { values } = fixture(t, JSON.stringify(saved));
+  const { alias, forget, question, view } = mountProfile(t, openStore());
+  forget.listeners.click();
+  // Back takes the page out of the document. The browser leaves the dialog open there, but no longer modal.
+  question.modal = false;
+  view.refresh();
+  assert.equal(question.open, false);
+  assert.equal(values.get(KEY), JSON.stringify(saved));
+
+  forget.listeners.click();
+  const newer = JSON.stringify({ ...saved, alias: "Lune" });
+  values.set(KEY, newer);
+  view.refresh();
+  assert.equal(question.open, false);
+  assert.equal(forget.hidden, true);
+  assert.equal(document.activeElement, alias);
+  assert.equal(values.get(KEY), newer);
+});
+
 test("only confirmation stops automatic saves and failed removal explains how to retry", t => {
   const { storage, values } = fixture(t, JSON.stringify(saved));
   const store = openStore();
-  const { node, alias, remember, ctx, view, submit } = mountProfile(t, store);
-  const forget = node("[data-action=forget-profile]");
+  const { node, alias, remember, ctx, view, submit, forget, cancel, question } = mountProfile(t, store);
   const status = node("[role=status]");
-  globalThis.confirm = () => false;
-  t.after(() => { delete globalThis.confirm; });
   alias.value = "Zoé";
   forget.listeners.click();
+  cancel.listeners.click();
   assert.equal(store.read().persistent, true);
 
-  globalThis.confirm = () => true;
   storage.removeItem = denied;
   forget.listeners.click();
+  assert.equal(store.read().persistent, true);
+  node("[data-action=confirm-forget]").listeners.click();
+  assert.equal(question.open, false);
+  assert.equal(document.activeElement, forget);
   assert.equal(forget.hidden, false);
   assert.equal(remember.parentElement.hidden, false);
   assert.equal(remember.checked, false);

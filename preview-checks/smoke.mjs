@@ -711,14 +711,24 @@ async function exercise(page, run) {
     }
   }
   async function requestForget(accept) {
-    let prompt;
-    page.once('dialog', dialog => {
-      prompt = { type: dialog.type(), message: dialog.message() };
-      return accept ? dialog.accept() : dialog.dismiss();
-    });
+    const question = profile.getByRole('alertdialog', { name: t('Forget saved profile?', 'Oublier le profil enregistré ?'), exact: true });
+    const answer = name => question.getByRole('button', { name, exact: true });
     await activate(forget);
-    assert.equal(prompt?.type, 'confirm', 'Missing native confirmation');
-    assert(prompt.message.includes(t('until you reload', 'rechargement de la page')), prompt.message);
+    await question.waitFor();
+    const cancel = answer(t('Cancel', 'Annuler'));
+    assert(await cancel.evaluate(el => el === document.activeElement), 'Cancel must have the focus first');
+    const text = await question.innerText();
+    assert(text.includes(t('until you reload', 'rechargement de la page')), text);
+    const box = await question.boundingBox(), size = page.viewportSize();
+    assert(box.x >= 0 && box.y >= 0 && box.x + box.width <= size.width && box.y + box.height <= size.height, 'The question leaves the screen');
+    if (accept) await activate(answer(t('Forget profile', 'Oublier le profil')));
+    else {
+      await page.screenshot({ path: join(out, `${id}-forget-question.png`) });
+      if (touch) await cancel.tap();
+      else await page.keyboard.press('Escape');
+    }
+    await question.waitFor({ state: 'hidden' });
+    if (!accept) assert(await forget.evaluate(el => el === document.activeElement), 'Cancel must return focus to Forget');
   }
   async function deniedRead() {
     step('deny reads on reopening a saved profile');
