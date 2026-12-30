@@ -72,6 +72,191 @@ function setup() {
   return { view, session, first, send, tick, screen, reduced, queued: () => !!frame }
 }
 
+function group(generation: number) {
+  return {
+    generation, length: 128, screenWidth: 64, height: 44, gate: 64, finish: 123, roof: [], floor: [],
+    tracks: [[[0, 0, 1, 0, 100], [1000, 60, 1, 0, 72]]],
+  }
+}
+
+async function openGroup() {
+  const playback = setup()
+  playback.session.sample = group(2)
+  playback.view.comparing.value = false
+  await nextTick()
+  return playback
+}
+
+it('holds a group scrubbed to the last frame until Replay or Show latest group', async () => {
+  const { view, session, reduced, queued, tick } = await openGroup()
+  const first = session.sample
+  view.camera.value.follow = true
+  view.seek(view.duration.value)
+  await nextTick()
+  session.sample = group(3)
+  await nextTick()
+  expect(view.sample.value).toBe(first)
+  expect(view.pending.value).toBe(true)
+  for (const enabled of [true, false]) {
+    reduced.value = enabled
+    await nextTick()
+    expect(view.sample.value).toBe(first)
+    expect(view.timeMs.value).toBe(1000)
+    expect(view.camera.value.follow).toBe(true)
+    expect(queued()).toBe(false)
+  }
+
+  view.toggle()
+  await nextTick()
+  expect(view.timeMs.value).toBe(0)
+  tick(0)
+  tick(250)
+  expect(view.sample.value).toBe(first)
+  expect(view.timeMs.value).toBe(250)
+  view.seek(view.duration.value)
+  session.sample = group(4)
+  await nextTick()
+  expect(view.sample.value).toBe(first)
+  view.latest()
+  await nextTick()
+  expect(view.sample.value?.generation).toBe(4)
+  expect(view.pending.value).toBe(false)
+  expect(view.timeMs.value).toBe(0)
+  expect(queued()).toBe(false)
+})
+
+it.each([false, true])('advances to a late group after a natural finish with training pause set to %s', async paused => {
+  const { view, session, queued, tick } = await openGroup()
+  tick(0)
+  tick(500)
+  tick(1000)
+  await nextTick()
+  expect(queued()).toBe(false)
+  if (paused) session.pause()
+  session.sample = group(3)
+  await nextTick()
+  if (paused) {
+    expect(view.sample.value?.generation).toBe(2)
+    expect(view.timeMs.value).toBe(1000)
+    expect(queued()).toBe(false)
+    session.resume()
+    await nextTick()
+  }
+  expect(view.sample.value?.generation).toBe(3)
+  expect(view.timeMs.value).toBe(0)
+  expect(queued()).toBe(true)
+})
+
+it.each(['natural finish', 'training pause'])('keeps Follow through motion changes after a %s', async reason => {
+  const { view, session, reduced, queued, tick } = await openGroup()
+  view.camera.value.follow = true
+  tick(0)
+  tick(500)
+  if (reason === 'natural finish') tick(1000)
+  else session.pause()
+  await nextTick()
+  for (const enabled of [true, false]) {
+    reduced.value = enabled
+    await nextTick()
+    expect(view.camera.value.follow).toBe(true)
+    expect(view.timeMs.value).toBe(reason === 'natural finish' ? 1000 : 500)
+    expect(queued()).toBe(false)
+  }
+  if (reason === 'training pause') {
+    session.resume()
+    await nextTick()
+    expect(queued()).toBe(false)
+  }
+  view.toggle()
+  await nextTick()
+  expect(queued()).toBe(true)
+})
+
+it.each([
+  ['comparison', 'pause'], ['comparison', 'seek'],
+  ['group', 'pause'], ['group', 'seek'],
+])('keeps the %s paused after a %s when reduced motion changes', async (mode, action) => {
+  const { view, first, session, send, reduced, tick, queued } = setup()
+  const sample = group(2)
+  session.sample = sample
+  view.comparing.value = mode === 'comparison'
+  await nextTick()
+  tick(0)
+  tick(300)
+  if (action === 'pause') view.toggle()
+  else view.seek(600)
+  const held = action === 'pause' ? 300 : 600
+  view.camera.value = { follow: true, full: true, effects: false }
+  send(3, pair(100, 8))
+  session.sample = group(3)
+  await nextTick()
+  expect(queued()).toBe(false)
+
+  for (const enabled of [true, false]) {
+    reduced.value = enabled
+    await nextTick()
+    expect(queued()).toBe(false)
+    expect(view.playing.value).toBe(false)
+    expect(view.timeMs.value).toBe(held)
+    expect(view.camera.value).toEqual({ follow: true, full: true, effects: false })
+    if (mode === 'comparison') {
+      expect(view.comparison.value).toBe(first)
+      expect(view.replayGeneration.value).toBe(2)
+    } else expect(view.sample.value).toBe(sample)
+  }
+
+  view.toggle()
+  await nextTick()
+  expect(queued()).toBe(true)
+  tick(5000)
+  tick(5100)
+  expect(view.timeMs.value).toBe(held + 100)
+})
+
+it('pauses moving playback on a reduced motion request and honours Play through its release', async () => {
+  const { view, reduced, tick, queued } = setup()
+  await nextTick()
+  tick(0)
+  tick(250)
+  reduced.value = true
+  await nextTick()
+  expect(queued()).toBe(false)
+  expect(view.timeMs.value).toBe(250)
+  view.toggle()
+  await nextTick()
+  tick(1000)
+  tick(1100)
+  expect(view.timeMs.value).toBe(350)
+  reduced.value = false
+  await nextTick()
+  tick(1200)
+  expect(view.timeMs.value).toBe(450)
+})
+
+it('uses the current motion default while waiting for the first group and when opening a view', async () => {
+  const { view, session, reduced, queued } = setup()
+  reduced.value = true
+  view.comparing.value = false
+  await nextTick()
+  reduced.value = false
+  session.sample = group(3)
+  await nextTick()
+  expect(queued()).toBe(true)
+
+  reduced.value = true
+  view.toggle()
+  expect(view.playing.value).toBe(true)
+  view.comparing.value = true
+  await nextTick()
+  expect(queued()).toBe(false)
+
+  reduced.value = false
+  expect(view.playing.value).toBe(false)
+  view.comparing.value = false
+  await nextTick()
+  expect(queued()).toBe(true)
+})
+
 it('holds both pilots, commands and time through a pause, a seek and the final update', async () => {
   const { view, session, first, send, tick, queued } = setup()
   await nextTick()

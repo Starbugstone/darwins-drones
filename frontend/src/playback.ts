@@ -24,10 +24,6 @@ export function defaultCamera() {
 export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref<number>, reduced: Ref<boolean>, onScreen: Ref<boolean>) {
   // Only these preferences outlive the stage when its canvases are unmounted.
   const camera = ref(defaultCamera())
-  watch(reduced, enabled => {
-    if (enabled) camera.value.follow = false
-  })
-
   const recording = shallowRef<Sample>()
   const sample = computed(() => visibleSample(recording.value, visible.value))
   const timeMs = ref(0)
@@ -77,7 +73,8 @@ export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref
   })
   const atEnd = computed(() => timeMs.value >= duration.value)
   const frozen = computed(() => !comparing.value && session.phase === 'paused')
-  const playing = computed(() => onScreen.value && !paused.value && !atEnd.value && !frozen.value)
+  const held = computed(() => paused.value || frozen.value)
+  const playing = computed(() => onScreen.value && !held.value && !atEnd.value)
   const pending = computed(() => !!recording.value && session.sample !== recording.value)
 
   function latest() {
@@ -86,13 +83,21 @@ export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref
   }
 
   // At most the displayed tracks and the worker's newest batch stay alive.
-  // Never restart a moving scene for each fast worker update.
-  watch([() => session.sample, visible, comparing], () => {
+  // A natural finish can advance to a newer group. A seek to the end holds
+  // that frame, and a training pause defers the switch until training resumes.
+  watch([() => session.sample, visible, comparing, held], () => {
     if (!visible.value || comparing.value || !session.sample) recording.value = undefined
-    else if (!recording.value || (pending.value && atEnd.value)) latest()
+    else if (!recording.value || (pending.value && atEnd.value && !held.value)) latest()
   }, { immediate: true })
   watch(duration, end => { timeMs.value = Math.min(timeMs.value, end) })
-  watch([comparing, reduced], () => { paused.value = reduced.value }, { flush: 'sync' })
+  watch(comparing, () => { paused.value = reduced.value }, { flush: 'sync' })
+  watch(reduced, enabled => {
+    // Apply the default while waiting for a flight. Once loaded, releasing
+    // reduced motion must leave the player's Play or Pause choice intact.
+    if (!enabled && duration.value > 0) return
+    if (enabled && !held.value && !atEnd.value) camera.value.follow = false
+    paused.value = enabled
+  }, { flush: 'sync' })
   // clearLevel resets this counter even when a new plan immediately reuses
   // the same seed or bot. Visibility edits and checkpoint writes never do.
   watch(() => session.replayGeneration, generation => {

@@ -1420,24 +1420,66 @@ async function editors(page, run) {
   run.look = await recordingDescription(page, run.fr, run.randomReplay.seed, run.titles)
 }
 
+// Measure the drawn outline against the text before and after the focused summary.
+// Other summaries count by their words, since the outline may cross their empty padding.
+async function creditsFocus(page, run, state, summary, expected) {
+  const focused = summary.and(page.locator(':focus-visible'))
+  assert(await focused.isVisible(), 'Missing keyboard focus: ' + state)
+  const ring = await focused.evaluate(async el => {
+    // Opening an entry can request another font. Paint it, then wait for the font.
+    const frame = () => new Promise(resolve => requestAnimationFrame(resolve))
+    await frame()
+    await frame()
+    await document.fonts.ready
+    await frame()
+    const style = getComputedStyle(el)
+    const outline = style.outlineStyle === 'none' ? 0 : parseFloat(style.outlineWidth)
+    const reach = outline + parseFloat(style.outlineOffset)
+    const box = el.getBoundingClientRect()
+    const texts = [...el.closest('footer').querySelectorAll('summary, h2, p, pre')].filter(node => node.checkVisibility())
+    const at = texts.indexOf(el)
+    const near = [texts[at - 1], texts[at + 1]].filter(Boolean).map(node => {
+      const words = document.createRange()
+      words.selectNodeContents(node)
+      const { top, bottom, width, height } = (node.matches('summary') ? words : node).getBoundingClientRect()
+      return { tag: node.localName, width, height, clear: Math.max(box.top - reach - bottom, top - box.bottom - reach) }
+    })
+    return {
+      focused: el.matches(':focus-visible') && el.checkVisibility(), outline, reach, near,
+      left: box.left - reach, right: box.right + reach,
+      width: document.documentElement.clientWidth, pageWidth: document.documentElement.scrollWidth,
+    }
+  })
+  run.creditsFocus.push({ state, ...ring })
+  assert(ring.focused && ring.outline > 0, 'Missing focus outline: ' + state)
+  assert.equal(ring.width, 320)
+  assert.deepEqual(ring.near.map(text => text.tag), expected, 'Unexpected text beside the focus: ' + state)
+  assert(ring.near.every(text => text.width > 0 && text.height > 0), 'Empty text beside the focus: ' + state)
+}
+
 async function credits(page, run) {
   const viewport = page.viewportSize()
   const footer = page.getByTestId('notices')
   const title = run.fr ? 'Crédits et licences' : 'Credits and licenses'
   const toggle = footer.getByText(title, { exact: true })
   const first = footer.locator('section summary').first()
+  const second = footer.locator('section summary').nth(1)
   const text = footer.locator('pre').first()
+  run.creditsFocus = []
   try {
-    if (run.fr) await page.setViewportSize({ width: 320, height: viewport.height })
+    await page.setViewportSize({ width: 320, height: viewport.height })
+    await largeText(page, run.fr, true)
     assert(await first.isHidden())
     await toggle.press('Enter')
     assert.deepEqual(await footer.locator('h2').allTextContents(), run.fr
       ? ['Interface et graphismes', 'Moteur de vol', 'Polices']
       : ['Interface and graphics', 'Flight engine', 'Fonts'])
+    await creditsFocus(page, run, 'credits open', toggle, ['p'])
     await page.keyboard.press('Tab')
-    assert(await first.and(page.locator(':focus-visible')).isVisible())
+    await creditsFocus(page, run, 'first entry closed', first, ['h2', 'summary'])
     await page.keyboard.press('Space')
     assert(await text.isVisible())
+    await creditsFocus(page, run, 'first entry open', first, ['h2', 'pre'])
     assert.equal(await text.getAttribute('lang'), 'en')
     run.notices = await text.evaluate(el => ({
       width: innerWidth, pageWidth: document.documentElement.scrollWidth,
@@ -1447,10 +1489,20 @@ async function credits(page, run) {
     assert(run.notices.pageWidth <= run.notices.width)
     await first.press('Space')
     assert(await text.isHidden())
+    await page.keyboard.press('Tab')
+    await creditsFocus(page, run, 'second entry closed', second, ['summary', 'summary'])
     await toggle.press('Enter')
     assert(await first.isHidden())
+    // Allow half a pixel for rounding. Report every bad state together.
+    const bad = run.creditsFocus.filter(ring => ring.near.some(text => text.clear < -0.5) ||
+      ring.left < -0.5 || ring.right > ring.width + 0.5 || ring.pageWidth > ring.width)
+    assert(!bad.length, 'Credits focus outline touched text or left the page: ' + JSON.stringify(bad))
   } finally {
-    if (run.fr) await page.setViewportSize(viewport)
+    // Record a failed reset without replacing the error that led here.
+    if (await page.locator('html[data-large]').count()) {
+      await largeText(page, run.fr, false).catch(error => report.errors.push(run.id + ' ' + error.stack))
+    }
+    await page.setViewportSize(viewport)
   }
 }
 
