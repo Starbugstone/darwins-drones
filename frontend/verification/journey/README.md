@@ -2,7 +2,7 @@
 
 The [game verification skill](../../../.agents/skills/verify-playable-game/SKILL.md) builds the game and runs this journey beside the web checks.
 
-Use a trusted single-file game build with version 4 scrolling routes, Node 24 and the existing `arcade-tests` Playwright installation. Keep the eight `.mjs` files in this directory together and run them in their checkout, so the journey can load the same [clip generator](../../src/sound/clips.ts) as the game. The performance runner also imports `deck.mjs`. Run from the repository root with absolute paths and a new output directory. Clear `CHROME_BIN` to use Playwright’s own Chromium.
+Use a trusted single-file game build with version 4 scrolling routes, Node 24 and the existing `arcade-tests` Playwright installation. Keep `journey.mjs` and its helper modules together in their checkout so the journey can load the same [clip generator](../../src/sound/clips.ts) as the game. The `*.test.mjs` files run separately under Vitest. The performance runner also imports `deck.mjs`. Run from the repository root with absolute paths and a new output directory. Clear `CHROME_BIN` to use Playwright’s own Chromium.
 
 ```sh
 PLAYWRIGHT_ROOT="$PWD/arcade-tests" CHROME_BIN='' \
@@ -105,6 +105,8 @@ A second tab resumes a partial three-screen level with a different visible count
 
 Inspect the training and comparison PNGs for bot visibility and composition. The journey waits for two consecutive frames with identical cave bounds. A resize restarts that comparison within the same 20-second limit. The entire cave must fit the viewport, and its bounds must still match the crop after the screenshot. [The geometry tests](graphics.test.mjs) cover a resize, clipping on all four sides, a detached scene and continuous movement.
 
-With Plan open, **Show latest group** can add a row under the cave. The journey selects the latest group and holds it at the start until the next group is available. That gives `group-early`, `group-playing` and `group-later` the same crop while training continues. Changed scene hashes detect frozen images but cannot judge visual quality.
+With Plan open, the journey presses Enter on **Show latest group** and holds the selected recording at the start until the worker offers a newer group. On desktop the strip reserves room for the button. In `groupLayout`, the cave and Play button must have the same bounds when **Latest group shown** changes back to **Show latest group**.
+
+The `group-early`, `group-playing` and `group-later` pictures must share the same crop and recorded generation while training continues. The journey checks the stage description before each picture and the generation beside the pilot counts afterwards. A switch to a different flight cannot count as motion. Changed scene hashes detect frozen images but cannot judge visual quality.
 
 `report.json` includes the invocation, checkout, HTML and script SHA-256 digests, browser version, launch options, canvas contexts, scene bounds, worker timings, results, errors and teardown status. Set `BUILD_REVISION` if the build revision is known separately. Frame intervals sample browser animation callbacks during playback on this machine. They do not measure GPU throughput or physical mobile performance.

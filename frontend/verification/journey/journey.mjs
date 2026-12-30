@@ -765,6 +765,12 @@ function originCaption(fr, generation, origins) {
   return parts.join(' · ')
 }
 
+function groupDescription(fr, generation, n) {
+  return fr
+    ? `Entraînement, génération ${generation}. ${n} ${n === 1 ? 'pilote visible' : 'pilotes visibles'}.`
+    : `Training, generation ${generation}. Showing ${n} ${n === 1 ? 'pilot' : 'pilots'}.`
+}
+
 // Inspect the displayed recording, even if training has already moved on.
 async function groupEvidence(page, run, name, n) {
   const { fr } = run
@@ -796,9 +802,7 @@ async function groupEvidence(page, run, name, n) {
   assert.equal((await page.locator('.scene-label').innerText()).trim(),
     (fr ? 'Vol enregistré · Gén. ' : 'Recorded flight · Gen ') + generation)
   const description = await stageImage(page).getAttribute('aria-label')
-  assert(description.startsWith(fr
-    ? `Entraînement, génération ${generation}. ${n} ${n === 1 ? 'pilote visible' : 'pilotes visibles'}.`
-    : `Training, generation ${generation}. Showing ${n} ${n === 1 ? 'pilot' : 'pilots'}.`))
+  assert(description.startsWith(groupDescription(fr, generation, n)), description)
   job.groups ??= {}
   job.groups[name] = { generation, count, caption, shown }
   return generation
@@ -1579,6 +1583,27 @@ async function earlierReplay(page, run, pilots) {
   await action(page).press('Enter')
 }
 
+// Enter leaves focus on the disabled button until another group is ready.
+// Both changes can happen before Playwright gets back from the key press.
+function observeGroupLayout(button) {
+  const layout = window.journeyGroupLayout = {}
+  const measure = () => ({
+    generation: Number(document.querySelector('[data-testid=group-origins]').dataset.generation),
+    label: button.innerText.trim(),
+    next: button.getAttribute('data-generation'),
+    cave: document.querySelector('.scene').getBoundingClientRect().toJSON(),
+    play: document.querySelector('.timeline > button').getBoundingClientRect().toJSON(),
+  })
+  const observer = new MutationObserver(() => {
+    if (button.ariaDisabled === 'true') layout.loaded = measure()
+    else if (layout.loaded && button.ariaDisabled === 'false') {
+      layout.offered = measure()
+      observer.disconnect()
+    }
+  })
+  observer.observe(button, { attributeFilter: ['aria-disabled'] })
+}
+
 async function train(page, run) {
   const count = visible(page)
   const progress = page.getByRole('progressbar')
@@ -1630,25 +1655,49 @@ async function train(page, run) {
   const latest = page.locator('.strip').getByRole('button', {
     name: run.fr ? /Voir le dernier groupe/ : /Show latest group/,
   })
+  if (run.id === 'desktop') await latest.evaluate(observeGroupLayout)
   await latest.press('Enter')
   const selected = await groupEvidence(page, run, 'latest', 12)
   assert(selected > prior)
   assert.equal(await slider.inputValue(), '0')
-  // The next recording adds a button that can wrap onto its own row.
-  // Let it appear while the chosen group is held at the start, so a change
-  // in cave size cannot count as motion between the three screenshots.
+  // Hold the chosen group at the start while the worker offers another.
+  // On desktop the strip reserves room for the longer button label.
   await latest.waitFor()
+  if (run.id === 'desktop') {
+    run.groupLayout = await page.evaluate(() => window.journeyGroupLayout)
+    const { loaded, offered } = run.groupLayout
+    assert(loaded && offered, 'Expected Latest group shown followed by Show latest group')
+    assert.equal(loaded.label, 'Latest group shown')
+    assert.equal(loaded.generation, selected)
+    assert.equal(loaded.next, null)
+    assert.equal(offered.label, 'Show latest group · Gen ' + offered.next)
+    assert.equal(offered.generation, selected)
+    assert(Number(offered.next) > selected, 'Expected a newer group than ' + selected)
+    assert.deepEqual(offered.cave, loaded.cave, 'A newer group resized or moved the cave')
+    assert.deepEqual(offered.play, loaded.play, 'A newer group resized or moved Play')
+  }
   assert.equal(await page.getByTestId('group-origins').getAttribute('data-generation'), String(selected))
   assert.equal(await slider.inputValue(), '0')
   const duration = Number(await slider.getAttribute('max'))
-  const first = await scene(page, run, 'group-early')
+  // Natural playback can switch recordings at the finish. Check the stage
+  // before the screenshot and the displayed generation again afterwards.
+  const groupScene = async name => {
+    const hash = await scene(page, run, name)
+    const frame = run.scenes[name]
+    const expected = groupDescription(run.fr, selected, 12)
+    assert(frame.description.startsWith(expected), `${name} expected "${expected}" but saw "${frame.description}"`)
+    frame.generation = Number(await page.getByTestId('group-origins').getAttribute('data-generation'))
+    assert.equal(frame.generation, selected, `${name} switched from generation ${selected} to ${frame.generation} during capture`)
+    return hash
+  }
+  const first = await groupScene('group-early')
   await playFromTimeline(page, run)
   await page.waitForFunction(() => document.querySelector('.timeline input')?.valueAsNumber >= 200)
   run.frameIntervalsMs = await page.evaluate(frameIntervals)
-  assert.notEqual(await scene(page, run, 'group-playing'), first, 'Playing group did not move')
+  assert.notEqual(await groupScene('group-playing'), first, 'Playing group did not move')
   assert.deepEqual(run.scenes['group-playing'].clip, run.scenes['group-early'].clip)
   await seek(page, Math.min(1150, Math.round(duration * 0.5)))
-  assert.notEqual(await scene(page, run, 'group-later'), first, 'Group scene did not move')
+  assert.notEqual(await groupScene('group-later'), first, 'Group scene did not move')
   assert.deepEqual(run.scenes['group-later'].clip, run.scenes['group-early'].clip)
   await camera(page, run, 'group', run.scenes['group-later'])
   assert(await progress.isVisible())
