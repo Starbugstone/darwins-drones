@@ -18,6 +18,7 @@ function reaction(cue: Cue, sign: Sign, comparison: boolean): Voice | undefined 
 interface Sound {
   source: AudioBufferSourceNode
   gain: GainNode
+  since: number
   strength: number
   rate: number
 }
@@ -44,7 +45,10 @@ export function createMixer(context: BaseAudioContext, levels: Levels) {
     const sound = live[channel]
     if (!sound) return
     if (!levels[channel]) return release(channel)
-    sound.gain.gain.setTargetAtTime(levels[channel] / 100 * sound.strength, context.currentTime, .008)
+    // The cave and the engine swell up when a flight starts to play. Later
+    // changes follow the throttle and the sliders at once.
+    const now = context.currentTime, swelling = sound.source.loop && now - sound.since < .4
+    sound.gain.gain.setTargetAtTime(levels[channel] / 100 * sound.strength, now, swelling ? .12 : .008)
   }
 
   function start(channel: Channel, clip: Clip, variant = 0) {
@@ -58,7 +62,7 @@ export function createMixer(context: BaseAudioContext, levels: Levels) {
     gain.gain.value = source.loop ? 0 : levels[channel] / 100
     source.connect(gain).connect(context.destination)
     source.start()
-    const sound = { source, gain, strength: 1, rate: 1 }
+    const sound = { source, gain, since: context.currentTime, strength: 1, rate: 1 }
     live[channel] = sound
     source.onended = () => {
       source.disconnect()

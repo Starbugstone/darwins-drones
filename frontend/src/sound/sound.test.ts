@@ -218,6 +218,26 @@ it('follows only one pilot, releasing loops before the finish tail', async () =>
   expect(device.sources.every(s => s.stop.mock.calls.length === 1)).toBe(true)
 })
 
+it('lets the cave and the engine swell up, and gives the physical cues their attack', async () => {
+  const { open, gesture, devices, scope } = setup()
+  const { speaker, sound } = open()
+  await gesture()
+  const [device] = devices
+  sound.flight(true, 1, .5)
+  sound.play('impact', 0)
+  const [cave, engine, bonk] = device.sources.map(({ volume }) => volume)
+  // The loops start from silence, and the first frame's throttle doesn't rush them.
+  expect([cave.value, engine.value, bonk.value]).toEqual([0, 0, .65])
+  for (const loop of [cave, engine]) expect(loop.setTargetAtTime.mock.calls.every(([, , slow]) => slow === .12)).toBe(true)
+  expect(cave.setTargetAtTime).toHaveBeenLastCalledWith(.55, 0, .12)
+  device.currentTime = 1
+  speaker.setLevel('cave', 30)
+  sound.flight(true, 1, 1)
+  expect(cave.setTargetAtTime).toHaveBeenLastCalledWith(.3, 1, .008)
+  expect(engine.setTargetAtTime).toHaveBeenLastCalledWith(.5, 1, .008)
+  scope.stop()
+})
+
 it('falls silent when muted, hidden or left, and comes back without a gesture when the tab does', async () => {
   vi.useFakeTimers()
   const { open, gesture, hide, devices, create, store, scope } = setup()
