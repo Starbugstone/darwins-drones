@@ -107,7 +107,7 @@ To change the **Plan seed**, enter a whole number from 1 to 4,294,967,295 using 
 
 Select **Start training** for a new bot. For a saved bot, **Next level** uses your changes. The first successful save replaces the previous population.
 
-To [return to an unfinished level](bot-memory.md#how-to-return-to-a-level), choose **Resume this level** in the bottom bar or in **Bot**. This clears draft edits to the course, budget, and rewards, including an unapplied seed. For a scrolling cave, check **Saved plan restored. Plan seed** or **Plan enregistré rétabli. Graine du plan** for the restored number. Older single-screen saves keep their original course.
+To [return to an unfinished level](bot-memory.md#how-to-return-to-a-level), choose **Resume this level** in the bottom bar or in **Bot**. This clears draft edits to the course, budget, and rewards, including an unapplied seed. For a scrolling cave, check **Saved plan restored. Plan seed** or **Plan enregistré rétabli. Graine du plan** for the restored number.
 
 The three seeds have different roles.
 
