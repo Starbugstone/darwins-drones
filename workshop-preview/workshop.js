@@ -19,6 +19,7 @@
       empty: 'Enter a name.', long: 'Choose a name of up to 24 characters.',
       invalid: 'Remove control or formatting characters, including the invisible joiners in some emoji.',
       ready: 'Original look', saved: 'Look saved', applied: 'Look applied',
+      kept: 'Look kept in your profile',
       draft: 'Unsaved changes', pending: 'Changes to apply',
       failure: 'Couldn’t save this look',
       saveOptions: 'See Profile for on-device save options.',
@@ -37,6 +38,7 @@
       empty: 'Saisissez un nom.', long: 'Choisissez un nom de 24 caractères maximum.',
       invalid: 'Retirez les caractères de contrôle ou de mise en forme, y compris les signes invisibles qui relient certains émojis.',
       ready: 'Style d’origine', saved: 'Style enregistré', applied: 'Style appliqué',
+      kept: 'Style gardé dans votre profil',
       draft: 'Modifications non enregistrées', pending: 'Modifications à appliquer',
       failure: 'Impossible d’enregistrer ce style',
       saveOptions: 'Dans Profil, consultez les options d’enregistrement sur cet appareil.',
@@ -83,7 +85,8 @@
       const dirty = Object.keys(initial).some(key => draft[key] !== baseline[key]);
       const canSave = !error && (dirty || !applied);
       let status = t.ready;
-      if (applied) status = persistent ? t.saved : t.applied;
+      // A host with a profile still has a bot to dress, so nothing is applied yet.
+      if (applied) status = persistent ? t.saved : store ? t.kept : t.applied;
       if (dirty) status = store ? t.draft : t.pending;
       let scope = !store ? t.memory : persistent ? t.local : t.session;
       if (failed) {
@@ -95,7 +98,7 @@
       const visible = shownLook({ ...draft });
       const appearance = Object.keys(choices).map(key => t[key] + ' · ' + t[visible[key]]).join(', ');
       return {
-        dirty, canSave, count, failed, status, scope, identity, appearance, visible,
+        dirty, canSave, count, failed, settled: applied && !dirty && !failed, status, scope, identity, appearance, visible,
         description: identity + appearance,
         action: store && persistent ? t.save : t.apply,
         error: error ? t[error] : '', displayName,
@@ -275,11 +278,12 @@
             <label class="dw-label" for="${id}-name">${icon('name')}<span data-word="name"></span></label>
             <div class="dw-input">
               <input id="${id}-name" name="name" type="text" dir="auto" required
-                spellcheck="false" aria-describedby="${id}-error ${id}-count">
+                spellcheck="false" aria-describedby="${id}-error ${id}-count ${id}-note">
               <span id="${id}-count" data-testid="count"></span>
               ${icon('edit')}
             </div>
             <p class="dw-error" id="${id}-error" aria-live="polite"></p>
+            <p class="dw-name-note" id="${id}-note"></p>
           </div>
           ${Object.keys(choices).map(group).join('')}
           <div class="dw-actions">
@@ -287,8 +291,9 @@
             <button type="submit" data-action="save-look">${icon('check')}<span></span></button>
           </div>
           <p class="dw-feedback" role="status" aria-atomic="true">
-            <strong data-testid="status"></strong> <span data-testid="scope"></span>
+            <strong data-testid="status"></strong> <span data-testid="scope"></span> <span class="dw-wearing"></span>
           </p>
+          <div class="dw-wear"></div>
         </form>
       </div>`;
     root.replaceChildren(view);
@@ -303,6 +308,8 @@
     const mini = find('.dw-mini');
     const flat = find('.dw-flat');
     const accessoryOptions = find('.dw-options.dw-accessory');
+    const wearing = find('.dw-wearing');
+    const wear = find('.dw-wear');
     const setText = (node, text) => {
       if (node.textContent !== text) node.textContent = text;
     };
@@ -343,6 +350,8 @@
       setText(find('[data-testid="status"]'), state.status);
       setText(find('[data-testid="scope"]'), state.scope);
       setText(save.querySelector('span'), state.action);
+      // What the host says about the saved look waits while the player edits another.
+      wearing.hidden = wear.hidden = !state.settled;
       // Keep focus on the last action, including after a keyboard save.
       undo.setAttribute('aria-disabled', String(!state.dirty));
       save.setAttribute('aria-disabled', String(!state.canSave));
@@ -395,8 +404,11 @@
     observer?.observe(scene);
     updateView();
     return {
-      // Empty elements for a host that adds a turntable and a reward shelf.
-      places: { view, scene, portrait, controls: find('.dw-controls'), rewards: find('.dw-rewards') },
+      // Empty elements for a host that adds a turntable, a reward shelf and a bot to dress.
+      places: {
+        view, scene, portrait, controls: find('.dw-controls'), rewards: find('.dw-rewards'),
+        nameNote: find('.dw-name-note'), wearing, wear,
+      },
       refresh() {
         model.refreshScope();
         updateView();

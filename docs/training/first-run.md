@@ -129,7 +129,7 @@ The weights can't show whether Nova flies better. [Explore Pip's brain](network-
 
 1. In **Bot**, check Nova's ID and look for 10 under **Lifetime generations**. Wait for **Saved here**. If saving fails, keep the tab open. Choose **Retry save** if available or [check the save status](bot-memory.md#when-a-save-becomes-recoverable).
 2. Select Nova's name in the header, then **Workshop**. Choose **Beret** under **Accessory**. If you changed the look, select **Apply look** or **Save look**, whichever appears.
-3. Select **Put this look on Nova**. Look for **Look worn by Nova**. In **Training**, **Use workshop look** in **Bot** does the same. Nova keeps the same name and ID.
+3. Below it, the page says that Nova isn't wearing the look yet. Select **Put this look on Nova**. Look for **Look worn by Nova**. In **Training**, **Use workshop look** in **Bot** does the same. Nova keeps the same name and ID.
 4. In **Plan**, keep **Open chamber** selected. Nova has [unlocked up to four screens](levels.md#choose-the-length). Select **Add screen** (+) once to try three screens with two checkpoints.
 5. In **Group**, set **Visible pilots** to 1. To train without group graphics, choose **Maximum** under **Training pace**. This sets the count to 0.
 6. Read the notice above **Next level**. The first successful save replaces Nova's previous population. History keeps results only. For a [stopped level](bot-memory.md#how-to-return-to-a-level), **Resume this level** in the bottom bar continues the saved plan instead.

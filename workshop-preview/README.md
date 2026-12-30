@@ -17,7 +17,7 @@ Keep the root mounted and toggle its `hidden` property when navigating. After ch
 
 The optional store exposes synchronous `read() → { alias, look, persistent }` and `saveLook(look) → { ok, persistent }`. An empty profile has `look: null`. The default look is `{ name: 'Pip', palette: 'sunrise', accessory: 'none', expression: 'smile' }`. Only a successful explicit save changes the undo point. The editor never writes storage directly.
 
-If saving fails, the preview stays intact. Profile shows the on-device save options. If the store falls back to session mode, the player must choose **Apply look** to use the preview in that session.
+If saving fails, the preview stays intact. Profile shows the on-device save options. If the store falls back to session mode, the player must choose **Apply look** to use the preview in that session. With a store, the status then says **Look kept in your profile**. Only the standalone page, which has no bot, says **Look applied**.
 
 ### Rewards and the turntable
 
@@ -31,7 +31,7 @@ Starter looks need no host support. The game adds the rest through optional cont
 
 When `earned` loses an item, an unsaved pick of it returns to the last saved accessory.
 
-`mount()` also returns `places`, the elements where a host can add its own view. `controls` and `rewards` take up no room while they're empty. The game puts its [turntable](../frontend/src/workshop/Turntable.vue) in `scene`, `portrait` and `controls`, and its [reward shelf](../frontend/src/workshop/RewardShelf.vue) in `rewards`. `DDWorkshop.artwork(group, value)` and `DDWorkshop.label(lang, value)` give the picture and name of each choice.
+`mount()` also returns `places`, the elements where a host can add its own view. `controls` and `rewards` take up no room while they're empty. The game puts its [turntable](../frontend/src/workshop/Turntable.vue) in `scene`, `portrait` and `controls`, and its [reward shelf](../frontend/src/workshop/RewardShelf.vue) in `rewards`. `nameNote` sits under the name field and joins its description. The game uses it to say that the name doesn’t rename the bot. `wearing` ends the status line and `wear` follows it. The game says there whether the bot wears the saved look, and offers the button that dresses it. The editor hides both until a look is saved, and again while edits wait or a save has failed. `DDWorkshop.artwork(group, value)` and `DDWorkshop.label(lang, value)` give the picture and name of each choice.
 
 The companion `globalThis.DDLook.render(look)` supplies decorative markup inside a square. The workshop moves the same portrait to the nameplate when the large display scrolls above the viewport. The accessible caption includes the current name. Only the appearance details are live so typing keeps the caption current without repeating every selection.
 

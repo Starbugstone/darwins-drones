@@ -23,7 +23,7 @@ The bot keeps its ID, levels, and progress. **Name** in the **Workshop** belongs
 
 ### Change its look
 
-To change the look, select your bot's name in the header, then **Workshop**. Choose **Apply look** or **Save look** after your edits. The workshop keeps this look in your profile. Select **Put this look on**, followed by your bot's name, to make the bot wear it. **Use workshop look** in the **Bot** panel does the same.
+To change the look, select your bot's name in the header, then **Workshop**. Choose **Apply look** or **Save look** after your edits. The workshop keeps this look in your profile. It then tells you that your bot isn't wearing it yet. Select **Put this look on**, followed by your bot's name, to make the bot wear it. The button is under the one that saved the look, and at the top of the page. **Use workshop look** in the **Bot** panel does the same.
 
 Copying a look keeps the bot's name and ID. A new bot saves its look with its first checkpoint. Later workshop edits affect the bot only when you copy the look again.
 

@@ -1961,6 +1961,14 @@ async function editors(page, run) {
   }
   await save.click()
   assert.equal(await page.getByTestId('preview-name').innerText(), 'Nova')
+  // Saving a look doesn't dress the bot. The page says so and brings the button that does on screen.
+  await page.locator('.dw-feedback').filter({ hasText: selected.name + (run.fr ? ' ne le porte pas encore.' : ' isn’t wearing it yet.') }).waitFor()
+  await page.waitForFunction(() => {
+    const button = document.querySelector('[data-testid=wear-look]')
+    const { left, top, width, height } = button.getBoundingClientRect()
+    return [2, height - 2].every(y => button.contains(document.elementFromPoint(left + width / 2, top + y)))
+  })
+  await shot(page, run, 'workshop-saved')
   await page.locator('nav a[href="#/profile"]').press('Enter')
   await page.getByRole('heading', { name: 'Nova', exact: true }).waitFor()
   await page.locator('input[name=alias]').fill('Orion')
@@ -2642,14 +2650,14 @@ async function leave(tab, really) {
 async function leaveWorkshop(page, run, savedBot) {
   const before = await fingerprint(page, savedBot.id)
   run.workshopExit = []
-  for (const [fault, prepare, words, palette] of [
-    ['waiting', stallBotStorage, 'Saving…', 'lagoon'], ['failed', failBotOperation, 'This tab only', 'mint'],
+  for (const [fault, prepare, words, palette, button] of [
+    ['waiting', stallBotStorage, 'Saving…', 'lagoon', 'hub-look'], ['failed', failBotOperation, 'This tab only', 'mint', 'wear-look'],
   ]) {
     const tab = await page.context().newPage()
     try {
       await tab.goto(url + '#/workshop')
       // A reload drops the look: the player hasn't chosen to keep a profile here.
-      const wear = tab.getByTestId('hub-look').and(tab.locator(':enabled'))
+      const wear = tab.getByTestId(button).and(tab.locator(':enabled'))
       const pick = async () => {
         await tab.locator('input[name=palette][value=' + palette + ']').check()
         await tab.locator('[data-action=save-look]').click()

@@ -17,13 +17,19 @@ type Editor = {
   }
 }
 
-/** Elements the Workshop leaves empty for the turntable and the reward shelf. */
+/** Elements the Workshop leaves empty for the turntable, the reward shelf and the bot. */
 export interface WorkshopPlaces {
   view: HTMLElement
   scene: HTMLElement
   portrait: HTMLElement
   controls: HTMLElement
   rewards: HTMLElement
+  /** Under the name field, and part of its description. */
+  nameNote: HTMLElement
+  /** Ends the status line. Like `wear`, hidden unless the look on screen is saved. */
+  wearing: HTMLElement
+  /** Below the status line. */
+  wear: HTMLElement
 }
 export interface WorkshopContext extends Preferences {
   store: Profile

@@ -1,0 +1,50 @@
+import { vi } from 'vitest'
+import { createRenderer } from 'vue'
+
+/** For tests only. A page made of plain objects, so that components can be
+ * mounted and clicked without a browser. */
+export class Item extends EventTarget {
+  parent?: Item
+  children: Item[] = []
+  props: Record<string, any> = {}
+  style: Record<string, string> = {}
+  clientWidth = 400
+  clientHeight = 400
+  classes = new Set<string>()
+  classList = { toggle: (name: string, on: boolean) => { this.classes[on ? 'add' : 'delete'](name) } }
+  setPointerCapture = vi.fn()
+  scrollIntoView = vi.fn()
+  focus = vi.fn()
+  constructor(readonly tag = 'div', public text = '') { super() }
+  matches() { return true }
+  getBoundingClientRect() { return { left: 0, top: 0, width: 400, height: 400 } }
+  replaceChildren(...items: Item[]) { this.children = items }
+  querySelector(selector: string) {
+    return this.find(item => selector.startsWith('.') ? item.props.class === selector.slice(1) : item.tag === selector)
+  }
+  find(test: (item: Item) => boolean): Item | undefined {
+    for (const child of this.children) {
+      const found = test(child) ? child : child.find(test)
+      if (found) return found
+    }
+  }
+  get content(): string { return this.text + this.children.map(child => child.content).join('') }
+}
+
+export const renderer = createRenderer<Item, Item>({
+  createElement: tag => new Item(tag), createText: text => new Item('#text', text), createComment: () => new Item('#comment'),
+  insert(item, parent, anchor) {
+    item.parent?.children.splice(item.parent.children.indexOf(item), 1)
+    item.parent = parent
+    parent.children.splice(anchor ? parent.children.indexOf(anchor) : parent.children.length, 0, item)
+  },
+  remove(item) {
+    item.parent?.children.splice(item.parent.children.indexOf(item), 1)
+    item.parent = undefined
+  },
+  patchProp(item, key, _, value) { item.props[key] = value },
+  setText(item, text) { item.text = text },
+  setElementText(item, text) { item.children = text ? [new Item('#text', text)] : [] },
+  parentNode: item => item.parent ?? null,
+  nextSibling: item => item.parent?.children[item.parent.children.indexOf(item) + 1] ?? null,
+})

@@ -95,6 +95,11 @@
   }
   & .dw-preview button { min-height: 44px; padding: .2em 1em; border-radius: 2em; color: white; box-shadow: none; }
 
+  & .dw-name-note:not(:empty) { margin-top: .5em; color: var(--dw-muted); font-size: .84em; line-height: 1.5; text-wrap: pretty; }
+  & .dw-wearing { color: white; font-weight: 800; }
+  /* The next step after a save, while the save button above it is dimmed. */
+  & .dw-wear button { width: 100%; border-color: var(--dw-cyan); background: #15304f; color: var(--dw-cyan); }
+
   & .dw-rewards { min-width: 0; }
   & .dw-shelf {
     padding: .85em .95em;
