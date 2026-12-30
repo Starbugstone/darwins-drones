@@ -8,6 +8,7 @@ export interface Weights {
   health: number
   time: number
   damage: number
+  /** Always scores zero, because Pip no longer turns. The engine still expects it in every plan. */
   spin: number
   loss: number
 }

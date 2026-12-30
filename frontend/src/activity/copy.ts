@@ -36,7 +36,7 @@ export const copy = {
     total: 'Total score',
     terms: {
       finish: 'Finish', progress: 'Furthest progress', checkpoint: 'Checkpoints', health: 'HP at finish',
-      time: 'Flight time', damage: 'Damage', spin: 'Excess rotation', loss: 'Destruction',
+      time: 'Flight time', damage: 'Damage', loss: 'Destruction',
     },
     memory: 'Replay memory',
     commandNote: 'Left and right show the commands applied just before each frame. Both start idle at 0 s.',
@@ -81,7 +81,7 @@ export const copy = {
     total: 'Score total',
     terms: {
       finish: 'Arrivée', progress: 'Progression maximale', checkpoint: 'Points de contrôle', health: 'PV à l’arrivée',
-      time: 'Durée du vol', damage: 'Dégâts', spin: 'Rotation excessive', loss: 'Destruction',
+      time: 'Durée du vol', damage: 'Dégâts', loss: 'Destruction',
     },
     memory: 'Mémoire en rediffusion',
     commandNote: 'Les commandes gauche et droite sont au repos à 0 s. Les pourcentages indiquent les commandes appliquées juste avant chaque image.',
