@@ -87,7 +87,7 @@ lock() {
 
 # Read-only: is this instance ours, healthy and still the same as the source?
 healthy() {
-  local id folder
+  local id folder script
   [[ -n $url ]] || { echo 'BAD      launch did not finish'; return 1; }
   id=$(docker ps -q --filter "label=com.docker.compose.project=$project" --filter health=healthy)
   [[ -n $id ]] || { echo "BAD      no healthy container for $project"; return 1; }
@@ -97,6 +97,10 @@ healthy() {
   for folder in arcade local-arcade; do
     diff -r "$(field checkout)/$folder" "$run/$folder" >/dev/null ||
       { echo "BAD      $folder/ changed since launch; clean this run and launch again"; return 1; }
+  done
+  for script in "$(field checkout)/arcade-tests/smoke.mjs" "$skill/scripts/probe.mjs"; do
+    cmp -s "$script" "$run/harness/${script##*/}" ||
+      { echo "BAD      ${script##*/} changed since launch; clean this run and launch again"; return 1; }
   done
   echo "ok       $project serves the mock arcade at $url (not the game)"
 }
@@ -178,10 +182,9 @@ browser() {
 
 # Each drive gets its own folder with screenshots and the console transcript.
 record() {
-  local name=$1 out=$evidence/$1 count=1 status=0
+  local out status=0
+  make_evidence "$1"
   shift
-  while [[ -e $out ]]; do count=$((count + 1)); out=$evidence/$name-$count; done
-  mkdir "$out"
   ARCADE_SCREENSHOTS=$out "$@" 2>&1 | tee "$out/console.log" || status=$?
   echo "exit $status  $out  (mock arcade, not the game)" | tee -a "$out/console.log"
   return "$status"

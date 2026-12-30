@@ -32,7 +32,7 @@ Preconditions: the baseline. Each drive trains its own bot first.
 ## Gotchas
 
 - Recordings are not saved. After a reload, `Compare` is unavailable until the bot trains again. That is correct.
-- In generation 1 both champions are the same pilot.
+- In generation 1 of a new bot both champions are the same pilot. A continued level compares with the champion it inherited, so its first generation can show two different pilots.
 - With group graphics off, a new comparison may arrive only when the level ends.
 - Moving the position slider pauses playback.
 - When a group flight ends by itself, a newer waiting group replaces it. Pause and choose `Show latest group` before comparing frames or lengths.

@@ -42,11 +42,35 @@ prerequisites() {
 # Tracked and new files as they are on disk, so uncommitted edits are verified too.
 files() {
   git -C "$root" ls-files -coz --exclude-standard -- "${inputs[@]}" |
-    while IFS= read -r -d '' file; do [[ ! -f $root/$file ]] || printf '%s\0' "$file"; done | sort -z
+    while IFS= read -r -d '' file; do [[ ! -f $root/$file ]] || printf '%s\0' "$file"; done | LC_ALL=C sort -z
 }
 manifest() { files | (cd "$root" && xargs -0 sha256sum); }
-# Every file in a web build, in the format of preprod.sha256.
-inventory() { (cd "$1" && find . -type f -printf '%P\0' | LC_ALL=C sort -z | xargs -0 sha256sum); }
+
+# Every file below a folder, in the format of preprod.sha256. Extra arguments go to find first.
+inventory() { (cd "$1" && find . "${@:2}" -type f -printf '%P\0' | LC_ALL=C sort -z | xargs -0 sha256sum); }
+# The run's own copy of what manifest lists, with anything added to it since.
+copied() {
+  inventory "$run/src" -type d '(' -name node_modules -o -name dist -o -name dist-offline -o -name generated ')' -prune -o
+}
+built() {
+  local folder
+  for folder in dist dist-offline generated; do inventory "$run/src/frontend/$folder" | sed "s,  ,  $folder/,"; done
+}
+# What the server really returns for each file of the web build.
+served() {
+  local path
+  (cd "$run/src/frontend/dist" && find . -type f -printf '%P\n') | LC_ALL=C sort | while IFS= read -r path; do
+    printf '%s  %s\n' "$(curl -fsS --noproxy '*' --max-time 5 "$url$path" | sha256sum | cut -d ' ' -f 1)" "$path"
+  done
+}
+# .htaccess comes from the hosting package, not from the build.
+hosted() {
+  if inventory "$run/src/frontend/dist" | cmp -s - <(grep -v '  \.htaccess$' "$run/src/tests/o2switch/preprod.sha256"); then
+    echo 'same files as the reviewed preprod inventory, with none missing or added'
+  else
+    echo 'differs from the reviewed preprod files; a pass here says nothing about preprod'
+  fi
+}
 
 load() {
   load_run "${1:-}"
@@ -61,7 +85,7 @@ lock() {
 
 ours() { [[ -n $1 ]] && { tr '\0' ' ' <"/proc/$1/cmdline"; } 2>/dev/null | grep -qF -- "--directory $run/src/frontend/dist "; }
 
-# Read-only: is this the real game, ours, and still the same as the source?
+# Read-only: is this the real game, ours, and still what launch copied, built and served?
 healthy() {
   [[ -n $url ]] || { echo 'BAD      launch did not finish'; return 1; }
   ours "$(field server)" || { echo 'BAD      this run no longer has its server'; return 1; }
@@ -69,9 +93,15 @@ healthy() {
     { echo "BAD      $url does not serve this run's game"; return 1; }
   [[ $(manifest) == "$(<"$run/source.sha256")" ]] ||
     { echo 'BAD      the game or its tests changed since launch; clean this run and launch again'; return 1; }
+  [[ $(copied) == "$(<"$run/source.sha256")" ]] ||
+    { echo "BAD      this run's copy of the game or its tests changed since launch; clean it and launch again"; return 1; }
+  [[ $(built) == "$(<"$run/built.sha256")" ]] ||
+    { echo "BAD      this run's built game changed since launch; clean it and launch again"; return 1; }
+  [[ $(served) == "$(inventory "$run/src/frontend/dist")" ]] ||
+    { echo "BAD      $url does not serve every file of this run's game"; return 1; }
   echo "ok       the Vue game is at $url"
   echo "offline  $run/src/frontend/dist-offline/index.html"
-  echo "hosted   $(field hosted)"
+  echo "hosted   $(hosted)"
 }
 
 engine() {
@@ -132,7 +162,7 @@ page() { npm --prefix "$run/src/frontend" run build; }
 file() { npm --prefix "$run/src/frontend" run build:offline; }
 
 launch() {
-  local base revision dirty hosted='differs from the reviewed preprod files; a pass here says nothing about preprod'
+  local base revision dirty
   prerequisites || fail 'prerequisites are missing; nothing was started'
   base=${GAME_EVIDENCE:-${XDG_CACHE_HOME:-$HOME/.cache}/darwins-drones-verify}
   mkdir -p "$base"
@@ -153,10 +183,7 @@ launch() {
 
   together engine packages browser
   together page file
-  # .htaccess comes from the hosting package, not from the build.
-  if inventory "$run/src/frontend/dist" | cmp -s - <(grep -v '  \.htaccess$' "$run/src/tests/o2switch/preprod.sha256"); then
-    hosted='same files as the reviewed preprod inventory, with none missing or added'
-  fi
+  built >"$run/built.sha256"
   {
     echo "surface: real Vue game"
     echo "revision: $revision"
@@ -164,7 +191,7 @@ launch() {
     printf 'uncommitted:\n%s\nsource:\n' "$dirty"
     cat "$run/source.sha256"
     echo 'built:'
-    (cd "$run/src/frontend" && find dist dist-offline generated -type f -print0 | sort -z | xargs -0 sha256sum)
+    cat "$run/built.sha256"
   } >"$evidence/source.txt"
 
   setsid python3 -u -m http.server 0 --bind 127.0.0.1 --directory "$run/src/frontend/dist" \
@@ -175,7 +202,7 @@ launch() {
     [[ -z $url ]] || break
     sleep 0.1
   done
-  printf 'url=%s\nhosted=%s\n' "$url" "$hosted" >>"$run/run.txt"
+  printf 'url=%s\nhosted=%s\n' "$url" "$(hosted)" >>"$run/run.txt"
   cp "$run/run.txt" "$evidence/run.txt"
   healthy
   echo "RUN=$run"
@@ -204,9 +231,9 @@ ready() {
 
 # Each drive gets its own folder with its transcript, and its captures if it takes any.
 record() {
-  local name=$1 out=$evidence/$1 count=1 status=0
+  local name=$1 out status=0
   shift
-  until mkdir "$out" 2>/dev/null; do count=$((count + 1)); out=$evidence/$name-$count; done
+  make_evidence "$name"
   "${@//@OUT@/$out}" >"$out/console.log" 2>&1 || status=$?
   echo "exit $status" >>"$out/console.log"
   tail -n 4 "$out/console.log" | sed "s/^/$name: /"

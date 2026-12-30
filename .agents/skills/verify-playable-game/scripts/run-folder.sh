@@ -24,15 +24,21 @@ make_run() {
   run=$made
 }
 
+# The path with every symlink resolved, including those in its parent folders.
+physical() { (cd -P -- "$1" 2>/dev/null && pwd -P); }
+
 # Is `run` still the very folder launch made, and clear of the checkout and the evidence?
 owned() {
   [[ -n $run && -n $identity && ${run##*/} == "$kind".* && -d $run && ! -L $run && -O $run ]] &&
-    [[ $(folder_id "$run") == "$identity" && $root/ != "$run"/* && $evidence/ != "$run"/* ]]
+    [[ $(physical "$run") == "$run" && $(folder_id "$run") == "$identity" && $root/ != "$run"/* && $evidence/ != "$run"/* ]]
 }
 
+# Takes only the exact path that launch printed. Resolving any other spelling could reach another
+# run, for example when this run was moved and a link to the other one now has its name.
 load_run() {
   [[ -n ${1:-} ]] || fail "$usage" 2
-  run=$(cd -- "$1" 2>/dev/null && pwd -P) || fail "no such run: $1"
+  run=$(physical "$1") || fail "no such run: $1"
+  [[ $1 == "$run" ]] || fail "use the exact RUN path that launch printed; $1 leads to $run, which is left as it is"
   [[ -f $run/run.txt && ! -L $run/run.txt && -O $run/run.txt ]] || fail "not a folder made by launch: $run"
   identity=$(field identity)
   evidence=$(field evidence)
@@ -48,4 +54,15 @@ remove_run() {
   fi
   echo "removed  $run"
   [[ -z $evidence ]] || echo "kept     $evidence"
+}
+
+# Sets `out` to a new evidence folder for one drive. Only a name already in use gets a new number.
+make_evidence() {
+  local count=1 error
+  out=$evidence/$1
+  while ! error=$(mkdir -- "$out" 2>&1); do
+    [[ -e $out || -L $out ]] || fail "cannot save evidence, so nothing was driven: $error"
+    count=$((count + 1))
+    out=$evidence/$1-$count
+  done
 }

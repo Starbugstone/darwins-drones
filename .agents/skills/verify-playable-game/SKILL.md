@@ -47,7 +47,13 @@ Wait for exit 0 and set `RUN` and `EVIDENCE` to the two printed paths. If launch
 "$G" doctor "$RUN"
 ```
 
-This read-only check matches the server and page to your run. It also compares the game, its tests and this skill's scripts, including `replay.mjs`, with the checkout. If they changed, clean the run and launch again. Every drive repeats it.
+This read-only check looks at the files as they are now, not at what launch reported:
+
+- The game, its tests and this skill's scripts, including `replay.mjs`, are the same in the checkout and in the run's copy as at launch.
+- The built web and offline files are the same as at launch, with none added.
+- The run's own server returns every file of the web build unchanged.
+
+If any of these differ, clean the run and launch again. Every drive repeats the check. It does not recheck installed packages or the browser.
 
 The `hosted` line says whether the web build has exactly the files in the [reviewed preprod inventory](../../../tests/o2switch/preprod.sha256), with none missing, changed or added. `.htaccess` is left out because the hosting package adds it. If it differs, your result describes your checkout and not preprod. If it matches, the browser files are the same, but Apache and the live site are still untested.
 
@@ -87,7 +93,7 @@ Evidence goes to `~/.cache/darwins-drones-verify/`, outside the checkout. Set `G
 | `source.txt` | Revision, uncommitted files, versions and SHA-256 of every source and built file |
 | `run.txt` | Paths, URL and the `hosted` comparison |
 | `web-*/`, `offline-*/`, `parity-routes/`, `parity-recovery/` | `console.log` for each attempt. Without a final `exit` line the attempt is incomplete |
-| `web-replay/` | Screenshots, each with an accessibility snapshot of the same tab |
+| `web-replay/` | Screenshots. The full-window ones also have an accessibility snapshot of the same tab. The four `-start` and `-playing` pictures show only the cave and have none |
 | `offline-*/journey/` | Screenshots and `report.json` with every check |
 
 A valid proof meets these standards:
@@ -109,7 +115,7 @@ echo "clean exit $clean_status"
 
 Clean stops this run's server and removes its directory, tools and browser. It keeps the evidence and refuses while a drive is running. Always run it, even after a failed drive.
 
-Launch records the path and identity of the folder it made in `run.txt`. Clean removes that folder only. It refuses a copied, moved or replaced folder, and one that holds the checkout. If it refuses, leave the folder and report it. Do not edit `run.txt` or delete the folder by hand to get past it. If a removal stops halfway, fix the reported error and run clean again.
+Launch records the path and identity of the folder it made in `run.txt`. Clean removes that folder only. Pass the exact `RUN` path that launch printed, because links and other spellings are refused. It also refuses a copied, moved or replaced folder, and one that holds the checkout. If it refuses, leave the folder and report it. Do not edit `run.txt` or delete the folder by hand to get past it. If a removal stops halfway, fix the reported error and run clean again.
 
 After changing how either verification skill launches or cleans, run its safety check. It takes a few seconds and works on a throwaway fixture:
 
