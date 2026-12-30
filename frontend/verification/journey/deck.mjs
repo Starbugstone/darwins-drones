@@ -136,3 +136,45 @@ export async function controlsFit(page, run, state, largeText) {
   ;(run.controlsFit ??= {})[state] = { windows: 2 * windows.length, ms: Math.round(performance.now() - started), problems }
   assert.deepEqual(problems, [], 'Crowded controls in the ' + state)
 }
+
+// Runs in the page while the erase dialog is open. Its buttons must be on screen before anything scrolls,
+// leave room for the text, and never cover the last line.
+async function dialogProblems() {
+  await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
+  const dialog = document.querySelector('.release-dialog'), choices = dialog.querySelector('.choices')
+  const buttons = [...choices.querySelectorAll('button')], lines = dialog.querySelectorAll('p')
+  const box = el => el.getBoundingClientRect(), problems = []
+  if (dialog.scrollTop) problems.push('it opens scrolled')
+  for (const el of [dialog, ...buttons]) {
+    const { left, top, right, bottom } = box(el)
+    if (left < -.5 || top < -.5 || right > innerWidth + .5 || bottom > innerHeight + .5) problems.push((el === dialog ? 'the dialog' : el.innerText) + ' is off screen')
+  }
+  for (const el of buttons) if (box(el).bottom > box(dialog).bottom + .5) problems.push(el.innerText + ' is below the dialog')
+  const room = Math.round(box(choices).top - box(dialog).top)
+  if (room < 150) problems.push('only ' + room + ' px for the text')
+  dialog.scrollTop = dialog.scrollHeight
+  if (box(lines[lines.length - 1]).bottom > box(choices).top + .5) problems.push('the buttons cover the last line')
+  dialog.scrollTop = 0
+  return problems
+}
+
+export async function dialogFits(page, run) {
+  const viewport = page.viewportSize(), started = performance.now(), problems = []
+  // Display settings can't open above the dialog, so this sets the attribute that Larger text sets.
+  const largeText = on => page.evaluate(on => { document.documentElement.toggleAttribute('data-large', on) }, on)
+  try {
+    for (const large of [false, true]) {
+      await largeText(large)
+      for (const [width, height] of [[1093, 510], [844, 390], [360, 640]]) {
+        await page.setViewportSize({ width, height })
+        const place = width + 'x' + height + (large ? ' with larger text: ' : ': ')
+        problems.push(...(await page.evaluate(dialogProblems)).map(problem => place + problem))
+      }
+    }
+  } finally {
+    await largeText(false)
+    await page.setViewportSize(viewport)
+  }
+  run.dialogFits = { windows: 6, ms: Math.round(performance.now() - started), problems }
+  assert.deepEqual(problems, [], 'The erase dialog does not fit')
+}

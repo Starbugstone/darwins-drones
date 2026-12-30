@@ -28,6 +28,9 @@ const changed = computed(() => {
 const ready = computed(() => !busy.value && !changed.value && !failure.value && session.guestSlot?.canReset)
 const problem = computed(() => failure.value ? t.value[failure.value] : busy.value || released.value ? undefined
   : changed.value ? t.value.conflict : why.value)
+const warning = ref<HTMLElement>()
+// The player may have scrolled past it before pressing Erase.
+watch(warning, shown => shown?.scrollIntoView({ block: 'nearest' }))
 watch(asking, button => {
   if (!button) return
   opener = button
@@ -85,6 +88,8 @@ const t = computed(() => props.lang === 'fr' ? {
       <AlertDialogContent class="release-dialog" :class="{ keep }" :lang data-testid="release-dialog" @close-auto-focus="restoreFocus">
         <AlertDialogTitle v-if="keep">{{ t.keepTitle }} <bdi>{{ target?.name }}</bdi> <code>#{{ target?.id.slice(-6) }}</code></AlertDialogTitle>
         <AlertDialogTitle v-else>{{ t.title }}</AlertDialogTitle>
+        <!-- Above the text, because the buttons can cover its end. -->
+        <p v-if="problem" ref="warning" class="problem" role="alert">{{ problem }}</p>
         <AlertDialogDescription as="div">
           <template v-if="keep">
             <p><b>{{ target?.total }} {{ lifetimeWords(target?.total ?? 0, lang) }}.</b> {{ t.keepLoss }}</p>
@@ -97,7 +102,6 @@ const t = computed(() => props.lang === 'fr' ? {
             <p>{{ t.next }}</p>
           </template>
         </AlertDialogDescription>
-        <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
         <div class="choices">
           <AlertDialogCancel :disabled="busy" data-testid="release-cancel">{{ t.cancel }}</AlertDialogCancel>
           <!-- A plain button. AlertDialogAction would close before the store answers. -->

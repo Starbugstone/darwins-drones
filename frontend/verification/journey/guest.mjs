@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { panel } from './deck.mjs'
+import { dialogFits, panel } from './deck.mjs'
 
 // Both identities originate in real training runs. Keep the saved records
 // inside this offline document. Only their fingerprints cross into Node.
@@ -148,6 +148,7 @@ export async function release(page, run, bot, place = 'panel') {
   assert(warning.includes(bot.name) && warning.includes('#' + bot.id.slice(-6)), 'Missing identity in erase warning')
   assert.match(warning, run.fr ? /Vous perdez.*pilotes entraînés.*résultats.*niveaux/ : /You lose.*trained pilot.*results.*levels/)
   assert.match(warning, run.fr ? /Vous gardez.*profil.*atelier/ : /You keep.*profile.*Workshop/)
+  if (['desktop', 'mobile'].includes(run.id)) await dialogFits(page, run)
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'hidden' })
   assert(await erase.and(page.locator(':focus')).isVisible())

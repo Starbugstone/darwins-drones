@@ -153,6 +153,8 @@ it('erases nothing after the bot changed or while its progress is unsaved, and s
   session.memory = { ...session.memory, selected: { ...nova, revision: 6 } }
   await nextTick()
   expect(root.content).toContain('Nothing was erased')
+  // The buttons stay on screen while the text scrolls, so the reason has to come into view by itself.
+  expect(root.find(item => item.props.class === 'problem')!.scrollIntoView).toHaveBeenCalledOnce()
   expect(by('release-confirm')!.props.disabled).toBe(true)
   await press('release-confirm')
   await press('release-cancel')
