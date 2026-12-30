@@ -29,7 +29,7 @@ deploy-<target> branch
 └── source.json     the source branch and commit
 ```
 
-Production keeps exactly [the holding page](../site/index.html) and [the Apache rules](../site/.htaccess). Preprod keeps those rules and serves the Vue web build at `/`. Both sites redirect to HTTPS and send `X-Robots-Tag: noindex, nofollow`. The host adds `release.txt` to each target. Only `public/` goes into a release.
+Production keeps exactly [the holding page](../site/index.html) and [the Apache rules](../site/.htaccess). Preprod keeps those rules and serves the Vue web build at `/`. Both sites redirect to HTTPS and send `X-Robots-Tag: noindex, nofollow`. The rules also tell browsers to keep each file's declared type, to send no address to other sites and to refuse to show a page in a frame. Preprod gets a change to these rules with its next release. Production gets it only when the owner approves a merge into `main`. The host adds `release.txt` to each target. Only `public/` goes into a release.
 
 The game is two files. The page holds its styles and fonts. One script holds the artwork, the training worker and its Wasm engine. The host can refuse a visitor's later requests, so an open game makes none. **Start training** starts one worker from the script. Opening **Brain** to inspect a saved champion starts another. Reloading still needs the host. Open **Profile** and expand **Credits and licenses** for both font licences and the library notices.
 
@@ -53,7 +53,7 @@ Every push to `develop` that passes [CI](../.github/workflows/ci.yml) publishes 
 
 GitHub merges a pull request into `develop` only when its `hosting` and `game` checks have passed on top of the latest `develop`. Nobody can bypass that rule, so the full [game checks](../.github/workflows/game-checks.yml) have always run on the files that get published. Keep both job names: without a check of that name, nothing can merge until the rule changes. [ci-reach.test.mjs](../frontend/verification/correct/ci-reach.test.mjs) checks them.
 
-1. **Build twice.** The [build script](../scripts/build-preprod.sh) makes two clean copies of the commit, each with its own crates, packages and output. It uses Rust 1.85.0, wasm-bindgen 0.2.100, Node 24.19.0 and the locked dependencies. The two web archives must match byte for byte. No build runs with write access or on the host.
+1. **Build twice.** The [build script](../scripts/build-preprod.sh) makes two clean copies of the commit, each with its own crates, packages, npm cache and output. It uses Rust 1.85.0, wasm-bindgen 0.2.100, Node 24.19.0 and the locked dependencies. The two web archives must match byte for byte. No build runs with write access or on the host.
 2. **Check the archive.** The [archive rule](../scripts/check-web-archive.sh) allows one page of up to 640 KiB and one script of up to 4 MiB, each with a fixed path, mode, owner and time. Anything else stops the release, such as a link, hidden file, source map or separate worker. So does any marker of the local account client. The game may explain future accounts, but the opt-in local account build and its server must stay out of preprod.
 3. **Rehearse the release.** The [disposable deployment](../tests/o2switch/site-test.sh) runs the real publisher and controller, and compares every file that Apache serves with the second build. It then [plays the game and follows two saved bots](#rehearsing-the-upgrade-and-rollback) through an upgrade and a rollback.
 4. **Hand over.** The build job gives the publish job the archive's SHA-256 and the artifact that the rehearsal started from. The [publisher](../scripts/publish-artifact.sh) refuses any other archive, applies the archive rule again before it unpacks anything, and stops if `deploy-preprod` has moved since the rehearsal. Pull requests test the [raw tar transfer](https://github.com/actions/upload-artifact/tree/v7.0.2#permission-loss) by downloading the same run's archive and comparing it byte for byte.
@@ -64,7 +64,7 @@ If a deployment fails on the host, preprod stays on the old game until someone r
 
 If the publisher says that `deploy-preprod` has moved, or the one-day Actions artifact has expired, run the whole workflow again on the current head.
 
-Production doesn't take part. Both targets require the original `site/` tree `d1901b4a097e4cde675937e3cb06ed4c123602b7`. On `main` and pull requests into it, CI tests production without building a game, and publication reads only the holding site and installer from the source commit.
+Production doesn't take part. Both targets require the reviewed `site/` tree `6b2b89199b829b3144c28e879047d65d70617e69`. On `main` and pull requests into it, CI tests production without building a game, and publication reads only the holding site and installer from the source commit.
 
 ### Rehearsing the upgrade and rollback
 
@@ -98,7 +98,7 @@ Preprod keeps the game it has, so players notice nothing. Every way out is a rer
 | A download, an install or a timeout failed | Choose **Re-run all jobs** on the newest `develop` run. |
 | `deploy-preprod has moved since the save rehearsal` | The same. Another run published first, so saves must be rehearsed from that game. |
 | The script can't find a control that a player can see and use | Fix the script in a pull request, so that it accepts both the old and the new control. Merging the fix publishes the game. |
-| `Stopped`, while playing **the game already on preprod** | Skip that game once, as described below. |
+| `Stopped`, while playing **the game already on preprod** | First check that an unrelated pull request stops there too. If only this one does, make its scripts accept both the old and the new control. Otherwise skip that game once, as described below. |
 | `Stopped`, while playing **the new release** | Fix the new game. |
 | `Stopped`, while playing **the game already on preprod, after a rollback** | Fix the new game. It left a save that the other game can't use, so players would lose progress after a rollback. **Never skip a game for this.** |
 
@@ -285,13 +285,77 @@ Set the variables from install step 1 and the `control` function from step 3 aga
 | Pause or resume deployments | `control disable` or `control enable` |
 | Retry a commit that failed | `bash "$project_root/control/run.sh" "$project_php" retry` |
 | Roll back | `control rollback FULL_RELEASE_ID`, with an ID from `control status`. This turns polling off; run `control enable` when ready. |
-| Update the controller | `control disable`, `git -C "$project_checkout" pull --ff-only`, the `install.sh` line from step 1, `control check`, `control enable` |
+| Update the controller | [Four steps](#update-the-controller), once for each target |
 | Remove a target | Delete its cron job, switch the document root back to `holding/public`, then delete everything in `$project_root` except `holding/`, and `$project_checkout`. The other target is unaffected. |
 
 If a push changes nothing, look at the CI run first, then `control status` and `logs/cron.log`: polling is off, CI failed, or that commit already failed once.
 
+### Update the controller
+
+The host runs its own copy of the control files, and a deployment never replaces it. After a change in `scripts/o2switch` reaches the target's `deploy-` branch, update that copy. The site stays up. If a command prints `skipping`, a poll was running and the command did nothing, so run it again.
+
+Update one target at a time, each in its own new terminal. Start with this block, and change only its first line for production:
+
+```bash
+target=preprod      # or: target=production
+project_php=/opt/alt/php83/usr/bin/php
+project_root="$HOME/apps/darwins-drones-$target"
+project_checkout="$HOME/repositories/darwins-drones-$target"
+control() { "$project_php" "$project_root/control/deploy.php" "$project_root/control/config.json" "$@"; }
+```
+
+1. Pause polling and keep the present files:
+
+   ```bash
+   control disable
+   for file in controller.php deploy.php build.sh run.sh; do cp -p "$project_root/control/$file" "$project_root/control/$file.before"; done
+   ```
+
+2. Fetch the new files and print their ID, which covers every one of them:
+
+   ```bash
+   git -C "$project_checkout" pull --ff-only
+   git -C "$project_checkout" rev-parse HEAD:installer
+   ```
+
+   In a clone of this repository, `git rev-parse COMMIT:scripts/o2switch` must print the same ID for the commit you mean to install. If it doesn't, run `control enable` and stop.
+
+3. Install and check them. The settings, releases and live game stay as they are:
+
+   ```bash
+   bash "$project_checkout/installer/install.sh" "$target" "$project_php"
+   control check
+   ```
+
+4. Turn polling on again. `current` must be the release from before or a newer one, and `enabled` must be `true`:
+
+   ```bash
+   control enable
+   control status
+   ```
+
+To undo it, put the old files back. In a new terminal, run the first block again. The `rm` line pauses polling without the new controller, which may be the part that is broken:
+
+```bash
+rm -f "$project_root/state/enabled"
+for file in controller.php deploy.php build.sh run.sh; do mv "$project_root/control/$file.before" "$project_root/control/$file"; done
+control check
+control enable
+control status
+```
+
+`enabled` must be `true` at the end. Don't repeat step 1 once step 3 has run: it would replace the old files that you kept with the new ones.
+
 ## Where the files come from
 
-`controller.php` is `deploy.php` from the private repository `Starbugstone/test-auto-deploy` at commit `9e94f20`, unchanged. `run.sh`, `deploy-test.php` and `health-test.php` are unchanged copies from the same commit. Fix problems there first, then copy them here.
+`controller.php` is `deploy.php` from the private repository `Starbugstone/test-auto-deploy` at commit `9e94f20`, with three fixes made here:
+
+- It refuses links that could take a build outside its own folder. The original wrote `release.txt` before it looked, so a link with that name could change a file outside the release.
+  - **`custom`, which this project uses:** the [build step](../scripts/o2switch/build.sh) copies into a new, empty folder and keeps links as links, so it can't write through one. The controller then checks the public files before it writes to them.
+  - **The two Vite profiles:** Composer, npm and the build follow links. Before the first of them runs, no link in the commit may lead out of it or to nothing, and the frontend and backend must be real folders. The build's output is checked again before it is copied. The Symfony profile then moves the backend into the release, so its links are checked once more from there, including those that Composer or the build made. The original published files from a linked frontend folder.
+- It deletes only old release logs. The original could also delete `cron.log` and `control.log`.
+- It moves `control.log` to `control.log.previous` above 1 MB, as `run.sh` does for `cron.log`. The original stopped recording there for good at 2 MB.
+
+`deploy-test.php` comes from the same commit and has extra tests for these fixes. `run.sh` and `health-test.php` are unchanged copies. The other sites need the fixes too, so make them in that repository before you copy a newer version here.
 
 The other o2switch sites build on the host and look up CI with a GitHub token. [`deploy.php`](../scripts/o2switch/deploy.php) replaces those two steps here, so the host needs neither a token nor the project's sources.

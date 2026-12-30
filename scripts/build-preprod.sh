@@ -44,12 +44,12 @@ if [[ $(wasm-bindgen --version 2>/dev/null) != "wasm-bindgen 0.2.100" ]]; then
   export PATH="$game/$cli:$PATH"
 fi
 
-# Each build has its own sources, crates, packages and output. Only the checked tools are shared.
+# Each build has its own sources, crates, packages, npm cache and output. Only the checked tools are shared.
 build() {
   mkdir "$game/$1"
   git archive "$commit" -- engine frontend arcade profile-preview workshop-preview | tar -xf - -C "$game/$1"
   cd "$game/$1"
-  export CARGO_HOME="$PWD/cargo-home" CARGO_TARGET_DIR="$PWD/target" CARGO_BUILD_JOBS=2
+  export CARGO_HOME="$PWD/cargo-home" CARGO_TARGET_DIR="$PWD/target" CARGO_BUILD_JOBS=2 npm_config_cache="$PWD/npm-cache"
   cargo fetch --locked --manifest-path engine/web/Cargo.toml --target wasm32-unknown-unknown
   bash engine/web/build.sh
   npm ci --prefix frontend --ignore-scripts --no-audit --no-fund

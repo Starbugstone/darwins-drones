@@ -123,6 +123,22 @@ describe.skipIf(!workflows.includes(game) && !process.env.CI)('pull request chec
     expect(reports(parse(changed), check)).toBe(false)
   })
 
+  // Two jobs with one name make the required check ambiguous, and GitHub can then block every merge.
+  const reporters = (all, check) => all.filter(({ name, job }) =>
+    (job.name?.value ?? name).replace(/^(['"])(.*)\1$/, '$2') === check).map(({ path }) => path)
+
+  it.each(required)('report %s from one job only', (check, path) => {
+    expect(reporters(jobs, check), `Only the job in ${path} may be called ${check}. Rename the other one.`).toEqual([path])
+  })
+
+  it.each(required.flatMap(([check, path]) => [
+    [check, 'id', path, `${check}:\n    runs-on: ubuntu-latest`],
+    [check, 'name', path, `other:\n    name: '${check}'`],
+  ]))('see a second %s job by its %s', (check, _, path, job) => {
+    const second = parse(`jobs:\n  ${job}\n`).jobs.map(job => ({ path: 'second.yml', ...job }))
+    expect(reporters([...jobs, ...second], check)).toEqual([path, 'second.yml'])
+  })
+
   const step = '          bash tests/o2switch/site-test.sh preprod "$game"'
   const gate = "if: env.PREPROD == 'true'\n        env:"
   it.each([

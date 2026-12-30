@@ -27,7 +27,7 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 export GIT_INDEX_FILE="$work/index"
 # Copy Git objects directly. Tree IDs cover every path, mode and byte, including nested files.
-holding=d1901b4a097e4cde675937e3cb06ed4c123602b7
+holding=6b2b89199b829b3144c28e879047d65d70617e69
 [[ "$(git ls-tree "$sha" site)" == "040000 tree $holding"$'\tsite' ]] || {
   echo 'Expected the reviewed site/ holding page and .htaccess.' >&2; exit 1
 }

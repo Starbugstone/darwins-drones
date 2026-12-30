@@ -22,16 +22,18 @@ If you have the older layout, you can keep playing. To use the screens in these 
 If you built the game, use the commit that the [build guide](build.md#prepare-a-private-build-directory) printed. For preprod, start from the site itself.
 
 1. Open [`/release.txt`](https://preprod.darwins-drones.starbugstone.com/release.txt). Copy the first 40 characters. They name the commit that the game was built from.
-2. In a clone of this repository, put that commit between the quotes and run this block. It lists what has changed in the game since the version these guides describe.
+2. In a clone of this repository, check out the version of the guides that you are reading. Put the commit from step 1 between the quotes and run this block. It compares the game on the site with the game that these guides describe.
 
 	```sh
 	deployed=''
 	git fetch origin develop
-	git log --oneline 099b22c7b94df1ef35c72c2a01b1512261e7a464.."${deployed:?Paste the commit from release.txt}" -- \
+	git log --oneline --left-right "${deployed:?Paste the commit from release.txt}...HEAD" -- \
 		engine frontend/src arcade workshop-preview profile-preview
 	```
 
-These steps also work after a rollback, because each release keeps its own marker. Preprod served a [pinned version](../deployment.md#how-a-game-reaches-preprod) until 30 December 2026. If the marker starts with `97299e27` or an older commit, its `scripts/build-preprod.sh` names the game's source after `revision=`.
+	Each line is a change to the game. With `>`, the guides describe it but the site doesn't have it yet. With `<`, the site has it but these guides don't describe it. If no lines appear, both have the same game.
+
+These steps also work after a rollback, because each release keeps its own marker. Preprod served a [pinned version](../deployment.md#how-a-game-reaches-preprod) until 30 December 2026. If the marker starts with `a334312a` or an older commit, its `scripts/build-preprod.sh` names the game's source after `revision=`. Use that commit in step 2.
 
 ## Find the newer screens
 

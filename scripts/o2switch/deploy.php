@@ -2,7 +2,7 @@
 /**
  * Deploys the artifacts that CI publishes to a deploy-* branch of this public repository.
  * CI moves that branch only after its tests pass, so the host needs no GitHub token, no Node
- * and no project sources. Everything else is the shared controller, unchanged.
+ * and no project sources. Everything else is the shared controller.
  * Run: php deploy.php /absolute/config.json COMMAND [RELEASE_ID]
  */
 declare(strict_types=1);
