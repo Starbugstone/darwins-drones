@@ -11,16 +11,22 @@ export type InspectionResult =
 
 // Copy on demand. Freezing the session's own history or tapes would affect
 // training, playback or a pending save.
-export function snapshot<T extends object>(value: T) {
+export function snapshot<T extends object>(value: T): T | undefined {
   function freeze(item: object) {
     Object.freeze(item)
     for (const child of Object.values(item)) {
       if (child && typeof child === 'object' && !Object.isFrozen(child)) freeze(child)
     }
   }
-  const copy = structuredClone(value)
-  freeze(copy)
-  return copy
+  try {
+    const copy = structuredClone(value)
+    freeze(copy)
+    return copy
+  } catch {
+    // IndexedDB can hold values such as typed arrays that cannot be frozen.
+    // Never expose a partial copy or let the failure escape into a save.
+    return undefined
+  }
 }
 
 // Keep checkpoint bytes private to the library. A committed write or cosmetic

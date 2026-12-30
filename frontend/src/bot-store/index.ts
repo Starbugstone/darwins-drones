@@ -1,3 +1,5 @@
+import { incompatible, read, transaction } from './database'
+import { assertGuestWrite, createGuestAccess, markOccupied } from './guest'
 import type { Config, Snapshot, Stats } from '../types'
 
 type Look = { name: string; palette: string; expression: string; accessory: string }
@@ -48,10 +50,6 @@ function publicMeta({ integrity: _, ...meta }: StoredMeta): BotMeta {
   return meta
 }
 
-function incompatible() {
-  return new DOMException('Incompatible or damaged local bot checkpoint.', 'DataError')
-}
-
 // Detect accidental mismatches between stores. Name, look and visibility are editable.
 async function checksum(meta: BotMeta, bytes: Uint8Array): Promise<string> {
   if (!globalThis.crypto?.subtle) throw new Error('Local bot checkpoint verification unavailable.')
@@ -65,66 +63,6 @@ async function checksum(meta: BotMeta, bytes: Uint8Array): Promise<string> {
   input.set(bytes, header.length)
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', input))
   return 'v2:' + Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('')
-}
-
-function openDatabase(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const request = globalThis.indexedDB.open('darwins-drones-bots', 2)
-    let blocked = false
-    request.onblocked = () => {
-      blocked = true
-      reject(new Error('Bot storage is blocked by another tab.'))
-    }
-    request.onupgradeneeded = event => {
-      // Older clients must not write v1 records after the upgrade.
-      if (event.oldVersion !== 0) return
-      const db = request.result
-      db.createObjectStore('bots', { keyPath: 'id' })
-      db.createObjectStore('checkpoints')
-      db.createObjectStore('levels', { keyPath: ['id', 'revision'] })
-    }
-    request.onerror = () => reject(request.error)
-    request.onsuccess = () => {
-      if (blocked) request.result.close()
-      else resolve(request.result)
-    }
-  })
-}
-
-function read<T>(request: IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error)
-  })
-}
-
-async function transaction<T>(
-  stores: string[],
-  mode: IDBTransactionMode,
-  run: (tx: IDBTransaction) => Promise<T>,
-): Promise<T> {
-  let db: IDBDatabase | undefined
-  try {
-    db = await openDatabase()
-    const tx = db.transaction(stores, mode)
-    const committed = new Promise<void>((resolve, reject) => {
-      tx.oncomplete = () => resolve()
-      tx.onabort = () => reject(tx.error ?? new Error('Bot storage transaction aborted.'))
-    })
-    // Individual requests can succeed even when the final commit fails.
-    const [result] = await Promise.all([run(tx), committed])
-    return result
-  } catch (error) {
-    if (error instanceof DOMException) {
-      if (error.name === 'QuotaExceededError') {
-        throw new DOMException('Local bot storage quota exceeded.', error.name)
-      }
-      if (error.name === 'ConflictError' || error.name === 'DataError') throw error
-    }
-    throw new Error('Local bot storage unavailable.', { cause: error })
-  } finally {
-    db?.close()
-  }
 }
 
 export async function listBots(): Promise<BotMeta[]> {
@@ -173,7 +111,9 @@ export async function saveBot(bot: BotSave): Promise<BotSave> {
     if (previous && (previous.id !== id || !/^v2:[0-9a-f]{64}$/.test(previous.integrity ?? ''))) {
       throw incompatible()
     }
+    const activate = await assertGuestWrite(tx, id, !!previous)
     try {
+      if (activate) markOccupied(tx, id)
       // Total minus generation is constant throughout a level, even on resume.
       if (previous && (previous.seed !== seed || previous.total - previous.generation !== total - generation)) {
         tx.objectStore('levels').add(previous)
@@ -190,3 +130,6 @@ export async function saveBot(bot: BotSave): Promise<BotSave> {
     return { ...meta, bytes }
   })
 }
+
+// A separate library can implement list, load and save without a guest slot.
+export const guest = createGuestAccess(loadBot)

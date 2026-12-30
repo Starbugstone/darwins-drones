@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { defaultConfig } from '../types'
-import { listBots, loadBot, saveBot, type BotMeta, type BotSave } from './index'
+import { storage, seedLegacy } from './storage.fixture'
+import { listBots, loadBot, saveBot, type BotSave } from './index'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -19,62 +20,12 @@ function bot(): BotSave {
   }
 }
 
-function request<T>(value: T) {
-  const event = { result: structuredClone(value), onsuccess: () => {} }
-  queueMicrotask(() => event.onsuccess())
-  return event
-}
-
-// Keep raw records accessible for corruption tests. Publish writes only at commit.
-function storage(oldVersion = 0) {
-  const bots = new Map<string, BotMeta & { integrity?: string }>()
-  const checkpoints = new Map<string, Uint8Array>()
-  const levels: BotMeta[] = []
-  const db = { bots, checkpoints, levels, error: undefined as DOMException | undefined }
-  const transaction = vi.fn((_stores: string[], _mode: IDBTransactionMode) => {
-    const writes: (() => void)[] = []
-    const write = (value: Uint8Array, key: string) => writes.push(() => checkpoints.set(key, structuredClone(value)))
-    const stores = {
-      bots: {
-        get: (id: string) => request(bots.get(id)),
-        getAll: () => request(Array.from(bots.values())),
-        put: (meta: BotMeta) => writes.push(() => bots.set(meta.id, structuredClone(meta))),
-      },
-      checkpoints: { get: (id: string) => request(checkpoints.get(id)), put: write, add: write },
-      levels: { add: (meta: BotMeta) => writes.push(() => levels.push(structuredClone(meta))) },
-    }
-    const tx = {
-      objectStore: (name: keyof typeof stores) => stores[name],
-      oncomplete: () => {}, onabort: () => {}, error: db.error,
-    }
-    setTimeout(() => {
-      if (tx.error) return tx.onabort()
-      writes.forEach(commit => commit())
-      tx.oncomplete()
-    }, 0)
-    return tx
-  })
-  const createObjectStore = vi.fn()
-  const open = vi.fn((_name: string, version: number) => {
-    const result = { transaction, close: vi.fn(), createObjectStore }
-    const event = { result, onsuccess: () => {}, onupgradeneeded: (_event: { oldVersion: number }) => {} }
-    queueMicrotask(() => {
-      if (oldVersion < version) event.onupgradeneeded({ oldVersion })
-      oldVersion = version
-      event.onsuccess()
-    })
-    return event
-  })
-  vi.stubGlobal('indexedDB', { open })
-  return { db, transaction, open, createObjectStore }
-}
-
 it('lists recent metadata without loading checkpoints or exposing internal digests', async () => {
-  const { transaction, createObjectStore } = storage()
+  const { db, transaction, createObjectStore } = storage()
   const clock = vi.spyOn(Date, 'now').mockReturnValue(100)
   const saved = await saveBot(bot())
   clock.mockReturnValue(101)
-  await saveBot({ ...bot(), id: 'b' })
+  await seedLegacy(db, { ...bot(), id: 'b' })
   const list = await listBots()
   expect(createObjectStore.mock.calls.map(([name]) => name)).toEqual(['bots', 'checkpoints', 'levels'])
   expect(list.map(item => item.id)).toEqual(['b', 'a'])
@@ -156,7 +107,7 @@ it('never treats an existing record with a damaged revision as a fresh bot', asy
 it('rejects equal-length bytes swapped between bots, shifted or shortened', async () => {
   const { db } = storage()
   const a = await saveBot(bot())
-  const b = await saveBot({ ...bot(), id: 'b', bytes: Uint8Array.of(7, 8) })
+  const b = await seedLegacy(db, { ...bot(), id: 'b', bytes: Uint8Array.of(7, 8) })
   for (const wrong of [b.bytes, Uint8Array.of(a.bytes[1], 0), a.bytes.slice(1), bot().bytes]) {
     db.checkpoints.set('a', wrong)
     await expect(loadBot('a')).rejects.toMatchObject({ name: 'DataError' })

@@ -147,6 +147,30 @@ it.each(['en', 'fr'] as const)('describes the selected pilot, mood, signed event
   expect(replay).not.toContain(fr ? 'Pénalité' : 'Penalty')
 })
 
+it.each([['en', 'HP', 'Out of HP'], ['fr', 'PV', 'Zéro PV']] as const)(
+  'hides the heart, number and meter together but still names a crash in %s', async (lang, unit, lost) => {
+    const look = { name: 'Nova', palette: 'mint', expression: 'wink', accessory: 'none' }
+    const fatal: Sample = { ...group, tracks: [[...lead.slice(0, -1), [3600, 60, 2, 0, 0]]], leadEvents: [{ t: 3600, kind: 'loss' }] }
+    const portrait = (comparing: boolean, health?: boolean) => {
+      const source = comparing ? flightTimeline(undefined, comparison()) : flightTimeline(fatal, undefined, weights)
+      return renderToString(h(FlightPortrait, { lang, look, comparing, health, frame: source!.at(comparing ? 1450 : 3600, false) }))
+    }
+    for (const comparing of [false, true]) {
+      const shown = await portrait(comparing), hidden = await portrait(comparing, false)
+      const health = [/<svg/, /class="hp"/, /class="meter"/, new RegExp(' · \\d+ ' + unit + '"')]
+      for (const part of health) expect(shown).toMatch(part)
+      for (const part of health) expect(hidden).not.toMatch(part)
+      for (const part of [/<canvas/, /data-mood="[a-z]+"/, /data-event="[a-z]+"/, /data-sign="-?[01]"/]) {
+        expect(hidden.match(part)?.[0]).toBe(shown.match(part)![0])
+      }
+    }
+    const crash = await portrait(false, false)
+    expect(crash).toContain('data-event="loss"')
+    expect(crash).toContain(`>${lost}</span>`)
+    expect(crash).toMatch(new RegExp('aria-label="Nova · [^"]*' + lost))
+  },
+)
+
 it('prioritises a terminal loss over the last impact, and never charges a timeout as a loss', () => {
   const fatal: Sample = { ...group, tracks: [[...lead.slice(0, -1), [3600, 60, 2, 0, 0]]],
     leadEvents: [{ t: 3600, kind: 'impact' }, { t: 3600, kind: 'loss' }] }

@@ -5,7 +5,7 @@ import type { LeadFrame } from '../stage/flightTimeline'
 import type { Look } from '../stage/replay'
 import type { Lang } from '../types'
 
-const props = defineProps<{ frame: LeadFrame; lang: Lang; look: Look; comparing: boolean }>()
+const props = withDefaults(defineProps<{ frame: LeadFrame; lang: Lang; look: Look; comparing: boolean; health?: boolean }>(), { health: true })
 const canvas = ref<HTMLCanvasElement>()
 watchPostEffect(() => {
   if (canvas.value) drawPortrait(canvas.value, props.look, props.frame)
@@ -28,7 +28,7 @@ const caption = computed(() => {
   const w = words.value
   return [props.look.name, props.comparing ? w.champion : w.pilot, w[props.frame.mood],
     event.value && w[event.value.kind], sign.value ? (sign.value > 0 ? w.reward : w.penalty) : '',
-    props.frame.hp + ' ' + w.hp].filter(Boolean).join(' · ')
+    props.health && props.frame.hp + ' ' + w.hp].filter(Boolean).join(' · ')
 })
 </script>
 
@@ -46,14 +46,14 @@ const caption = computed(() => {
         <span v-if="sign" class="sign" aria-hidden="true">{{ sign > 0 ? '+' : '−' }}</span>
         <span v-if="event">{{ words[event.kind] }}</span>
         <bdi v-else>{{ look.name }}</bdi>
-        <span class="hp">
+        <span v-if="health" class="hp">
           <svg aria-hidden="true" viewBox="0 0 20 18">
             <path d="M10 17C8 15 1 11 1 5.8 1 1 7-1 10 3c3-4 9-2 9 2.8C19 11 12 15 10 17Z" />
           </svg>
           {{ frame.hp }}
         </span>
       </div>
-      <div class="meter" aria-hidden="true"><div :style="{ width: frame.hp + '%' }" /></div>
+      <div v-if="health" class="meter" aria-hidden="true"><div :style="{ width: frame.hp + '%' }" /></div>
     </div>
   </div>
 </template>

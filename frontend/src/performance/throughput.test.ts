@@ -196,7 +196,7 @@ it.each(['en', 'fr'] as const)('shows localised averages and only the current le
   const session = useSession()
   const reading = scope.run(() => throughput.useThroughput(session, ref(true)))!
   vi.spyOn(throughput, 'useThroughput').mockReturnValue(reading)
-  const render = () => renderToString(h(RunControls, { config, lang, comparing: false }))
+  const render = () => renderToString(h(PerformanceReadout, { lang }))
   expect(await render()).not.toContain('training-performance')
   session.start(config)
   vi.advanceTimersByTime(12000)

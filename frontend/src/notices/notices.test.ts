@@ -22,15 +22,15 @@ const compiler = [
   'wasm-bindgen-backend', 'wasm-bindgen-macro', 'wasm-bindgen-macro-support', 'wasm-bindgen-shared',
 ]
 
-async function open(language: string) {
+async function open(language: string, page = '/bot') {
   vi.stubGlobal('document', { documentElement: { toggleAttribute() {} } })
   vi.stubGlobal('navigator', { language })
   vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: false }))
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: ['training', 'workshop', 'profile'].map(name => ({ path: '/' + name, name, component: { render: () => null } })),
+    routes: ['training', 'bot', 'record', 'workshop', 'profile'].map(name => ({ path: '/' + name, name, component: { render: () => null } })),
   })
-  await router.push('/training')
+  await router.push(page)
   return renderToString(createSSRApp(App).use(createPinia()).use(router))
 }
 
@@ -49,6 +49,15 @@ it.each([['en', 'Credits and licenses', 'Flight engine'], ['fr', 'Crédits et li
     }
     expect(footer.match(/<pre[^>]*>/g)!.every(tag => tag.includes('lang="en"'))).toBe(true)
   })
+
+// The flight fills the Training page, so its settings lead to the footer instead.
+it.each([['en', 'Credits and licenses'], ['fr', 'Crédits et licences']])('links the training page to the credits in %s', async (language, title) => {
+  // The settings popover opens in a portal, which a server render leaves out.
+  const app = read('../App.vue')
+  expect(app).toContain("<RouterLink :to=\"{ name: 'profile' }\">{{ t.credits }}</RouterLink>")
+  expect(app).toContain(`credits: '${title}'`)
+  expect(await open(language, '/training')).not.toContain('<footer')
+})
 
 it('credits each runtime dependency at its locked version', () => {
   const lock = JSON.parse(read('../../package-lock.json')).packages

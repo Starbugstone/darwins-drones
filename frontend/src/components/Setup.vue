@@ -10,6 +10,7 @@ import { chooseCourse, normalizePlan, screenLimit, styles, validCourse } from '.
 import { labels } from '../setup/labels'
 import { useRewardDrafts } from '../setup/rewardDrafts'
 import { parseBudget, preserveRows, useSetupDrafts, vValidity, type BudgetKey } from '../setup/setupDrafts'
+import { undoOnEscape } from '../shell/escape'
 
 const props = withDefaults(defineProps<{
   modelValue: Config; lang: Lang; disabled: boolean; maxScreens?: number
@@ -206,34 +207,14 @@ function selectPreset(preset: Config['preset']) {
       <p>{{ edited ? copy.replace : copy.presets[modelValue.preset].hint }}</p>
     </fieldset>
 
-    <div class="budget">
-      <label v-for="(bounds, key) in budgets" :key="key">
-        {{ copy[key] }}
-        <input
-          type="text" inputmode="numeric" role="spinbutton" autocomplete="off" required
-          :aria-label="copy[key]" :aria-describedby="id + key + '-bounds'"
-          :aria-valuemin="bounds.min" :aria-valuemax="bounds.max" :aria-valuenow="budgetValue(key)"
-          :value="budgetText[key] ?? modelValue[key]" :data-pending="budgetText[key] !== undefined ? '' : undefined"
-          :aria-invalid="budgetValue(key) === undefined"
-          v-validity="budgetValue(key) === undefined ? copy.wholeNumber + ' (' + bounds.min + '–' + bounds.max + ').' : ''"
-          @paste="preserveRows" @input="enterBudget($event, key)" @blur="enterBudget($event, key)"
-          @keydown.enter.prevent="enterBudget($event, key)" @keydown.esc.prevent="revertBudget(key)"
-          @keydown.up.exact.prevent="stepBudget(key, 1)" @keydown.down.exact.prevent="stepBudget(key, -1)"
-        />
-        <span :id="id + key + '-bounds'" aria-live="polite">
-          <strong v-if="budgetValue(key) === undefined">{{ copy.wholeNumber }} </strong>
-          {{ bounds.min }}–{{ bounds.max }}
-          <template v-if="budgetText[key] !== undefined && budgetValue(key) !== undefined"> · {{ copy.commit }}</template>
-        </span>
-      </label>
-      <button type="button" @click="setBudget(trial)">
-        {{ copy.trial }} · {{ trial.population }} × {{ trial.generations }}
-      </button>
-      <button type="button" @click="setBudget(defaults)">
-        {{ copy.defaults }} · {{ defaults.population }} × {{ defaults.generations }}
-      </button>
-    </div>
-
+    <!-- Multipliers, not points. The sign comes from the engine's own direction for each term. -->
+    <ul class="scale" :aria-label="copy.preset">
+      <li v-for="key in terms" :key="key" :data-effect="effect(key, course.weights[key])">
+        <span>{{ copy.terms[key] }}</span>
+        <i aria-hidden="true"><b :style="{ '--m': Math.abs(course.weights[key]) / 3 }" /></i>
+        <span class="effect">{{ copy[effect(key, course.weights[key])] }}<template v-if="course.weights[key]"> ×{{ displayMultiplier(Math.abs(course.weights[key]), lang) }}</template></span>
+      </li>
+    </ul>
     <details ref="rewardsPanel">
       <summary>{{ copy.advanced }} <small v-if="invalidRewards">{{ copy.invalid }}</small></summary>
       <p>{{ copy.guide }}</p>
@@ -274,6 +255,34 @@ function selectPreset(preset: Config['preset']) {
         {{ copy.reset }} · {{ copy.presets[modelValue.preset].name }}
       </button>
     </details>
+    <div class="budget">
+      <label v-for="(bounds, key) in budgets" :key="key">
+        {{ copy[key] }}
+        <input
+          type="text" inputmode="numeric" role="spinbutton" autocomplete="off" required
+          :aria-label="copy[key]" :aria-describedby="id + key + '-bounds'"
+          :aria-valuemin="bounds.min" :aria-valuemax="bounds.max" :aria-valuenow="budgetValue(key)"
+          :value="budgetText[key] ?? modelValue[key]" :data-pending="budgetText[key] !== undefined ? '' : undefined"
+          :aria-invalid="budgetValue(key) === undefined"
+          v-validity="budgetValue(key) === undefined ? copy.wholeNumber + ' (' + bounds.min + '–' + bounds.max + ').' : ''"
+          @paste="preserveRows" @input="enterBudget($event, key)" @blur="enterBudget($event, key)"
+          @keydown.enter.prevent="enterBudget($event, key)" @keydown.esc="undoOnEscape($event, budgetText[key] !== undefined, () => revertBudget(key))"
+          @keydown.up.exact.prevent="stepBudget(key, 1)" @keydown.down.exact.prevent="stepBudget(key, -1)"
+        />
+        <span :id="id + key + '-bounds'" aria-live="polite">
+          <strong v-if="budgetValue(key) === undefined">{{ copy.wholeNumber }} </strong>
+          {{ bounds.min }}–{{ bounds.max }}
+          <template v-if="budgetText[key] !== undefined && budgetValue(key) !== undefined"> · {{ copy.commit }}</template>
+        </span>
+      </label>
+      <button type="button" @click="setBudget(trial)">
+        {{ copy.trial }} · {{ trial.population }} × {{ trial.generations }}
+      </button>
+      <button type="button" @click="setBudget(defaults)">
+        {{ copy.defaults }} · {{ defaults.population }} × {{ defaults.generations }}
+      </button>
+    </div>
+
 
     <div role="status" class="alerts">
       <p v-for="alert in alerts" :key="alert">{{ copy[alert] }}</p>
@@ -293,7 +302,7 @@ fieldset, legend, p {
   --accent: #6de8ff;
   --notice: #ffce75;
   --muted: #b6c8d9;
-  --line: #40596e;
+  --line: #38527a;
   color: #f0f7ff;
   color-scheme: dark;
   accent-color: var(--accent);
@@ -302,8 +311,9 @@ fieldset, legend, p {
   overflow-wrap: anywhere;
 }
 
-.setup > * + *:not(.alerts) { margin-block-start: 1rem; }
-legend, summary { font: italic 700 1rem/1.3 "Exo 2", sans-serif; }
+.setup > * + *:not(.alerts) { margin-block-start: 1.75rem; }
+.setup > fieldset + details { margin-block-start: .75rem; }
+legend, summary { font: italic 900 1.15rem/1.3 "Exo 2", sans-serif; }
 legend { margin-block-end: .5rem; }
 small { color: var(--notice); margin-inline-start: .4rem; }
 p { color: var(--muted); font-size: .8125rem; margin-block-start: .4rem; }
@@ -317,11 +327,11 @@ p { color: var(--muted); font-size: .8125rem; margin-block-start: .4rem; }
 .options label, button, input[role="spinbutton"] {
   border: 1px solid var(--line);
   border-radius: .45rem;
-  background: #132435;
+  background: #10213f;
   color: inherit;
   font: inherit;
   box-sizing: border-box;
-  min-block-size: 2.375rem;
+  min-block-size: 2.6rem;
   padding: .375rem .5rem;
 }
 
@@ -369,7 +379,7 @@ button:enabled:hover, .options label:has(:enabled):hover { border-color: var(--a
 :focus-visible { outline: 2px solid var(--notice); outline-offset: 3px; }
 button:disabled, input:disabled:not([type="radio"]), .options label:has(:disabled) { opacity: .65; }
 
-details { border-block-start: 1px solid var(--line); padding-block-start: .75rem; }
+details { padding-block-start: 0; }
 summary { color: var(--accent); }
 .term { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .2rem .75rem; container-type: inline-size; }
 .term, details > button { margin-block-start: .75rem; }
@@ -389,6 +399,15 @@ details > button { width: 100%; }
   .multiplier { grid-template-columns: 2.5rem 2.5rem minmax(0, 1fr) 2.5rem; }
   .multiplier input[type="range"] { grid-column: 1 / -1; }
 }
+ul { list-style: none; margin: .75rem 0 0; padding: 0; font-size: .8125rem; }
+.setup > .scale { margin-block-start: .75rem; }
+li { display: grid; grid-template-columns: minmax(0, 1fr) 5rem 6rem; align-items: center; gap: .6rem; min-height: 1.75rem; }
+li i { position: relative; height: .55rem; background: linear-gradient(var(--line), var(--line)) 50%/1px 100% no-repeat; }
+li b { position: absolute; left: 50%; height: 100%; width: calc(50% * var(--m)); background: #7affcf; border-radius: 0 2px 2px 0; }
+.effect { color: #7affcf; font-weight: 800; }
+[data-effect=penalty] b { left: auto; right: 50%; border-radius: 2px 0 0 2px; background: repeating-linear-gradient(115deg, #ff8ea8 0 4px, #a94d68 4px 6px); }
+[data-effect=penalty] .effect { color: #ffadbd; }
+[data-effect=off] .effect { color: var(--muted); }
 .error { grid-column: 1 / -1; color: var(--notice); }
 .alerts p { color: var(--notice); border-inline-start: 2px solid; padding-inline-start: .6rem; }
 </style>

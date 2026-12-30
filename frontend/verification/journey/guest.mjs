@@ -1,0 +1,171 @@
+import assert from 'node:assert/strict'
+import { panel } from './deck.mjs'
+
+// Both identities originate in real training runs. Keep the saved records
+// inside this offline document. Only their fingerprints cross into Node.
+export async function captureBot(page, id) {
+  const handle = await page.evaluateHandle(async id => {
+    if (location.protocol !== 'file:' || window !== window.top) throw Error('Expected the offline guest profile')
+    function read(request) {
+      return new Promise((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result)
+        request.onerror = () => reject(request.error)
+      })
+    }
+    const db = await read(indexedDB.open('darwins-drones-bots', 2))
+    try {
+      const tx = db.transaction(['bots', 'checkpoints', 'levels'], 'readonly')
+      const [meta, bytes, levels] = await Promise.all([
+        read(tx.objectStore('bots').get(id)),
+        read(tx.objectStore('checkpoints').get(id)),
+        read(tx.objectStore('levels').getAll(IDBKeyRange.bound([id, 0], [id, Number.MAX_SAFE_INTEGER]))),
+      ])
+      if (!meta && bytes === undefined && !levels.length) return null
+      if (meta?.id !== id || !(bytes instanceof Uint8Array) || bytes.byteLength !== meta.size || !meta.size) {
+        throw Error('Incomplete guest save')
+      }
+      const digest = async input => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', input)))
+      const fingerprint = {
+        record: await digest(new TextEncoder().encode(JSON.stringify([meta, levels]))),
+        checkpoint: await digest(bytes), levels: levels.length,
+      }
+      return { meta, bytes, levels, fingerprint }
+    } finally {
+      db.close()
+    }
+  }, id)
+  const fingerprint = await handle.evaluate(saved => saved?.fingerprint ?? null)
+  return { handle, fingerprint }
+}
+
+export async function fingerprint(page, id) {
+  const saved = await captureBot(page, id)
+  await saved.handle.dispose()
+  return saved.fingerprint
+}
+
+// Model the pre-slot v2 library in the disposable memory profile. Without a
+// second record, this just removes the marker from an existing single save.
+// With a second record, add back the exact save released earlier in this tab.
+export async function legacyLibrary(page, released = null) {
+  await page.evaluate(async saved => {
+    if (location.protocol !== 'file:' || window !== window.top) throw Error('Expected the offline guest profile')
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open('darwins-drones-bots', 2)
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+    try {
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(['bots', 'checkpoints', 'levels'], 'readwrite')
+        tx.oncomplete = resolve
+        tx.onabort = () => reject(tx.error ?? Error('Legacy setup aborted'))
+        const checkpoints = tx.objectStore('checkpoints')
+        if (saved) {
+          tx.objectStore('bots').add(saved.meta)
+          checkpoints.add(saved.bytes, saved.meta.id)
+          for (const level of saved.levels) tx.objectStore('levels').add(level)
+        }
+        checkpoints.delete(['guest-slot'])
+      })
+    } finally {
+      db.close()
+    }
+  }, released)
+}
+
+// One failure, on the actual read or write. In particular, do not consume
+// the quota fault on the admission transaction before the worker starts.
+export function failBotOperation(mode) {
+  if (location.protocol !== 'file:' || window !== window.top) return
+  const writing = mode === 'readwrite'
+  const method = writing ? 'put' : 'get'
+  const original = IDBObjectStore.prototype[method]
+  IDBObjectStore.prototype[method] = function (key, ...rest) {
+    const tx = this.transaction
+    const target = writing ? this.name === 'bots' :
+      this.name === 'checkpoints' && Array.isArray(key) && key.length === 1 && key[0] === 'guest-slot'
+    if (target && tx.db.name === 'darwins-drones-bots' && tx.mode === mode) {
+      IDBObjectStore.prototype[method] = original
+      const error = writing ? 'QuotaExceededError' : 'InvalidStateError'
+      window.journeyStorageFault = { mode, store: this.name, method, error }
+      throw new DOMException('Offline journey storage test', error)
+    }
+    return original.call(this, key, ...rest)
+  }
+}
+
+// Only this disposable page loses database access. Its sibling retains
+// the real guest save and can check it again when this tab closes.
+export function denyBotStorage() {
+  if (location.protocol !== 'file:' || window !== window.top) return
+  window.journeyDenied = 0
+  Object.defineProperty(window, 'indexedDB', {
+    configurable: true,
+    get() {
+      window.journeyDenied++
+      throw new DOMException('Offline journey storage test', 'SecurityError')
+    },
+  })
+}
+
+export async function release(page, run, bot) {
+  const before = await fingerprint(page, bot.id)
+  assert(before, 'Expected a committed save before release')
+  await panel(page, 'bot')
+  const erase = page.getByTestId('bot-release')
+  await page.getByTestId('bot-start-over').locator('summary').press('Enter')
+  const dialog = page.getByTestId('release-dialog').and(page.getByRole('alertdialog'))
+  await erase.press('Enter')
+  await dialog.getByTestId('release-cancel').and(page.locator(':focus')).waitFor()
+  const warning = await dialog.innerText()
+  assert(warning.includes(bot.name) && warning.includes('#' + bot.id.slice(-6)), 'Missing identity in erase warning')
+  assert.match(warning, /population/i)
+  assert.match(warning, run.fr ? /historique/i : /history/i)
+  assert.match(warning, run.fr ? /niveau/i : /level/i)
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'hidden' })
+  assert(await erase.and(page.locator(':focus')).isVisible())
+  assert.deepEqual(await fingerprint(page, bot.id), before, 'Cancel changed the save')
+  await erase.press('Enter')
+  const confirm = dialog.getByTestId('release-confirm')
+  if (run.fr) await confirm.tap()
+  else await confirm.press('Enter')
+  await page.getByTestId('bot-name').and(page.locator(':focus')).waitFor()
+  assert.equal(await page.getByTestId('bot-current').count(), 0)
+  assert.equal(await page.getByTestId('bot-total').locator('b').textContent(), '0')
+  assert.equal(await fingerprint(page, bot.id), null, 'Release left a checkpoint, bot or archived level')
+  run.releases ??= []
+  run.releases.push({ id: bot.id, warning, levels: before.levels })
+}
+
+export async function chooseLegacy(page, choices, selected) {
+  await panel(page, 'bot')
+  const chooser = page.getByTestId('bot-chooser')
+  const choose = page.getByTestId('bot-choose')
+  const radios = chooser.getByRole('radio')
+  await chooser.waitFor()
+  assert.equal(await radios.count(), choices.length)
+  assert(await choose.isDisabled())
+  assert.equal(await page.getByTestId('bot-current').count(), 0)
+  assert.equal(page.workers().length, 0)
+  const mandatory = choices.length > 1
+  assert.match(await chooser.innerText(), /choose once.*can’t switch between bots/i)
+  if (mandatory) assert.equal(await page.getByTestId('training-action').count(), 0)
+  for (const { id, name, total } of choices) {
+    const radio = chooser.getByRole('radio', { name: new RegExp(name) })
+    assert(!await radio.isChecked())
+    const label = await radio.evaluate(input => input.labels[0].innerText)
+    assert(label.includes('#' + id.slice(-6)))
+    assert(label.replace('#' + id.slice(-6), '').match(/\d+/g)?.includes(String(total)), 'Missing lifetime generations')
+  }
+  await chooser.getByRole('radio', { name: new RegExp(selected.name) }).check()
+  assert((await choose.innerText()).includes(selected.name))
+  if (mandatory) assert.equal(await page.getByTestId('training-action').count(), 0)
+  await choose.press('Enter')
+  await page.getByTestId('bot-current').waitFor({ state: 'attached' })
+  await panel(page, 'bot')
+  assert.equal(await chooser.count(), 0)
+  if (mandatory) assert.equal(await page.getByTestId('bots-archived').innerText(),
+    'One older bot stays on this device, unchanged.')
+}

@@ -1,19 +1,19 @@
 ---
 name: verify-playable-game
-description: Verify the real playable Darwin's Drones game, the Vue app in frontend/ with its Rust and Wasm engine, by building the web and offline versions in a disposable folder and playing them in Chromium. Use when a change touches frontend/, engine/, workshop-preview/ or profile-preview/, or when asked to prove that training, saving, reloading, resuming, recorded flights, French, mobile or 2D graphics work in the game. Not for the mock arcade screens (verify-arcade-ui) or the live site.
+description: Verify the real playable Darwin's Drones game, the Vue app in frontend/ with its Rust and Wasm engine, by building the web and offline versions in a disposable folder and playing them in Chromium. Use when a change touches frontend/, engine/, workshop-preview/ or profile-preview/, or when asked to prove that training, saving, reloading, resuming, recorded flights, the network view, French, mobile or 2D graphics work in the game. Not for the mock arcade screens (verify-arcade-ui) or the live site.
 ---
 
 # Verify the playable game
 
-The game trains Pip pilots in a browser worker, saves them in IndexedDB and plays back their recorded flights. This skill builds it from your checkout, including uncommitted edits, plays it as a player would and keeps the proof.
+The game trains Pip pilots in a browser worker, saves them in IndexedDB, plays back their recorded flights and shows the network inside the best one. This skill builds it from your checkout, including uncommitted edits, plays it as a player would and keeps the proof.
 
 ## Pick the right check
 
 | You need to prove | Run | It does not prove |
 | --- | --- | --- |
 | The web version loads its worker, trains, saves and reloads | `web saves` | Playback, French or phones |
-| The web version plays recorded flights and trains a reloaded bot further | `web replay` | French or phones |
-| The offline file works across desktop, phone, no WebGL and several saved bots | `offline` | Separate web assets or the web worker |
+| The web version plays recorded flights, shows the saved network and trains a reloaded bot further | `web replay` | French or phones |
+| The offline file works across desktop, phone, no WebGL and older saves | `offline` | Separate web assets or the web worker |
 | Node and Chromium get the same results on the scrolling courses that new bots fly | `parity --routes` | Older one-room saves, or anything on screen |
 | They also agree on one-room bots, their saves and resuming them | `parity --recovery` | **Scrolling courses**, or anything on screen |
 | The mock screens in `arcade/` work | [verify-arcade-ui](../verify-arcade-ui/SKILL.md) | **Anything about the game** |
@@ -55,7 +55,7 @@ This read-only check looks at the files as they are now, not at what launch repo
 
 If any of these differ, clean the run and launch again. Every drive repeats the check. It does not recheck installed packages or the browser.
 
-The `hosted` line says whether the web build has exactly the files in the [reviewed preprod inventory](../../../tests/o2switch/preprod.sha256), with none missing, changed or added. `.htaccess` is left out because the hosting package adds it. If it differs, your result describes your checkout and not preprod. If it matches, the browser files are the same, but Apache and the live site are still untested.
+The `hosted` line says whether the web build has exactly the files in the [reviewed preprod inventory](../../../tests/o2switch/preprod.sha256), with none missing, changed or added. `.htaccess` is left out because the hosting package adds it. If it differs, your result describes your checkout and not preprod. A deliberate change to the game always differs until the release owner updates the inventory for the new release. Report the difference as it is, and never edit the inventory to make it go away. If it matches, the browser files are the same, but Apache and the live site are still untested.
 
 ## Drive
 
@@ -69,20 +69,20 @@ The `hosted` line says whether the web build has exactly the files in the [revie
 Without a name, `web` and `offline` run all their parts. With eight or more processors the parts run side by side. All of `offline` took about two minutes on such a machine.
 
 - `web saves` runs [play-preprod.mjs](../../../tests/o2switch/play-preprod.mjs), the check that guards the preprod package.
-- `web replay` runs [replay.mjs](scripts/replay.mjs), which covers the web playback the others leave out.
+- `web replay` runs [replay.mjs](scripts/replay.mjs), which covers what the others leave out on the web: playback, Record, Brain and a second level.
 - `offline` runs the [player journey](../../../frontend/verification/journey/README.md).
 - `parity` runs the [engine comparison](../../../frontend/verification/parity/README.md). Every new bot flies a scrolling course, and only `--routes` covers those. A `--recovery` pass alone says nothing about them. Run the two separately, because the runner refuses to combine them.
 
 Read the [feature map](features/README.md) to choose parts for a change. For a full proof, run `web` and `offline` without a name. For an engine change, add both parity commands.
 
-Every drive uses Playwright's own Chromium, as [AGENTS.md](../../../AGENTS.md#repeated-mistakes-and-what-stops-them) requires, and ignores `CHROME_BIN`. Only the graphics differ:
+Every drive uses Playwright's own Chromium, as [AGENTS.md](../../../AGENTS.md#repeated-mistakes-and-what-stops-them) requires, and ignores `CHROME_BIN`. If you run the journey or parity scripts without `game-verify.sh`, set `CHROME_BIN=''` yourself, because they use any browser it names. Only the graphics differ:
 
 | Drive | Graphics | A pass shows |
 | --- | --- | --- |
 | `web`, `offline desktop`, `mobile`, `memory`, `parity` | Playwright's defaults, with no rendering flags. The three offline drives fail without WebGL2 | The game in the default browser |
 | `offline fallback` | WebGL turned off on purpose | Only that the 2D version works when WebGL is missing. It is not a default-rendering pass |
 
-To explore by hand, open the URL that launch printed. Each port has its own saves, so a new run starts empty.
+To explore by hand, open the URL that launch printed. Saves belong to the whole address, including the port, so a new port starts empty. Two pages on the same address share their saves.
 
 ## Evidence
 
@@ -93,7 +93,7 @@ Evidence goes to `~/.cache/darwins-drones-verify/`, outside the checkout. Set `G
 | `source.txt` | Revision, uncommitted files, versions and SHA-256 of every source and built file |
 | `run.txt` | Paths, URL and the `hosted` comparison |
 | `web-*/`, `offline-*/`, `parity-routes/`, `parity-recovery/` | `console.log` for each attempt. Without a final `exit` line the attempt is incomplete |
-| `web-replay/` | Screenshots. The full-window ones also have an accessibility snapshot of the same tab. The four `-start` and `-playing` pictures show only the cave and have none |
+| `web-replay/` | Screenshots. The full-window ones also have an accessibility snapshot of the same tab. The four `-start` and `-playing` pictures show only the cave and have none. `record` and the three `brain` captures show the bot pages |
 | `offline-*/journey/` | Screenshots and `report.json` with every check |
 
 A valid proof meets these standards:
@@ -101,7 +101,7 @@ A valid proof meets these standards:
 - The command exited 0, and you opened the screenshots. A passing check cannot tell you that a cave looks wrong.
 - It names the version, web or offline, and the parts you ran. List the ones you skipped and why.
 - Saved progress was read back after a reload. `Saved here` alone is not enough.
-- Playback moved, paused and ended. A still picture of a replay is not enough.
+- Playback moved, paused and ended. A still picture of a replay is not enough, and neither is the reaction portrait, which moves on its own.
 - A failure is reported with its output. Do not loosen a check to get a pass.
 - It never calls a mock pass, a unit test or a build a game pass.
 

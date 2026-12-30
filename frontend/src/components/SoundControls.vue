@@ -21,12 +21,14 @@ const t = computed(() => props.lang === 'fr' ? {
   interrupted: 'Son interrompu. Sélectionnez Son pour le réactiver.',
   voice: 'Voix de Pip', impacts: 'Chocs', gates: 'Points de contrôle et arrivée',
   engine: 'Moteur en mode Suivre', cave: 'Ambiance de la grotte',
+  visit: 'Le son est toujours coupé quand vous ouvrez ou actualisez le jeu. Ce navigateur garde vos volumes s’il autorise la sauvegarde.',
 } : {
   sound: 'Sound', enable: 'Enable sound', mute: 'Mute sound', mixer: 'Sound settings', close: 'Close',
   unavailable: 'Sound unavailable. Enable sound to try again.',
   interrupted: 'Sound interrupted. Select Sound to turn it back on.',
   voice: 'Pip’s voice', impacts: 'Impacts', gates: 'Checkpoints and finish',
   engine: 'Engine in Follow view', cave: 'Cave ambience',
+  visit: 'Sound starts off each time you open or reload the game. This browser keeps your volumes if it allows saves.',
 })
 const on = computed(() => props.sound.enabled.value)
 const status = computed(() => props.sound.status.value)
@@ -53,6 +55,7 @@ const status = computed(() => props.sound.status.value)
             <strong>{{ t.mixer }}</strong>
             <PopoverClose :aria-label="t.close" class="display-button"><Icon name="close" /></PopoverClose>
           </div>
+          <p>{{ t.visit }}</p>
           <label v-for="channel in channels" :key="channel">
             <span>{{ t[channel] }}</span>
             <span aria-hidden="true">{{ sound.levels[channel] }}%</span>
@@ -89,6 +92,7 @@ const status = computed(() => props.sound.status.value)
 .sound button:hover { color: white; background: #223b5d; }
 .sound button:is([aria-pressed=true], [data-state=open]) { color: var(--cyan); background: #193958; }
 .sound [role=status]:not(:empty) { width: 100%; color: var(--amber); font-size: .85rem; }
+.volume p { margin: .3rem 0 0; color: var(--muted); font-size: .85rem; line-height: 1.4; }
 .volume label { display: grid; grid-template-columns: 1fr auto; gap: .5rem .6rem; margin-top: .55rem; font-size: .9rem; }
 .volume label span + span { color: var(--cyan); font-variant-numeric: tabular-nums; }
 .volume input { grid-column: 1 / -1; width: 100%; min-width: 0; height: 2.75rem; cursor: pointer; }

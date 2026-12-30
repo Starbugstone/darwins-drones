@@ -30,7 +30,10 @@ export const useSession = defineStore('session', () => {
   const draftName = ref('Pip')
   const draftLook = shallowRef<Look>()
   const memory = shallowRef<MemoryView>({ bots: [], id: '', status: 'local' })
-  const library = createMemory(storage, view => { memory.value = view })
+  const library = createMemory(storage, view => {
+    memory.value = view
+    if (view.guest?.status === 'blocked' && active.value) cancel()
+  })
   const maxScreens = computed(() => screensFor(memory.value.selected?.total ?? 0))
   const name = computed(() => memory.value.selected?.name ?? botName(draftName.value))
   const look = computed<Look>(previous => {
@@ -43,9 +46,24 @@ export const useSession = defineStore('session', () => {
   const incompatibleSave = computed(() => !!memory.value.selected && (
     error.value.startsWith('incompatible Pip checkpoint ') || error.value.startsWith('unsupported Pip checkpoint version ')
   ))
-  const available = computed(() => !!name.value && !incompatibleSave.value && !['loading', 'failed'].includes(memory.value.status))
+  const guestSlot = computed(() => {
+    const { guest, saving, unsaved } = memory.value
+    if (!guest) return
+    const incompatible = guest.incompatible ?? (incompatibleSave.value ? memory.value.selected : undefined)
+    return {
+      ...guest, incompatible, limit: 1 as const,
+      canReset: (guest.status === 'occupied' || (guest.status === 'blocked' && !!guest.incompatible)) &&
+        !active.value && !checkpointMissed.value &&
+        !saving && (guest.memoryOnly || !unsaved?.length),
+    }
+  })
+  const available = computed(() => {
+    const slot = guestSlot.value
+    return (!slot || slot.status === 'empty' || slot.status === 'occupied') &&
+      !!name.value && !incompatibleSave.value && !['loading', 'failed'].includes(memory.value.status)
+  })
   // Don't let a new level replace the previous level's last waiting save.
-  const canStart = computed(() => available.value && !memory.value.pending)
+  const canStart = computed(() => available.value && !memory.value.pending && !(guestSlot.value && memory.value.saving))
   const brain = createBrainSource(() => {
     const view = memory.value
     if (!view.selected || view.selected.id !== view.id || incompatibleSave.value || view.issue === 'incompatible') return
@@ -78,11 +96,16 @@ export const useSession = defineStore('session', () => {
   }
 
   async function chooseBot(id?: string) {
-    if (active.value) return
+    if (active.value || !library.canSelect(id)) return false
     const token = ++revision
     clearLevel()
     draftLook.value = undefined
-    if (!await library.select(id) || token !== revision) return
+    if (!await library.select(id) || token !== revision) return false
+    prepareBot(id)
+    return true
+  }
+
+  function prepareBot(id?: string) {
     const bot = memory.value.selected
     // Opening an old save prepares a separate plan for the next level. Keep
     // the original rules and bytes intact for an exact resume.
@@ -95,8 +118,21 @@ export const useSession = defineStore('session', () => {
       visible.value = pace.value === 'maximum' ? 0 : Math.min(config.value.visible ?? defaultVisible, config.value.population)
       showSavedLevel(bot)
     } else {
-      draftName.value = memory.value.bots.length ? 'Pip ' + (memory.value.bots.length + 1) : 'Pip'
+      draftName.value = library.draft()?.name ?? (memory.value.bots.length ? 'Pip ' + (memory.value.bots.length + 1) : 'Pip')
     }
+  }
+
+  async function resetGuestBot(id: string, expectedRevision: number) {
+    if (!guestSlot.value?.canReset || !await library.release(id, expectedRevision, !!guestSlot.value.incompatible)) return false
+    revision++
+    clearLevel()
+    draftLook.value = undefined
+    prepareBot('')
+    return true
+  }
+
+  function retryList() {
+    return guestSlot.value && !memory.value.unsaved?.length ? chooseBot() : library.retryList()
   }
 
   function renameBot(input: string) {
@@ -144,7 +180,7 @@ export const useSession = defineStore('session', () => {
     if (update.done) finish('done')
   }
 
-  function start(settings: Config, mode: 'continue' | 'resume' = 'continue') {
+  async function start(settings: Config, mode: 'continue' | 'resume' = 'continue') {
     if (active.value || !canStart.value) return
     const prior = library.current()
     if (memory.value.id && prior?.id !== memory.value.id) return
@@ -152,19 +188,23 @@ export const useSession = defineStore('session', () => {
     if (mode === 'resume' && (!recovery || recovery.done)) return
 
     const token = ++revision
-    clearLevel()
-    phase.value = 'running'
-    if (recovery) showSavedLevel(recovery)
-    else origin.value = prior?.total ?? 0
     try {
-      // Check the selected bot again at launch, even for an already edited draft.
+      const id = prior?.id ?? library.draft()?.id ?? newBotId()
+      const label = name.value
+      // Detach the plan before the slot check yields to another UI event.
       const level = recovery ? plainConfig(recovery.config) : normalizePlan(plainConfig(settings), maxScreens.value)
+      const count = settings.visible ?? defaultVisible
+      if (guestSlot.value && !guestSlot.value.memoryOnly) {
+        if (!await library.admit(id, label) || token !== revision) return
+      }
+      clearLevel()
+      phase.value = 'running'
+      if (recovery) showSavedLevel(recovery)
+      else origin.value = prior?.total ?? 0
       config.value = plainConfig(level)
-      visible.value = pace.value === 'maximum' ? 0 : Math.min(settings.visible ?? defaultVisible, level.population)
+      visible.value = pace.value === 'maximum' ? 0 : Math.min(count, level.population)
       plan.value = { ...level, visible: visible.value }
 
-      const id = prior?.id ?? newBotId()
-      const label = name.value
       const levelSeed = recovery?.seed ?? newSeed(prior?.seed)
       seed.value = levelSeed
       let checkpoint = recovery?.generation ?? 0
@@ -242,7 +282,7 @@ export const useSession = defineStore('session', () => {
   return {
     phase, active, snapshot, history, sample, replayGeneration, error, plan, seed,
     config, visible, memory, maxScreens, chooseBot, draftKey, draftName, renameBot, name,
-    retryList: library.retryList,
+    guestSlot, resetGuestBot, retryList,
     retrySave: () => { if (!incompatibleSave.value) return library.retrySave() },
     available, canStart, incompatibleSave, origin, checkpointMissed,
     brainCheckpoint: brain.checkpoint, inspectChampion: brain.inspect,

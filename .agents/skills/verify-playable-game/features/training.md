@@ -13,14 +13,16 @@ A player picks a cave, rewards and a budget, then watches generations of pilots 
 ## How to get to it (user POV)
 
 - Open the game, or choose `Training` or the logo in the header.
-- Choose `Start training`. With a saved bot the button reads `Next level`.
-- Change the course, `Pilots per generation` and `Generations` under `Training plan`, and `Visible pilots` and `Training pace` above the cave.
+- Choose `Start training` in the dock below the cave. With a saved bot the button reads `Next level`.
+- Open `Plan` to change the course, rewards, `Pilots per generation` and `Generations`. It is locked while pilots train.
+- Change `Visible pilots` beside the playback controls. `Training pace` is in the dock on a wide screen and in `Plan` on a narrower one.
+- Watch the generation count in the dock, and open `Results` for the finishes and where the points came from.
 
 ## Driving it with game-verify
 
 Preconditions: the baseline.
 
-- **Train on the web.** Run `"$G" web "$RUN" saves`. No worker loads before `Start training`. Then one generation reaches `Training complete` with one score row.
+- **Train on the web.** Run `"$G" web "$RUN" saves`. No worker loads before `Start training`. Then one generation reaches `Training complete`, with one score row on `Record`. `replay` opens `Plan` by keyboard, and `Escape` closes it and returns to its button.
 - **Pause, resume and stop.** Run `"$G" offline "$RUN" desktop`. `Pause training` freezes the count, `Resume` continues the same worker and `Stop` offers both `Next level` and `Resume this level`.
 - **Plan a cave.** The same drive builds a `Custom` cave from five options per section and checks that the worker flies that plan. `memory` goes up to six screens.
 - **Tune rewards.** The same drive types and pastes `-0.5` and `-0,5` and blocks invalid values. `mobile` does it in French.

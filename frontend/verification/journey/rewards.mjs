@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { panel as openPanel } from './deck.mjs'
 
 export const testRewards = run => run.id === 'desktop' || run.id === 'mobile'
 
@@ -38,6 +39,7 @@ async function paste(page, field, text) {
 }
 
 export async function elapsedEditor(page, run) {
+  await openPanel(page, 'plan')
   const { fr } = run
   const setup = page.locator('.setup')
   const panel = setup.locator('details').filter({ hasText: fr ? 'Régler les récompenses' : 'Tune rewards' })

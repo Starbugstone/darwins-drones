@@ -1,0 +1,335 @@
+import { readFileSync } from 'node:fs'
+import { createPinia, setActivePinia } from 'pinia'
+import ts from 'typescript'
+import * as Vue from 'vue'
+import { compileTemplate, parse } from 'vue/compiler-sfc'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { defaultConfig } from '../types'
+import { copy, formats, unitName } from './copy'
+import { weightMark } from './geometry'
+import { blockOf, blocks, gates, layers, lookAngle, lookRange, matrix, parameterCount, type BlockName, type Gate, type Layer } from './layout'
+import DetailPanel from './DetailPanel.vue'
+import NetworkExplorer from './NetworkExplorer.vue'
+import WeightMatrix from './WeightMatrix.vue'
+
+const { createRenderer, h, nextTick, ssrContextKey } = Vue
+
+// Vitest compiles components for the server, which leaves out everything that answers a press.
+// Give each one the browser's version of its own template.
+const files = import.meta.glob<{ default: Vue.ComponentOptions }>('./*.vue', { eager: true })
+const components = Object.fromEntries(Object.entries(files).map(([path, file]) => [path.slice(2, -4), file.default]))
+for (const [name, component] of Object.entries(components)) {
+  const filename = `./${name}.vue`
+  const { descriptor } = parse(readFileSync(new URL(filename, import.meta.url), 'utf8'), { filename })
+  const { code, errors } = compileTemplate({
+    id: name, filename, source: descriptor.template!.content,
+    compilerOptions: { mode: 'function', prefixIdentifiers: true, hoistStatic: false, expressionPlugins: ['typescript'] },
+  })
+  if (errors.length) throw errors[0]
+  const { setup } = component
+  Object.assign(component, {
+    components,
+    // Vue passes the context only to a setup that names it.
+    setup: (props: never, context: never) => ({ ...setup!(props, context) as object }),
+    render: new Function('Vue', ts.transpile(code, { target: ts.ScriptTarget.ES2022 }))(Vue),
+  })
+}
+
+// Just enough of a page to press a real button and read what changed.
+class El {
+  props: Record<string, unknown> = {}
+  children: El[] = []
+  parentElement: El | null = null
+  own = ''
+  constructor(readonly tag: string) {}
+  get text(): string { return this.own + this.children.map(child => child.text).join('') }
+  get all(): El[] { return this.children.flatMap(child => [child, ...child.all]) }
+  find(key: string, value: unknown) { return this.all.filter(({ props }) => String(props[key]) === String(value)) }
+  id(name: string) {
+    const found = this.find('data-testid', name)
+    expect(found, name).toHaveLength(1)
+    return found[0]!
+  }
+  async fire(name: string, event: object = {}) {
+    (this.props[name] as (event: object) => void)({ target: this, preventDefault() {}, ...event })
+    await nextTick()
+    await nextTick()
+  }
+  querySelector() { return null }
+  scrollIntoView() {}
+  getBoundingClientRect() { return { top: 0, left: 0 } }
+  focus() {}
+}
+const renderer = createRenderer<El, El>({
+  createElement: tag => new El(tag),
+  createText: own => Object.assign(new El('#text'), { own }),
+  createComment: () => new El('#comment'),
+  insert(child, parent, anchor) {
+    if (child.parentElement) child.parentElement.children.splice(child.parentElement.children.indexOf(child), 1)
+    child.parentElement = parent
+    parent.children.splice(anchor ? parent.children.indexOf(anchor) : parent.children.length, 0, child)
+  },
+  remove(child) { child.parentElement?.children.splice(child.parentElement.children.indexOf(child), 1) },
+  patchProp(el, key, _, next) { el.props[key] = next },
+  setText(el, own) { el.own = own },
+  setElementText(el, own) {
+    el.children = []
+    el.own = own
+  },
+  parentNode: el => el.parentElement,
+  nextSibling: el => el.parentElement?.children[el.parentElement.children.indexOf(el) + 1] ?? null,
+})
+let unmount: (() => void) | undefined
+async function mount(component: Vue.Component, props: object) {
+  const page = new El('page')
+  const app = renderer.createApp(() => h(component, props))
+  app.provide(ssrContextKey, {})
+  app.mount(page)
+  unmount = () => app.unmount()
+  await nextTick()
+  await nextTick()
+  return page
+}
+
+const phone = 320
+beforeEach(() => {
+  setActivePinia(createPinia())
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(private readonly report: (entries: object[]) => void) {}
+    observe() { this.report([{ contentRect: { width: phone } }]) }
+    disconnect() {}
+  })
+  vi.stubGlobal('requestAnimationFrame', (run: (now: number) => void) => {
+    run(0)
+    return 0
+  })
+  vi.stubGlobal('cancelAnimationFrame', () => {})
+  vi.stubGlobal('addEventListener', () => {})
+  vi.stubGlobal('removeEventListener', () => {})
+  // The canvases have nothing to draw on here.
+  Object.assign(El.prototype, { getContext: () => null })
+})
+afterEach(() => {
+  unmount?.()
+  unmount = undefined
+  vi.unstubAllGlobals()
+})
+
+/** Every number differs, so a wrong row, column or sign can't pass by chance. */
+const current = Float32Array.from({ length: parameterCount }, (_, i) => (i % 2 ? -1 : 1) * (i + 1) / 4096)
+const earlier = Float32Array.from(current, (value, i) => value + ((i % 3) - 1) / 7)
+const difference = Float64Array.from(current, (value, i) => value - earlier[i]!)
+const saved = {
+  champion: { seed: 9, generation: 1, generations: 8, population: 64, rank: 1, sigma: 0.12, blocks, weights: [...current], screens: 2 },
+  bot: { id: 'a', name: 'Pip', revision: 1, updated: 0, seed: 9, total: 1, generation: 1, config: defaultConfig(), history: [] },
+  storage: 'browser', reduced: true,
+}
+
+for (const lang of ['en', 'fr'] as const) {
+  const text = copy[lang]
+  const fmt = formats(lang)
+
+  it(`reaches every weight with buttons, and still with the keyboard in ${lang}`, async () => {
+    const table = matrix('encoder')
+    const page = await mount(WeightMatrix, { parameters: current, table, scale: 0.5, lang })
+    const cell = page.id('network-cell')
+    const at = () => [cell.props['data-row'], cell.props['data-col'], cell.props['data-index']]
+    const grid = page.id('network-matrix')
+    const press = (name: string) => page.id('network-' + name).fire('onClick')
+    const key = (name: string) => grid.fire('onKeydown', { key: name })
+
+    // The largest weight is the last one. One step on from its column is the bias, then the first column.
+    expect(at()).toEqual([23, 31, 767])
+    expect(cell.text).toContain(text.peak)
+    await press('column-next')
+    expect(at()).toEqual([23, 32, 791])
+    expect(cell.text).toContain(text.bias)
+    expect(cell.text).toContain(text.chosen)
+    await press('column-next')
+    expect(at()).toEqual([23, 0, 736])
+    await press('row-next')
+    expect(at()).toEqual([0, 0, 0])
+    await press('column-previous')
+    expect(at()).toEqual([0, 32, 768])
+    await press('row-previous')
+    expect(at()).toEqual([23, 32, 791])
+
+    await key('Home')
+    await key('PageUp')
+    await key('ArrowDown')
+    for (let i = 0; i < 8; i++) await key('ArrowRight')
+    expect(at()).toEqual([1, 8, 40])
+    await press('column-next')
+    expect(at()).toEqual([1, 9, 41])
+    await key('ArrowLeft')
+    expect(at()).toEqual([1, 8, 40])
+
+    // The number above the column comes with what that input measures.
+    expect(cell.text).toContain(text.numbered(8))
+    expect(cell.text).toContain(unitName({ layer: 'input', index: 8 }, lang))
+    expect(cell.text).toContain('E2')
+    await press('column-next')
+    expect(cell.find('role', 'status')[0]!.text).toContain(fmt.weight(current[41]!))
+    for (const axis of ['column', 'row'] as const) {
+      for (const way of ['previous', 'next'] as const) expect(page.id(`network-${axis}-${way}`).props['aria-label']).toBe(text.axes[axis][way])
+    }
+  })
+
+  it(`lists the signed difference of every weight and the bias in ${lang}`, async () => {
+    const page = await mount(DetailPanel, {
+      parameters: difference, scale: 0.2, lang, gate: 'candidate', target: { layer: 'encoder', index: 1 },
+      pair: { current, earlier, name: text.pilots.previous },
+    })
+    expect(page.find('data-testid', 'network-weights-incoming')).toHaveLength(0)
+    await page.all.find(({ tag }) => tag === 'details')!.fire('onToggle', { target: { open: true } })
+    const table = page.id('network-weights-incoming')
+    const rows = table.all.filter(({ tag }) => tag === 'tbody')
+    expect(rows.map(row => row.props['data-index'])).toEqual([...Array.from({ length: 32 }, (_, i) => 32 + i), 769])
+    expect(rows.at(-1)!.text).toContain(text.bias)
+    const signs = new Set<string>()
+    for (const row of rows) {
+      const index = row.props['data-index'] as number
+      const delta = row.all.find(({ tag }) => tag === 'data')!
+      expect(delta.props.value).toBe(current[index]! - earlier[index]!)
+      expect(delta.text).toBe(fmt.precise(difference[index]!))
+      expect(row.text).toContain(fmt.exact(current[index]!) + fmt.exact(earlier[index]!))
+      signs.add(delta.text[0]!)
+    }
+    expect([...signs].sort()).toEqual(['+', '0', '−'])
+    expect(page.text).toContain(text.deltaNote)
+  })
+
+  it(`numbers an input like its column in ${lang}`, async () => {
+    const page = await mount(DetailPanel, { parameters: current, scale: 1, lang, gate: 'candidate', target: { layer: 'input', index: 8 } })
+    expect(page.text).toContain(text.numbered(8))
+    expect(page.text).not.toContain('9 / 32')
+  })
+
+  it(`switches a phone between the recorded inputs and memory in ${lang}`, async () => {
+    const pose = { x: 30, y: 20, a: 0 }
+    const rays = Array.from({ length: 22 }, (_, i) => {
+      const angle = lookAngle(i)! * Math.PI / 180
+      return [pose.x + Math.cos(angle) * lookRange(i)! / 2, pose.y + Math.sin(angle) * lookRange(i)! / 2]
+    })
+    const frame = (t: number) => ({ t, ...pose, hp: 80, memory: new Array(16).fill(0.5), choices: [0.2, 0.9], rays })
+    const stats = { trials: 8, completion: 1, progress: 1, meanHp: 90, medianMs: 4200 }
+    const latest = { finished: true, hp: 80, ms: 67, tape: { frames: [frame(0), frame(67)] } }
+    const page = await mount(NetworkExplorer, { ...saved, comparison: { seed: 77, early: latest, latest, earlyStats: stats, latestStats: stats }, lang })
+    const drawn = () => ['input', 'encoder', 'memory', 'decoder', 'output'].filter(layer => page.find('data-unit', layer + '-0').length)
+    const view = (name: string) => page.id('network-view-' + name)
+    const pressed = () => ['input', 'memory'].map(name => view(name).props['aria-pressed'])
+    expect(page.find('data-testid', 'network-view-input')).toHaveLength(0)
+
+    await page.id('network-mode-memory').fire('onClick')
+    expect([view('input').text, view('memory').text]).toEqual([text.layers.input, text.layers.memory])
+    expect(pressed()).toEqual([false, true])
+    expect(drawn()).toEqual(['memory', 'decoder', 'output'])
+    await view('input').fire('onClick')
+    expect(pressed()).toEqual([true, false])
+    expect(drawn()).toEqual(['input'])
+    // Moving along the flight keeps the chosen view.
+    await page.id('network-recording').all.find(({ tag }) => tag === 'input')!.fire('onInput', { target: { valueAsNumber: 67 } })
+    expect(page.id('network-sample').props['data-time']).toBe(67)
+    expect(drawn()).toEqual(['input'])
+    await view('memory').fire('onClick')
+    expect(pressed()).toEqual([false, true])
+    expect(drawn()).toEqual(['memory', 'decoder', 'output'])
+    // An open memory unit stays open when its own view is pressed again.
+    await page.find('data-unit', 'memory-3')[0]!.fire('onClick')
+    await view('memory').fire('onClick')
+    expect(page.find('data-unit', 'memory-3')[0]!.props['aria-pressed']).toBe(true)
+
+    await page.id('network-mode-learned').fire('onClick')
+    expect(page.find('data-testid', 'network-view-input')).toHaveLength(0)
+  })
+}
+
+it('keeps the sign of the smallest weights in their shape', () => {
+  // A phone draws the encoder in squares of about 9 px, and a computer in squares of up to 24 px.
+  for (const room of [7.6, 22.5]) {
+    expect(weightMark(0, 0.5, room)).toBeUndefined()
+    for (const size of [1e-7, 0.001, 0.02, 0.1, 0.5, 2]) {
+      const plus = weightMark(size, 0.5, room)!
+      const minus = weightMark(-size, 0.5, room)!
+      expect(plus).toMatchObject({ shape: 'solid', height: plus.width })
+      expect(minus.shape).not.toBe('solid')
+      // A dash is clearly wider than it is high, and a hollow square has room for its hole.
+      expect(minus.width).toBeGreaterThanOrEqual(minus.shape === 'dash' ? 3 * minus.height : 4)
+      for (const mark of [plus, minus]) expect(mark.width).toBeLessThanOrEqual(room)
+    }
+    expect(weightMark(-0.5, 0.5, room)).toEqual({ shape: 'hollow', width: room, height: room })
+  }
+})
+
+/** The explorer with one unit open, and what "Every weight" and the panel show for it. */
+async function opened(layer: Layer) {
+  const page = await mount(NetworkExplorer, { ...saved, lang: 'en' })
+  const unit = (name: Layer, index = 0) => page.find('data-unit', `${name}-${index}`)[0]!
+  await unit(layer).fire('onClick')
+  const pressed = (buttons: El[]) => buttons.filter(({ props }) => props['aria-pressed'])
+  const panel = (gate: Gate) => page.all.filter(({ tag, text }) => tag === 'button' && text === copy.en.gates[gate])
+  return {
+    page, unit,
+    block: (name: BlockName) => page.find('data-testid', 'network-block').find(({ props }) => props['data-block'] === name)!.fire('onClick'),
+    gate: (name: Gate) => panel(name)[0]!.fire('onClick'),
+    /** The pressed block, the grid drawn for it and the weight read from it must agree. */
+    shown() {
+      const names = pressed(page.find('data-testid', 'network-block')).map(({ props }) => props['data-block'] as BlockName)
+      expect(names).toHaveLength(1)
+      expect(page.id('network-matrix').props['data-block']).toBe(names[0])
+      const { w, b } = blockOf(names[0]!)
+      const index = page.id('network-cell').props['data-index'] as number
+      expect(index >= w && index < b).toBe(true)
+      return names[0]
+    },
+    inPanel: () => gates.filter(gate => pressed(panel(gate)).length),
+    isOpen: (name: Layer, index = 0) => unit(name, index)?.props['aria-pressed'],
+  }
+}
+
+it.each(layers)('shows any block on the first press with a unit of the %s layer open', async layer => {
+  const { block, shown, isOpen } = await opened(layer)
+  expect(shown()).toBe(layer === 'input' ? 'encoder' : layer === 'memory' ? 'candidate' : layer)
+  const wrong: string[] = []
+  for (const name of ['update', 'reset', 'candidate', 'encoder', 'reset', 'decoder', 'update', 'output', 'candidate'] as const) {
+    await block(name)
+    if (shown() !== name) wrong.push(`${name} showed ${shown()}`)
+    expect(isOpen(layer)).toBe(true)
+  }
+  expect(wrong).toEqual([])
+})
+
+it('keeps one memory block for the grid and an open memory unit', async () => {
+  const { page, block, gate, shown, inPanel, isOpen } = await opened('memory')
+  await block('update')
+  expect([shown(), inPanel()]).toEqual(['update', ['update']])
+  await gate('reset')
+  expect([shown(), inPanel()]).toEqual(['reset', ['reset']])
+  // Another block leaves the memory's choice alone, and choosing in the panel brings the memory back.
+  await block('decoder')
+  expect([shown(), inPanel()]).toEqual(['decoder', ['reset']])
+  await gate('candidate')
+  expect([shown(), inPanel()]).toEqual(['candidate', ['candidate']])
+  // A row of the grid opens its own unit with the same block.
+  await block('update')
+  await page.id('network-row-next').fire('onClick')
+  const row = page.id('network-cell').props['data-row'] as number
+  await page.id('network-cell').all.filter(({ tag }) => tag === 'button').at(-1)!.fire('onClick')
+  expect(isOpen('memory', row)).toBe(true)
+  expect([shown(), inPanel()]).toEqual(['update', ['update']])
+})
+
+it('keeps the grid where the player left it when an encoder unit changes memory block', async () => {
+  const { block, gate, shown, inPanel, isOpen } = await opened('encoder')
+  await gate('reset')
+  expect([shown(), inPanel()]).toEqual(['encoder', ['reset']])
+  await block('decoder')
+  await gate('update')
+  expect([shown(), inPanel()]).toEqual(['decoder', ['update']])
+  // A grid of the memory shows the block chosen above it.
+  await block('candidate')
+  expect([shown(), inPanel()]).toEqual(['candidate', ['candidate']])
+  await gate('reset')
+  expect([shown(), inPanel()]).toEqual(['reset', ['reset']])
+  expect(isOpen('encoder')).toBe(true)
+})

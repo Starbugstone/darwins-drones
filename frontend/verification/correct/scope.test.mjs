@@ -14,13 +14,13 @@ vi.mock('vue', () => ({ createApp: () => ({ use() { return this }, mount() {} })
 vi.mock('pinia', () => ({ createPinia() {} }))
 vi.mock('virtual:uno.css', () => ({}))
 vi.mock('../../src/style.css', () => ({}))
-for (const page of ['App', 'Training', 'Editor']) vi.doMock(`../../src/${page}.vue`, () => ({ default: {} }))
+for (const page of ['App', 'Training', 'pages/Bot', 'pages/Profile']) vi.doMock(`../../src/${page}.vue`, () => ({ default: {} }))
 
 // Each folder with code, and each page of the game, next to the section that asks for it.
 const asked = {
   'docs/project-brief.md#player-experience': ['frontend', 'arcade', 'presentation-preview', 'workshop-preview', '/', '/workshop'],
   'docs/implementation-baseline.md#accounts-and-access': ['profile-preview', '/profile'],
-  'docs/project-brief.md#observation-and-replay': ['replay-preview'],
+  'docs/project-brief.md#observation-and-replay': ['replay-preview', '/bot', '/bot/record'],
   'docs/implementation-baseline.md#stack-and-repository-layout': ['engine', 'arcade-tests', 'preview-checks'],
   'docs/first-experiment.md#phase-01-browser-and-node-comparison': ['tools'],
   'docs/deployment.md#what-reaches-the-host': ['site', 'scripts', 'tests', 'local-arcade'],

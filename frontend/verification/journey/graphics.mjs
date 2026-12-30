@@ -2,6 +2,19 @@ import assert from 'node:assert/strict'
 
 // Observe the game's own requests. An unavailable WebGL context and an
 // explicit choice to skip WebGL both display 2D, for different reasons.
+// Pip's ring is drawn after the scenery in the same call. Keep the canvas size of the first two
+// draws. A different size means the scenery was painted again before the first flight could move.
+export function observeScenery() {
+  const sizes = window.journeyScenery = []
+  const { arc } = CanvasRenderingContext2D.prototype
+  CanvasRenderingContext2D.prototype.arc = function (x, y, ...rest) {
+    arc.call(this, x, y, ...rest)
+    if (sizes.length < 2 && x === 0 && y === 0 && this.canvas.matches('.dd-stage [role=img] > canvas:nth-of-type(3)')) {
+      sizes.push([this.canvas.width, this.canvas.height])
+    }
+  }
+}
+
 export function observeRenderer() {
   const contexts = new WeakMap()
   const attempted = new WeakSet()
@@ -30,6 +43,7 @@ export async function graphicsMenu(page, { fr, fallback, reducedMotion = fr }) {
   const choice = checkbox(fr ? 'Utiliser le rendu 2D' : 'Use 2D graphics').and(page.getByTestId('use-2d'))
   const large = checkbox(fr ? 'Agrandir le texte' : 'Larger text')
   const reduced = checkbox(fr ? 'Réduire les animations' : 'Reduced motion')
+  const health = checkbox(fr ? 'Afficher la barre de vie' : 'Show health bar').and(page.getByTestId('show-health'))
   const status = panel.getByRole('status').and(page.getByTestId('graphics-status'))
   const labels = fr ? {
     webgl2: 'WebGL 2 actif.', '2d': 'Rendu 2D actif.', off: 'Aucune scène active.',
@@ -51,11 +65,11 @@ export async function graphicsMenu(page, { fr, fallback, reducedMotion = fr }) {
     return { manual, mode, text }
   }
   return {
-    panel, read, large, reduced,
+    panel, read, large, reduced, health,
     async tabToChoice() {
       await panel.getByRole('button', { name: fr ? 'Fermer' : 'Close', exact: true }).press('Tab')
       const focused = choice.and(page.locator(':focus-visible'))
-      const count = await panel.getByRole('checkbox').count()
+      const count = await panel.locator('button:visible, input:visible').count()
       for (let i = 1; i < count && !await focused.isVisible(); i++) await page.keyboard.press('Tab')
       assert(await focused.isVisible(), 'The renderer control is missing from keyboard navigation')
       assert(await focused.evaluate(el => {
@@ -108,7 +122,7 @@ export async function checkDisplayPreferences(page, url, evidence) {
     tab.on('worker', () => { evidence.workerStarts++ })
     await tab.addInitScript(observeDisplayStorage, { key, deny })
     await tab.goto(url)
-    await tab.locator('[data-testid=bot-status][data-state=local]').waitFor()
+    await tab.locator('[data-testid=bot-status][data-state=local]').waitFor({ state: 'attached' })
   }
   async function inspect(tab) {
     const counts = await tab.evaluate(() => window.journeyDisplay)
@@ -143,11 +157,14 @@ export async function checkDisplayPreferences(page, url, evidence) {
   await menu.switchTo(true)
   const choices = { lang: 'fr', large: true, use2d: true }
   await stored(choices)
+  assert(await menu.health.isChecked())
+  await menu.health.press('Space')
+  assert(!await menu.health.isChecked())
   await menu.reduced.press('Space')
   assert(!await menu.reduced.isChecked())
   assert.equal(await page.locator('html[data-reduced]').count(), 0)
   await menu.close()
-  evidence.chosen = await stored({ ...choices, reduced: false })
+  evidence.chosen = await stored({ ...choices, health: false, reduced: false })
   evidence.beforeReload = await inspect(page)
 
   // A deliberate opt-out works in the current document. A reload or a
@@ -157,6 +174,7 @@ export async function checkDisplayPreferences(page, url, evidence) {
   assert.equal(await french.getAttribute('aria-pressed'), 'true')
   const restored = await graphicsMenu(page, { fr: true })
   assert(await restored.large.isChecked())
+  assert(!await restored.health.isChecked())
   evidence.restored = await restored.read(true)
   await surfaceState(page, { fallback: false }, true)
   await page.emulateMedia({ reducedMotion: 'no-preference' })
@@ -177,6 +195,7 @@ export async function checkDisplayPreferences(page, url, evidence) {
       const loaded = deny === 'setItem'
       const settings = await graphicsMenu(tab, { fr: loaded, reducedMotion: false })
       assert.equal(await settings.large.isChecked(), loaded)
+      assert.equal(await settings.health.isChecked(), !loaded)
       await settings.read(loaded)
       await settings.switchTo(!loaded)
       await settings.close()

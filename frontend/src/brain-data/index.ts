@@ -72,15 +72,17 @@ export function useBrainInspection(open: () => boolean) {
       pending = undefined
       const selected = session.memory.selected
       if (!selected || selected.id !== bot.id) return clear('unavailable')
-      if (result.status !== 'ready') {
-        if (previous.status === 'ready' && previous.newer) newer(previous, selected, 'failed')
-        else state.value = result
-        return
+      if (result.status === 'ready') {
+        const metadata = snapshot(selected)
+        if (metadata) {
+          inspected = key
+          state.value = Object.freeze({ ...result, bot: metadata, storage: storage() })
+          return
+        }
+        result = { status: 'error' }
       }
-      inspected = key
-      state.value = Object.freeze({
-        ...result, bot: snapshot(selected), storage: storage(),
-      })
+      if (previous.status === 'ready' && previous.newer) newer(previous, selected, 'failed')
+      else state.value = result
     })
   }
 
@@ -108,7 +110,9 @@ export function useBrainInspection(open: () => boolean) {
     if (current.status === 'ready') {
       if (key === inspected) {
         const updated = bot === priorView?.selected ? current.bot : snapshot(bot)
-        state.value = Object.freeze({ ...current, bot: updated, storage: storage() })
+        state.value = updated
+          ? Object.freeze({ ...current, bot: updated, storage: storage() })
+          : { status: 'error' }
       } else if (bot.total > current.bot.total) {
         const progress = changed || !inTab ? 'waiting' : current.newer?.state ?? 'waiting'
         newer(current, bot, progress)

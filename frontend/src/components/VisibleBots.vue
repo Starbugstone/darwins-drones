@@ -32,15 +32,15 @@ function change(event: Event) {
 </template>
 
 <style scoped>
-.visible-bots { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; font-size: .85rem; }
+.visible-bots { display: flex; align-items: center; gap: .5rem; font-size: .84rem; }
 label { font-weight: 800; }
 span { color: var(--muted); }
-small { flex-basis: 100%; max-width: 46ch; color: var(--muted); font-size: .8rem; line-height: 1.4; }
-input[type=range] { width: clamp(4rem, 11cqi, 8rem); margin: 0; height: 2rem; cursor: pointer; }
+small { max-width: 34ch; color: var(--muted); font-size: .75rem; line-height: 1.35; }
+input[type=range] { width: 5.5rem; margin: 0; height: 2rem; cursor: pointer; }
 input[type=number] {
-  width: 4.25rem;
-  padding: .35rem;
-  min-height: 2.45rem;
+  width: 3.4rem;
+  padding: .3rem;
+  min-height: 2.5rem;
   color: var(--cyan);
   font-weight: 800;
   background: #091730;
@@ -49,8 +49,9 @@ input[type=number] {
   text-align: center;
 }
 @container flight (max-width: 42rem) {
-  .visible-bots { width: 100%; }
-  input[type=range] { flex: 1 1 3rem; min-width: 2rem; }
+  .visible-bots { flex: 1; flex-wrap: wrap; justify-content: flex-end; }
+  input[type=range] { display: none; }
+  small { flex-basis: 100%; max-width: none; }
 }
 @container flight (max-width: 21rem) {
   .visible-bots { gap: .32rem; }

@@ -95,7 +95,7 @@ const samples = computed(() => {
         </details>
       </div>
     </section>
-    <div v-memo="[stats, chart, lang, labels, recording]" class="overview">
+    <div v-memo="[stats, chart, lang, labels, recording]" class="overview" :class="{ single: !stats }">
       <section>
         <h2>{{ text.comparison }}</h2>
         <template v-if="stats">
@@ -440,6 +440,7 @@ h3 { font: inherit; }
 }
 @container (min-width: 56rem) {
   .overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .overview.single { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
   .overview section + section { border-top: 0; border-left: 1px solid var(--line); }
   .groups { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--pad); }
   .groups > div + div { border-top: 0; padding-top: 0; border-left: 1px solid var(--line); padding-left: var(--pad); }

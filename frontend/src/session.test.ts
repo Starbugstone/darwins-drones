@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { effectScope, h, isProxy, nextTick, reactive, ref, toRef } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import Activity from './components/Activity.vue'
+import BotMemory from './components/BotMemory.vue'
 import Results from './components/Results.vue'
 import RunControls from './components/RunControls.vue'
 import VisibleBots from './components/VisibleBots.vue'
@@ -499,10 +500,18 @@ it('labels the training and replay cave seeds separately from the plan seed', as
   const config = defaultConfig()
   config.route!.seed = 872191819
   session.start(config)
-  send({ generation: 1, summary, comparison, done: true })
+  send({ generation: 1, summary, comparison, done: false })
+  const seed = session.seed
+  const labels = { en: `Seed ${seed} (training)`, fr: `Graine ${seed} (entraînement)` }
   for (const lang of ['en', 'fr'] as const) {
+    const panel = await renderToString(h(BotMemory, { lang }))
+    expect(panel).toContain(labels[lang])
+    expect(panel).not.toContain('872191819')
+  }
+  for (const phase of ['done', 'cancelled', 'failed'] as const) for (const lang of ['en', 'fr'] as const) {
+    session.phase = phase
     const report = await renderToString(h(RunControls, { config, lang, comparing: false }))
-    expect(report).toContain(lang === 'en' ? `Seed ${session.seed} (training)` : `Graine ${session.seed} (entraînement)`)
+    expect(report.match(/<div class="report".*?<\/div>/s)![0]).toContain(labels[lang])
     expect(report).not.toContain('872191819')
     const cards = await renderToString(h(Results, { comparison, generation: 1, lang }))
     expect(cards).toContain(lang === 'en' ? '#1 (cave seed)' : '#1 (graine de la grotte)')
@@ -513,13 +522,13 @@ it('stops a run, then offers the next level without calling it a resume', async 
   const session = useSession()
   const render = (lang: 'en' | 'fr') => renderToString(h(RunControls, { config: defaultConfig(), lang, comparing: false }))
   session.start(defaultConfig())
-  expect(await render('en')).toMatch(/<button class="cancel"[^>]*>Stop</)
-  expect(await render('fr')).toMatch(/<button class="cancel"[^>]*>Arrêter</)
+  expect(await render('en')).toMatch(/<button class="quiet"[^>]*>Stop</)
+  expect(await render('fr')).toMatch(/<button class="quiet"[^>]*>Arrêter</)
   session.cancel()
-  session.memory = { ...session.memory, id: 'pip', selected: { done: false } as never }
+  session.memory = { ...session.memory, status: 'saved', id: 'pip', selected: { done: false } as never }
   for (const [lang, ...labels] of [
-    ['en', 'Training stopped', 'Next level', 'replaces this save', 'resume it in Bot memory'],
-    ['fr', 'Entraînement arrêté', 'Niveau suivant', 'remplacera la sauvegarde', 'reprendre ce niveau dans Mémoire du bot'],
+    ['en', 'Training stopped', 'Next level', 'replaces this save', 'also resume this level', 'data-testid="dock-resume"'],
+    ['fr', 'Entraînement arrêté', 'Niveau suivant', 'remplacera la sauvegarde', 'aussi reprendre ce niveau', 'data-testid="dock-resume"'],
   ] as const) {
     const html = await render(lang)
     for (const label of labels) expect(html).toContain(label)
