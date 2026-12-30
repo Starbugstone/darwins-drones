@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { h, shallowRef } from 'vue'
+import { createSSRApp, h, shallowRef, type Component } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import type { Look } from '../guest'
 import { useSession } from '../session'
@@ -10,9 +11,10 @@ import { grants, useTestGrants } from '../workshop/testGrants'
 import Bot from './Bot.vue'
 
 const profile = vi.hoisted(() => ({ look: null as Look | null }))
+const route = vi.hoisted(() => ({ name: 'workshop', query: {} }))
 vi.mock('../runtime', () => ({ startTraining: vi.fn() }))
 vi.mock('../bot-store', () => ({ listBots: vi.fn(), loadBot: vi.fn(), saveBot: vi.fn() }))
-vi.mock('vue-router', async original => ({ ...await original<typeof import('vue-router')>(), useRoute: () => ({ name: 'workshop', query: {} }) }))
+vi.mock('vue-router', async original => ({ ...await original<typeof import('vue-router')>(), useRoute: () => route }))
 vi.mock('../guest', async original => ({
   ...await original<typeof import('../guest')>(), profile: { read: () => ({ look: profile.look, alias: '', persistent: true }) },
 }))
@@ -25,11 +27,13 @@ const holding = (reason = grants[0].reason): Access =>
 const owner = holding()
 
 beforeEach(() => {
+  route.name = 'workshop'
   vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
 
+const RouterLink = { props: ['to'], render() { return h('a', this.$slots.default?.()) } } as Component
 type Slot = NonNullable<ReturnType<typeof useSession>['guestSlot']>['status']
-async function button(saved: Look, bot: Look, access?: Access, guest?: Slot) {
+async function page(saved: Look, bot: Look, access?: Access, guest?: Slot) {
   // Stores don't follow changes during a server render, so each one starts afresh.
   setActivePinia(createPinia())
   profile.look = saved
@@ -39,13 +43,15 @@ async function button(saved: Look, bot: Look, access?: Access, guest?: Slot) {
   useSession().memory = !guest || guest === 'occupied'
     ? { guest: slot, selected, id: selected.id, bots: [selected], status: 'saved', unsaved: [] }
     : { guest: slot, id: '', bots: [], status: 'local', unsaved: [] }
-  const html = await renderToString(h({
+  return renderToString(createSSRApp({
     setup() {
       if (access) provideAccess(shallowRef(access))
       return () => h(Bot, { lang: 'en', large: false, reduced: false })
     },
-  }))
-  return html.match(/<button[^>]*data-testid="hub-look"[^>]*>/)?.[0]
+  }).component('RouterLink', RouterLink))
+}
+async function button(...look: Parameters<typeof page>) {
+  return (await page(...look)).match(/<button[^>]*data-testid="hub-look"[^>]*>/)?.[0]
 }
 /** True when the bot already wears the saved look, so the button does nothing. */
 async function worn(...look: Parameters<typeof button>) {
@@ -80,4 +86,15 @@ it('offers a look for the guest’s free place, but not when their bot couldn’
   expect(free).toBeDefined()
   expect(free).not.toMatch(/ disabled/)
   expect(await button(plain, plain, undefined, 'blocked')).toBeUndefined()
+})
+
+it('keeps the way back to training in a corner only beside the editor’s own buttons', async () => {
+  for (const name of ['bot', 'record', 'workshop']) {
+    route.name = name
+    const bar = (await page(plain, plain)).match(/class="([^"]*\btraining-bar\b[^"]*)"/)![1]!
+    expect(bar.split(' ').includes('corner'), name).toBe(name === 'workshop')
+  }
+  // Only that class may make it narrower than the page.
+  const styles = readFileSync(new URL('../shell/TrainingBar.vue', import.meta.url), 'utf8')
+  expect(styles.match(/[^\s{}]+(?= \{(?:[^{}]*;)?\s*width:)/g)).toEqual(['.corner'])
 })
