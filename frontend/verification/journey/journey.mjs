@@ -10,11 +10,12 @@ import { makeClip } from '../../src/sound/clips.ts'
 import { emptyBrain, inspectBrain, offsets } from './brain.mjs'
 import { closePanel, controlsFit, generation, landing, panel as openPanel, record, revertDraft, rows } from './deck.mjs'
 import {
-  captureBot, chooseLegacy, denyBotStorage, failBotOperation, fingerprint, legacyLibrary, refuseBotOpen, release, stallBotStorage,
+  captureBot, chooseLegacy, denyBotStorage, failBotOperation, fingerprint, legacyLibrary, olderFormat, refuseBotOpen, release,
+  stallBotStorage,
 } from './guest.mjs'
 import {
   artwork, checkBar, checkDisplayPreferences, checkSceneClip, filled, forcedBars, forcedColors, graphicsMenu, observeRenderer,
-  observeScenery, sceneClip, surfaceState,
+  observePuffs, observeScenery, sceneClip, surfaceState,
 } from './graphics.mjs'
 import { checkElapsedReward, checkRewardFields, clipboardOptions, elapsedEditor, testRewards } from './rewards.mjs'
 import {
@@ -465,6 +466,34 @@ async function ending(page, run, recording, test) {
   await seek(page, ms)
   assert.equal(await paint(), finish, 'Revisiting the same ending changed the portrait')
   if (!test) await toggleHealth(page, run, false, kind)
+}
+
+// A puff leaves on the side away from the push: below Pip for Up, above her for Down. The picture
+// has none before the start or after the end, and the same ones each time the player comes back.
+async function puffs(page, run, name, { jets }) {
+  const strongest = jets.powers.indexOf(Math.max(...jets.powers))
+  assert(jets.powers[strongest] > 0.05, 'The jets never worked in this flight')
+  const held = Number(await timeline(page).inputValue())
+  const last = Number(await timeline(page).getAttribute('max'))
+  const drawn = async () => {
+    await seek(page, jets.ms)
+    await page.waitForFunction(side => {
+      const { drawn, pip } = window.journeyPuffs
+      return pip && drawn.some(([x, y]) => {
+        const [along, across] = [[y - pip.y, x - pip.x], [pip.y - y, x - pip.x], [x - pip.x, y - pip.y], [pip.x - x, y - pip.y]][side]
+        return along > pip.radius && Math.abs(across) < pip.radius
+      })
+    }, strongest)
+  }
+  await drawn()
+  await shot(page.locator('.scene'), run, name + '-puffs')
+  for (const ms of [0, last]) {
+    await seek(page, ms)
+    await page.waitForFunction(() => window.journeyPuffs.pip && !window.journeyPuffs.drawn.length)
+    await drawn()
+  }
+  await seek(page, held)
+  run.puffs = { ...run.puffs, [name]: { ms: jets.ms, powers: jets.powers } }
 }
 
 // Match the attack of the actual source, including the three pitch variants.
@@ -1425,6 +1454,7 @@ async function chamber(page, run) {
   await shot(page.locator('.strip'), run, 'fresh-group')
   await startup(page, run, 'chamber')
   await ending(page, run, initial.recordings.firstGroup, false)
+  await puffs(page, run, 'group', initial.recordings.firstGroup)
   await soundControls(page, run, initial.recordings.firstGroup)
   await largeText(page, run.fr, true)
   run.initial = await trainingEvidence(page, run.fr, 256, { run })
@@ -1435,6 +1465,7 @@ async function chamber(page, run) {
   await largeText(page, run.fr, false)
   await scrollReplay(page, run, 'first', run.firstReplay.tape)
   await ending(page, run, run.firstReplay.tape, true)
+  await puffs(page, run, 'compare', run.firstReplay.tape)
   if (!run.fallback) {
     await brainPage(page, run, run.initialBot.name)
     await inspectBrain(page, run, run.initialBot, initial)
@@ -1867,17 +1898,17 @@ async function train(page, run) {
 }
 
 function checkReadings(fields, fr, ms, frame) {
-  const commands = fr ? ['Gauche', 'Droite'] : ['Left', 'Right']
+  const jets = fr ? ['Haut', 'Bas', 'Gauche', 'Droite'] : ['Up', 'Down', 'Left', 'Right']
   const percent = new Intl.NumberFormat(fr ? 'fr' : 'en', { style: 'percent', maximumFractionDigits: 1 })
   assert(frame.t >= 0 && frame.t <= ms, 'Missing worker frame at ' + ms)
-  assert.equal(frame.choices?.length, 2, 'Expected both recorded commands')
-  for (const [index, command] of commands.entries()) {
-    const text = fields[command]
-    assert.match(text, fr ? /^\d+(,\d)?\s%$/ : /^\d+(\.\d)?%$/, command + ' command')
+  assert.equal(frame.choices?.length, 4, 'Expected four recorded jets')
+  for (const [index, jet] of jets.entries()) {
+    const text = fields[jet]
+    assert.match(text, fr ? /^\d+(,\d)?\s%$/ : /^\d+(\.\d)?%$/, jet + ' jet')
     const value = parseFloat(text.replace(',', '.'))
-    assert(value <= 100, command + ' command out of range')
-    if (!ms) assert.equal(value, 0, command + ' must start idle')
-    assert.equal(text, percent.format(frame.choices[index]), command + ' at worker frame ' + frame.t)
+    assert(value <= 100, jet + ' jet out of range')
+    if (!ms) assert.equal(value, 0, jet + ' must start idle')
+    assert.equal(text, percent.format(frame.choices[index]), jet + ' at worker frame ' + frame.t)
   }
   const hp = fields[fr ? 'PV' : 'HP']
   assert.match(hp, /^\d+$/)
@@ -1886,7 +1917,7 @@ function checkReadings(fields, fr, ms, frame) {
   return hp
 }
 
-// Check both commands, HP and all 16 recorded memory units at the same
+// Check the four jets, HP and all 16 recorded memory units at the same
 // positions, including a shorter flight holding its final readings.
 async function replayReadings(page, run, tape, pinnedAt) {
   const { fr } = run
@@ -1913,7 +1944,7 @@ async function replayReadings(page, run, tape, pinnedAt) {
       const readings = {}
       for (const [i, pilot] of pilots.entries()) {
         const row = pilot.locator('.readings')
-        assert.equal(await row.getAttribute('aria-label'), fr ? 'Commandes et santé' : 'Commands and health')
+        assert.equal(await row.getAttribute('aria-label'), fr ? 'Propulseurs et santé' : 'Jets and health')
         const heading = await pilot.locator('h3').textContent()
         const fields = await row.evaluate(namedFields)
         const hp = checkReadings(fields, fr, ms, frames[i])
@@ -2620,6 +2651,48 @@ async function savedBots(page, run) {
   await loadedBot(page, second)
   await brainPage(page, run, second.name)
   await inspectBrain(page, run, second, breeze, true)
+  await trainingPage(page)
+  await beforeJets(page, run, second)
+}
+
+// A bot from before the four jets can't fly any more. The player gets a fresh one with the same
+// name, look and plan, however often they reload, and the old save stays as it was.
+async function beforeJets(page, run, old) {
+  await olderFormat(page, old.id)
+  const kept = await fingerprint(page, old.id)
+  const note = page.getByTestId('bot-reset')
+  for (const visit of ['first', 'reload']) {
+    await page.reload()
+    await note.waitFor()
+    assert.equal(await note.innerText(),
+      old.name + ' has four new jets, so her training starts from zero. Her name and look are the same.', visit)
+    assert.equal(await page.getByRole('alert').count(), 0, 'An old bot reads like an error')
+    assert.equal(page.workers().length, 0)
+    await openPanel(page, 'bot')
+    assert.equal(await bot(page, 'memory').getAttribute('data-slot'), 'empty')
+    assert.equal(await bot(page, 'current').or(bot(page, 'chooser')).count(), 0)
+    assert.equal(await bot(page, 'name').inputValue(), old.name)
+    assert.equal(await bot(page, 'total').locator('b').textContent(), '0')
+    assert.equal(await page.getByTestId('bots-archived').innerText(),
+      'One older bot stays on this device, unchanged. Bots trained before the four jets can’t fly any more.')
+    assert.deepEqual(await history(page), [])
+    assert(await action(page).and(button(page, 'Start training')).isEnabled())
+    assert.equal(await course(page), old.style)
+    assert.equal(await population(page).inputValue(), String(old.pilots))
+    assert.deepEqual(await fingerprint(page, old.id), kept, 'Opening the game changed an old save')
+  }
+  await shot(page, run, 'before-jets')
+  await finishTrial(page, run, 16, 1)
+  assert.equal(await note.count(), 0, 'The note outlived the new save')
+  const fresh = await checkpoint(page)
+  assert.equal(fresh.name, old.name)
+  assert.notEqual(fresh.id, old.id)
+  assert.equal(fresh.total, 1)
+  await page.reload()
+  await loadedBot(page, fresh)
+  assert.equal(await note.count(), 0)
+  assert.deepEqual(await fingerprint(page, old.id), kept, 'Training changed an old save')
+  run.beforeJets = { old: old.id, fresh: fresh.id }
 }
 
 // Exercise the tab-only fallback without denying access to the primary
@@ -2924,6 +2997,7 @@ async function scenario(id, fr, fallback) {
     })
     await context.addInitScript(observeRenderer)
     await context.addInitScript(observeScenery)
+    await context.addInitScript(observePuffs)
     await context.addInitScript(observeRoutes, offsets)
     await context.addInitScript(observeSound, clipAttacks())
     page = await context.newPage()

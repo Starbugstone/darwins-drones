@@ -61,6 +61,33 @@ export function observeScenery() {
   }
 }
 
+// Each frame starts by clearing the flight layer. Puffs are the only pictures it then puts behind
+// what is already there. Keep where the latest frame drew them, and where Pip's ring is.
+export function observePuffs() {
+  const layer = canvas => canvas.matches('.dd-stage [role=img] > canvas:nth-of-type(3)')
+  const { arc, clearRect, drawImage } = CanvasRenderingContext2D.prototype
+  window.journeyPuffs = { drawn: [], pip: undefined }
+  CanvasRenderingContext2D.prototype.clearRect = function (...args) {
+    if (layer(this.canvas)) window.journeyPuffs = { drawn: [], pip: undefined }
+    return clearRect.apply(this, args)
+  }
+  CanvasRenderingContext2D.prototype.arc = function (x, y, ...rest) {
+    if (x === 0 && y === 0 && layer(this.canvas)) {
+      const { a, e, f } = this.getTransform()
+      window.journeyPuffs.pip = { x: e, y: f, radius: rest[0] * a }
+    }
+    return arc.call(this, x, y, ...rest)
+  }
+  CanvasRenderingContext2D.prototype.drawImage = function (...args) {
+    if (args.length === 9 && this.globalCompositeOperation === 'destination-over' && layer(this.canvas)) {
+      const [x, y, width, height] = args.slice(5)
+      const middle = this.getTransform().transformPoint({ x: x + width / 2, y: y + height / 2 })
+      window.journeyPuffs.drawn.push([middle.x, middle.y])
+    }
+    return drawImage.apply(this, args)
+  }
+}
+
 // Observe the game's own requests. An unavailable WebGL context and an
 // explicit choice to skip WebGL both display 2D, for different reasons.
 export function observeRenderer() {
