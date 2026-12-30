@@ -11,9 +11,24 @@ If you named your bot Nova, the portrait shows Nova with the look you gave her.
 | **Group** | The first pilot in the recorded group | Shown |
 | **Compare** | The champion drawn with the solid line | Never shown. Test flights earn no points. |
 
+The replay ends with this pilot's flight. Anyone still flying stops where they are, so they look neither crashed nor finished. In **Compare**, the line under the timeline still gives both results.
+
 The portrait, the flight, and the sound share one clock. Pause or move **Playback position** and the portrait shows the expression for that moment.
 
 When a flight plays to its end, Pip holds her final expression for just over half a second. If she hits a wall just before a checkpoint or the end, she gasps first. If you move the slider to the end instead, you see the still expression and hear nothing.
+
+## Read the marks on the timeline
+
+The marks show what happened to the pilot in the portrait, and when. The key below the timeline names the ones in this flight.
+
+| Mark | Name in the key | What it means |
+| --- | --- | --- |
+| Number in a badge, above | **Checkpoint** | She passed the checkpoint with that number, as on its badge in the cave. |
+| Chequered flag, above | **Finish** | She crossed the finish. |
+| Heart with a minus, below | **Impact** | She lost HP. Several hits close together share one heart. |
+| Cross, below | **Out of HP** | She lost her last HP. |
+
+A flight that runs out of time ends without a mark. If a short timeline has no room for every checkpoint, it leaves some numbers out. Screen readers get every checkpoint with its time. Older recordings [without an event list](#what-older-recordings-can-show) have no marks.
 
 ## What each reaction means
 

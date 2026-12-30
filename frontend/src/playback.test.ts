@@ -194,30 +194,42 @@ it('shows a lead finish before the next group and cancels the handover on a seek
   expect(view.timeMs.value).toBe(100)
 })
 
-it('plays an early lead ending once while the remaining pilots race on their own clock', async () => {
-  const { view, session, tick } = await openGroup()
+it('ends the replay with the first pilot and hands over after that ending, while a longer flight is still going', async () => {
+  const { view, session, tick, queued } = await openGroup()
   const last = group(3)
   session.sample = { ...last, tracks: [...last.tracks, [[0, 0, 1, 0, 100], [4000, 10, 0, 0, 100]]],
     leadEvents: [{ t: 1000, kind: 'impact', hp: 72 }, { t: 1000, kind: 'timeout' }] }
   view.latest()
   view.speed.value = 2
+  session.setVisible(2)
   await nextTick()
+  expect(view.sample.value?.tracks).toHaveLength(2)
+  expect(view.duration.value).toBe(1000)
   tick(0)
   tick(510)
   const frame = () => view.timeline.value!.at(view.timeMs.value, true, view.endingAge.value)
   expect(frame()).toMatchObject({ timeMs: 1000, mood: 'surprised', ageMs: 0, hp: 72, thrust: 0 })
-  expect(view.timeMs.value).toBe(1020)
+  expect(view.playing.value).toBe(false)
   tick(729)
   expect(frame().mood).toBe('surprised')
   tick(730)
   expect(frame()).toMatchObject({ timeMs: 1000, mood: 'tired', ageMs: 0, endingBeat: true })
+  session.sample = group(4)
   tick(930)
   tick(1130)
+  tick(1329)
+  await nextTick()
+  // The gasp and the expression take 820 ms. The other flight never adds to that.
+  expect(view.sample.value?.generation).toBe(3)
+  expect(view.timeMs.value).toBe(1000)
   tick(1330)
-  expect(view.timeMs.value).toBe(2660)
-  expect(view.endingAge.value).toBeUndefined()
-  expect(frame().endingBeat).toBe(false)
-  expect(view.playing.value).toBe(true)
+  await nextTick()
+  expect(view.sample.value?.generation).toBe(4)
+  expect(view.timeMs.value).toBe(0)
+  view.seek(9000)
+  expect(view.timeMs.value).toBe(1000)
+  await nextTick()
+  expect(queued()).toBe(false)
 })
 
 function crash(run: Run) {
@@ -226,13 +238,11 @@ function crash(run: Run) {
   return run
 }
 
-it.each([1000, 950])('settles the dashed crash at %i ms after natural play and immediately on seek', async ms => {
+it.each([950, 1600])('ends a comparison with the solid flight when the dashed one crashes at %i ms', async ms => {
   const { view, send, tick, queued, scope } = setup()
-  // Latest either finishes first or crashes 50 ms after First / Previous.
-  const comparison = pair(ms === 1000 ? 350 : 1000, 72)
+  const comparison = pair(1000, 72)
   comparison.early = crash(pair(ms * 2, 72).early)
-  if (ms === 1000) comparison.latest.finished = true
-  else crash(comparison.latest)
+  comparison.latest.finished = true
   send(3, comparison)
   view.loadLatestComparison()
   const sound = { flight: vi.fn(), stop: vi.fn(), play: vi.fn() }
@@ -241,31 +251,27 @@ it.each([1000, 950])('settles the dashed crash at %i ms after natural play and i
     follow: false, speed: 1, comparison: true,
   })))
   await nextTick()
-  for (const t of [0, 350, 600, 850, 950, 1000]) {
+  expect(view.duration.value).toBe(1000)
+  for (const t of [0, 350, 700, 1000]) {
     tick(t)
     await nextTick()
   }
   expect(view.playing.value).toBe(false)
-  expect(view.endingAge.value).toBe(ms === 1000 ? undefined : 0)
-  expect(view.secondaryTimeMs.value).toBe(1000)
-  expect(queued()).toBe(true)
-  const calls = sound.flight.mock.calls.length
-  for (const t of [1200, 1400, ms + 599, ms + 600]) {
-    tick(t)
+  expect(view.endingAge.value).toBe(0)
+  // The hum stops with Pip, even if the other flight goes on.
+  expect(sound.flight).toHaveBeenLastCalledWith(false, 1, -1)
+  expect(sound.play).toHaveBeenCalledExactlyOnceWith('finish', 0, true)
+  // Smoke and sparks clear during the ending, while every pose holds still.
+  for (const t of [1000, 1200, 1400, 1599]) {
+    if (t > 1000) tick(t)
     await nextTick()
     expect(view.timeMs.value).toBe(1000)
-    expect(view.secondaryTimeMs.value).toBe(t < ms + 600 ? t : Infinity)
+    expect(view.secondaryTimeMs.value).toBe(t)
+    expect(queued()).toBe(true)
   }
-  if (ms === 1000) {
-    expect(sound.flight).toHaveBeenCalledTimes(calls)
-    expect(sound.play).toHaveBeenCalledExactlyOnceWith('finish', 0, true)
-  } else {
-    // The solid pilot's gasp and outcome keep their full 820 ms.
-    expect(view.endingAge.value).toBe(550)
-    tick(1800)
-    tick(1820)
-    await nextTick()
-  }
+  tick(1600)
+  await nextTick()
+  expect(view.secondaryTimeMs.value).toBe(Infinity)
   expect(queued()).toBe(false)
   view.toggle()
   await nextTick()
@@ -290,16 +296,16 @@ async function crashGroup() {
   return playback
 }
 
-it('holds the displayed group until its last visible crash settles', async () => {
+it('holds the displayed group until the effects around the other pilots settle', async () => {
   const { view, session, tick } = await crashGroup()
   session.setVisible(2)
   session.sample = group(4)
   await nextTick()
-  for (const t of [0, 500, 1000, 1499]) tick(t)
+  for (const t of [0, 500, 1000, 1599]) tick(t)
   await nextTick()
-  expect(view.secondaryTimeMs.value).toBe(1499)
+  expect(view.secondaryTimeMs.value).toBe(1599)
   expect(view.sample.value?.generation).toBe(3)
-  tick(1500)
+  tick(1600)
   await nextTick()
   expect(view.sample.value?.generation).toBe(4)
   expect(view.secondaryTimeMs.value).toBe(0)
@@ -553,7 +559,8 @@ it('plays the selected tape to its own end at quarter speed and returns to live 
   expect(view.timeMs.value).toBe(200)
   expect(view.comparison.value).toBe(first)
   expect(view.playing.value).toBe(true)
-  for (let now = 1200; now <= 4000; now += 400) tick(now)
+  // The last two frames let the effects around the dashed pilot settle.
+  for (let now = 1200; now <= 4800; now += 400) tick(now)
   send(5, pair(2000, 19))
   await nextTick()
   expect(queued()).toBe(false)
@@ -668,6 +675,12 @@ it.each(['en', 'fr'] as const)('explains the crash puff in %s only when a displa
   expect(await show({ sample: crowd, visible: 25 })).not.toContain(puff)
   crowd.tracks[0] = flight(0)
   expect(await show({ sample: crowd, visible: 25 })).toContain(puff)
+  // The replay ends with the first pilot, before this crash.
+  const ends = lang === 'fr' ? 'La rediffusion s’arrête à la fin du vol de la première pilote.' : 'The replay ends with the first pilot’s flight.'
+  const later = { ...group, tracks: [flight(20), [...flight(20), [901, 9, 4, 0, 0]]] }
+  expect(await show({ sample: later, visible: 2 })).not.toContain(puff)
+  expect(await show({ sample: later, visible: 2 })).toContain(ends)
+  expect(await show({ sample: later, visible: 1 })).not.toContain(ends)
 
   // The jets of everyone, up to 128 pilots. In a larger group nobody can see the others' puffs.
   const jets = { ...group, tracks: Array.from({ length: 129 }, () => flight(20).map(row => [...row, 50, 0, 0, 20])) }
@@ -682,6 +695,12 @@ it.each(['en', 'fr'] as const)('explains the crash puff in %s only when a displa
   const alive = pair(250, 72)
   expect(await show({ comparison: { ...alive, early: { ...alive.early, hp: 20 }, latest: { ...alive.latest, hp: 72 } } })).not.toContain(puff)
   expect(await show({ comparison: { ...alive, early: { ...alive.early, hp: 20 }, latest: { ...alive.latest, hp: 0 } } })).toContain(puff)
+  const still = lang === 'fr' ? 'La rediffusion s’arrête là, alors que l’autre pilote vole encore.' : 'The replay ends there, while the other pilot is still flying.'
+  for (const [ms, goesOn] of [[249, false], [250, false], [251, true]] as const) {
+    const html = await show({ comparison: { ...alive, early: { ...alive.early, hp: 0, ms } } })
+    expect(html.includes(puff)).toBe(!goesOn)
+    expect(html.includes(still)).toBe(goesOn)
+  }
   expect(await show({})).not.toContain(puff)
 })
 

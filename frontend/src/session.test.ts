@@ -309,7 +309,8 @@ it('keeps the replay clock and labels on the displayed group when visibility cha
   send({ sample: first, generation: 1, evaluated: 0, summary, comparison })
   await nextTick()
   expect(session.sample).toBe(first)
-  expect(view.duration.value).toBe(1255)
+  // The replay lasts as long as the first pilot's flight, whoever else is shown.
+  expect(view.duration.value).toBe(1000)
   expect(view.sample.value?.pilots?.map(p => p.slot)).toEqual([0, 255])
   expect(view.pending.value).toBe(false)
   view.seek(500)

@@ -417,14 +417,20 @@ async function forcedLock(page, run) {
   })
 }
 
-// Compare the portrait with the lead's own terminal sample, even if another
-// pilot flew longer. Check the paint as well as the accessible result.
+// Compare the portrait with the lead's own terminal sample. The replay ends
+// there, even if another pilot flew longer. Check the paint as well as the
+// accessible result.
 async function ending(page, run, recording, test) {
   const { event, ms, hp, impact } = recording.ending
   const limit = (test ? recording.latest : recording.course).timeLimitMs
   const kind = !hp ? 'loss' : ms === limit ? 'timeout' : 'finish'
   assert.deepEqual(event, { t: ms, kind })
   assert.equal(typeof impact, 'boolean')
+  assert.equal(await timeline(page).getAttribute('max'), String(ms), 'The replay goes on after the followed pilot')
+  const marks = await page.locator('.timeline .marks svg').evaluateAll(all => all.map(mark => mark.dataset.mark))
+  const named = await page.getByTestId('flight-key').locator('svg').evaluateAll(all => all.map(mark => mark.dataset.mark))
+  assert.deepEqual(new Set(named), new Set(marks), 'The key names other marks than the timeline shows')
+  assert.deepEqual(marks.filter(mark => mark === 'finish' || mark === 'loss'), kind === 'timeout' ? [] : [kind])
   if (kind === 'loss') assert(impact, 'Zero HP without a final impact')
   const sign = test || kind === 'timeout' ? 0 : kind === 'loss' ? -1 : 1
   const face = page.locator('.flight-portrait')
@@ -686,8 +692,8 @@ async function soundControls(page, run, recording) {
     const contact = (await sound()).heard.slice(from)
     assert(contact.includes('bonk') && contact.includes('surprised'), 'Missing collision or gasp')
   }
-  // The lead can stop while other pilots keep flying. Wait for the
-  // outcome itself, even when a simultaneous hit plays a gasp first.
+  // The replay stops with the lead. Wait for the outcome itself, even
+  // when a simultaneous hit plays a gasp first.
   const from = await approach(endingMs)
   const voice = { finish: 'proud', loss: 'sad', timeout: 'tired' }[event.kind]
   await page.waitForFunction(({ from, voice }) => window.journeySound.heard.slice(from).includes(voice), { from, voice })
@@ -1963,7 +1969,8 @@ function checkReadings(fields, fr, ms, frame) {
 }
 
 // Check the four jets, HP and all 16 recorded memory units at the same
-// positions, including a shorter flight holding its final readings.
+// positions. A shorter flight holds its final readings. A longer one is
+// still flying when the replay ends.
 async function replayReadings(page, run, tape, pinnedAt) {
   const { fr } = run
   const signed = new Intl.NumberFormat(fr ? 'fr' : 'en', { signDisplay: 'exceptZero', maximumFractionDigits: 2 })
@@ -2000,7 +2007,7 @@ async function replayReadings(page, run, tape, pinnedAt) {
           columns[i] + ' memory at worker frame ' + frames[i].t)
         if (ms === duration) {
           assert.notEqual(heading, byTime[0][columns[i]].heading, 'Replay sample time did not advance')
-          assert.equal(hp, results[i], columns[i] + ' final HP differs from result card')
+          if (tape.outcomes[i].ms <= duration) assert.equal(hp, results[i], columns[i] + ' final HP differs from result card')
         }
         readings[columns[i]] = { heading, ...fields }
       }

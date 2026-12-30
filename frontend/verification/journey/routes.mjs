@@ -13,9 +13,10 @@ export function observeRoutes(offsets) {
     impact: events?.some(event => event.kind === 'impact' && event.t === ms),
   })
   // Keep only the readings at the three positions the player inspects.
-  // The shorter tape holds its last frame while the longer one continues.
+  // The replay ends with the latest champion. An earlier tape that stopped
+  // before that holds its last frame. A longer one is still flying.
   function readings(early, latest) {
-    const end = Math.max(early.ms, latest.ms)
+    const end = latest.ms
     return [0, Math.round(end * 0.55), end].map(ms => ({
       ms,
       pilots: [early, latest].map(({ tape }, index) => {

@@ -98,7 +98,7 @@ The worker sends one cave outline per group. Each track holds time, position, le
 
 On scrolling courses, the engine also records events for the first pilot in the group and the latest champion. It checks every game tick for progress, checkpoints, lost HP, and the ending. An event can therefore fall between two recorded poses. Each impact carries the HP left at that tick, plus Pip's position and angle after contact. The portrait never shows an earlier HP value, and the replay draws her against the wall when she hits it. These events drive [Pip's portrait and sound](pip-reactions.md). They carry no points, and checkpoints omit them.
 
-Playback keeps the group on screen and the newest incoming group. When a group plays to the end, the newest group starts as soon as it is available. If the first pilot's flight has just ended, the game first shows [her final expression](pip-reactions.md#which-pilot-the-portrait-follows) for 0.6 seconds. A hit in the last 0.22 seconds finishes its gasp first. Other pilots keep flying while she reacts. **Pause training** delays that switch until you resume. You can also [hold the last frame](#how-to-hold-a-frame).
+Playback keeps the group on screen and the newest incoming group. A group's replay ends with its first pilot's flight. The game then shows [her final expression](pip-reactions.md#which-pilot-the-portrait-follows) for 0.6 seconds, while the other pilots hold still. A hit in the last 0.22 seconds finishes its gasp first. After that, the newest group starts as soon as it is available. **Pause training** delays that switch until you resume. You can also [hold the last frame](#how-to-hold-a-frame).
 
 ## Which champions you are watching
 
