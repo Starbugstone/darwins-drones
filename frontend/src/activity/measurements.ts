@@ -1,6 +1,7 @@
 import type { Snapshot, Stats, Summary } from '../types'
 
-type Score = { generation: number, summary: Summary }
+type Flights = { population: number, trials: number, finished: number }
+type Score = { generation: number, summary: Summary, flights?: Flights }
 
 export function results(stats: Stats) {
   if (!stats.trials) return
@@ -14,12 +15,16 @@ export function results(stats: Stats) {
 }
 
 // Summary.completion averages each pilot's three equally weighted flights.
+function trainingFlights({ summary, population }: Snapshot): Flights | undefined {
+  if (!summary || !population) return
+  const trials = population * 3
+  return { population, trials, finished: Math.round(summary.completion * trials) }
+}
+
 export function startingFlights(history: Snapshot[], current?: Snapshot) {
   const first = history.find(s => s.generation === 1 && s.summary)
     ?? (current?.generation === 1 ? current : undefined)
-  if (!first?.summary || !first.population) return
-  const trials = first.population * 3
-  return { population: first.population, trials, finished: Math.round(first.summary.completion * trials) }
+  return first && trainingFlights(first)
 }
 
 export function latestValidation(history: Snapshot[], current?: Snapshot) {
@@ -49,12 +54,13 @@ export function replayInfo(completed?: number, recorded?: number, earlierReplay 
 
 // A worker can report the same completed generation during the next evaluation.
 export function completedScores(history: Snapshot[], current?: Snapshot): Score[] {
-  const scores = new Map<number, Summary>()
+  const scores = new Map<number, Score>()
   for (const sample of [...history, current]) {
-    if (sample?.summary && sample.generation > 0) scores.set(sample.generation, sample.summary)
+    if (!sample?.summary || sample.generation <= 0) continue
+    const { generation, summary } = sample
+    scores.set(generation, { generation, summary, flights: trainingFlights(sample) })
   }
-  return Array.from(scores, ([generation, summary]) => ({ generation, summary }))
-    .sort((a, b) => a.generation - b.generation)
+  return Array.from(scores.values()).sort((a, b) => a.generation - b.generation)
 }
 
 export function scoreChart(scores: Score[]) {
@@ -113,11 +119,25 @@ export function replayReadings(
   }
 }
 
+// Rounding must never turn one finish into none, or one failure into a full score.
+export function share(lang: 'en' | 'fr', digits = 1) {
+  const { format } = new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: digits })
+  const step = 10 ** -(digits + 2)
+  const gap = lang === 'fr' ? '\u00a0' : ''
+  return (value: number) => {
+    const text = format(value)
+    if (value > 0 && text === format(0)) return '<' + gap + format(step)
+    if (value < 1 && text === format(1)) return '>' + gap + format(1 - step)
+    return text
+  }
+}
+
 export function formats(lang: 'en' | 'fr') {
   const number = (options: Intl.NumberFormatOptions) => new Intl.NumberFormat(lang, options).format
   const seconds = number({ minimumFractionDigits: 2, maximumFractionDigits: 2 })
   return {
     percent: number({ style: 'percent', maximumFractionDigits: 1 }),
+    share: share(lang),
     points: number({ maximumFractionDigits: 2 }),
     signed: number({ signDisplay: 'exceptZero', maximumFractionDigits: 2 }),
     time: (ms: number | null) => ms === null ? '—' : seconds(ms / 1000) + ' s',

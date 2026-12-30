@@ -26,7 +26,7 @@ import PerformanceReadout from './components/PerformanceReadout.vue'
 import Icon from './components/Icon.vue'
 import Portrait from './shell/Portrait.vue'
 import ResultsPanel from './shell/ResultsPanel.vue'
-import { completedScores } from './activity/measurements'
+import { completedScores, share } from './activity/measurements'
 import { labels } from './setup/labels'
 import { isEdited } from './setup/config'
 import { panels, usePanel, type Panel } from './shell/panel'
@@ -191,10 +191,11 @@ async function fix(kind: 'setup' | 'rewards') {
   if (kind === 'setup') setup.value?.focusPendingSetup()
   else setup.value?.focusInvalidReward()
 }
-const finishes = computed(() => completedScores(session.history, session.snapshot).map(({ generation, summary }) => ({ generation, rate: summary.completion })))
+const finishes = computed(() => completedScores(session.history, session.snapshot).map(({ summary, flights }) => ({ rate: summary.completion, flights })))
+const lastFinishes = computed(() => finishes.value.at(-1))
 const spark = computed(() => finishes.value.map(({ rate }, i, all) =>
   (all.length > 1 ? 60 * i / (all.length - 1) : 30) + ',' + (22 - 20 * rate)).join(' '))
-const percent = (value: number) => value.toLocaleString(props.lang, { style: 'percent', maximumFractionDigits: 0 })
+const percent = computed(() => share(props.lang, 0))
 const planned = computed(() => session.active && session.plan ? session.plan : config.value)
 const planText = computed(() => {
   const words = labels[props.lang], plan = planned.value
@@ -212,7 +213,7 @@ const marks = computed(() => {
 })
 const outcome = (run: Run) => {
   const w = t.value.outcome
-  return run.finished ? w.finished + ' ' + clock.value.format(run.ms / 1000) + ' s' : (run.hp <= 0 ? w.lost : w.unfinished) + ' ' + percent(Math.min(run.progress, .99)) // Only a finish reads 100%.
+  return run.finished ? w.finished + ' ' + clock.value.format(run.ms / 1000) + ' s' : (run.hp <= 0 ? w.lost : w.unfinished) + ' ' + percent.value(Math.min(run.progress, .99)) // Only a finish reads 100%.
 }
 const compareButton = ref<HTMLButtonElement>()
 async function openComparison() {
@@ -346,7 +347,7 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
         <div class="tabs" role="tablist" :aria-label="t.panel" @keydown.right.prevent="moveTab(1)" @keydown.left.prevent="moveTab(-1)">
           <button v-for="name in panels" :id="'tab-' + name" :key="name" type="button" role="tab" :aria-selected="shownPanel === name"
             :aria-controls="'panel-' + name" :tabindex="shownPanel === name ? 0 : -1" @click="show(name)">
-            <span>{{ t.tabs[name] }}<em v-if="name === 'results' && finishes.length">{{ percent(finishes.at(-1)!.rate) }}</em></span>
+            <span>{{ t.tabs[name] }}<em v-if="name === 'results' && lastFinishes">{{ percent(lastFinishes.rate) }}</em></span>
           </button>
         </div>
         <button v-if="drawer && (panel || !choosing)" type="button" class="close" :aria-label="t.closePanel" :title="t.closePanel" @click="closePanel"><Icon name="close" /></button>
@@ -398,9 +399,9 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
       </button>
       <button id="open-results" type="button" class="opener" :aria-expanded="shownPanel === 'results'" aria-controls="deck-panel" @click="openPanel('results')">
         <span><strong>{{ t.tabs.results }}</strong>
-          <small v-if="!finishes.length">{{ t.none }}</small>
-          <small v-else>{{ t.finishRate }}</small></span>
-        <span v-if="finishes.length" class="rate"><b>{{ percent(finishes.at(-1)!.rate) }}</b>
+          <small v-if="!lastFinishes">{{ t.none }}</small>
+          <small v-else>{{ t.finishRate }}<template v-if="lastFinishes.flights"> · {{ lastFinishes.flights.finished }} / {{ lastFinishes.flights.trials }}</template></small></span>
+        <span v-if="lastFinishes" class="rate"><b>{{ percent(lastFinishes.rate) }}</b>
           <svg v-if="finishes.length > 1" viewBox="0 0 60 24" aria-hidden="true"><path d="M0 22H60" /><polyline :points="spark" /></svg></span>
       </button>
       <template #after><AccountInvite v-if="shownPanel !== 'results' && session.phase === 'done'" place="dock" :lang /></template>

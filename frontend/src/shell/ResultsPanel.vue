@@ -12,12 +12,12 @@ const text = computed(() => copy[props.lang])
 const fmt = computed(() => formats(props.lang))
 const t = computed(() => props.lang === 'fr' ? {
   empty: 'Aucun résultat pour l’instant', start: 'Terminez une génération pour voir la courbe des arrivées.',
-  rate: 'Arrivées à l’entraînement', rateNote: 'Part des vols qui atteignent l’arrivée. Les grottes changent à chaque génération.',
+  rate: 'Arrivées à l’entraînement', flights: 'vols', rateNote: 'Part des vols qui atteignent l’arrivée. Les grottes changent à chaque génération.',
   tests: 'Grottes de test', reloaded: 'Le comparatif s’efface au rechargement. Un nouvel entraînement peut en produire un autre.',
   why: 'D’où viennent ses points', full: 'Ouvrir le bilan complet',
 } : {
   empty: 'No results yet', start: 'Complete one generation to see the finish curve.',
-  rate: 'Finishes in training', rateNote: 'Share of flights that reach the finish. Every generation flies new caves.',
+  rate: 'Finishes in training', flights: 'flights', rateNote: 'Share of flights that reach the finish. Every generation flies new caves.',
   tests: 'Test caves', reloaded: 'Reloading clears the comparison. More training can record a new one.',
   why: 'Where its points came from', full: 'Open the full record',
 })
@@ -59,7 +59,7 @@ const terms = computed(() => {
           <div class="versus">
             <div v-for="side in tests" :key="side.key" :class="side.key">
               <span class="who"><i aria-hidden="true" />{{ side.label }}</span>
-              <strong>{{ fmt.percent(side.stats.completion) }}</strong>
+              <strong>{{ fmt.share(side.stats.completion) }}</strong>
               <span>{{ side.stats.finished }} / {{ side.stats.trials }}</span>
             </div>
           </div>
@@ -68,7 +68,8 @@ const terms = computed(() => {
         <p v-else>{{ t.reloaded }}</p>
       </section>
       <section>
-        <h3>{{ t.rate }} <b>{{ fmt.percent(last.summary.completion) }}</b></h3>
+        <h3>{{ t.rate }} <b data-testid="finish-rate">{{ fmt.share(last.summary.completion) }}</b></h3>
+        <p v-if="last.flights" class="tally"><span data-testid="finish-count">{{ last.flights.finished }} / {{ last.flights.trials }}</span> {{ t.flights }} · {{ text.gen }} {{ last.generation }}</p>
         <div class="chart" aria-hidden="true">
           <span class="top">{{ fmt.percent(1) }}</span>
           <svg viewBox="0 0 100 100" preserveAspectRatio="none">
@@ -102,6 +103,7 @@ const terms = computed(() => {
 .results-panel { display: grid; gap: 1.75rem; }
 h3 { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin: 0 0 .65rem; font: italic 900 1.15rem/1.2 var(--display); }
 h3 b { font-size: 1.5rem; color: var(--cyan); }
+.tally { margin: -.4rem 0 0; font-variant-numeric: tabular-nums; }
 p { margin: .6rem 0 0; color: var(--muted); font-size: .84rem; }
 .empty strong { font: italic 900 1.3rem/1.2 var(--display); }
 .versus { display: grid; grid-template-columns: 1fr 1fr; }
