@@ -77,7 +77,9 @@ Before training, the keyboard opens **Display settings** or **Affichage** and to
 
 Before training, `logo` checks the header at 320, 390 and 430 px with both text sizes. Whenever the mark alone is visible, its link must be called **Darwin’s Drones** and lead to Training.
 
-Each comparison also records `rates`. The dock, the **Results** tab and the panel must quote the latest generation scored by the worker with its finishes and attempts. Only zero finishes may read 0%, and only a full score may read 100%.
+Each comparison also records `rates`. The dock, the **Results** tab and the panel must agree on the latest completed generation, its finishes and attempts. Only zero finishes may read 0%, and only a full score may read 100%.
+
+At the **Pause** click, the journey records the worker’s latest summary and comparison in `atPause`. A batch already in flight can put `lastSummary` one generation ahead. The game holds that reply until **Resume**. During the pause the dock and the panel must still show the exact generation and count captured at the click. [The regression tests](routes.test.mjs) cover replies on both sides of the click, equal rates in different generations and a second pause after resuming.
 
 Compare `graphics-auto`, `graphics-manual` and `graphics-restored` at the same paused position with Follow active. The journey checks the pinned pair, camera, preferences, training worker, population and saved generation across both changes. It samples the background, walls and overlay for paint. Inspect the screenshots for the pilots and cave details. These captures do not measure renderer speed.
 

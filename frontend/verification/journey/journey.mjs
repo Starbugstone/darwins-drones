@@ -15,8 +15,8 @@ import {
 import { artwork, checkDisplayPreferences, graphicsMenu, observeRenderer, observeScenery, surfaceState } from './graphics.mjs'
 import { checkElapsedReward, checkRewardFields, clipboardOptions, elapsedEditor, testRewards } from './rewards.mjs'
 import {
-  checkChoices, checkLength, checkPlan, checkRecordings, chooseLength, customChoices,
-  observeRoutes, pendingSeed, planSeed, repeatSeed, selectedLength, undoReroll,
+  checkChoices, checkFinishCount, checkLength, checkPlan, checkRecordings, chooseLength, countOf, customChoices,
+  observePause, observeRoutes, pendingSeed, planSeed, repeatSeed, selectedLength, undoReroll,
 } from './routes.mjs'
 
 const [file, out, flag, ...extra] = process.argv.slice(2)
@@ -255,6 +255,7 @@ async function stopTrial(page, run, worker, job) {
 }
 
 async function pause(page, run, comparing = false) {
+  await action(page).evaluate(observePause)
   await action(page).press('Space')
   await action(page).and(button(page, run.fr ? 'Reprendre' : 'Resume')).waitFor()
   assert.equal(await bot(page, 'resume').count(), 0, 'A paused worker is still active')
@@ -840,15 +841,6 @@ async function startup(page, run, style) {
   await camera(page, run, style, scroll)
 }
 
-function countOf(text, attempts) {
-  const pair = text.trim().match(/^(\d+)\s*\/\s*(\d+)$/)
-  assert(pair, 'Expected a count and denominator, got ' + text)
-  assert.equal(Number(pair[2]), attempts)
-  const count = Number(pair[1])
-  assert(count <= attempts)
-  return count
-}
-
 // Only no finish at all reads 0%, and only a full score reads 100%.
 function checkRate(text, successes, attempts, digits = 1) {
   const [, bound, number] = text.replace(/\s/g, '').replace(',', '.').match(/^([<>]?)(\d+(?:\.\d+)?)%$/) ?? []
@@ -865,21 +857,20 @@ function checkRate(text, successes, attempts, digits = 1) {
   }
 }
 
-// The dock, the tab and the panel all quote the latest generation the worker
-// scored, with the flights behind it. Read them at one moment, in case
-// training is still running.
-async function finishRates(page) {
+// Read the dock, tab, panel and worker in one turn. The generation printed
+// beside the count must agree even when two generations have the same rate.
+async function finishRates(page, fr) {
   const read = await page.evaluate(() => {
     const text = selector => document.querySelector(selector)?.textContent.trim()
-    const { population, lastSummary } = window.journeyRoute
+    const { population, lastSummary, atPause } = window.journeyRoute
+    const { phase, generation } = document.querySelector('[data-testid=dock]').dataset
     return {
+      phase, completed: Number(generation), atPause, tally: text('.results-panel .tally'),
       population, lastSummary, count: text('[data-testid=finish-count]'), rate: text('[data-testid=finish-rate]'),
       tab: text('#tab-results em'), dock: text('#open-results .rate b'), dockCount: text('#open-results small'),
     }
   })
-  const attempts = read.population * 3
-  const finishes = countOf(read.count, attempts)
-  assert.equal(finishes, Math.round(read.lastSummary.completion * attempts), 'Wrong count for generation ' + read.lastSummary.generation)
+  const { finishes, attempts } = checkFinishCount(read, fr)
   assert(read.dockCount.endsWith(' · ' + read.count), 'The dock hides the flights behind its rate: ' + read.dockCount)
   checkRate(read.rate, finishes, attempts)
   checkRate(read.tab, finishes, attempts, 0)
@@ -1032,7 +1023,7 @@ async function inspectReplay(page, { fr }, { inherited = false, earlier = false,
   await openPanel(page, 'results')
   const results = page.getByTestId('results')
   await results.waitFor()
-  const rates = await finishRates(page)
+  const rates = await finishRates(page, fr)
   const comparison = await results.innerText()
   assert.equal(await results.locator('dd').count(), 8)
   const legend = page.locator('.strip .legend')
@@ -1451,6 +1442,7 @@ async function switchGraphics(page, run, worker, pinned, latest) {
 async function pinReplay(page, run, worker) {
   const { fr } = run
   const before = await openReplay(page, run)
+  run.pause.rates = before.rates
   const position = before.tape.readings[1].ms
   assert(position > 0 && position < before.tape.readings.at(-1).ms)
   await seek(page, position)
@@ -1462,7 +1454,7 @@ async function pinReplay(page, run, worker) {
   await action(page).press('Enter')
   await load.waitFor()
   const paused = await pause(page, run, true)
-  const latest = await page.evaluate(() => window.journeyRoute.comparisons.at(-1).generation)
+  const latest = await page.evaluate(() => window.journeyRoute.atPause.comparison)
   assert(latest > before.recorded, 'No new comparison arrived while inspecting the replay')
   assert.equal(await load.getAttribute('data-generation'), String(latest))
   const label = (fr ? 'Charger la dernière rediffusion · Gén. ' : 'Load latest replay · Gen ') + latest
@@ -1485,7 +1477,7 @@ async function pinReplay(page, run, worker) {
   }
   const updated = await inspectReplay(page, run)
   assert.equal(updated.recorded, latest)
-  run.pinned = { position, recorded: pinned.recorded, title: pinned.titles[1], readings, latest, label }
+  run.pinned = { position, recorded: pinned.recorded, title: pinned.titles[1], readings, latest, label, rates: pinned.rates }
   await button(page, fr ? 'Groupe' : 'Group').click()
   assert.equal(await visible(page).inputValue(), '12')
   return paused
