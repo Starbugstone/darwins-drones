@@ -21,13 +21,13 @@ const emit = defineEmits<{ live: [on: boolean] }>()
 
 const t = computed(() => props.lang === 'fr' ? {
   pad: 'Vue 3D', keys: 'Les flèches font tourner la vue, avec Maj pour de plus grands pas. Origine revient de face. Entrée dit bonjour.',
-  hint: 'Glissez pour tourner, touchez pour dire bonjour', angle: 'Angle de vue',
+  hint: 'Glissez ou touchez', angle: 'Angle de vue',
   front: 'Face', side: 'Côté', back: 'Dos', top: 'Dessus', under: 'Dessous',
   spoken: { front: 'De face', right: 'De côté, vers la droite', back: 'De dos', left: 'De côté, vers la gauche', top: 'Vu de dessus', under: 'Vu de dessous' },
   pause: 'Pause', sound: 'Son de l’atelier',
 } : {
   pad: '3D view', keys: 'Arrow keys turn the view, with Shift for bigger steps. Home returns to the front. Enter says hello.',
-  hint: 'Drag to spin, tap to say hello', angle: 'Viewing angle',
+  hint: 'Drag or tap', angle: 'Viewing angle',
   front: 'Front', side: 'Side', back: 'Back', top: 'Top', under: 'Under',
   spoken: { front: 'Front view', right: 'Side view, facing right', back: 'Back view', left: 'Side view, facing left', top: 'Seen from above', under: 'Seen from below' },
   pause: 'Pause', sound: 'Workshop sound',

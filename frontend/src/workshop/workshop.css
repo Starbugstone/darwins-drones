@@ -25,13 +25,13 @@
   }
   & .dw-pad:active { cursor: grabbing; }
   & .dw-pad:focus-visible { outline: 3px solid white; outline-offset: -3px; }
+  /* One line, hanging in the gap above her buttons, so her stand shows over it. */
   & .dw-hint {
     position: absolute;
-    bottom: 0;
+    bottom: -.7em;
     left: 50%;
     transform: translateX(-50%);
-    width: max-content;
-    max-width: 94%;
+    white-space: nowrap;
     padding: .2em .9em;
     border-radius: 1em;
     background: #071229c4;
