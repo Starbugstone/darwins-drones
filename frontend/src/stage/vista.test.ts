@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Hazard } from '../types'
-import { landmarkOrder } from './vista'
+import type { Hazard, Sample } from '../types'
+import { emptyPose, fitCave, makeCamera } from './replay'
+import { depths, feather, landmarkOrder, makeVista, sectionsAt } from './vista'
 import { hash, moods, sceneryFor, type Biome } from './vista/biomes'
 import { stream } from './vista/brush'
 import { plane } from './vista/planes'
@@ -98,5 +99,101 @@ describe('backdrop plane', () => {
     }
     // Steady travel refills in steps, not on every frame.
     expect(fills).toBeLessThan(150)
+  })
+})
+
+describe('with effects off', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  const w = 968, h = 557, screens = 6
+  const course: Sample = {
+    generation: 1, length: screens * 64, screenWidth: 64, height: 44, timeLimitMs: 36000,
+    checkpoints: Array.from({ length: screens - 1 }, (_, i) => ({ x: (i + 1) * 64, window: [16, 26] as [number, number] })),
+    gate: 64, gateWindow: [16, 26], finish: screens * 64 - 5, finishWindow: [16, 26],
+    floor: [[0, 4], [screens * 64, 4]], roof: [[0, 40], [screens * 64, 40]], tracks: [[[0, 5, 22, 0, 100]]],
+  }
+
+  // Swallows every drawing call. Only copies between canvases are kept.
+  function surface() {
+    const nothing: unknown = new Proxy(() => {}, {
+      get: (_, key) => key === Symbol.toPrimitive ? () => 1 : nothing, apply: () => nothing, set: () => true,
+    })
+    const copies: { source: unknown, alpha: number, from: number, to: number }[] = []
+    const canvas = { width: 0, height: 0, getContext: () => ctx }
+    const own: Record<PropertyKey, unknown> = {
+      canvas, globalAlpha: 1,
+      drawImage(source: unknown, ...n: number[]) {
+        const [x, width] = n.length === 8 ? [n[4]!, n[6]!] : [n[0]!, n[2]!]
+        copies.push({ source, alpha: own.globalAlpha as number, from: x, to: x + width })
+      },
+    }
+    const ctx = new Proxy(own, { get: (target, key) => key in target ? target[key] : nothing, set: (target, key, value) => { target[key] = value; return true } })
+    return { canvas, ctx, copies }
+  }
+
+  function scene() {
+    const made: ReturnType<typeof surface>[] = []
+    vi.stubGlobal('document', { createElement: () => { const next = surface(); made.push(next); return next.canvas } })
+    vi.stubGlobal('Path2D', class {})
+    const main = surface()
+    main.canvas.width = w
+    main.canvas.height = h
+    const camera = makeCamera(fitCave(w, h, course))
+    const draw = makeVista(main.ctx as never, camera, sceneryFor([], 7), 7, 1)
+    const planes = made.length
+    return {
+      made, planes,
+      show(x: number, follow = false, effects = false) {
+        main.copies.length = 0
+        camera.focus({ ...emptyPose(), index: 0, x, y: 22 }, follow)
+        draw(effects, 0, { x: 0, y: 0 })
+        return { copies: [...main.copies], left: camera.left, zoom: camera.zoom }
+      },
+    }
+  }
+
+  it.each([false, true])('never shows a landmark twice while paused anywhere, follow %s', follow => {
+    const { show } = scene()
+    let joins = 0
+    for (let x = 5; x < screens * 64 - 5; x += .5) {
+      const { copies, left, zoom } = show(x, follow)
+      const [first, ...rest] = copies
+      if (!first) continue
+      expect(first.alpha).toBe(1)
+      if (!rest.length) continue
+      joins++
+      expect(new Set(rest.map(copy => copy.source)).size).toBe(1)
+      expect(rest[0]!.source).not.toBe(first.source)
+      // The right of the join is covered to the edge, in one piece.
+      rest.forEach((copy, i) => expect(copy.from).toBe(i ? rest[i - 1]!.to : copy.from))
+      expect(rest[rest.length - 1]!.to).toBe(w)
+      // The last strip that lets the first picture through ends the overlap.
+      const through = rest.filter(copy => copy.alpha < 1)
+      const overlap = through.length ? through[through.length - 1]!.to - through[0]!.from : 0
+      for (const { drift, zoom: grow } of [depths.back, depths.near])
+        expect(overlap).toBeLessThan(drift * w * (1 + (zoom - 1) * grow))
+      // The soft edge sits on the checkpoint.
+      const { join } = sectionsAt(left, zoom, w, screens)
+      expect(Math.abs((rest[0]!.from + (through.length ? through[through.length - 1]!.to : rest[0]!.from)) / 2 - join!)).toBeLessThan(1.5)
+    }
+    expect(joins).toBeGreaterThan(100)
+  })
+
+  it('keeps two pictures at most and repaints nothing on a held frame', () => {
+    const { show, made, planes } = scene()
+    for (const x of [30, 60, 64, 128, 300, 70, 192, 5, 378]) {
+      show(x)
+      expect(show(x).copies).toEqual([])
+    }
+    expect(made.length - planes).toBeLessThanOrEqual(2)
+    expect(feather).toBeLessThan(depths.back.drift)
+  })
+
+  it('comes back to the same two pictures after any seek', () => {
+    const { show } = scene()
+    const layout = (x: number) => show(x).copies.map(({ alpha, from, to }) => [alpha, from, to])
+    const before = layout(60)
+    for (const x of [300, 5, 190, 378]) show(x)
+    expect(layout(60)).toEqual(before)
   })
 })

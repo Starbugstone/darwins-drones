@@ -357,14 +357,18 @@ export function drape(p: Pen, biome: Biome, x: number, y: number, w: number, len
   } else if (biome === 'magma') {
     p.at(x, y, 1, -1, () => columns(p, 0, -len, w, len * 1.5))
   } else if (biome === 'karst' || biome === 'ice') {
-    const n = Math.max(3, Math.round(w / 17)), cold = biome === 'ice'
+    // Folds of flowstone, or ice that has already dropped its points. They end
+    // blunt and pale. Only an obstacle hangs to a sharp tip.
+    const n = Math.max(3, Math.round(w / 21)), cold = biome === 'ice'
+    const air = (color: number) => mix(color, p.mood.haze, .3)
     for (let i = 0; i < n; i++) {
-      const u = (i * 3 % n + .5) / n - .5, h = len * (1 - 1.2 * Math.abs(u)) * span(.55, 1.05), r = w / n * span(.6, 1.1)
+      const u = (i * 3 % n + .5) / n - .5, h = len * .82 * (1 - 1.2 * Math.abs(u)) * span(.6, 1.05), r = w / n * span(.62, .95)
       const cx = x + u * w
-      p.poly(p.lin(cx - r, 0, cx + r, 0, tone(mix(stone, lit, cold ? .9 : .7)), tone(cold ? mix(stone, a, .4) : mix(stone, lit, .15)), tone(mix(stone, dark, .7))),
-        cx - r, y - 60, cx + r, y - 60, cx + r * .74, y + h * .3, cx + r * .22, y + h * .76, cx, y + h, cx - r * .3, y + h * .74, cx - r * .8, y + h * .3)
-      p.line(tone(lit, .7), 1.4, cx - r * .78, y - 40, cx - r * .6, y + h * .3, cx - r * .16, y + h * .74, cx - 1, y + h * .98)
-      if (!cold) for (let k = 0; k < 3; k++) p.curve(tone(dark, .3), 1.4, cx - r * .8, y + h * k * .18, cx, y + h * k * .18 + 6, cx + r * .8, y + h * k * .18)
+      const ink = p.lin(cx - r, 0, cx + r, 0, tone(air(mix(stone, lit, cold ? .8 : .6))), tone(air(cold ? mix(stone, a, .4) : mix(stone, lit, .3))), tone(air(mix(stone, dark, .3))))
+      if (cold) p.poly(ink, cx - r, y - 60, cx + r, y - 60, cx + r * .82, y + h * .7, cx + r * .4, y + h * .84, cx - r * .34, y + h * .78, cx - r * .84, y + h * .62)
+      else p.blob(ink, cx - r, y - 60, cx + r, y - 60, cx + r, y + h * .5, cx + r * .82, y + h * .94, cx, y + h * 1.04, cx - r * .82, y + h * .9, cx - r, y + h * .5)
+      p.line(tone(air(lit), .5), 1.4, cx - r * .72, y - 40, cx - r * .6, y + h * .56)
+      if (!cold) for (let k = 0; k < 3; k++) p.curve(tone(dark, .16), 1.4, cx - r * .8, y + h * k * .2, cx, y + h * k * .2 + 6, cx + r * .8, y + h * k * .2)
     }
   } else if (biome === 'mine') {
     const wood = tone(mix(dark, 0x4a2c34, .55))

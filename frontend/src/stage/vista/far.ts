@@ -33,8 +33,9 @@ function skyline(p: Pen, biome: Biome, ink: Ink, w: number, y: number, amp: numb
         p.oval(ink, x, y - h - amp * .34, 5, 5)
       }
     } else if (biome === 'karst') {
-      const r = amp * span(.14, .3)
-      p.blob(ink, x - r * 2.2, y + amp * .5, x - r, y - h * .1, x - r * .5, y - h * .6, x, y - h * 1.12, x + r * .5, y - h * .56, x + r * 1.1, y - h * .08, x + r * 2.3, y + amp * .5)
+      // Worn round at the end, above and below. Points are for obstacles.
+      const r = amp * span(.17, .3), k = roof ? h * .8 : h
+      p.blob(ink, x - r * 2.2, y + amp * .5, x - r * 1.1, y - k * .1, x - r * .72, y - k * .66, x - r * .42, y - k, x + r * .42, y - k, x + r * .74, y - k * .62, x + r * 1.2, y - k * .08, x + r * 2.3, y + amp * .5)
     } else if (biome === 'ice') {
       step = amp * span(.6, 1.1)
       p.poly(ink, x - step * .6, y + amp * .4, x - step * .5, y - h * .7, x - step * .12, y - h, x + step * .22, y - h * .84, x + step * .5, y - h * .3, x + step * .7, y + amp * .4)
@@ -116,7 +117,10 @@ export function paintFar(p: Pen, biome: Biome, w: number, h: number) {
     const floor = p.lin(0, foot - amp, 0, foot + 90, css(color, .92), css(mix(color, air, .5), .8), css(mix(color, sky[3], .4)))
     skyline(p, biome, floor, w, foot, amp, h)
     p.at(0, 0, 1, -1, () => {
-      const roof = p.lin(0, -(mid - 150 - i * 6), 0, -(mid - 300), css(mix(color, dark, .1 + near * .16), .9), css(mix(color, sky[0], .7)))
+      // Dark where it meets the course's own roof, so the pale lip stands out,
+      // and lost in the bright air by the time it hangs free.
+      const root = mix(color, sky[0], .7), free = mix(color, air, .5 - near * .12)
+      const roof = p.lin(0, -(mid - 120 - i * 6), 0, -(mid - 300), css(free, .94), css(mix(free, root, .5), .96), css(root))
       skyline(p, biome, roof, w, -(mid - 208 + i * 14), amp * 1.05, h, true)
     })
     p.glow(key + span(-140, 140), foot + 8, 380, 54, mix(air, glow, .4), .36 - near * .14)

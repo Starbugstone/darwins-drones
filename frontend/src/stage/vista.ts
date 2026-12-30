@@ -31,13 +31,29 @@ const landmarks: Record<Biome, readonly [own: readonly Landmark[], guests: reado
 
 // Fractions of the camera's travel. Zoom follows the same order, so nearer
 // planes both move and grow more.
-const depths = {
+export const depths = {
   far: { drift: .07, rise: .12, zoom: .2 },
   back: { drift: .36, rise: .22, zoom: .38 },
   near: { drift: .72, rise: .34, zoom: .6 },
 }
 type Depth = typeof depths[keyof typeof depths]
 const margin = .035
+
+// Rock that hangs in open air stays well behind the course. A dark point
+// against the light looks solid.
+const hanging: Partial<Record<Biome, number>> = { geode: .44, karst: .54, ice: .54, magma: .44 }
+
+// Where a held picture gives way to the next. The join between two sections
+// scrolls in from the right with the rock, and carries a checkpoint. Each
+// picture keeps to its own side. The next one shows everything further left,
+// by more than the feather for all but the shared far side, so nothing in
+// front can appear twice, however long the replay is paused.
+export const feather = .16
+export function sectionsAt(left: number, zoom: number, w: number, screens: number) {
+  const section = clamp(Math.floor(left / (w * zoom) + 1e-6), 0, screens - 1)
+  const join = (section + 1) * w * zoom - left
+  return section < screens - 1 && join < w - .5 ? { section, join } : { section }
+}
 
 interface Item { x: number, reach: number, depth: number, seed: number, draw: (p: Pen) => void, living?: Living[] }
 
@@ -64,7 +80,7 @@ function near(scenery: Scenery, seed: number, w: number, h: number, screens: num
     // Between landmarks the hollow opens up. Keep these fillers low, or high.
     const x = i * pitch + (random() - .5) * 40, deep = random() * 60, wide = 70 + random() * 60, hang = 90 + random() * 100
     if (i) add(x, 140, .34, p => masses[biome](p, 0, -18 - deep, wide, 340))
-    add(x + (random() - .5) * 90, 130, .26, p => drape(p, biome, 0, -h / 2 - 168 + (h - 500) / 2 + 34, wide * .9, hang))
+    add(x + (random() - .5) * 90, 130, hanging[biome] ?? .26, p => drape(p, biome, 0, -h / 2 - 168 + (h - 500) / 2 + 34, wide * .9, hang))
   }
   for (let i = 0; i < count; i++) {
     const scene = deck[i % deck.length]!, lead = i % 2 === 0 || count === screens
@@ -176,19 +192,42 @@ export function makeVista(ctx: Context, camera: Camera, scenery: Scenery, seed: 
   const close = layer(depths.near, density, (target, from, to, _, height) => paintItems(target, front, scenery, height, from, to, .8))
   const { canvas } = ctx
   let still = ''
-  let next: { ctx: Context, key: string } | undefined
+  let held: { ctx: Context, key: string }[] = []
 
-  // The finished picture of the section ahead, kept while it dissolves in.
-  function upcoming(cx: number, cy: number, zoom: number) {
-    const key = `${cx} ${zoom}`
-    if (next?.key === key) return next.ctx.canvas
-    const target = next?.ctx ?? document.createElement('canvas').getContext('2d')!
-    target.canvas.width = canvas.width
-    target.canvas.height = canvas.height
-    target.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0)
-    compose(target, cx, cy, zoom, 0, 0, 0)
-    next = { ctx: target, key }
-    return target.canvas
+  // The finished picture of one section. Two are kept, for either side of a
+  // join. A third takes the place of the one that is out of sight.
+  function picture(section: number, zoom: number, beside?: number) {
+    const name = (n: number) => `${n} ${zoom}`, key = name(section)
+    const ready = held.find(item => item.key === key)
+    if (ready) return ready.ctx.canvas
+    let slot = held.length < 2 ? undefined : held.find(item => beside === undefined || item.key !== name(beside))
+    if (!slot) {
+      slot = { ctx: document.createElement('canvas').getContext('2d')!, key }
+      slot.ctx.canvas.width = canvas.width
+      slot.ctx.canvas.height = canvas.height
+      slot.ctx.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0)
+      held.push(slot)
+    }
+    slot.key = key
+    compose(slot.ctx, (section + .5) * w, worldHeight / 2, zoom, 0, 0, 0, worldWidth / 2)
+    return slot.ctx.canvas
+  }
+
+  // The next picture right of the join, over a soft edge in whole pixels.
+  function join(ahead: HTMLCanvasElement, at: number) {
+    const { width, height } = canvas, x = at / w * width
+    const half = Math.min(feather / 2 * width, x, width - x)
+    const from = Math.round(x - half), to = Math.round(x + half), steps = Math.min(64, to - from)
+    ctx.save()
+    ctx.resetTransform()
+    for (let i = 0; i < steps; i++) {
+      const u = from + Math.round((to - from) * i / steps), v = from + Math.round((to - from) * (i + 1) / steps), t = (i + .5) / steps
+      ctx.globalAlpha = t * t * (3 - 2 * t)
+      ctx.drawImage(ahead, u, 0, v - u, height, u, 0, v - u, height)
+    }
+    ctx.globalAlpha = 1
+    if (to < width) ctx.drawImage(ahead, to, 0, width - to, height, to, 0, width - to, height)
+    ctx.restore()
   }
 
   function place(depth: Depth, layer: Plane, cx: number, cy: number, zoom: number, dx: number, dy: number) {
@@ -202,9 +241,9 @@ export function makeVista(ctx: Context, camera: Camera, scenery: Scenery, seed: 
     }
   }
 
-  function compose(ctx: Context, cx: number, cy: number, zoom: number, dx: number, dy: number, t: number) {
+  function compose(ctx: Context, cx: number, cy: number, zoom: number, dx: number, dy: number, t: number, farX = cx) {
     for (const [depth, layer, items] of [[depths.far, far, undefined], [depths.back, middle, rear], [depths.near, close, front]] as const) {
-      const { left, top, z } = place(depth, layer, cx, cy, zoom, dx, dy)
+      const { left, top, z } = place(depth, layer, layer === far ? farX : cx, cy, zoom, dx, dy)
       layer.cover(left / z, (left + w) / z)
       layer.draw(ctx, left, top, z)
       if (!items) continue
@@ -233,36 +272,25 @@ export function makeVista(ctx: Context, camera: Camera, scenery: Scenery, seed: 
   }
 
   // `sway` is the pilot's offset from the centre of a fixed room, in pixels.
-  // With effects off nothing slides against anything else: each section has
-  // one held picture, and the next dissolves in as the camera crosses a join.
+  // With effects off nothing slides against anything else. Each section has
+  // one held picture over a far side that all of them share.
   return (effects: boolean, seconds: number, sway: { x: number, y: number }) => {
     const { left, top, zoom } = camera
     const full = route && !camera.scrolling
-    let cx = (left + w / 2) / zoom, cy = (top + h / 2) / zoom, blend = 0
-    if (!effects && !full) {
-      const at = cx / w - .5, section = Math.floor(at + .5)
-      blend = route ? clamp((at - section + .5 - .85) / .15, 0, 1) : 0
-      cx = (clamp(section, 0, screens - 1) + .5) * w
-      cy = worldHeight / 2
-      if (section >= screens - 1) blend = 0
-    }
-    if (!effects || full) {
-      const key = full ? 'full' : `${cx} ${zoom} ${blend}`
-      if (key === still) return
-      still = key
-    } else still = ''
+    const view = effects || full ? undefined : sectionsAt(route ? left : 0, zoom, w, screens)
+    const key = full ? 'full' : view ? `${view.section} ${view.join} ${zoom}` : ''
+    if (key && key === still) return
+    still = key
+    if (!view) held = []
     ctx.save()
     ctx.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0)
     ctx.globalAlpha = 1
     if (full) panorama()
-    else if (!effects) {
-      const ahead = blend ? upcoming(cx + w, cy, zoom) : undefined
-      compose(ctx, cx, cy, zoom, 0, 0, 0)
-      if (ahead) {
-        ctx.globalAlpha = blend
-        ctx.drawImage(ahead, 0, 0, w, h)
-      }
-    } else compose(ctx, cx, cy, zoom, sway.x, sway.y, seconds)
+    else if (view) {
+      const { section, join: at } = view
+      ctx.drawImage(picture(section, zoom, at === undefined ? undefined : section + 1), 0, 0, w, h)
+      if (at !== undefined) join(picture(section + 1, zoom, section), at)
+    } else compose(ctx, (left + w / 2) / zoom, (top + h / 2) / zoom, zoom, sway.x, sway.y, seconds)
     ctx.restore()
   }
 }
