@@ -545,9 +545,33 @@ async function soundShows(control, state) {
   assert.equal(await control.getAttribute('aria-pressed'), String(state !== 'off'))
 }
 
+// Every click on a Sound button, before the game hears of it. The list survives a reload, so it can
+// tell a press from a choice that was never saved. sessionStorage belongs to this tab and the game never reads it.
+function observeSpeakers() {
+  if (location.protocol !== 'file:' || window !== window.top) return
+  addEventListener('click', event => {
+    const speaker = event.target.closest?.('[data-speaker]')
+    if (!speaker) return
+    const presses = JSON.parse(sessionStorage.getItem('journey-speakers') ?? '[]')
+    presses.push({
+      at: new Date().toISOString(), page: location.hash, was: speaker.dataset.speaker,
+      real: event.isTrusted, by: event.pointerType || 'keyboard', x: event.clientX, y: event.clientY,
+    })
+    sessionStorage.setItem('journey-speakers', JSON.stringify(presses))
+  }, true)
+}
+
 // The player turned the sound off beside the first flight. Until soundRemembered, nothing may bring it back.
-async function soundStaysOff(page, run, when) {
-  assert.equal(await flightSound(page, run).getAttribute('data-speaker'), 'off', 'Sound came back on ' + when)
+// If `muted` is false in the storage, something pressed the button or the last write was lost.
+// If the key is missing, the browser never kept the choice.
+async function soundStaysOff(page, run, when, control = flightSound(page, run)) {
+  const state = await control.getAttribute('data-speaker')
+  if (state === 'off') return
+  run.soundTrace = await page.evaluate(() => ({
+    at: new Date().toISOString(), storage: { ...localStorage },
+    presses: JSON.parse(sessionStorage.getItem('journey-speakers') ?? '[]'),
+  }))
+  assert.fail('Sound is ' + state + ' ' + when + ': ' + JSON.stringify(run.soundTrace))
 }
 
 // Browsers hold sound back until the player does something. Until then it is on, and no trouble to report.
@@ -568,6 +592,8 @@ async function soundRemembered(page, run) {
   const gesture = () => run.fr ? page.locator('.hub h1, .dock h1').first().tap() : page.keyboard.press('Tab')
   // Turned off beside the flight, before the reload that brought the page here.
   await page.locator('a[href="#/workshop"]').press('Enter')
+  await workshop.waitFor()
+  await soundStaysOff(page, run, 'in the Workshop', workshop)
   await soundShows(workshop, 'off')
   assert.equal((await soundLog(page)).contexts, 0, 'Sound that is off opened an audio device')
   await press(workshop)
@@ -3084,6 +3110,7 @@ async function scenario(id, fr, fallback) {
     await context.addInitScript(observePuffs)
     await context.addInitScript(observeRoutes, offsets)
     await context.addInitScript(observeSound, clipAttacks())
+    await context.addInitScript(observeSpeakers)
     page = await context.newPage()
     return storage
   }
