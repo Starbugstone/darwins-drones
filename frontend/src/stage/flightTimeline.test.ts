@@ -15,7 +15,7 @@ const lead = [
 ]
 const events: FlightEvent[] = [
   { t: 320, kind: 'progress' }, { t: 520, kind: 'progress' },
-  { t: 1175, kind: 'impact' }, { t: 1183, kind: 'impact' },
+  { t: 1175, kind: 'impact', hp: 91 }, { t: 1183, kind: 'impact', hp: 74 },
   { t: 2108, kind: 'checkpoint' }, { t: 2133, kind: 'progress' },
   { t: 3600, kind: 'progress' }, { t: 3600, kind: 'finish' },
 ]
@@ -42,6 +42,22 @@ it('reads the lead at engine times, including between sparse samples and on back
   expect(at(2200, false).intensity).toBe(1)
 })
 
+it('updates HP on every hit even when two hits between poses share one reaction', () => {
+  for (const { at } of [flightTimeline(group, undefined, weights)!, flightTimeline(undefined, comparison())!]) {
+    const times = [1174, 1175, 1176, 1182, 1183, 1184, 1200, 1182, 1174]
+    expect(times.map(ms => at(ms, true).hp)).toEqual([100, 91, 91, 91, 74, 74, 74, 91, 100])
+    expect(at(1183, false)).toMatchObject({ mood: 'surprised', ageMs: 8, hp: 74 })
+  }
+})
+
+it('holds the previous sampled HP for older impacts without remaining health', () => {
+  const recorded = { ...group, leadEvents: events.map(({ t, kind }) => ({ t, kind })) }
+  const { at } = flightTimeline(recorded, undefined, weights)!
+  expect(at(1175, true)).toMatchObject({ mood: 'surprised', hp: 100 })
+  expect(at(1199, true).hp).toBe(100)
+  expect(at(1200, true).hp).toBe(74)
+})
+
 it('binds each sign to the accepted training term and keeps disabled rewards neutral', () => {
   const inverted = { ...weights, progress: -1, checkpoint: -1, damage: -.5, finish: -1 }
   const { at } = flightTimeline(group, undefined, inverted)!
@@ -59,7 +75,9 @@ it('uses only recorded HP drops or known results on legacy tracks, never guesses
   const legacy = { ...group, leadEvents: undefined }
   const { at } = flightTimeline(legacy, undefined, weights)!
   expect(at(1175, true).event).toBeUndefined()
-  expect(at(1200, true).mood).toBe('surprised')
+  expect(at(1199, true)).toMatchObject({ mood: 'focus', hp: 100 })
+  expect(at(1200, true)).toMatchObject({ mood: 'surprised', hp: 74 })
+  expect(at(1201, true).hp).toBe(74)
   expect(at(2340, true).event).toBeUndefined()
   expect(at(3600, true).event).toBeUndefined()
   const run = comparison()

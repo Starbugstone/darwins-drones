@@ -89,15 +89,19 @@ export function flightTimeline(sample?: Sample, run?: Run, weights?: Weights) {
   const track = sample?.tracks[0] ?? run?.tape.frames
   if (!track?.length) return
   const end = time(track.at(-1)!)
-  const events = cues(sample?.leadEvents ?? run?.tape.leadEvents ?? legacyEvents(track, run), sample ? weights : undefined)
+  const record = sample?.leadEvents ?? run?.tape.leadEvents ?? legacyEvents(track, run)
+  // Even when a rapid scrape shares one gasp, every HP change has its own
+  // tick. Never take health from a later pose or infer it from a reward.
+  const impacts = record.filter(e => e.kind === 'impact' && e.hp !== undefined)
+  const events = cues(record, sample ? weights : undefined)
 
   const at = (ms: number, animated: boolean): LeadFrame => {
     const timeMs = clamp(ms, 0, end)
     const ended = timeMs >= end
     const index = Math.max(0, frameIndex(track, timeMs))
-    let i = events.length - 1
-    while (i >= 0 && events[i]!.t > timeMs) i--
-    const latest = events[i]
+    const point = track[index]!
+    const hit = impacts[frameIndex(impacts, timeMs)]
+    const latest = events[frameIndex(events, timeMs)]
     const age = latest ? timeMs - latest.t : timeMs
     const duration = latest?.kind === 'progress' ? 620 : 980
     const event = age < duration ? latest : undefined
@@ -106,7 +110,7 @@ export function flightTimeline(sample?: Sample, run?: Run, weights?: Weights) {
       : event.kind === 'impact' && age >= surpriseMs ? age - surpriseMs : age
     return {
       mood, timeMs, ageMs, animated, ended, event,
-      hp: health(track[index]!),
+      hp: hit && hit.t > time(point) ? hit.hp! : health(point),
       thrust: ended ? 0 : engineLevel(track, index),
       intensity: !event || !animated || ended ? 1 : clamp((duration - age) / 160, 0, 1),
     }

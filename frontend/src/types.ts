@@ -107,6 +107,8 @@ interface Course {
 export interface FlightEvent {
   t: number
   kind: 'progress' | 'impact' | 'checkpoint' | 'finish' | 'loss' | 'timeout'
+  /** Exact HP remaining after this impact tick, when recorded. */
+  hp?: number
 }
 
 export interface Sample extends Course {

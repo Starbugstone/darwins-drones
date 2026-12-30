@@ -143,7 +143,10 @@ tape stays unchanged even when both champions share their first flight.
 Each entry has a `kind` and a `t` in elapsed game milliseconds, rounded
 like the poses. A tick can fall between poses. Each new tenth of valid
 progress yields `progress`, each ordered first passage yields `checkpoint`,
-and a tick that reduces HP yields `impact`. The last entry is `finish`,
+and a tick that reduces HP yields `impact`. Each new impact includes
+`hp`, the remaining integer health at the end of that tick. Several
+hits can fall between poses. If this field is absent, keep the last
+observed HP until the next sample. The last entry is `finish`,
 `loss` at zero HP, or `timeout` with HP remaining. Keep tied entries in
 order, including an impact followed by a loss at the same time.
 

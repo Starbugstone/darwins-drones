@@ -50,7 +50,7 @@ export const amber = '#ffce75'
 export const clamp = (x: number, min: number, max: number) => Math.max(min, Math.min(max, x))
 
 // Find the recorded observation, independently for each tape.
-export function frameIndex(frames: Frame[] | number[][], ms: number) {
+export function frameIndex(frames: { t: number }[] | number[][], ms: number) {
   let lo = 0, hi = frames.length
   while (lo < hi) {
     const mid = (lo + hi) >>> 1

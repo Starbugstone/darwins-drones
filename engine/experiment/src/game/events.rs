@@ -7,6 +7,8 @@ use serde::Serialize;
 pub(crate) struct FlightEvent {
     t: u32,
     kind: Kind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hp: Option<u8>,
 }
 
 #[derive(Serialize)]
@@ -39,17 +41,23 @@ impl<'a> Lead<'a> {
     }
 
     pub fn observe(&mut self, trial: &Trial, passed: usize) {
-        let mut emit = |kind| self.events.push(FlightEvent { t: trial.ms, kind });
+        let mut emit = |kind, hp| {
+            self.events.push(FlightEvent {
+                t: trial.ms,
+                kind,
+                hp,
+            })
+        };
         if trial.hp < self.hp {
-            emit(Kind::Impact);
+            emit(Kind::Impact, Some(trial.hp));
             self.hp = trial.hp;
         }
         if passed > self.passed {
-            emit(Kind::Checkpoint);
+            emit(Kind::Checkpoint, None);
             self.passed = passed;
         }
         while self.next_tenth <= 10 && trial.progress >= f32::from(self.next_tenth) / 10.0 {
-            emit(Kind::Progress);
+            emit(Kind::Progress, None);
             self.next_tenth += 1;
         }
     }
@@ -62,6 +70,10 @@ impl<'a> Lead<'a> {
         } else {
             Kind::Timeout
         };
-        self.events.push(FlightEvent { t: trial.ms, kind });
+        self.events.push(FlightEvent {
+            t: trial.ms,
+            kind,
+            hp: None,
+        });
     }
 }

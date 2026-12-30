@@ -568,6 +568,14 @@ fn lead_events_use_the_credited_tick_even_between_poses() {
             .filter_map(|(tick, hp)| (tick.1 < hp).then_some(tick.0))
             .collect();
         assert_eq!(times("impact"), impacts);
+        for event in events {
+            if event["kind"] == "impact" {
+                let tick = ticks.iter().find(|t| event["t"] == t.0).unwrap();
+                assert_eq!(event["hp"], tick.1);
+            } else {
+                assert!(event.get("hp").is_none());
+            }
+        }
         let milestones: Vec<_> = (1..=10)
             .filter_map(|n| ticks.iter().find(|t| t.2 >= n as f32 / 10.0).map(|t| t.0))
             .collect();
@@ -681,7 +689,7 @@ fn lead_events_keep_last_tick_damage_separate_from_the_ending() {
         assert_eq!(
             &events[events.len() - 2..],
             &[
-                json!({"t":36000, "kind":"impact"}),
+                json!({"t":36000, "kind":"impact", "hp":hp}),
                 json!({"t":36000, "kind":terminal}),
             ]
         );
