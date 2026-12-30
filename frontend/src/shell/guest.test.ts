@@ -259,6 +259,8 @@ it.each(languages)('offers play without saving only beside Retry, with its price
     expect(html).not.toContain(fr ? 'ne permet pas la sauvegarde' : 'doesn’t allow saves')
     expect(html).not.toMatch(/training-action|bot-name|bot-release/)
   }
+  // Either cause can stop the first read, and the player isn’t told which.
+  expect(await render(BotMemory, lang)).toContain(fr ? 'est peut-être bloqué ou saturé' : 'may be blocked or full')
   // Any other failure, and a bot that was already open, keep Retry alone.
   for (const arrange of [() => slot('blocked', { saving: 'failed' }), () => slot('blocked', { selected: bot('a', 'Nova') })]) {
     setActivePinia(createPinia())
