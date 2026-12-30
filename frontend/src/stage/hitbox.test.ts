@@ -319,6 +319,37 @@ it.each([undefined, { use2d: true }])('paints the puffs under the look lines and
   stage.dispose()
 })
 
+it('draws the others from a few small pictures and makes those only once', () => {
+  const { ctx, stage, props, names } = testStage()
+  const create = vi.spyOn(document, 'createElement'), pen = ctx as unknown as CanvasRenderingContext2D
+  const drawn: { image: HTMLCanvasElement; wide: number; quality: string }[] = []
+  ctx.drawImage.mockImplementation((image, _x, _y, wide) => {
+    drawn.push({ image: image as HTMLCanvasElement, wide: wide as number, quality: pen.imageSmoothingQuality })
+  })
+  const tracks = Array.from({ length: 30 }, (_, i) => [0, 100, 200, 300].map(t => [t, 40 + i + t / 100, 20, 0, 100]))
+  const draw = (width: number, density: number, timeMs: number) => {
+    drawn.length = 0
+    stage.render({ ...props, sample: { ...room, generation: 1, tracks }, visible: 30, timeMs }, width, width * .575, density, false, true, names)
+    expect(drawn).toHaveLength(29)
+    const pictures = new Set(drawn.map(({ image }) => image))
+    expect(pictures.size).toBe(3)
+    // Never blurred up, and never so large that the browser has to shrink it well.
+    for (const { image, wide, quality } of drawn) {
+      expect(quality).toBe('low')
+      expect(image.width).toBeGreaterThanOrEqual(wide * density)
+      expect(image.width).toBeLessThan(2 * wide * density)
+    }
+    return pictures
+  }
+  const small = draw(600, 1, 100)
+  const made = create.mock.calls.length
+  expect(draw(600, 1, 150)).toEqual(small)
+  expect([...draw(600, 1, 200)].every(image => small.has(image))).toBe(true)
+  expect(create.mock.calls.length).toBe(made)
+  expect([...draw(968, 2, 200)][0]!.width).toBeGreaterThan([...small][0]!.width)
+  stage.dispose()
+})
+
 it('keeps the trails below the puffs, and leaves the order in older recordings alone', () => {
   const { ctx, stage, props, names } = testStage()
   const pen = ctx as unknown as CanvasRenderingContext2D

@@ -9,13 +9,31 @@ const broken = [6, 5]
 const short = [3, 2]
 const turn = Math.PI * 2
 
-export function stamp(ctx: Context, image: HTMLCanvasElement, x: number, y: number, size: number, angle: number) {
+export function stamp(ctx: Context, image: HTMLCanvasElement, x: number, y: number, size: number, angle: number, quality: ImageSmoothingQuality = 'medium') {
   ctx.save()
   ctx.translate(x, y)
   ctx.rotate(-angle)
-  ctx.imageSmoothingQuality = 'medium'
+  ctx.imageSmoothingQuality = quality
   ctx.drawImage(image, -size / 2, -size / 2, size, size)
   ctx.restore()
+}
+
+/** The picture halved until it is less than twice as wide as it will be drawn.
+ * At medium quality a browser makes these smaller copies itself, but again
+ * for every single pilot. The ones made here are kept in `copies`, largest
+ * first, and drawn at low quality they look the same. */
+export function smaller(copies: HTMLCanvasElement[], pixels: number) {
+  let k = 0
+  while (copies[k]!.width >= 2 * pixels && copies[k]!.width > 14) {
+    if (!copies[++k]) {
+      const image = copies[k - 1]!, half = document.createElement('canvas')
+      half.width = image.width / 2
+      half.height = image.height / 2
+      half.getContext('2d')!.drawImage(image, 0, 0, half.width, half.height)
+      copies.push(half)
+    }
+  }
+  return copies[k]!
 }
 
 // Dim neighbouring pilots smoothly without changing their size, track or

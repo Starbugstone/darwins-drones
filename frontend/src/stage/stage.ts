@@ -6,7 +6,7 @@ import { drawGateCue, gateCue } from './gates'
 import { caveMask, clipFlight, flightRadius, readFlightPose } from './hitbox'
 import { jetEffects, nozzles, puffRoom } from './jetEffects'
 import { hasJets } from './jets'
-import { comparisonTags, crowdOpacity, marker, rays, sprite, stamp, stopped, trail } from './markers'
+import { comparisonTags, crowdOpacity, marker, rays, smaller, sprite, stamp, stopped, trail } from './markers'
 import { rasterize } from './mesh'
 import { overview } from './overview'
 import { makePip } from './pip'
@@ -43,7 +43,7 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
   const focus = emptyPose(), previous = emptyPose()
   let pip: HTMLCanvasElement | undefined, ghost: HTMLCanvasElement | undefined
   let actor: ReturnType<typeof pipActor> | undefined
-  const fleet: HTMLCanvasElement[] = []
+  const fleet: HTMLCanvasElement[][] = []
   let flight: boolean | undefined
   let palette: string | undefined, accessory: string | undefined, expression: string | undefined
 
@@ -153,7 +153,7 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
       for (const [tone, rim] of [['orchid', '#d2bcff'], ['mint', '#7effcf'], ['lagoon', '#89f1ff'], ['sunrise', '#ffe494']] as const) {
         if (tone === (palette ?? 'sunrise')) continue
         const avatar = makePip({ name: '', palette: tone, expression: expression ?? 'smile', accessory: accessory ?? 'none' }, true)
-        fleet.push(sprite(rasterize(avatar, 100, 100, 1.28), rim, fleet.length))
+        fleet.push([sprite(rasterize(avatar, 100, 100, 1.28), rim, fleet.length)])
       }
     }
     const smooth = !reduced && (!!sample || !showRays)
@@ -258,7 +258,7 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
       } else if (sample) {
         const alpha = crowd ? opacity[i]! : 1
         ctx.globalAlpha = alpha * (p.ended ? .54 : othersAlpha(n))
-        stamp(ctx, fleet[(i - 1) % fleet.length]!, x, y, size, p.angle)
+        stamp(ctx, smaller(fleet[(i - 1) % fleet.length]!, size * ratio), x, y, size, p.angle, 'low')
         ctx.globalAlpha = alpha
       } else {
         const shared = lead.index >= 0 && Math.hypot(view.x(lead.x) - x, view.y(lead.y) - y) < 3
