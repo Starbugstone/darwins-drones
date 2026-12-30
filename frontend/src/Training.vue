@@ -560,10 +560,10 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
     .tools, .tools :deep(.visible-bots) { gap: .3rem; }
     .tools :deep(input[type=number]) { width: 2.9rem; }
   }
+  /* The line below also says how many pilots there are. Moving a button to the first row instead would make Tab jump back up to it. */
   @container flight (max-width: 28rem) {
-    .tools { display: contents; }
-    .timeline { flex-basis: 60%; }
-    .tools :deep(.sound) { order: -1; }
+    .controls, .controls:has(small) { column-gap: .3rem; }
+    .tools :deep(.visible-bots > span) { display: none; }
   }
 }
 /* A finger needs a taller replay button, so the two lines leave room for it from the start. */

@@ -77,8 +77,8 @@ export async function generation(page) {
 }
 
 // The desktop journey is in English and the phone's is in French, so together they cover every size in
-// both languages. The two short, wide windows are like a laptop at 125% zoom.
-const windows = [[1366, 768], [1024, 700], [1180, 510], [1093, 510], [844, 390], [360, 640]]
+// both languages. The three short, wide windows are like a laptop at 125% zoom. At 961 px the strip is at its narrowest beside a panel.
+const windows = [[1366, 768], [961, 700], [1280, 500], [1180, 510], [1093, 510], [844, 390], [360, 640]]
 
 // Runs in the page. Lists each control that overlaps another, leaves its bar or, in the dock, is off screen.
 async function crowded() {
