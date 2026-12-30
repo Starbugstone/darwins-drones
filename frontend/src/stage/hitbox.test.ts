@@ -92,11 +92,13 @@ it('blends through successive impacts on clear paths and holds only measured pos
   }
 })
 
+// G4 custom seed 8, plan Glow, screen six.
+const lateCave = { length: 384, floor: [[0, 0], [384, 0]],
+  roof: [[0, 35], [344, 22.43374252319336], [348, 14.899627685546875], [384, 35]] }
+
 it('accepts a measured late-course float32 tangency while enforcing the roof and end wall', () => {
-  // Pip.step on G4 custom seed 8, plan Glow, screen six. The corrected
-  // centre is 0.00001359 short of mathematical tangency after rounding.
-  const cave = { length: 384, floor: [[0, 0], [384, 0]],
-    roof: [[0, 35], [344, 22.43374252319336], [348, 14.899627685546875], [384, 35]] }
+  // The corrected centre from Pip.step is 0.00001359 short of mathematical tangency after rounding.
+  const cave = lateCave
   const from = 344.55828857421875, x = 344.5094299316406, y = 18.808584213256836
   const track = [[0, from, 18.673877716064453, 0, 100], [67, 344.4, 18.7, 0, 86]]
   const pose = emptyPose()
@@ -111,6 +113,34 @@ it('accepts a measured late-course float32 tangency while enforcing the roof and
       expect(pose.x).toBe(from)
     }
   }
+})
+
+it('blends up to and away from a rounded late crest contact, keeping interior chords strict', () => {
+  const [px, py] = lateCave.roof[2]!
+  // Construct an exact tangent on the tip, then round the centre as on
+  // the tape. Its nearest point on both the approach and departure is the hit.
+  const dy = .75 - 21 * 2 ** -20
+  const x = Math.fround(px - Math.sqrt(1.25 ** 2 - dy ** 2)), y = Math.fround(py - dy)
+  const shortfall = 1.25 - Math.hypot(px - x, py - y)
+  expect(shortfall).toBeGreaterThan(1e-5)
+  expect(shortfall).toBeLessThan(Math.hypot(2 ** -16, 2 ** -19))
+  const points = [[0, x - .25, y - .1875, 0, 100], [67, x - .125, y - .125, 0, 86]]
+  const hits = [hit(33, x, y, 86)]
+  const pose = emptyPose()
+  for (const track of [points, points.map(frame)]) {
+    readFlightPose(pose, track, 33, true, lateCave, hits)
+    expect(pose).toMatchObject({ x, y, index: 0 })
+    readFlightPose(pose, track, 16.5, true, lateCave, hits)
+    expect.soft(pose.x).toBe(x - .125)
+    readFlightPose(pose, track, 50, true, lateCave, hits)
+    expect.soft(pose.x).toBe(x - .0625)
+  }
+
+  // Halfway along a chord, the same shortfall still blocks the blend.
+  const high = py - 1.25 + shortfall
+  readFlightPose(pose, [[0, px - .5, high, 0, 100], [67, px + .6, high, 0, 86]], 16.5,
+    true, lateCave, [hit(33, px + .5, high, 86)])
+  expect(pose.x).toBe(px - .5)
 })
 
 it('refuses the whole contact blend if the swept disc would pass through or graze a crest', () => {

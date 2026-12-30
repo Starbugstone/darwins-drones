@@ -76,6 +76,8 @@ function clearPath(edge: number[][], side: number, from: Pose, x: number, y: num
     if (dx && px >= left && px <= right && side * (from.y + (px - from.x) * dy / dx - py) < 0) return false
     const u = px - from.x, v = py - from.y
     const f = clamp((u * dx + v * dy) / length2, 0, 1)
+    // fits already checked these measured endpoints with float32 rounding.
+    if (f === 0 || f === 1) continue
     if ((u - f * dx) ** 2 + (v - f * dy) ** 2 < clearance2) return false
   }
   return true

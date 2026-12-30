@@ -3,7 +3,8 @@ import type { Hazard, Sample } from '../types'
 import { emptyPose, fitCave, makeCamera } from './replay'
 import { depths, feather, landmarkOrder, makeVista, sectionsAt } from './vista'
 import { hash, moods, sceneryFor, type Biome } from './vista/biomes'
-import { stream } from './vista/brush'
+import { pen, stream } from './vista/brush'
+import { drape } from './vista/forms'
 import { plane } from './vista/planes'
 
 const kinds = ['ice', 'magma', 'thorns'] as const
@@ -130,6 +131,18 @@ describe('with effects off', () => {
     const ctx = new Proxy(own, { get: (target, key) => key in target ? target[key] : nothing, set: (target, key, value) => { target[key] = value; return true } })
     return { canvas, ctx, copies }
   }
+
+  it.each(['karst', 'ice'] as const)('uses every fold slot for %s drapes', biome => {
+    const p = pen(surface().ctx as never, { biome, mood: moods[biome][0] }, 7)
+    const fold = vi.spyOn(p, biome === 'ice' ? 'poly' : 'blob')
+    for (const n of [3, 4, 6, 9]) {
+      fold.mockClear()
+      drape(p, biome, 100, 0, 21 * n, 90)
+      const centres = fold.mock.calls.map(([, left, , right]) => (left + right) / 2).sort((a, b) => a - b)
+      expect(centres).toHaveLength(n)
+      centres.forEach((x, i) => expect(x).toBeCloseTo(100 + (i + .5 - n / 2) * 21))
+    }
+  })
 
   function scene() {
     const made: ReturnType<typeof surface>[] = []

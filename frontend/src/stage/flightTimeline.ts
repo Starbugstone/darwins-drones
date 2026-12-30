@@ -20,6 +20,16 @@ function health(point: number[] | Frame) {
   return Array.isArray(point) ? point[4]! : point.hp
 }
 
+// A clip can also end with positive HP. Require the complete comparison
+// from launch to its deadline, with the result matching the last frame.
+function timedOut({ finished, hp, ms, tape }: Run) {
+  const first = tape.frames[0], last = tape.frames.at(-1)
+  if (finished !== false || first?.t !== 0 || last?.t !== ms || !(hp > 0) || last?.hp !== hp) return false
+  // Original 96-unit rooms omit the clock and have a ten-second limit.
+  if ('timeLimitMs' in tape && tape.timeLimitMs !== undefined) return ms > 0 && ms === tape.timeLimitMs
+  return 'length' in tape && tape.length === 96 && ms === 10_000
+}
+
 // Old tracks have no gate cursor. A pair of positions cannot prove a valid
 // passage or a new best approach to a window between the two observations.
 function legacyEvents(track: Track, run?: Run) {
@@ -31,6 +41,7 @@ function legacyEvents(track: Track, run?: Run) {
   const last = track.at(-1)!
   if (health(last) === 0) events.push({ kind: 'loss', t: time(last) })
   else if (run?.finished) events.push({ kind: 'finish', t: time(last) })
+  else if (run && track === run.tape.frames && timedOut(run)) events.push({ kind: 'timeout', t: run.ms })
   return events
 }
 
