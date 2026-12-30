@@ -192,20 +192,18 @@ try {
             verify($reason === 'Public output must not contain symlinks.', "$profile: a link at $path must be refused, got: $reason");
             verify(readlink("$base/current") === $live && count(glob("$base/releases/*")) === 1, "$profile: a refused link must leave the live release alone");
         }
-        if ($profile === 'custom') {
-            // Here public itself can arrive as a link. The static profile copies the files behind it instead.
-            mkdir("$base/shared/public");
-            file_put_contents("$base/shared/public/index.html", '<html>');
-            HostingDeployer::removeTree("$site/public");
-            symlink("$base/shared/public", "$site/public");
-            $git('add', '-A');
-            $git('commit', '-m', 'Fixture');
-            $builder->sha = $git('rev-parse', 'HEAD');
-            $refused = false;
-            try { $builder->command('deploy'); } catch (RuntimeException) { $refused = true; }
-            verify($refused && readlink("$base/current") === $live, 'A linked public folder must be refused');
-            verify(scandir("$base/shared/public") === ['.', '..', 'index.html'], 'A linked public folder must not be written to');
-        }
+        // The public folder, or the static profile's output folder, can itself arrive as a link.
+        mkdir("$base/shared/public");
+        file_put_contents("$base/shared/public/index.html", '<html>');
+        HostingDeployer::removeTree("$site/public");
+        symlink("$base/shared/public", "$site/public");
+        $git('add', '-A');
+        $git('commit', '-m', 'Fixture');
+        $builder->sha = $git('rev-parse', 'HEAD');
+        $refused = false;
+        try { $builder->command('deploy'); } catch (RuntimeException) { $refused = true; }
+        verify($refused && readlink("$base/current") === $live, "$profile: a linked public folder must be refused");
+        verify(scandir("$base/shared/public") === ['.', '..', 'index.html'], "$profile: a linked public folder must not be written to");
 
         // Old release logs go. The poller's and controller's own logs stay, whatever their age.
         array_map('unlink', glob("$base/logs/*.log"));
@@ -222,6 +220,34 @@ try {
         verify(count($kept) === 20, "$profile: pruning must keep the 20 newest release logs, kept ".count($kept));
         verify(is_file("$base/logs/".basename(readlink("$base/current")).'.log') && !is_file("$base/logs/".str_repeat('a', 40).'-20260101000010-00000000.log'), "$profile: pruning must remove the oldest release logs");
     }
+
+    // The Symfony profile copies the built page over backend/public, which can hold a link of the same name.
+    $base = "$root/symfony-vite";
+    mkdir("$base/shared", 0700, true);
+    file_put_contents("$base/shared/secret", 'private');
+    file_put_contents("$bin/composer", '<?php');
+    mkdir("$site/backend/public", 0755, true);
+    symlink("$base/shared/secret", "$site/backend/public/index.html");
+    $builder = new BuildFixtureDeployer(array_replace($config, [
+        'root' => $base, 'repository_path' => $site, 'php_bin' => "$bin/php", 'composer_bin' => "$bin/composer", 'node_bin_dir' => $bin,
+        'frontend_dir' => '.', 'backend_dir' => 'backend', 'profile' => 'symfony-vite', 'health_mode' => 'symfony',
+    ]));
+    $builder->sha = $commit($page);
+    $reason = '';
+    try { $builder->command('deploy'); } catch (RuntimeException $e) { $reason = $e->getMessage(); }
+    verify(file_get_contents("$base/shared/secret") === 'private', 'symfony-vite: a link in backend/public must not change a file outside the release');
+    verify($reason === 'Public output must not contain symlinks.' && glob("$base/releases/*") === [], "symfony-vite: a link in backend/public must be refused, got: $reason");
+
+    // Every poll writes to control.log. Without rotation it would fill up and then record nothing more.
+    $log = "$root/logs/control.log";
+    foreach (['a', 'b'] as $letter) {
+        file_put_contents($log, str_repeat($letter, 1_000_001));
+        $gitDeployer->command('disable');
+        verify(!file_exists($log) && file_get_contents("$log.previous", false, null, 0, 1) === $letter && filesize("$log.previous") === 1_000_001, 'A full control.log must replace the previous one');
+    }
+    file_put_contents($log, 'recent');
+    $gitDeployer->command('disable');
+    verify(file_get_contents($log) === 'recent' && is_file("$log.previous"), 'A short control.log must stay');
     echo "Hosting deployer tests passed.\n";
 } finally {
     HostingDeployer::removeTree($root);

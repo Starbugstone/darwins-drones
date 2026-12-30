@@ -67,6 +67,8 @@ class HostingDeployer
             echo "Another deployment command holds the lock; skipping.\n";
             return;
         }
+        // run() stops writing at 2 MB, so rotate before that, as run.sh does for cron.log.
+        if (is_file($this->log) && filesize($this->log) > 1_000_000) rename($this->log, "$this->log.previous");
         // Reload after acquiring the lock. All state writers use this same lock.
         $this->state = is_file("$root/state/state.json") ? self::readJson("$root/state/state.json") : [];
         try {
@@ -270,13 +272,15 @@ class HostingDeployer
             $this->run(['npm', 'ci', '--include=dev', '--cache', "$work/npm-cache"], false, $frontend);
             $this->run(['npm', 'run', 'build'], false, $frontend);
             $output = "$frontend/".$this->config['frontend_output'];
+            // cp follows a linked output folder and writes through links that are already in its destination.
+            self::refuseLinks($output);
             if ($this->config['profile'] === 'symfony-vite') {
+                self::refuseLinks($backend, "$backend/public");
                 $this->run(['cp', '-R', "$output/.", "$backend/public/"]);
                 if (!rename($backend, $destination)) throw new RuntimeException('Cannot move build into releases.');
             } else {
                 mkdir("$destination/public", 0750, true);
                 $this->run(['cp', '-R', "$output/.", "$destination/public/"]);
-                self::refuseLinks($destination);
                 // A framework-neutral static SPA fallback; preserve a supplied .htaccess.
                 if (!is_file("$destination/public/.htaccess")) {
                     file_put_contents("$destination/public/.htaccess", "Options -Indexes -MultiViews\nDirectoryIndex index.html\nRewriteEngine On\nRewriteRule ^\\.well-known/acme-challenge/[A-Za-z0-9_-]+$ - [END]\nRewriteRule (^|/)\\. - [F,L]\nRewriteCond %{REQUEST_FILENAME} -f [OR]\nRewriteCond %{REQUEST_FILENAME} -d\nRewriteRule ^ - [L]\nRewriteRule ^ index.html [L]\n");
@@ -284,7 +288,7 @@ class HostingDeployer
             }
         }
         // Writing through a link would change a file outside the release, so look before the first write.
-        self::refuseLinks($destination);
+        self::refuseLinks($destination, "$destination/public");
         if (!is_file("$destination/public/index.html")) {
             throw new RuntimeException('Build must produce a real release directory with public/index.html.');
         }
@@ -294,20 +298,21 @@ class HostingDeployer
         // Keep application internals private.
         chmod($destination, 0755);
         chmod("$destination/public", 0755);
-        foreach (self::publicFiles($destination) as $file) chmod($file->getPathname(), $file->isDir() ? 0755 : 0644);
+        foreach (self::filesIn("$destination/public") as $file) chmod($file->getPathname(), $file->isDir() ? 0755 : 0644);
     }
 
-    private static function publicFiles(string $release): RecursiveIteratorIterator
+    private static function filesIn(string $folder): RecursiveIteratorIterator
     {
-        return new RecursiveIteratorIterator(new RecursiveDirectoryIterator("$release/public", FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::SELF_FIRST);
+        return new RecursiveIteratorIterator(new RecursiveDirectoryIterator($folder, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::SELF_FIRST);
     }
 
-    private static function refuseLinks(string $release): void
+    /** Every folder must be real. The last one must hold no links at any depth. */
+    private static function refuseLinks(string ...$folders): void
     {
-        if (is_link($release) || is_link("$release/public") || !is_dir("$release/public")) {
-            throw new RuntimeException('Build must produce a real release directory with public/index.html.');
+        foreach ($folders as $folder) {
+            if (is_link($folder) || !is_dir($folder)) throw new RuntimeException('Build must produce real directories for its public files.');
         }
-        foreach (self::publicFiles($release) as $file) {
+        foreach (self::filesIn($folder) as $file) {
             if ($file->isLink()) throw new RuntimeException('Public output must not contain symlinks.');
         }
     }
