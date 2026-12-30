@@ -37,6 +37,8 @@ const headingFocused = (page) => page.waitForFunction(() => document.activeEleme
 async function visit(page, hash) {
   await page.goto(`${start}#${hash}`);
   await main(page).getByRole('heading', { level: 1 }).waitFor();
+  // The shell adds each module's stylesheet on demand and draws without waiting for it.
+  await page.waitForFunction(() => [...document.querySelectorAll('link[rel=stylesheet]')].every((link) => link.sheet));
   await page.evaluate(() => document.fonts.ready);
 }
 
