@@ -55,7 +55,7 @@ it.each([
   vi.stubGlobal('document', { documentElement: { toggleAttribute() {} } })
   vi.stubGlobal('navigator', { language })
   vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: false }))
-  const report: Record<string, (mode?: StageRenderer) => void> = {}
+  const report: Record<string, (mode?: StageRenderer | 'starting') => void> = {}
   const page = (name: string) => ({
     emits: ['renderer'],
     setup(_: unknown, { emit }: SetupContext<['renderer']>) {
@@ -84,6 +84,8 @@ it.each([
   expect(await status()).toEqual(['webgl2', webgl])
 
   await router.push('/workshop')
+  report.hub('starting')
+  expect(await status()).toEqual(['starting', flat])
   report.hub('2d')
   expect(await status()).toEqual(['2d', fallback])
   report.hub('webgl2')

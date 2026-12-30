@@ -30,9 +30,9 @@ const destinations = ['training', 'bot', 'record', 'workshop', 'profile'] as con
 // The three bot pages share one kept-alive hub, so switching tabs keeps its state.
 const pageKey = computed(() => ['bot', 'record', 'workshop'].includes(String(route.name)) ? 'hub' : String(route.name))
 // Each page reports its own scene. A page that was put away can still report after the next one opens.
-const scenes = ref<Record<string, StageRenderer | undefined>>({})
+const scenes = ref<Record<string, StageRenderer | 'starting' | undefined>>({})
 const showTraining = (mode?: StageRenderer) => { scenes.value.training = mode }
-const showHub = (mode?: StageRenderer) => { scenes.value.hub = mode }
+const showHub = (mode?: StageRenderer | 'starting') => { scenes.value.hub = mode }
 const renderer = computed(() => scenes.value[pageKey.value])
 // Every page needs the selection, including a reload that opens on the bot page.
 void session.chooseBot()
@@ -55,7 +55,8 @@ const t = computed(() => lang.value === 'fr' ? {
 const graphicsStatus = computed(() => {
   if (!renderer.value) return t.value.off
   if (renderer.value === 'webgl2') return t.value.webgl
-  return use2d.value ? t.value.canvas : t.value.fallback
+  // While 3D starts, a flat picture is on show and nothing has failed.
+  return use2d.value || renderer.value === 'starting' ? t.value.canvas : t.value.fallback
 })
 
 function motionChanged() { syncMotion(motion.matches) }

@@ -23,7 +23,7 @@ import { saveLabel } from '../shell/saveLabel'
 import TrainingBar from '../shell/TrainingBar.vue'
 
 const props = defineProps<Preferences & { use2d?: boolean }>()
-const emit = defineEmits<{ renderer: [mode?: StageRenderer] }>()
+const emit = defineEmits<{ renderer: [mode?: StageRenderer | 'starting'] }>()
 const session = useSession()
 const guest = useGuestView()
 const route = useRoute()
@@ -67,10 +67,13 @@ function wear() {
   // A bot that couldn't take the look gets no cheer.
   if (worn.value) workshop.value?.celebrate()
 }
-// Only the workshop draws a scene here. While 3D Pip isn't on show, her flat portrait is.
-const live = ref(false)
-watch((): StageRenderer | undefined => tab.value !== 'workshop' || guest.status === 'choose' ? undefined : live.value ? 'webgl2' : '2d',
-  mode => emit('renderer', mode), { immediate: true })
+// Only the workshop draws a scene here. Her flat portrait shows until 3D Pip is ready, and that is no failure.
+const live = ref<boolean>()
+watch((): StageRenderer | 'starting' | undefined => {
+  if (tab.value !== 'workshop' || guest.status === 'choose') return
+  if (live.value) return 'webgl2'
+  return live.value === undefined && !props.use2d ? 'starting' : '2d'
+}, mode => emit('renderer', mode), { immediate: true })
 onActivated(() => { active.value = true; savedLook.value = profile.read().look })
 onDeactivated(() => { active.value = false })
 </script>

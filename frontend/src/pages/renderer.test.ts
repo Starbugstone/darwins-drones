@@ -1,6 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { expect, it, vi } from 'vitest'
-import { h, nextTick, ssrContextKey, type SetupContext } from 'vue'
+import { h, nextTick, ref, ssrContextKey, type SetupContext } from 'vue'
 import { useSession } from '../session'
 import { useBrowserTemplate } from '../workshop/browserTemplate'
 import { Item, renderer } from '../workshop/testPage'
@@ -38,8 +38,8 @@ it('reports 3D Pip on the Workshop page alone, and her flat portrait when 3D is 
   const session = useSession()
   const guest = { status: 'empty', choices: [], archived: 0, memoryOnly: false } as const
   session.memory = { ...session.memory, guest: { ...guest, choices: [] } }
-  const heard = vi.fn()
-  const app = renderer.createApp({ render: () => h(Bot, { lang: 'en', large: false, reduced: false, onRenderer: heard }) })
+  const heard = vi.fn(), use2d = ref(true)
+  const app = renderer.createApp({ render: () => h(Bot, { lang: 'en', large: false, reduced: false, use2d: use2d.value, onRenderer: heard }) })
   app.component('RouterLink', { render: () => null })
   app.provide(ssrContextKey, {})
   app.mount(new Item())
@@ -51,6 +51,9 @@ it('reports 3D Pip on the Workshop page alone, and her flat portrait when 3D is 
   expect(await last()).toEqual([undefined])
   stage.route.name = 'workshop'
   expect(await last()).toEqual(['2d'])
+  // Asked for 3D, the Workshop hasn't said yet whether it works.
+  use2d.value = false
+  expect(await last()).toEqual(['starting'])
   stage.show(true)
   expect(await last()).toEqual(['webgl2'])
   stage.route.name = 'record'
