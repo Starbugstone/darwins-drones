@@ -165,7 +165,7 @@ header nav [aria-current] { color: white; } header nav [aria-current]::before { 
 .wear button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-height: 2.75rem; padding: .4rem 1.1rem; border: 1px solid #3d7a99; border-radius: .5rem; background: #15304f; color: var(--cyan); font-weight: 800; }
 .wear button:enabled:hover:not([aria-disabled=true]) { background: #1f4468; color: white; } .wear [aria-disabled=true] { border-color: transparent; background: none; }
 /* The editor shows the same buttons under its own save. */
-.hub :is(.wear, .dw-wear) button:disabled { opacity: .55; }
+.hub :is(.wear, .dw-wear) button:disabled { opacity: .55; pointer-events: none; }
 .hub :is(.wear, .dw-wear) .fix { border-color: currentColor; background: #0d1d38; color: var(--amber); }
 [data-tab=workshop] header { margin-bottom: 1.5rem; }
 @media (min-width: 60rem) {
@@ -181,5 +181,8 @@ header nav [aria-current] { color: white; } header nav [aria-current]::before { 
   /* The Bot panel has these figures. Without them the tabs stay put between pages. */
   header p:not(.alarm) { display: none; }
   header nav a { flex: 1; text-align: center; padding-inline: .4rem; }
+}
+@media (forced-colors: active) {
+  .hub :is(.wear, .dw-wear) button:is(:disabled, [aria-disabled=true]) { color: GrayText; opacity: 1; filter: none; }
 }
 </style>
