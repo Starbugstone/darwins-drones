@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # CI runs this after its tests pass. It commits the static site and the installer, and nothing
 # else, to deploy-preprod or deploy-production. Those branches share no history with main.
-# Usage: publish-artifact.sh develop|main FULL_COMMIT_SHA
+# Usage: publish-artifact.sh develop|main FULL_COMMIT_SHA [WEB_TAR]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source_branch=${1:?Usage: publish-artifact.sh develop|main FULL_COMMIT_SHA}
@@ -27,14 +27,24 @@ holding=d1901b4a097e4cde675937e3cb06ed4c123602b7
   echo 'Expected the reviewed site/ holding page and .htaccess.' >&2; exit 1
 }
 git read-tree --prefix=installer/ "$sha:scripts/o2switch"
-git read-tree --prefix=public/ "$sha:site"
 if [[ "$source_branch" == develop ]]; then
-  reviewed=622ecbaf4024811f9a4763c1fd88a7befdcd3815
-  [[ "$(git ls-tree "$sha" arcade)" == "040000 tree $reviewed"$'\tarcade' ]] || {
-    echo 'Preprod requires the reviewed arcade/ tree. See docs/deployment.md.' >&2; exit 1
+  # Never unpack an unchecked build or execute anything from it in the write job.
+  archive=${3:?Preprod requires web.tar}
+  [[ -f "$archive" && ! -L "$archive" ]] || { echo 'Expected a regular web.tar.' >&2; exit 1; }
+  cp -- "$archive" "$work/web.tar"
+  reviewed=e8896f481dde3bbbc704df5fcdb0e6edb27c96b8a87aba0e1f30a6a768eae0b6
+  [[ "$(sha256sum < "$work/web.tar")" == "$reviewed  -" ]] || {
+    echo 'Preprod requires the reviewed web archive. See docs/deployment.md.' >&2; exit 1
   }
-  git update-index --force-remove public/index.html
-  git read-tree --prefix=public/ "$sha:arcade"
+  mkdir "$work/public"
+  tar -xf "$work/web.tar" -C "$work/public"
+  git --work-tree="$work" add -f -- public/index.html public/assets
+  git update-index --add --cacheinfo 100644 "$(git rev-parse "$sha:site/.htaccess")" public/.htaccess
+  [[ "$(git write-tree --prefix=public/)" == 227e6387603cd162880a993dfa3df9e47f34b760 ]] || {
+    echo 'Unexpected preprod public tree.' >&2; exit 1
+  }
+else
+  git read-tree --prefix=public/ "$sha:site"
 fi
 record=$(printf '{"branch":"%s","commit":"%s"}\n' "$source_branch" "$sha" | git hash-object -w --stdin)
 git update-index --add --cacheinfo 100644 "$record" source.json

@@ -2,9 +2,13 @@
 
 Train Pip to fly through cartoon caves. You choose the course and rewards. The pilots steer. Each generation shares three fresh caves. Top pilots and their variants join the next generation alongside new random pilots.
 
+## Play in your browser
+
+[Open the preprod game](https://preprod.darwins-drones.starbugstone.com/) and [start in Open chamber](docs/training/first-run.md#start-in-open-chamber). Training runs on your device. Use the same browser profile and preprod address to return to a saved bot. Clearing site data removes those saves. The offline copy has separate storage.
+
 ## Play locally
 
-The game runs offline in your browser. There is no hosted game. The public pages show a mock and a holding page.
+For a standalone copy you can open without a connection, follow these steps.
 
 1. [Build the offline game](docs/training/build.md#choose-the-source) from `develop`. The default branch, `main`, lacks the game build.
 2. Before you play, [copy the game to a permanent folder](docs/training/build.md#keep-a-permanent-copy). Open that copy in your browser.
@@ -25,7 +29,7 @@ The game saves each bot's progress locally. Before you close the game, check for
 | [Phase 0 results](docs/phase-0-results.md) | Measurements, hosting constraints, worker architecture and ranked release checks. |
 | [Phase 0 runbook](docs/phase-0.md) | Reproduction steps and the synthetic test scripts. |
 | [First experiment](docs/first-experiment.md) | Original single-room protocol, [results to record](docs/first-experiment.md#record-the-results), and [handoff evidence](AGENTS.md#handoff-evidence). |
-| [Deployment](docs/deployment.md) | Hosting the static mock on preprod and the holding page on production, with installation and rollback instructions. |
+| [Deployment](docs/deployment.md) | Hosting the playable preview on preprod and the holding page on production, with installation and rollback instructions. |
 
 ## Run the synthetic benchmark
 

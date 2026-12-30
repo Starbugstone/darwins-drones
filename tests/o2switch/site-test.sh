@@ -2,14 +2,18 @@
 # Follows a release from CI to the browser in a disposable home: publishes the artifact, clones
 # and installs it as docs/deployment.md says, deploys with the real controller, serves the
 # document root with Apache, then rolls back.
-# Needs Git, PHP and Docker. Run: site-test.sh preprod|production
+# Needs Git, PHP and Docker. For the preprod build and Chromium setup see docs/deployment.md.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
-target=${1:?Usage: site-test.sh preprod|production}
+target=${1:?Usage: site-test.sh production | preprod GAME_DIRECTORY}
 case "$target" in
-  preprod) branch=develop other=main other_target=production host=preprod.darwins-drones.starbugstone.com ;;
+  preprod)
+    branch=develop other=main other_target=production host=preprod.darwins-drones.starbugstone.com
+    game=$(realpath "${2:?Build preprod first (see docs/deployment.md)}")
+    archive="$game/web.tar"
+    ;;
   production) branch=main other=develop other_target=preprod host=darwins-drones.starbugstone.com ;;
   *) fail 'choose preprod or production' ;;
 esac
@@ -32,7 +36,6 @@ export GIT_AUTHOR_NAME='Site Test' GIT_AUTHOR_EMAIL=test@localhost GIT_COMMITTER
 export GIT_ALLOW_PROTOCOL=file
 mkdir -p "$seed"
 inputs=(site scripts/o2switch scripts/publish-artifact.sh)
-if [[ "$target" == preprod ]]; then inputs+=(arcade); fi
 git ls-files -coz --exclude-standard -- "${inputs[@]}" | while IFS= read -r -d '' file; do [[ ! -e "$file" && ! -L "$file" ]] || printf '%s\0' "$file"; done \
   | tar --null -T - -cf - | tar -xf - -C "$seed"
 git init -q --bare "$origin"
@@ -46,22 +49,36 @@ commit() {
 }
 publish() { bash "$seed/scripts/publish-artifact.sh" "$@"; }
 
-# The previous deploy-preprod carried the same holding page as production. Recreate it
-# independently so the controller has a successful release it can really roll back to.
+# Seed the previous mock independently of the new publisher. Production only needs a
+# deliberately mislabelled artifact for the cross-target refusal at the end.
 legacy_preprod() {
   local legacy="$work/legacy"
   if [[ ! -d "$legacy" ]]; then
     git init -q "$legacy"
-    cp -R "$seed/site" "$legacy/public"
+    if [[ "$target" == preprod ]]; then
+      cp -R "$game/arcade" "$legacy/public"
+      cp "$seed/site/.htaccess" "$legacy/public/"
+    else
+      cp -R "$seed/site" "$legacy/public"
+    fi
     cp -R "$seed/scripts/o2switch" "$legacy/installer"
   fi
   printf '{"branch":"develop","commit":"%s"}\n' "$1" > "$legacy/source.json"
   git -C "$legacy" add -f public installer source.json
-  git -C "$legacy" -c commit.gpgsign=false commit -qm 'Previous preprod holding page'
+  git -C "$legacy" -c commit.gpgsign=false commit -qm 'Previous preprod artifact'
   git -C "$legacy" push -q "$origin" HEAD:refs/heads/deploy-preprod
 }
 sha=$(commit 'Disposable test source')
-if [[ "$target" == preprod ]]; then legacy_preprod "$sha"; else publish "$branch" "$sha"; fi
+holding=d1901b4a097e4cde675937e3cb06ed4c123602b7
+if [[ "$target" == preprod ]]; then
+  previous=7cab5eb01a2896a7580956974b9d6fe5068cf9fa
+  payload=227e6387603cd162880a993dfa3df9e47f34b760
+  legacy_preprod "$sha"
+else
+  previous=$holding
+  payload=$holding
+  publish "$branch" "$sha"
+fi
 if git -C "$origin" rev-parse -q --verify "refs/heads/deploy-$other_target" >/dev/null; then fail "publishing $branch must not touch $other_target"; fi
 if publish feature "$sha" >/dev/null 2>&1; then fail 'only develop and main may be published'; fi
 
@@ -77,7 +94,6 @@ HOME="$work" bash "$checkout/installer/install.sh" "$target" "$php_bin"
 
 # Check each complete artifact tree and its only possible parent. No source history,
 # private manifest, host-generated marker or unlisted installer file may travel with it.
-holding=d1901b4a097e4cde675937e3cb06ed4c123602b7
 installer=$(git -C "$seed" rev-parse "$sha:scripts/o2switch")
 [[ "$(git -C "$seed" ls-tree -r --name-only "$installer")" == "$(printf '%s\n' build.sh controller.php deploy.php install.sh run.sh target.php)" ]] || fail 'unexpected installer inventory'
 check_received() {
@@ -87,7 +103,7 @@ check_received() {
   [[ "$(git -C "$checkout" ls-tree "$ref")" == "$expected" ]] || fail "unexpected $target artifact tree"
   [[ "$(git -C "$checkout" show -s --format=%P "$ref")" == "$parent" ]] || fail "unexpected $target history"
 }
-check_received HEAD "$sha" "$holding"
+check_received HEAD "$sha" "$previous"
 
 cat > "$work/httpd.conf" <<CONF
 ServerRoot /usr/local/apache2
@@ -138,6 +154,7 @@ check_release() {
   git -C "$checkout" archive "$ref:public" | tar -xf - -C "$expected"
   printf '%s\n' "$id" > "$expected/release.txt"
   diff -r --no-dereference "$expected" "$public"
+  find "$public" ! \( -type d -perm 0755 -o -type f -perm 0644 \) -print | cmp - /dev/null || fail 'unexpected release types or permissions'
   cmp site/.htaccess "$public/.htaccess"
   curl --fail --silent "$base/" | cmp - "$expected/index.html"
   curl --fail --silent "$base/release.txt" | cmp - "$expected/release.txt"
@@ -147,41 +164,66 @@ check_release() {
     [[ "$(header "$path" Cache-Control)" == no-cache ]] || fail "$path must be rechecked on every visit"
     [[ "$(header "$path" X-Robots-Tag)" == 'noindex, nofollow' ]] || fail "$path must not be indexed"
   done
-  for path in /missing /installer/ /source.json /deployment.json /arcade/ /scripts/ /reviewed.sha256; do expect_status 404 "$path"; done
+  for path in /missing /installer/ /source.json /deployment.json /arcade/ /scripts/ /reviewed.sha256 /preprod.sha256 /web.tar /src/main.ts /index.html.map; do expect_status 404 "$path"; done
+}
+check_previous() {
+  check_release HEAD "$sha"
+  if [[ "$target" == production ]]; then
+    curl --silent "$base/" | cmp - site/index.html
+    expect_status 404 /app.js
+    expect_status 404 /club/
+  else
+    (cd "$public" && find . -type f ! -path ./.htaccess ! -path ./release.txt -printf '%P\0' \
+      | LC_ALL=C sort -z | xargs -0 sha256sum) > "$work/mock.sha256"
+    echo "76a98788804847b059040ede40da2b56aa3f0c46f64c1eb8c24e772c55c5c204  $work/mock.sha256" | sha256sum -c -
+    while read -r _ path; do
+      curl --fail --silent "$base/$path" | cmp - "$public/$path"
+    done < "$work/mock.sha256"
+    for path in club tiles; do curl --fail --silent "$base/$path/" | cmp - "$public/$path/index.html"; done
+  fi
 }
 must check
 must deploy
 first=$(current)
-check_release HEAD "$sha"
-curl --silent "$base/" | cmp - site/index.html
+check_previous
 
-# Exercise the pin against committed changes, including modes that a byte-only check misses.
-payload=$holding
+reject() {
+  local reason=$1
+  shift
+  if publish "$branch" "$@" > "$work/refusal.log" 2>&1; then fail 'unexpected publication'; fi
+  grep -Fq "$reason" "$work/refusal.log" || { cat "$work/refusal.log"; fail "expected $reason"; }
+  [[ "$(git -C "$origin" rev-parse "deploy-$target")" == "$(git -C "$checkout" rev-parse HEAD)" ]] || fail 'refusal moved the artifact'
+}
 if [[ "$target" == preprod ]]; then
-  reject_preview() {
-    if publish develop "$1" > "$work/refusal.log" 2>&1; then fail 'an unreviewed tree must fail publication'; fi
-    grep -Fq 'requires the reviewed arcade/ tree' "$work/refusal.log"
-    [[ "$(git -C "$origin" rev-parse deploy-preprod)" == "$(git -C "$checkout" rev-parse HEAD)" ]] || fail 'refusal moved preprod'
-  }
-  if [[ "$(git -C "$seed" ls-tree "$sha" arcade)" == $'040000 tree 622ecbaf4024811f9a4763c1fd88a7befdcd3815\tarcade' ]]; then
-    payload=$({ git -C "$seed" ls-tree "$sha:site" .htaccess; git -C "$seed" ls-tree "$sha:arcade"; } | git -C "$seed" mktree)
-    for change in missing extra changed executable symlink; do
-      file="$seed/arcade/replay/view.js"
-      case "$change" in
-        missing) rm "$file" ;;
-        extra) touch "$seed/arcade/extra.txt" ;;
-        changed) echo 'draft' >> "$file" ;;
-        executable) chmod +x "$file" ;;
-        symlink) ln -sf ../app.js "$file" ;;
-      esac
-      reject_preview "$(commit "$change preview file")"
-      git -C "$seed" restore --source="$sha" --worktree arcade
-    done
-  fi
-else
-  mkdir "$seed/arcade"
-  echo 'unreviewed' > "$seed/arcade/index.html"
+  reject 'requires web.tar' "$sha"
+  ln -s "$archive" "$work/link.tar"
+  reject 'regular web.tar' "$sha" "$work/link.tar"
+  for change in missing extra hidden changed executable directory symlink; do
+    dist="$work/$change"
+    cp -a "$game/frontend/dist" "$dist"
+    case "$change" in
+      missing) rm "$dist"/assets/training.worker-*.js ;;
+      extra) touch "$dist/assets/index.js.map" ;;
+      hidden) touch "$dist/.env" ;;
+      changed) echo 'draft' >> "$dist/index.html" ;;
+      executable) chmod +x "$dist/index.html" ;;
+      directory) chmod 0750 "$dist/assets" ;;
+      symlink) ln -s ../index.html "$dist/assets/.link" ;;
+    esac
+    if [[ "$change" == symlink ]]; then
+      if bash scripts/package-preprod.sh "$dist" > /dev/null 2>&1; then fail 'packaged a hidden link'; fi
+      tar -cf "$work/bad.tar" -C "$dist" .
+    else
+      bash scripts/package-preprod.sh "$dist" > "$work/bad.tar"
+    fi
+    reject 'reviewed web archive' "$sha" "$work/bad.tar"
+  done
 fi
+chmod +x "$seed/site/index.html"
+reject 'reviewed site/' "$(commit 'Changed holding page mode')" "${archive:-}"
+chmod -x "$seed/site/index.html"
+mkdir "$seed/arcade"
+echo 'unreviewed' > "$seed/arcade/index.html"
 
 # A second release, a late re-run of the first one's CI, then a rollback.
 echo 'private source file' > "$seed/draft.txt"
@@ -190,17 +232,8 @@ publish "$branch" "$sha" | grep -q 'nothing published' || fail 'an old commit mu
 must enable
 must poll
 [[ "$(current)" == "$first" ]] || fail 'a commit without a published artifact must not deploy'
-if [[ "$target" == preprod && "$payload" == "$holding" ]]; then
-  # Both tests also run on main. If the draft has moved, prove refusal and exercise
-  # the full controller cycle with a second legacy fixture on that branch only.
-  reject_preview "$second"
-  [[ ${GITHUB_BASE_REF:-${GITHUB_REF_NAME:-}} == main ]] || fail 'the preprod preview needs a reviewed tree'
-  echo 'Preprod correctly refused the draft. Checking holding-page rollback for main.'
-  legacy_preprod "$second"
-else
-  publish "$branch" "$second"
-  publish "$branch" "$second" | grep -q 'already published' || fail 'publishing twice must change nothing'
-fi
+publish "$branch" "$second" "${archive:-$work/missing.tar}"
+publish "$branch" "$second" "${archive:-$work/missing.tar}" | grep -q 'already published' || fail 'publishing twice must change nothing'
 if git -C "$origin" rev-parse -q --verify "refs/heads/deploy-$other_target" >/dev/null; then fail "publishing $branch must not touch $other_target"; fi
 must poll
 check_received FETCH_HEAD "$second" "$payload" "$(git -C "$checkout" rev-parse HEAD)"
@@ -209,14 +242,17 @@ if [[ "$payload" == "$holding" ]]; then
   curl --silent "$base/" | cmp - site/index.html
   expect_status 404 /app.js
 else
-  # Recompute the approved SHA-256 inventory independently of the Git tree pin.
-  (cd "$public" && find . -type f ! -path ./.htaccess ! -path ./release.txt -printf '%P\0' \
-    | LC_ALL=C sort -z | xargs -0 sha256sum) > "$work/reviewed.sha256"
-  echo "76a98788804847b059040ede40da2b56aa3f0c46f64c1eb8c24e772c55c5c204  $work/reviewed.sha256" | sha256sum -c -
+  # Compare every path and response against the independently reviewed inventory.
+  (cd "$public" && find . -type f ! -path ./release.txt -printf '%P\0' \
+    | LC_ALL=C sort -z | xargs -0 sha256sum) | cmp - tests/o2switch/preprod.sha256
   while read -r _ path; do
+    [[ "$path" != .htaccess ]] || continue
     curl --fail --silent "$base/$path" | cmp - "$public/$path"
-  done < "$work/reviewed.sha256"
-  for path in club tiles; do curl --fail --silent "$base/$path/" | cmp - "$public/$path/index.html"; done
+    [[ "$(header "/$path" X-Robots-Tag)" == 'noindex, nofollow' ]] || fail "$path may be indexed"
+  done < tests/o2switch/preprod.sha256
+  expect_status 404 /app.js
+  expect_status 404 /club/
+  PLAYWRIGHT_ROOT="$game/arcade-tests" node tests/o2switch/play-preprod.mjs "$base"
 fi
 token=check-http01
 mkdir -p "$public/.well-known/acme-challenge"
@@ -232,10 +268,12 @@ redirect() { curl --silent --output /dev/null --write-out '%{http_code} %{redire
 
 must rollback "$first"
 [[ "$(curl --silent "$base/release.txt")" == "$first" && ! -e "$root/state/enabled" ]] || fail 'rollback must restore the first release and pause polling'
-check_release HEAD "$sha"
-curl --silent "$base/" | cmp - site/index.html
-expect_status 404 /app.js
-expect_status 404 /club/
+check_previous
+if [[ "$target" == preprod ]]; then
+  while read -r _ path; do
+    if [[ "$path" == assets/* ]]; then expect_status 404 "/$path"; fi
+  done < tests/o2switch/preprod.sha256
+fi
 
 # The other target's artifact on this target's branch must be refused.
 if [[ "$other" == develop ]]; then

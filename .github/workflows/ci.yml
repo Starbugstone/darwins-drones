@@ -14,8 +14,11 @@ concurrency:
   cancel-in-progress: true
 jobs:
   hosting:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      PREPROD: ${{ (github.base_ref || github.ref_name) == 'develop' }}
+      CHROME_BIN: ''
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -31,10 +34,41 @@ jobs:
           bash tests/o2switch/install-targets-test.sh
           php tests/o2switch/deploy-test.php
           php tests/o2switch/health-test.php
-      - name: Publish, deploy and roll back each target locally behind Apache
+      - name: Check production in isolation behind Apache
+        run: bash tests/o2switch/site-test.sh production
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6
+        if: env.PREPROD == 'true'
+        with:
+          node-version: '24.19.0'
+          package-manager-cache: false
+      - name: Build the frozen game and test preprod deployment, play and rollback
+        if: env.PREPROD == 'true'
+        env:
+          RUSTUP_TOOLCHAIN: '1.85.0'
         run: |
-          bash tests/o2switch/site-test.sh preprod
-          bash tests/o2switch/site-test.sh production
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update --target wasm32-unknown-unknown
+          game="$RUNNER_TEMP/game"
+          bash scripts/build-preprod.sh "$game"
+          npm ci --prefix "$game/arcade-tests" --ignore-scripts --no-audit --no-fund
+          "$game/arcade-tests/node_modules/.bin/playwright" install --with-deps --only-shell chromium
+          bash tests/o2switch/site-test.sh preprod "$game"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: env.PREPROD == 'true'
+        with:
+          path: ${{ runner.temp }}/game/web.tar
+          archive: false
+          if-no-files-found: error
+          retention-days: 1
+      # Exercise the same raw transfer on PRs before it reaches the publish job.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: env.PREPROD == 'true' && github.event_name == 'pull_request'
+        with:
+          name: web.tar
+          path: ${{ runner.temp }}/incoming
+          skip-decompress: true
+      - name: Verify the transferred archive
+        if: env.PREPROD == 'true' && github.event_name == 'pull_request'
+        run: cmp "$RUNNER_TEMP/game/web.tar" "$RUNNER_TEMP/incoming/web.tar"
   publish:
     needs: [hosting]
     if: github.event_name == 'push'
@@ -43,6 +77,12 @@ jobs:
     permissions:
       contents: write # Pushes the deploy-* branch with the workflow's own short-lived token.
     steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: github.ref == 'refs/heads/develop'
+        with:
+          name: web.tar
+          path: ${{ runner.temp }}/incoming
+          skip-decompress: true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Publish the static site for o2switch
         env:
@@ -52,4 +92,4 @@ jobs:
           GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
           GIT_COMMITTER_NAME: github-actions[bot]
           GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
-        run: bash scripts/publish-artifact.sh "$SOURCE_BRANCH" "$SOURCE_SHA"
+        run: bash scripts/publish-artifact.sh "$SOURCE_BRANCH" "$SOURCE_SHA" "$RUNNER_TEMP/incoming/web.tar"
