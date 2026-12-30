@@ -256,6 +256,31 @@ it('keeps both rings together on identical recordings but never borrows a hit fo
   stage.dispose()
 })
 
+it('marks a crash once when both roles show the same recording', () => {
+  const { ctx, stage, props, names } = testStage()
+  const styles: string[] = []
+  Object.defineProperty(ctx, 'fillStyle', { set: (style: string) => { styles.push(style) } })
+  const tape: Tape = {
+    length: 128, screenWidth: 64, height: 44, gate: 64, finish: 123,
+    floor: [[0, 4], [128, 4]], roof: [[0, 35], [128, 35]],
+    frames: [[7000, 124, 20, 0, 100], [7200, 126.75, 19, 0, 0]].map(frame),
+  }
+  const run = { finished: false, checkpoint: false, progress: 0, ms: 7200, hp: 0, tape }
+  const leadEvents = [hit(7200, 126.75, 19, 0, 0), { t: 7200, kind: 'loss' as const }]
+  const latest = { ...run, tape: { ...tape, leadEvents } }
+  const stats = { trials: 1, completion: 0, progress: 0, meanHp: 0, medianMs: null }
+  const same = { seed: 1, early: structuredClone(run), latest, earlyStats: stats, latestStats: stats }
+  const tied = { ...same, early: structuredClone(run) }
+  tied.early.tape.frames[0]!.x = 123
+  const poofs = (comparison: typeof same) => {
+    styles.length = 0
+    stage.render({ ...props, comparison, timeMs: 7200 }, 968, 557, 1, true, true, names)
+    return styles.filter(style => style === '#b9a4ea').length
+  }
+  for (const [pair, expected] of [[same, 1], [tied, 2], [same, 1]] as const) expect(poofs(pair)).toBe(expected)
+  stage.dispose()
+})
+
 it.each(['manual', 'unavailable', 'failed'])('uses a visible 2D portrait with %s graphics', reason => {
   const gl = surface()
   if (reason === 'unavailable') vi.mocked(gl.getContext).mockReturnValue(null)

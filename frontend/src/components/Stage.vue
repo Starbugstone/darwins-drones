@@ -65,12 +65,15 @@ const description = computed(() => {
       ? ` The centre of the character must cross the ${count} illuminated checkpoints in order from left to right, then the checkered finish.`
       : ' The centre of the character must cross the light from left to right at checkpoint 01, then at the checkered finish.')
       + (windowed ? ' Passing outside the light is possible but does not count.' : ' Each opening spans the full height of the cave.')
+  // Explain the puff only when a displayed recording really ends without HP.
+  const puff = fr.value ? ' Un nuage rond signale un crash à zéro PV.' : ' A round puff marks a crash at zero HP.'
   if (props.sample) {
     const n = visibleCount(props.sample, props.visible)
     const generation = props.sample.generation
+    const crash = props.sample.tracks.slice(0, n).some(track => track.at(-1)?.[4] === 0)
     return (fr.value
       ? `Entraînement, génération ${generation}. ${n} ${n === 1 ? 'pilote visible' : 'pilotes visibles'}. Un carré indique la fin du vol.`
-      : `Training, generation ${generation}. Showing ${n} ${n === 1 ? 'pilot' : 'pilots'}. A square marks a stopped flight.`) + gates + framing.value
+      : `Training, generation ${generation}. Showing ${n} ${n === 1 ? 'pilot' : 'pilots'}. A square marks a stopped flight.`) + (crash ? puff : '') + gates + framing.value
   }
   if (!props.comparison) return fr.value
     ? `Aperçu de ${name.value} dans la grotte de cristal. Aucun vol n’est affiché.`
@@ -78,7 +81,8 @@ const description = computed(() => {
   const titles = props.replayGeneration
     ? replayLabels(props.lang, props.replayGeneration, props.inherited, props.earlierReplay, props.pinned)
     : tags.value
-  return describeReplay(props.lang, name.value, props.comparison, titles) + gates + framing.value
+  const crash = props.comparison.early.hp === 0 || props.comparison.latest.hp === 0
+  return describeReplay(props.lang, name.value, props.comparison, titles) + (crash ? puff : '') + gates + framing.value
 })
 
 let stage: ReturnType<typeof createStage> | undefined

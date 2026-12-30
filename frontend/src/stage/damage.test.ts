@@ -1,0 +1,295 @@
+import { expect, it } from 'vitest'
+import type { FlightEvent, Frame, Sample } from '../types'
+import { bodyAt, readDamage } from './damage'
+import { damageEffects, effectClock } from './damageEffects'
+import { flightTimeline } from './flightTimeline'
+import { flightRadius } from './hitbox'
+import { emptyPose, fitCave, makeCamera } from './replay'
+import type { PipPerformance } from './reaction'
+
+const cave: Sample = {
+  generation: 1, length: 96, height: 44, gate: 78, finish: 88,
+  floor: [[0, 4], [68, 4], [76, 6], [80, 6], [88, 4], [96, 4]],
+  roof: [[0, 35], [96, 35]], tracks: [],
+}
+// A scrape along the floor, a blunt drop, then a fatal hit on the last tick.
+const track = [
+  [0, 40, 8, 0, 100], [200, 44, 6, 0, 100], [400, 48, 5.6, .2, 92], [1000, 52, 9, 0, 92],
+  [1200, 52, 5.5, 0, 52], [2000, 56, 7, 0, 52], [2200, 57, 5.25, .4, 0],
+]
+const events = (): FlightEvent[] => [
+  { t: 300, kind: 'impact', hp: 92, pose: [46, 5.25, .1] },
+  { t: 1100, kind: 'impact', hp: 52, pose: [52, 5.25, 0] },
+  { t: 2200, kind: 'impact', hp: 0, pose: [57, 5.25, .4] }, { t: 2200, kind: 'loss' },
+]
+const copy = () => track.map(p => [...p])
+
+it('places recorded hits on the wall and reads the direction of a scrape', () => {
+  const { hits, crash } = readDamage(copy(), cave, events())
+  expect(crash).toBe(true)
+  expect(hits.map(h => [h.t, h.hp, h.loss])).toEqual([[300, 92, 8], [1100, 52, 40], [2200, 0, 52]])
+  for (const [i, x] of [46, 52, 57].entries()) {
+    const hit = hits[i]!
+    for (const [value, expected] of [[hit.x, x], [hit.y, 4], [hit.nx, 0], [hit.ny, 1]]) expect(value).toBeCloseTo(expected!)
+    expect(hits[i]!.grooves).toHaveLength(3)
+    for (const line of hits[i]!.grooves!) for (let k = 1; k < line.length; k += 2) expect(line[k]).toBeCloseTo(4)
+  }
+  expect(hits[0]!.slide).toBeGreaterThan(.8)
+  expect(hits[0]!.drift).toBeCloseTo(.02) // 2 units along the floor in 100 ms
+  expect(Math.abs(hits[1]!.slide)).toBeLessThan(.2)
+  expect(hits.map(h => h.burst)).toEqual([false, true, true])
+  // The struck side is below Pip and keeps turning with her.
+  expect(hits[0]!.scuff).toBeCloseTo(Math.PI / 2 + .1)
+})
+
+it('keeps the sparks of a fast scrape ahead of the pilot who made them', () => {
+  const line = [[0, 20, 6, 0, 100], [200, 29, 5.4, 0, 100], [400, 38, 5.25, 0, 97], [800, 56, 5.25, 0, 97]]
+  const damage = readDamage(line, cave, [{ t: 300, kind: 'impact', hp: 97, pose: [33.5, 5.25, 0] }])
+  const { view } = makeCamera(fitCave(968, 557, cave))
+  for (const age of [60, 150]) {
+    const body = emptyPose()
+    bodyAt(body, damage, 300 + age)
+    const heads = draw([damage], 300 + age).filter(entry => entry.startsWith('lineTo')).map(entry => Number(entry.split(/[ ,]/)[1]))
+    expect(heads.filter(x => x > view.x(body.x) + 12).length).toBeGreaterThan(2)
+  }
+})
+
+it('never claims a wall or direction for other pilots, older recordings or incomplete events', () => {
+  const frames = track.map(([t, x, y, a, hp]): Frame => ({ t, x, y, a, hp, rays: [], memory: [] }))
+  const bare = events().map(({ t, kind }) => ({ t, kind }))
+  for (const { hits, crash } of [readDamage(copy(), cave), readDamage(frames, cave), readDamage(copy(), cave, bare)]) {
+    expect(crash).toBe(true)
+    expect(hits.map(h => [h.t, h.loss])).toEqual([[400, 8], [1200, 40], [2200, 52]])
+    for (const hit of hits) {
+      expect(hit).toMatchObject({ nx: 0, ny: 0, slide: 0 })
+      expect(hit.grooves).toBeUndefined()
+    }
+  }
+})
+
+it('spaces starbursts and still cues through a rattling landing and bounds the scuffs', () => {
+  const rattle = Array.from({ length: 80 }, (_, i): FlightEvent =>
+    ({ t: 300 + i * 9, kind: 'impact', hp: 99 - i, pose: [46 + i * .1, 5.25, i] }))
+  rattle.push({ t: 1100, kind: 'impact', hp: 2, pose: [52, 5.25, 0] }, { t: 1300, kind: 'impact', hp: 0, pose: [52, 5.25, 0] })
+  const { hits } = readDamage(copy(), cave, rattle)
+  const cues = hits.filter(h => h.cue)
+  for (let i = 1; i < cues.length; i++) expect(cues[i]!.t - cues[i - 1]!.t).toBeGreaterThanOrEqual(420)
+  expect(hits.filter(h => h.burst)).toHaveLength(1)
+  expect(hits.filter(h => h.scuff !== undefined).length).toBeLessThanOrEqual(7)
+})
+
+const face = (p: Partial<PipPerformance>): PipPerformance =>
+  ({ mood: 'sad', timeMs: 2200, ageMs: 0, animated: true, ended: true, intensity: 1, ...p })
+
+it('follows the ending beat for the lead and rests where a seek lands', () => {
+  expect(effectClock(2200, 900, face({ ended: false }))).toBe(900)
+  expect(effectClock(2200, 2200, face({ mood: 'surprised', endingBeat: true, ageMs: 90 }))).toBe(2290)
+  expect(effectClock(2200, 2200, face({}))).toBe(Infinity)
+  expect(effectClock(2200, 2200, face({ endingBeat: true, animated: false }))).toBe(Infinity)
+  expect(effectClock(2200, 2500)).toBe(2500)
+})
+
+it.each([
+  ['a hit on the last tick', 2200, 'loss'], ['a hit 8 ms before the end', 2192, 'loss'],
+  ['a hit 219 ms before the end', 1981, 'timeout'], ['a finish 8 ms after a hit', 2192, 'finish'],
+  ['a gasp that is already over', 1980, 'timeout'], ['no hit at all', undefined, 'timeout'],
+] as const)('runs the ending clock forward without a jump after %s', (_, hitAt, kind) => {
+  const hp = kind === 'loss' ? 0 : 60
+  const poses = [...copy().slice(0, 1), [2200, 57, 5.25, .4, hitAt ? hp : 100]]
+  const leadEvents: FlightEvent[] = hitAt ? [{ t: hitAt, kind: 'impact', hp, pose: [57, 5.25, .4] }] : []
+  leadEvents.push({ t: 2200, kind })
+  const { end, endingMs, at } = flightTimeline({ ...cave, tracks: [poses], leadEvents })!
+  expect(endingMs).toBeGreaterThanOrEqual(600)
+  for (let age = 0; age < endingMs; age++) expect(effectClock(end, end, at(end, true, age))).toBe(end + age)
+  expect(effectClock(end, end, at(end, true, endingMs))).toBe(Infinity)
+  expect(effectClock(end, end, at(end, true))).toBe(Infinity)
+})
+
+function recorder() {
+  const log: string[] = []
+  const store: Record<string, unknown> = { globalAlpha: 1 }
+  const ctx = new Proxy(store, {
+    get: (_, key: string) => key in store ? store[key] : (...args: number[]) => {
+      for (const n of args) if (typeof n === 'number') expect(n).not.toBeNaN()
+      log.push(`${key} ${args.join()}`)
+    },
+    set(_, key: string, value) {
+      log.push(`${key}=${value}`)
+      store[key] = value
+      return true
+    },
+  }) as unknown as CanvasRenderingContext2D
+  return { ctx, log }
+}
+
+const poofInk = '#b9a4ea'
+const kept: NonNullable<Parameters<typeof damageEffects>[0]> = []
+const effects = damageEffects(kept)
+const camera = makeCamera(fitCave(968, 557, cave))
+function draw(flights: ReturnType<typeof readDamage>[], ms: number, moving = true, performance?: PipPerformance) {
+  const { ctx, log } = recorder()
+  effects.begin(ms, moving, flights.length)
+  flights.forEach((damage, i) => effects.add(damage, i ? undefined : performance))
+  effects.behind(ctx, camera.view, 12)
+  effects.around(ctx, camera.view, 12, { ...emptyPose(), index: 0, x: 50, y: 8 })
+  effects.scuffs(ctx, 300, 200, 12, .3)
+  return log
+}
+
+it('draws nothing before the first hit and repeats every moment exactly after seeking', () => {
+  const lead = readDamage(copy(), cave, events()), other = readDamage(copy(), cave)
+  expect(draw([lead, other], 299)).toEqual([])
+  const times = [300, 330, 420, 1100, 1180, 1900]
+  const played = times.map(ms => draw([lead, other], ms))
+  for (const log of played) expect(log.length).toBeGreaterThan(0)
+  expect(new Set(played.map(String)).size).toBe(times.length)
+  for (const i of [4, 0, 5, 2, 1, 3]) expect(draw([lead, other], times[i]!)).toEqual(played[i])
+  expect(draw([lead, other], 299)).toEqual([])
+})
+
+it('saves the poof for zero HP after the gasp and never for a timeout, finish or landing', () => {
+  const lead = readDamage(copy(), cave, events())
+  const beat = (p: Partial<PipPerformance>) => String(draw([lead], 2200, true, face({ endingBeat: true, ...p })))
+  expect(String(draw([lead], 2199, true, face({ ended: false })))).not.toContain(poofInk)
+  expect(beat({ mood: 'surprised', ageMs: 219 })).not.toContain(poofInk)
+  const seek = draw([lead], 2200, true, face({}))
+  expect(String(seek)).toContain(poofInk)
+  expect(draw([lead], 2900, true, face({}))).toEqual(seek)
+  for (const kind of ['finish', 'timeout'] as const) {
+    const alive = copy().slice(0, 6)
+    const damage = readDamage(alive, cave, [...events().slice(0, 2), { t: 2000, kind }])
+    for (const ms of [2000, 2300, 9000]) expect(String(draw([damage], ms))).not.toContain(poofInk)
+  }
+  const gentle = readDamage([[0, 40, 8, 0, 100], [900, 42, 5.25, 0, 100]], cave, [{ t: 900, kind: 'timeout' }])
+  expect(draw([gentle], 900)).toEqual([])
+})
+
+it('starts the poof when the gasp of a hit just before the end is over', () => {
+  const poses = copy()
+  poses.at(-1)![0] = 2208
+  const leadEvents = events()
+  leadEvents.at(-1)!.t = 2208 // The fatal hit stays at 2200.
+  const { end, at } = flightTimeline({ ...cave, tracks: [poses], leadEvents })!
+  const lead = readDamage(poses, cave, leadEvents)
+  const ending = (age: number) => {
+    const performance = at(end, true, age)
+    return [performance.mood, String(draw([lead], end, true, performance)).includes(poofInk)]
+  }
+  for (const age of [211, 212, 0, 211]) expect(ending(age)).toEqual(age < 212 ? ['surprised', false] : ['sad', true])
+})
+
+// Everything drawn behind the pilot, as the bounds of each point or circle.
+function reach(damage: ReturnType<typeof readDamage>, ms: number, moving: boolean, view: ReturnType<typeof fitCave>, part: 'behind' | 'around' = 'behind') {
+  const { ctx, log } = recorder()
+  const effects = damageEffects(), radius = flightRadius(view)
+  effects.begin(ms, moving, 1)
+  effects.add(damage)
+  if (part === 'behind') effects.behind(ctx, view, radius)
+  else effects.around(ctx, view, radius, { ...emptyPose(), index: 0, x: damage.x, y: damage.y })
+  const box = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity }
+  for (const entry of log) {
+    const [name, args] = entry.split(' ')
+    if (name !== 'arc' && name !== 'moveTo' && name !== 'lineTo') continue
+    const [x, y, arc] = args!.split(',').map(Number), r = name === 'arc' ? arc! : 0
+    box.left = Math.min(box.left, x! - r)
+    box.right = Math.max(box.right, x! + r)
+    box.top = Math.min(box.top, y! - r)
+    box.bottom = Math.max(box.bottom, y! + r)
+  }
+  return box
+}
+
+const route: Sample = { ...cave, length: 128, screenWidth: 64, gate: 64, finish: 123, floor: [[0, 4], [128, 4]], roof: [[0, 35], [128, 35]] }
+
+it.each([
+  ['left wall', 1.25, 20], ['right wall', 126.75, 20], ['floor', 64, 5.25], ['roof', 64, 33.75],
+  ['corner', 126.75, 5.25],
+] as const)('keeps the whole burst and poof in the picture on the %s', (place, x, y) => {
+  const crash = readDamage([[0, 64, 20, 0, 100], [1000, x, y, 0, 0]], route,
+    [{ t: 1000, kind: 'impact', hp: 0, pose: [x, y, 0] }, { t: 1000, kind: 'loss' }])
+  for (const [width, height] of [[848, 489], [1280, 800], [640, 360], [360, 270]] as const) {
+    const { focus, view } = makeCamera(fitCave(width, height, route))
+    for (const follow of [false, true]) {
+      focus({ ...emptyPose(), index: 0, x, y }, follow)
+      const pilot = view.x(x), radius = flightRadius(view)
+      for (const age of [0, 60, 120, 210, 300, 450, 600]) {
+        for (const moving of [true, false]) {
+          const box = reach(crash, 1000 + age, moving, view)
+          expect(box.left).toBeGreaterThanOrEqual(.99)
+          expect(box.right).toBeLessThanOrEqual(width - .99)
+          expect(box.top).toBeGreaterThanOrEqual(0)
+          expect(box.bottom).toBeLessThanOrEqual(height)
+          // It still surrounds the pilot on every side that has room.
+          if (place !== 'left wall') expect(box.left).toBeLessThan(pilot - 1.2 * radius)
+          if (x < 100) expect(box.right).toBeGreaterThan(pilot + 1.2 * radius)
+        }
+      }
+    }
+  }
+})
+
+it('keeps the still smoke cue inside the cave at both end walls', () => {
+  const { focus, view } = makeCamera(fitCave(848, 489, route))
+  for (const x of [1.25, 126.75]) {
+    const damage = readDamage([[0, 64, 20, 0, 100], [1000, x, 20, 0, 20], [2000, x, 20, 0, 20]], route)
+    for (const follow of [false, true]) {
+      focus({ ...emptyPose(), index: 0, x, y: 20 }, follow)
+      const { left, right } = reach(damage, 1500, false, view, 'around')
+      expect(left).toBeGreaterThanOrEqual(0)
+      expect(right).toBeLessThanOrEqual(848)
+    }
+  }
+})
+
+it('holds one still picture without motion and keeps the lasting marks', () => {
+  const lead = readDamage(copy(), cave, events())
+  const still = draw([lead], 1100, false)
+  expect(still.length).toBeGreaterThan(0)
+  expect(draw([lead], 1300, false)).toEqual(still)
+  expect(String(draw([lead], 1800, false))).not.toEqual(String(still))
+  expect(String(draw([lead], 2200, false, face({ animated: false, endingBeat: true })))).toContain(poofInk)
+})
+
+it('lets smoke follow the body through a contact between samples', () => {
+  // The verified end-wall hit: 80 HP lost at 7258, with samples 7200 and 7333.
+  const hall = { ...cave, length: 128, floor: [[0, 4], [128, 4]], roof: [[0, 35], [128, 35]] }
+  const poses = [[7067, 122.4, 15.2, 0, 100], [7200, 124.898, 14.9, 0, 100], [7333, 126.6, 14.46, .1, 20], [8000, 126, 10, .2, 20]]
+  const damage = readDamage(poses, hall, [{ t: 7258, kind: 'impact', hp: 20, pose: [126.75, 14.53047, .05] }])
+  expect(damage.hits[0]).toMatchObject({ x: 128, nx: -1, burst: true })
+  expect(damage.hits[0]!.grooves).toBeUndefined()
+  const at = (t: number) => {
+    const body = emptyPose()
+    bodyAt(body, damage, t)
+    return body
+  }
+  expect(at(7258)).toMatchObject({ x: 126.75, y: 14.53047, angle: .05 })
+  expect(at(7280).x).toBeCloseTo(126.706) // 22 of the 75 ms back towards the next sample.
+  expect(at(7333).x).toBe(126.6)
+  expect(at(7280)).toEqual(at(7280))
+  // 7280 is the first puff. A pilot who stays at x = 50 gives the same puff
+  // the same small offset, so only the two bodies may set them apart.
+  const still = readDamage([[0, 50, 20, 0, 100], [7258, 50, 20, 0, 20], [8000, 50, 20, 0, 20]], hall)
+  const [puff, reference] = [damage, still].map(flight => {
+    const circles = draw([flight], 7280).filter(line => line.startsWith('arc') && line.endsWith(String(Math.PI * 2)))
+    expect(circles).toHaveLength(2) // One cloud and its highlight.
+    return Number(circles[0]!.split(/[ ,]/)[1])
+  })
+  const { view } = camera
+  expect(puff! - reference!).toBeCloseTo(view.x(at(7280).x) - view.x(50))
+})
+
+it('lets go of hidden pilots when a group shrinks and draws like a fresh stage', () => {
+  const group = Array.from({ length: 5 }, (_, i) => readDamage(copy(), cave, i ? undefined : events()))
+  const alone = draw(group.slice(0, 1), 1180)
+  draw(group, 1180)
+  expect(kept).toHaveLength(5)
+  expect(draw(group.slice(0, 1), 1180)).toEqual(alone)
+  expect(kept.map(f => f.damage)).toEqual([group[0]])
+  effects.begin(0, true, 0)
+  expect(kept).toHaveLength(0)
+})
+
+it('keeps the worst frame of 64 crashing pilots bounded', () => {
+  const crowd = Array.from({ length: 64 }, (_, i) => readDamage(copy(), cave, i ? undefined : events()))
+  for (const ms of [1200, 2200, 2400]) expect(draw(crowd, ms).length).toBeLessThan(12000)
+})

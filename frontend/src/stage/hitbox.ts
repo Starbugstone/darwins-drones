@@ -2,7 +2,7 @@ import type { FlightEvent, Frame, Tape } from '../types'
 import { clamp, frameIndex, readPose, type Pose, type View } from './replay'
 
 // The round reference chassis in engine/experiment/src/game/cave.rs.
-const radius = 1.25
+export const radius = 1.25
 type Outline = Pick<Tape, 'floor' | 'roof' | 'length'>
 
 export function flightRadius(view: View) {

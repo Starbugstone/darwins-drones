@@ -11,6 +11,7 @@ import { usePlayback } from './playback'
 import { replayLabels } from './replayLabels'
 import { startTraining } from './runtime'
 import { useSession } from './session'
+import type { StageProps } from './stage/replay'
 import { defaultConfig, type Comparison, type Frame, type Run } from './types'
 
 vi.mock('./runtime', () => ({
@@ -527,6 +528,25 @@ it.each(['en', 'fr'] as const)('labels the selected and available generations se
   expect(view.earlierReplay.value).toBe(true)
   expect(view.pendingReplayGeneration.value).toBeUndefined()
   expect(await renderToString(h(LatestReplay, { lang }))).not.toContain('button')
+})
+
+it.each(['en', 'fr'] as const)('explains the crash puff in %s only when a displayed flight ends without HP', async lang => {
+  const puff = lang === 'fr' ? 'Un nuage rond signale un crash à zéro PV.' : 'A round puff marks a crash at zero HP.'
+  const show = (props: Partial<StageProps>) => renderToString(h(Stage, {
+    lang, timeMs: 0, reduced: true, showRays: false, showTrail: false, ...props,
+  }))
+  const flight = (hp: number) => [[0, 5, 5, 0, 100], [900, 9, 5, 0, hp]]
+  const group = {
+    generation: 1, length: 96, height: 44, gate: 78, finish: 88, floor: [[0, 4], [96, 4]], roof: [[0, 35], [96, 35]],
+    tracks: [flight(20), flight(0)],
+  }
+  expect(await show({ sample: group, visible: 2 })).toContain(puff)
+  // The crashed pilot is hidden here, and the first one only ran out of time.
+  expect(await show({ sample: group, visible: 1 })).not.toContain(puff)
+  const alive = pair(250, 72)
+  expect(await show({ comparison: { ...alive, early: { ...alive.early, hp: 20 }, latest: { ...alive.latest, hp: 72 } } })).not.toContain(puff)
+  expect(await show({ comparison: { ...alive, early: { ...alive.early, hp: 20 }, latest: { ...alive.latest, hp: 0 } } })).toContain(puff)
+  expect(await show({})).not.toContain(puff)
 })
 
 it('keeps the viewed run and camera across fresh stages in both graphics modes', async () => {

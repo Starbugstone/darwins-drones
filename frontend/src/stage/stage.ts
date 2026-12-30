@@ -1,5 +1,7 @@
 import { toRaw } from 'vue'
 import { paintCavern, sceneryKey } from './cavern'
+import { readDamage } from './damage'
+import { damageEffects } from './damageEffects'
 import { drawGateCue, gateCue } from './gates'
 import { caveMask, clipFlight, flightRadius, readFlightPose } from './hitbox'
 import { comparisonTags, crowdOpacity, marker, rays, sprite, stamp, stopped, trail } from './markers'
@@ -31,6 +33,7 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
   const poses: Pose[] = [emptyPose(), emptyPose()]
   const opacity: number[] = []
   const tags = comparisonTags()
+  const damage = damageEffects()
   const focus = emptyPose(), previous = emptyPose()
   let pip: HTMLCanvasElement | undefined, ghost: HTMLCanvasElement | undefined
   let actor: ReturnType<typeof pipActor> | undefined
@@ -131,6 +134,7 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
       pip = needsPortrait ? rasterize(still!, 100, 100, 5) : undefined
     }
     ctx.clearRect(0, 0, w, h)
+    damage.begin(props.timeMs, effects && !props.reduced, sample ? visibleCount(sample, props.visible) : !runs ? 0 : sharedRecording ? 1 : 2)
     if (!scene || !terrain || !mask) {
       pose(w * .5, h * .49, Math.min(w * .54, h * .69), .075)
       return
@@ -184,6 +188,16 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
         opacity[i] = crowdOpacity(Math.hypot(view.x(p.x) - x, view.y(p.y) - y), radius)
       }
     }
+    for (let i = 0; i < n; i++) {
+      const track = sample ? sample.tracks[i]! : (i ? runs!.early : runs!.latest).tape.frames
+      // One recording in both roles was hit once. A second set of marks
+      // would start its poof behind Pip while she is still gasping.
+      if (i && !sample && sharedRecording) continue
+      if (i) damage.add(readDamage(track, terrain))
+      else damage.add(readDamage(track, terrain, terrain.leadEvents), performance)
+    }
+    const dim = crowd ? opacity : undefined
+    damage.behind(ctx, view, radius, dim)
     ctx.save()
     clipFlight(ctx, view, mask)
     // A contact between full sensor frames has no measured rays of its own.
@@ -198,6 +212,8 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
       }
     }
 
+    damage.around(ctx, view, radius, lead, dim)
+
     const size = 2 * radius
     for (let i = n - 1; i >= 0; i--) {
       const p = poses[i]!
@@ -211,6 +227,7 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
         const roof = view.y(wallAt(terrain.roof, p.x))
         const headroom = y - (camera.scrolling ? Math.max(60, roof) : roof) - radius
         marker(ctx, x, y, radius, headroom < (crowd ? 15 : 10) ? 'below' : 'above', reduced, crowd)
+        damage.scuffs(ctx, x, y, radius, p.angle)
         pose(x, y, size, p.angle, performance)
       } else if (sample) {
         const alpha = crowd ? opacity[i]! : 1
