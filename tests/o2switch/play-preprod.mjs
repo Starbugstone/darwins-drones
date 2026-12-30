@@ -2,7 +2,7 @@
 // release IDs. The single-URL check also runs against the ordinary game build.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { panel, record } from '../../frontend/verification/journey/deck.mjs'
 import { chooseLegacy } from '../../frontend/verification/journey/guest.mjs'
@@ -36,8 +36,11 @@ async function profile(check) {
   const workerRequests = []
   const workers = []
   const expected = []
+  // The pinned release asks for its worker file. Later builds start the worker from their own script.
+  const inline = 'Worker from the script'
+  const source = worker => worker.url().startsWith('blob:' + base + '/') ? inline : worker.url()
   context.on('page', tab => {
-    tab.on('worker', worker => workers.push(worker.url()))
+    tab.on('worker', worker => workers.push(source(worker)))
     tab.on('pageerror', error => errors.push(error.message))
   })
   context.on('requestfailed', request => errors.push('Failed to load ' + request.url()))
@@ -60,11 +63,11 @@ async function profile(check) {
     return route.continue()
   })
 
-  // Count starts even if the worker has already stopped. One request and one
-  // worker per click across the whole profile, including reloads and other tabs.
+  // Count starts even if the worker has already stopped. One worker, and one
+  // request if it has its own file, per click across the whole profile, including reloads and other tabs.
   function checkRequests() {
     assert.deepEqual(errors, [])
-    assert.deepEqual(workerRequests, expected, 'Unexpected training worker fetch')
+    assert.deepEqual(workerRequests, expected.filter(worker => worker !== inline), 'Unexpected training worker fetch')
     assert.deepEqual(workers, expected, 'Unexpected worker start')
   }
   const page = await context.newPage()
@@ -83,7 +86,22 @@ async function profile(check) {
       page.waitForEvent('worker'),
       page.getByRole('button', { name: previous ? 'Next level' : 'Start training', exact: true }).click(),
     ])
-    expected.push(worker.url())
+    // The disposable release's verified files decide which worker is due,
+    // including after a rollback. A blob must never stand in for a missing file.
+    if (root) {
+      const assets = readdirSync(root + '/current/public/assets')
+      const external = assets.filter(name => /^training\.worker-[\w-]+\.js$/.test(name))
+      if (!external.length) {
+        assert(deck && assets.length === 1 && /^index-[\w-]+\.js$/.test(assets[0]))
+        expected.push(inline)
+      } else {
+        assert.equal(external.length, 1)
+        expected.push(base + '/assets/' + external[0])
+      }
+    } else {
+      if (!deck) assert.notEqual(source(worker), inline)
+      expected.push(source(worker))
+    }
     await page.getByRole('heading', { name: 'Training complete', exact: true }).waitFor()
     checkRequests()
     const saved = await savedBot(page, deck, name, (previous?.total ?? 0) + 1)
