@@ -312,7 +312,7 @@ export interface Scene {
   spin: number
   /** Where the cursor is from her face, from -1 to 1 each way. */
   look?: { x: number; y: number }
-  /** False with reduced motion, effects off or an explicit pause. */
+  /** False with reduced motion or an explicit pause. */
   animated: boolean
 }
 
