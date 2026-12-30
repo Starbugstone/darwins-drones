@@ -56,6 +56,12 @@ jobs:
       - name: Test course validation and parity diagnostics
         run: node --test frontend/verification/parity/course.node.mjs
 
+      - name: Test the study reproduction tools
+        timeout-minutes: 2
+        run: |
+          python3 -B tools/experiment/test_reproduce.py
+          python3 -B tools/experiment/reproduce.py selftest GoodEvidence Statistics SealedPlan
+
       - name: Test the arcade and available preview fixtures
         run: |
           shopt -s nullglob
