@@ -118,6 +118,40 @@ async function crowded() {
   }
 }
 
+// Runs in the page. Under the timeline, a flight names up to three kinds of mark, and before the first flight an empty
+// line holds the timeline's place. The buttons must sit equally low with that line, with no marks and with up to three
+// kinds, or they would move from one flight to the next.
+function buttonTops(words) {
+  const strip = document.querySelector('.strip'), timeline = strip.querySelector('.timeline:not(.waits)'), real = timeline.querySelector('.key')
+  // The copies need the attribute that scopes each component's styles.
+  const make = (tag, className, like, namespace = 'http://www.w3.org/1999/xhtml') => {
+    const el = document.createElementNS(namespace, tag)
+    el.setAttribute([...like.attributes].find(({ name }) => name.startsWith('data-v-')).name, '')
+    if (className) el.className = className
+    return el
+  }
+  const top = () => strip.querySelector('.tools').getBoundingClientRect().top - strip.getBoundingClientRect().top
+  const line = make('div', 'timeline waits', strip), key = make('ul', 'key', timeline), tops = []
+  timeline.before(line)
+  timeline.style.display = 'none'
+  tops.push(top())
+  line.remove()
+  timeline.style.display = ''
+  if (real) real.style.display = 'none'
+  tops.push(top())
+  timeline.append(key)
+  for (const word of words) {
+    const kind = make('li', '', timeline), mark = make('svg', '', timeline, 'http://www.w3.org/2000/svg')
+    Object.assign(mark.style, { width: '1em', height: '1em' })
+    kind.append(mark, word)
+    key.append(kind)
+    tops.push(top())
+  }
+  key.remove()
+  if (real) real.style.display = ''
+  return tops
+}
+
 // Tab goes through the strip as it looks: along each row, then down to the next one.
 async function tabOrder(page) {
   const stops = [], problems = []
@@ -144,13 +178,18 @@ async function tabOrder(page) {
 export async function controlsFit(page, run, state, largeText) {
   if (run.fallback) return
   const viewport = page.viewportSize(), started = performance.now(), problems = []
-  let checked = 0
+  let checked = 0, timelines = 0
   async function check([width, height], extra) {
     await page.setViewportSize({ width, height })
     const found = await page.evaluate(crowded)
     const place = width + 'x' + height + extra + ': '
     assert(found.strip >= 10 && found.dock >= 2, place + 'too few controls to check, ' + JSON.stringify(found))
     problems.push(...found.problems.map(problem => place + problem))
+    if (await page.locator('.timeline:not(.waits)').count()) {
+      const tops = await page.evaluate(buttonTops, run.fr ? ['Point franchi', 'Choc', 'Zéro PV'] : ['Checkpoint', 'Impact', 'Out of HP'])
+      if (Math.max(...tops) - Math.min(...tops) > .6) problems.push(place + 'the timeline moves the buttons: ' + tops)
+      timelines++
+    }
     checked++
     return place
   }
@@ -176,8 +215,9 @@ export async function controlsFit(page, run, state, largeText) {
     await page.setViewportSize(viewport)
     if (await page.locator('html[data-large]').count()) await largeText(page, run.fr, false)
   }
-  ;(run.controlsFit ??= {})[state] = { windows: checked, ms: Math.round(performance.now() - started), problems }
+  ;(run.controlsFit ??= {})[state] = { windows: checked, timelines, ms: Math.round(performance.now() - started), problems }
   assert.deepEqual(problems, [], 'Crowded controls in the ' + state)
+  if (state === 'comparison') assert.equal(timelines, checked, 'A comparison without a timeline to check')
 }
 
 // Runs in the page while the erase dialog is open. Its buttons must be on screen before anything scrolls,

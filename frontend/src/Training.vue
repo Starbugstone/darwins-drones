@@ -560,9 +560,9 @@ const t = computed(() => props.lang === 'fr' ? {
 @media (max-width: 60rem) {
   .controls { flex-wrap: wrap; }
   .timeline { order: -1; flex: 1 1 100%; }
-  /* The line under the slider is part of its height here. */
-  .waits { --line: 1.45rem; height: calc(3rem + var(--line)); }
-  @container flight (max-width: 17.5rem) { .waits { --line: 2.75rem; } }
+  /* The line under the slider is part of its height here. Its name differs from --line, the page's border colour. */
+  .waits { --key-line: 1.45rem; height: calc(3rem + var(--key-line)); }
+  @container flight (max-width: 17.5rem) { .waits { --key-line: 2.75rem; } }
   .tools { flex: 1; justify-content: space-between; }
 }
 /* Held upright, the action stays under the thumb. Warnings come right after the cave, where the fixed dock never covers them. */
@@ -586,7 +586,7 @@ const t = computed(() => props.lang === 'fr' ? {
   }
   /* The timeline keeps this height with Larger text, so the cave stays tall enough to keep Pip above the mini-map. */
   .controls { --pad: 4px; }
-  .waits { height: calc(min(3rem, 44px) + var(--line, 0px)); }
+  .waits { height: calc(min(3rem, 44px) + var(--key-line, 0px)); }
 }
 /* Too narrow for the mini-map and three full buttons side by side. */
 @container flight (max-width: 279px) {
