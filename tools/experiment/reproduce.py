@@ -322,9 +322,12 @@ def run_g3(checker, folder):
     _, found = checker.attempt(lambda problems, f, _: check_g3(checker, problems, f), folder, "g3")
     text = ["## Fresh single-room log and copy check", "", f"{len(found)} problem(s)" if found else "Passed.", ""]
     text += [f"- {where}" for where, _ in found[:25]]
-    text += ["Every row was checked, and the copy test compares seed 1031 between two versions of the "
-             "study code on this build. This says nothing about the original private log. Outcomes are "
-             "not shown.", ""]
+    if found:
+        text += ["", "Verification failed. The check may have stopped early. Outcomes are not shown.", ""]
+    else:
+        text += ["Every row was checked, and the copy test compares seed 1031 between two versions of the "
+                 "study code on this build. This says nothing about the original private log. Outcomes are "
+                 "not shown.", ""]
     return "\n".join(text), None, {"g3": found}
 
 
@@ -361,6 +364,10 @@ def mark_uninformative(checker, text, results):
     if any({a, b} == {"random.best", "evolved" if study == "Wasm" else "reference.final"}
            for study, a, b in named):
         text = text.replace(OTHER_WAY, NO_WAY)
+    elif OTHER_WAY in text and any(c["baseline"] == "random.best" and c["verdict"] == "notDetected"
+                                   for c in results["contrasts"]):
+        text = text.replace(OTHER_WAY, OTHER_WAY + " The direction refers only to the observed point estimates. "
+                            "The native test detected no difference against `random.best`.")
     section = ["## Uninformative completion contrasts", ""]
     section += [f"- {study}: {a} − {b}" for study, a, b in named] or ["None."]
     return "\n".join([text, *section, "", results["uninformativeRule"], ""])

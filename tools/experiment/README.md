@@ -161,9 +161,11 @@ finish g3
 python3 -B tools/experiment/reproduce.py g3 "$out/g3" --json "$out/g3.json"
 ```
 
-The copy test covers only seed 1031. The wrapper checks every row of all eight
-seeds: its place, seed, engine settings and caves, and every summary against the
-flights in the log. This says nothing about the original private log.
+The copy test covers only seed 1031. For all eight seeds, the wrapper checks row
+order, seeds, engine settings and caves. It recomputes training and exam summaries
+from the logged flights. The log omits individual validation flights, so the
+wrapper checks the validation schedule, trial counts and plausible bounds on the
+summaries. These checks say nothing about the original private log.
 
 The other three single-room commands are in the
 [engine guide](../../engine/experiment/README.md#optional-native-studies-protocol-2).
@@ -257,8 +259,13 @@ them or put another outcome in their place.
 ## Report the outcome
 
 The reports record the commit, code, compiler, C library, platform and Node
-version. Add your commands, results and unresolved differences. Exact digits are expected only from
-the same platform and toolchain. Report any other difference as a finding.
+version. Add your commands, results and unresolved differences. Exact digits are
+expected only from the same platform and toolchain. Report any other difference
+as a finding.
+
+For local comparisons, consider adding a short manual note about the CPU model
+and relevant options from `RUSTFLAGS` or Cargo configuration overrides. Leave
+out private paths and secrets. Avoid pasting environment or configuration dumps.
 
 Share `reproduction.md`, `reproduction.json` and `g3.json`. Keep raw logs out of
 Git. The `.err` files contain paths from your machine.

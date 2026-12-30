@@ -331,6 +331,7 @@ class Evidence(Checkout):
                 # The invented native pilots favour evolution, so a loss here points the other way.
                 self.assertEqual("points the other way" in text, not silent and evolved < others)
                 self.assertEqual(reproduce.NO_WAY in text, silent and evolved < others)
+                self.assertNotIn("observed point estimates", text)
                 self.assertIn("Values by seed stay as recorded", results["uninformativeRule"])
                 seeds = [a["finishes"] - b["finishes"] for a, b in zip(
                     results["wasm"]["results"]["evolved"], results["wasm"]["results"]["random.best"])]
@@ -342,10 +343,13 @@ class Evidence(Checkout):
             rates = [low / 2048, high / 2048]
             contrasts = [{"changed": "reference.final", "baseline": b, "main": m, "rates": rates}
                          for b, m in (("random.best", "completion"), ("random.last", "completion"), ("reward.final", "meanHp"))]
+            contrasts[0]["verdict"] = "notDetected"
             out = reproduce.mark_uninformative(self.checker, text, {"contrasts": contrasts, "wasm": "no tools"})
             self.assertEqual([c.get("uninformative") for c in contrasts], [silent, silent, None])
             self.assertEqual(out.count("- Native: "), 2 * silent)
             self.assertEqual(reproduce.OTHER_WAY in out, not silent)
+            self.assertEqual("only to the observed point estimates" in out, not silent)
+            self.assertEqual("The native test detected no difference" in out, not silent)
 
     def test_format_trials_pass_and_the_strict_checker_still_refuses_them(self):
         for name, check in (("native", self.strict.check_native), ("wasm", self.strict.check_wasm)):
@@ -465,9 +469,15 @@ class SingleRoom(Checkout):
         self.assertEqual(code, 0, text)
         record = json.loads((self.top / "g3.json").read_text())
         self.assertEqual((record["kind"], record["passed"], record["results"]), ("reproduction", True, None))
+        self.assertIn("Every row was checked", text)
         self.assertIn("nothing about the original private log", text)
         (self.top / "g3/copy.err").write_text("changed later\n")
         self.assertEqual(self.call("g3", self.top / "g3")[0], 1)
+        self.assertTrue(self.problems(self.rows[:-1]))
+        code, text, _ = self.call("g3", self.top / "g3")
+        self.assertEqual(code, 1)
+        self.assertIn("Verification failed. The check may have stopped early.", text)
+        self.assertNotIn("Every row was checked", text)
 
     def test_missing_moved_repeated_or_swapped_rows_are_found(self):
         rows = self.rows
