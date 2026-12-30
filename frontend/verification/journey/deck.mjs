@@ -127,13 +127,14 @@ async function tabOrder(page) {
     const stop = await page.evaluate(() => {
       const el = document.activeElement
       if (!el.closest('.controls')) return
-      const { left, top, height } = el.getBoundingClientRect()
-      return { name: (el.getAttribute('aria-label') || el.innerText || el.tagName).trim(), left, middle: scrollY + top + height / 2 }
+      const { left, top, bottom } = el.getBoundingClientRect()
+      return { name: (el.getAttribute('aria-label') || el.innerText || el.tagName).trim(), left, top: scrollY + top, bottom: scrollY + bottom }
     })
     if (!stop && stops.length) break
     if (!stop) continue
-    const last = stops.at(-1), down = last ? stop.middle - last.middle : 0
-    if (last && (down < -8 || down <= 8 && stop.left < last.left)) problems.push('Tab goes back from ' + last.name + ' to ' + stop.name)
+    // Controls in one row can sit at different heights, for example above the help for a single pilot.
+    const last = stops.at(-1), above = last && stop.bottom <= last.top, below = last && stop.top >= last.bottom
+    if (last && (above || !below && stop.left < last.left)) problems.push('Tab goes back from ' + last.name + ' to ' + stop.name)
     stops.push(stop)
   }
   assert(stops.length >= 5, 'Too few controls with Tab: ' + JSON.stringify(stops))
