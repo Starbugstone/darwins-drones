@@ -363,6 +363,50 @@ async function toggleHealth(page, run, show, kind) {
   if (!show) await hidden()
 }
 
+// Forced colours can paint the bar and its track alike. On a light and a dark
+// theme, count the columns that carry the text colour at low, high and recorded HP.
+async function forcedHealth(page, run, hp, name) {
+  const face = page.locator('.flight-portrait'), meter = face.locator('.meter'), fill = meter.locator('div')
+  assert.equal(await fill.evaluate(el => el.style.width), hp + '%')
+  const evidence = (run.forcedHealth ??= {})[name] = []
+  try {
+    for (const colorScheme of ['light', 'dark']) {
+      await page.emulateMedia({ forcedColors: 'active', colorScheme })
+      // The recorded HP comes last, so the page keeps its own value.
+      for (const level of [8, 92, hp]) {
+        await fill.evaluate((el, width) => { el.style.width = width }, level + '%')
+        const png = (await meter.screenshot()).toString('base64')
+        const seen = await meter.evaluate(async (el, png) => {
+          const image = new Image()
+          image.src = 'data:image/png;base64,' + png
+          await image.decode()
+          const { naturalWidth: width, naturalHeight: height } = image
+          const brush = new OffscreenCanvas(width, height).getContext('2d')
+          brush.drawImage(image, 0, 0)
+          const { data } = brush.getImageData(0, Math.floor(height / 2), width, 1)
+          const style = getComputedStyle(el), ink = style.borderTopColor.match(/\d+/g).slice(0, 3).map(Number)
+          const painted = Array.from({ length: width }, (_, x) => ink.every((value, i) => Math.abs(data[x * 4 + i] - value) < 16))
+          return {
+            forced: matchMedia('(forced-colors: active)').matches, ink: style.borderTopColor, track: style.backgroundColor,
+            panel: getComputedStyle(el.parentElement).backgroundColor,
+            painted: painted.filter(Boolean).length / devicePixelRatio,
+            room: el.clientWidth - 2 * parseFloat(style.paddingLeft),
+          }
+        }, png)
+        evidence.push({ colorScheme, level, ...seen })
+        assert(seen.forced, 'Forced colours changed during capture')
+        assert.equal(seen.panel, seen.track, 'The cave shows through the health panel')
+        // The outline adds a column at each end.
+        const expected = seen.room * level / 100 + 2
+        assert(Math.abs(seen.painted - expected) <= 2, `${name} HP ${level} paints ${seen.painted} of ${expected} columns in ${colorScheme} forced colours`)
+        if (level === 8) await shot(face, run, name + '-health-forced-' + colorScheme)
+      }
+    }
+  } finally {
+    await page.emulateMedia({ forcedColors: 'none', colorScheme: 'light' })
+  }
+}
+
 // Compare the portrait with the lead's own terminal sample, even if another
 // pilot flew longer. Check the paint as well as the accessible result.
 async function ending(page, run, recording, test) {
@@ -403,6 +447,7 @@ async function ending(page, run, recording, test) {
   assert.equal(await face.getAttribute('data-mood'), { loss: 'sad', timeout: 'tired', finish: 'proud' }[kind])
   assert(await face.locator('.meter').isVisible())
   assert.equal(await face.locator('.hp').innerText(), String(hp))
+  await forcedHealth(page, run, hp, test ? 'compare' : 'group')
   const finish = await paint()
   assert.notEqual(finish, start, 'The terminal expression did not change the portrait')
   await shot(page.locator('.scene'), run, test ? 'compare-ending' : 'group-ending')
