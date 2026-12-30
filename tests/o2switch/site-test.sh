@@ -49,21 +49,22 @@ commit() {
 }
 publish() { bash "$seed/scripts/publish-artifact.sh" "$@"; }
 
-# Seed the previous mock independently of the new publisher. Production only needs a
+# Seed the mock and previous game independently of the new publisher. Production only needs a
 # deliberately mislabelled artifact for the cross-target refusal at the end.
 legacy_preprod() {
   local legacy="$work/legacy"
   if [[ ! -d "$legacy" ]]; then
     git init -q "$legacy"
-    if [[ "$target" == preprod ]]; then
-      cp -R "$game/arcade" "$legacy/public"
-      cp "$seed/site/.htaccess" "$legacy/public/"
-    else
-      cp -R "$seed/site" "$legacy/public"
-    fi
     cp -R "$seed/scripts/o2switch" "$legacy/installer"
+  else
+    mv "$legacy/public" "$work/first-public"
   fi
-  printf '{"branch":"develop","commit":"%s"}\n' "$1" > "$legacy/source.json"
+  if [[ "$target" == preprod ]]; then
+    cp -R "$game/$1/public" "$game/$1/source.json" "$legacy/"
+  else
+    cp -R "$seed/site" "$legacy/public"
+    printf '{"branch":"develop","commit":"%s"}\n' "$1" > "$legacy/source.json"
+  fi
   git -C "$legacy" add -f public installer source.json
   git -C "$legacy" -c commit.gpgsign=false commit -qm 'Previous preprod artifact'
   git -C "$legacy" push -q "$origin" HEAD:refs/heads/deploy-preprod
@@ -71,10 +72,13 @@ legacy_preprod() {
 sha=$(commit 'Disposable test source')
 holding=d1901b4a097e4cde675937e3cb06ed4c123602b7
 if [[ "$target" == preprod ]]; then
+  initial=914cf3692be9328b257d3c8c479bc3e7add41040
   previous=7cab5eb01a2896a7580956974b9d6fe5068cf9fa
-  payload=227e6387603cd162880a993dfa3df9e47f34b760
-  legacy_preprod "$sha"
+  prior_tree=227e6387603cd162880a993dfa3df9e47f34b760
+  payload=e2213f59ae5baf48c1f73625ff4a11530e7b56af
+  legacy_preprod mock
 else
+  initial=$sha
   previous=$holding
   payload=$holding
   publish "$branch" "$sha"
@@ -103,7 +107,7 @@ check_received() {
   [[ "$(git -C "$checkout" ls-tree "$ref")" == "$expected" ]] || fail "unexpected $target artifact tree"
   [[ "$(git -C "$checkout" show -s --format=%P "$ref")" == "$parent" ]] || fail "unexpected $target history"
 }
-check_received HEAD "$sha" "$previous"
+check_received HEAD "$initial" "$previous"
 
 cat > "$work/httpd.conf" <<CONF
 ServerRoot /usr/local/apache2
@@ -167,7 +171,7 @@ check_release() {
   for path in /missing /installer/ /source.json /deployment.json /arcade/ /scripts/ /reviewed.sha256 /preprod.sha256 /web.tar /src/main.ts /index.html.map; do expect_status 404 "$path"; done
 }
 check_previous() {
-  check_release HEAD "$sha"
+  check_release HEAD "$initial"
   if [[ "$target" == production ]]; then
     curl --silent "$base/" | cmp - site/index.html
     expect_status 404 /app.js
@@ -198,7 +202,7 @@ if [[ "$target" == preprod ]]; then
   reject 'requires web.tar' "$sha"
   ln -s "$archive" "$work/link.tar"
   reject 'regular web.tar' "$sha" "$work/link.tar"
-  for change in missing extra hidden changed executable directory symlink; do
+  for change in missing extra hidden changed executable directory symlink account api private; do
     dist="$work/$change"
     cp -a "$game/frontend/dist" "$dist"
     case "$change" in
@@ -209,9 +213,13 @@ if [[ "$target" == preprod ]]; then
       executable) chmod +x "$dist/index.html" ;;
       directory) chmod 0750 "$dist/assets" ;;
       symlink) ln -s ../index.html "$dist/assets/.link" ;;
+      account) echo 'account-submit' > "$dist/assets/unloaded.js" ;;
+      api) echo 'fetch("/api/session")' >> "$dist/index.html" ;;
+      private) echo 'darwins-drones-private-test' > "$dist/assets/unloaded.js" ;;
     esac
-    if [[ "$change" == symlink ]]; then
-      if bash scripts/package-preprod.sh "$dist" > /dev/null 2>&1; then fail 'packaged a hidden link'; fi
+    if [[ "$change" =~ ^(symlink|account|api|private)$ ]]; then
+      if bash scripts/package-preprod.sh "$dist" > /dev/null 2>"$work/pack.log"; then fail "packaged $change"; fi
+      if [[ "$change" != symlink ]]; then grep -Fq 'Local account code' "$work/pack.log"; fi
       tar -cf "$work/bad.tar" -C "$dist" .
     else
       bash scripts/package-preprod.sh "$dist" > "$work/bad.tar"
@@ -225,18 +233,48 @@ chmod -x "$seed/site/index.html"
 mkdir "$seed/arcade"
 echo 'unreviewed' > "$seed/arcade/index.html"
 
-# A second release, a late re-run of the first one's CI, then a rollback.
+parent=$(git -C "$checkout" rev-parse HEAD)
+prior=$first
+if [[ "$target" == preprod ]]; then
+  # Keep all three slots: the original mock, the deployed game and the candidate.
+  prior_source=33957660231099fe33436a8b448808e0d001c036
+  legacy_preprod previous
+  must deploy
+  check_received FETCH_HEAD "$prior_source" "$prior_tree" "$parent"
+  parent=$(git -C "$checkout" rev-parse FETCH_HEAD)
+  prior=$(current)
+  check_release "$parent" "$prior_source"
+fi
+
+# The candidate release, a late re-run of the first one's CI, then a rollback.
 echo 'private source file' > "$seed/draft.txt"
 second=$(commit 'Second release')
 publish "$branch" "$sha" | grep -q 'nothing published' || fail 'an old commit must not be published again'
 must enable
 must poll
-[[ "$(current)" == "$first" ]] || fail 'a commit without a published artifact must not deploy'
+[[ "$(current)" == "$prior" ]] || fail 'a commit without a published artifact must not deploy'
+if [[ "$target" == preprod ]]; then
+  # Advance the disposable source after the initial head check, during index assembly.
+  echo 'newer draft' > "$seed/draft.txt"
+  newer=$(commit 'Newer source')
+  git -C "$origin" update-ref refs/heads/develop "$second" "$newer"
+  hook="$seed/.git/hooks/post-index-change"
+  cat > "$hook" <<'HOOK'
+#!/bin/sh
+git --git-dir="$TEST_ORIGIN" update-ref refs/heads/develop "$NEWER_SOURCE"
+HOOK
+  chmod +x "$hook"
+  TEST_ORIGIN="$origin" NEWER_SOURCE="$newer" publish develop "$second" "$archive" > "$work/race.log"
+  rm "$hook"
+  grep -Fq 'nothing published' "$work/race.log" || fail 'published a superseded game'
+  [[ "$(git -C "$origin" rev-parse deploy-preprod)" == "$parent" ]] || fail 'stale build moved preprod'
+  second=$newer
+fi
 publish "$branch" "$second" "${archive:-$work/missing.tar}"
 publish "$branch" "$second" "${archive:-$work/missing.tar}" | grep -q 'already published' || fail 'publishing twice must change nothing'
 if git -C "$origin" rev-parse -q --verify "refs/heads/deploy-$other_target" >/dev/null; then fail "publishing $branch must not touch $other_target"; fi
 must poll
-check_received FETCH_HEAD "$second" "$payload" "$(git -C "$checkout" rev-parse HEAD)"
+check_received FETCH_HEAD "$second" "$payload" "$parent"
 check_release FETCH_HEAD "$second"
 if [[ "$payload" == "$holding" ]]; then
   curl --silent "$base/" | cmp - site/index.html
@@ -252,7 +290,7 @@ else
   done < tests/o2switch/preprod.sha256
   expect_status 404 /app.js
   expect_status 404 /club/
-  PLAYWRIGHT_ROOT="$game/arcade-tests" node tests/o2switch/play-preprod.mjs "$base"
+  for path in /api/session /api/account /api/saves /dist-accounts/; do expect_status 404 "$path"; done
 fi
 token=check-http01
 mkdir -p "$public/.well-known/acme-challenge"
@@ -266,6 +304,19 @@ redirect() { curl --silent --output /dev/null --write-out '%{http_code} %{redire
 [[ "$(redirect --header 'X-Forwarded-Proto: https' "$base/")" == '200 ' ]] || fail 'a request already on HTTPS must not redirect, or the site loops'
 [[ "$(redirect "$base/.well-known/acme-challenge/$token")" == '200 ' ]] || fail 'HTTP-01 tokens must be served without a redirect'
 
+if [[ "$target" == preprod ]]; then
+  # Only an exact reissue of the old game has no guest limit to exercise.
+  upgrade=()
+  if [[ "$payload" != "$prior_tree" ]]; then
+    [[ -z "$(find "$public" -name '*.wasm' -print -quit)" ]] || fail 'the engine must be embedded only'
+    expect_status 404 /assets/dd_web_bg-Yo1lHAEC.wasm
+    upgrade=("$root" "$prior" "$(current)")
+  fi
+  PLAYWRIGHT_ROOT="$game/arcade-tests" node tests/o2switch/play-preprod.mjs "$base" "${upgrade[@]}"
+  if [[ "$payload" == "$prior_tree" ]]; then must rollback "$prior"; fi
+  [[ "$(current)" == "$prior" && ! -e "$root/state/enabled" ]] || fail 'expected the previous game with polling paused'
+  check_release "$parent" "$prior_source"
+fi
 must rollback "$first"
 [[ "$(curl --silent "$base/release.txt")" == "$first" && ! -e "$root/state/enabled" ]] || fail 'rollback must restore the first release and pause polling'
 check_previous

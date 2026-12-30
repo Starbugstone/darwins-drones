@@ -5,7 +5,7 @@
 | preprod | `develop` | `deploy-preprod` | `https://preprod.darwins-drones.starbugstone.com` | `darwins-drones-preprod` |
 | production | `main` | `deploy-production` | `https://darwins-drones.starbugstone.com` | `darwins-drones-production` |
 
-Work lands on `develop` first. Only preprod serves the [playable game](https://preprod.darwins-drones.starbugstone.com/). Production stays on the holding page even when `develop` merges into `main`.
+Work lands on `develop` first. [Preprod](https://preprod.darwins-drones.starbugstone.com/) serves the [pinned game build](#keeping-the-preview-fixed). A new deployment can keep the same game. Production stays on the holding page even when `develop` merges into `main`.
 
 **Initial installation (29 December 2026)** — Dot installed both targets with the same static holding page and enabled polling with one cron job each. The host's other cron jobs were verified unchanged.
 
@@ -14,11 +14,7 @@ Work lands on `develop` first. Only preprod serves the [playable game](https://p
 | preprod | `c9cb323816fb2d901c194499aea063877b49de38` | `4e344f077fed4daf57d5cf254b0ccfdf857af5d4` |
 | production | `c498eada68920049dcf758169c995116a05bad22` | `8b900e26d9b7900bc64c35c4d68125095075d203` |
 
-Later pushes deploy automatically, so `/release.txt` is the record of what is live now. Checked from outside the host after installation:
-
-- HTTPS has a valid certificate, and HTTP redirects to it.
-- `/release.txt` starts with the source commit above.
-- `/` is the page in [`site/`](../site/index.html) and sends `X-Robots-Tag: noindex, nofollow`.
+At installation, external checks confirmed the certificates, HTTP redirects to HTTPS and `X-Robots-Tag: noindex, nofollow` on both holding pages. Each `/release.txt` began with the source commit above. For the current release, follow the [health check](#health-check).
 
 The [installation steps](#install-a-target) remain for rebuilding a target. The rollback test runs on a disposable installation only.
 
@@ -35,7 +31,11 @@ deploy-<target> branch
 
 Production keeps exactly [the holding page](../site/index.html) and [the Apache rules](../site/.htaccess). Preprod keeps those rules and serves the Vue web build at `/`. Both sites redirect to HTTPS and send `X-Robots-Tag: noindex, nofollow`. The host adds `release.txt` to each target. Only `public/` goes into a release.
 
-**Start training** loads a worker with the Wasm engine embedded. The build also emits a separate copy of the Wasm module. **Credits and licenses** includes both font licences and the library notices. Training stops when the tab closes. Wait for **Saved here** in **Bot memory** before closing. IndexedDB stores bots for this HTTPS origin and browser profile. Offline files and other origins have separate saves. Clearing site data removes progress. There are no accounts, cloud saves or ranked races.
+The flight deck loads its worker on demand. **Start training** starts one worker. Opening **Brain** to inspect a saved champion starts another from the same JavaScript bundle. The bundle embeds the Wasm engine once. The first playable release also served an unused `.wasm` file. The flight deck omits it. Open **Profile** and expand **Credits and licenses** for both font licences and the library notices.
+
+In the flight deck, guests can train one bot per browser profile and HTTPS origin. Players with several older bots make a one-time choice of which bot to train. The others stay saved on the device. Offline files and other origins have separate saves. There are no accounts, cloud saves or ranked races.
+
+Check for **Saved here** in the **Bot** panel before closing. Training stops when the tab closes. Clearing site data removes the IndexedDB saves. If the browser blocks storage or you choose **Play without saving**, the bot lasts only until you reload or close that tab. A saved champion survives a reload, but the flight recording expires.
 
 ```text
 ~/apps/darwins-drones-<target>/
@@ -51,13 +51,30 @@ Production keeps exactly [the holding page](../site/index.html) and [the Apache 
 
 Both targets require the original `site/` tree `d1901b4a097e4cde675937e3cb06ed4c123602b7`. On `main` and pull requests into it, CI tests production without a game build, archive or mock. Production publication reads only the holding site and installer from the source commit.
 
-On `develop` and pull requests into it, the read-only hosting job also [builds the web game](../scripts/build-preprod.sh) from the frozen source `914cf3692be9328b257d3c8c479bc3e7add41040`. It uses Rust 1.85.0, wasm-bindgen 0.2.100, Node 24.19.0 and the locked dependencies. Future edits to the game do not change this preview. The release ID and `source.json` identify the **deploying commit**, which can be newer than the game source.
+On `develop` and pull requests into it, the read-only hosting job also [builds the web game](../scripts/build-preprod.sh) from the frozen source `099b22c7b94df1ef35c72c2a01b1512261e7a464`. It uses Rust 1.85.0, wasm-bindgen 0.2.100, Node 24.19.0 and the locked dependencies. Future edits to the game do not change this preview. The release ID and `source.json` identify the **deploying commit**, which can be newer than the game source.
 
-1. [Package](../scripts/package-preprod.sh) all of `frontend/dist/` with sorted paths, fixed ownership and timestamps. The tar preserves modes. Its SHA-256 must equal `e8896f481dde3bbbc704df5fcdb0e6edb27c96b8a87aba0e1f30a6a768eae0b6`.
-2. The [disposable deployment](../tests/o2switch/site-test.sh) exercises the real publisher and controller. It checks every file against the [SHA-256 inventory](../tests/o2switch/preprod.sha256), compares Apache responses, [plays one generation and reloads a save](../tests/o2switch/play-preprod.mjs), then restores the previous mock.
-3. Pull requests test the [raw tar transfer](https://github.com/actions/upload-artifact/tree/v7.0.2#permission-loss) by downloading the same run's archive and comparing it byte for byte. Only a successful push check on `develop` passes it to the publish job. The publisher checks the archive hash before extraction and verifies the final `public/` tree `227e6387603cd162880a993dfa3df9e47f34b760` before pushing. Its 13 regular files total 2,409,414 bytes including `.htaccess`. No build runs with write access or on the host.
+1. [Package](../scripts/package-preprod.sh) all of `frontend/dist/` with sorted paths, fixed ownership and timestamps. The tar preserves modes. Its SHA-256 must equal `6fe0124c8bc7639cc3bdcd2c6af6973b69fa01822da1dc257189c39b4bd1ef6c`.
+2. The [disposable deployment](../tests/o2switch/site-test.sh) exercises the real publisher and controller. It checks every file against the [SHA-256 inventory](../tests/o2switch/preprod.sha256), compares Apache responses, [plays one generation and reloads a save](../tests/o2switch/play-preprod.mjs), then restores the first playable game and the original mock.
+3. Pull requests test the [raw tar transfer](https://github.com/actions/upload-artifact/tree/v7.0.2#permission-loss) by downloading the same run's archive and comparing it byte for byte. Only a successful push check on `develop` passes it to the publish job. The publisher checks the archive hash before extraction and verifies the final `public/` tree `e2213f59ae5baf48c1f73625ff4a11530e7b56af` before pushing. Its 12 regular files total 2,369,061 bytes including `.htaccess`. No build runs with write access or on the host.
 
-A missing worker, additional map, hidden entry, link, mode change or different build output stops publication. Review the game revision, archive, inventory and public tree together before changing any pin. If the one-day Actions artifact expires, rerun the full workflow on the current head to rebuild it.
+A missing worker, additional map, hidden entry, link, mode change or different build output stops publication. For a new game release, pin the reviewed commit on `develop` in the build script. Review the archive hash and public tree in the publisher, the inventory and the fixture’s `payload` together. Keep the fixture’s `prior_tree` at the fallback below. If the one-day Actions artifact expires, rerun the full workflow on the current head to rebuild it.
+
+### Rehearsing the first flight deck release
+
+The read-only job builds in production mode. Package only `frontend/dist/`. The packager rejects markers for local account submission, API calls and private storage even in assets the browser never loads. Review the entire inventory before accepting its hashes. The game may explain future accounts, but the opt-in local account build and its server must stay out of preprod.
+
+The fixture takes `public/` and `source.json` from two published artifacts. It fetches missing commits into disposable bare repositories. Neither baseline goes into the web tar.
+
+| Fallback | Deploying source | Artifact | Public tree |
+| --- | --- | --- | --- |
+| First playable game | `33957660231099fe33436a8b448808e0d001c036` | `ce9803a7c6d6ed2b949c2b9d72525808a0950086` | `227e6387603cd162880a993dfa3df9e47f34b760` |
+| Original mock | `914cf3692be9328b257d3c8c479bc3e7add41040` | `e803b61092749865214d8fa4dd8b4fd965a9fe58` | `7cab5eb01a2896a7580956974b9d6fe5068cf9fa` |
+
+The first playable game was built from `914cf3692be9328b257d3c8c479bc3e7add41040`. Its web archive has SHA-256 `e8896f481dde3bbbc704df5fcdb0e6edb27c96b8a87aba0e1f30a6a768eae0b6`. The deploying commit in the table keeps its original `tests/o2switch/preprod.sha256` inventory.
+
+Only an exact reissue of the first playable tree skips the change of guest rules. For its replacement, a second tab must refuse to start another bot and reopen the first tab’s save on retry. Profile offers no sign-in. The game requests only static assets and the page. After reload, Brain must read the same bot’s saved champion using the training worker bundle.
+
+A separate profile trains two bots in the earlier game, chooses one on upgrade and continues it after reload. The other remains on the device. Read-only comparisons cover the checkpoint, saved metadata and previous levels. After rollback, the earlier game must open both saves and train the chosen bot again.
 
 ### Test locally
 
@@ -125,11 +142,18 @@ curl --fail --silent --show-error "https://$host/" | grep -c '<html'
 
 Dot's temporary `holding/public` and the bootstrap page have no `release.txt`. A successful release of the `site/` holding page does have one and can pass health checks after rollback.
 
-The controller checks static delivery only. After a preprod release, verify the expected source prefix, HTTPS redirect and robots header. In a fresh browser profile, [start training](training/first-run.md#start-in-open-chamber), wait for **Saved here**, reload and compare the bot and generation history.
+The controller checks static delivery only. After a preprod release, verify the expected deploying commit prefix, HTTPS redirect and robots header. For the flight deck, use a fresh browser profile with English controls and site storage enabled.
+
+1. In **Training**, open **Plan**. Set **Pilots per generation** to 16 and **Generations** to 1. Select **Start training** and wait for **Training complete**.
+2. Open **Bot** by selecting Pip in the dock or the **Bot** tab below the cave. Wait for **Saved here**. Note the name, ID suffix and lifetime generation count.
+3. In **Results**, select **Open the full record** and expand **Results by generation**. Note the score row. Select **Back to training**, reload and check the same bot and scores.
+4. From **Bot**, open **Brain**. Check that **Saved champion** shows the same bot ID suffix and generation. The network should appear without a separate `.wasm` request.
 
 ### Roll back the preview on preprod only
 
-Before rollout, record the full preprod release ID from `/release.txt` privately. Verify the mock at `/`, `/app.js` and `/club/`. Its source is `914cf3692be9328b257d3c8c479bc3e7add41040`, artifact `e803b61092749865214d8fa4dd8b4fd965a9fe58`, public tree `7cab5eb01a2896a7580956974b9d6fe5068cf9fa`. The controller keeps three releases. Two further successful deployments after rollout can displace the mock, even for documentation-only pushes.
+Before rollout, record the full preprod release ID from `/release.txt` privately. Confirm the artifact's public tree and inventory. Several deploying commits can serve identical files. Use the first playable tree above for the flight deck rollback. The controller keeps three releases. Two further successful deployments after rollout can displace the fallback, even for documentation-only pushes.
+
+Rolling back the files leaves browser data in place. These checks cover the G4 scrolling game. Before a change to the Workshop or cave generator, repeat the rehearsal with the actual prior artifact. The health check can restore that artifact automatically. Before allowing G5 saves, prove the fallback can preserve them and that returning to G5 restores the same progress and look. If a previous build could overwrite those saves, ship a compatible recovery build first. Never convert a G5 save back to G4 automatically, clear storage or ask players to erase a bot to recover.
 
 Run each step separately in the same terminal. If any command prints `skipping`, it did nothing even if it exited with status 0. Wait for the lock to be released and retry that command before continuing.
 
@@ -143,18 +167,18 @@ preprod_control() {
 preprod_control status
 ```
 
-Confirm the recorded ID appears in `state.successful`. If it has expired, skip steps 2–4. Open a reviewed revert of the playable packaging change into `develop`. Restore the prior packaging and its `arcade/` pin `622ecbaf4024811f9a4763c1fd88a7befdcd3815` from the source above, preserving unrelated changes. Verify the original public tree in a disposable deployment before merge. Let CI publish a new release, verify its new source ID and the mock routes, and keep production untouched. Never push the historical artifact directly.
+Confirm the recorded ID appears in `state.successful`. If it has expired, skip steps 2–4. Open a reviewed packaging change into `develop`, preserving unrelated work. For the first playable game, restore the frozen game source, archive hash, inventory and public tree from its deploying source above. For a deliberate return to the mock, restore its packaging with the `arcade/` pin `622ecbaf4024811f9a4763c1fd88a7befdcd3815`. Verify the original public tree and rollback in the disposable deployment before merge. Let CI publish a fresh release and check its new source ID and files. Never push the historical artifact directly.
 
 **2. Insert the verified full ID between the quotes before running this assignment.**
 
 ```bash
-mock_id=''
+fallback_id=''
 ```
 
 **3. Roll back preprod.** This pauses polling.
 
 ```bash
-preprod_control rollback "${mock_id:?A verified release ID is required}"
+preprod_control rollback "${fallback_id:?A verified release ID is required}"
 ```
 
 **4. Verify the rollback.**
@@ -163,7 +187,12 @@ preprod_control rollback "${mock_id:?A verified release ID is required}"
 preprod_control status
 ```
 
-Confirm `enabled` is `false` and `current` equals the recorded ID. From outside the host, verify the same ID at preprod `/release.txt`, the original mock at `/`, successful responses for `/app.js` and `/club/`, and a 404 for the game worker from the inventory. Keep polling paused until the next preprod artifact is approved. Leave `main`, production, the document roots and both cron jobs alone.
+Confirm `enabled` is `false` and `current` equals the recorded ID. From outside the host, verify the same ID at preprod `/release.txt`.
+
+- For the first playable game, check the original inventory and open `/` in a fresh browser profile. Train 16 pilots for one generation. Wait for **Saved here** in **Bot memory**, reload and compare the bot and **Results by generation**. This version predates **Brain**.
+- For the mock, verify `/`, successful responses for `/app.js` and `/club/`, and a 404 for the game worker.
+
+Keep polling paused until the next preprod artifact is approved. Leave `main`, production, the document roots and both cron jobs alone.
 
 ## Install a target
 

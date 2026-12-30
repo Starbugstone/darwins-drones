@@ -3,14 +3,29 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 game=${1:?Usage: build-preprod.sh NEW_DIRECTORY}
-revision=914cf3692be9328b257d3c8c479bc3e7add41040
+revision=099b22c7b94df1ef35c72c2a01b1512261e7a464
 umask 022
 mkdir -- "$game"
 game=$(realpath "$game")
-if ! git cat-file -e "$revision^{commit}" 2>/dev/null; then
-  git fetch --no-tags --depth=1 origin "$revision"
-fi
-git archive "$revision" -- engine frontend arcade arcade-tests profile-preview workshop-preview | tar -xf - -C "$game"
+
+# A missing input must never make the caller's full clone shallow.
+archive_pin() {
+  local pin=$1 repo=.
+  shift
+  if ! git cat-file -e "$pin^{commit}" 2>/dev/null; then
+    repo="$game/$pin.git"
+    git init --quiet --bare "$repo"
+    git -C "$repo" fetch --no-tags --depth=1 "$(git remote get-url origin)" "$pin"
+  fi
+  git -C "$repo" archive "$pin" -- "$@"
+}
+archive_pin "$revision" engine frontend arcade arcade-tests profile-preview workshop-preview | tar -xf - -C "$game"
+
+# Keep the actual published bytes and source records outside the new web
+# archive. Changing the game's artwork must not change the rollback fixture.
+mkdir "$game/mock" "$game/previous"
+archive_pin e803b61092749865214d8fa4dd8b4fd965a9fe58 public source.json | tar -xf - -C "$game/mock"
+archive_pin ce9803a7c6d6ed2b949c2b9d72525808a0950086 public source.json | tar -xf - -C "$game/previous"
 
 (
   cd "$game"
@@ -27,6 +42,7 @@ git archive "$revision" -- engine frontend arcade arcade-tests profile-preview w
   cargo fetch --locked --manifest-path engine/web/Cargo.toml --target wasm32-unknown-unknown
   bash engine/web/build.sh
   npm ci --prefix frontend --ignore-scripts --no-audit --no-fund
-  npm --prefix frontend run build
+  # Accounts are opt-in for local tests only. Package the ordinary web build.
+  npm --prefix frontend run build -- --mode production
 )
 bash scripts/package-preprod.sh "$game/frontend/dist" > "$game/web.tar"
