@@ -4,6 +4,7 @@ import { h, KeepAlive, nextTick, reactive, shallowRef, ssrContextKey } from 'vue
 import { renderToString } from 'vue/server-renderer'
 import Icon from '../components/Icon.vue'
 import SoundControls from '../components/SoundControls.vue'
+import SoundNote from '../components/SoundNote.vue'
 import type { Look, WorkshopContext, WorkshopPlaces } from '../guest'
 import { useSpeaker } from '../sound/speaker'
 import { fakeDevice, settle } from '../sound/testSpeaker'
@@ -355,7 +356,7 @@ it('pauses on request and remembers it', async () => {
 it('shares one sound switch with the flight, and says the same as its button', async () => {
   const { click, get, places, props } = await open()
   const speaker = useSpeaker()
-  const flight = () => renderToString(h(SoundControls, { lang: props.lang }))
+  const flight = () => renderToString(h('div', [h(SoundControls, { lang: props.lang }), h(SoundNote, { lang: props.lang })]))
   const same = async (status: string, pressed: boolean) => {
     await settle()
     const button = get('workshop-sound'), html = await flight()

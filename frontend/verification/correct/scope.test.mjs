@@ -12,6 +12,7 @@ vi.mock('vue-router', () => ({
 }))
 vi.mock('vue', () => ({ createApp: () => ({ use() { return this }, mount() {} }) }))
 vi.mock('pinia', () => ({ createPinia() {} }))
+vi.mock('../../src/sound/speaker', () => ({ useSpeaker: () => ({ listen() {} }) }))
 vi.mock('virtual:uno.css', () => ({}))
 vi.mock('../../src/style.css', () => ({}))
 for (const page of ['App', 'Training', 'pages/Bot', 'pages/Profile']) vi.doMock(`../../src/${page}.vue`, () => ({ default: {} }))

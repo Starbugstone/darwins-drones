@@ -63,12 +63,11 @@ const words = computed(() => soundWords(props.lang, speaker.status))
         </PopoverContent>
       </PopoverPortal>
     </PopoverRoot>
-    <span role="status">{{ words.message }}</span>
   </div>
 </template>
 
 <style scoped>
-.sound { display: flex; flex-wrap: wrap; align-items: center; }
+.sound { display: flex; align-items: center; }
 .sound button {
   display: inline-flex;
   align-items: center;
@@ -89,7 +88,6 @@ const words = computed(() => soundWords(props.lang, speaker.status))
 .sound .mix { border-radius: 0 .6rem .6rem 0; border-left: none; }
 .sound button:hover { color: white; background: #223b5d; }
 .sound button:is([aria-pressed=true], [data-state=open]) { color: var(--cyan); background: #193958; }
-.sound [role=status]:not(:empty) { width: 100%; color: var(--amber); font-size: .85rem; }
 .volume p { margin: .3rem 0 0; color: var(--muted); font-size: .85rem; line-height: 1.4; }
 .volume label { display: grid; grid-template-columns: 1fr auto; gap: .5rem .6rem; margin-top: .55rem; font-size: .9rem; }
 .volume label span + span { color: var(--cyan); font-variant-numeric: tabular-nums; }

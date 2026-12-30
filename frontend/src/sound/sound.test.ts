@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { effectScope, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import SoundControls from '../components/SoundControls.vue'
+import SoundNote from '../components/SoundNote.vue'
 import { makeClip, type Clip } from './clips'
 import { useFlightSound } from './index'
 import { createMixer, type Levels } from './mixer'
@@ -18,7 +19,7 @@ function setup() {
     const speaker = browser.visit()
     return { speaker, sound: scope.run(useFlightSound)! }
   }
-  const button = (lang: 'en' | 'fr' = 'en') => renderToString(h(SoundControls, { lang }))
+  const button = (lang: 'en' | 'fr' = 'en') => renderToString(h('div', [h(SoundControls, { lang }), h(SoundNote, { lang })]))
   return { ...browser, browser, scope, open, button }
 }
 
@@ -127,7 +128,7 @@ it.each([
   expect(html).toContain('aria-pressed="true"')
   expect(html).toContain('data-speaker="waiting"')
   expect(html).toContain(`title="${waiting}"`)
-  expect(html).toMatch(/role="status"[^>]*><\/span>/)
+  expect(html).toMatch(/role="status"[^>]*><\/p>/)
   // A touch only counts once it can no longer become a scroll.
   window.dispatchEvent(new Event('pointerdown'))
   expect(activation.isActive).toBe(false)
