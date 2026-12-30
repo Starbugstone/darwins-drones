@@ -8,14 +8,15 @@ import { panel, record } from '../../frontend/verification/journey/deck.mjs'
 import { chooseLegacy } from '../../frontend/verification/journey/guest.mjs'
 
 const { chromium } = createRequire(process.env.PLAYWRIGHT_ROOT + '/package.json')('playwright')
-const [base, root, prior, candidate] = process.argv.slice(2)
+const [base, root, first, prior, candidate] = process.argv.slice(2)
 assert.match(base, /^http:\/\/127\.0\.0\.1:\d+$/)
 if (process.argv.length !== 3) {
-  assert.equal(process.argv.length, 6)
+  assert.equal(process.argv.length, 7)
   assert.match(root, /\/darwins-drones-site-[a-zA-Z0-9]{6}\/apps\/darwins-drones-preprod$/)
   assert.equal(process.env.GIT_ALLOW_PROTOCOL, 'file')
-  for (const id of [prior, candidate]) assert.match(id, /^[a-f0-9]{40}-\d{14}-[a-f0-9]{8}$/)
-  assert.notEqual(prior, candidate)
+  const releases = [first, prior, candidate]
+  for (const id of releases) assert.match(id, /^[a-f0-9]{40}-\d{14}-[a-f0-9]{8}$/)
+  assert.equal(new Set(releases).size, 3)
 }
 const browser = await chromium.launch()
 try {
@@ -23,7 +24,7 @@ try {
   console.log('Chromium ' + browser.version() + ' passed credits, fonts, lazy training and bot recovery.')
   if (root) {
     await profile(upgrade)
-    console.log('Both guest saves survived the choice, continued training and rollback.')
+    console.log('The bot, its look and the older bot survived the upgrade, a rollback and the return.')
   }
 } finally {
   await browser.close()
@@ -36,7 +37,7 @@ async function profile(check) {
   const workerRequests = []
   const workers = []
   const expected = []
-  // The pinned release asks for its worker file. Later builds start the worker from their own script.
+  // Both earlier games ask for a worker file. Later builds start the worker from their own script.
   const inline = 'Worker from the script'
   const source = worker => worker.url().startsWith('blob:' + base + '/') ? inline : worker.url()
   context.on('page', tab => {
@@ -287,7 +288,7 @@ async function fingerprint(page, id) {
       }
       const digest = async data => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', data)))
       return {
-        checkpoint: await digest(bytes), levels: levels.length,
+        checkpoint: await digest(bytes), levels: levels.length, look: meta.look,
         record: await digest(new TextEncoder().encode(JSON.stringify([meta, levels]))),
       }
     } finally {
@@ -296,46 +297,117 @@ async function fingerprint(page, id) {
   }, id)
 }
 
+// Hash navigation stays in the same document, so it needs no request.
+async function visit(page, name) {
+  await page.goto(base + '/#/' + name)
+}
+async function training(page) {
+  await page.getByRole('link', { name: 'Training', exact: true }).click()
+  await page.getByTestId('training-action').waitFor()
+}
+function savedProfile(page) {
+  return page.evaluate(() => JSON.parse(localStorage.getItem('darwins-drones.profile.v1')))
+}
+function choice(page, [group, value]) {
+  return page.locator(`.dw-console input[name=${group}][value=${value}]`)
+}
+function tile(page, [group, value]) {
+  return page.locator(`.dw-console .dw-option:has(input[name=${group}][value=${value}])`)
+}
+async function worn(page) {
+  await page.getByTestId('hub-look').and(page.locator('[aria-disabled=true]')).waitFor()
+}
+
+// Two bots in the first game, a choice and a saved look in the current one,
+// then the new release, a rollback to the current game and a return.
 async function upgrade(page, train) {
-  await switchRelease(page, prior)
+  await switchRelease(page, first)
   await page.locator('section.activity').waitFor()
   const chosen = await train(false, 'Orbit')
   await page.getByTestId('bot-new').click()
   const other = await train(false, 'Nova')
   assert.notEqual(chosen.id, other.id)
-  const before = await fingerprint(page, chosen.id)
   const inactive = await fingerprint(page, other.id)
-
-  await switchRelease(page, candidate)
-  await page.getByTestId('bot-chooser').waitFor()
-  await chooseLegacy(page, [chosen, other], chosen)
-  const picked = await savedBot(page, true, chosen.name, chosen.total)
-  assert.deepEqual(firstPlayableView(picked), chosen)
-  await page.reload()
-  await restored(page, true, picked)
-  assert.equal(await page.getByTestId('bots-archived').count(), 1)
-  assert.deepEqual(await fingerprint(page, chosen.id), before)
-  assert.deepEqual(await fingerprint(page, other.id), inactive)
-  const advanced = await train(true, chosen.name, chosen)
-  await page.reload()
-  await restored(page, true, advanced)
-  const after = await fingerprint(page, chosen.id)
-  assert.notDeepEqual(after.checkpoint, before.checkpoint)
-  assert.equal(after.levels, before.levels + 1)
-  assert.deepEqual(await fingerprint(page, other.id), inactive)
+  let save = await fingerprint(page, chosen.id)
 
   await switchRelease(page, prior)
-  const select = page.getByTestId('bot-select')
-  await page.locator('[data-testid=bot-status][data-state=saved]').waitFor()
-  assert.equal(await select.locator('option').count(), 2)
-  for (const saved of [other, firstPlayableView(advanced)]) {
-    await select.selectOption(saved.id)
-    await restored(page, false, saved)
+  await page.getByTestId('bot-chooser').waitFor()
+  await chooseLegacy(page, [chosen, other], chosen)
+  let bot = await savedBot(page, true, chosen.name, chosen.total)
+  assert.deepEqual(firstPlayableView(bot), chosen)
+  let kept = null
+
+  // Nothing may move when a release opens saves it didn't write.
+  async function unchanged() {
+    await restored(page, true, bot)
+    assert.equal(await page.getByTestId('bots-archived').count(), 1)
+    assert.deepEqual(await fingerprint(page, bot.id), save)
+    assert.deepEqual(await fingerprint(page, other.id), inactive)
+    assert.deepEqual(await savedProfile(page), kept)
+    if (!kept) return
+    await visit(page, 'workshop')
+    await worn(page)
+    const { name, ...look } = kept.look
+    for (const option of Object.entries(look)) assert(await choice(page, option).isChecked(), 'Not worn: ' + option)
+    assert.equal(await page.locator('.dw-console [data-testid=status]').textContent(), 'Look saved')
+    await training(page)
   }
-  assert.deepEqual(await fingerprint(page, chosen.id), after)
-  assert.deepEqual(await fingerprint(page, other.id), inactive)
-  const continued = await train(false, chosen.name, advanced)
+  // Save a look in the Workshop, then put it on the bot. Only the look may change.
+  async function dress(look) {
+    await visit(page, 'workshop')
+    for (const option of Object.entries(look)) {
+      // The picture covers the radio button, so choose the whole tile as a player does.
+      await tile(page, option).click()
+      assert(await choice(page, option).isChecked(), 'Not chosen: ' + option)
+    }
+    await page.locator('[data-action=save-look]').click()
+    await page.getByTestId('hub-look').click()
+    await worn(page)
+    await training(page)
+    await page.locator('[data-testid=bot-status][data-state=saved]').waitFor({ state: 'attached' })
+    kept = { version: 1, alias: 'Orion', look: { name: 'Pip', ...look } }
+    const next = await fingerprint(page, bot.id)
+    assert.deepEqual(next.look, { name: bot.name, ...look })
+    assert.deepEqual([next.checkpoint, next.levels], [save.checkpoint, save.levels])
+    save = next
+    await page.reload()
+    await unchanged()
+  }
+  async function level() {
+    bot = await train(true, bot.name, bot)
+    const next = await fingerprint(page, bot.id)
+    assert.notDeepEqual(next.checkpoint, save.checkpoint)
+    assert.deepEqual([next.levels, next.look], [save.levels + 1, save.look])
+    save = next
+    await page.reload()
+    await unchanged()
+  }
+
   await page.reload()
-  await restored(page, false, continued)
-  assert.deepEqual(await fingerprint(page, other.id), inactive)
+  await unchanged()
+  // Looks last beyond a reload only for a guest who asks this browser to remember them.
+  await visit(page, 'profile')
+  await page.locator('input[name=alias]').fill('Orion')
+  await page.locator('input[name=remember]').check()
+  await page.locator('[data-action=save-profile]').click()
+  await page.getByRole('heading', { name: 'Orion', exact: true }).waitFor()
+  await dress({ palette: 'lagoon', accessory: 'beret', expression: 'wink' })
+  await level()
+
+  await switchRelease(page, candidate)
+  await unchanged()
+  // The new Workshop turns Pip in 3D and keeps every reward locked.
+  await visit(page, 'workshop')
+  await page.getByTestId('view-front').waitFor()
+  assert.deepEqual(await page.getByTestId('rewards').locator('li').evaluateAll(cards => cards.map(card => card.dataset.state)),
+    ['locked', 'locked', 'locked'])
+  await dress({ palette: 'orchid', accessory: 'crown', expression: 'wow' })
+  await level()
+
+  await switchRelease(page, prior)
+  await unchanged()
+  await level()
+
+  await switchRelease(page, candidate)
+  await unchanged()
 }

@@ -254,7 +254,7 @@ Private leagues, endurance events, achievements, and engineering budgets remain 
 
 ### Before the first release
 
-The [player guides](training/README.md) were written from the source of this version. Writing them included no browser checks. Check each point on the build you plan to release, in English and French. Correct the guide if the build differs. The [preprod rehearsal](deployment.md#rehearsing-the-first-flight-deck-release) scripts some of these steps in English. It doesn't replace this list.
+The [player guides](training/README.md) were written from the source of this version. Writing them included no browser checks. Check each point on the build you plan to release, in English and French. Correct the guide if the build differs. The [preprod rehearsal](deployment.md#rehearsing-the-upgrade-and-rollback) scripts some of these steps in English. It doesn't replace this list.
 
 1. **Older bots.** Open a browser profile that holds several bots, one of them unreadable. Check that nothing is selected in advance and that every bot keeps its progress and look. Choose the unreadable one. Check that you can set it aside and then open another.
 2. **One active bot.** Check that you can't switch bots while one is active. Erase it. Check the warning, **Cancel**, and the choice between a new bot and one older bot. Repeat with a second address in the same profile.

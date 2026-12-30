@@ -23,9 +23,10 @@ archive_pin "$revision" engine frontend arcade arcade-tests profile-preview work
 
 # Keep the actual published bytes and source records outside the new web
 # archive. Changing the game's artwork must not change the rollback fixture.
-mkdir "$game/mock" "$game/previous"
-archive_pin e803b61092749865214d8fa4dd8b4fd965a9fe58 public source.json | tar -xf - -C "$game/mock"
-archive_pin ce9803a7c6d6ed2b949c2b9d72525808a0950086 public source.json | tar -xf - -C "$game/previous"
+# First comes the game that kept several bots, then the one preprod falls back to.
+mkdir "$game/first" "$game/previous"
+archive_pin ce9803a7c6d6ed2b949c2b9d72525808a0950086 public source.json | tar -xf - -C "$game/first"
+archive_pin 2ab9d76e5a10fca72c2db46b5d0098d18f7bd45b public source.json | tar -xf - -C "$game/previous"
 
 (
   cd "$game"
