@@ -4,6 +4,8 @@ import { readDamage } from './damage'
 import { crashScale, damageEffects } from './damageEffects'
 import { drawGateCue, gateCue } from './gates'
 import { caveMask, clipFlight, flightRadius, readFlightPose } from './hitbox'
+import { jetEffects, nozzles } from './jetEffects'
+import { hasJets } from './jets'
 import { comparisonTags, crowdOpacity, marker, rays, sprite, stamp, stopped, trail } from './markers'
 import { rasterize } from './mesh'
 import { overview } from './overview'
@@ -15,6 +17,9 @@ import { amber, clamp, emptyPose, sameRecording, visibleCount, wallAt, type Pose
 import type { Sample, Tape } from '../types'
 
 export type StageRenderer = 'webgl2' | '2d'
+
+// The pilots who aren't followed step back further in a busy group.
+const othersAlpha = (count: number) => count > 48 ? .68 : .87
 
 export function createStage(background: HTMLCanvasElement, foreground: HTMLCanvasElement, overlay: HTMLCanvasElement,
   surface: HTMLCanvasElement, options: { use2d?: boolean; onLoss?: () => void } = {}) {
@@ -34,6 +39,7 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
   const opacity: number[] = []
   const tags = comparisonTags()
   const damage = damageEffects()
+  const jets = jetEffects()
   const focus = emptyPose(), previous = emptyPose()
   let pip: HTMLCanvasElement | undefined, ghost: HTMLCanvasElement | undefined
   let actor: ReturnType<typeof pipActor> | undefined
@@ -201,6 +207,16 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
     damage.behind(ctx, view, radius, dim)
     ctx.save()
     clipFlight(ctx, view, mask)
+    jets.begin(ctx, view, radius, terrain, timeMs, effects && !reduced)
+    for (let i = 0; i < n; i++) {
+      // The same flight in both roles would blow the same puffs twice.
+      if (i && !sample && sharedRecording) continue
+      const track = sample ? sample.tracks[i]! : (i ? runs!.early : runs!.latest).tape.frames
+      if (!i) jets.add(track, poses[i]!, 'latest', 1, terrain.leadEvents)
+      else if (sample) jets.add(track, poses[i]!, 'other', othersAlpha(n) * (crowd ? opacity[i]! : 1))
+      else jets.add(track, poses[i]!, 'early', .84)
+    }
+    jets.end()
     // A contact between full sensor frames has no measured rays of its own.
     if (!sample && runs && showRays && lead.index >= 0 && !performance?.contact) {
       rays(ctx, view, runs.latest.tape.frames[lead.index]!)
@@ -228,16 +244,18 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
         const roof = view.y(wallAt(terrain.roof, p.x))
         const headroom = y - (camera.scrolling ? Math.max(60, roof) : roof) - radius
         marker(ctx, x, y, radius, headroom < (crowd ? 15 : 10) ? 'below' : 'above', reduced, crowd)
+        if (hasJets(sample ? sample.tracks[0]! : runs!.latest.tape.frames)) nozzles(ctx, x, y, radius)
         damage.scuffs(ctx, x, y, radius, p.angle)
         pose(x, y, size, p.angle, performance)
       } else if (sample) {
         const alpha = crowd ? opacity[i]! : 1
-        ctx.globalAlpha = alpha * (p.ended ? .54 : n > 48 ? .68 : .87)
+        ctx.globalAlpha = alpha * (p.ended ? .54 : othersAlpha(n))
         stamp(ctx, fleet[(i - 1) % fleet.length]!, x, y, size, p.angle)
         ctx.globalAlpha = alpha
       } else {
         const shared = lead.index >= 0 && Math.hypot(view.x(lead.x) - x, view.y(lead.y) - y) < 3
         marker(ctx, x, y, radius, shared ? 'overlap' : 'early', reduced)
+        if (!sharedRecording && hasJets(runs!.early.tape.frames)) nozzles(ctx, x, y, radius)
         ctx.globalAlpha = .84
         ghost ??= sprite(pip!, amber, -1)
         stamp(ctx, ghost, x, y, size, p.angle)
