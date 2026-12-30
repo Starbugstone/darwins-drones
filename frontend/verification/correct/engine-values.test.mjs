@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { oldestThatFlies } from '../../src/bot-store/guest.ts'
+import { dimensions, layout } from '../../src/brain-data/shape.ts'
 import { copy } from '../../src/inspector/copy.ts'
 import { labels } from '../../src/setup/labels.ts'
 import { flightRadius } from '../../src/stage/hitbox.ts'
@@ -35,6 +37,20 @@ describe('values copied from the engine', () => {
   ])('%s uses the contact radius', (path, drawn) => {
     const radius = engine(cave, /\bconst RADIUS: f32 = ([\d.]+);/g)
     expect(drawn(), `${path} must use RADIUS from ${cave}, or Pip draws through the rock. If the camera's vertical limit changed instead, update cameraRadius().`).toBeCloseTo(radius, 6)
+  })
+
+  // The size of the memory is written once on each side. A brain of another size can't fly here.
+  it('frontend/src/brain-data/shape.ts gives the network its engine flies', () => {
+    const preset = 'engine/neural/src/lib.rs'
+    const found = [...read(preset).matchAll(/\bpub type GameV\d+ = Preset<([\d, ]+)>;/g)]
+    expect(found, `Expected one game preset in ${preset}. Update the pattern if the code moved.`).toHaveLength(1)
+    expect([layout, ...dimensions], `Give the game preset from ${preset}.`).toEqual(found[0][1].split(',').map(Number))
+  })
+
+  it('frontend/src/bot-store/guest.ts sets aside every save format that the engine refuses', () => {
+    const checkpoint = 'engine/experiment/src/checkpoint.rs'
+    expect(oldestThatFlies, `Give VERSION from ${checkpoint}, or an older bot opens as a damaged save.`)
+      .toBe(engine(checkpoint, /\bconst VERSION: u8 = (\d+);/g))
   })
 
   it.each(['en', 'fr'])('the %s reward text gives the checkpoint points', lang => {

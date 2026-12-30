@@ -7,8 +7,9 @@ import { defaultConfig, type Comparison, type Frame, type Lang, type Run } from 
 import type { InspectionState } from '../brain-data'
 import { useSession } from '../session'
 import { copy, formats, inputReading, lookName } from './copy'
-import { curve, mapGeometry, narrow, traceLayout } from './geometry'
-import { blockRange, blocks, inputAt, layers, lookAngle, lookCount, lookRange, matrix, parameterCount, sizes, startRange, type BlockName, type Layer } from './layout'
+import { curve, mapGeometry, narrow, outward, traceLayout, traces } from './geometry'
+import { layout } from '../brain-data/shape'
+import { blockRange, blocks, dimensions, inputAt, layers, lookAngle, lookCount, lookRange, matrix, parameterCount, sizes, startRange, type BlockName, type Layer } from './layout'
 import { compare, exact, histogram, links, markScale } from './network'
 import { closest, neighbour, readFlight } from './recording'
 import { championTests } from './results'
@@ -69,7 +70,8 @@ it('names every weight as the engine uses it', () => {
 })
 
 it('covers every stored number once', () => {
-  expect(blocks.map(blockRange).flat()).toEqual([0, 768, 768, 1424, 1424, 2080, 2080, 2736, 2736, 2940, 2940, parameterCount])
+  expect(blocks.map(blockRange).flat()).toEqual([0, 768, 768, 2592, 2592, 4416, 4416, 6240, 6240, 6636, 6636, 6688])
+  expect(parameterCount).toBe(6688)
 })
 
 it('quotes the starting range and mutation rate the engine uses', () => {
@@ -101,6 +103,28 @@ it('keeps every unit inside the map and at least 24 pixels from its neighbours',
   }
 })
 
+it('keeps the name of every memory cell on the map and apart from the next one', () => {
+  for (const width of [240, 272, 288, 299, 328, 358, 560, narrow, 1200]) {
+    const { units, ring } = mapGeometry(width)
+    const names = units.memory.map(cell => {
+      const out = outward(ring, cell)
+      expect(Math.hypot(out.x, out.y)).toBeCloseTo(1, 9)
+      return { x: cell.x + out.x * 23, y: cell.y + out.y * 22 }
+    })
+    expect(new Set(names.map(({ x, y }) => `${x.toFixed()} ${y.toFixed()}`)).size).toBe(sizes.memory)
+    names.forEach((name, i) => {
+      // "M32" is 24 pixels wide and 12 high.
+      expect(name.x >= 12 && name.x <= width - 12, `${width} M${i + 1}`).toBe(true)
+      const next = names[(i + 1) % names.length]!
+      expect(Math.abs(name.x - next.x) >= 25 || Math.abs(name.y - next.y) >= 13, `${width} M${i + 1}`).toBe(true)
+    })
+    // The first cell is on top and the numbers run clockwise.
+    expect(units.memory[0]!.x).toBeCloseTo(ring.x, 9)
+    expect(units.memory[0]!.y).toBe(Math.min(...units.memory.map(({ y }) => y)))
+    expect(units.memory[1]!.x).toBeGreaterThan(ring.x)
+  }
+})
+
 it('draws a link only between two units on the map', () => {
   const link = (shown: readonly Layer[], from: Layer, to: Layer) =>
     curve(mapGeometry(320, shown), { layer: from, index: 0 }, { layer: to, index: 0 })
@@ -122,7 +146,7 @@ it('summarises blocks without losing values', () => {
 })
 
 const frame = (t: number, extra: Partial<Frame> = {}) =>
-  ({ t, hp: 90, memory: new Array(16).fill(0.25), choices: [0.2, 0.9, 0, 0.4], jets: [0.2, 0.75, 0, 0], ...extra }) as Frame
+  ({ t, hp: 90, memory: new Array(sizes.memory).fill(0.25), choices: [0.2, 0.9, 0, 0.4], jets: [0.2, 0.75, 0, 0], ...extra }) as Frame
 const run = (frames: Frame[]) => ({ finished: true, hp: 90, ms: 4200, tape: { frames } }) as unknown as Run
 
 it('shows a recording only from samples with every reading', () => {
@@ -169,7 +193,7 @@ it('leaves missing and impossible sensor lines blank without losing the memory',
   expect(flight.moments[2]!.inputs[4]).toBeUndefined()
   expect(flight.moments[2]!.inputs[5]).toBeCloseTo(1, 9)
   expect(closest(flight.moments[3]!.inputs, 0, lookCount)).toBeUndefined()
-  expect(flight.moments[1]!.memory).toHaveLength(16)
+  expect(flight.moments[1]!.memory).toHaveLength(sizes.memory)
 })
 
 it('describes samples the way the engine takes them', () => {
@@ -213,7 +237,8 @@ it.each([['en', 'Answer now', '0.40', 'Jet at 0%'], ['fr', 'Réponse actuelle', 
     const target = { layer: 'output', index: 3 } as const
     const html = await renderToString(h(DetailPanel, { parameters: new Float32Array(parameterCount), gate: 'candidate', scale: 1, lang, target, moment: moments[1] }))
     const now = html.match(/<p class="now"[\s\S]*?<\/p>/)![0].replace(/<[^>]*>/g, '').replace(/\s+/g, ' ')
-    expect(now.trim()).toBe(`${label} ${answer}${power}`.replace(/\s+/g, ' '))
+    // A screen reader needs the space between the two numbers.
+    expect(now.trim()).toBe(`${label} ${answer} ${power}`.replace(/\s+/g, ' '))
     // Her next decision reads the answer again, never the power.
     expect(inputReading(moments[1]!.inputs, inputAt.jets + 3, copy[lang], formats(lang))).toEqual({ value: 0.4, text: answer, measured: copy[lang].ownAnswer })
   })
@@ -231,7 +256,9 @@ it('keeps the flight chart compact and its rows apart', () => {
   expect(plain).toMatchObject({ own: undefined, short: undefined, long: undefined })
   expect(long! - short!).toBeGreaterThanOrEqual(16 * 6)
   expect(memory - long!).toBeGreaterThanOrEqual(6 * 6)
-  expect(jets - memory).toBeGreaterThanOrEqual(16 * 21)
+  expect(jets - memory).toBeGreaterThanOrEqual(sizes.memory * traces.memory)
+  // A 12-pixel name fits in each row.
+  expect(traces.memory).toBeGreaterThanOrEqual(14)
   expect(height - jets).toBeGreaterThanOrEqual(4 * 24)
   expect(traceLayout(true, false).height - plain.height).toBeLessThan(200)
 })
@@ -248,7 +275,7 @@ function ready(extra: { reference?: 'first' | 'previous', comparison?: Compariso
     },
     champion: {
       seed: 9, generation, generations: 8, continued: extra.reference === 'previous', population: 128, rank: 1, generator: 4, routeSeed: 3, screens: 2,
-      layout: 2, inputOrder: 2, dimensions: [31, 24, 16, 12, 4], parameters: 2992, sigma: 0.12, blocks, weights,
+      layout, inputOrder: 2, dimensions, parameters: parameterCount, sigma: 0.12, blocks, weights,
       reference: extra.reference && { kind: extra.reference, weights: weights.map(value => value / 2), sigma: 0.12 },
     },
   } as unknown as InspectionState
@@ -400,6 +427,8 @@ for (const lang of ['en', 'fr'] as const) {
     const html = await sample(near)
     expect(html).toContain(text.distance(fmt.tenths(3.2)))
     expect(html).toContain(lookName(9, lang))
+    const words = html.replace(/<!--.*?-->/g, '').replace(/<small[^>]*>/g, '')
+    expect(words).toContain(`${text.distance(fmt.tenths(3.2))} ${lookName(9, lang)}`)
     expect(html).toContain(text.distance(fmt.tenths(22.5)))
     // The 31 rows wait until the player asks for them.
     expect(html).toContain(text.allReadings)

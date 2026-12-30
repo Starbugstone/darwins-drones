@@ -31,9 +31,9 @@ Select a unit on the map to see its bias and the weights beside it. On a phone, 
 
 | View | What it shows | When it is missing |
 | --- | --- | --- |
-| **Learned weights** | All 2,992 weights and biases. They stay fixed during every flight. | Never, once a champion is saved |
+| **Learned weights** | All 6,688 weights and biases. They stay fixed during every flight. | Never, once a champion is saved |
 | **Compare winners** | Each value minus an earlier champion's value | In generation 1 of a bot's first level. No earlier champion exists. |
-| **Short-term memory** | The 16 memory values during one recorded flight, with the sensors and the four jets | If this champion has no complete recording, or [the tab has cleared it](#watch-a-recorded-flight) |
+| **Short-term memory** | The 32 memory values during one recorded flight, with the sensors and the four jets | If this champion has no complete recording, or [the tab has cleared it](#watch-a-recorded-flight) |
 
 Your choice changes the map. **Learned weights** and **Compare winners** also change the squares under **Matrix**.
 
@@ -82,12 +82,12 @@ Reloading the page, or starting or resuming a level, clears the test comparison.
 
 ## Watch a recorded flight
 
-Memory belongs to a flight, so the save leaves it out. Pip starts each flight with all 16 values at zero.
+Memory belongs to a flight, so the save leaves it out. Pip starts each flight with all 32 values at zero.
 
 1. Select **Short-term memory**. If you can't, this champion has no recording in this tab.
 2. Select **Play the recording**, or move **Time in the flight**.
 3. Watch the dots for the sensors, the memory, and the four jets. The jets form a small cross around Pip: **Up**, **Down**, **Left**, and **Right**, each with its power in percent. A jet at rest shows 0%. Lines show each weight multiplied by its memory value.
-4. Under **The flight over time**, compare the rows. A brighter sensor row means a longer clear line. Memory values run from −1 to +1. In units **M1** to **M16**, a bar above the line is positive and a bar below it is negative. A taller jet bar means more power, and no bar means that the jet is off.
+4. Under **The flight over time**, compare the rows. A brighter sensor row means a longer clear line. Memory values run from −1 to +1. In units **M1** to **M32**, a bar above the line is positive and a bar below it is negative. A taller jet bar means more power, and no bar means that the jet is off.
 5. Open **All 31 inputs in this sample** to read each number. **Value** is what the network reads. **Measured** is the same reading in the game. Distances start at Pip's centre. She is 2.5 units wide, so an obstacle 1.25 units away touches her.
 
 The sensors and the power of the jets belong to the moment shown, so the jets match [the puffs in the replay](pip-reactions.md#read-the-four-jets). The memory and Pip's answers come from the decision just before it, up to 1/30 of a second earlier. The flight ends at the last sample, so no decision follows its sensor readings.

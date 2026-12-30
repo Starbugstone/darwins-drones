@@ -1,3 +1,5 @@
+import { memoryCells } from '../brain-data/shape'
+
 export const copy = {
   en: {
     start: 'Generation 1 training',
@@ -40,7 +42,7 @@ export const copy = {
     },
     memory: 'Replay memory',
     jetNote: 'Each jet shows its power at this moment, as its puff does in the replay. It’s named after the way it pushes Pip, so the puff leaves on the other side. All four start at zero.',
-    memoryNote: 'The 16 memory values range from −1 to +1. Each row keeps its last readings after the flight ends. A dash means no reading.',
+    memoryNote: `The ${memoryCells} memory values range from −1 to +1. Each row keeps its last readings after the flight ends. A dash means no reading.`,
     readings: 'Jets and health', up: 'Up', down: 'Down', left: 'Left', right: 'Right', health: 'HP', missing: 'Not recorded',
     unit: 'Unit', noSample: 'No sample at this time.',
   },
@@ -85,7 +87,7 @@ export const copy = {
     },
     memory: 'Mémoire en rediffusion',
     jetNote: 'Chaque propulseur indique sa puissance à cet instant, comme sa bouffée dans la rediffusion. Il porte le nom du sens dans lequel il pousse Pip, donc la bouffée sort du côté opposé. Les quatre partent de zéro.',
-    memoryNote: 'Les 16 valeurs de mémoire vont de −1 à +1. Les dernières mesures restent affichées en fin de vol. Un tiret indique une mesure absente.',
+    memoryNote: `Les ${memoryCells} valeurs de mémoire vont de −1 à +1. Les dernières mesures restent affichées en fin de vol. Un tiret indique une mesure absente.`,
     readings: 'Propulseurs et santé', up: 'Haut', down: 'Bas', left: 'Gauche', right: 'Droite', health: 'PV', missing: 'Non enregistré',
     unit: 'Unité', noSample: 'Aucune mesure à cet instant.',
   },

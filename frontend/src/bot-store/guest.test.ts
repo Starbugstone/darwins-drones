@@ -844,21 +844,21 @@ it('can retry an unreadable legacy choice and use the good save without touching
   expect(db.bots.get('a')).not.toHaveProperty('integrity')
 })
 
-/** A save with the start every format shares. Format 3 is the first with four jets. */
+/** A save with the start every format shares. Format 3 came with the four jets, format 4 with 32 memory cells. */
 const pips = (format: number, ...rest: number[]) => Uint8Array.of(80, 73, 80, 83, format, ...rest)
 const look = { name: 'Nova', palette: 'mint', expression: 'wink', accessory: 'bow' }
 const trained = (id: string, extra: Partial<BotSave> = {}): BotSave => {
-  const bytes = extra.bytes ?? pips(2, id.charCodeAt(0))
+  const bytes = extra.bytes ?? pips(3, id.charCodeAt(0))
   return { ...bot(id), name: 'Nova', look, bytes, size: bytes.length, config: { ...config, population: 40, generations: 7 }, ...extra }
 }
 type Db = ReturnType<typeof storage>['db']
 const raw = ({ bots, checkpoints, levels }: Db, ...ids: string[]) => structuredClone(
   ids.map(id => [bots.get(id), checkpoints.get(id), levels.filter(item => item.id === id)]))
 
-it('starts a fresh bot with the name, look and plan of one from before the four jets, and never changes the old one', async () => {
+it.each([2, 3])('starts a fresh bot with the name, look and plan of one saved in format %i, and never changes the old one', async format => {
   const { db, transaction } = storage(2)
-  await seedLegacy(db, trained('a', { config: { ...config, population: 40, generations: 7, route: { version: 4, seed: 9, screens: 5 }, weights: { ...config.weights, spin: 2, time: 3 } } }))
-  db.levels.push({ ...trained('a'), revision: 1 })
+  await seedLegacy(db, trained('a', { bytes: pips(format, 97), config: { ...config, population: 40, generations: 7, route: { version: 4, seed: 9, screens: 5 }, weights: { ...config.weights, spin: 2, time: 3 } } }))
+  db.levels.push({ ...trained('a', { bytes: pips(format, 97) }), revision: 1 })
   db.guest.set(slotKey, { state: 'occupied', id: 'a' })
   const original = raw(db, 'a')
   transaction.mockClear()
@@ -909,8 +909,8 @@ it('starts a fresh bot with the name, look and plan of one from before the four 
 
 it('opens the active bot when another one can’t be read, and says so only once that one is chosen', async () => {
   const { db } = storage(2)
-  await seedLegacy(db, trained('a', { bytes: pips(3, 1) }))
-  await seedLegacy(db, trained('b', { name: 'Comet', bytes: pips(3, 2) }))
+  await seedLegacy(db, trained('a', { bytes: pips(4, 1) }))
+  await seedLegacy(db, trained('b', { name: 'Comet', bytes: pips(4, 2) }))
   db.guest.set(slotKey, { state: 'occupied', id: 'a' })
   db.unreadable.add('b')
   const original = raw(db, 'a', 'b')
@@ -928,7 +928,7 @@ it('opens the active bot when another one can’t be read, and says so only once
 
   // A fresh bot can start from an old one beside it.
   db.unreadable.delete('a')
-  db.checkpoints.set('a', pips(2, 1))
+  db.checkpoints.set('a', pips(3, 1))
   const fresh = tab()
   expect(await fresh.chooseBot()).toBe(true)
   expect(fresh.guestSlot).toMatchObject({ status: 'empty', before: { id: 'a' }, retired: 1, choices: [{ id: 'b' }] })
@@ -943,7 +943,7 @@ it('opens the active bot when another one can’t be read, and says so only once
 it('keeps the name, look and plan of an old bot when a damaged one is set aside', async () => {
   const { db } = storage(2)
   await seedLegacy(db, trained('a'))
-  const spare = await seedLegacy(db, trained('b', { name: 'Comet', bytes: pips(3, 1) }))
+  const spare = await seedLegacy(db, trained('b', { name: 'Comet', bytes: pips(4, 1) }))
   delete db.bots.get('b')!.integrity
   db.guest.set(slotKey, { state: 'occupied', id: 'a' })
   const original = raw(db, 'a', 'b')
@@ -986,10 +986,10 @@ it.each([
   expect(raw(db, 'a')).toStrictEqual(original)
 })
 
-it('follows the bot used last when several from before the four jets are stored, without asking', async () => {
+it('follows the bot used last when several with an older brain are stored, without asking', async () => {
   const { db } = storage(2)
   for (const [id, name, updated] of [['a', 'Lune', 5], ['b', 'Nova', 9], ['c', 'Biscuit', 7]] as const) {
-    await seedLegacy(db, trained(id, { name, bytes: pips(id === 'c' ? 1 : 2, 0) }))
+    await seedLegacy(db, trained(id, { name, bytes: pips({ a: 2, b: 3, c: 1 }[id], 0) }))
     db.bots.get(id)!.updated = updated
   }
   const original = raw(db, 'a', 'b', 'c')
@@ -1012,7 +1012,7 @@ it('stops a tab still running the older game once the fresh bot starts, and keep
   const player = tab()
   await player.chooseBot()
   // The older game saves again before the player presses Start, which the fresh bot doesn't mind.
-  const saved = await saveBot({ ...old, bytes: pips(2, 1), total: 2, generation: 2 })
+  const saved = await saveBot({ ...old, bytes: pips(3, 1), total: 2, generation: 2 })
   await player.start(player.config)
   expect(player.phase).toBe('running')
   const original = raw(db, 'a')
@@ -1023,10 +1023,10 @@ it('stops a tab still running the older game once the fresh bot starts, and keep
   expect(raw(db, 'a')).toStrictEqual(original)
 })
 
-it('offers the four-jet bot again after a trip back to an earlier game', async () => {
+it('offers a bot of this game again after a trip back to an earlier one', async () => {
   const { db } = storage(2)
   await seedLegacy(db, trained('a'))
-  await seedLegacy(db, trained('b', { name: 'Comet', bytes: pips(3, 1) }))
+  await seedLegacy(db, trained('b', { name: 'Comet', bytes: pips(4, 1) }))
   // The earlier game set the newer bot aside and opened the old one.
   db.guest.set(slotKey, { state: 'occupied', id: 'a' })
   const original = raw(db, 'a', 'b')

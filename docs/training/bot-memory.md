@@ -2,7 +2,7 @@
 
 A named bot keeps a population of pilots. A checkpoint records the whole population in rank order at the end of a generation, including pilots you never display. The next generation can inherit each pilot's network weights and mutation strength.
 
-During a flight, a pilot's [gated recurrent unit](neural-network.md), or GRU, holds 16 values. They carry across screen joins and reset to zero before the next flight. The checkpoint leaves out this short-term memory and any flight in progress.
+During a flight, a pilot's [gated recurrent unit](neural-network.md), or GRU, holds 32 values. They carry across screen joins and reset to zero before the next flight. The checkpoint leaves out this short-term memory and any flight in progress.
 
 ## Bot identity and appearance
 
@@ -47,9 +47,9 @@ If the browser allows no saves, or you choose to [play without saving](#play-wit
 
 Accounts aren't open yet. An account will be free, and training never needs one. **Free accounts**, in **Profile**, marks what an account may add as **Planned**. Nothing there is open, and playing as a guest earns nothing towards it. The game has no sign-up form and sends your saves nowhere.
 
-### A bot from before the four jets
+### A bot with a smaller memory
 
-Pip used to have two boosters. She now has four jets, for up, down, left, and right. A brain trained on two boosters can't fly her, so every bot starts again from zero.
+Pip's short-term memory has grown from 16 values to 32. Her brain has a new shape, so a bot trained with the smaller memory can't fly any more. Every bot starts again from zero. A bigger memory doesn't promise more finishes.
 
 When you open the game, you get a new bot with your old bot's name, look, plan, and pilots per generation. **Start training** is ready. A note says why, and it goes away once the new bot is saved.
 
@@ -58,6 +58,10 @@ When you open the game, you get a new bot with your old bot's name, look, plan, 
 - **If your old bot's record is damaged**, the new one still takes its name and look, and starts with the default plan.
 - **If you had several old bots**, the new one takes the name and look of the one you used last. All of them stay on this device.
 - **Old bots keep using a little storage**, and the game has no button to erase them yet. If the new bot shows **Storage full**, free some space on your device, then select **Retry save**. If you see **Storage full** as soon as you select **Start training**, select **Try again** instead, or [play without saving](#play-without-saving).
+
+### A bot from before the four jets
+
+Pip used to have two boosters instead of four jets. A bot from that time also has the smaller memory, so you [start again in the same way](#a-bot-with-a-smaller-memory).
 
 ### Start fresh with a blank brain
 
@@ -84,7 +88,7 @@ If older bots remain, **Or bring back an older bot** offers them. If your bot ch
 
 | Action | Population and level | History |
 | --- | --- | --- |
-| **Start training** with a new bot | A new ID and a fresh training seed. Every pilot starts with random weights. A bot from [before the four jets](#a-bot-from-before-the-four-jets) also starts this way. | Both generation counts start at zero. The first complete generation creates the first checkpoint. |
+| **Start training** with a new bot | A new ID and a fresh training seed. Every pilot starts with random weights. A bot with [a smaller memory](#a-bot-with-a-smaller-memory) also starts this way. | Both generation counts start at zero. The first complete generation creates the first checkpoint. |
 | **Resume this level** | Restores the checkpoint's population, course, rewards, budget, training seed, and random generator state. Discards draft edits. Keeps the current visible count up to the population size, or zero in **Maximum**. | The unfinished level keeps its summaries. Training starts with the next generation and stops at the original limit. |
 | **Next level** | Uses the latest ranked population as parents, your current settings, and a fresh [training seed](levels.md#fly-the-course). The population size can change. Slot zero keeps the previous winner. | The level count and chart start over. The bot keeps its lifetime count. The previous winner becomes the baseline for [comparison](results.md) on the new level's test caves. |
 
@@ -135,7 +139,7 @@ The game uses separate `localStorage` keys for the profile, display choices, sou
 | Generation history | Generation number, evaluated count, population size, completion status, training flight time, and summaries of scores, rewards, completion, progress, and health. Every tenth generation also stores validation seeds and statistics for the starting population and each tested champion. |
 | Earlier levels | The previous level's last saved details and summaries, without a restorable population. |
 
-With 256 pilots, the weights alone take 3,063,808 bytes at 2,992 four-byte weights per pilot. Compact summaries let the chart grow without storing another population for every generation. The tab keeps checkpoint bytes for your active bot only. It knows older bots by their details alone.
+With 256 pilots, the weights alone take 6,848,512 bytes at 6,688 four-byte weights per pilot. Compact summaries let the chart grow without storing another population for every generation. The tab keeps checkpoint bytes for your active bot only. It knows older bots by their details alone.
 
 The saved history restores the chart and **Generation 1 training** counts. **Latest validation** shows the most recent saved batch of three caves. It lists the starting population, this level's first champion, and the champion from that validation generation. A level with fewer than ten completed generations has no validation batch.
 
@@ -205,15 +209,15 @@ The game asks the browser to warn you before you close or reload the tab if your
 
 The game stores bot details and checkpoint bytes separately in version 2 of its IndexedDB database. A digest links the bytes to the bot ID, revision, update time, size, plan, seed, progress, and history. The digest excludes the name, look, and visible count in the bot details. Version 1 entries lack the digest. They stay in the browser but can't load or accept new writes.
 
-The engine checks the binary checkpoint separately on resume and continuation. It requires the `PIPS` version 3 format and the matching game build, `dd-experiment@0.1.0`. The engine also checks the network dimensions, parameter count, record lengths, checksum, and pilot values.
+The engine checks the binary checkpoint separately on resume and continuation. It requires the `PIPS` version 4 format and the matching game build, `dd-experiment@0.1.0`. The engine also checks the network dimensions, parameter count, record lengths, checksum, and pilot values.
 
 | Rules in the checkpoint | Required version |
 | --- | --- |
 | Single room without `route` | Generator 3 |
 | Scrolling plan with `route` | Generator 4 |
-| Both | Motion 6, rewards 6, input order 2, network layout 2, seed schedule 1, and evolution 1 |
+| Both | Motion 6, rewards 6, input order 2, network layout 3, seed schedule 1, and evolution 1 |
 
-Formats 1 and 2 come from [before the four jets](#a-bot-from-before-the-four-jets). The game recognizes them by the version number at the start of the save, sets the bot aside, and never sends its brain to the engine. An older game does the opposite: it refuses a version 3 save and leaves it as it is.
+Formats 1 to 3 have [the smaller memory](#a-bot-with-a-smaller-memory), and formats 1 and 2 also come from before the four jets. The game recognizes them by the version number at the start of the save, sets the bot aside, and never sends its brain to the engine. An older game does the opposite: it refuses a version 4 save and leaves it as it is.
 
 A save can pass the browser checks and still fail the engine checks, for example after a change to one of the rules above.
 

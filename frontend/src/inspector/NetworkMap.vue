@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } fro
 import pip from '../../../arcade/art/pip.webp'
 import type { Lang } from '../types'
 import { copy, formats, inputReading, unitCode, unitName } from './copy'
-import { curve, mapGeometry, narrow } from './geometry'
+import { curve, mapGeometry, narrow, outward } from './geometry'
 import {
   biasIndex, incoming, isUnit, layers, lookCount, matrix, outgoing, sizes, type Gate, type Layer, type Matrix, type Target, type Unit,
 } from './layout'
@@ -147,8 +147,8 @@ const names = computed(() => Object.fromEntries(layers.map(layer => [layer, Arra
 function label(layer: Layer, index: number) {
   const { x, y } = map.value.units[layer][index]!
   if (layer === 'memory') {
-    const angle = Math.atan2(y - map.value.ring.y, x - map.value.ring.x)
-    return { x: x + Math.cos(angle) * 23, y: y + Math.sin(angle) * 22 + 4, anchor: 'middle' }
+    const out = outward(map.value.ring, { x, y })
+    return { x: x + out.x * 23, y: y + out.y * 22 + 4, anchor: 'middle' }
   }
   if (map.value.tall) return { x, y: y + (layer === 'output' ? 37 : 23), anchor: 'middle' }
   // Between two decoder labels.

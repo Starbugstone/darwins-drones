@@ -467,6 +467,5 @@ h3 { font: inherit; }
 }
 @container (max-width: 17rem) {
   .comparison { table-layout: auto; overflow-wrap: anywhere; }
-  .units { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 </style>

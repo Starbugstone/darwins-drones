@@ -6,6 +6,7 @@ import { createRequire } from 'node:module'
 import { isAbsolute, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
+import { memoryCells } from '../../src/brain-data/shape.ts'
 import { makeClip } from '../../src/sound/clips.ts'
 import { emptyBrain, inspectBrain, offsets } from './brain.mjs'
 import { closePanel, controlsFit, generation, landing, panel as openPanel, record, revertDraft, rows } from './deck.mjs'
@@ -1232,6 +1233,10 @@ async function inspectReplay(page, { fr }, { inherited = false, earlier = false,
     return status + ' ' + (rounded === percent(1) ? '>' + gap + percent(.99) : rounded)
   })
   assert.deepEqual(await legend.locator('b').allTextContents(), outcomes)
+  // The replay ends with the latest champion. Say so beside a first one who flies on.
+  const [first, last] = tape.outcomes
+  assert.deepEqual(await legend.locator('small').allTextContents(), first.ms > last.ms
+    ? [fr ? 'vole encore quand la rediffusion s’arrête' : 'still flying when the replay ends'] : [])
   const tests = page.locator('.results-panel .versus')
   for (const [i, side] of ['early', 'latest'].entries()) {
     const stats = tests.locator('.' + side)
@@ -1968,7 +1973,7 @@ function checkReadings(fields, fr, ms, frame) {
   return hp
 }
 
-// Check the four jets, HP and all 16 recorded memory units at the same
+// Check the four jets, HP and every recorded memory unit at the same
 // positions. A shorter flight holds its final readings. A longer one is
 // still flying when the replay ends.
 async function replayReadings(page, run, tape, pinnedAt) {
@@ -2001,7 +2006,7 @@ async function replayReadings(page, run, tape, pinnedAt) {
         const fields = await row.evaluate(namedFields)
         assert.deepEqual(await row.evaluate(crossOf), { across: ['left', 'up', 'right'], down: ['up', 'left', 'down'], overlap: false }, 'The jets on Record form no cross')
         const hp = checkReadings(fields, fr, ms, frames[i])
-        assert.equal(frames[i].memory.length, 16)
+        assert.equal(frames[i].memory.length, memoryCells)
         const units = await pilot.locator('.units dd').allInnerTexts()
         assert.deepEqual(units.map(text => text.trim()), frames[i].memory.map(signed.format),
           columns[i] + ' memory at worker frame ' + frames[i].t)
@@ -2708,12 +2713,12 @@ async function savedBots(page, run) {
   await brainPage(page, run, second.name)
   await inspectBrain(page, run, second, breeze, true)
   await trainingPage(page)
-  await beforeJets(page, run, second)
+  await smallerMemory(page, run, second)
 }
 
-// A bot from before the four jets can't fly any more. The player gets a fresh one with the same
+// A bot with a smaller memory can't fly any more. The player gets a fresh one with the same
 // name, look and plan, however often they reload, and the old save stays as it was.
-async function beforeJets(page, run, old) {
+async function smallerMemory(page, run, old) {
   await olderFormat(page, old.id)
   const kept = await fingerprint(page, old.id)
   const note = page.getByTestId('bot-reset')
@@ -2721,7 +2726,7 @@ async function beforeJets(page, run, old) {
     await page.reload()
     await note.waitFor()
     assert.equal(await note.innerText(),
-      old.name + ' has four new jets, so her training starts from zero. Her name and look are the same.', visit)
+      old.name + ' has a bigger memory now, so her training starts from zero. Her name and look are the same. The old bot stays on this device, unchanged.', visit)
     assert.equal(await page.getByRole('alert').count(), 0, 'An old bot reads like an error')
     assert.equal(page.workers().length, 0)
     await openPanel(page, 'bot')
@@ -2730,14 +2735,14 @@ async function beforeJets(page, run, old) {
     assert.equal(await bot(page, 'name').inputValue(), old.name)
     assert.equal(await bot(page, 'total').locator('b').textContent(), '0')
     assert.equal(await page.getByTestId('bots-archived').innerText(),
-      'One older bot stays on this device, unchanged. Bots trained before the four jets can’t fly any more.')
+      'One older bot stays on this device, unchanged. Bots trained with a smaller memory can’t fly any more.')
     assert.deepEqual(await history(page), [])
     assert(await action(page).and(button(page, 'Start training')).isEnabled())
     assert.equal(await course(page), old.style)
     assert.equal(await population(page).inputValue(), String(old.pilots))
     assert.deepEqual(await fingerprint(page, old.id), kept, 'Opening the game changed an old save')
   }
-  await shot(page, run, 'before-jets')
+  await shot(page, run, 'smaller-memory')
   await fullStorage(page, run, old, kept)
   await finishTrial(page, run, 16, 1)
   assert.equal(await note.count(), 0, 'The note outlived the new save')
@@ -2749,7 +2754,7 @@ async function beforeJets(page, run, old) {
   await loadedBot(page, fresh)
   assert.equal(await note.count(), 0)
   assert.deepEqual(await fingerprint(page, old.id), kept, 'Training changed an old save')
-  run.beforeJets = { old: old.id, fresh: fresh.id }
+  run.smallerMemory = { old: old.id, fresh: fresh.id }
 }
 
 // A new bot needs a small write before it trains. Without room for it, the player hears why, can try
