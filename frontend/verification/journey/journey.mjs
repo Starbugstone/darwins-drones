@@ -2021,7 +2021,7 @@ async function conflictWarning(page) {
   await openPanel(page, 'bot')
   const warning = bot(page, 'status').and(page.getByRole('alert'))
   assert.equal(await warning.getAttribute('data-state'), 'tab')
-  assert.match(await warning.innerText(), /Another tab changed this bot.*unsaved progress will be lost/)
+  assert.match(await warning.innerText(), /Another tab changed or erased this bot.*unsaved progress will be lost/)
   assert(await page.getByTestId('guest-reload').isVisible())
   assert.equal(await page.getByTestId('guest-retry').count(), 0)
   assert(await bot(page, 'release').isDisabled())

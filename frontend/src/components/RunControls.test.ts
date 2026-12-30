@@ -234,8 +234,8 @@ it.each([
 })
 
 it.each([
-  ['en', 'Couldn’t check this save', 'Another tab may have changed this bot', 'open the latest save', 'This tab keeps its unsaved progress', 'you’ll lose it', /No save was changed|Couldn’t read your saves/],
-  ['fr', 'Sauvegarde à vérifier', 'peut-être changé dans un autre onglet', 'ouvrir la dernière version enregistrée', 'Cet onglet garde la progression non enregistrée', 'vous la perdrez', /Aucune sauvegarde n’a changé|Sauvegardes illisibles/],
+  ['en', 'Couldn’t check this save', 'Another tab may have changed this bot', 'see what’s saved now', 'This tab keeps its unsaved progress', 'you’ll lose it', /No save was changed|Couldn’t read your saves/],
+  ['fr', 'Sauvegarde à vérifier', 'peut-être changé dans un autre onglet', 'voir ce qui est enregistré maintenant', 'Cet onglet garde la progression non enregistrée', 'vous la perdrez', /Aucune sauvegarde n’a changé|Sauvegardes illisibles/],
 ] as const)('never claims the save is unchanged when a start is refused in %s', async (lang, title, why, latest, kept, risk, unchanged) => {
   const session = selectBot(false)
   const guest = { status: 'blocked' as const, choices: [], archived: 0, memoryOnly: false }
@@ -257,5 +257,8 @@ it.each([
 it.each(['en', 'fr'] as const)('says what a reload loses after another tab changed the bot in %s', async lang => {
   const session = selectBot(false)
   session.memory = { ...session.memory, status: 'tab', issue: 'conflict', unsaved: ['a'], guest: { status: 'blocked', choices: [], archived: 0, memoryOnly: false } }
-  expect(onPhone(await render(lang))).toContain(lang === 'fr' ? 'progression non enregistrée de cet onglet sera perdue' : 'unsaved progress will be lost')
+  const html = onPhone(await render(lang))
+  // The other tab may have erased the bot, so nothing promises a saved version.
+  expect(html).toContain(lang === 'fr' ? 'a modifié ou effacé ce bot. Rechargez la page pour voir ce qui est enregistré maintenant' : 'changed or erased this bot. Reload the page to see what’s saved now')
+  expect(html).toContain(lang === 'fr' ? 'progression non enregistrée de cet onglet sera perdue' : 'unsaved progress will be lost')
 })

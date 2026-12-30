@@ -198,7 +198,7 @@ it.each(languages)('admits another tab may have saved when a bot that was open i
   slot('blocked', { selected: bot('a', 'Nova') })
   const panel = await render(BotMemory, lang)
   expect(panel).toContain('data-testid="guest-retry"')
-  expect(panel).toContain(lang === 'fr' ? 'ouvrir la dernière version enregistrée' : 'open the latest save')
+  expect(panel).toContain(lang === 'fr' ? 'voir ce qui est enregistré maintenant' : 'see what’s saved now')
   expect(panel).not.toMatch(/Nothing was changed|Rien n’a été modifié/)
   slot('blocked', { selected: bot('a', 'Nova'), saving: 'tab', issue: 'quota' })
   expect(await render(BotMemory, lang)).toContain(lang === 'fr' ? 'garde la progression non enregistrée' : 'keeps its unsaved progress')
@@ -235,6 +235,8 @@ it.each(languages)('asks for a reload when another tab took over the bot in %s',
   slot('blocked', { selected: bot('a', 'Nova'), saving: 'tab', issue: 'conflict' })
   const panel = await render(BotMemory, lang)
   expect(panel).toContain('data-testid="guest-reload"')
+  // The other tab may have erased the bot, so nothing promises a saved version.
+  expect(panel).toContain(lang === 'fr' ? 'a modifié ou effacé ce bot. Rechargez la page pour voir ce qui est enregistré maintenant' : 'changed or erased this bot. Reload the page to see what’s saved now')
   expect(panel).toContain(lang === 'fr' ? 'progression non enregistrée de cet onglet sera perdue' : 'unsaved progress will be lost')
   expect(panel).not.toMatch(/guest-retry|bot-retry-save/)
   const report = await dock(lang)
@@ -251,7 +253,8 @@ it.each(languages)('offers play without saving only beside Retry, with its price
   for (const [html, retry, choose] of [
     [await dock(lang), 'dock-retry', 'dock-tab-only'], [await render(BotMemory, lang), 'guest-retry', 'guest-tab-only'],
   ] as const) {
-    expect(html).toContain(`data-testid="${retry}"`)
+    // The dock and the panel give the same action the same name.
+    expect(html).toMatch(new RegExp(`data-testid="${retry}"[^>]*>(?:<svg.*?</svg>)?\\s*${fr ? 'Réessayer' : 'Try again'}\\s*<`, 's'))
     expect(html).toMatch(new RegExp(`data-testid="${choose}"[^>]*>${play}<`))
     expect(html).toContain(price)
     expect(html).toMatch(unchanged)
@@ -310,6 +313,33 @@ it.each(languages)('gives erase advice that works after a failed save in %s', as
   expect(button).toBe(false)
   expect(erase).toContain(wait)
   expect(erase).not.toContain(retry)
+})
+
+it.each(languages)('never tells a player to wait before erasing when a check failed or another tab took the bot in %s', async lang => {
+  const fr = lang === 'fr'
+  const wait = fr ? 'attendez la fin de la sauvegarde' : 'wait for the save to finish'
+  const again = fr ? 'Choisissez d’abord « Réessayer »' : 'Choose Try again first'
+  const erase = async () => {
+    const panel = await render(BotMemory, lang)
+    const advice = panel.slice(panel.indexOf('data-testid="bot-start-over"'))
+    expect(advice.match(/<button[^>]*data-testid="bot-release"[^>]*>/)?.[0]).toMatch(/\sdisabled/)
+    expect(advice).not.toContain(wait)
+    return { panel, advice }
+  }
+  // Even with progress that only this tab holds, the check comes before the save.
+  for (const options of [{}, { saving: 'tab', issue: 'quota' }] as const) {
+    slot('blocked', { selected: bot('a', 'Nova'), ...options })
+    const { panel, advice } = await erase()
+    expect(panel).toContain('data-testid="guest-retry"')
+    expect(advice).toContain(again)
+    expect(advice).not.toMatch(/reload|recharg/i)
+  }
+  slot('blocked', { selected: bot('a', 'Nova'), saving: 'tab', issue: 'conflict' })
+  const { panel, advice } = await erase()
+  expect(panel).toContain('data-testid="guest-reload"')
+  expect(advice).toContain(fr ? 'Un autre onglet a modifié ou effacé ce bot' : 'Another tab changed or erased this bot')
+  expect(advice).toContain(fr ? 'Rechargez d’abord la page. La progression non enregistrée de cet onglet sera perdue' : 'Reload the page first. This tab’s unsaved progress will be lost')
+  expect(advice).not.toContain(again)
 })
 
 it.each(languages)('says when the browser keeps nothing in %s', async lang => {

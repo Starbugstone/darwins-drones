@@ -7,12 +7,14 @@ import {
 import type { BotMeta } from '../bot-store'
 import type { Lang } from '../guest'
 import { useSession } from '../session'
-import { canRetrySave } from '../bot-ui/memory'
+import { canRetrySave, needsReload } from '../bot-ui/memory'
+import { useGuestView } from './guestView'
 import { lifetimeWords } from './lifetime'
 
 const props = defineProps<{ lang: Lang }>()
 const emit = defineEmits<{ released: [] }>()
 const session = useSession()
+const guest = useGuestView()
 // A save this version can't run is set aside, never erased.
 const broken = computed(() => session.guestSlot?.incompatible)
 const current = computed<BotMeta | undefined>(() => broken.value ?? session.memory.selected)
@@ -27,9 +29,15 @@ const changed = computed(() => {
   return !!was && (now?.id !== was.id || now.revision !== was.revision || keep.value !== !!broken.value)
 })
 const ready = computed(() => !busy.value && !changed.value && !failure.value && session.guestSlot?.canReset)
-// Erasing waits for a save. Once that save has failed, waiting never helps.
-const held = computed(() => canRetrySave(session.memory) && session.guestSlot?.status !== 'blocked'
-  ? session.memory.issue === 'quota' ? 'full' : 'unsaved' : 'blocked')
+// Waiting helps only while a level or a save is running. After a failed check or a failed save,
+// the player has to act first.
+const held = computed(() => {
+  const { memory } = session
+  if (needsReload(memory)) return 'stuck'
+  if (guest.status === 'blocked') return broken.value ? 'wait' : 'check'
+  if (canRetrySave(memory)) return memory.issue === 'quota' ? 'full' : 'unsaved'
+  return 'wait'
+})
 const problem = computed(() => failure.value ?? (busy.value || released.value ? undefined
   : changed.value ? 'conflict' : session.guestSlot?.canReset ? undefined : held.value))
 const open = computed({
@@ -65,7 +73,9 @@ const t = computed(() => props.lang === 'fr' ? {
   keepTitle: 'Laisser de côté', keepLoss: 'Cette sauvegarde reste sur cet appareil, inchangée et inactive. Rien n’est effacé.', keepNext: 'Vous pourrez ensuite créer un seul nouveau bot.', keepGo: 'Garder inactive et recommencer', keepBusy: 'Un instant…',
   conflict: 'Ce bot a changé depuis l’ouverture de ce message. Rien n’a été effacé. Fermez, vérifiez-le, puis recommencez.',
   failed: 'Le navigateur n’a pas pu enregistrer ce choix. Fermez ce message et réessayez.',
-  blocked: 'Indisponible pour le moment. Arrêtez l’entraînement et attendez la fin de la sauvegarde.',
+  wait: 'Indisponible pour le moment. Arrêtez l’entraînement et attendez la fin de la sauvegarde.',
+  check: 'Le jeu n’a pas pu vérifier la sauvegarde de ce bot. Attendre ne suffira pas. Choisissez d’abord « Réessayer ».',
+  stuck: 'Un autre onglet a modifié ou effacé ce bot. Attendre ne suffira pas. Rechargez d’abord la page. La progression non enregistrée de cet onglet sera perdue.',
   full: 'Le stockage est saturé et les derniers progrès de ce bot ne sont pas sauvegardés. Libérez de l’espace sur cet appareil, puis choisissez « Réessayer la sauvegarde ». Vous pourrez ensuite effacer ce bot.',
   unsaved: 'Les derniers progrès de ce bot ne sont pas sauvegardés. Choisissez « Réessayer la sauvegarde ». Vous pourrez ensuite effacer ce bot.',
 } : {
@@ -78,7 +88,9 @@ const t = computed(() => props.lang === 'fr' ? {
   keepTitle: 'Set aside', keepLoss: 'This save stays on this device, unchanged and inactive. Nothing is erased.', keepNext: 'You can then start one new bot.', keepGo: 'Keep inactive and start over', keepBusy: 'One moment…',
   conflict: 'This bot changed after you opened this message. Nothing was erased. Close it, check the bot, then try again.',
   failed: 'The browser couldn’t store this choice. Close this message and try again.',
-  blocked: 'Not available right now. Stop training and wait for the save to finish.',
+  wait: 'Not available right now. Stop training and wait for the save to finish.',
+  check: 'The game couldn’t check this bot’s save. Waiting won’t help. Choose Try again first.',
+  stuck: 'Another tab changed or erased this bot. Waiting won’t help. Reload the page first. This tab’s unsaved progress will be lost.',
   full: 'Storage is full and this bot’s latest progress isn’t saved. Free some space on this device, then choose Retry save. You can erase the bot after that.',
   unsaved: 'This bot’s latest progress isn’t saved. Choose Retry save. You can erase the bot after that.',
 })
