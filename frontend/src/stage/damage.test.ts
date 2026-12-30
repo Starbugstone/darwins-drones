@@ -186,11 +186,12 @@ function reach(damage: ReturnType<typeof readDamage>, ms: number, moving: boolea
   effects.add(damage)
   if (part === 'behind') effects.behind(ctx, view, radius)
   else effects.around(ctx, view, radius, { ...emptyPose(), index: 0, x: damage.x, y: damage.y })
-  const box = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity }
+  const box = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity, corners: [] as number[] }
   for (const entry of log) {
     const [name, args] = entry.split(' ')
     if (name !== 'arc' && name !== 'moveTo' && name !== 'lineTo') continue
     const [x, y, arc] = args!.split(',').map(Number), r = name === 'arc' ? arc! : 0
+    if (name === 'lineTo') box.corners.push(x!)
     box.left = Math.min(box.left, x! - r)
     box.right = Math.max(box.right, x! + r)
     box.top = Math.min(box.top, y! - r)
@@ -219,6 +220,8 @@ it.each([
           expect(box.right).toBeLessThanOrEqual(width - .99)
           expect(box.top).toBeGreaterThanOrEqual(0)
           expect(box.bottom).toBeLessThanOrEqual(height)
+          // No spike is squared off against the wall.
+          expect(box.corners.some((u, i) => i && Math.abs(u - box.corners[i - 1]!) < 1e-6)).toBe(false)
           // It still surrounds the pilot on every side that has room.
           if (place !== 'left wall') expect(box.left).toBeLessThan(pilot - 1.2 * radius)
           if (x < 100) expect(box.right).toBeGreaterThan(pilot + 1.2 * radius)

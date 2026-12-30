@@ -40,36 +40,51 @@ export function effectClock(end: number, timeMs: number, performance?: Performan
 type Ends = readonly [left: number, right: number]
 
 // Scrolling artwork stops exactly at the end walls, and so does the camera.
-// A mark on such a wall folds back into the cave, or half of it is cut off.
+// A mark on such a wall has to open into the cave, or half of it is cut off.
 // Floors and roofs have rock to spill over, as does a cave in one view.
 function endWalls(view: View, { course }: Damage): Ends {
   return view.route ? [view.x(0), view.x(course.length)] : [-Infinity, Infinity]
 }
 
-function starPath(ctx: Context, x: number, y: number, size: number, points: number, seed: number, ends: Ends, inset: number) {
-  const tilt = noise(seed, 90) * turn
+// Marks go all the way round a pilot in the open. Beside an end wall they
+// fan out over the open side only, so that every one stays whole. `margin`
+// is the size of each mark at `distance` from the centre.
+function spread(x: number, distance: number, margin: number, ends: Ends): [start: number, half: number] {
+  const left = x - ends[0], right = ends[1] - x
+  const room = Math.min(left, right) - margin
+  if (room >= distance) return [0, Math.PI]
+  const half = Math.acos(-Math.max(0, room) / distance)
+  return [(left < right ? 0 : Math.PI) - half, half]
+}
+
+function starPath(ctx: Context, x: number, y: number, size: number, points: number, seed: number, start: number, half: number) {
+  const open = half < Math.PI ? 1 : 0
+  if (!open) start = noise(seed, 90) * turn
   ctx.beginPath()
-  for (let i = 0; i < points * 2; i++) {
-    const a = tilt + i * Math.PI / points
+  // An open star begins and ends on a dip, which the pilot covers.
+  for (let i = -open; i < points * 2; i++) {
+    const a = start + (i + open) * half / points
     const r = size * (i % 2 ? .5 : .78 + .22 * noise(seed, i))
-    ctx.lineTo(clamp(x + r * Math.cos(a), ends[0] + inset, ends[1] - inset), y + r * Math.sin(a))
+    ctx.lineTo(x + r * Math.cos(a), y + r * Math.sin(a))
   }
   ctx.closePath()
 }
 
 // A comic-book star behind the pilot. It may spill over the rock, since
-// the wall and the chassis would otherwise hide most of it. An end wall
-// gives it one flat, outlined side.
-function star(ctx: Context, x: number, y: number, size: number, seed: number, points: number, ends: Ends) {
+// the wall and the chassis would otherwise hide most of it. `full` is its
+// final size, which keeps the spikes in place while it grows.
+function star(ctx: Context, x: number, y: number, size: number, full: number, seed: number, points: number, ends: Ends) {
   const outline = clamp(size * .1, 2, 4)
-  starPath(ctx, x, y, size, points, seed, ends, outline / 2)
+  const [start, half] = spread(x, full, 4, ends)
+  points = Math.round(points * half / Math.PI)
+  starPath(ctx, x, y, size, points, seed, start, half)
   ctx.lineJoin = 'round'
   ctx.lineWidth = outline
   ctx.strokeStyle = ink
   ctx.stroke()
   ctx.fillStyle = coral
   ctx.fill()
-  starPath(ctx, x, y, size * .7, points, seed, ends, outline / 2 + size * .08)
+  starPath(ctx, x, y, size * .7, points, seed, start, half)
   ctx.fillStyle = cream
   ctx.fill()
 }
@@ -105,12 +120,14 @@ function grooves(ctx: Context, view: View, hits: Hit[], last: number, scale: num
 
 function lobes(ctx: Context, x: number, y: number, scale: number, seed: number, p: number, count: number,
   grow: number, size: number, lift: number, ends: Ends) {
+  const [start, half] = spread(x, scale * 1.9, scale * .52 + 3, ends)
+  count = Math.round(count * half / Math.PI)
   ctx.beginPath()
   for (let i = 0; i < count; i++) {
-    const a = (i + .5 * noise(seed, i)) / count * turn
+    const a = start + (i + .25 * (half < Math.PI ? 1 : 0) + .5 * noise(seed, i)) / count * 2 * half
     const d = scale * (.6 + 1.1 * p) * (.88 + .24 * noise(seed, i + 20))
     const r = scale * (.68 + .18 * noise(seed, i + 40)) * (1 - .4 * p)
-    // Lobes pile up against an end wall, with 3px for their outline.
+    // The first, larger lobes also need to clear an end wall.
     const u = clamp(x + d * Math.cos(a), ends[0] + r + 3, ends[1] - r - 3) - r * lift, v = y + d * Math.sin(a) - r * lift
     const edge = r * size + grow
     ctx.moveTo(u + edge, v)
@@ -127,7 +144,7 @@ function poof(ctx: Context, x: number, y: number, scale: number, seed: number, a
   const alpha = ctx.globalAlpha
   if (age < starMs && !plain) {
     ctx.globalAlpha = alpha * clamp((starMs - age) / 190, 0, 1)
-    star(ctx, x, y, scale * (2.1 + 1.1 * settle(age / 210)), seed, 12, ends)
+    star(ctx, x, y, scale * (2.1 + 1.1 * settle(age / 210)), scale * 3.2, seed, 12, ends)
     ctx.globalAlpha = alpha
   }
   lobes(ctx, x, y, scale, seed, p, count, 2, 1, 0, ends)
@@ -140,18 +157,15 @@ function poof(ctx: Context, x: number, y: number, scale: number, seed: number, a
   ctx.fillStyle = '#fff0dc'
   ctx.fill()
   if (plain) return
+  const [start, half] = spread(x, scale * 2.55, Math.max(3, scale * .36) + 2, ends)
   ctx.beginPath()
   for (let i = 0; i < 5; i++) {
-    const a = (i + .3 + .4 * noise(seed, i + 60)) / 5 * turn
+    const a = start + (i + .3 + .4 * noise(seed, i + 60)) / 5 * 2 * half
     const d = scale * (1 + 1.55 * p)
     const r = Math.max(3, scale * .36 * (1 - .3 * p))
-    // Toy stars bounce off an end wall instead of leaving the picture.
-    let cx = x + d * Math.cos(a)
-    if (cx < ends[0] + r + 2) cx = 2 * (ends[0] + r + 2) - cx
-    else if (cx > ends[1] - r - 2) cx = 2 * (ends[1] - r - 2) - cx
     for (let j = 0; j < 8; j++) {
       const b = a + p * 2 + j * Math.PI / 4, q = j % 2 ? r * .38 : r
-      const u = cx + q * Math.cos(b), v = y + d * Math.sin(a) + q * Math.sin(b)
+      const u = x + d * Math.cos(a) + q * Math.cos(b), v = y + d * Math.sin(a) + q * Math.sin(b)
       if (j) ctx.lineTo(u, v)
       else ctx.moveTo(u, v)
     }
@@ -314,10 +328,11 @@ export function damageEffects(flights: Flight[] = []) {
           // On an end wall, burst from where the body was at that contact.
           const x = clamp(view.x(hit.x), ends[0] + radius, ends[1] - radius), y = view.y(hit.y)
           const strength = power(hit)
-          const size = scale * (hit.burst ? 1.75 + 1.05 * strength : 1.5) * (moving ? .74 + .26 * settle(age / 70) : 1)
+          const full = scale * (hit.burst ? 1.75 + 1.05 * strength : 1.5) * (i ? .8 : 1)
+          const size = full * (moving ? .74 + .26 * settle(age / 70) : 1)
           if (visible(view, x, y, size)) {
             ctx.globalAlpha = alpha * (moving ? clamp((starMs - age) / 170, 0, 1) : 1)
-            star(ctx, x, y, size * (i ? .8 : 1), hit.seed, 7 + Math.round(3 * strength), ends)
+            star(ctx, x, y, size, full, hit.seed, 7 + Math.round(3 * strength), ends)
           }
           break
         }
