@@ -1,16 +1,16 @@
 # How Pip's pilots learn across generations
 
-Each bot trains its own population of pilots. A pilot keeps its [neural network weights](neural-network.md#weight-layout-1) fixed across three cave trials. Its short-term memory starts at zero in each cave. A high training score gives the pilot a better chance of passing its weights to the next generation.
+Each bot trains its own population of pilots. A pilot keeps its [neural network weights](neural-network.md#weight-layout-2) fixed across three cave trials. Its short-term memory starts at zero in each cave. A high training score gives the pilot a better chance of passing its weights to the next generation.
 
-The [project brief](../project-brief.md#learning-and-experiments) calls this process neuroevolution. The [implementation baseline](../implementation-baseline.md#evolution-and-rewards) sets the population rules. The [training results](results.md#single-rooms-and-scrolling-caves) cover specific settings and courses. All pilots use `GameV1`. The game uses no backpropagation, NEAT, PPO, or crossover.
+The [project brief](../project-brief.md#learning-and-experiments) calls this process neuroevolution. The [implementation baseline](../implementation-baseline.md#evolution-and-rewards) sets the population rules. The [training results](results.md#single-rooms-and-scrolling-caves) cover specific settings and courses. All pilots use `GameV2`. The game uses no backpropagation, NEAT, PPO, or crossover.
 
 ## What decides the next generation
 
 A fresh plan starts with 256 random pilots by default. You can choose 16 to 1,024 pilots and 1 to 100 generations. A continued plan uses the bot's saved population as parents.
 
-`Pilot::fresh` in `engine/experiment/src/evolution.rs` draws all 2,990 values, including biases, uniformly from −0.35 inclusive to 0.35 exclusive. Mutation strength `sigma` starts at 0.12. The browser draws a training seed for each new level. That seed fixes the random pilot draws. The editable [plan seed](levels.md#fly-the-course) shapes the caves.
+`Pilot::fresh` in `engine/experiment/src/evolution.rs` draws all 2,992 values, including biases, uniformly from −0.35 inclusive to 0.35 exclusive. Mutation strength `sigma` starts at 0.12. The browser draws a training seed for each new level. That seed fixes the random pilot draws. The editable [plan seed](levels.md#fly-the-course) shapes the caves.
 
-The [network](neural-network.md#one-decision) draws no random numbers during a trial. A sigmoid returns 0.5 at zero input. Random weights and biases can already produce unequal boosts on the first decision, before any selection.
+The [network](neural-network.md#one-decision) draws no random numbers during a trial. A sigmoid returns 0.5 at zero input. Random weights and biases already push the four [jet choices](neural-network.md#four-choices-four-jets) a little above or below that on the first decision, before any selection.
 
 ```mermaid
 flowchart TD
@@ -32,7 +32,7 @@ flowchart TD
 
 `Session` in `engine/experiment/src/lib.rs` ranks the population once every pilot has completed all three trials. The highest mean score wins. A stable sort keeps the earlier slot first when the full `f64` totals tie. Two scores that look equal after rounding can still rank differently. A pilot cannot become a parent during its own generation.
 
-The player influences selection through the course plan and the eight [reward multipliers](#what-a-reward-preset-changes). The game measures progress, crossings, health, time, and turns during each trial. The score uses those outcomes after the trial. A pilot never receives its score as an input.
+The player influences selection through the course plan and the eight [reward multipliers](#what-a-reward-preset-changes). The game measures progress, crossings, health, and time during each trial. The score uses those outcomes after the trial. A pilot never receives its score as an input.
 
 Validation, replay, and the eight held-out test caves measure frozen pilots. None contributes points, changes a parent, or stops training early. The plan ends after its chosen generation count unless the player stops it.
 
@@ -69,7 +69,7 @@ The original experiment uses generator 3. A plan without `route` keeps this vers
 
 For the same seed, **First flight** covers one third of the **Open chamber** distance and **Wide bend** covers two thirds. Both keep the same finish and relative checkpoint position. The first four styles have no hazards.
 
-**First flight** is a warm-up. On this short route, rightward drift can carry a pilot through both full-height markers. The [first recorded pilot](results.md#pilot-1-on-first-flight) finished before any selection took place. Its success cannot establish that training helped.
+**First flight** is a warm-up. On this short route, a steady push to the right can carry a pilot through both full-height markers. The [first recorded pilot](results.md#pilot-1-on-first-flight) finished before any selection took place. Its success cannot establish that training helped.
 
 `Cave::with_windows` in `engine/experiment/src/game/cave.rs` measures where Pip's centre can pass clear of both walls, including nearby hazards. In `engine/experiment/src/sample.rs`, `Course` pairs each marker's horizontal position with its inclusive height limits. Live samples and comparison recordings use `gate` with `gateWindow` and `finish` with `finishWindow`. **First flight** omits both windows.
 
@@ -101,7 +101,7 @@ Pip starts with 100 health points. A finish requires a left-to-right crossing of
 
 In `engine/experiment/src/game.rs`, `Trial::advance_route` handles both generators. The tick must start left of the active marker and end on or beyond it. The game interpolates the height of Pip's centre between those positions. Both edges of the window count. A miss leaves the same marker active until Pip crosses inside the window from the left.
 
-Rewards v2 and v3 use the same progress calculation. It measures distance to the nearest point of the active window. The [network inputs](neural-network.md#game-inputs-and-outputs-version-1) give the offset to its midpoint. The game uses this formula while Pip is left of the marker and clear of the walls.
+Single rooms and scrolling routes use the same progress calculation. It measures distance to the nearest point of the active window. The [network inputs](neural-network.md#game-inputs-and-outputs-version-2) give the offset to its midpoint. The game uses this formula while Pip is left of the marker and clear of the walls.
 
 ```text
 dx = marker_x - pip_x
@@ -130,30 +130,32 @@ The game checks crossings first. A valid checkpoint crossing guarantees at least
 | `health` | +0.5 per remaining health point on a finish, zero otherwise |
 | `time` | −0.0005 per elapsed millisecond, including failed trials |
 | `damage` | −0.5 per health point lost |
-| `spin` | −1.5 per turn beyond the first, including fractional turns in either direction |
+| `spin` | Always zero. Pip no longer turns, so this retired term ignores its multiplier. |
 | `loss` | −60 at zero health |
 
-Under the [first-passage rule](../implementation-baseline.md#evolution-and-rewards), only the first valid crossing of each checkpoint in order earns its share. The finish has a separate reward. Generator 3 keeps rewards v2, so its one checkpoint still earns all 200 base points.
+Under the [first-passage rule](../implementation-baseline.md#evolution-and-rewards), only the first valid crossing of each checkpoint in order earns its share. The finish has a separate reward. A single room has one checkpoint, which earns all 200 base points.
 
 On a three-screen generator 4 route, the checkpoints at 64 and 128 each earn 100 base points. Suppose Pip crosses the first twice, then times out or loses all HP before the second. The checkpoint term is 100 with **Balanced** or 200 with the **Precision** multiplier of 2. Clearing both earns 200 base points even if Pip misses the finish.
 
-Rewards v3 sums the integer passes and available checkpoints across all three caves. The game divides once, then multiplies the fraction by `weights.checkpoint × 200`. All three caves have the same number of checkpoints. The other terms use the mean over the three trials.
+On scrolling routes, the game sums the integer passes and available checkpoints across all three caves. The game divides once, then multiplies the fraction by `weights.checkpoint × 200`. All three caves have the same number of checkpoints. The other terms use the mean over the three trials.
 
 On six screens, `[4, 1, 1]` and `[1, 1, 4]` both give six passes out of 15. Each earns exactly 80 points with **Balanced**. Adding rounded fractions for each cave could break that tie.
 
-The game sums the absolute turns, so a turn in the opposite direction cannot cancel an earlier turn. A timeout with health left costs time but incurs no `loss` penalty. The score has no separate bonus for survival or penalty for the number of wall contacts.
+Rewards v6 retired the `spin` term when Pip got her four jets. The report and the saved plan keep all eight terms in the same order, so an older plan that sets `spin` still loads. The page no longer shows it.
 
-For example, the synthetic finish in `engine/experiment/src/tests.rs` takes four seconds, leaves 80 health points, and totals three turns. With every multiplier at 1, the terms add up in table order.
+A timeout with health left costs time but incurs no `loss` penalty. The score has no separate bonus for survival or penalty for the number of wall contacts.
+
+For example, the synthetic finish in `engine/experiment/src/tests.rs` takes four seconds and leaves 80 health points. With every multiplier at 1, the terms add up in table order.
 
 ```text
-1000 + 500 + 200 + 40 - 2 - 10 - 3 + 0 = 1725
+1000 + 500 + 200 + 40 - 2 - 10 + 0 + 0 = 1728
 ```
 
-Three identical trials give the pilot a mean of 1,725.
+Three identical trials give the pilot a mean of 1,728.
 
 ## What a reward preset changes
 
-The plan's `weights` object supplies eight reward multipliers to `Score::new`. A multiplier can change which pilots become parents without changing any pilot's 2,990 network weights.
+The plan's `weights` object supplies eight reward multipliers to `Score::new`. A multiplier can change which pilots become parents without changing any pilot's 2,992 network weights.
 
 Each multiplier ranges from −3 to 3. Zero disables a term. A negative multiplier reverses its sign. In the four-second example, a `time` multiplier of −1 changes the contribution from −2 to +2 points.
 
@@ -164,7 +166,7 @@ Each multiplier ranges from −3 to 3. Zero disables a term. A negative multipli
 | `balanced` | None |
 | `speed` | `time` = 2, `progress` = 1.5 |
 | `safety` | `health` = 2, `damage` = 2, `loss` = 1.5 |
-| `precision` | `checkpoint` = 2, `spin` = 2 |
+| `precision` | `checkpoint` = 2 |
 
 Rust checks the preset name and uses the supplied multipliers. Each omitted multiplier defaults to 1. Passing the name `speed` alone leaves every term at its balanced value.
 
@@ -183,7 +185,7 @@ An elite keeps its weights and its mutation strength. At 256 pilots, several of 
 
 `Pilot::mutate` uses adaptive Gaussian mutation. For each child, the game draws a standard normal value `Z` with the Box-Muller method. The child's strength is `clamp(parent_sigma × exp(0.2 × Z), 0.02, 0.30)`.
 
-Each of the 2,990 weights, including the biases, has an independent 10% chance of mutation. For each mutation, the game adds the child's strength times a separate standard normal draw. The expected count is 299 mutations per copy. The actual count varies.
+Each of the 2,992 weights, including the biases, has an independent 10% chance of mutation. For each mutation, the game adds the child's strength times a separate standard normal draw. The expected count is 299 mutations per copy. The actual count varies.
 
 ## What a bot keeps between plans
 
@@ -254,8 +256,57 @@ The [single-room run with seed 347](results.md#pilot-1-on-first-flight) recorded
 
 Training scores can rise because the next batch contains easier caves. The latest champion can still perform worse than the baseline on the fixed batch. The synthetic tests in `engine/experiment/src/tests.rs` include a comparison that falls from two finishes in eight trials to none. They also vary validation outcomes while checking that the same parents win.
 
-The single-room `paired_chamber` diagnostic in `engine/experiment/src/game/baseline.rs` uses eight session seeds. For each seed, evolution evaluates 256 pilots over ten generations of three caves each. A separate search tries 256 fixed boost pairs on the same 30 training caves. Each search uses 7,680 training trials.
+The single-room `paired_chamber` diagnostic in `engine/experiment/src/game/baseline.rs` uses eight session seeds. For each seed, evolution evaluates 256 pilots over ten generations of three caves each. A separate search tries 256 fixed settings of the up and right jets on the same 30 training caves. Each search uses 7,680 training trials.
 
-The generation 1 champion, the generation 10 champion, and the best fixed pair face the same eight held-out caves per seed. The fixed pair comes from a 16 by 16 grid. A better result than that pair cannot rule out every fixed pair or sequence. The [other diagnostics](neural-network.md#what-the-game-diagnostics-isolate) test what happens when the pilot loses readings or recurrent memory.
+The generation 1 champion, the generation 10 champion, and the best fixed setting face the same eight held-out caves per seed. The fixed setting comes from a 16 by 16 grid, with the down and left jets off. A better result than that cannot rule out every fixed setting or sequence. The [other diagnostics](neural-network.md#what-the-game-diagnostics-isolate) test what happens when the pilot loses readings or recurrent memory.
+
+### How the four jets were tuned
+
+The jet strengths come from training runs on the engine's local practice caves. Each run used 256 pilots, 10 generations, two screens and **Balanced** rewards. Seven session seeds trained separately: 1031, 2027, 3041, 4051, 5077, 6089 and 7001. The champions of generations 1, 5 and 10 then flew the same 64 caves that no run had trained on. The two games flew the same seeds and caves. No official seed was used.
+
+**Champion finishes** is the share of those 448 flights per row that finished. **All training finishes** is the share of the whole population's 5,376 training flights in that generation. Checkpoints, HP and time describe the champions, and time covers finishes only.
+
+| Course | Generation | Champion finishes, two boosters | Champion finishes, four jets | All training finishes, two boosters | All training finishes, four jets | Checkpoints, four jets | Mean HP, four jets | Mean time, four jets |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **Open chamber** | 1 | 46.7% | 47.5% | 1.8% | 0.4% | 79.2% | 91.1 | 9.56 s |
+| **Open chamber** | 5 | 71.2% | 76.8% | 16.9% | 26.0% | 93.3% | 84.1 | 4.98 s |
+| **Open chamber** | 10 | 78.1% | 81.5% | 35.6% | 59.2% | 86.2% | 87.2 | 3.74 s |
+| **First flight** | 1 | 100.0% | 100.0% | 39.9% | 6.9% | 100.0% | 100.0 | 5.60 s |
+| **First flight** | 5 | 100.0% | 100.0% | 96.1% | 94.4% | 100.0% | 100.0 | 3.47 s |
+| **First flight** | 10 | 100.0% | 100.0% | 96.7% | 94.9% | 100.0% | 100.0 | 2.64 s |
+| **Wide bend** | 1 | 100.0% | 100.0% | 4.9% | 1.9% | 100.0% | 99.7 | 6.31 s |
+| **Wide bend** | 5 | 99.8% | 100.0% | 45.9% | 65.0% | 100.0% | 100.0 | 3.85 s |
+| **Wide bend** | 10 | 96.7% | 100.0% | 49.4% | 80.3% | 100.0% | 100.0 | 2.86 s |
+| **Gentle turns** | 1 | 46.9% | 45.5% | 7.3% | 0.4% | 79.5% | 87.6 | 9.82 s |
+| **Gentle turns** | 5 | 77.7% | 79.2% | 31.7% | 27.5% | 92.0% | 91.4 | 6.27 s |
+| **Gentle turns** | 10 | 87.1% | 86.8% | 36.6% | 61.0% | 98.2% | 92.0 | 5.31 s |
+| **Fully random** | 1 | 22.1% | 33.7% | 3.0% | 0.4% | 67.2% | 83.1 | 9.90 s |
+| **Fully random** | 5 | 24.3% | 60.7% | 12.5% | 20.8% | 86.6% | 82.5 | 9.34 s |
+| **Fully random** | 10 | 38.6% | 65.8% | 17.7% | 34.7% | 90.2% | 83.2 | 9.00 s |
+
+On the default course, **Open chamber**, untrained pilots almost never finish and learning shows within one level. Champions improve more slowly than the population, and single seeds vary widely. At generation 10 on **Open chamber**, the seven champions finished between 34% and 100% of the 64 caves. **First flight** stays a warm-up that almost any first champion can finish.
+
+A new brain answers near one half on all four outputs, which set two of the choices:
+
+- **Down, left and right rest up to one half.** An earlier version let every jet follow its choice directly. All four then burned for 100% of every recorded flight, at generation 1, 5 and 10. With the gap, the generation 10 champions on **Open chamber** averaged 44% up, 4% down, 2% left and 51% right.
+- **Up has no such gap.** With one, about 90% of untrained pilots never left the ledge. Without it, 74% lift off, close to the 79% of the two-booster game.
+
+The table below shows the other settings tried on **Open chamber**, as champion finishes. All used the same seven training seeds. The held-out caves are part of the same set, with 64 for the first two rows, 32 for the third and 16 for the rest. Compare small differences with care.
+
+| Rule | Up | Down | Left and right | Build-up | Generation 1 | Generation 5 | Generation 10 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| No gap | 0.018 | 0.006 | 0.009 | 0.1 | 0% | 82% | 87% |
+| No gap | 0.018 | 0.006 | 0.006 | 0.1 | 0% | 58% | 67% |
+| No gap | 0.024 | 0.006 | 0.009 | 0.1 | 22% | 85% | 96% |
+| Gap on all four | 0.024 | 0.006 | 0.009 | 0.1 | 17% | 60% | 80% |
+| Gap on all four | 0.030 | 0.008 | 0.012 | 0.1 | 5% | 74% | 96% |
+| Gap on down, left, right | 0.018 | 0.008 | 0.012 | 0.1 | 56% | 83% | 83% |
+| Gap on down, left, right (chosen) | 0.020 | 0.010 | 0.012 | 0.1 | 47% | 74% | 84% |
+| Gap on down, left, right | 0.024 | 0.010 | 0.012 | 0.1 | 30% | 87% | 88% |
+| Gap on down, left, right | 0.020 | 0.010 | 0.015 | 0.15 | 49% | 83% | 73% |
+
+The chosen row differs slightly from the first table because it covers 16 caves per seed instead of 64. Some rows score higher at generation 10. They lost because every jet burned all the time, too many untrained pilots stayed on the ledge, or too many flights hit the roof. The last row crashed in 13% of its generation 10 flights.
+
+### What counts as evidence
 
 Evidence of learning requires [comparisons on unseen caves across independent populations](../first-experiment.md#run-a-controlled-comparison). If nobody finishes, [the experiment record](../first-experiment.md#record-the-results) includes progress and failure locations and leaves finish time blank.

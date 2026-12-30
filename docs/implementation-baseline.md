@@ -10,7 +10,7 @@ The [training guides](training/README.md) describe the local game. The sections 
 
 | Area | Local practice |
 | --- | --- |
-| Pip | Flight, sensing, and contact share one plane. Pip's hitbox is a circle with a radius of 1.25 game units. The [short and long rays](training/neural-network.md#game-inputs-and-outputs-version-1) reach 20 and 60 game units. These units have no conversion to metres. |
+| Pip | Flight, sensing, and contact share one plane. Pip's hitbox is a circle with a radius of 1.25 game units. The [short and long rays](training/neural-network.md#game-inputs-and-outputs-version-2) reach 20 and 60 game units. These units have no conversion to metres. |
 | Single room | Generator v3 uses motion v2, one camera, one checkpoint, and a 10-second limit. Omit `route` to reproduce the [single-room experiment](training/results.md). Resuming a compatible v3 save keeps its original room format. |
 | Scrolling cave | New levels use generator v4 and [motion v3](training/architecture.md#how-a-plan-becomes-a-cave). Each screen adds 64 game units and six seconds to one continuous flight. A checkpoint marks each join. Two screens give 12 seconds. The clock, HP, and pilot memory carry across joins. |
 | Course choices | The [planner](training/levels.md) offers five paths per custom section. Each bot starts with two screens and gains one more for every five completed lifetime generations, up to six. These local practice settings can change independently of the championship rules. |
