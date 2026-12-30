@@ -120,7 +120,9 @@ Launch stationary from a platform. Pass every checkpoint in order and cross the 
 
 A rigid drone translates horizontally and vertically and rotates in the flight plane. Gravity pulls it down. Two independently controlled thrusters provide lift and torque. Each pilot learns to balance thrust. Use one reference chassis for the first physics test, then add selectable drone types before competitive play.
 
-**30 December 2026.** Pip has four jets instead of two thrusters: up, down, left, and right, each with variable power. The replay shows a puff at each working jet. She no longer rotates or flies backward. The chassis in the launch roster still have to be redesigned around this.
+**30 December 2026.** Pip has four jets instead of two thrusters: up, down, left, and right, each with variable power. The replay shows a puff at each working jet. She no longer rotates, but her left jet can still fly her backwards. The chassis in the launch roster still have to be redesigned around this.
+
+**30 December 2026.** Pip's memory grows from 16 to 32 cells, to leave room for harder caves. Every bot starts again with a fresh brain.
 
 Each drone starts with 100 HP. Use the speed into the surface to calculate damage. A gentle landing costs nothing. A hard head-on collision costs more than a glancing scrape. Charge once per distinct impact to avoid draining health on every physics tick during sustained contact.
 

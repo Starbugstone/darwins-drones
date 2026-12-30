@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { isDeepStrictEqual } from 'node:util'
 import { sameCheckpoint } from './play.mjs'
-import { checkLiveTiming, checkRoute, checkPosition, checkProgress, checkTraining, expectedPilots } from './route.mjs'
+import { checkLiveTiming, checkRoute, checkPosition, checkProgress, checkTraining, current, expectedPilots } from './route.mjs'
 
 export function verifyCheckpoints(node, worker, count, label, digest) {
   assert.equal(node.length, count, label + ' Node checkpoint count')
@@ -250,7 +250,7 @@ function replay(run, config, label) {
       fourPowers(frame[key], 1, Number.isFinite, `${label} frame ${i} ${key}`)
       if (i === 0) equal([0, 0, 0, 0], frame[key], `${label} initial ${key}`)
     }
-    tuple(frame.memory, 16)
+    tuple(frame.memory, current.memory)
     assert.equal(frame.rays.length, 22)
     for (const point of frame.rays) tuple(point, 2)
   }

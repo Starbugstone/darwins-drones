@@ -1,8 +1,8 @@
 # dd-neural
 
-`Network` is the game's fixed `GameV2` preset. Each step reads 31 inputs, updates 16 memory values, and returns four values between 0 and 1, one for each of Pip's jets. The [network guide](../../docs/training/neural-network.md#game-inputs-and-outputs-version-2) defines the order and meaning of both.
+`Network` is the game's fixed `GameV3` preset. Each step reads 31 inputs, updates 32 memory values, and returns four values between 0 and 1, one for each of Pip's jets. The [network guide](../../docs/training/neural-network.md#game-inputs-and-outputs-version-2) defines the order and meaning of both.
 
-Version 1 had 32 inputs and two outputs, for Pip's two boosters. The crate never converts its weights.
+Version 2 had 16 memory values. Version 1 also had 32 inputs and two outputs, for Pip's two boosters. The crate never converts the weights of either.
 
 The crate uses `f32` and the Rust standard library. It requires Rust 1.85 or later. Construction copies the weights into one heap allocation. Each step uses fixed-size arrays and allocates no heap memory.
 
@@ -26,14 +26,14 @@ Share a network across sequences. Give each sequence its own `State`. Call `rese
 
 | File | Contents |
 | --- | --- |
-| [src/lib.rs](src/lib.rs) | The game aliases and compile-time checks for version 2 |
+| [src/lib.rs](src/lib.rs) | The game aliases and compile-time checks for version 3 |
 | [src/preset.rs](src/preset.rs) | The layer order, parameter ranges, weight checks, and memory |
 | [src/dense.rs](src/dense.rs) | The dense layer and sigmoid function |
 | [src/gru.rs](src/gru.rs) | The gated recurrent unit, or GRU |
 
 ## Try a different input count or layer width
 
-Create a separate Rust type for each experiment. Leave `GameV2`, `Network`, and the [version 2 fixtures](tests/numerical_reference.rs) unchanged. The game has no runtime size setting.
+Create a separate Rust type for each experiment. Leave `GameV3`, `Network`, and the [version 3 fixtures](tests/numerical_reference.rs) unchanged. The game has no runtime size setting.
 
 1. Choose a new layout version. Set the input count, encoder width, GRU memory width, decoder width, and output count in that order. Use positive integers.
 2. Use the preset's `PARAM_COUNT` for the weights and `initial_state()` for zeroed memory. Rust checks the input and memory lengths at compile time.
@@ -45,7 +45,7 @@ This test preset reads 33 inputs, narrows both dense layers, widens the GRU, and
 ```rust
 use dd_neural::Preset;
 
-type Experiment = Preset<3, 33, 10, 40, 7, 2>;
+type Experiment = Preset<4, 33, 10, 40, 7, 2>;
 
 fn main() -> Result<(), dd_neural::WeightsError> {
 	assert_eq!(Experiment::PARAM_COUNT, 6763);
@@ -62,7 +62,7 @@ For `Preset<V, I, E, H, D, O>`, the encoder uses `E × (I + 1)` parameters. Each
 
 | Preset | Encoder | Three GRU blocks | Decoder | Head | Total parameters | Memory per sequence |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `GameV2` | 768 | 1,968 | 204 | 52 | 2,992 | 64 bytes |
+| `GameV3` | 768 | 5,472 | 396 | 52 | 6,688 | 128 bytes |
 | `Experiment` | 340 | 6,120 | 287 | 16 | 6,763 | 160 bytes |
 
 The GRU includes three square matrices of width `H`. Doubling `H` quadruples the number of entries in those matrices. The table excludes temporary arrays and gives no timing estimate.
@@ -75,20 +75,20 @@ Save the fields of `Network::LAYOUT` with the weights. Save a separate version f
 2. Pass the saved `Layout` and weights to `Network::from_versioned_slice(saved_layout, &weights)`. A different version or dimension returns `LoadError::IncompatibleLayout`.
 3. Handle `LoadError::Weights` if the number of weights is wrong or any value is nonfinite. The error identifies the first nonfinite value by index.
 
-`from_slice` checks only length and finiteness. For example, `Preset<4, 32, 25, 16, 7, 4>` and `GameV2` both use 2,992 parameters. Raw weights cannot identify their layout. The crate provides no file format or conversion between versions.
+`from_slice` checks only length and finiteness. For example, `Preset<5, 24, 26, 32, 10, 4>` and `GameV3` both use 6,688 parameters. Raw weights cannot identify their layout. The crate provides no file format or conversion between versions.
 
-## Weight layout, version 2
+## Weight layout, version 3
 
-Each dense layer stores `W[outputs, inputs]` row by row, then `b[outputs]`. Each GRU block stores `W[16, 24]`, `U[16, 16]`, then `b[16]`. Both matrices use row order.
+Each dense layer stores `W[outputs, inputs]` row by row, then `b[outputs]`. Each GRU block stores `W[32, 24]`, `U[32, 32]`, then `b[32]`. Both matrices use row order.
 
 | Block | Inputs | Outputs | Indices |
 | --- | ---: | ---: | ---: |
 | Encoder, dense, tanh | 31 | 24 | 0 to 767 |
-| Update gate | 24 + 16 | 16 | 768 to 1423 |
-| Reset gate | 24 + 16 | 16 | 1424 to 2079 |
-| Candidate | 24 + 16 | 16 | 2080 to 2735 |
-| Decoder, dense, tanh | 16 | 12 | 2736 to 2939 |
-| Head, dense, sigmoid | 12 | 4 | 2940 to 2991 |
+| Update gate | 24 + 32 | 32 | 768 to 2591 |
+| Reset gate | 24 + 32 | 32 | 2592 to 4415 |
+| Candidate | 24 + 32 | 32 | 4416 to 6239 |
+| Decoder, dense, tanh | 32 | 12 | 6240 to 6635 |
+| Head, dense, sigmoid | 12 | 4 | 6636 to 6687 |
 
 The GRU reads the encoder output `x` and the previous memory `h`. Memory starts at zero. The decoder reads the updated memory `h'`.
 
@@ -104,7 +104,7 @@ The [implementation baseline](../../docs/implementation-baseline.md#pilot-interf
 ## Numeric rules
 
 - Each row starts at zero. Add the `W` terms in index order, then the `U` terms for a GRU block, then the bias. Rounding depends on this order.
-- `step` accepts unchecked inputs. For version 2, weights and inputs within ±1e18 keep the largest sum below the `f32` limit. The encoder can reach about 3.1e37. Extra inputs raise that bound.
+- `step` accepts unchecked inputs. For version 3, weights and inputs within ±1e18 keep the largest sum below the `f32` limit. The encoder can reach about 3.1e37. Extra inputs raise that bound.
 - Overflow or an infinite input can produce NaN. A NaN input makes every output and the memory NaN until `reset`.
 - With finite sums, outputs stay between 0 and 1 and memory stays between -1 and 1. Both ranges include their endpoints.
 - The Rust standard library does not specify the precision of `tanh` and `exp`. Compare native and Wasm results with a tolerance. Compare bits across runtimes only when both load the same Wasm module.
@@ -121,9 +121,9 @@ cargo test --offline --locked --release --jobs 1
 RUSTDOCFLAGS="-D warnings" cargo doc --offline --locked --no-deps --jobs 1
 ```
 
-The unit tests check summation order, each GRU parameter position, memory, and numeric limits. The [version 2 tests](tests/numerical_reference.rs) compare synthetic sequences against independent `f64` answers within 1e-5. The [preset tests](tests/presets.rs) check a second shape, reset, output ranges, and incompatible layouts.
+The unit tests check summation order, each GRU parameter position, memory, and numeric limits. The [version 3 tests](tests/numerical_reference.rs) compare synthetic sequences against independent `f64` answers within 1e-5. The [preset tests](tests/presets.rs) check a second shape, reset, output ranges, and incompatible layouts.
 
-The [reference program](tests/reference/generate.rs) shares only synthetic inputs and weights with the version 2 tests. It checks that the fixture exposes common layout and equation errors. Regenerate the answers in a temporary directory to compare them without overwriting the fixture.
+The [reference program](tests/reference/generate.rs) shares only synthetic inputs and weights with the version 3 tests. It checks that the fixture exposes common layout and equation errors. Regenerate the answers in a temporary directory to compare them without overwriting the fixture.
 
 ```sh
 tmp=$(mktemp -d)

@@ -179,7 +179,7 @@ the same plan resumed after generation one. Both time contributions must
 be positive. The receipt records them in `routes.continuation.timeRewards`.
 
 The runner compares each save byte across runtimes. It reads rule versions
-from the bounded JSON header of test saves. Every save uses format 3, motion 6
+from the bounded JSON header of test saves. Every save uses format 4, motion 6
 and rewards 6. Scrolling saves require generator 4, and the two one-room parent
 saves require generator 3. For the signed continuation, it also checks the
 continued flag, generation, preset and exact bits of all eight multipliers.
@@ -319,7 +319,7 @@ Use 16 pilots, balanced unit multipliers, practice seed 731 in chamber for
   shared start, increasing times, HP, terminal pose and the exact prefix of
   the all-visible tracks. Each track has at most 100 `[ms,x,y,a,hp]` poses.
 - Check the shared replay course, frozen early result, both eight-trial
-  statistics, terminal values, 16 memory values and 22 ray pairs per recorded
+  statistics, terminal values, 32 memory values and 22 ray pairs per recorded
   frame. Generation 10 must include three validation seeds, 48 initial trials
   and three trials each for champions 1 and 10.
 - Require `choices` on every early and latest replay frame. The pair records

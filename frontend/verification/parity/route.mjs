@@ -11,7 +11,7 @@ function exactBits(_key, value, context) {
 }
 
 // What the current engine writes. A study of an older release passes its own.
-const current = { save: 3, motion: 6, rewards: 6 }
+export const current = { save: 4, motion: 6, rewards: 6, memory: 32 }
 
 // Inspect only the bounded header of our own test saves. Never print it or
 // decode any binary pilot records.
