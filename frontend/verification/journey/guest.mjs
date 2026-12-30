@@ -132,20 +132,22 @@ export function stallBotStorage() {
   IDBFactory.prototype.open = () => ({})
 }
 
-export async function release(page, run, bot) {
+// Every place asks the same question. Afterwards the player is on the new bot's name, whichever page they left.
+export async function release(page, run, bot, place = 'panel') {
   const before = await fingerprint(page, bot.id)
   assert(before, 'Expected a committed save before release')
-  await panel(page, 'bot')
-  const erase = page.getByTestId('bot-release')
-  await page.getByTestId('bot-start-over').locator('summary').press('Enter')
+  if (place === 'panel') await panel(page, 'bot')
+  if (place === 'brain') await page.locator('.masthead nav a[href="#/bot"]').press('Enter')
+  const erase = page.getByTestId('start-over-' + place)
+    .and(page.getByRole('button', { name: run.fr ? 'Repartir avec un cerveau vierge…' : 'Start with a blank brain…', exact: true }))
+  await erase.waitFor()
   const dialog = page.getByTestId('release-dialog').and(page.getByRole('alertdialog'))
   await erase.press('Enter')
   await dialog.getByTestId('release-cancel').and(page.locator(':focus')).waitFor()
   const warning = await dialog.innerText()
   assert(warning.includes(bot.name) && warning.includes('#' + bot.id.slice(-6)), 'Missing identity in erase warning')
-  assert.match(warning, /population/i)
-  assert.match(warning, run.fr ? /historique/i : /history/i)
-  assert.match(warning, run.fr ? /niveau/i : /level/i)
+  assert.match(warning, run.fr ? /Vous perdez.*pilotes entraînés.*résultats.*niveaux/ : /You lose.*trained pilot.*results.*levels/)
+  assert.match(warning, run.fr ? /Vous gardez.*profil.*atelier/ : /You keep.*profile.*Workshop/)
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'hidden' })
   assert(await erase.and(page.locator(':focus')).isVisible())
@@ -154,12 +156,21 @@ export async function release(page, run, bot) {
   const confirm = dialog.getByTestId('release-confirm')
   if (run.fr) await confirm.tap()
   else await confirm.press('Enter')
-  await page.getByTestId('bot-name').and(page.locator(':focus')).waitFor()
+  const name = page.getByTestId('bot-name')
+  await name.and(page.locator(':focus')).waitFor()
+  const reuse = page.getByTestId('bot-reuse-name')
+  if (bot.name !== await name.inputValue()) {
+    assert((await reuse.innerText()).includes(bot.name))
+    await reuse.press('Enter')
+    await name.and(page.locator(':focus')).waitFor()
+    assert.equal(await name.inputValue(), bot.name)
+  }
+  assert.equal(await reuse.count(), 0)
   assert.equal(await page.getByTestId('bot-current').count(), 0)
   assert.equal(await page.getByTestId('bot-total').locator('b').textContent(), '0')
   assert.equal(await fingerprint(page, bot.id), null, 'Release left a checkpoint, bot or archived level')
   run.releases ??= []
-  run.releases.push({ id: bot.id, warning, levels: before.levels })
+  run.releases.push({ id: bot.id, place, warning, levels: before.levels })
 }
 
 export async function chooseLegacy(page, choices, selected) {

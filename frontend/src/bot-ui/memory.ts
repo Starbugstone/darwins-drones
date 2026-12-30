@@ -9,6 +9,8 @@ interface GuestView {
   choices: BotMeta[]
   archived: number
   memoryOnly: boolean
+  /** Why this tab is memory only: the browser can't check saves on this page. Older ones may exist. */
+  unverified?: boolean
   /** The saves couldn't be opened and may still exist. Only the player can choose to go on without them. */
   tabOnly?: 'offered' | 'chosen'
   resetError?: 'conflict' | 'failed'
@@ -24,6 +26,10 @@ function noDatabase() {
     return named(error, 'SecurityError')
   }
 }
+
+// Every save carries a SHA-256 checksum. Browsers can withhold it on a page that isn't secure,
+// such as one opened over plain http. Nothing can be saved or read back there.
+const noChecksum = () => !globalThis.crypto?.subtle
 
 type Status = 'local' | 'saved' | 'saving' | 'tab' | 'loading' | 'failed'
 export interface MemoryView {
@@ -89,7 +95,9 @@ export function createMemory(storage: Storage, show: (view: MemoryView) => void)
   let request = 0
   let list: MemoryView['list']
   const guest = 'guest' in storage ? storage.guest : undefined
-  let memoryOnly = !!guest && noDatabase()
+  const missing = !!guest && noDatabase()
+  const unverified = !!guest && !missing && noChecksum()
+  let memoryOnly = missing || unverified
   let tabOnly: GuestView['tabOnly']
   let opened = false
   let catalogue: GuestLibrary = { choices: [], version: '', needsChoice: false }
@@ -105,7 +113,7 @@ export function createMemory(storage: Storage, show: (view: MemoryView) => void)
       : blocked || selected?.issue === 'conflict' || selected?.issue === 'incompatible' ? 'blocked'
       : !initialized ? 'checking' : selected ? 'occupied' : catalogue.needsChoice ? 'choose' : 'empty'
     return {
-      status, memoryOnly, tabOnly, resetError, incompatible, archived: catalogue.choices.length,
+      status, memoryOnly, unverified, tabOnly, resetError, incompatible, archived: catalogue.choices.length,
       choices: status === 'empty' || status === 'choose' ? catalogue.choices : [],
     }
   }

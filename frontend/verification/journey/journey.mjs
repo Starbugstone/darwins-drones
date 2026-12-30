@@ -8,7 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { makeClip } from '../../src/sound/clips.ts'
 import { emptyBrain, inspectBrain, offsets } from './brain.mjs'
-import { closePanel, generation, landing, panel as openPanel, record, revertDraft, rows } from './deck.mjs'
+import { closePanel, controlsFit, generation, landing, panel as openPanel, record, revertDraft, rows } from './deck.mjs'
 import {
   captureBot, chooseLegacy, denyBotStorage, failBotOperation, fingerprint, legacyLibrary, refuseBotOpen, release, stallBotStorage,
 } from './guest.mjs'
@@ -221,10 +221,18 @@ async function replacementNotice(page, fr, complete = true) {
   const text = await notice.innerText()
   assert.match(text, fr ? /remplac/i : /replac/i)
   assert.match(text, fr ? /génération/i : /generation/i)
-  const warning = fr ? 'La première génération sauvegardée remplace la population précédente.'
-    : 'The first saved generation replaces the previous population.'
-  if (complete) assert(text.includes(warning))
-  assert(text.includes(fr ? 'L’historique ne garde que les résultats.' : 'History keeps results only.'))
+  const warning = complete
+    ? fr ? 'La première génération sauvegardée remplace définitivement les pilotes actuels.' : 'The first saved generation replaces the current pilots for good.'
+    : fr ? 'Dès la première sauvegarde du nouveau niveau, les pilotes actuels seront perdus.' : 'Once a new level saves, you can’t get the current pilots back.'
+  assert(text.includes(warning))
+  // What the bot keeps comes first, by name. Small phones, and phones held sideways, leave it out.
+  const learned = notice.locator('.more')
+  const { width, height } = page.viewportSize()
+  const large = await page.evaluate(() => document.documentElement.hasAttribute('data-large'))
+  const room = width < 544 ? height > (large ? 832 : 704) : height > 528
+  assert.equal(await learned.isVisible(), room)
+  const { name } = await selectedBot(page)
+  if (room) assert((await learned.innerText()).startsWith(name + (fr ? ' garde ses acquis' : '’s pilots keep what they’ve learned.')))
   return text
 }
 
@@ -1167,7 +1175,10 @@ function checkScroll(frame, x, screenWidth) {
 async function scrollReplay(page, run, prefix, tape) {
   const { farthest, latest } = tape
   await seek(page, 0)
-  if (prefix === 'inherited') await compactLabels(page, run, true)
+  if (prefix === 'inherited') {
+    await compactLabels(page, run, true)
+    await controlsFit(page, run, 'comparison', largeText)
+  }
   if (prefix !== 'first') await fullCourse(page, run, prefix)
   await scene(page, run, prefix + '-comparison')
   const start = run.scenes[prefix + '-comparison']
@@ -1399,7 +1410,8 @@ async function chamber(page, run) {
   }
 
   // Start the editable course with an independent identity and a clean history.
-  await release(page, run, run.initialBot)
+  await release(page, run, run.initialBot, run.id === 'desktop' ? 'dock' : 'panel')
+  await fixName(page, run)
   await bot(page, 'name').fill('Kite')
   if (!run.fallback) {
     await brainPage(page, run, 'Kite')
@@ -1710,6 +1722,7 @@ async function train(page, run) {
   assert.notEqual(run.pause.positionMs, null)
   await forcedBars(page, run, 'dock', [[progress, el => el.clientWidth * el.value / el.max + 2]])
   await compactLabels(page, run, false)
+  await controlsFit(page, run, 'paused group', largeText)
   const previous = await pinReplay(page, run, worker)
   await action(page).press('Enter')
   await page.waitForFunction(value => document.querySelector('progress')?.value > value, previous.paused)
@@ -1724,6 +1737,8 @@ async function train(page, run) {
   assert.equal(await count.getAttribute('aria-describedby'), 'single-pilot')
   await scene(page, run, 'single')
   const stopped = await stopTrial(page, run, worker, job)
+  // The note about one pilot is still there, and the dock has the most buttons it can.
+  await controlsFit(page, run, 'stopped level', largeText)
   // Opening Record during live playback would take the cave off screen.
   // Check each observed generation against its actual score row once stopped.
   for (const change of run.visibility) {
@@ -1951,6 +1966,10 @@ async function editors(page, run) {
   await inspectBrain(page, run, selected, job)
   await page.locator('a[href="#/workshop"]').press('Enter')
   await workshopLayout(page, run, shot)
+  // Display settings must name what draws Pip here, not the cave that just closed.
+  const menu = await graphicsMenu(page, run)
+  run.workshopGraphics = await menu.read(false)
+  await menu.close()
   await forcedLock(page, run)
   await page.locator('input[name=name]').fill('Nova')
   await page.locator('input[name=palette][value=lagoon]').check()
@@ -2070,6 +2089,28 @@ async function creditsFocus(page, run, state, summary, expected) {
   assert(ring.near.every(text => text.width > 0 && text.height > 0), 'Empty text beside the focus: ' + state)
 }
 
+// The flight fills Training, which has no footer. Display settings leads from there to the open credits.
+async function creditsLink(page, run) {
+  const title = run.fr ? 'Crédits et licences' : 'Credits and licenses'
+  const footer = page.getByTestId('notices')
+  await trainingPage(page)
+  assert.equal(await footer.count(), 0)
+  const menu = await graphicsMenu(page, run)
+  const link = menu.panel.getByRole('link', { name: title, exact: true })
+  if (run.fr) await link.tap()
+  else await link.press('Enter')
+  const toggle = footer.getByText(title, { exact: true })
+  await toggle.and(page.locator(':focus')).waitFor()
+  await menu.panel.waitFor({ state: 'hidden' })
+  assert(await toggle.and(page.locator(':focus')).isVisible(), 'Closing the settings took the focus from the credits')
+  const first = footer.locator('section summary').first()
+  assert(await first.isVisible(), 'The link left the credits closed')
+  const { y, height } = await toggle.boundingBox()
+  assert(y >= 0 && y + height <= page.viewportSize().height, 'The credits opened off the screen')
+  await toggle.press('Enter')
+  assert(await first.isHidden())
+}
+
 async function credits(page, run) {
   const viewport = page.viewportSize()
   const footer = page.getByTestId('notices')
@@ -2178,7 +2219,7 @@ async function conflictWarning(page) {
   assert.match(await warning.innerText(), /Another tab changed or erased this bot.*unsaved progress will be lost/)
   assert(await page.getByTestId('guest-reload').isVisible())
   assert.equal(await page.getByTestId('guest-retry').count(), 0)
-  assert(await bot(page, 'release').isDisabled())
+  assert(await page.getByTestId('start-over-panel').isDisabled())
   assert.equal(await bot(page, 'retry-save').count(), 0, 'Conflicts cannot overwrite another tab')
   assert.equal(await action(page).count(), 0)
 }
@@ -2415,6 +2456,21 @@ async function releaseWhileTraining(page, run, first, second, archive) {
   }
 }
 
+// Without a name nothing can start. The dock says so and opens the field, even from another panel.
+async function fixName(page, run) {
+  const field = bot(page, 'name')
+  await field.fill(' ')
+  await openPanel(page, 'plan')
+  assert(await action(page).isDisabled(), 'A bot without a name can train')
+  const title = await page.getByTestId('dock').locator('h1').innerText()
+  assert(!title.includes('Pip'), 'The dock names a bot that has no name')
+  const fix = page.getByTestId('fix-name').and(button(page, run.fr ? 'Corriger le nom du bot' : 'Fix the bot’s name'))
+  if (run.fr) await fix.tap()
+  else await fix.press('Enter')
+  await field.and(page.locator(':focus')).waitFor()
+  assert.equal(await field.getAttribute('aria-invalid'), 'true')
+}
+
 async function savedBots(page, run) {
   assert.equal(await bot(page, 'name').inputValue(), 'Pip')
   await radio(page, 'First flight').check()
@@ -2445,7 +2501,7 @@ async function savedBots(page, run) {
   const { handle } = await captureBot(page, first.id)
   let breeze
   try {
-    await release(page, run, first)
+    await release(page, run, first, 'brain')
     await bot(page, 'name').fill('Mistral')
     assert.equal((await history(page)).length, 0)
     await openPanel(page, 'plan')
@@ -2741,7 +2797,10 @@ async function journey(page, run) {
   await compare(page, run)
   await editors(page, run)
   await invitation(page, run)
-  if (!run.fallback) await credits(page, run)
+  if (!run.fallback) {
+    await creditsLink(page, run)
+    await credits(page, run)
+  }
   await brainPage(page, run, next.name)
   await inspectBrain(page, run, next, random)
   await page.reload()

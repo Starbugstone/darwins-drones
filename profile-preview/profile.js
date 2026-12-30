@@ -186,7 +186,9 @@
       remember: "Remember me in this browser",
       privacy: "Your nickname, character name and look stay here. Anyone using this browser can see a saved profile.",
       save: "Save profile", forget: "Forget saved profile",
-      confirm: "Remove your saved nickname, character name and look from this browser? They’ll stay in this tab until you reload or close it.",
+      ask: "Forget saved profile?",
+      loss: "Your nickname, character name and look will be removed from this browser. They’ll stay in this tab until you reload or close it.",
+      cancel: "Cancel", confirm: "Forget profile",
       forgotten: "Saved copy removed. This tab still has your profile.",
       updated: "Profile updated in this tab.", stored: "Profile saved in this browser.",
       invalidName: "Use up to 24 characters without control or direction marks.",
@@ -210,7 +212,9 @@
       remember: "Mémoriser mon profil dans ce navigateur",
       privacy: "Votre pseudo, le nom et le style de votre personnage restent ici. Toute personne utilisant ce navigateur peut voir un profil enregistré.",
       save: "Enregistrer le profil", forget: "Oublier le profil enregistré",
-      confirm: "Supprimer de ce navigateur votre pseudo, le nom et le style de votre personnage ? Ils resteront dans cet onglet jusqu’à sa fermeture ou au rechargement de la page.",
+      ask: "Oublier le profil enregistré ?",
+      loss: "Votre pseudo, le nom et le style de votre personnage seront supprimés de ce navigateur. Ils resteront dans cet onglet jusqu’à sa fermeture ou au rechargement de la page.",
+      cancel: "Annuler", confirm: "Oublier le profil",
       forgotten: "Copie supprimée. Votre profil reste dans cet onglet.",
       updated: "Profil mis à jour dans cet onglet.", stored: "Profil enregistré dans ce navigateur.",
       invalidName: "Limitez le pseudo à 24 caractères, sans caractères de contrôle ni marques de direction.",
@@ -272,13 +276,22 @@
             </dl>
           </section>
         </div>
-      </div>`;
+      </div>
+      <dialog role="alertdialog" aria-labelledby="${id}-ask" aria-describedby="${id}-loss">
+        <h2 id="${id}-ask" data-copy="ask"></h2>
+        <p id="${id}-loss" data-copy="loss"></p>
+        <div>
+          <button type="button" data-action="keep-profile" data-copy="cancel"></button>
+          <button type="button" data-action="confirm-forget" data-copy="confirm"></button>
+        </div>
+      </dialog>`;
     root.replaceChildren(panel);
 
     const find = selector => panel.querySelector(selector);
     const form = find("form");
     const { alias, remember } = form.elements;
     const forget = find("[data-action=forget-profile]");
+    const question = find("dialog");
     const portrait = find(".dp-portrait");
     const status = find("[role=status]");
     const { store } = ctx;
@@ -304,6 +317,8 @@
       if (hideRemember && document.activeElement === remember) {
         find("[data-action=save-profile]").focus();
       }
+      // Another tab's change withdraws the question. So does leaving the page, which takes it off the top layer.
+      if (question.open && (!canForget || !question.matches(":modal"))) question.close();
       if (!canForget && document.activeElement === forget) alias.focus();
       if (hideRemember) remember.checked = false;
       remember.parentElement.hidden = hideRemember;
@@ -353,8 +368,11 @@
       message = result.persistent ? "stored" : "updated";
       refresh();
     });
-    forget.addEventListener("click", () => {
-      if (!globalThis.confirm(copy[ctx.lang].confirm)) return;
+    // The browser keeps focus in the question, closes it on Escape and returns focus here.
+    forget.addEventListener("click", () => question.showModal());
+    find("[data-action=keep-profile]").addEventListener("click", () => question.close());
+    find("[data-action=confirm-forget]").addEventListener("click", () => {
+      question.close();
       const result = store.forget();
       message = result.ok ? "forgotten" : "";
       remember.checked = false;

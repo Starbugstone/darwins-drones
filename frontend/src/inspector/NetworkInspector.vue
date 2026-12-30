@@ -45,7 +45,8 @@ const message = computed(() => {
 
 <template>
   <article v-if="open" class="inspector" :lang aria-labelledby="network-title">
-    <h2 id="network-title">{{ text.title }}</h2>
+    <!-- Anything the page offers beside the title. The inspector itself only reads. -->
+    <div class="top"><h2 id="network-title">{{ text.title }}</h2><slot /></div>
     <template v-if="ready">
       <p class="identity" data-testid="network-identity" :data-bot="ready.bot.id" :data-generation="ready.champion.generation"
         :data-total="ready.bot.total" :data-storage="ready.storage">
@@ -101,6 +102,7 @@ const message = computed(() => {
 /* Low specificity lets each part restyle its own paragraphs and buttons. */
 :where(.inspector) :deep(p) { margin: .4rem 0 0; text-wrap: pretty; }
 .inspector :deep(.visually-hidden) { position: absolute; width: 1px; height: 1px; margin: 0; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
+.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1.5rem; }
 h2 { margin: 0; color: var(--ink); font: italic 900 clamp(1.6rem, 4cqi, 2.3rem)/1.1 var(--display); }
 .identity { display: flex; flex-wrap: wrap; gap: .2rem 1.1rem; font-variant-numeric: tabular-nums; }
 .identity bdi { color: var(--ink); font-weight: 800; overflow-wrap: anywhere; }

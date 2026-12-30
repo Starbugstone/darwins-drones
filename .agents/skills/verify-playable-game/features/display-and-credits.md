@@ -19,7 +19,7 @@ A player can switch language, enlarge text, reduce motion, stop the scenery, use
 - Open `Display settings`, the sliders button in the header.
 - Choose `Animated effects` on the cave.
 - Choose `Sound` below the cave, and `Sound settings` beside it.
-- Open `Credits and licenses` at the bottom of any page except `Training`. `Display settings` links to them.
+- Open `Credits and licenses` at the bottom of any page except `Training`. The link in `Display settings` opens them there.
 
 ## Driving it with game-verify
 

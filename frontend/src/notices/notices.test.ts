@@ -54,7 +54,7 @@ it.each([['en', 'Credits and licenses', 'Flight engine'], ['fr', 'Crédits et li
 it.each([['en', 'Credits and licenses'], ['fr', 'Crédits et licences']])('links the training page to the credits in %s', async (language, title) => {
   // The settings popover opens in a portal, which a server render leaves out.
   const app = read('../App.vue')
-  expect(app).toContain("<RouterLink :to=\"{ name: 'profile' }\">{{ t.credits }}</RouterLink>")
+  expect(app).toContain("<RouterLink :to=\"{ name: 'profile', hash: creditsHash }\">{{ t.credits }}</RouterLink>")
   expect(app).toContain(`credits: '${title}'`)
   expect(await open(language, '/training')).not.toContain('<footer')
 })

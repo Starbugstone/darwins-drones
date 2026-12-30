@@ -2,6 +2,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { h, nextTick, reactive, ssrContextKey, type SetupContext } from 'vue'
 import type { Lang, Look } from '../guest'
+import { naming } from '../shell/freshStart'
 import { useSession } from '../session'
 import { defaultConfig } from '../types'
 import { useBrowserTemplate } from '../workshop/browserTemplate'
@@ -12,9 +13,10 @@ import Bot from './Bot.vue'
 // button. These tests press the one that the page puts there.
 const profile = vi.hoisted(() => ({ look: null as Look | null }))
 const editor = vi.hoisted(() => ({ celebrate: vi.fn(), saved: () => {} }))
+const push = vi.hoisted(() => vi.fn())
 vi.mock('../runtime', () => ({ startTraining: vi.fn() }))
 vi.mock('../bot-store', () => ({ listBots: vi.fn(), loadBot: vi.fn(), saveBot: vi.fn() }))
-vi.mock('vue-router', async original => ({ ...await original<typeof import('vue-router')>(), useRoute: () => ({ name: 'workshop', query: {} }) }))
+vi.mock('vue-router', async original => ({ ...await original<typeof import('vue-router')>(), useRoute: () => ({ name: 'workshop', query: {} }), useRouter: () => ({ push }) }))
 vi.mock('../guest', async original => ({
   ...await original<typeof import('../guest')>(), profile: { read: () => ({ look: profile.look, alias: '', persistent: false }) },
 }))
@@ -40,6 +42,8 @@ let unmount: (() => void) | undefined
 beforeEach(() => {
   profile.look = null
   editor.celebrate.mockClear()
+  push.mockClear()
+  naming.value = false
   vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
 afterEach(() => {
@@ -112,6 +116,41 @@ it.each([
   expect(pressed.props['aria-disabled']).toBe(false)
 })
 
+it.each([
+  ['en', 'Your bot needs a valid name first.', 'Fix the bot’s name', 'Put this look on Nova', 'Look worn by your bot'],
+  ['fr', 'Votre bot doit d’abord avoir un nom valide.', 'Corriger le nom du bot', 'Mettre ce style sur Nova', 'Style porté par votre bot'],
+] as const)('says that a new bot needs a name before it can take a look, and leads to the field (%s)', async (lang, reason, fix, wear, worn) => {
+  const { session, line, button, by, save } = await open(free, lang)
+  session.draftName = ' '
+  await save(beret)
+  expect(line()).toBe(reason)
+  expect(by('hub-look')).toBeUndefined()
+  expect(button()).toBeUndefined()
+  for (const id of ['hub-name', 'wear-name']) {
+    naming.value = false
+    expect(by(id)!.content, id).toBe(fix)
+    by(id)!.props.onClick({})
+    // Training puts the player on the name while this is set.
+    expect(naming.value, id).toBe(true)
+    expect(push, id).toHaveBeenLastCalledWith({ name: 'training', query: { panel: 'bot' } })
+  }
+  expect(push).toHaveBeenCalledTimes(2)
+
+  session.draftName = 'Nova'
+  await nextTick()
+  expect(by('hub-name')).toBeUndefined()
+  expect(by('wear-name')).toBeUndefined()
+  expect(button()!.content).toBe(wear)
+  button()!.props.onClick({})
+  await nextTick()
+  // There is nothing left to do here, so the name can wait.
+  session.draftName = ''
+  await nextTick()
+  expect(line()).toBe('')
+  expect(by('hub-look')!.content).toBe(worn)
+  expect(by('hub-name')).toBeUndefined()
+})
+
 it('offers nothing more when the bot already wears the look', async () => {
   profile.look = beret
   const { line, button, save } = await open(owning(beret))
@@ -134,5 +173,46 @@ it('follows the page’s own button when the bot can’t change its look', async
 
   const loading = await open(owning(plain, { status: 'loading' }))
   expect(loading.line()).toBe('')
-  for (const id of ['wear-look', 'hub-look']) expect(loading.by(id)!.props.disabled, id).toBe(true)
+  expect(loading.by('hub-look')!.props.disabled).toBe(true)
+  expect(loading.button()).toBeUndefined()
+})
+
+it('waits for the save before it offers the look under the editor', async () => {
+  profile.look = beret
+  // After a reload on this page, the free place wears the plain look until the saves have been read.
+  const checking = { ...free, guest: { ...free.guest, status: 'checking' } } satisfies Session['memory']
+  const dressed = await open(checking)
+  expect(dressed.button()).toBeUndefined()
+  dressed.session.memory = owning(beret)
+  await nextTick()
+  expect(dressed.line()).toBe('Nova is wearing it.')
+  expect(dressed.button()).toBeUndefined()
+  unmount!()
+
+  const plainly = await open(checking)
+  plainly.session.memory = owning(plain)
+  await nextTick()
+  expect(plainly.button()!.content).toBe('Put this look on Nova')
+})
+
+it('starts over with another bot, and not when a new bot is first saved', async () => {
+  profile.look = beret
+  const { session, button } = await open(free)
+  button()!.props.onClick({})
+  await nextTick()
+  const pressed = button()!
+  expect(pressed.content).toBe('Look worn by Pip')
+  // The first generation of a level saves the bot and gives it an ID.
+  session.phase = 'running'
+  session.memory = owning(beret)
+  await nextTick()
+  expect(button()).toBe(pressed)
+  session.phase = 'done'
+  await nextTick()
+  expect(button()).toBe(pressed)
+
+  const { selected } = owning(beret)
+  session.memory = owning(beret, { selected: { ...selected!, id: 'e5f6a7b8' }, id: 'e5f6a7b8' })
+  await nextTick()
+  expect(button()).toBeUndefined()
 })

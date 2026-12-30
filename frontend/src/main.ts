@@ -5,6 +5,7 @@ import App from './App.vue'
 import Training from './Training.vue'
 import Profile from './pages/Profile.vue'
 import BotPage from './pages/Bot.vue'
+import { creditsHash } from './shell/credits'
 import 'virtual:uno.css'
 import './style.css'
 
@@ -18,8 +19,8 @@ const router = createRouter({
     { path: '/profile', name: 'profile', component: Profile },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
-  // Opening a panel changes only the query. Keep the page where it is.
-  scrollBehavior: (to, from) => to.name === from.name ? false : { top: 0 },
+  // Opening a panel changes only the query. Keep the page where it is. The credits scroll into view by themselves.
+  scrollBehavior: (to, from) => to.name === from.name || to.hash === creditsHash ? false : { top: 0 },
 })
 
 createApp(App).use(createPinia()).use(router).mount('#app')

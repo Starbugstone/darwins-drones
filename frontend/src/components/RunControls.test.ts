@@ -1,14 +1,19 @@
 import { readFileSync } from 'node:fs'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
-import { h } from 'vue'
+import { h, nextTick, ref, ssrContextKey } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { startTraining } from '../runtime'
 import { useSession } from '../session'
 import { defaultConfig, type Lang } from '../types'
+import { useBrowserTemplate } from '../workshop/browserTemplate'
+import { Item, renderer } from '../workshop/testPage'
+import BotMemory from './BotMemory.vue'
 import RunControls from './RunControls.vue'
 
 vi.mock('../runtime', () => ({ startTraining: vi.fn() }))
+useBrowserTemplate(RunControls, new URL('./RunControls.vue', import.meta.url))
+useBrowserTemplate(BotMemory, new URL('./BotMemory.vue', import.meta.url))
 
 beforeEach(() => {
   setActivePinia(createPinia())
@@ -42,28 +47,29 @@ function nextLevelNotice(html: string, state = 'saved') {
 }
 
 it.each([
-  ['en', 'Pilots practise on this device. They aim for each glowing checkpoint'],
-  ['fr', 'Les pilotes s’entraînent sur cet appareil. Ils visent chaque point de contrôle'],
+  ['en', 'Pip starts fresh, with random brains. Pilots aim for each glowing checkpoint'],
+  ['fr', 'Pip part de zéro, avec des cerveaux aléatoires. Les pilotes visent chaque point de contrôle'],
 ] as const)('separates the two sentences a new player reads first in %s', async (lang, words) => {
   expect((await render(lang)).replace(/<[^>]*>/g, '')).toContain(words)
 })
 
 it.each([
-  ['en', 'Next level', 'learned population', 'current settings', 'first saved generation replaces the previous population',
-    'History keeps results only', 'Resume this level', 'in this tab only'],
-  ['fr', 'Niveau suivant', 'population entraînée', 'réglages actuels', 'première génération sauvegardée remplace la population précédente',
-    'L’historique ne garde que les résultats', 'Reprendre ce niveau', 'dans cet onglet uniquement'],
-] as const)('explains what Next level replaces after completion, reload or failure in %s',
-  async (lang, next, learned, settings, overwrite, history, resume, tab) => {
+  ['en', 'Next level', 'pilots keep what they’ve learned', 'Next level continues from them with your current settings', 'first saved generation replaces the current pilots for good',
+    'Resuming continues this level from the last complete generation', 'you can’t get the current pilots back', 'Resume this level', 'in this tab only'],
+  ['fr', 'Niveau suivant', 'garde ses acquis', 'le niveau suivant part de ses pilotes entraînés, avec vos réglages actuels', 'première génération sauvegardée remplace définitivement les pilotes actuels',
+    'La reprise continue ce niveau après la dernière génération terminée', 'les pilotes actuels seront perdus', 'Reprendre ce niveau', 'dans cet onglet uniquement'],
+] as const)('explains what Next level builds on and replaces after completion, reload or failure in %s',
+  async (lang, next, learned, onward, overwrite, resuming, lost, resume, tab) => {
     const session = selectBot(true)
     for (const phase of ['done', 'ready', 'failed'] as const) {
       session.phase = phase
       const html = await render(lang)
       expect(html).toContain(next)
       const notice = nextLevelNotice(html)
-      for (const part of [overwrite, history]) expect(notice).toContain(part)
-      for (const part of [learned, settings]) expect(phase === 'ready' ? html : notice).toContain(part)
-      expect(notice).not.toContain(resume)
+      for (const part of [learned, onward, overwrite]) expect(notice).toContain(part)
+      // Said once, beside the warning. The dock doesn't repeat it.
+      expect(html.split(learned)).toHaveLength(2)
+      for (const part of [resume, resuming]) expect(notice).not.toContain(part)
     }
 
     selectBot(false)
@@ -72,10 +78,10 @@ it.each([
     expect(failed).toContain('role="alert"')
     expect(failed).toContain(session.error)
     const notice = nextLevelNotice(failed)
-    for (const part of [overwrite, history, resume]) expect(notice).toContain(part)
+    for (const part of [learned, resuming, overwrite, resume]) expect(notice).toContain(part)
     session.phase = 'cancelled'
     const stopped = nextLevelNotice(await render(lang))
-    for (const part of [learned, history, lang === 'en' ? 'also resume this level' : 'aussi reprendre ce niveau']) {
+    for (const part of [learned, resuming, lost, lang === 'en' ? 'also resume this level' : 'aussi reprendre ce niveau']) {
       expect(stopped).toContain(part)
     }
     for (const issue of ['conflict', 'incompatible'] as const) {
@@ -88,6 +94,29 @@ it.each([
     }
     expect(session.config).toMatchObject({ population: 16, weights: { time: -.5 } })
     expect(startTraining).not.toHaveBeenCalled()
+  })
+
+it.each([
+  ['en', 'Nova’s pilots keep what they’ve learned.', 'Kite starts fresh, with random brains.', 'Your bot starts fresh', /better|improve|smarter/i],
+  ['fr', 'Nova garde ses acquis', 'Kite part de zéro, avec des cerveaux aléatoires.', 'Votre bot part de zéro', /meilleur|progress|amélior/i],
+] as const)('says by name whether training starts from learned pilots or random brains, without promising more, in %s',
+  async (lang, learned, fresh, unnamed, promise) => {
+    const words = async () => (await render(lang)).replace(/<[^>]*>/g, '').replace(/\s+/g, ' ')
+    const session = useSession()
+    session.draftName = 'Kite'
+    expect(await words()).toContain(fresh)
+    session.draftName = ''
+    expect(await words()).toContain(unnamed)
+    // Until the saves are read, this could still be a trained bot.
+    session.memory = { ...session.memory, status: 'loading' }
+    expect(await words()).not.toContain(unnamed)
+    selectBot(true)
+    session.memory = { ...session.memory, selected: { ...session.memory.selected!, name: 'Nova' } }
+    for (const done of [true, false]) {
+      session.memory = { ...session.memory, selected: { ...session.memory.selected!, done } }
+      expect(await words()).toContain(learned)
+      expect(await words()).not.toMatch(promise)
+    }
   })
 
 it.each([
@@ -157,6 +186,61 @@ it.each([
   }
 })
 
+const languages = ['en', 'fr'] as const
+it.each(languages)('says when only the name keeps a new bot from training in %s', async lang => {
+  const session = useSession()
+  const disabled = /<button[^>]*data-testid="training-action"[^>]* disabled/
+  const label = lang === 'en' ? 'Fix the bot’s name' : 'Corriger le nom du bot'
+  const title = (html: string) => html.match(/<h1.*?<\/h1>/s)![0].replace(/<[^>]*>/g, '').trim().replace(/\s+/g, ' ')
+  expect(title(await render(lang))).toBe(lang === 'en' ? 'Teach Pip to fly' : 'Entraînez Pip')
+  for (const name of ['', '   ', 'x'.repeat(25), 'Nova\u200b']) {
+    session.draftName = name
+    const html = await render(lang, 'seed', true)
+    expect(html).toMatch(disabled)
+    expect(html).toContain(label)
+    expect(title(html)).toBe(lang === 'en' ? 'Teach your bot to fly' : 'Entraînez votre bot')
+    // One thing to fix at a time, and the name comes first.
+    expect(html).not.toContain('fix-setup')
+  }
+  // A first run that ended before its first save leaves the name to edit.
+  session.phase = 'cancelled'
+  expect(await render(lang)).toContain(label)
+  session.phase = 'ready'
+  session.draftName = 'Nova'
+  const named = await render(lang)
+  expect(named).not.toMatch(disabled)
+  expect(named).not.toContain(label)
+  // A saved bot has a name of its own, whatever the empty field held.
+  session.draftName = ''
+  selectBot(true)
+  expect(await render(lang)).not.toContain(label)
+})
+
+it('leads from the dock to the name field and says what a name needs', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const session = useSession()
+  session.memory = { ...session.memory, guest: { status: 'empty', choices: [], archived: 0, memoryOnly: false } }
+  session.draftName = ''
+  const root = new Item(), panel = ref<InstanceType<typeof BotMemory>>()
+  const app = renderer.createApp({ render: () => [
+    h(BotMemory, { ref: panel, lang: 'en' }),
+    h(RunControls, { lang: 'en', config: session.config, comparing: false, onFixName: () => panel.value!.nameBot() }),
+  ] })
+  app.component('RouterLink', { render: () => null })
+  app.provide(ssrContextKey, {})
+  app.mount(root)
+  await nextTick()
+  const by = (id: string) => root.find(item => item.props['data-testid'] === id)!
+  const field = Object.assign(by('bot-name'), { select: vi.fn() })
+  by('fix-name').props.onClick()
+  // Selecting the text alone doesn't focus the field in every browser.
+  expect(field.focus).toHaveBeenCalledOnce()
+  expect(field.select).toHaveBeenCalledOnce()
+  expect(field.props['aria-invalid']).toBe(true)
+  expect(root.find(item => item.props.id === field.props['aria-describedby'])!.content).toContain('1–24 characters')
+  app.unmount()
+})
+
 /** The words left on a phone. Drops each element with a class that the component's styles hide, whatever the condition. */
 function onPhone(html: string) {
   const styles = readFileSync(new URL('RunControls.vue', import.meta.url), 'utf8').split('<style scoped>')[1]!
@@ -177,9 +261,9 @@ function onPhone(html: string) {
 }
 
 it.each([
-  ['en', 'A new level replaces this save after one generation. You can also resume this level.', 'first saved generation replaces the previous population',
+  ['en', 'A new level replaces this save after one generation. You can also resume this level.', 'first saved generation replaces the current pilots for good',
     'To continue this level, choose Resume this level.', 'first successful save of the new level replaces', 'Any existing save stays unchanged'],
-  ['fr', 'Un nouveau niveau remplacera la sauvegarde après une génération. Vous pouvez aussi reprendre ce niveau.', 'première génération sauvegardée remplace la population précédente',
+  ['fr', 'Un nouveau niveau remplacera la sauvegarde après une génération. Vous pouvez aussi reprendre ce niveau.', 'première génération sauvegardée remplace définitivement les pilotes actuels',
     'Pour continuer ce niveau, choisissez « Reprendre ce niveau ».', 'première sauvegarde du nouveau niveau remplace', 'La sauvegarde reste intacte'],
 ] as const)('keeps every replacement warning on a phone in %s', async (lang, interrupted, overwrite, recover, retry, tab) => {
   const phone = async () => onPhone(await render(lang))

@@ -28,6 +28,8 @@ export const useSession = defineStore('session', () => {
   const origin = ref(0)
   const checkpointMissed = ref(false)
   const draftName = ref('Pip')
+  /** The bot this tab erased last. Its name can be used again. */
+  const formerName = ref('')
   const draftLook = shallowRef<Look>()
   const memory = shallowRef<MemoryView>({ bots: [], id: '', status: 'local' })
   const library = createMemory(storage, view => {
@@ -123,7 +125,11 @@ export const useSession = defineStore('session', () => {
   }
 
   async function resetGuestBot(id: string, expectedRevision: number) {
-    if (!guestSlot.value?.canReset || !await library.release(id, expectedRevision, !!guestSlot.value.incompatible)) return false
+    const slot = guestSlot.value
+    // A save that was only set aside keeps its name.
+    const freed = slot?.incompatible ? '' : name.value
+    if (!slot?.canReset || !await library.release(id, expectedRevision, !!slot.incompatible)) return false
+    formerName.value = freed
     revision++
     clearLevel()
     draftLook.value = undefined
@@ -285,7 +291,7 @@ export const useSession = defineStore('session', () => {
 
   return {
     phase, active, snapshot, history, sample, replayGeneration, error, plan, seed,
-    config, visible, memory, maxScreens, chooseBot, draftKey, draftName, renameBot, name,
+    config, visible, memory, maxScreens, chooseBot, draftKey, draftName, formerName, renameBot, name,
     guestSlot, resetGuestBot, retryList, playInTab,
     retrySave: () => { if (!incompatibleSave.value) return library.retrySave() },
     available, canStart, incompatibleSave, origin, checkpointMissed,

@@ -12,7 +12,7 @@ When you open the game, it loads your bot's checkpoint and chart without startin
 
 ### Rename a bot
 
-Name a new bot before its first run, in **Bot name** in the **Bot** panel. To rename it later:
+Name a new bot before its first run, in **Bot name** in the **Bot** panel. If the name is empty or invalid, **Start training** is off. Select **Fix the bot’s name** beside it to go to the field. To rename a bot later:
 
 1. Wait for training to end, or select **Stop**. You can't rename a bot while its level is running or paused.
 2. In the **Bot** panel, select **Rename**.
@@ -23,7 +23,7 @@ The bot keeps its ID, levels, and progress. **Name** in the **Workshop** belongs
 
 ### Change its look
 
-To change the look, select your bot's name in the header, then **Workshop**. Choose **Apply look** or **Save look** after your edits. The workshop keeps this look in your profile. It then tells you that your bot isn't wearing it yet. Select **Put this look on**, followed by your bot's name, to make the bot wear it. The button is under the one that saved the look, and at the top of the page. **Use workshop look** in the **Bot** panel does the same.
+To change the look, select your bot's name in the header, then **Workshop**. Choose **Apply look** or **Save look** after your edits. The workshop keeps this look in your profile. It then tells you that your bot isn't wearing it yet. Select **Put this look on**, followed by your bot's name, to make the bot wear it. The button is under the one that saved the look, and at the top of the page. A new bot needs a valid name first, so **Fix the bot’s name** takes the button's place until it has one. **Use workshop look** in the **Bot** panel does the same.
 
 Copying a look keeps the bot's name and ID. A new bot saves its look with its first checkpoint. Later workshop edits affect the bot only when you copy the look again.
 
@@ -36,7 +36,7 @@ If this browser already holds several bots, the game asks **Which bot will you t
 1. Compare each bot's name, look, ID and lifetime generations.
 2. Select one, then select **Train** with its name.
 
-You choose once. To change later, you'd have to [erase the bot you chose](#start-over-with-a-new-bot) and lose its progress. The other bots stay on this device, unchanged and inactive.
+You choose once. To change later, you'd have to [erase the bot you chose](#start-fresh-with-a-blank-brain) and lose its progress. The other bots stay on this device, unchanged and inactive.
 
 If the game can't open your choice, it changes no saves. The **Bot** panel shows what to do next.
 
@@ -47,20 +47,26 @@ If the browser allows no saves, or you choose to [play without saving](#play-wit
 
 Accounts aren't open yet. An account will be free, and training never needs one. **Free accounts**, in **Profile**, marks what an account may add as **Planned**. Nothing there is open, and playing as a guest earns nothing towards it. The game has no sign-up form and sends your saves nowhere.
 
-### Start over with a new bot
+### Start fresh with a blank brain
 
-Erasing a bot is permanent. You lose its trained population, history and levels. Your profile, workshop look and older bots stay. You can't switch to an older bot until you erase the active one.
+To train from nothing again, erase your bot and start a new one. Erasing is permanent.
+
+- **You lose** every trained pilot, the results of all levels and the unlocked screens.
+- **You keep** your profile, the look saved in the Workshop, your display settings and any older bots on this device.
+
+The new bot starts with random brains, the default look and the default plan. You can't switch to an older bot until you erase the active one.
 
 1. Stop training and wait for **Saved here**. If you play without saving, there's nothing to wait for.
-2. In the **Bot** panel, open **Start over with a new bot** and select **Erase this bot…**.
+2. Select **Start with a blank brain…**. You'll find it beside the title of the **Brain** page, in the **Bot** panel, and in the notice above **Next level**. Small phones, and phones held sideways, leave it out of the notice.
 3. Check the name, ID and lifetime generations in the message.
-4. Select **Erase permanently**, or **Cancel** to keep the bot.
+4. Select **Erase and start fresh**, or **Cancel** to keep the bot.
+5. The **Bot** panel opens on the new bot's name. Type one, or select **Reuse the name**, followed by the old bot's name.
 
 This erases one bot. The game has no button that erases them all.
 
-Unless you play without saving, you can't erase a bot while its latest progress is unsaved. The message under the button says what to do. If a save failed, select **Retry save**. If storage is full, free some space on your device first.
+Unless you play without saving, you can't erase a bot while its latest progress is unsaved. On **Brain** and in **Bot**, the text beside the button says what to do. From the notice, the message itself says it. If a save failed, select **Retry save**. If storage is full, free some space on your device first. If you can't, reload the page. You lose this tab's unsaved progress, but you can then erase the bot's last save, if it has one.
 
-You can then name a new bot. If older bots remain, **Or bring back an older bot** offers them. If the bot changes while the message is open, nothing is erased.
+If older bots remain, **Or bring back an older bot** offers them. If your bot changes while the message is open, nothing is erased.
 
 ## Which population starts a level
 
@@ -71,6 +77,8 @@ You can then name a new bot. If older bots remain, **Or bring back an older bot*
 | **Next level** | Uses the latest ranked population as parents, your current settings, and a fresh [training seed](levels.md#fly-the-course). The population size can change. Slot zero keeps the previous winner. | The level count and chart start over. The bot keeps its lifetime count. The previous winner becomes the baseline for [comparison](results.md) on the new level's test caves. |
 
 **Resume this level** and **Next level** use the latest checkpoint in this tab, even if the browser has yet to save it. After a reload, only the last successful save is available.
+
+The notice above **Next level** says which case applies, with your bot's name. Each level trains the same line of pilots further, but nothing guarantees a better flight. Every generation flies three new caves, and new reward settings can lead the pilots elsewhere. [Compare champions on the same test caves](first-run.md#check-for-improvement-on-fresh-caves) to see whether training helped.
 
 You can choose **Next level** after stopping an unfinished level. The first checkpoint of the new level replaces the previous population in this tab. The first successful write, including an automatic retry, replaces the stored population. If another tab changed the save, training stops here and [only a reload](#what-to-do-if-a-save-fails) opens the saved version.
 
@@ -99,11 +107,11 @@ To leave and return to an unfinished level, check the save before closing the ta
 
 ## What survives a reload
 
-The game saves bot populations and histories in IndexedDB without requiring a profile. If the browser has no database or clearly refuses access to it, you can train one bot in this tab. If the saves can't be read, training waits until you select **Try again** and the read succeeds. When the game can't tell whether the browser is blocking storage, it also offers to [play without saving](#play-without-saving). Clearing the game's browser data can remove saved bots. The game never sends saves to an account or publishes a competition entry.
+The game saves bot populations and histories in IndexedDB without requiring a profile. If the browser has no database or clearly refuses access to it, you can train one bot in this tab. The same applies on a page where the browser [can't check saves](#what-to-do-if-a-save-fails). If the saves can't be read, training waits until you select **Try again** and the read succeeds. When the game can't tell whether the browser is blocking storage, it also offers to [play without saving](#play-without-saving). Clearing the game's browser data can remove saved bots. The game never sends saves to an account or publishes a competition entry.
 
 The game uses separate `localStorage` keys for the profile, display choices, sound volumes, and Workshop buttons.
 
-- If you tick **Remember me in this browser** and select **Save profile**, the game stores your nickname, character name, and workshop look under `darwins-drones.profile.v1`. **Forget saved profile** leaves bots and display choices intact.
+- If you tick **Remember me in this browser** and select **Save profile**, the game stores your nickname, character name, and workshop look under `darwins-drones.profile.v1`. **Forget saved profile** asks you to confirm. It leaves bots and display choices intact.
 - The game saves your explicit language, text size, motion, health bar, and graphics choices under `darwins-drones.display.v1`, even without a saved profile. If storage fails, the changes still apply in this tab.
 - The game saves the five [sound volumes](pip-reactions.md#turn-on-sound) under `darwins-drones.sound.v1` when you change one. It does not save whether sound was on.
 - The game saves whether you turned off **Workshop sound** or paused Pip there under `darwins-drones.workshop.v1`.
@@ -158,6 +166,7 @@ Keep the tab open. A notice on the **Training** page says what this tab alone st
 | **Couldn’t check this save** in the bottom bar, or **Another tab may have changed this bot** in **Bot** | The browser may also have failed to read the saves. Select **Try again**. If this tab has no unsaved progress, that opens the latest save. If it does, the tab keeps that progress. You see the next message if another tab changed or erased the bot. |
 | **Another tab changed this bot** in **Bot**, or **Changed in another tab** in the bottom bar | Select **Reload the page** or **Reload** to open what the browser now holds. Until then, this tab keeps its copy, but no retry can save it. Reloading loses its unsaved progress. The game can't merge the two histories. |
 | **This browser doesn’t allow saves** | Keep the tab open for as long as you want the bot. Closing or reloading it loses the bot. |
+| **This browser can’t save bots from this page** in the notice, or **This browser can’t check saves on this page** in **Bot** | Every save carries a checksum. Browsers can withhold the tool that computes it on a page opened over plain `http`, and some may do so for a file. The game then opens no saves and makes none, so bots already in this browser stay as they are. To keep a bot, open the game over `https`. If you opened a file, try another browser. |
 | **This save is incompatible or damaged** in **Bot**, or **This save can’t be used** in the bottom bar | Select **Keep inactive and start over…** to set the save aside. You can then start one new bot or [bring back an older one](#one-bot-without-an-account). The game never erases the save. |
 
 ### Play without saving

@@ -18,7 +18,7 @@ A guest has one bot. The browser keeps its trained population and scores, so a p
 - Open the `Bot` panel from the bot's button in the dock. Look for `Saved here`, then reload the page.
 - Choose `Next level` in the dock, or `Resume this level` for an unfinished one.
 - Choose `Rename` in the `Bot` panel.
-- Open `Start over with a new bot`, then choose `Erase this bot…` and `Erase permanently`.
+- Choose `Start with a blank brain…` on the `Brain` page, in the `Bot` panel or in the notice above `Next level`. Then choose `Erase and start fresh`.
 - With several older saves, the `Bot` panel opens by itself and asks `Which bot will you train?`.
 - Choose `Try again`, `Retry save` or `Reload the page` when a warning offers it.
 - When a save fails, choose `Open Bot` in the warning above the dock. It opens the `Bot` panel.
@@ -31,7 +31,7 @@ Preconditions: the baseline.
 - **Continue on the web.** Run `"$G" web "$RUN" replay`. After a reload, `Next level` shows `Generations inherited · 2`, one unchanged pilot and a lifetime count of 3 for the same bot. The panel shows one bot, with no list and no `New bot` button.
 - **Keep versions apart.** The same drive opens the offline file in the same browser profile. It has no saved bot and asks nothing about older ones.
 - **Resume a level.** Run `"$G" offline "$RUN" memory`. A second tab resumes a paused level and gets the same scores as the original. The older tab then reports that another tab changed the bot, and the save stays intact.
-- **Erase and start over.** The same drive opens the warning, cancels it with `Escape` and finds the save unchanged. Then it erases the bot and names a new one. A tab still training the erased bot cannot bring it back.
+- **Erase and start over.** The same drive opens the warning from the `Brain` page, cancels it with `Escape` and finds the save unchanged. Then it erases the bot, reuses its name and types a new one. The `desktop` drive starts from the notice. A tab still training the erased bot cannot bring it back.
 - **Choose between older saves.** The same drive puts two bots in the browser, as an earlier version could. Nothing trains until one is chosen. The other stays unchanged.
 - **Fail and retry.** The same drive makes one save and one read fail. The progress is still there after the retry and a reload.
 - **Resume after Stop.** Run `"$G" offline "$RUN" desktop`. The stopped level keeps its plan, rewards and scores through a reload, even with a different draft on screen.

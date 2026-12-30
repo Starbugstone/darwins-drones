@@ -75,3 +75,64 @@ export async function generation(page) {
   assert(/^\d+$/.test(completed), 'Missing generation count: ' + completed)
   return Number(completed)
 }
+
+// The desktop journey is in English and the phone's is in French, so together they cover every size in
+// both languages. The three short, wide windows are like a laptop at 125% zoom. At 961 px the strip is at its narrowest beside a panel.
+const windows = [[1366, 768], [961, 700], [1280, 500], [1180, 510], [1093, 510], [844, 390], [360, 640]]
+
+// Runs in the page. Lists each control that overlaps another, leaves its bar or, in a pinned dock, is off screen.
+// With larger text a wide, low window scrolls down to its dock, so that one may start below the screen.
+async function crowded() {
+  await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
+  scrollTo({ top: 0, behavior: 'instant' })
+  const inside = (box, edge) => box.left >= edge.left - .5 && box.right <= edge.right + .5
+    && box.top >= edge.top - .5 && box.bottom <= edge.bottom + .5
+  const find = (bar, selector) => {
+    const root = document.querySelector(bar), edge = root.getBoundingClientRect()
+    const controls = [...root.querySelectorAll(selector)].map(el => ({
+      name: (el.getAttribute('aria-label') || el.innerText || el.className || el.tagName).trim().replace(/\s+/g, ' ').slice(0, 30),
+      button: el.matches('button'), box: el.getBoundingClientRect(), shown: el.checkVisibility({ visibilityProperty: true }),
+    })).filter(({ box, shown }) => shown && box.width && box.height)
+    const problems = controls.flatMap(({ name, box }, i) => [
+      ...inside(box, edge) ? [] : [name + ' leaves ' + bar],
+      ...controls.slice(i + 1).filter(({ box: other }) => box.left < other.right - .5 && box.right > other.left + .5
+        && box.top < other.bottom - .5 && box.bottom > other.top + .5).map(other => name + ' overlaps ' + other.name),
+    ])
+    return { controls, problems }
+  }
+  const strip = find('.strip', '.switcher button, .timeline > *, .visible-bots > *, .tools > button, .sound button, .facts > span, .facts button')
+  const dock = find('.dock', '.opener, .report, .pace-control, .actions button')
+  const pinned = !matchMedia('(min-width: 60.01rem) and (min-height: 33.01rem)').matches
+  const screen = { left: 0, top: 0, right: innerWidth, bottom: innerHeight }
+  return {
+    strip: strip.controls.length, dock: dock.controls.length,
+    problems: [
+      ...strip.problems, ...dock.problems,
+      ...dock.controls.filter(({ button, box }) => pinned && button && !inside(box, screen)).map(({ name }) => name + ' is off screen'),
+      ...document.documentElement.scrollWidth > innerWidth ? ['The page is too wide'] : [],
+    ],
+  }
+}
+
+export async function controlsFit(page, run, state, largeText) {
+  if (run.fallback) return
+  const viewport = page.viewportSize(), started = performance.now(), problems = []
+  try {
+    for (const large of [false, true]) {
+      if (large) await largeText(page, run.fr, true)
+      for (const [width, height] of windows) {
+        await page.setViewportSize({ width, height })
+        const found = await page.evaluate(crowded)
+        const place = width + 'x' + height + (large ? ' with larger text: ' : ': ')
+        assert(found.strip >= 10 && found.dock >= 2, place + 'too few controls to check, ' + JSON.stringify(found))
+        problems.push(...found.problems.map(problem => place + problem))
+      }
+      await page.setViewportSize(viewport)
+    }
+  } finally {
+    await page.setViewportSize(viewport)
+    if (await page.locator('html[data-large]').count()) await largeText(page, run.fr, false)
+  }
+  ;(run.controlsFit ??= {})[state] = { windows: 2 * windows.length, ms: Math.round(performance.now() - started), problems }
+  assert.deepEqual(problems, [], 'Crowded controls in the ' + state)
+}

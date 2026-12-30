@@ -4,7 +4,7 @@ Double-click [index.html](index.html) with the adjacent `arcade/` assets in plac
 
 A guest can use an optional nickname and see their character’s name and current look. The character starts as Pip. Changing the character’s name in the look editor leaves the guest nickname alone.
 
-**Save profile** keeps edits in memory unless the guest checks **Remember me in this browser**. Once enabled, saving a nickname or look updates the same copy. **Forget saved profile** asks for confirmation, removes only that copy and keeps the current tab usable until reload. Anyone sharing the same browser profile can see the saved data. Browser support for storage on `file:` URLs varies.
+**Save profile** keeps edits in memory unless the guest checks **Remember me in this browser**. Once enabled, saving a nickname or look updates the same copy. **Forget saved profile** asks for confirmation in the page’s language, removes only that copy and keeps the current tab usable until reload. Anyone sharing the same browser profile can see the saved data. Browser support for storage on `file:` URLs varies.
 
 This preview has no account, network service, history or garage. It never uses the arcade demos, their storage or past results. The standalone page shows Pip’s standard portrait. A shared look editor can supply the actual illustration when embedded.
 
@@ -32,6 +32,8 @@ Mutations return `{ ok, persistent }`. An ordinary in-memory save succeeds. Inva
 
 Profile keeps a valid nickname edit in memory. For a failed look save, Profile keeps the last accepted look and Workshop retains the draft. **Undo** restores the accepted look in Workshop. A subsequent explicit **Apply** updates the look in this tab only.
 
+The question is a native modal dialog. The browser keeps the focus inside, closes it on Escape and returns the focus to the button. `refresh()` closes it when another tab changed the profile or the view left the document while it was open. Nothing is removed then.
+
 Confirming **Forget saved profile** immediately stops automatic writes in this tab. If removal fails, later edits stay in memory until you explicitly opt in again. Retry **Forget saved profile** before reloading, since reopening a surviving copy restores its prior save preference. Unreadable records require explicit removal before replacement.
 
 Before a write or removal, the store compares the exact bytes seen earlier and checks the result afterward. A detected conflict hides the opt-in and removal controls and blocks replacement until reload. Reloading after a conflict or storage denial discards unsaved edits in this tab and tries to open the latest saved copy. Web Storage has no atomic compare-and-swap, so truly simultaneous updates can still race.
@@ -40,4 +42,4 @@ Before a write or removal, the store compares the exact bytes seen earlier and c
 
 From the repository root, run `node --test profile-preview/*.test.cjs`. The tests use fake storage and Node built-ins. They cover independent names (guest Zoé and character Étoile), full-length summary text, consent, reloads, validation, denied access, failed writes and removals, isolation and stale tabs.
 
-For a separate visual check, try French, enlarged text at 320px, reduced motion and forced colors. In the integrated editor, save a name of 24 consecutive W characters and check that the full heading wraps within the card. Tab to **Remember me in this browser**, press Space and then Enter. After a successful save, focus should move to **Save profile** as the checkbox disappears. Cancel a removal, then confirm it. Change settings with a draft open and check that the draft survives while the look summary refreshes.
+For a separate visual check, try French, enlarged text at 320px, reduced motion and forced colors. In the integrated editor, save a name of 24 consecutive W characters and check that the full heading wraps within the card. Tab to **Remember me in this browser**, press Space and then Enter. After a successful save, focus should move to **Save profile** as the checkbox disappears. Cancel a removal with Escape and check that the focus returns to **Forget saved profile**, then confirm it. Change settings with a draft open and check that the draft survives while the look summary refreshes.

@@ -139,7 +139,7 @@ The [player guide](training/bot-memory.md#one-bot-without-an-account) covers the
 | Full storage | Keeps the latest progress in the tab and offers **Retry save**. |
 | Another tab changed or erased a bot with unsaved progress here | Stops retrying and offers a reload, with a warning about the loss. The other tab's save stays intact. |
 | A save from incompatible rules | Keeps the save. The player can set it aside, then start one new bot or bring back an older one. |
-| **Erase this bot…** | Erases one bot, after a message shows its name, ID, and lifetime generations, and the player confirms. If the bot changes while the message is open, it erases nothing. |
+| **Start with a blank brain…** | Erases one bot, after a message shows its name, ID, and lifetime generations, and the player confirms. If the bot changes while the message is open, it erases nothing. |
 
 ## Presentation and accessibility
 

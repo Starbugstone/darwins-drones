@@ -1,6 +1,6 @@
 # Training in Darwin's Drones
 
-These guides describe the game built from commit `099b22c7b94df1ef35c72c2a01b1512261e7a464`. They were last compared with that source on 30 December 2026. The [preprod site](../../README.md#play-in-your-browser) can serve another version, so [check which one you have open](#which-version-you-are-playing). Before a release, run the [release checks](../project-brief.md#before-the-first-release).
+These guides describe the game in the same commit of this repository. The [preprod site](../../README.md#play-in-your-browser) can serve another version, so [check which one you have open](#which-version-you-are-playing). Before a release, run the [release checks](../project-brief.md#before-the-first-release).
 
 [Train your first bot](first-run.md) in a two-screen **Open chamber**. If you need the local game file, [build the offline game](build.md) first. New to the screen? [Find the three panels](first-run.md#find-the-three-panels).
 
@@ -43,6 +43,23 @@ These steps also work after a rollback, because each release keeps its own marke
 
 A new bot has no earlier champion to compare until generation 2. **Brain** leaves a reading blank if the flight didn't record it.
 
+## Look at Pip in the Workshop
+
+Select your bot's name at the top, then **Workshop** (**Atelier**). Pip stands there in 3D and wears the look you're editing.
+
+| To do this | Follow these steps | In French |
+| --- | --- | --- |
+| Turn her | Drag her, or focus her and use the arrow keys. Hold Shift for bigger steps. Home returns to the front. | Same keys |
+| See one side | Select **Front**, **Side**, **Back**, **Top**, or **Under**. Select **Side** again for her other side. | **Face**, **Côté**, **Dos**, **Dessus**, **Dessous** |
+| Say hello | Tap her, or focus her and press Enter. | Same key |
+| Hold her still, or turn off her voice | Select **Pause** or **Workshop sound**. You can still turn her while she's paused. | **Pause**, **Son de l’atelier** |
+| Try on a reward | Under **Rewards**, select **Try on**. Select **Take off** when you're done. | **Récompenses**, **Essayer**, **Retirer** |
+| Dress your bot | Select **Apply look** or **Save look**, then **Put this look on** with your bot's name. [Read what each one keeps](bot-memory.md#change-its-look). | **Appliquer**, **Enregistrer**, **Mettre ce style sur** |
+
+With **Reduced motion**, she already stands still, so there's no **Pause**. Trying a reward on is only a preview. You can't save it or wear it in flight, and [nobody can earn one yet](../project-brief.md#what-can-unlock-a-reward).
+
+Without WebGL, or with **Use 2D graphics** ticked, you see her flat portrait. You can't turn it, pause it, or try rewards on it. **Workshop sound** still works.
+
 ## What generation 1 means
 
 For a new bot, **Fresh start · 0 prior generations** means every pilot started with random weights. **Resume this level** restores the same plan, population, and random sequence at the [latest available checkpoint](bot-memory.md#which-population-starts-a-level). Training continues with the next generation.
@@ -71,7 +88,8 @@ The [replay cave](first-run.md#compare-the-test-flights) is separate from the ei
 - [Tell a better score from better flying](first-run.md#check-for-improvement-on-fresh-caves).
 - [Resume a saved level or start the next one](bot-memory.md#which-population-starts-a-level).
 - [Retry a failed save](bot-memory.md#what-to-do-if-a-save-fails) or [play without saving](bot-memory.md#play-without-saving).
-- [See what one guest bot means, or start over with a new one](bot-memory.md#one-bot-without-an-account).
+- [See what one guest bot means](bot-memory.md#one-bot-without-an-account).
+- [Start fresh with a blank brain](bot-memory.md#start-fresh-with-a-blank-brain).
 - [Rename a bot](bot-memory.md#rename-a-bot).
 - [Check which profile and display choices the browser remembers](bot-memory.md#what-survives-a-reload).
 

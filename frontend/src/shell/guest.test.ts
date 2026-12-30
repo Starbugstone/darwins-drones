@@ -44,6 +44,8 @@ function slot(status: Guest['status'], options: Partial<Guest> & { selected?: Bo
 const RouterLink = { props: ['to'], render() { return h('a', { href: '#' + this.to?.name }, this.$slots.default?.()) } } as Component
 const render = (page: Component, lang: string, props = {}) =>
   renderToString(createSSRApp(page, { lang, ...props }).component('RouterLink', RouterLink))
+// The entry to start over: its button, then the reason when it is off.
+const startOver = (html: string) => html.match(/<span[^>]*data-testid="start-over".*?<\/button>(?:<span[^>]*>[^<]*<\/span>)?/s)![0]
 const dock = (lang: string) => render(RunControls, lang, { config: defaultConfig(), comparing: false })
 const languages = ['en', 'fr'] as const
 
@@ -122,6 +124,7 @@ it.each(languages)('never says progress is kept when only this tab has it in %s'
   expect(await render(BotMemory, lang)).toContain((fr ? 'Les sauvegardes restent dans ce navigateur. ' : 'Saves stay in this browser. ') + wear)
   const cases = [
     ['memoryOnly', () => slot('occupied', { selected: bot('a', 'Nova'), memoryOnly: true, saving: 'tab' })],
+    ['unverified', () => slot('occupied', { selected: bot('a', 'Nova'), memoryOnly: true, unverified: true, saving: 'tab' })],
     ['tabOnly', () => slot('occupied', { selected: bot('a', 'Nova'), memoryOnly: true, tabOnly: 'chosen', saving: 'tab' })],
     ['quota', () => slot('occupied', { selected: bot('a', 'Nova'), saving: 'tab', issue: 'quota' })],
     ['conflict', () => slot('blocked', { selected: bot('a', 'Nova'), saving: 'tab', issue: 'conflict' })],
@@ -180,7 +183,7 @@ it.each(languages)('asks which of several older bots to train, without picking o
   expect(panel).not.toContain('checked')
   expect(panel.match(/<button[^>]*data-testid="bot-choose"[^>]*>/)![0]).toContain('disabled')
   expect(panel).toContain(lang === 'fr' ? 'Les autres restent enregistrés sur cet appareil, inchangés' : 'The others stay saved on this device, unchanged')
-  expect(panel).not.toMatch(/bot-name|bot-release/)
+  expect(panel).not.toMatch(/bot-name|start-over/)
   // The price of changing later comes before the first bot in the list.
   const cost = panel.indexOf(lang === 'fr' ? 'il faudra effacer le bot choisi et perdre sa progression' : 'you’d have to erase the bot you chose and lose its progress')
   expect(cost).toBeGreaterThan(0)
@@ -206,7 +209,7 @@ it.each(languages)('blocks play on unreadable saves and offers another read, nev
   const panel = await render(BotMemory, lang)
   expect(panel).toContain('data-testid="guest-retry"')
   expect(panel).toMatch(/role="alert"[^>]*>\s*(?:Couldn’t read the bots|Impossible de lire les bots)/)
-  expect(panel).not.toMatch(/bot-name|bot-release|bot-total|bot-retry-list/)
+  expect(panel).not.toMatch(/bot-name|start-over|bot-total|bot-retry-list/)
   const report = await dock(lang)
   expect(report).toContain('data-testid="dock-retry"')
   expect(report).not.toContain('training-action')
@@ -227,7 +230,7 @@ it.each(languages)('sets a save this version can’t read aside without erasing 
   const session = slot('blocked', { saving: 'failed', incompatible: broken })
   expect(session.guestSlot?.canReset).toBe(true)
   const panel = await render(BotMemory, lang)
-  const keep = panel.match(/data-testid="bot-start-over".*/s)![0]
+  const keep = startOver(panel)
   expect(keep).toContain('data-kind="keep"')
   expect(keep).toContain('Comet')
   expect(keep).toContain('#00dead')
@@ -278,7 +281,7 @@ it.each(languages)('offers play without saving only beside Retry, with its price
     expect(html).toMatch(unchanged)
     // Nothing proves that this browser never saves, or that no save exists.
     expect(html).not.toContain(fr ? 'ne permet pas la sauvegarde' : 'doesn’t allow saves')
-    expect(html).not.toMatch(/training-action|bot-name|bot-release/)
+    expect(html).not.toMatch(/training-action|bot-name|start-over/)
   }
   // Either cause can stop the first read, and the player isn’t told which.
   expect(await render(BotMemory, lang)).toContain(fr ? 'est peut-être bloqué ou saturé' : 'may be blocked or full')
@@ -312,8 +315,8 @@ it.each(languages)('gives erase advice that works after a failed save in %s', as
   const space = fr ? 'Libérez de l’espace' : 'Free some space'
   const advice = async () => {
     const panel = await render(BotMemory, lang)
-    const erase = panel.slice(panel.indexOf('data-testid="bot-start-over"'))
-    expect(erase).toMatch(/<button[^>]*data-testid="bot-release"[^>]*>/)
+    const erase = startOver(panel)
+    expect(erase).toMatch(/<button[^>]*data-testid="start-over-panel"[^>]*>/)
     return { button: panel.includes('data-testid="bot-retry-save"'), erase }
   }
   for (const issue of ['quota', undefined] as const) {
@@ -323,8 +326,12 @@ it.each(languages)('gives erase advice that works after a failed save in %s', as
     expect(erase).toContain(retry)
     expect(erase).not.toContain(wait)
     expect(erase.includes(space)).toBe(issue === 'quota')
-    // A reload would lose what Retry can still save.
-    expect(erase).not.toMatch(/reload|refresh|recharg|actualis/i)
+    // A reload loses what Retry can still save. Only a full disk makes it worth offering, with its price.
+    if (issue === 'quota') {
+      expect(erase.indexOf(fr ? 'recharger la page' : 'reload the page')).toBeGreaterThan(erase.indexOf(retry))
+      expect(erase).toContain(fr ? 'vous perdrez la progression non enregistrée de cet onglet' : 'you’ll lose this tab’s unsaved progress')
+      expect(erase).toContain(fr ? 'effacer la dernière sauvegarde de ce bot, s’il en a une' : 'erase this bot’s last save, if it has one')
+    } else expect(erase).not.toMatch(/reload|refresh|recharg|actualis/i)
   }
   slot('occupied', { selected: bot('a', 'Nova') }).phase = 'running'
   const { button, erase } = await advice()
@@ -339,8 +346,8 @@ it.each(languages)('never tells a player to wait before erasing when a check fai
   const again = fr ? 'Choisissez d’abord « Réessayer »' : 'Choose Try again first'
   const erase = async () => {
     const panel = await render(BotMemory, lang)
-    const advice = panel.slice(panel.indexOf('data-testid="bot-start-over"'))
-    expect(advice.match(/<button[^>]*data-testid="bot-release"[^>]*>/)?.[0]).toMatch(/\sdisabled/)
+    const advice = startOver(panel)
+    expect(advice.match(/<button[^>]*data-testid="start-over-panel"[^>]*>/)?.[0]).toMatch(/\sdisabled/)
     expect(advice).not.toContain(wait)
     return { panel, advice }
   }
@@ -366,6 +373,23 @@ it.each(languages)('says when the browser keeps nothing in %s', async lang => {
   expect(panel).toContain(lang === 'fr' ? 'dans cet onglet uniquement' : 'in this tab only')
   expect(panel).toContain('data-testid="bot-name"')
   expect(panel).not.toMatch(/bot-retry-save|role="alert"/)
+})
+
+it.each(languages)('says why nothing can be saved from a page that isn’t secure, and what to do, in %s', async lang => {
+  const fr = lang === 'fr'
+  slot('empty', { memoryOnly: true, unverified: true, saving: 'tab' })
+  const panel = await render(BotMemory, lang)
+  expect(panel).toContain(fr ? 'ce navigateur ne peut pas vérifier les sauvegardes' : 'This browser can’t check saves on this page')
+  expect(panel).toContain(fr ? 'Les bots déjà enregistrés dans ce navigateur n’ont pas changé' : 'Bots already saved in this browser haven’t changed')
+  expect(panel).toContain(fr ? 'dans cet onglet uniquement' : 'in this tab only')
+  expect(panel).toContain('https://')
+  expect(panel).toContain('data-testid="bot-name"')
+  expect(panel).not.toMatch(/bot-retry-save|guest-retry|guest-tab-only|role="alert"/)
+  const report = await dock(lang)
+  expect(report).toContain('data-reason="unverified"')
+  expect(report).toContain(fr ? 'Ce navigateur ne peut pas sauvegarder de bots depuis cette page' : 'This browser can’t save bots from this page')
+  expect(report).toContain(fr ? 'vous le perdrez' : 'you’ll lose it')
+  expect(report).not.toMatch(/data-testid="training-action"[^>]* disabled/)
 })
 
 it.each(languages)('keeps a failed save in the header of the bot pages on a phone in %s', async lang => {
@@ -472,5 +496,5 @@ it.each(languages)('keeps the full list for a library without a guest limit in %
   const panel = await render(BotMemory, lang)
   expect(panel.match(/data-testid="bot-option"/g)).toHaveLength(2)
   expect(panel).toContain('data-testid="bot-new"')
-  expect(panel).not.toMatch(/account-invite|bot-start-over|bots-archived/)
+  expect(panel).not.toMatch(/account-invite|start-over|bots-archived/)
 })

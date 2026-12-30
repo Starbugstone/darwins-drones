@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { PopoverRoot, PopoverTrigger, PopoverContent, PopoverClose, PopoverPortal } from 'reka-ui'
 import Icon from './components/Icon.vue'
 import Portrait from './shell/Portrait.vue'
+import ReleaseBot from './shell/ReleaseBot.vue'
 import { useGuestView } from './shell/guestView'
+import { creditsHash } from './shell/credits'
+import { naming } from './shell/freshStart'
 import { trainingLink } from './shell/panel'
 import Notices from './notices/Notices.vue'
 import { useDisplayPreferences } from './displayPreferences'
@@ -16,15 +19,21 @@ import mark from '../../arcade/art/mark.svg'
 const session = useSession()
 const guest = useGuestView()
 const route = useRoute()
+const router = useRouter()
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
 const browserLang = /^fr(?:-|$)/i.test(navigator.language) ? 'fr' : 'en'
 const { lang, large, reduced, use2d, health, syncMotion } = useDisplayPreferences(browserLang, motion.matches)
-const renderer = ref<StageRenderer>()
 const displayOpen = ref(false)
 const main = ref<HTMLElement>()
+const notices = ref<InstanceType<typeof Notices>>()
 const destinations = ['training', 'bot', 'record', 'workshop', 'profile'] as const
 // The three bot pages share one kept-alive hub, so switching tabs keeps its state.
 const pageKey = computed(() => ['bot', 'record', 'workshop'].includes(String(route.name)) ? 'hub' : String(route.name))
+// Each page reports its own scene. A page that was put away can still report after the next one opens.
+const scenes = ref<Record<string, StageRenderer | 'starting' | undefined>>({})
+const showTraining = (mode?: StageRenderer) => { scenes.value.training = mode }
+const showHub = (mode?: StageRenderer | 'starting') => { scenes.value.hub = mode }
+const renderer = computed(() => scenes.value[pageKey.value])
 // Every page needs the selection, including a reload that opens on the bot page.
 void session.chooseBot()
 // Any page can hold unsaved progress, including one opened by its own address.
@@ -43,16 +52,28 @@ const t = computed(() => lang.value === 'fr' ? {
   close: 'Close', pick: 'Choose a bot', running: 'In progress', paused: 'Paused',
 })
 
-function reportRenderer(mode?: StageRenderer) { renderer.value = mode }
 const graphicsStatus = computed(() => {
   if (!renderer.value) return t.value.off
   if (renderer.value === 'webgl2') return t.value.webgl
-  return use2d.value ? t.value.canvas : t.value.fallback
+  // While 3D starts, a flat picture is on show and nothing has failed.
+  return use2d.value || renderer.value === 'starting' ? t.value.canvas : t.value.fallback
 })
 
 function motionChanged() { syncMotion(motion.matches) }
 motion.addEventListener('change', motionChanged)
+// Also runs when the link is pressed again on the page it leads to.
+const stopCredits = router.afterEach(async to => {
+  if (to.hash !== creditsHash) return
+  await nextTick()
+  notices.value?.show()
+})
+// Any page can erase the bot. Training then opens its Bot panel on the new one's name.
+function nameNewBot() {
+  naming.value = true
+  if (route.name !== 'training') void router.push({ name: 'training', query: { panel: 'bot' } })
+}
 onBeforeUnmount(() => {
+  stopCredits()
   motion.removeEventListener('change', motionChanged)
   session.cancel()
 })
@@ -64,7 +85,7 @@ watchEffect(() => {
   document.title = t.value[page] + ' · Darwin’s Drones'
 })
 watch(pageKey, async (_, previous) => {
-  if (!previous || previous === 'undefined') return
+  if (!previous || previous === 'undefined' || route.hash === creditsHash || naming.value) return
   await nextTick()
   main.value?.focus({ preventScroll: true })
 })
@@ -85,7 +106,7 @@ watch(pageKey, async (_, previous) => {
       </RouterLink>
       <RouterLink :to="{ name: 'bot' }" class="bot-link" :class="{ on: pageKey === 'hub' }" :aria-current="pageKey === 'hub' ? 'page' : undefined">
         <span v-if="guest.status === 'choose'" class="pick">{{ t.pick }}</span>
-        <template v-else><Portrait :look="session.look" /><bdi>{{ session.name || 'Pip' }}</bdi></template>
+        <template v-else><Portrait :look="session.look" /><bdi>{{ session.name || 'Bot' }}</bdi></template>
       </RouterLink>
       <RouterLink :to="{ name: 'profile' }" class="profile-link" :class="{ on: pageKey === 'profile' }" :aria-label="t.profile" :aria-current="pageKey === 'profile' ? 'page' : undefined">
         <Icon name="profile" /><span>{{ t.profile }}</span>
@@ -120,7 +141,7 @@ watch(pageKey, async (_, previous) => {
                 <p id="graphics-hint">{{ t.graphicsHint }}</p>
                 <p id="graphics-status" role="status" data-testid="graphics-status" :data-renderer="renderer ?? 'off'">{{ graphicsStatus }}</p>
               </div>
-              <PopoverClose as-child><RouterLink :to="{ name: 'profile' }">{{ t.credits }}</RouterLink></PopoverClose>
+              <PopoverClose as-child><RouterLink :to="{ name: 'profile', hash: creditsHash }">{{ t.credits }}</RouterLink></PopoverClose>
             </PopoverContent>
           </PopoverPortal>
         </PopoverRoot>
@@ -130,9 +151,10 @@ watch(pageKey, async (_, previous) => {
     <RouterView v-slot="{ Component }">
       <KeepAlive>
         <component :is="Component" :key="pageKey" :lang :reduced :large
-          v-bind="route.name === 'training' ? { use2d, health, displayOpen, onRenderer: reportRenderer } : pageKey === 'hub' ? { use2d } : {}" />
+          v-bind="route.name === 'training' ? { use2d, health, displayOpen, onRenderer: showTraining } : pageKey === 'hub' ? { use2d, onRenderer: showHub } : {}" />
       </KeepAlive>
     </RouterView>
   </main>
-  <Notices v-if="pageKey !== 'training'" :lang />
+  <ReleaseBot :lang @released="nameNewBot" />
+  <Notices v-if="pageKey !== 'training'" ref="notices" :lang />
 </template>

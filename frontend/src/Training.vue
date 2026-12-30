@@ -33,6 +33,7 @@ import { labels } from './setup/labels'
 import { isEdited } from './setup/config'
 import { panels, usePanel, type Panel } from './shell/panel'
 import { idleEscape } from './shell/escape'
+import { naming } from './shell/freshStart'
 import { lifetimeWords } from './shell/lifetime'
 import { useMedia } from './shell/media'
 import { useReplay } from './shell/replay'
@@ -171,12 +172,15 @@ async function openBot() {
   await nextTick()
   botPanel.value?.showStatus()
 }
-// The place is free again. Keep the Bot panel open on the new bot's name.
-async function released() {
+// The place is free again, or the new bot's name isn't valid. Open the Bot panel on the name.
+async function nameBot() {
   await show('bot')
   await nextTick()
   botPanel.value?.nameBot()
+  naming.value = false
 }
+// The Brain page can erase the bot too. Training may open for the first time after that.
+watch(() => naming.value && open.value, asked => { if (asked) void nameBot() }, { immediate: true })
 async function closePanel() {
   const closed = shownPanel.value
   await show()
@@ -373,7 +377,7 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
           </ResultsPanel>
         </div>
         <div v-show="shownPanel === 'bot'" id="panel-bot" role="tabpanel" aria-labelledby="tab-bot">
-          <BotMemory ref="botPanel" :lang @resume="recover" @released="released" @tab-only="controls?.focus()">
+          <BotMemory ref="botPanel" :lang @resume="recover" @tab-only="controls?.focus()">
             <button v-if="savedLook" type="button" class="apply-look" data-testid="bot-look"
               :disabled="!session.available" :aria-disabled="matchesWorkshop" @click="applyWorkshop">
               <Icon v-if="matchesWorkshop" name="check" />{{ matchesWorkshop ? t.applied : t.apply }}
@@ -384,13 +388,13 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
     </aside>
 
     <RunControls ref="controls" :config="plan" :lang :comparing @compare="openComparison" @recover="recover"
-      :pending-setup="setup?.pendingSetup" @fix-setup="fix('setup')"
+      @fix-name="nameBot" :pending-setup="setup?.pendingSetup" @fix-setup="fix('setup')"
       :invalid-rewards="setup?.invalidRewards" @fix-rewards="fix('rewards')" :bot-open="drawer && shownPanel === 'bot'" @open-bot="openBot">
       <button id="open-bot" type="button" class="opener badge" :aria-expanded="shownPanel === 'bot'" aria-controls="deck-panel" @click="openPanel('bot')">
         <span v-if="unopened"><strong>{{ guest.status === 'choose' ? t.pick : t.unread }}</strong></span>
         <template v-else>
         <Portrait :look :label="portraitAlt" data-testid="bot-portrait" />
-        <span><strong><bdi>{{ session.name || 'Pip' }}</bdi></strong>
+        <span><strong><bdi>{{ session.name || t.tabs.bot }}</bdi></strong>
           <small>{{ session.memory.selected ? session.memory.selected.total + ' ' + lifetimeWords(session.memory.selected.total, lang, true) : t.fresh }}</small>
           <small :class="{ warn: saved.alert }">{{ saved.text }}</small></span>
         </template>
@@ -535,6 +539,9 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
   .newest { grid-area: 1 / 2 / span 2; }
   .waiting { grid-area: 1 / 1 / span 2; }
   .deferred { grid-column: 1 / -1; }
+}
+/* A short window has its buttons beside the cave instead of a panel, and the same controls to fit in the strip. */
+@media (min-width: 60.01rem) {
   /* The note about a single pilot takes a line under the controls instead of covering the timeline. */
   .controls:has(small) { flex-wrap: wrap; column-gap: .5rem; }
   .controls:has(small) .tools, .controls:has(small) :deep(.visible-bots) { display: contents; }
@@ -553,10 +560,10 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
     .tools, .tools :deep(.visible-bots) { gap: .3rem; }
     .tools :deep(input[type=number]) { width: 2.9rem; }
   }
+  /* The line below also says how many pilots there are. Moving a button to the first row instead would make Tab jump back up to it. */
   @container flight (max-width: 28rem) {
-    .tools { display: contents; }
-    .timeline { flex-basis: 60%; }
-    .tools :deep(.sound) { order: -1; }
+    .controls, .controls:has(small) { column-gap: .3rem; }
+    .tools :deep(.visible-bots > span) { display: none; }
   }
 }
 /* A finger needs a taller replay button, so the two lines leave room for it from the start. */
@@ -599,6 +606,7 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
   }
   /* The timeline keeps this height with Larger text, so the cave stays tall enough to keep Pip above the mini-map. */
   .controls { padding-block: 4px; }
+  .timeline { min-height: min(2.5rem, 44px); }
   .timeline :is(button, select, input) { min-height: 0; height: min(2.5rem, 44px); }
 }
 /* Too narrow for the mini-map and three full buttons side by side. */

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import ts from 'typescript'
 import * as Vue from 'vue'
 import { compileScript, compileTemplate, parse } from 'vue/compiler-sfc'
 
@@ -13,5 +14,7 @@ export function useBrowserTemplate(component: Vue.Component, file: URL) {
     compilerOptions: { mode: 'function', bindingMetadata: compileScript(descriptor, { id }).bindings, expressionPlugins: ['typescript'] },
   })
   if (errors.length) throw errors[0]
-  Object.assign(component, { render: new Function('Vue', code)(Vue) })
+  // TypeScript in the template is still there.
+  const script = ts.transpile(code, { target: ts.ScriptTarget.ESNext })
+  Object.assign(component, { render: new Function('Vue', script)(Vue) })
 }

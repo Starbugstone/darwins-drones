@@ -95,6 +95,7 @@ async function open(options: { access?: Access; reduced?: boolean; use2d?: boole
   const places = Object.fromEntries(['view', ...names].map(name => [name, new Item()])) as Record<keyof WorkshopPlaces, Item>
   places.view.children = names.map(name => places[name])
   let context!: WorkshopContext
+  const live = vi.fn()
   const refresh = vi.fn(() => context.onLook!(context.shownLook!(nova), 'open'))
   vi.stubGlobal('DDWorkshop', {
     artwork: () => '<svg></svg>', label: (_lang: string, value: string) => value,
@@ -107,7 +108,7 @@ async function open(options: { access?: Access; reduced?: boolean; use2d?: boole
   const app = renderer.createApp({
     setup() {
       provideAccess(access)
-      return () => h(KeepAlive, null, { default: () => page.here ? h(Workshop, { ...props, ref: shop }, about) : h({ render: () => h('aside') }) })
+      return () => h(KeepAlive, null, { default: () => page.here ? h(Workshop, { ...props, ref: shop, onLive: live }, about) : h({ render: () => h('aside') }) })
     },
   })
   app.provide(ssrContextKey, {})
@@ -122,7 +123,7 @@ async function open(options: { access?: Access; reduced?: boolean; use2d?: boole
   const get = (id: string) => by(id)!
   const last = () => scenes[scenes.length - 1].pose.mock.lastCall!
   return {
-    props, page, access, places, context, refresh, by, get, shop,
+    props, page, access, places, context, refresh, by, get, shop, live,
     pad: get('turntable'),
     angle: () => [Math.round(last()[1]), Math.round(last()[2])],
     pose: () => last()[0],
@@ -392,8 +393,9 @@ it('releases everything when it goes for good', async () => {
 
 it('falls back to the flat portrait without WebGL, and still speaks', async () => {
   vi.mocked(createScene).mockReturnValue(undefined)
-  const { places, context, said, by, get } = await open()
+  const { places, context, said, by, get, live } = await open()
   expect(places.view.classes).not.toContain('dw-live')
+  expect(live).not.toHaveBeenCalledWith(true)
   expect(get('turntable').style.display).toBe('none')
   for (const id of ['view-front', 'workshop-pause', 'try-scarf']) expect(by(id)).toBeUndefined()
   expect(by('workshop-sound')).toBeDefined()
@@ -404,16 +406,19 @@ it('falls back to the flat portrait without WebGL, and still speaks', async () =
 })
 
 it('swaps between 2D and 3D, and recovers after the graphics card drops the page', async () => {
-  const { props, places } = await open({ use2d: true })
+  const { props, places, live } = await open({ use2d: true })
   expect(scenes).toHaveLength(0)
   props.use2d = false
   await nextTick()
   await nextTick()
   expect(places.view.classes).toContain('dw-live')
+  // The page passes this on to the display settings.
+  expect(live.mock.lastCall).toEqual([true])
   scenes[0].canvas.dispatchEvent(new Event('webglcontextlost'))
   await nextTick()
   await nextTick()
   expect(places.view.classes).not.toContain('dw-live')
+  expect(live.mock.lastCall).toEqual([false])
   expect(scenes[0].dispose).toHaveBeenCalledTimes(1)
   page.dispatchEvent(new Event('visibilitychange'))
   await nextTick()

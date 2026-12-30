@@ -123,6 +123,31 @@
   text-decoration: underline;
   text-underline-offset: .22em;
 }
+/* The question before a saved profile is forgotten. Cancel comes first and takes the focus. */
+.dd-profile dialog {
+  width: min(30em, 100% - 1.5em);
+  max-width: none;
+  max-height: calc(100% - 1.5em);
+  padding: 1.4em 1.5em 1.5em;
+  color: inherit;
+  background: #101c38;
+  border: 1px solid #ff8ea8;
+  border-radius: 1.2em;
+}
+.dd-profile dialog::backdrop { background: #04091ad9; }
+.dd-profile dialog h2 { font-size: 1.5em; }
+.dd-profile dialog p { margin-top: .8em; }
+.dd-profile dialog div { display: flex; flex-wrap: wrap; gap: .7em; margin-top: 1.3em; }
+.dd-profile dialog button[type=button] {
+  flex: 1 1 11em;
+  width: auto;
+  margin: 0;
+  color: #fff;
+  background: #14284a;
+  border-color: #58749a;
+  text-decoration: none;
+}
+.dd-profile dialog button[data-action=confirm-forget] { color: #33060f; background: #ff8ea8; border-color: transparent; }
 .dd-profile button:hover { border-color: currentColor; }
 .dd-profile :focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
 .dd-profile [role=status]:not(:empty) { margin-top: 1em; }

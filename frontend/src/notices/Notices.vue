@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import notices from 'virtual:notices'
 import type { Lang } from '../guest'
 
@@ -11,12 +11,22 @@ const t = computed(() => props.lang === 'fr' ? {
   title: 'Credits and licenses', intro: 'The game includes these libraries and fonts.',
   interface: 'Interface and graphics', engine: 'Flight engine', fonts: 'Fonts',
 })
+const footer = ref<HTMLElement>()
+const list = ref<HTMLDetailsElement>()
+const title = ref<HTMLElement>()
+defineExpose({
+  show() {
+    list.value!.open = true
+    title.value!.focus({ preventScroll: true })
+    footer.value!.scrollIntoView({ block: 'start', behavior: 'instant' })
+  },
+})
 </script>
 
 <template>
-  <footer class="shell notices" data-testid="notices">
-    <details>
-      <summary>{{ t.title }}</summary>
+  <footer ref="footer" class="shell notices" data-testid="notices">
+    <details ref="list">
+      <summary ref="title">{{ t.title }}</summary>
       <p>{{ t.intro }}</p>
       <section v-for="(entries, part) in notices" :key="part">
         <h2>{{ t[part] }}</h2>
