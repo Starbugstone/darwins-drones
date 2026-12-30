@@ -25,13 +25,26 @@ function shade(ramp: number[], light: number) {
 
 type Curve = [number, number, number, number, number, number, number, number]
 
+export type Joint = 'tail' | 'scarf' | 'earL' | 'earR' | 'motor' | 'shell' | 'hat' | 'pin' | 'pawL' | 'pawR'
+  | 'eyeL' | 'eyeR' | 'irisL' | 'irisR' | 'glintL' | 'glintR' | 'lidL' | 'lidR' | 'browL' | 'browR' | 'cheekL' | 'cheekR'
+  | 'wink' | 'tear' | 'smile' | 'laugh' | 'gasp' | 'frown' | 'shineL' | 'shineR'
+
 // Modelled in a 100 × 100 portrait box. Curved shells and swept ribbons
 // share a baked key light so the facial features stay legible at any roll.
-export function makePip(look?: Look, flight = false) {
+export function makePip(look?: Look, flight = false, articulated = false) {
   const palette = palettes[look?.palette ?? 'sunrise']
   const body = Array.isArray(palette) ? palette : sunrise
   const m = mesh()
   let z = 0
+
+  // Contiguous ranges let both renderers articulate the same relief. The
+  // still portraits (including the entire fleet) omit unused facial shapes.
+  const parts: { joint: Joint; start: number; end: number; firstIndex: number; endIndex: number }[] = []
+  function part(joint: Joint) {
+    if (!articulated) return
+    const start = m.positions.length, firstIndex = m.indices.length
+    parts.push({ joint, start, end: start, firstIndex, endIndex: firstIndex })
+  }
 
   function surface(cols: number, rows: number, point: (u: number, v: number) => void) {
     z += 2
@@ -93,18 +106,24 @@ export function makePip(look?: Look, flight = false) {
     })
   }
 
+  part('tail')
   ribbon([42, 68, 23, 76, 20, 54, 4, 56], 6, berry, .7)
+  part('scarf')
   ribbon([39, 67, 25, 50, 12, 70, 3, 45], 6.7, berry, .25)
   ribbon([7, 59, 9, 55, 10, 53, 14, 52], 1, gold)
   ribbon([5, 56, 6, 53, 9, 51, 12, 50], .56, gold)
+  part('earL')
   ribbon([40, 35, 38, 12, 20, 7, 15, 25], 7.5, body)
   ribbon([38, 31, 33, 17, 24, 11, 16, 25], 4.1, coral)
+  part('earR')
   ribbon([66, 34, 69, 24, 68, 5, 85, 7.5], 7.2, body, .03)
   ribbon([69, 29, 71, 21, 70, 8, 83.5, 8], 4.7, coral)
+  part('motor')
   dome(50, 81, 13, 9, body)
   dome(50, 87, 10, 3.2, glass)
   dome(50, 89, 7.6, 1.5, ice)
   halo(50, 94, 8.3, .04)
+  part('shell')
   dome(51, 73, 18, 5.7, berry, .03, .76)
   dome(54, 50, 32, 23, body, .02, .87)
   dome(59, 50, 24.9, 16.9, [0xffdb65, body[0]!, body[1]!], .015, .77)
@@ -115,30 +134,79 @@ export function makePip(look?: Look, flight = false) {
   star(28, 46, 2.45)
   const wow = look?.expression === 'wow'
   for (const x of [49, 70]) {
-    if (x === 70 && look?.expression === 'wink') {
+    const left = x === 49
+    const wink = !left && look?.expression === 'wink'
+    if (wink) {
+      part('wink')
       ribbon([73, 44, 71, 45, 66, 46, 66, 48], flight ? 2 : 1.3, ice)
       ribbon([66, 48, 69, 48, 73, 50, 74, 51], flight ? 2 : 1.35, ice)
-    } else {
-      const eye = flight ? 1.25 : 1
-      dome(x, 47.5, eye * (wow ? 4.8 : 3.25), eye * (wow ? 6.5 : 5.7), ice, 0, .9)
-      dome(x - 1, 45, 1.12, 1.52, white)
-      if (wow) star(x + 1.4, 49.4, 1.6)
     }
+    if (!wink || articulated) {
+      part(left ? 'eyeL' : 'eyeR')
+      const eye = flight ? 1.25 : 1
+      const wide = wow && !articulated
+      dome(x, 47.5, eye * (wide ? 4.8 : 3.25), eye * (wide ? 6.5 : 5.7), ice, 0, .9)
+      dome(x - 1, 45, 1.12, 1.52, white)
+      if (wide) star(x + 1.4, 49.4, 1.6)
+    }
+    if (articulated) {
+      part(left ? 'irisL' : 'irisR')
+      dome(x, 47.5, 2.3, 3.8, glass)
+      dome(x - .8, 46, .71, 1, white)
+      part(left ? 'glintL' : 'glintR')
+      star(x + 1.3, 49.1, 2.2)
+      part(left ? 'lidL' : 'lidR')
+      ribbon([x - 5, 49, x - 2, 43.5, x + 3, 43.5, x + 5.5, 49.6], 1.9, ice)
+      dome(x - 5, 49, 1.8, 1.8, ice)
+      part(left ? 'browL' : 'browR')
+      ribbon([x - 4.5, 40, x - 2, 38.3, x + 1, 38, x + 5, 39.9], 1.15, ice)
+    }
+    part(left ? 'cheekL' : 'cheekR')
     const cheek = x < 60 ? 44.6 : 74
     dome(cheek, 55.8, 3.1, 1.63, berry, -.1)
     dome(cheek - .6, 55.5, .42, .78, coral, .27)
   }
-  if (wow) {
+  if (wow || articulated) {
+    part('gasp')
     dome(59.5, 55, 3.3, 4.2, coral)
     dome(59.5, 55, 2.5, 3.3, ink)
     dome(59.5, 56.9, 1.9, 1.25, berry)
-  } else {
+  }
+  if (!wow || articulated) {
+    part('smile')
     ribbon([54.8, 53, 56, 60.3, 64.2, 59.4, 64.8, 52.3], flight ? 1.65 : .94, coral)
     dome(59.65, 55.2, 4.15, 2.34, ink, -.09)
     dome(60.2, 56.2, 2.7, 1.19, berry, -.17)
   }
+  if (articulated) {
+    part('laugh')
+    // Grin with turned-up corners, a dark cavity and a glossy tongue.
+    for (const inner of [false, true]) {
+      surface(24, 12, (u, v) => {
+        const x = 2 * u - 1, depth = 1 - x * x
+        const y = 52 + (inner ? 1 : 0) + depth * (1.1 + v * (inner ? 6 : 8))
+        vertex(m, 59.5 + x * (inner ? 6.4 : 8), y, z, shade(inner ? ink : coral, .85 - .67 * v))
+      })
+    }
+    dome(59.8, 58.2, 3.5, 1.65, berry, -.1)
+    dome(58.7, 57.4, 1.15, .46, coral)
+    part('frown')
+    ribbon([54, 59.5, 56.9, 54.4, 62.9, 54.4, 65.6, 60.2], 1.5, coral)
+    dome(54, 59.5, 1.5, 1.5, coral)
+    part('tear')
+    dome(44, 53.1, 1.72, 2.7, ice, .36)
+    dome(43.6, 52.2, .54, .82, white)
+    part('shineL')
+    star(24, 37, 5)
+    star(19, 44, 2)
+    part('shineR')
+    star(87, 52, 4)
+    star(85, 60, 2.3)
+  }
+  part('pin')
   star(46, 75.5, 7.25, 5)
 
+  part('hat')
   if (look?.accessory === 'beret') {
     dome(49, 25, 13, 4, glass)
     dome(45, 18, 1.65, 6, glass, -.45)
@@ -160,6 +228,7 @@ export function makePip(look?: Look, flight = false) {
   }
 
   for (const sign of [-1, 1]) {
+    part(sign < 0 ? 'pawL' : 'pawR')
     const x = 50 + 31 * sign
     dome(x, 85.4, 9.3, 6.4, body, -.18 * sign)
     dome(x, 85.5, 4.7, 4.5, glass)
@@ -179,5 +248,11 @@ export function makePip(look?: Look, flight = false) {
       p[i + 1] = 50 + y * Math.sqrt(1 - .5 * (x / 50) ** 2)
     }
   }
-  return m
+  for (const [i, part] of parts.entries()) {
+    part.end = parts[i + 1]?.start ?? m.positions.length
+    part.endIndex = parts[i + 1]?.firstIndex ?? m.indices.length
+  }
+  return { ...m, parts: parts.filter(p => p.end > p.start) }
 }
+
+export type PipMesh = ReturnType<typeof makePip>

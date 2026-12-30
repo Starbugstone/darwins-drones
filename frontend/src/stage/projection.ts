@@ -1,10 +1,12 @@
 import {
-  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Mesh, MeshBasicMaterial,
+  BufferGeometry, Color, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, Mesh, MeshBasicMaterial,
   OrthographicCamera, Scene, SRGBColorSpace, WebGLRenderer,
 } from 'three'
 import type { MeshData } from './mesh'
+import type { PipMesh } from './pip'
+import { moveVertices, type PipPose } from './pipMotion'
 
-function geometry(data: MeshData) {
+function geometry(data: MeshData, dynamic = false) {
   const shape = new BufferGeometry()
   const rgb = new Color()
   const colors = new Float32Array(data.colors.length)
@@ -12,7 +14,9 @@ function geometry(data: MeshData) {
     rgb.setRGB(data.colors[i]! / 255, data.colors[i + 1]! / 255, data.colors[i + 2]! / 255, SRGBColorSpace)
     rgb.toArray(colors, i)
   }
-  shape.setAttribute('position', new Float32BufferAttribute(data.positions, 3))
+  const positions = new Float32BufferAttribute(data.positions, 3)
+  if (dynamic) positions.setUsage(DynamicDrawUsage)
+  shape.setAttribute('position', positions)
   shape.setAttribute('color', new Float32BufferAttribute(colors, 3))
   shape.setIndex(data.indices)
   return shape
@@ -64,6 +68,7 @@ function setup(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, renderer: 
   let disposed = false
   let ratio = 1
   let portraitPixels = 0
+  let rig: PipMesh | undefined, previous: PipPose | undefined
   let buffer: { width: number, height: number, scale: number } | undefined
 
   // Three resets both canvas dimensions even for an unchanged size. Each
@@ -95,14 +100,23 @@ function setup(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, renderer: 
       wall.geometry.dispose()
       return canvas
     },
-    model(data: MeshData) {
+    model(data: MeshData | PipMesh) {
       pip.geometry.dispose()
-      pip.geometry = geometry(data)
+      rig = 'parts' in data && data.parts.length ? data : undefined
+      pip.geometry = geometry(data, !!rig)
+      previous = undefined
       portraitPixels = 0
     },
-    pose(x: number, y: number, size: number, angle: number) {
+    pose(x: number, y: number, size: number, angle: number, frame?: PipPose) {
+      if (rig && frame && previous !== frame) {
+        const positions = pip.geometry.getAttribute('position')
+        moveVertices(rig, frame, positions.array)
+        positions.needsUpdate = true
+        previous = frame
+        portraitPixels = 0
+      }
       // Supersample small sprites for rotation, keeping large previews at
-      // least at native resolution. Only the transform changes during flight.
+      // least at native resolution. Retain the buffer across pose changes.
       const pixels = size * ratio
       // Subtracting two panned coordinates can put an integral diameter a
       // fraction of a floating-point unit above the next buffer boundary.

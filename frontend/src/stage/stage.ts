@@ -6,7 +6,9 @@ import { comparisonTags, crowdOpacity, marker, rays, sprite, stamp, stopped, tra
 import { rasterize } from './mesh'
 import { overview } from './overview'
 import { makePip } from './pip'
+import { pipActor } from './pipPortrait'
 import { projection } from './projection'
+import type { PipPerformance } from './reaction'
 import { amber, clamp, emptyPose, readPose, visibleCount, wallAt, type Pose, type ReplayNames, type StageProps } from './replay'
 import type { Sample, Tape } from '../types'
 
@@ -29,6 +31,7 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
   const tags = comparisonTags()
   const focus = emptyPose(), previous = emptyPose()
   let pip: HTMLCanvasElement | undefined, ghost: HTMLCanvasElement | undefined
+  let actor: ReturnType<typeof pipActor> | undefined
   const fleet: HTMLCanvasElement[] = []
   let flight: boolean | undefined
   let palette: string | undefined, accessory: string | undefined, expression: string | undefined
@@ -57,9 +60,10 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
     }
   }
 
-  function pose(x: number, y: number, size: number, angle: number) {
-    if (gpu) gpu.pose(x, y, size, angle)
-    else stamp(ctx, pip!, x, y, size, angle)
+  function pose(x: number, y: number, size: number, angle: number, performance?: PipPerformance) {
+    const frame = performance && actor?.frame(performance)
+    if (gpu) gpu.pose(x, y, size, angle, frame)
+    else stamp(ctx, frame ? actor!.image(frame) : pip!, x, y, size, angle)
   }
 
   function resize(width: number, height: number, density: number) {
@@ -75,7 +79,8 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
     gpu?.resize(w, h, ratio)
   }
 
-  function render(props: StageProps, width: number, height: number, density: number, follow: boolean, effects: boolean, names: ReplayNames, full = false) {
+  function render(props: StageProps, width: number, height: number, density: number, follow: boolean, effects: boolean,
+    names: ReplayNames, full = false, performance?: PipPerformance) {
     if (!width || !height) return
     const sample = toRaw(props.sample), runs = toRaw(props.comparison)
     const terrain = sample ?? runs?.latest.tape
@@ -93,23 +98,25 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
       }
     }
     const look = props.look
-    const changed = flight !== !!terrain || palette !== look?.palette
+    const acting = !!terrain && !!performance
+    const changed = flight !== !!terrain || acting !== !!actor || palette !== look?.palette
       || accessory !== look?.accessory || expression !== look?.expression
-    // The WebGL lead needs a CPU portrait only for the comparison ghost or
-    // after context loss. Rebuild the mesh on demand instead of retaining it.
-    const needsPortrait = !gpu || !!runs
+    // The comparison ghost keeps the chosen base face, independent of
+    // anything happening to the lead. All crowd sprites stay on their cache.
+    const needsPortrait = (!gpu && !acting) || !!runs
     if (changed || (needsPortrait && !pip)) {
-      const model = makePip(look, !!terrain)
+      const still = !acting || needsPortrait ? makePip(look, !!terrain) : undefined
       if (changed) {
         flight = !!terrain
         palette = look?.palette
         expression = look?.expression
         accessory = look?.accessory
-        gpu?.model(model)
+        actor = acting ? pipActor(look) : undefined
+        gpu?.model(actor?.model ?? still!)
         ghost = undefined
         fleet.length = 0
       }
-      pip = needsPortrait ? rasterize(model, 100, 100, 5) : undefined
+      pip = needsPortrait ? rasterize(still!, 100, 100, 5) : undefined
     }
     ctx.clearRect(0, 0, w, h)
     if (!scene || !terrain || !mask) {
@@ -188,7 +195,7 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
         const roof = view.y(wallAt(terrain.roof, p.x))
         const headroom = y - (camera.scrolling ? Math.max(60, roof) : roof) - radius
         marker(ctx, x, y, radius, headroom < (crowd ? 15 : 10) ? 'below' : 'above', reduced, crowd)
-        pose(x, y, size, p.angle)
+        pose(x, y, size, p.angle, performance)
       } else if (sample) {
         const alpha = crowd ? opacity[i]! : 1
         ctx.globalAlpha = alpha * (p.ended ? .54 : n > 48 ? .68 : .87)
