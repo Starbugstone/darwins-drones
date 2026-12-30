@@ -208,7 +208,8 @@ function context() {
     save() {}, restore() {}, rotate() {}, clearRect() {}, fillRect() {}, fillText() {}, beginPath() {},
     closePath() {}, moveTo() {}, lineTo() {}, stroke() {}, fill() {}, setLineDash() {}, putImageData() {},
     createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
-    setTransform() {}, getTransform() { return {} },
+    setTransform() {}, getTransform() { return {} }, quadraticCurveTo() {},
+    createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }),
     transform: vi.fn(), clip: vi.fn(), translate: vi.fn(), arc: vi.fn(), drawImage: vi.fn(),
   }
 }
@@ -277,12 +278,44 @@ it('keeps both rings together on identical recordings but never borrows a hit fo
       if (ms === 9300) expect(x).toBe(126.75)
     }
   }
-  for (const change of [{ x: 126 }, { a: 1 }, { hp: 90 }, { choices: [.8, .2] as [number, number] },
+  for (const change of [{ x: 126 }, { a: 1 }, { hp: 90 }, { choices: [.8, .2] as [number, number] }, { jets: [1, 0, 0, 0] },
     { memory: [.1] }, { rays: [[1, 2]] }]) {
     const early = structuredClone(run)
     Object.assign(early.tape.frames[0]!, change)
     expect(positions(9300, true, { ...comparison, early })).toEqual([126.75, early.tape.frames[0]!.x])
   }
+  stage.dispose()
+})
+
+it.each([undefined, { use2d: true }])('paints the puffs under the look lines and pilots, once for a flight in both roles (%o)', options => {
+  const { ctx, stage, props, names } = testStage(surface(), options)
+  const order: string[] = []
+  // Only a puff is cut out of a larger picture.
+  ctx.drawImage.mockImplementation((...args) => { order.push(args.length === 9 ? 'puff' : 'pip') })
+  ctx.arc.mockImplementation(() => { order.push('ring') })
+  ctx.fillRect = () => { order.push('look line') }
+  const frames = [0, 67, 133].map((t): Frame => ({ ...frame([t, 40, 20, -.2, 100]), rays: [[60, 20]], jets: [.5, 0, 0, 1] }))
+  const run = { finished: false, checkpoint: false, progress: 0, ms: 133, hp: 100, tape: { ...room, frames } }
+  const stats = { trials: 1, completion: 0, progress: 0, meanHp: 100, medianMs: null }
+  const puffs = (early: Frame[], latest: Frame[], timeMs: number, moving = true) => {
+    const comparison = { seed: 1, earlyStats: stats, latestStats: stats,
+      early: { ...run, tape: { ...run.tape, frames: early } }, latest: { ...run, tape: { ...run.tape, frames: latest } } }
+    order.length = 0
+    stage.render({ ...props, comparison, timeMs, showRays: true, reduced: !moving }, 968, 557, 1, false, true, names)
+    const count = order.filter(what => what === 'puff').length
+    expect(order.slice(0, count).every(what => what === 'puff')).toBe(true)
+    expect(order).toContain('ring')
+    return count
+  }
+  const older = frames.map(({ jets: _, ...rest }): Frame => ({ ...rest, choices: [.5, .5] }))
+  const shared = puffs(structuredClone(frames), frames, 100)
+  expect(shared).toBeGreaterThan(4)
+  expect(puffs(frames.map(p => ({ ...p, x: 50 })), frames, 100)).toBe(2 * shared)
+  expect(puffs(older, frames, 100)).toBe(shared)
+  // Two jets, each with its hot middle.
+  expect(puffs(older, frames, 100, false)).toBe(4)
+  expect(puffs(older, older, 100)).toBe(0)
+  expect(puffs(structuredClone(frames), frames, 133)).toBe(0)
   stage.dispose()
 })
 
