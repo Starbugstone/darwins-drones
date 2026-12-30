@@ -1,6 +1,6 @@
 # The story of Darwin's Drones
 
-This is the background to the game. It explains why Pip has to fly, and changes nothing about how you play. You train her brain, then send her into the [monthly challenge](monthly-championship.md) against other players' bots.
+This is the background to the game. It explains why Pip has to fly, and changes nothing about how you play. You train her brain for the [monthly challenge](monthly-championship.md), where she will race other players' bots once it opens.
 
 ## Stranded
 
@@ -34,7 +34,7 @@ Because it all starts from random numbers, no two trainings give the same Pip. O
 
 ### 1. First flight
 
-The first Pips fall over or fly straight into the roof. After a few generations, one reaches the end of the cave. Darwin replays that flight more often than he needs to.
+The first Pips drop to the floor or fly straight into the roof. After a few generations, one reaches the end of the cave. Darwin replays that flight more often than he needs to.
 
 ### 2. Water
 
@@ -66,7 +66,7 @@ The gates still keep a board of the best times. Pip isn't the only bot on it.
 
 ## Introduction en français
 
-En 2387, l'explorateur Darwin s'écrase sous la surface d'une planète inconnue. Il a une jambe cassée, de l'eau pour quatre jours et un seul robot qui marche encore : Pip. La roche bloque la radio, donc il ne peut pas la piloter, et l'accident a effacé tout ce qu'elle savait du vol. L'ordinateur de bord simule alors des centaines de vols d'essai et garde les meilleurs cerveaux, pour que Pip apprenne à traverser une grotte qu'elle n'a jamais vue. C'est vous qui dirigez son entraînement, jusqu'au défi du mois : une grotte secrète où les robots de tous les joueurs visent le meilleur temps.
+En 2387, l'explorateur Darwin s'écrase sous la surface d'une planète inconnue. Il a une jambe cassée, de l'eau pour quatre jours et un seul robot qui marche encore : Pip. La roche bloque la radio, donc il ne peut pas la piloter, et l'accident a effacé tout ce qu'elle savait du vol. L'ordinateur de bord simule alors des centaines de vols d'essai et garde les meilleurs cerveaux, pour que Pip apprenne à traverser une grotte qu'elle n'a jamais vue. C'est vous qui dirigez son entraînement, en vue du défi du mois : une grotte secrète où les robots de tous les joueurs viseront le meilleur temps, quand il ouvrira.
 
 ## Story facts
 
