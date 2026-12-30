@@ -545,13 +545,52 @@ class SingleRoom(Checkout):
         self.assertEqual(self.bad(self.rows), [])
 
 
+NODE = "v24.19.0"  # The version that CI uses and that ran the study.
+# Every heading of the guide that has bash commands, in reading order, and how many blocks it has.
+STEPS = {"Choose the commit": 1, "Run it": 1, "Short native check": 1, "Fresh single-room log": 1,
+         "Other three G3 runs": 1, "Native study": 1, "Release Wasm": 2, "Check and report": 1,
+         "Compare the six logs": 1}
+CARGO_FLAGS = ["--release", "--locked", "--offline", "--jobs 1"]
+PROGRAM_FLAGS = ["--ignored", "--exact", "--nocapture", "--test-threads=1"]
+
+
+def flight_args(args):
+    """The arguments for Cargo and, after the separator, for the test program. Order within each is free."""
+    return [sorted(re.findall(r"--(?:manifest-path|jobs|lib) \S+|\S+", side)) for side in args.partition(" -- ")[::2]]
+
+
+def rerun_called_fresh(text):
+    """Sentences that call study seeds new without saying that this was true of the original run only."""
+    sentences = re.split(r"(?<=[.!?])\s+", " ".join(text.split()))
+    fresh = r"\b(?:fresh|new)\b[\w ,]{0,20}\bseeds\b|\bseeds\b[\w ,]{0,30}\b(?:fresh|new)\b"
+    return [x for x in sentences if re.search(fresh, x, re.I)
+            and not re.search(r"\bfirst ran\b|\boriginal runs?\b|\bonly to that recording\b", x)]
+
+
 class Guide(Checkout):
     """Run the README's own commands with fake cargo, node, time and python3."""
 
-    def blocks(self):
-        guide = (HERE / "README.md").read_text()
-        found = re.findall(r"^```bash\n(.*?)^```$", guide.split("\n## Run it\n")[1], re.S | re.M)
-        self.assertEqual(len(found), 7)
+    @classmethod
+    def setUpClass(cls):
+        cls.guide = (HERE / "README.md").read_text()
+        engine = (HERE.parents[1] / "engine/experiment/README.md").read_text()
+        cls.single_rooms = engine.split("\n### Optional native studies, protocol 2\n")[1].split("\n## ")[0]
+        # Each log of the engine guide, with its test and its Cargo arguments.
+        cls.engine_runs = {log: (test, args) for args, test, log in re.findall(
+            r'^cargo (test .*--lib (\S+) -- .*?) > "\$out/([\w-]+)\.log"$', cls.single_rooms, re.M)}
+        cls.published = {name: (int(rows.replace(",", "")), digest) for name, rows, digest in re.findall(
+            r"^\| `([^`]+)` \| ([\d,]+) \| `([0-9a-f]{64})` \|$", cls.guide, re.M)}
+
+    def steps(self):
+        """The bash blocks under each heading."""
+        found, title = {}, None
+        parts = r"^#{2,3} ([^\n]+)$|^```(\w*)\n(.*?)^```$"
+        for heading, language, code in re.findall(parts, self.guide, re.S | re.M):
+            title = heading or title
+            if language == "bash":
+                found.setdefault(title, []).append(code)
+        # A new, moved or renamed step must be covered here before it can ship.
+        self.assertEqual([(t, len(blocks)) for t, blocks in found.items()], [*STEPS.items()])
         return found
 
     def fake(self, name, body):
@@ -563,115 +602,413 @@ class Guide(Checkout):
     def shell(self, script, **env):
         """Run documented commands from the stand-in root, with the fakes first in PATH."""
         (self.top / "tmp").mkdir(exist_ok=True)
-        base = {k: v for k, v in ENV.items() if not k.startswith(("CARGO", "RUST"))}
+        base = {k: v for k, v in ENV.items() if not k.startswith(("CARGO", "RUST", "FAKE_"))}
         return subprocess.run(["bash"], input=script, text=True, cwd=self.root, capture_output=True, env={
             **base, "PATH": f"{self.top / 'bin'}:{ENV['PATH']}", "CALLS": str(self.top / "calls"),
             "TMPDIR": str(self.top / "tmp"), **env})
 
-    def fake_all(self, rust=reproduce.RUST):
-        self.fake("rustc", f'[[ $1 == --version ]] && echo "rustc {rust} (invented)" || printf "rustc {rust} (invented)\\nrelease: {rust}\\n"')
-        self.fake("cargo", f"""if [[ $1 == -V || $1 == --version ]]; then echo "cargo {rust} (invented)"; exit; fi
-echo "cargo ${{RUSTUP_TOOLCHAIN-}} ${{STUDY_REVISION-}} ${{EXAM_CAVES-}} ${{SEALED_LOG-}} $*" >> "$CALLS"
+    def fake_all(self):
+        """Invented tools. FAKE_ variables choose their versions and failures. Calls go to one file."""
+        self.fake("rustc", f"""version=${{FAKE_RUSTC-{reproduce.RUST}}}
+echo "rustc $version (invented)"
+[[ $1 == --version ]] || echo "release: $version" """)
+        self.fake("cargo", f"""if [[ $1 == --version ]]; then echo "cargo ${{FAKE_CARGO-{reproduce.RUST}}} (invented)"; exit; fi
+printf 'cargo\\t%s\\t%s\\t%s\\t%s\\t%s\\n' "${{RUSTUP_TOOLCHAIN-}}" "${{STUDY_REVISION-}}" "${{EXAM_CAVES-}}" \\
+  "${{SEALED_LOG-}}" "$*" >> "$CALLS"
 if [[ $1 == build ]]; then
   while [[ $1 != --target-dir ]]; do shift; done
-  mkdir -p "$2/wasm32-unknown-unknown/release"; echo module > "$2/wasm32-unknown-unknown/release/dd_web.wasm"
-fi
-echo stand-in""")
-        self.fake("wasm-bindgen", """if [[ $1 == --version ]]; then echo "wasm-bindgen 0.2.100"; exit; fi
+  mkdir -p "$2/wasm32-unknown-unknown/release"
+  echo module > "$2/wasm32-unknown-unknown/release/dd_web.wasm"
+elif [[ $1 == test ]]; then
+  while [[ $1 != --lib ]]; do shift; done
+  case ${{FAKE_TEST-}} in
+    "$2 fails") echo "test $2 ... FAILED"; echo "test result: FAILED. 0 passed; 1 failed; 0 ignored"; exit 101 ;;
+    "$2 is missing") echo "running 0 tests"; echo "test result: ok. 0 passed; 0 failed; 0 ignored" ;;
+    *) echo "{{\\"row\\":\\"invented\\",\\"test\\":\\"$2\\"}}"; echo "test $2 ... ok"
+       echo "test result: ok. 1 passed; 0 failed; 0 ignored" ;;
+  esac
+fi""")
+        self.fake("wasm-bindgen", """if [[ $1 == --version ]]; then echo "wasm-bindgen ${FAKE_BINDGEN-0.2.100}"; exit; fi
 while [[ $1 != --out-dir ]]; do shift; done
 for file in dd_web.js dd_web.d.ts dd_web_bg.wasm dd_web_bg.wasm.d.ts; do echo "invented $file" > "$2/$file"; done""")
-        self.fake("node", 'if [[ $1 == --version ]]; then echo v24.0.0; else echo "node $*" >> "$CALLS"; echo "{}"; fi')
-        self.fake("python3", 'echo "python3 $*" >> "$CALLS"')
+        # An old Node exits with 0 and prints nothing, because it leaves import.meta.main undefined.
+        self.fake("node", f"""if [[ $1 == --version ]]; then echo "${{FAKE_NODE-{NODE}}}"; exit; fi
+printf 'node\\t%s\\n' "$*" >> "$CALLS"
+[[ ${{FAKE_SILENT-}} == "$2" ]] || echo '{{"type":"invented"}}'
+[[ ${{FAKE_CRASH-}} != "$2" ]]""")
+        # Inline scripts run for real. Calls to the wrapper are recorded, and FAKE_REFUSED fails one.
+        self.fake("python3", f"""if [[ $2 == - ]]; then exec "{sys.executable}" "$@"; fi
+printf 'python3\\t%s\\n' "$*" >> "$CALLS"
+[[ -z ${{FAKE_REFUSED-}} || "$*" != *"$FAKE_REFUSED"* ]]""")
         self.fake("time", '[[ $1 == -v && $2 == -o ]]; printf "\\tExit status: 0\\n" > "$3"; shift 3; "$@"')
 
-    def test_documented_commands_write_the_files_the_checker_reads(self):
-        blocks = self.blocks()
-        self.fake_all()
-        # The release build has its own test below.
-        script = "\n".join(b for b in blocks if not b.startswith("release="))
-        done = self.shell(script.replace("/usr/bin/time", str(self.top / "bin/time")))
-        self.assertEqual(done.returncode, 0, done.stderr)
-        out = next((self.top / "tmp").iterdir())
-        checker = reproduce.load_checker()
-        who = reproduce.identity()
-        reproduce.bind(checker, who)
+    def calls(self):
+        file = self.top / "calls"
+        return [line.split("\t") for line in file.read_text().splitlines()] if file.exists() else []
 
-        problems = checker.Problems()
-        study = ("revision", "git-status", "study.log", "study.err")
-        for folder, files in {
-            "native": study, "g3": ("revision", "git-status", "g3.err", "copy.err", *reproduce.G3_TESTS),
-            "wasm-study": ("revision", "study.jsonl", "study.err", "study.time"), "wasm-smoke": ("smoke.jsonl",),
-        }.items():
-            checker.check_revision(problems, out / folder, checker.NATIVE, "stand-in")
-            checker.check_sums(problems, out / folder, files)
-        self.assertEqual(problems.found, [])
-        self.assertTrue((out / "trial/trial.log").is_file() and (out / "trial/trial.err").is_file())
-        for folder in ("trial", "g3", "native"):
-            lines = reproduce.recorded_tools(folder, out / folder)
-            self.assertTrue(any(line.startswith("glibc ") for line in lines))
-        self.assertEqual(reproduce.recorded_tools("wasm", out / "wasm-study"), ["v24.0.0"])
-        hashed = (out / "wasm-study/revision").read_text().splitlines()[2:]
-        self.assertEqual({line.split("/")[-1] for line in hashed}, checker.WASM_FILES.keys())
+    def timed(self, script):
+        """Use the fake for the one tool that the guide calls by its full path."""
+        self.assertIn("/usr/bin/time -v -o ", script)
+        return script.replace("/usr/bin/time", str(self.top / "bin/time"))
 
-        log = (self.top / "calls").read_text().splitlines()
-        self.assertEqual(sum(line.startswith("cargo") and " fetch " in line for line in log), 1)
-        flown = [line for line in log if line.startswith("cargo") and "--exact" in line]
-        tests = [re.search(r"--lib (\S+) -- --ignored --exact", line)[1] for line in flown]
-        self.assertEqual(tests, [checker.native_run("guard").test, *reproduce.G3_TESTS.values(),
-                                 checker.native_run("study").test])
-        self.assertTrue(all(line.split()[1:3] == [reproduce.RUST, who["commit"]] for line in flown))
-        self.assertIn(f" {out}/g3/g3.log test", flown[2])
-        self.assertIn(f"{self.root}/tools/experiment/sealed/exam-caves.tsv", flown[3])
-        self.assertEqual([line.split()[-1] for line in log if line.startswith("node")], ["--smoke", "--study"])
-        # Every wrapper call in the guide must be valid usage.
-        for line in log:
-            if line.startswith("python3 -B tools/experiment/reproduce.py "):
-                with mock.patch("sys.argv", line.split()[2:]):
-                    reproduce.options()
-        self.assertEqual(sum("reproduce.py" in line for line in log), 5)
-
-    def test_setup_stops_on_another_compiler_and_fetches_nothing_offline(self):
-        setup = self.blocks()[0]
-        self.fake_all(rust="1.86.0")
-        done = self.shell(setup + "echo reached\n")
-        self.assertNotEqual(done.returncode, 0)
-        self.assertIn("Rust 1.85.0", done.stderr)
-        self.assertNotIn("reached", done.stdout)
-        self.fake_all()
+    def stops(self, script, message="", **env):
+        """The commands end with an error before the next line. Returns the folder and the calls."""
         (self.top / "calls").unlink(missing_ok=True)
-        done = self.shell(setup, CARGO_NET_OFFLINE="true", RUSTUP_TOOLCHAIN="stable")
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertNotIn("fetch", (self.top / "calls").read_text())
+        done = self.shell(script + "\necho reached\n", **env)
+        self.assertNotEqual(done.returncode, 0, env)
+        self.assertNotIn("reached", done.stdout.splitlines(), env)
+        self.assertIn(message, done.stderr)
+        return Path(done.stdout.split("\n")[0]), self.calls()
 
-    def test_the_copied_release_build_can_be_rebuilt_in_place(self):
-        """Run the documented release step and the project's own build.sh with invented tools."""
+    def release_build(self):
+        """The documented release build, set to a stand-in commit with the project's own build.sh."""
         shutil.copy(HERE.parents[1] / "engine/web/build.sh", self.root / "engine/web/build.sh")
         for path in ("engine/experiment/Cargo.toml", "engine/web/Cargo.lock", "engine/web/Cargo.toml"):
             (self.root / path).write_text("")
         commit(self.root)
-        self.fake_all()
-        setup, step = self.blocks()[0], next(b for b in self.blocks() if b.startswith("release="))
-        release = reproduce.load_checker().RELEASE
+        self.patch(PINS={p: git(self.root, "rev-parse", f"HEAD:{p}") for p in reproduce.PINS})
+        step, release = self.steps()["Release Wasm"][0], reproduce.load_checker().RELEASE
         head = git(self.root, "log", "-1", "--format=%H %T").split()
-        for old, new in ((re.search(r"release=(\w{40})", step)[1], head[0]), (release["tree"], head[1]),
+        for old, new in ((re.search(r"^release=(\w{40})$", step, re.M)[1], head[0]), (release["tree"], head[1]),
                          (release["wasm"], hashlib.sha256(b"invented dd_web_bg.wasm\n").hexdigest()),
                          (release["glue"], hashlib.sha256(b"invented dd_web.js\n").hexdigest())):
             self.assertIn(old, step)
             step = step.replace(old, new)
+        return step
+
+    def test_the_full_route_runs_all_nine_blocks_in_one_shell(self):
+        printed, _ = self.walk(["Run it", "Short native check", "Fresh single-room log", "Other three G3 runs",
+                                "Native study", "Release Wasm", "Check and report", "Compare the six logs"], 9)
+        # The comparison reads the six new logs. Invented rows must not look like the published ones.
+        compared = [line.split() for line in printed[-6:]]
+        self.assertEqual([name for name, _, _ in compared], [*self.published])
+        self.assertEqual({rows for _, rows, _ in compared}, {"1"})
+        self.assertFalse({digest for *_, digest in compared} & {digest for _, digest in self.published.values()})
+
+    def test_the_default_route_works_without_the_other_single_rooms(self):
+        _, out = self.walk(["Run it", "Short native check", "Fresh single-room log", "Native study", "Release Wasm",
+                            "Check and report"], 7)
+        # The comparison needs all six logs, so on this route it stops at the first one that is missing.
+        [compare] = self.steps()["Compare the six logs"]
+        done = self.shell(f'set -euo pipefail\nout="{out}"\n{compare}\necho reached\n')
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual([line.split()[0] for line in done.stdout.splitlines()], ["g3/g3.log"])
+        self.assertRegex(done.stderr, "FileNotFoundError.*attribution-replication")
+
+    def walk(self, titles, count):
+        """Run these steps in one shell and check every file, flight test and wrapper call they make."""
+        steps = self.steps()
+        self.fake_all()
+        steps["Release Wasm"][0] = self.release_build()
+        # Choosing the commit has its own test with the real wrapper.
+        blocks = [block for title in titles for block in steps[title]]
+        self.assertEqual(len(blocks), count)
+        self.assertEqual(titles, [title for title in steps if title in titles])
+        done = self.shell(self.timed("\n".join(blocks)))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        printed = done.stdout.splitlines()
+        out = Path(printed[0])
+        self.assertEqual(out.parent, self.top / "tmp")
+        checker = reproduce.load_checker()
+        who = reproduce.identity()
+        reproduce.bind(checker, who)
+
+        # Every folder has the files, revision and checksums that the checker reads.
+        others = {log: test for log, (test, _) in self.engine_runs.items()
+                  if log != "attribution-original" and "Other three G3 runs" in titles}
+        self.assertEqual({f.name for f in out.iterdir() if f.is_dir()},
+                         {"trial", "g3", "native", "release", "wasm-smoke", "wasm-study", *others})
+        problems = checker.Problems()
+        for folder, files in {
+            "native": ("study.log", "study.err"), "g3": ("g3.err", "copy.err", *reproduce.G3_TESTS),
+            **{log: (f"{log}.log", f"{log}.err") for log in others},
+            "wasm-study": ("study.jsonl", "study.err", "study.time"), "wasm-smoke": ("smoke.jsonl", "smoke.time"),
+        }.items():
+            checker.check_revision(problems, out / folder, checker.NATIVE, "stand-in")
+            checker.check_sums(problems, out / folder, ("revision", "git-status", *files))
+            self.assertEqual((out / folder / "git-status").read_text(), "")
+        self.assertEqual(problems.found, [])
+        # The guide doesn't seal the trial, but its guard reads this file as well as the log.
+        trial = checker.native_run("guard")
+        self.assertTrue((out / f"trial/{trial.log}.err").is_file(), f"{trial.log}.err not supplied")
+        for folder in ("trial", "g3", "native", *others):
+            lines = reproduce.recorded_tools(folder, out / folder)
+            self.assertTrue(any(line.startswith("glibc ") for line in lines))
+        for folder in ("wasm-smoke", "wasm-study"):
+            self.assertEqual(reproduce.recorded_tools("wasm", out / folder), [NODE])
+            hashed = (out / folder / "revision").read_text().splitlines()[2:]
+            self.assertEqual({line.split("/")[-1] for line in hashed}, checker.WASM_FILES.keys())
+
+        # Every flight test runs once, in order, with these flags and inputs, and fills its own log.
+        calls = self.calls()
+        flights = [c for c in calls if c[0] == "cargo" and c[5].startswith("test ")]
+        named = [re.search(r"--lib (\S+) ", c[5])[1] for c in flights]
+        logs = {trial.test: f"trial/{trial.log}.log",
+                **{test: f"g3/{log}" for log, test in reproduce.G3_TESTS.items()},
+                **{test: f"{log}/{log}.log" for log, test in others.items()},
+                checker.native_run("study").test: "native/study.log"}
+        self.assertEqual(named, [*logs])
+        for name, (_, toolchain, revision, caves, sealed, args) in zip(named, flights):
+            with self.subTest(test=name):
+                self.assertEqual((toolchain, revision), (reproduce.RUST, who["commit"]))
+                self.assertEqual(flight_args(args), [
+                    sorted(["test", "--manifest-path engine/experiment/Cargo.toml", f"--lib {name}", *CARGO_FLAGS]),
+                    sorted(PROGRAM_FLAGS)])
+                self.assertIn(f"test {name} ... ok", (out / logs[name]).read_text().splitlines())
+                self.assertEqual(caves, f"{self.root}/{reproduce.TOOLS}/sealed/exam-caves.tsv"
+                                 if name == checker.native_run("study").test else "")
+                self.assertEqual(sealed, f"{out}/g3/g3.log" if name == reproduce.G3_TESTS["copy.log"] else "")
+        fetched = [c[5] for c in calls if c[0] == "cargo" and c[5].startswith("fetch ")]
+        self.assertEqual([args.split(" --manifest-path ")[1] for args in fetched], [
+            "engine/experiment/Cargo.toml", "engine/web/Cargo.toml --target wasm32-unknown-unknown"])
+
+        # The wrapper is called with valid arguments, and each guard comes before the run it protects.
+        wrapper = f"python3\t-B {reproduce.TOOLS}/reproduce.py "
+        order = ["\t".join(c).replace(wrapper, "wrapper ") for c in calls if c[0] != "cargo"]
+        runner = "node\tfrontend/verification/parity/frozen.mjs"
+        self.assertEqual(order, [
+            "wrapper identity", f"wrapper guard --native {out}/trial", f"wrapper g3 {out}/g3 --json {out}/g3.json",
+            f"{runner} --smoke", f"wrapper guard --wasm {out}/wasm-smoke", f"{runner} --study",
+            f"wrapper study --native {out}/native --wasm {out}/wasm-study --unblind --json {out}/reproduction.json"])
+        for line in order:
+            if line.startswith("wrapper "):
+                with mock.patch("sys.argv", ["reproduce.py", *line.split()[1:]]):
+                    reproduce.options()
+        self.assertTrue((out / "reproduction.md").is_file())
+        return printed, out
+
+    def test_the_commit_step_returns_to_the_study_after_the_branch_moves_on(self):
+        """Run the real wrapper on a local stand-in for origin, with the pins of the stand-in code."""
+        wrapper = self.root / reproduce.TOOLS / "reproduce.py"
+        text = wrapper.read_text()
+        for path, pin in reproduce.PINS.items():
+            text, changed = re.subn(rf'("{re.escape(path)}": )"\w{{40}}"', rf'\g<1>"{pin}"', text)
+            self.assertEqual(changed, 1)
+        wrapper.write_text(text)
+        commit(self.root)
+        study = git(self.root, "rev-parse", "HEAD")
+        (self.root / "engine/experiment/README.md").write_text("later wording\n")
+        commit(self.root)
+        later = git(self.root, "rev-parse", "HEAD")
+        (self.root / "docs.md").write_text("later page\n")
+        commit(self.root)
+        tip = git(self.root, "rev-parse", "HEAD")
+        git(self.root, "init", "-q", "--bare", self.top / "origin.git")
+        git(self.root, "remote", "add", "origin", self.top / "origin.git")
+        git(self.root, "push", "-q", "origin", "HEAD:refs/heads/develop")
+        git(self.root, "checkout", "-q", "--detach", study)
+        git(self.root, "commit", "-q", "--allow-empty", "-m", "unmerged")
+        unmerged = git(self.root, "rev-parse", "HEAD")
+
+        [block] = self.steps()["Choose the commit"]
+        [named] = re.findall(r"^study=(\w{40})$", block, re.M)
+        choose = lambda commit_id: block.replace(named, commit_id)
+        head = lambda: git(self.root, "rev-parse", "HEAD")
+        done = self.shell(choose(study))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(head(), study)
+        self.assertIn(f"- Commit: `{study}`", done.stdout)
+        self.assertIn(reproduce.NOTICE, done.stdout)
+        find = f"python3 -B {reproduce.TOOLS}/reproduce.py find"
+        self.assertIn(find, self.guide)
+        self.assertEqual(self.shell(find).stdout, study + "\n")
+
+        # An unmerged commit, or one with other engine files, stops the step before it is checked out.
+        for wrong in (unmerged, later):
+            with self.subTest(commit=wrong):
+                self.stops(choose(wrong))
+                self.assertEqual(head(), tip)
+        self.stops(f"set -e\npython3 -B {reproduce.TOOLS}/reproduce.py identity",
+                   "engine/experiment is not the version that ran the study")
+        (self.root / "notes.txt").write_text("left over\n")
+        self.stops(choose(study), "Refused: ")
+
+    def test_the_study_commit_is_the_same_in_every_guide(self):
+        [named] = re.findall(r"^study=(\w{40})$", self.steps()["Choose the commit"][0], re.M)
+        for page in ("README.md", "build.md", "results.md"):
+            self.assertIn(named, (HERE.parents[1] / "docs/training" / page).read_text(), page)
+
+    def test_setup_stops_on_another_compiler_and_fetches_nothing_offline(self):
+        [setup] = self.steps()["Run it"]
+        self.fake_all()
+        for wrong in ({"FAKE_RUSTC": "1.86.0"}, {"FAKE_CARGO": "1.86.0"}, {"FAKE_RUSTC": "1.85.01"},
+                      {"FAKE_RUSTC": "1.84.1", "FAKE_CARGO": "1.84.1"}):
+            with self.subTest(**wrong):
+                _, calls = self.stops(setup, f"Rust {reproduce.RUST}", **wrong)
+                self.assertEqual(calls, [])
+        _, calls = self.stops(setup, FAKE_REFUSED="identity")
+        self.assertFalse([c for c in calls if c[0] == "cargo"])
+        done = self.shell(setup, CARGO_NET_OFFLINE="true", RUSTUP_TOOLCHAIN="stable")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertFalse([c for c in self.calls() if c[0] == "cargo"])
+
+    def test_a_refused_check_stops_the_next_run(self):
+        steps = self.steps()
+        self.fake_all()
+        [setup], [trial], [room] = (steps[t] for t in ("Run it", "Short native check", "Fresh single-room log"))
+        _, calls = self.stops(setup + trial + room, FAKE_REFUSED="guard --native")
+        self.assertEqual(sum(c[0] == "cargo" and c[5].startswith("test ") for c in calls), 1)
+        self.stops(setup + room, FAKE_REFUSED=" g3 ")
+        for test in reproduce.G3_TESTS.values():
+            self.stops(setup + room, FAKE_TEST=f"{test} fails")
+        out, calls = self.stops(self.timed(setup + steps["Release Wasm"][1]), FAKE_REFUSED="guard --wasm")
+        self.assertEqual([c[1].split()[-1] for c in calls if c[0] == "node"], ["--smoke"])
+        self.assertFalse((out / "wasm-study").exists())
+
+    def test_the_other_single_rooms_match_the_engine_guide_and_stop_unless_one_test_passed(self):
+        steps = self.steps()
+        [setup], [others] = steps["Run it"], steps["Other three G3 runs"]
+        self.assertEqual([*self.engine_runs], ["attribution-original", "attribution-replication",
+                                               "feedforward-original", "feedforward-replication"])
+        self.assertEqual(self.engine_runs["attribution-original"][0], reproduce.G3_TESTS["g3.log"])
+        documented = dict(re.findall(r"^single_room (\S+) (\S+)$", others, re.M))
+        self.assertEqual(documented, {log: test for log, (test, _) in self.engine_runs.items()
+                                      if log != "attribution-original"})
+        source = HERE.parents[1] / "engine/experiment/src"
+        for test, args in self.engine_runs.values():
+            self.assertEqual(flight_args(args), [sorted(["test", f"--lib {test}", *CARGO_FLAGS]), sorted(PROGRAM_FLAGS)])
+            # Cargo passes when a name matches nothing, so each one must be an ignored test in the code.
+            file = source.joinpath(*test.split("::")[:-1]).with_suffix(".rs")
+            self.assertRegex(file.read_text(), rf'#\[test\]\n#\[ignore[^\n]*\]\nfn {test.split("::")[-1]}\(\)')
+
+        self.fake_all()
+        ran = [*documented.items()]
+        for position, (log, test) in enumerate(ran):
+            for failure in ("fails", "is missing"):
+                with self.subTest(test=test, failure=failure):
+                    out, calls = self.stops(setup + others, FAKE_TEST=f"{test} {failure}")
+                    flown = [re.search(r"--lib (\S+) ", c[5])[1] for c in calls
+                             if c[0] == "cargo" and c[5].startswith("test ")]
+                    self.assertEqual(flown, [name for _, name in ran[:position + 1]])
+                    # The log of the failed attempt stays.
+                    self.assertIn("test result: ", (out / log / f"{log}.log").read_text())
+
+    def test_the_wasm_step_needs_the_tested_node_and_a_log_that_is_not_empty(self):
+        steps = self.steps()
+        self.fake_all()
+        script = self.timed(steps["Run it"][0] + steps["Release Wasm"][1])
+        workflow = (HERE.parents[1] / ".github/workflows/game-checks.yml").read_text()
+        self.assertIn(f"node-version: '{NODE[1:]}'", workflow)
+        self.assertIn(f"Node {NODE[1:]}", self.guide)
+        for version in ("v18.20.6", "v24.0.0", "v24.19.1", "v25.0.0", ""):
+            with self.subTest(node=version):
+                out, calls = self.stops(script, FAKE_NODE=version)
+                self.assertFalse([c for c in calls if c[0] == "node"])
+                self.assertEqual([*out.iterdir()], [])
+        for failure in ("FAKE_SILENT", "FAKE_CRASH"):
+            for position, mode in enumerate(("smoke", "study")):
+                with self.subTest(failure=failure, mode=mode):
+                    out, calls = self.stops(script, **{failure: f"--{mode}"})
+                    self.assertEqual([c[1].split()[-1] for c in calls if c[0] == "node"],
+                                     ["--smoke", "--study"][:position + 1])
+                    # A failed run is never sealed.
+                    self.assertTrue((out / f"wasm-{mode}/{mode}.jsonl").is_file())
+                    self.assertFalse((out / f"wasm-{mode}/SHA256SUMS").exists())
+
+    def test_the_copied_release_build_can_be_rebuilt_in_place(self):
+        """Run the documented release step and the project's own build.sh with invented tools."""
+        self.fake_all()
+        [setup], step = self.steps()["Run it"], self.release_build()
+        generated = self.root / "frontend/generated"
+        self.stops(setup + step, "Expected wasm-bindgen 0.2.100", FAKE_BINDGEN="0.2.101")
+        self.assertFalse(generated.exists())
         done = self.shell(setup + step)
         self.assertEqual(done.returncode, 0, done.stderr)
-        generated = self.root / "frontend/generated"
         self.assertEqual({f.name for f in generated.iterdir()}, {
             ".dd-web.sha256", "dd_web.js", "dd_web.d.ts", "dd_web_bg.wasm", "dd_web_bg.wasm.d.ts"})
         self.assertEqual(git(self.root, "status", "--porcelain"), "")
         again = self.shell("bash engine/web/build.sh")
         self.assertEqual(again.returncode, 0, again.stderr)
         # The step never merges with an earlier build, and stops on a wrong hash.
-        self.assertNotEqual(self.shell(setup + step).returncode, 0)
+        self.stops(setup + step)
         shutil.rmtree(generated)
-        wrong = step.replace(hashlib.sha256(b"invented dd_web.js\n").hexdigest(), "0" * 64)
-        self.assertNotEqual(self.shell(setup + wrong).returncode, 0)
-        self.assertFalse(generated.exists())
+        for file in ("dd_web.js", "dd_web_bg.wasm"):
+            wrong = step.replace(hashlib.sha256(f"invented {file}\n".encode()).hexdigest(), "0" * 64)
+            self.assertNotEqual(wrong, step)
+            self.stops(setup + wrong)
+            self.assertFalse(generated.exists())
+
+    # Invented logs. The digests come from sha256sum on rows that were normalised by hand:
+    # G3 rows byte for byte, native rows without the top `revision`, Wasm rows without the top `elapsedMs`.
+    LOGS = {
+        "g3/g3.log": (
+            'test x ... \n{"row": "b", "revision": "keep",  "elapsedMs": [1]}\n{"row":"a","n":1.0}\nok\n'
+            ' {"row":"indented"}\n',
+            2, "071b60933e493374f2dcbbc5b78a598af690082332bc318876c4f458c46bc717"),
+        "attribution-replication/attribution-replication.log": (
+            '{"b":1}\n{"a":2}\n', 2, "1c490ab75fded79ad0fcd019a2f9f98878d6b9c607911091fdddf52fa9b7cfce"),
+        "feedforward-original/feedforward-original.log": (  # The same rows in the other order.
+            '{"a":2}\n{"b":1}\n', 2, "a0dd48ac9ebd26db637e0ee8b155e1c7774b3b0527413234015c75eaf72c9730"),
+        "feedforward-replication/feedforward-replication.log": (  # The SHA-256 of nothing.
+            "running 0 tests\n", 0, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
+        "native/study.log": (
+            'running\n{"study": "n", "revision": "0123", "row": "protocol", "nested": {"revision": "keep"}}\n'
+            '{"row": "champion", "flights": {"ms": [120, 5000]}, "elapsedMs": [7], "progress": 0.5}\n',
+            2, "77a114955e04bf3003f45cde45a59867688bb93adae47c6afcbaf224cdf32d29"),
+        "wasm-study/study.jsonl": (
+            '{"type": "training", "elapsedMs": [1.5, 2.25], "revision": "keep", '
+            '"original": {"elapsedMs": 4, "ms": 120}}\n'
+            '{"type": "complete"}', 2, "97327484069166173f58434aaae8aa398d0985684fc31b9b2077018bcc79e280"),
+    }
+
+    def compare(self, **changes):
+        """Run the documented comparison on the invented logs, after replacing text in some of them."""
+        folder = self.top / "logs"
+        shutil.rmtree(folder, ignore_errors=True)
+        for name, (text, *_) in self.LOGS.items():
+            for old, new in changes.get(name.split("/")[0].replace("-", "_"), ()):
+                self.assertIn(old, text)
+                text = text.replace(old, new)
+            (folder / name).parent.mkdir(parents=True)
+            (folder / name).write_text(text)
+        [block] = self.steps()["Compare the six logs"]
+        done = self.shell(f'set -euo pipefail\nout="{folder}"\n{block}')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return {name: (int(rows), digest) for name, rows, digest in map(str.split, done.stdout.splitlines())}
+
+    def test_the_comparison_hashes_the_rows_as_documented(self):
+        expected = {name: (rows, digest) for name, (_, rows, digest) in self.LOGS.items()}
+        self.assertEqual(self.compare(), expected)
+        # A commit and computer timings may differ between two runs.
+        self.assertEqual(self.compare(native=[("0123", "4567")], wasm_study=[("1.5, 2.25", "9, 8")]), expected)
+        # Everything else counts, including game times, row order, nested fields and G3 spacing.
+        for folder, old, new in (
+                ("g3", '",  "', '", "'), ("g3", "1.0", "1.00"), ("g3", '"revision": "keep"', '"revision": "other"'),
+                ("attribution_replication", '{"b":1}\n{"a":2}', '{"a":2}\n{"b":1}'),
+                ("feedforward_original", '{"b":1}\n', ""), ("feedforward_replication", "running", '{"late":1}\nrunning'),
+                ("native", "120", "121"), ("native", "[7]", "[8]"), ("native", '"keep"', '"other"'),
+                ("wasm_study", "120", "121"), ("wasm_study", '"elapsedMs": 4', '"elapsedMs": 5'),
+                ("wasm_study", '"revision": "keep"', '"revision": "other"')):
+            with self.subTest(folder=folder, change=(old, new)):
+                found = self.compare(**{folder: [(old, new)]})
+                differs = [name.split("/")[0] for name in expected if found[name] != expected[name]]
+                self.assertEqual(differs, [folder.replace("_", "-")])
+
+    def test_the_comparison_stops_when_a_log_is_missing_or_cut(self):
+        [block] = self.steps()["Compare the six logs"]
+        self.compare()
+        script = f'set -euo pipefail\nout="{self.top / "logs"}"\n{block}'
+        with (self.top / "logs/wasm-study/study.jsonl").open("a") as log:
+            log.write('\n{"type": "exam", "se')
+        self.stops(script, "JSONDecodeError")
+        (self.top / "logs/g3/g3.log").unlink()
+        self.stops(script, "FileNotFoundError")
+
+    def test_the_published_table_lists_six_complete_logs(self):
+        checker = reproduce.load_checker()
+        [block] = self.steps()["Compare the six logs"]
+        self.assertEqual([*self.published], re.findall(r'^\s*\("([^"]+)", ', block, re.M))
+        self.assertEqual([*self.published], [*self.LOGS])
+        single = {study: int(rows) for study, rows in re.findall(
+            r"^\| \[(\w+)\]\([^)]*\) .*\| (\d+) = ", self.single_rooms, re.M)}
+        attribution, feedforward = len(reproduce.g3_sequence(checker)), single["Feedforward"]
+        self.assertEqual(single["Attribution"], attribution)
+        self.assertEqual([rows for rows, _ in self.published.values()], [
+            attribution, attribution, feedforward, feedforward, len(checker.native_sequence(checker.SEEDS)),
+            len(checker.wasm_sequence(checker.wasm_run("study")))])
+        digests = {digest for _, digest in self.published.values()}
+        self.assertEqual(len(digests), 6)
+        self.assertFalse(digests & {digest for *_, digest in self.LOGS.values()})
 
     def test_no_file_names_a_personal_folder_or_a_web_address(self):
         for file in HERE.rglob("*"):
@@ -689,14 +1026,37 @@ for file in dd_web.js dd_web.d.ts dd_web_bg.wasm dd_web_bg.wasm.d.ts; do echo "i
             self.assertIn(f"`{name[:7]}`", guide)
 
     def test_the_guide_explains_every_label_that_calls_a_rerun_new(self):
-        guide = " ".join((HERE / "README.md").read_text().split())
         checker = reproduce.load_checker()
-        sources = HERE.parents[1] / "engine/experiment"
-        for label, file in ((checker.native_run("study").evidence, "src/tests/two_screens.rs"),
-                            ("fresh seeds and caves", "src/tests/attribution.rs"),
-                            ("Only the replication uses fresh seeds", "README.md")):
+        sources = HERE.parents[1] / "engine/experiment/src/tests"
+        for label, file in ((checker.native_run("study").evidence, "two_screens.rs"),
+                            ("fresh seeds and caves", "attribution.rs")):
             self.assertIn(label, (sources / file).read_text())
-            self.assertIn(label, guide)
+            [row] = [line for line in self.guide.splitlines() if line.startswith("|") and f'"{label}"' in line]
+            self.assertIn("original runs", row)
+            self.assertIn("reproduction", row)
+        [row] = [line for line in self.guide.splitlines() if line.startswith("| `replication`")]
+        self.assertIn("first ran", row)
+        self.assertIn("known", row)
+
+    def test_no_guide_calls_the_seeds_of_a_rerun_fresh(self):
+        for text in (self.guide, self.single_rooms):
+            self.assertEqual(rerun_called_fresh(text), [])
+            self.assertRegex(" ".join(text.split()), r"(?i)\bboth sets\b[^.]*\bknown\b[^.]*\b(?:seeds|inputs)\b")
+        # The rule catches the retired wording and close variants, and accepts the history.
+        for wrong in ("Only the replication uses fresh seeds.", "The replication set has new seeds.",
+                      "These seeds are\nfresh.", "Known results come first. New study seeds follow."):
+            self.assertEqual(len(rerun_called_fresh(wrong)), 1, wrong)
+        self.assertEqual(rerun_called_fresh("The set used fresh seeds when the study first ran."), [])
+
+        # Both sets are known because the code and the results page publish every seed.
+        page = (HERE.parents[1] / "docs/training/single-room-study.md").read_text()
+        code = (HERE.parents[1] / "engine/experiment/src/tests/attribution.rs").read_text()
+        for name, constant in (("Original", "SEEDS"), ("Replication", "REPLICATION_SEEDS")):
+            listed = re.search(rf"^\| {name} \| ([\d, ]+) \|$", page, re.M)[1]
+            array = re.search(rf"^const {constant}: [^=]*= \[(.*?)\];", code, re.S | re.M)[1]
+            numbers = [int(n.replace("_", "")) for n in re.findall(r"[\d_]+", array)]
+            self.assertEqual([int(n) for n in listed.split(",")], numbers)
+            self.assertEqual(len(numbers), 8)
 
     def test_release_hashes_match_the_checker(self):
         guide = (HERE / "README.md").read_text()

@@ -1,8 +1,25 @@
 # Implementation baseline
 
-Accepted on 29 December 2026. Use these choices for the first implementation. Values marked as starting points require measurement. Record any tuning changes with the engine or rules version used in each run.
+Accepted on 29 December 2026. The original choices below guide development. Values marked as starting points require measurement. Record any tuning changes with the engine or rules version used in each run.
 
 See the [project brief](project-brief.md) for gameplay and the [championship rules](monthly-championship.md) for official submissions. The [first experiment](first-experiment.md) defines how to evaluate the baseline.
+
+## Local practice and the original plan
+
+The [training guides](training/README.md) describe the local game. The sections below this comparison preserve the original design and starting values.
+
+| Area | Local practice |
+| --- | --- |
+| Pip | Flight, sensing, and contact share one plane. Pip's hitbox is a circle with a radius of 1.25 game units. The [short and long rays](training/neural-network.md#game-inputs-and-outputs-version-1) reach 20 and 60 game units. These units have no conversion to metres. |
+| Single room | Generator v3 uses motion v2, one camera, one checkpoint, and a 10-second limit. Omit `route` to reproduce the [single-room experiment](training/results.md). Resuming a compatible v3 save keeps its original room format. |
+| Scrolling cave | New levels use generator v4 and [motion v3](training/architecture.md#how-a-plan-becomes-a-cave). Each screen adds 64 game units and six seconds to one continuous flight. A checkpoint marks each join. Two screens give 12 seconds. The clock, HP, and pilot memory carry across joins. |
+| Course choices | The [planner](training/levels.md) offers five paths per custom section. Each bot starts with two screens and gains one more for every five completed lifetime generations, up to six. These local practice settings can change independently of the championship rules. |
+| Rewards | Generator v3 keeps rewards v2 and its single checkpoint. For generator v4, [rewards v3](training/evolution.md#how-a-cave-contributes-to-the-score) split 200 base points equally among intermediate checkpoints. Each first passage in order earns its share, even if the flight later fails. The game sums whole passes across the three training caves before dividing by the total available checkpoints. |
+| Workload and saves | One worker runs training, even with no visible bots. The browser stores [each bot's checkpoint](training/bot-memory.md) locally. Cloud saves and ranked submissions remain planned. |
+
+Both generators use 120 ticks per game second and one decision every four ticks. The name `practice-parity-v4` identifies the [test suite](training/results.md#node-and-chromium-agreement). Its recorded comparison used generator v3. Measure scrolling routes separately.
+
+The [single-room merge](training/build.md#historical-builds) `3e1d81cf` has the same engine and parity sources as the tested revision `3e7c15be`. Its checkpoint reader accepts generator v3. The [scrolling version](training/bot-memory.md#which-saves-are-compatible) accepts compatible saves from both v3 and v4.
 
 ## Flight model
 

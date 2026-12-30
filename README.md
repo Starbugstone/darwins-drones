@@ -1,21 +1,30 @@
 # Darwin's Drones
 
-Train an autonomous drone to navigate procedural caves. Watch its sensors and steering as it learns, then race a saved pilot against other players on one shared course each month.
+Train Pip to fly through cartoon caves. You choose the course and rewards. The pilots steer. Each generation shares three fresh caves. Top pilots and their variants join the next generation alongside new random pilots.
 
-**Ready for the first prototype.** The [o2switch tests](docs/phase-0-results.md) passed for scheduled Node.js and WebAssembly execution. Browser parity and production performance still need testing. There is no playable build yet.
+## Play locally
 
-Start with the [development handoff](AGENTS.md). The first tasks are a real-browser comparison and a reference drone flying through a short procedural cave.
+The game runs offline in your browser. There is no hosted game. The public pages show a mock and a holding page.
 
-## Start here
+1. [Build the offline game](docs/training/build.md#choose-the-source) from `develop`. The default branch, `main`, lacks the game build.
+2. Before you play, [copy the game to a permanent folder](docs/training/build.md#keep-a-permanent-copy). Open that copy in your browser.
+3. [Train your first bot](docs/training/first-run.md) in **Open chamber**. Compare the first and latest champions on a cave neither saw during training.
+
+The game saves each bot's progress locally. Before you close the game, check for [**Saved here**](docs/training/bot-memory.md#when-a-save-becomes-recoverable) in **Bot memory**. The browser remembers your display choices automatically. [Saving a profile](docs/training/bot-memory.md#what-survives-a-reload) is optional.
+
+## Project documents
 
 | Document | What it covers |
 | --- | --- |
-| [Project brief](docs/project-brief.md) | Approved scope, drone roster, training styles, and delivery order. |
-| [Monthly championship](docs/monthly-championship.md) | Five daily attempts, ranking, a checkpoint replay during the month, and the course reveal afterwards. |
+| [Training guides](docs/training/README.md) | Plan a cave, [compare flights during training](docs/training/first-run.md#compare-while-training-continues), and [recover a bot](docs/training/bot-memory.md#how-to-return-to-a-level). |
+| [Training results](docs/training/results.md) | [First attempts on two screens](docs/training/scrolling-study.md), [single-room studies](docs/training/single-room-study.md), and comparisons on unseen caves. |
+| [Reproduce the two-screen study](tools/experiment/README.md#choose-the-commit) | Use the study tools at `7d2aa33e7d72ae670a2aab3f523e1a14eaffd11d` with Node 24.19.0. See the [engine guide](engine/experiment/README.md) for the single-room studies. |
+| [Project brief](docs/project-brief.md) | Current local practice, planned roster, training styles, and delivery order. |
+| [Monthly championship](docs/monthly-championship.md) | Planned competition rules for attempts, scoring, and replays. |
 | [Implementation baseline](docs/implementation-baseline.md) | Flight, 32 inputs, GRU evolution, browser workload, stack, accounts, and presentation. |
 | [Phase 0 results](docs/phase-0-results.md) | Measurements, hosting constraints, worker architecture and ranked release checks. |
 | [Phase 0 runbook](docs/phase-0.md) | Reproduction steps and the synthetic test scripts. |
-| [First experiment](docs/first-experiment.md) | How to test recurrent learning, compare pilots on unfamiliar terrain, and measure browser performance. |
+| [First experiment](docs/first-experiment.md) | Original single-room protocol, [results to record](docs/first-experiment.md#record-the-results), and [handoff evidence](AGENTS.md#handoff-evidence). |
 | [Deployment](docs/deployment.md) | Hosting the static mock on preprod and the holding page on production, with installation and rollback instructions. |
 
 ## Run the synthetic benchmark
@@ -28,7 +37,7 @@ node tools/phase0/drone-runner-check.cjs
 
 The check prints JSON for six repeated flights. It exercises Wasm vector operations with a JavaScript controller and simplified physics. The [browser comparison](docs/first-experiment.md#phase-01-browser-and-node-comparison) uses this same fixture. Measure the real Rust engine separately.
 
-## How a season works
+## Planned monthly competition
 
 Players choose a drone and a training style independently. They tune rewards, train on fresh random layouts, and compare saved pilots on unfamiliar practice courses. The monthly theme describes the challenges ahead. The official course seed stays out of training.
 
@@ -42,7 +51,7 @@ After a ranked attempt, watch your drone race your previous best along two strai
 - Use recurrent neural networks from the first experiment.
 - Give each drone one health bar. Collisions cost health without changing handling.
 - Let players control training load and visible drone count separately.
-- Save training runs and multiple pilots per account.
+- Keep each bot's progress separate. The local game has no cloud saves or ranked races.
 - Rotate the official course monthly. Keep player-defined training rewards separate from competition scoring.
 
-The planned implementation uses Vue, Three.js, and Rust compiled to WebAssembly for browser training, with Symfony and MariaDB for accounts and persistence. For official races, Symfony queues attempts and returns an ID. A short-lived Node.js worker runs the shared Wasm module on o2switch under cron.
+The local game uses Vue, Three.js, and Rust compiled to WebAssembly. The planned account service uses Symfony and MariaDB. For official races, Symfony would queue attempts and return an ID. A short-lived Node.js worker would run the shared Wasm module on o2switch under cron.

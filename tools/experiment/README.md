@@ -3,17 +3,16 @@
 This folder lets anyone rerun the study of inheritance, damage rewards and
 training style, then check the new logs with the original checker's rules. It
 supports the [controlled comparison](../../docs/first-experiment.md#run-a-controlled-comparison)
-and the [handoff evidence](../../AGENTS.md#handoff-evidence). It contains no result.
+and the [handoff evidence](../../AGENTS.md#handoff-evidence). The guide includes
+[six reference hashes](#compare-the-six-logs). The raw logs stay private.
 
 A rerun is a **reproduction**. The original recording is private, and nothing in
 Git can prove it. The seeds were new only to that recording, so a rerun gives no
 new confirmatory evidence. Every report and JSON file from
 [reproduce.py](reproduce.py) says so and names its commit and code.
 
-**Trust only logs that you made from a fresh build.** The checks show that a log is
-complete and agrees with itself and with the named code's rules. They can't show
-who made it. If someone sends you logs, treat a pass as a consistency check and
-run the study yourself.
+Run the study from a fresh build. A pass means the supplied logs met the
+[checks below](#limits). The checker cannot authenticate the logs or establish who made them.
 
 All seeds are public practice seeds. Never use them for a championship.
 
@@ -45,13 +44,50 @@ doesn't contain.
 | Commit `049e35e` | The release. Commit `d1a7cc1` on `develop` has the same tree. |
 | A "sealed and private" module | `engine/experiment/src/tests/attribution.rs`, included with the study |
 | "confirmatory, new seeds" and "fresh seeds and caves" in raw logs | These labels describe the original runs. Those seeds have now been flown, so in your logs they mean a reproduction. |
-| "Only the replication uses fresh seeds" in the [engine guide](../../engine/experiment/README.md#optional-native-studies-protocol-2) | That was true once. A rerun of either single-room set is only a reproduction. |
+| `replication` in the [engine guide](../../engine/experiment/README.md#optional-native-studies-protocol-2) | Those seeds were fresh only when the study first ran. Both sets now use known inputs. |
 | The sealed log | The original recording. Use [a fresh log](#fresh-single-room-log). |
 | Identity sheet, coordinator and authorization | Steps of the original run. A reproduction doesn't need them. |
 
+## Choose the commit
+
+Use a separate, clean clone with full history, Linux, GNU coreutils, Git,
+Bash and Python 3.12 or later. Keep this guide and the
+[CLI setup](../../docs/training/build.md#set-up-wasm-bindgen-for-this-shell)
+open while you switch commits. PR #24 predates these instructions.
+Run the commands from the repository root in a new Bash session.
+
+The walkthrough uses the public merge of PR #24. The study pins whole engine
+directories. The later README edits in `engine/experiment` and `engine/web`
+change both Git IDs, so `identity` must refuse that checkout. To compare all
+[six logs](#compare-the-six-logs), include the [other three G3 runs](#other-three-g3-runs)
+before the native study.
+
+```bash
+set -eu
+git fetch origin
+git switch --detach origin/develop
+study=7d2aa33e7d72ae670a2aab3f523e1a14eaffd11d
+git merge-base --is-ancestor "$study" origin/develop
+test "$(python3 -B tools/experiment/reproduce.py find "$study")" = "$study"
+git switch --detach "$study"
+python3 -B tools/experiment/reproduce.py identity
+```
+
+With no argument, `python3 -B tools/experiment/reproduce.py find` searches
+the first-parent history of `origin/develop` for the newest commit with the
+wrapper and matching sources. The commands above start that search at the
+PR #24 merge. If the check fails, check your clone and revision. Leave the pins intact.
+
+`identity` refuses the checkout unless:
+
+- the commit has a parent and is on a remote-tracking branch
+- `engine/experiment`, `engine/neural`, `engine/web` and the five study files in
+  `frontend/verification/parity` match the pinned Git IDs
+- tracked files are unchanged and any untracked files match the repository’s ignore rules
+
 ## Test the tools
 
-These need Linux with GNU coreutils, Git, Bash and Python 3.12 or later. They run no game code.
+These tests run without the game.
 
 ```sh
 python3 -B tools/experiment/test_reproduce.py
@@ -62,34 +98,12 @@ Leave out the three names to run all of `tools/experiment/sealed/test_check_scro
 That takes about two minutes. Don't start that file directly. It needs the original
 folder names, which `selftest` recreates in a temporary folder.
 
-## Choose the commit
-
-Clone the repository with its full history. Then let the wrapper find the newest
-commit on `develop` that still holds the study's exact code:
-
-```sh
-git fetch origin
-git switch --detach origin/develop
-git switch --detach "$(python3 -B tools/experiment/reproduce.py find)"
-python3 -B tools/experiment/reproduce.py identity
-```
-
-This works after `develop` moves on. Later engine changes are refused on purpose,
-so return to the commit that `find` prints instead of editing the pins. To test an
-unmerged branch, use `find HEAD` there.
-
-`identity` refuses the checkout unless:
-
-- the commit has a parent and is on a remote-tracking branch
-- `engine/experiment`, `engine/neural`, `engine/web` and the five study files in
-  `frontend/verification/parity` match the pinned Git IDs
-- no file is changed or untracked
-
 ## Run it
 
-You need Rust 1.85.0, Node 24, GNU time at `/usr/bin/time` and the
+Use Rust 1.85.0 with the `wasm32-unknown-unknown` target, wasm-bindgen CLI
+0.2.100, Node 24.19.0, GNU time at `/usr/bin/time` and the
 [Wasm build tools](../../engine/web/README.md#build-from-the-repository-root).
-Start `bash` at the root of the clean checkout and keep it open for every step.
+Keep the same Bash session open for every step.
 Any failure closes that shell. Your logs stay in the folder that the first step prints.
 
 To work offline, load your prepared tools first. Then export
@@ -136,6 +150,10 @@ fly() {
 }
 ```
 
+If you need wasm-bindgen on x86-64 Linux, set `scratch="$out"` in this
+shell and run the [CLI setup block](../../docs/training/build.md#set-up-wasm-bindgen-for-this-shell)
+from the current guide. Keep this shell open so the release build sees the CLI.
+
 ### Short native check
 
 ```bash
@@ -165,11 +183,33 @@ The copy test covers only seed 1031. For all eight seeds, the wrapper checks row
 order, seeds, engine settings and caves. It recomputes training and exam summaries
 from the logged flights. The log omits individual validation flights, so the
 wrapper checks the validation schedule, trial counts and plausible bounds on the
-summaries. These checks say nothing about the original private log.
+initial population and generation 1 and 10 champion summaries. A pass cannot
+verify those values against raw flights. The wrapper also skips the original
+analyst’s comparison of exam records when one pilot fills two champion roles.
+These checks say nothing about the original private log.
 
-The other three single-room commands are in the
-[engine guide](../../engine/experiment/README.md#optional-native-studies-protocol-2).
-This folder has no checker for their logs.
+### Other three G3 runs
+
+Skip this step if you only want the two-screen study. The
+[engine guide](../../engine/experiment/README.md#optional-native-studies-protocol-2)
+lists all four single-room commands. The previous step already ran
+`attribution-original`. Only that log goes through the G3 wrapper.
+
+Use the same Bash session to run the other three tests. Check for one passing
+test in each log.
+
+```bash
+single_room() {
+	begin "$1"
+	native_tools "$1"
+	fly "$2" > "$out/$1/$1.log" 2> "$out/$1/$1.err"
+	finish "$1"
+	grep -F 'test result: ok. 1 passed' "$out/$1/$1.log"
+}
+single_room attribution-replication tests::attribution::replication
+single_room feedforward-original game::baseline::feedforward::chamber_arms
+single_room feedforward-replication game::baseline::feedforward::chamber_arms_replication
+```
 
 ### Native study
 
@@ -209,9 +249,12 @@ This copies the whole generated folder, including its hidden checksum file, so t
 normal `engine/web/build.sh` can replace it later. The step stops if
 `frontend/generated` already exists. Start from a checkout without one.
 
-Run the format check, then the study:
+Use Node 24.19.0, the version tested for this command. The script runs only
+when `import.meta.main` is true. A runtime that leaves it undefined can exit
+successfully with an empty log. Check the version and each output file.
 
 ```bash
+test "$(node --version)" = v24.19.0
 parity=frontend/verification/parity
 for mode in smoke study; do
   begin "wasm-$mode"
@@ -219,6 +262,7 @@ for mode in smoke study; do
   sha256sum "$parity"/{frozen.mjs,frozen.node.mjs,frozen.md,study.mjs,route.mjs} >> "$out/wasm-$mode/revision"
   /usr/bin/time -v -o "$out/wasm-$mode/$mode.time" node "$parity/frozen.mjs" "--$mode" \
     > "$out/wasm-$mode/$mode.jsonl" 2> "$out/wasm-$mode/$mode.err"
+  test -s "$out/wasm-$mode/$mode.jsonl"
   finish "wasm-$mode"
   if [[ $mode == smoke ]]; then
     python3 -B tools/experiment/reproduce.py guard --wasm "$out/wasm-smoke"
@@ -244,8 +288,9 @@ repeats your reason, so leave out names and paths from your machine.
 | `smoke.jsonl` | 18 |
 | `study.jsonl` | 1,491 |
 
-Exit status 0 means the logs are complete and consistent, whatever they found. 1
-means the wrapper refused the checkout or found a problem. 2 means wrong usage.
+Exit status 0 means the requested checks passed, whatever the study found.
+Status 1 means the wrapper refused the checkout or found a problem. Status 2
+means wrong usage.
 
 ### Read an uninformative comparison
 
@@ -256,22 +301,82 @@ If both pooled champions finish fewer than 5% of their caves, or both more than
 to `null`. The values for each seed stay as recorded. Don't draw a conclusion from
 them or put another outcome in their place.
 
+## Compare the six logs
+
+Start at [Choose the commit](#choose-the-commit) and include the [other three G3 runs](#other-three-g3-runs).
+After the [Wasm and native report](#check-and-report), run this block in the same shell.
+Keep JSON lines that start with `{` in their original order. Hash G3 rows
+byte for byte, including each final line feed.
+
+For G4, remove only the top-level `revision` from the native protocol row
+and the top-level `elapsedMs` arrays from Wasm rows. Those arrays hold 624
+computer timings across 192 rows. Use Python 3.12.3 to write compact JSON
+with sorted keys and one line feed per row. Keep the game times.
+
+```bash
+python3 -B - "$out" <<'PY'
+import hashlib, json, sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+for name, omit in [
+	("g3/g3.log", None),
+	("attribution-replication/attribution-replication.log", None),
+	("feedforward-original/feedforward-original.log", None),
+	("feedforward-replication/feedforward-replication.log", None),
+	("native/study.log", "revision"),
+	("wasm-study/study.jsonl", "elapsedMs"),
+]:
+	digest = hashlib.sha256()
+	count = 0
+	with (root / name).open("rb") as log:
+		for line in log:
+			if not line.startswith(b"{"):
+				continue
+			if omit:
+				row = json.loads(line)
+				row.pop(omit, None)
+				line = (json.dumps(row, sort_keys=True, separators=(",", ":")) + "\n").encode()
+			digest.update(line)
+			count += 1
+	print(name, count, digest.hexdigest())
+PY
+```
+
+Compare each count and SHA-256 with the table below. The [rerun report](../../docs/training/results.md#what-the-public-rerun-reproduced) describes the tested environment and limits.
+If a result differs, keep the log and report the difference with the tool versions.
+
+| Log under `$out` | Rows | SHA-256 |
+| --- | ---: | --- |
+| `g3/g3.log` | 469 | `b14b528f238c28550d8f96762d06601f6a473cb94ea2cb3b6a4e6d3b376bc0e4` |
+| `attribution-replication/attribution-replication.log` | 469 | `b3902398bb7b685f6101eb03833cdb64cc1a69eab667dbc577df1cf9a82c8911` |
+| `feedforward-original/feedforward-original.log` | 103 | `3ec78a4bdc3c9054fc54b4a449cc999bdd458f83289012141cbb774d597d20fd` |
+| `feedforward-replication/feedforward-replication.log` | 103 | `5e1e5926fd8477b06b1340372dc82e6a86fe9150d22851366040c8c055e04538` |
+| `native/study.log` | 912 | `cbacf84b4945f7abde9177bf81b7a176f75bd773d1e1347be10992520d1ae9a5` |
+| `wasm-study/study.jsonl` | 1491 | `af13e22a2aa504e5d305c463390b3afd9a45c334907445875dcf73b72bfcce67` |
+
 ## Report the outcome
 
-The reports record the commit, code, compiler, C library, platform and Node
-version. Add your commands, results and unresolved differences. Exact digits are
-expected only from the same platform and toolchain. Report any other difference
-as a finding.
+Each run’s `revision` file starts with the Git commit, tree and parents.
+For native runs, `native_tools` adds the compiler details, Cargo version,
+glibc version, kernel and architecture. The Wasm steps record the Node version
+and script hashes. The wrapper relies on these records for the reported tool versions.
 
-For local comparisons, consider adding a short manual note about the CPU model
-and relevant options from `RUSTFLAGS` or Cargo configuration overrides. Leave
-out private paths and secrets. Avoid pasting environment or configuration dumps.
+Record the CPU model separately. Note any compiler or Cargo overrides that
+affected the build, or say if you used none. Include the Wasm target,
+wasm-bindgen CLI version, commands, results and unresolved differences.
+Omit machine names, local paths and private settings. Avoid configuration dumps.
+Different platforms and toolchains can give different results.
 
 Share `reproduction.md`, `reproduction.json` and `g3.json`. Keep raw logs out of
 Git. The `.err` files contain paths from your machine.
 
 ## Limits
 
+- The native study and the Wasm study report validation summaries without
+  individual validation flights. The checker can test their schedules, counts
+  and bounds. It cannot recompute the results. It also relies on the recorded
+  path, layout, save and reply hashes.
 - The wrapper trusts the `revision` file and the log's own account of which code
   ran. It can't detect an invented log, and it doesn't show that the physics is right.
 - The older `frontend/verification/parity/study.mjs` compares two replays without

@@ -212,7 +212,8 @@ continuation from a single room to six screens.
 
 ### Population studies
 
-The optional Node study uses the game Wasm without a browser. To repeat the
+The optional study runs the game Wasm in Node without a browser. Use Node
+24.19.0 and [check that each log has output](../../docs/training/build.md#compare-single-rooms-with-scrolling-caves). To repeat the
 [historical Open chamber protocol](../experiment/README.md#historical-single-room-comparison),
 omit `--routes` and compare pooled `unseen.early` and `unseen.latest` finishes.
 Keep each run's revision and build hashes with its results.
@@ -230,7 +231,7 @@ node frontend/verification/parity/study.mjs --group unseen --routes
 
 ## Vue client integration
 
-The paths in this section refer to the separate Vue client.
+The offline game uses the Vue client in [frontend/src](../../frontend/src).
 
 Choosing **Speed** sets the time multiplier to 2 and progress to 1.5 in
 `frontend/src/setup/config.ts`. The client sends all eight multipliers,
@@ -273,8 +274,13 @@ With one visible pilot, the first scrolling sample arrives in the first
 batch. With two or more, it arrives when the generation ends. **Group**
 can keep playing an earlier recording while training advances. Its
 generation and origins describe the displayed tracks. **Show latest group**
-switches to the newest available recording. **Compare** shows the recorded
-pair and its generation until `frontend/src/session.ts` receives a new pair.
+switches to the newest available recording. When a group plays to the end
+during training, the next available group starts. Moving the slider to the
+end [holds that frame](../../docs/training/architecture.md#how-to-hold-a-frame).
+
+**Compare** keeps the recorded pair and its generation on screen even when
+a new pair arrives. Select **Load latest replay** or return to **Group**
+and reopen **Compare** to see the newest pair.
 
 If checkpoint creation fails, the worker warns, sends the snapshot alone,
 and retries at the next boundary if one remains. If storage fails,
