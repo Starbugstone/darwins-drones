@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onDeactivated, ref, watch } from '
 import { frameAt } from '../activity/measurements'
 import type { BotMeta } from '../bot-store'
 import type { Champion } from '../brain-data'
+import { useGuestView } from '../shell/guestView'
 import type { Comparison, Lang } from '../types'
 import { copy, formats, unitName, type Copy } from './copy'
 import { isUnit, layers, parameterCount, type Gate, type Target } from './layout'
@@ -26,6 +27,7 @@ const props = defineProps<{
   lang: Lang
   reduced: boolean
 }>()
+const guest = useGuestView()
 const text = computed(() => copy[props.lang])
 const fmt = computed(() => formats(props.lang))
 
@@ -188,7 +190,7 @@ const lines = computed(() => {
         </button>
         <button type="button" data-testid="network-mode-memory" :aria-pressed="mode === 'memory'" :disabled="!flight" @click="mode = 'memory'">
           <strong>{{ text.recorded }}</strong><em>{{ text.recordedCount }}</em>
-          <span>{{ flight ? text.recordedNote : text.noRecording }}</span>
+          <span>{{ flight ? text.recordedNote : guest.status ? text.noRecording : text.noRecordingLibrary }}</span>
         </button>
       </div>
 
