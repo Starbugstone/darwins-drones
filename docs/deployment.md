@@ -51,12 +51,16 @@ Check for **Saved here** in the **Bot** panel before closing. Training stops whe
 
 Every push to `develop` that passes [CI](../.github/workflows/ci.yml) publishes the game built from that commit. Nothing is pinned, so a merged pull request needs no second one. If another push arrives first, only the newest commit is published. Pull requests into `develop` run the same checks and never publish.
 
+GitHub merges a pull request into `develop` only when its `hosting` and `game` checks have passed on top of the latest `develop`. Nobody can bypass that rule, so the full [game checks](../.github/workflows/game-checks.yml) have always run on the files that get published. Keep both job names: without a check of that name, nothing can merge until the rule changes. [ci-reach.test.mjs](../frontend/verification/correct/ci-reach.test.mjs) checks them.
+
 1. **Build twice.** The [build script](../scripts/build-preprod.sh) makes two clean copies of the commit, each with its own crates, packages and output. It uses Rust 1.85.0, wasm-bindgen 0.2.100, Node 24.19.0 and the locked dependencies. The two web archives must match byte for byte. No build runs with write access or on the host.
 2. **Check the archive.** The [archive rule](../scripts/check-web-archive.sh) allows one page of up to 640 KiB and one script of up to 4 MiB, each with a fixed path, mode, owner and time. Anything else stops the release, such as a link, hidden file, source map or separate worker. So does any marker of the local account client. The game may explain future accounts, but the opt-in local account build and its server must stay out of preprod.
-3. **Rehearse the release.** The [disposable deployment](../tests/o2switch/site-test.sh) runs the real publisher and controller, and compares every file that Apache serves with the second build. It then [plays the game and follows a saved bot](#rehearsing-the-upgrade-and-rollback) through an upgrade and a rollback.
+3. **Rehearse the release.** The [disposable deployment](../tests/o2switch/site-test.sh) runs the real publisher and controller, and compares every file that Apache serves with the second build. It then [plays the game and follows two saved bots](#rehearsing-the-upgrade-and-rollback) through an upgrade and a rollback.
 4. **Hand over.** The build job gives the publish job the archive's SHA-256 and the artifact that the rehearsal started from. The [publisher](../scripts/publish-artifact.sh) refuses any other archive, applies the archive rule again before it unpacks anything, and stops if `deploy-preprod` has moved since the rehearsal. Pull requests test the [raw tar transfer](https://github.com/actions/upload-artifact/tree/v7.0.2#permission-loss) by downloading the same run's archive and comparing it byte for byte.
 
 A push that changes nothing in `public/` or the installer publishes nothing, so a change to the documents doesn't use one of the three releases on the host. `/release.txt` and `source.json` name **the last commit that changed what preprod serves**, which can be older than `develop`.
+
+If a deployment fails on the host, preprod stays on the old game until someone runs [`retry`](#maintenance) or the game next changes. A change to the documents no longer starts another attempt, because it creates no new artifact.
 
 If the publisher says that `deploy-preprod` has moved, or the one-day Actions artifact has expired, run the whole workflow again on the current head.
 
@@ -68,15 +72,18 @@ Every pull request into `develop` and every push to it releases three games in t
 
 One browser profile first visits the new release. A second tab must refuse to start another bot and reopen the first tab’s save on retry. Profile offers no sign-in. The game requests only static assets and the page. After reload, Brain must read the same bot’s saved champion.
 
-A second profile follows one bot through every release. After each change of release and each reload, the bot's name, ID, generations, scores, checkpoint and look must be exactly as they were left. So must the older bot and the profile. Only the first playable game's older rounding of two scores is allowed for.
+Two more profiles then go through the releases side by side. Each player trains two bots in the first playable game and later chooses one. The first player chooses in the game on preprod now, and the second waits for the new release. Without the second player, a game that breaks this choice could reach preprod, and no later game could then be rehearsed.
 
-| Release | What the player does |
-| --- | --- |
-| First playable game | Trains two bots |
-| Game on preprod now | Chooses one bot, asks the browser to remember the profile, saves a look, puts it on the bot and trains |
-| New release | Finds the same bot and look, sees Pip in the Workshop with every reward locked, changes the look and trains |
-| Game on preprod now, after a rollback | Finds the new progress and the new look, then trains again |
-| New release, on return | Finds the bot as the other game left it |
+After each change of release and each reload, the bot's name, ID, generations, scores, checkpoint and look must be exactly as they were left. So must the older bot and the profile. Only the first playable game's older rounding of two scores is allowed for.
+
+| Release, as the log names it | First player | Second player |
+| --- | --- | --- |
+| The first playable game | Trains two bots | Trains two bots |
+| The game already on preprod | Chooses one bot, asks the browser to remember the profile, saves a look, puts it on the bot and trains | Waits |
+| The new release | Finds the same bot and look | Chooses a bot and does the same there |
+| | Sees Pip in the Workshop with every reward locked, changes the look and trains | The same |
+| The game already on preprod, after a rollback | Finds the new progress and the new look, then trains again | The same |
+| The new release, on return | Finds the bot as the other game left it | The same |
 
 If any of this fails, nothing is published. A new save format therefore needs a compatible recovery build on preprod first. Never convert a newer save back automatically, clear storage or ask players to erase a bot to recover.
 
@@ -84,22 +91,34 @@ One set of scripts plays every release: [play-preprod.mjs](../tests/o2switch/pla
 
 ### If the rehearsal fails
 
-Preprod keeps the game it has, so players notice nothing. If the new game broke the save, fix the game. Otherwise the way out is a rerun or an ordinary pull request. Nobody needs the host. Never push to `deploy-preprod` by hand or switch the rehearsal off.
+Preprod keeps the game it has, so players notice nothing. Every way out is a rerun or an ordinary pull request. Nobody needs the host. Never push to `deploy-preprod` by hand or switch the rehearsal off.
 
 | What the log shows | What to do |
 | --- | --- |
 | A download, an install or a timeout failed | Choose **Re-run all jobs** on the newest `develop` run. |
 | `deploy-preprod has moved since the save rehearsal` | The same. Another run published first, so saves must be rehearsed from that game. |
 | The script can't find a control that a player can see and use | Fix the script in a pull request, so that it accepts both the old and the new control. Merging the fix publishes the game. |
-| The rehearsal stops in the game already on preprod, before it reaches the new one | Skip that game once, as described below. |
+| `Stopped`, while playing **the game already on preprod** | Skip that game once, as described below. |
+| `Stopped`, while playing **the new release** | Fix the new game. |
+| `Stopped`, while playing **the game already on preprod, after a rollback** | Fix the new game. It left a save that the other game can't use, so players would lose progress after a rollback. **Never skip a game for this.** |
 
-In the last case every pull request fails, even one that reverts the new game. A host rollback doesn't help, because the rehearsal starts from the `deploy-preprod` branch. **Skipping a game leaves its saves untested, so the owner must agree each time.**
+The script prints a `Now playing` line for each release. The last three rows assume that a rerun stops in the same place and that the script itself is right.
 
-1. List the artifacts with `git log origin/deploy-preprod`. The first one is the game to skip. Choose the newest one below it that serves a different game and still plays.
-2. In [build-preprod.sh](../scripts/build-preprod.sh), put both full commit IDs in the line `skipped='' older=''`. Name the skipped game and the owner's agreement in the pull request.
-3. Merge it. CI follows a bot from the older game to the new one, shows a warning that names the skipped artifact, and publishes as usual.
+If the game already on preprod can't be played, every pull request fails, even one that reverts the new game. A host rollback doesn't help, because the rehearsal starts from the `deploy-preprod` branch. **Skipping a game leaves its saves untested, so the owner must agree each time.**
 
-The line stops applying by itself once preprod has a newer artifact. Empty it in the next pull request.
+1. Find the two artifacts:
+
+   ```bash
+   git fetch origin deploy-preprod
+   git rev-parse FETCH_HEAD                               # skipped
+   git log --format='%H %s' FETCH_HEAD -- public | head   # older: the second entry
+   ```
+
+   Each entry in that list is a different game. If the second one can't be played either, take the third.
+2. Work in the pull request that fixes or reverts the broken game. In [build-preprod.sh](../scripts/build-preprod.sh), put both full IDs in the line `skipped='' older=''`. Name the skipped game and the owner's agreement in the description. Don't merge the line without the fix: it would publish nothing and could then skip saves for an unrelated game.
+3. Merge it. CI follows the bots from the older game to the new one, shows a warning that names the skipped artifact, and publishes as usual.
+
+The line stops applying once preprod has a newer artifact. CI then prints a notice until a pull request empties it.
 
 ### Test locally
 
@@ -180,7 +199,7 @@ The controller checks static delivery only. After a preprod release, check that 
 
 Rolling back the files leaves browser saves in place. There are two ways.
 
-**Revert the pull request.** This is the usual way, and it needs nobody on the host. Revert it on `develop` like any other change. CI builds the earlier game again, rehearses saves from the current game to it and publishes it. It works for a game of any age, including one that has left the host. If the rehearsal fails, the earlier game can't keep today's saves, so fix the current one instead.
+**Revert the pull request.** This is the usual way, and it needs nobody on the host. Revert it on `develop` like any other change. CI builds the earlier game again, rehearses saves from the current game to it and publishes it. It works for a game of any age, including one that has left the host. If its rehearsal fails, see [If the rehearsal fails](#if-the-rehearsal-fails). When the cause is a save that the earlier game can't use, fix the current game instead.
 
 **Go back on the host.** This is the quickest way, but only the three latest games are there. Each was rehearsed only with the one before it, so go back one release at a time. Revert the pull request afterwards, or the next release will contain the fault again.
 

@@ -29,6 +29,8 @@ start=$served
 if [[ "$served" == "$skipped" ]]; then
   start=${older:?Name the older artifact to start from}
   echo "::warning::Saves from the game on preprod ($skipped) are not rehearsed. Starting from $older instead."
+elif [[ -n "$skipped" ]]; then
+  echo "::notice::Preprod no longer has $skipped, so nothing is skipped. Empty that line in build-preprod.sh."
 fi
 fetch_artifact "$start" served
 
