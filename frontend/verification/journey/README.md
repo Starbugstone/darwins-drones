@@ -53,7 +53,7 @@ Compare `chamber-full`, `chamber-scroll`, `chamber-follow` and `chamber-restored
 
 English desktop and French mobile briefly resize to 320 CSS pixels for `compact-training` and `compact-comparison`. These captures show the flight panel with its controls. The journey checks label bounds. Inspect the canvas tags for overlap.
 
-The keyboard check opens the credits footer and the first license, then closes both. The `notices` entry records page width and license overflow, including French at 320 CSS pixels.
+The English and French keyboard checks open the credits at 320 CSS pixels with larger text. `creditsFocus` records the outline around the open credits, the first entry closed and open, and the next closed entry. The outline must stay inside the page and clear the neighbouring text, allowing half a pixel for rounding. `notices` records page width and license overflow. The check closes the license and credits, then restores the text size and viewport.
 
 The replay legend and result cards must agree on each champion’s origin and recorded generation. The accessible scene description must pair each title with the correct line style and final HP. Activity uses shorter headings and a separate generation label. Inspect `mobile-first-comparison.png` and `mobile-inherited-comparison.png` at the starting position for overlapping tags. Compare `last-recorded-scene` with `last-recorded` to review the earlier replay.
 
