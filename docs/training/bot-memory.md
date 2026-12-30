@@ -103,7 +103,7 @@ The game saves bot populations and histories in IndexedDB without requiring a pr
 
 The game uses separate `localStorage` keys for the profile, display choices, sound volumes, and Workshop buttons.
 
-- If you tick **Remember me in this browser** and select **Save profile**, the game stores your nickname, character name, and workshop look under `darwins-drones.profile.v1`. **Forget saved profile** leaves bots and display choices intact.
+- If you tick **Remember me in this browser** and select **Save profile**, the game stores your nickname, character name, and workshop look under `darwins-drones.profile.v1`. **Forget saved profile** asks you to confirm. It leaves bots and display choices intact.
 - The game saves your explicit language, text size, motion, health bar, and graphics choices under `darwins-drones.display.v1`, even without a saved profile. If storage fails, the changes still apply in this tab.
 - The game saves the five [sound volumes](pip-reactions.md#turn-on-sound) under `darwins-drones.sound.v1` when you change one. It does not save whether sound was on.
 - The game saves whether you turned off **Workshop sound** or paused Pip there under `darwins-drones.workshop.v1`.
