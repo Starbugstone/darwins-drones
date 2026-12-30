@@ -12,7 +12,7 @@ const props = defineProps<Preferences & {
   bot?: string
   use2d?: boolean
 }>()
-const emit = defineEmits<{ saved: []; live: [on: boolean] }>()
+const emit = defineEmits<{ saved: []; live: [on?: boolean] }>()
 const access = useAccess()
 const { outfit, trying, tryOn, celebrate, hooks } = useWardrobe(access)
 defineExpose({ celebrate })
@@ -80,7 +80,7 @@ watch([places, live, trying], () => {
     <slot />
     <div ref="root" />
     <template v-if="places && outfit">
-      <Turntable :places :outfit :lang :reduced :use2d @live="live = $event; emit('live', $event)" />
+      <Turntable :places :outfit :lang :reduced :use2d @live="live = !!$event; emit('live', $event)" />
       <Teleport :to="places.rewards"><RewardShelf :lang :access :live :trying @try-on="show" /></Teleport>
       <Teleport :to="places.nameNote">{{ t.name }}</Teleport>
       <!-- What the page says about the bot, and its button to dress it. Both

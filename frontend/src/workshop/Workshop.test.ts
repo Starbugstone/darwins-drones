@@ -107,7 +107,7 @@ async function open(options: { access?: Access; reduced?: boolean; use2d?: boole
   const props = reactive({ lang: 'en' as 'en' | 'fr', large: false, reduced: !!options.reduced, use2d: !!options.use2d, bot: 'a' })
   const page = reactive({ here: true })
   const access = shallowRef(options.access ?? noAccounts)
-  const shop = shallowRef<InstanceType<typeof Workshop>>(), lives: boolean[] = []
+  const shop = shallowRef<InstanceType<typeof Workshop>>(), lives: (boolean | undefined)[] = []
   const names = ['scene', 'portrait', 'controls', 'rewards', 'nameNote', 'wearing', 'wear'] as const
   const places = Object.fromEntries(['view', ...names].map(name => [name, new Item()])) as Record<keyof WorkshopPlaces, Item>
   places.view.children = names.map(name => places[name])
@@ -124,7 +124,7 @@ async function open(options: { access?: Access; reduced?: boolean; use2d?: boole
   const app = renderer.createApp({
     setup() {
       provideAccess(access)
-      return () => h(KeepAlive, null, { default: () => page.here ? h(Workshop, { ...props, ref: shop, onLive: (on: boolean) => { lives.push(on) } }, about) : h({ render: () => h('aside') }) })
+      return () => h(KeepAlive, null, { default: () => page.here ? h(Workshop, { ...props, ref: shop, onLive: (on?: boolean) => { lives.push(on) } }, about) : h({ render: () => h('aside') }) })
     },
   })
   app.use(createPinia())
@@ -531,7 +531,33 @@ it.each(['while she is away', 'as the page opens again'])('never shows her in an
   expect(scenes).toHaveLength(2)
   expect(scenes[1].dress).toHaveBeenCalledWith(expect.objectContaining({ palette: 'orchid' }), false)
   expect(view.angle()).toEqual(angle)
-  expect(view.lives).toEqual([true, false, true])
+  expect(view.lives).toEqual([true, undefined, true])
+})
+
+it('reports a failure only once 3D has failed, never while it is built again', async () => {
+  const view = await open()
+  await view.leave()
+  view.page.here = true
+  await nextTick()
+  // Her picture stands in, so she is still on show.
+  expect(view.lives).toEqual([true])
+  await painted()
+  expect(view.lives).toEqual([true])
+
+  scenes[1].canvas.dispatchEvent(new Event('webglcontextlost'))
+  expect(view.lives).toEqual([true, false])
+  await view.leave()
+  view.page.here = true
+  await nextTick()
+  // The next try has not begun, and could go either way.
+  expect(scenes).toHaveLength(2)
+  expect(view.lives).toEqual([true, false, undefined])
+  vi.mocked(createScene).mockReturnValueOnce(undefined)
+  await painted()
+  expect(view.lives).toEqual([true, false, undefined, false])
+  await view.leave()
+  await view.back()
+  expect(view.lives).toEqual([true, false, undefined, false, undefined, true])
 })
 
 it('shows the flat portrait when there is no picture to keep, no 3D to return to, or 2D was chosen elsewhere', async () => {
@@ -545,24 +571,27 @@ it('shows the flat portrait when there is no picture to keep, no 3D to return to
   await view.leave()
   flat()
   await view.back()
-  expect(view.lives).toEqual([true, false, true])
+  expect(view.lives).toEqual([true, undefined, true])
 
   await view.leave()
-  expect(view.lives).toEqual([true, false, true])
+  expect(view.lives).toEqual([true, undefined, true])
   vi.mocked(createScene).mockReturnValueOnce(undefined)
   await view.back()
   flat()
-  expect(view.lives).toEqual([true, false, true, false])
+  expect(view.lives).toEqual([true, undefined, true, false])
 
   page.dispatchEvent(new Event('visibilitychange'))
   await view.leave()
   view.props.use2d = true
+  // The page hears of it as it opens, before anything is painted.
+  view.page.here = true
   await nextTick()
   await nextTick()
   flat()
-  await view.back()
+  await painted()
   flat()
-  expect(view.lives).toEqual([true, false, true, false, true, false])
+  // 2D is the player's choice. That is no failure either.
+  expect(view.lives).toEqual([true, undefined, true, false, true, undefined])
 })
 
 it('releases everything when it goes for good', async () => {
@@ -571,6 +600,7 @@ it('releases everything when it goes for good', async () => {
   unmount!()
   unmount = undefined
   expect(made.dispose).toHaveBeenCalledTimes(1)
+  await painted()
   expect(frames.size).toBe(0)
   view.places.view.dispatchEvent(new Event('pointerleave'))
   page.dispatchEvent(new Event('visibilitychange'))
@@ -617,7 +647,7 @@ it('swaps between 2D and 3D, and recovers after the graphics card drops the page
   expect(scenes[1].dispose).not.toHaveBeenCalled()
   props.use2d = true
   await nextTick()
-  expect(lives).toEqual([true, false, true, false])
+  expect(lives).toEqual([true, false, true, undefined])
   expect(scenes[1].dispose).toHaveBeenCalledTimes(1)
   expect(frames.size).toBe(0)
 })

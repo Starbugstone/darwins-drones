@@ -7,7 +7,7 @@ import { Item, renderer } from '../workshop/testPage'
 import Bot from './Bot.vue'
 
 // Display settings asks each page what draws it. Of the three bot pages, only Workshop has a scene.
-const stage = vi.hoisted(() => ({ show: (_on: boolean) => {}, route: { name: 'bot', query: {} } }))
+const stage = vi.hoisted(() => ({ show: (_on?: boolean) => {}, route: { name: 'bot', query: {} } }))
 const { nothing } = vi.hoisted(() => ({ nothing: () => ({ default: { render: () => null } }) }))
 vi.mock('../runtime', () => ({ startTraining: vi.fn() }))
 vi.mock('../bot-store', () => ({ listBots: vi.fn(), loadBot: vi.fn(), saveBot: vi.fn() }))
@@ -61,6 +61,16 @@ it('reports 3D Pip on the Workshop page alone, and her flat portrait when 3D is 
   // The Workshop keeps its scene while another bot page is open.
   stage.route.name = 'workshop'
   expect(await last()).toEqual(['webgl2'])
+  // Built again, so nobody knows yet. That must not read as a failure.
+  stage.show(undefined)
+  expect(await last()).toEqual(['starting'])
+  stage.show(false)
+  expect(await last()).toEqual(['2d'])
+  stage.show(undefined)
+  expect(await last()).toEqual(['starting'])
+  use2d.value = true
+  expect(await last()).toEqual(['2d'])
+  use2d.value = false
   stage.show(false)
   expect(await last()).toEqual(['2d'])
   // Choosing between several bots replaces the page.

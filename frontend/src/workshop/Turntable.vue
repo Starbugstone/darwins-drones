@@ -19,9 +19,9 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   /** True while her 3D stage is on show, also as the picture that stands in
-   * for it. False when 3D failed or was turned off. Until the first answer,
-   * 3D is still starting. */
-  live: [on: boolean]
+   * for it. False once 3D has failed. Undefined while that isn't known, as
+   * when it is built again. The page counts on it to report no false failure. */
+  live: [on?: boolean]
 }>()
 
 const t = computed(() => props.lang === 'fr' ? {
@@ -60,9 +60,10 @@ let frame = 0, last = 0, busy = false, flung = false
 let load = 16, light = false
 let gaze: { x: number; y: number; until: number } | undefined
 
-function setLive(on: boolean) {
-  live.value = on
-  emit('live', on)
+let told: boolean | undefined
+function tell(on?: boolean) {
+  live.value = !!on
+  if (on !== told) emit('live', told = on)
 }
 
 function start() {
@@ -70,11 +71,8 @@ function start() {
   // A canvas never gets a second context, so each start brings its own.
   const canvas = document.createElement('canvas')
   const made = createScene(canvas)
-  if (!made) {
-    setLive(false)
-    return stop()
-  }
-  canvas.addEventListener('webglcontextlost', () => { if (scene === made) stop() })
+  if (!made) return stop(true)
+  canvas.addEventListener('webglcontextlost', () => { if (scene === made) stop(true) })
   scene = made
   load = 16
   // Behind her picture she comes back as she was. Otherwise she starts afresh.
@@ -84,7 +82,7 @@ function start() {
   } else if (light) scene.lighten()
   scene.dress(props.outfit, false)
   host.value.replaceChildren(canvas)
-  if (!live.value) setLive(true)
+  tell(true)
   fit()
   wake()
 }
@@ -107,12 +105,12 @@ function leave() {
 }
 
 // The flat portrait takes over. Her voice still answers each change.
-function stop() {
+function stop(failed = false) {
   const old = scene
   scene = undefined
   rest()
   host.value?.replaceChildren()
-  if (live.value) setLive(false)
+  tell(failed ? false : undefined)
   old?.dispose()
 }
 
@@ -329,6 +327,8 @@ onMounted(() => {
 onActivated(() => {
   open = true
   wake()
+  // After an earlier failure she gets another try, and nobody knows yet how it ends.
+  if (!live.value) tell()
   afterPaint(start)
 })
 onDeactivated(() => {
