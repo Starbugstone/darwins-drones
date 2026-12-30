@@ -7,6 +7,7 @@ import { createRequire } from 'node:module'
 import { isAbsolute, join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { panel } from '../journey/deck.mjs'
+import { checkAdvanced, checkRefused, checkRestored } from './checks.mjs'
 
 const [dist, ...extra] = process.argv.slice(2)
 assert(isAbsolute(dist ?? '') && !extra.length, 'Usage: node run.mjs /absolute/frontend/dist')
@@ -171,18 +172,40 @@ async function training(page) {
   await page.getByTestId('training-action').waitFor()
 }
 
-async function reload(page) {
-  await training(page)
-  return (await page.reload()).status()
+// Read the guest's bot from the browser's storage. The page must show the same one.
+async function saved(page) {
+  await savedBot(page)
+  const bots = await page.evaluate(() => new Promise((resolve, reject) => {
+    const request = indexedDB.open('darwins-drones-bots')
+    request.onupgradeneeded = () => request.transaction.abort()
+    request.onerror = () => reject(request.error)
+    request.onsuccess = () => {
+      const db = request.result
+      const all = db.transaction('bots').objectStore('bots').getAll()
+      all.onerror = () => { db.close(); reject(all.error) }
+      all.onsuccess = () => {
+        db.close()
+        resolve(all.result.map(({ id, name, total, integrity }) => ({ id, name, total, integrity })))
+      }
+    }
+  }))
+  assert.equal(bots.length, 1, 'A guest must have one saved bot')
+  const [bot] = bots
+  const current = page.getByTestId('bot-current')
+  assert.deepEqual({
+    id: await current.getAttribute('data-id'),
+    name: await current.locator('bdi').textContent(),
+    total: Number(await page.getByTestId('bot-total').locator('b').textContent()),
+  }, { id: bot.id, name: 'Orbit', total: bot.total }, 'The page shows another bot than the saved one')
+  return bot
 }
 
-async function restored(page) {
-  await savedBot(page)
-  assert.equal(await page.getByTestId('bot-current').locator('bdi').textContent(), 'Orbit')
+async function restored(page, before) {
+  checkRestored(before, await saved(page))
   await artwork(page)
 }
 
-// Use every part of the game once. Only opening it may reach the server.
+// Use every part of the game once. Only opening it may reach the server. Give the bot it saved.
 async function tour({ page, site, step, steps, engines }) {
   await step('open', () => open(page, site.base))
   const opened = seenIn(steps, 'open')
@@ -199,23 +222,26 @@ async function tour({ page, site, step, steps, engines }) {
   await step('profile', () => profile(page))
   assert.equal(await step('levelAfterBrain', async () => { await training(page); return nextLevel(page) }), 'trained')
   assert.equal(await step('brainAgain', () => brain(page)), 'ready')
+  const bot = await step('saved', async () => { await training(page); return saved(page) })
+  assert.equal(bot.total, 3, 'Each level must add one generation')
   assert.deepEqual(seenIn(steps, ...Object.keys(steps).filter(name => name !== 'open')), [], 'Only opening the game may need the server')
 
   // Three levels and two inspections. Each needs its own worker, started from the script's copy.
   assert.equal(engines.length, 5, 'Each level and inspection must start one worker: ' + engines)
   assert.equal(new Set(engines).size, 5, 'A worker was used twice')
   assert(engines.every(url => url.startsWith('blob:' + site.base + '/')), 'A worker came from elsewhere: ' + engines)
+  return bot
 }
 
 async function visit(files, age) {
   return play(files, age, async visitor => {
     const { page, context, site, step, steps, engines } = visitor
-    await tour(visitor)
-    await step('reload', async () => { await reload(page); await restored(page) })
+    const bot = await tour(visitor)
+    await step('reload', async () => { await page.reload(); await restored(page, bot) })
     await step('newTab', async () => {
       const tab = await context.newPage()
       await open(tab, site.base)
-      await restored(tab)
+      await restored(tab, bot)
     })
     assert.equal(engines.length, 5, 'Restoring a save started the engine')
     // After the first visit the browser may ask whether a file changed, but never download it again.
@@ -228,14 +254,18 @@ async function visit(files, age) {
 async function blocked(files) {
   const works = {}
   const steps = await play(files, 0, async visitor => {
-    const { page, site, step } = visitor
+    const { page, site, step, steps } = visitor
     site.limit = 2
-    await tour(visitor)
-    works.reload = await step('reload', () => reload(page))
-    // Once the host answers again, the saved bot must still be there.
+    const bot = await tour(visitor)
+    works.reload = await step('reload', async () => (await page.reload()).status())
+    checkRefused(works.reload, steps.reload)
+    // Once the host answers again, the same bot must still be there and gain one generation.
     site.limit = Infinity
-    await step('unblocked', async () => { await page.goto(site.base + '/'); await restored(page) })
+    await step('unblocked', async () => { await page.goto(site.base + '/'); await restored(page, bot) })
     assert.equal(await step('levelAfterReload', () => nextLevel(page)), 'trained')
+    const trained = await saved(page)
+    checkAdvanced(bot, trained)
+    works.generations = [bot.total, trained.total]
   })
   return { works, steps }
 }

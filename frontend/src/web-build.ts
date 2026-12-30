@@ -62,10 +62,13 @@ export function webBuild(files = {
         const page = readFileSync(at(html), 'utf8'), code = readFileSync(at(script!), 'utf8')
         const loaded = [...page.matchAll(/<(?:script|link)\b[^>]*?\s(?:src|href)="(?!data:)([^"]*)"/g)].map(match => match[1])
         if (loaded.join() !== './' + script) this.error('The page must load only its script. Found ' + loaded.join(', '))
-        for (const [text, assets] of [[page, files.page], [code, files.script]] as const) {
+        for (const [place, text, assets] of [['page', page, files.page], ['script', code, files.script]] as const) {
           for (const asset of assets) {
-            const copies = text.split(';base64,' + readFileSync(asset, 'base64')).length - 1
+            const data = ';base64,' + readFileSync(asset, 'base64')
+            const count = (text: string) => text.split(data).length - 1
+            const copies = count(page) + count(code)
             if (copies !== 1) this.error(`The web build must embed ${basename(asset)} once. Found ${copies} copies`)
+            if (!count(text)) this.error(`The web build must embed ${basename(asset)} in its ${place}`)
           }
         }
       },

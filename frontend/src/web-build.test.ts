@@ -76,6 +76,10 @@ it.each([
   ['a font is missing', { page: 'other.webp' }, 'must embed'],
   ['the artwork is missing', { script: 'other.webp' }, 'must embed'],
   ['the engine is missing', { wasm: 'other.webp' }, 'must embed'],
+  ['a font and the artwork swap places', { page: 'pip.webp', script: 'font.woff2' }, 'must embed pip.webp in its page'],
+  ['the script has the font too', { extra: { transform: (code, id) => id.endsWith('main.js') ? code + "\nimport late from './font.woff2'\ndocument.body.dataset.late = late" : undefined } as Partial<Plugin> }, 'must embed font.woff2 once. Found 2 copies'],
+  ['the page has the artwork too', { extra: { enforce: 'pre', transform: (code, id) => id.endsWith('src/style.css') ? code + '\n.late { background: url("./pip.webp") }' : undefined } as Partial<Plugin> }, 'must embed pip.webp once. Found 2 copies'],
+  ['the page has the engine too', { extra: { transformIndexHtml: () => [{ tag: 'meta', attrs: { content: 'data:application/wasm;base64,' + engine.toString('base64') } }] } as Partial<Plugin> }, 'must embed engine.wasm once. Found 2 copies'],
   ['the worker is a separate file', { extra: { enforce: 'pre', resolveId(id, from) { if (id.endsWith('?worker&inline')) return this.resolve(id.replace('&inline', ''), from) } } as Partial<Plugin> }, 'training.worker-'],
 ])('stops the build if %s', async (_, options, message) => {
   await expect(bundle(options)).rejects.toThrow(message)
@@ -96,10 +100,10 @@ it('leaves other builds alone', async () => {
 })
 
 it.each([
-  ['build', 'production', 2], ['build', 'offline', 0], ['build', 'accounts', 0], ['serve', 'production', 0], ['serve', 'development', 0],
+  ['build', 'production', 3], ['build', 'offline', 0], ['build', 'accounts', 0], ['serve', 'production', 0], ['serve', 'development', 0],
 ] as [ConfigEnv['command'], string, number][])('sets %s in %s mode to use it %i times', (command, mode, count) => {
   const { plugins } = config({ command, mode })
-  const own = (plugins as Plugin[]).flat().filter(item => item && typeof item.apply === 'function' && ['vite:singlefile', 'web-build'].includes(item.name))
-  expect(own).toHaveLength(2)
+  const own = (plugins as Plugin[]).flat().filter(item => item && typeof item.apply === 'function' && ['vite:singlefile', 'web-build-fonts', 'web-build'].includes(item.name))
+  expect(own).toHaveLength(3)
   expect(own.filter(item => (item.apply as Function)({}, { command, mode }))).toHaveLength(count)
 })
