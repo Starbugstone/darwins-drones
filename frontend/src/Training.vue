@@ -17,6 +17,7 @@ import type { StageRenderer } from './stage/stage'
 import Setup from './components/Setup.vue'
 import Stage from './components/Stage.vue'
 import FlightPortrait from './components/FlightPortrait.vue'
+import ReplayTimeline from './components/ReplayTimeline.vue'
 import SoundControls from './components/SoundControls.vue'
 import SoundNote from './components/SoundNote.vue'
 import RunControls from './components/RunControls.vue'
@@ -214,12 +215,6 @@ const planText = computed(() => {
   }
 })
 const saved = computed(() => saveLabel(session, guest.status, props.lang))
-// Recorded cues only. Old recordings without annotations show no marks.
-const marks = computed(() => {
-  const events = sample.value?.leadEvents ?? comparison.value?.latest.tape.leadEvents ?? []
-  return duration.value ? events.filter(e => e.kind !== 'progress' && e.kind !== 'timeout')
-    .map(e => ({ ...e, at: Math.min(100, 100 * e.t / duration.value) })) : []
-})
 const outcome = (run: Run) => {
   const w = t.value.outcome
   return run.finished ? w.finished + ' ' + clock.value.format(run.ms / 1000) + ' s' : (run.hp <= 0 ? w.lost : w.unfinished) + ' ' + percent.value(run.progress) // Only a finish reaches 1, so only a finish reads 100%.
@@ -244,8 +239,7 @@ const t = computed(() => props.lang === 'fr' ? {
   deferred: 'Sans affichage en direct, la prochaine comparaison peut attendre la fin du niveau.',
   apply: 'Utiliser le style de l’atelier', applied: 'Style de l’atelier appliqué',
   sample: 'Vol enregistré', trails: 'Tracés', rays: 'Capteurs',
-  speed: 'Vitesse de lecture', timeline: 'Position de lecture',
-  play: 'Lire le vol', pause: 'Suspendre la lecture', replay: 'Revoir le vol', views: 'Vue du vol',
+  views: 'Vue du vol',
   how: 'Comment les pilotes apprennent',
   gates: 'Le centre du bot doit franchir les points de contrôle lumineux dans l’ordre, puis l’arrivée, toujours de gauche à droite.',
   reactions: 'Le portrait suit le premier pilote du groupe. Les signes + et − indiquent si l’événement rapporte ou coûte des points selon les réglages de ce vol. En comparaison, le portrait suit le champion en trait plein, sans attribution de points.',
@@ -264,14 +258,12 @@ const t = computed(() => props.lang === 'fr' ? {
   deferred: 'With live graphics off, the next comparison may wait until the level ends.',
   apply: 'Use workshop look', applied: 'Workshop look applied',
   sample: 'Recorded flight', trails: 'Trails', rays: 'Sensors',
-  speed: 'Playback speed', timeline: 'Playback position',
-  play: 'Play flight', pause: 'Pause playback', replay: 'Replay flight', views: 'Flight view',
+  views: 'Flight view',
   how: 'How pilots learn',
   gates: 'The centre of the bot must cross each glowing band from left to right, passing all checkpoints in order before the finish.',
   reactions: 'The portrait follows the first pilot in the group. A + or − shows whether the event earns or costs points under that flight’s reward settings. In Compare, the portrait follows the champion with the solid line. Test flights earn no points.',
   guide: 'Every generation tries three fresh caves. Top pilots and their variants join the next generation. All pilots take part, even off screen. Test flights never affect selection.',
 })
-const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay : playing.value ? t.value.pause : t.value.play)
 </script>
 
 <template>
@@ -305,23 +297,9 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
           <button ref="compareButton" :aria-pressed="comparing" :disabled="!session.snapshot?.comparison" data-testid="compare"
             :class="{ available: !comparing && session.snapshot?.comparison }" @click="comparing = true">{{ t.compare }}</button>
         </div>
-        <div v-if="duration" class="timeline">
-          <button :aria-label="playLabel" :title="playLabel" :disabled="frozen" @click="toggle">
-            <Icon :name="timeMs >= duration ? 'restart' : playing ? 'pause' : 'play'" />
-          </button>
-          <div class="scrub">
-            <input type="range" min="0" :max="duration" step="1" :value="timeMs" :aria-label="t.timeline"
-              :style="{ '--at': 100 * timeMs / duration + '%' }"
-              :aria-valuetext="formatTime(timeMs) + ' s'" @input="seek(($event.target as HTMLInputElement).valueAsNumber)"
-              @keydown.left.prevent="seek(timeMs - 100)" @keydown.right.prevent="seek(timeMs + 100)">
-            <span class="marks" aria-hidden="true"><i v-for="(mark, i) in marks" :key="i" :class="mark.kind" :style="{ left: mark.at + '%' }" /></span>
-          </div>
-          <span class="clock">{{ formatTime(timeMs) }}<span class="total"> / {{ formatTime(duration) }}</span> s</span>
-          <select v-model.number="speed" :aria-label="t.speed">
-            <option v-for="rate in [0.25, 0.5, 1, 2]" :key="rate" :value="rate">{{ rate.toLocaleString(lang) }}×</option>
-          </select>
-        </div>
-        <div v-else-if="session.active" class="timeline" />
+        <ReplayTimeline v-if="duration" v-model:speed="speed" :time="timeMs" :duration :playing :frozen :lang :format="formatTime"
+          :events="(comparison?.latest.tape ?? sample)?.leadEvents" @toggle="toggle" @seek="seek" />
+        <div v-else-if="session.active" class="timeline waits" />
         <div class="tools">
           <VisibleBots v-if="!comparing" :model-value="visible" :population="config.population"
             :lang @update:model-value="session.setVisible" />
@@ -443,6 +421,7 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
 
 .strip { grid-area: strip; container: flight / inline-size; min-width: 0; background: var(--void); color: var(--muted); font-size: .84rem; }
 .row { display: flex; align-items: center; gap: .5rem 1.1rem; padding: .45rem 1.25rem; }
+.controls { --pad: .45rem; padding-block: var(--pad); }
 /* When the timeline takes the first row, Tab starts there too. Only Chromium browsers know this property so far. */
 .controls { reading-flow: flex-visual; }
 .facts { flex-wrap: wrap; padding-top: 0; padding-bottom: .55rem; gap: .2rem 1.6rem; }
@@ -451,11 +430,10 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
 .early, .hint { color: var(--amber); } .latest { color: var(--cyan); }
 :deep(.pilot-line) { display: inline-block; flex: none; width: 1.7rem; border-top: 3px solid currentColor; }
 :deep(.early .pilot-line) { border-top-style: dashed; }
-.strip button, .strip select {
+.strip button {
   display: inline-flex; align-items: center; justify-content: center; gap: .45rem; min-height: 2.5rem; padding: .4rem .75rem;
   color: var(--muted); background: none; border: 1px solid var(--edge); border-radius: .45rem; font-size: .84rem; font-weight: 800;
 }
-.strip select { background: var(--void); }
 .strip button:hover:not(:disabled) { color: white; background: #1a2f51; }
 .strip button[aria-pressed=true] { color: var(--cyan); background: #15304f; border-color: #3d7a99; }
 .strip button:disabled { opacity: .55; }
@@ -464,21 +442,8 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
 .switcher button:first-child { border-radius: .45rem 0 0 .45rem; border-right: 0; }
 .switcher button:last-child { border-radius: 0 .45rem .45rem 0; }
 .switcher .available { color: var(--amber); }
-.timeline { flex: 1; display: flex; align-items: center; gap: .75rem; min-width: 0; }
-.timeline:empty { display: none; }
-.timeline > button { flex: none; width: 2.5rem; padding: 0; color: var(--cyan); font-size: 1rem; }
-.scrub { position: relative; flex: 1; min-width: 4rem; }
-.scrub input { display: block; appearance: none; width: 100%; height: 2.5rem; margin: 0; background: none; cursor: pointer; }
-.scrub input::-webkit-slider-runnable-track { height: .4rem; border-radius: 1rem; background: linear-gradient(90deg, var(--cyan) var(--at), #2a3e62 var(--at)); }
-.scrub input::-moz-range-track { height: .4rem; border-radius: 1rem; background: linear-gradient(90deg, var(--cyan) var(--at), #2a3e62 var(--at)); }
-.scrub input::-webkit-slider-thumb { appearance: none; width: 1.1rem; height: 1.1rem; margin-top: -.35rem; border-radius: 50%; background: white; border: 3px solid var(--cyan); }
-.scrub input::-moz-range-thumb { width: .8rem; height: .8rem; border-radius: 50%; background: white; border: 3px solid var(--cyan); }
-.marks { position: absolute; inset: 0 .55rem auto; height: 0; pointer-events: none; }
-.marks i { position: absolute; top: .22rem; width: .5rem; height: .5rem; margin-left: -.25rem; background: var(--cyan); transform: rotate(45deg); }
-.marks .impact { background: var(--rose); border-radius: 50%; }
-.marks .loss { background: none; border: 2px solid var(--rose); }
-.marks .finish { background: var(--gold); border-radius: 1px; transform: none; }
-.clock { font-variant-numeric: tabular-nums; white-space: nowrap; color: white; }
+.timeline { flex: 1; }
+.waits { height: 3rem; }
 .tools { display: flex; align-items: center; gap: .5rem; flex: none; margin-left: auto; }
 .tools :deep(.sound button) { min-height: 2.5rem; min-width: 2.5rem; background: none; border-color: var(--edge); }
 
@@ -547,16 +512,22 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
 }
 /* A short window has its buttons beside the cave instead of a panel, and the same controls to fit in the strip. */
 @media (min-width: 60.01rem) {
+  /* The slider and the line with its key are there from the start of a level, so the first recording resizes nothing. */
+  .controls { --key: 1.45rem; }
+  .controls:has(.timeline) { padding-bottom: calc(var(--pad) + var(--key)); }
   /* The note about a single pilot takes a line under the controls instead of covering the timeline. */
   .controls:has(small) { flex-wrap: wrap; column-gap: .5rem; }
   .controls:has(small) .tools, .controls:has(small) :deep(.visible-bots) { display: contents; }
   .controls:has(small) :deep(label) { margin-left: auto; }
   .controls:has(small) :deep(small) { order: 1; flex: 1 1 100%; max-width: none; text-align: right; }
+  .controls:has(.timeline):has(small) { padding-bottom: var(--pad); }
+  .controls:has(.timeline) :deep(small) { margin-top: var(--key); }
   /* Beside an open panel in a small window, the timeline takes its own row. It is there before the first flight too. */
   @container flight (max-width: 53rem) {
     .controls { flex-wrap: wrap; }
-    .timeline { order: -1; flex: 1 1 100%; min-height: 2.5rem; }
-    .timeline:empty { display: flex; }
+    .controls:has(.timeline) { padding-bottom: var(--pad); }
+    .controls .timeline { order: -1; flex: 1 1 100%; margin-bottom: var(--key); }
+    .controls:has(.timeline) :deep(small) { margin-top: 0; }
   }
   /* Larger text needs these to stay on two rows. */
   @container flight (max-width: 36rem) {
@@ -588,6 +559,8 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
 @media (max-width: 60rem) {
   .controls { flex-wrap: wrap; }
   .timeline { order: -1; flex: 1 1 100%; }
+  /* The line under the slider is part of its height here. */
+  .waits { --line: 1.45rem; height: calc(3rem + var(--line)); }
   .tools { flex: 1; justify-content: space-between; }
 }
 /* Held upright, the action stays under the thumb. Warnings come right after the cave, where the fixed dock never covers them. */
@@ -610,9 +583,8 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
     grid-template: 'cave run' calc(100dvh - var(--mast) - var(--timeline)) 'strip run' auto 'panel run' 1fr / minmax(0, 1fr) clamp(15rem, 32vw, 18rem);
   }
   /* The timeline keeps this height with Larger text, so the cave stays tall enough to keep Pip above the mini-map. */
-  .controls { padding-block: 4px; }
-  .timeline { min-height: min(2.5rem, 44px); }
-  .timeline :is(button, select, input) { min-height: 0; height: min(2.5rem, 44px); }
+  .controls { --pad: 4px; }
+  .waits { height: calc(min(3rem, 44px) + var(--line, 0px)); }
 }
 /* Too narrow for the mini-map and three full buttons side by side. */
 @container flight (max-width: 279px) {
@@ -620,8 +592,6 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
   .scene :deep(.camera button) { min-width: 40px; }
 }
 @media (max-width: 30rem) {
-  .timeline { gap: .5rem; }
-  .timeline select { padding-inline: .4rem; }
   .controls { gap: .5rem .4rem; }
   .switcher button { padding-inline: .35rem; }
   .tools { gap: .3rem; }
@@ -631,12 +601,5 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
   .strip .toggle, .strip :deep(.sound button) { min-width: 2.5rem; padding-inline: .4rem; }
   .controls { column-gap: .3rem; }
 }
-/* Beside the buttons on a small phone, the timeline gives way before Play or the speed menu. Its end stands for the length. */
-@container flight (max-width: 18rem) { .total { display: none; } }
-@container flight (max-width: 20rem) {
-  .controls { padding-inline: .6rem; }
-  .timeline { gap: .4rem; }
-  .timeline select { padding-inline: .3rem; }
-  .scrub { min-width: 1.5rem; }
-}
+@container flight (max-width: 20rem) { .controls { padding-inline: .6rem; } }
 </style>

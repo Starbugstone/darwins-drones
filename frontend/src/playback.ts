@@ -24,19 +24,9 @@ export function defaultCamera() {
   return { follow: false, full: false, effects: true }
 }
 
-// Only inspect the displayed tracks, once when playback reaches its end.
-// The lead already has its own ending, including a shared comparison.
-function lastOtherCrash(sample?: Sample, pair?: Comparison) {
-  if (pair) {
-    const last = pair.early.tape.frames.at(-1)
-    if (last?.hp === 0 && !sameRecording(pair)) return last.t
-  }
-  let latest = -Infinity
-  if (sample) for (let i = 1; i < sample.tracks.length; i++) {
-    const last = sample.tracks[i]!.at(-1)
-    if (last?.[4] === 0) latest = Math.max(latest, last[0]!)
-  }
-  return latest
+/** Whether anyone flies beside the lead. One flight in both roles is drawn once. */
+function accompanied(sample?: Sample, pair?: Comparison) {
+  return pair ? !sameRecording(pair) : !!sample && sample.tracks.length > 1
 }
 
 export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref<number>, reduced: Ref<boolean>, onScreen: Ref<boolean>) {
@@ -83,12 +73,11 @@ export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref
     timeMs.value = 0
   }
 
-  const duration = computed(() => {
-    const pair = comparison.value
-    if (pair) return Math.max(pair.early.ms, pair.latest.ms)
-    const tracks = sample.value?.tracks
-    return tracks?.reduce((end, track) => Math.max(end, track.at(-1)?.[0] ?? 0), 0) ?? 0
-  })
+  // The replay ends with the lead: the first pilot of the group, or the champion
+  // with the solid line. Anyone still flying then holds that pose.
+  const timeline = computed(() => flightTimeline(comparison.value ? undefined : sample.value,
+    comparison.value?.latest, session.plan?.weights))
+  const duration = computed(() => comparison.value?.latest.ms ?? timeline.value?.end ?? 0)
   const atEnd = computed(() => timeMs.value >= duration.value)
   const frozen = computed(() => !comparing.value && session.phase === 'paused')
   const held = computed(() => paused.value || frozen.value)
@@ -100,21 +89,21 @@ export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref
     timeMs.value = 0
   }
 
-  // Only natural playback can start the last expression. Other pilots
-  // keep flying and the playhead never advances beyond the recording.
-  const timeline = computed(() => flightTimeline(sample.value, comparison.value?.latest, session.plan?.weights))
+  // Only natural playback can start the last expression. The playhead never
+  // advances beyond the lead's last pose.
   const endingAge = ref<number>()
-  // Only unfinished puffs can extend the other pilots' effects past the last
-  // pose. A seek or cancelled ending shows their settled picture immediately.
-  const crashClock = ref<number>()
-  const secondaryTimeMs = computed(() => atEnd.value ? crashClock.value ?? Infinity : timeMs.value)
-  const showingEnding = computed(() => endingAge.value !== undefined || crashClock.value !== undefined)
+  // The other pilots' smoke, sparks and crashes clear during that expression,
+  // while their poses stand still. A seek or cancelled ending shows the settled
+  // picture immediately.
+  const othersClock = ref<number>()
+  const secondaryTimeMs = computed(() => atEnd.value ? othersClock.value ?? Infinity : timeMs.value)
+  const showingEnding = computed(() => endingAge.value !== undefined || othersClock.value !== undefined)
   const ticking = computed(() => playing.value || showingEnding.value)
   watch([() => timeline.value?.track, held, onScreen], () => {
     endingAge.value = undefined
   }, { flush: 'sync' })
   watch([sample, comparison, held, onScreen, reduced, () => camera.value.effects], () => {
-    crashClock.value = undefined
+    othersClock.value = undefined
   }, { flush: 'sync' })
 
   // At most the displayed tracks and the worker's newest batch stay alive.
@@ -149,7 +138,7 @@ export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref
   function toggle() {
     if (atEnd.value) {
       endingAge.value = undefined
-      crashClock.value = undefined
+      othersClock.value = undefined
       timeMs.value = 0
       paused.value = false
     } else paused.value = !paused.value
@@ -157,7 +146,7 @@ export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref
 
   function seek(ms: number) {
     endingAge.value = undefined
-    crashClock.value = undefined
+    othersClock.value = undefined
     paused.value = true
     timeMs.value = Math.max(0, Math.min(ms, duration.value))
   }
@@ -165,7 +154,6 @@ export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref
   watch([ticking, pinned, recording], ([enabled], _, cleanup) => {
     if (!enabled) return
     let previous: number | undefined
-    let settleAt = 0
     let intervals = 0
     let measuredMs = 0
     let frame = requestAnimationFrame(advance)
@@ -179,9 +167,9 @@ export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref
           const age = endingAge.value + Math.min(elapsed, 250)
           endingAge.value = age >= lead.endingMs ? undefined : age
         }
-        if (crashClock.value !== undefined) {
-          const clock = crashClock.value + elapsed
-          crashClock.value = clock >= settleAt ? undefined : clock
+        if (othersClock.value !== undefined) {
+          const clock = othersClock.value + elapsed
+          othersClock.value = clock >= duration.value + puffMs ? undefined : clock
         }
         if (playing.value) advanceFlight(elapsed)
       }
@@ -206,10 +194,7 @@ export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref
       timeMs.value = next
       if (atEnd.value) {
         fps.value = undefined
-        if (camera.value.effects && !reduced.value) {
-          settleAt = lastOtherCrash(sample.value, comparison.value) + puffMs
-          if (settleAt > next) crashClock.value = next
-        }
+        if (camera.value.effects && !reduced.value && accompanied(sample.value, comparison.value)) othersClock.value = next
       }
     }
     cleanup(() => {

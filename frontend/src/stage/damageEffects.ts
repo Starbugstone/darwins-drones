@@ -246,8 +246,10 @@ const emitted = emptyPose()
 
 // Each puff leaves from where the pilot really was, so the smoke hangs in
 // the cave and rewinds with the recording.
-function smoke(ctx: Context, view: View, damage: Damage, clock: number, scale: number, lead: boolean) {
-  const { hits, end } = damage
+// Nobody moves after `until`, so nothing new leaves them and the rest clears.
+function smoke(ctx: Context, view: View, damage: Damage, until: number, clock: number, scale: number, lead: boolean) {
+  const { hits } = damage
+  const end = Math.min(damage.end, until)
   const alpha = ctx.globalAlpha
   const step = lead ? 130 : 390
   const fade = clamp(1 - (clock - end) / puffMs, 0, 1)
@@ -370,7 +372,7 @@ export function damageEffects(flights: Flight[] = []) {
           }
           continue
         }
-        if (!i || count <= 16) smoke(ctx, view, damage, clock, scale * (i ? .8 : 1), !i)
+        if (!i || count <= 16) smoke(ctx, view, damage, time, clock, scale * (i ? .8 : 1), !i)
         for (let k = last, shown = 0; k >= 0 && shown < (i ? 1 : 4); k--, shown++) {
           const hit = hits[k]!
           const age = clock - hit.t

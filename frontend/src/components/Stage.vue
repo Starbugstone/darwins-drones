@@ -79,10 +79,16 @@ const description = computed(() => {
   if (props.sample) {
     const n = visibleCount(props.sample, props.visible)
     const generation = props.sample.generation
-    const crash = props.sample.tracks.slice(0, n).some((track, i) => restingPuffOpacity(i, n) && track.at(-1)?.[4] === 0)
+    const end = props.sample.tracks[0]?.at(-1)?.[0] ?? 0
+    // Someone who crashes after the replay ends is still flying in the last picture.
+    const crash = props.sample.tracks.slice(0, n).some((track, i) => {
+      const last = track.at(-1)
+      return restingPuffOpacity(i, n) && last?.[4] === 0 && last[0]! <= end
+    })
+    const until = n < 2 ? '' : fr.value ? ' La rediffusion s’arrête à la fin du vol de la première pilote.' : ' The replay ends with the first pilot’s flight.'
     return (fr.value
       ? `Entraînement, génération ${generation}. ${n} ${n === 1 ? 'pilote visible' : 'pilotes visibles'}. Un carré indique la fin du vol.`
-      : `Training, generation ${generation}. Showing ${n} ${n === 1 ? 'pilot' : 'pilots'}. A square marks a stopped flight.`) + jets + (crash ? puff : '') + gates + framing.value
+      : `Training, generation ${generation}. Showing ${n} ${n === 1 ? 'pilot' : 'pilots'}. A square marks a stopped flight.`) + until + jets + (crash ? puff : '') + gates + framing.value
   }
   if (!props.comparison) return fr.value
     ? `Aperçu de ${name.value} dans la grotte de cristal. Aucun vol n’est affiché.`
@@ -90,8 +96,12 @@ const description = computed(() => {
   const titles = props.replayGeneration
     ? replayLabels(props.lang, props.replayGeneration, props.inherited, props.earlierReplay, props.pinned)
     : tags.value
-  const crash = props.comparison.early.hp === 0 || props.comparison.latest.hp === 0
-  return describeReplay(props.lang, name.value, props.comparison, titles) + jets + (crash ? puff : '') + gates + framing.value
+  const { early, latest } = props.comparison
+  const outlasted = early.ms > latest.ms
+  const until = !outlasted ? '' : fr.value ? ' La rediffusion s’arrête là, alors que l’autre pilote vole encore.'
+    : ' The replay ends there, while the other pilot is still flying.'
+  const crash = (early.hp === 0 && !outlasted) || latest.hp === 0
+  return describeReplay(props.lang, name.value, props.comparison, titles) + until + jets + (crash ? puff : '') + gates + framing.value
 })
 
 let stage: ReturnType<typeof createStage> | undefined

@@ -316,6 +316,10 @@ it.each([undefined, { use2d: true }])('paints the puffs under the look lines and
   expect(puffs(older, frames, 100, false)).toBe(5)
   expect(puffs(older, older, 100)).toBe(0)
   expect(puffs(structuredClone(frames), frames, 133)).toBe(0)
+  // The replay stops with the solid flight, and the jets of a longer dashed one stop too.
+  const longer = [...frames, { ...frames[2]!, t: 200 }].map(p => ({ ...p, x: 50 }))
+  expect(puffs(longer, frames, 132)).toBe(2 * shared)
+  expect(puffs(longer, frames, 133)).toBe(0)
   stage.dispose()
 })
 

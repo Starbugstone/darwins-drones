@@ -42,6 +42,7 @@ These steps also work after a rollback, because each release keeps its own marke
 | [Open the network](network-inspector.md#open-the-network) | Complete a generation, then select your bot's name at the top. **Brain** opens first. | **Cerveau** |
 | [See what changed](network-inspector.md#read-a-change-between-champions) | In **Brain**, select **Compare winners**, then **Matrix**. Select a square and read **Chosen difference**. | **Comparer les vainqueurs**, **Matrice**, **Écart choisi** |
 | [See which jets are on](pip-reactions.md#read-the-four-jets) | Watch the puffs around Pip in the replay. For the power as a number, open **Replay memory** on **Record**. | **Mémoire en rediffusion** |
+| [Read the timeline](pip-reactions.md#read-the-marks-on-the-timeline) | Look at the marks along **Playback position**. The key below names them. | **Point franchi**, **Arrivée**, **Choc**, **Zéro PV** |
 | [Hide the health display](pip-reactions.md#hide-the-health-display) | Open **Display settings** and clear **Show health bar**. | **Affichage**, **Afficher la barre de vie** |
 
 A new bot has no earlier champion to compare until generation 2. **Brain** leaves a reading blank if the flight didn't record it.

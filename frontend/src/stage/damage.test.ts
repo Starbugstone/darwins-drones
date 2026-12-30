@@ -160,6 +160,25 @@ it.each([0, 50])('finishes a second crash %i ms before the last pose without mov
   expect(at(ms)).toEqual(burst)
 })
 
+it('holds a pilot who is still flying when the replay ends, and lets that smoke clear without a crash', () => {
+  const lead = readDamage([[0, 40, 8, 0, 100], [1700, 42, 8, 0, 100]], cave)
+  // Low on HP at 1700 ms, and lost only at 2200 ms.
+  const other = readDamage(copy(), cave)
+  const smoke = (log: string[]) => log.filter(line => line.startsWith('arc '))
+  const at = (clock: number) => draw([lead, other], 1700, true, face({ timeMs: 1700 }), clock)
+  const held = at(1700)
+  expect(smoke(held).length).toBeGreaterThan(0)
+  expect(held).toEqual(draw([lead, other], 1700))
+  // Every cloud was already there when the pilot stopped. None appears further along the flight.
+  expect(smoke(at(1900)).length).toBeGreaterThan(0)
+  expect(smoke(at(1900)).length).toBeLessThanOrEqual(smoke(held).length)
+  expect(smoke(at(2299)).length).toBeLessThanOrEqual(smoke(held).length)
+  for (const clock of [2300, 2800, Infinity]) {
+    expect(smoke(at(clock))).toEqual([])
+    expect(String(at(clock))).not.toContain(poofInk)
+  }
+})
+
 it('draws nothing before the first hit and repeats every moment exactly after seeking', () => {
   const lead = readDamage(copy(), cave, events()), other = readDamage(copy(), cave)
   expect(draw([lead, other], 299)).toEqual([])

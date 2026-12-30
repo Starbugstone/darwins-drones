@@ -208,7 +208,8 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
     ctx.save()
     clipFlight(ctx, view, mask)
     jets.begin(ctx, view, radius, terrain, timeMs, effects && !reduced)
-    for (let i = 0; i < n; i++) {
+    // The replay stops with the lead, and so do the jets of anyone still flying.
+    for (let i = 0; i < n && !lead.ended; i++) {
       // The same flight in both roles would blow the same puffs twice.
       if (sample ? !hasPuffs(i, n) : i && sharedRecording) continue
       const track = sample ? sample.tracks[i]! : (i ? runs!.early : runs!.latest).tape.frames
