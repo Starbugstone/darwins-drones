@@ -304,10 +304,25 @@ export async function forcedColors(page, check) {
   }
 }
 
+// Playwright can leave a bar under the fixed dock or "Back to training".
+// Scroll it clear first, as a player would.
+function uncover(el) {
+  const covered = () => {
+    const { x, y, width, height } = el.getBoundingClientRect()
+    const hit = document.elementFromPoint(x + width / 2, y + height / 2)
+    const fixed = hit?.closest('[data-testid=dock], [data-testid=back-to-training]')
+    return !hit || !!fixed && !fixed.contains(el)
+  }
+  if (covered()) el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
+  return !covered()
+}
+
 // Count the columns in the bar's middle row that carry the text colour.
-// `width` runs in the page and says how many there should be.
+// `width` runs in the page and says how many there should be. A rounded end only
+// paints part of its columns, so the picture is taken with square ends.
 export async function checkBar(bar, width, slack = 2) {
-  const png = (await bar.screenshot()).toString('base64')
+  assert(await bar.evaluate(uncover), `${bar} stays under a fixed button`)
+  const png = (await bar.screenshot({ style: '* { border-radius: 0 !important }' })).toString('base64')
   const { forced, painted } = await bar.evaluate(async (el, png) => {
     const image = new Image()
     image.src = 'data:image/png;base64,' + png

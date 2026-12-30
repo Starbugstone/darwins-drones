@@ -1539,10 +1539,9 @@ async function pausedPhoneBar(page, run, completed) {
     assert.deepEqual(layout, {
       viewport: [320, 640], generation: 'En pause · Génération ' + (completed + 1) + '/100', fits: true, overlap: false,
     })
-    // The rounded corner hides up to 4 px of the progress.
     const progress = page.getByTestId('back-to-training').locator('i')
     assert(await progress.evaluate(el => el.offsetWidth) > 5, 'Too little progress to check')
-    await forcedBars(page, run, 'back', [[progress, el => el.offsetWidth, 5]])
+    await forcedBars(page, run, 'back', [[progress, el => el.offsetWidth]])
   } finally {
     await page.setViewportSize(viewport)
     await largeText(page, true, false)
