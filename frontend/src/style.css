@@ -172,7 +172,7 @@ a { color: inherit; }
   }
 }
 /* Keyboard focus must not stop behind a bar fixed to the bottom. The bar itself stays out: scrolling can't move it. */
-:where(.hub) :is(a, button, input, select, summary, [tabindex]):not(.training-bar) { scroll-margin-bottom: 4rem; }
+:where(.hub) :is(a, button, input, select, summary, [tabindex]):not(.training-bar) { scroll-margin-bottom: 5rem; }
 @media (max-width: 60rem) and (min-height: 33.01rem), (max-width: 33.99rem) { :where(#deck-panel, .strip) :is(a, button, input, select, summary, [tabindex]) { scroll-margin-bottom: 14rem; } }
 @media (forced-colors: active) {
   .languages [aria-pressed=true], button[aria-pressed=true], nav .on { text-decoration: underline; }

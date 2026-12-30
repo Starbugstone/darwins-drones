@@ -98,3 +98,10 @@ it('keeps the way back to training in a corner only beside the editor’s own bu
   const styles = readFileSync(new URL('../shell/TrainingBar.vue', import.meta.url), 'utf8')
   expect(styles.match(/[^\s{}]+(?= \{(?:[^{}]*;)?\s*width:)/g)).toEqual(['.corner'])
 })
+
+it('leaves room for the way back to training below whatever takes the keyboard focus', () => {
+  const styles = readFileSync(new URL('../style.css', import.meta.url), 'utf8')
+  const room = styles.match(/where\(\.hub\)[^{]*\{ scroll-margin-bottom: ([\d.]+)rem/)![1]
+  // On a small phone its words wrap and it grows to 4.25rem. A focus ring takes 6 px more.
+  expect(Number(room)).toBeGreaterThan(4.25 + 6 / 16)
+})
