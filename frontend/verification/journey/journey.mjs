@@ -1464,6 +1464,37 @@ async function pinReplay(page, run, worker) {
   return paused
 }
 
+// Record shares the Brain's return bar. Measure the actual words because the
+// bar hides overflow, so a clipped generation never widens the page.
+async function pausedPhoneBar(page, completed) {
+  const viewport = page.viewportSize()
+  await largeText(page, true, true)
+  try {
+    await page.setViewportSize({ width: 320, height: 640 })
+    const layout = await page.getByTestId('back-to-training').evaluate(async bar => {
+      await document.fonts.ready
+      const bounds = bar.getBoundingClientRect()
+      const back = bar.querySelector('b').getBoundingClientRect()
+      const range = document.createRange()
+      range.selectNodeContents(bar.querySelector('span'))
+      const text = range.getBoundingClientRect()
+      return {
+        viewport: [innerWidth, innerHeight], generation: range.toString(),
+        fits: text.width > 0 && text.height > 0 && back.width > 0
+          && text.left >= Math.max(0, bounds.left) && text.right <= Math.min(innerWidth, bounds.right)
+          && text.top >= Math.max(0, bounds.top) && text.bottom <= Math.min(innerHeight, bounds.bottom),
+        overlap: text.left < back.right && text.right > back.left && text.top < back.bottom && text.bottom > back.top,
+      }
+    })
+    assert.deepEqual(layout, {
+      viewport: [320, 640], generation: 'En pause · Génération ' + (completed + 1) + '/100', fits: true, overlap: false,
+    })
+  } finally {
+    await page.setViewportSize(viewport)
+    await largeText(page, true, false)
+  }
+}
+
 async function earlierReplay(page, run, pilots) {
   // Cross a validation boundary, then freeze training while inspecting the
   // cached pair. No group has been rendered for at least one full generation.
@@ -1486,6 +1517,7 @@ async function earlierReplay(page, run, pilots) {
     run.validation = await validationEvidence(page, run.fr, pilots, run.earlier.completed)
     await shot(page.locator('.activity .validation'), run, 'validation')
     assert.equal(await rows(page).count(), run.earlier.completed)
+    if (run.fr) await pausedPhoneBar(page, run.earlier.completed)
   })
   const { farthest, latest } = run.earlier.tape
   await seek(page, farthest.ms)
