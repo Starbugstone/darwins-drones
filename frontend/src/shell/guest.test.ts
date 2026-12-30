@@ -342,7 +342,7 @@ it.each(languages)('says that storage is full before a new bot can start, and wh
   const fr = lang === 'fr'
   slot('blocked', { saving: 'tab', tabOnly: 'offered', full: true })
   const report = await dock(lang), panel = await render(BotMemory, lang)
-  expect(report).toContain(`<h1>${fr ? 'Stockage saturé' : 'Storage full'}</h1>`)
+  expect(report).toMatch(fr ? /<h1[^>]*>Stockage saturé<\/h1>/ : /<h1[^>]*>Storage full<\/h1>/)
   expect(panel).toContain(fr ? 'Stockage saturé. Il n’y a plus de place' : 'Storage full. There’s no room left')
   for (const html of [report, panel]) {
     expect(html).toContain(fr ? 'Libérez de l’espace' : 'Free some space')
