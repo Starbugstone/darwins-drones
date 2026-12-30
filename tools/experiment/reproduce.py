@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check a rerun of the two-screen study from a clean checkout. See README.md.
 
+    reproduce.py find [REF]                       print the newest commit that can run the study
     reproduce.py identity                         check the checkout before a run
     reproduce.py selftest                         run the archived checker's own tests
     reproduce.py guard (--native DIR | --wasm DIR)
@@ -11,7 +12,8 @@ identity, guard, g3 and study also take --json NEW_FILE.
 
 The archived checker accepts only the commits that made the original recordings. This
 wrapper runs the same bytes in memory, bound to the current commit instead, and labels
-every report as a reproduction. It cannot approve or replace the original evidence.
+every report as a reproduction. It cannot approve or replace the original evidence, and
+it cannot tell whether a log came from a real run. Trust only logs that you made.
 
 Exit status: 0 = complete and consistent. 1 = refused or inconsistent. 2 = wrong usage.
 """
@@ -25,7 +27,6 @@ import subprocess
 import sys
 import tempfile
 import types
-from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -60,7 +61,9 @@ PINS = {
 }
 
 NOTICE = ("This is a rerun on seeds whose results were already known. It is neither the original "
-          "recording nor new confirmatory evidence, and it cannot verify the original.")
+          "recording nor new confirmatory evidence, and it cannot verify the original. The logs are "
+          "checked for consistency. Nothing here authenticates who made them.")
+RUST = "1.85.0"
 # The archived report speaks about the original study. Relabel each such phrase.
 RELABEL = {
     "# Two-screen protocol 1.0, study check": "## Reproduced study check",
@@ -90,6 +93,21 @@ def git(*args):
     return done.stdout.decode()
 
 
+def pinned(commit):
+    """Paths whose content at this commit differs from the study's."""
+    entries = (line.split("\t") for line in git("ls-tree", commit, "--", *PINS).splitlines())
+    found = {path: meta.split()[2] for meta, path in entries}
+    return [path for path, expected in PINS.items() if found.get(path) != expected]
+
+
+def find(ref):
+    """The newest commit on the branch that identity() can accept."""
+    for commit in git("rev-list", "--first-parent", ref, "--").split():
+        if not pinned(commit) and git("ls-tree", commit, "--", f"{TOOLS}/reproduce.py"):
+            return commit
+    raise Refused(f"no commit on {ref} holds this study")
+
+
 def identity():
     """Commit and content of a clean, published checkout. Refuses anything else."""
     revision = git("log", "-1", "--format=%H %T %P").rstrip("\n")
@@ -99,9 +117,8 @@ def identity():
                    "refs/remotes").split()
     # Report no names. Branches and remotes on this machine can be private.
     need(any(not b.endswith("/HEAD") for b in branches), "no remote-tracking branch contains this commit")
-    for path, expected in PINS.items():
-        found = git("ls-tree", "HEAD", "--", path).split()
-        need(found and found[2] == expected, f"{path} is not the version that ran the study")
+    for path in pinned("HEAD"):
+        raise Refused(f"{path} is not the version that ran the study")
 
     need(not git("status", "--porcelain", "--untracked-files=no"), "tracked files changed")
     # Honour .gitignore only, so a private exclude cannot hide a file.
@@ -156,15 +173,133 @@ def bind(checker, who):
     checker.NATIVE = checker.WASM = commit
 
 
-G3_ROWS = {"protocol": 1, "condition": 33, "generation": 330, "divergence": 25, "randomSearch": 8,
-           "champion": 56, "pooled": 7, "contrast": 6, "claim": 3}
+def recorded_tools(name, folder):
+    """Compiler and platform lines below the commit. Native digits depend on them."""
+    file = folder / "revision"
+    need(file.is_file(), f"{name}: revision not supplied")
+    lines = [line for line in file.read_text().splitlines()[1:] if not re.match(r"[0-9a-f]{64} ", line)]
+    # The Wasm module has a fixed hash, so its log needs only the Node version.
+    need(name == "wasm" or f"release: {RUST}" in lines and any(x.startswith(f"cargo {RUST} ") for x in lines),
+         f"{name}: revision does not record rustc and cargo {RUST}")
+    return lines
+
+
+# Protocol 2.0, original set. From engine/experiment/src/tests/attribution.rs.
+G3_COMMON = {"study": "original", "protocolVersion": "2.0"}
 G3_SEEDS = [1031, 2027, 3041, 4051, 5077, 6089, 7001, 8123]
+G3_CLAIMS = [["damage", [["reward.final", "reference.final", "meanHp"]]],
+             ["style", [["style.final", "reference.final", "completion"]]],
+             ["inheritance", [["reference.final", "random.rescored", "completion"],
+                              ["reference.final", "random.best", "completion"]]]]
+G3_EXPLORATORY = [["reference.final", "random.last", "completion"],
+                  ["reference.final", "reference.first", "completion"]]
 G3_TESTS = {"g3.log": "tests::attribution::study",
             "copy.log": "tests::two_screens::single_room_rows_match_the_sealed_log"}
 
 
+def single_rooms(checker):
+    """Set the archived row checks to one room: its rules, ten seconds, no fixed join and no
+    5% and 95% limits, which protocol 2.0 does not have."""
+    checker.RULES = {**checker.RULES, "motion": 2, "generator": 3, "rewards": 2}
+    checker.LIMIT_MS = 10_000
+    checker.TICK_MS = frozenset(ms for ms in checker.TICK_MS if ms <= checker.LIMIT_MS)
+    checker.JOIN_LOW, checker.JOIN_HIGH = 0, 1
+    checker.FLOOR, checker.CEILING = 0, 1
+
+
+def g3_sequence(checker):
+    rows = [{"row": "protocol"}]
+    for seed in G3_SEEDS:
+        for name in checker.conditions_for(G3_SEEDS, seed):
+            rows.append({"row": "condition", "seed": seed, "condition": name})
+            rows += [{"row": "generation", "seed": seed, "condition": name, "round": r}
+                     for r in range(1, checker.GENERATIONS + 1)]
+            if name != "reference":
+                rows.append({"row": "divergence", "seed": seed, "condition": name})
+        rows.append({"row": "randomSearch", "seed": seed})
+        rows += [{"row": "champion", "seed": seed, "champion": c} for c in checker.CHAMPIONS]
+    rows += [{"row": "pooled", "champion": c} for c in sorted(checker.CHAMPIONS)]
+    for claim, contrasts in G3_CLAIMS:
+        rows += [{"row": "contrast", "changed": a, "baseline": b} for a, b, _ in contrasts]
+        rows.append({"row": "claim", "claim": claim})
+    return rows + [{"row": "contrast", "changed": a, "baseline": b} for a, b, _ in G3_EXPLORATORY]
+
+
+def check_g3_rows(checker, problems, rows):
+    """Every row in its place, recomputed from the flights with the archived functions."""
+    checker.check_sequence(
+        problems, [{k: v for k, v in r.items() if r["row"] == "generation" or k != "round"} for r in rows],
+        g3_sequence(checker), ("row", "seed", "condition", "round", "champion", "changed", "baseline", "claim"))
+    source, exams = iter(rows), {c: [] for c in checker.CHAMPIONS}
+    exam = [c for s in G3_SEEDS for c in checker.caves(s, 4, checker.OWN)]
+    problems.same(next(source), {
+        **G3_COMMON, "row": "protocol", "evidence": "reproducibility check, native reference results already known",
+        "seeds": G3_SEEDS, "population": checker.POPULATION, "generations": checker.GENERATIONS,
+        "cavesPerRound": checker.COURSES, "examStyle": "chamber", "examCaves": exam, "claims": G3_CLAIMS,
+        "exploratory": G3_EXPLORATORY, "test": "two-sided exact sign flip, one paired difference per seed",
+        "assumes": "independent seeds, differences symmetric around zero without an effect", "alpha": 0.05 / 3,
+    }, "protocol")
+    for seed in G3_SEEDS:
+        training, runs = checker.caves(seed, 1, checker.GENERATIONS * checker.COURSES), {}
+        for name in checker.conditions_for(G3_SEEDS, seed):
+            row = next(source)
+            problems.need("route" not in row["engine"], f"seed {seed} {name} condition: has a route")
+            # The archived check expects the two-screen route. All its other fields apply here.
+            route = {"version": 4, "seed": seed, "screens": 2}
+            checker.check_condition(problems, {**row, "engine": {**row["engine"], "route": route}},
+                                    G3_COMMON, seed, name)
+            rounds, reference = [], runs.get("reference")
+            runs[name] = rounds
+            for number in range(1, checker.GENERATIONS + 1):
+                rounds.append(checker.check_round(problems, next(source), G3_COMMON, seed, name, number,
+                                                  training, rounds, reference))
+            if reference:
+                checker.check_divergence(problems, next(source), G3_COMMON, seed, name, rounds, reference)
+        best, rescored = checker.check_random_search(problems, next(source), G3_COMMON, seed, runs["random"],
+                                                     training)
+        picks = {"reference.first": 0, "random.best": best, "random.rescored": rescored}
+        for champion in checker.CHAMPIONS:
+            row, where = next(source), f"seed {seed} {champion}"
+            index = picks.get(champion, checker.GENERATIONS - 1)
+            winner = runs[champion.split(".")[0]][index]
+            flights = checker.read_columns(row["flights"], len(exam), f"{where} flights")
+            paths = row["paths"]
+            problems.need(len(paths) == len(exam) and all(checker.HEX16.fullmatch(p) for p in paths),
+                          f"{where}: bad path list")
+            problems.same(row, {
+                **G3_COMMON, "row": "champion", "seed": seed, "champion": champion, "round": index + 1,
+                "pilot": winner.ranked[0], "training": winner.training, "stats": checker.stats(flights),
+                "checkpoints": sum(f.checkpoint for f in flights), "crashes": sum(map(checker.crashed, flights)),
+                "paths": paths, "flights": row["flights"]}, where)
+            exams[champion].append(checker.Exam(seed, flights, paths, row["pilot"], index + 1, None))
+
+    for champion in sorted(exams):
+        problems.same(next(source), {
+            **G3_COMMON, "row": "pooled", "champion": champion,
+            "stats": checker.stats([f for e in exams[champion] for f in e.flights]),
+            "completionBySeed": [checker.stats(e.flights)["completion"] for e in exams[champion]]},
+            f"pooled {champion}")
+
+    def contrast(changed, baseline, main, role):
+        row, result = checker.contrast_of(exams[changed], exams[baseline], main, role)
+        for metric in row["metrics"].values():  # This older log counts the seeds.
+            metric.update({k: len(metric[k]) for k in ("seedsHigher", "seedsLower")})
+        kept = ("row", "role", "mainMetric", "verdict", "metrics", "differentPaths", "differentEndings")
+        problems.same(next(source), {**G3_COMMON, **{k: row[k] for k in kept}, "changed": changed,
+                                     "baseline": baseline}, f"contrast {changed} - {baseline}")
+        return result["verdict"]
+
+    for claim, contrasts in G3_CLAIMS:
+        verdicts = [contrast(*names, "required" if i else "primary") for i, names in enumerate(contrasts)]
+        problems.same(next(source), {
+            **G3_COMMON, "row": "claim", "claim": claim, "verdictInThisRun": checker.claim_of(verdicts),
+            "holdsOnlyIf": "both runs give the same verdict, higher or lower"}, f"claim {claim}")
+    for names in G3_EXPLORATORY:
+        contrast(*names, "exploratory")
+
+
 def check_g3(checker, problems, folder):
-    """Metadata of a fresh single-room log and the row-by-row comparison with it."""
+    """A fresh single-room log, and the test that compares the study's two copies on it."""
     checker.check_revision(problems, folder, checker.NATIVE, "reproduction")
     checker.check_sums(problems, folder, ("revision", "git-status", "g3.err", "copy.err", *G3_TESTS))
     problems.need(checker.read_text(folder, "git-status") == "", "git-status: the checkout was not clean")
@@ -175,32 +310,60 @@ def check_g3(checker, problems, folder):
         problems.need(ran == [test] and len(results) == 1
                       and results[0].startswith("test result: ok. 1 passed; 0 failed;"),
                       f"{name}: did not pass exactly {test}")
+        problems.need(not any('"row":' in line and not line.startswith("{") for line in lines),
+                      f"{name}: a row does not start its own line")
     lines = checker.read_text(folder, "g3.log").split("\n")
-    rows = checker.read_rows(problems, [line for line in lines if line.startswith("{")], "row")
-    problems.need(Counter(r["row"] for r in rows) == G3_ROWS, "g3.log: wrong number of rows of some kind")
-    problems.need(all((r.get("study"), r.get("protocolVersion")) == ("original", "2.0") for r in rows),
-                  "g3.log: a row is not from the original set of protocol 2.0")
-    problems.need(sum(r.get("seed") == G3_SEEDS[0] for r in rows) == 67, "g3.log: seed 1031 needs 67 rows")
-    head = rows[0] if rows else {}
-    expected = {"row": "protocol", "seeds": G3_SEEDS, "population": 256, "generations": 10,
-                "cavesPerRound": 3, "examStyle": "chamber",
-                "examCaves": [c for s in G3_SEEDS for c in checker.caves(s, 4, 8)]}
-    problems.same({k: head.get(k) for k in expected}, expected, "g3.log protocol")
-    rules = {**checker.RULES, "motion": 2, "generator": 3, "rewards": 2}
-    for row in rows:
-        if row["row"] == "condition":
-            engine = row["engine"]
-            problems.same([engine.get(k) for k in ("build", "rules", "route")], [checker.BUILD, rules, None],
-                          f"g3.log seed {row['seed']} {row['condition']} engine")
+    check_g3_rows(checker, problems, checker.read_rows(
+        problems, [line for line in lines if line.startswith("{")], "row"))
 
 
 def run_g3(checker, folder):
+    single_rooms(checker)
     _, found = checker.attempt(lambda problems, f, _: check_g3(checker, problems, f), folder, "g3")
     text = ["## Fresh single-room log and copy check", "", f"{len(found)} problem(s)" if found else "Passed.", ""]
     text += [f"- {where}" for where, _ in found[:25]]
-    text += ["This compares two copies of the study code on this build. It says nothing about the "
-             "original private log. Outcomes are not shown.", ""]
+    text += ["Every row was checked, and the copy test compares seed 1031 between two versions of the "
+             "study code on this build. This says nothing about the original private log. Outcomes are "
+             "not shown.", ""]
     return "\n".join(text), None, {"g3": found}
+
+
+# ------------------------------------------------------------------ report
+
+# The archived report prints this even when too few or too many finishes make the
+# comparison uninformative.
+OTHER_WAY = ("**Wasm points the other way from native against `random.best`. The native result did not "
+             "carry over to the shipped build.**")
+NO_WAY = ("The pooled comparison with `random.best` is uninformative in at least one study, so their "
+          "directions can't be compared.")
+
+
+def mark_uninformative(checker, text, results):
+    """Apply the plan's 5% and 95% limits to every pooled completion contrast, in text and JSON."""
+    def silent(rates):
+        return checker.verdict_of("completion", 1, 0, rates) == "uninformative"
+
+    named = []
+    for c in results["contrasts"]:
+        if c["main"] == "completion":
+            c["uninformative"] = silent(c["rates"])
+            named += [("Native", c["changed"], c["baseline"])] * c["uninformative"]
+    if isinstance(results["wasm"], dict):
+        pooled = results["wasm"]["pooled"]
+        # The archived JSON leaves out the limits here. Its log check applies them.
+        results["wasm"]["differences"] = checker.wasm_differences(pooled, True)
+        for d in results["wasm"]["differences"]:
+            d["uninformative"] = silent([pooled[d[side]]["completion"] for side in ("left", "right")])
+            named += [("Wasm", d["left"], d["right"])] * d["uninformative"]
+    results["uninformativeRule"] = (
+        "Pooled completion below 5% for both, or above 95% for both. Such a contrast supports no conclusion "
+        "about completion. Values by seed stay as recorded.")
+    if any({a, b} == {"random.best", "evolved" if study == "Wasm" else "reference.final"}
+           for study, a, b in named):
+        text = text.replace(OTHER_WAY, NO_WAY)
+    section = ["## Uninformative completion contrasts", ""]
+    section += [f"- {study}: {a} − {b}" for study, a, b in named] or ["None."]
+    return "\n".join([text, *section, "", results["uninformativeRule"], ""])
 
 
 def relabel(text):
@@ -230,6 +393,7 @@ def digests(folders):
 def options():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     modes = parser.add_subparsers(dest="mode", required=True)
+    modes.add_parser("find").add_argument("ref", nargs="?", default="origin/develop")
     modes.add_parser("selftest").add_argument("names", nargs="*", help="test classes, all by default")
     for mode in ("identity", "guard", "g3", "study"):
         sub = modes.add_parser(mode)
@@ -245,7 +409,7 @@ def options():
                 either.add_argument("--no-wasm", metavar="REASON")
                 sub.add_argument("--unblind", action="store_true", help="show outcomes")
     o = parser.parse_args()
-    if o.mode == "selftest":
+    if o.mode in ("selftest", "find"):
         return o, {}
     folders = {k: v.resolve() for k in ("native", "wasm", "g3") if (v := getattr(o, k, None))}
     if not all(f.is_dir() and not f.is_relative_to(ROOT) for f in folders.values()):
@@ -262,18 +426,26 @@ def main():
     try:
         if o.mode == "selftest":
             return selftest(o.names)
+        if o.mode == "find":
+            print(find(o.ref))
+            return 0
         who, checker = identity(), load_checker()
         bind(checker, who)
+        tools = {name: recorded_tools(name, folder) for name, folder in folders.items()}
         text, results, found = "", None, {}
         if o.mode == "g3":
             text, results, found = run_g3(checker, folders["g3"])
         elif o.mode != "identity":
             text, results, found = checker.run(o.mode, folders.get("native"), folders.get("wasm"),
                                                getattr(o, "no_wasm", None), getattr(o, "unblind", False))
+        for name, lines in tools.items():
+            text += "\n".join([f"## Recorded tools, {name}", "", *(f"- {line}" for line in lines), "", ""])
+        if results:
+            text = mark_uninformative(checker, text, results)
         text = heading(who) + "\n" + relabel(text)
         record = {**label(who), "mode": o.mode, "passed": not any(found.values()),
                   "problems": {name: [where for where, _ in p] for name, p in found.items()},
-                  "evidenceSha256": digests(folders), "results": results}
+                  "recordedTools": tools, "evidenceSha256": digests(folders), "results": results}
     except Refused as error:
         print(f"Refused: {error}.", file=sys.stderr)
         return 1

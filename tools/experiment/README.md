@@ -10,6 +10,11 @@ Git can prove it. The seeds were new only to that recording, so a rerun gives no
 new confirmatory evidence. Every report and JSON file from
 [reproduce.py](reproduce.py) says so and names its commit and code.
 
+**Trust only logs that you made from a fresh build.** The checks show that a log is
+complete and agrees with itself and with the named code's rules. They can't show
+who made it. If someone sends you logs, treat a pass as a consistency check and
+run the study yourself.
+
 All seeds are public practice seeds. Never use them for a championship.
 
 ## What is here
@@ -39,6 +44,8 @@ doesn't contain.
 | Commits `5e68a83`, `acd454d` and `a174678` | Development commits that a clone may lack. The pinned Git IDs in [reproduce.py](reproduce.py) identify the code instead. |
 | Commit `049e35e` | The release. Commit `d1a7cc1` on `develop` has the same tree. |
 | A "sealed and private" module | `engine/experiment/src/tests/attribution.rs`, included with the study |
+| "confirmatory, new seeds" and "fresh seeds and caves" in raw logs | These labels describe the original runs. Those seeds have now been flown, so in your logs they mean a reproduction. |
+| "Only the replication uses fresh seeds" in the [engine guide](../../engine/experiment/README.md#optional-native-studies-protocol-2) | That was true once. A rerun of either single-room set is only a reproduction. |
 | The sealed log | The original recording. Use [a fresh log](#fresh-single-room-log). |
 | Identity sheet, coordinator and authorization | Steps of the original run. A reproduction doesn't need them. |
 
@@ -55,38 +62,72 @@ Leave out the three names to run all of `tools/experiment/sealed/test_check_scro
 That takes about two minutes. Don't start that file directly. It needs the original
 folder names, which `selftest` recreates in a temporary folder.
 
-## Which commit to use
+## Choose the commit
 
-Check out the merge commit named in the handoff, with its full history. The
-wrapper refuses the checkout unless:
+Clone the repository with its full history. Then let the wrapper find the newest
+commit on `develop` that still holds the study's exact code:
+
+```sh
+git fetch origin
+git switch --detach origin/develop
+git switch --detach "$(python3 -B tools/experiment/reproduce.py find)"
+python3 -B tools/experiment/reproduce.py identity
+```
+
+This works after `develop` moves on. Later engine changes are refused on purpose,
+so return to the commit that `find` prints instead of editing the pins. To test an
+unmerged branch, use `find HEAD` there.
+
+`identity` refuses the checkout unless:
 
 - the commit has a parent and is on a remote-tracking branch
 - `engine/experiment`, `engine/neural`, `engine/web` and the five study files in
   `frontend/verification/parity` match the pinned Git IDs
 - no file is changed or untracked
 
-Later engine work changes those IDs, so later commits are refused. Return to the
-named commit instead of editing the pins.
-
 ## Run it
 
 You need Rust 1.85.0, Node 24, GNU time at `/usr/bin/time` and the
 [Wasm build tools](../../engine/web/README.md#build-from-the-repository-root).
 Start `bash` at the root of the clean checkout and keep it open for every step.
-Run the short check first. It shows how long the full study will take.
+Any failure closes that shell. Your logs stay in the folder that the first step prints.
+
+To work offline, load your prepared tools first. Then export
+`CARGO_NET_OFFLINE=true` and point `CARGO_HOME` at a writable copy of the package
+cache. Point `CARGO_TARGET_DIR` and `TMPDIR` at new folders outside the checkout.
+If rustup has 1.85.0 under another name, export that name as `RUSTUP_TOOLCHAIN`.
+
+The original runs took about this long on one laptop, one after another. Yours
+will differ, and the first build comes on top.
+
+| Step | Time |
+| --- | ---: |
+| Short native check | 2 minutes |
+| Fresh single-room log | 4 to 5 minutes |
+| Native study | 12 to 13 minutes |
+| Wasm study | 17 minutes |
 
 ```bash
 set -euo pipefail
 umask 077
 out=$(mktemp -d)
 echo "$out"
+export RUSTUP_TOOLCHAIN=${RUSTUP_TOOLCHAIN:-1.85.0}
+if [[ $("${RUSTC:-rustc}" --version) != "rustc 1.85.0 "* || $(cargo --version) != "cargo 1.85.0 "* ]]; then
+  echo "This study needs Rust 1.85.0" >&2
+  exit 1
+fi
 python3 -B tools/experiment/reproduce.py identity
-cargo fetch --locked --manifest-path engine/experiment/Cargo.toml
+fetch() { [[ ${CARGO_NET_OFFLINE-} == true ]] || cargo fetch --locked "$@"; }
+fetch --manifest-path engine/experiment/Cargo.toml
 export STUDY_REVISION=$(git rev-parse HEAD)
 begin() {
   mkdir "$out/$1"
   git log -1 --format='%H %T %P' > "$out/$1/revision"
   git status --porcelain > "$out/$1/git-status"
+}
+native_tools() {
+  { "${RUSTC:-rustc}" -vV; cargo --version; getconf GNU_LIBC_VERSION; uname -srm; } >> "$out/$1/revision"
 }
 finish() { (cd "$out/$1" && sha256sum -- * > SHA256SUMS); }
 fly() {
@@ -99,6 +140,7 @@ fly() {
 
 ```bash
 begin trial
+native_tools trial
 fly tests::two_screens::trial > "$out/trial/trial.log" 2> "$out/trial/trial.err"
 python3 -B tools/experiment/reproduce.py guard --native "$out/trial"
 ```
@@ -111,6 +153,7 @@ for a "sealed log". Give it a fresh one from this checkout. All 67 rows for seed
 
 ```bash
 begin g3
+native_tools g3
 fly tests::attribution::study > "$out/g3/g3.log" 2> "$out/g3/g3.err"
 SEALED_LOG="$out/g3/g3.log" fly tests::two_screens::single_room_rows_match_the_sealed_log \
   > "$out/g3/copy.log" 2> "$out/g3/copy.err"
@@ -118,14 +161,19 @@ finish g3
 python3 -B tools/experiment/reproduce.py g3 "$out/g3" --json "$out/g3.json"
 ```
 
-The wrapper also checks the revision, seeds, exam caves, rules and row counts.
-This shows that both copies agree on this build. It says nothing about the
-original private log.
+The copy test covers only seed 1031. The wrapper checks every row of all eight
+seeds: its place, seed, engine settings and caves, and every summary against the
+flights in the log. This says nothing about the original private log.
+
+The other three single-room commands are in the
+[engine guide](../../engine/experiment/README.md#optional-native-studies-protocol-2).
+This folder has no checker for their logs.
 
 ### Native study
 
 ```bash
 begin native
+native_tools native
 EXAM_CAVES="$PWD/tools/experiment/sealed/exam-caves.tsv" fly tests::two_screens::study \
   > "$out/native/study.log" 2> "$out/native/study.err"
 finish native
@@ -143,7 +191,7 @@ git -C "$out/release" checkout --quiet --detach "$release"
 test "$(git rev-parse "$release^{tree}")" = 0380c992f21d7e07756b794dd7afc88c9b774eab
 (
   cd "$out/release"
-  cargo fetch --locked --manifest-path engine/web/Cargo.toml --target wasm32-unknown-unknown
+  fetch --manifest-path engine/web/Cargo.toml --target wasm32-unknown-unknown
   bash engine/web/build.sh
   cd frontend/generated
   sha256sum -c <<'SUMS'
@@ -151,9 +199,13 @@ test "$(git rev-parse "$release^{tree}")" = 0380c992f21d7e07756b794dd7afc88c9b77
 0e281edd74a69bd69a94c78326b94760bb258804518605f63f29a7db8c505789  dd_web.js
 SUMS
 )
-mkdir frontend/generated
-cp "$out/release/frontend/generated/"{dd_web_bg.wasm,dd_web.js} frontend/generated/
+test ! -e frontend/generated
+cp -rT "$out/release/frontend/generated" frontend/generated
 ```
+
+This copies the whole generated folder, including its hidden checksum file, so the
+normal `engine/web/build.sh` can replace it later. The step stops if
+`frontend/generated` already exists. Start from a checkout without one.
 
 Run the format check, then the study:
 
@@ -193,14 +245,29 @@ repeats your reason, so leave out names and paths from your machine.
 Exit status 0 means the logs are complete and consistent, whatever they found. 1
 means the wrapper refused the checkout or found a problem. 2 means wrong usage.
 
+### Read an uninformative comparison
+
+If both pooled champions finish fewer than 5% of their caves, or both more than
+95%, completion can't separate them. That means at most 102 or at least 1,946 of
+2,048 finishes. The report lists each such comparison, and the JSON sets
+`uninformative` to `true`. For Wasm it also sets the pooled completion difference
+to `null`. The values for each seed stay as recorded. Don't draw a conclusion from
+them or put another outcome in their place.
+
 ## Report the outcome
 
-Record the commit, commands, `rustc -vV`, Node version, platform, results and
-unresolved differences, as the handoff asks. Exact digits are expected only from
+The reports record the commit, code, compiler, C library, platform and Node
+version. Add your commands, results and unresolved differences. Exact digits are expected only from
 the same platform and toolchain. Report any other difference as a finding.
 
 Share `reproduction.md`, `reproduction.json` and `g3.json`. Keep raw logs out of
 Git. The `.err` files contain paths from your machine.
 
-The wrapper trusts the `revision` file and the log's own account of which code
-ran. It can't detect an invented log, and it doesn't show that the physics is right.
+## Limits
+
+- The wrapper trusts the `revision` file and the log's own account of which code
+  ran. It can't detect an invented log, and it doesn't show that the physics is right.
+- The older `frontend/verification/parity/study.mjs` compares two replays without
+  their starting position. This study's `frozen.mjs` does compare it. Neither script
+  rejects HP that rises during a replay. Stricter checks belong in a new version,
+  because changing either file would change the study's identity.
