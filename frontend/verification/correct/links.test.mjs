@@ -1,20 +1,7 @@
 import { existsSync } from 'node:fs'
 import { join, posix } from 'node:path'
 import { expect, it } from 'vitest'
-import { read, root, sources } from './sources.mjs'
-
-const prose = path => read(path).replace(/^(`{3,}|~{3,})[\s\S]*?^\1/gm, '')
-const slug = title => title.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').trim().toLowerCase()
-  .replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/\s/g, '-')
-
-function anchors(path) {
-  const seen = new Map()
-  return new Set([...prose(path).matchAll(/^#{1,6} +(.+?)(?: +#+)?$/gm)].map(([, title]) => {
-    const id = slug(title), count = seen.get(id) ?? 0
-    seen.set(id, count + 1)
-    return count ? `${id}-${count}` : id
-  }))
-}
+import { anchors, prose, root, sources } from './sources.mjs'
 
 function broken(path) {
   const links = prose(path).matchAll(/\]\(<?([^)\s>]+)|^\[[^\]]+\]: +<?([^\s>]+)/gm)
