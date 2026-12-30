@@ -220,6 +220,14 @@ it.each(languages)('explains in one friendly sentence why a bot from before the 
 
   session.phase = 'running'
   expect(await dock(lang)).not.toContain('bot-reset')
+  // Stopped before the first save, it's still the only note. A failure comes first.
+  const notes = (html: string) => html.match(/class="notice"/g)
+  session.phase = 'cancelled'
+  expect(notes(await dock(lang))).toHaveLength(1)
+  expect(await dock(lang)).toContain('bot-reset')
+  session.phase = 'failed'
+  expect(notes(await dock(lang))).toHaveLength(1)
+  expect(await dock(lang)).not.toContain('bot-reset')
   session.phase = 'ready'
   slot('empty')
   expect(await dock(lang)).not.toContain('bot-reset')

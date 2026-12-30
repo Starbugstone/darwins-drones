@@ -56,6 +56,7 @@ When you open the game, you get a new bot with your old bot's name, look, plan, 
 - **Your profile, display settings, and sound** stay as they were.
 - **Your old bot** stays on this device, unchanged. The game counts it in **Bot** and can't fly it any more.
 - **If you had several old bots**, the new one takes the name and look of the one you used last. All of them stay on this device.
+- **Old bots keep using a little storage**, and the game has no button to erase them yet. If the new bot shows **Storage full**, free some space on your device, then select **Retry save**.
 
 ### Start fresh with a blank brain
 

@@ -25,8 +25,8 @@ const session = useSession()
 const guest = useGuestView()
 const slot = computed(() => guest.status)
 const broken = computed(() => session.guestSlot?.incompatible)
-/** A bot trained before the four jets. The fresh one has its name and look until it is saved. */
-const before = computed(() => slot.value === 'empty' && !session.active ? session.guestSlot?.before : undefined)
+/** A bot trained before the four jets. The fresh one has its name and look until it is saved. A failed start has more urgent news. */
+const before = computed(() => slot.value === 'empty' && !session.active && session.phase !== 'failed' ? session.guestSlot?.before : undefined)
 const stuck = computed(() => needsReload(session.memory))
 const primary = ref<HTMLButtonElement>()
 const again = ref<HTMLButtonElement>()
@@ -219,7 +219,7 @@ watch(() => session.phase, async phase => {
       <button type="button" @click="emit('openBot')">{{ t.openBot }}</button>
     </p>
     <p v-if="before" class="notice" data-tone="info" data-testid="bot-reset"><span><bdi>{{ before.name }}</bdi>{{ t.jets }}</span></p>
-    <p v-if="slot !== 'choose' && slot !== 'blocked' && !session.active && (session.phase !== 'ready' || nextLevel || session.incompatibleSave)" class="notice" :data-tone="session.incompatibleSave || session.phase === 'failed' ? 'alert' : nextLevel ? 'warning' : 'info'">
+    <p v-if="slot !== 'choose' && slot !== 'blocked' && !before && !session.active && (session.phase !== 'ready' || nextLevel || session.incompatibleSave)" class="notice" :data-tone="session.incompatibleSave || session.phase === 'failed' ? 'alert' : nextLevel ? 'warning' : 'info'">
       <span v-if="session.incompatibleSave" role="alert">{{ t.incompatible }} {{ session.guestSlot ? t.keep : t.other }}</span>
       <template v-else>
         <span v-if="session.phase === 'failed'" role="alert">{{ t.failure }} {{ session.error }}</span>
