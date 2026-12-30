@@ -10,43 +10,23 @@ concurrency:
   group: game-checks-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
+defaults:
+  run:
+    shell: bash
+
+env:
+  RUSTUP_TOOLCHAIN: '1.85.0'
+  CARGO_BUILD_JOBS: '1'
+  RUST_TEST_THREADS: '1'
+
 jobs:
-  game:
+  native:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    defaults:
-      run:
-        shell: bash
-    env:
-      RUSTUP_TOOLCHAIN: '1.85.0'
-      CARGO_BUILD_JOBS: '1'
-      RUST_TEST_THREADS: '1'
-      PLAYWRIGHT_ROOT: ${{ github.workspace }}/arcade-tests
-      CHROME_BIN: ''
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-          fetch-depth: 2
-
-      - name: Check the frontend layout
-        id: layout
-        run: |
-          # Include the PR base so deleting the app cannot turn off its checks.
-          app=$(git ls-files --with-tree=HEAD^1 -- frontend \
-            ':!frontend/.gitignore' ':!frontend/verification/parity')
-          if [[ -z "$app" ]]; then
-            echo 'Only the engine and parity fixtures are expected on this PR.'
-            echo 'rust_only=true' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          for file in frontend/{package.json,package-lock.json,index.html,src/main.ts} \
-                      frontend/{tsconfig.json,vite.config.ts,verification/journey/journey.mjs}; do
-            if [[ ! -s "$file" ]]; then
-              echo "::error::Missing or empty $file"
-              exit 1
-            fi
-          done
 
       - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6
         with:
@@ -71,10 +51,10 @@ jobs:
             node preview-checks/smoke.mjs --check-replay
           fi
 
-      - name: Set up Rust and the Wasm target
+      - name: Set up Rust
         run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update \
-            --component rustfmt --component clippy --target wasm32-unknown-unknown
+            --component rustfmt --component clippy
           echo "CARGO_HOME=$RUNNER_TEMP/cargo-home" >> "$GITHUB_ENV"
           echo "CARGO_TARGET_DIR=$RUNNER_TEMP/target" >> "$GITHUB_ENV"
 
@@ -87,6 +67,40 @@ jobs:
             cargo test --manifest-path "$manifest" --frozen
             cargo test --manifest-path "$manifest" --frozen --release
           done
+
+  # Every browser job below tests this one build.
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Check the frontend layout
+        run: |
+          for file in frontend/{package.json,package-lock.json,index.html,src/main.ts} \
+                      frontend/{tsconfig.json,vite.config.ts,verification/journey/journey.mjs}; do
+            if [[ ! -s "$file" ]]; then
+              echo "::error::Missing or empty $file"
+              exit 1
+            fi
+          done
+
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6
+        with:
+          node-version: '24.19.0'
+          package-manager-cache: false
+
+      - name: Set up Rust and the Wasm target
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update \
+            --target wasm32-unknown-unknown
+          echo "CARGO_HOME=$RUNNER_TEMP/cargo-home" >> "$GITHUB_ENV"
+          echo "CARGO_TARGET_DIR=$RUNNER_TEMP/target" >> "$GITHUB_ENV"
+
+      - name: Fetch the locked crates
+        run: cargo fetch --manifest-path engine/web/Cargo.toml --locked
 
       - name: Verify wasm-bindgen and reproduce the Wasm build in two clean directories
         run: |
@@ -146,10 +160,91 @@ jobs:
           fi
           mv -T -- "$first/$generated" frontend/generated
 
+      - name: Check, test and build the Vue app
+        working-directory: frontend
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run typecheck
+          npm test
+          npm run build
+          npm run build:offline
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: game
+          path: |
+            frontend/generated
+            frontend/dist
+            frontend/dist-offline
+          if-no-files-found: error
+          retention-days: 1
+
+  journey:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        journey: [desktop, mobile, fallback, memory]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      PLAYWRIGHT_ROOT: ${{ github.workspace }}/arcade-tests
+      CHROME_BIN: ''
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6
+        with:
+          node-version: '24.19.0'
+          package-manager-cache: false
+
       - name: Install locked Playwright and headless Chromium
         run: |
           npm ci --prefix arcade-tests --ignore-scripts --no-audit --no-fund
           arcade-tests/node_modules/.bin/playwright install --with-deps --only-shell chromium
+
+      # Keep this last. Right after an upload, GitHub can still answer that the artifact is missing.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: game
+          path: frontend
+
+      - name: Exercise the offline game and saved bots in an isolated browser
+        env:
+          BUILD_REVISION: ${{ github.sha }}
+        run: |
+          node frontend/verification/journey/journey.mjs \
+            "$PWD/frontend/dist-offline/index.html" "$RUNNER_TEMP/journey" --only=${{ matrix.journey }}
+
+  parity-and-web:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      PLAYWRIGHT_ROOT: ${{ github.workspace }}/arcade-tests
+      CHROME_BIN: ''
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6
+        with:
+          node-version: '24.19.0'
+          package-manager-cache: false
+
+      - name: Install locked Playwright and headless Chromium
+        run: |
+          npm ci --prefix arcade-tests --ignore-scripts --no-audit --no-fund
+          arcade-tests/node_modules/.bin/playwright install --with-deps --only-shell chromium
+
+      # Keep this last. Right after an upload, GitHub can still answer that the artifact is missing.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: game
+          path: frontend
 
       - name: Compare Node and Chromium worker outcomes
         run: |
@@ -164,27 +259,16 @@ jobs:
         timeout-minutes: 3
         run: node frontend/verification/parity/run.mjs --route-finish
 
-      - name: Check, test and build the Vue app
-        if: steps.layout.outputs.rust_only != 'true'
-        working-directory: frontend
-        run: |
-          npm ci --ignore-scripts --no-audit --no-fund
-          npm run typecheck
-          npm test
-          npm run build
-          npm run build:offline
-
-      - name: Exercise the offline game and saved bots in isolated browsers
-        if: steps.layout.outputs.rust_only != 'true'
-        env:
-          BUILD_REVISION: ${{ github.sha }}
-        run: |
-          evidence=$(mktemp -d "$RUNNER_TEMP/journey.XXXXXXXX")
-          trap 'rm -rf -- "$evidence"' EXIT
-          node frontend/verification/journey/journey.mjs \
-            "$PWD/frontend/dist-offline/index.html" "$evidence/results" --memory
-
       - name: Play the web game and count its requests
-        if: steps.layout.outputs.rust_only != 'true'
         timeout-minutes: 3
         run: node frontend/verification/web/run.mjs "$PWD/frontend/dist"
+
+  # The one result to require for a merge. GitHub counts a skipped required check as passed, so this always runs.
+  game:
+    if: always()
+    needs: [native, build, journey, parity-and-web]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require every job above to pass
+        run: jq -e 'all(. == "success")' <<< '${{ toJSON(needs.*.result) }}'
