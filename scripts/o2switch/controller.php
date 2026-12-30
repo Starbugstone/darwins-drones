@@ -68,6 +68,7 @@ class HostingDeployer
             return;
         }
         // run() stops writing at 2 MB, so rotate before that, as run.sh does for cron.log.
+        $this->log = "$root/logs/control.log"; // A deployment leaves its own release log here.
         if (is_file($this->log) && filesize($this->log) > 1_000_000) rename($this->log, "$this->log.previous");
         // Reload after acquiring the lock. All state writers use this same lock.
         $this->state = is_file("$root/state/state.json") ? self::readJson("$root/state/state.json") : [];
@@ -266,13 +267,17 @@ class HostingDeployer
         if ($this->config['profile'] === 'custom') {
             $this->run(['bash', $this->config['custom_build_script'], $work, $destination, $this->config['php_bin'], $this->config['composer_bin']], false, $work);
         } else {
+            // Composer, npm and the build all follow links, so look before the first of them runs.
+            self::refuseLinksOutOf($work);
+            self::requireRealFolders($frontend);
             if ($this->config['profile'] === 'symfony-vite') {
+                self::requireRealFolders($backend);
                 $this->run([$this->config['php_bin'], $this->config['composer_bin'], 'install', '--no-dev', '--prefer-dist', '--no-interaction', '--no-scripts', '--optimize-autoloader'], false, $backend);
             }
             $this->run(['npm', 'ci', '--include=dev', '--cache', "$work/npm-cache"], false, $frontend);
             $this->run(['npm', 'run', 'build'], false, $frontend);
             $output = "$frontend/".$this->config['frontend_output'];
-            // cp follows a linked output folder and writes through links that are already in its destination.
+            // The build may have left links of its own. cp would follow them in its source and destination.
             self::refuseLinks($output);
             if ($this->config['profile'] === 'symfony-vite') {
                 self::refuseLinks($backend, "$backend/public");
@@ -306,13 +311,33 @@ class HostingDeployer
         return new RecursiveIteratorIterator(new RecursiveDirectoryIterator($folder, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::SELF_FIRST);
     }
 
+    /** A commit may hold links between its own files. */
+    private static function refuseLinksOutOf(string $work): void
+    {
+        foreach (self::filesIn($work) as $file) {
+            if ($file->isLink() && !str_starts_with((string) realpath($file->getPathname()), "$work/")) {
+                throw new RuntimeException('A link leads out of the commit: '.substr($file->getPathname(), strlen($work) + 1));
+            }
+        }
+    }
+
+    /** No link in the folder's own path either: a linked parent makes the folder itself look real. */
+    private static function requireRealFolders(string ...$folders): void
+    {
+        clearstatcache(true); // Build commands may have replaced folders that PHP has already seen.
+        foreach ($folders as $folder) {
+            $path = preg_replace('~/\.(?=/|$)~', '', $folder); // The configuration may say '.'.
+            if (!is_dir($path) || realpath($path) !== $path) {
+                throw new RuntimeException('Build folders must exist and must not be links: '.basename($path));
+            }
+        }
+    }
+
     /** Every folder must be real. The last one must hold no links at any depth. */
     private static function refuseLinks(string ...$folders): void
     {
-        foreach ($folders as $folder) {
-            if (is_link($folder) || !is_dir($folder)) throw new RuntimeException('Build must produce real directories for its public files.');
-        }
-        foreach (self::filesIn($folder) as $file) {
+        self::requireRealFolders(...$folders);
+        foreach (self::filesIn(end($folders)) as $file) {
             if ($file->isLink()) throw new RuntimeException('Public output must not contain symlinks.');
         }
     }

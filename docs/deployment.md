@@ -53,7 +53,7 @@ Every push to `develop` that passes [CI](../.github/workflows/ci.yml) publishes 
 
 GitHub merges a pull request into `develop` only when its `hosting` and `game` checks have passed on top of the latest `develop`. Nobody can bypass that rule, so the full [game checks](../.github/workflows/game-checks.yml) have always run on the files that get published. Keep both job names: without a check of that name, nothing can merge until the rule changes. [ci-reach.test.mjs](../frontend/verification/correct/ci-reach.test.mjs) checks them.
 
-1. **Build twice.** The [build script](../scripts/build-preprod.sh) makes two clean copies of the commit, each with its own crates, packages and output. It uses Rust 1.85.0, wasm-bindgen 0.2.100, Node 24.19.0 and the locked dependencies. The two web archives must match byte for byte. No build runs with write access or on the host.
+1. **Build twice.** The [build script](../scripts/build-preprod.sh) makes two clean copies of the commit, each with its own crates, packages, npm cache and output. It uses Rust 1.85.0, wasm-bindgen 0.2.100, Node 24.19.0 and the locked dependencies. The two web archives must match byte for byte. No build runs with write access or on the host.
 2. **Check the archive.** The [archive rule](../scripts/check-web-archive.sh) allows one page of up to 640 KiB and one script of up to 4 MiB, each with a fixed path, mode, owner and time. Anything else stops the release, such as a link, hidden file, source map or separate worker. So does any marker of the local account client. The game may explain future accounts, but the opt-in local account build and its server must stay out of preprod.
 3. **Rehearse the release.** The [disposable deployment](../tests/o2switch/site-test.sh) runs the real publisher and controller, and compares every file that Apache serves with the second build. It then [plays the game and follows two saved bots](#rehearsing-the-upgrade-and-rollback) through an upgrade and a rollback.
 4. **Hand over.** The build job gives the publish job the archive's SHA-256 and the artifact that the rehearsal started from. The [publisher](../scripts/publish-artifact.sh) refuses any other archive, applies the archive rule again before it unpacks anything, and stops if `deploy-preprod` has moved since the rehearsal. Pull requests test the [raw tar transfer](https://github.com/actions/upload-artifact/tree/v7.0.2#permission-loss) by downloading the same run's archive and comparing it byte for byte.
@@ -294,6 +294,16 @@ If a push changes nothing, look at the CI run first, then `control status` and `
 
 The host runs its own copy of the control files, and a deployment never replaces it. After a change in `scripts/o2switch` reaches the target's `deploy-` branch, update that copy. The site stays up. If a command prints `skipping`, a poll was running and the command did nothing, so run it again.
 
+Update one target at a time, each in its own new terminal. Start with this block, and change only its first line for production:
+
+```bash
+target=preprod      # or: target=production
+project_php=/opt/alt/php83/usr/bin/php
+project_root="$HOME/apps/darwins-drones-$target"
+project_checkout="$HOME/repositories/darwins-drones-$target"
+control() { "$project_php" "$project_root/control/deploy.php" "$project_root/control/config.json" "$@"; }
+```
+
 1. Pause polling and keep the present files:
 
    ```bash
@@ -324,10 +334,10 @@ The host runs its own copy of the control files, and a deployment never replaces
    control status
    ```
 
-To undo it, put the old files back:
+To undo it, put the old files back. In a new terminal, run the first block again. The `rm` line pauses polling without the new controller, which may be the part that is broken:
 
 ```bash
-control disable
+rm -f "$project_root/state/enabled"
 for file in controller.php deploy.php build.sh run.sh; do mv "$project_root/control/$file.before" "$project_root/control/$file"; done
 control check
 control enable
@@ -337,7 +347,9 @@ control enable
 
 `controller.php` is `deploy.php` from the private repository `Starbugstone/test-auto-deploy` at commit `9e94f20`, with three fixes made here:
 
-- It refuses links in the public files before it writes to them, in all three profiles. The original wrote `release.txt` first, so a link with that name could change a file outside the release. The Vite profiles check before they copy. The `custom` profile, which this project uses, checks after its [build step](../scripts/o2switch/build.sh). That step copies into a new, empty folder and keeps links as links, so it can't write through one.
+- It refuses links that could take a build outside its own folder. The original wrote `release.txt` before it looked, so a link with that name could change a file outside the release.
+  - **`custom`, which this project uses:** the [build step](../scripts/o2switch/build.sh) copies into a new, empty folder and keeps links as links, so it can't write through one. The controller then checks the public files before it writes to them.
+  - **The two Vite profiles:** Composer, npm and the build follow links. Before the first of them runs, no link in the commit may lead out of it or to nothing, and the frontend and backend must be real folders. The build's output is checked again before it is copied. The original published files from a linked frontend folder.
 - It deletes only old release logs. The original could also delete `cron.log` and `control.log`.
 - It moves `control.log` to `control.log.previous` above 1 MB, as `run.sh` does for `cron.log`. The original stopped recording there for good at 2 MB.
 
