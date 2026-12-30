@@ -34,9 +34,10 @@ jobs:
           coverage: none
       - name: Lint the shell scripts
         run: shellcheck scripts/*.sh scripts/o2switch/*.sh tests/o2switch/*.sh
-      - name: Test the installer and controller
+      - name: Test the installer, controller and brain reset rules
         run: |
           bash tests/o2switch/install-targets-test.sh
+          bash tests/o2switch/brain-resets-test.sh
           php tests/o2switch/deploy-test.php
           php tests/o2switch/health-test.php
       - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6

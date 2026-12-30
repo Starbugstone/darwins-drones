@@ -347,7 +347,17 @@ redirect() { curl --silent --output /dev/null --write-out '%{http_code} %{redire
 [[ "$(redirect "$base/.well-known/acme-challenge/$token")" == '200 ' ]] || fail 'HTTP-01 tokens must be served without a redirect'
 
 if [[ "$target" == preprod ]]; then
-  node tests/o2switch/play-preprod.mjs "$base" "$root" "$first" "$prior" "$(current)"
+  read -r served_brains new_brains < "$game/brains.txt"
+  node tests/o2switch/play-preprod.mjs "$base" "$root" "$first" "$prior" "$(current)" "$served_brains" "$new_brains"
+  if [[ "$new_brains" == reset ]]; then
+    # This game loses trained bots on purpose. The ordinary rehearsal must still refuse it for that.
+    if node tests/o2switch/play-preprod.mjs "$base" "$root" "$first" "$prior" "$(current)" "$served_brains" keep > "$work/keep.log" 2>&1; then
+      fail 'the ordinary rehearsal accepted a game that loses trained bots'
+    fi
+    for reason in 'while playing the new release.' 'A trained bot did not carry over'; do
+      grep -Fq "$reason" "$work/keep.log" || { cat "$work/keep.log"; fail "expected the ordinary rehearsal to say: $reason"; }
+    done
+  fi
   must rollback "$prior"
   [[ "$(current)" == "$prior" && ! -e "$root/state/enabled" ]] || fail 'expected the previous game with polling paused'
   check_release "$parent" "$prior_source"

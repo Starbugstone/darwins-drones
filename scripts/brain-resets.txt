@@ -1,0 +1,4 @@
+# Releases that reset every brain on purpose, oldest first. A line is the full ID of the deploy-preprod
+# artifact that preprod served just before. It lets the next game reset its brains once, from that game only.
+# The owner must agree to each new line. Never remove one: later rehearsals need it to know which bots are too old.
+# See "Resetting every brain" in docs/deployment.md.
