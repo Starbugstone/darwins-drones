@@ -139,6 +139,22 @@ export function checkFinishCount(read, fr) {
   return { finishes, attempts }
 }
 
+// Opening Compare loads the last pair available at Pause. If the player
+// already had a pair open, only the Load latest button gets the new number.
+export function checkPausedReplay({ rates, recorded }, { pinned, offered } = {}) {
+  assert.equal(rates.phase, 'paused')
+  const latest = rates.atPause?.comparison
+  assert(Number.isInteger(latest) && latest > 0 && latest <= rates.completed, 'Missing or invalid comparison at Pause')
+  if (pinned === undefined) {
+    assert.equal(recorded, latest, 'Compare did not open the latest recording available at Pause')
+  } else {
+    assert.equal(recorded, pinned, 'The pinned recording changed')
+    assert(latest > pinned, 'No new comparison arrived while inspecting the replay')
+    assert.equal(offered, String(latest), 'Load latest offered the wrong generation')
+  }
+  return latest
+}
+
 // A finished level must report the same results whether it ran straight
 // through, resumed in place or loaded a checkpoint in another tab.
 export function rateEvidence({ atPause, ...rates }) {

@@ -12,10 +12,12 @@ import { closePanel, generation, landing, panel as openPanel, record, revertDraf
 import {
   captureBot, chooseLegacy, denyBotStorage, failBotOperation, fingerprint, legacyLibrary, refuseBotOpen, release, stallBotStorage,
 } from './guest.mjs'
-import { artwork, checkDisplayPreferences, graphicsMenu, observeRenderer, observeScenery, surfaceState } from './graphics.mjs'
+import {
+  artwork, checkDisplayPreferences, checkSceneClip, graphicsMenu, observeRenderer, observeScenery, sceneClip, surfaceState,
+} from './graphics.mjs'
 import { checkElapsedReward, checkRewardFields, clipboardOptions, elapsedEditor, testRewards } from './rewards.mjs'
 import {
-  checkChoices, checkFinishCount, checkLength, checkPlan, checkRecordings, chooseLength, countOf, customChoices,
+  checkChoices, checkFinishCount, checkLength, checkPausedReplay, checkPlan, checkRecordings, chooseLength, countOf, customChoices,
   observePause, observeRoutes, pendingSeed, planSeed, rateEvidence, repeatSeed, selectedLength, undoReroll,
 } from './routes.mjs'
 
@@ -284,32 +286,6 @@ async function shot(target, run, name, options = {}) {
   return run.shots[image]
 }
 
-// Use the two paint frames needed by the renderer to check layout as well.
-// A viewport clip avoids a second scroll and stability wait during playback.
-async function sceneClip(page) {
-  const stage = page.locator('.scene')
-  await stage.waitFor()
-  await stage.evaluate(el => el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' }))
-  const bounds = await page.waitForFunction(async () => {
-    await document.fonts.ready
-    const el = document.querySelector('.scene')
-    if (!el) return false
-    const frame = () => new Promise(resolve => requestAnimationFrame(() => resolve(el.getBoundingClientRect())))
-    const first = await frame()
-    const next = await frame()
-    if (!el.isConnected || !next.width || !next.height ||
-        ['x', 'y', 'width', 'height'].some(key => first[key] !== next[key])) return false
-    const x = Math.floor(next.left), y = Math.floor(next.top)
-    return { x, y, width: Math.ceil(next.right) - x, height: Math.ceil(next.bottom) - y }
-  })
-  const clip = await bounds.jsonValue()
-  await bounds.dispose()
-  const viewport = page.viewportSize()
-  assert(clip.x >= 0 && clip.y >= 0 && clip.x + clip.width <= viewport.width &&
-    clip.y + clip.height <= viewport.height, 'Scene would be clipped by the viewport')
-  return clip
-}
-
 // The wall bitmap holds two sections, refilling in half-screen steps. A CSS
 // translation alone loses the distance already shifted out of the bitmap.
 function framing(frame, fr, screens, view) {
@@ -357,7 +333,9 @@ async function scene(page, run, name, view = 'scroll', manual = false) {
   else assert.equal(canvases.some(c => c.type === 'webgl2'), !run.fallback, 'Unexpected canvas route at ' + name)
   const screens = await page.evaluate(() => window.journeyRoute.plan.route.screens)
   frame.camera = framing(frame, run.fr, screens, view)
-  return shot(page, run, name, { clip, scale: 'css' })
+  const hash = await shot(page, run, name, { clip, scale: 'css' })
+  await checkSceneClip(page, clip, name)
+  return hash
 }
 
 async function seek(page, ms) {
@@ -1454,13 +1432,11 @@ async function pinReplay(page, run, worker) {
   await action(page).press('Enter')
   await load.waitFor()
   const paused = await pause(page, run, true)
-  const latest = await page.evaluate(() => window.journeyRoute.atPause.comparison)
-  assert(latest > before.recorded, 'No new comparison arrived while inspecting the replay')
-  assert.equal(await load.getAttribute('data-generation'), String(latest))
-  const label = (fr ? 'Charger la dernière rediffusion · Gén. ' : 'Load latest replay · Gen ') + latest
+  const offered = await load.getAttribute('data-generation')
+  const label = (fr ? 'Charger la dernière rediffusion · Gén. ' : 'Load latest replay · Gen ') + offered
   assert(await load.and(button(page, label)).isVisible())
   const pinned = await inspectReplay(page, run, { earlier: true, pinned: true })
-  assert.equal(pinned.recorded, before.recorded)
+  const latest = checkPausedReplay(pinned, { pinned: before.recorded, offered })
   assert.equal(await timeline(page).inputValue(), String(position))
   assert.deepEqual(await cards.allTextContents(), values)
   assert.equal(pinned.testScores, before.testScores, 'A paused recording changed its test results')
@@ -1497,6 +1473,7 @@ async function earlierReplay(page, run, pilots) {
   })
   run.customStart = await trainingEvidence(page, run.fr, pilots)
   run.earlier = await openReplay(page, run, { earlier: true })
+  checkPausedReplay(run.earlier)
   const deferred = run.fr ? 'Sans affichage en direct, la prochaine comparaison peut attendre la fin du niveau.'
     : 'With live graphics off, the next comparison may wait until the level ends.'
   assert(await page.locator('.strip .legend').getByText(deferred, { exact: true }).isVisible())
@@ -1567,7 +1544,14 @@ async function train(page, run) {
     name: run.fr ? /Voir le dernier groupe/ : /Show latest group/,
   })
   await latest.press('Enter')
-  assert(await groupEvidence(page, run, 'latest', 12) > prior)
+  const selected = await groupEvidence(page, run, 'latest', 12)
+  assert(selected > prior)
+  assert.equal(await slider.inputValue(), '0')
+  // The next recording adds a button that can wrap onto its own row.
+  // Let it appear while the chosen group is held at the start, so a change
+  // in cave size cannot count as motion between the three screenshots.
+  await latest.waitFor()
+  assert.equal(await page.getByTestId('group-origins').getAttribute('data-generation'), String(selected))
   assert.equal(await slider.inputValue(), '0')
   const duration = Number(await slider.getAttribute('max'))
   const first = await scene(page, run, 'group-early')
@@ -1575,8 +1559,10 @@ async function train(page, run) {
   await page.waitForFunction(() => document.querySelector('.timeline input')?.valueAsNumber >= 200)
   run.frameIntervalsMs = await page.evaluate(frameIntervals)
   assert.notEqual(await scene(page, run, 'group-playing'), first, 'Playing group did not move')
+  assert.deepEqual(run.scenes['group-playing'].clip, run.scenes['group-early'].clip)
   await seek(page, Math.min(1150, Math.round(duration * 0.5)))
   assert.notEqual(await scene(page, run, 'group-later'), first, 'Group scene did not move')
+  assert.deepEqual(run.scenes['group-later'].clip, run.scenes['group-early'].clip)
   await camera(page, run, 'group', run.scenes['group-later'])
   assert(await progress.isVisible())
   await page.getByRole('banner').scrollIntoViewIfNeeded()
