@@ -70,6 +70,14 @@ describe.skipIf(!workflows.includes(game) && !process.env.CI)('pull request chec
     const runs = commands.filter(words => words.includes(parity))
     expect(options.filter(name => !runs.some(words => words.some(word => word.split('=')[0] === '--' + name))),
       `Run ${parity} with each of these options in ${game}.`).toEqual([])
+  }, 30_000)
+
+  it('play the built game in the disposable preprod release', () => {
+    const [release, play] = ['tests/o2switch/site-test.sh', 'tests/o2switch/play-preprod.mjs']
+    expect(commands.some(words => words.includes(release) && words.includes('preprod')),
+      `Run ${release} preprod in a pull request step. It is the only check that the published build trains and reloads a save.`).toBe(true)
+    expect(read(release).split('\n').filter(line => !/^\s*#|\|\| *(?:true|:)/.test(line) && line.includes(`node ${play} `)),
+      `Run ${play} against the release in ${release}, and let its failure stop the script.`).toHaveLength(1)
   })
 
   it('leave out only the shell, PHP and Python harnesses whose README gives the command', () => {
