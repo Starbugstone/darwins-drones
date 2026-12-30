@@ -32,4 +32,4 @@ Preconditions: the baseline.
 
 - The editors live in `workshop-preview/` and `profile-preview/`. A change there reaches the game, so test both.
 - The pages in those folders are previews. A pass there does not show that the game uses the result.
-- The web version is not driven here. Its editor pictures load as separate files.
+- On the web, `requests` only opens both pages and checks that their fonts and pictures load. The editor pictures are inside the page and its script, so the build stops if one becomes a separate file.
