@@ -51,7 +51,7 @@ const message = computed(() => {
         :data-total="ready.bot.total" :data-storage="ready.storage">
         <bdi>{{ ready.bot.name }}</bdi>
         <span>#{{ ready.bot.id.slice(-6) }}</span>
-        <span class="tag">{{ ['tab', 'unverified'].includes(ready.storage) ? text.groups.champion : text.champion }}</span>
+        <span class="tag">{{ ready.storage === 'browser' ? text.champion : text.groups.champion }}</span>
         <span>{{ text.generation(ready.champion.generation, ready.champion.generations) }}</span>
         <span>{{ text.lifetime(ready.bot.total) }}</span>
         <span>{{ text.rank(ready.champion.population) }}</span>

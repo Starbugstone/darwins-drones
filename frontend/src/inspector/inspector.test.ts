@@ -401,20 +401,34 @@ for (const lang of ['en', 'fr'] as const) {
     expect(failed).toContain('data-testid="network-identity"')
   })
 
-  it(`asks for a check once the last one fails, apart from a replaced or tab-only save, in ${lang}`, async () => {
-    const arrange = (status: 'occupied' | 'blocked', missed = false) => {
-      setActivePinia(createPinia())
-      const session = useSession()
-      session.memory = { ...session.memory, status: 'saved', guest: { status, choices: [], archived: 0, memoryOnly: false } }
-      session.checkpointMissed = missed
+  const arrange = (status: 'occupied' | 'blocked', missed = false) => {
+    setActivePinia(createPinia())
+    const session = useSession()
+    session.memory = { ...session.memory, status: 'saved', guest: { status, choices: [], archived: 0, memoryOnly: false } }
+    session.checkpointMissed = missed
+  }
+  const tag = (html: string) => html.match(/<span class="tag"[^>]*>([^<]*)</)![1]
+
+  // The heading stays neutral while a save is pending, in this tab only, replaced or in doubt.
+  it(`calls the champion saved only when this browser holds it in ${lang}`, async () => {
+    arrange('occupied')
+    for (const storage of Object.keys(text.storage)) {
+      const html = await render({ ...ready(), storage } as InspectionState, lang)
+      expect(html).toContain(`data-storage="${storage}"`)
+      expect(tag(html), storage).toBe(storage === 'browser' ? text.champion : text.groups.champion)
     }
+    for (const newer of ['waiting', 'loading', 'failed'] as const) {
+      expect(tag(await render(ready({ newer }), lang)), newer).toBe(text.groups.champion)
+    }
+  })
+
+  it(`asks for a check once the last one fails, apart from a replaced or tab-only save, in ${lang}`, async () => {
     const { browser, unverified, tab, replaced } = text.storage
     arrange('occupied')
     const stored = await render(ready(), lang)
     expect(stored).toContain('data-storage="browser"')
     expect(stored).toContain(browser)
     expect(stored).not.toContain(unverified)
-    const tag = (html: string) => html.match(/<span class="tag"[^>]*>([^<]*)</)![1]
     expect(tag(stored)).toBe(text.champion)
     for (const [status, missed] of [['blocked', false], ['occupied', true]] as const) {
       arrange(status, missed)
@@ -429,7 +443,7 @@ for (const lang of ['en', 'fr'] as const) {
       expect(tag(held)).toBe(text.groups.champion)
     }
     // These also show when the browser stores nothing.
-    for (const words of [text.emptyIdle, text.newer('5', '1'), replaced]) expect(words).not.toMatch(/save|enregistr|sauvegard/i)
+    for (const words of [text.loading, text.groups.champion, text.emptyIdle, text.newer('5', '1'), replaced]) expect(words).not.toMatch(/save|enregistr|sauvegard/i)
   })
 }
 
