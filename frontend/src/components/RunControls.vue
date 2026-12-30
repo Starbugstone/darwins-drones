@@ -394,6 +394,8 @@ button:disabled { opacity: .55; box-shadow: none; }
   .actions:has(> :nth-child(3)) button:not(.launch) { flex: 1 1 8rem; min-height: 2.75rem; padding: .3em .4em; font-size: .88rem; line-height: 1.2; }
   /* With Larger text they would still cover the camera buttons. Resume says that training stopped, so only its title is hidden from view. */
   :root[data-large] .notice { padding-block: .35rem; line-height: 1.3; }
+  /* So would the line about accounts. The Results and Bot tabs say more about them. */
+  :root[data-large] .report :slotted(.line) { display: none; }
   :root[data-large] .pod:has(.actions > :nth-child(3)) { row-gap: 0; padding-block: .4rem .5rem; }
   :root[data-large] .pod:has(.actions > :nth-child(3)) h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   :root[data-large] .actions:has(> :nth-child(3)) { gap: .4rem; }
