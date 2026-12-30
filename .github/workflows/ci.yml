@@ -89,7 +89,7 @@ jobs:
   publish:
     needs: [hosting]
     if: github.event_name == 'push'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # The same as hosting, because the archive rule reads tar's exact output.
     timeout-minutes: 5
     permissions:
       contents: write # Pushes the deploy-* branch with the workflow's own short-lived token.
