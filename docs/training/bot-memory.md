@@ -119,7 +119,7 @@ On resume, the engine restores the champions from generation 1 and every tenth g
 
 ## When a save becomes recoverable
 
-**Save · gen**, in **Run details** under **Results**, shows the generation and size of the latest checkpoint for this level. **Saved here** in the bottom bar and in **Bot** confirms that the browser has stored the bot details and checkpoint together. Until the first write succeeds, a new bot has no recovery point after a reload.
+**Save · gen**, in **Run details** under **Results**, shows the generation and size of the latest checkpoint for this level. **Saved here** in **Bot** confirms that the browser has stored the bot details and checkpoint together. A wide screen also shows it beside the bot's name in the bottom bar. Until the first write succeeds, a new bot has no recovery point after a reload.
 
 Each bot can have one write in progress and one waiting. If generations 2 and 3 finish while generation 1 saves, the next write includes the generation 3 population and all three summaries. While a copy waits or a save retry runs, you cannot start or resume a level for that bot.
 
@@ -143,7 +143,7 @@ Keep the tab open. A notice on the **Training** page says what this tab alone st
 
 | Message | What to do |
 | --- | --- |
-| **Check save** | You see this beside the bot's name. The bot was saved before, but the latest check failed or the latest generation was missed. Open **Bot** and follow the message there. |
+| **Check save** | You see this in **Bot** or, on a wide screen, beside the bot's name in the bottom bar. The bot was saved before, but the latest check failed or the latest generation was missed. Open **Bot** and follow the message there. |
 | **Saving…** | Wait for **Saved here**. A retry keeps the unsaved warning until the write succeeds. |
 | **Latest generation not saved** | The worker sent a summary without a checkpoint. The previous checkpoint still applies. The worker tries again at the next generation boundary. **Retry save** cannot recreate a missing checkpoint. |
 | **This tab only** or **Storage full** | If storage is full, free some space on your device. Choose **Retry save** to write the newest checkpoint and edits. The game also retries automatically when a later generation produces a checkpoint, even with group graphics off. If training has ended, use the button. |

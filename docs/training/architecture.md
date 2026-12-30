@@ -61,13 +61,15 @@ If you repeatedly use the same test results to choose settings or pick a champio
 
 | Result | When it arrives | After a reload |
 | --- | --- | --- |
+| **Group** recording of one pilot, on a scrolling course | With the first batch of up to eight pilots, before the generation is ranked | Cleared |
+| **Group** recording of two or more, on a scrolling course | At the end of the generation, because it includes the last pilot | Cleared |
 | Score, finish rate, and score breakdown | At the end of every generation | Restored from the save |
 | Champion comparison and replay | At the end of every generation that starts with group graphics on, and always at the end of the level | Cleared |
 | Validation | Every tenth generation | Restored from the save |
 
-Starting or resuming a level, or changing bots, clears the comparison and replay just as a reload does. **Next level** also starts new scores and validation, and keeps the [previous level's saved results](bot-memory.md#which-population-starts-a-level).
+Starting or resuming a level, or changing bots, clears the recordings and the comparison just as a reload does. **Next level** also starts new scores and validation, and keeps the [previous level's saved results](bot-memory.md#which-population-starts-a-level).
 
-All pilots must finish their flights before the engine ranks them. Nothing appears for a generation you stop partway through.
+All pilots must finish their flights before the engine ranks them. If you stop a generation partway, you get no scores, comparison, or save for it. A **Group** recording that already arrived stays on screen. In an older single-room level, a group can also arrive early, once its last pilot has flown.
 
 ## Why the visible count can change during training
 

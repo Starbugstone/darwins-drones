@@ -102,7 +102,7 @@ npm --prefix frontend run build:offline
 ## Keep a permanent copy
 
 1. Before opening the game, copy `frontend/dist-offline/index.html` to a permanent folder outside `$scratch`. Choose its filename now.
-2. Open the permanent copy and [train your first bot](first-run.md). Wait for **Saved here** in the bottom bar before closing the tab.
+2. Open the permanent copy and [train your first bot](first-run.md). Before closing the tab, open **Bot** and wait for **Saved here**.
 3. Reopen the same file in the same browser profile. Your bot loads by itself. Check its name and ID in **Bot**. [Browser storage](bot-memory.md#what-survives-a-reload) holds the saves. Moving or renaming the HTML file can hide them.
 
 The separate `frontend/dist/` directory holds the web build. For local play, you can now [remove the temporary build](#remove-temporary-files). The remaining checks are optional.

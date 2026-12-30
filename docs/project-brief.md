@@ -258,15 +258,15 @@ The [player guides](training/README.md) were written from the source of this ver
 
 1. **Older bots.** Open a browser profile that holds several bots, one of them unreadable. Check that nothing is selected in advance and that every bot keeps its progress and look.
 2. **One active bot.** Check that you can't switch bots while one is active. Erase it. Check the warning, **Cancel**, and the choice between a new bot and one older bot. Repeat with a second address in the same profile.
-3. **Saves at risk.** Block browser storage, then make a later check of a good save fail. Check that the bar, **Bot**, **Brain**, and **Profile** never call an unchecked bot saved. Where the browser hides why it refused, check [both choices](training/bot-memory.md#play-without-saving), **Try again** and **Play without saving**. Make a save fail in one tab, change or erase the bot in another, then retry in the first. Check that it offers **Reload** and warns about the loss. Open the Workshop by its own address, leave a change unsaved, and check that closing the tab asks first.
+3. **Saves at risk.** Block browser storage, then make a later check of a good save fail. Check that the bar, **Bot**, **Brain**, and **Profile** never call an unchecked bot saved. Where the browser hides why it refused, check [both choices](training/bot-memory.md#play-without-saving), **Try again** and **Play without saving**. Make a save fail in one tab, change or erase the bot in another, then retry in the first. Check that it offers **Reload** and warns about the loss. While saving fails, put a new look on the bot and check that closing the tab asks first.
 4. **Looks and rewards.** Check that a guest can use every starter look and every reward weight, and that no page offers a reward to earn now.
-5. **Accounts.** Check that the web build and the offline file say that accounts aren't open, show no sign-up form, and send no saves.
+5. **Accounts.** Check that the web build and the offline file say that accounts aren't open, show no sign-up form, and send no saves. Read each invitation against the [rules](#inviting-a-guest-to-register).
 6. **Brain.** Read a weight, a change, and a recorded flight. Repeat with the column and row buttons on a phone. Open a memory block on the map and check that the grid shows the same block. Reload, then choose **Next level**. Check each reference name against the [guide](training/network-inspector.md#check-which-champion-is-the-reference).
 7. **Reactions and sound.** Watch a natural ending, a hit just before a checkpoint, a seek to the end, and an interrupted sound. Repeat with reduced motion and a screen reader.
 8. **Health and damage.** Hide and show the health display with animated effects on and off. Check that scores and recordings stay the same. Compare a flight that ends at zero HP with one that runs out of time. Rewind past a hit, and check that a harmless touch leaves no mark.
 9. **Small screens.** Repeat the main steps on a phone, upright and sideways, and with a keyboard. Check that a screen reader calls the logo **Darwin's Drones** when only the mark shows.
 10. **Names.** Rename a bot after a level ends. Check that its ID, levels, and progress stay the same after a reload.
-11. **Finish rates.** Check that the bar and **Results** show the finishes and attempts behind each training rate. Only zero finishes may read 0%, and only a full score may read 100%.
+11. **Finish rates.** Check that **Results** shows the finishes and attempts behind each training rate. The bar shows them only on a wide screen. Only zero finishes may read 0%, and only a full score may read 100%.
 
 ## Character art and animation (approved backlog)
 
@@ -299,11 +299,17 @@ Encourage guests to register for private progress across devices and future cham
 
 ### What can unlock a reward
 
-**Decided on 30 December 2026.** Wait for a server-verified flight milestone. This replaces every earlier proposal to reward a backup, a restore, a sign-in, or other account activity.
+**Decided on 30 December 2026.** Each reward has its own condition. Meeting one never unlocks another.
 
-- Grant a reward only to an eligible signed-in account, and only from the server. The server must have run and verified the flight itself, for a milestone or an official championship race.
-- No milestone is defined yet, so nothing can grant a reward today. Keep every reward locked until the milestone is defined and an eligible account meets it. Add no demo or temporary unlock.
-- Keep championship rewards separate from the milestone. One needs a finish in an official race. Another also needs a high place, with a cutoff still to be decided. Both wait for official races and a month's final standings.
+| Reward | What it waits for | What is missing today |
+| --- | --- | --- |
+| **Blue striped scarf** | A flight milestone that the server runs and verifies | The milestone isn't defined. |
+| Championship cosmetics | Verified official results and a month's final standings. One cosmetic needs a finish. Another also needs a high place. | There are no official races. The cutoff for a high place isn't decided. |
+
+The game has none of these rewards yet, and nothing can grant one. The red scarf Pip already wears belongs to every starter look.
+
+- Grant a reward only to an eligible signed-in account, and only from the server. The server must have run and verified the flight itself.
+- Keep every reward locked until its own condition exists and an eligible account meets it. Add no demo or temporary unlock.
 - Never count registering, signing in, importing, backing up, syncing, or restoring.
 - Never treat client state as proof. That includes flight results, saves, generation counts, and training scores, even after an upload.
 - If the server can't confirm a claim, deny the reward.
@@ -335,6 +341,8 @@ Encourage guests to register for private progress across devices and future cham
 - Say that an account will be free. Until registration opens, say **Accounts aren't open yet** and mark each benefit **Planned**.
 - Show no sign-up form. Promise no date, reward, number of bots, or transfer of existing saves. Never suggest that guest play earns something for later.
 - Once registration works, write “Create a free account” in English and “Créer un compte gratuit” in French.
+
+The current invitations in **Results** and **Bot** say that accounts aren't open, but they don't mark each benefit **Planned**. The one in **Results** also says an account will let players open this bot on other devices, which promises a transfer. Correct the wording in a separate game change.
 
 ## Garage capacity (approved backlog)
 

@@ -382,7 +382,8 @@ other, or which mutations happened.
 
 The checkpoint holds no flight. The client offers a recording only if it
 arrived in the same training reply as those checkpoint bytes. It checks and
-copies that recording, and keeps it in memory. Reloading the page, starting
-or resuming a level, or changing bots clears it. The weights stay readable
-from the save. If the recording is missing or
-malformed, the client still shows the weights.
+copies that recording, and keeps it in memory. The next checkpoint replaces
+it, or clears it if that reply has no recording. Reloading the page, starting
+or resuming a level, or changing bots also clears it. The weights stay
+readable from the save. If the recording is missing or malformed, the client
+still shows the weights.

@@ -61,18 +61,19 @@ The replay works without sound.
 
 ## Read the damage marks
 
-The cave shows a mark only where the recording has a loss of HP. A touch that costs nothing leaves no mark.
+Every mark comes from HP lost in the recording. A touch that costs nothing leaves no mark.
 
 | Mark | What it means |
 | --- | --- |
-| Star, sparks, and smoke | A hit just cost HP. Sparks follow the direction of a slide. |
+| Star and sparks | A hit just cost HP. A small hit may show no star. Sparks follow the direction of a slide. |
+| Smoke trail | Pip has 60 HP or less. The smoke gets thicker and darker at 30 or less. |
 | Grooves on the wall, chips on Pip's ring | Where earlier hits landed |
 | Round puff with toy stars | The flight ended at zero HP |
 | Square | The flight stopped, whatever the reason |
 
 Running out of time never makes a puff. The marks follow the replay, so moving **Playback position** back removes the later ones. They change nothing in the flight or its score.
 
-With **Reduced motion** on or **Animated effects** off, the sparks and drifting smoke disappear. A still star, the grooves, the chips, and the puff keep the same meaning.
+With **Reduced motion** on or **Animated effects** off, the sparks disappear and a small still cloud beside Pip replaces the smoke trail. A second cloud appears at 30 HP or less. A still star, the grooves, the chips, and the puff keep the same meaning.
 
 ## Turn the moving effects off
 
@@ -102,13 +103,13 @@ Open **Display settings** and clear **Show health bar**. The heart, HP number, a
 
 ## Why reactions don't change training
 
-The game scores every pilot before you see a recording. The portrait and sound read that recording. Nothing they do goes back to the training worker.
+The worker sends recordings for viewing only. The portrait and sound read them, and nothing they do goes back to the worker. A recording can arrive [before the generation is ranked](architecture.md#when-each-result-appears), but it never affects a score or the ranking.
 
 ```mermaid
 flowchart TD
-	accTitle: Reactions come after scoring
-	accDescr: The worker scores every pilot and breeds the next generation. It also sends a recording with the first pilot's events. The flight view, portrait and optional sound read the recording and send nothing back.
-	W["Worker scores all pilots"] --> N["Next generation"]
+	accTitle: Reactions only read recordings
+	accDescr: The worker flies and scores the pilots. Once all have flown, it ranks them and breeds the next generation. Separately, it sends recordings with one pilot's events, sometimes before that ranking. The flight view, portrait and optional sound read a recording and send nothing back.
+	W["Worker flies the pilots"] -->|"All scores"| N["Rank and breed"]
 	W -->|"Track and events"| R["Recording"]
 	R --> V["Flight view, portrait, and optional sound"]
 ```

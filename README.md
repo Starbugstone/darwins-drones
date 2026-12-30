@@ -18,7 +18,7 @@ For a standalone copy you can open without a connection, follow these steps.
 2. Before you play, [copy the game to a permanent folder](docs/training/build.md#keep-a-permanent-copy). Open that copy in your browser.
 3. [Train your first bot](docs/training/first-run.md) in **Open chamber**. Compare the first and latest champions on a cave neither saw during training.
 
-You train [one bot](docs/training/bot-memory.md#one-bot-without-an-account) as a guest, with every training course and all the starter looks. Accounts aren't open yet. The game saves your bot in this browser. Before you close the game, check for [**Saved here**](docs/training/bot-memory.md#when-a-save-becomes-recoverable) in the bottom bar or in **Bot**. If you see a warning instead, [find out what to do](docs/training/bot-memory.md#what-to-do-if-a-save-fails). The browser remembers your language and display choices automatically. [Saving a profile](docs/training/bot-memory.md#what-survives-a-reload) is optional.
+You train [one bot](docs/training/bot-memory.md#one-bot-without-an-account) as a guest, with every training course and all the starter looks. Accounts aren't open yet. The game saves your bot in this browser. Before you close the game, open **Bot** and check for [**Saved here**](docs/training/bot-memory.md#when-a-save-becomes-recoverable). If you see a warning instead, [find out what to do](docs/training/bot-memory.md#what-to-do-if-a-save-fails). The browser remembers your language and display choices automatically. [Saving a profile](docs/training/bot-memory.md#what-survives-a-reload) is optional.
 
 ## Project documents
 

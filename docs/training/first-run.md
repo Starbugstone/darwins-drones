@@ -32,7 +32,9 @@ Select your bot's name in the header for its own pages: **Brain**, **Record**, a
 
 **First flight** has full-height gates for warm-up. In **Open chamber**, pilots must adjust to each gate's height.
 
-1. Open **Training**, then **Bot**. Under **New bot**, enter `Nova` in **Bot name**. Check that **Lifetime generations** reads 0. If the panel shows **Your bot** instead, follow along with that bot. Without an account you train [one bot](bot-memory.md#one-bot-without-an-account), and its counts start higher than the ones in this guide. If the game asks **Which bot will you train?**, [read what that choice means](bot-memory.md#one-bot-without-an-account) first.
+These steps are for a new bot. Open **Training**, then **Bot**. If you see **New bot**, start at step 1. If you see **Your bot**, read [what to do with a saved bot](#if-you-already-have-a-bot) first. If the game asks **Which bot will you train?**, [read what that choice means](bot-memory.md#one-bot-without-an-account).
+
+1. Under **New bot**, enter `Nova` in **Bot name**. Check that **Lifetime generations** reads 0.
 2. Open **Plan** and find **Training course**. Choose **Open chamber**, marked **Start here**. Leave the length at two screens.
 3. Choose **Balanced** under **Reward preset**. Select **Default · 256 × 10** for a [training budget](levels.md#set-the-training-budget) of 256 pilots per generation and ten generations.
 4. In **Group**, set **Visible pilots** to 12. Choose **Eco** under **Pace** in the bottom bar to give yourself time to pause. On smaller screens, find **Training pace** in **Plan**.
@@ -44,6 +46,18 @@ Select your bot's name in the header for its own pages: **Brain**, **Record**, a
 You can show 0 to 256 pilots without changing the training budget. A larger [group](architecture.md#why-the-visible-count-can-change-during-training) may take another generation to appear. With 12 recorded and displayed from generation 2 onward, expect **1 unchanged**, **10 mutated**, and **1 fresh**.
 
 The portrait in the corner shows how the first pilot's flight is going. Sound is off until you select **Sound**. See [what each reaction means](pip-reactions.md).
+
+### If you already have a bot
+
+You train [one bot](bot-memory.md#one-bot-without-an-account) without an account, so a saved bot has no **Start training** button. Choose what to do with its trained pilots.
+
+| What you want | What to do |
+| --- | --- |
+| Finish the level you stopped | Select **Resume this level**. It keeps the saved plan and pilots, and drops any plan changes you haven't trained with. |
+| Train these pilots on a new plan | Read the warning above **Next level**, then select it. The new level's first successful save replaces the bot's saved pilots. You can't get them back. |
+| Follow this guide from the start and keep your bot | Open the game in a separate browser profile. Bots there are stored apart from yours. |
+
+**Next level** uses your trained pilots as parents from its first generation. Expect other labels and higher counts than this guide shows. [Continue with Nova](#continue-with-nova) covers that level.
 
 ## Check training speed
 
@@ -82,7 +96,7 @@ Use each number for the question it can answer.
 | **Champion comparison** | How two champions did on the same eight unseen caves | How they would do on every cave. Eight is a small sample. |
 | **Mean progress** | How far pilots got on average, including failures | Whether they finished |
 
-Always read a finish rate with its count. For one finish in 768 flights, the bottom bar on a computer shows **<1%** and **Finishes · 1 / 768**. On a phone, open **Results** to see the count. The game never rounds one finish down to 0% or one failure up to 100%. With one decimal, the closest readings are **<0.1%** and **>99.9%**.
+Always read a finish rate with its count. For one finish in 768 flights, the bottom bar on a wide screen shows **<1%** and **Finishes · 1 / 768**. On any other screen, open **Results** to see the count. The game never rounds one finish down to 0% or one failure up to 100%. With one decimal, the closest readings are **<0.1%** and **>99.9%**.
 
 **Results** shows the eight-cave comparison under **Test caves**. Reloading the page, starting or resuming a level, or changing bots clears it. More training can record a new one.
 
