@@ -1,7 +1,8 @@
-import { initSync, Practice } from '../generated/dd_web.js'
+import { initSync, inspectChampion, Practice } from '../generated/dd_web.js'
 import wasmUrl from '../generated/dd_web_bg.wasm?url&inline'
 import { defaultVisible } from './types'
 import type { Config, Snapshot, TrainingReply, TrainingRequest, TrainingStart } from './types'
+import type { InspectionRequest, InspectionReply } from './brain-data/reader'
 
 const batchSize = 8
 let practice: Practice | undefined
@@ -9,6 +10,29 @@ let config: Config
 let generation = 0
 let evaluated = 0
 let checkpoints = false
+
+function initEngine() {
+  const prefix = /^data:[^,]*;base64,/.exec(wasmUrl)
+  if (!prefix) throw new Error('Missing embedded training engine')
+  const binary = atob(wasmUrl.slice(prefix[0].length))
+  const module = Uint8Array.from(binary, byte => byte.charCodeAt(0))
+  initSync({ module })
+}
+
+function inspect(bytes: Uint8Array) {
+  // Only a fresh instance can inspect. Never involve a live Practice.
+  if (practice) return
+  try {
+    initEngine()
+    self.postMessage({ champion: inspectChampion(bytes) } satisfies InspectionReply)
+  } catch (error) {
+    // wasm-bindgen throws a string for the reader's Result<_, String>.
+    const failure = typeof error === 'string' ? 'incompatible' : 'error'
+    self.postMessage({ failure } satisfies InspectionReply)
+  } finally {
+    self.close()
+  }
+}
 
 function start({ configJson, seed, memory }: TrainingStart) {
   if (practice) throw new Error('Training already started')
@@ -22,11 +46,7 @@ function start({ configJson, seed, memory }: TrainingStart) {
     throw new Error('A new level requires a scrolling route')
   }
 
-  const prefix = /^data:[^,]*;base64,/.exec(wasmUrl)
-  if (!prefix) throw new Error('Missing embedded training engine')
-  const binary = atob(wasmUrl.slice(prefix[0].length))
-  const module = Uint8Array.from(binary, byte => byte.charCodeAt(0))
-  initSync({ module })
+  initEngine()
   checkpoints = !!memory
   if (memory?.mode === 'resume') {
     generation = memory.generation
@@ -95,8 +115,9 @@ function fail(error: unknown) {
 }
 
 self.onmessageerror = () => fail('Cannot read training request')
-self.onmessage = ({ data }: MessageEvent<TrainingRequest>) => {
+self.onmessage = ({ data }: MessageEvent<TrainingRequest | InspectionRequest>) => {
   try {
+    if (data !== 'advance' && 'inspect' in data) return inspect(data.inspect)
     if (data !== 'advance' && 'configJson' in data) start(data)
     if (!practice) throw new Error('Training has not started')
     if (data !== 'advance' && 'visible' in data) {

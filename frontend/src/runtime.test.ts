@@ -9,6 +9,7 @@ let client: Worker
 const requests: TrainingRequest[] = []
 const terminate = vi.fn()
 const init = vi.fn()
+const inspectChampion = vi.fn<(bytes: Uint8Array) => string>()
 const create = vi.fn()
 const resume = vi.fn<(bytes: Uint8Array) => void>()
 const continueOn = vi.fn()
@@ -42,6 +43,7 @@ vi.mock('../generated/dd_web_bg.wasm?url&inline', () => ({
 
 vi.mock('../generated/dd_web.js', () => ({
   initSync: (options: unknown) => init(options),
+  inspectChampion: (bytes: Uint8Array) => inspectChampion(bytes),
   Practice: class {
     constructor(configJson: string, seed: number) {
       create(configJson, seed)
@@ -602,4 +604,30 @@ it('terminates on a browser messaging failure and cancels pending work', () => {
   expect(onError).toHaveBeenCalledExactlyOnceWith('Cannot read training result')
   expect(requests).toHaveLength(0)
   expect(terminate).toHaveBeenCalledOnce()
+})
+
+it.each([true, false])('closes after a read-only inspection (valid checkpoint: %s)', valid => {
+  const post = vi.fn()
+  self.postMessage = post
+  const inspect = Uint8Array.of(10, 0, 255)
+  if (valid) inspectChampion.mockReturnValueOnce('{"rank":1}')
+  else inspectChampion.mockImplementationOnce(() => { throw 'unsupported Pip checkpoint version 1' })
+  self.onmessage?.(new MessageEvent('message', { data: { inspect } }))
+  expect(init).toHaveBeenCalledOnce()
+  expect(inspectChampion).toHaveBeenCalledExactlyOnceWith(inspect)
+  expect(post).toHaveBeenCalledExactlyOnceWith(valid ? { champion: '{"rank":1}' } : { failure: 'incompatible' })
+  expect(self.close).toHaveBeenCalledOnce()
+  for (const call of [create, resume, continueOn, advance, setVisible, checkpoint, free]) expect(call).not.toHaveBeenCalled()
+})
+
+it('cannot inspect or advance through a read request sent to an active practice', () => {
+  const training = startTraining(config, 47, onSnapshot, onError)
+  deliver(partial)
+  self.onmessage?.(new MessageEvent('message', { data: { inspect: Uint8Array.of(7) } }))
+  expect(inspectChampion).not.toHaveBeenCalled()
+  expect(advance).toHaveBeenCalledOnce()
+  expect(self.close).not.toHaveBeenCalled()
+  vi.advanceTimersByTime(16)
+  expect(requests).toEqual(['advance'])
+  training.stop()
 })
