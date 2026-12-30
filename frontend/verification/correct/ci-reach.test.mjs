@@ -2,10 +2,11 @@ import { execFile } from 'node:child_process'
 import { join, posix } from 'node:path'
 import { promisify } from 'node:util'
 import { describe, expect, it } from 'vitest'
-import { command, commands, named, parse, steps } from './ci.mjs'
+import { command, commands, jobs, named, parse, steps } from './ci.mjs'
 import { read, root, sources, workflows } from './sources.mjs'
 
 const parity = 'frontend/verification/parity/run.mjs'
+const journey = 'frontend/verification/journey/journey.mjs'
 const game = '.github/workflows/game-checks.yml'
 const suite = /\.(?:test|spec)\.[cm]?[jt]sx?$|\.node\.mjs$/
 const harness = /-test\.(?:sh|php)$|(?:^|\/)test_[^/]+\.py$/
@@ -65,6 +66,23 @@ describe.skipIf(!workflows.includes(game) && !process.env.CI)('pull request chec
     expect(options.filter(name => !runs.some(words => words.some(word => word.split('=')[0] === '--' + name))),
       `Run ${parity} with each of these options in ${game}.`).toEqual([])
   }, 30_000)
+
+  it('run every browser journey', () => {
+    const journeys = read(journey).match(/--only=\(([\w|]+)\)/)[1].split('|')
+    const runs = jobs.filter(({ steps }) => steps.some(step => step.commands.some(words => words[1] === journey)))
+    expect(runs.flatMap(({ body }) => body.match(/^ {8}journey: \[(.*)\]$/m)?.[1].split(', ')).sort(),
+      `List each of these once under matrix.journey in ${game}.`).toEqual(journeys.sort())
+    for (const { body } of runs) expect(body).toContain(' --only=${{ matrix.journey }}\n')
+  })
+
+  it('pass the game check only when every other job in its workflow passed', () => {
+    const parts = jobs.filter(({ path }) => path === game)
+    const { job, body } = parts.find(({ name }) => name === 'game')
+    expect(job.needs.value.match(/[\w-]+/g).sort(), `Add the new job to the needs of the game job in ${game}.`)
+      .toEqual(parts.map(({ name }) => name).filter(name => name !== 'game').sort())
+    expect(job.if.value, 'GitHub counts a skipped check as passed.').toBe('always()')
+    expect(body).toContain(`run: jq -e 'all(. == "success")' <<< '\${{ toJSON(needs.*.result) }}'`)
+  })
 
   // The release script plays the published build. Both files are read, not run.
   const release = 'tests/o2switch/site-test.sh', play = 'tests/o2switch/play-preprod.mjs'
