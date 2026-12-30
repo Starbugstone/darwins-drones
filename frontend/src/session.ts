@@ -112,7 +112,7 @@ export const useSession = defineStore('session', () => {
     // Opening an old save prepares a separate plan for the next level. Keep
     // the original rules and bytes intact for an exact resume.
     const before = memory.value.guest?.before
-    const source = (bot ?? before)?.config ?? (id === '' ? defaultConfig() : config.value)
+    const source = (bot ?? before)?.config ?? (id === '' || before ? defaultConfig() : config.value)
     config.value = normalizePlan(plainConfig(source), maxScreens.value)
     // Reset Setup's local custom choices on selection, never on a checkpoint.
     draftKey.value++

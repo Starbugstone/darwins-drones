@@ -1,5 +1,5 @@
 import type { BotMeta, BotSave } from '../bot-store'
-import type { GuestLibrary } from '../bot-store/guest'
+import type { Before, GuestLibrary } from '../bot-store/guest'
 import type { Config, Snapshot } from '../types'
 
 type Store = typeof import('../bot-store')
@@ -21,7 +21,7 @@ interface GuestView {
   /** How many of the archived bots can't fly any more. */
   retired?: number
   /** A bot from before the four jets. The fresh one takes over its name, look and plan. */
-  before?: BotMeta
+  before?: Before
 }
 
 const named = (error: unknown, ...names: string[]) => error instanceof DOMException && names.includes(error.name)

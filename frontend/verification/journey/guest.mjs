@@ -75,28 +75,40 @@ export async function legacyLibrary(page, released = null) {
 }
 
 // Model a save from the game before the four jets. The game tells them apart by the format number
-// after the first four bytes, so put back the number that game wrote. The rest is this game's own.
+// after the first four bytes, so put back the number that game wrote. The rest is this game's own,
+// with the checksum that belongs to the changed bytes. A real old save passes its check too.
 export async function olderFormat(page, id) {
   await page.evaluate(async id => {
     if (location.protocol !== 'file:' || window !== window.top) throw Error('Expected the offline guest profile')
-    const db = await new Promise((resolve, reject) => {
-      const request = indexedDB.open('darwins-drones-bots', 2)
+    const read = request => new Promise((resolve, reject) => {
       request.onsuccess = () => resolve(request.result)
       request.onerror = () => reject(request.error)
     })
+    const checksum = async (meta, bytes) => {
+      const { id, revision, updated, total, seed, generation, done, size, history } = meta
+      const { visible: _, ...plan } = meta.config
+      const header = new TextEncoder().encode(JSON.stringify({
+        id, revision, updated, total, seed, generation, done, size, history, plan,
+      }))
+      const input = new Uint8Array([...header, ...bytes])
+      const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', input))
+      return 'v2:' + Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('')
+    }
+    const db = await read(indexedDB.open('darwins-drones-bots', 2))
     try {
+      const saves = db.transaction(['bots', 'checkpoints'], 'readonly')
+      const [meta, bytes] = await Promise.all([
+        read(saves.objectStore('bots').get(id)), read(saves.objectStore('checkpoints').get(id)),
+      ])
+      if (bytes?.[4] !== 3 || meta.integrity !== await checksum(meta, bytes)) throw Error('Expected a save of this game')
+      bytes[4] = 2
+      const integrity = await checksum(meta, bytes)
       await new Promise((resolve, reject) => {
-        const tx = db.transaction('checkpoints', 'readwrite')
+        const tx = db.transaction(['bots', 'checkpoints'], 'readwrite')
         tx.oncomplete = resolve
         tx.onabort = () => reject(tx.error ?? Error('Older format setup aborted'))
-        const checkpoints = tx.objectStore('checkpoints')
-        const read = checkpoints.get(id)
-        read.onsuccess = () => {
-          const bytes = read.result
-          if (bytes?.[4] !== 3) return tx.abort()
-          bytes[4] = 2
-          checkpoints.put(bytes, id)
-        }
+        tx.objectStore('bots').put({ ...meta, integrity })
+        tx.objectStore('checkpoints').put(bytes, id)
       })
     } finally {
       db.close()

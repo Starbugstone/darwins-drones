@@ -875,6 +875,85 @@ it('starts a fresh bot with the name, look and plan of one from before the four 
   expect(raw(db, 'a')).toStrictEqual(original)
 })
 
+it('opens the active bot when another one can’t be read, and says so only once that one is chosen', async () => {
+  const { db } = storage(2)
+  await seedLegacy(db, trained('a', { bytes: pips(3, 1) }))
+  await seedLegacy(db, trained('b', { name: 'Comet', bytes: pips(3, 2) }))
+  db.guest.set(slotKey, { state: 'occupied', id: 'a' })
+  db.unreadable.add('b')
+  const original = raw(db, 'a', 'b')
+  const player = tab()
+  expect(await player.chooseBot()).toBe(true)
+  expect(player.memory.selected?.id).toBe('a')
+  expect(player.guestSlot).toMatchObject({ status: 'occupied', archived: 1, retired: 0 })
+
+  // The bot in the slot has no stand-in. Nothing may start over it.
+  db.unreadable.add('a')
+  const stuck = tab()
+  expect(await stuck.chooseBot()).toBe(false)
+  expect(stuck.guestSlot).toMatchObject({ status: 'blocked', canReset: false })
+  expect(stuck.canStart).toBe(false)
+
+  // A fresh bot can start from an old one beside it.
+  db.unreadable.delete('a')
+  db.checkpoints.set('a', pips(2, 1))
+  const fresh = tab()
+  expect(await fresh.chooseBot()).toBe(true)
+  expect(fresh.guestSlot).toMatchObject({ status: 'empty', before: { id: 'a' }, retired: 1, choices: [{ id: 'b' }] })
+  expect(await fresh.chooseBot('b')).toBe(false)
+  expect(fresh.guestSlot?.status).toBe('blocked')
+  expect(await fresh.retryList()).toBe(true)
+  expect(fresh.guestSlot).toMatchObject({ status: 'empty', before: { id: 'a' } })
+  expect(db.guest.get(slotKey)).toEqual({ state: 'occupied', id: 'a' })
+  expect(raw(db, 'b')).toStrictEqual(original.slice(1))
+})
+
+it('keeps the name, look and plan of an old bot when a damaged one is set aside', async () => {
+  const { db } = storage(2)
+  await seedLegacy(db, trained('a'))
+  const spare = await seedLegacy(db, trained('b', { name: 'Comet', bytes: pips(3, 1) }))
+  delete db.bots.get('b')!.integrity
+  db.guest.set(slotKey, { state: 'occupied', id: 'a' })
+  const original = raw(db, 'a', 'b')
+  const player = tab()
+  await player.chooseBot()
+  expect(await player.chooseBot('b')).toBe(false)
+  expect(player.guestSlot).toMatchObject({ canReset: true, incompatible: { id: 'b' } })
+  expect(await player.resetGuestBot('b', spare.revision)).toBe(true)
+  const reopened = tab()
+  await reopened.chooseBot()
+  for (const page of [player, reopened]) {
+    expect(page.guestSlot).toMatchObject({ status: 'empty', before: { id: 'a' }, archived: 2, choices: [{ id: 'b' }] })
+    expect([page.name, page.look, page.config.population]).toEqual(['Nova', look, 40])
+  }
+  expect(db.guest.get(slotKey)).toEqual({ state: 'empty', version: expect.any(String), before: 'a' })
+  await reopened.start(reopened.config)
+  complete()
+  reopened.cancel()
+  await vi.waitFor(() => expect(reopened.memory.status).toBe('saved'))
+  expect(reopened.memory.selected?.name).toBe('Nova')
+  expect(raw(db, 'a', 'b')).toStrictEqual(original)
+})
+
+it.each([
+  ['a plan that changed', { config: { ...config, population: 5e8, route: undefined } }],
+  ['no plan', { config: undefined }],
+])('gives a fresh bot the default plan when the old record has %s', async (_, damage) => {
+  const { db } = storage(2)
+  await seedLegacy(db, trained('a'))
+  Object.assign(db.bots.get('a')!, damage)
+  db.guest.set(slotKey, { state: 'occupied', id: 'a' })
+  const original = raw(db, 'a')
+  const player = tab()
+  expect(await player.chooseBot()).toBe(true)
+  expect(player.guestSlot).toMatchObject({ status: 'empty', before: { id: 'a', name: 'Nova' } })
+  expect([player.name, player.look, player.canStart]).toEqual(['Nova', look, true])
+  expect(player.config).toMatchObject({ population: config.population, generations: config.generations, style: config.style })
+  await player.start(player.config)
+  expect(player.phase).toBe('running')
+  expect(raw(db, 'a')).toStrictEqual(original)
+})
+
 it('follows the bot used last when several from before the four jets are stored, without asking', async () => {
   const { db } = storage(2)
   for (const [id, name, updated] of [['a', 'Lune', 5], ['b', 'Nova', 9], ['c', 'Biscuit', 7]] as const) {

@@ -33,6 +33,17 @@ export function read<T>(request: IDBRequest<T>): Promise<T> {
   })
 }
 
+/** Undefined when the browser can't read this one record. Left alone, the error would end the whole transaction. */
+export function tryRead<T>(request: IDBRequest<T>): Promise<T | undefined> {
+  return new Promise(resolve => {
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = event => {
+      event.preventDefault()
+      resolve(undefined)
+    }
+  })
+}
+
 export async function transaction<T>(
   stores: string[],
   mode: IDBTransactionMode,

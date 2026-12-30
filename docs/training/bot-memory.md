@@ -55,6 +55,7 @@ When you open the game, you get a new bot with your old bot's name, look, plan, 
 
 - **Your profile, display settings, and sound** stay as they were.
 - **Your old bot** stays on this device, unchanged. The game counts it in **Bot** and can't fly it any more.
+- **If your old bot's record is damaged**, the new one still takes its name and look, and starts with the default plan.
 - **If you had several old bots**, the new one takes the name and look of the one you used last. All of them stay on this device.
 - **Old bots keep using a little storage**, and the game has no button to erase them yet. If the new bot shows **Storage full**, free some space on your device, then select **Retry save**. If you see **Storage full** as soon as you select **Start training**, select **Try again** instead, or [play without saving](#play-without-saving).
 
