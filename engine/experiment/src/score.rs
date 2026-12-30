@@ -107,7 +107,9 @@ impl Score {
             health: weights.health * 0.5 * mean(|t| if t.finished { f64::from(t.hp) } else { 0.0 }),
             time: weights.time * -0.0005 * mean(|t| f64::from(t.ms)),
             damage: weights.damage * -0.5 * (100.0 - hp),
-            spin: weights.spin * -1.5 * mean(|t| (f64::from(t.spin) - 1.0).max(0.0)),
+            // Pip no longer turns. The term stays so that saved settings and
+            // reports keep their eight values, and its multiplier does nothing.
+            spin: 0.0,
             loss: weights.loss * -60.0 * mean(|t| f64::from(t.hp == 0)),
         };
         Self {

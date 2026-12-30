@@ -4,7 +4,7 @@ use std::fmt;
 use std::ops::Range;
 
 use crate::dense::{self, dense, sigmoid};
-use crate::{gru, OUTPUTS};
+use crate::gru;
 
 /// Metadata for saved weights. Version the input order and meaning separately.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -17,15 +17,15 @@ pub struct Layout {
     pub outputs: usize,
 }
 
-/// An immutable network with a fixed layout version and four positive widths.
-/// The head always has two outputs. Each sequence needs its own [`Memory`].
+/// An immutable network with a fixed layout version and five positive widths.
+/// The last is the number of outputs. Each sequence needs its own [`Memory`].
 ///
 /// For example, this test preset reads 33 inputs and carries 40 memory values.
 ///
 /// ```
 /// use dd_neural::Preset;
 ///
-/// type Experiment = Preset<2, 33, 10, 40, 7>;
+/// type Experiment = Preset<3, 33, 10, 40, 7, 2>;
 /// let weights = vec![0.0; Experiment::PARAM_COUNT];
 /// let network = Experiment::from_slice(&weights)?;
 /// let mut state = Experiment::initial_state();
@@ -38,7 +38,7 @@ pub struct Layout {
 ///
 /// ```compile_fail
 /// use dd_neural::Preset;
-/// const COUNT: usize = Preset::<2, 33, 10, 0, 7>::PARAM_COUNT;
+/// const COUNT: usize = Preset::<3, 33, 10, 0, 7, 2>::PARAM_COUNT;
 /// ```
 #[derive(Clone, Debug)]
 pub struct Preset<
@@ -47,12 +47,19 @@ pub struct Preset<
     const ENCODED: usize,
     const HIDDEN: usize,
     const DECODED: usize,
+    const OUTPUTS: usize,
 > {
     weights: Box<[f32]>,
 }
 
-impl<const V: u32, const I: usize, const E: usize, const H: usize, const D: usize>
-    Preset<V, I, E, H, D>
+impl<
+        const V: u32,
+        const I: usize,
+        const E: usize,
+        const H: usize,
+        const D: usize,
+        const O: usize,
+    > Preset<V, I, E, H, D, O>
 {
     /// Save this value alongside the weights to identify their layout.
     pub const LAYOUT: Layout = Layout {
@@ -61,7 +68,7 @@ impl<const V: u32, const I: usize, const E: usize, const H: usize, const D: usiz
         encoded: E,
         hidden: H,
         decoded: D,
-        outputs: OUTPUTS,
+        outputs: O,
     };
 
     /// Encoder matrix and biases in the flat parameter slice.
@@ -71,14 +78,13 @@ impl<const V: u32, const I: usize, const E: usize, const H: usize, const D: usiz
     /// Decoder matrix and biases.
     pub const DECODER: Range<usize> = Self::GRU.end..Self::GRU.end + dense::param_count(H, D);
     /// Output matrix and biases.
-    pub const HEAD: Range<usize> =
-        Self::DECODER.end..Self::DECODER.end + dense::param_count(D, OUTPUTS);
+    pub const HEAD: Range<usize> = Self::DECODER.end..Self::DECODER.end + dense::param_count(D, O);
 
     /// Number of weights and biases across all layers.
     pub const PARAM_COUNT: usize = {
         assert!(V > 0, "layout versions start at 1");
         assert!(
-            I > 0 && E > 0 && H > 0 && D > 0,
+            I > 0 && E > 0 && H > 0 && D > 0 && O > 0,
             "layer widths must be positive"
         );
         Self::HEAD.end
@@ -126,7 +132,7 @@ impl<const V: u32, const I: usize, const E: usize, const H: usize, const D: usiz
         Memory::default()
     }
 
-    /// Advances one sequence and returns two values between 0 and 1 inclusive.
+    /// Advances one sequence and returns `O` values between 0 and 1 inclusive.
     /// The decoder reads the updated memory. This step allocates no heap memory.
     ///
     /// Inputs are unchecked. With the game preset, weights and inputs within
@@ -137,11 +143,11 @@ impl<const V: u32, const I: usize, const E: usize, const H: usize, const D: usiz
     ///
     /// ```compile_fail
     /// use dd_neural::{Preset, State};
-    /// type Experiment = Preset<2, 33, 10, 40, 7>;
+    /// type Experiment = Preset<3, 33, 10, 40, 7, 2>;
     /// let network = Experiment::from_slice(&[0.0; Experiment::PARAM_COUNT]).unwrap();
     /// network.step(&[0.0; 33], &mut State::default());
     /// ```
-    pub fn step(&self, input: &[f32; I], state: &mut Memory<H>) -> [f32; OUTPUTS] {
+    pub fn step(&self, input: &[f32; I], state: &mut Memory<H>) -> [f32; O] {
         let encoded: [f32; E] = dense(&self.weights[Self::ENCODER], input, f32::tanh);
         gru::step(&self.weights[Self::GRU], &encoded, &mut state.hidden);
         let decoded: [f32; D] = dense(&self.weights[Self::DECODER], &state.hidden, f32::tanh);

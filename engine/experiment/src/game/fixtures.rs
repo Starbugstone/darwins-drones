@@ -42,15 +42,13 @@ struct Row {
     a: f64,
     dx: f64,
     dy: f64,
-    turn: f64,
-    glow: [f64; 2],
-    choices: [f64; 2],
+    jets: [f64; 4],
+    choices: [f64; 4],
     hp: u8,
     touching: [bool; 4],
     checkpoint: bool,
     finished: bool,
     progress: f64,
-    spin: f64,
 }
 
 #[derive(Serialize)]
@@ -75,15 +73,13 @@ fn run(id: &'static str, seed: u32, style: &'static str, network: Network) -> Fi
                 a: pip.a.into(),
                 dx: pip.dx.into(),
                 dy: pip.dy.into(),
-                turn: pip.turn.into(),
-                glow: pip.glow.map(f64::from),
+                jets: pip.jets.map(f64::from),
                 choices: choices.map(f64::from),
                 hp: pip.hp,
                 touching: pip.touching,
                 checkpoint: trial.checkpoint,
                 finished: trial.finished,
                 progress: trial.progress.into(),
-                spin: trial.spin.into(),
             });
         },
         |_, _, _, _| {},
@@ -110,7 +106,7 @@ struct Report {
 /// Run the fixed practice fixtures and return JSON with one row per completed tick.
 pub fn practice_fixtures() -> String {
     serde_json::to_string(&Report {
-        version: 1,
+        version: 2,
         fixtures: [
             run("finish", PIP, "chamber", finish_pilot()),
             run("impact", BOOM, "chamber", impact_pilot()),

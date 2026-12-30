@@ -44,7 +44,7 @@ fn assert_close(actual: &[f32], expected: &[f64], what: &str) {
 
 #[test]
 fn dimensions_match_the_baseline() {
-    assert_eq!((INPUTS, HIDDEN, OUTPUTS, PARAM_COUNT), (32, 16, 2, 2990));
+    assert_eq!((INPUTS, HIDDEN, OUTPUTS, PARAM_COUNT), (31, 16, 4, 2992));
 }
 
 #[test]
@@ -63,16 +63,18 @@ fn dense_arrays_match_known_answers() {
 #[test]
 fn sparse_path_matches_closed_form() {
     let ln3 = 3f32.ln(); // sigmoid(ln 3) = 3/4
-    let mut p = vec![0.0; 2990];
-    p[69] = 0.5; // first dense W[2,5]
-    p[770] = 0.25; // first dense b[2]
-    p[1435] = ln3; // update b[3]
-    p[2091] = ln3; // reset b[3]
-    p[2178] = 1.0; // candidate W[3,2]
-    p[2555] = 2.0; // candidate U[4,3]
-    p[2876] = 1.5; // second dense W[7,4]
-    p[2983] = 2.0; // head W[1,7]
+    let mut p = vec![0.0; 2992];
+    p[67] = 0.5; // first dense W[2,5]
+    p[746] = 0.25; // first dense b[2]
+    p[1411] = ln3; // update b[3]
+    p[2067] = ln3; // reset b[3]
+    p[2154] = 1.0; // candidate W[3,2]
+    p[2531] = 2.0; // candidate U[4,3]
+    p[2852] = 1.5; // second dense W[7,4]
+    p[2959] = 2.0; // head W[1,7]
+    p[2983] = -2.0; // head W[3,7]
     p[2988] = -ln3; // head b[0]
+    p[2990] = ln3; // head b[2]
     let mut input = [0.0; INPUTS];
     input[5] = 1.0;
 
@@ -83,9 +85,13 @@ fn sparse_path_matches_closed_form() {
         h3 = 0.75 * h3 + 0.25 * 0.75f64.tanh().tanh();
         let mut expected = [0.0; HIDDEN];
         (expected[3], expected[4]) = (h3, h4);
-        let right = 1.0 / (1.0 + (-2.0 * (1.5 * h4).tanh()).exp());
+        let down = 1.0 / (1.0 + (-2.0 * (1.5 * h4).tanh()).exp());
         assert_close(hidden, &expected, &format!("step {step} hidden"));
-        assert_close(output, &[0.25, right], &format!("step {step} output"));
+        assert_close(
+            output,
+            &[0.25, down, 0.75, 1.0 - down],
+            &format!("step {step} output"),
+        );
     }
 }
 
@@ -124,7 +130,7 @@ fn reset_restores_zero_and_repeats_exactly() {
 
 #[test]
 fn rejects_wrong_lengths() {
-    for length in [0, 1, 2989, 2991, 5980] {
+    for length in [0, 1, 2990, 2991, 2993, 5984] {
         let rejected = Network::from_slice(&vec![0.0; length]).is_err();
         assert!(rejected, "accepted {length} parameters");
     }

@@ -1,21 +1,22 @@
-//! Pip's practice game uses motion v2 for G3 and motion v3 for G4 with dd-neural layout 1.
+//! Pip's practice game uses motion v6 with dd-neural layout 2.
 //! One trial owns its cave, inputs, memory and clock. All distances are
 //! in illustration units.
 //!
-//! Screen right is +x, up is +y. Angles start at zero and grow CCW.
-//! Both glows push towards the top of the sprite. A brighter left glow
-//! turns Pip clockwise, a brighter right glow counterclockwise. The glows
-//! and look lines turn with Pip. Pip has a round hitbox and never auto-levels.
+//! Screen right is +x, up is +y. Pip has four jets, always in the order up,
+//! down, left, right. Each is named after the way it pushes her, and its puff
+//! leaves on the other side. Jets and look lines are fixed to the screen. Pip
+//! never turns. Her lean is only for show, in radians growing CCW. She has a
+//! round hitbox.
 //! The checkpoint and finish are curtains that only test the centre as it
 //! crosses rightward. Starter alone accepts the full height of the cave.
 //!
-//! Input order (v1), sampled before choosing the next pair of boosts:
-//! 0..16: from Pip's facing, every 22.5° CCW, fraction of 20 visible.
+//! Input order (v2), sampled before choosing the next power of each jet:
+//! 0..16: from the right, every 22.5° CCW, fraction of 20 visible.
 //! 16..22: -37.5° to +37.5° in steps of 15°, fraction of 60 visible.
-//! 22..27: x step / 0.5, y step / 0.3, sin, cos, turn per tick / 0.06.
-//! 27..29: offset to the current opening's middle / (60, 22).
-//! 29..32: previous left and right choices, HP / 100. Signed readings
-//! clamp to ±1. Steps, turn, choices and memory start at zero, HP at 100.
+//! 22..24: x step / 0.5, y step / 0.3.
+//! 24..26: offset to the current opening's middle / (60, 22).
+//! 26..31: previous up, down, left and right choices, HP / 100. Signed
+//! readings clamp to ±1. Steps, choices and memory start at zero, HP at 100.
 
 #[cfg(test)]
 mod baseline;
@@ -33,12 +34,11 @@ use crate::sample::{Checkpoint, Course, Marker, Pose, Sampling};
 #[cfg(test)]
 use cave::LENGTH;
 use cave::{Cave, HEIGHT, RADIUS};
-use dd_neural::{Network, State, INPUTS};
+use dd_neural::{Network, State, INPUTS, OUTPUTS};
 pub(crate) use events::FlightEvent;
 pub(crate) use route::{trial_route, valid_route, Route};
 pub(crate) use sections::{valid_course, CourseSection};
 use serde_json::{json, Value};
-use std::f32::consts::TAU;
 use std::ops::Range;
 
 const TICKS_PER_SECOND: u32 = 120;
@@ -47,17 +47,19 @@ const FRAME_TICKS: u32 = TICKS_PER_SECOND / 15;
 const TIMEOUT_TICKS: u32 = 10 * TICKS_PER_SECOND;
 const X_STEP: f32 = 0.5;
 const Y_STEP: f32 = 0.3;
-const TURN_STEP: f32 = 0.06;
 
-// Layout v1 places the two fans first, then motion, target and feedback.
+/// One value from 0 to 1 per jet: up, down, left, right.
+type Jets = [f32; OUTPUTS];
+
+// Layout v2 places the two fans first, then motion, target and feedback.
 const NEAR: Range<usize> = 0..16;
 const FAR: Range<usize> = NEAR.end..NEAR.end + 6;
 const RAYS: Range<usize> = NEAR.start..FAR.end;
-const MOTION: Range<usize> = RAYS.end..RAYS.end + 5;
+const MOTION: Range<usize> = RAYS.end..RAYS.end + 2;
 const TARGET: Range<usize> = MOTION.end..MOTION.end + 2;
-const FEEDBACK: Range<usize> = TARGET.end..TARGET.end + 3;
+const FEEDBACK: Range<usize> = TARGET.end..TARGET.end + 5;
 const _: () = {
-    assert!(Network::LAYOUT.version == 1);
+    assert!(Network::LAYOUT.version == 2);
     assert!(Network::LAYOUT.inputs == FEEDBACK.end);
     assert!(Network::LAYOUT.outputs + 1 == FEEDBACK.end - FEEDBACK.start);
 };
@@ -69,8 +71,7 @@ pub(crate) struct Gates {
     pub(crate) total: usize,
 }
 
-/// Progress is the best valid fraction from ledge to finish. Spin sums
-/// absolute turns, so spinning back the other way does not cancel it.
+/// Progress is the best valid fraction from ledge to finish.
 #[derive(Debug, Default, PartialEq)]
 pub(crate) struct Trial {
     pub(crate) finished: bool,
@@ -78,7 +79,6 @@ pub(crate) struct Trial {
     pub(crate) progress: f32,
     pub(crate) hp: u8,
     pub(crate) ms: u32,
-    pub(crate) spin: f32,
     /// Only for scrolling caves. A single room has just the `checkpoint` flag.
     pub(crate) gates: Option<Gates>,
     pub(crate) tape: Option<Value>,
@@ -102,7 +102,6 @@ impl Trial {
     ) {
         self.ms = (tick * 1000 + TICKS_PER_SECOND / 2) / TICKS_PER_SECOND;
         self.hp = pip.hp;
-        self.spin += pip.turn.abs() / TAU;
         if self.hp == 0 || tick >= cave.timeout_ticks() {
             return;
         }
@@ -159,11 +158,11 @@ impl Trial {
 struct Pip {
     x: f32,
     y: f32,
+    /// The lean on screen. No rule of flight, sensing or contact reads it.
     a: f32,
     dx: f32,
     dy: f32,
-    turn: f32,
-    glow: [f32; 2],
+    jets: Jets,
     touching: [bool; 4],
     hp: u8,
 }
@@ -176,8 +175,7 @@ impl Pip {
             a: 0.0,
             dx: 0.0,
             dy: 0.0,
-            turn: 0.0,
-            glow: [0.0; 2],
+            jets: [0.0; OUTPUTS],
             touching: [false; 4],
             hp: 100,
         }
@@ -193,35 +191,32 @@ impl Pip {
                 line
             })
         };
-        fan(self.a, 22.5, NEAR.len(), 20.0)
-            .chain(fan(self.a - 37.5_f32.to_radians(), 15.0, FAR.len(), 60.0))
+        fan(0.0, 22.5, NEAR.len(), 20.0)
+            .chain(fan(-37.5_f32.to_radians(), 15.0, FAR.len(), 60.0))
             .map(move |(dx, dy)| (dx, dy, cave.visible(self.x, self.y, dx, dy)))
     }
 
-    fn inputs(&self, cave: &Cave, passed: impl Into<usize>, previous: [f32; 2]) -> [f32; INPUTS] {
+    fn inputs(&self, cave: &Cave, passed: impl Into<usize>, previous: Jets) -> [f32; INPUTS] {
         let mut values = [0.0; INPUTS];
         for (slot, (_, _, fraction)) in values[RAYS].iter_mut().zip(self.lines(cave)) {
             *slot = fraction;
         }
         let (target, window) = cave.target(passed);
         let centre = window.map_or_else(|| cave.middle(target), |[low, high]| (low + high) * 0.5);
-        let (sin, cos) = self.a.sin_cos();
         values[MOTION].copy_from_slice(&[
             (self.dx / X_STEP).clamp(-1.0, 1.0),
             (self.dy / Y_STEP).clamp(-1.0, 1.0),
-            sin,
-            cos,
-            (self.turn / TURN_STEP).clamp(-1.0, 1.0),
         ]);
         values[TARGET].copy_from_slice(&[
             ((target - self.x) / 60.0).clamp(-1.0, 1.0),
             ((centre - self.y) / 22.0).clamp(-1.0, 1.0),
         ]);
-        values[FEEDBACK].copy_from_slice(&[previous[0], previous[1], self.hp as f32 / 100.0]);
+        let [up, down, left, right] = previous;
+        values[FEEDBACK].copy_from_slice(&[up, down, left, right, self.hp as f32 / 100.0]);
         values
     }
 
-    fn frame(&self, cave: &Cave, t: u32, state: &State, choices: [f32; 2]) -> Value {
+    fn frame(&self, cave: &Cave, t: u32, state: &State, choices: Jets) -> Value {
         let rays: Vec<_> = self
             .lines(cave)
             .map(|(dx, dy, fraction)| {
@@ -234,7 +229,7 @@ impl Pip {
             .collect();
         json!({
             "t": t, "x": self.x, "y": self.y, "a": self.a, "hp": self.hp,
-            "memory": state.as_array(), "rays": rays, "choices": choices,
+            "memory": state.as_array(), "rays": rays, "choices": choices, "jets": self.jets,
         })
     }
 }
@@ -289,6 +284,11 @@ impl Cave {
     }
 }
 
+// Round in f64 so that a reader who widens the same power gets the same number.
+fn percent(power: f32) -> u8 {
+    (f64::from(power) * 100.0).round() as u8
+}
+
 pub(crate) enum Recording<'a> {
     None,
     Live(&'a mut Sampling),
@@ -316,7 +316,7 @@ fn trial<'a>(network: &Network, seed: u32, style: &str, record: impl Into<Record
 }
 
 // Ordinary play specializes the loop with an empty tick observer.
-fn ignore_tick(_: u32, _: &Pip, _: [f32; 2], _: &Trial, _: usize) {}
+fn ignore_tick(_: u32, _: &Pip, _: Jets, _: &Trial, _: usize) {}
 
 fn play(network: &Network, cave: Cave, record: Recording<'_>) -> Trial {
     let capacity = cave.timeout_ticks().div_ceil(FRAME_TICKS) as usize + 1;
@@ -332,6 +332,7 @@ fn play(network: &Network, cave: Cave, record: Recording<'_>) -> Trial {
                     y: pip.y,
                     a: pip.a,
                     hp: pip.hp,
+                    jets: pip.jets.map(percent),
                 });
             })
         }
@@ -356,7 +357,7 @@ fn record_flight(
     network: &Network,
     cave: &Cave,
     events: Option<&mut Vec<FlightEvent>>,
-    capture: impl FnMut(&Pip, u32, &State, [f32; 2]),
+    capture: impl FnMut(&Pip, u32, &State, Jets),
 ) -> Trial {
     let Some(events) = events else {
         return simulate(network, cave, ignore_tick, capture);
@@ -377,19 +378,19 @@ fn record_flight(
 fn simulate(
     network: &Network,
     cave: &Cave,
-    mut observe: impl FnMut(u32, &Pip, [f32; 2], &Trial, usize),
-    mut capture: impl FnMut(&Pip, u32, &State, [f32; 2]),
+    mut observe: impl FnMut(u32, &Pip, Jets, &Trial, usize),
+    mut capture: impl FnMut(&Pip, u32, &State, Jets),
 ) -> Trial {
     let mut pip = Pip::new(cave);
     let mut state = State::default();
-    let mut choices = [0.0; 2];
+    let mut choices = [0.0; OUTPUTS];
     let mut result = Trial::default();
     let mut passed = 0usize;
     let timeout = cave.timeout_ticks();
     for tick in 0..=timeout {
         let done = result.finished || pip.hp == 0 || tick == timeout;
         if tick % FRAME_TICKS == 0 || done {
-            // Report the pair that produced this pose, still zero at tick 0.
+            // Report the choices that produced this pose, still zero at tick 0.
             capture(&pip, result.ms, &state, choices);
         }
         if done {

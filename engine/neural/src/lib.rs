@@ -1,7 +1,7 @@
-//! The game's version 1 network uses a dense encoder, a GRU, a dense decoder,
+//! The game's version 2 network uses a dense encoder, a GRU, a dense decoder,
 //! and a sigmoid head. All layers use `f32`.
 //!
-//! [`Network`] uses the [`GameV1`] preset and holds [`PARAM_COUNT`] weights in one
+//! [`Network`] uses the [`GameV2`] preset and holds [`PARAM_COUNT`] weights in one
 //! flat slice. To test other sizes, declare a separate [`Preset`] at compile time.
 //!
 //! ```
@@ -9,7 +9,7 @@
 //!
 //! let network = Network::from_slice(&[0.0; PARAM_COUNT])?;
 //! let mut state = State::default();
-//! assert_eq!(network.step(&[0.0; INPUTS], &mut state), [0.5, 0.5]);
+//! assert_eq!(network.step(&[0.0; INPUTS], &mut state), [0.5; 4]);
 //! # Ok::<(), dd_neural::WeightsError>(())
 //! ```
 
@@ -21,10 +21,11 @@ mod preset;
 
 pub use preset::{Layout, LoadError, Memory, Preset, WeightsError};
 
-/// The game's fixed version 1 architecture. Give experiments their own preset.
-pub type GameV1 = Preset<1, 32, 24, 16, 12>;
+/// The game's fixed version 2 architecture. Give experiments their own preset.
+/// Version 1 had 32 inputs and two outputs. Its weights are never converted.
+pub type GameV2 = Preset<2, 31, 24, 16, 12, 4>;
 /// The network used by the game.
-pub type Network = GameV1;
+pub type Network = GameV2;
 /// Recurrent memory for one game sequence.
 pub type State = Memory<HIDDEN>;
 
@@ -32,16 +33,16 @@ pub type State = Memory<HIDDEN>;
 pub const INPUTS: usize = Network::LAYOUT.inputs;
 /// Values carried from one step to the next.
 pub const HIDDEN: usize = Network::LAYOUT.hidden;
-/// All presets return two values per step.
-pub const OUTPUTS: usize = 2;
+/// Values returned by each step, in the order defined by the pilot interface.
+pub const OUTPUTS: usize = Network::LAYOUT.outputs;
 /// Length of the game's flat weight slice.
 pub const PARAM_COUNT: usize = Network::PARAM_COUNT;
 
 const _: () = {
-    assert!(Network::LAYOUT.version == 1);
-    assert!(INPUTS == 32 && Network::LAYOUT.encoded == 24);
+    assert!(Network::LAYOUT.version == 2);
+    assert!(INPUTS == 31 && Network::LAYOUT.encoded == 24);
     assert!(HIDDEN == 16 && Network::LAYOUT.decoded == 12);
-    assert!(OUTPUTS == 2 && PARAM_COUNT == 2990);
+    assert!(OUTPUTS == 4 && PARAM_COUNT == 2992);
 };
 
 #[cfg(test)]
@@ -87,19 +88,21 @@ mod tests {
     fn follows_the_documented_layout() {
         let mut weights = [0.0; PARAM_COUNT];
         for (index, value) in [
-            (69, 1.5),     // encoder W[2, 5]
-            (770, 0.25),   // encoder b[2]
-            (1435, -0.75), // update b[3]
-            (2097, 1.5),   // reset b[9]
-            (2178, 2.0),   // candidate W[3, 2]
-            (2322, -1.25), // candidate W[9, 2]
-            (2545, 3.0),   // candidate U[3, 9]
-            (2747, -0.5),  // candidate b[3]
-            (2875, 1.25),  // decoder W[7, 3]
-            (2959, 0.125), // decoder b[7]
-            (2983, -3.0),  // head W[1, 7]
+            (67, 1.5),     // encoder W[2, 5]
+            (746, 0.25),   // encoder b[2]
+            (1411, -0.75), // update b[3]
+            (2073, 1.5),   // reset b[9]
+            (2154, 2.0),   // candidate W[3, 2]
+            (2298, -1.25), // candidate W[9, 2]
+            (2521, 3.0),   // candidate U[3, 9]
+            (2723, -0.5),  // candidate b[3]
+            (2851, 1.25),  // decoder W[7, 3]
+            (2935, 0.125), // decoder b[7]
+            (2959, -3.0),  // head W[1, 7]
+            (2983, 2.0),   // head W[3, 7]
             (2988, -0.25), // head b[0]
             (2989, 0.75),  // head b[1]
+            (2991, -1.5),  // head b[3]
         ] {
             weights[index] = value;
         }
@@ -132,7 +135,10 @@ mod tests {
                 close(h, expected);
             }
             close(output[0], sigmoid(-0.25));
-            close(output[1], sigmoid(-3.0 * (1.25 * h3 + 0.125).tanh() + 0.75));
+            let decoded = (1.25 * h3 + 0.125).tanh();
+            close(output[1], sigmoid(-3.0 * decoded + 0.75));
+            close(output[2], 0.5);
+            close(output[3], sigmoid(2.0 * decoded - 1.5));
         }
     }
 
