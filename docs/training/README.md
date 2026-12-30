@@ -42,6 +42,7 @@ To [repeat the two-screen study](../../tools/experiment/README.md#choose-the-com
 
 G3 and G4 identify cave generators. **Gen 1** identifies the first generation of pilots in a level.
 
+- [See what the public rerun reproduced](results.md#what-the-public-rerun-reproduced) and [compare the six log hashes](../../tools/experiment/README.md#compare-the-six-logs).
 - [See what changed when the same bot trained with graphics off](results.md#does-drawing-fewer-pilots-change-training)
 - [Check training speed and replay smoothness on two and six screens](results.md#offline-player-speed)
 - [Trace the first pilot's flight and see what the replay could verify](results.md#a-recorded-first-run-in-open-chamber)

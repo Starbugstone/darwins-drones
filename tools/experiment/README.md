@@ -3,7 +3,8 @@
 This folder lets anyone rerun the study of inheritance, damage rewards and
 training style, then check the new logs with the original checker's rules. It
 supports the [controlled comparison](../../docs/first-experiment.md#run-a-controlled-comparison)
-and the [handoff evidence](../../AGENTS.md#handoff-evidence). It contains no result.
+and the [handoff evidence](../../AGENTS.md#handoff-evidence). The guide includes
+[six reference hashes](#compare-the-six-logs). The raw logs stay private.
 
 A rerun is a **reproduction**. The original recording is private, and nothing in
 Git can prove it. The seeds were new only to that recording, so a rerun gives no
@@ -43,7 +44,7 @@ doesn't contain.
 | Commit `049e35e` | The release. Commit `d1a7cc1` on `develop` has the same tree. |
 | A "sealed and private" module | `engine/experiment/src/tests/attribution.rs`, included with the study |
 | "confirmatory, new seeds" and "fresh seeds and caves" in raw logs | These labels describe the original runs. Those seeds have now been flown, so in your logs they mean a reproduction. |
-| "Only the replication uses fresh seeds" in the [engine guide](../../engine/experiment/README.md#optional-native-studies-protocol-2) | That was true once. A rerun of either single-room set is only a reproduction. |
+| `replication` in the [engine guide](../../engine/experiment/README.md#optional-native-studies-protocol-2) | Those seeds were fresh only when the study first ran. Both sets now use known inputs. |
 | The sealed log | The original recording. Use [a fresh log](#fresh-single-room-log). |
 | Identity sheet, coordinator and authorization | Steps of the original run. A reproduction doesn't need them. |
 
@@ -54,8 +55,10 @@ Bash and Python 3.12 or later. Keep this guide open while you switch commits.
 Run the commands from the repository root in a new Bash session.
 
 The walkthrough uses the public merge of PR #24. The study pins whole engine
-directories. Even the later edit to `engine/web/README.md` changes the Git ID
-of `engine/web`, so `identity` must refuse that version of the game.
+directories. The later README edits in `engine/experiment` and `engine/web`
+change both Git IDs, so `identity` must refuse that checkout. To compare all
+[six logs](#compare-the-six-logs), include the [other three G3 runs](#other-three-g3-runs)
+before the native study.
 
 ```bash
 set -eu
@@ -179,9 +182,28 @@ verify those values against raw flights. The wrapper also skips the original
 analyst’s comparison of exam records when one pilot fills two champion roles.
 These checks say nothing about the original private log.
 
-The other three single-room commands are in the
-[engine guide](../../engine/experiment/README.md#optional-native-studies-protocol-2).
-This folder has no checker for their logs.
+### Other three G3 runs
+
+Skip this step if you only want the two-screen study. The
+[engine guide](../../engine/experiment/README.md#optional-native-studies-protocol-2)
+lists all four single-room commands. The previous step already ran
+`attribution-original`. Only that log goes through the G3 wrapper.
+
+Use the same Bash session to run the other three tests. Check for one passing
+test in each log.
+
+```bash
+single_room() {
+	begin "$1"
+	native_tools "$1"
+	fly "$2" > "$out/$1/$1.log" 2> "$out/$1/$1.err"
+	finish "$1"
+	grep -F 'test result: ok. 1 passed' "$out/$1/$1.log"
+}
+single_room attribution-replication tests::attribution::replication
+single_room feedforward-original game::baseline::feedforward::chamber_arms
+single_room feedforward-replication game::baseline::feedforward::chamber_arms_replication
+```
 
 ### Native study
 
@@ -272,6 +294,60 @@ If both pooled champions finish fewer than 5% of their caves, or both more than
 `uninformative` to `true`. For Wasm it also sets the pooled completion difference
 to `null`. The values for each seed stay as recorded. Don't draw a conclusion from
 them or put another outcome in their place.
+
+## Compare the six logs
+
+Start at [Choose the commit](#choose-the-commit) and include the [other three G3 runs](#other-three-g3-runs).
+After the [Wasm and native report](#check-and-report), run this block in the same shell.
+Keep JSON lines that start with `{` in their original order. Hash G3 rows
+byte for byte, including each final line feed.
+
+For G4, remove only the top-level `revision` from the native protocol row
+and the top-level `elapsedMs` arrays from Wasm rows. Those arrays hold 624
+computer timings across 192 rows. Use Python 3.12.3 to write compact JSON
+with sorted keys and one line feed per row. Keep the game times.
+
+```bash
+python3 -B - "$out" <<'PY'
+import hashlib, json, sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+for name, omit in [
+	("g3/g3.log", None),
+	("attribution-replication/attribution-replication.log", None),
+	("feedforward-original/feedforward-original.log", None),
+	("feedforward-replication/feedforward-replication.log", None),
+	("native/study.log", "revision"),
+	("wasm-study/study.jsonl", "elapsedMs"),
+]:
+	digest = hashlib.sha256()
+	count = 0
+	with (root / name).open("rb") as log:
+		for line in log:
+			if not line.startswith(b"{"):
+				continue
+			if omit:
+				row = json.loads(line)
+				row.pop(omit, None)
+				line = (json.dumps(row, sort_keys=True, separators=(",", ":")) + "\n").encode()
+			digest.update(line)
+			count += 1
+	print(name, count, digest.hexdigest())
+PY
+```
+
+Compare each count and SHA-256 with the [public rerun](../../docs/training/results.md#what-the-public-rerun-reproduced).
+If a result differs, keep the log and report the difference with the tool versions.
+
+| Log under `$out` | Rows | SHA-256 |
+| --- | ---: | --- |
+| `g3/g3.log` | 469 | `b14b528f238c28550d8f96762d06601f6a473cb94ea2cb3b6a4e6d3b376bc0e4` |
+| `attribution-replication/attribution-replication.log` | 469 | `b3902398bb7b685f6101eb03833cdb64cc1a69eab667dbc577df1cf9a82c8911` |
+| `feedforward-original/feedforward-original.log` | 103 | `3ec78a4bdc3c9054fc54b4a449cc999bdd458f83289012141cbb774d597d20fd` |
+| `feedforward-replication/feedforward-replication.log` | 103 | `5e1e5926fd8477b06b1340372dc82e6a86fe9150d22851366040c8c055e04538` |
+| `native/study.log` | 912 | `cbacf84b4945f7abde9177bf81b7a176f75bd773d1e1347be10992520d1ae9a5` |
+| `wasm-study/study.jsonl` | 1491 | `af13e22a2aa504e5d305c463390b3afd9a45c334907445875dcf73b72bfcce67` |
 
 ## Report the outcome
 

@@ -19,7 +19,7 @@ One study changed training settings. The other changed the network. They shared 
 
 Within each set, every champion flew the same 64 unseen Open chamber caves, eight from each seed.
 That gives 512 flights per group and **eight independent training seeds**. Each champion accounts for 64 repeated observations.
-The original set revisited known results. Only the replication used fresh seeds and caves. The two sets stay separate.
+Only the replication set used fresh seeds and caves when the studies first ran. The [public rerun](results.md#what-the-public-rerun-reproduced) repeated both sets on known inputs. Keep the two sets separate.
 
 ## Network comparison
 

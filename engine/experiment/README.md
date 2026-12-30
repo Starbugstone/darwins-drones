@@ -406,8 +406,9 @@ interpreting any results.
 | [Attribution](src/tests/attribution.rs) | `study` | `protocolVersion` = `"2.0"` | 469 = 1 protocol, 33 condition, 330 generation, 25 divergence, 8 randomSearch, 56 champion, 7 pooled, 6 contrast, 3 claim |
 | [Feedforward](src/game/baseline/feedforward.rs) | `set` | `version.protocol` = `2` | 103 = 1 protocol, 32 training, 64 champion, 6 contrast |
 
-Report `original` and `replication` separately, whatever either shows. The
-original seeds revisit known results. Only the replication uses fresh seeds.
+Report `original` and `replication` separately, whatever either shows. Only
+the replication set used fresh seeds when the study first ran. Both sets
+use known seeds in the [public rerun](../../docs/training/results.md#what-the-public-rerun-reproduced).
 Each set pairs eight session seeds across conditions. For each seed and
 condition, 256 pilots fly three caves each for ten generations, or 7,680
 scored flights. Training rewards alone select champions. All champions in

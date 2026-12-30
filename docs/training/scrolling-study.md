@@ -6,7 +6,7 @@ The 16 winners of that first generation finished **1,230 of 2,048 unseen flights
 The first champion was already the highest scorer among 256 pilots. The exam measured the winners on different layouts from training.
 The study found [no clear advantage for breeding](#did-breeding-help) over trying more fresh pilots. The result depended on how random search picked its winner.
 
-These figures come from the original study. [Running it again](build.md#repeat-the-two-screen-study) uses the same practice seeds. It checks reproducibility without adding independent observations.
+These figures come from the original study. The [public rerun](results.md#what-the-public-rerun-reproduced) reproduced them on the same practice seeds. You can [repeat the study](build.md#repeat-the-two-screen-study) with the public code.
 
 ## What a fresh pilot knows
 
@@ -148,12 +148,20 @@ This descriptive check adds no independent samples. Each row covers 2,048 exam f
 | Random, best score | 1,015 | 82.8% | 52.2 |
 
 On their own exam seeds, the first, evolved and damage ×3 saves all reproduced their original Wasm test statistics and replay.
-First and evolved winners matched native finish counts and HP on every seed.
-For damage ×3, seed 100000000 fell from 112 native finishes to 99 in Wasm.
-For Gentle turns, seed 92222223 fell from 98 to 38 and seed 98888889 finished zero in both builds with different HP.
+First and evolved winners matched native finish counts and mean HP on all 16 seeds.
+Each runtime repeated its own results. Across runtimes, two cases differed in finishes and mean HP. A third differed only in mean HP.
+Each winner flew 128 exam layouts per seed. Mean HP includes failures.
+
+| Winner | Seed | Native finishes | Wasm finishes | Native mean HP | Wasm mean HP |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Damage ×3 | 100000000 | 112 | 99 | 92.10 | 81.48 |
+| Gentle turns | 92222223 | 98 | 38 | 88.99 | 49.47 |
+| Gentle turns | 98888889 | 0 | 0 | 100.00 | 28.21 |
+
 Small score differences appeared early. The cause of the later differences remains unresolved.
 
-Wasm random search drew different training caves after generation 1, so the gap from native cannot isolate a build difference.
+Compare `random.best` only within each runtime. Native Rust drew new pilots from one session's random stream and used the reference's ten training batches.
+After the shared first round, Wasm started nine separate sessions. Their training caves differed from the native batches.
 The public interface cannot rescore saved pilots on chosen training caves.
 It reports eight tests together, so individual failures and a median over all finishers are unavailable.
 

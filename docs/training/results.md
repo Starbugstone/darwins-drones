@@ -16,6 +16,35 @@ The [planned comparison](scrolling-study.md#did-breeding-help) detected no overa
 In the separate [native single-room studies](single-room-study.md), champions trained on **Open chamber** finished more Open chamber tests than champions trained on **Gentle turns**.
 The tests found no consistent advantage for recurrent memory or for breeding pilots over random search.
 
+## What the public rerun reproduced
+
+**All six study logs matched the original outcomes.** On 30 December 2026, a different operator used a clean, anonymous clone of [PR #24's merge](https://github.com/Starbugstone/darwins-drones/commit/7d2aa33e7d72ae670a2aab3f523e1a14eaffd11d), tree `fc2b0da4932685f3ddacf39cd12b4e37c5a45a39`.
+The operator ran the studies one at a time, without retries, and sealed the logs with hashes before the comparison with the private originals.
+The [six logs](../../tools/experiment/README.md#compare-the-six-logs) cover two protocols. G3 protocol 2.0 accounts for 1,144 single-room rows. G4 protocol 1.0 accounts for 912 native rows and 1,491 Wasm rows.
+The counts include headers and summaries. They exclude the format trial, copy check and Wasm smoke test.
+
+A separate count from the flight records agreed on all 432 results by winner and seed and all 26 comparisons.
+The analyst wrote the G4 protocol and checkers and knew the outcomes. The comparison was unblinded.
+Reusing known seeds left the sample sizes, p-values and conclusions unchanged.
+The rerun shows repeatability on one toolchain. It cannot authenticate the original recordings or establish agreement across platforms.
+
+The [G3 study](single-room-study.md) includes each winner's own eight caves from the [historical comparison](#open-chamber-on-eight-seeds).
+Across 64 tests per generation, the rerun reproduced the native change from 35 to 46 finishes and the memory reset change from 51 to 41.
+It omitted the G3 Wasm run in Node with 35 then 48 finishes out of 64 and the fixed command pairs with 29 of 64.
+The [G4 differences between native and Wasm](scrolling-study.md#wasm-in-node) appeared again.
+
+### Rerun environment
+
+| Component | Recorded setup |
+| --- | --- |
+| Platform | Intel Core i7-10750H, x86-64, `Linux 6.18.58.1-microsoft-standard-WSL2`, glibc 2.39 |
+| Native build | Rust and Cargo 1.85.0, LLVM 19.1.7. No global Rust flags, Cargo configuration file or profile overrides. |
+| Wasm build | [Release module](#release-build-and-commands), `wasm32-unknown-unknown` with a separate sysroot and linker, wasm-bindgen 0.2.100 |
+| Runners | Node 24.19.0 and Python 3.12.3 |
+
+The first setup check found Node 18.20.6. The operator put Node 24.19.0 first on `PATH` before any build or measurement.
+The original logs omitted the CPU and C library versions.
+
 ## A recorded first run in Open chamber
 
 **Pilot 1 passed the checkpoint, missed the finish opening and timed out at 12 seconds with 48 HP.**
