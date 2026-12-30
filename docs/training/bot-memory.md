@@ -6,29 +6,73 @@ During a flight, a pilot's [gated recurrent unit](neural-network.md), or GRU, ho
 
 ## Bot identity and appearance
 
-In **Bot memory**, **Saved bot** shows the last six characters of the ID beside the name. The ID keeps each bot's population, history and available course lengths separate, even when two bots share a name.
+In **Training**, open the **Bot** panel. **Your bot** shows the last six characters of the ID beside the name. The ID keeps each bot's population, history and available course lengths separate, even when two bots share a name.
 
-When you open **Training**, the game lists local saves and loads the most recently updated bot. Choosing a bot loads its checkpoint and chart without starting the worker. If you switch while a load is in progress, only the last selection takes effect.
+When you open the game, it loads your bot's checkpoint and chart without starting the worker.
 
-After training ends or you select **Stop**, you can switch bots or rename one. **Rename** followed by **Apply** keeps the ID. **+ New bot** starts a separate history.
+### Rename a bot
 
-You can keep several bots in this version. The plan is to let guests train [one bot for each browser profile and site address](../project-brief.md#guest-play-and-free-accounts-approved-backlog). You would choose which one to train. Your other bots would stay in the browser, inactive, with their progress and looks. To train a different one, you would first have to erase the active bot.
+Name a new bot before its first run, in **Bot name** in the **Bot** panel. To rename it later:
 
-The thumbnail under **Training plan** shows the selected bot's look. To change it, open **Workshop** and choose **Apply look** or **Save look** after your edits. Return to **Training** and select **Use workshop look**. When the palette, expression, and accessory match, the button reads **Workshop look applied**.
+1. Wait for training to end, or select **Stop**. You can't rename a bot while its level is running or paused.
+2. In the **Bot** panel, select **Rename**.
+3. Enter a name of 1 to 24 characters.
+4. Select **Apply** or press Enter. To keep the old name, select **Cancel** or press Escape.
+
+The bot keeps its ID, levels, and progress. **Name** in the **Workshop** belongs to your profile, so changing it doesn't rename the bot.
+
+### Change its look
+
+To change the look, select your bot's name in the header, then **Workshop**. Choose **Apply look** or **Save look** after your edits. The workshop keeps this look in your profile. Select **Put this look on**, followed by your bot's name, to make the bot wear it. **Use workshop look** in the **Bot** panel does the same.
 
 Copying a look keeps the bot's name and ID. A new bot saves its look with its first checkpoint. Later workshop edits affect the bot only when you copy the look again.
+
+## One bot without an account
+
+Without an account, you train one bot in each browser profile, at each address or file you open. You can use every training course and reward control, and all the starter looks. The [guest policy](../project-brief.md#guest-play-and-free-accounts-approved-backlog) explains the limit.
+
+If this browser already holds several bots, the game asks **Which bot will you train?** Nothing is selected in advance.
+
+1. Compare each bot's name, look, ID and lifetime generations.
+2. Select one, then select **Train** with its name.
+
+You choose once. To change later, you'd have to [erase the bot you chose](#start-over-with-a-new-bot) and lose its progress. The other bots stay on this device, unchanged and inactive.
+
+If the game can't open your choice, it changes no saves. The **Bot** panel shows what to do next.
+
+- If the browser couldn't read the save, select **Retry**, then choose again.
+- If the save is incompatible or damaged, select **Keep inactive and start over…** and confirm. The save stays on this device. You can then pick another under **Or bring back an older bot**. The save you set aside stays in that list, but it still won't open.
+
+If the browser allows no saves, or you choose to [play without saving](#play-without-saving), your bot lasts as long as the tab. The **Bot** panel and **Profile** both say so. **Profile** also warns you when your latest progress isn't saved, or when the game couldn't check your save.
+
+Accounts aren't open yet. An account will be free, and training never needs one. **Take your bots further**, in **Profile**, marks what an account may add as **Planned**. Nothing there is open, and playing as a guest earns nothing towards it. The game has no sign-up form and sends your saves nowhere.
+
+### Start over with a new bot
+
+Erasing a bot is permanent. You lose its trained population, history and levels. Your profile, workshop look and older bots stay. You can't switch to an older bot until you erase the active one.
+
+1. Stop training and wait for **Saved here**. If you play without saving, there's nothing to wait for.
+2. In the **Bot** panel, open **Start over with a new bot** and select **Erase this bot…**.
+3. Check the name, ID and lifetime generations in the message.
+4. Select **Erase permanently**, or **Cancel** to keep the bot.
+
+This erases one bot. The game has no button that erases them all.
+
+Unless you play without saving, you can't erase a bot while its latest progress is unsaved. The message under the button says what to do. If a save failed, select **Retry save**. If storage is full, free some space on your device first.
+
+You can then name a new bot. If older bots remain, **Or bring back an older bot** offers them. If the bot changes while the message is open, nothing is erased.
 
 ## Which population starts a level
 
 | Action | Population and level | History |
 | --- | --- | --- |
-| **+ New bot**, then **Start training** | A new ID and a fresh training seed. Every pilot starts with random weights. | Both generation counts start at zero. The first complete generation creates the first checkpoint. |
+| **Start training** with a new bot | A new ID and a fresh training seed. Every pilot starts with random weights. | Both generation counts start at zero. The first complete generation creates the first checkpoint. |
 | **Resume this level** | Restores the checkpoint's population, course, rewards, budget, training seed, and random generator state. Discards draft edits. Keeps the current visible count up to the population size, or zero in **Maximum**. | The unfinished level keeps its summaries. Training starts with the next generation and stops at the original limit. |
 | **Next level** | Uses the latest ranked population as parents, your current settings, and a fresh [training seed](levels.md#fly-the-course). The population size can change. Slot zero keeps the previous winner. | The level count and chart start over. The bot keeps its lifetime count. The previous winner becomes the baseline for [comparison](results.md) on the new level's test caves. |
 
 **Resume this level** and **Next level** use the latest checkpoint in this tab, even if the browser has yet to save it. After a reload, only the last successful save is available.
 
-You can choose **Next level** after stopping an unfinished level. The first checkpoint of the new level replaces the previous population in this tab. The first successful write, including an automatic retry, replaces the stored population. If another tab changed the save, the new population stays in this tab only.
+You can choose **Next level** after stopping an unfinished level. The first checkpoint of the new level replaces the previous population in this tab. The first successful write, including an automatic retry, replaces the stored population. If another tab changed the save, training stops here and [only a reload](#what-to-do-if-a-save-fails) opens the saved version.
 
 History keeps the previous level's saved results. You cannot restore its pilots from those results or recover unsaved generations you left behind.
 
@@ -38,7 +82,7 @@ History keeps the previous level's saved results. You cannot restore its pilots 
 
 For example, a bot with 12 lifetime generations and two in this level inherited 10. Resuming keeps that number. Continuing starts the next level with 12 inherited generations.
 
-Each bot starts with two screens. Every five completed generations unlock one more screen for future [training courses](levels.md), up to six at 20 generations. The game checks the selected bot's limit again when you start a new level. Unlocking a screen leaves the active course unchanged. These limits apply to local practice only.
+Each bot starts with two screens. Every five completed generations unlock one more screen for future [training courses](levels.md), up to six at 20 generations. The game checks your bot's limit again when you start a new level. Unlocking a screen leaves the active course unchanged. These limits apply to local practice only.
 
 A generation counts toward this limit when the tab receives its checkpoint. A summary alone cannot unlock a screen. Each level allows 16 to 1,024 pilots and 1 to 100 generations.
 
@@ -48,19 +92,20 @@ A generation counts toward this limit when the tab receives its checkpoint. A su
 
 To leave and return to an unfinished level, check the save before closing the tab.
 
-1. Once a generation completes, select **Pause training**. In **Bot memory**, check the bot ID and **Lifetime generations**.
+1. Once a generation completes, select **Pause training**. In **Bot**, check the ID and **Lifetime generations**.
 2. Before closing the tab, wait for **Saved here**. If you see a warning, [check the save status](#when-a-save-becomes-recoverable) first.
-3. Reopen the same game in the same browser profile. Choose the bot under **Saved bot**.
-4. Check **Generations left** and select **Resume this level**.
+3. Reopen the same game in the same browser profile. Your bot loads by itself.
+4. Check **Generations left** in **Bot**. Select **Resume this level** there or in the bottom bar.
 
 ## What survives a reload
 
-The game saves bot populations and histories in IndexedDB without requiring a profile. If it cannot open the database, you can still train a new bot in this tab. Clearing the game's browser data can remove saved bots. Local training does not sync weights to an account or publish a competition entry.
+The game saves bot populations and histories in IndexedDB without requiring a profile. If the browser has no database or clearly refuses access to it, you can train one bot in this tab. If the saves can't be read, training waits until you select **Retry** and the read succeeds. When the game can't tell whether the browser is blocking storage, it also offers to [play without saving](#play-without-saving). Clearing the game's browser data can remove saved bots. The game never sends saves to an account or publishes a competition entry.
 
-The game uses separate `localStorage` keys for the profile and display choices.
+The game uses separate `localStorage` keys for the profile, display choices, and sound volumes.
 
 - If you tick **Remember me in this browser** and select **Save profile**, the game stores your nickname, character name, and workshop look under `darwins-drones.profile.v1`. **Forget saved profile** leaves bots and display choices intact.
-- The game saves your explicit language, text size, motion, and graphics choices under `darwins-drones.display.v1`, even without a saved profile. If storage fails, the changes still apply in this tab.
+- The game saves your explicit language, text size, motion, health bar, and graphics choices under `darwins-drones.display.v1`, even without a saved profile. If storage fails, the changes still apply in this tab.
+- The game saves the five [sound volumes](pip-reactions.md#turn-on-sound) under `darwins-drones.sound.v1` when you change one. It does not save whether sound was on.
 
 | Bot data in IndexedDB | Contents |
 | --- | --- |
@@ -69,17 +114,17 @@ The game uses separate `localStorage` keys for the profile and display choices.
 | Generation history | Generation number, evaluated count, population size, completion status, training flight time, and summaries of scores, rewards, completion, progress, and health. Every tenth generation also stores validation seeds and statistics for the starting population and each tested champion. |
 | Earlier levels | The previous level's last saved details and summaries, without a restorable population. |
 
-With 256 pilots, the weights alone take 3,061,760 bytes at 2,990 four-byte weights per pilot. Compact summaries let the chart grow without storing another population for every generation. The tab keeps checkpoint bytes for the selected bot, outstanding writes and unsaved bots. It can list the rest by their details alone.
+With 256 pilots, the weights alone take 3,061,760 bytes at 2,990 four-byte weights per pilot. Compact summaries let the chart grow without storing another population for every generation. The tab keeps checkpoint bytes for your active bot only. It knows older bots by their details alone.
 
 The saved history restores the chart and **Generation 1 training** counts. **Latest validation** shows the most recent saved batch of three caves. It lists the starting population, this level's first champion, and the champion from that validation generation. A level with fewer than ten completed generations has no validation batch.
 
-Reloading clears group tracks, the [comparison on screen](architecture.md#which-champions-you-are-watching), **Replay memory**, and the eight-cave **Champion comparison** statistics. Resumed training can produce a new comparison. The [training rates](architecture.md#what-the-rates-measure) exclude restored generations, even when their summaries contain flight times.
+Reloading the page, starting or resuming a level, or starting over with another bot clears group tracks, the [comparison on screen](architecture.md#which-champions-you-are-watching), **Replay memory**, and the eight-cave **Champion comparison** statistics. Resumed training can produce a new comparison. The [training rates](architecture.md#what-the-rates-measure) exclude restored generations, even when their summaries contain flight times.
 
 On resume, the engine restores the champions from generation 1 and every tenth generation, plus the previous level's winner when present. If validation remains, it rebuilds a fresh level's starting population from the seed. A continued level stores its starting population while validation still needs it. **Next level** checks the entire checkpoint and uses only the ranked population to start the new level.
 
 ## When a save becomes recoverable
 
-**Save · gen** in **Run details** shows the generation and size of the latest checkpoint for this level. **Saved here** in **Bot memory** confirms that the browser has stored the bot details and checkpoint together. Until the first write succeeds, a new bot has no recovery point after a reload.
+**Save · gen**, in **Run details** under **Results**, shows the generation and size of the latest checkpoint for this level. **Saved here** in **Bot** confirms that the browser has stored the bot details and checkpoint together. A wide screen also shows it beside the bot's name in the bottom bar. Until the first write succeeds, a new bot has no recovery point after a reload.
 
 Each bot can have one write in progress and one waiting. If generations 2 and 3 finish while generation 1 saves, the next write includes the generation 3 population and all three summaries. While a copy waits or a save retry runs, you cannot start or resume a level for that bot.
 
@@ -90,32 +135,50 @@ flowchart TD
 	F["Temporary write failure"] --> T["Keep checkpoint in tab"]
 	T -->|Retry save| C["Check stored revision"]
 	C -->|Matches| W["Write latest save"]
-	C -->|Changed| B["Block retries"]
+	C -->|Changed| B["Block training"]
 	W --> S["Saved here"]
-	B --> K["Keep tab open"]
+	B --> K["Reload the page"]
 ```
 
-*Figure 1. Select **Retry save** or wait for the next checkpoint. A retry writes the latest checkpoint and history together. If another tab changed the bot, its save stays intact and your unsaved progress remains in this tab.*
+*Figure 1. Select **Retry save** or wait for the next checkpoint. A retry writes the latest checkpoint and history together. If another tab changed the bot, its save stays intact. Reloading opens that save and drops this tab's unsaved progress.*
 
 ## What to do if a save fails
 
-Keep the tab open. **Saved bot** marks copies left in this tab after a failed write as **Not saved**. If you switched bots, select the affected bot again to check its status.
+Keep the tab open. A notice on the **Training** page says what this tab alone still holds. Select **Open Bot** there for the details. The **Bot** panel marks a bot whose last write failed as **Not saved**.
 
 | Message | What to do |
 | --- | --- |
+| **Check save** | You see this under the bot's name on its own pages or, on a wide screen, in the bottom bar. After a missed generation, **Bot** shows it too. The bot was saved before, but the latest check failed or the latest generation was missed. Open **Bot** and follow the message there. |
 | **Saving…** | Wait for **Saved here**. A retry keeps the unsaved warning until the write succeeds. |
 | **Latest generation not saved** | The worker sent a summary without a checkpoint. The previous checkpoint still applies. The worker tries again at the next generation boundary. **Retry save** cannot recreate a missing checkpoint. |
-| **This tab only** or **Storage full** | Choose **Retry save** to write the newest checkpoint and edits. The game also retries automatically when a later generation produces a checkpoint, even with group graphics off. If training has ended, use the button. |
-| **Couldn’t read the saved bot list** | **Retry loading bots** adds any newly found bots without switching bots or clearing your draft. It does not save your work. **Retry save** checks the list first if it is still unavailable. |
-| **Another tab changed this bot** | Keep this tab open to use its copy. The game blocks manual and automatic retries for this bot. It leaves the other tab's save intact and cannot merge the histories. |
-| **Couldn’t load this bot** | The game could not read the selected save. Training stays blocked for that selection. **Retry** repeats the load. |
-| **This save is incompatible or damaged** | The stored details or checkpoint failed the browser's checks. Save retries stop. Select another bot or create one. The game leaves the stored copy intact. |
+| **This tab only** or **Storage full** | If storage is full, free some space on your device. Choose **Retry save** to write the newest checkpoint and edits. The game also retries automatically when a later generation produces a checkpoint, even with group graphics off. If training has ended, use the button. |
+| **Couldn’t read the bots in this browser** in **Bot**, or **Couldn’t read your saves** in the bottom bar | Select **Retry** or **Try again**. Training stays blocked until the read succeeds. No save was changed. If you also see **Play without saving**, [read what it does](#play-without-saving) before you choose it. |
+| **Couldn’t open your saves** in **Bot** | The browser may be blocking storage. [Try again or play without saving](#play-without-saving). |
+| **Couldn’t check this save** in the bottom bar, or **Another tab may have changed this bot** in **Bot** | The browser may also have failed to read the saves. Select **Try again** or **Retry**. If this tab has no unsaved progress, that opens the latest save. If it does, the tab keeps that progress. You see the next message if another tab changed or erased the bot. |
+| **Another tab changed this bot** in **Bot**, or **Changed in another tab** in the bottom bar | Select **Reload the page** or **Reload** to open what the browser now holds. Until then, this tab keeps its copy, but no retry can save it. Reloading loses its unsaved progress. The game can't merge the two histories. |
+| **This browser doesn’t allow saves** | Keep the tab open for as long as you want the bot. Closing or reloading it loses the bot. |
+| **This save is incompatible or damaged** in **Bot**, or **This save can’t be used** in the bottom bar | Select **Keep inactive and start over…** to set the save aside. You can then start one new bot or [bring back an older one](#one-bot-without-an-account). The game never erases the save. |
 
-The game requests a warning before you close or reload the tab if any bot has a pending write or unsaved copy. It also requests one if the worker missed the latest checkpoint. Browsers can close a tab without showing the warning, especially on mobile. Closing the tab loses any progress held only there.
+### Play without saving
+
+Sometimes the first read of your saves fails, and the browser doesn't say whether it blocks storage or can't open the saves. A full disk can cause this too. Your saves may still be there, so the game lets you decide.
+
+| Choice | What happens |
+| --- | --- |
+| **Retry** in **Bot**, or **Try again** in the bottom bar | The game reads your saves again. First allow storage for this site or free some space. If the read succeeds, your bot loads. |
+| **Play without saving** | You train a separate new bot in this tab only. Your saves aren't touched, and this tab never opens them again. You lose the new bot if you close or reload the tab. |
+
+To get back to your saves, reload the page. The game then tries to read them again.
+
+The game offers this choice only before the tab has read your saves. If a later check fails, your bot and its unsaved progress stay in the tab. You can try again, or reload if another tab changed the bot. If the browser clearly refuses storage, there is no choice to make. You see **This browser doesn’t allow saves** and can train one bot in the tab.
+
+### The warning when you close the tab
+
+The game asks the browser to warn you before you close or reload the tab if your bot has a pending write or an unsaved copy. It does this on every page, including **Workshop**. It also asks if the worker missed the latest checkpoint. Browsers can close a tab without showing the warning, especially on mobile. Closing the tab loses any progress held only there.
 
 ## Which saves are compatible
 
-The game stores bot details and checkpoint bytes separately in version 2 of its IndexedDB database. A digest links the bytes to the bot ID, revision, update time, size, plan, seed, progress, and history. The digest excludes the name, look, and visible count in the bot details. Version 1 entries lack the digest. They stay listed but cannot load or accept new writes.
+The game stores bot details and checkpoint bytes separately in version 2 of its IndexedDB database. A digest links the bytes to the bot ID, revision, update time, size, plan, seed, progress, and history. The digest excludes the name, look, and visible count in the bot details. Version 1 entries lack the digest. They stay in the browser but can't load or accept new writes.
 
 The engine checks the binary checkpoint separately on resume and continuation. It requires the `PIPS` version 2 format and the matching game build, `dd-experiment@0.1.0`. The engine also checks the network dimensions, parameter count, record lengths, checksum, and pilot values.
 
@@ -129,11 +192,13 @@ Opening a generator 3 save prepares a separate scrolling draft. **Resume this le
 
 A save can pass the browser checks and still fail the engine checks. Both actions reject generator 2 saves, version 1 checkpoints, and scrolling saves with motion 2 or rewards 2.
 
-If you see **This save is incompatible with this version’s game rules**, you can still read the selected bot's saved history. The game blocks training, renaming, and appearance changes for that bot. Choose another bot or **+ New bot**. The rejected save stays intact.
+If you see **This save is incompatible with this version’s game rules**, you can still read the bot's saved history. The game blocks training, renaming, and appearance changes for that bot. In **Bot**, select **Keep inactive and start over…** to set it aside. You can then start a new bot or bring back an older one. The rejected save stays intact.
 
 The storage unit tests simulate failed commits, mismatched records, and conflicting writes. They use a test double for IndexedDB. They do not measure how much space a browser will allow or how long it will retain a save.
 
 ### What happened to an older save
+
+This test used an earlier version of the game, before the one-bot limit.
 
 The previous player and the [offline candidate](results.md#offline-player-speed) resumed copies of the same generation 1 guest save in Chromium. Both completed generations 2 through 5 in the original G3 **First flight** room. All four checkpoint hashes and scores matched.
 
@@ -141,4 +206,4 @@ The candidate added `choices` to comparison frames and `simulatedMs` to new gene
 
 After **Next level** and one generation on three G4 screens, reloading showed the same bot with six lifetime generations and the completed G3 level in its history. Keep the original file and browser profile. Moving the game can hide local saves. This test covered one offline upgrade in one browser.
 
-[Training guide](README.md) · [First run](first-run.md) · [How training runs](architecture.md)
+[Training guide](README.md) · [First run](first-run.md) · [Explore Pip's brain](network-inspector.md) · [How training runs](architecture.md)

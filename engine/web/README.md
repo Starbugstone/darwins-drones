@@ -290,9 +290,11 @@ Choosing **Speed** sets the time multiplier to 2 and progress to 1.5 in
 including any edits, when you select **Start training**.
 
 `frontend/src/training.worker.ts` embeds the Wasm bytes in both builds.
-The offline build inlines the worker. In the production web build,
-`frontend/vite.config.ts` emits a separate worker asset that the client
-loads when training starts.
+The same worker trains bots and [reads saved champions](#read-a-saved-champion).
+The offline build inlines it. The production web build emits a separate
+worker asset, which the browser fetches on the first training run or
+inspection. Neither job downloads a separate `.wasm` file. The build fails
+unless the worker holds exactly one copy of the engine.
 
 `TrainingStart` in `frontend/src/types.ts` carries `configJson`, `seed`, and
 optional `memory`. The worker requires explicit integer `population` and
@@ -343,3 +345,45 @@ The worker frees the instance and closes after the final reply. An invalid
 budget, missing embedded module, rejected save, or inconsistent progress
 ends the worker with `{ error }`. Restart with a valid plan or the bot's last
 compatible checkpoint.
+
+### Read a saved champion
+
+The **Brain** page reads a champion through a one-shot worker. The client
+creates it on demand, while the page is open and the tab is visible.
+Training keeps its own worker, which never handles this request.
+
+| Direction | Message | Meaning |
+| --- | --- | --- |
+| Input | `{ inspect: Uint8Array }` | The full checkpoint of the selected bot |
+| Response | `{ champion: string }` | The [report](#inspect-a-saved-champion) from `inspectChampion(bytes)` |
+| Response | `{ failure: 'incompatible' }` | The engine rejected the checkpoint. |
+| Response | `{ failure: 'error' }` | Anything else failed, such as loading the engine. |
+
+The worker sends one response and closes. The types `InspectionRequest` and
+`InspectionReply` are in `frontend/src/brain-data/reader.ts`.
+
+The client follows these steps for each request:
+
+1. Check that the byte count matches the bot's saved `size`. A mismatch
+   gives `incompatible` without starting a worker.
+2. Send a copy of the bytes. Never transfer the buffer, because the save
+   library still uses it.
+3. Stop the worker after a response, a cancelled request, or 15 seconds. A
+   timeout gives `error`.
+4. Check the report again in `parseChampion`. The layout, sizes, seed,
+   generation, budget, and course must match the selected bot.
+5. Freeze the report. If the bot or its checkpoint changed during the read,
+   drop the report and return `changed`.
+
+The report carries all 2,990 weights as exact Float32 values. Round them for
+display only. `reference` holds the earlier winner. Subtract its weights to
+compare the two pilots. The difference can't show that one descends from the
+other, or which mutations happened.
+
+The checkpoint holds no flight. The client offers a recording only if it
+arrived in the same training reply as those checkpoint bytes. It checks and
+copies that recording, and keeps it in memory. The next checkpoint replaces
+it, or clears it if that reply has no recording. Reloading the page, starting
+or resuming a level, or changing bots also clears it. The weights stay
+readable from the save. If the recording is missing or malformed, the client
+still shows the weights.

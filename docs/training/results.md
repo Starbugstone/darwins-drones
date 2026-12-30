@@ -469,7 +469,7 @@ Pip's centre must cross the checkpoint then the finish to the right, with HP lef
 Every four ticks the pilot gets privileged guidance alongside 22 rays. Inputs 27 and 28 give the scaled, clipped offset to the active opening's centre, even beyond ray range.
 These runs cannot show that pilots inferred the target from terrain alone. Switching courses changes both distance and opening size.
 
-| Activity panel | Flights counted |
+| Result | Flights counted |
 | --- | --- |
 | **Generation 1 training** | Each of 256 pilots tries three shared caves. The percentage counts finishes out of 768 attempts. |
 | **Champion comparison** | The training winners fly the same eight unseen caves per run. Each finish changes the rate by 12.5 percentage points. The replay uses another cave. |

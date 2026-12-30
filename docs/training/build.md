@@ -102,8 +102,8 @@ npm --prefix frontend run build:offline
 ## Keep a permanent copy
 
 1. Before opening the game, copy `frontend/dist-offline/index.html` to a permanent folder outside `$scratch`. Choose its filename now.
-2. Open the permanent copy and [train your first bot](first-run.md). Wait for **Saved here** in **Bot memory** before closing the tab.
-3. Reopen the same file in the same browser profile. Check **Saved bot** for your bot. [Browser storage](bot-memory.md#what-survives-a-reload) holds the saves. Moving or renaming the HTML file can hide them.
+2. Open the permanent copy and [train your first bot](first-run.md). Before closing the tab, open **Bot** and wait for **Saved here**.
+3. Reopen the same file in the same browser profile. Your bot loads by itself. Check its name and ID in **Bot**. [Browser storage](bot-memory.md#what-survives-a-reload) holds the saves. Moving or renaming the HTML file can hide them.
 
 The separate `frontend/dist/` directory holds the web build. For local play, you can now [remove the temporary build](#remove-temporary-files). The remaining checks are optional.
 
@@ -365,7 +365,7 @@ try {
 JS
 ```
 
-Open each SVG in `diagrams/`. Expect one each for architecture, bot memory, levels, and the neural network, plus two for evolution. Compare each title, label, and arrow with its source. Check for clipped text and overlapping labels at desktop width and at 390 pixels. If a viewer shrinks a figure, open its SVG to zoom in or follow the caption and nearby steps.
+Open each SVG in `diagrams/`. Expect one each for architecture, bot memory, levels, the neural network, and Pip's reactions, plus two for evolution. Compare each title, label, and arrow with its source. Check for clipped text and overlapping labels at desktop width and at 390 pixels. If a viewer shrinks a figure, open its SVG to zoom in or follow the caption and nearby steps.
 
 ## Remove temporary files
 

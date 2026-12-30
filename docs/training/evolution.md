@@ -91,7 +91,7 @@ For example, a three-screen route has checkpoints at 64 and 128, a finish at 187
 
 For `custom`, each screen has one ordered section and one entry in `route.picks` between 0 and 4. Other styles omit both `sections` and `picks`. A fixed choice preserves the section's shape, difficulty, or hazard. The generator draws each `random` choice again for each cave. The route seed and picks combine with the fresh cave seed to vary the layout.
 
-The app [unlocks longer routes](bot-memory.md#how-experience-changes-the-next-level) as the selected bot completes generations. The engine accepts lengths of two to six screens.
+The app [unlocks longer routes](bot-memory.md#how-experience-changes-the-next-level) as your bot completes generations. The engine accepts lengths of two to six screens.
 
 Scrolling recordings add `screenWidth`, `timeLimitMs`, and an ordered `checkpoints` list. Each entry gives `x` and an optional `window`. The original `gate` and `gateWindow` fields describe the first checkpoint.
 
@@ -211,7 +211,7 @@ flowchart TD
 | `Session::resume` | The same plan keeps its generation count, settings, ranked pilots, and random stream. A completed plan stays complete. | The original baseline of that plan. |
 | `Session::continue_on` | A new plan starts at generation zero. The saved ranks supply parents. The new plan's seed determines the caves and random draws. | The champion at the saved boundary. Both champions face the new plan's caves. |
 
-The app opens the most recently updated bot. [Starting a new bot](bot-memory.md#which-population-starts-a-level) calls `Session::new` without saved pilots. The same training seed reproduces the initial draws. Resuming requires a [compatible checkpoint](neural-network.md#checkpoint-compatibility) to restore the ranks and random stream.
+The game opens [your active bot](bot-memory.md#one-bot-without-an-account). If several older bots are available and you haven't chosen one, it asks which to train. [Starting a new bot](bot-memory.md#which-population-starts-a-level) calls `Session::new` without saved pilots. The same training seed reproduces the initial draws. Resuming requires a [compatible checkpoint](neural-network.md#checkpoint-compatibility) to restore the ranks and random stream.
 
 The local store in `frontend/src/bot-store/index.ts` keeps a separate record for each bot ID. The record includes the checkpoint, name, appearance, total generation count, and current plan history. In `frontend/src/bot-ui/memory.ts`, `compact` drops comparison tapes and live tracks from that history. If a write fails, the newest checkpoint can remain in the current tab alone.
 
@@ -238,7 +238,7 @@ The pilot with the highest mean training score becomes the generation's champion
 
 For validation and comparison statistics, `completion` is the fraction of trials that finish. Both `progress` and `meanHp` include failures. Only finishers contribute to `medianMs`. The value is `null` if nobody finishes.
 
-### Reading the Activity panel
+### Reading the Record page
 
 **Generation 1 training** counts attempts across the whole starting population. The app infers **Fresh start** from zero inherited generations. Resuming a level that began fresh keeps that label even after training. **Next level** starts another generation 1 with saved parents.
 

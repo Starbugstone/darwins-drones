@@ -1,10 +1,10 @@
 # Choose a training cave
 
-Open **Training** and find **Training course** under **Training plan**. In French, look for **Parcours d’entraînement** under **Plan d’entraînement**. The plan stays locked while a run is active or paused.
+Open **Training**, then **Plan**, and find **Training course**. In French, look for **Parcours d’entraînement** in **Plan**. The plan stays locked while a run is active or paused.
 
 ## Choose the length
 
-Select a bot in **Bot memory** and check **Lifetime generations**. A new bot starts with two screens. Every five completed generations unlock one more screen for the next level, up to six. Other bots keep their own limits.
+Open **Bot** and check **Lifetime generations**. A new bot starts with two screens. Every five completed generations unlock one more screen for the next level, up to six.
 
 | Lifetime generations | Maximum screens | Checkpoints at that length | Flight time limit |
 | --- | --- | --- | --- |
@@ -22,7 +22,7 @@ Set **Pilots per generation** to a whole number from 16 to 1,024 and **Generatio
 
 Press Enter or leave the field to apply a valid value. Press Escape while editing to keep the previous value. An invalid budget blocks a new run. Select **Review training budget** or **Vérifier le budget d’entraînement** to return to the field.
 
-In **Group**, choose how many pilots to show under **Visible pilots** or **Pilotes visibles**. The count cannot exceed the population. Choosing 0 turns off group graphics. Each pilot still flies three training caves per generation.
+In **Group**, under the cave, choose how many pilots to show with **Visible pilots** or **Pilotes visibles**. The count cannot exceed the population. Choosing 0 turns off group graphics. Each pilot still flies three training caves per generation.
 
 ## Choose a course without obstacles
 
@@ -32,6 +32,19 @@ In **Group**, choose how many pilots to show under **Visible pilots** or **Pilot
 | **First flight** | **Premier vol** | Try the controls with full-height gates. Even untrained pilots can finish this warm-up. |
 | **Wide bend** | **Virage large** | Practise gentle bends with broad, centred gates. |
 | **Gentle turns** | **Virages doux** | Follow alternating arches and dips through narrower passages. |
+
+## Read the scenery
+
+Each course takes one of eight illustrated places from its own seed and obstacles. You can't choose the place.
+
+| Course | Places |
+| --- | --- |
+| No obstacles | Crystal geode, glowing mushrooms, old mine, limestone cave, or fossil cave |
+| With obstacles | The ice, magma, or thorn cave that matches one of its obstacles |
+
+A cave can hold several kinds of obstacle and still look like only one of them. Judge contact by the wall edges and Pip's round body, not by the background. The art never changes a flight or a score. Hanging rock in the background is softer and hazier than the cave walls, and Pip can't touch it.
+
+With **Reduced motion** on or **Animated effects** off, each section keeps one still background. It scrolls in with its section of the cave.
 
 ## Let the game choose the whole cave
 
@@ -94,7 +107,7 @@ To change the **Plan seed**, enter a whole number from 1 to 4,294,967,295 using 
 
 Select **Start training** for a new bot. For a saved bot, **Next level** uses your changes. The first successful save replaces the previous population.
 
-To [return to an unfinished level](bot-memory.md#how-to-return-to-a-level), choose **Resume this level** in **Bot memory**. This clears draft edits to the course, budget, and rewards, including an unapplied seed. For a scrolling cave, check **Saved plan restored. Plan seed** or **Plan enregistré rétabli. Graine du plan** for the restored number. Older single-screen saves keep their original course.
+To [return to an unfinished level](bot-memory.md#how-to-return-to-a-level), choose **Resume this level** in the bottom bar or in **Bot**. This clears draft edits to the course, budget, and rewards, including an unapplied seed. For a scrolling cave, check **Saved plan restored. Plan seed** or **Plan enregistré rétabli. Graine du plan** for the restored number. Older single-screen saves keep their original course.
 
 The three seeds have different roles.
 
@@ -118,6 +131,6 @@ Select **Follow** for a close view. Use the bot's round body to judge wall conta
 
 ### Check the score
 
-In **Score breakdown**, find **Checkpoints**. In French, look for **Points de contrôle** under **Détail du score**. With **Balanced**, the [scrolling rule](evolution.md#how-a-cave-contributes-to-the-score) divides 200 points equally among the checkpoints before the finish. On a three-screen cave, passing the first checkpoint earns 100 points. Passing it again adds nothing. The pilot keeps those points even if it crashes or times out before the second checkpoint.
+On your bot's **Record** page, open **Score breakdown** and find **Checkpoints**. In French, open **Bilan** and look for **Points de contrôle** under **Détail du score**. With **Balanced**, the [scrolling rule](evolution.md#how-a-cave-contributes-to-the-score) divides 200 points equally among the checkpoints before the finish. On a three-screen cave, passing the first checkpoint earns 100 points. Passing it again adds nothing. The pilot keeps those points even if it crashes or times out before the second checkpoint.
 
 The game counts passes across all three training caves. For example, passing one, two, and zero checkpoints gives three out of six, worth 100 points with **Balanced**. The separate replay cave contributes no points. Each valid checkpoint also sets a minimum for that flight's [progress score](evolution.md#how-the-game-measures-progress).
