@@ -163,6 +163,7 @@ describe('recorded jets and HP', () => {
     for (const jet of ['up', 'down', 'left', 'right'] as const) expect(readings[jet]).toBeUndefined()
     expect(readings.health?.display).toBe('100')
     expect(replayReadings(undefined, en).health).toBeUndefined()
+    expect(replayReadings({ choices: [.4, .6] }, en)).toStrictEqual(replayReadings(undefined, en))
     expect(replayReadings({ choices: [NaN, 1.1, -.1, 2] }, en)).toStrictEqual(replayReadings(undefined, en))
   })
 })

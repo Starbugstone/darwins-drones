@@ -103,7 +103,8 @@ export function frameAt<T extends { t: number }>(frames: readonly T[], timeMs: n
 }
 
 // The power each jet was asked for, in the engine's order. Even at time zero, only
-// show an idle jet if the frame actually recorded it.
+// show an idle jet if the frame actually recorded it. A pair of choices comes from
+// before the four jets and names other pushes.
 export function replayReadings(
   frame: { choices?: readonly number[], hp?: number } | undefined,
   fmt: ReturnType<typeof formats>,
@@ -112,11 +113,12 @@ export function replayReadings(
     if (value === undefined || !Number.isFinite(value) || value < 0 || value > max) return
     return { display: format(value), ratio: value / max }
   }
+  const [up, down, left, right] = frame?.choices?.length === 4 ? frame.choices : []
   return {
-    up: reading(frame?.choices?.[0], 1, fmt.percent),
-    down: reading(frame?.choices?.[1], 1, fmt.percent),
-    left: reading(frame?.choices?.[2], 1, fmt.percent),
-    right: reading(frame?.choices?.[3], 1, fmt.percent),
+    up: reading(up, 1, fmt.percent),
+    down: reading(down, 1, fmt.percent),
+    left: reading(left, 1, fmt.percent),
+    right: reading(right, 1, fmt.percent),
     health: reading(frame?.hp, 100, fmt.points),
   }
 }
