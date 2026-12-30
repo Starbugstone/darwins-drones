@@ -1,6 +1,6 @@
 //! Fixed synthetic practice cases. No session state or caller-selected data.
 
-use super::{simulate, trial, Cave, Network, Recording, TIMEOUT_TICKS};
+use super::{simulate, trial, Cave, Network, Recording, MOTION, TARGET, TIMEOUT_TICKS};
 use crate::score::{Score, Terms};
 use dd_neural::PARAM_COUNT;
 use serde::Serialize;
@@ -8,28 +8,46 @@ use serde::Serialize;
 pub(super) const PIP: u32 = u32::from_be_bytes(*b"Pip!");
 pub(super) const BOOM: u32 = u32::from_be_bytes(*b"BOOM");
 
+// First weight of each layer's block, and of its biases where a pilot uses
+// them. The network guide lists the whole layout.
+const CANDIDATE: usize = 2080;
+const CANDIDATE_BIAS: usize = 2720;
+const DECODER: usize = 2736;
+const HEAD: usize = 2940;
+const HEAD_BIASES: [usize; 4] = [2988, 2989, 2990, 2991];
+
 pub(super) fn finish_pilot() -> Network {
-    // One active memory value fed by the current opening's relative x.
+    // One active memory value holds the height of the current opening. It asks
+    // for more lift below that height, and less while Pip already climbs. The
+    // right jet burns steadily.
     let mut weights = [0.0; PARAM_COUNT];
-    weights[27] = 1.0;
-    weights[2104] = 1.0;
-    weights[2760] = 1.0;
-    weights[2964] = 0.2;
-    weights[2988] = 0.3;
-    weights[2989] = -0.2;
+    weights[TARGET.start + 1] = 2.0;
+    weights[MOTION.start + 1] = -1.5;
+    weights[CANDIDATE] = 1.0;
+    weights[DECODER] = 1.0;
+    weights[HEAD] = 1.5;
+    let [up, _, _, right] = HEAD_BIASES;
+    weights[up] = -0.4;
+    weights[right] = 0.6;
     Network::from_slice(&weights).unwrap()
 }
 
 pub(super) fn impact_pilot() -> Network {
     let mut weights = [0.0; PARAM_COUNT];
-    weights[PARAM_COUNT - 2..].copy_from_slice(&[-3.5, 20.0]);
+    let [up, _, left, _] = HEAD_BIASES;
+    // Both burn hard and steadily, up into the roof and back into the wall.
+    weights[up] = 3.0;
+    weights[left] = 3.0;
     Network::from_slice(&weights).unwrap()
 }
 
 pub(super) fn timeout_pilot() -> Network {
-    // Constant candidate, half retained per decision and no link to either glow.
+    // Constant candidate, half retained per decision and no link to any jet.
+    // The up jet stays too weak to lift her.
     let mut weights = [0.0; PARAM_COUNT];
-    weights[2744] = 1.0;
+    weights[CANDIDATE_BIAS] = 1.0;
+    let [up, ..] = HEAD_BIASES;
+    weights[up] = -3.0;
     Network::from_slice(&weights).unwrap()
 }
 
@@ -42,15 +60,13 @@ struct Row {
     a: f64,
     dx: f64,
     dy: f64,
-    turn: f64,
-    glow: [f64; 2],
-    choices: [f64; 2],
+    jets: [f64; 4],
+    choices: [f64; 4],
     hp: u8,
     touching: [bool; 4],
     checkpoint: bool,
     finished: bool,
     progress: f64,
-    spin: f64,
 }
 
 #[derive(Serialize)]
@@ -75,15 +91,13 @@ fn run(id: &'static str, seed: u32, style: &'static str, network: Network) -> Fi
                 a: pip.a.into(),
                 dx: pip.dx.into(),
                 dy: pip.dy.into(),
-                turn: pip.turn.into(),
-                glow: pip.glow.map(f64::from),
+                jets: pip.jets.map(f64::from),
                 choices: choices.map(f64::from),
                 hp: pip.hp,
                 touching: pip.touching,
                 checkpoint: trial.checkpoint,
                 finished: trial.finished,
                 progress: trial.progress.into(),
-                spin: trial.spin.into(),
             });
         },
         |_, _, _, _| {},
@@ -110,7 +124,7 @@ struct Report {
 /// Run the fixed practice fixtures and return JSON with one row per completed tick.
 pub fn practice_fixtures() -> String {
     serde_json::to_string(&Report {
-        version: 1,
+        version: 2,
         fixtures: [
             run("finish", PIP, "chamber", finish_pilot()),
             run("impact", BOOM, "chamber", impact_pilot()),

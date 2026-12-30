@@ -119,11 +119,10 @@ once. Free it on failure or cancellation too.
 | `inspectChampion(bytes)` | JSON for the first ranked pilot of the saved generation and any earlier comparison winner. This module function creates no session. |
 
 Construction, saving, loading and inspection throw the session's error string on
-failure. All readers accept compatible [v2 saves](../experiment/README.md#local-saves-v2)
-for single rooms (generator 3, motion 2, rewards 2) and scrolling caves
-(generator 4, motion 3, rewards 3). They reject generator 2 saves and
-scrolling saves with motion 2 or rewards 2. Keep the last complete save
-until the next write succeeds.
+failure. All readers accept compatible [v3 saves](../experiment/README.md#local-saves-v3)
+for single rooms (generator 3) and scrolling caves (generator 4). Both use
+motion 6 and rewards 6. They reject every save from before the four jets.
+Keep the last complete save until the next write succeeds.
 
 ### Inspect a saved champion
 
@@ -144,9 +143,9 @@ Differences between winners cannot establish ancestry or how either pilot
 will perform on a new course.
 
 `layout`, `inputOrder`, `dimensions` and `parameters` describe the
-[network](../../docs/training/neural-network.md#weight-layout-1).
+[network](../../docs/training/neural-network.md#weight-layout-2).
 `sigma` is the pilot's mutation strength. `Float32Array.from(report.weights)`
-recovers all 2,990 parameters exactly. Each entry in `blocks` names a
+recovers all 2,992 parameters exactly. Each entry in `blocks` names a
 layer or gate. Its zero-based offsets count parameters. Read `w` as a
 row-major matrix of `rows` by `cols`, `u` as a square matrix of width
 `rows` when present, and `b` as `rows` biases.
@@ -173,7 +172,7 @@ progress yields `progress`, each ordered first passage yields `checkpoint`,
 and a tick that reduces HP yields `impact`. Each new impact includes
 `hp` and `pose: [x, y, a]`, the remaining integer health and corrected
 pose at the end of that tick. Several hits can fall between samples.
-There are no new sensor rays or commands on an impact record. If either
+There are no new sensor rays, choices or jet powers on an impact record. If either
 field is absent, keep its last observed value until the next sample.
 The last entry is `finish`,
 `loss` at zero HP, or `timeout` with HP remaining. Keep tied entries in
@@ -199,7 +198,7 @@ For example, a five-screen replay can include these fields after a timeout.
 
 `checkpoint` stays false until Pip clears all four joins. In training, this
 result would earn `200 × 2 / 4 = 100` checkpoint points before the multiplier.
-The [training score](../experiment/README.md#rewards-v2-and-v3) divides
+The [training score](../experiment/README.md#rewards-v6) divides
 total passes by total available checkpoints across three training caves.
 It excludes this replay.
 
@@ -216,7 +215,7 @@ Run from the repository root after building the module.
 
 ### Single-room checks
 
-`practice-parity-v4` uses generator 3, motion 2, and rewards 2. Run each
+`practice-parity-v4` uses generator 3, motion 6, and rewards 6. Run each
 command separately. The `--ticks` flag adds three fixed cases to the default
 suite. The `--courses` flag selects five more course configurations.
 
@@ -226,12 +225,12 @@ node frontend/verification/parity/run.mjs --courses
 node frontend/verification/parity/run.mjs --recovery
 ```
 
-The module export `practiceFixtures()` takes no arguments and returns a v1
+The module export `practiceFixtures()` takes no arguments and returns a v2
 JSON string for a clean finish, damaging contacts, and a timeout. The runner
 compares every completed tick through termination and checks the score terms.
 It reports the first differing tick or score field. The raw JSON must keep
-the [v1 SHA-256 digest](../../frontend/verification/parity/ticks.mjs)
-`733121eee04f7a86e66d83a6bee026ace0c2b8e7fb3fa9915501f934c38267e5`.
+the [v2 SHA-256 digest](../../frontend/verification/parity/ticks.mjs)
+`7ad4c82de5c7b540fc1b4176b5880f3b9b4fde3299ad2a7226ffe168a76c4c90`.
 Champion replays still use sampled frames.
 
 With `--recovery`, the runner compares 12 checkpoints byte for byte between
@@ -251,7 +250,7 @@ single rooms. These checks excluded native Rust.
 
 ### Scrolling checks
 
-Run the scrolling suite separately with generator 4, motion 3, and rewards 3.
+Run the scrolling suite separately with generator 4, motion 6, and rewards 6.
 
 ```sh
 node --test frontend/verification/parity/route.node.mjs
@@ -382,7 +381,7 @@ The client follows these steps for each request:
 5. Freeze the report. If the bot or its checkpoint changed during the read,
    drop the report and return `changed`.
 
-The report carries all 2,990 weights as exact Float32 values. Round them for
+The report carries all 2,992 weights as exact Float32 values. Round them for
 display only. `reference` holds the earlier winner. Subtract its weights to
 compare the two pilots. The difference can't show that one descends from the
 other, or which mutations happened.

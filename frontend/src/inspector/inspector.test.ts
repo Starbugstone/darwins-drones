@@ -8,10 +8,11 @@ import type { InspectionState } from '../brain-data'
 import { useSession } from '../session'
 import { copy, formats, inputReading, lookName } from './copy'
 import { curve, mapGeometry, narrow, traceLayout } from './geometry'
-import { blockRange, blocks, layers, lookAngle, lookCount, lookRange, matrix, parameterCount, sizes, startRange, type BlockName, type Layer } from './layout'
+import { blockRange, blocks, inputAt, layers, lookAngle, lookCount, lookRange, matrix, parameterCount, sizes, startRange, type BlockName, type Layer } from './layout'
 import { compare, exact, histogram, links, markScale } from './network'
 import { closest, neighbour, readFlight } from './recording'
 import { championTests } from './results'
+import DetailPanel from './DetailPanel.vue'
 import FlightMemory from './FlightMemory.vue'
 import NetworkInspector from './NetworkInspector.vue'
 import NetworkMap from './NetworkMap.vue'
@@ -68,7 +69,7 @@ it('names every weight as the engine uses it', () => {
 })
 
 it('covers every stored number once', () => {
-  expect(blocks.map(blockRange).flat()).toEqual([0, 792, 792, 1448, 1448, 2104, 2104, 2760, 2760, 2964, 2964, parameterCount])
+  expect(blocks.map(blockRange).flat()).toEqual([0, 768, 768, 1424, 1424, 2080, 2080, 2736, 2736, 2940, 2940, parameterCount])
 })
 
 it('quotes the starting range and mutation rate the engine uses', () => {
@@ -121,39 +122,38 @@ it('summarises blocks without losing values', () => {
 })
 
 const frame = (t: number, extra: Partial<Frame> = {}) =>
-  ({ t, hp: 90, memory: new Array(16).fill(0.25), choices: [0.2, 0.9], ...extra }) as Frame
+  ({ t, hp: 90, memory: new Array(16).fill(0.25), choices: [0.2, 0.9, 0, 0.4], jets: [0.2, 0.75, 0, 0], ...extra }) as Frame
 const run = (frames: Frame[]) => ({ finished: true, hp: 90, ms: 4200, tape: { frames } }) as unknown as Run
 
 it('shows a recording only from samples with every reading', () => {
-  const flight = readFlight(run([frame(0), frame(100, { memory: undefined }), frame(200, { choices: [0.5, 2] }), frame(300)]))!
+  const flight = readFlight(run([frame(0), frame(100, { memory: undefined }), frame(200, { choices: [0.5, 2, 0, 0] }), frame(250, { jets: undefined }), frame(300)]))!
   expect(flight.moments.map(({ t }) => t)).toEqual([0, 300])
-  expect(flight).toMatchObject({ end: 300, missing: 2 })
+  expect(flight).toMatchObject({ end: 300, missing: 3 })
   expect(readFlight(run([frame(0), frame(100, { memory: [Number.NaN] })]))).toBeUndefined()
   expect(readFlight()).toBeUndefined()
 })
 
 /** A sample as the engine stores it: where each look line ended, not how much of it was clear. */
+// Pip only leans for show, so the lines ignore `a`.
 const pose = { x: 30, y: 20, a: 0.3 }
 const sensing = (t: number, share: (index: number) => number, extra: Partial<Frame> = {}) => frame(t, {
   ...pose, ...extra,
   rays: Array.from({ length: lookCount }, (_, index) => {
-    const angle = pose.a + lookAngle(index)! * Math.PI / 180
+    const angle = lookAngle(index)! * Math.PI / 180
     const length = share(index) * lookRange(index)!
     return [pose.x + Math.cos(angle) * length, pose.y + Math.sin(angle) * length]
   }),
 })
 const shares = (index: number) => index === 9 ? 0.16 : index === 18 ? 0.375 : 1
-const unrecorded = [22, 23, 26, 27, 28]
+const unrecorded = [22, 23, 24, 25]
 
 it('reads only the inputs a sample holds', () => {
   const { moments, sensed } = readFlight(run([sensing(0, shares), sensing(67, shares)]))!
   const { inputs } = moments[1]!
   expect(sensed).toBe(2)
   for (let index = 0; index < lookCount; index++) expect(inputs[index]).toBeCloseTo(shares(index), 9)
-  expect(inputs[24]).toBeCloseTo(Math.sin(0.3), 12)
-  expect(inputs[25]).toBeCloseTo(Math.cos(0.3), 12)
-  expect([inputs[29], inputs[30], inputs[31]]).toEqual([0.2, 0.9, 0.9])
-  // Speed, turn rate and the marker could only be guessed from other samples.
+  expect(inputs.slice(26)).toEqual([0.2, 0.9, 0, 0.4, 0.9])
+  // Speed and the marker could only be guessed from other samples.
   expect(inputs.flatMap((value, index) => value === undefined ? [index] : [])).toEqual(unrecorded)
   expect(closest(inputs, 0, 16)).toMatchObject({ index: 9, clear: false })
   expect(closest(inputs, 16, lookCount)).toMatchObject({ index: 18, clear: false })
@@ -181,13 +181,42 @@ it('describes samples the way the engine takes them', () => {
   expect(loop.indexOf('capture(&pip')).toBeGreaterThan(0)
   expect(loop.indexOf('network.step(')).toBeGreaterThan(loop.indexOf('capture(&pip'))
   // Recorded line ends and the network's own readings come from the same lines.
-  expect(game).toContain(`fan(self.a, 22.5, NEAR.len(), ${lookRange(0)}.0)`)
+  expect(game).toContain(`fan(0.0, 22.5, NEAR.len(), ${lookRange(0)}.0)`)
   expect(game).toContain(`FAR.len(), ${lookRange(16)}.0)`)
   expect(game).toContain('self.y + dy * fraction')
   const size = 2 * Number(rust('experiment/src/game/cave.rs').match(/const RADIUS: f32 = ([\d.]+)/)![1])
   expect(copy.en.readingsNote).toContain(`${size} units wide`)
   expect(copy.fr.readingsNote).toContain(`${String(size).replace('.', ',')} unités de large`)
 })
+
+it('puts each jet on the side it pushes Pip towards, clear of her picture', () => {
+  for (const width of [240, 320, narrow - 1, narrow, 1200]) {
+    const { units: { output: [up, down, left, right] }, jets } = mapGeometry(width)
+    expect([up!.x, down!.x, left!.y, right!.y]).toEqual([jets.x, jets.x, jets.y, jets.y])
+    // Pip is 28 pixels wide and each jet's circle has a radius of 17.
+    for (const gap of [jets.y - up!.y, down!.y - jets.y, jets.x - left!.x, right!.x - jets.x]) expect(gap).toBeGreaterThan(14 + 17)
+  }
+})
+
+for (const lang of ['en', 'fr'] as const) it(`writes each jet's name and power beside it in ${lang}`, async () => {
+  const [moment] = readFlight(run([frame(0), frame(100)]))!.moments
+  const html = await renderToString(h(NetworkMap, { parameters: new Float32Array(parameterCount), gate: 'candidate', scale: 1, lang, moment }))
+  const labels = html.match(/<g class="labels"[\s\S]*?<\/svg>/)![0]
+  const words = [...labels.matchAll(/<text[^>]*>\s*([^<]*?)\s*<\/text>/g)].map(([, word]) => word)
+  for (const name of copy[lang].jets) expect(words).toContain(name)
+  expect(words.slice(-4)).toEqual([0.2, 0.75, 0, 0].map(formats(lang).percent))
+})
+
+it.each([['en', 'Answer now', '0.40', 'Jet at 0%'], ['fr', 'Réponse actuelle', '0,40', 'Propulseur à 0\u202f%']] as const)(
+  'tells Pip’s answer apart from the power of the jet in %s', async (lang, label, answer, power) => {
+    const { moments } = readFlight(run([frame(0), frame(100)]))!
+    const target = { layer: 'output', index: 3 } as const
+    const html = await renderToString(h(DetailPanel, { parameters: new Float32Array(parameterCount), gate: 'candidate', scale: 1, lang, target, moment: moments[1] }))
+    const now = html.match(/<p class="now"[\s\S]*?<\/p>/)![0].replace(/<[^>]*>/g, '').replace(/\s+/g, ' ')
+    expect(now.trim()).toBe(`${label} ${answer}${power}`.replace(/\s+/g, ' '))
+    // Her next decision reads the answer again, never the power.
+    expect(inputReading(moments[1]!.inputs, inputAt.jets + 3, copy[lang], formats(lang))).toEqual({ value: 0.4, text: answer, measured: copy[lang].ownAnswer })
+  })
 
 it('steps through every sample from the keyboard', () => {
   const { moments } = readFlight(run([0, 67, 133, 200].map(t => frame(t))))!
@@ -197,13 +226,13 @@ it('steps through every sample from the keyboard', () => {
 })
 
 it('keeps the flight chart compact and its rows apart', () => {
-  const { short, long, memory, boosts, height } = traceLayout(true, true)
+  const { short, long, memory, jets, height } = traceLayout(true, true)
   const plain = traceLayout(false, false)
   expect(plain).toMatchObject({ own: undefined, short: undefined, long: undefined })
   expect(long! - short!).toBeGreaterThanOrEqual(16 * 6)
   expect(memory - long!).toBeGreaterThanOrEqual(6 * 6)
-  expect(boosts - memory).toBeGreaterThanOrEqual(16 * 21)
-  expect(height - boosts).toBeGreaterThanOrEqual(2 * 26)
+  expect(jets - memory).toBeGreaterThanOrEqual(16 * 21)
+  expect(height - jets).toBeGreaterThanOrEqual(4 * 24)
   expect(traceLayout(true, false).height - plain.height).toBeLessThan(200)
 })
 
@@ -219,7 +248,7 @@ function ready(extra: { reference?: 'first' | 'previous', comparison?: Compariso
     },
     champion: {
       seed: 9, generation, generations: 8, continued: extra.reference === 'previous', population: 128, rank: 1, generator: 4, routeSeed: 3, screens: 2,
-      layout: 1, inputOrder: 1, dimensions: [32, 24, 16, 12, 2], parameters: 2990, sigma: 0.12, blocks, weights,
+      layout: 2, inputOrder: 2, dimensions: [31, 24, 16, 12, 4], parameters: 2992, sigma: 0.12, blocks, weights,
       reference: extra.reference && { kind: extra.reference, weights: weights.map(value => value / 2), sigma: 0.12 },
     },
   } as unknown as InspectionState
@@ -372,7 +401,7 @@ for (const lang of ['en', 'fr'] as const) {
     expect(html).toContain(text.distance(fmt.tenths(3.2)))
     expect(html).toContain(lookName(9, lang))
     expect(html).toContain(text.distance(fmt.tenths(22.5)))
-    // The 32 rows wait until the player asks for them.
+    // The 31 rows wait until the player asks for them.
     expect(html).toContain(text.allReadings)
     expect(html).not.toContain('network-input')
     const missing = await sample(blind)
@@ -384,12 +413,11 @@ for (const lang of ['en', 'fr'] as const) {
 
     const read = (index: number) => inputReading(near.inputs, index, text, fmt)
     expect(read(9)).toMatchObject({ text: fmt.plain(0.16), measured: text.lineOf(fmt.tenths(3.2), '20') })
-    expect(read(24)).toMatchObject({ text: fmt.signed(Math.sin(0.3)), measured: '+17°' })
-    expect(read(30).measured).toBe(fmt.percent(0.9))
-    expect(read(31).measured).toBe('90 ' + text.hp)
+    expect(read(27)).toEqual({ value: 0.9, text: fmt.plain(0.9), measured: text.ownAnswer })
+    expect(read(30).measured).toBe('90 ' + text.hp)
     for (const index of unrecorded) expect(read(index)).toEqual({ value: undefined, text: text.notRecorded, measured: '' })
     // The note on gaps names what is missing, and doesn't deny the inputs shown above it.
-    for (const name of [text.inputs[4]!, text.inputGroups.marker]) expect(text.blank.toLowerCase()).toContain(name.toLowerCase())
+    for (const name of [lang === 'en' ? 'speed' : 'vitesse', text.inputGroups.marker]) expect(text.blank.toLowerCase()).toContain(name.toLowerCase())
     expect(text.blank.toLowerCase()).not.toContain(text.layers.input.toLowerCase())
 
     const dimmed = async (moment: typeof near) => {

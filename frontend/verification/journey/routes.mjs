@@ -22,9 +22,18 @@ export function observeRoutes(offsets) {
         const frame = tape.frames.findLast(frame => frame.t <= ms)
         // Only the latest champion's recording appears in Brain.
         const rayLengths = index === 1 ? frame?.rays.map(([x, y]) => Math.hypot(x - frame.x, y - frame.y)) : undefined
-        return { t: frame?.t, hp: frame?.hp, choices: frame?.choices, memory: frame?.memory, rayLengths }
+        return { t: frame?.t, hp: frame?.hp, jets: frame?.jets, memory: frame?.memory, rayLengths }
       }),
     }))
+  }
+  // The moment when the watched pilot's jets were strongest. Her last sample has no puffs.
+  function jets(samples) {
+    const total = ({ powers }) => powers.reduce((sum, power) => sum + power, 0)
+    const { ms, powers } = samples.slice(0, -1).reduce((best, next) => total(next) > total(best) ? next : best, samples[0])
+    return {
+      ms, powers, idle: !total(samples[0]),
+      complete: samples.every(({ powers }) => powers.length === 4 && powers.every(power => power >= 0 && power <= 1)),
+    }
   }
   const course = ({ length, height, screenWidth, timeLimitMs, gate, gateWindow, checkpoints, finish, finishWindow, hazards }) =>
     ({ length, height, screenWidth, timeLimitMs, gate, gateWindow, checkpoints, finish, finishWindow, hazards })
@@ -81,6 +90,7 @@ export function observeRoutes(offsets) {
             withSummary: !!summary && generation === sample.generation,
             ending: ending(sample.leadEvents, last[0], last[4]),
             hits: firstHits(sample.leadEvents),
+            jets: jets(sample.tracks[0].map(point => ({ ms: point[0], powers: point.slice(5).map(power => power / 100) }))),
           })
         }
         if (comparison) {
@@ -94,6 +104,7 @@ export function observeRoutes(offsets) {
             tests: [earlyStats, latestStats].map(({ trials, completion }) => ({ trials, completion })),
             ending: ending(latest.tape.leadEvents, latest.ms, latest.hp),
             hits: firstHits(latest.tape.leadEvents),
+            jets: jets(frames.map(frame => ({ ms: frame.t, powers: frame.jets ?? [] }))),
             readings: readings(early, latest),
             startX: frames[0].x, farthest: { x: farthest.x, ms: farthest.t },
           })
@@ -428,6 +439,9 @@ export function checkRecordings({ plan, mode, population, firstSummary, groups, 
   if (mode !== 'resume') assert.equal(firstSummary.generation, 1)
   assert.equal(groups.length > 0, expectGroup, 'Unexpected group recording state')
   assert(comparisons.length, 'No unseen recording')
+  for (const { jets } of [...groups, ...comparisons]) {
+    assert(jets.complete && jets.idle, 'A recording lacks the power of the four jets, or starts with one on')
+  }
   for (const group of groups) {
     checkCourse(group.course, plan)
     checkGroup(group, mode, population)

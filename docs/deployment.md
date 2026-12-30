@@ -85,9 +85,50 @@ After each change of release and each reload, the bot's name, ID, generations, s
 | The game already on preprod, after a rollback | Finds the new progress and the new look, then trains again | The same |
 | The new release, on return | Finds the bot as the other game left it | The same |
 
-If any of this fails, nothing is published. A new save format therefore needs a compatible recovery build on preprod first. Never convert a newer save back automatically, clear storage or ask players to erase a bot to recover.
+Each player also turns sound off and hides the health bar. Those choices must stay as they are too.
+
+If any of this fails, nothing is published. A new save format therefore needs a compatible recovery build on preprod first, or [a reset that the owner agreed to](#resetting-every-brain). Never convert a newer save back automatically, clear storage or ask players to erase a bot to recover.
 
 One set of scripts plays every release: [play-preprod.mjs](../tests/o2switch/play-preprod.mjs), and the journey's [deck.mjs](../frontend/verification/journey/deck.mjs) and [guest.mjs](../frontend/verification/journey/guest.mjs). If a pull request changes a control that they use, make them accept both versions until the new one is on preprod. If you revert that pull request, keep the scripts that accept both.
+
+### Resetting every brain
+
+Sometimes a new game can't use the old brains, for example when Pip gets different jets. Such a release resets every brain on purpose, and **the owner must agree to each one**. It is announced by one line in [brain-resets.txt](../scripts/brain-resets.txt), the full ID of the `deploy-preprod` artifact that preprod serves just before.
+
+The rehearsal then proves the reset instead of the carry-over:
+
+| Release, as the log names it | First player, with a trained bot | Second player, who comes from the first playable game |
+| --- | --- | --- |
+| The new release | Finds a fresh bot with the same name and plan, and a sentence that says why. The old bot stays stored, byte for byte. | The same, with the name of the bot trained last |
+| | Trains at once. The new bot has the old look and survives a reload. The profile, display and sound choices are as before. | Trains at once, then saves a profile, those choices and a look |
+| The game already on preprod, after a rollback | Sees the new bot, but **Next level** says that this version can't use it. Nothing changes. | The same, then keeps the new bot inactive and trains an older one |
+| The new release, on return | Finds the new bot and trains it | Finds the older bot set aside, chooses the new one and trains it |
+
+**One line works once.** The [rule](../scripts/brain-resets.sh) compares this list with the one in the source of the game on preprod:
+
+| The list in this commit | What the rehearsal does |
+| --- | --- |
+| The same as in the game on preprod | Every trained bot must carry over, as in any ordinary release |
+| One line more, and it names the game on preprod | Proves the reset. It also runs the ordinary rehearsal, which must refuse this game because trained bots don't carry over. |
+| Anything else, such as a missing line, a shortened ID or two new lines | Stops before the build |
+
+Once the release is published, the game on preprod has the line too, so the next release must carry bots over again. Don't remove the line afterwards. It tells later rehearsals that bots from before the reset are too old, so those players must find a fresh bot in every later game.
+
+To prepare a reset:
+
+1. Finish the new game first. It must set old bots aside by itself, as the table says. The older game can't be changed any more, so a new save must make its engine answer with `incompatible Pip checkpoint` or `unsupported Pip checkpoint version`. Players see the clear message only then.
+2. Add the line at the end of the list:
+
+   ```bash
+   git fetch origin deploy-preprod
+   git rev-parse FETCH_HEAD
+   ```
+
+3. In the pull request, name that artifact and the owner's agreement, and say what players keep and lose.
+
+If another game is published before yours, CI stops and asks for its ID. Check that the reset is still wanted, then replace the line.
+
+A pull request that only reverts such a release can't pass, because the bots trained since then would be lost. Fix the new game instead. In an emergency, [go back on the host](#roll-back-preprod): players keep every bot, but can't train the new ones there.
 
 ### If the rehearsal fails
 
@@ -97,9 +138,10 @@ Preprod keeps the game it has, so players notice nothing. Every way out is a rer
 | --- | --- |
 | A download, an install or a timeout failed | Choose **Re-run all jobs** on the newest `develop` run. |
 | `deploy-preprod has moved since the save rehearsal` | The same. Another run published first, so saves must be rehearsed from that game. |
+| `brain-resets.txt`, followed by a reason | Follow [Resetting every brain](#resetting-every-brain). The list is wrong, or it names another game than the one on preprod. |
 | The script can't find a control that a player can see and use | Fix the script in a pull request, so that it accepts both the old and the new control. Merging the fix publishes the game. |
 | `Stopped`, while playing **the game already on preprod** | First check that an unrelated pull request stops there too. If only this one does, make its scripts accept both the old and the new control. Otherwise skip that game once, as described below. |
-| `Stopped`, while playing **the new release** | Fix the new game. |
+| `Stopped`, while playing **the new release** | Fix the new game. If it says that a trained bot did not carry over, players would lose their bots. |
 | `Stopped`, while playing **the game already on preprod, after a rollback** | Fix the new game. It left a save that the other game can't use, so players would lose progress after a rollback. **Never skip a game for this.** |
 
 The script prints a `Now playing` line for each release. The last three rows assume that a rerun stops in the same place and that the script itself is right.
@@ -115,6 +157,8 @@ If the game already on preprod can't be played, every pull request fails, even o
    ```
 
    Each entry in that list is a different game. If the second one can't be played either, take the third.
+
+   **A release that reset every brain can't be skipped.** CI refuses an older game from before the reset, because the bots trained since then would never be rehearsed. Change the script so that it can play that release instead.
 2. Work in the pull request that fixes or reverts the broken game. In [build-preprod.sh](../scripts/build-preprod.sh), put both full IDs in the line `skipped='' older=''`. Name the skipped game and the owner's agreement in the description. Don't merge the line without the fix: it would publish nothing and could then skip saves for an unrelated game.
 3. Merge it. CI follows the bots from the older game to the new one, shows a warning that names the skipped artifact, and publishes as usual.
 
@@ -199,7 +243,7 @@ The controller checks static delivery only. After a preprod release, check that 
 
 Rolling back the files leaves browser saves in place. There are two ways.
 
-**Revert the pull request.** This is the usual way, and it needs nobody on the host. Revert it on `develop` like any other change. CI builds the earlier game again, rehearses saves from the current game to it and publishes it. It works for a game of any age, including one that has left the host. If its rehearsal fails, see [If the rehearsal fails](#if-the-rehearsal-fails). When the cause is a save that the earlier game can't use, fix the current game instead.
+**Revert the pull request.** This is the usual way, and it needs nobody on the host. Revert it on `develop` like any other change. CI builds the earlier game again, rehearses saves from the current game to it and publishes it. It works for a game of any age, including one that has left the host. If its rehearsal fails, see [If the rehearsal fails](#if-the-rehearsal-fails). When the cause is a save that the earlier game can't use, fix the current game instead. That always happens after [a brain reset](#resetting-every-brain).
 
 **Go back on the host.** This is the quickest way, but only the three latest games are there. Each was rehearsed only with the one before it, so go back one release at a time. Revert the pull request afterwards, or the next release will contain the fault again.
 

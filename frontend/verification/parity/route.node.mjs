@@ -127,7 +127,7 @@ test('training needs at least one whole HP per finish across all pilots', () => 
 })
 
 test('starter evidence identifies a measured finish without mistaking timeouts or crashes for one', () => {
-  const track = (ms, hp) => [[0, 5, 6, 0, 100], [4000, 65, 20, 0, 100], [ms, 123, 14, 0, hp]]
+  const track = (ms, hp) => [[0, 5, 6, 0, 100, 0, 0, 0, 0], [4000, 65, 20, 0, 100, 40, 0, 0, 60], [ms, 123, 14, 0, hp, 40, 0, 0, 60]]
   const sample = { gate: 64, finish: 123, timeLimitMs: 12000, pilots: [{ slot: 0 }, { slot: 15 }],
     tracks: [track(12000, 100), track(9000, 0)] }
   const comparison = { seed: 33, latest: { finished: false } }
@@ -152,7 +152,7 @@ test('starter evidence identifies a measured finish without mistaking timeouts o
 })
 
 test('a live route sample may outlast the legacy time limit but cannot exceed its own', () => {
-  const track = Array.from({ length: 181 }, (_, i) => [200 * i, 8, 5.25, 0, 100])
+  const track = Array.from({ length: 181 }, (_, i) => [200 * i, 8, 5.25, 0, 100, 0, 0, 0, 0])
   const sample = { ...room(), generation: 1, tracks: [track], pilots: [{ slot: 0, origin: 'fresh' }] }
   const first = { generation: 0, population: 16, evaluated: 8, done: false }
   const last = { generation: 1, population: 16, evaluated: 0, done: true, comparison: {} }
@@ -180,7 +180,7 @@ test('a partial route sample waits for the last slot and matches those exact tra
   const first = { generation: 0, population: 16, evaluated: 8, done: false }
   const last = { generation: 1, population: 16, evaluated: 0, done: true, comparison: {} }
   const run = { config: { ...config, population: 16, generations: 1 }, seed: 731, batch: 8, visible: [5] }
-  const tracks = Array.from({ length: 16 }, (_, i) => [[0, 8, 5.25, 0, 100], [8, 8, 5.25, i / 100, 0]])
+  const tracks = Array.from({ length: 16 }, (_, i) => [[0, 8, 5.25, 0, 100, 0, 0, 0, 0], [8, 8, 5.25, i / 100, 0, 0, 0, 0, 0]])
   const slots = [0, 3, 7, 11, 15]
   for (const changedCourse of [false, true]) {
     const pilots = expectedPilots(16, 16, changedCourse)
@@ -208,7 +208,7 @@ test('five visible pilots match both generations of a full run, including learni
     const first = { generation: generation - 1, population: 16, evaluated: 8, done: false }
     const last = { generation, population: 16, evaluated: 0, done: generation === 2, summary: { best: generation },
       comparison: { seed: 42 } }
-    const tracks = Array.from({ length: 16 }, (_, i) => [[0, 8, 5.25, 0, 100], [8, 8, 5.25, i / 100, 0]])
+    const tracks = Array.from({ length: 16 }, (_, i) => [[0, 8, 5.25, 0, 100, 0, 0, 0, 0], [8, 8, 5.25, i / 100, 0, 0, 0, 0, 0]])
     const pilots = expectedPilots(16, 16, generation === 2)
     const all = { ...room(), generation, pilots, tracks }
     reference.samples.push(all)
@@ -262,19 +262,19 @@ test('a resumed plan returns both saves and needs no continuation plan', () => {
 
 function save(header, marker = 0) {
   const json = Buffer.from(JSON.stringify(header))
-  const prefix = Buffer.from('PIPS\x02\x00\x00')
+  const prefix = Buffer.from('PIPS\x03\x00\x00')
   prefix.writeUInt16LE(json.length, 5)
   return Buffer.concat([prefix, json, Buffer.from([marker])])
 }
 
-const scrolling = { generator: 4, rewards: 3, motion: 3 }
-test('motion must match the generation of the course, including on legacy parent saves', () => {
-  const legacy = { generator: 3, rewards: 2, motion: 2 }
-  for (const rules of [scrolling, legacy]) {
+const scrolling = { generator: 4, rewards: 6, motion: 6 }
+test('every save uses the four-jet motion, including one-room parent saves', () => {
+  const room = { generator: 3, rewards: 6, motion: 6 }
+  for (const rules of [scrolling, room]) {
     const check = motion => checkSaveRules(save({ rules: { ...rules, motion } }), rules === scrolling, 'mock')
     check(rules.motion)
     assert.throws(() => check(undefined), /motion version/)
-    assert.throws(() => check(rules.motion === 3 ? 2 : 3), /motion version/)
+    for (const old of [2, 3, 5]) assert.throws(() => check(old), /motion version/)
   }
 })
 
@@ -305,7 +305,7 @@ test('signed continuation resumes its own checkpoint and matches all replies and
   const course = { length: 128, height: 44, screenWidth: 64, timeLimitMs: 12000, floor: wall(4), roof: wall(38),
     gate: 64, checkpoints: [{ x: 64 }], finish: 123 }
   const frames = [0, 8].map(t => ({ t, x: 8, y: 5.25, a: 0, hp: t ? 0 : 100,
-    choices: [0, 0], memory: Array(16).fill(0), rays: Array(22).fill([0, 0]) }))
+    choices: [0, 0, 0, 0], jets: [0, 0, 0, 0], memory: Array(16).fill(0), rays: Array(22).fill([0, 0]) }))
   const replay = { finished: false, checkpoint: false, checkpointCount: 1, passedCheckpoints: 0,
     progress: 0, ms: 8, hp: 0, tape: { ...course, frames } }
   const stats = { trials: 8, meanHp: 0, progress: 0, completion: 0, medianMs: null }
@@ -314,7 +314,7 @@ test('signed continuation resumes its own checkpoint and matches all replies and
   const terms = { finish: 0, progress: 0, checkpoint: 0, health: 0, loss: -60, damage: -25, spin: 0, time: 0.008 }
   let best = -84.992, simulatedMs = 16 * (8 + 8 + 8)
   const pilots = expectedPilots(16, 5, true)
-  const tracks = pilots.map(({ slot }) => [[0, 8, 5.25, 0, 100], [8, 8, 5.25, slot / 100, 0]])
+  const tracks = pilots.map(({ slot }) => [[0, 8, 5.25, 0, 100, 0, 0, 0, 0], [8, 8, 5.25, slot / 100, 0, 0, 0, 0, 0]])
   let fault, continuations = 0, restores = 0
   class Session {
     batches = 0

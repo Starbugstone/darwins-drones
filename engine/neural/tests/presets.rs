@@ -1,25 +1,25 @@
 //! Synthetic presets exercise the same layers as the fixed game network.
 
-use dd_neural::{GameV1, Layout, LoadError, Network, Preset, WeightsError};
+use dd_neural::{GameV2, Layout, LoadError, Network, Preset, WeightsError};
 
-type Experiment = Preset<2, 33, 10, 40, 7>;
+type Experiment = Preset<3, 33, 10, 40, 7, 2>;
 
 #[test]
 fn versioned_weights_require_matching_dimensions_even_at_the_same_length() {
     // A different shape can have exactly as many weights as the game.
-    type SameCount = Preset<3, 33, 22, 17, 10>;
-    assert_eq!(SameCount::PARAM_COUNT, 2990);
-    let weights = [0.0; 2990];
-    let game = GameV1::LAYOUT;
+    type SameCount = Preset<4, 32, 25, 16, 7, 4>;
+    assert_eq!(SameCount::PARAM_COUNT, 2992);
+    let weights = [0.0; 2992];
+    let game = GameV2::LAYOUT;
     assert_eq!(
         game,
         Layout {
-            version: 1,
-            inputs: 32,
+            version: 2,
+            inputs: 31,
             encoded: 24,
             hidden: 16,
             decoded: 12,
-            outputs: 2,
+            outputs: 4,
         }
     );
     Network::from_versioned_slice(game, &weights).unwrap();
@@ -27,18 +27,15 @@ fn versioned_weights_require_matching_dimensions_even_at_the_same_length() {
 
     for actual in [
         SameCount::LAYOUT,
-        Layout { version: 2, ..game },
-        Layout { inputs: 33, ..game },
+        Layout { version: 1, ..game },
+        Layout { inputs: 32, ..game },
         Layout {
-            encoded: 22,
+            encoded: 25,
             ..game
         },
         Layout { hidden: 17, ..game },
-        Layout {
-            decoded: 10,
-            ..game
-        },
-        Layout { outputs: 1, ..game },
+        Layout { decoded: 7, ..game },
+        Layout { outputs: 2, ..game },
     ] {
         let error = Network::from_versioned_slice(actual, &weights).unwrap_err();
         assert_eq!(
@@ -60,7 +57,7 @@ fn each_preset_checks_its_own_weight_count_and_values() {
         Network::from_slice(&weights).unwrap_err(),
         WeightsError::Length { actual: 6763 }
     );
-    for actual in [2990, 6762, 6764] {
+    for actual in [2992, 6762, 6764] {
         let error =
             Experiment::from_versioned_slice(Experiment::LAYOUT, &vec![0.0; actual]).unwrap_err();
         assert_eq!(error, LoadError::Weights(WeightsError::Length { actual }));

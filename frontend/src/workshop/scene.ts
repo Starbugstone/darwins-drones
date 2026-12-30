@@ -156,6 +156,7 @@ function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer) {
   const home = {} as Record<Joint, Vector3>
   for (const { joint, position } of skeleton) {
     joints[joint] = new Group()
+    joints[joint].name = joint
     home[joint] = new Vector3(...position)
     joints[joint].position.copy(home[joint])
   }
@@ -275,7 +276,9 @@ function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer) {
 
     head.rotation.set(p.nod, p.turn, p.tilt)
     body.rotation.set(-.5 * p.leanX, .12 * p.turn, -.8 * p.leanZ)
-    wrap.rotation.set(.35 * p.nod, .3 * p.turn, .3 * p.tilt)
+    // Her neck follows a glance. When she looks over her shoulder it stops, or
+    // the knot would push into her tail.
+    wrap.rotation.set(.35 * p.nod, .12 * Math.tanh(2.5 * p.turn), .3 * p.tilt)
     pin.rotation.z = .5 * p.tilt
     tail.rotation.set(0, .55 * p.tail, .2 * p.tail)
     for (const side of ['L', 'R'] as const) {
@@ -313,20 +316,22 @@ function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer) {
       else slide(mouth, dx, dy, size * (1 - .35 * p.open), size * (1 + 1.6 * p.open))
     }
 
-    // A hat drops on, squashes and settles. A scarf puffs up where it is.
+    // A hat drops on, squashes and settles. A scarf puffs up where it is, and
+    // only as wide as the space between her hover rings.
     const after = popping - .28
     const squash = popping === 1 ? 1 : after < 0 ? 1.1 : 1 - .3 * Math.exp(-7 * after) * Math.cos(20 * after)
     hat.scale.setScalar(1)
     wrap.scale.setScalar(1)
-    ;(wearing === 'scarf' ? wrap : hat).scale.set(1.6 - .6 * squash, squash, 1.6 - .6 * squash)
+    const [item, give] = wearing === 'scarf' ? [wrap, .2] : [hat, .6], puff = 1 + give * (1 - squash)
+    item.scale.set(puff, squash, puff)
     hat.position.y = home.hat.y + 1.1 * (1 - ease(popping / .28))
     hat.rotation.z = p.hat
 
     ringL.rotation.y = whirl
     ringR.rotation.y = -whirl
     ringB.rotation.y = .7 * whirl
-    joints.flutter.rotation.set(0, .84 - .12 * p.breeze, .09 * p.breeze)
-    joints.curl.rotation.set(0, .66 - .1 * p.breeze, .05 * p.breeze)
+    joints.flutter.rotation.set(0, -.04 * p.breeze, .09 * p.breeze)
+    joints.curl.rotation.set(0, -.03 * p.breeze, .05 * p.breeze)
     bends.flutter.value.set(0, 0, .1 + .17 * p.breeze, breeze)
     bends.curl.value.set(0, 0, .08 + .14 * p.breeze, breeze + 1.7)
     tilt.position.y = perch

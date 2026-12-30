@@ -7,9 +7,9 @@ The repository contains the Rust game engine, its shared Wasm build and a Vue ga
 These tasks define the first playable version. Much of the code exists. Check the evidence for each one before you call it complete.
 
 1. Close the [browser comparison](docs/first-experiment.md#phase-01-browser-and-node-comparison) for the existing fixture. Add a repeatable Playwright and Node comparison to CI. Work on the engine can proceed in parallel.
-2. Build the Rust flight model and a fixed-step test harness with one reference chassis, two fixed thrusters and one HP bar. Keep the seeded single-room fixture with one checkpoint and a finish. In scrolling caves, place a checkpoint between each pair of adjacent sections. Pilots must pass all checkpoints in order before crossing the finish. Test impact and sensor behaviour before training.
+2. Build the Rust flight model and a fixed-step test harness with one reference chassis, four jets (up, down, left and right, each with variable power) and one HP bar. Keep the seeded single-room fixture with one checkpoint and a finish. In scrolling caves, place a checkpoint between each pair of adjacent sections. Pilots must pass all checkpoints in order before crossing the finish. Test impact and sensor behaviour before training.
 3. Compile a shared Wasm module. Run the same fixtures through Node and a browser worker. Version the pilot input order, physics, generator, seeds and engine build.
-4. Connect the fixed 32-input GRU, evolution and reward breakdown. Render a side view with detector rays. Let the player vary the visible count independently of training. Preserve identical outcomes with rendering off.
+4. Connect the fixed 31-input GRU, evolution and reward breakdown. Render a side view with detector rays. Let the player vary the visible count independently of training. Preserve identical outcomes with rendering off.
 5. Demonstrate early and late pilots on the same unseen cave. Report completion, progress, time, HP, generation duration and device load. Record failed trials as well as successful ones.
 
 ## Boundaries for implementation
@@ -31,7 +31,7 @@ While you work, repeat only the checks your change affects. Leave the full set t
 | After an edit in `engine/` | `cargo +1.85.0 test --manifest-path engine/experiment/Cargo.toml --locked --release` | 3 to 4 seconds of tests after compiling. The same tests take 50 to 91 seconds, one at a time, in the debug build, which also checks for overflow. Pull requests run both. |
 | Before review | Push the pull request | [Game checks](.github/workflows/game-checks.yml) runs every suite. Its `game` check passes only if all the others did. To run them yourself, follow the [build guide](docs/training/build.md). |
 
-A merge into `develop` [publishes that game to preprod](docs/deployment.md#how-a-game-reaches-preprod), so merge only finished work that keeps saves compatible. CI follows a saved bot from the game on preprod to the new one and back, and publishes nothing if the bot changes. Production needs the owner's approval.
+A merge into `develop` [publishes that game to preprod](docs/deployment.md#how-a-game-reaches-preprod), so merge only finished work that keeps saves compatible. CI follows a saved bot from the game on preprod to the new one and back, and publishes nothing if the bot changes. Only [a reset that the owner agreed to](docs/deployment.md#resetting-every-brain) is an exception, and it works once. Production needs the owner's approval.
 
 For one screen or journey in a real browser, use the [game verification skill](.agents/skills/verify-playable-game/SKILL.md#drive).
 

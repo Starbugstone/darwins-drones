@@ -24,7 +24,7 @@ export function crowdOpacity(distance: number, radius: number) {
   return .24 + .76 * clamp((distance - 1.5 * radius) / (radius * 1.5 + 10), 0, 1)
 }
 
-export function marker(ctx: Context, x: number, y: number, radius: number, style: 'above' | 'below' | 'early' | 'overlap', reduced: boolean, crowd = false) {
+export function marker(ctx: Context, x: number, y: number, radius: number, style: 'above' | 'below' | 'early' | 'overlap', reduced: boolean, crowd = false, lift = 0) {
   ctx.save()
   ctx.translate(x, y)
   const early = style === 'early' || style === 'overlap'
@@ -47,9 +47,10 @@ export function marker(ctx: Context, x: number, y: number, radius: number, style
   ctx.stroke()
   if (!early) {
     // Keep the pointer legible in wide views, flipping it near the roof.
+    // `lift` leaves room for a puff between the two.
     const side = style === 'below' ? 1 : -1
     const half = crowd ? 8 : 5
-    const back = side * (radius + (crowd ? 13 : 8))
+    const back = side * (radius + lift + (crowd ? 13 : 8))
     ctx.fillStyle = '#efffff'
     ctx.strokeStyle = '#07132e'
     ctx.lineJoin = 'round'
@@ -58,11 +59,12 @@ export function marker(ctx: Context, x: number, y: number, radius: number, style
     ctx.moveTo(-half, back)
     if (crowd) ctx.lineTo(0, back - side * 2)
     ctx.lineTo(half, back)
-    ctx.lineTo(0, side * (radius + (crowd ? 3 : 2)))
+    ctx.lineTo(0, side * (radius + lift + (crowd ? 3 : 2)))
     ctx.closePath()
     ctx.stroke()
     ctx.fill()
-    if (radius < 10 || crowd) {
+    // Beside the ring these ticks would pass for two more puffs.
+    if (!lift && (radius < 10 || crowd)) {
       ctx.beginPath()
       const reach = radius + (crowd ? 10 : 8)
       ctx.moveTo(-reach, 0)
@@ -135,11 +137,11 @@ const slots = [
   [1, .5], [-1, .5], [1, -.5], [-1, -.5],
 ] as const
 
-function place(t: Tag, other: Tag, camera: Camera, side: number, cue?: GateCue, clearance = 0) {
+function place(t: Tag, other: Tag, camera: Camera, side: number, lift: number, cue?: GateCue, clearance = 0) {
   const { view, zoom } = camera
   const { width, height } = view
   if (!t.present || t.cx < 0 || t.cy < 0 || t.cx > width || t.cy > height) return
-  const radius = Math.max(view.size * .68 + 6, flightRadius(view) + 12, clearance)
+  const radius = Math.max(view.size * .68 + 6, flightRadius(view) + 12 + lift, clearance)
   const inset = clamp(width * .27, 105, 228)
   for (const [dx, dy] of slots) {
     const y = t.cy + side * (dy * radius + Math.sign(dy) * 11)
@@ -164,7 +166,7 @@ export function comparisonTags() {
   const latest = tag(), early = tag()
   return {
     latest, early,
-    layout(camera: Camera, names: ReplayNames, lead: Pose, ghost: Pose, cue?: GateCue, burstRadius = 0) {
+    layout(camera: Camera, names: ReplayNames, lead: Pose, ghost: Pose, cue?: GateCue, burstRadius = 0, lift = 0) {
       const { view } = camera
       anchor(latest, view, lead, names.latest)
       anchor(early, view, ghost, names.early)
@@ -172,19 +174,19 @@ export function comparisonTags() {
       // Reserve the shared crash star and its outline for the whole ending.
       // If either name would be lost, keep the usual tight layout for both.
       if (burstRadius) {
-        place(latest, early, camera, side, cue, burstRadius + 4)
-        place(early, latest, camera, -side, cue, burstRadius + 4)
+        place(latest, early, camera, side, lift, cue, burstRadius + 4)
+        place(early, latest, camera, -side, lift, cue, burstRadius + 4)
         if (latest.visible && early.visible) return
         latest.visible = early.visible = false
       }
-      place(latest, early, camera, side, cue)
-      place(early, latest, camera, -side, cue)
+      place(latest, early, camera, side, lift, cue)
+      place(early, latest, camera, -side, lift, cue)
       // Try the constrained pilot first. If neither order fits, the legend
       // still identifies the two paths without painting over a sprite.
       if (early.present && !early.visible && latest.visible) {
         latest.visible = false
-        place(early, latest, camera, -side, cue)
-        place(latest, early, camera, side, cue)
+        place(early, latest, camera, -side, lift, cue)
+        place(latest, early, camera, side, lift, cue)
       }
     },
     draw(ctx: Context) {
@@ -237,7 +239,7 @@ export function rays(ctx: Context, view: View, frame: Frame) {
   ctx.stroke()
 }
 
-export function trail(ctx: Context, view: View, frames: Frame[] | number[][], pose: Pose, early: boolean, tail = 0) {
+export function trail(ctx: Context, view: View, frames: Frame[] | number[][], pose: Pose, early: boolean, tail = 0, under = false) {
   const { index } = pose
   if (index < 0) return
   ctx.beginPath()
@@ -251,14 +253,14 @@ export function trail(ctx: Context, view: View, frames: Frame[] | number[][], po
   ctx.lineCap = 'round'
   ctx.setLineDash(early ? broken : solid)
   const weight = clamp(flightRadius(view) / 6, .5, 1)
-  if (!tail) {
-    ctx.strokeStyle = '#031329c9'
-    ctx.lineWidth = 6 * weight
+  // The dark edge goes below the line. Painting under the canvas turns the order round.
+  for (let step = 0; step < 2; step++) {
+    const edge = under ? step === 1 : step === 0
+    if (edge && tail) continue
+    ctx.strokeStyle = edge ? '#031329c9' : tail ? '#c1eaff99' : early ? amber : cyan
+    ctx.lineWidth = (edge ? 6 : tail ? 1.5 : 3) * weight
     ctx.stroke()
   }
-  ctx.strokeStyle = tail ? '#c1eaff99' : early ? amber : cyan
-  ctx.lineWidth = (tail ? 1.5 : 3) * weight
-  ctx.stroke()
   ctx.setLineDash(solid)
 }
 

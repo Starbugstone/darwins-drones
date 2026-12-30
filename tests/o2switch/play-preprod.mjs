@@ -8,16 +8,23 @@ import { panel, record } from '../../frontend/verification/journey/deck.mjs'
 import { chooseLegacy } from '../../frontend/verification/journey/guest.mjs'
 
 const { chromium } = createRequire(process.env.PLAYWRIGHT_ROOT + '/package.json')('playwright')
-const [base, root, first, prior, candidate] = process.argv.slice(2)
+const [base, root, first, prior, candidate, servedBrains, newBrains] = process.argv.slice(2)
 assert.match(base, /^http:\/\/127\.0\.0\.1:\d+$/)
 if (process.argv.length !== 3) {
-  assert.equal(process.argv.length, 7)
+  assert.equal(process.argv.length, 9)
   assert.match(root, /\/darwins-drones-site-[a-zA-Z0-9]{6}\/apps\/darwins-drones-preprod$/)
   assert.equal(process.env.GIT_ALLOW_PROTOCOL, 'file')
   const releases = [first, prior, candidate]
   for (const id of releases) assert.match(id, /^[a-f0-9]{40}-\d{14}-[a-f0-9]{8}$/)
   assert.equal(new Set(releases).size, 3)
+  for (const brains of [servedBrains, newBrains]) assert.match(brains, /^(?:keep|reset)$/)
 }
+// A release that resets every brain starts a new age. Only bots of the same age can fly there.
+// scripts/brain-resets.sh decides which releases those are. An ordinary release never is.
+const age = { [first]: 0 }
+age[prior] = age[first] + Number(servedBrains === 'reset')
+age[candidate] = age[prior] + Number(newBrains === 'reset')
+const resets = age[candidate] > age[prior]
 // Every saved bot travels through these releases. The last one named in the log is where a failure happened.
 const route = [
   [first, 'the first playable game'],
@@ -36,10 +43,12 @@ try {
   console.log('Chromium ' + browser.version() + ' passed credits, fonts, lazy training and bot recovery.')
   if (root) {
     await Promise.all([
-      profile('Bot chosen in the game already on preprod', (page, train) => upgrade(page, train, prior)),
-      profile('Bot chosen in the new release', (page, train) => upgrade(page, train, candidate)),
+      profile('First player, who uses the game already on preprod', (page, actions) => upgrade(page, actions, prior)),
+      profile('Second player, who waits for the new release', (page, actions) => upgrade(page, actions, candidate)),
     ])
-    console.log('Both bots, their looks and the older bots survived the upgrade, a rollback and the return.')
+    console.log(resets
+      ? 'The new release set the older bots aside unchanged. The new bots survived a rollback and the return.'
+      : 'Both bots, their looks and the older bots survived the upgrade, a rollback and the return.')
   }
 } catch (error) {
   console.error('Stopped: ' + failed + (playing && ', while playing ' + playing) + '.')
@@ -98,17 +107,29 @@ async function profile(name, check) {
   async function train(deck, name, previous) {
     if (!previous) {
       if (deck) await panel(page, 'bot')
-      await page.getByTestId('bot-name').fill(name)
+      const field = page.getByTestId('bot-name')
+      if (await field.inputValue() !== name) await field.fill(name)
     }
     if (deck) await panel(page, 'plan')
     await page.getByRole('spinbutton', { name: 'Pilots per generation' }).fill('16')
     const rounds = page.getByRole('spinbutton', { name: 'Generations' })
     await rounds.fill('1')
     await rounds.press('Tab')
+    await launch(deck, previous ? 'Next level' : 'Start training')
+    await page.getByRole('heading', { name: 'Training complete', exact: true }).waitFor()
+    checkRequests()
+    const saved = await savedBot(page, deck, name, (previous?.total ?? 0) + 1)
+    if (previous) {
+      assert.equal(saved.id, previous.id)
+      assert.notEqual(saved.seed, previous.seed)
+    }
+    return saved
+  }
+  async function launch(deck, label) {
     checkRequests()
     const [worker] = await Promise.all([
       page.waitForEvent('worker'),
-      page.getByRole('button', { name: previous ? 'Next level' : 'Start training', exact: true }).click(),
+      page.getByRole('button', { name: label, exact: true }).click(),
     ])
     // The disposable release's verified files decide which worker is due,
     // including after a rollback. A blob must never stand in for a missing file.
@@ -126,14 +147,6 @@ async function profile(name, check) {
       if (!deck) assert.notEqual(source(worker), inline)
       expected.push(source(worker))
     }
-    await page.getByRole('heading', { name: 'Training complete', exact: true }).waitFor()
-    checkRequests()
-    const saved = await savedBot(page, deck, name, (previous?.total ?? 0) + 1)
-    if (previous) {
-      assert.equal(saved.id, previous.id)
-      assert.notEqual(saved.seed, previous.seed)
-    }
-    return saved
   }
   async function inspect(saved) {
     await panel(page, 'bot')
@@ -151,7 +164,7 @@ async function profile(name, check) {
     })
   }
   try {
-    await check(page, train, inspect)
+    await check(page, { train, launch, inspect })
     checkRequests()
   } catch (error) {
     failed ||= name
@@ -161,7 +174,7 @@ async function profile(name, check) {
   }
 }
 
-async function smoke(page, train, inspect) {
+async function smoke(page, { train, inspect }) {
   await page.goto(base + '/')
   const total = page.getByTestId('bot-total').locator('b')
   await total.waitFor({ state: 'attached' })
@@ -175,6 +188,7 @@ async function smoke(page, train, inspect) {
   assert.equal(await page.getByTestId('bot-status').getAttribute('data-state'), 'local')
   assert.equal(await page.locator('[data-testid=bot-select], [data-testid=bot-current]').count(), 0)
   assert.equal(await page.getByTestId('bot-name').inputValue(), 'Pip')
+  assert.equal(await page.getByTestId('bot-reset').count(), 0, 'A new player was told about a reset')
 
   // Open a second empty guest before the first tab claims the only slot.
   const stale = root ? await page.context().newPage() : null
@@ -351,6 +365,13 @@ async function training(page) {
 function savedProfile(page) {
   return page.evaluate(() => JSON.parse(localStorage.getItem('darwins-drones.profile.v1')))
 }
+// What the browser stored for the display, the sound volumes and the sound switch.
+function savedSettings(page) {
+  return page.evaluate(() => ['display', 'sound', 'workshop'].map(name => localStorage.getItem(`darwins-drones.${name}.v1`)))
+}
+function soundOff(page) {
+  return page.locator('[data-testid=workshop-sound][aria-pressed=false]').waitFor()
+}
 function choice(page, [group, value]) {
   return page.locator(`.dw-console input[name=${group}][value=${value}]`)
 }
@@ -361,34 +382,46 @@ async function worn(page) {
   await page.getByTestId('hub-look').and(page.locator('[aria-disabled=true]')).waitFor()
 }
 
-// Two bots in the first playable game, then a choice and a saved look in `from`. The game on preprod
+// Two bots in the first playable game, then one bot and a saved look in `from`. The game on preprod
 // and the new release must both be able to do that, or the next game couldn't be rehearsed.
-async function upgrade(page, train, from) {
+// The player chooses one of the two bots. After a reset neither can fly, and the player trains a new one.
+async function upgrade(page, { train, launch }, from) {
   await openNextRelease(page)
   await page.locator('section.activity').waitFor()
   const chosen = await train(false, 'Orbit')
   await page.getByTestId('bot-new').click()
   const other = await train(false, 'Nova')
   assert.notEqual(chosen.id, other.id)
-  const inactive = await fingerprint(page, other.id)
+  // Every bot that this player isn't training. No release may change or delete one.
+  const aside = new Map([[other.id, await fingerprint(page, other.id)]])
   let save = await fingerprint(page, chosen.id)
 
   let bot = null
   let kept = null
+  let settings = null
 
+  async function untouched() {
+    for (const [id, before] of aside) assert.deepEqual(await fingerprint(page, id), before, 'An older bot changed: ' + id)
+    assert.deepEqual(await savedProfile(page), kept)
+    if (settings) assert.deepEqual(await savedSettings(page), settings)
+  }
   // Nothing may move when a release opens saves it didn't write.
   async function unchanged() {
+    const slot = page.locator('[data-testid=bot-memory]:not([data-slot=checking])')
+    await slot.waitFor({ state: 'attached' })
+    assert.equal(await slot.getAttribute('data-slot'), 'occupied', 'A trained bot did not carry over')
     await restored(page, true, bot)
     assert.equal(await page.getByTestId('bots-archived').count(), 1)
+    assert.equal(await page.getByTestId('bot-reset').count(), 0)
     assert.deepEqual(await fingerprint(page, bot.id), save)
-    assert.deepEqual(await fingerprint(page, other.id), inactive)
-    assert.deepEqual(await savedProfile(page), kept)
+    await untouched()
     if (!kept) return
     await visit(page, 'workshop')
     await worn(page)
     const { name, ...look } = kept.look
     for (const option of Object.entries(look)) assert(await choice(page, option).isChecked(), 'Not worn: ' + option)
     assert.equal(await page.locator('.dw-console [data-testid=status]').textContent(), 'Look saved')
+    await soundOff(page)
     await training(page)
   }
   // Save a look in the Workshop, then put it on the bot. Only the look may change.
@@ -422,19 +455,97 @@ async function upgrade(page, train, from) {
     await unchanged()
   }
 
-  async function start() {
-    await page.getByTestId('bot-chooser').waitFor()
-    await chooseLegacy(page, [chosen, other], chosen)
-    bot = await savedBot(page, true, chosen.name, chosen.total)
-    assert.deepEqual(firstPlayableView(bot), chosen)
+  // After a reset, the game has set `old` aside by itself. A fresh bot waits with the same name, and the page says why.
+  async function setAside(old, newer) {
+    await page.locator('[data-testid=bot-memory][data-slot=empty]').waitFor({ state: 'attached' })
+    const reason = await page.getByTestId('bot-reset').innerText()
+    assert(reason.includes(old.name) && /starts from zero/.test(reason), 'Unclear reason for a reset: ' + reason)
+    assert.equal(await page.getByRole('alert').count(), 0, 'A reset on purpose looks like an error')
+    await panel(page, 'bot')
+    assert.equal(await page.getByTestId('bot-name').inputValue(), old.name)
+    assert.equal(await page.getByTestId('bot-total').locator('b').innerText(), '0')
+    // Only a bot that this game can fly is offered.
+    const offered = page.getByTestId('bot-chooser').getByRole('radio')
+    assert.equal(await offered.count(), newer ? 1 : 0)
+    if (newer) assert.equal(await offered.and(radio(page, newer)).count(), 1)
+    await untouched()
+  }
+  async function renew(old, look) {
+    await setAside(old)
+    await page.reload()
+    await setAside(old)
+    await panel(page, 'plan')
+    assert.equal(await page.getByRole('spinbutton', { name: 'Pilots per generation' }).inputValue(), '16', 'The plan was lost')
+    bot = await train(true, old.name)
+    assert(!aside.has(bot.id), 'The new bot took an older bot’s place')
+    save = await fingerprint(page, bot.id)
+    if (look) assert.deepEqual(save.look, look)
     await page.reload()
     await unchanged()
+  }
+
+  // An older game shows the new bot but can't fly it. It must say so, leave the save alone and offer a way on.
+  async function refused() {
+    await unchanged()
+    await launch(true, 'Next level')
+    const alert = page.getByRole('alert').filter({ hasText: 'This save is incompatible with this version’s game rules. It remains unchanged.' })
+    await alert.filter({ hasText: 'You can keep it and start a new bot from the Bot tab.' }).waitFor()
+    await panel(page, 'bot')
+    await page.locator('[data-testid=start-over][data-place=panel][data-kind=keep]').waitFor()
+    assert.deepEqual(await fingerprint(page, bot.id), save)
+    await untouched()
+  }
+  // From there a player can keep the new bot inactive and go on with an older one.
+  async function bringBack(old) {
+    const newer = { bot, save }
+    await page.getByTestId('start-over-panel').press('Enter')
+    await page.getByTestId('release-dialog').getByTestId('release-confirm').press('Enter')
+    await page.locator('[data-testid=bot-memory][data-slot=empty]').waitFor()
+    aside.set(bot.id, save)
+    await untouched()
+    await choose(old)
+    aside.delete(old.id)
+    bot = await savedBot(page, true, old.name, old.total)
+    assert.deepEqual(firstPlayableView(bot), old)
+    bot = await train(true, bot.name, bot)
+    save = await fingerprint(page, bot.id)
+    await untouched()
+    return newer
+  }
+  async function choose(one) {
+    await radio(page, one).check()
+    await page.getByTestId('bot-choose').press('Enter')
+    await page.locator(`[data-testid=bot-current][data-id="${one.id}"]`).waitFor()
+  }
+
+  async function start() {
+    if (age[from] > age[first]) {
+      aside.set(chosen.id, save)
+      await renew(other) // Trained last, so this player knows Pip by that name.
+    } else {
+      await page.getByTestId('bot-chooser').waitFor()
+      await chooseLegacy(page, [chosen, other], chosen)
+      bot = await savedBot(page, true, chosen.name, chosen.total)
+      assert.deepEqual(firstPlayableView(bot), chosen)
+      await page.reload()
+      await unchanged()
+    }
     // Looks last beyond a reload only for a guest who asks this browser to remember them.
     await visit(page, 'profile')
     await page.locator('input[name=alias]').fill('Orion')
     await page.locator('input[name=remember]').check()
     await page.locator('[data-action=save-profile]').click()
     await page.getByRole('heading', { name: 'Orion', exact: true }).waitFor()
+    // Two choices that differ from what a new player gets.
+    await page.getByRole('button', { name: 'Display settings', exact: true }).click()
+    await page.getByTestId('show-health').uncheck()
+    await page.keyboard.press('Escape')
+    await visit(page, 'workshop')
+    await page.getByTestId('workshop-sound').click()
+    await soundOff(page)
+    settings = await savedSettings(page)
+    assert.equal(JSON.parse(settings[0]).health, false)
+    assert.equal(JSON.parse(settings[2]).muted, true)
     await dress({ palette: 'lagoon', accessory: 'beret', expression: 'wink' })
     await level()
   }
@@ -448,7 +559,10 @@ async function upgrade(page, train, from) {
 
   await openNextRelease(page)
   if (from === candidate) await start()
-  else await unchanged()
+  else if (resets) {
+    aside.set(bot.id, save)
+    await renew(bot, save.look)
+  } else await unchanged()
   // Pip is on her turntable, and no release may unlock a reward.
   await visit(page, 'workshop')
   await page.getByTestId('view-front').waitFor()
@@ -458,9 +572,32 @@ async function upgrade(page, train, from) {
   await level()
 
   await openNextRelease(page)
-  await unchanged()
-  await level()
+  let newer = null
+  if (!resets) {
+    await unchanged()
+    await level()
+  } else {
+    await refused()
+    // One player waits for the new game. The other goes on with an older bot, if this game can fly one.
+    if (from === candidate && age[prior] === age[first]) newer = await bringBack(chosen)
+    else {
+      await page.reload()
+      await unchanged()
+    }
+  }
 
   await openNextRelease(page)
+  if (newer) {
+    aside.set(bot.id, save)
+    await setAside(bot, newer.bot)
+    await choose(newer.bot)
+    aside.delete(newer.bot.id)
+    ;({ bot, save } = newer)
+  }
   await unchanged()
+  if (resets) await level()
+}
+// The chooser names each bot with the end of its ID, because two bots can share a name.
+function radio(page, one) {
+  return page.getByTestId('bot-chooser').getByRole('radio', { name: '#' + one.id.slice(-6) })
 }

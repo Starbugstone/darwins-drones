@@ -10,15 +10,16 @@ The [training guides](training/README.md) describe the local game. The sections 
 
 | Area | Local practice |
 | --- | --- |
-| Pip | Flight, sensing, and contact share one plane. Pip's hitbox is a circle with a radius of 1.25 game units. The [short and long rays](training/neural-network.md#game-inputs-and-outputs-version-1) reach 20 and 60 game units. These units have no conversion to metres. |
-| Single room | Generator v3 uses motion v2, one camera, one checkpoint, and a 10-second limit. Omit `route` to reproduce the [single-room experiment](training/results.md). Resuming a compatible v3 save keeps its original room format. |
-| Scrolling cave | New levels use generator v4 and [motion v3](training/architecture.md#how-a-plan-becomes-a-cave). Each screen adds 64 game units and six seconds to one continuous flight. A checkpoint marks each join. Two screens give 12 seconds. The clock, HP, and pilot memory carry across joins. |
+| Pip | Flight, sensing, and contact share one plane. Pip's hitbox is a circle with a radius of 1.25 game units. The [short and long rays](training/neural-network.md#game-inputs-and-outputs-version-2) reach 20 and 60 game units. These units have no conversion to metres. |
+| Single room | Generator v3 uses one camera, one checkpoint, and a 10-second limit. Omit `route` to choose it. The [single-room experiment](training/results.md) ran on it with the earlier motion v2. |
+| Scrolling cave | New levels use [generator v4](training/architecture.md#how-a-plan-becomes-a-cave). Each screen adds 64 game units and six seconds to one continuous flight. A checkpoint marks each join. Two screens give 12 seconds. The clock, HP, and pilot memory carry across joins. |
+| Jets | Pip has [four jets](training/pip-reactions.md#read-the-four-jets) that push her up, down, left, and right on the screen, each with its own power. She doesn't turn. All caves use motion v6. |
 | Course choices | The [planner](training/levels.md) offers five paths per custom section. Each bot starts with two screens and gains one more for every five completed lifetime generations, up to six. These local practice settings can change independently of the championship rules. |
-| Rewards | Generator v3 keeps rewards v2 and its single checkpoint. For generator v4, [rewards v3](training/evolution.md#how-a-cave-contributes-to-the-score) split 200 base points equally among intermediate checkpoints. Each first passage in order earns its share, even if the flight later fails. The game sums whole passes across the three training caves before dividing by the total available checkpoints. |
+| Rewards | All caves use rewards v6, which no longer score rotation. On generator v4, the [200 base points](training/evolution.md#how-a-cave-contributes-to-the-score) are split equally among intermediate checkpoints. Each first passage in order earns its share, even if the flight later fails. The game sums whole passes across the three training caves before dividing by the total available checkpoints. |
 | Workload and saves | One worker runs training, even with no visible bots. The browser stores [each bot's checkpoint](training/bot-memory.md) locally. Cloud saves and ranked submissions remain planned. |
 | Reactions and sound | A portrait of the watched pilot shows [her expression, HP, and latest event](training/pip-reactions.md). **Group** marks events as rewards or penalties. **Compare** is unscored. One sound setting covers flights and the Workshop. It's on for a new player and remembers one who turns it off. Sound has five volumes. |
 | Guest bots | A guest trains [one bot for each browser profile and address](training/bot-memory.md#one-bot-without-an-account). Older bots stay on the device, unchanged and inactive. If the browser allows no saves, the bot lasts as long as the tab. If the saves may exist but can't be opened, the game [asks before it plays without them](training/bot-memory.md#play-without-saving). The game says that accounts aren't open yet. It has no sign-up form and uploads no saves. |
-| Network view | The [Brain page](training/network-inspector.md) reads the saved champion's 2,990 weights and biases with the shared engine. It can't change, export, or upload them. It also shows changes since an earlier champion, and recorded sensors, memory, and boosts while the tab holds that flight. |
+| Network view | The [Brain page](training/network-inspector.md) reads the saved champion's 2,992 weights and biases with the shared engine. It can't change, export, or upload them. It also shows changes since an earlier champion, and recorded sensors, memory, and jets while the tab holds that flight. |
 | Cave art | Each course takes one of [eight illustrated places](training/levels.md#read-the-scenery) from its seed and obstacles. The art never changes contact. |
 
 Both generators use 120 ticks per game second and one decision every four ticks. The name `practice-parity-v4` identifies the [test suite](training/results.md#node-and-chromium-agreement). Its recorded comparison used generator v3. Measure scrolling routes separately.
@@ -41,6 +42,8 @@ Use a lightweight custom Rust solver for 2D rigid bodies. The reference drone st
 | Sensors and neural decisions | 30 Hz, once every four physics ticks |
 | Starting health | 100 HP |
 
+**30 December 2026.** Four jets replace the two engines. They push Pip up, down, left, and right in fixed screen directions, and each has its own power from zero to full. She no longer turns, so there is no torque, angular drag, or backward flight. She leans a little for show. Every bot trained before this change starts again from zero, and [keeps its name and look](training/bot-memory.md#a-bot-from-before-the-four-jets).
+
 Include linear and angular drag, rotational inertia, gradual thrust response, friction, restitution, and support for environmental wind. Let drag and thrust determine speed. Measure collision damage using velocity into the surface, charging once per distinct impact. Tune thresholds, drag coefficients, and engine response against controlled tests.
 
 The generator exposes course length, clearance bounds, vertical variation, turn frequency, surface roughness, obstacle density, checkpoint spacing, gravity, wind, and environmental events. Build a seeded centreline with variable corridor widths and surface noise. Check physical feasibility for every eligible chassis before publishing a monthly course.
@@ -59,6 +62,8 @@ All chassis share the same 32 inputs and two outputs. Use drone-relative sensor 
 | 27 to 28 | 2 | Relative horizontal and vertical displacement to the next checkpoint |
 | 29 to 30 | 2 | Previous left and right engine outputs |
 | 31 | 1 | Remaining health |
+
+**30 December 2026.** With four jets, the pilot reads 31 inputs and has four outputs. The rays start from the right of the screen, whatever Pip's lean. Orientation and angular velocity are gone, because they would never change. The [network guide](training/neural-network.md) lists the current order.
 
 Document exact ray angles, coordinate signs, normalisation, and initial values before recording pilots. Version the input order with the network. A pilot has its own recurrent state. Reset it before each independent flight.
 
@@ -84,7 +89,7 @@ Retain at least one elite and introduce at least one fresh pilot at the smallest
 | Very strong reward | Completing the course |
 | Strong reward | New maximum valid progress and first passage through each ordered checkpoint |
 | Positive reward | Health remaining at finish |
-| Small penalty | Elapsed time and excessive rotation |
+| Small penalty | Elapsed time. Excessive rotation too, until 30 December 2026. |
 | Moderate penalty | Damage received |
 | Penalty | Destruction |
 | Disabled by default | Survival time, smooth controls, altitude maintenance, and flying close to obstacles |

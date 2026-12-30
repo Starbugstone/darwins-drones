@@ -66,7 +66,8 @@ export function sameRecording({ early, latest }: Comparison) {
     a.length === b.length && a.every((p, i) => {
       const q = b[i]!
       return p.t === q.t && p.x === q.x && p.y === q.y && p.a === q.a && p.hp === q.hp &&
-        equalNumbers(p.choices, q.choices) && equalNumbers(p.memory, q.memory) &&
+        equalNumbers(p.choices, q.choices) && equalNumbers(p.jets, q.jets) &&
+        equalNumbers(p.memory, q.memory) &&
         p.rays.length === q.rays.length && p.rays.every((ray, j) => equalNumbers(ray, q.rays[j]))
     })
 }

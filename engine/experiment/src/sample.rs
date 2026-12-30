@@ -65,16 +65,24 @@ pub(super) struct Pose {
     pub y: f32,
     pub a: f32,
     pub hp: u8,
+    /// Applied power of the up, down, left and right jets, in whole percent.
+    #[cfg_attr(test, serde(default))]
+    pub jets: [u8; 4],
 }
 
 impl Serialize for Pose {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let [up, down, left, right] = self.jets.map(f64::from);
         [
             f64::from(self.t),
             f64::from(self.x),
             f64::from(self.y),
             f64::from(self.a),
             f64::from(self.hp),
+            up,
+            down,
+            left,
+            right,
         ]
         .serialize(serializer)
     }

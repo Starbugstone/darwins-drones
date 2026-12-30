@@ -5,7 +5,7 @@ import { checkSaveRules } from './route.mjs'
 
 function mockSave(motion, generator, rewards) {
   const header = Buffer.from(JSON.stringify({ rules: { motion, generator, rewards } }))
-  const prefix = Buffer.from('PIPS\x02\x00\x00')
+  const prefix = Buffer.from('PIPS\x03\x00\x00')
   prefix.writeUInt16LE(header.length, 5)
   return Buffer.concat([prefix, header, Buffer.from([255])])
 }
@@ -60,7 +60,7 @@ class MockPractice {
   }
   checkpoint() {
     assert(this.config.route)
-    return mockSave(3, 4, 3)
+    return mockSave(6, 4, 6)
   }
   free() {}
 }
@@ -90,13 +90,13 @@ test('study keeps training counts, unseen results and replay data separate', () 
 })
 
 // Each bad header differs in one version. The route tests cover motion.
-test('only scrolling saves use motion 3, generator 4 and rewards 3', () => {
-  checkSaveRules(mockSave(2, 3, 2), false, 'legacy')
-  checkSaveRules(mockSave(3, 4, 3), true, 'scrolling')
-  assert.throws(() => checkSaveRules(mockSave(2, 3, 3), false, 'legacy'), /rewards version/)
-  assert.throws(() => checkSaveRules(mockSave(3, 4, 2), true, 'scrolling'), /rewards version/)
-  assert.throws(() => checkSaveRules(mockSave(3, 3, 3), true, 'scrolling'), /generator version/)
-  assert.throws(() => checkSaveRules(mockSave(3, 4, 3).subarray(0, 10), true, 'scrolling'), /header length/)
+test('only scrolling saves use generator 4, and all use motion 6 and rewards 6', () => {
+  checkSaveRules(mockSave(6, 3, 6), false, 'room')
+  checkSaveRules(mockSave(6, 4, 6), true, 'scrolling')
+  assert.throws(() => checkSaveRules(mockSave(6, 3, 2), false, 'room'), /rewards version/)
+  assert.throws(() => checkSaveRules(mockSave(6, 4, 3), true, 'scrolling'), /rewards version/)
+  assert.throws(() => checkSaveRules(mockSave(6, 3, 6), true, 'scrolling'), /generator version/)
+  assert.throws(() => checkSaveRules(mockSave(6, 4, 6).subarray(0, 10), true, 'scrolling'), /header length/)
 })
 
 // Edit each otherwise consistent reply. A failure must also free the session.
@@ -133,7 +133,7 @@ test('metadata states how each count is known without changing older fields', ()
     { trials: 768, trialsFrom: 'assumed' }, { trials: 768, trialsFrom: 'reported' },
     { trials: 3, trialsFrom: 'reported' }, { trials: 8, trialsFrom: 'reported' }])
   const { motion, generator, rewards } = metadata('all', true, source)
-  assert.deepEqual({ motion, generator, rewards }, { motion: 3, generator: 4, rewards: 3 })
+  assert.deepEqual({ motion, generator, rewards }, { motion: 6, generator: 4, rewards: 6 })
 })
 
 // Completion 2/512 is exactly 3/768. Odd total HP gives the wrong budget away.

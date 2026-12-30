@@ -101,10 +101,20 @@ describe('training setup', () => {
       ...initial.weights, health: 2, damage: 2, loss: 1.5,
     })
     expect(applyPreset(speed, 'precision').weights).toEqual({
-      ...initial.weights, checkpoint: 2, spin: 2,
+      ...initial.weights, checkpoint: 2,
     })
     expect(applyPreset(speed, 'balanced')).toEqual(initial)
     expect(speed.weights.finish).toBe(-1)
+  })
+
+  // Pip stopped turning with her four jets, so nothing can set this weight any more. Older plans still hold it.
+  it('leaves the old rotation weight alone without a warning or an edited preset', () => {
+    expect(terms).not.toContain('spin')
+    const old = applyPreset(defaultConfig(), 'precision')
+    old.weights.spin = 2
+    expect(isEdited(old)).toBe(false)
+    expect(warnings(old.weights)).toEqual([])
+    expect(warnings({ finish: 0, progress: 0, checkpoint: 0, health: 0, time: 0, damage: 0, spin: 2, loss: 0 })).toEqual(['noScore'])
   })
 
   it('allows partial typing without publishing invalid values and corrects on blur', () => {

@@ -1,5 +1,7 @@
 # Pip's training results
 
+Every result on this page comes from before 30 December 2026, when Pip had two boosters, could turn, and read 32 inputs. She now has [four jets and never turns](architecture.md), so don't compare these finish rates with today's bots. To repeat a run, use the source revision given beside it.
+
 The [two-screen study with 16 new seeds](scrolling-study.md) counted first tries separately. In native Rust, **50 of 4,096** fresh pilots finished their first Open chamber cave.
 The champions flew 2,048 exam flights per generation on the same unseen layouts. Finishes rose from 1,230 in generation 1 to 1,636 in generation 10. With the same number of ranked flights, random search's best scores yielded 1,088 finishes.
 Giving only random search 300 extra flights per seed to rescore its candidates raised its total to 1,790.
@@ -440,7 +442,7 @@ The game fixes the [network layout](neural-network.md#one-decision) at 32 inputs
 The independent check regenerated all 256 pilots in order from seed 347 and matched their recorded digests.
 On a [continued level](bot-memory.md#which-population-starts-a-level), slot 0 inherits the saved champion. Generation 1 alone does not establish a fresh draw.
 
-The original runs logged summaries. A later `game10` replay recorded the [32 inputs](neural-network.md#game-inputs-and-outputs-version-1), memory before and after each call, and both boosts.
+The original runs logged summaries. A later `game10` replay recorded the [32 inputs](neural-network.md#game-inputs-and-outputs-version-2), memory before and after each call, and both boosts.
 It matched the unmodified module's 32 generation replies, 256 ranked pilot digests, and save digest.
 Pip made 93 decisions at ticks 0, 4, 8, and so on through 368. The last pair drove ticks 369 and 370.
 All 370 post-start poses matched the logged boosts and memory exactly.

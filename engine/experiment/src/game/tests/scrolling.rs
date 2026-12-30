@@ -231,9 +231,9 @@ fn the_next_window_stays_active_until_a_living_rightward_crossing() {
         let [lo, hi] = window.unwrap();
         pip.x = x - 0.25;
         pip.y = lo;
-        let inputs = pip.inputs(&cave, passed, [0.0; 2]);
-        close(inputs[27], 0.25 / 60.0);
-        close(inputs[28], ((lo + hi) * 0.5 - lo) / 22.0);
+        let inputs = pip.inputs(&cave, passed, OFF);
+        close(inputs[24], 0.25 / 60.0);
+        close(inputs[25], ((lo + hi) * 0.5 - lo) / 22.0);
         let best = run.progress;
         // Enter the window after passing it. Neither coming back through
         // nor clearing a later curtain first should count.
@@ -404,7 +404,7 @@ fn gentle_contact_costs_less_and_crossing_a_seam_preserves_hp_and_motion() {
         pip.dx = 0.25;
         pip.dy = -down;
         let from = [pip.x, pip.y];
-        pip.step(&cave, [0.0; 2]);
+        pip.step(&cave, OFF);
         assert!(pip.x > 320.0 && pip.dx > 0.0 && pip.touching[2]);
         close(pip.y, cave.floor[80] + RADIUS);
         let mut run = Trial::default();
@@ -413,7 +413,7 @@ fn gentle_contact_costs_less_and_crossing_a_seam_preserves_hp_and_motion() {
         assert!(run.checkpoint && !run.finished);
         assert_eq!(run.hp, hp);
         let x = pip.x;
-        pip.step(&cave, [0.0; 2]);
+        pip.step(&cave, OFF);
         assert!(pip.x > x);
         assert_eq!(pip.hp, hp);
     }
@@ -472,8 +472,8 @@ fn recording_is_observational_and_live_samples_end_exactly_with_bounded_gaps() {
                 .iter()
                 .find(|f| f["x"].as_f64().unwrap() >= 64.0)
                 .unwrap();
-            assert!(across["memory"][0].as_f64().unwrap() > 0.0);
-            assert!(across["a"].as_f64().unwrap().abs() > 0.1);
+            assert_ne!(across["memory"][0].as_f64().unwrap(), 0.0);
+            assert!(across["a"].as_f64().unwrap() < -0.05);
         }
 
         let mut sample = json!(sampling.finish(1).unwrap());
@@ -488,8 +488,14 @@ fn recording_is_observational_and_live_samples_end_exactly_with_bounded_gaps() {
             let dt = pair[1][0].as_f64().unwrap() - pair[0][0].as_f64().unwrap();
             assert!(dt > 0.0 && dt <= 200.0);
         }
+        let end = track.last().unwrap();
+        assert_eq!(end.as_array().unwrap().len(), 9);
         for (index, key) in ["t", "x", "y", "a", "hp"].iter().enumerate() {
-            assert_eq!(track.last().unwrap()[index].as_f64(), last[*key].as_f64());
+            assert_eq!(end[index].as_f64(), last[*key].as_f64());
+        }
+        for (jet, power) in last["jets"].as_array().unwrap().iter().enumerate() {
+            let percent = (power.as_f64().unwrap() * 100.0).round();
+            assert_eq!(end[5 + jet].as_f64(), Some(percent));
         }
     }
 
@@ -625,9 +631,9 @@ fn lead_events_capture_the_resolved_wall_pose_between_frames() {
     pip.x = cave.length() - RADIUS - 0.01;
     pip.y = cave.middle(pip.x);
     pip.dx = 0.294;
-    pip.turn = -0.003;
+    pip.a = -0.2;
     let from = [pip.x, pip.y];
-    pip.step(&cave, [0.0; 2]);
+    pip.step(&cave, OFF);
     assert_eq!(pip.x, cave.length() - RADIUS);
 
     // Tick 871 lies between the frames at 7200 and 7267 ms.

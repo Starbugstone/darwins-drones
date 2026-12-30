@@ -8,6 +8,7 @@ export interface Weights {
   health: number
   time: number
   damage: number
+  /** Always scores zero, because Pip no longer turns. The engine still expects it in every plan. */
   spin: number
   loss: number
 }
@@ -67,6 +68,10 @@ export function defaultConfig(): Config {
   }
 }
 
+/** One value per jet, always in this order. Each jet is named after the way it
+ * pushes Pip, in fixed screen directions. Its puff leaves on the other side. */
+export type Jets = [up: number, down: number, left: number, right: number]
+
 export interface Frame {
   t: number
   x: number
@@ -75,8 +80,11 @@ export interface Frame {
   hp: number
   memory: number[]
   rays: number[][]
-  /** Last pair applied before this early or latest replay frame. At t = 0 the pair is [0, 0]. */
-  choices?: [number, number]
+  /** The network's last decision before this frame, from 0 to 1 for each jet. All zero at t = 0.
+   * Recordings from before the four jets hold a pair, for the left and right boosters. */
+  choices?: Jets | [number, number]
+  /** The power each jet really applied, from 0 to 1, after its build-up. Older recordings omit it. */
+  jets?: Jets
 }
 
 interface Course {
@@ -114,7 +122,9 @@ export interface FlightEvent {
 }
 
 export interface Sample extends Course {
-  /** First layout of this one-based generation. Poses are [tMs, x, y, a, hp]. */
+  /** First layout of this one-based generation. Points are [tMs, x, y, a, hp, up, down, left, right].
+   * The last four are the power each jet applied, as whole numbers from 0 to 100. Older
+   * recordings end at hp. */
   generation: number
   tracks: number[][][]
   /** Scrolling group lead (tracks[0]) only. */

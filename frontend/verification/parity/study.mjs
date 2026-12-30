@@ -170,7 +170,7 @@ export function aggregate(runs) {
 
 export function metadata(group, routes, source) {
   return { type: 'metadata', study: 'practice-study-v1', group, generator: routes ? 4 : 3,
-    ...(routes && { motion: 3, rewards: 3 }),
+    ...(routes && { motion: 6, rewards: 6 }),
     ...source, budget, trainingCaves: 3, unseenCaves: 8, counts }
 }
 

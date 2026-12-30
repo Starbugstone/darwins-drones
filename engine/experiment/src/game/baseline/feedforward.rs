@@ -7,12 +7,12 @@
 //!
 //! | Arm | Network | Active weights | Changed per child, about |
 //! | --- | --- | ---: | ---: |
-//! | `gru` | The game's, with 16 memory values | 2,990 | 299 |
-//! | `zero_state` | The game's, memory zeroed before each decision | 1,822 | 182 |
-//! | `ff16` | tanh layers of 24, 16 and 12, no gates | 1,422 | 142 |
-//! | `ff58` | tanh layers of 24, 58 and 12, no gates | 2,976 | 298 |
+//! | `gru` | The game's, with 16 memory values | 2,992 | 299 |
+//! | `zero_state` | The game's, memory zeroed before each decision | 1,824 | 182 |
+//! | `ff16` | tanh layers of 24, 16 and 12, no gates | 1,424 | 142 |
+//! | `ff58` | tanh layers of 24, 58 and 12, no gates | 2,978 | 298 |
 //!
-//! Every genome holds 2,990 weights. An inactive weight is one the arm's
+//! Every genome holds 2,992 weights. An inactive weight is one the arm's
 //! network never uses. Children still inherit and mutate it, but no change to
 //! it can alter a flight or a score. In `zero_state` these are the reset gate
 //! and every weight that reads the memory.
@@ -46,8 +46,11 @@
 //! # Decision rule
 //! Both sets, the primary contrast and this rule were fixed before this study
 //! ran. Protocol 2 widened the exam from 8 caves per winner to 64, also before
-//! any run. The primary contrast is `ff16` minus `gru` on completion at
-//! generation 10. It counts as replicated only if both of these hold:
+//! any run. Protocol 3 flies Pip's four jets. Never pool its rows with the
+//! recorded results of protocol 2, which come from her two boosters.
+//!
+//! The primary contrast is `ff16` minus `gru` on completion at generation 10.
+//! It counts as replicated only if both of these hold:
 //! - Each set, tested separately, has a two-sided exact sign-flip p < 0.05.
 //! - The mean difference has the same sign in both sets.
 //!
@@ -110,7 +113,7 @@
 //! print(dict(n))' < "$OUT/original.jsonl"
 //! ```
 //!
-//! `pilot` hashes the mutation strength and all 2,990 weights exactly as
+//! `pilot` hashes the mutation strength and all 2,992 weights exactly as
 //! `tests/attribution.rs` does. For one seed, `gru` at rounds 1 and 10 should
 //! match its `reference.first` and `reference.final`. The hash includes
 //! inactive weights, so two different hashes can still fly alike.
@@ -126,7 +129,7 @@ const T_975: f64 = 2.364_624; // Student's t, seven degrees of freedom.
 const _: () = assert!(SEEDS == 8);
 
 /// Bump for any change to the arms, training, evaluation or contrasts.
-const PROTOCOL: u32 = 2;
+const PROTOCOL: u32 = 3;
 /// For the primary contrast, in each set separately.
 const ALPHA: f64 = 0.05;
 /// Public test seeds. Never use them for a championship.
@@ -135,7 +138,7 @@ const REPLICATION_SEEDS: [u32; SEEDS] = [
 ];
 
 /// Flies one trial. Any memory lives inside, so each flight starts afresh.
-type Controller = Box<dyn FnMut(&[f32; INPUTS]) -> Pair>;
+type Controller = Box<dyn FnMut(&[f32; INPUTS]) -> Jets>;
 type Arm = fn(&[f32]) -> Controller;
 
 const ARMS: [(&str, Arm); 4] = [
@@ -157,7 +160,10 @@ fn zero_state(genes: &[f32]) -> Controller {
 }
 
 const fn genes_used(hidden: usize) -> usize {
-    (INPUTS + 1) * ENCODED + (ENCODED + 1) * hidden + (hidden + 1) * DECODED + (DECODED + 1) * 2
+    (INPUTS + 1) * ENCODED
+        + (ENCODED + 1) * hidden
+        + (hidden + 1) * DECODED
+        + (DECODED + 1) * OUTPUTS
 }
 
 /// The game's encoder, decoder and head around one plain tanh layer.
@@ -346,7 +352,7 @@ fn version() -> Value {
     let mut session = fresh(CHAMBER_SEEDS[0], "chamber", 0);
     session.advance_recorded(POPULATION as u32, |_, _, _, _| Trial::default());
     let save = session.checkpoint().unwrap();
-    assert_eq!(&save[..5], b"PIPS\x02", "unknown save format");
+    assert_eq!(&save[..5], b"PIPS\x03", "unknown save format");
     let length = usize::from(u16::from_le_bytes([save[5], save[6]]));
     let header: Value = serde_json::from_slice(&save[7..][..length]).unwrap();
     assert!(single_room(&header), "not a generator 3 room: {header}");
@@ -464,15 +470,15 @@ fn only_the_gru_remembers_and_every_arm_reads_its_previous_choices() {
 /// the game's own network into `ff16`. Fly it through the ordinary game.
 #[test]
 fn ff16_flies_exactly_like_the_games_network_without_gates_or_memory() {
-    assert_eq!([16, 58].map(genes_used), [1422, 2976]);
+    assert_eq!([16, 58].map(genes_used), [1424, 2978]);
     for seed in [1, 2, 3] {
         let genes = genome(seed);
         let mut pinned = [0.0; PARAM_COUNT];
-        pinned[..792].copy_from_slice(&genes[..792]); // Encoder.
-        pinned[1432..1448].fill(-200.0); // Update gate biases.
-        pinned[2104..2488].copy_from_slice(&genes[792..1176]); // Candidate W.
-        pinned[2744..2760].copy_from_slice(&genes[1176..1192]); // Candidate b.
-        pinned[2760..].copy_from_slice(&genes[1192..1422]); // Decoder and head.
+        pinned[..768].copy_from_slice(&genes[..768]); // Encoder.
+        pinned[1408..1424].fill(-200.0); // Update gate biases.
+        pinned[2080..2464].copy_from_slice(&genes[768..1152]); // Candidate W.
+        pinned[2720..2736].copy_from_slice(&genes[1152..1168]); // Candidate b.
+        pinned[2736..].copy_from_slice(&genes[1168..1424]); // Decoder and head.
         let game = |weights: &[f32]| {
             let network = Network::from_slice(weights).unwrap();
             trial(&network, seed, "chamber", Recording::None)

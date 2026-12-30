@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, useId, watch } from 'vue'
-import { defaultConfig, type Config, type Lang, type RoutePlan, type Weights } from '../types'
+import { defaultConfig, type Config, type Lang, type RoutePlan } from '../types'
 import {
   applyPreset, budgets, displayMultiplier, editMultiplier, effect, isEdited, multiplier, presets,
-  stepMultiplier, terms, toggleSign, warnings,
+  stepMultiplier, terms, toggleSign, warnings, type Term,
 } from '../setup/config'
 import CoursePlanner from '../setup/CoursePlanner.vue'
 import { chooseCourse, normalizePlan, screenLimit, styles, validCourse } from '../setup/course'
@@ -106,7 +106,7 @@ const rewardsPanel = ref<HTMLDetailsElement>()
 const { drafts: rewardDrafts, invalidRewards, change, clearRewardDrafts } = useRewardDrafts()
 const canReset = computed(() => edited.value || Object.keys(rewardDrafts.value).length > 0)
 
-function invalid(key: keyof Weights) {
+function invalid(key: Term) {
   return rewardDrafts.value[key]?.valid === false
 }
 
@@ -118,23 +118,23 @@ function focusInvalidReward() {
 
 defineExpose({ invalidRewards, focusInvalidReward, clearRewardDrafts, pendingSetup, focusPendingSetup, clearSetupDrafts })
 
-function changeReward(key: keyof Weights, raw: string, commit: boolean) {
+function changeReward(key: Term, raw: string, commit: boolean) {
   if (props.disabled) return
   const current = course.value
   const config = change(current, key, raw, commit)
   if (config !== current) update(config)
 }
 
-function editReward(event: Event, key: keyof Weights) {
+function editReward(event: Event, key: Term) {
   const input = event.currentTarget as HTMLInputElement
   changeReward(key, input.value, input.type === 'range' || event.type !== 'input')
 }
 
-function rewardText(key: keyof Weights) {
+function rewardText(key: Term) {
   return rewardDrafts.value[key]?.text ?? displayMultiplier(props.modelValue.weights[key], props.lang)
 }
 
-async function changeSign(key: keyof Weights) {
+async function changeSign(key: Term) {
   // Some mobile decimal keyboards have no minus. Leave the caret ready for
   // a fraction after changing a zero to "-0".
   const input = document.getElementById(id + key) as HTMLInputElement | null
@@ -144,7 +144,7 @@ async function changeSign(key: keyof Weights) {
   input?.setSelectionRange(input.value.length, input.value.length)
 }
 
-function stepReward(key: keyof Weights, direction: -1 | 1) {
+function stepReward(key: Term, direction: -1 | 1) {
   // Resolve a pending -0 as zero, never step from a hidden previous value.
   const current = course.value
   const draft = rewardDrafts.value[key]

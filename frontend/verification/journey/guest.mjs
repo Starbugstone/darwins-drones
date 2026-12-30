@@ -74,6 +74,36 @@ export async function legacyLibrary(page, released = null) {
   }, released)
 }
 
+// Model a save from the game before the four jets. The game tells them apart by the format number
+// after the first four bytes, so put back the number that game wrote. The rest is this game's own.
+export async function olderFormat(page, id) {
+  await page.evaluate(async id => {
+    if (location.protocol !== 'file:' || window !== window.top) throw Error('Expected the offline guest profile')
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open('darwins-drones-bots', 2)
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+    try {
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction('checkpoints', 'readwrite')
+        tx.oncomplete = resolve
+        tx.onabort = () => reject(tx.error ?? Error('Older format setup aborted'))
+        const checkpoints = tx.objectStore('checkpoints')
+        const read = checkpoints.get(id)
+        read.onsuccess = () => {
+          const bytes = read.result
+          if (bytes?.[4] !== 3) return tx.abort()
+          bytes[4] = 2
+          checkpoints.put(bytes, id)
+        }
+      })
+    } finally {
+      db.close()
+    }
+  }, id)
+}
+
 // One failure, on the actual read or write. In particular, do not consume
 // the quota fault on the admission transaction before the worker starts.
 export function failBotOperation(mode) {

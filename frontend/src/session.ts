@@ -111,16 +111,19 @@ export const useSession = defineStore('session', () => {
     const bot = memory.value.selected
     // Opening an old save prepares a separate plan for the next level. Keep
     // the original rules and bytes intact for an exact resume.
-    const source = bot?.config ?? (id === '' ? defaultConfig() : config.value)
+    const before = memory.value.guest?.before
+    const source = (bot ?? before)?.config ?? (id === '' ? defaultConfig() : config.value)
     config.value = normalizePlan(plainConfig(source), maxScreens.value)
     // Reset Setup's local custom choices on selection, never on a checkpoint.
     draftKey.value++
     legacyDraft = bot && !bot.config.route ? plainConfig(config.value) : undefined
-    if (bot) {
+    if (bot || before) {
       visible.value = pace.value === 'maximum' ? 0 : Math.min(config.value.visible ?? defaultVisible, config.value.population)
-      showSavedLevel(bot)
-    } else {
-      draftName.value = library.draft()?.name ?? (memory.value.bots.length ? 'Pip ' + (memory.value.bots.length + 1) : 'Pip')
+    }
+    if (bot) showSavedLevel(bot)
+    else {
+      draftName.value = library.draft()?.name ?? before?.name ?? (memory.value.bots.length ? 'Pip ' + (memory.value.bots.length + 1) : 'Pip')
+      draftLook.value = before?.look
     }
   }
 

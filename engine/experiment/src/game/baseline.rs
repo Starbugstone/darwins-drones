@@ -1,6 +1,9 @@
-//! Native practice audit. Motion v2, generator v3, rewards v2, neural layout 1.
-//! Use the exact test names under Verification in engine/experiment/README.md
-//! to run the historical audits separately from the feedforward study.
+//! Native practice audit of generator v3 rooms. The recorded results come from
+//! motion v2, rewards v2 and neural layout 1, when Pip turned on two boosters.
+//! A run now flies four jets under the current rules, so never compare its
+//! numbers with those. Use the exact test names under Verification in
+//! engine/experiment/README.md to run the historical audits separately from
+//! the feedforward study.
 
 mod feedforward;
 mod memory;
@@ -10,7 +13,7 @@ use crate::{evolution::COURSES, score::Outcomes, Score, Session, Terms};
 use dd_neural::PARAM_COUNT;
 use serde::Serialize;
 
-type Pair = [f32; 2];
+type Point = [f32; 2];
 const POPULATION: usize = 256;
 const GENERATIONS: usize = 10;
 const CHAMBER_SEEDS: [u32; 8] = [1031, 2027, 3041, 4051, 5077, 6089, 7001, 8123];
@@ -23,7 +26,7 @@ fn fresh(seed: u32, style: &str, visible: usize) -> Session {
 
 // Test the centre at the curtain by weighting both endpoint heights by
 // horizontal distance. No use of the game's target, progress or gate flags.
-fn crosses([x0, y0]: Pair, pip: &Pip, x: f32, window: Option<Pair>) -> bool {
+fn crosses([x0, y0]: Point, pip: &Pip, x: f32, window: Option<Point>) -> bool {
     if !(x0 < x && x <= pip.x) {
         return false;
     }
@@ -38,8 +41,8 @@ fn crosses([x0, y0]: Pair, pip: &Pip, x: f32, window: Option<Pair>) -> bool {
 #[derive(Default)]
 struct Flight {
     trial: Trial,
-    first: Pair,
-    end: Pair,
+    first: Jets,
+    end: Point,
     max_displacement: f32,
     left_floor: bool,
     longest_contact: u32,
@@ -47,23 +50,23 @@ struct Flight {
     surface_gain: f32,
 }
 
-fn fly(cave: &Cave, mut decide: impl FnMut(&Pip, bool, Pair) -> Pair) -> Flight {
+fn fly(cave: &Cave, mut decide: impl FnMut(&Pip, bool, Jets) -> Jets) -> Flight {
     let mut flight = Flight::default();
     let mut pip = Pip::new(cave);
-    let mut choices = [0.0; 2];
+    let mut chosen = Jets::default();
     let mut checkpoint = false;
     let mut contact = [0; 4];
     let mut slide = [0; 2];
     let mut furthest = cave.start;
     for tick in 1..=TIMEOUT_TICKS {
         if (tick - 1) % DECISION_TICKS == 0 {
-            choices = decide(&pip, checkpoint, choices);
+            chosen = decide(&pip, checkpoint, chosen);
             if tick == 1 {
-                flight.first = choices;
+                flight.first = chosen;
             }
         }
         let from = [pip.x, pip.y];
-        pip.step(cave, choices);
+        pip.step(cave, chosen);
         let valid = pip.hp > 0 && tick < TIMEOUT_TICKS;
         checkpoint |= valid && crosses(from, &pip, cave.gate, cave.gate_window);
         let finish = valid && checkpoint && crosses(from, &pip, cave.finish, cave.finish_window);
@@ -125,12 +128,12 @@ struct Counts {
     checkpoints: usize,
     crashes: usize,
     max_displacement: f32,
-    brighter_left_trials: usize,
+    harder_left_trials: usize,
     contact_trials: usize,
     long_contact_trials: usize,
     long_slide_trials: usize,
     finishes: usize,
-    brighter_left_finishes: usize,
+    harder_left_finishes: usize,
     never_left_floor: usize,
     no_contact_en_route: usize,
     long_contact_finishes: usize,
@@ -144,19 +147,20 @@ struct Counts {
 
 impl Counts {
     fn add(&mut self, flight: Flight) {
-        let left = flight.first[0] > flight.first[1];
+        let [_, _, left, right] = flight.first;
+        let left = left > right;
         let contact = flight.longest_contact >= TICKS_PER_SECOND;
         let [floor, roof] = flight.longest_slide.map(|t| t >= TICKS_PER_SECOND);
         self.checkpoints += usize::from(flight.trial.checkpoint);
         self.crashes += usize::from(flight.trial.hp == 0);
         self.max_displacement = self.max_displacement.max(flight.max_displacement);
-        self.brighter_left_trials += usize::from(left);
+        self.harder_left_trials += usize::from(left);
         self.contact_trials += usize::from(flight.longest_contact > 0);
         self.long_contact_trials += usize::from(contact);
         self.long_slide_trials += usize::from(floor || roof);
         if flight.trial.finished {
             self.finishes += 1;
-            self.brighter_left_finishes += usize::from(left);
+            self.harder_left_finishes += usize::from(left);
             self.never_left_floor += usize::from(!flight.left_floor);
             self.no_contact_en_route += usize::from(flight.longest_contact == 0);
             self.long_contact_finishes += usize::from(contact);
@@ -181,10 +185,10 @@ struct Population {
 #[test]
 #[ignore = "local generation-one diagnostic"]
 fn generation_one() {
-    // All weights and biases zero give a constant pair regardless of readings.
+    // All weights and biases zero give constant choices regardless of readings.
     let zero = Network::from_slice(&[0.0; PARAM_COUNT]).unwrap();
     let equal = zero.step(&[0.0; INPUTS], &mut State::default());
-    assert_eq!(equal, [0.5; 2]);
+    assert_eq!(equal, [0.5; OUTPUTS]);
     for style in ["starter", "chamber", "random"] {
         for seed in [347, 481, 917] {
             let mut session = fresh(seed, style, 12);
@@ -221,9 +225,9 @@ fn generation_one() {
                     tape.clear();
                     let mut state = State::default();
                     fly(&donor, |p, gate, prev| {
-                        let pair = net.step(&p.inputs(&donor, gate, prev), &mut state);
-                        tape.push(pair);
-                        pair
+                        let chosen = net.step(&p.inputs(&donor, gate, prev), &mut state);
+                        tape.push(chosen);
+                        chosen
                     });
                 }
                 let cave = room(id);
@@ -241,7 +245,7 @@ fn generation_one() {
                 extended_wins += usize::from(extended && replay.trial.finished);
                 let flights = [
                     live,
-                    fly(&cave, |_, _, _| [0.0; 2]),
+                    fly(&cave, |_, _, _| Jets::default()),
                     fly(&cave, |_, _, _| equal),
                     fly(&cave, |_, _, _| first),
                     replay,
@@ -282,26 +286,28 @@ fn generation_one() {
     }
 }
 
-// Finite grid search. Both axes span [0,1] with finer steps
-// near 0.5. Every pair gets the same 30 training trials. Ties keep first slot.
-fn search_grid(training: &[[u32; COURSES]], weights: Terms) -> (Pair, f64) {
+// Finite grid search over the up and right jets, with down and left off. An
+// opposite jet would only weaken a constant push. Both axes span [0,1] with
+// finer steps near 0.5. Every pair gets the same 30 training trials. Ties keep
+// first slot.
+fn search_grid(training: &[[u32; COURSES]], weights: Terms) -> (Jets, f64) {
     let level = |index: usize| {
         let u = (2.0 * index as f32 - 15.0) / 15.0;
         0.5 + 0.5 * u * u.abs()
     };
     assert_eq!(training.len(), GENERATIONS);
     assert_eq!(POPULATION, 16 * 16);
-    let mut best = ([0.0; 2], f64::NEG_INFINITY);
+    let mut best = (Jets::default(), f64::NEG_INFINITY);
     for slot in 0..POPULATION {
-        let pair = [level(slot / 16), level(slot % 16)];
+        let fixed = [level(slot / 16), 0.0, 0.0, level(slot % 16)];
         let mut total = 0.0;
         for &batch in training {
-            let trials = batch.map(|id| fly(&Cave::new(id, "chamber"), |_, _, _| pair).trial);
+            let trials = batch.map(|id| fly(&Cave::new(id, "chamber"), |_, _, _| fixed).trial);
             total += Score::new(&trials, weights).total;
         }
         let mean = total / training.len() as f64;
         if mean > best.1 {
-            best = (pair, mean);
+            best = (fixed, mean);
         }
     }
     best
@@ -312,7 +318,7 @@ fn search_grid(training: &[[u32; COURSES]], weights: Terms) -> (Pair, f64) {
 fn paired_chamber() {
     for seed in CHAMBER_SEEDS {
         let mut session = fresh(seed, "chamber", 0);
-        let (pair, score) = search_grid(&session.caves.training, session.config.weights);
+        let (fixed, score) = search_grid(&session.caves.training, session.config.weights);
         // Use the real selection loop. The engine's separate validation and
         // comparison flights have no influence on either search.
         let mut report = String::new();
@@ -330,7 +336,7 @@ fn paired_chamber() {
         println!(
             "{}",
             json!({"study":"paired_chamber", "seed":seed, "training":session.caves.training,
-            "test":tests, "fixed_pair":pair, "fixed_training_mean":score})
+            "test":tests, "fixed_choices":fixed, "fixed_training_mean":score})
         );
 
         let names = [
@@ -347,7 +353,7 @@ fn paired_chamber() {
             let flights = [
                 pilot(&cave, &early, false),
                 pilot(&cave, &latest, false),
-                fly(&cave, |_, _, _| pair),
+                fly(&cave, |_, _, _| fixed),
                 pilot(&cave, &early, true),
                 pilot(&cave, &latest, true),
             ];

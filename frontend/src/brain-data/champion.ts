@@ -1,15 +1,15 @@
 import type { BotMeta } from '../bot-store'
 
-// Layout 1. Offsets count scalar parameters, including the biases.
+// Layout 2. Offsets count scalar parameters, including the biases.
 const blocks = [
-  { name: 'encoder',   rows: 24, cols: 32, w: 0,    u: null, b: 768 },
-  { name: 'update',    rows: 16, cols: 24, w: 792,  u: 1176, b: 1432 },
-  { name: 'reset',     rows: 16, cols: 24, w: 1448, u: 1832, b: 2088 },
-  { name: 'candidate', rows: 16, cols: 24, w: 2104, u: 2488, b: 2744 },
-  { name: 'decoder',   rows: 12, cols: 16, w: 2760, u: null, b: 2952 },
-  { name: 'output',    rows: 2,  cols: 12, w: 2964, u: null, b: 2988 },
+  { name: 'encoder',   rows: 24, cols: 31, w: 0,    u: null, b: 744 },
+  { name: 'update',    rows: 16, cols: 24, w: 768,  u: 1152, b: 1408 },
+  { name: 'reset',     rows: 16, cols: 24, w: 1424, u: 1808, b: 2064 },
+  { name: 'candidate', rows: 16, cols: 24, w: 2080, u: 2464, b: 2720 },
+  { name: 'decoder',   rows: 12, cols: 16, w: 2736, u: null, b: 2928 },
+  { name: 'output',    rows: 4,  cols: 12, w: 2940, u: null, b: 2988 },
 ] as const
-const dimensions = [32, 24, 16, 12, 2] as const
+const dimensions = [31, 24, 16, 12, 4] as const
 
 export type Block = Readonly<{
   name: typeof blocks[number]['name']
@@ -30,10 +30,10 @@ export type Champion = Readonly<{
   generator: 3 | 4
   routeSeed: number | null
   screens: number
-  layout: 1
-  inputOrder: 1
+  layout: 2
+  inputOrder: 2
   dimensions: typeof dimensions
-  parameters: 2990
+  parameters: 2992
   sigma: number
   blocks: readonly Block[]
   weights: readonly number[]
@@ -50,12 +50,12 @@ function float32(n: number) {
 
 function validPilot({ sigma, weights }: Pick<Champion, 'weights' | 'sigma'>) {
   return float32(sigma) && sigma >= Math.fround(.02) && sigma <= Math.fround(.3) &&
-    Array.isArray(weights) && weights.length === 2990 &&
+    Array.isArray(weights) && weights.length === 2992 &&
     weights.every(n => float32(n) && Math.abs(n) <= Math.fround(1e18))
 }
 
 function matchesLayout(data: Champion) {
-  return data.layout === 1 && data.inputOrder === 1 && data.parameters === 2990 &&
+  return data.layout === 2 && data.inputOrder === 2 && data.parameters === 2992 &&
     Array.isArray(data.dimensions) && data.dimensions.length === dimensions.length &&
     dimensions.every((n, i) => data.dimensions[i] === n) &&
     Array.isArray(data.blocks) && data.blocks.length === blocks.length &&

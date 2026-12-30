@@ -132,8 +132,8 @@ for (const lang of ['en', 'fr'] as const) {
   // Each first pass earns an equal share, even if the flight fails later.
   it(`explains how checkpoints share their reward in ${lang}`, async () => {
     const [name, share, hint] = lang === 'en'
-      ? ['First pass of each checkpoint', 'the checkpoints in each cave share 200 points equally', 'Extra points for checkpoints']
-      : ['Premier passage à chaque point de contrôle', 'les points de contrôle de chaque grotte se partagent 200 points à parts égales', 'Les points de contrôle rapportent plus']
+      ? ['First pass of each checkpoint', 'the checkpoints in each cave share 200 points equally', 'Double points for every checkpoint passed in order.']
+      : ['Premier passage à chaque point de contrôle', 'les points de contrôle de chaque grotte se partagent 200 points à parts égales', 'Chaque point de contrôle franchi dans l’ordre rapporte deux fois plus.']
     const html = await render(lang, applyPreset(defaultConfig(), 'precision'))
     expect(html.match(/<label for="[^"]*checkpoint"[^>]*>([^<]+)/)?.[1]).toBe(name)
     expect(html).toContain(`aria-label="${name}"`)

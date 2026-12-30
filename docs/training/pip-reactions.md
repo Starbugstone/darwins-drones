@@ -48,7 +48,7 @@ Browsers keep a page silent until you use it. The first sound comes after your f
 | **Pip's voice** | Short chirps for her reactions, also in the **Workshop** |
 | **Impacts** | A soft bonk at a wall |
 | **Checkpoints and finish** | A chime |
-| **Engine in Follow view** | A motor hum while **Follow** is on |
+| **Engine in Follow view** | A motor hum while **Follow** is on. It gets louder with the power of the four jets. |
 | **Cave ambience** | Quiet moving air |
 
 The browser remembers your choice and your volumes if it allows saves. If you turned off **Workshop sound** in an earlier version, sound is off in the whole game until you turn it on.
@@ -62,6 +62,18 @@ Flight sound stops when you pause, leave **Training**, switch to another window 
 | **Pip’s voice is at 0%** | Her voice is all there is to hear in the **Workshop**. Raise it in **Training**, under **Sound settings**. |
 
 The replay works without sound.
+
+## Read the four jets
+
+Pip has four jets on her ring. Each one is named after the way it pushes her, and its puff leaves on the other side. When she flies to the right, look for the puff on her left.
+
+- A longer, wider, brighter puff means more power. A weak jet leaves only a small, faint puff, and a jet at rest leaves none.
+- In **Compare**, the champion with the solid line has whole puffs. The one with the dashed line has puffs in three beads, so you can tell them apart without colour.
+- In **Group**, every pilot has her own puffs. Those of the first pilot are the brightest.
+
+Her upward jet is the strongest, because it has to beat gravity. Pip leans a little into a sideways push. Neither the lean nor the puffs change the flight.
+
+With **Reduced motion** on or **Animated effects** off, the puffs are smaller and stand still, but they still show which jets are on. To read the power as a number, pause in **Compare** and open **Replay memory** on your bot's **Record** page.
 
 ## Read the damage marks
 
