@@ -23,7 +23,7 @@ const t = computed(() => props.lang === 'fr' ? {
   pad: 'Vue 3D', keys: 'Les flèches font tourner la vue, avec Maj pour de plus grands pas. Origine revient de face. Entrée dit bonjour.',
   hint: 'Glissez ou touchez', angle: 'Angle de vue',
   front: 'Face', side: 'Côté', back: 'Dos', top: 'Dessus', under: 'Dessous',
-  spoken: { front: 'De face', right: 'De côté, vers la droite', back: 'De dos', left: 'De côté, vers la gauche', top: 'Vu de dessus', under: 'Vu de dessous' },
+  spoken: { front: 'De face', right: 'De côté, vers la droite', back: 'De dos', left: 'De côté, vers la gauche', top: 'Vue de dessus', under: 'Vue de dessous' },
   pause: 'Pause', sound: 'Son de l’atelier',
 } : {
   pad: '3D view', keys: 'Arrow keys turn the view, with Shift for bigger steps. Home returns to the front. Enter says hello.',

@@ -17,7 +17,7 @@ const sizes = [
 // Six views from five buttons. A second press on Side shows her other side.
 const turns = fr => fr ? [
   ['side', 'Côté', 'De côté, vers la droite'], ['side', 'Côté', 'De côté, vers la gauche'], ['back', 'Dos', 'De dos'],
-  ['top', 'Dessus', 'Vu de dessus'], ['under', 'Dessous', 'Vu de dessous'], ['front', 'Face', 'De face'],
+  ['top', 'Dessus', 'Vue de dessus'], ['under', 'Dessous', 'Vue de dessous'], ['front', 'Face', 'De face'],
 ] : [
   ['side', 'Side', 'Side view, facing right'], ['side', 'Side', 'Side view, facing left'], ['back', 'Back', 'Back view'],
   ['top', 'Top', 'Seen from above'], ['under', 'Under', 'Seen from below'], ['front', 'Front', 'Front view'],
