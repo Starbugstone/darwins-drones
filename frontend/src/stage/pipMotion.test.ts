@@ -1,10 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import type { Mesh, Scene } from 'three'
+import type { Mesh, Scene, ShaderMaterial } from 'three'
 import * as mesh from './mesh'
 import { makePip } from './pip'
-import { moveVertices, posePip } from './pipMotion'
+import { posePip } from './pipMotion'
 import { drawPortrait, pipActor } from './pipPortrait'
 import { projection } from './projection'
+import { pipSheet } from './pipSheet'
 import type { PipMood, PipPerformance } from './reaction'
 
 const moods: PipMood[] = ['focus', 'happy', 'surprised', 'sad', 'tired', 'proud']
@@ -17,17 +18,22 @@ it('keeps animated ears, paws, scarf and accessories inside the measured disc at
   for (const accessory of ['none', 'bow', 'crown', 'beret']) {
     for (const expression of ['smile', 'wow', 'wink']) {
       const model = makePip({ ...look, accessory, expression }, true, true)
-      const xyz = new Float32Array(model.positions)
+      const xyz = model.positions
       let smallest = Infinity, largest = 0
       for (const mood of moods) {
         for (const t of [0, 38, 95, 162, 234, 339, 470, 656, 1210]) {
           const pose = posePip(model, expression, { ...frame(mood, t), timeMs: t })
-          moveVertices(model, pose, xyz)
           let radius2 = 0
           // The disc is convex and roll preserves distance from its centre.
           // This bounds every drawn triangle for every possible angle.
-          for (let i = 0; i < xyz.length; i += 3) {
-            radius2 = Math.max(radius2, (xyz[i]! - 50) ** 2 + (xyz[i + 1]! - 50) ** 2)
+          for (const { joint, start, end } of model.parts) {
+            const transform = pose[joint]
+            if (!transform) continue
+            const [a, b, c, d, tx, ty] = transform
+            for (let i = start; i < end; i += 3) {
+              const x = xyz[i]!, y = xyz[i + 1]!
+              radius2 = Math.max(radius2, (a * x + c * y + tx - 50) ** 2 + (b * x + d * y + ty - 50) ** 2)
+            }
           }
           smallest = Math.min(smallest, radius2)
           largest = Math.max(largest, radius2)
@@ -105,13 +111,13 @@ it('shares one cropped set of parts between the fallback and portrait through se
   const p = frame('surprised', 60)
   const pose = actor.frame(p)
   actor.image(pose)
-  expect(bake).toHaveBeenCalledTimes(actor.model.parts.length)
+  expect(bake).toHaveBeenCalledOnce()
   expect(ctx.transform.mock.calls).toEqual(actor.model.parts.flatMap(({ joint }) => pose[joint] ? [pose[joint]] : []))
   ctx.drawImage.mockClear()
   drawPortrait(canvas, look, p)
   expect(ctx.drawImage).toHaveBeenCalledOnce()
   for (const mood of moods) drawPortrait(canvas, look, frame(mood, 0))
-  expect(bake).toHaveBeenCalledTimes(actor.model.parts.length)
+  expect(bake).toHaveBeenCalledOnce()
   expect(pipActor({ ...look, name: 'Nova' })).toBe(actor)
   expect(pipActor({ ...look, accessory: 'beret' })).not.toBe(actor)
 })
@@ -127,24 +133,47 @@ vi.mock('three', async original => ({
   },
 }))
 
-it('uploads new positions into the same WebGL mesh only when the acting frame changes', () => {
+it('projects one sheet per look, then changes only the WebGL joint transforms in close-up', () => {
   const surface = { style: {}, getContext: () => ({ isContextLost: () => false }) } as unknown as HTMLCanvasElement
+  const copy = vi.fn()
+  vi.stubGlobal('document', { createElement: () => ({ getContext: () => ({ drawImage: copy }) }) })
   const gpu = projection(surface)!
-  const actor = pipActor(look)
+  const actor = pipActor({ ...look, accessory: 'crown' })
   gpu.model(actor.model)
-  const pose = (ms: number) => gpu.pose(50, 50, 35, ms / 200, actor.frame(frame('happy', ms)))
+  const tiles = pipSheet(actor.model)
+  expect(copy).toHaveBeenCalledOnce()
+  expect(tiles.width * tiles.scale).toBe(512)
+  expect(tiles.height * tiles.scale).toBeLessThan(640)
+  expect(tiles.parts.length).toBeLessThanOrEqual(30)
+  render.mockClear()
+  const pose = (ms: number, mood: PipMood = 'happy') => gpu.pose(50, 50, 145, ms / 200, actor.frame(frame(mood, ms)))
   pose(0)
   const scene: Scene = render.mock.calls[0]![0]
   const lead = scene.children[0] as Mesh
+  const material = lead.material as ShaderMaterial
+  const sheet = material.uniforms.sheet!.value
+  const rows = material.uniforms.rows!.value as Float32Array
   const position = lead.geometry.getAttribute('position')
-  const original = position.array.slice()
+  const original = rows.slice()
+  expect(sheet.image).toBe(tiles.image)
+  expect(position.count).toBe(tiles.parts.length * 4)
   pose(15)
   expect(render).toHaveBeenCalledOnce()
-  pose(100)
+  expect(surface.style.transform).toContain('rotate(-0.075rad)')
+  pose(15, 'surprised')
   expect(render).toHaveBeenCalledTimes(2)
-  expect(lead.geometry.getAttribute('position')).toBe(position)
-  expect(position.array.some((value, i) => value !== original[i])).toBe(true)
+  expect(rows).not.toEqual(original)
+  const gasp = tiles.parts.findIndex(t => t.joint === 'gasp')
+  const [a, b, c, d, x, y] = actor.frame(frame('surprised', 15)).gasp!
+  expect(rows.slice(gasp * 6, gasp * 6 + 6)).toEqual(new Float32Array([a, c, x, b, d, y]))
   pose(0)
-  expect(position.array.every((value, i) => value === original[i])).toBe(true)
+  expect(rows).toEqual(original)
+  expect(lead.geometry.getAttribute('position')).toBe(position)
+  expect(position).toHaveProperty('version', 0)
+  expect(sheet.version).toBe(1)
+  expect(copy).toHaveBeenCalledOnce()
+  const dispose = vi.spyOn(sheet, 'dispose')
+  gpu.model(mesh.mesh())
+  expect(dispose).toHaveBeenCalledOnce()
   gpu.dispose()
 })

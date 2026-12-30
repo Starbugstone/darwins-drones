@@ -151,22 +151,3 @@ function fitToDisc(model: PipMesh, pose: PipPose) {
     }
   }
 }
-
-// Update only the existing GPU vertex positions. The relief depth, colours,
-// indices and rest poses never change. Hidden triangles have zero area.
-export function moveVertices(model: PipMesh, pose: PipPose, target: { [i: number]: number }) {
-  const p = model.positions
-  for (const part of model.parts) {
-    const m = pose[part.joint]
-    if (!m) {
-      for (let i = part.start; i < part.end; i += 3) target[i] = target[i + 1] = 50
-      continue
-    }
-    const [a, b, c, d, tx, ty] = m
-    for (let i = part.start; i < part.end; i += 3) {
-      const x = p[i]!, y = p[i + 1]!
-      target[i] = a * x + c * y + tx
-      target[i + 1] = b * x + d * y + ty
-    }
-  }
-}

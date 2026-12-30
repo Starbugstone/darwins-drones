@@ -343,3 +343,31 @@ it('uses the same measured circle and cached cave clip for WebGL, the fleet and 
   }
   stage.dispose()
 })
+
+it('keeps the measured centre, roll and pose across the shared portrait and live WebGL threshold', () => {
+  const { ctx, gl, stage, props, names } = testStage()
+  const sample = { ...room, tracks: [room.tracks[1]!] }
+  const motion = { mood: 'surprised', timeMs: 40, ageMs: 40, intensity: 1, ended: false, animated: true } as const
+  let pixels = 128
+  drawScene.mockImplementation((camera: Camera) => {
+    camera.view.x = x => 400 + (x - 62.4) * pixels / 5
+    camera.view.y = y => 200 + (5.25 - y) * pixels / 5
+  })
+  const draw = () => stage.render({ ...props, sample }, 800, 450, 2, false, true, names, false, motion)
+  draw()
+  expect(ctx.drawImage.mock.lastCall!.slice(1)).toEqual([-32, -32, 64, 64])
+  expect(ctx.translate).toHaveBeenCalledWith(400, 200)
+  pixels += 1e-10
+  draw()
+  expect(ctx.drawImage).toHaveBeenCalledTimes(2)
+  expect(clear).toHaveBeenCalledOnce()
+  pixels = 130
+  draw()
+  expect(ctx.drawImage).toHaveBeenCalledTimes(2)
+  expect(gl.style.transform).toBe('translate(400px, 200px) rotate(-1.1rad) scale(0.65) translate(-50%, -50%)')
+  pixels = 128
+  draw()
+  expect(clear).toHaveBeenCalledTimes(2)
+  expect(ctx.drawImage.mock.lastCall![0]).toBe(ctx.drawImage.mock.calls[0]![0])
+  stage.dispose()
+})

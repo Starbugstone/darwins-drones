@@ -62,8 +62,14 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
 
   function pose(x: number, y: number, size: number, angle: number, performance?: PipPerformance) {
     const frame = performance && actor?.frame(performance)
-    if (gpu) gpu.pose(x, y, size, angle, frame)
-    else stamp(ctx, frame ? actor!.image(frame) : pip!, x, y, size, angle)
+    if (gpu && (!frame || size * ratio > 128 + 1e-6)) {
+      gpu.pose(x, y, size, angle, frame)
+    } else {
+      // The 256px portrait already supersamples these flights at least
+      // twice. Composite the same pose once on the current overlay.
+      gpu?.clear()
+      stamp(ctx, frame ? actor!.image(frame) : pip!, x, y, size, angle)
+    }
   }
 
   function resize(width: number, height: number, density: number) {

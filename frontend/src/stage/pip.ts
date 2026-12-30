@@ -39,11 +39,11 @@ export function makePip(look?: Look, flight = false, articulated = false) {
 
   // Contiguous ranges let both renderers articulate the same relief. The
   // still portraits (including the entire fleet) omit unused facial shapes.
-  const parts: { joint: Joint; start: number; end: number; firstIndex: number; endIndex: number }[] = []
+  const parts: { joint: Joint; start: number; end: number }[] = []
   function part(joint: Joint) {
     if (!articulated) return
-    const start = m.positions.length, firstIndex = m.indices.length
-    parts.push({ joint, start, end: start, firstIndex, endIndex: firstIndex })
+    const start = m.positions.length
+    parts.push({ joint, start, end: start })
   }
 
   function surface(cols: number, rows: number, point: (u: number, v: number) => void) {
@@ -250,7 +250,6 @@ export function makePip(look?: Look, flight = false, articulated = false) {
   }
   for (const [i, part] of parts.entries()) {
     part.end = parts[i + 1]?.start ?? m.positions.length
-    part.endIndex = parts[i + 1]?.firstIndex ?? m.indices.length
   }
   return { ...m, parts: parts.filter(p => p.end > p.start) }
 }

@@ -1,40 +1,13 @@
-import { rasterize } from './mesh'
-import { makePip, type PipMesh } from './pip'
+import { pipSheet } from './pipSheet'
+import { makePip } from './pip'
 import { posePip, type PipPose } from './pipMotion'
 import type { PipPerformance } from './reaction'
 import type { Look } from './replay'
-
-// Bake just the occupied rectangle of each part once. Even at 4x there is
-// no full-size canvas per joint, expression, time step or pilot.
-function bakeParts(model: PipMesh) {
-  return model.parts.map(({ joint, start, end, firstIndex, endIndex }) => {
-    const positions = model.positions.slice(start, end)
-    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity
-    for (let i = 0; i < positions.length; i += 3) {
-      left = Math.min(left, positions[i]!)
-      top = Math.min(top, positions[i + 1]!)
-      right = Math.max(right, positions[i]!)
-      bottom = Math.max(bottom, positions[i + 1]!)
-    }
-    const x = Math.floor(left) - 1, y = Math.floor(top) - 1
-    const width = Math.ceil(right) + 1 - x, height = Math.ceil(bottom) + 1 - y
-    for (let i = 0; i < positions.length; i += 3) {
-      positions[i] -= x
-      positions[i + 1] -= y
-    }
-    const image = rasterize({
-      positions, colors: model.colors.slice(start, end),
-      indices: model.indices.slice(firstIndex, endIndex).map(index => index - start / 3),
-    }, width, height, 4)
-    return { joint, image, x, y, width, height }
-  })
-}
 
 function createActor(look?: Look) {
   const { palette, expression, accessory } = look ?? {}
   const model = makePip(look, true, true)
   let last: PipPerformance | undefined, pose: PipPose
-  let tiles: ReturnType<typeof bakeParts> | undefined
   let image: HTMLCanvasElement | undefined, painted: PipPose | undefined
   return {
     palette, expression, accessory, model,
@@ -55,21 +28,23 @@ function createActor(look?: Look) {
     },
     image(frame: PipPose) {
       if (!image) {
-        tiles = bakeParts(model)
         image = document.createElement('canvas')
         image.width = image.height = 256
       }
       if (painted !== frame) {
+        const sheet = pipSheet(model)
+        const { scale } = sheet
         const ctx = image.getContext('2d')!
         ctx.setTransform(image.width / 100, 0, 0, image.height / 100, 0, 0)
         ctx.imageSmoothingQuality = 'high'
         ctx.clearRect(0, 0, 100, 100)
-        for (const tile of tiles!) {
+        for (const tile of sheet.parts) {
           const transform = frame[tile.joint]
           if (!transform) continue
           ctx.save()
           ctx.transform(...transform)
-          ctx.drawImage(tile.image, tile.x, tile.y, tile.width, tile.height)
+          ctx.drawImage(sheet.image, tile.u * scale, tile.v * scale, tile.width * scale, tile.height * scale,
+            tile.x, tile.y, tile.width, tile.height)
           ctx.restore()
         }
         painted = frame
