@@ -120,6 +120,45 @@ it.each([
   })
 
 it.each([
+  ['en', 'latest generation is lost. Resuming continues this level from the last one that was kept', 'latest generation is lost. Next level continues from the last one that was kept',
+    'keep what they’ve learned', 'last complete generation', 'The latest generation isn’t saved', 'you’ll lose it'],
+  ['fr', 'a perdu sa dernière génération. La reprise continue ce niveau après la dernière qui a été gardée', 'a perdu sa dernière génération. Le niveau suivant part de la dernière qui a été gardée',
+    'garde ses acquis', 'dernière génération terminée', 'La dernière génération n’est pas sauvegardée', 'vous la perdrez'],
+] as const)('says that the latest generation is lost when training stops before the game could keep it in %s',
+  async (lang, resuming, onward, learned, complete, unsaved, risk) => {
+    for (const [done, words] of [[false, resuming], [true, onward]] as const) {
+      const session = selectBot(done)
+      session.phase = 'cancelled'
+      session.checkpointMissed = true
+      const html = await render(lang)
+      const notice = nextLevelNotice(html)
+      expect(notice).toContain(words)
+      for (const part of [learned, complete]) expect(notice).not.toContain(part)
+      expect(html).toContain(unsaved)
+      expect(html).not.toContain(risk)
+    }
+    // While training runs, a later generation can still save it.
+    useSession().phase = 'running'
+    expect(await render(lang)).toContain(risk)
+  })
+
+it.each([
+  ['en', 'A new run starts fresh, with random brains, and replaces these results.'],
+  ['fr', 'Un nouvel essai part de zéro, avec des cerveaux aléatoires, et remplace ces résultats.'],
+] as const)('tells a bot stopped before its first save that it starts over with random brains in %s', async (lang, words) => {
+  const session = useSession()
+  session.phase = 'cancelled'
+  for (const missed of [false, true]) {
+    session.checkpointMissed = missed
+    const html = await render(lang)
+    expect(html).toContain(words)
+    expect(html).not.toContain('next-level-notice')
+  }
+  selectBot(false)
+  expect(await render(lang)).not.toContain(words)
+})
+
+it.each([
   ['en', 'retry saving automatically', 'replaces this bot’s stored population', 'History keeps saved results only', 'in this tab only'],
   ['fr', 'réessayer la sauvegarde automatiquement', 'remplace la population enregistrée de ce bot', 'les résultats enregistrés', 'dans cet onglet uniquement'],
 ] as const)('warns about automatic retries until the selected bot’s save commits in %s',

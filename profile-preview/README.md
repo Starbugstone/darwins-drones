@@ -19,7 +19,7 @@ ctx.lang = "fr";
 profile.refresh();
 ```
 
-Call `refresh()` after changing settings and on re-entry. Keep the mounted container to preserve the nickname draft and checkbox. Call `destroy()` to remove the view. The heading displays the full character name via `textContent`. If available, trusted `globalThis.DDLook.render(look)` supplies decorative HTML inside a square. The renderer gets the selected cosmetics with the neutral name Pip to keep user text out of HTML.
+Call `refresh()` after changing settings, on re-entry and on the window’s `storage` event. Keep the mounted container to preserve the nickname draft and checkbox. Call `destroy()` to remove the view. The heading displays the full character name via `textContent`. If available, trusted `globalThis.DDLook.render(look)` supplies decorative HTML inside a square. The renderer gets the selected cosmetics with the neutral name Pip to keep user text out of HTML.
 
 The synchronous store uses only `localStorage["darwins-drones.profile.v1"]` with exactly `{ version: 1, alias, look }`. A valid copy records prior consent.
 

@@ -75,7 +75,7 @@ The new bot starts with random brains, the default look and the default plan. Yo
 
 This erases one bot. The game has no button that erases them all.
 
-Unless you play without saving, you can't erase a bot while its latest progress is unsaved. On **Brain** and in **Bot**, the text beside the button says what to do. From the notice, the message itself says it. If a save failed, select **Retry save**. If storage is full, free some space on your device first. If you can't, reload the page. You lose this tab's unsaved progress, but you can then erase the bot's last save, if it has one.
+Unless you play without saving, you can't erase a bot while its latest progress is unsaved. A generation that [wasn't kept](#what-to-do-if-a-save-fails) doesn't count: it's lost once you stop training, so there is nothing to wait for. On **Brain** and in **Bot**, the text beside the button says what to do. From the notice, the message itself says it. If a save failed, select **Retry save**. If storage is full, free some space on your device first. If you can't, reload the page. You lose this tab's unsaved progress, but you can then erase the bot's last save, if it has one.
 
 If older bots remain, **Or bring back an older bot** offers them. If your bot changes while the message is open, nothing is erased.
 
@@ -89,7 +89,7 @@ If older bots remain, **Or bring back an older bot** offers them. If your bot ch
 
 **Resume this level** and **Next level** use the latest checkpoint in this tab, even if the browser has yet to save it. After a reload, only the last successful save is available.
 
-The notice above **Next level** says which case applies, with your bot's name. Each level trains the same line of pilots further, but nothing guarantees a better flight. Every generation flies three new caves, and new reward settings can lead the pilots elsewhere. [Compare champions on the same test caves](first-run.md#check-for-improvement-on-fresh-caves) to see whether training helped.
+The notice above **Next level** says which case applies, with your bot's name. Small phones, and phones held sideways, leave that out and keep the warning about what a new level replaces. Each level trains the same line of pilots further, but nothing guarantees a better flight. Every generation flies three new caves, and new reward settings can lead the pilots elsewhere. [Compare champions on the same test caves](first-run.md#check-for-improvement-on-fresh-caves) to see whether training helped.
 
 You can choose **Next level** after stopping an unfinished level. The first checkpoint of the new level replaces the previous population in this tab. The first successful write, including an automatic retry, replaces the stored population. If another tab changed the save, training stops here and [only a reload](#what-to-do-if-a-save-fails) opens the saved version.
 
@@ -107,7 +107,7 @@ A generation counts toward this limit when the tab receives its checkpoint. A su
 
 ## How to return to a level
 
-**Pause training** keeps the session in the tab. **Resume** continues it. Pausing creates no checkpoint. **Stop** ends the run and discards any unfinished generation. If you stop a new bot before its first checkpoint, **New run** starts over.
+**Pause training** keeps the session in the tab. **Resume** continues it. Pausing creates no checkpoint. **Stop** ends the run and discards any unfinished generation. If you stop a new bot before its first checkpoint, **New run** starts over with random brains.
 
 To leave and return to an unfinished level, check the save before closing the tab.
 
@@ -170,7 +170,7 @@ Keep the tab open. A notice on the **Training** page says what this tab alone st
 | --- | --- |
 | **Check save** | You see this under the bot's name on its own pages or, on a wide screen, in the bottom bar. After a missed generation, **Bot** shows it too. The bot was saved before, but the latest check failed or the latest generation was missed. Open **Bot** and follow the message there. |
 | **Saving…** | Wait for **Saved here**. A retry keeps the unsaved warning until the write succeeds. |
-| **Latest generation not saved** | The worker sent a summary without a checkpoint. The previous checkpoint still applies. The worker tries again at the next generation boundary. **Retry save** cannot recreate a missing checkpoint. |
+| **Latest generation not saved** | The worker sent a summary without a checkpoint. The previous checkpoint still applies. The worker tries again at the next generation boundary. **Retry save** cannot recreate a missing checkpoint. If you stop training first, that generation is lost, and the notice above **Next level** says so. |
 | **This tab only** or **Storage full** | If storage is full, free some space on your device. Choose **Retry save** to write the newest checkpoint and edits. The game also retries automatically when a later generation produces a checkpoint, even with group graphics off. If training has ended, use the button. |
 | **Couldn’t read the bots in this browser** in **Bot**, or **Couldn’t read your saves** in the bottom bar | Select **Try again**. Training stays blocked until the read succeeds. No save was changed. If you also see **Play without saving**, [read what it does](#play-without-saving) before you choose it. |
 | **Couldn’t open your saves** in **Bot** | The browser may be blocking storage. [Try again or play without saving](#play-without-saving). |

@@ -77,8 +77,10 @@ export async function generation(page) {
 }
 
 // The desktop journey is in English and the phone's is in French, so together they cover every size in
-// both languages. The three short, wide windows are like a laptop at 125% zoom. At 961 px the strip is at its narrowest beside a panel.
-const windows = [[1366, 768], [961, 700], [1280, 500], [1180, 510], [1093, 510], [844, 390], [360, 640]]
+// both languages. The three short, wide windows are like a laptop at 125% zoom.
+const windows = [[1366, 768], [961, 700], [1280, 500], [1180, 510], [1093, 510], [844, 390], [360, 640], [320, 568]]
+// Windows where the panel opens beside the cave. At 961 px that leaves the strip at its narrowest.
+const besidePanel = windows.slice(0, 2)
 
 // Runs in the page. Lists each control that overlaps another, leaves its bar or, in a pinned dock, is off screen.
 // With larger text a wide, low window scrolls down to its dock, so that one may start below the screen.
@@ -100,39 +102,122 @@ async function crowded() {
     ])
     return { controls, problems }
   }
-  const strip = find('.strip', '.switcher button, .timeline > *, .visible-bots > *, .tools > button, .sound button, .facts > span, .facts button')
+  const strip = find('.strip', '.switcher button, .timeline > *, .visible-bots > *, .tools > button, .sound button, .facts > span, .newest > span, .facts button, .sound-note')
   const dock = find('.dock', '.opener, .report, .pace-control, .actions button')
   const pinned = !matchMedia('(min-width: 60.01rem) and (min-height: 33.01rem)').matches
-  const screen = { left: 0, top: 0, right: innerWidth, bottom: innerHeight }
+  // innerWidth also counts a scrollbar, which could hide an overflow as wide as itself.
+  const { clientWidth, scrollWidth } = document.documentElement
+  const screen = { left: 0, top: 0, right: clientWidth, bottom: innerHeight }
   return {
     strip: strip.controls.length, dock: dock.controls.length,
     problems: [
       ...strip.problems, ...dock.problems,
       ...dock.controls.filter(({ button, box }) => pinned && button && !inside(box, screen)).map(({ name }) => name + ' is off screen'),
-      ...document.documentElement.scrollWidth > innerWidth ? ['The page is too wide'] : [],
+      ...scrollWidth > clientWidth ? ['The page is too wide'] : [],
     ],
   }
+}
+
+// Tab goes through the strip as it looks: along each row, then down to the next one.
+async function tabOrder(page) {
+  const stops = [], problems = []
+  await page.locator('.cave button').last().focus()
+  for (let i = 0; i < 40; i++) {
+    await page.keyboard.press('Tab')
+    const stop = await page.evaluate(() => {
+      const el = document.activeElement
+      if (!el.closest('.controls')) return
+      const { left, top, bottom } = el.getBoundingClientRect()
+      return { name: (el.getAttribute('aria-label') || el.innerText || el.tagName).trim(), left, top: scrollY + top, bottom: scrollY + bottom }
+    })
+    if (!stop && stops.length) break
+    if (!stop) continue
+    // Controls in one row can sit at different heights, for example above the help for a single pilot.
+    const last = stops.at(-1), above = last && stop.bottom <= last.top, below = last && stop.top >= last.bottom
+    if (last && (above || !below && stop.left < last.left)) problems.push('Tab goes back from ' + last.name + ' to ' + stop.name)
+    stops.push(stop)
+  }
+  assert(stops.length >= 5, 'Too few controls with Tab: ' + JSON.stringify(stops))
+  return problems
 }
 
 export async function controlsFit(page, run, state, largeText) {
   if (run.fallback) return
   const viewport = page.viewportSize(), started = performance.now(), problems = []
+  let checked = 0
+  async function check([width, height], extra) {
+    await page.setViewportSize({ width, height })
+    const found = await page.evaluate(crowded)
+    const place = width + 'x' + height + extra + ': '
+    assert(found.strip >= 10 && found.dock >= 2, place + 'too few controls to check, ' + JSON.stringify(found))
+    problems.push(...found.problems.map(problem => place + problem))
+    checked++
+    return place
+  }
   try {
     for (const large of [false, true]) {
+      const text = large ? ' with larger text' : ''
       if (large) await largeText(page, run.fr, true)
-      for (const [width, height] of windows) {
-        await page.setViewportSize({ width, height })
-        const found = await page.evaluate(crowded)
-        const place = width + 'x' + height + (large ? ' with larger text: ' : ': ')
-        assert(found.strip >= 10 && found.dock >= 2, place + 'too few controls to check, ' + JSON.stringify(found))
-        problems.push(...found.problems.map(problem => place + problem))
+      for (const size of windows) {
+        const place = await check(size, text)
+        // In these windows the timeline has its own row.
+        if (!large && size[0] < 1000) problems.push(...(await tabOrder(page)).map(problem => place + problem))
       }
       await page.setViewportSize(viewport)
+      // A phone has no button that opens the panel, so only the English journey does this.
+      if (state === 'paused group' && await openers(page).count() && !await page.locator('#deck-panel').isVisible()) {
+        await panel(page, 'results')
+        for (const size of besidePanel) await check(size, text + ' beside the panel')
+        await page.setViewportSize(viewport)
+        await closePanel(page)
+      }
     }
   } finally {
     await page.setViewportSize(viewport)
     if (await page.locator('html[data-large]').count()) await largeText(page, run.fr, false)
   }
-  ;(run.controlsFit ??= {})[state] = { windows: 2 * windows.length, ms: Math.round(performance.now() - started), problems }
+  ;(run.controlsFit ??= {})[state] = { windows: checked, ms: Math.round(performance.now() - started), problems }
   assert.deepEqual(problems, [], 'Crowded controls in the ' + state)
+}
+
+// Runs in the page while the erase dialog is open. Its buttons must be on screen before anything scrolls,
+// leave room for the text, and never cover the last line.
+async function dialogProblems() {
+  await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
+  const dialog = document.querySelector('.release-dialog'), choices = dialog.querySelector('.choices')
+  const buttons = [...choices.querySelectorAll('button')], lines = dialog.querySelectorAll('p')
+  const box = el => el.getBoundingClientRect(), problems = []
+  if (dialog.scrollTop) problems.push('it opens scrolled')
+  for (const el of [dialog, ...buttons]) {
+    const { left, top, right, bottom } = box(el)
+    if (left < -.5 || top < -.5 || right > document.documentElement.clientWidth + .5 || bottom > innerHeight + .5) problems.push((el === dialog ? 'the dialog' : el.innerText) + ' is off screen')
+  }
+  for (const el of buttons) if (box(el).bottom > box(dialog).bottom + .5) problems.push(el.innerText + ' is below the dialog')
+  const room = Math.round(box(choices).top - box(dialog).top)
+  if (room < 150) problems.push('only ' + room + ' px for the text')
+  dialog.scrollTop = dialog.scrollHeight
+  if (box(lines[lines.length - 1]).bottom > box(choices).top + .5) problems.push('the buttons cover the last line')
+  dialog.scrollTop = 0
+  return problems
+}
+
+export async function dialogFits(page, run) {
+  const viewport = page.viewportSize(), started = performance.now(), problems = []
+  // Display settings can't open above the dialog, so this sets the attribute that Larger text sets.
+  const largeText = on => page.evaluate(on => { document.documentElement.toggleAttribute('data-large', on) }, on)
+  try {
+    for (const large of [false, true]) {
+      await largeText(large)
+      for (const [width, height] of [[1093, 510], [844, 390], [360, 640]]) {
+        await page.setViewportSize({ width, height })
+        const place = width + 'x' + height + (large ? ' with larger text: ' : ': ')
+        problems.push(...(await page.evaluate(dialogProblems)).map(problem => place + problem))
+      }
+    }
+  } finally {
+    await largeText(false)
+    await page.setViewportSize(viewport)
+  }
+  run.dialogFits = { windows: 6, ms: Math.round(performance.now() - started), problems }
+  assert.deepEqual(problems, [], 'The erase dialog does not fit')
 }
