@@ -44,4 +44,9 @@ i { position: absolute; inset: 0 auto auto 0; height: .25rem; background: var(--
 }
 /* As wide as the page, it hides or shows a whole row. In a corner it would hide a value beside its name. */
 @media (min-width: 60rem) { .corner { width: max-content; padding-right: 1.4rem; } .corner span { margin-left: 1rem; } }
+@media (forced-colors: active) {
+  /* Without its gradient, the page would show through. */
+  .training-bar { background: Canvas; }
+  i, [data-phase=paused] i { background: CanvasText; }
+}
 </style>

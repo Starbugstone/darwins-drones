@@ -133,4 +133,9 @@ button:enabled:hover { border-color: var(--accent); }
   input { grid-column: 1 / -1; }
   .roll svg { display: block; }
 }
+@media (forced-colors: active) {
+  .meter i { border-color: CanvasText; }
+  .meter .used { background: CanvasText; }
+  .meter .locked { border: 1px dashed GrayText; background: none; }
+}
 </style>

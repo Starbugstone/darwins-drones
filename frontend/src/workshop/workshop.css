@@ -157,6 +157,8 @@
     & .dw-canvas, & .dw-prize { forced-color-adjust: none; }
     & .dw-tools button[aria-pressed="true"] { border: 2px solid Highlight; }
     & :is(.dw-hint, .dw-preview, .dw-lock) { background: Canvas; }
+    /* An icon keeps its own colour, and amber fades on a light theme. */
+    & .dw-lock { color: CanvasText; }
   }
 }
 

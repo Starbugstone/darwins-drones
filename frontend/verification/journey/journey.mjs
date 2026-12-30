@@ -13,7 +13,8 @@ import {
   captureBot, chooseLegacy, denyBotStorage, failBotOperation, fingerprint, legacyLibrary, refuseBotOpen, release, stallBotStorage,
 } from './guest.mjs'
 import {
-  artwork, checkDisplayPreferences, checkSceneClip, graphicsMenu, observeRenderer, observeScenery, sceneClip, surfaceState,
+  artwork, checkBar, checkDisplayPreferences, checkSceneClip, filled, forcedBars, forcedColors, graphicsMenu, observeRenderer,
+  observeScenery, sceneClip, surfaceState,
 } from './graphics.mjs'
 import { checkElapsedReward, checkRewardFields, clipboardOptions, elapsedEditor, testRewards } from './rewards.mjs'
 import {
@@ -363,48 +364,48 @@ async function toggleHealth(page, run, show, kind) {
   if (!show) await hidden()
 }
 
-// Forced colours can paint the bar and its track alike. On a light and a dark
-// theme, count the columns that carry the text colour at low, high and recorded HP.
+// Set the bar to a low and a high HP, then back to the recorded one, so the page keeps its own value.
 async function forcedHealth(page, run, hp, name) {
   const face = page.locator('.flight-portrait'), meter = face.locator('.meter'), fill = meter.locator('div')
   assert.equal(await fill.evaluate(el => el.style.width), hp + '%')
   const evidence = (run.forcedHealth ??= {})[name] = []
-  try {
-    for (const colorScheme of ['light', 'dark']) {
-      await page.emulateMedia({ forcedColors: 'active', colorScheme })
-      // The recorded HP comes last, so the page keeps its own value.
-      for (const level of [8, 92, hp]) {
-        await fill.evaluate((el, width) => { el.style.width = width }, level + '%')
-        const png = (await meter.screenshot()).toString('base64')
-        const seen = await meter.evaluate(async (el, png) => {
-          const image = new Image()
-          image.src = 'data:image/png;base64,' + png
-          await image.decode()
-          const { naturalWidth: width, naturalHeight: height } = image
-          const brush = new OffscreenCanvas(width, height).getContext('2d')
-          brush.drawImage(image, 0, 0)
-          const { data } = brush.getImageData(0, Math.floor(height / 2), width, 1)
-          const style = getComputedStyle(el), ink = style.borderTopColor.match(/\d+/g).slice(0, 3).map(Number)
-          const painted = Array.from({ length: width }, (_, x) => ink.every((value, i) => Math.abs(data[x * 4 + i] - value) < 16))
-          return {
-            forced: matchMedia('(forced-colors: active)').matches, ink: style.borderTopColor, track: style.backgroundColor,
-            panel: getComputedStyle(el.parentElement).backgroundColor,
-            painted: painted.filter(Boolean).length / devicePixelRatio,
-            room: el.clientWidth - 2 * parseFloat(style.paddingLeft),
-          }
-        }, png)
-        evidence.push({ colorScheme, level, ...seen })
-        assert(seen.forced, 'Forced colours changed during capture')
-        assert.equal(seen.panel, seen.track, 'The cave shows through the health panel')
-        // The outline adds a column at each end.
-        const expected = seen.room * level / 100 + 2
-        assert(Math.abs(seen.painted - expected) <= 2, `${name} HP ${level} paints ${seen.painted} of ${expected} columns in ${colorScheme} forced colours`)
-        if (level === 8) await shot(face, run, name + '-health-forced-' + colorScheme)
-      }
+  await forcedColors(page, async theme => {
+    const [panel, track] = await meter.evaluate(el => [el.parentElement, el].map(part => getComputedStyle(part).backgroundColor))
+    assert.equal(panel, track, 'The cave shows through the health panel')
+    for (const level of [8, 92, hp]) {
+      await fill.evaluate((el, width) => { el.style.width = width }, level + '%')
+      evidence.push({ theme, level, panel, ...await checkBar(meter, filled) })
+      if (level === 8) await shot(face, run, name + '-health-forced-' + theme)
     }
-  } finally {
-    await page.emulateMedia({ forcedColors: 'none', colorScheme: 'light' })
-  }
+  })
+}
+
+// Every reward bar starts at the axis. One that costs points is only outlined.
+async function forcedResults(page, run) {
+  const panel = page.locator('.results-panel')
+  const rewards = (await panel.locator('.terms .bar').all()).map(bar => [bar, el => {
+    const { width } = el.firstElementChild.getBoundingClientRect()
+    return 1 + (el.closest('.minus') ? Math.min(width, 2) : width)
+  }])
+  const flights = (await panel.locator('.distance').all()).map(bar => [bar, filled])
+  assert(rewards.length && flights.length === 2)
+  await forcedBars(page, run, 'results', [...rewards, ...flights])
+  await forcedColors(page, theme => shot(panel, run, 'results-forced-' + theme))
+}
+
+// An icon keeps its author's colour in forced colours, unless that is a system colour.
+async function forcedLock(page, run) {
+  await forcedColors(page, async theme => {
+    const [own, text] = await page.locator('.dw-lock').first().evaluate(el => {
+      const own = getComputedStyle(el).color
+      el.style.color = 'CanvasText'
+      const text = getComputedStyle(el).color
+      el.style.color = ''
+      return [own, text]
+    })
+    assert.equal(own, text, 'The lock can fade on a high-contrast theme')
+    await shot(page.getByTestId('rewards'), run, 'rewards-forced-' + theme)
+  })
 }
 
 // Compare the portrait with the lead's own terminal sample, even if another
@@ -1511,7 +1512,7 @@ async function pinReplay(page, run, worker) {
 
 // Record shares the Brain's return bar. Measure the actual words because the
 // bar hides overflow, so a clipped generation never widens the page.
-async function pausedPhoneBar(page, completed) {
+async function pausedPhoneBar(page, run, completed) {
   const viewport = page.viewportSize()
   await largeText(page, true, true)
   try {
@@ -1534,6 +1535,10 @@ async function pausedPhoneBar(page, completed) {
     assert.deepEqual(layout, {
       viewport: [320, 640], generation: 'En pause · Génération ' + (completed + 1) + '/100', fits: true, overlap: false,
     })
+    // The rounded corner hides up to 4 px of the progress.
+    const progress = page.getByTestId('back-to-training').locator('i')
+    assert(await progress.evaluate(el => el.offsetWidth) > 5, 'Too little progress to check')
+    await forcedBars(page, run, 'back', [[progress, el => el.offsetWidth, 5]])
   } finally {
     await page.setViewportSize(viewport)
     await largeText(page, true, false)
@@ -1562,7 +1567,7 @@ async function earlierReplay(page, run, pilots) {
     run.validation = await validationEvidence(page, run.fr, pilots, run.earlier.completed)
     await shot(page.locator('.activity .validation'), run, 'validation')
     assert.equal(await rows(page).count(), run.earlier.completed)
-    if (run.fr) await pausedPhoneBar(page, run.earlier.completed)
+    if (run.fr) await pausedPhoneBar(page, run, run.earlier.completed)
   })
   const { farthest, latest } = run.earlier.tape
   await seek(page, farthest.ms)
@@ -1655,6 +1660,7 @@ async function train(page, run) {
 
   run.pause = await pause(page, run)
   assert.notEqual(run.pause.positionMs, null)
+  await forcedBars(page, run, 'dock', [[progress, el => el.clientWidth * el.value / el.max + 2]])
   await compactLabels(page, run, false)
   const previous = await pinReplay(page, run, worker)
   await action(page).press('Enter')
@@ -1862,6 +1868,7 @@ async function compare(page, run) {
   assert.notEqual(await scene(page, run, 'compare-sensors'), later, 'Sensors had no visible effect')
   await shot(page, run, 'comparison')
   await shot(results, run, 'results')
+  await forcedResults(page, run)
   await slider.press('End')
   assert.equal(Number(await slider.inputValue()), duration)
   run.readings = await replayReadings(page, run, current.tape)
@@ -1896,6 +1903,7 @@ async function editors(page, run) {
   await inspectBrain(page, run, selected, job)
   await page.locator('a[href="#/workshop"]').press('Enter')
   await workshopLayout(page, run, shot)
+  await forcedLock(page, run)
   await page.locator('input[name=name]').fill('Nova')
   await page.locator('input[name=palette][value=lagoon]').check()
   const save = page.locator('[data-action=save-look]')
@@ -2658,6 +2666,9 @@ async function journey(page, run) {
   assert.equal(await page.getByTestId('route-choice').count(), 0)
   await visible(page).fill('0')
   await chooseLength(page, 4)
+  // A step is 20 px or more. The outlines of the empty ones add a few columns.
+  await forcedBars(page, run, 'plan', [[page.getByTestId('route-length').locator('.meter'),
+    el => [...el.querySelectorAll('.used')].reduce((sum, step) => sum + step.offsetWidth, 0), 10]])
   const random = await finishTrial(page, run, 32, 3, { screens: 4 })
   if (testRewards(run)) {
     checkElapsedReward(random, 1)

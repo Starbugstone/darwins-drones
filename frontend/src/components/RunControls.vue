@@ -404,5 +404,11 @@ button:disabled { opacity: .55; box-shadow: none; }
   .report h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .pod { gap: 0; padding-block: .3rem .4rem; }
 }
-@media (forced-colors: active) { button { border-color: ButtonText; } }
+@media (forced-colors: active) {
+  button { border-color: ButtonText; }
+  progress { border: 1px solid CanvasText; background: Canvas; forced-color-adjust: none; }
+  progress::-webkit-progress-bar { background: Canvas; }
+  progress::-webkit-progress-value, [data-phase=paused] progress::-webkit-progress-value { background: CanvasText; }
+  progress::-moz-progress-bar { background: CanvasText; }
+}
 </style>

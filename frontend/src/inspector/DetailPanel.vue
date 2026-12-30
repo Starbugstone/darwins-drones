@@ -279,4 +279,8 @@ tbody tr { border-top: 1px solid var(--line); }
 @container inspector (min-width: 44rem) and (max-width: 73.99rem) {
   .lists { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 2.5rem; align-items: start; }
 }
+@media (forced-colors: active) {
+  .meter { border: 1px solid CanvasText; background: Canvas; }
+  .meter i { background: CanvasText; }
+}
 </style>

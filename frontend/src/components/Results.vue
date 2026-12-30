@@ -84,4 +84,8 @@ dl { margin: .5rem 0 0; font-size: .9rem; }
 dl div { display: flex; gap: .85rem; justify-content: space-between; padding-block: .15rem; }
 dt { color: var(--muted); }
 dd { margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 800; }
+@media (forced-colors: active) {
+  .distance { border: 1px solid CanvasText; background: Canvas; }
+  .distance div { background: CanvasText; }
+}
 </style>

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { filled, forcedBars } from './graphics.mjs'
 
 // Layout 1, zero-based. Choose the cells independently of the inspector's
 // reported index so swapping rows/columns or reading W instead of U fails.
@@ -220,6 +221,15 @@ async function checkMap(page, { fr }) {
   return seen
 }
 
+async function checkSensorBars(page, run) {
+  await page.locator('.panel .steps button').first().press('Enter')
+  const bars = page.locator('.panel .readings .meter')
+  await bars.first().waitFor()
+  await forcedBars(page, run, 'sensors', (await bars.all()).map(bar => [bar, filled]))
+  await page.locator('.panel .back').press('Enter')
+  await page.locator('.panel .steps').waitFor()
+}
+
 // The recording skips the encoder, so a phone draws either the sensors or
 // the memory onwards. A computer draws everything and needs no switch.
 async function checkViews(page, fr) {
@@ -330,7 +340,10 @@ export async function inspectBrain(page, run, bot, job, reloaded = false) {
   const change = network(page, 'mode-change')
   assert.equal(await change.isEnabled(), !!reference)
   await checkCell(page, fr, cells[0], current)
-  if (!run.inspections.length && ['desktop', 'mobile'].includes(run.id)) run.networkMap = await checkMap(page, run)
+  if (!run.inspections.length && ['desktop', 'mobile'].includes(run.id)) {
+    run.networkMap = await checkMap(page, run)
+    await checkSensorBars(page, run)
+  }
   const tested = [cells[0].index]
   // Once in each language is enough. The fallback and saved-bot browsers repeat the desktop.
   const buttons = reference && !reloaded && ['desktop', 'mobile'].includes(run.id) &&

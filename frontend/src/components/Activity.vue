@@ -421,8 +421,8 @@ h3 { font: inherit; }
   .activity:not(.reduced) summary::after { transition: transform .15s ease; }
 }
 @media (forced-colors: active) {
-  .sample .balance i { border-top: .32rem solid CanvasText; }
-  .sample .track, .sample .balance { outline: 1px solid GrayText; }
+  .balance i { border-top: .32rem solid CanvasText; }
+  .sample .track, .balance { outline: 1px solid GrayText; }
 }
 @container (min-width: 36rem) {
   .terms { grid-template-columns: repeat(2, minmax(0, 1fr)); }
