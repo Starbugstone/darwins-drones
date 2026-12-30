@@ -96,7 +96,7 @@ A generation counts toward this limit when the tab receives its checkpoint. A su
 
 ## How to return to a level
 
-**Pause training** keeps the session in the tab. **Resume** continues it. Pausing creates no checkpoint. **Stop** ends the run and discards any unfinished generation. If you stop a new bot before its first checkpoint, **New run** starts over.
+**Pause training** keeps the session in the tab. **Resume** continues it. Pausing creates no checkpoint. **Stop** ends the run and discards any unfinished generation. If you stop a new bot before its first checkpoint, **New run** starts over with random brains.
 
 To leave and return to an unfinished level, check the save before closing the tab.
 
@@ -159,7 +159,7 @@ Keep the tab open. A notice on the **Training** page says what this tab alone st
 | --- | --- |
 | **Check save** | You see this under the bot's name on its own pages or, on a wide screen, in the bottom bar. After a missed generation, **Bot** shows it too. The bot was saved before, but the latest check failed or the latest generation was missed. Open **Bot** and follow the message there. |
 | **Saving…** | Wait for **Saved here**. A retry keeps the unsaved warning until the write succeeds. |
-| **Latest generation not saved** | The worker sent a summary without a checkpoint. The previous checkpoint still applies. The worker tries again at the next generation boundary. **Retry save** cannot recreate a missing checkpoint. |
+| **Latest generation not saved** | The worker sent a summary without a checkpoint. The previous checkpoint still applies. The worker tries again at the next generation boundary. **Retry save** cannot recreate a missing checkpoint. If you stop training first, that generation is lost, and the notice above **Next level** says so. |
 | **This tab only** or **Storage full** | If storage is full, free some space on your device. Choose **Retry save** to write the newest checkpoint and edits. The game also retries automatically when a later generation produces a checkpoint, even with group graphics off. If training has ended, use the button. |
 | **Couldn’t read the bots in this browser** in **Bot**, or **Couldn’t read your saves** in the bottom bar | Select **Try again**. Training stays blocked until the read succeeds. No save was changed. If you also see **Play without saving**, [read what it does](#play-without-saving) before you choose it. |
 | **Couldn’t open your saves** in **Bot** | The browser may be blocking storage. [Try again or play without saving](#play-without-saving). |
