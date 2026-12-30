@@ -47,6 +47,7 @@ const context: WorkshopContext = Object.assign(hooks, {
   store: Object.assign(Object.create(profile) as typeof profile, {
     saveLook(look: Look) {
       const result = profile.saveLook(look)
+      tryOn()
       emit('saved')
       void nextTick(offer)
       return result
@@ -83,9 +84,10 @@ watch([places, live, trying], () => {
       <Turntable :places :outfit :lang :reduced :effects :use2d @live="live = $event; emit('live', $event)" />
       <Teleport :to="places.rewards"><RewardShelf :lang :access :live :trying @try-on="show" /></Teleport>
       <Teleport :to="places.nameNote">{{ t.name }}</Teleport>
-      <!-- What the page says about the bot, and its button to dress it. -->
-      <Teleport :to="places.wearing"><slot name="wearing" /></Teleport>
-      <Teleport :to="places.wear"><slot name="wear" /></Teleport>
+      <!-- What the page says about the bot, and its button to dress it. Both
+           are about the saved look, so they wait while a reward is on trial. -->
+      <Teleport :to="places.wearing"><slot v-if="!trying" name="wearing" /></Teleport>
+      <Teleport :to="places.wear"><slot v-if="!trying" name="wear" /></Teleport>
       <Teleport v-if="trying" :to="places.scene">
         <div class="dw-preview" data-testid="try-on">
           <svg class="dw-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3" /></svg>

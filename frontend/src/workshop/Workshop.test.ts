@@ -268,6 +268,23 @@ it('puts the bot’s line and button in the editor, and shows the button after a
   expect(places.nameNote.content).toBe('Ce nom est pour votre profil. Il ne renomme pas votre bot.')
 })
 
+it('says nothing about her bot while a locked reward is on trial', async () => {
+  const { context, places, click } = await open()
+  const about = () => [places.wearing.content, places.wear.content]
+  const said = ['Nova isn’t wearing it yet.', 'Put this look on Nova']
+  await click('try-scarf')
+  expect(about()).toEqual(['', ''])
+  await click('try-scarf')
+  expect(about()).toEqual(said)
+  await click('try-scarf')
+  // A save leaves the reward behind, and offers the button at once.
+  context.store.saveLook(nova)
+  await nextTick()
+  await nextTick()
+  expect(about()).toEqual(said)
+  expect(places.wear.find(item => item.tag === 'button')!.scrollIntoView).toHaveBeenCalledOnce()
+})
+
 it('is glad to take something off, and to hear that her bot wears the look', async () => {
   const { context, shop, click, by, said } = await open()
   context.onLook!({ ...nova, accessory: 'crown' }, 'edit')
