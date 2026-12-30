@@ -215,7 +215,7 @@ const marks = computed(() => {
 })
 const outcome = (run: Run) => {
   const w = t.value.outcome
-  return run.finished ? w.finished + ' ' + clock.value.format(run.ms / 1000) + ' s' : (run.hp <= 0 ? w.lost : w.unfinished) + ' ' + percent.value(Math.min(run.progress, .99)) // Only a finish reads 100%.
+  return run.finished ? w.finished + ' ' + clock.value.format(run.ms / 1000) + ' s' : (run.hp <= 0 ? w.lost : w.unfinished) + ' ' + percent.value(run.progress) // Only a finish reaches 1, so only a finish reads 100%.
 }
 const compareButton = ref<HTMLButtonElement>()
 async function openComparison() {

@@ -3,7 +3,8 @@ import { createSSRApp, h, type Component } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { share } from '../activity/measurements'
 import Activity from '../components/Activity.vue'
-import type { Snapshot } from '../types'
+import Results from '../components/Results.vue'
+import type { Run, Snapshot } from '../types'
 import ResultsPanel from './ResultsPanel.vue'
 
 const RouterLink = { props: ['to'], render() { return h('a', {}, this.$slots.default?.()) } } as Component
@@ -43,6 +44,26 @@ it.each(cases)('never rounds %i finishes with %i pilots to none or all', async (
     // The full record lists the same rate.
     expect(plain(await render(Activity, { ...props, timeMs: 0, reduced: true }))).toContain(escaped)
   }
+})
+
+it.each([
+  ['en', 'Unfinished', '99.6%', '>99%', 'Finished', '100%'],
+  ['fr', 'Inachevé', '99,6 %', '> 99 %', 'Arrivée', '100 %'],
+] as const)('never reads an unfinished flight as complete in %s', async (lang, unfinished, card, legend, finished, whole) => {
+  const flight: Run = {
+    finished: false, checkpoint: true, passedCheckpoints: 1, checkpointCount: 1, progress: .996, hp: 33, ms: 12000,
+    tape: { length: 128, height: 44, gate: 64, finish: 123, checkpoints: [{ x: 64 }], roof: [], floor: [], frames: [] },
+  }
+  const stats = { trials: 8, completion: 0, progress: .5, meanHp: 33, medianMs: null }
+  const comparison = { seed: 1, early: flight, latest: { ...flight, finished: true, progress: 1, ms: 8300 }, earlyStats: stats, latestStats: stats }
+  const [, early, latest] = plain(await render(Results, { comparison, generation: 2, lang })).split('<article')
+  // Read the value, not the width of the bar above it.
+  for (const words of [unfinished, card + '</dd>', '1 / 1</dd>']) expect(early).toContain(words)
+  expect(early).not.toContain(whole)
+  for (const words of [finished, whole + '</dd>']) expect(latest).toContain(words)
+  // The labels under the cave have no decimals.
+  expect(plain(share(lang, 0)(flight.progress))).toBe(legend)
+  expect(plain(share(lang, 0)(1))).toBe(whole)
 })
 
 it('shows the rate alone when a save doesn’t say how many pilots flew', async () => {

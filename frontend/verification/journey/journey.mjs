@@ -1028,8 +1028,11 @@ async function inspectReplay(page, { fr }, { inherited = false, earlier = false,
       (ms / 1000).toLocaleString(language, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' s'
     const status = hp <= 0 ? (fr ? 'À court de PV,' : 'Out of HP,') : (fr ? 'Inachevé,' : 'Unfinished,')
     const percent = value => value.toLocaleString(language, { style: 'percent', maximumFractionDigits: 0 })
-    if (progress > 0 && progress < .005) return status + ' <' + (fr ? '\u00a0' : '') + percent(.01)
-    return status + ' ' + percent(Math.min(progress, .99))
+    const gap = fr ? '\u00a0' : ''
+    if (progress > 0 && progress < .005) return status + ' <' + gap + percent(.01)
+    // Only a finish reads 100%.
+    const rounded = percent(progress)
+    return status + ' ' + (rounded === percent(1) ? '>' + gap + percent(.99) : rounded)
   })
   assert.deepEqual(await legend.locator('b').allTextContents(), outcomes)
   const tests = page.locator('.results-panel .versus')
