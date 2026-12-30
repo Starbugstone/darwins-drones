@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 game=${1:?Usage: build-preprod.sh NEW_DIRECTORY}
-revision=099b22c7b94df1ef35c72c2a01b1512261e7a464
+revision=c91899a017e51726268e0fa40181c6942fb61261
 umask 022
 mkdir -- "$game"
 game=$(realpath "$game")

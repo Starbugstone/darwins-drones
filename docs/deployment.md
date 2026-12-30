@@ -31,9 +31,9 @@ deploy-<target> branch
 
 Production keeps exactly [the holding page](../site/index.html) and [the Apache rules](../site/.htaccess). Preprod keeps those rules and serves the Vue web build at `/`. Both sites redirect to HTTPS and send `X-Robots-Tag: noindex, nofollow`. The host adds `release.txt` to each target. Only `public/` goes into a release.
 
-The flight deck loads its worker on demand. **Start training** starts one worker. Opening **Brain** to inspect a saved champion starts another from the same JavaScript bundle. The bundle embeds the Wasm engine once. The first playable release also served an unused `.wasm` file. The flight deck omits it. Open **Profile** and expand **Credits and licenses** for both font licences and the library notices.
+The game is two files. The page holds its styles and fonts. One script holds the artwork, the training worker and its Wasm engine. The host can refuse a visitor's later requests, so an open game makes none. **Start training** starts one worker from the script. Opening **Brain** to inspect a saved champion starts another. Reloading still needs the host. Open **Profile** and expand **Credits and licenses** for both font licences and the library notices.
 
-In the flight deck, guests can train one bot per browser profile and HTTPS origin. Players with several older bots make a one-time choice of which bot to train. The others stay saved on the device. Offline files and other origins have separate saves. There are no accounts, cloud saves or ranked races.
+Guests can train one bot per browser profile and HTTPS origin. Players with several older bots make a one-time choice of which bot to train. The others stay saved on the device. Offline files and other origins have separate saves. There are no accounts, cloud saves or ranked races.
 
 Check for **Saved here** in the **Bot** panel before closing. Training stops when the tab closes. Clearing site data removes the IndexedDB saves. If the browser blocks storage or you choose **Play without saving**, the bot lasts only until you reload or close that tab. A saved champion survives a reload, but the flight recording expires.
 
@@ -51,13 +51,13 @@ Check for **Saved here** in the **Bot** panel before closing. Training stops whe
 
 Both targets require the original `site/` tree `d1901b4a097e4cde675937e3cb06ed4c123602b7`. On `main` and pull requests into it, CI tests production without a game build, archive or mock. Production publication reads only the holding site and installer from the source commit.
 
-On `develop` and pull requests into it, the read-only hosting job also [builds the web game](../scripts/build-preprod.sh) from the frozen source `099b22c7b94df1ef35c72c2a01b1512261e7a464`. It uses Rust 1.85.0, wasm-bindgen 0.2.100, Node 24.19.0 and the locked dependencies. Future edits to the game do not change this preview. The release ID and `source.json` identify the **deploying commit**, which can be newer than the game source.
+On `develop` and pull requests into it, the read-only hosting job also [builds the web game](../scripts/build-preprod.sh) from the frozen source `c91899a017e51726268e0fa40181c6942fb61261`. It uses Rust 1.85.0, wasm-bindgen 0.2.100, Node 24.19.0 and the locked dependencies. Future edits to the game do not change this preview. The release ID and `source.json` identify the **deploying commit**, which can be newer than the game source.
 
-1. [Package](../scripts/package-preprod.sh) all of `frontend/dist/` with sorted paths, fixed ownership and timestamps. The tar preserves modes. Its SHA-256 must equal `6fe0124c8bc7639cc3bdcd2c6af6973b69fa01822da1dc257189c39b4bd1ef6c`.
+1. [Package](../scripts/package-preprod.sh) all of `frontend/dist/` with sorted paths, fixed ownership and timestamps. The tar preserves modes. Its SHA-256 must equal `622f293fc6d400d8f119618f6651f8711718ad5981661444131d0c7f48df75eb`.
 2. The [disposable deployment](../tests/o2switch/site-test.sh) exercises the real publisher and controller. It checks every file against the [SHA-256 inventory](../tests/o2switch/preprod.sha256), compares Apache responses, [plays one generation and reloads a save](../tests/o2switch/play-preprod.mjs), then restores the previous game and the first playable one.
-3. Pull requests test the [raw tar transfer](https://github.com/actions/upload-artifact/tree/v7.0.2#permission-loss) by downloading the same run's archive and comparing it byte for byte. Only a successful push check on `develop` passes it to the publish job. The publisher checks the archive hash before extraction and verifies the final `public/` tree `e2213f59ae5baf48c1f73625ff4a11530e7b56af` before pushing. Its 12 regular files total 2,369,061 bytes including `.htaccess`. No build runs with write access or on the host.
+3. Pull requests test the [raw tar transfer](https://github.com/actions/upload-artifact/tree/v7.0.2#permission-loss) by downloading the same run's archive and comparing it byte for byte. Only a successful push check on `develop` passes it to the publish job. The publisher checks the archive hash before extraction and verifies the final `public/` tree `51decc00ee1952234d8527c8f339b7579b030c34` before pushing. Its 3 regular files total 2,644,932 bytes including `.htaccess`. No build runs with write access or on the host.
 
-A missing worker, additional map, hidden entry, link, mode change or different build output stops publication. For a new game release, pin the reviewed commit on `develop` in the build script. Review the archive hash and public tree in the publisher, the inventory and the fixture’s `payload` together. Keep the fixture’s `prior_tree` at the fallback below. If the one-day Actions artifact expires, rerun the full workflow on the current head to rebuild it.
+A missing script, separate worker, source map, hidden entry, link, mode change or different build output stops publication. For a new game release, pin the reviewed commit on `develop` in the build script. Review the archive hash and public tree in the publisher, the inventory and the fixture’s `payload` together. Keep the fixture’s `prior_tree` at the fallback below. If the one-day Actions artifact expires, rerun the full workflow on the current head to rebuild it.
 
 ### Rehearsing the upgrade and rollback
 
@@ -153,12 +153,13 @@ curl --fail --silent --show-error "https://$host/" | grep -c '<html'
 
 Dot's temporary `holding/public` and the bootstrap page have no `release.txt`. A successful release of the `site/` holding page does have one and can pass health checks after rollback.
 
-The controller checks static delivery only. After a preprod release, verify the expected deploying commit prefix, HTTPS redirect and robots header. For the flight deck, use a fresh browser profile with English controls and site storage enabled.
+The controller checks static delivery only. After a preprod release, verify the expected deploying commit prefix, HTTPS redirect and robots header. Then use a fresh browser profile with English controls and site storage enabled.
 
 1. In **Training**, open **Plan**. Set **Pilots per generation** to 16 and **Generations** to 1. Select **Start training** and wait for **Training complete**.
 2. Open **Bot** by selecting Pip in the dock or the **Bot** tab below the cave. Wait for **Saved here**. Note the name, ID suffix and lifetime generation count.
 3. In **Results**, select **Open the full record** and expand **Results by generation**. Note the score row. Select **Back to training**, reload and check the same bot and scores.
-4. From **Bot**, open **Brain**. Check that **Saved champion** shows the same bot ID suffix and generation. The network should appear without a separate `.wasm` request.
+4. From **Bot**, open **Brain**. Check that **Saved champion** shows the same bot ID suffix and generation. The network should appear without a new request.
+5. Open **Workshop**. Pip should turn in 3D, and all three rewards should be locked.
 
 ### Roll back the preview on preprod only
 
@@ -200,7 +201,7 @@ preprod_control status
 
 Confirm `enabled` is `false` and `current` equals the recorded ID. From outside the host, verify the same ID at preprod `/release.txt`.
 
-- For the flight deck, check its inventory and follow the four steps of the [health check](#health-check) in a fresh browser profile. Its **Workshop** shows a flat Pip and no rewards.
+- For the flight deck, check its inventory and follow the first four steps of the [health check](#health-check) in a fresh browser profile. It loads its worker from a separate file, and its **Workshop** shows a flat Pip and no rewards.
 - For the first playable game, train 16 pilots for one generation in a fresh browser profile. Wait for **Saved here** in **Bot memory**, reload and compare the bot and **Results by generation**. This version predates **Brain**.
 - For the mock, verify `/`, successful responses for `/app.js` and `/club/`, and a 404 for the game worker.
 

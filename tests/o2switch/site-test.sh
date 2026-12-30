@@ -75,7 +75,7 @@ if [[ "$target" == preprod ]]; then
   initial=33957660231099fe33436a8b448808e0d001c036
   previous=227e6387603cd162880a993dfa3df9e47f34b760
   prior_tree=e2213f59ae5baf48c1f73625ff4a11530e7b56af
-  payload=e2213f59ae5baf48c1f73625ff4a11530e7b56af
+  payload=51decc00ee1952234d8527c8f339b7579b030c34
   legacy_preprod first
 else
   initial=$sha

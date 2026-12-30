@@ -34,6 +34,7 @@ If you built the game, use the commit that the [build guide](build.md#prepare-a-
 
 | Game source | Version |
 | --- | --- |
+| `c91899a017e51726268e0fa40181c6942fb61261` | The newer layout, with Pip in 3D and locked rewards in **Workshop** |
 | `099b22c7b94df1ef35c72c2a01b1512261e7a464` | The newer layout described here |
 | `914cf3692be9328b257d3c8c479bc3e7add41040` | The first playable game, with the older layout |
 

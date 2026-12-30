@@ -36,7 +36,7 @@ if [[ "$source_branch" == develop ]]; then
   archive=${3:?Preprod requires web.tar}
   [[ -f "$archive" && ! -L "$archive" ]] || { echo 'Expected a regular web.tar.' >&2; exit 1; }
   cp -- "$archive" "$work/web.tar"
-  reviewed=6fe0124c8bc7639cc3bdcd2c6af6973b69fa01822da1dc257189c39b4bd1ef6c
+  reviewed=622f293fc6d400d8f119618f6651f8711718ad5981661444131d0c7f48df75eb
   [[ "$(sha256sum < "$work/web.tar")" == "$reviewed  -" ]] || {
     echo 'Preprod requires the reviewed web archive. See docs/deployment.md.' >&2; exit 1
   }
@@ -44,7 +44,7 @@ if [[ "$source_branch" == develop ]]; then
   tar -xf "$work/web.tar" -C "$work/public"
   git --work-tree="$work" add -f -- public/index.html public/assets
   git update-index --add --cacheinfo 100644 "$(git rev-parse "$sha:site/.htaccess")" public/.htaccess
-  [[ "$(git write-tree --prefix=public/)" == e2213f59ae5baf48c1f73625ff4a11530e7b56af ]] || {
+  [[ "$(git write-tree --prefix=public/)" == 51decc00ee1952234d8527c8f339b7579b030c34 ]] || {
     echo 'Unexpected preprod public tree.' >&2; exit 1
   }
 else
