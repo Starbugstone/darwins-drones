@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { PopoverRoot, PopoverTrigger, PopoverContent, PopoverClose, PopoverPortal } from 'reka-ui'
 import Icon from './components/Icon.vue'
 import Portrait from './shell/Portrait.vue'
 import { useGuestView } from './shell/guestView'
+import { creditsHash } from './shell/credits'
 import { trainingLink } from './shell/panel'
 import Notices from './notices/Notices.vue'
 import { useDisplayPreferences } from './displayPreferences'
@@ -21,6 +22,7 @@ const browserLang = /^fr(?:-|$)/i.test(navigator.language) ? 'fr' : 'en'
 const { lang, large, reduced, use2d, health, syncMotion } = useDisplayPreferences(browserLang, motion.matches)
 const displayOpen = ref(false)
 const main = ref<HTMLElement>()
+const notices = ref<InstanceType<typeof Notices>>()
 const destinations = ['training', 'bot', 'record', 'workshop', 'profile'] as const
 // The three bot pages share one kept-alive hub, so switching tabs keeps its state.
 const pageKey = computed(() => ['bot', 'record', 'workshop'].includes(String(route.name)) ? 'hub' : String(route.name))
@@ -55,7 +57,14 @@ const graphicsStatus = computed(() => {
 
 function motionChanged() { syncMotion(motion.matches) }
 motion.addEventListener('change', motionChanged)
+// Also runs when the link is pressed again on the page it leads to.
+const stopCredits = useRouter().afterEach(async to => {
+  if (to.hash !== creditsHash) return
+  await nextTick()
+  notices.value?.show()
+})
 onBeforeUnmount(() => {
+  stopCredits()
   motion.removeEventListener('change', motionChanged)
   session.cancel()
 })
@@ -67,7 +76,7 @@ watchEffect(() => {
   document.title = t.value[page] + ' · Darwin’s Drones'
 })
 watch(pageKey, async (_, previous) => {
-  if (!previous || previous === 'undefined') return
+  if (!previous || previous === 'undefined' || route.hash === creditsHash) return
   await nextTick()
   main.value?.focus({ preventScroll: true })
 })
@@ -123,7 +132,7 @@ watch(pageKey, async (_, previous) => {
                 <p id="graphics-hint">{{ t.graphicsHint }}</p>
                 <p id="graphics-status" role="status" data-testid="graphics-status" :data-renderer="renderer ?? 'off'">{{ graphicsStatus }}</p>
               </div>
-              <PopoverClose as-child><RouterLink :to="{ name: 'profile' }">{{ t.credits }}</RouterLink></PopoverClose>
+              <PopoverClose as-child><RouterLink :to="{ name: 'profile', hash: creditsHash }">{{ t.credits }}</RouterLink></PopoverClose>
             </PopoverContent>
           </PopoverPortal>
         </PopoverRoot>
@@ -137,5 +146,5 @@ watch(pageKey, async (_, previous) => {
       </KeepAlive>
     </RouterView>
   </main>
-  <Notices v-if="pageKey !== 'training'" :lang />
+  <Notices v-if="pageKey !== 'training'" ref="notices" :lang />
 </template>

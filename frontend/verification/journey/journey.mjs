@@ -2075,6 +2075,28 @@ async function creditsFocus(page, run, state, summary, expected) {
   assert(ring.near.every(text => text.width > 0 && text.height > 0), 'Empty text beside the focus: ' + state)
 }
 
+// The flight fills Training, which has no footer. Display settings leads from there to the open credits.
+async function creditsLink(page, run) {
+  const title = run.fr ? 'Crédits et licences' : 'Credits and licenses'
+  const footer = page.getByTestId('notices')
+  await trainingPage(page)
+  assert.equal(await footer.count(), 0)
+  const menu = await graphicsMenu(page, run)
+  const link = menu.panel.getByRole('link', { name: title, exact: true })
+  if (run.fr) await link.tap()
+  else await link.press('Enter')
+  const toggle = footer.getByText(title, { exact: true })
+  await toggle.and(page.locator(':focus')).waitFor()
+  await menu.panel.waitFor({ state: 'hidden' })
+  assert(await toggle.and(page.locator(':focus')).isVisible(), 'Closing the settings took the focus from the credits')
+  const first = footer.locator('section summary').first()
+  assert(await first.isVisible(), 'The link left the credits closed')
+  const { y, height } = await toggle.boundingBox()
+  assert(y >= 0 && y + height <= page.viewportSize().height, 'The credits opened off the screen')
+  await toggle.press('Enter')
+  assert(await first.isHidden())
+}
+
 async function credits(page, run) {
   const viewport = page.viewportSize()
   const footer = page.getByTestId('notices')
@@ -2761,7 +2783,10 @@ async function journey(page, run) {
   await compare(page, run)
   await editors(page, run)
   await invitation(page, run)
-  if (!run.fallback) await credits(page, run)
+  if (!run.fallback) {
+    await creditsLink(page, run)
+    await credits(page, run)
+  }
   await brainPage(page, run, next.name)
   await inspectBrain(page, run, next, random)
   await page.reload()
