@@ -98,7 +98,7 @@ Preprod keeps the game it has, so players notice nothing. Every way out is a rer
 | A download, an install or a timeout failed | Choose **Re-run all jobs** on the newest `develop` run. |
 | `deploy-preprod has moved since the save rehearsal` | The same. Another run published first, so saves must be rehearsed from that game. |
 | The script can't find a control that a player can see and use | Fix the script in a pull request, so that it accepts both the old and the new control. Merging the fix publishes the game. |
-| `Stopped`, while playing **the game already on preprod** | Skip that game once, as described below. |
+| `Stopped`, while playing **the game already on preprod** | First check that an unrelated pull request stops there too. If only this one does, make its scripts accept both the old and the new control. Otherwise skip that game once, as described below. |
 | `Stopped`, while playing **the new release** | Fix the new game. |
 | `Stopped`, while playing **the game already on preprod, after a rollback** | Fix the new game. It left a save that the other game can't use, so players would lose progress after a rollback. **Never skip a game for this.** |
 
@@ -337,7 +337,7 @@ control enable
 
 `controller.php` is `deploy.php` from the private repository `Starbugstone/test-auto-deploy` at commit `9e94f20`, with three fixes made here:
 
-- It refuses links in the public files before it copies or writes anything there, in all three profiles. The original wrote `release.txt` first, so a link with that name could change a file outside the release.
+- It refuses links in the public files before it writes to them, in all three profiles. The original wrote `release.txt` first, so a link with that name could change a file outside the release. The Vite profiles check before they copy. The `custom` profile, which this project uses, checks after its [build step](../scripts/o2switch/build.sh). That step copies into a new, empty folder and keeps links as links, so it can't write through one.
 - It deletes only old release logs. The original could also delete `cron.log` and `control.log`.
 - It moves `control.log` to `control.log.previous` above 1 MB, as `run.sh` does for `cron.log`. The original stopped recording there for good at 2 MB.
 

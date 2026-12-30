@@ -31,7 +31,7 @@ If you built the game, use the commit that the [build guide](build.md#prepare-a-
 		engine frontend/src arcade workshop-preview profile-preview
 	```
 
-These steps also work after a rollback, because each release keeps its own marker. Preprod served a [pinned version](../deployment.md#how-a-game-reaches-preprod) until 30 December 2026. If the marker starts with `97299e27` or an older commit, its `scripts/build-preprod.sh` names the game's source after `revision=`.
+These steps also work after a rollback, because each release keeps its own marker. Preprod served a [pinned version](../deployment.md#how-a-game-reaches-preprod) until 30 December 2026. If the marker starts with `a334312a` or an older commit, its `scripts/build-preprod.sh` names the game's source after `revision=`.
 
 ## Find the newer screens
 
