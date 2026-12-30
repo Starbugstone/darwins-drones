@@ -310,7 +310,7 @@ svg { display: block; position: absolute; inset: 0; overflow: visible; }
   gap: .05rem;
   min-width: 5.4rem;
   min-height: 2.75rem;
-  padding: .3rem .6rem;
+  padding: .3rem .4rem;
   transform: translateX(-50%);
   border: 1px solid transparent;
   border-radius: 6px;
@@ -322,7 +322,7 @@ svg { display: block; position: absolute; inset: 0; overflow: visible; }
 .heading:hover { background: var(--raised); }
 .heading[aria-pressed=true] { border-color: var(--cyan); background: var(--raised); }
 .heading[aria-pressed=true] strong { color: var(--cyan); }
-.tall .heading { transform: none; display: flex; align-items: center; gap: .5rem; min-height: 2.75rem; border-color: var(--line); background: #0b1830; }
+.tall .heading { transform: none; display: flex; align-items: center; gap: .5rem; min-height: 2.75rem; padding: .3rem .6rem; border-color: var(--line); background: #0b1830; }
 .looks line { stroke: var(--line); }
 .looks .positive, .edges .positive { stroke: var(--plus); }
 .looks .negative, .edges .negative { stroke: var(--minus); stroke-dasharray: 5 4; }

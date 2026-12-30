@@ -48,8 +48,9 @@ function wide(width: number): MapGeometry {
   const pip = { x: 92, y: top + 88 }
   const first = pip.x + longLine
   // Each gap keeps its labels apart at the narrowest width, then takes a share of what is left.
+  // The last one also has two long headings over it: Décodeur and Propulseurs.
   const spare = width - narrow
-  const encoder = first + 84 + spare * 0.2
+  const encoder = first + 64 + spare * 0.2
   const memory = encoder + 177 + spare * 0.25
   const decoder = memory + 137 + spare * 0.3
   const ring = { x: memory, y: top + 262, radius: ringSize }
@@ -57,7 +58,7 @@ function wide(width: number): MapGeometry {
     x: x + (i % 2 ? zigzag : -zigzag), y: ring.y + (i - (count - 1) / 2) * step,
   }))
   const x: Record<Layer, number> = {
-    input: pip.x + 30, encoder, memory, decoder, output: decoder + 96 + spare * 0.2,
+    input: pip.x + 30, encoder, memory, decoder, output: decoder + 116 + spare * 0.2,
   }
   const jets = { x: x.output, y: ring.y }
   return {
