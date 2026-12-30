@@ -128,7 +128,7 @@ const renderer = createRenderer<object, object>({
   parentNode: () => null, nextSibling: () => null,
 })
 let unmount: (() => void) | undefined
-function mount() {
+function mount(keepAlive = true) {
   const pinia = createPinia()
   setActivePinia(pinia)
   const session = useSession()
@@ -141,7 +141,9 @@ function mount() {
       return () => h('div')
     },
   }
-  const app = renderer.createApp(() => h(KeepAlive, null, { default: () => active.value ? h(panel) : h('aside') }))
+  const app = renderer.createApp(() => keepAlive
+    ? h(KeepAlive, null, { default: () => active.value ? h(panel) : h('aside') })
+    : h(panel))
   app.use(pinia)
   app.mount({})
   unmount = () => app.unmount()
@@ -317,8 +319,21 @@ it('aborts on close, page deactivation, document hiding, and unmount', async () 
   expect(state.value).toEqual({ status: 'idle' })
 })
 
+it('ignores a queued refresh after a non-cached panel unmounts', async () => {
+  const { session, open, state, refresh } = mount(false)
+  await session.chooseBot()
+  open.value = true
+  const queued = Promise.resolve().then(refresh)
+  unmount!()
+  unmount = undefined
+  await queued
+  expect(workers).toHaveLength(1)
+  expect(workers[0].terminate).toHaveBeenCalledOnce()
+  expect(state.value).toEqual({ status: 'idle' })
+})
+
 it('clears the same bot immediately on a library switch even before selection metadata changes', async () => {
-  const { session, open, state } = mount()
+  const { session, open, state, refresh } = mount()
   // The account build publishes this key before clearing the old selection.
   const account = Object.assign(session, { libraryKey: 0 })
   await session.chooseBot()
@@ -326,6 +341,8 @@ it('clears the same bot immediately on a library switch even before selection me
   const late = workers[0].onmessage!.bind(workers[0])
   account.libraryKey++
   expect(workers[0].terminate).toHaveBeenCalledOnce()
+  refresh()
+  expect(workers).toHaveLength(1)
   late(new MessageEvent('message', { data: { champion: JSON.stringify(champion()) } }))
   expect(state.value).toEqual({ status: 'unavailable' })
   await session.chooseBot('a')
@@ -333,6 +350,8 @@ it('clears the same bot immediately on a library switch even before selection me
   expect(state.value.status).toBe('ready')
   hide(true)
   account.libraryKey++
+  hide(false)
+  expect(workers).toHaveLength(2)
   expect(state.value).toEqual({ status: 'unavailable' })
 })
 

@@ -28,6 +28,7 @@ export function useBrainInspection(open: () => boolean) {
   const library = () => 'libraryKey' in session ? session.libraryKey : undefined
   let pending: AbortController | undefined
   let inspected: symbol | undefined
+  let retired: symbol | undefined
   let attempted = false
 
   function stop() {
@@ -54,10 +55,11 @@ export function useBrainInspection(open: () => boolean) {
   }
 
   function refresh() {
+    if (!shown() || !visible.value) return
     const bot = session.memory.selected
     const key = session.brainCheckpoint
     const owner = library()
-    if (!shown() || !visible.value || !key || !bot) return
+    if (!key || key === retired || !bot) return
     stop()
     attempted = true
     const request = new AbortController()
@@ -89,11 +91,16 @@ export function useBrainInspection(open: () => boolean) {
     shown, visible, library, () => shown() ? session.memory : undefined,
     () => shown() ? session.brainCheckpoint : undefined, () => shown() && session.incompatibleSave,
   ], ([show, inTab, owner, view, key, incompatible], [, , priorOwner, priorView, priorKey]) => {
+    // The library key changes before the previous selection is cleared.
+    // A tab becoming visible or a queued refresh must not reopen that copy.
+    if (owner !== priorOwner) {
+      retired = priorKey ?? session.brainCheckpoint
+      return clear(show ? 'unavailable' : 'idle')
+    }
     if (!show || !view) return clear('idle')
-    if (owner !== priorOwner) return clear('unavailable')
     if (incompatible || view.issue === 'incompatible') return clear('incompatible')
     const bot = view.selected
-    if (!key || !bot || view.status === 'loading' || view.status === 'failed') return clear('unavailable')
+    if (!key || key === retired || !bot || view.status === 'loading' || view.status === 'failed') return clear('unavailable')
     if (bot.id !== priorView?.selected?.id) clear('unavailable')
     const changed = key !== priorKey
     if (changed || !inTab) stop()
@@ -121,6 +128,7 @@ export function useBrainInspection(open: () => boolean) {
   onActivated(() => { active.value = true })
   onDeactivated(() => { active.value = false })
   onScopeDispose(() => {
+    active.value = false
     if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', visibility)
     clear('idle')
   })
