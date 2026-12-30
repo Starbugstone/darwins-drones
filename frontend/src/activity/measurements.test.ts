@@ -137,9 +137,10 @@ it('uses only recorded memory at or before replay time and holds the last sample
 describe('recorded jets and HP', () => {
   const en = formats('en')
   const frames = [
-    { t: 0, choices: [0, 0, 0, 0], hp: 100 },
-    { t: 67, choices: [.6, 0, .125, .8], hp: 72 },
-    { t: 92, choices: [1, .2, 0, .5], hp: 0 },
+    { t: 0, choices: [0, 0, 0, 0], jets: [0, 0, 0, 0], hp: 100 },
+    // The answers differ from the power. Only the power counts here.
+    { t: 67, choices: [.6, .48, .9, 1], jets: [.6, 0, .125, .8], hp: 72 },
+    { t: 92, choices: [1, .2, 0, .5], jets: [1, 0, 0, .3], hp: 0 },
   ]
 
   it('reads the same frame as memory when scrubbing, including idle and terminal zero HP', () => {
@@ -163,7 +164,7 @@ describe('recorded jets and HP', () => {
     for (const jet of ['up', 'down', 'left', 'right'] as const) expect(readings[jet]).toBeUndefined()
     expect(readings.health?.display).toBe('100')
     expect(replayReadings(undefined, en).health).toBeUndefined()
-    expect(replayReadings({ choices: [.4, .6] }, en)).toStrictEqual(replayReadings(undefined, en))
-    expect(replayReadings({ choices: [NaN, 1.1, -.1, 2] }, en)).toStrictEqual(replayReadings(undefined, en))
+    expect(replayReadings({ jets: [.4, .6] }, en)).toStrictEqual(replayReadings(undefined, en))
+    expect(replayReadings({ jets: [NaN, 1.1, -.1, 2] }, en)).toStrictEqual(replayReadings(undefined, en))
   })
 })

@@ -162,7 +162,7 @@ const comparison = (() => {
     const angle = lookAngle(i)! * Math.PI / 180
     return [pose.x + Math.cos(angle) * lookRange(i)! / 2, pose.y + Math.sin(angle) * lookRange(i)! / 2]
   })
-  const frame = (t: number) => ({ t, ...pose, hp: 80, memory: new Array(16).fill(0.5), choices: [0.2, 0.9, 0, 0.5], rays })
+  const frame = (t: number) => ({ t, ...pose, hp: 80, memory: new Array(16).fill(0.5), choices: [0.2, 0.9, 0, 0.5], jets: [0.2, 0.75, 0, 0], rays })
   const stats = { trials: 8, completion: 1, progress: 1, meanHp: 90, medianMs: 4200 }
   const latest = { finished: true, hp: 80, ms: 67, tape: { frames: [frame(0), frame(67)] } }
   return { seed: 77, early: latest, latest, earlyStats: stats, latestStats: stats }
@@ -464,9 +464,10 @@ for (const lang of ['en', 'fr'] as const) {
         await unit(name, index).parentElement!.parentElement!.fire('onPointerleave')
         expect([lines(), tip()]).toEqual([resting, undefined])
 
-        // Arrow keys reach it from the unit beside it.
+        // Arrow keys reach it from the unit beside it. The jets stand in a cross, so each has its own key.
+        const key = name === 'output' ? index ? 'ArrowRight' : 'ArrowUp' : 'ArrowLeft'
         unit(name, (index + 1) % sizes[name]).focus()
-        await unit(name, (index + 1) % sizes[name]).fire('onKeydown', { key: 'ArrowLeft' })
+        await unit(name, (index + 1) % sizes[name]).fire('onKeydown', { key })
         expect(active?.props['data-unit']).toBe(`${name}-${index}`)
         expect([lines(), tip()], `keyboard on ${name} ${index}`).toEqual([count, named])
         await unit(name, index).fire('onBlur')

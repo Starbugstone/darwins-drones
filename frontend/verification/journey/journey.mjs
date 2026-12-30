@@ -545,6 +545,11 @@ async function soundShows(control, state) {
   assert.equal(await control.getAttribute('aria-pressed'), String(state !== 'off'))
 }
 
+// The player turned the sound off beside the first flight. Until soundRemembered, nothing may bring it back.
+async function soundStaysOff(page, run, when) {
+  assert.equal(await flightSound(page, run).getAttribute('data-speaker'), 'off', 'Sound came back on ' + when)
+}
+
 // Browsers hold sound back until the player does something. Until then it is on, and no trouble to report.
 async function firstSound(page, control, gesture) {
   await soundShows(control, 'waiting')
@@ -707,8 +712,10 @@ async function phonePlayback(page, run) {
     const box = el.getBoundingClientRect()
     return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
   }), 'Compare is out of reach')
+  await soundStaysOff(page, run, 'before Compare')
   await compare.tap()
   assert.equal(await compare.getAttribute('aria-pressed'), 'true')
+  await soundStaysOff(page, run, 'with Compare')
   assert.equal(await timeline(page).inputValue(), '0', 'Reduced motion started the comparison')
   const controls = async () => page.evaluate(() => {
     const buttons = [...document.querySelectorAll('.camera button, .timeline > button, .strip .sound button')]
@@ -725,6 +732,7 @@ async function phonePlayback(page, run) {
   const ready = await controls()
   await playFromTimeline(page, run)
   await page.waitForFunction(() => document.querySelector('.timeline input')?.valueAsNumber > 0)
+  await soundStaysOff(page, run, 'with Play')
   const playing = await controls()
   run.phonePlayback = { before, ready, playing }
   for (const state of [ready, playing]) {
@@ -1864,6 +1872,7 @@ async function train(page, run) {
   await page.reload()
   assert.deepEqual(await checkpoint(page, run.fr), stopped, 'Reload changed a stopped level')
   await stoppedChoices(page, run.fr)
+  await soundStaysOff(page, run, 'after a reload')
   await checkLength(page, total, 2)
   const restored = await customChoices(page, run.custom.picks, shortEdits, true)
   assert.deepEqual(restored, run.custom, 'Saved choices changed on reload')
@@ -1901,14 +1910,14 @@ function checkReadings(fields, fr, ms, frame) {
   const jets = fr ? ['Haut', 'Bas', 'Gauche', 'Droite'] : ['Up', 'Down', 'Left', 'Right']
   const percent = new Intl.NumberFormat(fr ? 'fr' : 'en', { style: 'percent', maximumFractionDigits: 1 })
   assert(frame.t >= 0 && frame.t <= ms, 'Missing worker frame at ' + ms)
-  assert.equal(frame.choices?.length, 4, 'Expected four recorded jets')
+  assert.equal(frame.jets?.length, 4, 'Expected four recorded jets')
   for (const [index, jet] of jets.entries()) {
     const text = fields[jet]
     assert.match(text, fr ? /^\d+(,\d)?\s%$/ : /^\d+(\.\d)?%$/, jet + ' jet')
     const value = parseFloat(text.replace(',', '.'))
     assert(value <= 100, jet + ' jet out of range')
     if (!ms) assert.equal(value, 0, jet + ' must start idle')
-    assert.equal(text, percent.format(frame.choices[index]), jet + ' at worker frame ' + frame.t)
+    assert.equal(text, percent.format(frame.jets[index]), jet + ' at worker frame ' + frame.t)
   }
   const hp = fields[fr ? 'PV' : 'HP']
   assert.match(hp, /^\d+$/)

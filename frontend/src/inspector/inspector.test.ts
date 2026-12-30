@@ -8,10 +8,11 @@ import type { InspectionState } from '../brain-data'
 import { useSession } from '../session'
 import { copy, formats, inputReading, lookName } from './copy'
 import { curve, mapGeometry, narrow, traceLayout } from './geometry'
-import { blockRange, blocks, layers, lookAngle, lookCount, lookRange, matrix, parameterCount, sizes, startRange, type BlockName, type Layer } from './layout'
+import { blockRange, blocks, inputAt, layers, lookAngle, lookCount, lookRange, matrix, parameterCount, sizes, startRange, type BlockName, type Layer } from './layout'
 import { compare, exact, histogram, links, markScale } from './network'
 import { closest, neighbour, readFlight } from './recording'
 import { championTests } from './results'
+import DetailPanel from './DetailPanel.vue'
 import FlightMemory from './FlightMemory.vue'
 import NetworkInspector from './NetworkInspector.vue'
 import NetworkMap from './NetworkMap.vue'
@@ -121,13 +122,13 @@ it('summarises blocks without losing values', () => {
 })
 
 const frame = (t: number, extra: Partial<Frame> = {}) =>
-  ({ t, hp: 90, memory: new Array(16).fill(0.25), choices: [0.2, 0.9, 0, 0.4], ...extra }) as Frame
+  ({ t, hp: 90, memory: new Array(16).fill(0.25), choices: [0.2, 0.9, 0, 0.4], jets: [0.2, 0.75, 0, 0], ...extra }) as Frame
 const run = (frames: Frame[]) => ({ finished: true, hp: 90, ms: 4200, tape: { frames } }) as unknown as Run
 
 it('shows a recording only from samples with every reading', () => {
-  const flight = readFlight(run([frame(0), frame(100, { memory: undefined }), frame(200, { choices: [0.5, 2, 0, 0] }), frame(300)]))!
+  const flight = readFlight(run([frame(0), frame(100, { memory: undefined }), frame(200, { choices: [0.5, 2, 0, 0] }), frame(250, { jets: undefined }), frame(300)]))!
   expect(flight.moments.map(({ t }) => t)).toEqual([0, 300])
-  expect(flight).toMatchObject({ end: 300, missing: 2 })
+  expect(flight).toMatchObject({ end: 300, missing: 3 })
   expect(readFlight(run([frame(0), frame(100, { memory: [Number.NaN] })]))).toBeUndefined()
   expect(readFlight()).toBeUndefined()
 })
@@ -203,8 +204,19 @@ for (const lang of ['en', 'fr'] as const) it(`writes each jet's name and power b
   const labels = html.match(/<g class="labels"[\s\S]*?<\/svg>/)![0]
   const words = [...labels.matchAll(/<text[^>]*>\s*([^<]*?)\s*<\/text>/g)].map(([, word]) => word)
   for (const name of copy[lang].jets) expect(words).toContain(name)
-  expect(words.slice(-4)).toEqual([0.2, 0.9, 0, 0.4].map(formats(lang).percent))
+  expect(words.slice(-4)).toEqual([0.2, 0.75, 0, 0].map(formats(lang).percent))
 })
+
+it.each([['en', 'Answer now', '0.40', 'Jet at 0%'], ['fr', 'Réponse actuelle', '0,40', 'Propulseur à 0\u202f%']] as const)(
+  'tells Pip’s answer apart from the power of the jet in %s', async (lang, label, answer, power) => {
+    const { moments } = readFlight(run([frame(0), frame(100)]))!
+    const target = { layer: 'output', index: 3 } as const
+    const html = await renderToString(h(DetailPanel, { parameters: new Float32Array(parameterCount), gate: 'candidate', scale: 1, lang, target, moment: moments[1] }))
+    const now = html.match(/<p class="now"[\s\S]*?<\/p>/)![0].replace(/<[^>]*>/g, '').replace(/\s+/g, ' ')
+    expect(now.trim()).toBe(`${label} ${answer}${power}`.replace(/\s+/g, ' '))
+    // Her next decision reads the answer again, never the power.
+    expect(inputReading(moments[1]!.inputs, inputAt.jets + 3, copy[lang], formats(lang))).toEqual({ value: 0.4, text: answer, measured: copy[lang].ownAnswer })
+  })
 
 it('steps through every sample from the keyboard', () => {
   const { moments } = readFlight(run([0, 67, 133, 200].map(t => frame(t))))!

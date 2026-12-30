@@ -76,7 +76,7 @@ const now = computed(() => {
   if (!props.moment || !unit.value) return
   const { layer, index } = unit.value
   if (layer === 'memory') return { value: props.moment.memory[index]!, text: fmt.value.signed(props.moment.memory[index]!), measured: '' }
-  if (layer === 'output') return { value: props.moment.jets[index]!, text: fmt.value.percent(props.moment.jets[index]!), measured: '' }
+  if (layer === 'output') return { value: props.moment.choices[index]!, text: fmt.value.plain(props.moment.choices[index]!), measured: text.value.jetAt(fmt.value.percent(props.moment.jets[index]!)) }
   if (layer === 'input') return inputReading(props.moment.inputs, index, text.value, fmt.value)
   return { value: undefined, text: text.value.notRecorded, measured: '' }
 })
@@ -137,7 +137,7 @@ async function open(target?: Target) {
         </div>
       </div>
       <p>{{ unit?.layer === 'input' ? inputNote(unit.index, text) : text.about[layer] }}</p>
-      <p v-if="now" class="now">{{ text.now }} <strong><data data-testid="network-now" :value="now.value">{{ now.text }}</data></strong><small v-if="now.measured">{{ now.measured }}</small></p>
+      <p v-if="now" class="now">{{ layer === 'output' ? text.answerNow : text.now }} <strong><data data-testid="network-now" :value="now.value">{{ now.text }}</data></strong><small v-if="now.measured">{{ now.measured }}</small></p>
 
       <div v-if="layer === 'memory'" class="choice">
         <div class="segments" role="group" :aria-label="text.gateLabel">

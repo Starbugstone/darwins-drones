@@ -303,18 +303,18 @@ async function checkFlight(page, fr, tape, views) {
       await network(page, 'input').first().waitFor()
     }
     await checkSensors(sample, fr, pilots[1])
-    await checkJets(page, fr, pilots[1].choices)
+    await checkJets(page, fr, pilots[1].jets)
   }
 }
 
-// The four jets keep their names on the map, with the power Pip asked for beside each one.
-async function checkJets(page, fr, choices) {
+// The four jets keep their names on the map, with the power each one gives beside it.
+async function checkJets(page, fr, jets) {
   const percent = new Intl.NumberFormat(fr ? 'fr' : 'en', { style: 'percent', maximumFractionDigits: 1 })
   const names = fr ? ['Haut', 'Bas', 'Gauche', 'Droite'] : ['Up', 'Down', 'Left', 'Right']
   const labels = page.locator('.map .labels')
   const shown = (await labels.locator('.strong').allTextContents()).map(text => text.trim())
   assert.deepEqual(shown.slice(-4), names, 'Wrong jet names')
-  assert.deepEqual(await labels.locator('.power').allTextContents(), choices.map(percent.format), 'Wrong jet power')
+  assert.deepEqual(await labels.locator('.power').allTextContents(), jets.map(percent.format), 'Wrong jet power')
 }
 
 // Read only the four requested scalars from the application's own inspection

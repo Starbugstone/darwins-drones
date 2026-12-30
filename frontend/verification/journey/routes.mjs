@@ -22,7 +22,7 @@ export function observeRoutes(offsets) {
         const frame = tape.frames.findLast(frame => frame.t <= ms)
         // Only the latest champion's recording appears in Brain.
         const rayLengths = index === 1 ? frame?.rays.map(([x, y]) => Math.hypot(x - frame.x, y - frame.y)) : undefined
-        return { t: frame?.t, hp: frame?.hp, choices: frame?.choices, memory: frame?.memory, rayLengths }
+        return { t: frame?.t, hp: frame?.hp, jets: frame?.jets, memory: frame?.memory, rayLengths }
       }),
     }))
   }

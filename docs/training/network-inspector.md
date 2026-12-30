@@ -45,7 +45,7 @@ Your choice changes the map. **Learned weights** and **Compare winners** also ch
 4. Read **Chosen value**, then **Column** and **Row**. Below them are the exact value and its **Index** in the save.
 5. Select **Open** with the unit's name to see its largest incoming weights. For the full list, expand **All … incoming weights and the bias**. The number depends on the unit.
 
-**Column** is what the unit reads, and **Row** is the unit. In the encoder block, **Input 5** is the short sensor at 112.5°, behind and above Pip. In row **E20**, that square is the weight encoder unit 20 gives to that sensor. Inputs are numbered from 0 to 30. Column **b** holds each unit's bias. The buttons wrap round at each edge.
+**Column** is what the unit reads, and **Row** is the unit. In the encoder block, **Input 5** is the short sensor at 112.5°, to the left of and above Pip. In row **E20**, that square is the weight encoder unit 20 gives to that sensor. Inputs are numbered from 0 to 30. Column **b** holds each unit's bias. The buttons wrap round at each edge.
 
 Until you choose a square, the page shows **Largest weight here**. That reading leaves out the biases.
 
@@ -86,11 +86,21 @@ Memory belongs to a flight, so the save leaves it out. Pip starts each flight wi
 
 1. Select **Short-term memory**. If you can't, this champion has no recording in this tab.
 2. Select **Play the recording**, or move **Time in the flight**.
-3. Watch the dots for the sensors, the memory, and the four jets. The jets form a small cross around Pip: **Up**, **Down**, **Left**, and **Right**, each with the power she asks for in percent. Lines show each weight multiplied by its memory value.
-4. Under **The flight over time**, compare the rows. A brighter sensor row means a longer clear line. Memory values run from −1 to +1. In units **M1** to **M16**, a bar above the line is positive and a bar below it is negative. The four jets run from 0 to 1, so their bars only rise.
+3. Watch the dots for the sensors, the memory, and the four jets. The jets form a small cross around Pip: **Up**, **Down**, **Left**, and **Right**, each with its power in percent. A jet at rest shows 0%. Lines show each weight multiplied by its memory value.
+4. Under **The flight over time**, compare the rows. A brighter sensor row means a longer clear line. Memory values run from −1 to +1. In units **M1** to **M16**, a bar above the line is positive and a bar below it is negative. A taller jet bar means more power, and no bar means that the jet is off.
 5. Open **All 31 inputs in this sample** to read each number. **Value** is what the network reads. **Measured** is the same reading in the game. Distances start at Pip's centre. She is 2.5 units wide, so an obstacle 1.25 units away touches her.
 
-The sensors belong to the moment shown. The memory and jets come from the decision just before it, up to 1/30 of a second earlier. A real jet needs a moment to reach the power Pip asks for, so [the puffs in the replay](pip-reactions.md#read-the-four-jets) can lag behind. The flight ends at the last sample, so no decision follows its sensor readings.
+The sensors and the power of the jets belong to the moment shown, so the jets match [the puffs in the replay](pip-reactions.md#read-the-four-jets). The memory and Pip's answers come from the decision just before it, up to 1/30 of a second earlier. The flight ends at the last sample, so no decision follows its sensor readings.
+
+### An answer isn't the power of a jet
+
+The network gives one answer from 0 to 1 for each jet. Select a jet in the cross to see both numbers, such as **Answer now** 0.48 with **Jet at 0%** beside it. In French, they are **Réponse actuelle** and **Propulseur à 0 %**.
+
+- **Up** takes its answer as its power, because it has to hold Pip against gravity.
+- **Down**, **Left**, and **Right** stay off up to 0.5, then climb to full power at 1. An untrained brain answers near 0.5 for everything. Without this rule, all four jets would push against each other all the time.
+- The power builds up and fades smoothly, so it follows a new answer a little later.
+
+At her next decision, Pip reads her own answers again, not the power. They are inputs 26 to 29, **Last answer, up** to **Last answer, right** (**Dernière réponse, haut** to **Dernière réponse, droite**).
 
 The recording leaves out Pip's speed and next marker, and the activity of the encoder, gates, and decoder. The page keeps those blank. Every sample must hold all 22 sensor lines. If any are missing, the page rejects the whole recording and still shows the weights.
 

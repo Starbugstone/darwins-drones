@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { copy } from '../../src/inspector/copy.ts'
 import { labels } from '../../src/setup/labels.ts'
 import { flightRadius } from '../../src/stage/hitbox.ts'
 import { makeCamera } from '../../src/stage/replay.ts'
@@ -41,5 +42,12 @@ describe('values copied from the engine', () => {
     const points = engine(score, /\bweights\.checkpoint \* ([\d.]+) \*/g)
     expect(labels[lang].guide.match(/(\d+) points/)?.[1],
       `Give the checkpoint points from ${score} in frontend/src/setup/labels.ts.`).toBe(String(points))
+  })
+
+  it.each([['en', /\boff up to ([\d.]+)/], ['fr', /éteints jusqu’à ([\d,]+)/]])('the %s jet text gives the answer that starts a side jet', (lang, limit) => {
+    const motion = 'engine/experiment/src/game/motion.rs'
+    const slope = engine(motion, /\bchoice: f32\| \(([\d.]+) \* choice - 1\.0\)\.max\(0\.0\)/g)
+    expect(Number(copy[lang].about.output.match(limit)?.[1].replace(',', '.')),
+      `Give the limit from powers() in ${motion} in frontend/src/inspector/copy.ts.`).toBe(1 / slope)
   })
 })

@@ -67,7 +67,7 @@ The replay works without sound.
 
 Pip has four jets on her ring. Each one is named after the way it pushes her, and its puff leaves on the other side. When she flies to the right, look for the puff on her left.
 
-- A longer, wider, brighter puff means more power. A jet at rest has no puff.
+- A longer, wider, brighter puff means more power. A weak jet leaves only a small, faint puff, and a jet at rest leaves none.
 - In **Compare**, the champion with the solid line has whole puffs. The one with the dashed line has puffs in three beads, so you can tell them apart without colour.
 - In **Group**, every pilot has her own puffs. Those of the first pilot are the brightest.
 

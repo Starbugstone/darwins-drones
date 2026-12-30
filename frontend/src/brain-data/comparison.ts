@@ -36,7 +36,7 @@ function recorded(run: Run) {
       frames[0]?.t !== 0 || frames.at(-1)?.t !== run.ms || frames.at(-1)?.hp !== run.hp) return false
   return frames.every((frame, i) => frame && Number.isInteger(frame.t) && (!i || frame.t > frames[i - 1]?.t) &&
     [frame.x, frame.y, frame.a].every(Number.isFinite) && between(frame.hp, 0, 100) &&
-    tuple(frame.memory, 16, -1, 1) && tuple(frame.choices ?? [], 4, 0, 1) &&
+    tuple(frame.memory, 16, -1, 1) && tuple(frame.choices ?? [], 4, 0, 1) && tuple(frame.jets ?? [], 4, 0, 1) &&
     Array.isArray(frame.rays) && frame.rays.length === 22 && frame.rays.every(point))
 }
 

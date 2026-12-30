@@ -267,7 +267,7 @@ it('leaves the older champion marked as replaced when the newer metadata cannot 
 function run(ms: number) {
   const frames = [0, ms].map(t => ({
     t, x: 2, y: 1, a: 0, hp: t ? 0 : 100, memory: Array(16).fill(0),
-    choices: [0, 0, 0, 0] as [number, number, number, number], rays: Array.from({ length: 22 }, () => [3, 5]),
+    choices: [0, 0, 0, 0] as [number, number, number, number], jets: [0, 0, 0, 0] as [number, number, number, number], rays: Array.from({ length: 22 }, () => [3, 5]),
   }))
   const tape = {
     length: 128, height: 44, gate: 64, finish: 123, checkpoints: [{ x: 64 }],

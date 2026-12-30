@@ -171,6 +171,8 @@ const tip = computed(() => {
     else if (layer === 'input') {
       const { text: number, measured } = inputReading(props.moment.inputs, index, text.value, fmt.value)
       reading = `${number} · ${measured}`
+    } else if (layer === 'output') {
+      reading = `${text.value.answer(fmt.value.plain(props.moment.choices[index]!))} · ${text.value.jetAt(fmt.value.percent(value))}`
     } else reading = fmt.value.signed(value)
   } else {
     const position = biasIndex(over, props.gate)
@@ -206,7 +208,10 @@ function key(event: KeyboardEvent, { layer, index }: Unit) {
     ? ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] : ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']
   const unitStep = event.key === after ? 1 : event.key === before ? -1 : 0
   const layerStep = event.key === onward ? 1 : event.key === back ? -1 : 0
-  if (unitStep) void move({ layer, index: (index + unitStep + count) % count })
+  // The jets sit around Pip in the engine's order, so each arrow goes to the jet on its side.
+  const side = layer === 'output' ? ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].indexOf(event.key) : -1
+  if (side >= 0 && !(side === index && event.key === back)) void move({ layer, index: side })
+  else if (unitStep) void move({ layer, index: (index + unitStep + count) % count })
   else if (event.key === 'Home') void move({ layer, index: 0 })
   else if (event.key === 'End') void move({ layer, index: count - 1 })
   else if (layerStep) {
