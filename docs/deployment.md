@@ -5,7 +5,7 @@
 | preprod | `develop` | `deploy-preprod` | `https://preprod.darwins-drones.starbugstone.com` | `darwins-drones-preprod` |
 | production | `main` | `deploy-production` | `https://darwins-drones.starbugstone.com` | `darwins-drones-production` |
 
-Work lands on `develop` first. Merging `develop` into `main` updates production.
+Work lands on `develop` first. Only preprod serves the [playable game](https://preprod.darwins-drones.starbugstone.com/). Production stays on the holding page even when `develop` merges into `main`.
 
 **Initial installation (29 December 2026)** — Dot installed both targets with the same static holding page and enabled polling with one cron job each. The host's other cron jobs were verified unchanged.
 
@@ -33,7 +33,9 @@ deploy-<target> branch
 └── source.json     the source branch and commit
 ```
 
-Production keeps exactly [the holding page](../site/index.html) and [the Apache rules](../site/.htaccess). Preprod keeps the same Apache rules and serves the approved fictional mock at `/` with its menu, Studio, mock Club and labelled scripted replay. Its 30 files include both font licences. The host adds `release.txt` to each target. Only `public/` goes into a release.
+Production keeps exactly [the holding page](../site/index.html) and [the Apache rules](../site/.htaccess). Preprod keeps those rules and serves the Vue web build at `/`. Both sites redirect to HTTPS and send `X-Robots-Tag: noindex, nofollow`. The host adds `release.txt` to each target. Only `public/` goes into a release.
+
+**Start training** loads a worker with the Wasm engine embedded. The build also emits a separate copy of the Wasm module. **Credits and licenses** includes both font licences and the library notices. Training stops when the tab closes. Wait for **Saved here** in **Bot memory** before closing. IndexedDB stores bots for this HTTPS origin and browser profile. Offline files and other origins have separate saves. Clearing site data removes progress. There are no accounts, cloud saves or ranked races.
 
 ```text
 ~/apps/darwins-drones-<target>/
@@ -45,19 +47,40 @@ Production keeps exactly [the holding page](../site/index.html) and [the Apache 
 └── current -> releases/<active release>
 ```
 
-[CI](../tests/o2switch/site-test.sh) checks the exact artifact trees and release inventories, the private deployment record, Apache responses and rollback to the previously deployed holding page.
-
 ### Keeping the preview fixed
 
-The publisher reads Git objects from the supplied source commit, even in a shallow checkout. Both targets require the original `site/` tree `d1901b4a097e4cde675937e3cb06ed4c123602b7`. Only `develop` reads `arcade/`, whose tree must match `622ecbaf4024811f9a4763c1fd88a7befdcd3815` from `2d5d2d2b61a69d287b5d53fb8f1ae101502cf0f3`.
+Both targets require the original `site/` tree `d1901b4a097e4cde675937e3cb06ed4c123602b7`. On `main` and pull requests into it, CI tests production without a game build, archive or mock. Production publication reads only the holding site and installer from the source commit.
 
-The fixture independently hashes the 500,216 bytes in the preview and compares every file with the response from Apache. The sorted SHA-256 inventory matches the one reviewed in #15 (`76a98788804847b059040ede40da2b56aa3f0c46f64c1eb8c24e772c55c5c204`).
+On `develop` and pull requests into it, the read-only hosting job also [builds the web game](../scripts/build-preprod.sh) from the frozen source `914cf3692be9328b257d3c8c479bc3e7add41040`. It uses Rust 1.85.0, wasm-bindgen 0.2.100, Node 24.19.0 and the locked dependencies. Future edits to the game do not change this preview. The release ID and `source.json` identify the **deploying commit**, which can be newer than the game source.
 
-Keep further drafts on a separate branch or outside `arcade/`. Any missing, added, edited or mode-changed entry stops preprod publication and leaves the previous artifact in place. To change the preview, obtain fresh owner approval and review the new tree and inventory pins together. On `main` and pull requests into it, if the draft has moved, the preprod fixture verifies refusal and uses two historical holding-page fixtures for the deployment and rollback checks. Production publication never reads the draft.
+1. [Package](../scripts/package-preprod.sh) all of `frontend/dist/` with sorted paths, fixed ownership and timestamps. The tar preserves modes. Its SHA-256 must equal `e8896f481dde3bbbc704df5fcdb0e6edb27c96b8a87aba0e1f30a6a768eae0b6`.
+2. The [disposable deployment](../tests/o2switch/site-test.sh) exercises the real publisher and controller. It checks every file against the [SHA-256 inventory](../tests/o2switch/preprod.sha256), compares Apache responses, [plays one generation and reloads a save](../tests/o2switch/play-preprod.mjs), then restores the previous mock.
+3. Pull requests test the [raw tar transfer](https://github.com/actions/upload-artifact/tree/v7.0.2#permission-loss) by downloading the same run's archive and comparing it byte for byte. Only a successful push check on `develop` passes it to the publish job. The publisher checks the archive hash before extraction and verifies the final `public/` tree `227e6387603cd162880a993dfa3df9e47f34b760` before pushing. Its 13 regular files total 2,409,414 bytes including `.htaccess`. No build runs with write access or on the host.
+
+A missing worker, additional map, hidden entry, link, mode change or different build output stops publication. Review the game revision, archive, inventory and public tree together before changing any pin. If the one-day Actions artifact expires, rerun the full workflow on the current head to rebuild it.
+
+### Test locally
+
+Use Linux with Git, PHP 8.3, Docker and the [game build prerequisites](training/build.md). Run from the repository root. The production fixture works independently with `bash tests/o2switch/site-test.sh production`. The preprod fixture needs Playwright's Chromium system libraries. Both fixtures publish to disposable local repositories and run Apache on loopback.
+
+```bash
+(
+  set -euo pipefail
+  scratch=$(mktemp -d)
+  trap 'rm -rf -- "$scratch"' EXIT
+  export RUSTUP_TOOLCHAIN=1.85.0 PLAYWRIGHT_BROWSERS_PATH="$scratch/browsers" CHROME_BIN=''
+  rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update --target wasm32-unknown-unknown
+  game="$scratch/game"
+  bash scripts/build-preprod.sh "$game"
+  npm ci --prefix "$game/arcade-tests" --ignore-scripts --no-audit --no-fund
+  "$game/arcade-tests/node_modules/.bin/playwright" install --only-shell chromium
+  bash tests/o2switch/site-test.sh preprod "$game"
+)
+```
 
 ## How a release goes live
 
-1. GitHub Actions runs [`ci.yml`](../.github/workflows/ci.yml) on a push to `develop` or `main`. If every check passes and the commit is still the head of its branch, it publishes the artifact with the workflow's own short-lived token. Pull requests publish nothing.
+1. GitHub Actions runs [`ci.yml`](../.github/workflows/ci.yml) on a push to `develop` or `main`. If every check passes and the commit is still the head of its branch, it publishes the artifact with the workflow's own short-lived token. Pull requests never publish to a deployment branch.
 2. On o2switch, each target has a cron job that runs its own controller every minute. The controller fetches its artifact branch, and refuses an artifact whose `source.json` names the other source branch.
 3. It copies `public/` into a new release directory and adds `release.txt`. Nothing is built on the host.
 4. It switches the `current` symlink, then runs the [health check](#health-check). If that fails, it switches back.
@@ -102,9 +125,11 @@ curl --fail --silent --show-error "https://$host/" | grep -c '<html'
 
 Dot's temporary `holding/public` and the bootstrap page have no `release.txt`. A successful release of the `site/` holding page does have one and can pass health checks after rollback.
 
+The controller checks static delivery only. After a preprod release, verify the expected source prefix, HTTPS redirect and robots header. In a fresh browser profile, [start training](training/first-run.md#start-in-open-chamber), wait for **Saved here**, reload and compare the bot and generation history.
+
 ### Roll back the preview on preprod only
 
-Before rollout, record the full preprod release ID from `/release.txt` and confirm it serves the holding page. The controller keeps three releases. Once the preview goes live, two more successful deployments can displace the holding page. Even a documentation-only push can use a slot.
+Before rollout, record the full preprod release ID from `/release.txt` privately. Verify the mock at `/`, `/app.js` and `/club/`. Its source is `914cf3692be9328b257d3c8c479bc3e7add41040`, artifact `e803b61092749865214d8fa4dd8b4fd965a9fe58`, public tree `7cab5eb01a2896a7580956974b9d6fe5068cf9fa`. The controller keeps three releases. Two further successful deployments after rollout can displace the mock, even for documentation-only pushes.
 
 Run each step separately in the same terminal. If any command prints `skipping`, it did nothing even if it exited with status 0. Wait for the lock to be released and retry that command before continuing.
 
@@ -118,18 +143,18 @@ preprod_control() {
 preprod_control status
 ```
 
-Confirm the recorded ID appears in `state.successful`. If it has expired, stop here and restore the previous holding-page packaging through a reviewed revert on `develop`.
+Confirm the recorded ID appears in `state.successful`. If it has expired, skip steps 2–4. Open a reviewed revert of the playable packaging change into `develop`. Restore the prior packaging and its `arcade/` pin `622ecbaf4024811f9a4763c1fd88a7befdcd3815` from the source above, preserving unrelated changes. Verify the original public tree in a disposable deployment before merge. Let CI publish a new release, verify its new source ID and the mock routes, and keep production untouched. Never push the historical artifact directly.
 
 **2. Insert the verified full ID between the quotes before running this assignment.**
 
 ```bash
-holding_id=''
+mock_id=''
 ```
 
 **3. Roll back preprod.** This pauses polling.
 
 ```bash
-preprod_control rollback "${holding_id:?A verified release ID is required}"
+preprod_control rollback "${mock_id:?A verified release ID is required}"
 ```
 
 **4. Verify the rollback.**
@@ -138,7 +163,7 @@ preprod_control rollback "${holding_id:?A verified release ID is required}"
 preprod_control status
 ```
 
-Confirm `enabled` is `false` and `current` equals the recorded ID. From outside the host, verify the same ID at preprod `/release.txt`, the original holding page at `/`, and a 404 for `/app.js`. Keep polling paused until the next preprod artifact is approved. Leave `main`, production, the document roots and both cron jobs alone.
+Confirm `enabled` is `false` and `current` equals the recorded ID. From outside the host, verify the same ID at preprod `/release.txt`, the original mock at `/`, successful responses for `/app.js` and `/club/`, and a 404 for the game worker from the inventory. Keep polling paused until the next preprod artifact is approved. Leave `main`, production, the document roots and both cron jobs alone.
 
 ## Install a target
 
