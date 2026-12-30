@@ -114,6 +114,28 @@ async function crowded() {
   }
 }
 
+// Tab goes through the strip as it looks: along each row, then down to the next one.
+async function tabOrder(page) {
+  const stops = [], problems = []
+  await page.locator('.cave button').last().focus()
+  for (let i = 0; i < 40; i++) {
+    await page.keyboard.press('Tab')
+    const stop = await page.evaluate(() => {
+      const el = document.activeElement
+      if (!el.closest('.controls')) return
+      const { left, top, height } = el.getBoundingClientRect()
+      return { name: (el.getAttribute('aria-label') || el.innerText || el.tagName).trim(), left, middle: scrollY + top + height / 2 }
+    })
+    if (!stop && stops.length) break
+    if (!stop) continue
+    const last = stops.at(-1), down = last ? stop.middle - last.middle : 0
+    if (last && (down < -8 || down <= 8 && stop.left < last.left)) problems.push('Tab goes back from ' + last.name + ' to ' + stop.name)
+    stops.push(stop)
+  }
+  assert(stops.length >= 5, 'Too few controls with Tab: ' + JSON.stringify(stops))
+  return problems
+}
+
 export async function controlsFit(page, run, state, largeText) {
   if (run.fallback) return
   const viewport = page.viewportSize(), started = performance.now(), problems = []
@@ -126,6 +148,8 @@ export async function controlsFit(page, run, state, largeText) {
         const place = width + 'x' + height + (large ? ' with larger text: ' : ': ')
         assert(found.strip >= 10 && found.dock >= 2, place + 'too few controls to check, ' + JSON.stringify(found))
         problems.push(...found.problems.map(problem => place + problem))
+        // In these windows the timeline has its own row.
+        if (!large && width < 1000) problems.push(...(await tabOrder(page)).map(problem => place + problem))
       }
       await page.setViewportSize(viewport)
     }

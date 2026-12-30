@@ -442,6 +442,8 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
 
 .strip { grid-area: strip; container: flight / inline-size; min-width: 0; background: var(--void); color: var(--muted); font-size: .84rem; }
 .row { display: flex; align-items: center; gap: .5rem 1.1rem; padding: .45rem 1.25rem; }
+/* When the timeline takes the first row, Tab starts there too. Only Chromium browsers know this property so far. */
+.controls { reading-flow: flex-visual; }
 .facts { flex-wrap: wrap; padding-top: 0; padding-bottom: .55rem; gap: .2rem 1.6rem; }
 .facts b { color: white; }
 .legend > span { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .55rem; font-weight: 800; }
