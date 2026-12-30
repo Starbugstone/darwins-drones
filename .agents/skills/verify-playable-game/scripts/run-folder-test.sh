@@ -230,14 +230,13 @@ echo "console.log('played')" >"$preprod/play-preprod.mjs"
 mkdir -p "$lab/dist/assets"
 echo game >"$lab/dist/index.html"
 echo code >"$lab/dist/assets/app.js"
-(cd "$lab/dist" && sha256sum assets/app.js index.html; echo "$(sha256sum </dev/null | cut -d ' ' -f 1)  .htaccess") >"$preprod/preprod.sha256"
 original=$(snapshot)
 
 launch_run() {
   tool launch || bad 'the stand-in launch failed'
   run=$(sed -n 's/^RUN=//p' "$lab/log") evidence=$(sed -n 's/^EVIDENCE=//p' "$lab/log")
 }
-healthy() { tool doctor "$run" || bad "$1: doctor failed"; said 'none missing or added'; pass "$1"; }
+healthy() { tool doctor "$run" || bad "$1: doctor failed"; pass "$1"; }
 # Doctor and a drive both refuse, and pass again once the change is undone.
 notices() {
   ! tool doctor "$run" || bad "$1: doctor passed"

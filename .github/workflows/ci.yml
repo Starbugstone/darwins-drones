@@ -1,5 +1,6 @@
-# The gate for hosting: a push to develop or main that passes every job in "needs" below has its
-# static site published to deploy-preprod or deploy-production, which o2switch polls.
+# The gate for hosting: a push to develop or main that passes every job in "needs" below is
+# published to deploy-preprod or deploy-production, which o2switch polls. Preprod gets the game
+# built from that commit. Production keeps the holding page.
 # It holds no hosting credentials. See docs/deployment.md.
 name: CI
 on:
@@ -19,6 +20,10 @@ jobs:
     env:
       PREPROD: ${{ (github.base_ref || github.ref_name) == 'develop' }}
       CHROME_BIN: ''
+      RUSTUP_TOOLCHAIN: '1.85.0'
+    outputs:
+      sha256: ${{ steps.build.outputs.sha256 }}
+      rehearsed: ${{ steps.build.outputs.rehearsed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -39,16 +44,27 @@ jobs:
         with:
           node-version: '24.19.0'
           package-manager-cache: false
-      - name: Build the frozen game and test preprod deployment, play and rollback
+      # Installing the browser takes as long as a build, so do both at once.
+      - name: Build this commit's game twice and install Chromium
+        id: build
         if: env.PREPROD == 'true'
-        env:
-          RUSTUP_TOOLCHAIN: '1.85.0'
         run: |
+          npm ci --prefix arcade-tests --ignore-scripts --no-audit --no-fund
+          arcade-tests/node_modules/.bin/playwright install --with-deps --only-shell chromium > "$RUNNER_TEMP/chromium.log" 2>&1 &
+          browser=$!
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update --target wasm32-unknown-unknown
           game="$RUNNER_TEMP/game"
           bash scripts/build-preprod.sh "$game"
-          npm ci --prefix "$game/arcade-tests" --ignore-scripts --no-audit --no-fund
-          "$game/arcade-tests/node_modules/.bin/playwright" install --with-deps --only-shell chromium
+          wait "$browser" || { cat "$RUNNER_TEMP/chromium.log"; exit 1; }
+          # The publish job accepts only this archive, and only on top of this artifact.
+          echo "sha256=$(sha256sum < "$game/web.tar" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+          echo "rehearsed=$(cat "$game/served.txt")" >> "$GITHUB_OUTPUT"
+      - name: Install the game behind Apache, play it, and rehearse saves across an upgrade and rollback
+        if: env.PREPROD == 'true'
+        env:
+          PLAYWRIGHT_ROOT: ${{ github.workspace }}/arcade-tests
+        run: |
+          game="$RUNNER_TEMP/game"
           bash tests/o2switch/site-test.sh preprod "$game"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: env.PREPROD == 'true'
@@ -89,8 +105,10 @@ jobs:
         env:
           SOURCE_BRANCH: ${{ github.ref_name }}
           SOURCE_SHA: ${{ github.sha }}
+          SHA256: ${{ needs.hosting.outputs.sha256 }}
+          REHEARSED: ${{ needs.hosting.outputs.rehearsed }}
           GIT_AUTHOR_NAME: github-actions[bot]
           GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
           GIT_COMMITTER_NAME: github-actions[bot]
           GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
-        run: bash scripts/publish-artifact.sh "$SOURCE_BRANCH" "$SOURCE_SHA" "$RUNNER_TEMP/incoming/web.tar"
+        run: bash scripts/publish-artifact.sh "$SOURCE_BRANCH" "$SOURCE_SHA" "$RUNNER_TEMP/incoming/web.tar" "$SHA256" "$REHEARSED"

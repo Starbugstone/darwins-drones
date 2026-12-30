@@ -37,7 +37,7 @@ async function profile(check) {
   const workerRequests = []
   const workers = []
   const expected = []
-  // Both earlier games ask for a worker file. Later builds start the worker from their own script.
+  // The first playable game asks for a worker file. Later games start the worker from their own script.
   const inline = 'Worker from the script'
   const source = worker => worker.url().startsWith('blob:' + base + '/') ? inline : worker.url()
   context.on('page', tab => {
@@ -318,8 +318,8 @@ async function worn(page) {
   await page.getByTestId('hub-look').and(page.locator('[aria-disabled=true]')).waitFor()
 }
 
-// Two bots in the first game, a choice and a saved look in the current one,
-// then the new release, a rollback to the current game and a return.
+// Two bots in the first playable game, a choice and a saved look in the game that preprod serves,
+// then the new release, a rollback to the served game and a return.
 async function upgrade(page, train) {
   await switchRelease(page, first)
   await page.locator('section.activity').waitFor()
@@ -396,11 +396,11 @@ async function upgrade(page, train) {
 
   await switchRelease(page, candidate)
   await unchanged()
-  // The new Workshop turns Pip in 3D and keeps every reward locked.
+  // Pip is on her turntable, and no release may unlock a reward.
   await visit(page, 'workshop')
   await page.getByTestId('view-front').waitFor()
-  assert.deepEqual(await page.getByTestId('rewards').locator('li').evaluateAll(cards => cards.map(card => card.dataset.state)),
-    ['locked', 'locked', 'locked'])
+  const rewards = await page.getByTestId('rewards').locator('li').evaluateAll(cards => cards.map(card => card.dataset.state))
+  assert(rewards.length && rewards.every(state => state === 'locked'), 'Unlocked reward: ' + rewards)
   await dress({ palette: 'orchid', accessory: 'crown', expression: 'wow' })
   await level()
 

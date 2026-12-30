@@ -18,7 +18,7 @@ The game trains Pip pilots in a browser worker, saves them in IndexedDB, plays b
 | Node and Chromium get the same results on the scrolling courses that new bots fly | `parity --routes` | Older one-room saves, or anything on screen |
 | They also agree on one-room bots, their saves and resuming them | `parity --recovery` | **Scrolling courses**, or anything on screen |
 | The mock screens in `arcade/` work | [verify-arcade-ui](../verify-arcade-ui/SKILL.md) | **Anything about the game** |
-| The preprod package installs, plays and rolls back | [The disposable hosting test](../../../docs/deployment.md#test-locally) | Later game changes, because it builds a fixed revision |
+| The preprod package installs, plays and rolls back | [The disposable hosting test](../../../docs/deployment.md#test-locally) | Uncommitted changes, because it builds a commit |
 
 `arcade/`, `replay-preview/` and `presentation-preview/` show invented results. A page that says `Mock data` or `Scripted replay` is not the game.
 
@@ -56,7 +56,7 @@ This read-only check looks at the files as they are now, not at what launch repo
 
 If any of these differ, clean the run and launch again. Every drive repeats the check. It does not recheck installed packages or the browser.
 
-The `hosted` line says whether the web build has exactly the files in the [reviewed preprod inventory](../../../tests/o2switch/preprod.sha256), with none missing, changed or added. `.htaccess` is left out because the hosting package adds it. If it differs, your result describes your checkout and not preprod. A deliberate change to the game always differs until the release owner updates the inventory for the new release. Report the difference as it is, and never edit the inventory to make it go away. If it matches, the browser files are the same, but Apache and the live site are still untested.
+A pass describes your checkout. It says nothing about Apache or the live site. Preprod serves the [newest game on `develop`](../../../docs/deployment.md#how-a-game-reaches-preprod) that passed its checks.
 
 ## Drive
 
@@ -93,7 +93,7 @@ Evidence goes to `~/.cache/darwins-drones-verify/`, outside the checkout. Set `G
 | File | Shows |
 | --- | --- |
 | `source.txt` | Revision, uncommitted files, versions and SHA-256 of every source and built file |
-| `run.txt` | Paths, URL and the `hosted` comparison |
+| `run.txt` | Paths and URL |
 | `web-*/`, `offline-*/`, `parity-routes/`, `parity-recovery/` | `console.log` for each attempt. Without a final `exit` line the attempt is incomplete |
 | `web-replay/` | Screenshots. The full-window ones also have an accessibility snapshot of the same tab. The four `-start` and `-playing` pictures show only the cave and have none. `record` and the three `brain` captures show the bot pages |
 | `offline-*/journey/` | Screenshots and `report.json` with every check |
