@@ -515,15 +515,19 @@ it('swaps between 2D and 3D, and recovers after the graphics card drops the page
 it('fits the scene to her box, and leaves it alone while the box has no size', async () => {
   const { places } = await open()
   const [made] = scenes, box = places.portrait.querySelector('.dw-canvas')!
-  expect(made.resize.mock.calls).toEqual([[400, 400, 2]])
+  expect(made.resize.mock.calls).toEqual([[400, 400, 2, false]])
   for (const [clientWidth, clientHeight] of [[0, 400], [400, 0], [0, 0]]) {
     Object.assign(box, { clientWidth, clientHeight })
     resized()
   }
   expect(made.resize).toHaveBeenCalledTimes(1)
-  Object.assign(box, { clientWidth: 300, clientHeight: 300 })
-  resized()
-  expect(made.resize).toHaveBeenLastCalledWith(300, 300, 2)
+  // A low window makes the stage as small as the badge. Only the badge leaves out the stand.
+  for (const mini of [false, true]) {
+    places.portrait.parent = Object.assign(new Item(), { props: { class: mini ? 'dw-mini' : 'dw-scene' } })
+    Object.assign(box, { clientWidth: 80, clientHeight: 80 })
+    resized()
+    expect(made.resize).toHaveBeenLastCalledWith(80, 80, 2, mini)
+  }
 })
 
 it('lightens the scene on a slow device, then pauses where the player can see it', async () => {
@@ -532,7 +536,7 @@ it('lightens the scene on a slow device, then pauses where the player can see it
   expect(scenes[0].lighten).not.toHaveBeenCalled()
   run(4000, 60)
   expect(scenes[0].lighten).toHaveBeenCalledTimes(1)
-  expect(scenes[0].resize).toHaveBeenLastCalledWith(400, 400, 1)
+  expect(scenes[0].resize).toHaveBeenLastCalledWith(400, 400, 1, false)
   run(8000, 60)
   await nextTick()
   expect(get('workshop-pause').props['aria-pressed']).toBe(true)

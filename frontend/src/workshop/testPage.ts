@@ -18,6 +18,9 @@ export class Item extends EventTarget {
   constructor(readonly tag = 'div', public text = '') { super() }
   matches() { return true }
   getRootNode() { return this }
+  closest(selector: string): Item | null {
+    return this.props.class === selector.slice(1) ? this : this.parent?.closest(selector) ?? null
+  }
   getBoundingClientRect() { return { left: 0, top: 0, width: 400, height: 400 } }
   replaceChildren(...items: Item[]) { this.children = items }
   querySelector(selector: string) {

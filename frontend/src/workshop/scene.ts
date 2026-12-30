@@ -335,13 +335,12 @@ function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer) {
     uplight.intensity = 16 + 16 * p.light
   }
 
-  function resize(width: number, height: number, density: number) {
+  /** The badge is the small picture beside the phone form. Only her head, ears and hat fit in it. */
+  function resize(width: number, height: number, density: number, badge: boolean) {
     renderer.setPixelRatio(density)
     renderer.setSize(width, height, false)
     camera.aspect = width / height
-    // In the small badge above the phone form, only her head, ears and hat fit.
-    const badge = width < 150
-    const half = (badge ? 3.4 : 4.45) / Math.min(1, camera.aspect)
+    const half = (badge ? 3.75 : 4.45) / Math.min(1, camera.aspect)
     const distance = half / Math.tan(camera.fov * Math.PI / 360)
     camera.position.set(0, badge ? 1.3 : 1.9, distance)
     camera.lookAt(0, badge ? .95 : -.2, 0)
