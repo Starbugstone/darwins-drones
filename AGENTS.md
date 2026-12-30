@@ -23,6 +23,8 @@ These tasks define the first playable version. Much of the code exists. Check th
 
 ## Checks while you work and before review
 
+While you work, repeat only the checks your change affects. Leave the full set to the pull request.
+
 | When | Run | What to expect |
 | --- | --- | --- |
 | After each edit | `npm --prefix frontend test` | All unit tests, in 19 to 27 seconds on GitHub's runner. It needs `npm ci --prefix frontend --ignore-scripts` once, but no browser or engine build. |

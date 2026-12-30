@@ -175,7 +175,7 @@ jobs:
             frontend/dist
             frontend/dist-offline
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
 
   journey:
     needs: build
