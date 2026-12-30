@@ -8,14 +8,8 @@ export interface Settings {
   paused: boolean
 }
 
-/** Undefined when the browser blocks storage. */
-function read(): Settings | undefined {
-  let raw: string | null
-  try {
-    raw = window.localStorage.getItem(settingsKey)
-  } catch {
-    return undefined
-  }
+/** What the saved text says. Nothing is off when it's missing or unreadable. */
+export function parseSettings(raw: string | null): Settings {
   try {
     const data = JSON.parse(raw ?? '{}')
     return { muted: data?.muted === true, paused: data?.paused === true }
@@ -24,8 +18,17 @@ function read(): Settings | undefined {
   }
 }
 
+/** Undefined when the browser blocks storage. */
+function read(): Settings | undefined {
+  try {
+    return parseSettings(window.localStorage.getItem(settingsKey))
+  } catch {
+    return undefined
+  }
+}
+
 export function readSettings(): Settings {
-  return read() ?? { muted: false, paused: false }
+  return read() ?? parseSettings(null)
 }
 
 /** Only for a button the player pressed. The other choice stays as it was saved. */

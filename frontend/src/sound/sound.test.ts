@@ -588,3 +588,33 @@ it('follows the choice and the volumes of another tab, and starts only with a ge
   expect(create).toHaveBeenCalledTimes(2)
   scope.stop()
 })
+
+it('keeps a choice that the browser could not save when another tab only pauses Pip', async () => {
+  const browser = fakeBrowser(), { store, gesture, elsewhere } = browser
+  const unsaved = (speaker: ReturnType<typeof browser.visit>) => {
+    browser.blocked = true
+    speaker.toggle()
+    browser.blocked = false
+  }
+  let speaker = browser.visit()
+  await gesture()
+  unsaved(speaker)
+  await elsewhere(choice, { muted: false, paused: true })
+  expect(speaker.status).toBe('off')
+
+  store.set(choice, JSON.stringify({ muted: true }))
+  speaker = browser.visit()
+  unsaved(speaker)
+  await settle()
+  await elsewhere(choice, { muted: true, paused: true })
+  expect(speaker.status).toBe('on')
+  // A real change still counts, and so does a first one.
+  await elsewhere(choice, { muted: false, paused: true })
+  await elsewhere(choice, { muted: true, paused: true })
+  expect(speaker.status).toBe('off')
+  store.clear()
+  speaker = browser.visit()
+  await gesture()
+  await elsewhere(choice, { muted: true, paused: false })
+  expect(speaker.status).toBe('off')
+})

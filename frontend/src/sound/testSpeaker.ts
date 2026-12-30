@@ -85,8 +85,9 @@ export function fakeBrowser() {
 
     /** Another tab saves something, and the browser tells this one. */
     async elsewhere(key: string, value: object) {
-      store.set(key, JSON.stringify(value))
-      window.dispatchEvent(Object.assign(new Event('storage'), { key }))
+      const oldValue = store.get(key) ?? null, newValue = JSON.stringify(value)
+      store.set(key, newValue)
+      window.dispatchEvent(Object.assign(new Event('storage'), { key, oldValue, newValue }))
       await settle()
     },
 

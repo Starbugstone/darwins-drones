@@ -1,6 +1,6 @@
 import { computed, onScopeDispose, reactive, ref } from 'vue'
 import { defineStore } from 'pinia'
-import { readSettings, saveSettings, settingsKey } from '../workshop/settings'
+import { parseSettings, readSettings, saveSettings, settingsKey } from '../workshop/settings'
 import { channels, type Channel, type Levels } from './mixer'
 
 const storageKey = 'darwins-drones.sound.v1'
@@ -164,13 +164,14 @@ export const useSpeaker = defineStore('speaker', () => {
     })
     window.addEventListener('pagehide', sleep)
     // The browser tells each tab what the others saved.
-    window.addEventListener('storage', ({ key }) => {
+    window.addEventListener('storage', ({ key, oldValue, newValue }) => {
       if (key === storageKey) Object.assign(levels, readLevels())
       if (key !== settingsKey) return
-      const wanted = !readSettings().muted
-      if (wanted === on.value) return
-      on.value = wanted
-      if (!wanted) return sleep()
+      // Pip's Pause is saved in the same entry. It must not undo a choice made here that couldn't be saved.
+      const { muted } = parseSettings(newValue)
+      if (muted === parseSettings(oldValue).muted || muted !== on.value) return
+      on.value = !muted
+      if (muted) return sleep()
       // Only a gesture in this tab starts it here. Coming back to the tab doesn't.
       drop()
       trouble.value = undefined
