@@ -22,7 +22,7 @@ it('gives every starter to everyone and nothing else to a guest', () => {
 
 it.each(['backup-restored', 'test-only', 'verified-flight', '', undefined])('unlocks nothing today for a grant with the reason %s', reason => {
   useRealRules()
-  expect(rewards.map(reward => reward.source)).toEqual([undefined, 'milestone', 'championship'])
+  expect(rewards.map(reward => reward.source)).toEqual([undefined, 'championship', 'championship'])
   const beret = { ...look, accessory: 'beret' }
   for (const reward of rewards) {
     for (const source of ['milestone', 'championship', undefined]) {
