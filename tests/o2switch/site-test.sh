@@ -49,7 +49,7 @@ commit() {
 }
 publish() { bash "$seed/scripts/publish-artifact.sh" "$@"; }
 
-# Seed the mock and previous game independently of the new publisher. Production only needs a
+# Seed the first and previous games independently of the new publisher. Production only needs a
 # deliberately mislabelled artifact for the cross-target refusal at the end.
 legacy_preprod() {
   local legacy="$work/legacy"
@@ -72,11 +72,11 @@ legacy_preprod() {
 sha=$(commit 'Disposable test source')
 holding=d1901b4a097e4cde675937e3cb06ed4c123602b7
 if [[ "$target" == preprod ]]; then
-  initial=914cf3692be9328b257d3c8c479bc3e7add41040
-  previous=7cab5eb01a2896a7580956974b9d6fe5068cf9fa
-  prior_tree=227e6387603cd162880a993dfa3df9e47f34b760
-  payload=e2213f59ae5baf48c1f73625ff4a11530e7b56af
-  legacy_preprod mock
+  initial=33957660231099fe33436a8b448808e0d001c036
+  previous=227e6387603cd162880a993dfa3df9e47f34b760
+  prior_tree=e2213f59ae5baf48c1f73625ff4a11530e7b56af
+  payload=51decc00ee1952234d8527c8f339b7579b030c34
+  legacy_preprod first
 else
   initial=$sha
   previous=$holding
@@ -177,13 +177,10 @@ check_previous() {
     expect_status 404 /app.js
     expect_status 404 /club/
   else
-    (cd "$public" && find . -type f ! -path ./.htaccess ! -path ./release.txt -printf '%P\0' \
-      | LC_ALL=C sort -z | xargs -0 sha256sum) > "$work/mock.sha256"
-    echo "76a98788804847b059040ede40da2b56aa3f0c46f64c1eb8c24e772c55c5c204  $work/mock.sha256" | sha256sum -c -
-    while read -r _ path; do
+    # check_release compared these files with the published tree. Compare what Apache serves too.
+    while IFS= read -r path; do
       curl --fail --silent "$base/$path" | cmp - "$public/$path"
-    done < "$work/mock.sha256"
-    for path in club tiles; do curl --fail --silent "$base/$path/" | cmp - "$public/$path/index.html"; done
+    done < <(cd "$public" && find assets -type f)
   fi
 }
 must check
@@ -202,7 +199,7 @@ if [[ "$target" == preprod ]]; then
   reject 'requires web.tar' "$sha"
   ln -s "$archive" "$work/link.tar"
   reject 'regular web.tar' "$sha" "$work/link.tar"
-  for change in missing worker extra hidden changed executable directory symlink account api private; do
+  for change in missing worker extra hidden changed executable directory symlink account api template private; do
     dist="$work/$change"
     cp -a "$game/frontend/dist" "$dist"
     case "$change" in
@@ -221,9 +218,10 @@ if [[ "$target" == preprod ]]; then
       symlink) ln -s ../index.html "$dist/assets/.link" ;;
       account) echo 'account-submit' > "$dist/assets/unloaded.js" ;;
       api) echo 'fetch("/api/session")' >> "$dist/index.html" ;;
+      template) echo "fetch(\`/api/saves\`)" >> "$dist"/assets/index-*.js ;;
       private) echo 'darwins-drones-private-test' > "$dist/assets/unloaded.js" ;;
     esac
-    if [[ "$change" =~ ^(symlink|account|api|private)$ ]]; then
+    if [[ "$change" =~ ^(symlink|account|api|template|private)$ ]]; then
       if bash scripts/package-preprod.sh "$dist" > /dev/null 2>"$work/pack.log"; then fail "packaged $change"; fi
       if [[ "$change" != symlink ]]; then grep -Fq 'Local account code' "$work/pack.log"; fi
       tar -cf "$work/bad.tar" -C "$dist" .
@@ -242,8 +240,8 @@ echo 'unreviewed' > "$seed/arcade/index.html"
 parent=$(git -C "$checkout" rev-parse HEAD)
 prior=$first
 if [[ "$target" == preprod ]]; then
-  # Keep all three slots: the original mock, the deployed game and the candidate.
-  prior_source=33957660231099fe33436a8b448808e0d001c036
+  # The controller keeps three releases: the first game, the current one and the candidate.
+  prior_source=22f85cdd51a5067d1386edbdd7d55e1c851850ff
   legacy_preprod previous
   must deploy
   check_received FETCH_HEAD "$prior_source" "$prior_tree" "$parent"
@@ -311,26 +309,21 @@ redirect() { curl --silent --output /dev/null --write-out '%{http_code} %{redire
 [[ "$(redirect "$base/.well-known/acme-challenge/$token")" == '200 ' ]] || fail 'HTTP-01 tokens must be served without a redirect'
 
 if [[ "$target" == preprod ]]; then
-  # Only an exact reissue of the old game has no guest limit to exercise.
+  # Reissuing the previous game as a fallback leaves no upgrade to exercise.
   upgrade=()
   if [[ "$payload" != "$prior_tree" ]]; then
     [[ -z "$(find "$public" -name '*.wasm' -print -quit)" ]] || fail 'the engine must be embedded only'
     expect_status 404 /assets/dd_web_bg-Yo1lHAEC.wasm
-    upgrade=("$root" "$prior" "$(current)")
+    upgrade=("$root" "$first" "$prior" "$(current)")
   fi
   PLAYWRIGHT_ROOT="$game/arcade-tests" node tests/o2switch/play-preprod.mjs "$base" "${upgrade[@]}"
-  if [[ "$payload" == "$prior_tree" ]]; then must rollback "$prior"; fi
+  must rollback "$prior"
   [[ "$(current)" == "$prior" && ! -e "$root/state/enabled" ]] || fail 'expected the previous game with polling paused'
   check_release "$parent" "$prior_source"
 fi
 must rollback "$first"
 [[ "$(curl --silent "$base/release.txt")" == "$first" && ! -e "$root/state/enabled" ]] || fail 'rollback must restore the first release and pause polling'
 check_previous
-if [[ "$target" == preprod ]]; then
-  while read -r _ path; do
-    if [[ "$path" == assets/* ]]; then expect_status 404 "/$path"; fi
-  done < tests/o2switch/preprod.sha256
-fi
 
 # The other target's artifact on this target's branch must be refused.
 if [[ "$other" == develop ]]; then

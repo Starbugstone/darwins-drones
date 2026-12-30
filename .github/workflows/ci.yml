@@ -34,8 +34,6 @@ jobs:
           bash tests/o2switch/install-targets-test.sh
           php tests/o2switch/deploy-test.php
           php tests/o2switch/health-test.php
-      - name: Check production in isolation behind Apache
-        run: bash tests/o2switch/site-test.sh production
       - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6
         if: env.PREPROD == 'true'
         with:
@@ -59,6 +57,9 @@ jobs:
           archive: false
           if-no-files-found: error
           retention-days: 1
+      # This independent check gives GitHub time to list the archive before a PR downloads it.
+      - name: Check production in isolation behind Apache
+        run: bash tests/o2switch/site-test.sh production
       # Exercise the same raw transfer on PRs before it reaches the publish job.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: env.PREPROD == 'true' && github.event_name == 'pull_request'
