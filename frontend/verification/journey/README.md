@@ -2,7 +2,7 @@
 
 The [game verification skill](../../../.agents/skills/verify-playable-game/SKILL.md) builds the game and runs this journey beside the web checks.
 
-Use a trusted single-file game build with version 4 scrolling routes, Node 24 and the existing `arcade-tests` Playwright installation. Keep `journey.mjs`, `graphics.mjs`, `routes.mjs` and `rewards.mjs` together. Run from the repository root with absolute paths and a new output directory. Clear `CHROME_BIN` to use Playwright’s own Chromium.
+Use a trusted single-file game build with version 4 scrolling routes, Node 24 and the existing `arcade-tests` Playwright installation. Run the scripts in their checkout so the journey can load the same [clip generator](../../src/sound/clips.ts) as the game. Use absolute paths and a new output directory. Clear `CHROME_BIN` to use Playwright’s own Chromium.
 
 ```sh
 PLAYWRIGHT_ROOT="$PWD/arcade-tests" CHROME_BIN='' \
@@ -14,6 +14,12 @@ The command runs English desktop, reduced-motion French touch, a desktop fallbac
 Each context starts offline at a local file. Each training journey counts local and session storage entries and IndexedDB databases before the app opens its database. All must be empty. It checks for zero previous bots or generations. The report records these checks and counts blocked HTTP, HTTPS, WS and WSS attempts. Any such attempt fails the run.
 
 The desktop browser opens a fresh context after training to check display preferences. Only explicit choices may reach `darwins-drones.display.v1`. French, larger text and 2D must survive reload. A player can turn reduced motion off in the open page, but a reload or new system request must honour the system preference. Two disposable tabs deny reads and writes to the display key separately. Both must still switch renderers and leave the saved choices intact. See `preferences` for the worker and storage checks.
+
+The [replay checks](../../../docs/project-brief.md#observation-and-replay) seek to each lead pilot’s last recorded frame in the first training group and champion comparison. Inspect `group-ending` and `compare-ending`. The portrait should move during the first 100 ms of flight unless reduced motion is enabled. It must change between launch and the ending, then reproduce both pictures on a second seek. The recorded ending, HP and expression must agree. Only training events show a reward sign.
+
+When the lead hits a wall, the journey also compares the visible and accessible HP with the first two recorded impacts, including seeks to the millisecond before each hit and back. A flight with no damage has no impacts to check.
+
+The [audio checks](../../../docs/implementation-baseline.md#presentation-and-accessibility) identify Web Audio sources by matching their first 256 samples to the generated cues. Enabling sound while paused stays quiet. Playing in Follow starts the cave and engine loops. Opening the mixer stops all sources. A collision produces a bonk and gasp. When the lead stops, both loops stop and the expected ending voice plays once. The portrait moves briefly at a natural ending and stays still with reduced motion. Check `sound-settings` for the five volume controls and `sound` in the report for clip names, portrait changes and active source counts. The French touch run starts with reduced motion enabled.
 
 Each visual journey starts on a two-screen **Open chamber** with 256 pilots and 12 visible. All 12 must be fresh in the first generation. Check `fresh-start` and `inherited-start` for the two origins and shared attempts. The journey compares first-generation finishes with the worker’s summary, distinguishing 768 attempts on three shared layouts from champion results on eight separate test caves. Check `large-focus` and `large-evidence` for keyboard focus and readability.
 

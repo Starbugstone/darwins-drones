@@ -40,6 +40,7 @@ function start({ configJson, seed, memory }: TrainingStart) {
   } else {
     practice = new Practice(configJson, seed)
   }
+  if (config.route) practice.enableLeadEvents()
 }
 
 function advance(current: Practice): Snapshot {

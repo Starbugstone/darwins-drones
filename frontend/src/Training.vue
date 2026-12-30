@@ -9,10 +9,14 @@ import { inProgress } from './performance/throughput'
 import { useSession } from './session'
 import { usePlayback } from './playback'
 import { replayLabels } from './replayLabels'
+import { useFlightSound } from './sound'
+import { watchFlightAudio } from './stage/flightAudio'
 import type { StageRenderer } from './stage/stage'
 import Setup from './components/Setup.vue'
 import Activity from './components/Activity.vue'
 import Stage from './components/Stage.vue'
+import FlightPortrait from './components/FlightPortrait.vue'
+import SoundControls from './components/SoundControls.vue'
 import RunControls from './components/RunControls.vue'
 import BotMemory from './components/BotMemory.vue'
 import VisibleBots from './components/VisibleBots.vue'
@@ -21,7 +25,7 @@ import LatestReplay from './components/LatestReplay.vue'
 import Results from './components/Results.vue'
 import Icon from './components/Icon.vue'
 
-const props = defineProps<Preferences & { use2d?: boolean }>()
+const props = defineProps<Preferences & { use2d?: boolean; displayOpen?: boolean }>()
 const emit = defineEmits<{ renderer: [mode?: StageRenderer] }>()
 const session = useSession()
 const { config, visible, look } = storeToRefs(session)
@@ -64,9 +68,50 @@ onDeactivated(() => {
 })
 
 const {
-  comparing, comparison, sample, pending, latest, timeMs, duration, playing, speed, fps, toggle, seek, frozen,
-  replayGeneration, earlierReplay, activitySnapshot, pendingReplayGeneration, loadLatestComparison, camera,
+  comparing, comparison, sample, pending, latest, timeMs, duration, playing, speed, fps, toggle, seek, frozen, held,
+  replayGeneration, earlierReplay, activitySnapshot, pendingReplayGeneration, loadLatestComparison, camera, timeline, endingAge,
 } = usePlayback(session, visible, toRef(props, 'reduced'), onScreen)
+
+// Keep reactions on the displayed group or the pinned champion. Draft
+// edits and later worker messages belong to different flights.
+const leadTime = computed(() => Math.min(timeMs.value, timeline.value?.end ?? 0))
+const lead = computed(() => timeline.value?.at(leadTime.value, camera.value.effects && !props.reduced, endingAge.value))
+const sound = useFlightSound()
+const mixerOpen = ref(false)
+const scene = ref<HTMLElement>()
+const inView = ref(false)
+const foreground = ref(false)
+function focused() { foreground.value = true }
+function blurred() { foreground.value = false }
+onMounted(() => {
+  foreground.value = document.hasFocus()
+  window.addEventListener('focus', focused)
+  window.addEventListener('blur', blurred)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('focus', focused)
+  window.removeEventListener('blur', blurred)
+})
+watch(scene, (element, _, cleanup) => {
+  inView.value = false
+  if (!element) return
+  if (typeof IntersectionObserver === 'undefined') {
+    inView.value = true
+    return
+  }
+  const observer = new IntersectionObserver(entries => {
+    if (scene.value === element) inView.value = !!entries.at(-1)?.isIntersecting
+  })
+  observer.observe(element)
+  cleanup(() => observer.disconnect())
+})
+watchFlightAudio(sound, () => {
+  if (!sound.enabled.value || !onScreen.value || !inView.value || !foreground.value ||
+    props.displayOpen || mixerOpen.value || held.value || !lead.value) return
+  return { track: timeline.value!.track, frame: lead.value, speed: speed.value, follow: camera.value.follow,
+    comparison: comparing.value }
+})
+
 const measuredPopulation = computed(() => session.plan?.population ?? config.value.population)
 const shown = computed(() => sample.value?.tracks.length ?? 0)
 const origins = computed(() => sample.value && groupOrigins(sample.value, props.lang))
@@ -101,6 +146,7 @@ const t = computed(() => props.lang === 'fr' ? {
   play: 'Lire le vol', pause: 'Suspendre la lecture', replay: 'Revoir le vol', views: 'Vue du vol',
   plan: 'Plan d’entraînement', edit: 'Personnaliser', how: 'Comment les pilotes apprennent',
   gates: 'Le centre du bot doit franchir les points de contrôle lumineux dans l’ordre, puis l’arrivée, toujours de gauche à droite.',
+  reactions: 'Le portrait suit le premier pilote du groupe. Les signes + et − indiquent si l’événement rapporte ou coûte des points selon les réglages de ce vol. En comparaison, le portrait suit le champion en trait plein, sans attribution de points.',
   guide: 'Chaque génération explore trois nouvelles grottes. Les meilleurs pilotes et leurs variantes rejoignent la génération suivante. Tous participent, même hors écran. Les vols de test ne comptent pas dans la sélection.',
 } : {
   group: 'Group', compare: 'Compare', preview: 'Preview', test: 'Unseen cave', generation: 'Gen',
@@ -118,6 +164,7 @@ const t = computed(() => props.lang === 'fr' ? {
   play: 'Play flight', pause: 'Pause playback', replay: 'Replay flight', views: 'Flight view',
   plan: 'Training plan', edit: 'Customise', how: 'How pilots learn',
   gates: 'The centre of the bot must cross each glowing band from left to right, passing all checkpoints in order before the finish.',
+  reactions: 'The portrait follows the first pilot in the group. A + or − shows whether the event earns or costs points under that flight’s reward settings. In Compare, the portrait follows the champion with the solid line. Test flights earn no points.',
   guide: 'Every generation tries three fresh caves. Top pilots and their variants join the next generation. All pilots take part, even off screen. Test flights never affect selection.',
 })
 const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay : playing.value ? t.value.pause : t.value.play)
@@ -134,6 +181,7 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
             {{ t.compare }}
           </button>
         </div>
+        <SoundControls :lang :sound @open="mixerOpen = $event" />
         <VisibleBots v-if="!comparing" :model-value="visible" :population="config.population"
           :lang @update:model-value="session.setVisible" />
         <div v-else class="toggles u-flex u-gap-2">
@@ -142,17 +190,16 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
         </div>
         <PaceControl :lang :pace="session.pace" @change="session.setPace" />
       </div>
-      <div v-if="comparison || (visible && (sample || session.active || !session.plan))" class="scene">
+      <div v-if="comparison || (visible && (sample || session.active || !session.plan))" ref="scene" class="scene">
         <Stage v-if="onScreen" :key="use2d ? '2d' : 'auto'" :use2d @renderer="emit('renderer', $event)"
           v-model:camera="camera" :comparison :sample :visible="sample ? shown : visible"
-          :time-ms :lang :reduced :show-rays :show-trail :look :inherited="session.origin > 0"
+          :time-ms :lang :reduced :show-rays :show-trail :look :performance="lead" :inherited="session.origin > 0"
           :earlier-replay :replay-generation="replayGeneration" :pinned="!!pendingReplayGeneration" />
-        <div class="scene-label">
-          <Icon name="cave" />
-          <template v-if="comparison">{{ t.test }}</template>
-          <template v-else-if="sample">{{ t.sample }} · {{ t.generation }} {{ sample.generation }}</template>
-          <template v-else>{{ t.preview }}</template>
-        </div>
+        <FlightPortrait v-if="lead && onScreen" :frame="lead" :lang :look :comparing>
+          <span v-if="comparison" class="scene-label">{{ t.test }}</span>
+          <span v-else-if="sample" class="scene-label">{{ t.sample }} · {{ t.generation }} {{ sample.generation }}</span>
+        </FlightPortrait>
+        <div v-else-if="!lead" class="scene-label preview"><Icon name="cave" />{{ t.preview }}</div>
       </div>
       <div v-else class="dark-view">
         <Icon name="hidden" />
@@ -218,7 +265,7 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
       <Setup v-if="!session.active || session.plan?.route" :key="session.draftKey" ref="setup"
         v-model="config" :lang :max-screens="session.maxScreens"
         :disabled="session.active || ['loading', 'failed'].includes(session.memory.status)" />
-      <details class="guide"><summary>{{ t.how }}</summary><p>{{ t.gates }}</p>{{ t.guide }}</details>
+      <details class="guide"><summary>{{ t.how }}</summary><p>{{ t.gates }}</p><p>{{ t.reactions }}</p>{{ t.guide }}</details>
     </aside>
     <section class="activity">
       <Activity :snapshot="activitySnapshot" :history="session.history" :time-ms="comparison ? timeMs : 0"
@@ -292,8 +339,7 @@ button[aria-pressed=true] { color: var(--cyan); background: #193958; border-colo
   background: #071027;
   overflow: hidden;
 }
-.scene > :first-child:not(.scene-label) { width: 100%; height: 100%; max-height: none; }
-.scene-label {
+.scene-label.preview {
   position: absolute;
   inset: clamp(.6rem, 1.6cqi, 1.1rem) auto auto clamp(.6rem, 1.6cqi, 1.1rem);
   display: flex;
@@ -343,12 +389,22 @@ button[aria-pressed=true] { color: var(--cyan); background: #193958; border-colo
 .timeline input { flex: 1; min-width: 2rem; height: 2.75rem; cursor: pointer; margin: 0; }
 .timeline span { font-variant-numeric: tabular-nums; white-space: nowrap; color: white; }
 select { min-width: 3.5rem; padding-inline: .5rem; }
+@container flight (min-width: 34rem) and (max-width: 63rem) {
+  .toolbar :deep(.pace-control) {
+    display: flex;
+    align-items: center;
+    gap: .45rem 1rem;
+    flex-basis: 100%;
+    flex-wrap: wrap;
+  }
+  .toolbar :deep(.pace-control p) { flex: 1 1 12rem; margin-top: 0; }
+}
 @container flight (max-width: 42rem) {
   .toolbar { padding: .75rem; }
   .switcher { flex: 1; }
   .switcher button { flex: 1; }
   .scene { height: clamp(270px, 71cqi, 30rem); }
-  .scene-label { font-size: .75rem; }
+  .scene-label.preview { font-size: .75rem; }
 }
 @container flight (max-width: 28rem) {
   .timeline { display: grid; grid-template-columns: auto 1fr auto; gap: .4rem; }
@@ -356,8 +412,17 @@ select { min-width: 3.5rem; padding-inline: .5rem; }
   .timeline span { text-align: center; font-size: .83rem; }
   .playback { padding: .8rem; }
   .toggles { width: 100%; flex-wrap: wrap; }
-  .toggles button { flex: 1; }
-  .scene-label { font-size: .72rem; }
+  .toggles button { flex: 1; padding-inline: .35rem; gap: .3em; }
+  .scene-label.preview { font-size: .72rem; }
+}
+@container flight (max-width: 23rem) {
+  .toolbar { gap: .5rem; padding-inline: .55rem; }
+  .switcher button { padding-inline: .36rem; font-size: .83rem; }
+  .toolbar :deep(.sound) { flex: 1 0 auto; max-width: 100%; }
+  .toolbar :deep(.speaker) { flex: 1; }
+}
+@media (orientation: landscape) and (max-height: 33rem) {
+  .scene { height: clamp(270px, 100svh - 1rem, 28rem); }
 }
 @media (max-width: 59rem) {
   .grounds { grid-template-columns: minmax(0, 1fr); }

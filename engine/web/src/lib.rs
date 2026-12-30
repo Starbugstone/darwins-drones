@@ -24,6 +24,11 @@ impl Practice {
         self.0.advance(count)
     }
 
+    #[wasm_bindgen(js_name = enableLeadEvents)]
+    pub fn enable_lead_events(&mut self) {
+        self.0.enable_lead_events();
+    }
+
     #[wasm_bindgen(js_name = setVisible)]
     pub fn set_visible(&mut self, count: u32) {
         self.0.set_visible(count);

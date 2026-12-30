@@ -67,7 +67,7 @@ fn run(id: &'static str, seed: u32, style: &'static str, network: Network) -> Fi
     let result = simulate(
         &network,
         &Cave::new(seed, style),
-        |tick, pip, choices, trial| {
+        |tick, pip, choices, trial, _| {
             rows.push(Row {
                 tick,
                 x: pip.x.into(),

@@ -4,6 +4,12 @@ import assert from 'node:assert/strict'
 // Never send requests, inspect save contents or retain flight tapes.
 export function observeRoutes() {
   const post = Worker.prototype.postMessage
+  const firstHits = events => events?.filter(event => event.kind === 'impact').slice(0, 2)
+  // The final collision can come long after the two hits we scrub.
+  const ending = (events, ms, hp) => ({
+    event: events?.at(-1), ms, hp,
+    impact: events?.some(event => event.kind === 'impact' && event.t === ms),
+  })
   // Keep only the two command pairs at the three positions the player inspects.
   // The shorter tape holds its last frame while the longer one continues.
   function readings(early, latest) {
@@ -36,16 +42,23 @@ export function observeRoutes() {
             timePoints: summary.terms?.time,
           }
         }
-        if (sample) recording.groups.push({
-          generation: sample.generation, course: course(sample), pilots: sample.pilots, trackCount: sample.tracks.length,
-          withSummary: !!summary && generation === sample.generation,
-        })
+        if (sample) {
+          const last = sample.tracks[0].at(-1)
+          recording.groups.push({
+            generation: sample.generation, course: course(sample), pilots: sample.pilots, trackCount: sample.tracks.length,
+            withSummary: !!summary && generation === sample.generation,
+            ending: ending(sample.leadEvents, last[0], last[4]),
+            hits: firstHits(sample.leadEvents),
+          })
+        }
         if (comparison) {
           const { seed, early, latest } = comparison
           const { frames } = latest.tape
           const farthest = frames.reduce((best, frame) => frame.x > best.x ? frame : best)
           recording.comparisons.push({
             generation, seed, early: course(early.tape), latest: course(latest.tape),
+            ending: ending(latest.tape.leadEvents, latest.ms, latest.hp),
+            hits: firstHits(latest.tape.leadEvents),
             readings: readings(early, latest),
             startX: frames[0].x, farthest: { x: farthest.x, ms: farthest.t },
           })

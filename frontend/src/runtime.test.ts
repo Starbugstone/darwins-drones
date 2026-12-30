@@ -14,9 +14,10 @@ const resume = vi.fn<(bytes: Uint8Array) => void>()
 const continueOn = vi.fn()
 const advance = vi.fn<(count: number) => string>()
 const setVisible = vi.fn()
+const enableLeadEvents = vi.fn()
 const checkpoint = vi.fn<() => Uint8Array>()
 const free = vi.fn()
-const practice = { advance, setVisible, checkpoint, free }
+const practice = { advance, setVisible, enableLeadEvents, checkpoint, free }
 const onCheckpoint = vi.fn<TrainingMemory['onCheckpoint']>()
 const onSnapshot = vi.fn<(snapshot: Snapshot) => void>()
 const onError = vi.fn()
@@ -192,10 +193,12 @@ it('delivers the original group with its summary, checkpoint and full-height com
   const sample: Sample = {
     ...starter, generation: 1,
     tracks: slots.map(slot => [[0, 2, 1, 0, 100], [100, 2 + slot, 1, 0, 0]]),
+    leadEvents: [{ t: 100, kind: 'impact' }, { t: 100, kind: 'loss' }],
     pilots: slots.map(slot => ({ slot, origin: 'fresh' as const })),
   }
   const starterRun = { ...run, tape: { ...starter, frames: [] } }
-  const replay = { ...boundary, sample, done: true, comparison: { ...comparison, early: starterRun, latest: starterRun } }
+  const latest = { ...starterRun, tape: { ...starterRun.tape, leadEvents: sample.leadEvents } }
+  const replay = { ...boundary, sample, done: true, comparison: { ...comparison, early: starterRun, latest } }
   const session = startTraining({
     ...config, style: 'starter', generations: 1, visible: 3, route: { version: 4, seed: 39, screens: 3 },
   }, 47, onSnapshot, onError, { onCheckpoint })
@@ -208,6 +211,8 @@ it('delivers the original group with its summary, checkpoint and full-height com
   vi.advanceTimersByTime(16)
   checkpoint.mockReturnValueOnce(Uint8Array.of(17))
   deliver(replay)
+  expect(enableLeadEvents).toHaveBeenCalledOnce()
+  expect(enableLeadEvents).toHaveBeenCalledBefore(advance)
   expect(onCheckpoint).toHaveBeenCalledExactlyOnceWith(Uint8Array.of(17), replay)
   expect(onSnapshot.mock.calls).toStrictEqual([[partial], [replay]])
   expect(onError).not.toHaveBeenCalled()
@@ -330,6 +335,7 @@ it('holds the complete validation reply when a resumed bot pauses inside its che
   onCheckpoint.mockImplementationOnce(() => session.pause())
   checkpoint.mockReturnValueOnce(new Uint8Array([10, 0, 255]))
   advanceToLastBatch(9)
+  expect(enableLeadEvents).toHaveBeenCalledBefore(advance)
   deliver(report)
   expect(onCheckpoint).toHaveBeenCalledExactlyOnceWith(new Uint8Array([10, 0, 255]), report)
   expect(onSnapshot).toHaveBeenCalledExactlyOnceWith({ ...partial, generation: 9 })
@@ -416,6 +422,7 @@ it('resumes a single-room save from a copy at the saved generation with live vis
   const update = { ...partial, generation: 3 }
   deliver(update)
   expect(resume).toHaveBeenCalledExactlyOnceWith(bytes)
+  expect(enableLeadEvents).not.toHaveBeenCalled()
   expect(resume.mock.calls[0]?.[0].buffer).not.toBe(bytes.buffer)
   expect(setVisible).toHaveBeenCalledExactlyOnceWith(0)
   expect(setVisible).toHaveBeenCalledBefore(advance)
@@ -434,6 +441,7 @@ it('continues a bot on the new plan at generation zero without consuming its pre
   })
   deliver(partial)
   expect(continueOn).toHaveBeenCalledExactlyOnceWith(bytes, JSON.stringify(plan), 81)
+  expect(enableLeadEvents).toHaveBeenCalledBefore(advance)
   expect(create).not.toHaveBeenCalled()
   expect(resume).not.toHaveBeenCalled()
   expect(onSnapshot).toHaveBeenCalledExactlyOnceWith(partial)

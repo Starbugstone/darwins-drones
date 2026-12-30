@@ -201,6 +201,21 @@ it('finishes the displayed flight, skips superseded batches and switches to the 
   frames.tick(4000)
   frames.tick(4800)
   await nextTick()
+  // This legacy track loses its last HP at 1000 ms. Keep that frame
+  // through the gasp and loss before jumping to the newest group.
+  const lead = () => view.timeline.value!.at(view.timeMs.value, true, view.endingAge.value)
+  expect(lead()).toMatchObject({ timeMs: 1000, hp: 0, mood: 'surprised' })
+  expect(view.playing.value).toBe(false)
+  frames.tick(5020)
+  expect(lead().mood).toBe('sad')
+  frames.tick(5220)
+  frames.tick(5420)
+  frames.tick(5619)
+  await nextTick()
+  expect(view.sample.value?.generation).toBe(1)
+  expect(view.timeMs.value).toBe(1000)
+  frames.tick(5620)
+  await nextTick()
   expect(view.sample.value?.generation).toBe(3)
   expect(view.timeMs.value).toBe(0)
   visible.value = 0

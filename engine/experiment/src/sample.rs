@@ -1,5 +1,6 @@
-//! Live tracks contain only measured poses. A generation shares one outline.
+//! Live tracks share one outline and optionally annotate the first pilot.
 
+use crate::game::FlightEvent;
 use serde::{Serialize, Serializer};
 use std::borrow::Cow;
 
@@ -85,23 +86,31 @@ pub(super) struct Sample {
     #[serde(flatten)]
     course: Course,
     tracks: Vec<Vec<Pose>>,
+    #[serde(rename = "leadEvents", skip_serializing_if = "Vec::is_empty")]
+    lead_events: Vec<FlightEvent>,
 }
 
 #[derive(Default)]
 pub(super) struct Sampling {
     pub visible: usize,
+    pub record_lead: bool,
+    lead_events: Vec<FlightEvent>,
     course: Option<Course>,
     tracks: Vec<Vec<Pose>>,
     poses: Vec<Pose>,
 }
 
 impl Sampling {
-    pub fn begin(&mut self, course: impl FnOnce() -> Course) -> &mut Vec<Pose> {
+    pub fn begin(
+        &mut self,
+        course: impl FnOnce() -> Course,
+    ) -> (&mut Vec<Pose>, Option<&mut Vec<FlightEvent>>) {
         if self.course.is_none() {
             self.course = Some(course());
             self.tracks.reserve(self.visible);
         }
-        &mut self.poses
+        let lead = self.record_lead && self.tracks.is_empty();
+        (&mut self.poses, lead.then_some(&mut self.lead_events))
     }
 
     pub fn finish(&mut self, generation: usize) -> Option<Sample> {
@@ -132,6 +141,7 @@ impl Sampling {
             generation,
             course: self.course.take().expect("recorded course geometry"),
             tracks: std::mem::take(&mut self.tracks),
+            lead_events: std::mem::take(&mut self.lead_events),
         })
     }
 }

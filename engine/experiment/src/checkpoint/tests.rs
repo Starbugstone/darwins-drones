@@ -390,8 +390,8 @@ fn new_cave_replays_the_old_winner_and_reassesses_both_sides_in_the_game() {
         play: &mut |net, seed, style, record| game::trial_planned(net, seed, style, record, None),
         style: "chamber",
     };
-    let early = games.assess(&old.parents[0].network(), &run.caves);
-    let latest = games.assess(&run.parents[0].network(), &run.caves);
+    let early = games.assess(&old.parents[0].network(), &run.caves, false);
+    let latest = games.assess(&run.parents[0].network(), &run.caves, false);
     let expected = Comparison::new(run.caves.replay, &early, &latest);
     let expected: Value = serde_json::from_str(&serde_json::to_string(&expected).unwrap()).unwrap();
     assert!(actual["comparison"] == expected);

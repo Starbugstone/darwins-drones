@@ -15,6 +15,7 @@ const motion = matchMedia('(prefers-reduced-motion: reduce)')
 const browserLang = /^fr(?:-|$)/i.test(navigator.language) ? 'fr' : 'en'
 const { lang, large, reduced, use2d, syncMotion } = useDisplayPreferences(browserLang, motion.matches)
 const renderer = ref<StageRenderer>()
+const displayOpen = ref(false)
 const main = ref<HTMLElement>()
 const destinations = ['training', 'workshop', 'profile'] as const
 const t = computed(() => lang.value === 'fr' ? {
@@ -80,7 +81,7 @@ watch(() => route.name, async (_, previous) => {
             :aria-label="locale === 'en' ? 'English' : 'Français'" :aria-pressed="lang === locale"
             @click="lang = locale">{{ locale.toUpperCase() }}</button>
         </div>
-        <PopoverRoot>
+        <PopoverRoot v-model:open="displayOpen">
           <PopoverTrigger class="display-button" :aria-label="t.settings" :title="t.settings"><Icon name="settings" /></PopoverTrigger>
           <PopoverPortal>
             <PopoverContent class="preferences" align="end" :side-offset="10" :collision-padding="12" :aria-label="t.settings">
@@ -108,7 +109,7 @@ watch(() => route.name, async (_, previous) => {
     <RouterView v-slot="{ Component }">
       <KeepAlive>
         <component :is="Component" :key="route.name" :lang :reduced :large
-          v-bind="route.name === 'training' ? { use2d, onRenderer: reportRenderer } : {}" />
+          v-bind="route.name === 'training' ? { use2d, displayOpen, onRenderer: reportRenderer } : {}" />
       </KeepAlive>
     </RouterView>
   </main>

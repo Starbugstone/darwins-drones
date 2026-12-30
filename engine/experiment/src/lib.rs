@@ -185,6 +185,12 @@ impl Session {
         self.config.visible = (count as usize).min(self.config.population);
     }
 
+    /// Opt in to tick annotations for scrolling recordings. A new or
+    /// restored session starts with this display option off.
+    pub fn enable_lead_events(&mut self) {
+        self.sampling.record_lead = self.config.route.is_some();
+    }
+
     /// Evaluate up to `count` training candidates, yielding at each generation
     /// boundary. A zero count or an exhausted budget only reports counters.
     pub fn advance(&mut self, count: u32) -> String {
@@ -293,8 +299,9 @@ impl Session {
         let best = &self.parents[0];
         let latest;
         if self.sampling.visible > 0 || update.done {
+            let record_lead = self.sampling.record_lead;
             latest = (round > 1 || self.prior.is_some())
-                .then(|| games.assess(&best.network(), &self.caves));
+                .then(|| games.assess(&best.network(), &self.caves, record_lead));
             // After a hidden start or resume, rebuild from the frozen winner.
             // A continued plan always uses its previous winner instead.
             let early = self.early.get_or_insert_with(|| {
@@ -303,7 +310,11 @@ impl Session {
                     .as_ref()
                     .or_else(|| self.archive.champions.first().map(|(_, pilot)| pilot))
                     .unwrap_or(best);
-                games.assess(&baseline.network(), &self.caves)
+                games.assess(
+                    &baseline.network(),
+                    &self.caves,
+                    record_lead && latest.is_none(),
+                )
             });
             update.comparison = Some(Comparison::new(
                 self.caves.replay,

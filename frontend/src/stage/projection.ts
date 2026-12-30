@@ -1,8 +1,12 @@
 import {
-  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Mesh, MeshBasicMaterial,
+  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Mesh, MeshBasicMaterial, type ShaderMaterial,
   OrthographicCamera, Scene, SRGBColorSpace, WebGLRenderer,
 } from 'three'
 import type { MeshData } from './mesh'
+import type { PipMesh } from './pip'
+import type { PipPose } from './pipMotion'
+import { pipSheet } from './pipSheet'
+import { projectPip } from './pipProjection'
 
 function geometry(data: MeshData) {
   const shape = new BufferGeometry()
@@ -53,7 +57,7 @@ function setup(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, renderer: 
   camera.position.z = portrait.position.z = 1000
   const scene = new Scene()
   const material = new MeshBasicMaterial({ vertexColors: true, side: DoubleSide })
-  const pip = new Mesh(new BufferGeometry(), material)
+  const pip = new Mesh<BufferGeometry, MeshBasicMaterial | ShaderMaterial>(new BufferGeometry(), material)
   pip.position.y = 100
   pip.scale.y = -1
   scene.add(pip)
@@ -63,7 +67,8 @@ function setup(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, renderer: 
   canvas.style.width = canvas.style.height = '100px'
   let disposed = false
   let ratio = 1
-  let portraitPixels = 0
+  let portraitPixels = 0, cleared = false
+  let rig: ReturnType<typeof projectPip> | undefined, previous: PipPose | undefined
   let buffer: { width: number, height: number, scale: number } | undefined
 
   // Three resets both canvas dimensions even for an unchanged size. Each
@@ -72,6 +77,28 @@ function setup(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, renderer: 
     if (buffer?.width === width && buffer.height === height && buffer.scale === scale) return
     renderer.setDrawingBufferSize(width, height, scale)
     buffer = { width, height, scale }
+  }
+
+  // Project every shaded part together on a look change. Copy once for the
+  // portrait and for small on-course views, without reading any live frame.
+  function bake(data: MeshData, width: number, height: number, scale: number) {
+    const view = new OrthographicCamera(0, width, height, 0, .1, 2000)
+    view.position.z = 1000
+    const parts = new Mesh(geometry(data), material)
+    parts.position.y = height
+    parts.scale.y = -1
+    pip.visible = false
+    scene.add(parts)
+    sizeBuffer(width, height, scale)
+    renderer.render(scene, view)
+    cleared = false
+    scene.remove(parts)
+    parts.geometry.dispose()
+    const result = document.createElement('canvas')
+    result.width = canvas.width
+    result.height = canvas.height
+    result.getContext('2d')!.drawImage(canvas, 0, 0)
+    return result
   }
 
   return {
@@ -91,18 +118,28 @@ function setup(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, renderer: 
       portraitPixels = 0
       sizeBuffer(camera.right, camera.top, ratio)
       renderer.render(scene, camera)
+      cleared = false
       scene.remove(wall)
       wall.geometry.dispose()
       return canvas
     },
-    model(data: MeshData) {
+    model(data: MeshData | PipMesh) {
       pip.geometry.dispose()
-      pip.geometry = geometry(data)
+      rig?.dispose()
+      rig = 'parts' in data && data.parts.length ? projectPip(pipSheet(data, bake)) : undefined
+      pip.geometry = rig?.geometry ?? geometry(data)
+      pip.material = rig?.material ?? material
+      previous = undefined
       portraitPixels = 0
     },
-    pose(x: number, y: number, size: number, angle: number) {
+    pose(x: number, y: number, size: number, angle: number, frame?: PipPose) {
+      if (rig && frame && previous !== frame) {
+        rig.pose(frame)
+        previous = frame
+        portraitPixels = 0
+      }
       // Supersample small sprites for rotation, keeping large previews at
-      // least at native resolution. Only the transform changes during flight.
+      // least at native resolution. Retain the buffer across pose changes.
       const pixels = size * ratio
       // Subtracting two panned coordinates can put an integral diameter a
       // fraction of a floating-point unit above the next buffer boundary.
@@ -111,19 +148,24 @@ function setup(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, renderer: 
         pip.visible = true
         sizeBuffer(edge, edge, 1)
         renderer.render(scene, portrait)
+        cleared = false
         portraitPixels = edge
       }
       canvas.style.transform = `translate(${x}px, ${y}px) rotate(${-angle}rad) scale(${size / 100}) translate(-50%, -50%)`
     },
     clear() {
+      if (cleared) return
       portraitPixels = 0
+      sizeBuffer(1, 1, 1)
       renderer.clear()
+      cleared = true
     },
     dispose() {
       if (disposed) return
       disposed = true
       try {
         pip.geometry.dispose()
+        rig?.dispose()
         material.dispose()
       } finally {
         release(gl, renderer)

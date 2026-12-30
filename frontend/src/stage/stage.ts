@@ -6,8 +6,10 @@ import { comparisonTags, crowdOpacity, marker, rays, sprite, stamp, stopped, tra
 import { rasterize } from './mesh'
 import { overview } from './overview'
 import { makePip } from './pip'
+import { pipActor } from './pipPortrait'
 import { projection } from './projection'
-import { amber, clamp, emptyPose, readPose, visibleCount, wallAt, type Pose, type ReplayNames, type StageProps } from './replay'
+import type { PipPerformance } from './reaction'
+import { amber, clamp, emptyPose, sameRecording, visibleCount, wallAt, type Pose, type ReplayNames, type StageProps } from './replay'
 import type { Sample, Tape } from '../types'
 
 export type StageRenderer = 'webgl2' | '2d'
@@ -20,6 +22,8 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
   let gpu: ReturnType<typeof projection>
   let w = 0, h = 0, ratio = 1
   let course: Tape | Sample | undefined
+  let pair: StageProps['comparison']
+  let sharedRecording = false
   let key = ''
   let scene: ReturnType<typeof paintCavern>
   let mask: Path2D | undefined
@@ -29,6 +33,7 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
   const tags = comparisonTags()
   const focus = emptyPose(), previous = emptyPose()
   let pip: HTMLCanvasElement | undefined, ghost: HTMLCanvasElement | undefined
+  let actor: ReturnType<typeof pipActor> | undefined
   const fleet: HTMLCanvasElement[] = []
   let flight: boolean | undefined
   let palette: string | undefined, accessory: string | undefined, expression: string | undefined
@@ -57,9 +62,16 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
     }
   }
 
-  function pose(x: number, y: number, size: number, angle: number) {
-    if (gpu) gpu.pose(x, y, size, angle)
-    else stamp(ctx, pip!, x, y, size, angle)
+  function pose(x: number, y: number, size: number, angle: number, performance?: PipPerformance) {
+    const frame = performance && actor?.frame(performance)
+    if (gpu && (!frame || size * ratio > 128 + 1e-6)) {
+      gpu.pose(x, y, size, angle, frame)
+    } else {
+      // The 256px portrait already supersamples these flights at least
+      // twice. Composite the same pose once on the current overlay.
+      gpu?.clear()
+      stamp(ctx, frame ? actor!.image(frame) : pip!, x, y, size, angle)
+    }
   }
 
   function resize(width: number, height: number, density: number) {
@@ -75,10 +87,15 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
     gpu?.resize(w, h, ratio)
   }
 
-  function render(props: StageProps, width: number, height: number, density: number, follow: boolean, effects: boolean, names: ReplayNames, full = false) {
+  function render(props: StageProps, width: number, height: number, density: number, follow: boolean, effects: boolean,
+    names: ReplayNames, full = false, performance?: PipPerformance) {
     if (!width || !height) return
     const sample = toRaw(props.sample), runs = toRaw(props.comparison)
     const terrain = sample ?? runs?.latest.tape
+    if (runs !== pair) {
+      pair = runs
+      sharedRecording = !!runs && sameRecording(runs)
+    }
     const dpr = clamp(density, 1, 2)
     const resized = w !== width || h !== height || ratio !== dpr
     if (resized) resize(width, height, dpr)
@@ -93,23 +110,25 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
       }
     }
     const look = props.look
-    const changed = flight !== !!terrain || palette !== look?.palette
+    const acting = !!terrain && !!performance
+    const changed = flight !== !!terrain || acting !== !!actor || palette !== look?.palette
       || accessory !== look?.accessory || expression !== look?.expression
-    // The WebGL lead needs a CPU portrait only for the comparison ghost or
-    // after context loss. Rebuild the mesh on demand instead of retaining it.
-    const needsPortrait = !gpu || !!runs
+    // The comparison ghost keeps the chosen base face, independent of
+    // anything happening to the lead. All crowd sprites stay on their cache.
+    const needsPortrait = (!gpu && !acting) || !!runs
     if (changed || (needsPortrait && !pip)) {
-      const model = makePip(look, !!terrain)
+      const still = !acting || needsPortrait ? makePip(look, !!terrain) : undefined
       if (changed) {
         flight = !!terrain
         palette = look?.palette
         expression = look?.expression
         accessory = look?.accessory
-        gpu?.model(model)
+        actor = acting ? pipActor(look) : undefined
+        gpu?.model(actor?.model ?? still!)
         ghost = undefined
         fleet.length = 0
       }
-      pip = needsPortrait ? rasterize(model, 100, 100, 5) : undefined
+      pip = needsPortrait ? rasterize(still!, 100, 100, 5) : undefined
     }
     ctx.clearRect(0, 0, w, h)
     if (!scene || !terrain || !mask) {
@@ -130,7 +149,8 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
     while (poses.length < n) poses.push(emptyPose())
     for (let i = 0; i < n; i++) {
       const track = sample ? sample.tracks[i]! : (i ? runs!.early : runs!.latest).tape.frames
-      readFlightPose(poses[i]!, track, timeMs, smooth, terrain)
+      const events = !i || (!sample && sharedRecording) ? terrain.leadEvents : undefined
+      readFlightPose(poses[i]!, track, timeMs, smooth, terrain, events)
     }
     const { camera } = scene
     const { view } = camera
@@ -146,8 +166,8 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
       const track = sample ? sample.tracks[0]! : runs!.latest.tape.frames
       const end = track.at(-1)
       const t = end ? Math.min(timeMs, Array.isArray(end) ? end[0]! : end.t) : timeMs
-      readPose(focus, track, t, true)
-      readPose(previous, track, Math.max(0, t - 120), true)
+      readFlightPose(focus, track, t, true, terrain, terrain.leadEvents)
+      readFlightPose(previous, track, Math.max(0, t - 120), true, terrain, terrain.leadEvents)
       if (previous.index >= 0) {
         focus.x += (previous.x - focus.x) * .32
         focus.y += (previous.y - focus.y) * .32
@@ -166,7 +186,10 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
     }
     ctx.save()
     clipFlight(ctx, view, mask)
-    if (!sample && runs && showRays && lead.index >= 0) rays(ctx, view, runs.latest.tape.frames[lead.index]!)
+    // A contact between full sensor frames has no measured rays of its own.
+    if (!sample && runs && showRays && lead.index >= 0 && !performance?.contact) {
+      rays(ctx, view, runs.latest.tape.frames[lead.index]!)
+    }
     if (showTrail) {
       for (let i = n - 1; i >= 0; i--) {
         if (crowd) ctx.globalAlpha = i ? opacity[i]! : 1
@@ -188,7 +211,7 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
         const roof = view.y(wallAt(terrain.roof, p.x))
         const headroom = y - (camera.scrolling ? Math.max(60, roof) : roof) - radius
         marker(ctx, x, y, radius, headroom < (crowd ? 15 : 10) ? 'below' : 'above', reduced, crowd)
-        pose(x, y, size, p.angle)
+        pose(x, y, size, p.angle, performance)
       } else if (sample) {
         const alpha = crowd ? opacity[i]! : 1
         ctx.globalAlpha = alpha * (p.ended ? .54 : n > 48 ? .68 : .87)

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import type { Frame, Sample } from '../types'
+import type { FlightEvent, Frame, Sample, Tape } from '../types'
 import { flightRadius, readFlightPose } from './hitbox'
 import * as mesh from './mesh'
 import { makePip } from './pip'
@@ -52,6 +52,80 @@ function frame([t, x, y, a, hp]: number[]): Frame {
   return { t: t!, x: x!, y: y!, a: a!, hp: hp!, rays: [], memory: [] }
 }
 
+function hit(t: number, x: number, y: number, hp = 20, a = -.794): FlightEvent {
+  return { t, kind: 'impact', pose: [x, y, a], hp }
+}
+
+it('uses the corrected impact pose between samples without changing sensor indices or entering the rock', () => {
+  const pose = emptyPose()
+  const points = [[7200, 93, 14.93, -.79, 100], [7333, 94.63, 14.46, -.8, 20]]
+  for (const track of [points, points.map(frame)]) {
+    for (const smooth of [false, true]) {
+      readFlightPose(pose, track, 7257, smooth, room)
+      expect(pose).toMatchObject({ x: 93, index: 0 })
+      readFlightPose(pose, track, 7258, smooth, room, [hit(7258, 94.75, 14.6)])
+      expect(pose).toMatchObject({ x: 94.75, y: 14.6, angle: -.794, index: 0, ended: false })
+      readFlightPose(pose, track, 7330, smooth, room, [hit(7258, 94.76, 14.6)])
+      expect(pose).toMatchObject({ x: 93, index: 0 })
+      readFlightPose(pose, track, 7330, smooth, room, [hit(7258, 94.75, 5)])
+      expect(pose).toMatchObject({ x: 93, index: 0 })
+      readFlightPose(pose, track, 7333, smooth, room)
+      expect(pose).toMatchObject({ x: 94.63, index: 1, ended: true })
+    }
+  }
+})
+
+it('blends through successive impacts on clear paths and holds only measured poses without motion', () => {
+  const pose = emptyPose()
+  const points = [[7200, 93, 14, -.79, 100], [7333, 94, 13, -.8, 20]]
+  const hits = [hit(7258, 94.75, 14, 50), hit(7283, 94.75, 13.5)]
+  for (const track of [points, points.map(frame)]) {
+    for (const [ms, x, y, held] of [[7229, 93.875, 14, 93], [7258, 94.75, 14, 94.75],
+      [7268, 94.75, 13.8, 94.75], [7308, 94.375, 13.25, 94.75], [7229, 93.875, 14, 93]]) {
+      readFlightPose(pose, track, ms, true, room, hits)
+      expect(pose).toMatchObject({ x, y, index: 0 })
+      readFlightPose(pose, track, ms, false, room, hits)
+      expect(pose).toMatchObject({ x: held, index: 0 })
+    }
+    readFlightPose(pose, track, 7229, true, room, [{ t: 7258, kind: 'impact', hp: 20 }])
+    expect(pose.x).toBe(93)
+  }
+})
+
+it('accepts a measured late-course float32 tangency while enforcing the roof and end wall', () => {
+  // Pip.step on G4 custom seed 8, plan Glow, screen six. The corrected
+  // centre is 0.00001359 short of mathematical tangency after rounding.
+  const cave = { length: 384, floor: [[0, 0], [384, 0]],
+    roof: [[0, 35], [344, 22.43374252319336], [348, 14.899627685546875], [384, 35]] }
+  const from = 344.55828857421875, x = 344.5094299316406, y = 18.808584213256836
+  const track = [[0, from, 18.673877716064453, 0, 100], [67, 344.4, 18.7, 0, 86]]
+  const pose = emptyPose()
+  for (const smooth of [true, false]) {
+    const hits = [hit(8, x, y, 86, 0)]
+    readFlightPose(pose, track, 4, smooth, cave, hits)
+    expect(pose.x).toBe(smooth ? (from + x) / 2 : from)
+    readFlightPose(pose, track, 8, smooth, cave, hits)
+    expect(pose).toMatchObject({ x, y, index: 0 })
+    for (const bad of [hit(8, Math.fround(x + .00003), y, 86), hit(8, 382.750001, 12, 86)]) {
+      readFlightPose(pose, track, 8, smooth, cave, [bad])
+      expect(pose.x).toBe(from)
+    }
+  }
+})
+
+it('refuses the whole contact blend if the swept disc would pass through or graze a crest', () => {
+  for (const peak of [9, 12]) {
+    const cave = { ...room, floor: [[0, 4], [8, 4], [12, peak], [16, 4], [96, 4]] }
+    const pose = emptyPose()
+    const track = [[0, 8, 10, 0, 100], [150, 8, 10, 0, 20]]
+    const hits = [hit(100, 16, 10)]
+    for (const ms of [10, 50, 90, 100, 120, 149, 10]) {
+      readFlightPose(pose, track, ms, true, cave, hits)
+      expect(pose.x).toBe(ms < 100 ? 8 : 16)
+    }
+  }
+})
+
 it('holds the recorded pose if a sparse blend would cut through a floor or roof tip', () => {
   const cave = { ...room, floor: [[0, 4], [8, 4], [12, 8], [16, 4], [96, 4]],
     roof: [[0, 30], [8, 30], [12, 26], [16, 30], [96, 30]] }
@@ -87,8 +161,8 @@ vi.mock('three', async importOriginal => ({
 vi.mock('./overview', () => ({ overview: () => drawInset }))
 vi.mock('./cavern', async importOriginal => ({
   ...await importOriginal<typeof import('./cavern')>(),
-  paintCavern(_v: unknown, _w: unknown, w: number, h: number) {
-    const camera = makeCamera(fitCave(w, h, room))
+  paintCavern(_v: unknown, _w: unknown, w: number, h: number, _project: unknown, _key: string, course = room) {
+    const camera = makeCamera(fitCave(w, h, course))
     return {
       camera,
       draw(_ctx: unknown, p: Pose, follow: boolean, _effects: boolean, _ms: number, full: boolean) {
@@ -146,6 +220,41 @@ function testStage(gl = surface(), options?: Parameters<typeof createStage>[4]) 
   const names = { early: 'First', latest: 'Latest' }
   return { ctx, gl, stage, props, names }
 }
+
+it('keeps both rings together on identical recordings but never borrows a hit for a tied pilot', () => {
+  const { stage, props, names } = testStage()
+  // Generation one on cave 898340890, with the banks simplified to
+  // isolate the hit on the end wall between these two recorded samples.
+  const tape: Tape = {
+    length: 128, screenWidth: 64, height: 44, gate: 64, finish: 123,
+    floor: [[0, 4], [128, 4]], roof: [[0, 35], [128, 35]],
+    frames: [[9267, 126.08560180664062, 26.835458755493164, -.6006466746330261, 100],
+      [9333, 126.66755676269531, 26.7336368560791, -.6042767763137817, 43]].map(frame),
+  }
+  const run = { finished: false, checkpoint: false, progress: 0, ms: 9333, hp: 43, tape }
+  const impact = hit(9300, 126.75, 26.74232292175293, 43, -.6025035977363586)
+  const latest = { ...run, tape: { ...tape, leadEvents: [impact] } }
+  const stats = { trials: 1, completion: 0, progress: 0, meanHp: 43, medianMs: null }
+  const comparison = { seed: 898340890, early: structuredClone(run), latest, earlyStats: stats, latestStats: stats }
+  const positions = (timeMs: number, reduced: boolean, pair = comparison) => {
+    stage.render({ ...props, comparison: pair, timeMs, reduced }, 968, 557, 1, true, true, names)
+    return (drawInset.mock.lastCall![1] as Pose[]).slice(0, 2).map(p => p.x)
+  }
+  for (const reduced of [true, false]) {
+    for (const ms of [9299, 9300, 9301, 9333, 9300, 9299]) {
+      const [x, other] = positions(ms, reduced)
+      expect(other).toBe(x)
+      if (ms === 9300) expect(x).toBe(126.75)
+    }
+  }
+  for (const change of [{ x: 126 }, { a: 1 }, { hp: 90 }, { choices: [.8, .2] as [number, number] },
+    { memory: [.1] }, { rays: [[1, 2]] }]) {
+    const early = structuredClone(run)
+    Object.assign(early.tape.frames[0]!, change)
+    expect(positions(9300, true, { ...comparison, early })).toEqual([126.75, early.tape.frames[0]!.x])
+  }
+  stage.dispose()
+})
 
 it.each(['manual', 'unavailable', 'failed'])('uses a visible 2D portrait with %s graphics', reason => {
   const gl = surface()
@@ -341,5 +450,33 @@ it('uses the same measured circle and cached cave clip for WebGL, the fleet and 
     expect(draw[3]).toBeCloseTo(2 * flightRadius(view))
     expect(draw[4]).toBe(draw[3])
   }
+  stage.dispose()
+})
+
+it('keeps the measured centre, roll and pose across the shared portrait and live WebGL threshold', () => {
+  const { ctx, gl, stage, props, names } = testStage()
+  const sample = { ...room, tracks: [room.tracks[1]!] }
+  const motion = { mood: 'surprised', timeMs: 40, ageMs: 40, intensity: 1, ended: false, animated: true } as const
+  let pixels = 128
+  drawScene.mockImplementation((camera: Camera) => {
+    camera.view.x = x => 400 + (x - 62.4) * pixels / 5
+    camera.view.y = y => 200 + (5.25 - y) * pixels / 5
+  })
+  const draw = () => stage.render({ ...props, sample }, 800, 450, 2, false, true, names, false, motion)
+  draw()
+  expect(ctx.drawImage.mock.lastCall!.slice(1)).toEqual([-32, -32, 64, 64])
+  expect(ctx.translate).toHaveBeenCalledWith(400, 200)
+  pixels += 1e-10
+  draw()
+  expect(ctx.drawImage).toHaveBeenCalledTimes(2)
+  expect(clear).toHaveBeenCalledOnce()
+  pixels = 130
+  draw()
+  expect(ctx.drawImage).toHaveBeenCalledTimes(2)
+  expect(gl.style.transform).toBe('translate(400px, 200px) rotate(-1.1rad) scale(0.65) translate(-50%, -50%)')
+  pixels = 128
+  draw()
+  expect(clear).toHaveBeenCalledTimes(2)
+  expect(ctx.drawImage.mock.lastCall![0]).toBe(ctx.drawImage.mock.calls[0]![0])
   stage.dispose()
 })

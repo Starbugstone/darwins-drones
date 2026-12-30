@@ -6,6 +6,7 @@ import { createRequire } from 'node:module'
 import { isAbsolute, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
+import { makeClip } from '../../src/sound/clips.ts'
 import { artwork, checkDisplayPreferences, graphicsMenu, observeRenderer, surfaceState } from './graphics.mjs'
 import { checkElapsedReward, checkRewardFields, clipboardOptions, elapsedEditor, testRewards } from './rewards.mjs'
 import {
@@ -328,6 +329,175 @@ async function scene(page, run, name, view = 'scroll', manual = false) {
 async function seek(page, ms) {
   await timeline(page).fill(String(ms))
   assert.equal(Number(await timeline(page).inputValue()), ms)
+}
+
+// Compare the portrait with the lead's own terminal sample, even if another
+// pilot flew longer. Check the paint as well as the accessible result.
+async function ending(page, run, recording, test) {
+  const { event, ms, hp, impact } = recording.ending
+  const limit = (test ? recording.latest : recording.course).timeLimitMs
+  const kind = !hp ? 'loss' : ms === limit ? 'timeout' : 'finish'
+  assert.deepEqual(event, { t: ms, kind })
+  assert.equal(typeof impact, 'boolean')
+  if (kind === 'loss') assert(impact, 'Zero HP without a final impact')
+  const sign = test || kind === 'timeout' ? 0 : kind === 'loss' ? -1 : 1
+  const face = page.locator('.flight-portrait')
+  const paint = async () => digest(await face.locator('canvas').evaluate(canvas => canvas.toDataURL()))
+  await seek(page, 0)
+  const start = await paint()
+  await seek(page, 100)
+  assert.equal(await face.getAttribute('data-mood'), 'focus')
+  assert.equal(await paint() === start, run.fr, 'Launch motion disagrees with the reduced-motion preference')
+  // A scrape can cost HP more than once between two pose samples.
+  let prior = 100
+  for (const hit of recording.hits) {
+    assert(Number.isInteger(hit.hp) && hit.hp >= 0 && hit.hp < prior)
+    for (const t of [hit.t - 1, hit.t, Math.min(ms, hit.t + 1), hit.t - 1]) {
+      await seek(page, t)
+      const expected = t < hit.t ? prior : hit.hp
+      assert.equal(await face.locator('.hp').innerText(), String(expected), 'HP at ' + t + ' ms')
+      assert((await face.locator('.reaction').getAttribute('aria-label')).endsWith(expected + (run.fr ? ' PV' : ' HP')))
+    }
+    prior = hit.hp
+  }
+  await seek(page, ms)
+  assert.equal(await face.getAttribute('data-event'), kind)
+  assert.equal(await face.getAttribute('data-sign'), String(sign))
+  assert.equal(await face.getAttribute('data-mood'), { loss: 'sad', timeout: 'tired', finish: 'proud' }[kind])
+  assert.equal(await face.locator('.hp').innerText(), String(hp))
+  const finish = await paint()
+  assert.notEqual(finish, start, 'The terminal expression did not change the portrait')
+  await shot(page.locator('.scene'), run, test ? 'compare-ending' : 'group-ending')
+  await seek(page, 0)
+  assert.equal(await paint(), start, 'A reverse seek kept the previous expression')
+  await seek(page, ms)
+  assert.equal(await paint(), finish, 'Revisiting the same ending changed the portrait')
+}
+
+// Match the attack of the actual source, including the three pitch variants.
+// An unrelated progress chirp must never pass the ending or impact check.
+function clipAttacks() {
+  const context = { createBuffer(_, length) {
+    const data = new Float32Array(length)
+    return { getChannelData: () => data }
+  } }
+  return ['bonk', 'gate', 'happy', 'surprised', 'proud', 'sad', 'tired'].flatMap(name =>
+    (['bonk', 'gate'].includes(name) ? [0] : [0, 1, 2]).map(variant => ({
+      name, samples: Array.from(makeClip(context, name, variant).getChannelData(0).subarray(0, 256)),
+    })))
+}
+
+function observeSound(attacks) {
+  const audio = window.journeySound = { starts: 0, active: 0, loops: 0, cues: 0, heard: [] }
+  const start = AudioBufferSourceNode.prototype.start
+  AudioBufferSourceNode.prototype.start = function (...args) {
+    if (!this.loop) {
+      const actual = this.buffer.getChannelData(0)
+      const clip = attacks.find(({ samples }) => samples.every((sample, i) => Math.abs(sample - actual[i]) < 1e-5))
+      audio.heard.push(clip?.name ?? 'unknown')
+    }
+    start.apply(this, args)
+    audio.starts++
+    audio.active++
+    if (this.loop) audio.loops++
+    else audio.cues++
+    this.addEventListener('ended', () => {
+      audio.active--
+      if (this.loop) audio.loops--
+    }, { once: true })
+  }
+}
+
+async function soundControls(page, run, recording) {
+  const { event, ms: endingMs } = recording.ending
+  const speaker = button(page, run.fr ? 'Son' : 'Sound')
+  const mixer = button(page, run.fr ? 'Réglages du son' : 'Sound settings')
+  const follow = button(page, run.fr ? 'Suivre Pip' : 'Follow Pip')
+  const speed = page.locator('.timeline select')
+  const sound = () => page.evaluate(() => window.journeySound)
+  const silent = () => page.waitForFunction(() => window.journeySound.active === 0)
+  assert.equal((await sound()).starts, 0)
+  assert.equal(await speaker.getAttribute('aria-pressed'), 'false')
+  await seek(page, 0)
+  await speed.selectOption('0.25')
+  if (run.fr) await speaker.tap()
+  else await speaker.press('Space')
+  await speaker.and(page.locator('[aria-pressed=true]')).waitFor()
+  await follow.press('Enter')
+  assert.equal((await sound()).starts, 0, 'Enabling sound while paused started a recording')
+  await page.locator('.timeline button').press('Enter')
+  await page.locator('.scene').scrollIntoViewIfNeeded()
+  await page.waitForFunction(() => window.journeySound.loops === 2)
+  run.sound = { following: await sound() }
+  if (run.fr) await mixer.tap()
+  else await mixer.press('Enter')
+  const panel = page.locator('.preferences.volume')
+  await panel.waitFor()
+  await silent()
+  const paused = await sound()
+  const controls = panel.getByRole('slider')
+  assert.equal(await controls.count(), 5)
+  await controls.first().press('ArrowLeft')
+  assert.equal(await controls.first().inputValue(), '74')
+  assert(await controls.first().evaluate(input => {
+    const css = getComputedStyle(input)
+    const top = input.getBoundingClientRect().top - parseFloat(css.outlineOffset) - parseFloat(css.outlineWidth)
+    return [...input.parentElement.querySelectorAll('span')].every(label => label.getBoundingClientRect().bottom <= top)
+  }), 'Focus outline overlaps the slider label')
+  await shot(panel, run, 'sound-settings')
+  assert.deepEqual(await sound(), paused, 'Audio leaked behind sound settings')
+  await page.keyboard.press('Escape')
+  await panel.waitFor({ state: 'hidden' })
+  async function approach(ms) {
+    await seek(page, Math.max(0, ms - 300))
+    await silent()
+    const { cues } = await sound()
+    await page.locator('.timeline button').press('Enter')
+    // On a phone the timeline can be a whole screen below the flight.
+    // Playback is intentionally silent until the player scrolls back up.
+    await page.locator('.scene').scrollIntoViewIfNeeded()
+    await page.waitForFunction(() => window.journeySound.loops === 2)
+    await page.waitForFunction(t => document.querySelector('.timeline input').valueAsNumber >= t, ms)
+    return cues
+  }
+  const hit = recording.hits[0]
+  if (hit && hit.t !== endingMs) {
+    // The range input rounds fractional playback time to the nearest
+    // millisecond. Its displayed value can reach the hit one frame early.
+    const from = await approach(hit.t + 1)
+    const contact = (await sound()).heard.slice(from)
+    assert(contact.includes('bonk') && contact.includes('surprised'), 'Missing collision or gasp')
+  }
+  // The lead can stop while other pilots keep flying. Wait for the
+  // outcome itself, even when a simultaneous hit plays a gasp first.
+  const from = await approach(endingMs)
+  const voice = { finish: 'proud', loss: 'sad', timeout: 'tired' }[event.kind]
+  await page.waitForFunction(({ from, voice }) => window.journeySound.heard.slice(from).includes(voice), { from, voice })
+  const portraits = await page.locator('.flight-portrait canvas').evaluate(async canvas => {
+    const poses = new Set()
+    for (let i = 0; i < 6; i++) {
+      poses.add(canvas.toDataURL())
+      await new Promise(resolve => setTimeout(resolve, 65))
+    }
+    return poses.size
+  })
+  assert.equal(portraits > 1, !run.fr, 'Ending motion disagrees with reduced motion')
+  run.sound.endingPoses = portraits
+  await silent()
+  run.sound.ending = await sound()
+  const heard = run.sound.ending.heard.slice(from)
+  assert.equal(heard.filter(name => name === voice).length, 1)
+  if (event.kind === 'finish') assert(heard.includes('gate'))
+  if (recording.ending.impact) {
+    assert(heard.includes('bonk') && heard.includes('surprised') && heard.indexOf('surprised') < heard.indexOf(voice))
+  }
+  await seek(page, 0)
+  await silent()
+  await speaker.press('Space')
+  assert.equal(await speaker.getAttribute('aria-pressed'), 'false')
+  await follow.press('Enter')
+  await speed.selectOption('1')
+  run.sound.muted = await sound()
 }
 
 // Reuse a paused group and a scrubbed comparison. No extra training or timer.
@@ -922,6 +1092,8 @@ async function chamber(page, run) {
   assert.equal(await groupEvidence(page, run, 'fresh', 12), 1)
   await shot(page.locator('.group-info'), run, 'fresh-group')
   await startup(page, run, 'chamber')
+  await ending(page, run, initial.recordings.firstGroup, false)
+  await soundControls(page, run, initial.recordings.firstGroup)
   await largeText(page, run.fr, true)
   run.initial = await trainingEvidence(page, run.fr, 256, { run })
   run.initial.runDetails = await runDetails(page, run, {
@@ -939,6 +1111,7 @@ async function chamber(page, run) {
   await shot(page.locator('section.activity'), run, 'large-evidence')
   await largeText(page, run.fr, false)
   await scrollReplay(page, run, 'first', run.firstReplay.tape)
+  await ending(page, run, run.firstReplay.tape, true)
 
   // The first continuation also checks the historical keyboard regression
   // with the locale's usual decimal separator.
@@ -1884,6 +2057,7 @@ async function scenario(id, fr, fallback) {
     })
     await context.addInitScript(observeRenderer)
     await context.addInitScript(observeRoutes)
+    await context.addInitScript(observeSound, clipAttacks())
     page = await context.newPage()
     return storage
   }

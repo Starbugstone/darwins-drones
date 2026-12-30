@@ -1,27 +1,22 @@
 import type { Tape, Sample } from '../types'
 import type { MeshData } from './mesh'
 import { makeGate } from './gates'
-import { clamp, fitCave, makeCamera, startX, wallAt, type Pose, type View } from './replay'
+import { fitCave, makeCamera, startX, wallAt, type Pose, type View } from './replay'
 import { resetWalls, scrollingWalls } from './scroll'
-import { paintVista } from './vista'
+import { makeVista, paintPreview } from './vista'
+import { hash, moods, sceneryFor } from './vista/biomes'
+import { css } from './vista/brush'
 import { wallPainter } from './walls'
 
 type Context = CanvasRenderingContext2D
 type Course = Tape | Sample
 type Projection = (model: MeshData) => HTMLCanvasElement
-type Theme = 'ice' | 'magma' | 'thorns' | 'crystal'
 
 export function sceneryKey(course?: Course) {
   if (!course) return 'portrait'
   const { length, height, gate, finish, floor, roof, hazards, gateWindow, finishWindow } = course
   const room = [length, height, gate, finish, floor, roof, hazards, gateWindow, finishWindow, startX(course)]
   return JSON.stringify(course.screenWidth || course.checkpoints ? [...room, course.screenWidth, course.checkpoints] : room)
-}
-
-function artSeed(key: string) {
-  let seed = 127
-  for (let i = 0; i < key.length; i++) seed = (Math.imul(seed, 31) + key.charCodeAt(i)) >>> 0
-  return seed
 }
 
 function lamp(color: string) {
@@ -120,38 +115,54 @@ function launchLight(ctx: Context, course: Course, view: View) {
   }
 }
 
+// The stage sizes the background to the display. Remember that density while
+// a course holds the canvas at its own, so the preview and walls get it back.
+const sized = new WeakMap<HTMLCanvasElement, { w: number, h: number, soft: number, native: number }>()
+
+function displayDensity(canvas: HTMLCanvasElement, w: number, h: number) {
+  const held = sized.get(canvas)
+  return held && held.w === w && held.h === h && canvas.width === Math.round(w * held.soft) ? held.native : canvas.width / w
+}
+
 export function paintCavern(vista: Context, walls: Context, w: number, h: number, project: Projection, key: string, course?: Course) {
-  const seed = artSeed(key)
+  const seed = hash(key)
   const hazards = course?.hazards ?? []
-  const theme: Theme = hazards.length ? hazards[seed % hazards.length]!.kind : 'crystal'
   layer(vista.canvas, 1, 0, 0)
-  const density = Math.max(1.6, vista.canvas.width / w)
-  if (!course) resetWalls(walls, w, h, density)
-  vista.save()
-  paintVista(vista, w, h, theme, seed, !course)
-  vista.restore()
+  const native = displayDensity(vista.canvas, w, h)
+  const density = Math.max(1.6, native)
   if (!course) {
+    resetWalls(walls, w, h, density)
+    resetWalls(vista, w, h, native)
+    paintPreview(vista, w, h, { biome: 'geode', mood: moods.geode[0] }, seed)
     portrait(walls, w, h)
     return
   }
 
+  const scenery = sceneryFor(hazards, seed)
   const base = fitCave(w, h, course)
   const camera = makeCamera(base)
   let scroll: (() => void) | undefined
   if (base.route) {
     let paint: ReturnType<typeof wallPainter> | undefined
     scroll = scrollingWalls(walls, camera, density, (ctx, left, from, to) => {
-      paint ??= wallPainter(project, course, base, theme, seed, true)
+      paint ??= wallPainter(project, course, base, scenery, seed, true)
       paint(ctx, left, from, to)
-    }, () => wallPainter(project, course, camera.view, theme, seed)(walls))
+    }, () => wallPainter(project, course, camera.view, scenery, seed)(walls))
   } else {
     resetWalls(walls, w, h, density)
     walls.save()
     launchLight(walls, course, base)
     walls.restore()
-    wallPainter(project, course, base, theme, seed)(walls)
+    wallPainter(project, course, base, scenery, seed)(walls)
   }
   const gates = base.gates.map((_, i) => makeGate(course, base, i))
+  // Three planes are composited on every frame. Past this density they only
+  // cost fill rate: the air already softens them.
+  const soft = Math.min(native, 1.5)
+  resetWalls(vista, w, h, soft)
+  sized.set(vista.canvas, { w, h, soft, native })
+  const backdrop = makeVista(vista, camera, scenery, seed, vista.canvas.width / w)
+  const mote = lamp(css(scenery.mood.glow).slice(0, 7))
   const lamps = { crystal: lamp(colors.crystal), ice: lamp(colors.ice), thorns: lamp(colors.thorns), magma: lamp(colors.magma) }
   const gold = lamp('#ffcb6b')
   const sources = hazards.map(hazard => ({
@@ -177,21 +188,11 @@ export function paintCavern(vista: Context, walls: Context, w: number, h: number
     if (scroll) scroll()
     else layer(walls.canvas, zoom, left, top)
     for (const drawGate of gates) drawGate(ctx, camera.view, zoom)
-    if (!effects) {
-      layer(vista.canvas, 1, 0, 0)
-      return
-    }
-
     const dx = target.index < 0 || base.route ? 0 : (base.x(target.x) - w / 2) * .035
     const dy = target.index < 0 || base.route ? 0 : (base.y(target.y) - h / 2) * .035
-    if (base.route) {
-      // One distant painting drifts within a small overscan. Never stretch
-      // it to the length of the route, wrap it, or reveal a blank edge.
-      const drift = camera.scrolling ? .12 + (zoom - 1) * .09 : 0
-      const u = clamp(left / Math.max(1, base.worldWidth * zoom - w), 0, 1)
-      const v = clamp(top / Math.max(1, base.worldHeight * zoom - h), 0, 1)
-      layer(vista.canvas, 1 + drift, w * drift * u, h * drift * v)
-    } else layer(vista.canvas, 1.05 + (zoom - 1) * .18, w * .025 + dx + left * .18, h * .025 + dy + top * .18)
+    backdrop(effects, ms * .001, { x: dx, y: dy })
+    if (!effects) return
+
     const t = ms * .001
     ctx.save()
     ctx.globalCompositeOperation = 'screen'
@@ -207,7 +208,7 @@ export function paintCavern(vista: Context, walls: Context, w: number, h: number
       const r = p.size * scale
       if (x < -r || x > w + r || y < -r || y > h + r) continue
       ctx.globalAlpha = .34 + .23 * Math.sin(t + i * 2.1)
-      ctx.drawImage(lamps[theme], x - r / 2, y - r / 2, r, r)
+      ctx.drawImage(mote, x - r / 2, y - r / 2, r, r)
     }
     ctx.translate(-left, -top)
     ctx.scale(zoom, zoom)

@@ -351,7 +351,7 @@ fn a_flight_reports_every_checkpoint_it_reached_alive() {
         let run = simulate(
             &finish_pilot(),
             &cave,
-            |tick, pip, _, _| {
+            |tick, pip, _, _, _| {
                 if pip.hp > 0 && tick < cave.timeout_ticks() {
                     furthest = furthest.max(pip.x);
                 }
@@ -496,6 +496,242 @@ fn recording_is_observational_and_live_samples_end_exactly_with_bounded_gaps() {
     let legacy = json!(Cave::new(PIP, "chamber").course());
     for name in ["checkpoints", "screenWidth", "timeLimitMs"] {
         assert!(legacy.get(name).is_none());
+    }
+}
+
+#[test]
+fn lead_events_use_the_credited_tick_even_between_poses() {
+    for (net, style, screens) in [
+        (timeout_pilot(), "random", 6),
+        (impact_pilot(), "gentle", 3),
+        (finish_pilot(), "starter", 2),
+    ] {
+        let route = plan(screens, false);
+        let cave = Cave::scrolling(PIP, style, None, &route);
+        let mut ticks = Vec::new();
+        let plain = simulate(
+            &net,
+            &cave,
+            |tick, pip, _, trial, passed| {
+                let ms = (tick * 1000 + 60) / 120;
+                let pose = [pip.x, pip.y, pip.a].map(f64::from);
+                ticks.push((ms, pip.hp, trial.progress, passed, pose));
+            },
+            |_, _, _, _| {},
+        );
+        let mut events = Vec::new();
+        let mut replay = trial_route(
+            &net,
+            PIP,
+            style,
+            Recording::LeadComparison(&mut events),
+            None,
+            &route,
+        );
+        let tape = replay.tape.take().unwrap();
+        assert_eq!(plain, replay);
+
+        // A later track must neither replace nor append to the first pilot's events.
+        let mut sampling = Sampling::default();
+        sampling.visible = 2;
+        sampling.record_lead = true;
+        let live = trial_route(
+            &net,
+            PIP,
+            style,
+            Recording::Live(&mut sampling),
+            None,
+            &route,
+        );
+        assert_eq!(plain, live);
+        assert!(sampling.finish(1).is_none());
+        trial_route(
+            &timeout_pilot(),
+            PIP,
+            style,
+            Recording::Live(&mut sampling),
+            None,
+            &route,
+        );
+        let sample = json!(sampling.finish(1).unwrap());
+        assert_eq!(sample["leadEvents"], json!(events));
+        let events = sample["leadEvents"].as_array().unwrap();
+        let times = |kind: &str| {
+            events
+                .iter()
+                .filter(|e| e["kind"] == kind)
+                .map(|e| e["t"].as_u64().unwrap() as u32)
+                .collect::<Vec<_>>()
+        };
+        let impacts: Vec<_> = ticks
+            .iter()
+            .zip(std::iter::once(100).chain(ticks.iter().map(|t| t.1)))
+            .filter_map(|(tick, hp)| (tick.1 < hp).then_some(tick.0))
+            .collect();
+        assert_eq!(times("impact"), impacts);
+        for event in events {
+            if event["kind"] == "impact" {
+                let tick = ticks.iter().find(|t| event["t"] == t.0).unwrap();
+                assert_eq!(event["hp"], tick.1);
+                assert_eq!(event["pose"], json!(tick.4));
+            } else {
+                assert!(event.get("hp").is_none());
+                assert!(event.get("pose").is_none());
+            }
+        }
+        let milestones: Vec<_> = (1..=10)
+            .filter_map(|n| ticks.iter().find(|t| t.2 >= n as f32 / 10.0).map(|t| t.0))
+            .collect();
+        assert_eq!(times("progress"), milestones);
+        let gates: Vec<_> = (1..screens)
+            .filter_map(|n| ticks.iter().find(|t| t.3 == n).map(|t| t.0))
+            .collect();
+        assert_eq!(times("checkpoint"), gates);
+        assert_eq!(
+            events.len(),
+            impacts.len() + milestones.len() + gates.len() + 1
+        );
+        let terminal = if plain.finished {
+            "finish"
+        } else if plain.hp == 0 {
+            "loss"
+        } else {
+            "timeout"
+        };
+        assert_eq!(
+            *events.last().unwrap(),
+            json!({"t":plain.ms, "kind":terminal})
+        );
+        if style == "random" {
+            assert_eq!(terminal, "timeout");
+        } else if style == "gentle" {
+            assert_eq!(terminal, "loss");
+            assert_eq!(impacts.last(), Some(&plain.ms));
+        } else {
+            assert_eq!(gates.len(), 1);
+            assert!(milestones.iter().any(|&t| tape["frames"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|frame| frame["t"] != t)));
+        }
+    }
+}
+
+#[test]
+fn lead_events_capture_the_resolved_wall_pose_between_frames() {
+    let cave = Cave::scrolling(PIP, "gentle", None, &plan(2, false));
+    let mut pip = Pip::new(&cave);
+    pip.x = cave.length() - RADIUS - 0.01;
+    pip.y = cave.middle(pip.x);
+    pip.dx = 0.294;
+    pip.turn = -0.003;
+    let from = [pip.x, pip.y];
+    pip.step(&cave, [0.0; 2]);
+    assert_eq!(pip.x, cave.length() - RADIUS);
+
+    // Tick 871 lies between the frames at 7200 and 7267 ms.
+    let mut trial = Trial::default();
+    let mut passed = 0;
+    trial.advance_route(&cave, 871, from, &pip, &mut passed);
+    let mut events = Vec::new();
+    events::Lead::new(&mut events).observe(&trial, passed, &pip);
+    let pose = [pip.x, pip.y, pip.a].map(f64::from);
+    assert_eq!(
+        json!(events),
+        json!([{
+            "t": 7258, "kind": "impact", "hp": 20, "pose": pose
+        }])
+    );
+    // Direct JSON must keep the same widened coordinates as the live poses.
+    let wire = serde_json::to_string(&events).unwrap();
+    assert!(wire.contains(&serde_json::to_string(&pose).unwrap()));
+}
+
+#[test]
+fn lead_events_ignore_misses_and_count_each_gate_once_before_the_finish() {
+    let cave = Cave::scrolling(PIP, "gentle", None, &plan(6, false));
+    let mut pip = Pip::new(&cave);
+    let mut trial = Trial::default();
+    let mut passed = 0;
+    let mut events = Vec::new();
+    let mut lead = events::Lead::new(&mut events);
+    let mut cross = |tick, index: usize, miss| {
+        let (x, window) = cave.target(index);
+        pip.x = x;
+        pip.y = window.unwrap()[1] + if miss { 1.0 } else { 0.0 };
+        trial.advance_route(&cave, tick, [x - 0.25, pip.y], &pip, &mut passed);
+        lead.observe(&trial, passed, &pip);
+    };
+    cross(1, 0, true);
+    cross(2, 1, false);
+    cross(3, 5, false);
+    for i in 0..5 {
+        cross(12 * (i as u32 + 1), i, false);
+        cross(12 * (i as u32 + 1) + 1, i, false);
+    }
+    cross(71, 5, true);
+    cross(72, 5, false);
+    lead.end(&trial);
+    let events = json!(events);
+    let events = events.as_array().unwrap();
+    assert_eq!(events.len(), 5 + 10 + 1);
+    let gates: Vec<_> = events
+        .iter()
+        .filter(|e| e["kind"] == "checkpoint")
+        .map(|e| &e["t"])
+        .collect();
+    assert_eq!(json!(gates), json!([100, 200, 300, 400, 500]));
+    assert!(events.iter().all(|e| e["t"].as_u64().unwrap() >= 100));
+    assert_eq!(events[14], json!({"t":600, "kind":"progress"}));
+    assert_eq!(events[15], json!({"t":600, "kind":"finish"}));
+}
+
+#[test]
+fn lead_events_keep_last_tick_damage_separate_from_the_ending() {
+    let cave = Cave::scrolling(PIP, "starter", None, &plan(6, false));
+    for (hp, terminal) in [(1, "timeout"), (0, "loss")] {
+        let mut pip = Pip::new(&cave);
+        pip.x = cave.finish;
+        pip.hp = hp;
+        let mut trial = Trial::default();
+        let mut passed = cave.gate_count();
+        let mut events = Vec::new();
+        let mut lead = events::Lead::new(&mut events);
+        // Stress the bound with one-point drops, all five joins and
+        // nine tenths. The last tick reaches the finish too late.
+        for i in 1..100 - hp {
+            trial.hp = 100 - i;
+            trial.ms = u32::from(i) * 300;
+            trial.progress = f32::from(i) / 100.0;
+            lead.observe(&trial, usize::from(i / 17), &pip);
+        }
+        trial.advance_route(
+            &cave,
+            cave.timeout_ticks(),
+            [pip.x - 0.25, pip.y],
+            &pip,
+            &mut passed,
+        );
+        lead.observe(&trial, passed, &pip);
+        lead.end(&trial);
+        assert_eq!(events.len(), usize::from(100 - hp) + 5 + 9 + 1);
+        assert!(serde_json::to_vec(&events).unwrap().len() < 12 * 1024);
+        let mut events = json!(events);
+        let events = events.as_array_mut().unwrap();
+        // Keep the original bound for everything except the impact triples.
+        let pose = json!([pip.x, pip.y, pip.a].map(f64::from));
+        for hit in events.iter_mut().filter(|e| e["kind"] == "impact") {
+            assert_eq!(hit.as_object_mut().unwrap().remove("pose").unwrap(), pose);
+        }
+        assert!(serde_json::to_vec(events).unwrap().len() < 4096);
+        assert_eq!(
+            &events[events.len() - 2..],
+            &[
+                json!({"t":36000, "kind":"impact", "hp":hp}),
+                json!({"t":36000, "kind":terminal}),
+            ]
+        );
     }
 }
 

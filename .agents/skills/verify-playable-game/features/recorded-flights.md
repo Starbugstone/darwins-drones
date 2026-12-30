@@ -9,6 +9,8 @@ The game plays back flights that the worker recorded: a group from training, or 
 - `flight-controls` plays, pauses, seeks and changes speed.
 - `flight-camera` follows a pilot or shows the full course, with trails and sensors.
 - `flight-pin` keeps the comparison you opened while training makes newer ones.
+- Pip’s portrait follows the first pilot in Group and the solid-line champion in Compare. It shows the reaction and remaining HP.
+- Flight audio includes Pip’s voice, impacts, gates, cave ambience and the engine in Follow.
 
 ## How to get to it (user POV)
 
@@ -17,6 +19,7 @@ The game plays back flights that the worker recorded: a group from training, or 
 - Use the play button, `Playback position` and `Playback speed` below the cave.
 - Choose `Full course`, `Follow`, `Trails` or `Sensors` on the flight panel.
 - Choose `Load latest replay` when a newer comparison arrives.
+- Choose `Sound` on the flight panel to listen. Open `Sound settings` beside it for the five volume sliders.
 
 ## Driving it with game-verify
 
@@ -27,6 +30,7 @@ Preconditions: the baseline. Each drive trains its own bot first.
 - **Check readings and cameras.** Run `"$G" offline "$RUN" desktop`. Commands and HP match the worker's recording at three times, and `Follow`, `Full course`, `Trails` and `Sensors` each change the scene.
 - **Keep the open comparison.** The same drive seeks to 55% and lets training continue. The pair and position stay until `Load latest replay` is chosen.
 - **Watch with reduced motion.** Run `"$G" offline "$RUN" mobile`. Playback waits for `Lire le vol`.
+- **Check Pip and sound.** The desktop, mobile and fallback drives revisit both endings, compare HP around recorded impacts when present, and identify collision and ending sounds during group playback. Inspect `group-ending`, `compare-ending` and `sound-settings` in the journey screenshots. The `sound` report lists the cues heard and the number of different portrait frames at the natural ending.
 - **Proof.** Compare `comparison-start.png` with `comparison-playing.png` in `web-replay/`, then look at `desktop-pinned.png` and `desktop-compare-sensors.png`.
 
 ## Gotchas
@@ -35,5 +39,8 @@ Preconditions: the baseline. Each drive trains its own bot first.
 - In generation 1 of a new bot both champions are the same pilot. A continued level compares with the champion it inherited, so its first generation can show two different pilots.
 - With group graphics off, a new comparison may arrive only when the level ends.
 - Moving the position slider pauses playback.
+- Seeking to the last frame shows the final expression. Play through the ending to see the motion. If the last tick includes a hit, Pip gasps before reacting to the outcome.
+- Training signs follow the selected reward settings. Compare is unscored. Older single-room saves can only show a drop in HP once a pose records it.
+- Sound starts muted on each visit. The volume sliders keep their values when local storage is available. The flight must be visible and playing to hear it.
 - When a group flight ends by itself, a newer waiting group replaces it. Pause and choose `Show latest group` before comparing frames or lengths.
 - `arcade/` and `replay-preview/` have a scripted replay with fixed numbers. Passing there proves nothing here.

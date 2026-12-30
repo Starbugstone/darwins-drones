@@ -1,10 +1,12 @@
 import type { Sample, Tape } from '../types'
 import { mesh, type MeshData } from './mesh'
 import { clamp, type View } from './replay'
-import { agate, understory } from './walls/growth'
+import type { Scenery } from './vista/biomes'
+import { dressing, inlays } from './walls/growth'
 import { paintHazard } from './walls/hazards'
-import { minerals, pigment, type Brush, type Point, type Theme } from './walls/paint'
-import { details, intersects, relief, shelf, type Bank } from './walls/stone'
+import { minerals, pigment, type Brush, type Point } from './walls/paint'
+import { relief } from './walls/relief'
+import { details, intersects, shelf, type Bank } from './walls/stone'
 
 type Projection = (model: MeshData) => HTMLCanvasElement
 
@@ -44,13 +46,16 @@ function outline(ctx: Brush, edge: Point[], h: number) {
 // Build the continuous relief once. Its mask is the recorded polyline,
 // extended horizontally through the margins, never a smoothed art contour.
 export function wallPainter(
-  project: Projection, course: Tape | Sample, view: View, theme: Theme, seed: number, scrolling = false,
+  project: Projection, course: Tape | Sample, view: View, scenery: Scenery, seed: number, scrolling = false,
 ) {
   const { width, height } = view
   const w = scrolling ? view.worldWidth : width
   const h = scrolling ? view.worldHeight : height
-  const unit = clamp(Math.min(width * .148, height * .212), 53, 144)
+  const near = clamp(Math.min(width * .148, height * .212), 53, 144)
+  // In the full course the same stones are further away.
+  const unit = Math.min(near, Math.max(44, 12 * (view.x(1) - view.x(0))))
   const model = mesh()
+  const ink = minerals(scenery)
   const markers = view.gates.map(g => g.x)
   const banks = (['roof', 'floor'] as const).map(side => {
     const roof = side === 'roof'
@@ -58,13 +63,19 @@ export function wallPainter(
     if (edge[0]![0] > 0) edge.unshift([0, edge[0]![1]])
     const end = edge[edge.length - 1]!
     if (end[0] < w) edge.push([w, end[1]])
-    const bank: Bank = { w, h, edge, roof, theme, unit, random: pigment(seed ^ (roof ? 0x87fa15 : 0xb69ce1)) }
+    const bank: Bank = { w, h, edge, roof, biome: scenery.biome, ink, unit, random: pigment(seed ^ (roof ? 0x87fa15 : 0xb69ce1)) }
     relief(model, bank)
     const obstacles = (course.hazards ?? []).filter(hazard => hazard.side === side)
-    return { bank, obstacles, clear: markers.concat(obstacles.map(hazard => view.x(hazard.tip))) }
+    return { bank, obstacles, clear: markers.concat(obstacles.flatMap(({ start, tip, end }) => [start, (start + tip) / 2, tip, (tip + end) / 2, end].map(view.x))) }
   })
 
   return (ctx: Brush, left = 0, from = 0, to = width) => {
+    // Start each bank's decorative stream again, so a backwards seek yields
+    // the same stones, moss and flicks of light on both sides of a cut.
+    for (const { bank, clear } of banks) {
+      if (scrolling) bank.crop = { from, to, seed: seed ^ (bank.roof ? 0x65ce3 : 0x7f135) }
+      dressing(ctx, bank, scenery, clear, h)
+    }
     ctx.save()
     ctx.beginPath()
     for (const { bank } of banks) {
@@ -74,7 +85,7 @@ export function wallPainter(
       ctx.restore()
     }
     ctx.clip()
-    ctx.fillStyle = minerals[theme].shade
+    ctx.fillStyle = ink.shade
     ctx.fillRect(left, 0, width, h)
     // Overlap rows by a pixel to cover fractional backing-store scales.
     for (let y = 0; ; y += Math.max(1, height - 1)) {
@@ -84,19 +95,13 @@ export function wallPainter(
     }
     ctx.restore()
     for (const { bank, obstacles, clear } of banks) {
-      // Reset the decorative stream so a backwards seek yields the same
-      // stones, vines and flicks of reflected light on both sides of a cut.
-      if (scrolling) {
-        bank.crop = { from, to, seed: seed ^ (bank.roof ? 0x65ce3 : 0x7f135) }
-        bank.random = pigment(bank.crop.seed)
-      }
+      bank.random = pigment(bank.crop?.seed ?? seed ^ (bank.roof ? 0x65ce3 : 0x7f135))
       ctx.save()
       if (bank.roof) ctx.transform(1, 0, 0, -1, 0, h)
       ctx.beginPath()
       outline(ctx, bank.edge, h)
       ctx.clip()
-      agate(ctx, bank, width, clear)
-      understory(ctx, bank, clear)
+      inlays(ctx, bank, clear)
       shelf(ctx, bank)
       for (const hazard of obstacles) {
         const x = view.x(hazard.tip)
