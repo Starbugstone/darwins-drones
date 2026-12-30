@@ -100,7 +100,7 @@ function rest() {
 
 function fit() {
   const box = host.value
-  if (!scene || !box?.clientWidth) return
+  if (!scene || !box?.clientWidth || !box.clientHeight) return
   scene.resize(box.clientWidth, box.clientHeight, light ? 1 : Math.min(2, window.devicePixelRatio))
   // Resizing clears the canvas. Draw before the browser shows it.
   draw(0)

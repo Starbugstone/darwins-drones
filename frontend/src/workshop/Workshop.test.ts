@@ -31,7 +31,7 @@ for (const [component, file] of [
 const useRealRules = useTestGrants()
 
 let page: Item & { hidden: boolean }, frames: Map<number, FrameRequestCallback>, clock: number
-let seen: (on: boolean) => void
+let seen: (on: boolean) => void, resized: () => void
 let store: Map<string, string>
 let unmount: (() => void) | undefined
 const scenes: ReturnType<typeof scene>[] = []
@@ -59,7 +59,11 @@ beforeEach(() => {
   let id = 0
   vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback) => { frames.set(++id, run); return id })
   vi.stubGlobal('cancelAnimationFrame', (frame: number) => frames.delete(frame))
-  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(report: () => void) { resized = report }
+    observe() {}
+    disconnect() {}
+  })
   vi.stubGlobal('IntersectionObserver', class {
     constructor(report: (entries: object[]) => void) { seen = isIntersecting => report([{ isIntersecting }]) }
     observe() {}
@@ -504,6 +508,20 @@ it('swaps between 2D and 3D, and recovers after the graphics card drops the page
   await nextTick()
   expect(scenes[1].dispose).toHaveBeenCalledTimes(1)
   expect(frames.size).toBe(0)
+})
+
+it('fits the scene to her box, and leaves it alone while the box has no size', async () => {
+  const { places } = await open()
+  const [made] = scenes, box = places.portrait.querySelector('.dw-canvas')!
+  expect(made.resize.mock.calls).toEqual([[400, 400, 2]])
+  for (const [clientWidth, clientHeight] of [[0, 400], [400, 0], [0, 0]]) {
+    Object.assign(box, { clientWidth, clientHeight })
+    resized()
+  }
+  expect(made.resize).toHaveBeenCalledTimes(1)
+  Object.assign(box, { clientWidth: 300, clientHeight: 300 })
+  resized()
+  expect(made.resize).toHaveBeenLastCalledWith(300, 300, 2)
 })
 
 it('lightens the scene on a slow device, then pauses where the player can see it', async () => {
