@@ -89,7 +89,7 @@ Each player also turns sound off and hides the health bar. Those choices must st
 
 If any of this fails, nothing is published. A new save format therefore needs a compatible recovery build on preprod first, or [a reset that the owner agreed to](#resetting-every-brain). Never convert a newer save back automatically, clear storage or ask players to erase a bot to recover.
 
-One set of scripts plays every release: [play-preprod.mjs](../tests/o2switch/play-preprod.mjs), and the journey's [deck.mjs](../frontend/verification/journey/deck.mjs) and [guest.mjs](../frontend/verification/journey/guest.mjs). If a pull request changes a control that they use, make them accept both versions until the new one is on preprod. If you revert that pull request, keep the scripts that accept both.
+One set of scripts plays every release: [play-preprod.mjs](../tests/o2switch/play-preprod.mjs), and the journey's [deck.mjs](../frontend/verification/journey/deck.mjs), [guest.mjs](../frontend/verification/journey/guest.mjs) and [workers.mjs](../frontend/verification/journey/workers.mjs). If a pull request changes a control that they use, make them accept both versions until the new one is on preprod. If you revert that pull request, keep the scripts that accept both.
 
 ### Resetting every brain
 

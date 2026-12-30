@@ -7,6 +7,7 @@ import { isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { closePanel, panel } from '../journey/deck.mjs'
+import { observeSaves, onWorker } from '../journey/workers.mjs'
 import { cadence, motion, round } from './metrics.mjs'
 
 const { PLAYWRIGHT_ROOT, CHROME_BIN, BUILD_REVISION } = process.env
@@ -200,7 +201,7 @@ async function train(page) {
   await action.focus()
   const stage = page.locator('.scene')
   if (!visible) assert.equal(await page.locator('.dark-view strong').innerText(), 'Group graphics off')
-  page.on('worker', () => report.workers++)
+  onWorker(page, () => report.workers++)
   await action.evaluate(arm, { generations, visible })
   const result = await run()
   const sample = await page.evaluate(() => window.measurement())
@@ -268,6 +269,7 @@ try {
   })
   context.on('weberror', err => report.errors.push(String(err.error())))
   context.on('console', msg => { if (msg.type() === 'error') report.errors.push(msg.text()) })
+  await observeSaves(context)
   await context.addInitScript(observeContexts)
   await train(await context.newPage())
 } catch (error) {

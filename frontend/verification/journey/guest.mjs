@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { dialogFits, panel } from './deck.mjs'
+import { running } from './workers.mjs'
 
 // Both identities originate in real training runs. Keep the saved records
 // inside this offline document. Only their fingerprints cross into Node.
@@ -122,6 +123,7 @@ export async function olderFormat(page, id) {
 export function failBotOperation(mode) {
   if (location.protocol !== 'file:' || window !== window.top) return
   const writing = mode === 'readwrite'
+  window.journeySaveFault = writing
   const method = writing ? 'put' : 'get'
   const original = IDBObjectStore.prototype[method]
   IDBObjectStore.prototype[method] = function (key, ...rest) {
@@ -130,6 +132,7 @@ export function failBotOperation(mode) {
       this.name === 'checkpoints' && Array.isArray(key) && key.length === 1 && key[0] === 'guest-slot'
     if (target && tx.db.name === 'darwins-drones-bots' && tx.mode === mode) {
       IDBObjectStore.prototype[method] = original
+      window.journeySaveFault = false
       const error = writing ? 'QuotaExceededError' : 'InvalidStateError'
       window.journeyStorageFault = { mode, store: this.name, method, error }
       throw new DOMException('Offline journey storage test', error)
@@ -185,6 +188,7 @@ export function refuseBotOpen({ by, error }) {
 // A disk so slow that a write never answers.
 export function stallBotStorage() {
   if (location.protocol !== 'file:' || window !== window.top) return
+  window.journeySaveFault = true
   IDBFactory.prototype.open = () => ({})
 }
 
@@ -239,7 +243,7 @@ export async function chooseLegacy(page, choices, selected) {
   assert.equal(await radios.count(), choices.length)
   assert(await choose.isDisabled())
   assert.equal(await page.getByTestId('bot-current').count(), 0)
-  assert.equal(page.workers().length, 0)
+  assert.equal(running(page).length, 0)
   const mandatory = choices.length > 1
   assert.match(await chooser.innerText(), /choose once.*can’t switch between bots/i)
   if (mandatory) assert.equal(await page.getByTestId('training-action').count(), 0)

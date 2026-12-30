@@ -23,7 +23,7 @@ A player picks a cave, rewards and a budget, then watches generations of pilots 
 Preconditions: the baseline.
 
 - **Train on the web.** Run `"$G" web "$RUN" saves`. No worker starts before `Start training`. Then one generation reaches `Training complete`, with one score row on `Record`. `replay` opens `Plan` by keyboard, and `Escape` closes it and returns to its button.
-- **Train while the host refuses.** Run `"$G" web "$RUN" requests`. After the page and its script, the server answers 429 to everything. Training, `Next level` and `Brain` still work, and each starts its own worker. A reload fails until the server answers again, then the saved bot returns and trains.
+- **Train while the host refuses.** Run `"$G" web "$RUN" requests`. After the page and its script, the server answers 429 to everything. Training, `Next level` and `Brain` still work, and each starts its own worker. Each level's save goes through a short worker too. A reload fails until the server answers again, then the saved bot returns and trains.
 - **Pause, resume and stop.** Run `"$G" offline "$RUN" desktop`. `Pause training` freezes the count, `Resume` continues the same worker and `Stop` offers both `Next level` and `Resume this level`.
 - **Plan a cave.** The same drive builds a `Custom` cave from five options per section and checks that the worker flies that plan. `memory` goes up to six screens.
 - **Tune rewards.** The same drive types and pastes `-0.5` and `-0,5` and blocks invalid values. `mobile` does it in French.

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { panel as openPanel } from './deck.mjs'
+import { running } from './workers.mjs'
 
 export const testRewards = run => run.id === 'desktop' || run.id === 'mobile'
 
@@ -106,7 +107,7 @@ export async function elapsedEditor(page, run) {
     assert.equal(edit.error, message)
     assert.equal(edit.validation, message)
     assert(await increase.isDisabled() && await decrease.isDisabled())
-    assert.equal(page.workers().length, 0)
+    assert.equal(running(page).length, 0)
     // A single paste has no valid intermediate keystrokes to update the slider.
     if (method === 'paste') {
       assert.equal(edit.slider, previous, 'Invalid paste changed the multiplier')
