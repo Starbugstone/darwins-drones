@@ -7,12 +7,14 @@ usage='usage: game-verify.sh doctor [RUN]
        game-verify.sh launch
        game-verify.sh web RUN [saves|replay]
        game-verify.sh offline RUN [desktop|mobile|fallback|memory]
-       game-verify.sh parity RUN [run.mjs options]
+       game-verify.sh parity RUN --routes|--recovery|[other run.mjs options]
        game-verify.sh clean RUN'
 
 skill=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 root=$(cd "$skill/../../.." && pwd -P)
-inputs=(engine frontend arcade arcade-tests profile-preview workshop-preview tests/o2switch)
+scripts=.agents/skills/verify-playable-game/scripts
+inputs=(engine frontend arcade arcade-tests profile-preview workshop-preview tests/o2switch "$scripts")
+kind=game-verify
 rust=1.85.0
 bindgen=wasm-bindgen-0.2.100-x86_64-unknown-linux-musl
 bindgen_sha=63d6a38deb65bd7023c02bdf382ab66b0d2c0241c8582fd3413b5a808b8aeb5b
@@ -23,7 +25,8 @@ trap 'exit 141' PIPE
 trap 'exit 143' TERM
 
 fail() { echo "game-verify: $1" >&2; exit "${2:-1}"; }
-field() { sed -n "s/^$1=//p" "$run/run.txt"; }
+# shellcheck source=run-folder.sh
+. "$skill/scripts/run-folder.sh"
 
 prerequisites() {
   local tool problems=0
@@ -42,12 +45,11 @@ files() {
     while IFS= read -r -d '' file; do [[ ! -f $root/$file ]] || printf '%s\0' "$file"; done | sort -z
 }
 manifest() { files | (cd "$root" && xargs -0 sha256sum); }
+# Every file in a web build, in the format of preprod.sha256.
+inventory() { (cd "$1" && find . -type f -printf '%P\0' | LC_ALL=C sort -z | xargs -0 sha256sum); }
 
 load() {
-  [[ -n ${1:-} ]] || fail "$usage" 2
-  run=$(cd "$1" 2>/dev/null && pwd -P) || fail "no such run: $1"
-  [[ ${run##*/} == game-verify.* && -O $run && -f $run/run.txt ]] || fail "not a directory made by launch: $run"
-  evidence=$(field evidence)
+  load_run "${1:-}"
   url=$(field url)
 }
 
@@ -131,28 +133,29 @@ file() { npm --prefix "$run/src/frontend" run build:offline; }
 
 launch() {
   local base revision dirty hosted='differs from the reviewed preprod files; a pass here says nothing about preprod'
-  run='' evidence=''
   prerequisites || fail 'prerequisites are missing; nothing was started'
   base=${GAME_EVIDENCE:-${XDG_CACHE_HOME:-$HOME/.cache}/darwins-drones-verify}
   mkdir -p "$base"
+  base=$(cd -- "$base" && pwd -P)
   trap 'abandon $?' EXIT
-  run=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/game-verify.XXXXXX")" && pwd -P)
-  evidence=$(cd "$base" && pwd -P)/game-$(date +%Y%m%dT%H%M%S)-${run##*.}
+  make_run
+  evidence=$base/game-$(date +%Y%m%dT%H%M%S)-${run##*.}
   mkdir "$evidence" "$run/src"
   revision=$(git -C "$root" rev-parse HEAD)
   dirty=$(git -C "$root" status --short -- "${inputs[@]}")
   revision+=${dirty:+-with-uncommitted-changes}
-  printf 'checkout=%s\nevidence=%s\nrevision=%s\n' "$root" "$evidence" "$revision" >"$run/run.txt"
+  printf 'run=%s\nidentity=%s\ncheckout=%s\nevidence=%s\nrevision=%s\n' \
+    "$run" "$identity" "$root" "$evidence" "$revision" >"$run/run.txt"
   lock -x
   echo "starting $run"
   manifest >"$run/source.sha256"
   files | tar -C "$root" --null -T - -cf - | tar -xf - -C "$run/src"
-  cp "$skill/scripts/replay.mjs" "$run/replay.mjs"
 
   together engine packages browser
   together page file
-  if (cd "$run/src/frontend/dist" && grep -v '  \.htaccess$' "$root/tests/o2switch/preprod.sha256" | sha256sum -c --quiet) >/dev/null 2>&1; then
-    hosted='same files as the reviewed preprod inventory'
+  # .htaccess comes from the hosting package, not from the build.
+  if inventory "$run/src/frontend/dist" | cmp -s - <(grep -v '  \.htaccess$' "$run/src/tests/o2switch/preprod.sha256"); then
+    hosted='same files as the reviewed preprod inventory, with none missing or added'
   fi
   {
     echo "surface: real Vue game"
@@ -162,7 +165,6 @@ launch() {
     cat "$run/source.sha256"
     echo 'built:'
     (cd "$run/src/frontend" && find dist dist-offline generated -type f -print0 | sort -z | xargs -0 sha256sum)
-    (cd "$run" && sha256sum replay.mjs)
   } >"$evidence/source.txt"
 
   setsid python3 -u -m http.server 0 --bind 127.0.0.1 --directory "$run/src/frontend/dist" \
@@ -229,7 +231,7 @@ each() {
 web() {
   case $1 in
     saves) record web-saves node "$run/src/tests/o2switch/play-preprod.mjs" "${url%/}" ;;
-    replay) record web-replay node "$run/replay.mjs" "$url" "$run/src/frontend/dist-offline/index.html" @OUT@ ;;
+    replay) record web-replay node "$run/src/$scripts/replay.mjs" "$url" "$run/src/frontend/dist-offline/index.html" @OUT@ ;;
     *) fail "$usage" 2 ;;
   esac
 }
@@ -240,17 +242,26 @@ offline() {
     "$run/src/frontend/dist-offline/index.html" @OUT@/journey "--only=$1"
 }
 
+# Each parity suite gets its own evidence folder, such as parity-routes.
+parity() {
+  local option name=parity
+  for option in "$@"; do
+    [[ $option =~ ^--[a-z-]+$ ]] || fail "$usage" 2
+    name+=${option#-}
+  done
+  record "$name" node "$run/src/frontend/verification/parity/run.mjs" "$@"
+}
+
 clean() {
   local server
+  owned || fail "$run is no longer the folder that launch made; left as it is"
   server=$(field server)
   if ours "$server"; then
     kill "$server"
     for _ in {1..50}; do ours "$server" || break; sleep 0.1; done
     ! ours "$server" || fail "the server is still running; kept $run so clean can be retried"
   fi
-  rm -rf -- "$run"
-  echo "removed  $run"
-  echo "kept     $evidence"
+  remove_run
 }
 
 command=${1:-}
@@ -261,7 +272,7 @@ case $command in
     ;;
   web) load "${2:-}"; lock -s; ready; if [[ -n ${3:-} ]]; then web "$3"; else each web saves replay; fi ;;
   offline) load "${2:-}"; lock -s; ready; if [[ -n ${3:-} ]]; then offline "$3"; else each offline desktop mobile fallback memory; fi ;;
-  parity) load "${2:-}"; lock -s; ready; record parity node "$run/src/frontend/verification/parity/run.mjs" "${@:3}" ;;
+  parity) load "${2:-}"; lock -s; ready; parity "${@:3}" ;;
   clean) load "${2:-}"; lock -x; clean ;;
   *) fail "$usage" 2 ;;
 esac

@@ -35,7 +35,7 @@ const step = text => console.log('ok', text)
 
 async function capture(name, target = page) {
   await target.screenshot({ path: join(out, name + '.png'), animations: 'disabled' })
-  await writeFile(join(out, name + '.aria.txt'), await page.locator('body').ariaSnapshot())
+  await writeFile(join(out, name + '.aria.txt'), await target.locator('body').ariaSnapshot())
 }
 
 async function train(label, generations) {
@@ -51,12 +51,30 @@ async function train(label, generations) {
 
 const saved = async () => ({ id: await bot('select').inputValue(), total: await bot('total').innerText(), rows: await rows() })
 
+const caption = async () => (await page.locator('.scene-label').innerText()).trim()
+
+/**
+ * Playback moves to a newer group by itself when a flight ends. Pause first, then choose the last
+ * generation, so that one recording is watched from start to end.
+ */
+async function openLatestGroup(generation) {
+  await slider.fill('0')
+  const shown = await caption()
+  const newer = page.getByRole('button', { name: /^Show latest group/ })
+  if (await newer.count()) await newer.click()
+  await page.locator('.scene-label').filter({ hasText: new RegExp(`^\\s*Recorded flight · Gen ${generation}\\s*$`) }).waitFor()
+  assert.equal(await newer.count(), 0, 'A newer group is still waiting')
+  step(`group playback starts from generation ${generation} (first shown: ${shown})`)
+}
+
 /** The recording must move by itself, change the picture, hold on Pause and reach its end. */
 async function watch(name) {
   const stage = page.locator('.scene')
   await stage.scrollIntoViewIfNeeded()
   await slider.fill('0')
   assert.equal(await position(), 0)
+  const recording = await caption()
+  const end = Number(await slider.getAttribute('max'))
   const first = await stage.screenshot()
   await writeFile(join(out, name + '-start.png'), first)
   await button('Play flight').click()
@@ -68,11 +86,12 @@ async function watch(name) {
   assert(!first.equals(later), 'The picture did not change during playback')
   await delay(300)
   assert.equal(await position(), held, 'Pause did not hold the recording')
-  const end = Number(await slider.getAttribute('max'))
   assert(held < end, 'The recording ended before it could be paused')
   await page.getByRole('combobox', { name: 'Playback speed' }).selectOption('2')
   await button('Play flight').click()
   await button('Replay flight').waitFor()
+  assert.equal(await caption(), recording, 'Playback switched to another recording')
+  assert.equal(Number(await slider.getAttribute('max')), end, 'The recording changed length during playback')
   assert.equal(await position(), end)
   await capture(name + '-end')
   step(`${name} plays, pauses at ${Math.round(held)} ms and ends at ${end} ms`)
@@ -86,7 +105,7 @@ try {
   assert.equal(await bot('select').count(), 0, 'Expected a new browser profile')
   await train('Start training', 2)
 
-  await page.locator('.scene-label').filter({ hasText: /^\s*Recorded flight · Gen [12]\s*$/ }).waitFor()
+  await openLatestGroup(2)
   assert.match(await page.getByTestId('group-count').innerText(), /^12 shown of 16/)
   await watch('group')
   await button('Compare flights').click()
@@ -124,7 +143,9 @@ try {
   assert.deepEqual(problems, [])
   console.log(`Chromium ${browser.version()} passed web playback and continued a saved bot.`)
 } catch (error) {
-  await page.screenshot({ path: join(out, 'failure.png') }).catch(() => {})
+  for (const [index, tab] of context.pages().entries()) {
+    await capture(index ? `failure-tab-${index + 1}` : 'failure', tab).catch(() => {})
+  }
   for (const problem of problems) console.error(problem)
   throw error
 } finally {

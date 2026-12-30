@@ -21,7 +21,7 @@ The game saves each bot's progress locally. Before you close the game, check for
 | Document | What it covers |
 | --- | --- |
 | [Training guides](docs/training/README.md) | Plan a cave, [compare flights during training](docs/training/first-run.md#compare-while-training-continues), and [recover a bot](docs/training/bot-memory.md#how-to-return-to-a-level). |
-| [Verify the game](.agents/skills/verify-playable-game/SKILL.md) | Build the web and offline games in a disposable folder, then check play, saves and recorded flights. The [mock arcade](.agents/skills/verify-arcade-ui/SKILL.md) has its own checks, which say nothing about the game. |
+| [Verify the game](.agents/skills/verify-playable-game/SKILL.md) | Build the web and offline games in a disposable folder, then check play, saves and recorded flights. The [mock arcade](.agents/skills/verify-arcade-ui/SKILL.md) has its own checks, which say nothing about the game. After changing how either one launches or cleans up, run `bash .agents/skills/verify-playable-game/scripts/run-folder-test.sh`. |
 | [Training results](docs/training/results.md) | [First attempts on two screens](docs/training/scrolling-study.md), [single-room studies](docs/training/single-room-study.md), and comparisons on unseen caves. |
 | [Reproduce the two-screen study](tools/experiment/README.md#choose-the-commit) | Use the study tools at `7d2aa33e7d72ae670a2aab3f523e1a14eaffd11d` with Node 24.19.0. See the [engine guide](engine/experiment/README.md) for the single-room studies. |
 | [Project brief](docs/project-brief.md) | Current local practice, planned roster, training styles, and delivery order. |

@@ -22,7 +22,7 @@ The game plays back flights that the worker recorded: a group from training, or 
 
 Preconditions: the baseline. Each drive trains its own bot first.
 
-- **Play on the web.** Run `"$G" web "$RUN" replay`. For the group and then the comparison, `Play flight` moves the position and changes the picture, `Pause playback` holds it, and at 2× speed it reaches the end and offers `Replay flight`.
+- **Play on the web.** Run `"$G" web "$RUN" replay`. It pauses, chooses `Show latest group` if a newer one is waiting, and checks that the same recording stays open to the end. For the group and then the comparison, `Play flight` moves the position and changes the picture, `Pause playback` holds it, and at 2× speed it reaches the end and offers `Replay flight`.
 - **Name the champions.** The same drive checks `Same unseen cave`, `First champion · Gen 1` and `Latest champion · Gen 2`.
 - **Check readings and cameras.** Run `"$G" offline "$RUN" desktop`. Commands and HP match the worker's recording at three times, and `Follow`, `Full course`, `Trails` and `Sensors` each change the scene.
 - **Keep the open comparison.** The same drive seeks to 55% and lets training continue. The pair and position stay until `Load latest replay` is chosen.
@@ -35,4 +35,5 @@ Preconditions: the baseline. Each drive trains its own bot first.
 - In generation 1 both champions are the same pilot.
 - With group graphics off, a new comparison may arrive only when the level ends.
 - Moving the position slider pauses playback.
+- When a group flight ends by itself, a newer waiting group replaces it. Pause and choose `Show latest group` before comparing frames or lengths.
 - `arcade/` and `replay-preview/` have a scripted replay with fixed numbers. Passing there proves nothing here.

@@ -12,6 +12,7 @@ usage='usage: arcade-verify.sh doctor [RUN]
 
 skill=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 root=$(cd "${ARCADE_ROOT:-$skill/../../..}" && pwd -P)
+kind=arcade-verify
 
 # Bash runs these once the current command has ended, so a stopped launch never races Docker.
 trap 'exit 129' HUP
@@ -23,7 +24,8 @@ fail() { echo "arcade-verify: $1" >&2; exit "${2:-1}"; }
 ok() { printf 'ok       %s\n' "$*"; }
 bad() { printf 'MISSING  %s\n' "$*"; problems=$((problems + 1)); }
 need() { if [[ -e $root/$1 ]]; then ok "$1"; else bad "$1 ($2)"; fi; }
-field() { sed -n "s/^$1=//p" "$run/run.txt"; }
+# shellcheck source=../../verify-playable-game/scripts/run-folder.sh
+. "$skill/../verify-playable-game/scripts/run-folder.sh"
 
 prerequisites() {
   local tool endpoint
@@ -71,11 +73,7 @@ project_name() {
 }
 
 load() {
-  [[ -n ${1:-} ]] || fail "$usage" 2
-  run=$(cd "$1" 2>/dev/null && pwd -P) || fail "no such run: $1"
-  [[ ${run##*/} == arcade-verify.* && -O $run && -f $run/run.txt ]] ||
-    fail "not a directory made by launch: $run"
-  evidence=$(field evidence)
+  load_run "${1:-}"
   project=$(field project)
   url=$(field url)
 }
@@ -105,16 +103,16 @@ healthy() {
 
 launch() {
   local base folder
-  run='' evidence='' project=''
+  project=''
   prerequisites || fail 'prerequisites are missing; nothing was started'
   base=${ARCADE_EVIDENCE:-$root/arcade-tests/screenshots}
   mkdir -p "$base"
   base=$(cd "$base" && pwd -P)
   trap 'abandon $?' EXIT
-  run=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/arcade-verify.XXXXXX")" && pwd -P)
+  make_run
   evidence=$base/verify-$(date +%Y%m%dT%H%M%S)-${run##*.}
   mkdir "$evidence"
-  printf 'checkout=%s\nevidence=%s\n' "$root" "$evidence" >"$run/run.txt"
+  printf 'run=%s\nidentity=%s\ncheckout=%s\nevidence=%s\n' "$run" "$identity" "$root" "$evidence" >"$run/run.txt"
   lock
   echo "starting $run"
 
@@ -213,6 +211,7 @@ probe() {
 
 clean() {
   local left
+  owned || fail "$run is no longer the folder that launch made; left as it is"
   if [[ -n $project ]]; then
     "$run/local-arcade/preview" logs >"$evidence/server.log" 2>&1 || true
     "$run/local-arcade/preview" clean || fail "could not remove $project; kept $run so clean can be retried"
@@ -221,9 +220,7 @@ clean() {
       docker volume ls -q --filter "label=com.docker.compose.project=$project")
     [[ -z $left ]] || fail "$project still has resources; kept $run"
   fi
-  rm -rf -- "$run"
-  echo "removed  $run"
-  echo "kept     $evidence"
+  remove_run
 }
 
 command=${1:-}

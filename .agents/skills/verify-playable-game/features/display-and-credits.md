@@ -24,7 +24,7 @@ Preconditions: the baseline.
 - **Keep choices.** Run `"$G" offline "$RUN" desktop`. French, larger text and 2D survive a reload. If storage is blocked they still work in the tab.
 - **Switch graphics during a run.** The same drive compares WebGL, 2D and WebGL again at one paused moment. The bot, camera, worker and save stay the same.
 - **Use French on a phone.** Run `"$G" offline "$RUN" mobile`. It uses touch at 360 pixels and checks labels at 320.
-- **Play without WebGL.** Run `"$G" offline "$RUN" fallback`. The status reads `WebGL unavailable. Using 2D graphics.`
+- **Play without WebGL.** Run `"$G" offline "$RUN" fallback`. The status reads `WebGL unavailable. Using 2D graphics.` This drive turns WebGL off, so it says nothing about the default graphics.
 - **Read credits on the web.** Run `"$G" web "$RUN" saves`. Three groups open and both fonts load.
 - **Proof.** Look at `desktop-graphics-auto.png`, `desktop-graphics-manual.png`, `mobile-graphics-settings.png`, `mobile-compact-comparison.png` and `fallback-group-playing.png`.
 

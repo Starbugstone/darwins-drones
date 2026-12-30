@@ -133,7 +133,7 @@ echo "clean exit $clean_status"
 docker ps
 ```
 
-Clean removes the project's container, network and cache volume, checks for remaining resources by Compose project label, then removes the temporary directory. If project removal fails, keep the directory in place for retry. Never substitute checkout preview commands, prune Docker or clear shared images or caches.
+Clean removes the project's container, network and cache volume, checks for remaining resources by Compose project label, then removes the temporary directory. If project removal fails, keep the directory in place for retry. Clean refuses a folder that launch did not make, or that was copied, moved or replaced since. Leave such a folder and report it. Never substitute checkout preview commands, prune Docker or clear shared images or caches.
 
 For the cleanup receipt, confirm exit 0 and the `removed` and `kept` paths. Successful project-label queries are normally silent when no resources remain. Inspect stderr for Docker errors. Any query error makes the resource check inconclusive, even if `clean` exited 0.
 
