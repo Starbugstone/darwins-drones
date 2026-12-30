@@ -1,15 +1,15 @@
 import {
   BufferGeometry, Color, DirectionalLight, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial,
-  NeutralToneMapping, PerspectiveCamera, PlaneGeometry, PMREMGenerator, PointLight, Points, Scene, TorusGeometry, Vector3, Vector4,
+  NeutralToneMapping, PerspectiveCamera, Plane, PlaneGeometry, PMREMGenerator, PointLight, Points, Scene, TorusGeometry, Vector3, Vector4,
   WebGLRenderer, type Object3D,
 } from 'three'
 import { angles, clay, oval, type Finish, type Paint, type Part } from './clay'
-import { createBurst, createFinishes, createGlow, createMotes, type Flex } from './finishes'
+import { bent, createBurst, createFinishes, createGlow, createMotes, type Flex } from './finishes'
 import { outfit } from './outfits'
 import { ease, type Pose } from './performance'
 import { faceSlope, paint, sculptPip, skeleton, type Joint, type Piece } from './sculpt'
 
-const ground = -3.95
+const ground = -3.95, perch = .02
 
 function geometry(part: Part, finish: Finish, flexible: boolean) {
   const shape = new BufferGeometry()
@@ -149,7 +149,6 @@ function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer) {
   // is flatter, like the flat portrait's pedestal, and its marks still turn with her.
   stand.scale.set(1, .4, .5)
   stand.position.y = ground
-  tilt.position.y = .02
   figure.position.y = -.12
   scene.add(stand.add(base), tilt.add(turn.add(figure)))
 
@@ -174,7 +173,13 @@ function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer) {
       return { joint, mesh }
     })
   }
-  for (const { joint, mesh } of sculptPip().flatMap(assemble)) joints[joint].add(mesh)
+  const sculpture = sculptPip()
+  for (const { joint, mesh } of sculpture.flatMap(assemble)) joints[joint].add(mesh)
+  // Enough points of each ear to know how high it reaches.
+  const ears = (['earL', 'earR'] as const).map(joint => {
+    const { positions: at, along } = sculpture.find(piece => piece.joint === joint)!.parts.get('coat')!
+    return { joint, spots: along.flatMap((w, i) => i % 17 ? [] : [new Vector4(at[3 * i], at[3 * i + 1], at[3 * i + 2], w)]) }
+  })
   for (const { mesh } of assemble({ joint: 'body', parts: plinth() })) {
     mesh.castShadow = false
     base.add(mesh)
@@ -247,6 +252,17 @@ function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer) {
     group.scale.set(wide, tall, wide)
   }
 
+  const ceiling = new Plane(), spot = new Vector3(), knee = .1
+  /** How far she comes down for her ears to stay in the picture. It eases in, so she never bumps. */
+  function duck() {
+    let over = -knee
+    for (const { joint, spots } of ears) {
+      joints[joint].updateWorldMatrix(true, false)
+      for (const at of spots) over = Math.max(over, ceiling.distanceToPoint(bent(at, bends[joint].value, spot).applyMatrix4(joints[joint].matrixWorld)))
+    }
+    return over > knee ? over : (over + knee) ** 2 / (4 * knee)
+  }
+
   function pose(p: Pose, yaw: number, pitch: number) {
     const { body, head, tail, wrap, hat, pin, ringL, ringR, ringB } = joints
     tilt.rotation.x = pitch * Math.PI / 180
@@ -313,6 +329,8 @@ function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer) {
     joints.curl.rotation.set(0, .66 - .1 * p.breeze, .05 * p.breeze)
     bends.flutter.value.set(0, 0, .1 + .17 * p.breeze, breeze)
     bends.curl.value.set(0, 0, .08 + .14 * p.breeze, breeze + 1.7)
+    tilt.position.y = perch
+    tilt.position.y -= duck()
     pulse.value = 1 + .9 * p.light
     uplight.intensity = 16 + 16 * p.light
   }
@@ -328,6 +346,11 @@ function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer) {
     camera.position.set(0, badge ? 1.3 : 1.9, distance)
     camera.lookAt(0, badge ? .95 : -.2, 0)
     camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+    // Just under the top edge of the picture. Its distance to a point is straight up.
+    const up = new Vector3().setFromMatrixColumn(camera.matrixWorld, 1)
+      .addScaledVector(spot.setFromMatrixColumn(camera.matrixWorld, 2), .97 * Math.tan(camera.fov * Math.PI / 360))
+    ceiling.setFromNormalAndCoplanarPoint(up.divideScalar(up.y), camera.position)
     dust.visible = !badge
     burst.uniforms.size.value = motes.uniforms.size.value = 1.1 * height * density / (2 * Math.tan(camera.fov * Math.PI / 360))
   }

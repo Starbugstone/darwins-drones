@@ -1,6 +1,6 @@
 import {
   AddEquation, Color, CustomBlending, MeshBasicMaterial, MeshPhysicalMaterial, OneFactor, ShaderMaterial, ZeroFactor,
-  type Material, type Texture, type Vector4,
+  type Material, type Texture, type Vector3, type Vector4,
 } from 'three'
 import type { Finish } from './clay'
 
@@ -39,6 +39,12 @@ const bend = `
     v.xy = mat2(cos(a), sin(a), -sin(a), cos(a)) * v.xy;
     v.yz = mat2(cos(b), sin(b), -sin(b), cos(b)) * v.yz;
   }`
+/** The same bend for one point, whose `w` is how far along it is. */
+export function bent({ x, y, z, w }: Vector4, flex: Vector4, into: Vector3) {
+  const a = flex.x * w, b = flex.y * w
+  const up = Math.sin(a) * x + Math.cos(a) * y
+  return into.set(Math.cos(a) * x - Math.sin(a) * y, Math.cos(b) * up - Math.sin(b) * z, Math.sin(b) * up + Math.cos(b) * z)
+}
 const ripple = `
   bendAlong(transformed);
   transformed.y += flex.z * along * sin(flex.w - 4.4 * along);

@@ -39,10 +39,16 @@ function squint(p: Pose, k: number) {
   p.arcR = Math.max(p.arcR, k)
   p.blush = Math.max(p.blush, k)
 }
-function hop(t: number, p: Pose, peak: number, height: number) {
+function hop(t: number, p: Pose, peak: number, height: number, sweep = .6) {
   // Crouch, spring and land, in that order.
   p.lift += height * beat(t, peak, 150) - .08 * beat(t, peak - 150, 70) - .07 * beat(t, peak + 165, 80)
   p.stretch += .1 * beat(t, peak - 45, 90) - .09 * beat(t, peak - 150, 70) - .08 * beat(t, peak + 165, 80)
+  trail(p, sweep * beat(t, peak - 30, 150))
+}
+/** Her ears stream back as she springs up, which also keeps their tips in the picture. */
+function trail(p: Pose, k: number) {
+  p.foldL -= k
+  p.foldR -= k
 }
 function ears(p: Pose, spread: number, back = 0) {
   p.earL += spread
@@ -55,7 +61,8 @@ const acts = {
   // A new accessory drops in. She looks up at it, gasps, then beams.
   wow: { ms: 1450, line: 'wow', at: 70, peak: 330, play(t, p, side, said) {
     const awe = hold(t, 30, 880, 90, 160), joy = hold(t, 800, 1450, 130, 260)
-    hop(t, p, 215, .4)
+    // Awe leans her ears back as well.
+    hop(t, p, 215, .4, .5)
     p.wide = .95 * awe
     p.stars = hold(t, 170, 900, 90, 120)
     p.gazeY += .8 * awe - .2 * joy
@@ -177,6 +184,7 @@ const acts = {
     p.laugh = k
     p.open = said
     ears(p, .15 * beat(t, 130, 100) - .08 * beat(t, 290, 110), .16 * beat(t, 150, 140))
+    trail(p, .6 * beat(t, 240, 120))
     p.tilt += side * .07 * k
   } },
   // Spun too fast.
