@@ -17,6 +17,10 @@
 //! 24..26: offset to the current opening's middle / (60, 22).
 //! 26..31: previous up, down, left and right choices, HP / 100. Signed
 //! readings clamp to ±1. Steps, choices and memory start at zero, HP at 100.
+//!
+//! A choice is the network's raw output, here and in every recording. Only
+//! `motion::powers` turns it into the power asked of a jet, and `jets` holds
+//! the power applied after its build-up.
 
 #[cfg(test)]
 mod baseline;
@@ -48,7 +52,7 @@ const TIMEOUT_TICKS: u32 = 10 * TICKS_PER_SECOND;
 const X_STEP: f32 = 0.5;
 const Y_STEP: f32 = 0.3;
 
-/// One value from 0 to 1 per jet: up, down, left, right.
+/// One choice or power from 0 to 1 per jet: up, down, left, right.
 type Jets = [f32; OUTPUTS];
 
 // Layout v2 places the two fans first, then motion, target and feedback.

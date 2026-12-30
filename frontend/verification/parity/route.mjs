@@ -10,11 +10,14 @@ function exactBits(_key, value, context) {
   return Array.isArray(this) && typeof value === 'number' ? BigInt(context.source) : value
 }
 
+// What the current engine writes. A study of an older release passes its own.
+const current = { save: 3, motion: 6, rewards: 6 }
+
 // Inspect only the bounded header of our own test saves. Never print it or
 // decode any binary pilot records.
-export function checkSaveRules(bytes, scrolling, label, child) {
+export function checkSaveRules(bytes, scrolling, label, child, expected = current) {
   const view = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-  assert(view.length >= 7 && view.toString('utf8', 0, 4) === 'PIPS' && view[4] === 2, label + ' save prefix')
+  assert(view.length >= 7 && view.toString('utf8', 0, 4) === 'PIPS' && view[4] === expected.save, label + ' save prefix')
   const size = view.readUInt16LE(5)
   assert(size > 0 && size <= 2048 && 7 + size < view.length, label + ' save header length')
   let header
@@ -25,8 +28,8 @@ export function checkSaveRules(bytes, scrolling, label, child) {
   }
   const rules = header?.rules
   assert.equal(rules?.generator, scrolling ? 4 : 3, label + ' generator version')
-  assert.equal(rules?.rewards, scrolling ? 3 : 2, label + ' rewards version')
-  assert.equal(rules?.motion, scrolling ? 3 : 2, label + ' motion version')
+  assert.equal(rules?.rewards, expected.rewards, label + ' rewards version')
+  assert.equal(rules?.motion, expected.motion, label + ' motion version')
   if (child) {
     assert(header.continued === true && header.generation === child.generation, label + ' continued generation')
     assert(header.preset === child.preset, label + ' continued preset')

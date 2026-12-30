@@ -4,8 +4,8 @@ import { equal } from './check.mjs'
 
 // Pin the entire practiceFixtures() text to the version emitted by the game.
 const baseline = {
-  version: 1,
-  sha256: '733121eee04f7a86e66d83a6bee026ace0c2b8e7fb3fa9915501f934c38267e5',
+  version: 2,
+  sha256: '7ad4c82de5c7b540fc1b4176b5880f3b9b4fde3299ad2a7226ffe168a76c4c90',
 }
 
 const scenarios = [
@@ -14,8 +14,8 @@ const scenarios = [
   { id: 'timeout', tag: 'Pip!', style: 'gentle' },
 ]
 const sides = ['left', 'right', 'floor', 'roof']
-const numbers = ['x', 'y', 'a', 'dx', 'dy', 'turn', 'progress', 'spin']
-const rowKeys = [...numbers, 'tick', 'glow', 'choices', 'hp', 'touching', 'checkpoint', 'finished']
+const numbers = ['x', 'y', 'a', 'dx', 'dy', 'progress']
+const rowKeys = [...numbers, 'tick', 'jets', 'choices', 'hp', 'touching', 'checkpoint', 'finished']
 
 function shape(value, keys, path) {
   assert(value && typeof value === 'object' && !Array.isArray(value), path + ' requires an object')
@@ -37,9 +37,10 @@ function compareReports(node, worker) {
   throw Error('practiceFixtures differs in JSON encoding')
 }
 
-function checkScore({ id, score }, { tick, finished, checkpoint, progress, hp, spin }) {
-  // The game widens progress and spin from Float32 before scoring. Sum the
-  // eight signed contributions in the order used by Terms::values.
+function checkScore({ id, score }, { tick, finished, checkpoint, progress, hp }) {
+  // The game widens progress from Float32 before scoring. Sum the eight signed
+  // contributions in the order used by Terms::values. Pip no longer turns, so
+  // the rotation term is always zero.
   const expected = {
     finish: finished ? 1000 : 0,
     progress: 500 * Math.fround(progress),
@@ -47,7 +48,7 @@ function checkScore({ id, score }, { tick, finished, checkpoint, progress, hp, s
     health: finished ? 0.5 * hp : 0,
     time: -0.0005 * Math.round(tick * 1000 / 120),
     damage: -0.5 * (100 - hp),
-    spin: -1.5 * Math.max(Math.fround(spin) - 1, 0),
+    spin: 0,
     loss: hp === 0 ? -60 : 0,
   }
   shape(score, ['total', 'terms'], id + '.score')
@@ -75,23 +76,22 @@ function inspectFixture(fixture, index) {
   const contacts = { left: [], right: [], floor: [], roof: [] }
   const hpLoss = []
   let checkpointTick = null, finishTick = null
-  let previous = { hp: 100, touching: [false, false, false, false], progress: 0, spin: 0 }
+  let previous = { hp: 100, touching: [false, false, false, false], progress: 0 }
   for (const [i, row] of rows.entries()) {
     const tick = i + 1
     const path = `${id} tick ${tick}`
     shape(row, rowKeys, path)
     equal(tick, row.tick, path + '.tick')
     for (const key of numbers) assert(Number.isFinite(row[key]), path + '.' + key)
-    for (const key of ['glow', 'choices']) {
-      const pair = row[key]
-      assert(Array.isArray(pair) && pair.length === 2 &&
-        pair.every(v => Number.isFinite(v) && v >= 0 && v <= 1), path + '.' + key)
+    for (const key of ['jets', 'choices']) {
+      const four = row[key]
+      assert(Array.isArray(four) && four.length === 4 &&
+        four.every(v => Number.isFinite(v) && v >= 0 && v <= 1), path + '.' + key)
     }
     assert(Array.isArray(row.touching) && row.touching.length === 4 &&
       row.touching.every(v => typeof v === 'boolean'), path + '.touching')
     assert(Number.isInteger(row.hp) && row.hp >= 0 && row.hp <= previous.hp, path + '.hp')
     assert(previous.progress <= row.progress && row.progress <= 1, path + '.progress')
-    assert(row.spin >= previous.spin, path + '.spin')
     assert(typeof row.checkpoint === 'boolean' && typeof row.finished === 'boolean', path + ' flags')
     if (row.checkpoint && checkpointTick === null) {
       assert(row.hp > 0 && tick < 1200, path + ' invalid checkpoint')

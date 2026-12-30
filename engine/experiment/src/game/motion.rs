@@ -27,11 +27,11 @@ const _: () = {
     assert!(steepest * steepest + SIDE * SIDE < limit * limit);
 };
 
-/// The power each jet is asked for. Up uses its whole range, because it has to
+/// The power that the network's four choices ask of the jets. Up uses its whole range, because it has to
 /// hold Pip against gravity. The others stay off until a choice passes one half
 /// and reach full power at one. A new brain answers near one half everywhere,
 /// so without this gap all four jets would burn against each other all the time.
-fn powers([up, down, left, right]: Jets) -> Jets {
+pub(super) fn powers([up, down, left, right]: Jets) -> Jets {
     let above_half = |choice: f32| (2.0 * choice - 1.0).max(0.0);
     [up, above_half(down), above_half(left), above_half(right)]
 }
@@ -130,7 +130,7 @@ impl Pip {
             // The first contact left no speed into its face. Undoing speed
             // into the second can only drive Pip back there if they face
             // each other. Otherwise a negative value is rounding, often from
-            // touching one slope twice. Single rooms keep that v2 stop.
+            // touching one slope twice. Single rooms keep that older stop.
             let wedged = dot < 0.0 || !scrolling;
             if wedged && self.dx * first_x + self.dy * first_y < 0.0 {
                 self.dx = 0.0;

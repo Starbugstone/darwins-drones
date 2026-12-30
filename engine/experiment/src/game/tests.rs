@@ -1,10 +1,13 @@
-//! Practice fixtures for motion v2 and generator v3. Tags are local seeds.
+//! Practice fixtures for motion v6 and generator v3. Tags are local seeds.
 mod geometry;
 mod scrolling;
 
 use super::fixtures::{finish_pilot, impact_pilot, timeout_pilot, BOOM, PIP};
+use super::motion::powers;
 use super::*;
 use dd_neural::PARAM_COUNT;
+
+const OFF: Jets = [0.0; OUTPUTS];
 
 fn close(a: f32, b: f32) {
     assert!((a - b).abs() < 0.0001, "{a} vs {b}");
@@ -129,10 +132,10 @@ fn published_windows_are_the_inclusive_crossings_and_the_only_active_target() {
         let mut pip = Pip::new(&cave);
         pip.x = x - 0.25;
         pip.y = low;
-        let values = pip.inputs(&cave, checkpoint, [0.0; 2]);
-        assert_eq!(values.len(), 32);
-        close(values[27], 0.25 / 60.0);
-        close(values[28], ((low + high) * 0.5 - pip.y) / 22.0);
+        let values = pip.inputs(&cave, checkpoint, OFF);
+        assert_eq!(values.len(), 31);
+        close(values[24], 0.25 / 60.0);
+        close(values[25], ((low + high) * 0.5 - pip.y) / 22.0);
         for (y, pass) in [
             (f32::from_bits(low.to_bits() - 1), false),
             (low, true),
@@ -160,7 +163,7 @@ fn starter_keeps_full_height_crossings_and_horizontal_progress_on_contact() {
     let mut pip = Pip::new(&cave);
     let mut run = Trial::default();
     assert_eq!(
-        pip.inputs(&cave, false, [0.0; 2])[28],
+        pip.inputs(&cave, false, OFF)[25],
         (cave.middle(cave.gate) - pip.y) / 22.0
     );
     pip.touching[2] = true;
@@ -186,8 +189,8 @@ fn curtains_neither_stop_motion_nor_block_look_lines() {
     let mut control = Pip { ..pip };
     assert!(pip.lines(&cave).eq(control.lines(&bare)));
     let from = [pip.x, pip.y];
-    pip.step(&cave, [0.0; 2]);
-    control.step(&bare, [0.0; 2]);
+    pip.step(&cave, OFF);
+    control.step(&bare, OFF);
     assert!(pip.x > cave.gate);
     assert_eq!((pip.x, pip.y, pip.hp), (control.x, control.y, control.hp));
     let mut run = Trial::default();
@@ -196,24 +199,34 @@ fn curtains_neither_stop_motion_nor_block_look_lines() {
 }
 
 #[test]
-fn look_lines_rotate_and_stop_at_the_drawn_edges() {
+fn look_lines_keep_their_directions_and_stop_at_the_drawn_edges() {
     let cave = Cave::new(PIP, "gentle");
     let mut pip = Pip::new(&cave);
-    let initial = pip.inputs(&cave, false, [0.0; 2]);
+    let initial = pip.inputs(&cave, false, OFF);
     assert!(initial[..22].iter().all(|v| (0.0..=1.0).contains(v)));
     close(initial[8], pip.x / 20.0);
     close(initial[12], RADIUS / 20.0);
-    assert_eq!(initial[22..27], [0.0, 0.0, 0.0, 1.0, 0.0]);
-    close(initial[27], (cave.gate - pip.x) / 60.0);
+    assert_eq!(initial[22..24], [0.0; 2]);
+    close(initial[24], (cave.gate - pip.x) / 60.0);
     let [low, high] = cave.gate_window.unwrap();
-    close(initial[28], ((low + high) * 0.5 - pip.y) / 22.0);
-    assert_eq!(initial[29..], [0.0, 0.0, 1.0]);
+    close(initial[25], ((low + high) * 0.5 - pip.y) / 22.0);
+    assert_eq!(initial[26..], [0.0, 0.0, 0.0, 0.0, 1.0]);
 
-    pip.a = -TAU / 4.0;
+    // Sixteen short lines from the right, then six long ones around it.
+    let short = (0..16).map(|i| (22.5 * i as f64, 20.0));
+    let long = (0..6).map(|i| (15.0 * i as f64 - 37.5, 60.0));
+    let lines: Vec<_> = pip.lines(&cave).collect();
+    assert_eq!(lines.len(), 22);
+    for (&(dx, dy, _), (degrees, range)) in lines.iter().zip(short.chain(long)) {
+        let (sin, cos) = f64::to_radians(degrees).sin_cos();
+        close(dx, (cos * range) as f32);
+        close(dy, (sin * range) as f32);
+    }
+
     pip.x = cave.gate;
     pip.y = cave.middle(pip.x);
     pip.hp = 42;
-    let rotated = pip.inputs(&cave, true, [0.1, 0.9]);
+    let later = pip.inputs(&cave, true, [0.1, 0.9, 0.3, 0.7]);
     let floor = cave.outline(&cave.floor);
     let span = floor
         .windows(2)
@@ -222,87 +235,288 @@ fn look_lines_rotate_and_stop_at_the_drawn_edges() {
     let [x0, y0] = span[0];
     let [x1, y1] = span[1];
     close(
-        pip.y - rotated[0] * 20.0,
+        pip.y - later[12] * 20.0,
         y0 + (y1 - y0) * (pip.x - x0) / (x1 - x0),
     );
-    close(rotated[27], (cave.finish - pip.x) / 60.0);
-    assert_eq!(rotated[29..31], [0.1, 0.9]);
-    close(rotated[31], 0.42);
+    close(later[24], (cave.finish - pip.x) / 60.0);
+    assert_eq!(later[26..30], [0.1, 0.9, 0.3, 0.7]);
+    close(later[30], 0.42);
 }
 
-#[test]
-fn glows_turn_with_the_sprite_and_the_first_look_line() {
-    let cave = Cave::new(PIP, "chamber");
-    for quarter in -1..=2 {
-        let mut pip = Pip::new(&cave);
-        pip.y = cave.middle(pip.x);
-        pip.a = quarter as f32 * TAU / 4.0;
-        let (x, y, _) = pip.lines(&cave).next().unwrap();
-        let mut dark = Pip { ..pip };
-        dark.step(&cave, [0.0; 2]);
-        pip.glow = [1.0; 2];
-        pip.step(&cave, [1.0; 2]);
-        let (dx, dy) = (pip.dx - dark.dx, pip.dy - dark.dy);
-        // Equal glows always push perpendicular to the facing. A full
-        // brightness upside-down push adds to the fall.
-        close(dx * x + dy * y, 0.0);
-        assert!(x * dy - y * dx > 0.0);
-        assert_eq!((pip.a, pip.turn), (dark.a, 0.0));
-    }
-}
-
-#[test]
-fn changing_glows_turns_first_then_moves_sideways_and_coasts() {
-    let cave = Cave::new(PIP, "chamber");
-    for sign in [-1.0, 1.0] {
-        let mut pip = Pip::new(&cave);
-        pip.y = cave.middle(pip.x);
-        let glows = if sign < 0.0 { [1.0, 0.0] } else { [0.0, 1.0] };
-        pip.step(&cave, glows);
-        assert_eq!(pip.dx, 0.0);
-        assert!(pip.turn * sign > 0.0);
-        for _ in 1..40 {
-            pip.step(&cave, glows);
+/// The choices that ask for the given powers.
+fn ask([up, down, left, right]: Jets) -> Jets {
+    let above_half = |power: f32| {
+        if power > 0.0 {
+            (1.0 + power) * 0.5
+        } else {
+            0.0
         }
-        assert!(pip.dx * sign < 0.0 && pip.a * sign > 0.0);
-        // Isolate drag from glow fade. Both turn and drift should decay.
-        pip.glow = [0.0; 2];
-        let (dx, turn, a) = (pip.dx, pip.turn, pip.a);
-        pip.step(&cave, [0.0; 2]);
-        assert!(0.0 < pip.turn / turn && pip.turn / turn < 1.0);
-        assert!(0.0 < pip.dx / dx && pip.dx / dx < 1.0);
-        assert!((pip.a - a) * sign > 0.0);
+    };
+    [up, above_half(down), above_half(left), above_half(right)]
+}
+
+/// Pip in open air with her jets already at the given power.
+fn hover(cave: &Cave, jets: Jets) -> Pip {
+    let mut pip = Pip::new(cave);
+    pip.y = cave.middle(pip.x);
+    pip.jets = jets;
+    pip
+}
+
+/// The push of steady jets over one tick, with gravity taken away.
+fn push(cave: &Cave, jets: Jets) -> [f32; 2] {
+    let [mut pip, mut dark] = [jets, OFF].map(|jets| hover(cave, jets));
+    pip.step(cave, ask(jets));
+    dark.step(cave, OFF);
+    [pip.dx - dark.dx, pip.dy - dark.dy]
+}
+
+#[test]
+fn every_jet_but_up_rests_until_its_choice_passes_half() {
+    let just_above = f32::from_bits(0.5_f32.to_bits() + 1);
+    for (choice, power) in [
+        (0.0, 0.0),
+        (0.25, 0.0),
+        (0.5, 0.0),
+        (just_above, f32::EPSILON),
+        (0.75, 0.5),
+        (1.0, 1.0),
+    ] {
+        assert_eq!(powers([choice; OUTPUTS]), [choice, power, power, power]);
+    }
+    // Each choice drives its own jet, and more never means less power.
+    assert_eq!(powers([0.3, 0.625, 0.75, 0.875]), [0.3, 0.25, 0.5, 0.75]);
+    let mut last = OFF;
+    for step in 0..=1000 {
+        let now = powers([step as f32 / 1000.0; OUTPUTS]);
+        for (before, after) in last.into_iter().zip(now) {
+            assert!((0.0..=1.0).contains(&after));
+            assert!((0.0..=0.0021).contains(&(after - before)));
+        }
+        last = now;
+    }
+
+    // The jets settle at those powers in flight.
+    let cave = Cave::new(PIP, "chamber");
+    let mut pip = hover(&cave, OFF);
+    for _ in 0..TICKS_PER_SECOND {
+        [pip.x, pip.y] = [cave.gate, cave.middle(cave.gate)];
+        pip.step(&cave, [0.4, 0.5, 0.75, 1.0]);
+    }
+    let settled = [0.4, 0.0, 0.5, 1.0];
+    pip.jets
+        .into_iter()
+        .zip(settled)
+        .for_each(|(jet, power)| close(jet, power));
+}
+
+#[test]
+fn each_jet_pushes_its_own_way_in_proportion_to_its_power() {
+    let cave = Cave::new(PIP, "chamber");
+    for (jet, way) in [[0.0, 1.0], [0.0, -1.0], [-1.0, 0.0], [1.0, 0.0]]
+        .into_iter()
+        .enumerate()
+    {
+        let mut pushed = [0.0; 5];
+        for (quarter, along) in pushed.iter_mut().enumerate() {
+            let mut jets = OFF;
+            jets[jet] = quarter as f32 / 4.0;
+            let [dx, dy] = push(&cave, jets);
+            *along = dx * way[0] + dy * way[1];
+            assert_eq!(dx * way[1] + dy * way[0], 0.0, "jet {jet} pushed aside");
+        }
+        assert_eq!(pushed[0], 0.0);
+        assert!(pushed.windows(2).all(|pair| pair[0] < pair[1]));
+        for (quarter, along) in pushed.into_iter().enumerate() {
+            let expected = pushed[4] * quarter as f32 / 4.0;
+            assert!((along - expected).abs() < 1e-8, "jet {jet}: {along}");
+        }
     }
 }
 
 #[test]
-fn ledge_supports_rest_and_weak_shoves_until_the_glows_brighten() {
+fn half_power_flies_between_off_and_full() {
+    let cave = Cave::new(PIP, "chamber");
+    for jet in 0..OUTPUTS {
+        let reached = [0.0, 0.5, 1.0].map(|power| {
+            let mut jets = OFF;
+            jets[jet] = power;
+            let mut pip = hover(&cave, OFF);
+            let from = [pip.x, pip.y];
+            for _ in 0..12 {
+                pip.step(&cave, ask(jets));
+            }
+            assert_eq!(pip.touching, [false; 4]);
+            (pip.x - from[0]) + (pip.y - from[1])
+        });
+        let [off, half, full] = reached;
+        assert!(off.min(full) < half && half < off.max(full), "{reached:?}");
+        close(half, (off + full) * 0.5);
+    }
+}
+
+#[test]
+fn opposite_side_jets_cancel_and_down_takes_from_up() {
+    let cave = Cave::new(PIP, "chamber");
+    for power in [0.25, 0.5, 1.0] {
+        assert_eq!(push(&cave, [0.0, 0.0, power, power]), [0.0; 2]);
+        let [up, down, both] = [[power, 0.0], [0.0, power], [power, power]]
+            .map(|[up, down]| push(&cave, [up, down, 0.0, 0.0])[1]);
+        assert!(up > 0.0 && down < 0.0);
+        assert!((both - (up + down)).abs() < 1e-8);
+    }
+    let mut pip = hover(&cave, OFF);
+    for _ in 0..40 {
+        pip.step(&cave, ask([0.6, 0.0, 0.8, 0.8]));
+        assert_eq!((pip.dx, pip.a), (0.0, 0.0));
+    }
+}
+
+#[test]
+fn only_the_up_jet_holds_pip_against_gravity() {
+    let cave = Cave::new(PIP, "chamber");
+    let sink = |jets: Jets| {
+        let mut pip = hover(&cave, jets);
+        let from = pip.y;
+        for _ in 0..12 {
+            pip.step(&cave, ask(jets));
+        }
+        pip.y - from
+    };
+    let fall = sink(OFF);
+    assert!(fall < 0.0);
+    for side in [[1.0, 0.0], [0.0, 1.0], [1.0, 1.0]] {
+        assert_eq!(sink([0.0, 0.0, side[0], side[1]]), fall);
+    }
+    assert!(sink([0.0, 1.0, 0.0, 0.0]) < fall);
+    assert!(sink([1.0, 0.0, 0.0, 0.0]) > 0.0);
+}
+
+#[test]
+fn jets_build_up_and_fade_smoothly_while_pip_coasts() {
+    let cave = Cave::new(PIP, "chamber");
+    for jets in [[1.0, 0.0, 1.0, 0.0], [1.0, 0.0, 0.0, 1.0]] {
+        let mut pip = hover(&cave, OFF);
+        let mut power = 0.0;
+        for _ in 0..40 {
+            pip.step(&cave, jets);
+            assert!(power < pip.jets[0] && pip.jets[0] < 1.0);
+            assert!(pip.jets[0] - power <= 0.1);
+            power = pip.jets[0];
+            assert_eq!(pip.jets, jets.map(|choice| choice * power));
+        }
+        let (dx, was) = (pip.dx, pip.jets[0]);
+        pip.step(&cave, OFF);
+        assert!(0.0 < pip.jets[0] && pip.jets[0] < was);
+        // Drag alone slows her once the jets are out, away from any wall.
+        pip.jets = OFF;
+        [pip.x, pip.y] = [cave.gate, cave.middle(cave.gate)];
+        let before = pip.dx;
+        pip.step(&cave, OFF);
+        assert!(dx * before > 0.0);
+        assert!(0.0 < pip.dx / before && pip.dx / before < 1.0);
+    }
+}
+
+#[test]
+fn the_lean_follows_the_side_jets_smoothly_and_stays_small() {
+    let cave = Cave::new(PIP, "chamber");
+    for (jets, way) in [([0.5, 0.0, 0.0, 1.0], -1.0), ([0.5, 0.0, 1.0, 0.0], 1.0)] {
+        let mut pip = hover(&cave, OFF);
+        let mut lean = 0.0;
+        for _ in 0..TICKS_PER_SECOND {
+            pip.step(&cave, jets);
+            assert!((pip.a - lean).abs() < 0.02, "{lean} to {}", pip.a);
+            lean = pip.a;
+            assert!((0.0..=0.35).contains(&(lean * way)));
+        }
+        assert!(lean * way > 0.3);
+        for _ in 0..2 * TICKS_PER_SECOND {
+            pip.step(&cave, [0.5, 0.0, 0.0, 0.0]);
+        }
+        close(pip.a, 0.0);
+    }
+    let mut pip = hover(&cave, OFF);
+    for tick in 0..TIMEOUT_TICKS {
+        let right = tick / DECISION_TICKS % 7 < 4;
+        pip.step(
+            &cave,
+            [
+                0.5,
+                0.75,
+                f32::from(u8::from(!right)),
+                f32::from(u8::from(right)),
+            ],
+        );
+        assert!(pip.a.abs() <= 0.35);
+    }
+}
+
+#[test]
+fn the_lean_never_changes_a_flight_or_a_reading() {
+    let parts = [with_hazard("slalom", "hard", "thorns"), part("dip", "hard")];
+    let cave = Cave::planned(PIP, Some(&parts));
+    let network = crate::evolution::Pilot::fresh(&mut crate::evolution::Random::new(5)).network();
+    let start = |a: f32| {
+        (
+            Pip {
+                a,
+                ..Pip::new(&cave)
+            },
+            State::default(),
+            OFF,
+        )
+    };
+    let mut flights = [0.0, 0.35, -0.35, 3.0].map(start);
+    let mut touched = 0;
+    for tick in 0..TIMEOUT_TICKS {
+        let seen = flights.each_mut().map(|(pip, state, chosen)| {
+            if tick % DECISION_TICKS == 0 {
+                let readings = pip.inputs(&cave, false, *chosen);
+                *chosen = network.step(&readings, state);
+                // Enough lift to leave the ledge and meet both walls.
+                chosen[0] = if tick / 90 % 2 == 0 { 1.0 } else { 0.1 };
+            }
+            pip.step(&cave, *chosen);
+            let motion = [pip.x, pip.y, pip.dx, pip.dy].map(f32::to_bits);
+            let readings = pip.inputs(&cave, false, *chosen).map(f32::to_bits);
+            (motion, readings, pip.jets, pip.hp, pip.touching)
+        });
+        assert!(seen.iter().all(|other| *other == seen[0]), "tick {tick}");
+        touched += usize::from(seen[0].4.contains(&true));
+    }
+    assert!(touched > 0 && flights[0].0.hp < 100);
+}
+
+#[test]
+fn ledge_supports_rest_and_weak_shoves_until_the_jets_build_up() {
     let cave = Cave::new(PIP, "chamber");
     let mut pip = Pip::new(&cave);
     let at_rest = (pip.x, pip.y);
     for _ in 0..TIMEOUT_TICKS {
-        pip.step(&cave, [0.0; 2]);
+        pip.step(&cave, OFF);
         assert_eq!((pip.x, pip.y), at_rest);
-        assert_eq!((pip.dx, pip.dy, pip.turn), (0.0, 0.0, 0.0));
+        assert_eq!((pip.dx, pip.dy, pip.a), (0.0, 0.0, 0.0));
     }
-    pip.a = -0.2;
+    // A weak push to the right lightens her. Friction still holds her.
     for _ in 0..TICKS_PER_SECOND {
-        pip.step(&cave, [0.2; 2]);
+        pip.step(&cave, ask([0.2, 0.0, 0.0, 0.1]));
         close(pip.x, at_rest.0);
         close(pip.y, at_rest.1);
         assert_eq!((pip.dx, pip.dy), (0.0, 0.0));
     }
-    pip.step(&cave, [1.0; 2]);
-    assert!(0.2 < pip.glow[0] && pip.glow[0] < 1.0);
+    let full = [1.0, 0.0, 0.0, 1.0];
+    pip.step(&cave, full);
+    assert!(0.2 < pip.jets[0] && pip.jets[0] < 1.0);
     close(pip.y, at_rest.1);
     for _ in 0..20 {
-        pip.step(&cave, [1.0; 2]);
+        pip.step(&cave, full);
     }
     assert!(pip.x > at_rest.0 && pip.y > at_rest.1);
-    let glow = pip.glow[0];
-    pip.step(&cave, [0.0; 2]);
-    assert!(0.0 < pip.glow[0] && pip.glow[0] < glow);
-    assert_eq!((pip.a, pip.hp), (-0.2, 100));
+    let power = pip.jets[0];
+    pip.step(&cave, OFF);
+    assert!(0.0 < pip.jets[0] && pip.jets[0] < power);
+    assert_eq!(pip.hp, 100);
 }
 
 #[test]
@@ -321,7 +535,7 @@ fn impacts_at_both_ends_leave_the_entire_bubble_inside() {
         let ground = cave.middle(x) - HEIGHT * cave.visible(x, cave.middle(x), 0.0, -HEIGHT);
         pip.y = ground + RADIUS * (1.0 + slope * slope).sqrt() + 0.01;
         assert!(cave.touch(&cave.floor, pip.x, pip.y).is_none());
-        pip.step(&cave, [0.0; 2]);
+        pip.step(&cave, OFF);
         assert_eq!(pip.hp, 0);
         assert!((RADIUS..=LENGTH - RADIUS).contains(&pip.x));
         assert!(pip.dx * dx <= 0.0);
@@ -340,7 +554,7 @@ fn a_steep_notch_supports_the_bubble_on_both_faces() {
     pip.y = 6.0 + RADIUS * 5.0_f32.sqrt();
     let resting_y = pip.y;
     for _ in 0..TICKS_PER_SECOND {
-        pip.step(&cave, [0.0; 2]);
+        pip.step(&cave, OFF);
         close(pip.x, 32.0);
         close(pip.y, resting_y);
         close(pip.dx, 0.0);
@@ -350,7 +564,7 @@ fn a_steep_notch_supports_the_bubble_on_both_faces() {
 }
 
 #[test]
-fn full_glows_keep_steps_finite_and_the_bubble_clear_of_steep_hazards() {
+fn full_jets_keep_steps_finite_and_never_carry_pip_through_a_wall() {
     let parts = [
         with_hazard("chimney", "hard", "ice"),
         with_hazard("drop", "hard", "magma"),
@@ -359,30 +573,41 @@ fn full_glows_keep_steps_finite_and_the_bubble_clear_of_steep_hazards() {
         with_hazard("dip", "hard", "magma"),
     ];
     let cave = Cave::planned(PIP, Some(&parts));
+    let mut contacts = [0; 4];
     for hazard in cave.hazards.iter().flatten() {
-        for quarter in -1..=2 {
+        // Every jet either off or at full power, already built up.
+        for on in 0..1 << OUTPUTS {
+            let jets: Jets = std::array::from_fn(|jet| ((on >> jet) & 1) as f32);
             let mut pip = Pip::new(&cave);
             pip.x = hazard.tip;
             pip.y = cave.middle(pip.x);
-            pip.a = quarter as f32 * TAU / 4.0;
-            for _ in 0..TICKS_PER_SECOND {
+            pip.jets = jets;
+            for _ in 0..5 * TICKS_PER_SECOND {
                 let (x, y) = (pip.x, pip.y);
-                pip.step(&cave, [1.0; 2]);
+                // Keep her alive so that every wall gets its full second.
+                pip.hp = 100;
+                pip.step(&cave, jets);
                 assert!((RADIUS..=LENGTH - RADIUS).contains(&pip.x));
                 assert!((pip.x - x).hypot(pip.y - y) < RADIUS);
                 assert!(pip.dx.hypot(pip.dy) < RADIUS);
-                assert!(pip.a.is_finite() && pip.turn.is_finite());
+                assert!(pip.a.is_finite());
+                // Her centre stays in the open part of the cave.
+                let middle = cave.middle(pip.x);
+                let floor = middle - HEIGHT * cave.visible(pip.x, middle, 0.0, -HEIGHT);
+                let roof = middle + HEIGHT * cave.visible(pip.x, middle, 0.0, HEIGHT);
+                assert!(floor < pip.y && pip.y < roof, "jets {jets:?}");
                 for wall in [&cave.floor, &cave.roof] {
                     if let Some([_, _, depth]) = cave.touch(wall, pip.x, pip.y) {
                         close(depth, 0.0);
                     }
                 }
-                if pip.hp == 0 {
-                    break;
+                for (count, touching) in contacts.iter_mut().zip(pip.touching) {
+                    *count += u32::from(touching);
                 }
             }
         }
     }
+    assert!(contacts.iter().all(|&n| n > 0), "{contacts:?}");
 }
 
 #[test]
@@ -402,8 +627,8 @@ fn gentle_landings_and_glancing_scrapes_cost_less_than_hard_impacts() {
             y: cave.middle(pip.x),
             ..pip
         };
-        airborne.step(&cave, [0.0; 2]);
-        pip.step(&cave, [0.0; 2]);
+        airborne.step(&cave, OFF);
+        pip.step(&cave, OFF);
         close(pip.y, cave.floor[0] + RADIUS);
         eprintln!(
             "landing {:.4} units/tick, {} HP lost",
@@ -430,7 +655,7 @@ fn both_faces_of_a_crystal_notch_are_solid() {
     pip.x = 32.0;
     pip.y = 11.305;
     pip.dy = -0.16;
-    pip.step(&cave, [0.0; 2]);
+    pip.step(&cave, OFF);
     let clearance = (pip.y - 10.0 - (pip.x - 32.0).abs() * 1.5 / 8.0)
         / (1.0_f32 + (1.5_f32 / 8.0).powi(2)).sqrt();
     close(clearance, RADIUS);
@@ -455,26 +680,26 @@ fn repeated_contact_charges_once_until_separation() {
 }
 
 #[test]
-fn one_hp_keeps_full_handling_including_backwards_motion_and_unbounded_turns() {
+fn one_hp_keeps_full_handling_including_backwards_motion() {
     let cave = Cave::new(PIP, "gentle");
-    let mut full = Pip::new(&cave);
+    let jets = [0.4, 0.1, 0.9, 0.2];
+    let mut full = hover(&cave, jets);
     full.x = cave.gate;
     full.y = cave.middle(full.x);
-    full.a = TAU - 0.1;
-    full.glow = [0.35, 0.85];
+    full.dx = 0.1;
     let mut low = Pip { hp: 1, ..full };
-    for tick in 1..=80 {
+    for tick in 1..=60 {
         for pip in [&mut full, &mut low] {
-            pip.step(&cave, [0.35, 0.85]);
+            pip.step(&cave, jets);
         }
         assert_eq!((full.x, full.y, full.a), (low.x, low.y, low.a));
         assert_eq!((full.hp, low.hp), (100, 1));
-        if tick == 24 {
-            // The initially rightward push takes time to reverse.
+        if tick == 8 {
+            // The rightward drift takes time to reverse.
             assert!(low.x > cave.gate);
         }
     }
-    assert!(low.x < cave.gate && low.y > cave.middle(cave.gate) && low.a > TAU);
+    assert!(low.x < cave.gate && low.dx < 0.0 && low.a > 0.0);
 }
 
 fn move_to(run: &mut Trial, cave: &Cave, pip: &mut Pip, x: f32, y: f32) {
@@ -581,13 +806,10 @@ fn crossing_only_counts_alive_before_timeout() {
 }
 
 #[test]
-fn balanced_glows_do_not_get_free_progress_or_extra_time() {
+fn a_pilot_at_rest_gets_no_free_progress_or_extra_time() {
     let result = trial(&timeout_pilot(), PIP, "gentle", true);
     assert!(!result.finished && !result.checkpoint);
-    assert_eq!(
-        (result.progress, result.hp, result.ms, result.spin),
-        (0.0, 100, 10_000, 0.0)
-    );
+    assert_eq!((result.progress, result.hp, result.ms), (0.0, 100, 10_000));
     let tape = result.tape.unwrap();
     let frames = tape["frames"].as_array().unwrap();
     assert_eq!(frames.len(), 151);
@@ -608,16 +830,14 @@ fn tape_includes_the_back_wall_hit_and_ends_on_the_later_lethal_impact() {
     assert!(!result.finished && !result.checkpoint && result.ms < 10_000);
     let tape = result.tape.unwrap();
     let (last, before) = tape["frames"].as_array().unwrap().split_last().unwrap();
-    // Turning into the wall takes time. Pip survives the first hit and
-    // somersaults away before taking lethal damage elsewhere in the room.
+    // Pip survives the first hit on the back wall, then takes lethal damage
+    // elsewhere in the room.
     assert!(before.iter().all(|f| f["hp"].as_u64().unwrap() > 0));
     assert!(before
         .iter()
         .any(|f| f["x"] == RADIUS && f["hp"].as_u64().unwrap() < 100));
     assert_eq!(last["hp"], 0);
     assert_eq!(last["t"], result.ms);
-    assert!(last["a"].as_f64().unwrap() as f32 > TAU);
-    assert!(last["x"].as_f64().unwrap() as f32 > RADIUS);
 }
 
 #[test]
@@ -627,8 +847,8 @@ fn a_network_can_finish_and_recording_is_observational() {
         let plain = trial(&net, PIP, style, false);
         let mut replay = trial_planned(&net, PIP, style, true, None);
         eprintln!(
-            "{style} {:.3} progress, {} HP, {} ms, {:.3} turns",
-            plain.progress, plain.hp, plain.ms, plain.spin
+            "{style} {:.3} progress, {} HP, {} ms",
+            plain.progress, plain.hp, plain.ms
         );
         assert!(plain.finished && plain.checkpoint && plain.hp > 0);
         assert_eq!(plain.progress, 1.0);
@@ -675,7 +895,7 @@ fn a_network_can_finish_and_recording_is_observational() {
 #[test]
 fn practice_fixtures_match_normal_replays_and_capture_terminal_events() {
     let report: Value = serde_json::from_str(&crate::practice_fixtures()).unwrap();
-    assert_eq!(report["version"], 1);
+    assert_eq!(report["version"], 2);
     let fixtures = report["fixtures"].as_array().unwrap();
     assert_eq!(fixtures.len(), 3);
     let cases = [
@@ -706,16 +926,19 @@ fn practice_fixtures_match_normal_replays_and_capture_terminal_events() {
         assert_eq!(last["checkpoint"], replay.checkpoint);
         assert_eq!(last["finished"], replay.finished);
         assert_eq!(last["progress"].as_f64().unwrap() as f32, replay.progress);
-        assert_eq!(last["spin"].as_f64().unwrap() as f32, replay.spin);
         let tape = replay.tape.unwrap();
-        let choices = |r: &Value| serde_json::from_value::<[f32; 2]>(r["choices"].clone()).unwrap();
-        assert_eq!(choices(&tape["frames"][0]), [0.0; 2]);
+        let jets = |r: &Value, key: &str| serde_json::from_value::<Jets>(r[key].clone()).unwrap();
+        for key in ["choices", "jets"] {
+            assert_eq!(jets(&tape["frames"][0], key), OFF);
+        }
         for frame in tape["frames"].as_array().unwrap().iter().skip(1) {
             let ms = frame["t"].as_u64().unwrap();
             let tick = (ms * u64::from(TICKS_PER_SECOND) + 500) / 1000;
             let row = &rows[tick as usize - 1];
             assert_eq!(row["hp"], frame["hp"]);
-            assert_eq!(choices(frame), choices(row), "{id} tick {tick}");
+            for key in ["choices", "jets"] {
+                assert_eq!(jets(frame, key), jets(row, key), "{id} tick {tick} {key}");
+            }
             for key in ["x", "y", "a"] {
                 assert_eq!(
                     row[key].as_f64().unwrap() as f32,
@@ -729,7 +952,7 @@ fn practice_fixtures_match_normal_replays_and_capture_terminal_events() {
         assert_eq!(score["terms"].as_object().unwrap().len(), 8);
         match id {
             "finish" => {
-                assert_eq!(last["tick"], 549);
+                assert_eq!(last["tick"], 564);
                 assert_eq!(last["finished"], true);
                 assert!(rows.iter().all(|r| r["hp"] == 100));
                 let gate = earlier

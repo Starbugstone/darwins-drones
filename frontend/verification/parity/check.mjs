@@ -171,20 +171,30 @@ function checkIntro({ floor, roof, finish, gate }, style, label) {
   }
 }
 
+// Pip leans for show only, at most this many radians either way.
+const LEAN = 0.35
+
+function fourPowers(values, high, valid, label) {
+  assert(Array.isArray(values) && values.length === 4 && values.every(v => valid(v) && v >= 0 && v <= high),
+    `${label} must be four numbers in [0, ${high}]`)
+}
+
 function poses(track, room, label) {
   assert(track.length >= 2)
   let time = -1, health = 100
   for (const pose of track) {
-    tuple(pose, 5)
-    const [t, x, y, , hp] = pose
+    tuple(pose, 9)
+    const [t, x, y, lean, hp, ...jets] = pose
     assert(Number.isInteger(t) && t > time && t <= (room.timeLimitMs ?? 10000), label + ' invalid pose time ' + t)
     if (room.screenWidth) checkPosition(room, x, y, label + ' at ' + t + 'ms')
+    assert(Math.abs(lean) <= LEAN, label + ' invalid lean at ' + t + 'ms')
+    fourPowers(jets, 100, Number.isInteger, label + ' jets at ' + t + 'ms')
     assert(health > 0, label + ' pose after zero HP at ' + time + 'ms')
     assert(Number.isInteger(hp) && hp >= 0 && hp <= health, label + ' invalid HP at ' + t + 'ms')
     time = t
     health = hp
   }
-  assert(track[0][0] === 0 && track[0][3] === 0 && track[0][4] === 100)
+  equal([0, 0, 100, 0, 0, 0, 0], [track[0][0], ...track[0].slice(3)], label + ' initial pose')
 }
 
 function start(course, x, y, style) {
@@ -236,16 +246,17 @@ function replay(run, config, label) {
     const tick = i === frames.length - 1 ? tickAt(run.ms) : i * 8
     assert.equal(frame.t, Math.round(tick * 1000 / 120), 'unexpected recorded frame time')
     assert(tick <= i * 8, 'missing replay frame')
-    const { choices } = frame
-    assert(Array.isArray(choices) && choices.length === 2 &&
-      choices.every(v => Number.isFinite(v) && v >= 0 && v <= 1),
-      `${label} frame ${i} choices must be two numbers in [0, 1]`)
-    if (i === 0) equal([0, 0], choices, label + ' initial choices')
+    for (const key of ['choices', 'jets']) {
+      fourPowers(frame[key], 1, Number.isFinite, `${label} frame ${i} ${key}`)
+      if (i === 0) equal([0, 0, 0, 0], frame[key], `${label} initial ${key}`)
+    }
     tuple(frame.memory, 16)
     assert.equal(frame.rays.length, 22)
     for (const point of frame.rays) tuple(point, 2)
   }
-  poses(frames.map(f => [f.t, f.x, f.y, f.a, f.hp]), geometry, label)
+  // Group tracks hold the same powers as whole percentages.
+  const percent = jets => jets.map(power => Math.round(power * 100))
+  poses(frames.map(f => [f.t, f.x, f.y, f.a, f.hp, ...percent(f.jets)]), geometry, label)
   assert.equal(frames.at(-1).hp, run.hp)
   assert.equal(frames.at(-1).t, run.ms)
   const { t, x, y, a, hp } = frames[0]

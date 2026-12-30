@@ -1,10 +1,11 @@
-//! Contacts in single rooms (motion v2) and scrolling caves (motion v3).
-//! Pip stays level with steady glows, so no case depends on a platform's
-//! sine, tanh or exp. Every position and speed here is synthetic, except
+//! Contacts in single rooms and scrolling caves under motion v6. They differ
+//! only in how a corner stops Pip. Her jets are steady, so no case depends on
+//! a platform's tanh or exp. Every position and speed here is synthetic, except
 //! the one recorded contact.
 
 use super::super::fixtures::PIP;
 use super::super::route::Route;
+use super::super::OUTPUTS;
 use super::*;
 
 const FLOOR: usize = 2;
@@ -41,9 +42,9 @@ fn both(height: impl Fn(usize) -> f32, gap: f32) -> [Cave; 2] {
 }
 
 // Rest Pip against one facet, already in contact and moving along it.
-// On the roof both glows are full, so the push holds Pip there.
+// On the roof the up jet is full, so its push holds Pip there.
 fn slide(cave: &Cave, edge: usize, facet: usize, offset: f32, speed: f32) -> (Pip, [f32; 2]) {
-    let (wall, side, glow) = match edge {
+    let (wall, side, up) = match edge {
         FLOOR => (&cave.floor, 1.0, 0.0),
         _ => (&cave.roof, -1.0, 1.0),
     };
@@ -56,7 +57,7 @@ fn slide(cave: &Cave, edge: usize, facet: usize, offset: f32, speed: f32) -> (Pi
         y: wall[facet] + slope * (x - start) + side * RADIUS * long,
         dx: speed / long,
         dy: speed / long * slope,
-        glow: [glow; 2],
+        jets: [up, 0.0, 0.0, 0.0],
         ..Pip::new(cave)
     };
     pip.touching[edge] = true;
@@ -64,7 +65,7 @@ fn slide(cave: &Cave, edge: usize, facet: usize, offset: f32, speed: f32) -> (Pi
 }
 
 fn coast(pip: &mut Pip, cave: &Cave) {
-    let choices = pip.glow;
+    let choices: [f32; OUTPUTS] = pip.jets;
     pip.step(cave, choices);
 }
 
@@ -72,7 +73,7 @@ fn coast(pip: &mut Pip, cave: &Cave) {
 fn slowest(edge: usize, speed: f32) -> f32 {
     let push = match edge {
         FLOOR => FALL,
-        _ => 2.0 * PUSH - FALL,
+        _ => UP - FALL,
     };
     speed - DRAG * speed - push * (1.0 + FRICTION) - 0.0001
 }
