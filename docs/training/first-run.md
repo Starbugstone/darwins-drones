@@ -2,6 +2,8 @@
 
 Train Nova for ten generations in **Open chamber**. You choose the cave and the rewards. The pilots steer. Compare the first and latest champions on unfamiliar caves.
 
+That last step matters most. The [monthly challenge](../monthly-championship.md), once it opens, takes place in a cave no bot has seen.
+
 ## Open the local game
 
 If you need the game, [build it from `develop`](build.md#choose-the-source) and [make a permanent copy](build.md#keep-a-permanent-copy) before you play.

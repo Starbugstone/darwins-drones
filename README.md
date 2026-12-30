@@ -1,6 +1,16 @@
 # Darwin's Drones
 
+In 2387, the explorer Darwin crashes under the surface of an unknown planet. He has a broken leg, water for four days and one bot that still works: Pip. Rock blocks the radio, so he can't steer her, and the crash wiped everything she knew about flying. She has to learn it from nothing, and you run her training. The goal is the [monthly challenge](#the-monthly-challenge), a secret cave where players' bots compete for the fastest finish. [Read the story](docs/story.md).
+
 Train Pip to fly through cartoon caves. You choose the course and rewards. The pilots steer. Each generation shares three fresh caves. Top pilots and their variants join the next generation alongside new random pilots.
+
+## The monthly challenge
+
+This is what you train for. Each month brings one secret cave, longer and harder than any training cave. You enter your best bot, up to five times a day, and the fastest finish wins. You never see the cave during the month, so memorising a route can't help. Your bot has to fly well anywhere.
+
+After each try, you watch your bot race your previous best from gate to gate, with its time and HP at each one. The [rules](docs/monthly-championship.md) are decided.
+
+**It isn't open yet.** It needs accounts and a server that flies every entry. What you can play today is the preparation: choose caves and rewards, train, and test your bot on caves it has never seen.
 
 ## Play in your browser
 
@@ -24,12 +34,13 @@ You train [one bot](docs/training/bot-memory.md#one-bot-without-an-account) as a
 
 | Document | What it covers |
 | --- | --- |
+| [Monthly challenge](docs/monthly-championship.md) | The main game: rules for entries, ranking and what players see. Not open yet. |
 | [Training guides](docs/training/README.md) | Plan a cave, [compare flights during training](docs/training/first-run.md#compare-while-training-continues), [explore your champion's network](docs/training/network-inspector.md), and [recover a bot](docs/training/bot-memory.md#how-to-return-to-a-level). |
 | [Verify the game](.agents/skills/verify-playable-game/SKILL.md) | Build the web and offline games in a disposable folder, then check play, saves and recorded flights. The [mock arcade](.agents/skills/verify-arcade-ui/SKILL.md) has its own checks, which say nothing about the game. After changing how either one launches or cleans up, run `bash .agents/skills/verify-playable-game/scripts/run-folder-test.sh`. |
 | [Training results](docs/training/results.md) | [First attempts on two screens](docs/training/scrolling-study.md), [single-room studies](docs/training/single-room-study.md), and comparisons on unseen caves. |
 | [Reproduce the two-screen study](tools/experiment/README.md#choose-the-commit) | Use the study tools at `7d2aa33e7d72ae670a2aab3f523e1a14eaffd11d` with Node 24.19.0. See the [engine guide](engine/experiment/README.md) for the single-room studies. |
+| [Story](docs/story.md) | Who Darwin and Pip are, and why she has to learn to fly. |
 | [Project brief](docs/project-brief.md) | Current local practice, planned roster, training styles, and delivery order. |
-| [Monthly championship](docs/monthly-championship.md) | Planned competition rules for attempts, scoring, and replays. |
 | [Implementation baseline](docs/implementation-baseline.md) | Flight, 31 inputs, GRU evolution, browser workload, stack, accounts, and presentation. |
 | [Phase 0 results](docs/phase-0-results.md) | Measurements, hosting constraints, worker architecture and ranked release checks. |
 | [Phase 0 runbook](docs/phase-0.md) | Reproduction steps and the synthetic test scripts. |
@@ -45,14 +56,6 @@ node tools/phase0/drone-runner-check.cjs
 ```
 
 The check prints JSON for six repeated flights. It exercises Wasm vector operations with a JavaScript controller and simplified physics. The [browser comparison](docs/first-experiment.md#phase-01-browser-and-node-comparison) uses this same fixture. Measure the real Rust engine separately.
-
-## Planned monthly competition
-
-This competition isn't built yet. Players choose a drone and a training style independently. They tune rewards, train on fresh random layouts, and compare saved pilots on unfamiliar practice courses. The monthly theme describes the challenges ahead. The official course seed stays out of training.
-
-For example, a player preparing for tight bends could train a narrow Scout on slalom courses, then compare it with a wider Acrobat on the same unseen caves. Both entries would face the same official course and scoring rules.
-
-After a ranked attempt, watch your drone race your previous best along two straight lanes. Each gate shows your split time and remaining HP. The actual terrain stays hidden until the month ends.
 
 ## Design decisions
 

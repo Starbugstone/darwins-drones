@@ -2,6 +2,10 @@
 
 The repository contains the Rust game engine, its shared Wasm build and a Vue game that trains one guest bot and saves it in the player's browser. Accounts, official races and the monthly championship are still specifications. Each bot has **Brain**, **Record** and **Workshop** pages. **Brain** [reads the saved champion's network](docs/training/network-inspector.md) and never changes it. The [player guides](docs/training/README.md) describe the game as players see it. Start with the [project brief](docs/project-brief.md), [implementation baseline](docs/implementation-baseline.md) and [first experiment](docs/first-experiment.md).
 
+## What the game is about
+
+The main game is the [monthly challenge](docs/monthly-championship.md): players' bots compete for the fastest finish in one secret cave a month. Training prepares for it. Every plan, screen and guide should lead there, and nothing may show it as open before it is. The [story](docs/story.md) gives a reason to fly. It adds no resources, collecting or survival rules.
+
 ## First development tasks
 
 These tasks define the first playable version. Much of the code exists. Check the evidence for each one before you call it complete.
