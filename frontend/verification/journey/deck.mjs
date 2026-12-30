@@ -80,7 +80,8 @@ export async function generation(page) {
 // both languages. The three short, wide windows are like a laptop at 125% zoom. At 961 px the strip is at its narrowest beside a panel.
 const windows = [[1366, 768], [961, 700], [1280, 500], [1180, 510], [1093, 510], [844, 390], [360, 640]]
 
-// Runs in the page. Lists each control that overlaps another, leaves its bar or, in the dock, is off screen.
+// Runs in the page. Lists each control that overlaps another, leaves its bar or, in a pinned dock, is off screen.
+// With larger text a wide, low window scrolls down to its dock, so that one may start below the screen.
 async function crowded() {
   await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
   scrollTo({ top: 0, behavior: 'instant' })
@@ -101,12 +102,13 @@ async function crowded() {
   }
   const strip = find('.strip', '.switcher button, .timeline > *, .visible-bots > *, .tools > button, .sound button, .facts > span, .facts button')
   const dock = find('.dock', '.opener, .report, .pace-control, .actions button')
+  const pinned = !matchMedia('(min-width: 60.01rem) and (min-height: 33.01rem)').matches
   const screen = { left: 0, top: 0, right: innerWidth, bottom: innerHeight }
   return {
     strip: strip.controls.length, dock: dock.controls.length,
     problems: [
       ...strip.problems, ...dock.problems,
-      ...dock.controls.filter(({ button, box }) => button && !inside(box, screen)).map(({ name }) => name + ' is off screen'),
+      ...dock.controls.filter(({ button, box }) => pinned && button && !inside(box, screen)).map(({ name }) => name + ' is off screen'),
       ...document.documentElement.scrollWidth > innerWidth ? ['The page is too wide'] : [],
     ],
   }
