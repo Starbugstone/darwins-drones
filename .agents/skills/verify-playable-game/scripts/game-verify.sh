@@ -1,0 +1,250 @@
+#!/usr/bin/env bash
+# Builds and drives the real Vue game from a disposable copy of the checkout.
+# See ../SKILL.md for the full recipe.
+set -euo pipefail
+
+usage='usage: game-verify.sh doctor [RUN]
+       game-verify.sh launch
+       game-verify.sh web RUN [saves|replay]
+       game-verify.sh offline RUN [desktop|mobile|fallback|memory]
+       game-verify.sh parity RUN [run.mjs options]
+       game-verify.sh clean RUN'
+
+skill=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
+root=$(cd "$skill/../../.." && pwd -P)
+inputs=(engine frontend arcade arcade-tests profile-preview workshop-preview tests/o2switch)
+rust=1.85.0
+bindgen=wasm-bindgen-0.2.100-x86_64-unknown-linux-musl
+bindgen_sha=63d6a38deb65bd7023c02bdf382ab66b0d2c0241c8582fd3413b5a808b8aeb5b
+
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 141' PIPE
+trap 'exit 143' TERM
+
+fail() { echo "game-verify: $1" >&2; exit "${2:-1}"; }
+field() { sed -n "s/^$1=//p" "$run/run.txt"; }
+
+prerequisites() {
+  local tool problems=0
+  echo "checkout $root"
+  for tool in rustup cc curl flock git node npm python3 sha256sum tar; do
+    if command -v "$tool" >/dev/null; then echo "ok       $tool"; else echo "MISSING  $tool"; problems=1; fi
+  done
+  if [[ $(node --version 2>/dev/null) != v24.* ]]; then echo 'MISSING  Node 24'; problems=1; fi
+  if [[ $(uname -sm) != 'Linux x86_64' ]]; then echo 'MISSING  x86-64 Linux'; problems=1; fi
+  return "$problems"
+}
+
+# Tracked and new files as they are on disk, so uncommitted edits are verified too.
+files() {
+  git -C "$root" ls-files -coz --exclude-standard -- "${inputs[@]}" |
+    while IFS= read -r -d '' file; do [[ ! -f $root/$file ]] || printf '%s\0' "$file"; done | sort -z
+}
+manifest() { files | (cd "$root" && xargs -0 sha256sum); }
+
+load() {
+  [[ -n ${1:-} ]] || fail "$usage" 2
+  run=$(cd "$1" 2>/dev/null && pwd -P) || fail "no such run: $1"
+  [[ ${run##*/} == game-verify.* && -O $run && -f $run/run.txt ]] || fail "not a directory made by launch: $run"
+  evidence=$(field evidence)
+  url=$(field url)
+}
+
+# Drives share the lock, because each has its own browser profile. Cleanup needs it alone.
+lock() {
+  exec 9<"$run/run.txt"
+  flock -n "$1" 9 || fail "another command is still using $run; let it finish or stop it, then try again"
+}
+
+ours() { [[ -n $1 ]] && { tr '\0' ' ' <"/proc/$1/cmdline"; } 2>/dev/null | grep -qF -- "--directory $run/src/frontend/dist "; }
+
+# Read-only: is this the real game, ours, and still the same as the source?
+healthy() {
+  [[ -n $url ]] || { echo 'BAD      launch did not finish'; return 1; }
+  ours "$(field server)" || { echo 'BAD      this run no longer has its server'; return 1; }
+  curl -fsS --noproxy '*' --max-time 5 "$url" | cmp -s - "$run/src/frontend/dist/index.html" ||
+    { echo "BAD      $url does not serve this run's game"; return 1; }
+  manifest | cmp -s - "$run/source.sha256" ||
+    { echo 'BAD      the game or its tests changed since launch; clean this run and launch again'; return 1; }
+  echo "ok       the Vue game is at $url"
+  echo "offline  $run/src/frontend/dist-offline/index.html"
+  echo "hosted   $(field hosted)"
+}
+
+engine() {
+  export RUSTUP_TOOLCHAIN=$rust CARGO_HOME=$run/cargo CARGO_TARGET_DIR=$run/target
+  if ! rustup target list --toolchain "$rust" --installed 2>/dev/null | grep -qx wasm32-unknown-unknown; then
+    export RUSTUP_HOME=$run/rustup
+    rustup toolchain install "$rust" --profile minimal --no-self-update --target wasm32-unknown-unknown
+  fi
+  if [[ $(wasm-bindgen --version 2>/dev/null) != 'wasm-bindgen 0.2.100' ]]; then
+    curl -q --proto '=https' --proto-redir '=https' -fsSL --retry 3 -o "$run/bindgen.tar.gz" \
+      "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.100/$bindgen.tar.gz"
+    echo "$bindgen_sha  $run/bindgen.tar.gz" | sha256sum -c -
+    tar -xzf "$run/bindgen.tar.gz" -C "$run" "$bindgen/wasm-bindgen"
+    export PATH="$run/$bindgen:$PATH"
+  fi
+  cargo fetch --locked --manifest-path "$run/src/engine/web/Cargo.toml" --target wasm32-unknown-unknown
+  bash "$run/src/engine/web/build.sh"
+}
+
+# Use Playwright's own Chromium. Download it into the run if the shared cache lacks it, because
+# installing there can delete browsers that other projects use.
+browser() {
+  npm ci --prefix "$run/src/arcade-tests" --ignore-scripts --no-audit --no-fund
+  cd "$run/src/arcade-tests"
+  local try="require('playwright').chromium.launch().then(b => b.close()).catch(() => process.exit(1))"
+  node -e "$try" || {
+    PLAYWRIGHT_BROWSERS_PATH=$run/browsers node_modules/.bin/playwright install --only-shell chromium
+    PLAYWRIGHT_BROWSERS_PATH=$run/browsers node -e "$try" ||
+      { echo 'Chromium does not start. It may need system libraries.' >&2; return 1; }
+  }
+}
+
+together() {
+  local step pids=() failed=0
+  for step in "$@"; do (set -e; "$step") >"$evidence/build-$step.log" 2>&1 & pids+=($!); done
+  for step in "$@"; do
+    wait "${pids[0]}" || { echo "FAILED   $step"; tail -n 20 "$evidence/build-$step.log"; failed=1; }
+    pids=("${pids[@]:1}")
+  done
+  return "$failed"
+}
+packages() { npm ci --prefix "$run/src/frontend" --ignore-scripts --no-audit --no-fund; }
+page() { npm --prefix "$run/src/frontend" run build; }
+file() { npm --prefix "$run/src/frontend" run build:offline; }
+
+launch() {
+  local base revision dirty hosted='differs from the reviewed preprod files; a pass here says nothing about preprod'
+  run='' evidence=''
+  prerequisites || fail 'prerequisites are missing; nothing was started'
+  base=${GAME_EVIDENCE:-${XDG_CACHE_HOME:-$HOME/.cache}/darwins-drones-verify}
+  mkdir -p "$base"
+  trap 'abandon $?' EXIT
+  run=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/game-verify.XXXXXX")" && pwd -P)
+  evidence=$(cd "$base" && pwd -P)/game-$(date +%Y%m%dT%H%M%S)-${run##*.}
+  mkdir "$evidence" "$run/src"
+  revision=$(git -C "$root" rev-parse HEAD)
+  dirty=$(git -C "$root" status --short -- "${inputs[@]}")
+  revision+=${dirty:+-with-uncommitted-changes}
+  printf 'checkout=%s\nevidence=%s\nrevision=%s\n' "$root" "$evidence" "$revision" >"$run/run.txt"
+  lock -x
+  echo "starting $run"
+  manifest >"$run/source.sha256"
+  files | tar -C "$root" --null -T - -cf - | tar -xf - -C "$run/src"
+  cp "$skill/scripts/replay.mjs" "$run/replay.mjs"
+
+  together engine packages browser
+  together page file
+  if (cd "$run/src/frontend/dist" && grep -v '  \.htaccess$' "$root/tests/o2switch/preprod.sha256" | sha256sum -c --quiet) >/dev/null 2>&1; then
+    hosted='same files as the reviewed preprod inventory'
+  fi
+  {
+    echo "surface: real Vue game"
+    echo "revision: $revision"
+    echo "node $(node --version), playwright $(node -p "require('$run/src/arcade-tests/node_modules/playwright/package.json').version")"
+    printf 'uncommitted:\n%s\nsource:\n' "$dirty"
+    cat "$run/source.sha256"
+    echo 'built:'
+    (cd "$run/src/frontend" && find dist dist-offline generated -type f -print0 | sort -z | xargs -0 sha256sum)
+    (cd "$run" && sha256sum replay.mjs)
+  } >"$evidence/source.txt"
+
+  setsid python3 -u -m http.server 0 --bind 127.0.0.1 --directory "$run/src/frontend/dist" \
+    >"$evidence/server.log" 2>&1 9>&- &
+  echo "server=$!" >>"$run/run.txt"
+  for _ in {1..50}; do
+    url=$(sed -n 's/.*(\(http:\/\/127\.0\.0\.1:[0-9]*\/\)).*/\1/p' "$evidence/server.log")
+    [[ -z $url ]] || break
+    sleep 0.1
+  done
+  printf 'url=%s\nhosted=%s\n' "$url" "$hosted" >>"$run/run.txt"
+  cp "$run/run.txt" "$evidence/run.txt"
+  healthy
+  echo "RUN=$run"
+  echo "EVIDENCE=$evidence"
+  trap - EXIT
+}
+
+abandon() {
+  trap '' HUP INT PIPE TERM
+  trap - EXIT
+  if [[ -n $run ]]; then
+    echo 'game-verify: launch did not finish; removing what it started' >&2
+    clean >&2
+  fi
+  exit "$(($1 == 0 ? 1 : $1))"
+}
+
+ready() {
+  healthy || fail 'this run is not fit to drive'
+  export PLAYWRIGHT_ROOT=$run/src/arcade-tests CHROME_BIN='' NODE_DISABLE_COMPILE_CACHE=1
+  BUILD_REVISION=$(field revision)
+  export BUILD_REVISION SOURCE_REVISION=$BUILD_REVISION
+  [[ ! -d $run/browsers ]] || export PLAYWRIGHT_BROWSERS_PATH=$run/browsers
+}
+
+# Each drive gets its own folder with its transcript, and its captures if it takes any.
+record() {
+  local name=$1 out=$evidence/$1 count=1 status=0
+  shift
+  until mkdir "$out" 2>/dev/null; do count=$((count + 1)); out=$evidence/$name-$count; done
+  "${@//@OUT@/$out}" >"$out/console.log" 2>&1 || status=$?
+  echo "exit $status" >>"$out/console.log"
+  tail -n 4 "$out/console.log" | sed "s/^/$name: /"
+  echo "$name evidence $out"
+  return "$status"
+}
+
+# Run independent browsers side by side when the machine has room for them.
+each() {
+  local group=$1 name failed=0 pids=() pid
+  shift
+  for name in "$@"; do
+    "$group" "$name" & pids+=($!)
+    (($(nproc) >= 8)) || wait "$!" || true
+  done
+  for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
+  return "$failed"
+}
+
+web() {
+  case $1 in
+    saves) record web-saves node "$run/src/tests/o2switch/play-preprod.mjs" "${url%/}" ;;
+    replay) record web-replay node "$run/replay.mjs" "$url" "$run/src/frontend/dist-offline/index.html" @OUT@ ;;
+    *) fail "$usage" 2 ;;
+  esac
+}
+
+offline() {
+  [[ $1 =~ ^(desktop|mobile|fallback|memory)$ ]] || fail "$usage" 2
+  record "offline-$1" node "$run/src/frontend/verification/journey/journey.mjs" \
+    "$run/src/frontend/dist-offline/index.html" @OUT@/journey "--only=$1"
+}
+
+clean() {
+  local server
+  server=$(field server)
+  if ours "$server"; then
+    kill "$server"
+    for _ in {1..50}; do ours "$server" || break; sleep 0.1; done
+    ! ours "$server" || fail "the server is still running; kept $run so clean can be retried"
+  fi
+  rm -rf -- "$run"
+  echo "removed  $run"
+  echo "kept     $evidence"
+}
+
+command=${1:-}
+case $command in
+  launch) launch ;;
+  doctor)
+    if [[ -z ${2:-} ]]; then prerequisites; else load "$2"; healthy; fi
+    ;;
+  web) load "${2:-}"; lock -s; ready; if [[ -n ${3:-} ]]; then web "$3"; else each web saves replay; fi ;;
+  offline) load "${2:-}"; lock -s; ready; if [[ -n ${3:-} ]]; then offline "$3"; else each offline desktop mobile fallback memory; fi ;;
+  parity) load "${2:-}"; lock -s; ready; record parity node "$run/src/frontend/verification/parity/run.mjs" "${@:3}" ;;
+  clean) load "${2:-}"; lock -x; clean ;;
+  *) fail "$usage" 2 ;;
+esac

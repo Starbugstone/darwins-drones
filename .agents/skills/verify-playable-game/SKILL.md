@@ -1,0 +1,102 @@
+---
+name: verify-playable-game
+description: Verify the real playable Darwin's Drones game, the Vue app in frontend/ with its Rust and Wasm engine, by building the web and offline versions in a disposable folder and playing them in Chromium. Use when a change touches frontend/, engine/, workshop-preview/ or profile-preview/, or when asked to prove that training, saving, reloading, resuming, recorded flights, French, mobile or 2D graphics work in the game. Not for the mock arcade screens (verify-arcade-ui) or the live site.
+---
+
+# Verify the playable game
+
+The game trains Pip pilots in a browser worker, saves them in IndexedDB and plays back their recorded flights. This skill builds it from your checkout, including uncommitted edits, plays it as a player would and keeps the proof.
+
+## Pick the right check
+
+| You need to prove | Run | It does not prove |
+| --- | --- | --- |
+| The web version loads its worker, trains, saves and reloads | `web saves` | Playback, French or phones |
+| The web version plays recorded flights and trains a reloaded bot further | `web replay` | French or phones |
+| The offline file works across desktop, phone, no WebGL and several saved bots | `offline` | Separate web assets or the web worker |
+| Node and Chromium get the same results from the engine | `parity` with its [options](../../../frontend/verification/parity/README.md) | Anything on screen |
+| The mock screens in `arcade/` work | [verify-arcade-ui](../verify-arcade-ui/SKILL.md) | **Anything about the game** |
+| The preprod package installs, plays and rolls back | [The disposable hosting test](../../../docs/deployment.md#test-locally) | Later game changes, because it builds a fixed revision |
+
+`arcade/`, `replay-preview/` and `presentation-preview/` show invented results. A page that says `Mock data` or `Scripted replay` is not the game.
+
+The web and offline versions share their screens but load the worker, engine, fonts and pictures differently, and they keep separate saves. For a game change, run both.
+
+Everything runs on localhost with new browser profiles. Never point these commands at the live site. The owner's check after a release is in the [deployment guide](../../../docs/deployment.md#health-check).
+
+## Launch
+
+Run from the repository root. The first command starts nothing and shows what is missing.
+
+```sh
+G=.agents/skills/verify-playable-game/scripts/game-verify.sh
+"$G" doctor
+launch_status=0
+"$G" launch || launch_status=$?
+echo "launch exit $launch_status"
+```
+
+You need x86-64 Linux, Node 24, npm, Python 3, rustup, a C compiler and network access. Docker is not needed. Launch copies the game to a new temporary directory, builds the engine and both versions there, and serves the web one on a free loopback port. If Rust 1.85.0 with its Wasm target, wasm-bindgen 0.2.100 or Playwright's Chromium is missing, launch downloads it into that directory. Your global installs stay as they are. npm uses its normal cache.
+
+Wait for exit 0 and set `RUN` and `EVIDENCE` to the two printed paths. If launch fails, it removes what it started and keeps the `build-*.log` files. Several runs can coexist.
+
+## Doctor
+
+```sh
+"$G" doctor "$RUN"
+```
+
+This read-only check matches the server and page to your run and compares the game and its tests with the checkout. If they changed, clean the run and launch again. Every drive repeats it.
+
+The `hosted` line says whether the web build has the same files as the [reviewed preprod inventory](../../../tests/o2switch/preprod.sha256). If it differs, your result describes your checkout and not preprod. If it matches, the browser files are the same, but Apache and the live site are still untested.
+
+## Drive
+
+```sh
+"$G" web "$RUN"                  # or one of: saves replay
+"$G" offline "$RUN"              # or one of: desktop mobile fallback memory
+"$G" parity "$RUN" --recovery
+```
+
+Without a name, `web` and `offline` run all their parts. With eight or more processors the parts run side by side. All of `offline` took about two minutes on such a machine.
+
+- `web saves` runs [play-preprod.mjs](../../../tests/o2switch/play-preprod.mjs), the check that guards the preprod package.
+- `web replay` runs [replay.mjs](scripts/replay.mjs), which covers the web playback the others leave out.
+- `offline` runs the [player journey](../../../frontend/verification/journey/README.md).
+
+Read the [feature map](features/README.md) to choose parts for a change. For a full proof, run `web` and `offline` without a name.
+
+These always use Playwright's own Chromium with its default graphics, as [AGENTS.md](../../../AGENTS.md#repeated-mistakes-and-what-stops-them) requires. `CHROME_BIN` is ignored.
+
+To explore by hand, open the URL that launch printed. Each port has its own saves, so a new run starts empty.
+
+## Evidence
+
+Evidence goes to `~/.cache/darwins-drones-verify/`, outside the checkout. Set `GAME_EVIDENCE` before launch to choose another parent.
+
+| File | Shows |
+| --- | --- |
+| `source.txt` | Revision, uncommitted files, versions and SHA-256 of every source and built file |
+| `run.txt` | Paths, URL and the `hosted` comparison |
+| `web-*/`, `offline-*/`, `parity*/` | `console.log` for each attempt. Without a final `exit` line the attempt is incomplete |
+| `web-replay/` | Screenshots and accessibility snapshots |
+| `offline-*/journey/` | Screenshots and `report.json` with every check |
+
+A valid proof meets these standards:
+
+- The command exited 0, and you opened the screenshots. A passing check cannot tell you that a cave looks wrong.
+- It names the version, web or offline, and the parts you ran. List the ones you skipped and why.
+- Saved progress was read back after a reload. `Saved here` alone is not enough.
+- Playback moved, paused and ended. A still picture of a replay is not enough.
+- A failure is reported with its output. Do not loosen a check to get a pass.
+- It never calls a mock pass, a unit test or a build a game pass.
+
+## Cleanup
+
+```sh
+clean_status=0
+"$G" clean "$RUN" || clean_status=$?
+echo "clean exit $clean_status"
+```
+
+Clean stops this run's server and removes its directory, tools and browser. It keeps the evidence and refuses while a drive is running. Always run it, even after a failed drive. To recover an interrupted run, match its `run.txt` to your saved launch output first, and leave any run you can't identify.

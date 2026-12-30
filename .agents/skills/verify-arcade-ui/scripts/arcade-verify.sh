@@ -100,7 +100,7 @@ healthy() {
     diff -r "$(field checkout)/$folder" "$run/$folder" >/dev/null ||
       { echo "BAD      $folder/ changed since launch; clean this run and launch again"; return 1; }
   done
-  echo "ok       $project serves $url"
+  echo "ok       $project serves the mock arcade at $url (not the game)"
 }
 
 launch() {
@@ -128,6 +128,7 @@ launch() {
   fi
 
   {
+    echo 'surface: mock arcade, not the game'
     echo "revision: $(git -C "$root" rev-parse HEAD 2>/dev/null || echo 'not a Git checkout')"
     echo 'uncommitted:'
     git -C "$root" status --short -- arcade arcade-tests local-arcade 2>/dev/null || true
@@ -184,7 +185,7 @@ record() {
   while [[ -e $out ]]; do count=$((count + 1)); out=$evidence/$name-$count; done
   mkdir "$out"
   ARCADE_SCREENSHOTS=$out "$@" 2>&1 | tee "$out/console.log" || status=$?
-  echo "exit $status  $out" | tee -a "$out/console.log"
+  echo "exit $status  $out  (mock arcade, not the game)" | tee -a "$out/console.log"
   return "$status"
 }
 

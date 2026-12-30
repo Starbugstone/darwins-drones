@@ -1,5 +1,7 @@
 # Arcade UI feature map
 
+This map covers the mock screens in `arcade/`. For the playable game, use [its own map](../../verify-playable-game/features/README.md).
+
 Read this index first, then the file for the feature you changed.
 
 ## Baseline

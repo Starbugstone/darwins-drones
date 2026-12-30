@@ -1,17 +1,19 @@
 ---
 name: verify-arcade-ui
-description: Verify the Darwin's Drones fictional arcade UI in a local browser, using a disposable Apache preview and the repository's Playwright harness. Use when a change touches arcade/, arcade-tests/ or local-arcade/, or when asked to prove the arcade menus, settings, Studio tile gallery, demo profiles, demo standings, fixed replay or results, or their keyboard, contrast and mobile behaviour. Not for the simulation engine, training or hosting.
+description: Verify the Darwin's Drones mock arcade screens in a local browser, using a disposable Apache preview and the repository's Playwright harness. Use when a change touches arcade/, arcade-tests/ or local-arcade/, or when asked to prove the arcade menus, settings, Studio tile gallery, demo profiles, demo standings, fixed replay or results, or their keyboard, contrast and mobile behaviour. Never proof that the playable game works. For the real Vue game (training, saves, recorded flights) use verify-playable-game.
 ---
 
 # Verify the arcade UI
 
 The arcade is a static site of mock screens. Every pilot, time and result is invented, and nothing leaves the browser. This skill serves a disposable copy of it on localhost, drives it as a player would and keeps the proof.
 
+**This is not the game.** The playable game is the Vue app in `frontend/`, which preprod serves. Its training, saves and recorded flights belong to [verify-playable-game](../verify-playable-game/SKILL.md). Report a pass here as "mock arcade passed".
+
 ## Scope
 
 In scope: the menus and settings, the Studio gallery, demo profiles and standings, the fixed replay and its result, and their accessibility.
 
-Out of scope: the simulation engine, training or evolution, real drone algorithms, physical flight or targeting, hardware, weapons and security exploitation. Do not use live sites, real accounts, credentials or deployment tools. A pass here says nothing about any of them.
+Out of scope: the playable game, any hosted address, the simulation engine, training or evolution, real drone algorithms, physical flight or targeting, hardware, weapons and security exploitation. Do not use live sites, real accounts, credentials or deployment tools. A pass here says nothing about any of them.
 
 ## Prerequisites
 

@@ -1,0 +1,38 @@
+# Recorded flights
+
+The game plays back flights that the worker recorded: a group from training, or two champions in a cave neither trained on.
+
+## Sub-features
+
+- `flight-group` plays pilots from a generation.
+- `flight-compare` plays the first or previous champion beside the latest one.
+- `flight-controls` plays, pauses, seeks and changes speed.
+- `flight-camera` follows a pilot or shows the full course, with trails and sensors.
+- `flight-pin` keeps the comparison you opened while training makes newer ones.
+
+## How to get to it (user POV)
+
+- Watch the group in `Training` once the scene reads `Recorded flight · Gen`.
+- Choose `Compare flights` after a run, or `Compare` as soon as it is available.
+- Use the play button, `Playback position` and `Playback speed` below the cave.
+- Choose `Full course`, `Follow`, `Trails` or `Sensors` on the flight panel.
+- Choose `Load latest replay` when a newer comparison arrives.
+
+## Driving it with game-verify
+
+Preconditions: the baseline. Each drive trains its own bot first.
+
+- **Play on the web.** Run `"$G" web "$RUN" replay`. For the group and then the comparison, `Play flight` moves the position and changes the picture, `Pause playback` holds it, and at 2× speed it reaches the end and offers `Replay flight`.
+- **Name the champions.** The same drive checks `Same unseen cave`, `First champion · Gen 1` and `Latest champion · Gen 2`.
+- **Check readings and cameras.** Run `"$G" offline "$RUN" desktop`. Commands and HP match the worker's recording at three times, and `Follow`, `Full course`, `Trails` and `Sensors` each change the scene.
+- **Keep the open comparison.** The same drive seeks to 55% and lets training continue. The pair and position stay until `Load latest replay` is chosen.
+- **Watch with reduced motion.** Run `"$G" offline "$RUN" mobile`. Playback waits for `Lire le vol`.
+- **Proof.** Compare `comparison-start.png` with `comparison-playing.png` in `web-replay/`, then look at `desktop-pinned.png` and `desktop-compare-sensors.png`.
+
+## Gotchas
+
+- Recordings are not saved. After a reload, `Compare` is unavailable until the bot trains again. That is correct.
+- In generation 1 both champions are the same pilot.
+- With group graphics off, a new comparison may arrive only when the level ends.
+- Moving the position slider pauses playback.
+- `arcade/` and `replay-preview/` have a scripted replay with fixed numbers. Passing there proves nothing here.
