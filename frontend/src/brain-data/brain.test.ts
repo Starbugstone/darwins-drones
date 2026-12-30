@@ -1,0 +1,400 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { createRenderer, h, KeepAlive, nextTick, ref } from 'vue'
+import { defaultConfig, type Comparison, type Snapshot } from '../types'
+import { listBots, loadBot, saveBot, type BotSave } from '../bot-store'
+import { useSession } from '../session'
+import { useBrainInspection } from './index'
+import { parseChampion } from './champion'
+import type { InspectionRequest } from './reader'
+
+const config = { ...defaultConfig(), population: 16, generations: 3, route: { version: 4 as const, seed: 39, screens: 2 } }
+function snapshot(generation: number, comparison?: Comparison): Snapshot {
+  return {
+    generation, population: 16, evaluated: 0, done: generation === 3, comparison,
+    summary: { best: 7, median: 4, completion: 0, progress: .2, meanHp: 1, terms: {} },
+  }
+}
+function save(marker = 7): BotSave {
+  return {
+    id: 'a', name: 'Pip', seed: 9, total: 1, generation: 1, done: false, config, history: [snapshot(1)],
+    size: 2, bytes: Uint8Array.of(marker, 255), revision: 1, updated: 500,
+  }
+}
+
+function champion() {
+  let offset = 0
+  function block(name: string, rows: number, cols: number, recurrent = false) {
+    const w = offset
+    offset += rows * cols
+    const u = recurrent ? offset : null
+    if (recurrent) offset += rows * rows
+    const b = offset
+    offset += rows
+    return { name, rows, cols, w, u, b }
+  }
+  return {
+    seed: 9, generation: 1, generations: 3, continued: false, population: 16, rank: 1,
+    generator: 4, routeSeed: 39, screens: 2, layout: 1, inputOrder: 1, dimensions: [32, 24, 16, 12, 2],
+    parameters: 2990, sigma: Math.fround(.02),
+    blocks: [
+      block('encoder', 24, 32), ...['update', 'reset', 'candidate'].map(name => block(name, 16, 24, true)),
+      block('decoder', 12, 16), block('output', 2, 12),
+    ],
+    weights: Array.from({ length: offset }, (_, i) => Math.fround((i - 1) / 7)),
+  }
+}
+
+function reference(kind: 'first' | 'previous') {
+  const { weights, sigma } = champion()
+  return { kind, weights, sigma }
+}
+
+it('preserves all widened Float32 values and immutable layout data for both supported generators', () => {
+  const expected = champion()
+  expected.weights[1] = -0
+  const json = JSON.stringify(expected).replace(',0,', ',-0.0,')
+  const result = parseChampion(json, save())!
+  expect(result.weights).toStrictEqual(expected.weights)
+  expect(Object.is(result.weights[1], -0)).toBe(true)
+  expect([result, result.weights, result.dimensions, result.blocks, ...result.blocks].every(Object.isFrozen)).toBe(true)
+  const legacy = {
+    ...expected, seed: 0, generator: 3, screens: 1, routeSeed: null,
+    continued: true, sigma: Math.fround(.3), reference: reference('previous'),
+  }
+  const bot = { ...save(), seed: 0, config: { ...config, route: undefined }, total: 8 }
+  expect(parseChampion(JSON.stringify(legacy), bot)?.generator).toBe(3)
+})
+
+it('requires the correct comparison winner and rejects partial or invalid parameters', () => {
+  const first = reference('first')
+  const second = { ...champion(), generation: 2, reference: first }
+  const bot = { ...save(), generation: 2, total: 2 }
+  const result = parseChampion(JSON.stringify(second), bot)!
+  expect(result.reference).toEqual(first)
+  expect(Object.isFrozen(result.reference?.weights)).toBe(true)
+  for (const reference of [
+    null, undefined, { ...first, kind: 'previous' }, { ...first, sigma: .1 }, { ...first, sigma: NaN },
+    { ...first, weights: first.weights.slice(1) }, { ...first, weights: [Infinity, ...first.weights.slice(1)] },
+  ]) expect(parseChampion(JSON.stringify({ ...second, reference }), bot)).toBeUndefined()
+  for (const reference of [first, null]) {
+    expect(parseChampion(JSON.stringify({ ...champion(), reference }), save())).toBeUndefined()
+  }
+  expect(parseChampion(JSON.stringify({ ...second, continued: true }), { ...bot, total: 3 })).toBeUndefined()
+})
+
+it('rejects a wrong rank, bot, training plan, layout, offset, count, or inexact weight', () => {
+  const { blocks, weights } = champion()
+  function replace<T>(items: T[], index: number, value: T) {
+    return items.map((item, i) => i === index ? value : item)
+  }
+  const invalid = [
+    { rank: 2 }, { seed: 10 }, { generation: 0 }, { generation: 2 }, { generations: 4 }, { continued: true },
+    { population: 17 }, { generator: 3 }, { routeSeed: 38 }, { screens: 6 }, { layout: 2 }, { inputOrder: 2 },
+    { dimensions: [32, 5, 16, 93, 2] }, { parameters: 2991 }, { blocks: blocks.slice(1) },
+    ...[{ name: 'reset' }, { cols: 16 }, { rows: 24 }, { w: 793 }, { u: null }, { b: 1433 }]
+      .map(change => ({ blocks: replace(blocks, 1, { ...blocks[1], ...change }) })),
+    { sigma: .02 }, { sigma: .5 }, { weights: weights.slice(1) }, { weights: replace(weights, 1, .1) },
+    { weights: replace(weights, 2989, Math.fround(2e18)) }, { weights: replace(weights, 1, NaN) },
+  ]
+  for (const change of invalid) {
+    expect(parseChampion(JSON.stringify({ ...champion(), ...change }), save())).toBeUndefined()
+  }
+  expect(parseChampion(JSON.stringify(champion()), { ...save(), done: true })).toBeUndefined()
+})
+
+vi.mock('../bot-store', () => ({ listBots: vi.fn(), loadBot: vi.fn(), saveBot: vi.fn() }))
+interface Client extends Worker { messages: unknown[] }
+const workers: Client[] = []
+vi.mock('../training.worker.ts?worker&inline', () => ({
+  default: class {
+    messages: unknown[] = []
+    constructor() { workers.push(this as unknown as Client) }
+    postMessage(data: unknown, transfer: Transferable[] = []) {
+      this.messages.push(structuredClone(data, { transfer }))
+    }
+    terminate = vi.fn()
+  },
+}))
+
+function deliver(client: Client, data: unknown) {
+  client.onmessage?.(new MessageEvent('message', { data }))
+}
+
+// Mount the actual composable under KeepAlive without a browser or a timer.
+const renderer = createRenderer<object, object>({
+  createElement: () => ({}), createText: () => ({}), createComment: () => ({}),
+  insert() {}, remove() {}, patchProp() {}, setText() {}, setElementText() {},
+  parentNode: () => null, nextSibling: () => null,
+})
+let unmount: (() => void) | undefined
+function mount(keepAlive = true) {
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  const session = useSession()
+  const open = ref(false)
+  const active = ref(true)
+  let view!: ReturnType<typeof useBrainInspection>
+  const panel = {
+    setup() {
+      view = useBrainInspection(() => open.value)
+      return () => h('div')
+    },
+  }
+  const app = renderer.createApp(() => keepAlive
+    ? h(KeepAlive, null, { default: () => active.value ? h(panel) : h('aside') })
+    : h(panel))
+  app.use(pinia)
+  app.mount({})
+  unmount = () => app.unmount()
+  return { session, active, open, ...view }
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.resetAllMocks()
+  workers.length = 0
+  vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false }))
+  const { bytes: _, ...meta } = save()
+  vi.mocked(listBots).mockResolvedValue([meta])
+  vi.mocked(loadBot).mockImplementation(async () => save())
+  vi.mocked(saveBot).mockImplementation(async bot => ({ ...bot, revision: bot.revision + 1 }))
+})
+
+afterEach(() => {
+  unmount?.()
+  unmount = undefined
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+it('reads a reloaded save only on demand, using a separate worker and an owned copy', async () => {
+  const original = save()
+  vi.mocked(loadBot).mockResolvedValue(original)
+  const { session, open, state, refresh } = mount()
+  await session.chooseBot()
+  expect(workers).toHaveLength(0)
+  open.value = true
+  expect(state.value.status).toBe('loading')
+  const [reader] = workers
+  const message = (reader.messages[0] as InspectionRequest)
+  expect(message.inspect).toEqual(original.bytes)
+  expect(message.inspect.buffer).not.toBe(original.bytes.buffer)
+  message.inspect.fill(0)
+  deliver(reader, { champion: JSON.stringify(champion()) })
+  expect(reader.terminate).toHaveBeenCalledOnce()
+  expect(state.value).toMatchObject({ status: 'ready', bot: { total: 1 }, storage: 'browser', champion: champion(), comparison: undefined })
+  if (state.value.status === 'ready') {
+    expect(Object.isFrozen(state.value.bot.history[0])).toBe(true)
+    expect('bytes' in state.value.bot).toBe(false)
+  }
+  expect(original.bytes).toEqual(save().bytes)
+  expect(saveBot).not.toHaveBeenCalled()
+  expect(JSON.stringify(session.$state)).not.toContain('sigma')
+  refresh()
+  deliver(workers[1], { failure: 'incompatible' })
+  expect(state.value).toEqual({ status: 'incompatible' })
+  expect(session.incompatibleSave).toBe(false)
+  expect(session.canStart).toBe(true)
+})
+
+function run(ms: number) {
+  const frames = [0, ms].map(t => ({
+    t, x: 2, y: 1, a: 0, hp: t ? 0 : 100, memory: Array(16).fill(0),
+    choices: [0, 0] as [number, number], rays: Array.from({ length: 22 }, () => [3, 5]),
+  }))
+  const tape = { length: 128, height: 44, gate: 64, finish: 123, roof: [], floor: [], frames }
+  return { finished: false, checkpoint: false, progress: .5, hp: 0, ms, tape }
+}
+const stats = { trials: 8, completion: 0, progress: .4, meanHp: 0, medianMs: null }
+const comparison = { seed: 56, early: run(500), latest: run(750), earlyStats: stats, latestStats: stats }
+
+function hide(hidden: boolean) {
+  Object.assign(document, { hidden })
+  document.dispatchEvent(new Event('visibilitychange'))
+}
+
+it('keeps only the exact reply’s latest flight, without touching live training, pace or the save queue', async () => {
+  vi.mocked(listBots).mockResolvedValue([])
+  vi.mocked(loadBot).mockResolvedValue(undefined)
+  vi.mocked(saveBot).mockRejectedValue(new DOMException('Full', 'QuotaExceededError'))
+  const { session, open, state, refresh } = mount()
+  await session.chooseBot()
+  open.value = true
+  expect(state.value.status).toBe('unavailable')
+  expect(workers).toHaveLength(0)
+  session.start(config)
+  const [training] = workers
+  const first = snapshot(1, comparison)
+  deliver(training, { snapshot: first, checkpoint: Uint8Array.of(10) })
+  expect(session.memory.status).toBe('saving')
+  await nextTick()
+  expect(session.memory.status).toBe('tab')
+  const result = { ...champion(), seed: session.seed }
+  deliver(workers[1], { champion: JSON.stringify(result) })
+  expect(state.value).toMatchObject({ status: 'ready', bot: { total: 1 }, storage: 'tab', comparison })
+  const frozen = state.value
+  if (frozen.status !== 'ready') throw new Error('Expected the first completed pilot')
+  expect(frozen.comparison?.latest).not.toBe(comparison.latest)
+  expect(Object.isFrozen(frozen.comparison?.latest.tape.frames[0].memory)).toBe(true)
+  expect(training.messages).toHaveLength(1)
+  vi.advanceTimersByTime(16)
+  expect(training.messages[1]).toBe('advance')
+  hide(true)
+  deliver(training, { snapshot: snapshot(2), checkpoint: Uint8Array.of(11) })
+  hide(false)
+  expect(session.snapshot?.comparison).toBe(comparison)
+  expect(state.value).toMatchObject({ status: 'ready', storage: 'replaced', newer: { total: 2, generation: 2, state: 'waiting' } })
+  expect(workers).toHaveLength(2)
+  refresh()
+  expect(workers[2].messages).toEqual([{ inspect: Uint8Array.of(11) }])
+  expect(state.value).toMatchObject({ status: 'ready', newer: { state: 'loading' } })
+  deliver(workers[2], { failure: 'error' })
+  expect(state.value).toMatchObject({ status: 'ready', newer: { state: 'failed' } })
+  if (state.value.status === 'ready') expect(state.value.champion).toBe(frozen.champion)
+  refresh()
+  deliver(workers[3], { champion: JSON.stringify({ ...result, generation: 2, reference: reference('first') }) })
+  expect(state.value).toMatchObject({ status: 'ready', bot: { total: 2 }, comparison: undefined })
+  vi.advanceTimersByTime(16)
+  expect(training.messages.slice(1)).toEqual(['advance', 'advance'])
+  expect(training.terminate).not.toHaveBeenCalled()
+  deliver(training, { snapshot: snapshot(3, comparison) })
+  expect(session.checkpointMissed).toBe(true)
+  expect(state.value).toMatchObject({ status: 'ready', bot: { total: 2 }, comparison: undefined })
+})
+
+it('invalidates a pending request and a ready result even for a replacement with identical metadata', async () => {
+  const { session, open, state } = mount()
+  await session.chooseBot()
+  open.value = true
+  const [old] = workers
+  const late = old.onmessage!.bind(old)
+  vi.mocked(loadBot).mockResolvedValue(save(8))
+  const selecting = session.chooseBot('a')
+  expect(old.terminate).toHaveBeenCalledOnce()
+  expect(state.value).toEqual({ status: 'unavailable' })
+  await selecting
+  expect(state.value).toEqual({ status: 'loading' })
+  expect(workers[1].messages).toEqual([{ inspect: save(8).bytes }])
+  late(new MessageEvent('message', { data: { champion: JSON.stringify(champion()) } }))
+  expect(state.value).toEqual({ status: 'loading' })
+  deliver(workers[1], { champion: JSON.stringify(champion()) })
+  const before = state.value
+  if (before.status !== 'ready') throw new Error('Expected a ready pilot')
+  session.renameBot('Kit')
+  expect(state.value).toMatchObject({ storage: 'saving', bot: { name: 'Kit' } })
+  await nextTick()
+  expect(state.value).toMatchObject({ storage: 'browser', bot: { name: 'Kit', revision: 2 } })
+  if (state.value.status === 'ready') expect(state.value.champion).toBe(before.champion)
+  await session.chooseBot('')
+  expect(state.value).toEqual({ status: 'unavailable' })
+  vi.mocked(loadBot).mockRejectedValue(new DOMException('bad save', 'DataError'))
+  await session.chooseBot('a')
+  expect(state.value).toEqual({ status: 'incompatible' })
+  expect(workers).toHaveLength(2)
+})
+
+it('aborts on close, page deactivation, document hiding, and unmount', async () => {
+  const { session, open, state, active, refresh } = mount()
+  await session.chooseBot()
+  open.value = true
+  open.value = false
+  expect(workers[0].terminate).toHaveBeenCalledOnce()
+  open.value = true
+  active.value = false
+  await nextTick()
+  expect(workers[1].terminate).toHaveBeenCalledOnce()
+  expect(state.value).toEqual({ status: 'idle' })
+  refresh()
+  expect(workers).toHaveLength(2)
+  active.value = true
+  await nextTick()
+  hide(true)
+  expect(workers[2].terminate).toHaveBeenCalledOnce()
+  expect(state.value).toEqual({ status: 'idle' })
+  hide(false)
+  unmount!()
+  unmount = undefined
+  expect(workers[3].terminate).toHaveBeenCalledOnce()
+  expect(state.value).toEqual({ status: 'idle' })
+})
+
+it('ignores a queued refresh after a non-cached panel unmounts', async () => {
+  const { session, open, state, refresh } = mount(false)
+  await session.chooseBot()
+  open.value = true
+  const queued = Promise.resolve().then(refresh)
+  unmount!()
+  unmount = undefined
+  await queued
+  expect(workers).toHaveLength(1)
+  expect(workers[0].terminate).toHaveBeenCalledOnce()
+  expect(state.value).toEqual({ status: 'idle' })
+})
+
+it('clears the same bot immediately on a library switch even before selection metadata changes', async () => {
+  const { session, open, state, refresh } = mount()
+  // The account build publishes this key before clearing the old selection.
+  const account = Object.assign(session, { libraryKey: 0 })
+  await session.chooseBot()
+  open.value = true
+  const late = workers[0].onmessage!.bind(workers[0])
+  account.libraryKey++
+  expect(workers[0].terminate).toHaveBeenCalledOnce()
+  refresh()
+  expect(workers).toHaveLength(1)
+  late(new MessageEvent('message', { data: { champion: JSON.stringify(champion()) } }))
+  expect(state.value).toEqual({ status: 'unavailable' })
+  await session.chooseBot('a')
+  deliver(workers[1], { champion: JSON.stringify(champion()) })
+  expect(state.value.status).toBe('ready')
+  hide(true)
+  account.libraryKey++
+  hide(false)
+  expect(workers).toHaveLength(2)
+  expect(state.value).toEqual({ status: 'unavailable' })
+})
+
+it('aborts when a new checkpoint outruns the reader and never substitutes another generation or a broken replay', async () => {
+  const { session, open, state, refresh } = mount()
+  await session.chooseBot('')
+  session.start(config)
+  open.value = true
+  const [training] = workers
+  deliver(training, { snapshot: snapshot(1, comparison), checkpoint: Uint8Array.of(7) })
+  const late = workers[1].onmessage!.bind(workers[1])
+  const broken = structuredClone(comparison)
+  broken.latest.tape.frames[0].memory.pop()
+  vi.advanceTimersByTime(16)
+  deliver(training, { snapshot: snapshot(2, broken), checkpoint: Uint8Array.of(8) })
+  expect(workers[1].terminate).toHaveBeenCalledOnce()
+  expect(state.value).toEqual({ status: 'changed' })
+  expect(workers).toHaveLength(2)
+  refresh()
+  late(new MessageEvent('message', { data: { champion: JSON.stringify(champion()) } }))
+  expect(state.value).toEqual({ status: 'loading' })
+  const result = { ...champion(), seed: session.seed, generation: 2, reference: reference('first') }
+  deliver(workers[2], { champion: JSON.stringify(result) })
+  expect(state.value).toMatchObject({ status: 'ready', bot: { total: 2 }, comparison: undefined })
+  session.cancel()
+})
+
+it('terminates on malformed data, worker failure or timeout and never publishes a late result', async () => {
+  const { session, open, state, refresh } = mount()
+  await session.chooseBot()
+  open.value = true
+  deliver(workers[0], { champion: '{bad data' })
+  expect(state.value).toEqual({ status: 'error' })
+  refresh()
+  const late = workers[1].onmessage!.bind(workers[1])
+  refresh()
+  late(new MessageEvent('message', { data: { champion: JSON.stringify(champion()) } }))
+  expect(state.value).toEqual({ status: 'loading' })
+  workers[2].onmessageerror?.(new MessageEvent('messageerror'))
+  expect(state.value).toEqual({ status: 'error' })
+  refresh()
+  vi.advanceTimersByTime(15_000)
+  expect(state.value).toEqual({ status: 'error' })
+  for (const worker of workers) expect(worker.terminate).toHaveBeenCalledOnce()
+  expect(saveBot).not.toHaveBeenCalled()
+})

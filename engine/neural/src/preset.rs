@@ -64,10 +64,14 @@ impl<const V: u32, const I: usize, const E: usize, const H: usize, const D: usiz
         outputs: OUTPUTS,
     };
 
-    const ENCODER: Range<usize> = 0..dense::param_count(I, E);
-    const GRU: Range<usize> = Self::ENCODER.end..Self::ENCODER.end + gru::param_count(E, H);
-    const DECODER: Range<usize> = Self::GRU.end..Self::GRU.end + dense::param_count(H, D);
-    const HEAD: Range<usize> =
+    /// Encoder matrix and biases in the flat parameter slice.
+    pub const ENCODER: Range<usize> = 0..dense::param_count(I, E);
+    /// Three equal blocks in update, reset, candidate order.
+    pub const GRU: Range<usize> = Self::ENCODER.end..Self::ENCODER.end + gru::param_count(E, H);
+    /// Decoder matrix and biases.
+    pub const DECODER: Range<usize> = Self::GRU.end..Self::GRU.end + dense::param_count(H, D);
+    /// Output matrix and biases.
+    pub const HEAD: Range<usize> =
         Self::DECODER.end..Self::DECODER.end + dense::param_count(D, OUTPUTS);
 
     /// Number of weights and biases across all layers.

@@ -6,6 +6,7 @@ import * as storage from './bot-store'
 import { botName, compact, createMemory, newBotId, plainConfig, screensFor, type MemoryView } from './bot-ui/memory'
 import { namedLook, sameAppearance } from './bot-ui/look'
 import { newSeed, normalizePlan } from './setup/course'
+import { createBrainSource } from './brain-data/source'
 import type { Look } from './guest'
 
 type Phase = 'ready' | 'running' | 'paused' | 'cancelled' | 'done' | 'failed'
@@ -45,11 +46,18 @@ export const useSession = defineStore('session', () => {
   const available = computed(() => !!name.value && !incompatibleSave.value && !['loading', 'failed'].includes(memory.value.status))
   // Don't let a new level replace the previous level's last waiting save.
   const canStart = computed(() => available.value && !memory.value.pending)
+  const brain = createBrainSource(() => {
+    const view = memory.value
+    if (!view.selected || view.selected.id !== view.id || incompatibleSave.value || view.issue === 'incompatible') return
+    const bot = library.current()
+    if (bot?.id === view.id) return bot
+  })
   let worker: TrainingSession | undefined
   let legacyDraft: Config | undefined
   let revision = 0
 
   function clearLevel() {
+    brain.clear()
     phase.value = 'ready'
     error.value = ''
     history.value = []
@@ -166,6 +174,7 @@ export const useSession = defineStore('session', () => {
           if (token !== revision || !plan.value || !update.summary || update.generation <= checkpoint) return
           checkpoint = update.generation
           rememberSummary(update)
+          brain.record(bytes, update.comparison)
           library.write({
             id, name: label, look: look.value, bytes, seed: levelSeed, config: plan.value,
             generation: update.generation, total: origin.value + update.generation,
@@ -236,6 +245,7 @@ export const useSession = defineStore('session', () => {
     retryList: library.retryList,
     retrySave: () => { if (!incompatibleSave.value) return library.retrySave() },
     available, canStart, incompatibleSave, origin, checkpointMissed,
+    brainCheckpoint: brain.checkpoint, inspectChampion: brain.inspect,
     start, pace, setPace, setVisible, pause, resume, cancel, look, applyLook,
   }
 })

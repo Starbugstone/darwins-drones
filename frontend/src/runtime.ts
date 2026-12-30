@@ -2,6 +2,9 @@ import TrainingWorker from './training.worker.ts?worker&inline'
 import { defaultVisible } from './types'
 import type { CheckpointSource, Config, Pace, Snapshot, TrainingReply, TrainingRequest, TrainingStart } from './types'
 
+// Keep one Vite entry for both training and one-shot checkpoint reads.
+export { TrainingWorker }
+
 const progressIntervalMs = 100
 
 export type TrainingMemory = {
