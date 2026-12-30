@@ -71,6 +71,21 @@ it('plays only the last line when several were asked for while the speaker opene
   expect(browser.devices[1].sources).toHaveLength(0)
 })
 
+it.each([
+  ['joins her line in progress', 150, [[0, .15]]],
+  ['says all of it on a slow speaker', 400, [[0, 0]]],
+  ['still does after a second', 1100, [[0, 0]]],
+  ['stays quiet once it is too late', 1300, []],
+])('%s when the speaker opens %s ms after her line began', async (_, late, starts) => {
+  const voice = createdVoice(), clock = vi.spyOn(performance, 'now').mockReturnValue(1000)
+  browser.press()
+  voice.say('wow', 0, false)
+  clock.mockReturnValue(1000 + late)
+  await settle()
+  clock.mockRestore()
+  expect(browser.devices[0].sources.map(({ start }) => start.mock.calls[0])).toEqual(starts)
+})
+
 it('is silent when muted, turned down, hidden or closed', async () => {
   const { voice, device } = await opened()
   for (const [stop, start] of [
