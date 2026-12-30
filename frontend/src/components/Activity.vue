@@ -251,7 +251,7 @@ const samples = computed(() => {
       <summary>
         <span>{{ text.memory }}<template v-if="recording.generation"> · {{ text.gen }} {{ recording.generation }}</template></span>
       </summary>
-      <p>{{ text.commandNote }} {{ text.memoryNote }}</p>
+      <p>{{ text.jetNote }} {{ text.memoryNote }}</p>
       <div v-for="{ pilot, frame, readings } in samples" :key="pilot" class="sample" :class="pilot">
         <h3><span class="key">{{ labels[pilot] }}</span> {{ frame ? fmt.time(frame.t) : text.noSample }}</h3>
         <dl class="readings" :aria-label="text.readings">
@@ -407,7 +407,17 @@ summary:hover { color: var(--cyan); }
 .sample { display: grid; align-items: center; gap: .65rem 1.5rem; margin-top: 1rem; }
 .sample + .sample { padding-top: 1rem; border-top: 1px solid var(--line); }
 .sample h3 { gap: .35rem; flex-wrap: wrap; }
-.readings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .85rem; }
+/* The jets sit where they push: a small cross, with HP under it or beside it. */
+.readings {
+  display: grid; gap: .5rem .85rem;
+  grid-template-areas: ". up ." "left . right" ". down ." "health health health";
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.readings > .up { grid-area: up; }
+.readings > .down { grid-area: down; }
+.readings > .left { grid-area: left; }
+.readings > .right { grid-area: right; }
+.readings > .health { grid-area: health; }
 .readings dt { color: var(--muted); }
 .readings dd { font-weight: 800; }
 .readings .track { margin-top: .35rem; }
@@ -427,16 +437,15 @@ h3 { font: inherit; }
 @container (min-width: 36rem) {
   .terms { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .units { grid-template-columns: repeat(8, minmax(0, 1fr)); }
-  .readings > div, .readings dd { display: grid; align-items: center; gap: .5rem; }
-  .readings > div { grid-template-columns: 3.4rem 1fr; }
-  .readings dd { grid-template-columns: 1fr 3.8rem; text-align: right; }
-  .readings dd > :first-child { grid-column: 2; }
-  .readings .track { grid-area: 1 / 1; margin: 0; }
+  .readings {
+    align-items: center;
+    grid-template-areas: ". up . ." "left . right health" ". down . .";
+    grid-template-columns: repeat(3, minmax(0, 7rem)) minmax(0, 1fr);
+  }
 }
 @container (min-width: 48rem) {
   .start { grid-template-columns: minmax(17rem, 1fr) 2fr; align-items: start; gap: var(--pad); }
   .sample { grid-template-columns: minmax(11rem, 1fr) 3fr; }
-  .readings { gap: 1.5rem; }
 }
 @container (min-width: 56rem) {
   .overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }

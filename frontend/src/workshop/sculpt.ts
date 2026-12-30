@@ -37,7 +37,7 @@ const glow: Paint = { ...paint('aura', [[0, 0], [.35, 0x00203f], [1, 0x0074c4]])
 // L and R are the viewer's left and right when Pip faces the front.
 const at = {
   body: [0, .03, -2.12], ringB: [0, .03, -3.26], tail: [0, 1, -2.14],
-  wrap: [0, 0, -1.77], pin: [.36, -1.2, -1.95], flutter: [1.01, .2, -1.69], curl: [1.01, .2, -1.72],
+  wrap: [0, 0, -1.77], pin: [.36, -1.2, -1.95], flutter: [.76, .97, -1.85], curl: [.76, .97, -1.95],
   head: [0, .05, -1.41], earL: [-.82, .03, 1.32], earR: [.83, .13, 1.25], hat: [0, -.6, 1.62],
   eyeL: [-.87, -1.76, .06], eyeR: [.87, -1.76, .06], auraL: [-.87, -1.76, .06], auraR: [.87, -1.76, .06],
   starL: [-.8, -1.85, .02], starR: [.94, -1.85, .02], arcL: [-.87, -1.76, .06], arcR: [.87, -1.76, .06],
@@ -372,26 +372,32 @@ export function sculptPip(): Piece[] {
   return [head(), ear('earL', hiccup), ear('earR', flop), ...face(), ...torso(), ...paw(-1), ...paw(1)]
 }
 
+// Middle of the ribbon, then half its width, half its thickness and its twist.
+// Both tails leave the knot low, pass under the back of her head and only
+// rise once they are behind it.
 type TailKey = Point
 const flutter: TailKey[] = [
-  [1.01, .28, .09, -.12, .21, .1, 0], [1.517, .41, .88, -.171, .359, .121, .141], [2.095, .47, 1.331, -.064, .441, .118, .122],
-  [2.699, .532, 1.404, .12, .464, .132, -.034], [3.238, .59, 1.199, .026, .451, .103, -.136], [3.662, .64, 1.389, -.15, .355, .096, -.147],
-  [3.974, .566, 1.739, -.152, .228, .077, -.112], [4.134, .504, 2.042, -.027, .028, .028, -.016],
+  [.76, .97, -.08, .2, .1, 0], [1.1, 1.58, -.14, .32, .12, .12], [1.54, 2.06, .04, .42, .12, .12],
+  [2, 2.32, .52, .46, .13, -.03], [2.4, 2.42, .9, .44, .1, -.13], [2.7, 2.38, .95, .35, .1, -.14],
+  [2.92, 2.28, 1.24, .23, .08, -.11], [3.06, 2.16, 1.62, .03, .03, -.02],
 ]
 const curl: TailKey[] = [
-  [1.059, .16, .005, .103, .188, .092, 0], [1.544, .144, .564, .017, .226, .093, .045], [1.998, .205, .777, .068, .286, .085, .052],
-  [2.41, .183, .731, .168, .301, .104, .096], [2.763, .163, .565, .083, .29, .094, .117], [3.082, .132, .42, -.08, .206, .079, .089],
-  [3.346, .174, .401, -.13, .122, .06, .048], [3.72, .257, .502, -.034, .025, .02, .009],
+  [.76, .97, -.18, .18, .09, 0], [1, 1.56, -.4, .22, .09, .04], [1.3, 2.08, -.44, .28, .08, .05],
+  [1.68, 2.42, -.2, .3, .1, .09], [2.06, 2.6, .02, .28, .09, .11], [2.38, 2.63, .01, .2, .08, .09],
+  [2.62, 2.58, .11, .12, .06, .05], [2.86, 2.5, .35, .03, .02, .01],
 ]
 
 function ribbon(joint: 'flutter' | 'curl', keys: TailKey[], colour: (t: number) => Paint, end?: Paint): Piece {
   const c = clay(pivot(joint, origins.wrap))
   const rows = 64
   c.weave(Array.from({ length: rows + 1 }, (_, i) => {
-    const [x, y, z, w, h, depth, twist] = through(keys, i / rows)
+    const t = i / rows
+    const [x, y, z, h, depth, twist] = through(keys, t)
+    const ahead = plus(through(keys, t + .01), through(keys, t - .01), -1).slice(0, 3)
+    const side = unit(cross([0, 0, 1], ahead)), up = unit(cross(ahead, side))
     return angles(20).map(a => {
       const [u, v] = oval(a, 2.8)
-      return [x + w * u, y + twist * u + depth * v - .065 * (1 - u * u), z + h * u, i / rows]
+      return [...plus(plus([x, y, z], up, h * u), side, twist * u + depth * v - .065 * (1 - u * u)), t]
     })
   }), Array.from({ length: rows }, (_, i) => colour((i + .5) / rows)), { refine: 0, reverse: true })
   if (end) {
@@ -422,7 +428,7 @@ export function ownScarf(): Piece[] {
   const c = clay()
   collar(c, [[-.407, .69, .66], [-.401, .94, .893], [-.331, 1.097, 1.014], [-.215, 1.155, 1.068], [-.073, 1.17, 1.124], [.123, 1.13, 1.06], [.163, .78, .68]], berry, .09, 1.7)
   collar(c, [[-.217, .813, .865], [-.176, 1.052, 1.124], [-.095, 1.153, 1.188], [.066, 1.21, 1.239], [.228, 1.167, 1.184], [.306, 1.06, 1.056], [.361, .807, .738]], raspberry, -.032, -.12)
-  c.bean([1.006, .021, .055], [.49, .505, .46], raspberry, [10, 16, -24])
+  c.bean([.76, .92, -.18], [.42, .38, .36], raspberry, [10, 8, -40])
   const striped = (base: Paint) => (t: number) => (t > .7375 && t < .7875) || (t > .825 && t < .85) ? stripe : base
   return [{ joint: 'wrap', parts: c.parts }, pin(), ribbon('flutter', flutter, striped(raspberry)), ribbon('curl', curl, striped(berry))]
 }
@@ -436,7 +442,7 @@ export function knitScarf(): Piece[] {
     [navy, navy, cyan, cyan, navy, navy], .07, 1.7, 36)
   collar(c, [[-.12, .84, .88], [-.09, 1.08, 1.13], [0, 1.2, 1.23], [.12, 1.27, 1.29], [.24, 1.24, 1.25], [.34, 1.1, 1.1], [.38, .82, .76]],
     [navy, navy, cream, cream, navy, navy], -.03, -.12, 36)
-  c.bean([1.03, .02, .06], [.5, .52, .48], navy, [10, 16, -24])
+  c.bean([.78, .95, -.2], [.43, .39, .37], navy, [10, 8, -40])
   const stripes = (t: number) => [navy, cyan, navy, cream][Math.floor(t * 11) % 4]
   return [{ joint: 'wrap', parts: c.parts }, pin(), ribbon('flutter', flutter, stripes, cream), ribbon('curl', curl, stripes, cream)]
 }

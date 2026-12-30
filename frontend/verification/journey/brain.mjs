@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict'
 import { filled, forcedBars } from './graphics.mjs'
 
-// Layout 1, zero-based. Choose the cells independently of the inspector's
+// Layout 2, zero-based. Choose the cells independently of the inspector's
 // reported index so swapping rows/columns or reading W instead of U fails.
 const cells = [
-  { block: 'encoder', part: 'w', row: 1, col: 2, index: 34 },
-  { block: 'update', part: 'u', row: 1, col: 2, index: 1176 + 16 + 2 },
+  { block: 'encoder', part: 'w', row: 1, col: 2, index: 33 },
+  { block: 'update', part: 'u', row: 1, col: 2, index: 1152 + 16 + 2 },
   { block: 'output', part: 'w', row: 1, col: 12, index: 2989 },
 ]
 // The bias of encoder unit E2, which reads the first cell's row.
-const bias = 769
+const bias = 745
 export const offsets = [...cells.map(cell => cell.index), bias]
 const network = (page, part) => page.getByTestId('network-' + part)
 const activate = (control, fr) => fr ? control.tap() : control.press('Enter')
@@ -89,25 +89,25 @@ async function checkButtons(page, fr, current, earlier) {
     assert(after.every(({ x, y }, i) => Math.abs(x - before[i].x) < 1 && Math.abs(y - before[i].y) < 1),
       name + ' moved the buttons: ' + JSON.stringify({ before, after }))
   }
-  await press('column-next', 35, 1, 3)
-  await press('row-next', 67, 2, 3)
-  await press('row-previous', 35, 1, 3)
-  // The bias is the 33rd column, one step back from the first input.
+  await press('column-next', 34, 1, 3)
+  await press('row-next', 65, 2, 3)
+  await press('row-previous', 34, 1, 3)
+  // The bias is the 32nd column, one step back from the first input.
   await network(page, 'matrix').press('Home')
-  await press('column-previous', bias, 1, 32)
+  await press('column-previous', bias, 1, 31)
   await checkValues(page, fr, bias, current, earlier)
-  await press('column-next', 32, 1, 0)
+  await press('column-next', 31, 1, 0)
 
   // The same unit's full list shows both winners and the signed difference.
   await activate(network(page, 'cell').getByRole('button', { name: fr ? 'Ouvrir E2' : 'Open E2', exact: true }), fr)
   const list = network(page, 'weights-incoming')
   assert.equal(await list.count(), 0)
   await activate(page.locator('summary').filter({
-    hasText: fr ? 'Les 32 poids entrants et le biais' : 'All 32 incoming weights and the bias',
+    hasText: fr ? 'Les 31 poids entrants et le biais' : 'All 31 incoming weights and the bias',
   }), fr)
   await list.waitFor()
   assert.deepEqual(await list.locator('tbody').evaluateAll(rows => rows.map(row => Number(row.dataset.index))),
-    [...Array.from({ length: 32 }, (_, i) => 32 + i), bias])
+    [...Array.from({ length: 31 }, (_, i) => 31 + i), bias])
   for (const index of [cells[0].index, bias]) {
     const row = list.locator(`tbody[data-index="${index}"]`)
     const raw = await row.locator('data').getAttribute('value')
@@ -153,7 +153,7 @@ async function checkMap(page, { fr }) {
   const viewport = page.viewportSize()
   const narrow = { width: fr ? viewport.width : 390, height: viewport.height }
   const next = page.getByRole('button', { name: fr ? 'Couche suivante' : 'Next layer', exact: true })
-  const memory = ['encoder', 'memory'], decoder = ['memory', 'decoder'], boosts = ['decoder', 'output']
+  const memory = ['encoder', 'memory'], decoder = ['memory', 'decoder'], jets = ['decoder', 'output']
   const seen = []
   async function reach(name, expected, step) {
     // The label over the unit confirms that the map noticed it. A missing map ends the wait too.
@@ -191,8 +191,8 @@ async function checkMap(page, { fr }) {
     await next.press('Enter')
     await hover('memory-0', decoder)
     await next.press('Enter')
-    await hover('decoder-0', boosts)
-    await press('Tab', 'decoder-0', boosts, heading(page, 'output'))
+    await hover('decoder-0', jets)
+    await press('Tab', 'decoder-0', jets, heading(page, 'output'))
     await page.keyboard.press('Enter')
     await unit(page, 'decoder-0').and(page.locator('[aria-pressed=true]')).waitFor()
     seen.push(await drawn(page, decoder, 'opening decoder-0'))
@@ -249,16 +249,16 @@ async function checkViews(page, fr) {
 }
 
 // Compare the inspector to the recorded endpoints. No new flight or
-// inference can supply the speed, turn rate or goal missing from the tape.
+// inference can supply the speed or goal missing from the tape.
 async function checkSensors(sample, fr, frame) {
   assert.equal(await sample.getAttribute('data-time'), String(frame.t))
   const rows = await sample.getByTestId('network-input').evaluateAll(nodes => nodes.map(row => ({
     index: row.dataset.index, value: row.querySelector('data')?.getAttribute('value'),
     missing: row.querySelector('.missing')?.innerText,
   })))
-  assert.deepEqual(rows.map(row => row.index), Array.from({ length: 32 }, (_, i) => String(i)))
+  assert.deepEqual(rows.map(row => row.index), Array.from({ length: 31 }, (_, i) => String(i)))
   const missing = rows.filter(row => row.value === undefined)
-  assert.deepEqual(missing.map(row => row.index), ['22', '23', '26', '27', '28'])
+  assert.deepEqual(missing.map(row => row.index), ['22', '23', '24', '25'])
   for (const row of missing) {
     assert.equal(row.missing, fr ? 'Non enregistré' : 'Not recorded')
   }
@@ -303,7 +303,18 @@ async function checkFlight(page, fr, tape, views) {
       await network(page, 'input').first().waitFor()
     }
     await checkSensors(sample, fr, pilots[1])
+    await checkJets(page, fr, pilots[1].jets)
   }
+}
+
+// The four jets keep their names on the map, with the power each one gives beside it.
+async function checkJets(page, fr, jets) {
+  const percent = new Intl.NumberFormat(fr ? 'fr' : 'en', { style: 'percent', maximumFractionDigits: 1 })
+  const names = fr ? ['Haut', 'Bas', 'Gauche', 'Droite'] : ['Up', 'Down', 'Left', 'Right']
+  const labels = page.locator('.map .labels')
+  const shown = (await labels.locator('.strong').allTextContents()).map(text => text.trim())
+  assert.deepEqual(shown.slice(-4), names, 'Wrong jet names')
+  assert.deepEqual(await labels.locator('.power').allTextContents(), jets.map(percent.format), 'Wrong jet power')
 }
 
 // Read only the four requested scalars from the application's own inspection
@@ -327,7 +338,7 @@ export async function inspectBrain(page, run, bot, job, reloaded = false) {
   assert.deepEqual(source, {
     pending: { state: 'loading', stale: 0 },
     checkpointBytes: tape.checkpointBytes, seed: job.trainingSeed, generation: job.rounds, population: job.pilots,
-    routeSeed: job.plan.route.seed, rank: 1, layout: 1, parameters: 2990, reference,
+    routeSeed: job.plan.route.seed, rank: 1, layout: 2, parameters: 2992, reference,
   })
   assert.equal(await identity.getAttribute('data-bot'), bot.id)
   assert.equal(await identity.locator('bdi').innerText(), bot.name)

@@ -6,13 +6,15 @@ const balanced: Weights = {
   finish: 1, progress: 1, checkpoint: 1, health: 1,
   time: 1, damage: 1, spin: 1, loss: 1,
 }
-export const terms = Object.keys(balanced) as (keyof Weights)[]
+export type Term = Exclude<keyof Weights, 'spin'>
+/** The rewards a player can tune. */
+export const terms = Object.keys(balanced).filter(key => key !== 'spin') as Term[]
 
 const adjustments: Record<Config['preset'], Partial<Weights>> = {
   balanced: {},
   speed: { time: 2, progress: 1.5 },
   safety: { health: 2, damage: 2, loss: 1.5 },
-  precision: { checkpoint: 2, spin: 2 },
+  precision: { checkpoint: 2 },
 }
 
 export function applyPreset(config: Config, preset: Config['preset']): Config {
@@ -56,7 +58,7 @@ export function readNumber(
 
 // Read the whole text before the browser can drop a comma or the sign of -0.
 // Extra decimal places are only safe when they leave the exact tenth unchanged.
-export function editMultiplier(config: Config, key: keyof Weights, raw: string, commit: boolean) {
+export function editMultiplier(config: Config, key: Term, raw: string, commit: boolean) {
   const text = raw.trim().replace(/^−/, '-').replace(',', '.')
   const value = Number(text)
   if (!/^[+-]?(?:\d+|\d*\.\d0*)$/.test(text) || value < multiplier.min || value > multiplier.max ||
@@ -78,10 +80,10 @@ export function stepMultiplier(value: number, direction: -1 | 1) {
   return Math.max(min, Math.min(max, ticks / scale))
 }
 
-// These four terms already deduct points in the game's score.
-const penalties: (keyof Weights)[] = ['time', 'damage', 'spin', 'loss']
+// These three terms already deduct points in the game's score.
+const penalties: Term[] = ['time', 'damage', 'loss']
 
-export function effect(key: keyof Weights, value: number) {
+export function effect(key: Term, value: number) {
   if (value === 0) return 'off'
   return penalties.includes(key) === (value > 0) ? 'penalty' : 'reward'
 }

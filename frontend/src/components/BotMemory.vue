@@ -59,6 +59,7 @@ const legacy = computed(() => session.active
   : bot.value && !bot.value.done && !bot.value.config.route)
 const t = computed(() => props.lang === 'fr' ? {
   yours: 'Votre bot', fresh: 'Nouveau bot', archived: (count: number) => count === 1 ? 'Un ancien bot reste sur cet appareil, inchangé.' : count + ' anciens bots restent sur cet appareil, inchangés.',
+  retired: 'Les bots entraînés avant les quatre propulseurs ne peuvent plus voler.',
   memoryOnly: 'Ce navigateur ne permet pas la sauvegarde. Votre bot restera dans cet onglet uniquement.',
   unverified: 'Sur cette page, ce navigateur ne peut pas vérifier les sauvegardes, donc le jeu n’en fait aucune. Les bots déjà enregistrés dans ce navigateur n’ont pas changé. Votre bot restera dans cet onglet uniquement. Pour garder un bot, ouvrez le jeu à une adresse qui commence par https://. Si vous avez ouvert un fichier, essayez un autre navigateur.',
   tabOnly: 'Vous jouez sans sauvegarder, car vos sauvegardes n’ont pas pu être ouvertes. Elles n’ont pas changé. Recharger la page relance leur lecture, mais ce bot sera perdu.', playInTab: 'Jouer sans sauvegarder',
@@ -75,7 +76,7 @@ const t = computed(() => props.lang === 'fr' ? {
   local: 'Sauvegarde locale dès la première génération.', saving: 'Sauvegarde…',
   loading: 'Lecture des sauvegardes…', tab: 'Cet onglet uniquement. Le navigateur n’a pas pu enregistrer la progression. Les sauvegardes précédentes restent intactes.',
   conflict: 'Un autre onglet a modifié ce bot. Cette progression reste dans cet onglet uniquement.',
-  quota: 'Stockage saturé. Cette progression reste dans cet onglet uniquement.',
+  quota: 'Stockage saturé. Cette progression reste dans cet onglet uniquement. Pour l’enregistrer, libérez de l’espace sur votre appareil, puis réessayez la sauvegarde.',
   list: 'Impossible de lire la liste des bots enregistrés. Vous pouvez continuer dans cet onglet.',
   retryList: 'Recharger la liste des bots', retrySave: 'Réessayer la sauvegarde', unsaved: 'Non enregistré',
   warning: 'Si vous fermez ou actualisez cet onglet, vous perdrez les modifications non enregistrées. Sur mobile, le navigateur peut fermer l’onglet sans prévenir.',
@@ -87,6 +88,7 @@ const t = computed(() => props.lang === 'fr' ? {
   privacy: 'Les sauvegardes restent dans ce navigateur.', wear: 'Copier le style de l’atelier conserve le nom du bot et ne modifie pas le profil.',
 } : {
   yours: 'Your bot', fresh: 'New bot', archived: (count: number) => count === 1 ? 'One older bot stays on this device, unchanged.' : count + ' older bots stay on this device, unchanged.',
+  retired: 'Bots trained before the four jets can’t fly any more.',
   memoryOnly: 'This browser doesn’t allow saves. Your bot will stay in this tab only.',
   unverified: 'This browser can’t check saves on this page, so the game makes none. Bots already saved in this browser haven’t changed. Your bot will stay in this tab only. To keep a bot, open the game at an address that starts with https://. If you opened a file, try another browser.',
   tabOnly: 'You’re playing without saving because your saves couldn’t be opened. They haven’t changed. Reloading the page tries them again, but you’ll lose this bot.', playInTab: 'Play without saving',
@@ -103,7 +105,7 @@ const t = computed(() => props.lang === 'fr' ? {
   local: 'Saves here after the first generation.', saving: 'Saving…',
   loading: 'Reading local saves…', tab: 'This tab only. Browser saving failed. Earlier saves are unchanged.',
   conflict: 'Another tab changed this bot. Your progress stays in this tab only.',
-  quota: 'Storage full. Your progress stays in this tab only.',
+  quota: 'Storage full. Your progress stays in this tab only. To save it, free some space on your device, then retry the save.',
   list: 'Couldn’t read the saved bot list. You can keep training in this tab.',
   retryList: 'Retry loading bots', retrySave: 'Retry save', unsaved: 'Not saved',
   warning: 'If you close or reload this tab, you’ll lose unsaved changes. On mobile, the browser may close the tab without warning.',
@@ -246,7 +248,7 @@ watch([() => session.active, () => bot.value?.id], () => { editing.value = false
       <summary>{{ t.help }}</summary>
       <p>{{ t.info }}</p><p>{{ savesStay(session, guest.status) ? t.privacy + ' ' + t.wear : t.wear }}</p>
     </details>
-    <p v-if="bot && slot?.archived" data-testid="bots-archived">{{ t.archived(slot.archived) }}</p>
+    <p v-if="slot?.archived && (bot || slot.retired && guest.status === 'empty')" data-testid="bots-archived">{{ t.archived(slot.archived) }}{{ slot.retired ? ' ' + t.retired : '' }}</p>
     <BotChooser v-if="guest.status === 'empty' && !bot && slot?.choices.length" optional :lang class="older" />
     <AccountInvite v-if="slot" place="bots" :lang class="more" />
   </section>

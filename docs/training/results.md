@@ -1,5 +1,7 @@
 # Pip's training results
 
+Every result on this page comes from before 30 December 2026, when Pip had two boosters, could turn, and read 32 inputs. She now has [four jets and never turns](architecture.md), so don't compare these finish rates with today's bots. To repeat a run, use the source revision given beside it.
+
 The [two-screen study with 16 new seeds](scrolling-study.md) counted first tries separately. In native Rust, **50 of 4,096** fresh pilots finished their first Open chamber cave.
 The champions flew 2,048 exam flights per generation on the same unseen layouts. Finishes rose from 1,230 in generation 1 to 1,636 in generation 10. With the same number of ranked flights, random search's best scores yielded 1,088 finishes.
 Giving only random search 300 extra flights per seed to rescore its candidates raised its total to 1,790.

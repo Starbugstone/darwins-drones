@@ -10,11 +10,12 @@ import { makeClip } from '../../src/sound/clips.ts'
 import { emptyBrain, inspectBrain, offsets } from './brain.mjs'
 import { closePanel, controlsFit, generation, landing, panel as openPanel, record, revertDraft, rows } from './deck.mjs'
 import {
-  captureBot, chooseLegacy, denyBotStorage, failBotOperation, fingerprint, legacyLibrary, refuseBotOpen, release, stallBotStorage,
+  captureBot, chooseLegacy, denyBotStorage, failBotOperation, fingerprint, legacyLibrary, olderFormat, refuseBotOpen, release,
+  stallBotStorage,
 } from './guest.mjs'
 import {
   artwork, checkBar, checkDisplayPreferences, checkSceneClip, filled, forcedBars, forcedColors, graphicsMenu, observeRenderer,
-  observeScenery, sceneClip, surfaceState,
+  observePuffs, observeScenery, sceneClip, surfaceState,
 } from './graphics.mjs'
 import { checkElapsedReward, checkRewardFields, clipboardOptions, elapsedEditor, testRewards } from './rewards.mjs'
 import {
@@ -467,6 +468,34 @@ async function ending(page, run, recording, test) {
   if (!test) await toggleHealth(page, run, false, kind)
 }
 
+// A puff leaves on the side away from the push: below Pip for Up, above her for Down. The picture
+// has none before the start or after the end, and the same ones each time the player comes back.
+async function puffs(page, run, name, { jets }) {
+  const strongest = jets.powers.indexOf(Math.max(...jets.powers))
+  assert(jets.powers[strongest] > 0.05, 'The jets never worked in this flight')
+  const held = Number(await timeline(page).inputValue())
+  const last = Number(await timeline(page).getAttribute('max'))
+  const drawn = async () => {
+    await seek(page, jets.ms)
+    await page.waitForFunction(side => {
+      const { drawn, pip } = window.journeyPuffs
+      return pip && drawn.some(([x, y]) => {
+        const [along, across] = [[y - pip.y, x - pip.x], [pip.y - y, x - pip.x], [x - pip.x, y - pip.y], [pip.x - x, y - pip.y]][side]
+        return along > pip.radius && Math.abs(across) < pip.radius
+      })
+    }, strongest)
+  }
+  await drawn()
+  await shot(page.locator('.scene'), run, name + '-puffs')
+  for (const ms of [0, last]) {
+    await seek(page, ms)
+    await page.waitForFunction(() => window.journeyPuffs.pip && !window.journeyPuffs.drawn.length)
+    await drawn()
+  }
+  await seek(page, held)
+  run.puffs = { ...run.puffs, [name]: { ms: jets.ms, powers: jets.powers } }
+}
+
 // Match the attack of the actual source, including the three pitch variants.
 // An unrelated progress chirp must never pass the ending or impact check.
 function clipAttacks() {
@@ -514,6 +543,11 @@ const flightSound = (page, run) => page.locator('.strip').getByRole('button', { 
 async function soundShows(control, state) {
   await control.and(control.page().locator(`[data-speaker=${state}]`)).waitFor()
   assert.equal(await control.getAttribute('aria-pressed'), String(state !== 'off'))
+}
+
+// The player turned the sound off beside the first flight. Until soundRemembered, nothing may bring it back.
+async function soundStaysOff(page, run, when) {
+  assert.equal(await flightSound(page, run).getAttribute('data-speaker'), 'off', 'Sound came back on ' + when)
 }
 
 // Browsers hold sound back until the player does something. Until then it is on, and no trouble to report.
@@ -678,8 +712,10 @@ async function phonePlayback(page, run) {
     const box = el.getBoundingClientRect()
     return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
   }), 'Compare is out of reach')
+  await soundStaysOff(page, run, 'before Compare')
   await compare.tap()
   assert.equal(await compare.getAttribute('aria-pressed'), 'true')
+  await soundStaysOff(page, run, 'with Compare')
   assert.equal(await timeline(page).inputValue(), '0', 'Reduced motion started the comparison')
   const controls = async () => page.evaluate(() => {
     const buttons = [...document.querySelectorAll('.camera button, .timeline > button, .strip .sound button')]
@@ -696,6 +732,7 @@ async function phonePlayback(page, run) {
   const ready = await controls()
   await playFromTimeline(page, run)
   await page.waitForFunction(() => document.querySelector('.timeline input')?.valueAsNumber > 0)
+  await soundStaysOff(page, run, 'with Play')
   const playing = await controls()
   run.phonePlayback = { before, ready, playing }
   for (const state of [ready, playing]) {
@@ -1425,6 +1462,7 @@ async function chamber(page, run) {
   await shot(page.locator('.strip'), run, 'fresh-group')
   await startup(page, run, 'chamber')
   await ending(page, run, initial.recordings.firstGroup, false)
+  await puffs(page, run, 'group', initial.recordings.firstGroup)
   await soundControls(page, run, initial.recordings.firstGroup)
   await largeText(page, run.fr, true)
   run.initial = await trainingEvidence(page, run.fr, 256, { run })
@@ -1435,6 +1473,7 @@ async function chamber(page, run) {
   await largeText(page, run.fr, false)
   await scrollReplay(page, run, 'first', run.firstReplay.tape)
   await ending(page, run, run.firstReplay.tape, true)
+  await puffs(page, run, 'compare', run.firstReplay.tape)
   if (!run.fallback) {
     await brainPage(page, run, run.initialBot.name)
     await inspectBrain(page, run, run.initialBot, initial)
@@ -1833,6 +1872,7 @@ async function train(page, run) {
   await page.reload()
   assert.deepEqual(await checkpoint(page, run.fr), stopped, 'Reload changed a stopped level')
   await stoppedChoices(page, run.fr)
+  await soundStaysOff(page, run, 'after a reload')
   await checkLength(page, total, 2)
   const restored = await customChoices(page, run.custom.picks, shortEdits, true)
   assert.deepEqual(restored, run.custom, 'Saved choices changed on reload')
@@ -1866,18 +1906,28 @@ async function train(page, run) {
   }
 }
 
+// Each jet stands on the side it pushes towards, and no reading covers another.
+function crossOf(row) {
+  const boxes = [...row.children].map(cell => ({ name: cell.className, ...cell.getBoundingClientRect().toJSON() }))
+  const sorted = (names, edge) => boxes.filter(({ name }) => names.includes(name)).sort((a, b) => a[edge] - b[edge]).map(({ name }) => name)
+  return {
+    across: sorted(['left', 'up', 'right'], 'left'), down: sorted(['up', 'left', 'down'], 'top'),
+    overlap: boxes.some((a, i) => boxes.slice(i + 1).some(b => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)),
+  }
+}
+
 function checkReadings(fields, fr, ms, frame) {
-  const commands = fr ? ['Gauche', 'Droite'] : ['Left', 'Right']
+  const jets = fr ? ['Haut', 'Bas', 'Gauche', 'Droite'] : ['Up', 'Down', 'Left', 'Right']
   const percent = new Intl.NumberFormat(fr ? 'fr' : 'en', { style: 'percent', maximumFractionDigits: 1 })
   assert(frame.t >= 0 && frame.t <= ms, 'Missing worker frame at ' + ms)
-  assert.equal(frame.choices?.length, 2, 'Expected both recorded commands')
-  for (const [index, command] of commands.entries()) {
-    const text = fields[command]
-    assert.match(text, fr ? /^\d+(,\d)?\s%$/ : /^\d+(\.\d)?%$/, command + ' command')
+  assert.equal(frame.jets?.length, 4, 'Expected four recorded jets')
+  for (const [index, jet] of jets.entries()) {
+    const text = fields[jet]
+    assert.match(text, fr ? /^\d+(,\d)?\s%$/ : /^\d+(\.\d)?%$/, jet + ' jet')
     const value = parseFloat(text.replace(',', '.'))
-    assert(value <= 100, command + ' command out of range')
-    if (!ms) assert.equal(value, 0, command + ' must start idle')
-    assert.equal(text, percent.format(frame.choices[index]), command + ' at worker frame ' + frame.t)
+    assert(value <= 100, jet + ' jet out of range')
+    if (!ms) assert.equal(value, 0, jet + ' must start idle')
+    assert.equal(text, percent.format(frame.jets[index]), jet + ' at worker frame ' + frame.t)
   }
   const hp = fields[fr ? 'PV' : 'HP']
   assert.match(hp, /^\d+$/)
@@ -1886,7 +1936,7 @@ function checkReadings(fields, fr, ms, frame) {
   return hp
 }
 
-// Check both commands, HP and all 16 recorded memory units at the same
+// Check the four jets, HP and all 16 recorded memory units at the same
 // positions, including a shorter flight holding its final readings.
 async function replayReadings(page, run, tape, pinnedAt) {
   const { fr } = run
@@ -1913,9 +1963,10 @@ async function replayReadings(page, run, tape, pinnedAt) {
       const readings = {}
       for (const [i, pilot] of pilots.entries()) {
         const row = pilot.locator('.readings')
-        assert.equal(await row.getAttribute('aria-label'), fr ? 'Commandes et santé' : 'Commands and health')
+        assert.equal(await row.getAttribute('aria-label'), fr ? 'Propulseurs et santé' : 'Jets and health')
         const heading = await pilot.locator('h3').textContent()
         const fields = await row.evaluate(namedFields)
+        assert.deepEqual(await row.evaluate(crossOf), { across: ['left', 'up', 'right'], down: ['up', 'left', 'down'], overlap: false }, 'The jets on Record form no cross')
         const hp = checkReadings(fields, fr, ms, frames[i])
         assert.equal(frames[i].memory.length, 16)
         const units = await pilot.locator('.units dd').allInnerTexts()
@@ -2620,6 +2671,48 @@ async function savedBots(page, run) {
   await loadedBot(page, second)
   await brainPage(page, run, second.name)
   await inspectBrain(page, run, second, breeze, true)
+  await trainingPage(page)
+  await beforeJets(page, run, second)
+}
+
+// A bot from before the four jets can't fly any more. The player gets a fresh one with the same
+// name, look and plan, however often they reload, and the old save stays as it was.
+async function beforeJets(page, run, old) {
+  await olderFormat(page, old.id)
+  const kept = await fingerprint(page, old.id)
+  const note = page.getByTestId('bot-reset')
+  for (const visit of ['first', 'reload']) {
+    await page.reload()
+    await note.waitFor()
+    assert.equal(await note.innerText(),
+      old.name + ' has four new jets, so her training starts from zero. Her name and look are the same.', visit)
+    assert.equal(await page.getByRole('alert').count(), 0, 'An old bot reads like an error')
+    assert.equal(page.workers().length, 0)
+    await openPanel(page, 'bot')
+    assert.equal(await bot(page, 'memory').getAttribute('data-slot'), 'empty')
+    assert.equal(await bot(page, 'current').or(bot(page, 'chooser')).count(), 0)
+    assert.equal(await bot(page, 'name').inputValue(), old.name)
+    assert.equal(await bot(page, 'total').locator('b').textContent(), '0')
+    assert.equal(await page.getByTestId('bots-archived').innerText(),
+      'One older bot stays on this device, unchanged. Bots trained before the four jets can’t fly any more.')
+    assert.deepEqual(await history(page), [])
+    assert(await action(page).and(button(page, 'Start training')).isEnabled())
+    assert.equal(await course(page), old.style)
+    assert.equal(await population(page).inputValue(), String(old.pilots))
+    assert.deepEqual(await fingerprint(page, old.id), kept, 'Opening the game changed an old save')
+  }
+  await shot(page, run, 'before-jets')
+  await finishTrial(page, run, 16, 1)
+  assert.equal(await note.count(), 0, 'The note outlived the new save')
+  const fresh = await checkpoint(page)
+  assert.equal(fresh.name, old.name)
+  assert.notEqual(fresh.id, old.id)
+  assert.equal(fresh.total, 1)
+  await page.reload()
+  await loadedBot(page, fresh)
+  assert.equal(await note.count(), 0)
+  assert.deepEqual(await fingerprint(page, old.id), kept, 'Training changed an old save')
+  run.beforeJets = { old: old.id, fresh: fresh.id }
 }
 
 // Exercise the tab-only fallback without denying access to the primary
@@ -2924,6 +3017,7 @@ async function scenario(id, fr, fallback) {
     })
     await context.addInitScript(observeRenderer)
     await context.addInitScript(observeScenery)
+    await context.addInitScript(observePuffs)
     await context.addInitScript(observeRoutes, offsets)
     await context.addInitScript(observeSound, clipAttacks())
     page = await context.newPage()

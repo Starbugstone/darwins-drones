@@ -25,6 +25,8 @@ const session = useSession()
 const guest = useGuestView()
 const slot = computed(() => guest.status)
 const broken = computed(() => session.guestSlot?.incompatible)
+/** A bot trained before the four jets. The fresh one has its name and look until it is saved. A failed start has more urgent news. */
+const before = computed(() => slot.value === 'empty' && !session.active && session.phase !== 'failed' ? session.guestSlot?.before : undefined)
 const stuck = computed(() => needsReload(session.memory))
 const primary = ref<HTMLButtonElement>()
 const again = ref<HTMLButtonElement>()
@@ -55,7 +57,8 @@ const t = computed(() => props.lang === 'fr' ? {
   fixRewards: 'Corriger les récompenses avant de démarrer',
   done: 'Entraînement terminé', cancelled: 'Entraînement arrêté', failed: 'Entraînement interrompu',
   compare: 'Comparer les vols', start: 'Démarrer', pause: 'Pause', resume: 'Reprendre', cancel: 'Arrêter', again: 'Nouvel essai', next: 'Niveau suivant', retry: 'Réessayer',
-  // The bot's name comes first in these three.
+  // The bot's name comes first in these four.
+  jets: ' a quatre nouveaux propulseurs, donc son entraînement repart de zéro. Son nom et son look ne changent pas.',
   onward: ' garde ses acquis : le niveau suivant part de ses pilotes entraînés, avec vos réglages actuels.',
   resuming: ' garde ses acquis. La reprise continue ce niveau après la dernière génération terminée.',
   fresh: ' part de zéro, avec des cerveaux aléatoires.', unnamed: 'Votre bot',
@@ -94,6 +97,7 @@ const t = computed(() => props.lang === 'fr' ? {
   fixRewards: 'Fix reward values before starting',
   done: 'Training complete', cancelled: 'Training stopped', failed: 'Training interrupted',
   compare: 'Compare flights', start: 'Start training', pause: 'Pause training', resume: 'Resume', cancel: 'Stop', again: 'New run', next: 'Next level', retry: 'Try again',
+  jets: ' has four new jets, so her training starts from zero. Her name and look are the same.',
   onward: '’s pilots keep what they’ve learned. Next level continues from them with your current settings.',
   resuming: '’s pilots keep what they’ve learned. Resuming continues this level from the last complete generation.',
   fresh: ' starts fresh, with random brains.', unnamed: 'Your bot',
@@ -214,7 +218,8 @@ watch(() => session.phase, async phase => {
       <span role="alert">{{ t.unsaved[unsaved] }} {{ session.guestSlot?.memoryOnly ? t.riskBot : t.risk }}</span>
       <button type="button" @click="emit('openBot')">{{ t.openBot }}</button>
     </p>
-    <p v-if="slot !== 'choose' && slot !== 'blocked' && !session.active && (session.phase !== 'ready' || nextLevel || session.incompatibleSave)" class="notice" :data-tone="session.incompatibleSave || session.phase === 'failed' ? 'alert' : nextLevel ? 'warning' : 'info'">
+    <p v-if="before" class="notice" data-tone="info" data-testid="bot-reset"><span><bdi>{{ before.name }}</bdi>{{ t.jets }}</span></p>
+    <p v-if="slot !== 'choose' && slot !== 'blocked' && !before && !session.active && (session.phase !== 'ready' || nextLevel || session.incompatibleSave)" class="notice" :data-tone="session.incompatibleSave || session.phase === 'failed' ? 'alert' : nextLevel ? 'warning' : 'info'">
       <span v-if="session.incompatibleSave" role="alert">{{ t.incompatible }} {{ session.guestSlot ? t.keep : t.other }}</span>
       <template v-else>
         <span v-if="session.phase === 'failed'" role="alert">{{ t.failure }} {{ session.error }}</span>

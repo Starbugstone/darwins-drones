@@ -1,5 +1,6 @@
 import { effect } from '../setup/config'
 import type { FlightEvent, Frame, Run, Sample, Weights } from '../types'
+import { hasJets, readJets } from './jets'
 import { outcomeMs, surpriseMs, type PipMood, type PipPerformance } from './reaction'
 import { clamp, frameIndex } from './replay'
 
@@ -95,12 +96,20 @@ function expression(event: SignedEvent | undefined, age: number, test: boolean):
   return event.kind === 'impact' ? 'sad' : 'happy'
 }
 
-// Comparisons record commands. A group only has measured displacement, so
-// drive its engine sound with travel speed between completed observations.
-function engineLevel(track: Track, index: number) {
+const jets = [0, 0, 0, 0]
+
+// The hum follows the power of all four jets together. The square root keeps
+// a hover audible without making all four at once any louder than full.
+// Recordings from before the jets keep their sound: the two boosters in a
+// comparison, and travel speed in a group, which recorded no power at all.
+function engineLevel(track: Track, index: number, ms: number) {
+  if (hasJets(track)) {
+    readJets(jets, track, ms, true)
+    return Math.sqrt((jets[0]! + jets[1]! + jets[2]! + jets[3]!) / 4)
+  }
   const point = track[index]!
   if (!Array.isArray(point)) {
-    const [left, right] = point.choices ?? [0, 0]
+    const [left = 0, right = 0] = point.choices ?? []
     return (left + right) / 2
   }
   const prior = track[index - 1] as number[] | undefined
@@ -145,7 +154,7 @@ export function flightTimeline(sample?: Sample, run?: Run, weights?: Weights) {
     return {
       mood, timeMs, ageMs, animated, ended, endingBeat, event,
       hp: contactTick?.hp ?? health(point), contact: contactTick?.pose,
-      thrust: ended ? 0 : engineLevel(track, index),
+      thrust: ended ? 0 : engineLevel(track, index, timeMs),
       intensity: !event || !animated || ended ? 1 : clamp((duration - age) / 160, 0, 1),
     }
   }

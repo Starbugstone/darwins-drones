@@ -1,0 +1,45 @@
+import type { Frame } from '../types'
+import { frameIndex } from './replay'
+
+type Track = number[][] | Frame[]
+
+const time = (p: number[] | Frame) => Array.isArray(p) ? p[0]! : p.t
+const power = (p: number[] | Frame, jet: number) => Array.isArray(p) ? p[5 + jet]! / 100 : p.jets![jet]!
+
+function complete(p: number[] | Frame) {
+  if (Array.isArray(p)) return p.length === 9 && p.slice(5).every(n => Number.isInteger(n) && n >= 0 && n <= 100)
+  return Array.isArray(p.jets) && p.jets.length === 4 && p.jets.every(n => Number.isFinite(n) && n >= 0 && n <= 1)
+}
+
+const recorded = new WeakMap<Track, boolean>()
+
+/** Whether every sample holds the applied power of all four jets. A recording
+ * from before the jets, or with one bad value, plays without puffs. */
+export function hasJets(track: Track) {
+  let known = recorded.get(track)
+  if (known === undefined) {
+    known = track.length > 0 && (track as (number[] | Frame)[]).every(complete)
+    recorded.set(track, known)
+  }
+  return known
+}
+
+/** Writes the power of the four jets at `ms` into `out`, from 0 to 1, and tells
+ * whether any is on. Before the first sample and from the last one, all are off.
+ * `smooth` blends samples as close together as the ones that blend Pip's position. */
+export function readJets(out: number[], track: Track, ms: number, smooth: boolean) {
+  out[0] = out[1] = out[2] = out[3] = 0
+  if (!hasJets(track)) return false
+  const index = frameIndex(track, ms)
+  const p = track[index], next = track[index + 1]
+  if (!p || !next) return false
+  const from = time(p), gap = time(next) - from
+  const f = smooth && gap <= 200 ? (ms - from) / gap : 0
+  let firing = false
+  for (let jet = 0; jet < 4; jet++) {
+    const held = power(p, jet)
+    out[jet] = held + (power(next, jet) - held) * f
+    firing ||= out[jet]! > 0
+  }
+  return firing
+}

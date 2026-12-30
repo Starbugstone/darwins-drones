@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { Lang } from '../types'
-import { copy, formats, unitName } from './copy'
+import { copy, formats, unitCode, unitName } from './copy'
 import { traceLayout, traces } from './geometry'
-import { inputAt, isUnit, lookCount, lookRange, sizes, type Target } from './layout'
+import { isUnit, lookCount, lookRange, pushes, sizes, type Target } from './layout'
 import type { Moment } from './recording'
 import { useCanvas } from './useCanvas'
 
@@ -66,9 +66,8 @@ useCanvas(canvas, () => parts.value.height, () => [props.moments, parts.value, u
 
   if (at.own !== undefined) {
     const index = input.value!
-    const signed = index === inputAt.sine || index === inputAt.cosine
     caption(unitName({ layer: 'input', index }, props.lang), at.own)
-    bars(at.own + (signed ? traces.boost / 2 : traces.boost), signed ? traces.boost / 2 - 1 : traces.boost - 6, ({ inputs }) => inputs[index])
+    bars(at.own + traces.jet, traces.jet - 5, ({ inputs }) => inputs[index])
   }
   if (at.short !== undefined && at.long !== undefined) {
     const range = (index: number) => text.value.distance(String(lookRange(index)))
@@ -110,10 +109,11 @@ useCanvas(canvas, () => parts.value.height, () => [props.moments, parts.value, u
     bars(top + traces.memory / 2, traces.memory / 2 - 1, moment => moment.memory[index])
     name('M' + (index + 1), top + traces.memory / 2, index === unit.value)
   }
-  for (const side of [0, 1] as const) {
-    const base = at.boosts + (side + 1) * traces.boost
-    bars(base, traces.boost - 6, moment => moment.boosts[side])
-    name(text.value.outputCodes[side]!, base - traces.boost / 2 + 3)
+  caption(text.value.layers.output, at.jets)
+  for (const index of pushes.keys()) {
+    const base = at.jets + (index + 1) * traces.jet
+    bars(base, traces.jet - 5, moment => moment.jets[index])
+    name(unitCode({ layer: 'output', index }, text.value), base - traces.jet / 2 + 3)
   }
 })
 
@@ -134,7 +134,7 @@ function seek(event: PointerEvent) {
   <div class="traces">
     <h4>{{ text.traces }}</h4>
     <p>{{ text.tracesNote }}</p>
-    <p>{{ looks ? text.looksKey : text.noLooks }} {{ text.barsKey }} {{ text.outputCodes[0] }}, {{ text.outputCodes[1] }} · {{ text.outputs[0] }}, {{ text.outputs[1] }}.</p>
+    <p>{{ looks ? text.looksKey : text.noLooks }} {{ text.barsKey }}</p>
     <!-- The slider in the transport and the unit buttons in the map offer the same actions to the keyboard. -->
     <div class="plot" aria-hidden="true" @pointerdown="seek" @pointermove="seek">
       <canvas ref="canvas" />

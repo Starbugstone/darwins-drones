@@ -162,7 +162,7 @@ const comparison = (() => {
     const angle = lookAngle(i)! * Math.PI / 180
     return [pose.x + Math.cos(angle) * lookRange(i)! / 2, pose.y + Math.sin(angle) * lookRange(i)! / 2]
   })
-  const frame = (t: number) => ({ t, ...pose, hp: 80, memory: new Array(16).fill(0.5), choices: [0.2, 0.9], rays })
+  const frame = (t: number) => ({ t, ...pose, hp: 80, memory: new Array(16).fill(0.5), choices: [0.2, 0.9, 0, 0.5], jets: [0.2, 0.75, 0, 0], rays })
   const stats = { trials: 8, completion: 1, progress: 1, meanHp: 90, medianMs: 4200 }
   const latest = { finished: true, hp: 80, ms: 67, tape: { frames: [frame(0), frame(67)] } }
   return { seed: 77, early: latest, latest, earlyStats: stats, latestStats: stats }
@@ -182,37 +182,37 @@ for (const lang of ['en', 'fr'] as const) {
     const key = (name: string) => grid.fire('onKeydown', { key: name })
 
     // The largest weight is the last one. One step on from its column is the bias, then the first column.
-    expect(at()).toEqual([23, 31, 767])
+    expect(at()).toEqual([23, 30, 743])
     expect(cell.text).toContain(text.peak)
     await press('column-next')
-    expect(at()).toEqual([23, 32, 791])
+    expect(at()).toEqual([23, 31, 767])
     expect(cell.text).toContain(text.bias)
     expect(cell.text).toContain(text.chosen)
     await press('column-next')
-    expect(at()).toEqual([23, 0, 736])
+    expect(at()).toEqual([23, 0, 713])
     await press('row-next')
     expect(at()).toEqual([0, 0, 0])
     await press('column-previous')
-    expect(at()).toEqual([0, 32, 768])
+    expect(at()).toEqual([0, 31, 744])
     await press('row-previous')
-    expect(at()).toEqual([23, 32, 791])
+    expect(at()).toEqual([23, 31, 767])
 
     await key('Home')
     await key('PageUp')
     await key('ArrowDown')
     for (let i = 0; i < 8; i++) await key('ArrowRight')
-    expect(at()).toEqual([1, 8, 40])
+    expect(at()).toEqual([1, 8, 39])
     await press('column-next')
-    expect(at()).toEqual([1, 9, 41])
+    expect(at()).toEqual([1, 9, 40])
     await key('ArrowLeft')
-    expect(at()).toEqual([1, 8, 40])
+    expect(at()).toEqual([1, 8, 39])
 
     // The number above the column comes with what that input measures.
     expect(cell.text).toContain(text.numbered(8))
     expect(cell.text).toContain(unitName({ layer: 'input', index: 8 }, lang))
     expect(cell.text).toContain('E2')
     await press('column-next')
-    expect(cell.find('role', 'status')[0]!.text).toContain(fmt.weight(current[41]!))
+    expect(cell.find('role', 'status')[0]!.text).toContain(fmt.weight(current[40]!))
     for (const axis of ['column', 'row'] as const) {
       for (const way of ['previous', 'next'] as const) expect(page.id(`network-${axis}-${way}`).props['aria-label']).toBe(text.axes[axis][way])
     }
@@ -227,7 +227,7 @@ for (const lang of ['en', 'fr'] as const) {
     await page.all.find(({ tag }) => tag === 'details')!.fire('onToggle', { target: { open: true } })
     const table = page.id('network-weights-incoming')
     const rows = table.all.filter(({ tag }) => tag === 'tbody')
-    expect(rows.map(row => row.props['data-index'])).toEqual([...Array.from({ length: 32 }, (_, i) => 32 + i), 769])
+    expect(rows.map(row => row.props['data-index'])).toEqual([...Array.from({ length: 31 }, (_, i) => 31 + i), 745])
     expect(rows.at(-1)!.text).toContain(text.bias)
     const signs = new Set<string>()
     for (const row of rows) {
@@ -245,7 +245,7 @@ for (const lang of ['en', 'fr'] as const) {
   it(`numbers an input like its column in ${lang}`, async () => {
     const page = await mount(DetailPanel, { parameters: current, scale: 1, lang, gate: 'candidate', target: { layer: 'input', index: 8 } })
     expect(page.text).toContain(text.numbered(8))
-    expect(page.text).not.toContain('9 / 32')
+    expect(page.text).not.toContain('9 / 31')
   })
 
   it(`switches a phone between the recorded inputs and memory in ${lang}`, async () => {
@@ -447,7 +447,7 @@ const mouse = { pointerType: 'mouse' }
 /** Lines from one unit with only this layer and the one before it on the map: at most 8 in and 8 out. */
 const linked: Record<Layer, Partial<Record<Layer, number>>> = {
   input: { input: 0 }, encoder: { input: 8, encoder: 8 }, memory: { encoder: 8, memory: 8 },
-  decoder: { memory: 16, decoder: 8 }, output: { decoder: 2, output: 8 },
+  decoder: { memory: 16, decoder: 8 }, output: { decoder: 4, output: 8 },
 }
 
 for (const lang of ['en', 'fr'] as const) {
@@ -464,9 +464,10 @@ for (const lang of ['en', 'fr'] as const) {
         await unit(name, index).parentElement!.parentElement!.fire('onPointerleave')
         expect([lines(), tip()]).toEqual([resting, undefined])
 
-        // Arrow keys reach it from the unit beside it.
+        // Arrow keys reach it from the unit beside it. The jets stand in a cross, so each has its own key.
+        const key = name === 'output' ? index ? 'ArrowRight' : 'ArrowUp' : 'ArrowLeft'
         unit(name, (index + 1) % sizes[name]).focus()
-        await unit(name, (index + 1) % sizes[name]).fire('onKeydown', { key: 'ArrowLeft' })
+        await unit(name, (index + 1) % sizes[name]).fire('onKeydown', { key })
         expect(active?.props['data-unit']).toBe(`${name}-${index}`)
         expect([lines(), tip()], `keyboard on ${name} ${index}`).toEqual([count, named])
         await unit(name, index).fire('onBlur')

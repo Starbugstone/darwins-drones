@@ -35,11 +35,11 @@ function champion() {
   }
   return {
     seed: 9, generation: 1, generations: 3, continued: false, population: 16, rank: 1,
-    generator: 4, routeSeed: 39, screens: 2, layout: 1, inputOrder: 1, dimensions: [32, 24, 16, 12, 2],
-    parameters: 2990, sigma: Math.fround(.02),
+    generator: 4, routeSeed: 39, screens: 2, layout: 2, inputOrder: 2, dimensions: [31, 24, 16, 12, 4],
+    parameters: 2992, sigma: Math.fround(.02),
     blocks: [
-      block('encoder', 24, 32), ...['update', 'reset', 'candidate'].map(name => block(name, 16, 24, true)),
-      block('decoder', 12, 16), block('output', 2, 12),
+      block('encoder', 24, 31), ...['update', 'reset', 'candidate'].map(name => block(name, 16, 24, true)),
+      block('decoder', 12, 16), block('output', 4, 12),
     ],
     weights: Array.from({ length: offset }, (_, i) => Math.fround((i - 1) / 7)),
   }
@@ -90,12 +90,12 @@ it('rejects a wrong rank, bot, training plan, layout, offset, count, or inexact 
   }
   const invalid = [
     { rank: 2 }, { seed: 10 }, { generation: 0 }, { generation: 2 }, { generations: 4 }, { continued: true },
-    { population: 17 }, { generator: 3 }, { routeSeed: 38 }, { screens: 6 }, { layout: 2 }, { inputOrder: 2 },
-    { dimensions: [32, 5, 16, 93, 2] }, { parameters: 2991 }, { blocks: blocks.slice(1) },
-    ...[{ name: 'reset' }, { cols: 16 }, { rows: 24 }, { w: 793 }, { u: null }, { b: 1433 }]
+    { population: 17 }, { generator: 3 }, { routeSeed: 38 }, { screens: 6 }, { layout: 1 }, { inputOrder: 1 },
+    { dimensions: [31, 3, 16, 92, 4] }, { parameters: 2990 }, { blocks: blocks.slice(1) },
+    ...[{ name: 'reset' }, { cols: 16 }, { rows: 24 }, { w: 769 }, { u: null }, { b: 1409 }]
       .map(change => ({ blocks: replace(blocks, 1, { ...blocks[1], ...change }) })),
     { sigma: .02 }, { sigma: .5 }, { weights: weights.slice(1) }, { weights: replace(weights, 1, .1) },
-    { weights: replace(weights, 2989, Math.fround(2e18)) }, { weights: replace(weights, 1, NaN) },
+    { weights: replace(weights, 2991, Math.fround(2e18)) }, { weights: replace(weights, 1, NaN) },
   ]
   for (const change of invalid) {
     expect(parseChampion(JSON.stringify({ ...champion(), ...change }), save())).toBeUndefined()
@@ -267,7 +267,7 @@ it('leaves the older champion marked as replaced when the newer metadata cannot 
 function run(ms: number) {
   const frames = [0, ms].map(t => ({
     t, x: 2, y: 1, a: 0, hp: t ? 0 : 100, memory: Array(16).fill(0),
-    choices: [0, 0] as [number, number], rays: Array.from({ length: 22 }, () => [3, 5]),
+    choices: [0, 0, 0, 0] as [number, number, number, number], jets: [0, 0, 0, 0] as [number, number, number, number], rays: Array.from({ length: 22 }, () => [3, 5]),
   }))
   const tape = {
     length: 128, height: 44, gate: 64, finish: 123, checkpoints: [{ x: 64 }],
