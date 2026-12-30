@@ -94,7 +94,7 @@ onDeactivated(() => { active.value = false })
     <div v-if="tab === 'workshop' && next" class="wear">
       <p>{{ t.draft }}</p>
       <button v-if="dressable" type="button" data-testid="hub-look" :disabled="!session.available" :aria-disabled="worn" @click="wear">
-        <Icon v-if="worn" name="check" />{{ worn ? t.worn : t.wear }} <bdi>{{ session.name || 'Pip' }}</bdi>
+        <Icon v-if="worn" name="check" /><span>{{ worn ? t.worn : t.wear }} <bdi>{{ session.name || 'Pip' }}</bdi></span>
       </button>
     </div>
     <KeepAlive>
@@ -103,7 +103,7 @@ onDeactivated(() => { active.value = false })
         <template #wearing><template v-if="next && dressable && session.available"><bdi>{{ session.name || 'Pip' }}</bdi> {{ worn ? t.wearing : t.waiting }}</template></template>
         <template #wear>
           <button v-if="next && dressable && offered" type="button" data-testid="wear-look" :disabled="!session.available" :aria-disabled="worn" @click="wear">
-            <Icon v-if="worn" name="check" />{{ worn ? t.worn : t.wear }} <bdi>{{ session.name || 'Pip' }}</bdi>
+            <Icon v-if="worn" name="check" /><span>{{ worn ? t.worn : t.wear }} <bdi>{{ session.name || 'Pip' }}</bdi></span>
           </button>
         </template>
       </Workshop>
