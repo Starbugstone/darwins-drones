@@ -1,4 +1,5 @@
 import type { Lang } from '../types'
+import { share } from '../activity/measurements'
 import { exact } from './network'
 import { inputAt, inputGroup, lookAngle, lookRange, type Gate, type InputGroup, type Layer, type Unit } from './layout'
 import type { Moment } from './recording'
@@ -411,6 +412,7 @@ export function formats(lang: Lang) {
     tenths,
     degrees: number({ signDisplay: 'exceptZero', maximumFractionDigits: 0 }),
     percent: number({ style: 'percent', maximumFractionDigits: 1 }),
+    share: share(lang),
     seconds: (ms: number) => tenths(ms / 1000),
     /** The saved Float32, in full. */
     exact: (value: number) => exact(value).replace('.', lang === 'fr' ? ',' : '.').replace(/-/g, '−'),

@@ -8,6 +8,7 @@ import { defaultConfig, type Lang } from '../types'
 import { copy, formats, unitName } from './copy'
 import { weightMark } from './geometry'
 import { blockOf, blocks, gates, layers, lookAngle, lookRange, matrix, parameterCount, sizes, type BlockName, type Gate, type Layer } from './layout'
+import BlockSpread from './BlockSpread.vue'
 import DetailPanel from './DetailPanel.vue'
 import NetworkExplorer from './NetworkExplorer.vue'
 import WeightMatrix from './WeightMatrix.vue'
@@ -272,6 +273,13 @@ for (const lang of ['en', 'fr'] as const) {
 
     await page.id('network-mode-learned').fire('onClick')
     expect(page.find('data-testid', 'network-view-input')).toHaveLength(0)
+  })
+
+  it(`never rounds one weight to none, or all but one to all, in ${lang}`, async () => {
+    const lead = async (parameters: Float32Array) =>
+      (await mount(BlockSpread, { parameters, earlierName: '', lang, compact: false })).find('class', 'lead')[0]!.text
+    expect(await lead(new Float32Array(parameterCount).fill(0.5, 0, 1))).toMatch(/\(<\s?0[.,]1\s?%\)/)
+    expect(await lead(new Float32Array(parameterCount).fill(0.5, 1))).toMatch(/\(>\s?99[.,]9\s?%\)/)
   })
 }
 
