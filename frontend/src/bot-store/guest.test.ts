@@ -176,6 +176,50 @@ it('keeps rollback clients able to read a single legacy bot with no migration on
   expect([...db.bots.keys()]).toEqual(['a'])
 })
 
+it('keeps a newer occupied save and its older neighbour intact on rollback', async () => {
+  const { db } = storage(2)
+  const first = await seedLegacy(db, bot('a'))
+  await seedLegacy(db, bot('b'))
+  await guest.choose(first, '')
+  const stale = tab()
+  await stale.chooseBot()
+  expect(stale.memory.id).toBe('a')
+
+  // Simulate a newer writer after the choice. Keep the payload and digest
+  // otherwise valid so a reader that ignores the version will accept them.
+  const next = await saveBot({ ...first, seed: 3, total: 2, bytes: Uint8Array.of(7, 8) })
+  const meta = db.bots.get('a')!
+  meta.integrity = meta.integrity!.replace(/^v2:/, 'v3:')
+  expect(db.levels).toMatchObject([{ id: 'a', revision: 1 }])
+  const records = [db.bots, db.checkpoints, db.levels, db.guest]
+  const before = structuredClone(records)
+
+  expect(await stale.resetGuestBot('a', first.revision)).toBe(false)
+  await stale.start(config)
+  await expect(saveBot(first)).rejects.toMatchObject({ name: 'ConflictError' })
+  await expect(saveBot(next)).rejects.toMatchObject({ name: 'DataError' })
+  await expect(guest.release('a', next.revision, 'empty')).rejects.toMatchObject({ name: 'DataError' })
+  const player = tab()
+  expect(await player.chooseBot()).toBe(false)
+  expect(await player.retryList()).toBe(false)
+  expect(player.guestSlot).toMatchObject({
+    status: 'blocked', memoryOnly: false, choices: [], archived: 1,
+    incompatible: { id: 'a', revision: next.revision }, canReset: true,
+  })
+  expect(player.memory.selected).toBeUndefined()
+  expect(await player.chooseBot('b')).toBe(false)
+  expect(await player.playInTab()).toBe(false)
+  await player.start(config, 'resume')
+  await player.start(config)
+  expect(start).not.toHaveBeenCalled()
+  expect(records).toStrictEqual(before)
+
+  // Only confirming “Keep inactive” may vacate the slot. Neither bot is erased.
+  expect(await player.resetGuestBot('a', next.revision)).toBe(true)
+  expect(player.guestSlot).toMatchObject({ status: 'empty', archived: 2 })
+  expect(records.slice(0, 3)).toStrictEqual(before.slice(0, 3))
+})
+
 it('blocks stale releases, resumes and late writes after the slot changes elsewhere', async () => {
   storage()
   const saved = await saveBot(bot('a'))
