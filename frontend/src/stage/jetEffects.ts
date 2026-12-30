@@ -122,20 +122,20 @@ function noise(k: number, jet: number) {
   return ((n ^ (n >>> 16)) >>> 0) / 4294967296
 }
 
-// A hover alone needs almost half power from the jet that lifts her. Low and
-// middle powers stay small, thin and faint so that a strong push flares up: a
-// fifth, half and full power are about .7, 1.2 and 2.7 times her radius long.
-const puffLength = (power: number) => .55 + 2.15 * power ** 1.8
-const puffWidth = (power: number) => .36 + .95 * power ** 1.6
-const puffLight = (power: number) => .5 + .5 * power ** 1.5
-// In a group only the strong pushes of the others should catch the eye.
-const distantLight = (power: number) => .22 + .78 * power ** 2
+// Most pushes in a real flight are between a third and three quarters of full
+// power, so those have to read at a glance. A fifth, half and full power are
+// about 1, 1.7 and 2.7 times her radius long.
+const puffLength = (power: number) => .6 + 2.1 * power
+const puffWidth = (power: number) => .42 + .89 * power ** .9
+const puffLight = (power: number) => .72 + .28 * power ** .5
+// The others in a group stay calmer than the pilot in front.
+const distantLight = (power: number) => .4 + .5 * power
 // A brain can't quite switch a jet off. Less than this counts as off.
 const idle = .015
 /** Small views keep the puffs of the followed pilots large enough to see. */
-const puffScale = (radius: number) => Math.max(radius, 8)
+const puffScale = (radius: number) => Math.max(radius, 9.5)
 /** Room beside the ring for a puff of up to half power. */
-export const puffRoom = (radius: number) => puffScale(radius) * 1.2
+export const puffRoom = (radius: number) => puffScale(radius) * 1.3
 
 const stepMs = 45
 const wispMs = 300
@@ -213,7 +213,7 @@ export function jetEffects() {
     /** Add the pilot in front first. Without motion each power is held until the next sample. */
     add(track: Track, pose: Pose, role: JetRole, opacity = 1, events?: FlightEvent[]) {
       if (pose.index < 0 || pose.ended || !hasJets(track)) return
-      const scale = role === 'other' ? Math.max(radius * .8, 4.5) : puffScale(radius)
+      const scale = role === 'other' ? Math.max(radius * .8, 6.5) : puffScale(radius)
       const x = view.x(pose.x), y = view.y(pose.y), margin = radius + 4 * scale
       if (x < -margin || x > view.width + margin || y < -margin || y > view.height + margin) return
       atlas ??= paintAtlas()
@@ -232,7 +232,7 @@ export function jetEffects() {
           }
           const light = opacity * clamp(power / .04, 0, 1)
           if (role !== 'other') {
-            ctx.globalAlpha = light * power
+            ctx.globalAlpha = light * power ** .5
             cone(role, true, jet, x, y, radius, length, width)
           }
           ctx.globalAlpha = light * (role === 'other' ? distantLight(power) : puffLight(power))
