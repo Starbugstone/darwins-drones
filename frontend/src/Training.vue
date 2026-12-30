@@ -539,6 +539,9 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
   .newest { grid-area: 1 / 2 / span 2; }
   .waiting { grid-area: 1 / 1 / span 2; }
   .deferred { grid-column: 1 / -1; }
+}
+/* A short window has its buttons beside the cave instead of a panel, and the same controls to fit in the strip. */
+@media (min-width: 60.01rem) {
   /* The note about a single pilot takes a line under the controls instead of covering the timeline. */
   .controls:has(small) { flex-wrap: wrap; column-gap: .5rem; }
   .controls:has(small) .tools, .controls:has(small) :deep(.visible-bots) { display: contents; }
@@ -603,6 +606,7 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
   }
   /* The timeline keeps this height with Larger text, so the cave stays tall enough to keep Pip above the mini-map. */
   .controls { padding-block: 4px; }
+  .timeline { min-height: min(2.5rem, 44px); }
   .timeline :is(button, select, input) { min-height: 0; height: min(2.5rem, 44px); }
 }
 /* Too narrow for the mini-map and three full buttons side by side. */

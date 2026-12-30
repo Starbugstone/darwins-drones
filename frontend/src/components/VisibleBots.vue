@@ -49,7 +49,7 @@ input[type=number] {
   text-align: center;
 }
 /* The number stays when the slider has no room beside the timeline. Training.vue gives the timeline its own row up to 53rem. */
-@media (min-width: 60.01rem) and (min-height: 33.01rem) {
+@media (min-width: 60.01rem) {
   @container flight (53.01rem <= width <= 58.75rem) { input[type=range] { display: none; } }
 }
 @container flight (max-width: 42rem) {
