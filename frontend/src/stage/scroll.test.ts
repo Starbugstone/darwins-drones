@@ -38,7 +38,7 @@ describe('section camera', () => {
     }
   })
 
-  it('points to the nearest opening ahead only when Follow crops it out', () => {
+  it('only points beyond the right edge in Follow, using the nearest opening ahead', () => {
     for (const [width, height] of [...layouts, [320, 270] as const]) {
       const camera = makeCamera(fitCave(width, height, route(3)))
       const first = pose(5, 16)
@@ -64,6 +64,31 @@ describe('section camera', () => {
       camera.focus(pose(189), true)
       expect(gateCue(camera, pose(189), 'en')).toBeUndefined()
     }
+  })
+
+  it('points up or down for a completely cropped opening in horizontal range at section zoom', () => {
+    const camera = makeCamera(fitCave(1280, 270, route(2)))
+    const cue = (x: number, y: number, lang: 'en' | 'fr' = 'en') => {
+      const pilot = pose(x, y)
+      camera.focus(pilot)
+      return gateCue(camera, pilot, lang)
+    }
+    expect(cue(5, 36)).toBeUndefined() // checkpoint still at the right edge
+    const below = cue(60, 36)!
+    expect(below.description).toBe('Checkpoint 01 off screen below.')
+    expect(below.angle).toBeCloseTo(Math.PI / 2)
+    expect(below.y + 14).toBeLessThan(270 - 73)
+    expect(cue(60, 27)).toBeUndefined() // part of the window remains visible
+    expect(cue(66, 36)).toBeUndefined() // the finish is still in the next view
+    const above = cue(122, 5, 'fr')!
+    expect(above.description).toBe('Arrivée hors champ en haut.')
+    expect(above.angle).toBeCloseTo(-Math.PI / 2)
+    expect(above.y - 14).toBeGreaterThan(73)
+    camera.focus(pose(122, 5), false, true)
+    expect(gateCue(camera, pose(122, 5), 'fr')).toBeUndefined()
+    // The full map still fits the 44-unit plane with its original 64px borders.
+    expect(camera.zoom).toBeCloseTo((270 - 108) / (44 * 20 + 2 * 64))
+    expect(cue(60, 36)).toEqual(below)
   })
 
   it('identifies vertically cropped gates by their measured window, independently of badge visibility', () => {
@@ -146,6 +171,31 @@ describe('section camera', () => {
         expect(view.y(lead.y) + radius).toBeLessThan(h - 76)
         expect(camera.followY(22, 22.1)).toBe(22.1)
       }
+    }
+  })
+
+  it('clears the portrait and inset on short stages without jumping at mid-height', () => {
+    const tape = { ...route(2), floor: [[0, .5], [128, .5]], roof: [[0, 43.5], [128, 43.5]] }
+    for (const [w, h] of [[844, 208], [844, 270], [1280, 270], [1920, 270], [1280, 379]] as const) {
+      const camera = makeCamera(fitCave(w, h, tape))
+      const { view } = camera
+      for (const y of [1.75, 9, 22, 36, 42.25]) {
+        for (const follow of [false, true]) {
+          camera.focus(pose(5, follow ? camera.followY(y, 22) : y), follow)
+          if (follow) expect(camera.zoom).toBeGreaterThan(1)
+          else expect(view.x(64) - view.x(0)).toBeCloseTo(w)
+          const r = view.x(1.25) - view.x(0)
+          expect(view.y(y) - view.y(y + 1.25)).toBeCloseTo(r)
+          expect(view.y(y) - r).toBeGreaterThan(76)
+          expect(view.y(y) + r).toBeLessThan(h - 76)
+          expect(camera.top).toBeGreaterThanOrEqual(0)
+          expect(camera.top + h).toBeLessThanOrEqual(camera.base.worldHeight * camera.zoom)
+        }
+      }
+      camera.focus(pose(5, 21.999))
+      const before = camera.top
+      camera.focus(pose(5, 22.001))
+      expect(Math.abs(camera.top - before)).toBeLessThanOrEqual(.002 * w / 64 + 1e-8)
     }
   })
 
