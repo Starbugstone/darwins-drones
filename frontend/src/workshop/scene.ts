@@ -318,9 +318,9 @@ function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer) {
     renderer.setPixelRatio(density)
     renderer.setSize(width, height, false)
     camera.aspect = width / height
-    // In the small badge above the phone form, only her head and hat fit.
+    // In the small badge above the phone form, only her head, ears and hat fit.
     const badge = width < 150
-    const half = (badge ? 2.95 : 4.45) / Math.min(1, camera.aspect)
+    const half = (badge ? 3.4 : 4.45) / Math.min(1, camera.aspect)
     const distance = half / Math.tan(camera.fov * Math.PI / 360)
     camera.position.set(0, badge ? 1.3 : 1.9, distance)
     camera.lookAt(0, badge ? .95 : -.2, 0)

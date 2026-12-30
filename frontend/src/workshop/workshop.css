@@ -111,7 +111,6 @@
   & .dw-note:empty { display: none; }
   & .dw-shelf ul { display: grid; margin: 0; padding: 0; list-style: none; }
   & .dw-shelf li {
-    position: relative;
     display: grid;
     grid-template-columns: 3.9em minmax(0, 1fr) auto;
     align-items: center;
@@ -119,12 +118,13 @@
     padding-block: .5em;
   }
   & .dw-shelf li + li { border-top: 1px solid #33487399; }
+  /* The lock shares the picture's cell, so it stays on it when the row grows. */
+  & .dw-prize, & .dw-lock { grid-area: 1 / 1; }
   & .dw-prize { display: flex; justify-content: center; }
   & .dw-shelf li:not([data-state="owned"]) .dw-prize { opacity: .62; filter: saturate(.55); }
   & .dw-lock {
-    position: absolute;
-    left: 2.6em;
-    bottom: .35em;
+    position: relative;
+    place-self: end;
     padding: .18em;
     border-radius: 50%;
     background: #0b1530;
