@@ -66,7 +66,8 @@ function start() {
   // A canvas never gets a second context, so each start brings its own.
   const canvas = document.createElement('canvas')
   const made = createScene(canvas)
-  if (!made) return
+  // The page can't tell a failure from a slow start by itself.
+  if (!made) return setLive(false)
   canvas.addEventListener('webglcontextlost', () => { if (scene === made) stop() })
   scene = made
   pip = performer(voice)
