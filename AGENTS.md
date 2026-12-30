@@ -17,7 +17,7 @@ These tasks define the first playable version. Much of the code exists. Check th
 - Flight and sensing stay in one plane. Use 3D only for presentation. Damage affects HP alone.
 - Train locally on fresh random layouts. Keep official seeds out of training, validation, browser builds and test fixtures.
 - Follow the [hosting decision](docs/phase-0-results.md). Symfony manages submissions and results. A bounded cron job starts Node with the shared Wasm module. The native Rust test is for off-host use.
-- The [monthly championship](docs/monthly-championship.md) defines eligibility, scoring, and what the client can see. Keep player rewards independent of official scoring.
+- The [monthly championship](docs/monthly-championship.md) defines eligibility, scoring, and what the client can see. Keep player-defined training rewards independent of official scoring.
 - Guest play is the demo. A guest has one trainable bot per browser profile and origin, starter looks only, no championship entry and no account rewards. Only the server may grant a cosmetic reward, to a signed-in account, after it confirms the milestone or eligible race result. Never accept client state as proof, and deny the reward if the server can't confirm it. Past guest play and importing a guest save earn nothing. Never delete older guest saves silently. Accounts, rewards and the one-bot limit in this [guest policy](docs/project-brief.md#guest-play-and-free-accounts-approved-backlog) aren't built yet.
 - Use the existing [synthetic benchmark](tools/phase0/drone-runner-check.cjs) for comparison only. Hosted Phase 0 checks are complete for the selected route. New development can run locally and in CI without touching the live account.
 

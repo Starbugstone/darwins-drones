@@ -12,7 +12,7 @@ When you open **Training**, the game lists local saves and loads the most recent
 
 After training ends or you select **Stop**, you can switch bots or rename one. **Rename** followed by **Apply** keeps the ID. **+ New bot** starts a separate history.
 
-You can keep several bots in this version. The plan is to let guests train [one bot per browser](../project-brief.md#guest-play-and-free-accounts-approved-backlog). You would choose which one to train, and your other saves would stay in the browser.
+You can keep several bots in this version. The plan is to let guests train [one bot for each browser profile and site address](../project-brief.md#guest-play-and-free-accounts-approved-backlog). You would choose which one to train. Your other bots would stay in the browser, inactive, with their progress and looks. To train a different one, you would first have to erase the active bot.
 
 The thumbnail under **Training plan** shows the selected bot's look. To change it, open **Workshop** and choose **Apply look** or **Save look** after your edits. Return to **Training** and select **Use workshop look**. When the palette, expression, and accessory match, the button reads **Workshop look applied**.
 

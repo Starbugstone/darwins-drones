@@ -114,7 +114,7 @@ Plan a monorepo with frontend, backend, engine, assets, docs, and infrastructure
 
 ## Accounts and access
 
-**30 December 2026.** Guest play is the demo. A guest trains one bot for each browser profile and origin, with starter looks only. The browser saves it when storage is available. Guests can't enter the championship or earn account rewards. The [guest policy](project-brief.md#guest-play-and-free-accounts-approved-backlog) also covers older saves and imports. Accounts and rewards aren't built, and the current game still lets a guest keep several bots.
+**30 December 2026.** Guest play is the demo. A guest trains one bot for each browser profile and origin, with starter looks only. The browser saves it when storage is available. Guests can adjust training reward weights. They can't enter the championship or earn account rewards. The [guest policy](project-brief.md#guest-play-and-free-accounts-approved-backlog) also covers older saves and imports. Accounts and rewards aren't built, and the current game still lets a guest keep several bots.
 
 Only the server can grant a reward, after it confirms a milestone or verifies an eligible championship result. Client state is never proof. If the server can't confirm a claim, deny it.
 
@@ -132,4 +132,4 @@ Use dynamic engine audio only for the followed drone. Include cave ambience, imp
 
 ## Commercial boundaries
 
-Keep training, competition, and every eligible drone type free. Registration is free, with no paid subscription. Never sell extra ranked attempts, faster learning, or superior hardware. Defer advertising until retention can be measured. Cosmetic purchases, supporter storage, and optional rewarded ads for cosmetics remain possibilities, separate from cosmetics earned as account rewards.
+Keep registration, training, competition, and every eligible drone type free. Never sell extra ranked attempts, faster learning, or superior hardware. Defer advertising until retention can be measured. Cosmetic purchases, supporter storage, and optional rewarded ads for cosmetics remain possibilities, separate from cosmetics earned as account rewards. None of them adds looks for [guests](project-brief.md#guest-play-and-free-accounts-approved-backlog).

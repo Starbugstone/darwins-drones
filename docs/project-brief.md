@@ -17,7 +17,8 @@ The launch plan also includes accounts, cloud saves, and the [monthly championsh
 | Terrain | Generate varied courses procedurally. Show what each drone detects as it flies. |
 | Damage | Use one health bar. Collisions cost health. Exclude soft bodies, structural damage, and component failures. |
 | Training load | Let players choose how many agents train and how many appear on screen. Account for the device's available resources. |
-| Player control | Let players choose a drone type and a training level style independently. Signed-in players can personalise their drones and adjust training rewards. Guests get [starter looks only](#guest-play-and-free-accounts-approved-backlog). |
+| Player control | Let players choose a drone type and a training level style independently. All players, including guests, can adjust the [reward weights](#reward-editor) used in training. |
+| Appearance | Guests choose from the [starter looks](#guest-play-and-free-accounts-approved-backlog). Signed-in players can earn more. |
 | Persistence | Save individual training runs on a backend. Keep multiple trained pilots so players can compare them. |
 | Competition | Everyone races the same seeded level for one calendar month. Replace it each month. |
 
@@ -230,7 +231,7 @@ Private leagues, endurance events, achievements, and engineering budgets remain 
 
 ## Guest play and free accounts (approved backlog)
 
-**Decided on 30 December 2026.** Guest play is the demo. Registration is free, and there is no paid subscription.
+**Decided on 30 December 2026.** Guest play is the demo. Registration is free. Training and the championship never require payment.
 
 This is policy, not a description of the current build. The game has no accounts, garage, rewards, or championship yet. It still lets a guest keep several bots, and every Workshop look is open.
 
@@ -238,9 +239,12 @@ This is policy, not a description of the current build. The game has no accounts
 | --- | --- | --- |
 | Bots | One trainable bot for each browser profile and site address (origin). No extra slots. | Five garage slots |
 | Progress | Training, levels, and training scores continue. The browser saves them when storage is available. | Private progress across devices |
+| Reward weights | Adjustable | Adjustable |
 | Looks | Starter looks | Starter looks and earned cosmetics |
 | Account rewards | None | Cosmetics granted by the server |
 | Monthly championship | No entry | Entry with a verified email, once it opens |
+
+The starter looks are the full set in today's Workshop, so nobody loses a look. They are four colour schemes, three expressions, and four accessory choices, including none. Future ads or paid cosmetics never add looks for guests.
 
 Encourage guests to register for private progress across devices and future championship access. Say plainly when either one isn't open yet.
 
@@ -252,9 +256,13 @@ Encourage guests to register for private progress across devices and future cham
 - Guest play never earns a reward, even later. Registering or importing a guest save grants nothing for past play.
 - Keep account rewards apart from [reward weights](#reward-editor), which only score practice flights. Rewards never change flight, training, or official scoring.
 
-### What happens to older guest saves
+### How a guest chooses or replaces a bot
 
-If a browser already holds several bots, let the player choose the one to train. Keep the others in the browser, unchanged and inactive. Never delete a save silently.
+- If a browser already holds several bots, let the player choose the one to train. Keep the others unchanged and inactive. Every bot keeps its progress and appearance.
+- While the guest place is occupied, don't let the player switch to another bot.
+- To free the place, the player must erase the active bot. Warn that its progress will be lost, and ask for explicit confirmation.
+- The player can then start a fresh bot or bring back one inactive bot.
+- Keep unreadable saves inactive. Never delete a save silently.
 
 ## Garage capacity (approved backlog)
 
