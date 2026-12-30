@@ -230,7 +230,7 @@ const fr: typeof en = {
   noRecordingLibrary: 'Aucun vol enregistré pour ce champion. Un enregistrement disparaît quand vous rechargez la page, commencez ou reprenez un niveau, ou changez de bot. Sans affichage du groupe, seule la dernière génération d’un niveau en produit un.',
   missing: (n, of) => `${n} instants enregistrés sur ${of} sont incomplets et ne sont pas affichés.`,
 
-  layers: { input: 'Entrées', encoder: 'Encodeur', memory: 'Mémoire', decoder: 'Décodeur', output: 'Poussées' },
+  layers: { input: 'Entrées', encoder: 'Encodeur', memory: 'Mémoire', decoder: 'Décodeur', output: 'Propulseurs' },
   units: n => `${n} unités`, readings: n => `${n} mesures`,
   mapLabel: 'Carte du réseau', mapHelp: 'Les flèches passent d’une unité ou d’une couche à l’autre. Entrée ouvre une unité et Échap revient en arrière.',
   whole: 'Réseau entier', previousLayer: 'Couche précédente', nextLayer: 'Couche suivante', opened: name => `${name} : ouvert`,
@@ -345,7 +345,7 @@ const fr: typeof en = {
   spreadCount: (n, share) => `${n} des 2 992 poids et biais de ce champion (${share}) se trouvent en dehors.`,
   spreadInside: 'Ceux qui y restent ont pu changer aussi.',
   blocks: {
-    encoder: 'Encodeur', update: 'Mémoire · mise à jour', reset: 'Mémoire · réinitialisation', candidate: 'Mémoire · candidat', decoder: 'Décodeur', output: 'Poussées',
+    encoder: 'Encodeur', update: 'Mémoire · mise à jour', reset: 'Mémoire · réinitialisation', candidate: 'Mémoire · candidat', decoder: 'Décodeur', output: 'Propulseurs',
   },
   showFacts: 'Afficher les détails de la sauvegarde', showTerms: 'Afficher le vocabulaire',
   values: n => `${n} valeurs`, mean: 'Moyenne', deviation: 'Dispersion (écart type)', range: 'Étendue', outside: 'Hors intervalle de départ',
