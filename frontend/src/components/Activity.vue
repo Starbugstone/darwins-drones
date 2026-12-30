@@ -410,7 +410,8 @@ summary:hover { color: var(--cyan); }
 /* The jets sit where they push: a small cross, with HP under it or beside it. */
 .readings {
   display: grid; gap: .5rem .85rem;
-  grid-template: ". up ." "left . right" ". down ." "health health health" / repeat(3, minmax(0, 1fr));
+  grid-template-areas: ". up ." "left . right" ". down ." "health health health";
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .readings > .up { grid-area: up; }
 .readings > .down { grid-area: down; }
@@ -438,7 +439,8 @@ h3 { font: inherit; }
   .units { grid-template-columns: repeat(8, minmax(0, 1fr)); }
   .readings {
     align-items: center;
-    grid-template: ". up . ." "left . right health" ". down . ." / repeat(3, minmax(0, 7rem)) minmax(0, 1fr);
+    grid-template-areas: ". up . ." "left . right health" ". down . .";
+    grid-template-columns: repeat(3, minmax(0, 7rem)) minmax(0, 1fr);
   }
 }
 @container (min-width: 48rem) {

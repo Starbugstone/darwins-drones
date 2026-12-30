@@ -1906,6 +1906,16 @@ async function train(page, run) {
   }
 }
 
+// Each jet stands on the side it pushes towards, and no reading covers another.
+function crossOf(row) {
+  const boxes = [...row.children].map(cell => ({ name: cell.className, ...cell.getBoundingClientRect().toJSON() }))
+  const sorted = (names, edge) => boxes.filter(({ name }) => names.includes(name)).sort((a, b) => a[edge] - b[edge]).map(({ name }) => name)
+  return {
+    across: sorted(['left', 'up', 'right'], 'left'), down: sorted(['up', 'left', 'down'], 'top'),
+    overlap: boxes.some((a, i) => boxes.slice(i + 1).some(b => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)),
+  }
+}
+
 function checkReadings(fields, fr, ms, frame) {
   const jets = fr ? ['Haut', 'Bas', 'Gauche', 'Droite'] : ['Up', 'Down', 'Left', 'Right']
   const percent = new Intl.NumberFormat(fr ? 'fr' : 'en', { style: 'percent', maximumFractionDigits: 1 })
@@ -1956,6 +1966,7 @@ async function replayReadings(page, run, tape, pinnedAt) {
         assert.equal(await row.getAttribute('aria-label'), fr ? 'Propulseurs et santé' : 'Jets and health')
         const heading = await pilot.locator('h3').textContent()
         const fields = await row.evaluate(namedFields)
+        assert.deepEqual(await row.evaluate(crossOf), { across: ['left', 'up', 'right'], down: ['up', 'left', 'down'], overlap: false }, 'The jets on Record form no cross')
         const hp = checkReadings(fields, fr, ms, frames[i])
         assert.equal(frames[i].memory.length, 16)
         const units = await pilot.locator('.units dd').allInnerTexts()
