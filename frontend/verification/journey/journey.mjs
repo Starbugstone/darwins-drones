@@ -1855,28 +1855,38 @@ async function editors(page, run) {
 
 async function invitation(page, run) {
   const { fr } = run
+  const checkOffer = text => {
+    assert.match(text, fr ? /comptes ne sont pas encore ouverts/i : /accounts aren’t open yet/i)
+    assert.match(text, fr ? /compte gratuit/i : /free account/i)
+    assert.doesNotMatch(text, /reward|récompense|(?:several|plusieurs|more|five|cinq|5) bots|open it on|le retrouver sur/i)
+  }
   const line = page.getByTestId('account-line')
   for (const [view, place] of [['bot', 'bots'], ['results', 'results']]) {
     await openPanel(page, view)
     const invite = page.getByTestId('account-invite').and(page.locator('[data-place=' + place + ']'))
     assert(await invite.isVisible())
-    assert.match(await invite.innerText(), fr ? /comptes ne sont pas encore ouverts/i : /accounts aren’t open yet/i)
+    const text = await invite.innerText()
+    checkOffer(text)
+    assert.match(text, fr ? /À venir · Sauvegardes privées sur plusieurs appareils/i : /Planned · Private saves across devices/i)
+    assert.match(text, fr ? /À venir · Défis mensuels avec une adresse e-mail vérifiée/i : /Planned · Monthly challenges with a verified email/i)
     assert.equal(await invite.locator('a[href="#/profile"]').count(), 1)
     assert.equal(await invite.locator('input, form, a:not([href="#/profile"])').count(), 0)
   }
   await openPanel(page, 'bot')
   assert(await line.isVisible())
+  checkOffer(await line.innerText())
+  assert.equal(await line.locator('input, form, a:not([href="#/profile"])').count(), 0)
   await line.locator('a[href="#/profile"]').press('Enter')
   const benefits = page.getByTestId('account-benefits')
   await benefits.waitFor()
   assert.equal(await benefits.locator('form, input, a[href^="http"], a[href^="mailto:"]').count(), 0)
   assert.equal(await page.locator('input[type=email], input[type=password], a[href^="mailto:"]').count(), 0)
   run.invitation = await benefits.innerText()
-  assert.match(run.invitation, fr ? /à venir|prév|plus tard|bientôt/i : /future|planned|later|coming/i)
-  assert.match(run.invitation, fr ? /comptes ne sont pas encore ouverts/i : /accounts aren’t open yet/i)
+  checkOffer(run.invitation)
+  assert.equal(await benefits.locator('article h3').filter({ hasText: fr ? /Prévu/ : /Planned/ }).count(), 2)
   assert.match(run.invitation, fr ? /sauvegardes restent dans ce navigateur/i : /saves stay in this browser/i)
   assert.match(run.invitation, fr ? /jeu reste gratuit/i : /game stays free/i)
-  assert.match(run.invitation, fr ? /plusieurs bots.*appareils/i : /more bots.*device/i)
+  assert.match(run.invitation, fr ? /sauvegardes privées sur plusieurs appareils/i : /private saves across devices/i)
   assert.match(run.invitation, fr ? /e-mail à vérifier/i : /verified email/i)
   assert.match(run.invitation, fr ? /défi chaque mois/i : /challenge every month/i)
   await shot(benefits, run, 'account-benefits')
