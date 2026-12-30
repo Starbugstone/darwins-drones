@@ -550,8 +550,13 @@ NODE = "v24.19.0"  # The version that CI uses and that ran the study.
 STEPS = {"Choose the commit": 1, "Run it": 1, "Short native check": 1, "Fresh single-room log": 1,
          "Other three G3 runs": 1, "Native study": 1, "Release Wasm": 2, "Check and report": 1,
          "Compare the six logs": 1}
-FLAGS = ["--release", "--locked", "--offline", "--jobs", "1", "--lib", "--", "--ignored", "--exact",
-         "--nocapture", "--test-threads=1"]
+CARGO_FLAGS = ["--release", "--locked", "--offline", "--jobs 1"]
+PROGRAM_FLAGS = ["--ignored", "--exact", "--nocapture", "--test-threads=1"]
+
+
+def flight_args(args):
+    """The arguments for Cargo and, after the separator, for the test program. Order within each is free."""
+    return [sorted(re.findall(r"--(?:manifest-path|jobs|lib) \S+|\S+", side)) for side in args.partition(" -- ")[::2]]
 
 
 def rerun_called_fresh(text):
@@ -571,7 +576,7 @@ class Guide(Checkout):
         engine = (HERE.parents[1] / "engine/experiment/README.md").read_text()
         cls.single_rooms = engine.split("\n### Optional native studies, protocol 2\n")[1].split("\n## ")[0]
         # Each log of the engine guide, with its test and its Cargo arguments.
-        cls.engine_runs = {log: (test, args.split()) for args, test, log in re.findall(
+        cls.engine_runs = {log: (test, args) for args, test, log in re.findall(
             r'^cargo (test .*--lib (\S+) -- .*?) > "\$out/([\w-]+)\.log"$', cls.single_rooms, re.M)}
         cls.published = {name: (int(rows.replace(",", "")), digest) for name, rows, digest in re.findall(
             r"^\| `([^`]+)` \| ([\d,]+) \| `([0-9a-f]{64})` \|$", cls.guide, re.M)}
@@ -723,6 +728,9 @@ printf 'python3\\t%s\\n' "$*" >> "$CALLS"
             checker.check_sums(problems, out / folder, ("revision", "git-status", *files))
             self.assertEqual((out / folder / "git-status").read_text(), "")
         self.assertEqual(problems.found, [])
+        # The guide doesn't seal the trial, but its guard reads this file as well as the log.
+        trial = checker.native_run("guard")
+        self.assertTrue((out / f"trial/{trial.log}.err").is_file(), f"{trial.log}.err not supplied")
         for folder in ("trial", "g3", "native", *others):
             lines = reproduce.recorded_tools(folder, out / folder)
             self.assertTrue(any(line.startswith("glibc ") for line in lines))
@@ -735,7 +743,7 @@ printf 'python3\\t%s\\n' "$*" >> "$CALLS"
         calls = self.calls()
         flights = [c for c in calls if c[0] == "cargo" and c[5].startswith("test ")]
         named = [re.search(r"--lib (\S+) ", c[5])[1] for c in flights]
-        logs = {checker.native_run("guard").test: "trial/trial.log",
+        logs = {trial.test: f"trial/{trial.log}.log",
                 **{test: f"g3/{log}" for log, test in reproduce.G3_TESTS.items()},
                 **{test: f"{log}/{log}.log" for log, test in others.items()},
                 checker.native_run("study").test: "native/study.log"}
@@ -743,8 +751,9 @@ printf 'python3\\t%s\\n' "$*" >> "$CALLS"
         for name, (_, toolchain, revision, caves, sealed, args) in zip(named, flights):
             with self.subTest(test=name):
                 self.assertEqual((toolchain, revision), (reproduce.RUST, who["commit"]))
-                self.assertCountEqual(args.split(), ["test", "--manifest-path", "engine/experiment/Cargo.toml",
-                                                     name, *FLAGS])
+                self.assertEqual(flight_args(args), [
+                    sorted(["test", "--manifest-path engine/experiment/Cargo.toml", f"--lib {name}", *CARGO_FLAGS]),
+                    sorted(PROGRAM_FLAGS)])
                 self.assertIn(f"test {name} ... ok", (out / logs[name]).read_text().splitlines())
                 self.assertEqual(caves, f"{self.root}/{reproduce.TOOLS}/sealed/exam-caves.tsv"
                                  if name == checker.native_run("study").test else "")
@@ -857,7 +866,7 @@ printf 'python3\\t%s\\n' "$*" >> "$CALLS"
                                       if log != "attribution-original"})
         source = HERE.parents[1] / "engine/experiment/src"
         for test, args in self.engine_runs.values():
-            self.assertCountEqual(args, ["test", test, *FLAGS])
+            self.assertEqual(flight_args(args), [sorted(["test", f"--lib {test}", *CARGO_FLAGS]), sorted(PROGRAM_FLAGS)])
             # Cargo passes when a name matches nothing, so each one must be an ignored test in the code.
             file = source.joinpath(*test.split("::")[:-1]).with_suffix(".rs")
             self.assertRegex(file.read_text(), rf'#\[test\]\n#\[ignore[^\n]*\]\nfn {test.split("::")[-1]}\(\)')
