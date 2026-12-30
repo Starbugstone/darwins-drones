@@ -15,15 +15,15 @@ vi.mock('reka-ui', async () => {
 afterEach(() => vi.unstubAllGlobals())
 
 it.each([
-  ['en', 'Use 2D graphics', 'Try this if playback stutters.', 'No active scene.'],
-  ['fr', 'Utiliser le rendu 2D', 'À essayer si la lecture est saccadée.', 'Aucune scène active.'],
-])('offers 2D before training without turning it on for reduced motion in %s', async (language, label, hint, status) => {
+  ['en', 'Use 2D graphics', 'Try this if playback stutters.', 'No active scene.', 'Show health bar'],
+  ['fr', 'Utiliser le rendu 2D', 'À essayer si la lecture est saccadée.', 'Aucune scène active.', 'Afficher la barre de vie'],
+])('offers 2D before training without turning it on for reduced motion in %s', async (language, label, hint, status, health) => {
   vi.stubGlobal('document', { documentElement: { toggleAttribute() {} } })
   vi.stubGlobal('navigator', { language })
   vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: true }))
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: ['training', 'workshop', 'profile'].map(name => ({
+    routes: ['training', 'bot', 'record', 'workshop', 'profile'].map(name => ({
       path: name === 'training' ? '/' : '/' + name, name, component: { render: () => null },
     })),
   })
@@ -35,5 +35,8 @@ it.each([
   expect(control).not.toContain('checked')
   expect(control).toContain('aria-describedby="graphics-hint graphics-status"')
   expect(html).toContain(`id="graphics-hint">${hint}</p>`)
+  const bar = html.match(/<label>\s*<input[^>]*data-testid="show-health"[^>]*>[^<]*<\/label>/)?.[0]
+  expect(bar).toContain(health)
+  expect(bar).toContain(' checked')
   expect(html).toContain(`role="status" data-testid="graphics-status" data-renderer="off">${status}</p>`)
 })

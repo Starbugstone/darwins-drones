@@ -1,0 +1,78 @@
+import type { Frame, Run } from '../types'
+import { inputAt, lookCount, lookRange, sizes } from './layout'
+
+export interface Moment {
+  t: number
+  hp: number
+  memory: number[]
+  /** The recorded pair, still zero before the first decision. */
+  boosts: [number, number]
+  /** The 32 inputs at this instant. The ones the sample doesn't hold are undefined. */
+  inputs: (number | undefined)[]
+}
+
+const within = (value: unknown, low: number, high: number) =>
+  typeof value === 'number' && value >= low && value <= high
+
+/**
+ * The engine stores where each look line ended, so its length over its reach is the reading.
+ * Speed, turn rate and the next marker aren't stored. Working them out from other
+ * samples would be a guess, so they stay undefined.
+ */
+function readInputs({ x, y, a, hp, rays }: Frame, boosts: [number, number]) {
+  const inputs = new Array<number | undefined>(sizes.input).fill(undefined)
+  if (rays?.length === lookCount) {
+    rays.forEach(([endX, endY], index) => {
+      const share = Math.hypot(endX! - x, endY! - y) / lookRange(index)!
+      // Float32 rounding can put a clear line a hair past its reach. Anything longer isn't a look line.
+      if (share <= 1.001) inputs[index] = Math.min(1, share)
+    })
+  }
+  if (Number.isFinite(a)) {
+    inputs[inputAt.sine] = Math.sin(a)
+    inputs[inputAt.cosine] = Math.cos(a)
+  }
+  inputs[inputAt.left] = boosts[0]
+  inputs[inputAt.right] = boosts[1]
+  inputs[inputAt.health] = hp / 100
+  return inputs
+}
+
+/**
+ * The samples that hold every memory value and both boosts. The reader already ties the
+ * flight to this champion, so nothing here is recomputed from the weights.
+ */
+export function readFlight(run?: Run) {
+  const frames = run?.tape.frames ?? []
+  const moments: Moment[] = []
+  for (const frame of frames) {
+    const { t, hp, memory, choices } = frame
+    if (t >= 0 && within(hp, 0, 100) && memory?.length === sizes.memory && memory.every(value => within(value, -1, 1)) &&
+        choices?.length === 2 && choices.every(value => within(value, 0, 1))) {
+      moments.push({ t, hp, memory, boosts: choices, inputs: readInputs(frame, choices) })
+    }
+  }
+  if (moments.length < 2) return
+  return {
+    moments, end: moments.at(-1)!.t, missing: frames.length - moments.length,
+    /** Samples with all 22 look lines. */
+    sensed: moments.filter(({ inputs }) => inputs.slice(0, lookCount).every(value => value !== undefined)).length,
+  }
+}
+
+/** The shortest recorded line in a range of inputs. */
+export function closest(inputs: Moment['inputs'], start: number, end: number) {
+  let found: { index: number, share: number, clear: boolean } | undefined
+  for (let index = start; index < end; index++) {
+    const share = inputs[index]
+    // Rounding leaves a fully clear line just short of 1.
+    if (share !== undefined && (!found || share < found.share)) found = { index, share, clear: share > 0.9999 }
+  }
+  return found
+}
+
+/** When the sample before or after this time was taken. Between two samples, back means the one on screen. */
+export function neighbour(moments: readonly Moment[], time: number, by: 1 | -1) {
+  const found = by > 0 ? moments.find(({ t }) => t > time) : moments.filter(({ t }) => t < time).at(-1)
+  return (found ?? (by > 0 ? moments.at(-1) : moments[0]))!.t
+}

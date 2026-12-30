@@ -89,8 +89,13 @@ const description = computed(() => {
 let stage: ReturnType<typeof createStage> | undefined
 let observer: ResizeObserver | undefined
 const width = ref(0), height = ref(0), density = ref(1)
+let measured: typeof course.value
 
 function draw() {
+  // A new course can come with other rows below the cave. Measure once now. The observer
+  // only answers after this draw, so the scenery would be painted at both sizes.
+  if (course.value && course.value !== measured) resize()
+  measured = course.value
   locator.value = stage?.render(props, width.value, height.value, density.value, follow.value,
     camera.value.effects, tags.value, fullView.value, props.performance) ?? ''
 }

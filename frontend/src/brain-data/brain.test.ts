@@ -198,12 +198,81 @@ it('reads a reloaded save only on demand, using a separate worker and an owned c
   expect(session.canStart).toBe(true)
 })
 
+// IndexedDB can round-trip this extra cosmetic field. Freezing the copied
+// non-empty typed array throws even though the checkpoint is valid.
+const malformedLook = {
+  name: 'Pip', palette: 'sunrise', expression: 'smile', accessory: 'none', extra: Uint8Array.of(1),
+}
+
+it('ends a failed metadata snapshot and allows an explicit retry after a cosmetic edit', async () => {
+  const bot = { ...save(), look: malformedLook }
+  vi.mocked(loadBot).mockResolvedValue(bot)
+  const { session, open, state, refresh } = mount()
+  await session.chooseBot()
+  open.value = true
+  const reply = { champion: JSON.stringify(champion()) }
+  deliver(workers[0], reply)
+  expect(workers[0].terminate).toHaveBeenCalledOnce()
+  expect(state.value).toEqual({ status: 'error' })
+  expect(session.canStart).toBe(true)
+  expect(saveBot).not.toHaveBeenCalled()
+  expect(bot.bytes).toEqual(save().bytes)
+  expect(Object.isFrozen(bot.look)).toBe(false)
+
+  session.renameBot('Kit')
+  await nextTick()
+  expect(workers).toHaveLength(1)
+  refresh()
+  deliver(workers[1], reply)
+  expect(state.value).toMatchObject({ status: 'ready', bot: { name: 'Kit' }, storage: 'browser' })
+  expect(saveBot).toHaveBeenCalledOnce()
+})
+
+it('clears a ready readout if a save acknowledgement supplies unfreezable metadata', async () => {
+  const { session, open, state } = mount()
+  await session.chooseBot()
+  open.value = true
+  deliver(workers[0], { champion: JSON.stringify(champion()) })
+  expect(state.value.status).toBe('ready')
+  vi.mocked(saveBot).mockImplementationOnce(async bot => ({ ...bot, revision: 2, look: malformedLook }))
+  session.renameBot('Kit')
+  await nextTick()
+  expect(session.memory.status).toBe('saved')
+  expect(state.value).toEqual({ status: 'error' })
+  expect(workers).toHaveLength(1)
+})
+
+it('leaves the older champion marked as replaced when the newer metadata cannot be copied', async () => {
+  const { session, open, state, refresh } = mount()
+  await session.chooseBot('')
+  session.start(config)
+  open.value = true
+  deliver(workers[0], { snapshot: snapshot(1), checkpoint: Uint8Array.of(7) })
+  await nextTick()
+  const first = { ...champion(), seed: session.seed }
+  deliver(workers[1], { champion: JSON.stringify(first) })
+
+  vi.mocked(saveBot).mockImplementationOnce(async bot => ({ ...bot, revision: 2, look: malformedLook }))
+  vi.advanceTimersByTime(16)
+  deliver(workers[0], { snapshot: snapshot(2), checkpoint: Uint8Array.of(8) })
+  await nextTick()
+  refresh()
+  deliver(workers[2], { champion: JSON.stringify({ ...first, generation: 2, reference: reference('first') }) })
+  expect(state.value).toMatchObject({
+    status: 'ready', storage: 'replaced', champion: first, bot: { total: 1 }, newer: { total: 2, state: 'failed' },
+  })
+  session.cancel()
+})
+
 function run(ms: number) {
   const frames = [0, ms].map(t => ({
     t, x: 2, y: 1, a: 0, hp: t ? 0 : 100, memory: Array(16).fill(0),
     choices: [0, 0] as [number, number], rays: Array.from({ length: 22 }, () => [3, 5]),
   }))
-  const tape = { length: 128, height: 44, gate: 64, finish: 123, roof: [], floor: [], frames }
+  const tape = {
+    length: 128, height: 44, gate: 64, finish: 123, checkpoints: [{ x: 64 }],
+    roof: [[0, 40], [128, 40]], floor: [[0, 0], [128, 0]], frames,
+  }
   return { finished: false, checkpoint: false, progress: .5, hp: 0, ms, tape }
 }
 const stats = { trials: 8, completion: 0, progress: .4, meanHp: 0, medianMs: null }
@@ -213,6 +282,24 @@ function hide(hidden: boolean) {
   Object.assign(document, { hidden })
   document.dispatchEvent(new Event('visibilitychange'))
 }
+
+it.each([
+  { roof: [] }, { floor: [[0, 0], [128, NaN]] }, { gate: Infinity },
+  { checkpoints: [{ x: 64, window: [3] }] }, { extra: Uint8Array.of(1) },
+])('keeps the champion without a damaged optional recording %o', async damage => {
+  const { session, open, state } = mount()
+  await session.chooseBot('')
+  session.start(config)
+  open.value = true
+  const broken = structuredClone(comparison)
+  Object.assign(broken.latest.tape, damage)
+  deliver(workers[0], { snapshot: snapshot(1, broken), checkpoint: Uint8Array.of(7) })
+  deliver(workers[1], { champion: JSON.stringify({ ...champion(), seed: session.seed }) })
+  expect(state.value).toMatchObject({ status: 'ready', comparison: undefined })
+  expect(session.snapshot?.comparison).toBe(broken)
+  expect(workers[1].terminate).toHaveBeenCalledOnce()
+  session.cancel()
+})
 
 it('keeps only the exact reply’s latest flight, without touching live training, pace or the save queue', async () => {
   vi.mocked(listBots).mockResolvedValue([])

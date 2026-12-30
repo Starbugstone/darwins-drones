@@ -7,7 +7,12 @@ import { isAbsolute, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { makeClip } from '../../src/sound/clips.ts'
-import { artwork, checkDisplayPreferences, graphicsMenu, observeRenderer, surfaceState } from './graphics.mjs'
+import { emptyBrain, inspectBrain, offsets } from './brain.mjs'
+import { closePanel, generation, landing, panel as openPanel, record, revertDraft, rows } from './deck.mjs'
+import {
+  captureBot, chooseLegacy, denyBotStorage, failBotOperation, fingerprint, legacyLibrary, refuseBotOpen, release, stallBotStorage,
+} from './guest.mjs'
+import { artwork, checkDisplayPreferences, graphicsMenu, observeRenderer, observeScenery, surfaceState } from './graphics.mjs'
 import { checkElapsedReward, checkRewardFields, clipboardOptions, elapsedEditor, testRewards } from './rewards.mjs'
 import {
   checkChoices, checkLength, checkPlan, checkRecordings, chooseLength, customChoices,
@@ -33,6 +38,9 @@ const report = {
     cwd: new URL('.', import.meta.url), encoding: 'utf8',
   }).stdout?.trim() || null,
   htmlSha256: digest(await readFile(file)), scriptSha256: digest(await readFile(new URL(import.meta.url))),
+  brainSha256: digest(await readFile(new URL('./brain.mjs', import.meta.url))),
+  deckSha256: digest(await readFile(new URL('./deck.mjs', import.meta.url))),
+  guestSha256: digest(await readFile(new URL('./guest.mjs', import.meta.url))),
   graphicsSha256: digest(await readFile(new URL('./graphics.mjs', import.meta.url))),
   rewardsSha256: digest(await readFile(new URL('./rewards.mjs', import.meta.url))),
   routesSha256: digest(await readFile(new URL('./routes.mjs', import.meta.url))),
@@ -43,13 +51,12 @@ await mkdir(out)
 const action = page => page.getByTestId('training-action')
 const timeline = page => page.locator('.timeline input[type=range]')
 const visible = page => page.locator('#visible-count')
-const population = page => page.getByRole('spinbutton', { name: /Pilots per generation|Pilotes par génération/ })
-const generations = page => page.getByRole('spinbutton', { name: /Generations|Générations/ })
-const rows = page => page.locator('.history tbody tr')
+const population = page => page.getByRole('spinbutton', { name: /Pilots per generation|Pilotes par génération/, includeHidden: true })
+const generations = page => page.getByRole('spinbutton', { name: /Generations|Générations/, includeHidden: true })
 const button = (page, name) => page.getByRole('button', { name, exact: true })
-const radio = (page, name) => page.getByRole('radio', { name, exact: true })
+const radio = (page, name) => page.getByRole('radio', { name, exact: true, includeHidden: true })
 const bot = (page, part) => page.getByTestId('bot-' + part)
-const saved = page => page.locator('[data-testid=bot-status][data-state=saved]').waitFor()
+const saved = page => page.locator('[data-testid=bot-status][data-state=saved]').waitFor({ state: 'attached' })
 const stageImage = page => page.locator('.scene').getByRole('img')
 const course = page => page.locator('.setup .options input[name$="-style"]:checked').inputValue()
 const elapsed = start => Math.round(performance.now() - start)
@@ -58,7 +65,7 @@ const resumeLabel = fr => fr ? 'Reprendre ce niveau' : 'Resume this level'
 const trainingLabel = (fr, seed) => fr ? `Graine ${seed} (entraînement)` : `Seed ${seed} (training)`
 
 function savedSeed(origin, fr) {
-  const label = origin.split(' · ').at(-1)
+  const label = origin.trim().split(' · ').at(-1)
   const seed = Number(label.match(/\d+/)?.[0])
   assert(Number.isInteger(seed) && seed > 0, origin)
   assert.equal(label, trainingLabel(fr, seed))
@@ -66,26 +73,35 @@ function savedSeed(origin, fr) {
 }
 
 async function selectedBot(page) {
-  const select = bot(page, 'select')
-  const id = await select.inputValue()
+  const current = bot(page, 'current')
+  const id = await current.getAttribute('data-id')
   assert(id)
-  const [suffix, name] = (await select.locator('option:checked').textContent()).trim().split(' · ')
-  assert.equal(suffix, '#' + id.slice(-6))
+  assert.equal((await current.locator('code').textContent()).trim(), '#' + id.slice(-6))
+  const name = (await current.locator('bdi').textContent()).trim()
   assert(name)
+  assert.equal(await page.locator(
+    '[data-testid=bot-select], [data-testid=bot-new], [data-testid=bot-chooser], [data-testid=bot-list], [data-testid=bot-option]',
+  ).count(), 0)
   return { id, name }
 }
 
 async function setBudget(page, pilots, rounds) {
+  await openPanel(page, 'plan')
   await population(page).fill(String(pilots))
   await generations(page).fill(String(rounds))
   await generations(page).press('Tab')
 }
 
 async function typePopulation(page, run) {
+  await openPanel(page, 'plan')
   const field = population(page)
   const count = visible(page)
   const label = run.fr ? 'Vérifier le budget d’entraînement' : 'Review training budget'
   const fix = page.getByTestId('fix-setup').and(button(page, label))
+  await field.fill('5')
+  assert(await action(page).isDisabled())
+  await revertDraft(page, field, '256')
+  assert(await action(page).isEnabled())
   await count.fill('64')
   await field.press('ControlOrMeta+a')
   run.populationDraft = []
@@ -110,8 +126,9 @@ async function typePopulation(page, run) {
 }
 
 async function start(page, run, pilots, rounds, { resume = false, screens = 2 } = {}) {
-  if (!resume) await setBudget(page, pilots, rounds)
-  const trigger = resume ? bot(page, 'resume') : action(page)
+  if (resume) await openPanel(page, 'bot')
+  else await setBudget(page, pilots, rounds)
+  const trigger = !resume ? action(page) : run.id === 'memory' ? bot(page, 'resume') : page.getByTestId('dock-resume')
   await trigger.waitFor()
   assert(await trigger.isEnabled())
   const prior = Number(await bot(page, 'total').locator('b').textContent())
@@ -119,7 +136,7 @@ async function start(page, run, pilots, rounds, { resume = false, screens = 2 } 
   const label = resume ? resumeLabel(run.fr) : prior ? nextLabel(run.fr) : run.fr ? 'Démarrer' : 'Start training'
   assert(await trigger.and(button(page, label)).isVisible(), 'Expected ' + label)
   const previous = prior ? savedSeed(await bot(page, 'origin').innerText(), run.fr) : null
-  const fromGeneration = resume ? await rows(page).count() : 0
+  const fromGeneration = resume ? await generation(page) : 0
   const started = performance.now()
   const [worker] = await Promise.all([page.waitForEvent('worker'), trigger.press('Enter')])
   const protocol = new URL(worker.url()).protocol
@@ -148,29 +165,37 @@ async function start(page, run, pilots, rounds, { resume = false, screens = 2 } 
 
 // Seeds have separate roles. Their values can coincide by chance.
 async function trainingReport(page, fr, job) {
-  const completed = await rows(page).count()
+  const completed = await generation(page)
   const line = (fr ? 'générations terminées' : 'generations complete') + ' · ' + trainingLabel(fr, job.trainingSeed)
   const report = page.locator('.run-controls .report')
+  const seed = report.getByTestId('run-seed')
+  assert(await seed.isVisible())
+  assert.equal(await seed.getAttribute('data-seed'), String(job.trainingSeed))
   assert.equal((await report.locator('p').innerText()).split('\n')[0], completed + '/' + job.rounds + ' ' + line)
   job.result = await report.innerText()
 }
 
 // Keep the timeout on stalled progress, not the combined duration of a long level.
-async function completedRows(page, target) {
-  const history = rows(page)
-  for (let n = await history.count(); n < target; n++) {
-    await history.nth(n).waitFor({ state: 'attached' })
+async function completedGenerations(page, target) {
+  for (let n = await generation(page); n < target; n++) {
+    await page.waitForFunction(count =>
+      Number(document.querySelector('[data-testid=dock]')?.dataset.generation) > count, n)
   }
 }
 
-async function finished(page, run, job) {
-  await completedRows(page, job.rounds)
-  await page.getByRole('heading', { name: run.fr ? 'Entraînement terminé' : 'Training complete', exact: true }).waitFor()
-  await trainingReport(page, run.fr, job)
-  assert.equal(await rows(page).count(), job.rounds)
+async function finished(page, run, job, conflict = false) {
+  await completedGenerations(page, job.rounds)
+  if (conflict) {
+    await conflictWarning(page)
+    assert.equal(savedSeed(await bot(page, 'origin').innerText(), run.fr), job.trainingSeed)
+  } else {
+    await page.getByRole('heading', { name: run.fr ? 'Entraînement terminé' : 'Training complete', exact: true }).waitFor()
+    await trainingReport(page, run.fr, job)
+  }
+  assert.equal((await history(page)).length, job.rounds)
   assert.equal(await population(page).inputValue(), String(job.pilots))
   assert.equal(await generations(page).inputValue(), String(job.rounds))
-  assert(await population(page).isEnabled())
+  assert.equal(await population(page).isDisabled(), conflict)
   job.recordings = checkRecordings(await page.evaluate(() => window.journeyRoute), await visible(page).inputValue() !== '0')
 }
 
@@ -199,19 +224,27 @@ async function replacementNotice(page, fr, complete = true) {
 }
 
 async function stoppedChoices(page, fr) {
-  await replacementNotice(page, fr, false)
+  const notice = await replacementNotice(page, fr, false)
+  await openPanel(page, 'bot')
   assert(await bot(page, 'resume').and(button(page, resumeLabel(fr))).isVisible())
+  assert(await page.getByTestId('dock-resume').isVisible())
   const prompt = fr
-    ? 'Un nouveau niveau remplacera la sauvegarde après une génération. Vous pouvez aussi reprendre ce niveau dans Mémoire du bot.'
-    : 'A new level replaces this save after one generation. You can also resume it in Bot memory.'
-  assert((await page.locator('.run-controls .report p').innerText()).endsWith(prompt))
+    ? 'Un nouveau niveau remplacera la sauvegarde après une génération. Vous pouvez aussi reprendre ce niveau.'
+    : 'A new level replaces this save after one generation. You can also resume this level.'
+  assert(notice.includes(prompt))
 }
 
 async function stopTrial(page, run, worker, job) {
   const controls = page.locator('.run-controls')
   await Promise.all([worker.waitForEvent('close'), button(controls, run.fr ? 'Arrêter' : 'Stop').click()])
-  await controls.getByRole('heading', { name: run.fr ? 'Entraînement arrêté' : 'Training stopped', exact: true }).waitFor()
-  assert(await action(page).evaluate(el => el === document.activeElement))
+  const heading = controls.getByRole('heading', { name: run.fr ? 'Entraînement arrêté' : 'Training stopped', exact: true })
+  await heading.waitFor()
+  // The last save can hold the buttons back for a moment. Focus waits on the heading, then moves to Resume.
+  // Without a level to resume, it goes to the main action or stays on the heading.
+  await saved(page)
+  const resume = page.getByTestId('dock-resume')
+  const target = await resume.count() ? resume : await action(page).isEnabled() ? action(page) : heading
+  await target.and(page.locator(':focus')).waitFor()
   assert(await population(page).isEnabled())
   const state = await checkpoint(page, run.fr)
   assert.equal(state.trainingSeed, job.trainingSeed)
@@ -331,6 +364,24 @@ async function seek(page, ms) {
   assert.equal(Number(await timeline(page).inputValue()), ms)
 }
 
+// Hide health on Group, keep it hidden on Compare, then restore it there.
+async function toggleHealth(page, run, show, kind) {
+  const face = page.locator('.flight-portrait')
+  const hidden = async () => {
+    assert.equal(await face.locator('.hp, .meter').count(), 0)
+    assert(await face.locator('canvas').isVisible())
+    assert.equal(await face.getAttribute('data-event'), kind)
+    assert(await face.locator('.reaction span:not(.sign)').isVisible())
+  }
+  if (show) await hidden()
+  const menu = await graphicsMenu(page, run)
+  assert.equal(await menu.health.isChecked(), !show)
+  await menu.health.press('Space')
+  assert.equal(await menu.health.isChecked(), show)
+  await menu.close()
+  if (!show) await hidden()
+}
+
 // Compare the portrait with the lead's own terminal sample, even if another
 // pilot flew longer. Check the paint as well as the accessible result.
 async function ending(page, run, recording, test) {
@@ -343,6 +394,11 @@ async function ending(page, run, recording, test) {
   const sign = test || kind === 'timeout' ? 0 : kind === 'loss' ? -1 : 1
   const face = page.locator('.flight-portrait')
   const paint = async () => digest(await face.locator('canvas').evaluate(canvas => canvas.toDataURL()))
+  // Group left health hidden. Show it again before reading HP around each hit.
+  if (test) {
+    await seek(page, ms)
+    await toggleHealth(page, run, true, kind)
+  }
   await seek(page, 0)
   const start = await paint()
   await seek(page, 100)
@@ -364,6 +420,7 @@ async function ending(page, run, recording, test) {
   assert.equal(await face.getAttribute('data-event'), kind)
   assert.equal(await face.getAttribute('data-sign'), String(sign))
   assert.equal(await face.getAttribute('data-mood'), { loss: 'sad', timeout: 'tired', finish: 'proud' }[kind])
+  assert(await face.locator('.meter').isVisible())
   assert.equal(await face.locator('.hp').innerText(), String(hp))
   const finish = await paint()
   assert.notEqual(finish, start, 'The terminal expression did not change the portrait')
@@ -372,6 +429,7 @@ async function ending(page, run, recording, test) {
   assert.equal(await paint(), start, 'A reverse seek kept the previous expression')
   await seek(page, ms)
   assert.equal(await paint(), finish, 'Revisiting the same ending changed the portrait')
+  if (!test) await toggleHealth(page, run, false, kind)
 }
 
 // Match the attack of the actual source, including the three pitch variants.
@@ -425,8 +483,7 @@ async function soundControls(page, run, recording) {
   await speaker.and(page.locator('[aria-pressed=true]')).waitFor()
   await follow.press('Enter')
   assert.equal((await sound()).starts, 0, 'Enabling sound while paused started a recording')
-  await page.locator('.timeline button').press('Enter')
-  await page.locator('.scene').scrollIntoViewIfNeeded()
+  await playFromTimeline(page, run)
   await page.waitForFunction(() => window.journeySound.loops === 2)
   run.sound = { following: await sound() }
   if (run.fr) await mixer.tap()
@@ -452,10 +509,7 @@ async function soundControls(page, run, recording) {
     await seek(page, Math.max(0, ms - 300))
     await silent()
     const { cues } = await sound()
-    await page.locator('.timeline button').press('Enter')
-    // On a phone the timeline can be a whole screen below the flight.
-    // Playback is intentionally silent until the player scrolls back up.
-    await page.locator('.scene').scrollIntoViewIfNeeded()
+    await playFromTimeline(page, run)
     await page.waitForFunction(() => window.journeySound.loops === 2)
     await page.waitForFunction(t => document.querySelector('.timeline input').valueAsNumber >= t, ms)
     return cues
@@ -500,28 +554,82 @@ async function soundControls(page, run, recording) {
   run.sound.muted = await sound()
 }
 
+async function playFromTimeline(page, run) {
+  const play = page.locator('.timeline > button')
+  if (run.fr) await play.tap()
+  else await play.press('Enter')
+  assert(await page.locator('.scene').evaluate(el => {
+    const box = el.getBoundingClientRect()
+    return box.bottom > 0 && box.top < innerHeight
+  }), 'Play left the cave off screen')
+}
+
+// Do this before visiting Record or seeking. Playwright can scroll a tap
+// target into view, so check the controls before either touch as well.
+async function phonePlayback(page, run) {
+  const compare = page.getByTestId('compare')
+  const before = await page.evaluate(() => scrollY)
+  assert(await compare.evaluate(el => {
+    const box = el.getBoundingClientRect()
+    return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+  }), 'Compare is out of reach')
+  await compare.tap()
+  assert.equal(await compare.getAttribute('aria-pressed'), 'true')
+  assert.equal(await timeline(page).inputValue(), '0', 'Reduced motion started the comparison')
+  const controls = async () => page.evaluate(() => {
+    const buttons = [...document.querySelectorAll('.camera button, .timeline > button, .strip .sound button')]
+    return {
+      scroll: scrollY,
+      buttons: buttons.map(button => {
+        const { left, right, top, bottom } = button.getBoundingClientRect()
+        const at = document.elementFromPoint((left + right) / 2, (top + bottom) / 2)
+        const visible = left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight && button.contains(at)
+        return { label: button.getAttribute('aria-label') ?? button.textContent.trim(), visible }
+      }),
+    }
+  })
+  const ready = await controls()
+  await playFromTimeline(page, run)
+  await page.waitForFunction(() => document.querySelector('.timeline input')?.valueAsNumber > 0)
+  const playing = await controls()
+  run.phonePlayback = { before, ready, playing }
+  for (const state of [ready, playing]) {
+    assert.equal(state.scroll, before, 'Compare or Play scrolled the page')
+    assert.equal(state.buttons.length, 5, 'Expected map, follow, play, sound and mixer')
+    assert(state.buttons.every(item => item.visible), 'Covered flight controls: ' + JSON.stringify(state.buttons))
+  }
+  await timeline(page).press('Home')
+}
+
 // Reuse a paused group and a scrubbed comparison. No extra training or timer.
 async function compactLabels(page, run, replay) {
   if (run.fallback) return
   const viewport = page.viewportSize()
   const labels = replay
-    ? ['.playback .legend > span', '[data-testid=results] h2', '[data-testid=results] h3']
+    ? ['.strip .legend > span', '[data-testid=results] h2', '[data-testid=results] h3']
     : ['label[for=visible-count]', '[data-testid=group-count]', '[data-testid=group-origins]', '[data-testid=route-current]']
-  const selectors = ['#plan-heading', '.scene-label', '.camera button', '.run-controls .actions button', '.report', ...labels]
+  const selectors = ['.scene-label', '.camera button', '.run-controls .actions button', '.report', ...labels]
   try {
     await page.setViewportSize({ width: 320, height: viewport.height })
+    await openPanel(page, replay ? 'results' : 'plan')
+    // The skewed tab backgrounds extend past each button. Check the
+    // actual label boxes against both the viewport and their buttons.
+    selectors.push('#tab-plan > span', '#tab-results > span', '#tab-bot > span')
+    selectors.push('.masthead nav a:first-child > span', '.masthead .profile-link > span')
     await sceneClip(page)
     const clipped = await page.evaluate(selectors => selectors.filter(selector => {
       const nodes = [...document.querySelectorAll(selector)]
       return !nodes.length || nodes.some(el => {
         const box = el.getBoundingClientRect()
         const stage = el.closest('.scene')?.getBoundingClientRect()
+        const tab = el.closest('[role=tab], .masthead nav a')?.getBoundingClientRect()
         return !box.width || !box.height || box.left < 0 || box.right > 320 ||
           el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1 ||
+          (tab && (box.left < tab.left || box.right > tab.right || box.top < tab.top || box.bottom > tab.bottom)) ||
           (stage && (box.left < stage.left || box.right > stage.right || box.top < stage.top || box.bottom > stage.bottom))
       })
     }), selectors)
-    await shot(page.locator('.flight'), run, replay ? 'compact-comparison' : 'compact-training')
+    await shot(page, run, replay ? 'compact-comparison' : 'compact-training')
     assert.deepEqual(clipped, [], 'Missing or clipped labels at 320 CSS pixels')
   } finally {
     await page.setViewportSize(viewport)
@@ -541,24 +649,35 @@ function fullyRandom(page, fr) {
 }
 
 async function checkCourses(page, run) {
+  await openPanel(page, 'bot')
   await bot(page, 'total').waitFor()
   run.initialProfile = {
     ...await page.evaluate(() => window.journeyProfile),
     status: await bot(page, 'status').getAttribute('data-state'),
-    botSelectors: await bot(page, 'select').count(), generations: await rows(page).count(),
+    bots: await bot(page, 'current').count(), generations: (await history(page)).length,
   }
   assert.deepEqual(run.initialProfile, {
     protocol: 'file:', online: false, local: 0, session: 0, databases: 0,
-    status: 'local', botSelectors: 0, generations: 0,
+    status: 'local', bots: 0, generations: 0,
   })
   assert.equal(await page.evaluate(() => localStorage.length), 0, 'First view saved unchosen defaults')
   assert.equal(await bot(page, 'name').inputValue(), 'Pip')
+  assert.equal(await page.getByTestId('account-invite').count(), 0)
+  assert.equal(await page.getByTestId('account-line').count(), 0)
+  await openPanel(page, 'plan')
   run.defaultStyle = await course(page)
   assert.equal(run.defaultStyle, 'chamber')
   assert(await radio(page, run.fr ? 'Salle ouverte' : 'Open chamber').isChecked())
   assert.equal(await radio(page, run.fr ? 'Premier vol' : 'First flight').inputValue(), 'starter')
   assert.equal(await radio(page, run.fr ? 'Virage large' : 'Wide bend').inputValue(), 'breeze')
-  assert.equal(await page.locator('#plan-heading').innerText(), run.fr ? 'Plan d’entraînement' : 'Training plan')
+  const tabs = page.locator('#deck-panel [role=tab]')
+  assert.deepEqual(await tabs.allTextContents(), ['Plan', run.fr ? 'Résultats' : 'Results', 'Bot'])
+  await page.locator('#tab-plan').press('ArrowRight')
+  await page.locator('#tab-results[aria-selected=true]:focus-visible').waitFor()
+  await page.locator('#tab-results').press('ArrowLeft')
+  await page.locator('#tab-plan[aria-selected=true]:focus-visible').waitFor()
+  await closePanel(page)
+  await openPanel(page, 'plan')
   const label = run.fr ? 'Pilotes visibles' : 'Visible pilots'
   assert(await visible(page).and(page.getByRole('spinbutton', { name: label, exact: true })).isVisible())
   assert.equal(await page.locator('label[for="visible-count"]').innerText(), label)
@@ -575,6 +694,7 @@ const shortEdits = [
 ]
 
 async function customCave(page, run) {
+  await openPanel(page, 'plan')
   await radio(page, run.fr ? 'Sur mesure' : 'Custom').check()
   await checkLength(page, 0, 2)
   const seed = page.getByTestId('route-seed')
@@ -591,7 +711,7 @@ async function customCave(page, run) {
 }
 
 async function graphicsOff(page, run) {
-  await page.getByText(run.fr ? 'Affichage du groupe désactivé' : 'Group graphics off', { exact: true }).waitFor()
+  await page.locator('.dark-view').getByText(run.fr ? 'Affichage du groupe désactivé' : 'Group graphics off', { exact: true }).waitFor()
   assert.equal(await page.locator('.scene').count(), 0)
   assert.equal(await visible(page).inputValue(), '0')
   await noGroup(page)
@@ -729,14 +849,49 @@ function countOf(text, attempts) {
   return count
 }
 
-function checkRate(text, successes, attempts) {
-  const percent = text.replace(/\s/g, '').replace(',', '.')
-  assert.match(percent, /^\d+(\.\d+)?%$/)
-  assert(Math.abs(parseFloat(percent) - successes * 100 / attempts) <= 0.051,
-    text + ' disagrees with ' + successes + ' finishes in ' + attempts + ' attempts')
+// Only no finish at all reads 0%, and only a full score reads 100%.
+function checkRate(text, successes, attempts, digits = 1) {
+  const [, bound, number] = text.replace(/\s/g, '').replace(',', '.').match(/^([<>]?)(\d+(?:\.\d+)?)%$/) ?? []
+  assert(number, 'Not a percentage: ' + text)
+  const shown = Number(number)
+  const rate = successes * 100 / attempts
+  const words = text + ' disagrees with ' + successes + ' finishes in ' + attempts + ' attempts'
+  if (bound === '<') assert(rate > 0 && rate < shown, words)
+  else if (bound === '>') assert(rate < 100 && rate > shown, words)
+  else {
+    assert(Math.abs(shown - rate) <= 0.51 / 10 ** digits, words)
+    assert.equal(shown === 0, successes === 0, words)
+    assert.equal(shown === 100, successes === attempts, words)
+  }
 }
 
-async function trainingEvidence(page, fr, pilots, { inherited = false, run } = {}) {
+// The dock, the tab and the panel all quote the latest generation the worker
+// scored, with the flights behind it. Read them at one moment, in case
+// training is still running.
+async function finishRates(page) {
+  const read = await page.evaluate(() => {
+    const text = selector => document.querySelector(selector)?.textContent.trim()
+    const { population, lastSummary } = window.journeyRoute
+    return {
+      population, lastSummary, count: text('[data-testid=finish-count]'), rate: text('[data-testid=finish-rate]'),
+      tab: text('#tab-results em'), dock: text('#open-results .rate b'), dockCount: text('#open-results small'),
+    }
+  })
+  const attempts = read.population * 3
+  const finishes = countOf(read.count, attempts)
+  assert.equal(finishes, Math.round(read.lastSummary.completion * attempts), 'Wrong count for generation ' + read.lastSummary.generation)
+  assert(read.dockCount.endsWith(' · ' + read.count), 'The dock hides the flights behind its rate: ' + read.dockCount)
+  checkRate(read.rate, finishes, attempts)
+  checkRate(read.tab, finishes, attempts, 0)
+  assert.equal(read.dock, read.tab)
+  return read
+}
+
+async function trainingEvidence(page, fr, pilots, options) {
+  return record(page, () => inspectTraining(page, fr, pilots, options))
+}
+
+async function inspectTraining(page, fr, pilots, { inherited = false, run } = {}) {
   const start = page.locator('.activity .start')
   await start.getByRole('heading', { name: fr ? 'Entraînement de la génération 1' : 'Generation 1 training' }).waitFor()
   const text = await start.innerText()
@@ -764,6 +919,7 @@ async function trainingEvidence(page, fr, pilots, { inherited = false, run } = {
   assert.match(resume, fr ? /même plan.*dernière génération sauvegardée/ : /same plan.*last saved generation/)
   if (run) await shot(start, run, inherited ? 'inherited-start' : 'fresh-start')
   await toggle.press('Enter')
+  if (run && !inherited) await shot(page.locator('.activity'), run, 'large-evidence')
   const attempts = pilots * 3
   const finishes = countOf(await start.locator('strong').innerText(), attempts)
   if (run) {
@@ -858,18 +1014,31 @@ async function openReplay(page, run, options = {}) {
   const trigger = options.prompt ? button(page, run.fr ? 'Comparer les vols' : 'Compare flights') : compare
   await trigger.press('Enter')
   assert.equal(await compare.getAttribute('aria-pressed'), 'true')
+  if (options.prompt) {
+    await compare.and(page.locator(':focus-visible')).waitFor()
+    assert(await compare.evaluate(el => {
+      const box = el.getBoundingClientRect()
+      return box.top >= 0 && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth &&
+        parseFloat(getComputedStyle(el).outlineWidth) > 0 && document.documentElement.scrollWidth <= innerWidth
+    }), 'Large text clipped the keyboard focus or overflowed the page')
+    await shot(page, run, 'large-focus')
+  }
   return inspectReplay(page, run, options)
 }
 
 async function inspectReplay(page, { fr }, { inherited = false, earlier = false, pinned = false } = {}) {
   await noGroup(page)
   await page.getByText(fr ? 'Grotte inédite' : 'Unseen cave', { exact: true }).waitFor()
+  await openPanel(page, 'results')
   const results = page.getByTestId('results')
+  await results.waitFor()
+  const rates = await finishRates(page)
   const comparison = await results.innerText()
   assert.equal(await results.locator('dd').count(), 8)
-  const legend = page.locator('.playback .legend')
-  const completed = await rows(page).count()
-  const recent = (await legend.locator('.latest').textContent()).trim()
+  const legend = page.locator('.strip .legend')
+  const completed = await generation(page)
+  const [baseline, recent] = await legend.locator('.early, .latest').evaluateAll(labels =>
+    labels.map(label => [...label.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.data).join('').trim()))
   const recorded = Number(recent.match(/(\d+)$/)?.[1])
   assert(recorded > 0 && (earlier ? recorded < completed : recorded === completed), recent + ' vs ' + completed)
   const tape = await page.evaluate(generation =>
@@ -882,7 +1051,24 @@ async function inspectReplay(page, { fr }, { inherited = false, earlier = false,
   assert(duration > 0 && duration <= tape.latest.timeLimitMs)
   const expected = expectedChampions(fr, inherited, earlier, recorded)
   if (pinned) expected.titles[1] = (fr ? 'Champion enregistré · Gén. ' : 'Recorded champion · Gen ') + recorded
-  const baseline = (await legend.locator('.early').textContent()).trim()
+  const language = fr ? 'fr' : 'en'
+  const outcomes = tape.outcomes.map(({ finished, hp, ms, progress }) => {
+    if (finished) return (fr ? 'Arrivé en ' : 'Finished in ') +
+      (ms / 1000).toLocaleString(language, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' s'
+    const status = hp <= 0 ? (fr ? 'À court de PV,' : 'Out of HP,') : (fr ? 'Inachevé,' : 'Unfinished,')
+    const percent = value => value.toLocaleString(language, { style: 'percent', maximumFractionDigits: 0 })
+    if (progress > 0 && progress < .005) return status + ' <' + (fr ? '\u00a0' : '') + percent(.01)
+    return status + ' ' + percent(Math.min(progress, .99))
+  })
+  assert.deepEqual(await legend.locator('b').allTextContents(), outcomes)
+  const tests = page.locator('.results-panel .versus')
+  for (const [i, side] of ['early', 'latest'].entries()) {
+    const stats = tests.locator('.' + side)
+    const { trials, completion } = tape.tests[i]
+    const finishes = countOf(await stats.locator('span').last().innerText(), trials)
+    assert.equal(finishes / trials, completion)
+    checkRate(await stats.locator('strong').innerText(), finishes, trials)
+  }
   assert.deepEqual([baseline, recent], expected.titles, 'Replay legend')
   const titles = await results.getByRole('heading', { level: 3 }).allTextContents()
   assert.deepEqual(titles.map(s => s.trim()), expected.titles, 'Replay result cards')
@@ -892,6 +1078,12 @@ async function inspectReplay(page, { fr }, { inherited = false, earlier = false,
   if (inherited) assert.match(explanation, fr ? /champion du niveau précédent/ : /previous level’s champion/)
   else if (recorded === 1) assert.match(explanation, fr ? /même champion de la génération 1/ : /same generation 1 champion/)
 
+  const { champions, scores } = await record(page, () => championTable(page, fr, inherited, earlier, recorded, expected, tape))
+  assert(!/NaN|undefined/.test(comparison + champions))
+  return { completed, recorded, rates, comparison, champions, testScores: scores, titles, description, tape }
+}
+
+async function championTable(page, fr, inherited, earlier, recorded, expected, tape) {
   const table = page.getByRole('table', { name: fr ? 'Comparatif des champions' : 'Champion comparison' })
   await table.waitFor()
   const panel = page.locator('.overview section').filter({ has: table })
@@ -913,12 +1105,13 @@ async function inspectReplay(page, { fr }, { inherited = false, earlier = false,
   const rates = table.locator('tbody tr.rate td')
   const failures = table.locator('tbody tr').nth(1).locator('td')
   for (const index of [0, 1]) {
+    const { trials, completion } = tape.tests[index]
+    assert.equal(trials, 8)
     const failed = countOf(await failures.nth(index).innerText(), 8)
+    assert.equal((trials - failed) / trials, completion, expected.titles[index] + ' test finishes')
     checkRate(await rates.nth(index).innerText(), 8 - failed, 8)
   }
-  const champions = await table.innerText()
-  assert(!/NaN|undefined/.test(comparison + champions))
-  return { completed, recorded, comparison, champions, titles, description, tape }
+  return { champions: await table.innerText(), scores: await table.locator('tbody').innerText() }
 }
 
 // The comparison belongs to the last run, even while editing the next one.
@@ -932,6 +1125,7 @@ async function shorterDraft(page, tape, screens) {
   ])
   const recorded = await display()
   await chooseLength(page, 2)
+  await openPanel(page, 'results')
   assert.deepEqual(await display(), recorded, 'Draft length changed the recorded replay')
 }
 
@@ -1011,6 +1205,33 @@ async function previewGraphics(page, run) {
   }
 }
 
+// Narrow screens drop the words beside the mark. Some leave out the link as
+// well, but one that stays on screen must keep its name and still work.
+async function logo(page, run) {
+  const viewport = page.viewportSize()
+  const brand = page.locator('.masthead .brand')
+  const named = page.getByRole('link', { name: 'Darwin’s Drones', exact: true })
+  run.logo = []
+  try {
+    for (const large of [false, true]) {
+      if (large) await largeText(page, run.fr, true)
+      for (const width of [320, 390, 430]) {
+        await page.setViewportSize({ width, height: viewport.height })
+        const visible = await brand.isVisible()
+        run.logo.push({ width, large, visible })
+        assert.equal(await named.count(), Number(visible), 'The logo link has no name at ' + width + ' px')
+        if (visible) assert(await brand.locator('span').isHidden(), 'Expected the mark alone at ' + width + ' px')
+      }
+    }
+    for (const large of [false, true]) assert(run.logo.some(state => state.large === large && state.visible), 'No logo link was checked')
+    await named.press('Enter')
+    await action(page).waitFor()
+  } finally {
+    if (await page.locator('html[data-large]').count()) await largeText(page, run.fr, false)
+    await page.setViewportSize(viewport)
+  }
+}
+
 // Read the definition list as shown. A missing measurement must not turn into zero.
 function namedFields(list) {
   return Object.fromEntries([...list.querySelectorAll('dt')].map(term =>
@@ -1040,6 +1261,7 @@ function positiveRate(display, fr) {
 
 async function runDetails(page, run, { pilots, completed, workers, group }, capture) {
   const labels = meterLabels(run.fr)
+  await openPanel(page, 'results')
   const panel = page.getByTestId('training-performance')
   const toggle = button(panel, labels.details)
   await toggle.press('Enter')
@@ -1053,13 +1275,13 @@ async function runDetails(page, run, { pilots, completed, workers, group }, capt
   assert.equal(fields[labels.workers], String(workers))
   assert.equal(fields[labels.group], group ?? labels.off)
   // The save spans the whole level. Throughput excludes restored generations.
-  const generation = await rows(page).count()
+  const completedGeneration = await generation(page)
   const save = list.getByTestId('run-save')
   assert(await save.isVisible())
-  assert.equal(await save.getAttribute('data-generation'), String(generation))
-  const size = await page.evaluate(gen => window.journeyRoute.saveSizes[gen], generation)
+  assert.equal(await save.getAttribute('data-generation'), String(completedGeneration))
+  const size = await page.evaluate(gen => window.journeyRoute.saveSizes[gen], completedGeneration)
   assert(Number.isInteger(size) && size > 0)
-  const title = (run.fr ? 'Sauvegarde · gén. ' : 'Save · gen ') + generation
+  const title = (run.fr ? 'Sauvegarde · gén. ' : 'Save · gen ') + completedGeneration
   assert.equal(fields[title], counts.format(size) + (run.fr ? ' octets' : ' bytes'))
   positiveRate(fields[labels.game], run.fr)
   assert.equal(fields[labels.fps], labels.waiting)
@@ -1084,13 +1306,16 @@ async function chamber(page, run) {
   // Keep the factory population and display count. Limit this first run to
   // one generation so both columns must show the same first champion.
   const initial = await finishTrial(page, run, 256, 1)
+  run.firstScenery = await page.evaluate(() => window.journeyScenery)
+  assert.equal(run.firstScenery.length, 2)
+  assert.deepEqual(run.firstScenery[1], run.firstScenery[0], 'The first flight painted its cave at two sizes')
   run.completedNotice = await replacementNotice(page, run.fr)
   assert.equal(initial.recordings.firstGroup.generation, 1)
   assert.equal(initial.recordings.firstGroup.trackCount, 12)
   run.initialBot = await selectedBot(page)
   assert.equal(run.initialBot.name, 'Pip')
   assert.equal(await groupEvidence(page, run, 'fresh', 12), 1)
-  await shot(page.locator('.group-info'), run, 'fresh-group')
+  await shot(page.locator('.strip'), run, 'fresh-group')
   await startup(page, run, 'chamber')
   await ending(page, run, initial.recordings.firstGroup, false)
   await soundControls(page, run, initial.recordings.firstGroup)
@@ -1100,18 +1325,14 @@ async function chamber(page, run) {
     pilots: 256, completed: 1, workers: 0, group: '12 / 12',
   }, 'run-details')
   run.firstReplay = await openReplay(page, run, { prompt: true })
-  const compare = page.getByTestId('compare')
-  await compare.and(page.locator(':focus-visible')).waitFor()
-  assert(await compare.evaluate(el => {
-    const box = el.getBoundingClientRect()
-    return box.top >= 0 && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth &&
-      parseFloat(getComputedStyle(el).outlineWidth) > 0 && document.documentElement.scrollWidth <= innerWidth
-  }), 'Large text clipped the keyboard focus or overflowed the page')
-  await shot(page, run, 'large-focus')
-  await shot(page.locator('section.activity'), run, 'large-evidence')
   await largeText(page, run.fr, false)
   await scrollReplay(page, run, 'first', run.firstReplay.tape)
   await ending(page, run, run.firstReplay.tape, true)
+  if (!run.fallback) {
+    await brainPage(page, run, run.initialBot.name)
+    await inspectBrain(page, run, run.initialBot, initial)
+    await trainingPage(page)
+  }
 
   // The first continuation also checks the historical keyboard regression
   // with the locale's usual decimal separator.
@@ -1122,7 +1343,7 @@ async function chamber(page, run) {
   assert.deepEqual(await selectedBot(page), run.initialBot)
   await seek(page, 0)
   assert.equal(await groupEvidence(page, run, 'inherited', 12), 1)
-  await shot(page.locator('.group-info'), run, 'inherited-group')
+  await shot(page.locator('.strip'), run, 'inherited-group')
   for (const n of [3, 2, 1, 12]) {
     await visible(page).fill(String(n))
     assert.equal(await groupEvidence(page, run, 'subset-' + n, n), 1)
@@ -1154,10 +1375,14 @@ async function chamber(page, run) {
   }
 
   // Start the editable course with an independent identity and a clean history.
-  await bot(page, 'new').press('Enter')
+  await release(page, run, run.initialBot)
   await bot(page, 'name').fill('Kite')
-  assert.equal(await bot(page, 'select').inputValue(), '')
-  assert.equal(await rows(page).count(), 0)
+  if (!run.fallback) {
+    await brainPage(page, run, 'Kite')
+    await emptyBrain(page, run.fr)
+    await trainingPage(page)
+  }
+  assert.equal((await history(page)).length, 0)
   assert(await action(page).isEnabled(), 'A new bot inherited a blocked draft')
 }
 
@@ -1230,9 +1455,7 @@ async function pinReplay(page, run, worker) {
   assert(position > 0 && position < before.tape.readings.at(-1).ms)
   await seek(page, position)
   const cards = page.getByTestId('results').locator('dd')
-  const stats = page.locator('table.comparison tbody')
   const values = await cards.allTextContents()
-  const rates = await stats.innerText()
   // The keyboard target can stay mounted after loading, without a generation.
   const load = page.locator('[data-testid="load-latest-replay"][data-generation]')
   assert.equal(await load.count(), 0)
@@ -1248,20 +1471,20 @@ async function pinReplay(page, run, worker) {
   assert.equal(pinned.recorded, before.recorded)
   assert.equal(await timeline(page).inputValue(), String(position))
   assert.deepEqual(await cards.allTextContents(), values)
-  assert.equal(await stats.innerText(), rates)
+  assert.equal(pinned.testScores, before.testScores, 'A paused recording changed its test results')
   const readings = await replayReadings(page, run, pinned.tape, position)
-  await shot(page.locator('.playback'), run, 'pinned')
+  await shot(page.locator('.strip'), run, 'pinned')
   await switchGraphics(page, run, worker, pinned, latest)
   if (fr) await load.tap()
   else await load.press('Enter')
-  const updated = await inspectReplay(page, run)
-  assert.equal(updated.recorded, latest)
   assert.equal(await timeline(page).inputValue(), '0')
   assert.equal(await load.count(), 0)
   if (!fr) {
     const focused = button(page, 'Latest replay loaded').and(page.locator(':focus'))
     assert(await focused.isVisible() && await focused.isDisabled())
   }
+  const updated = await inspectReplay(page, run)
+  assert.equal(updated.recorded, latest)
   run.pinned = { position, recorded: pinned.recorded, title: pinned.titles[1], readings, latest, label }
   await button(page, fr ? 'Groupe' : 'Group').click()
   assert.equal(await visible(page).inputValue(), '12')
@@ -1271,26 +1494,30 @@ async function pinReplay(page, run, worker) {
 async function earlierReplay(page, run, pilots) {
   // Cross a validation boundary, then freeze training while inspecting the
   // cached pair. No group has been rendered for at least one full generation.
-  await completedRows(page, 10)
+  await completedGenerations(page, 10)
   const { paused } = await pause(page, run)
   await graphicsOff(page, run)
   const menu = await graphicsMenu(page, run)
   run.graphics.off = await menu.read(false, true)
   await menu.close()
   run.pausedDetails = await runDetails(page, run, {
-    pilots: Math.round(paused * pilots), completed: await rows(page).count(), workers: 1,
+    pilots: Math.round(paused * pilots), completed: await generation(page), workers: 1,
   })
   run.customStart = await trainingEvidence(page, run.fr, pilots)
   run.earlier = await openReplay(page, run, { earlier: true })
-  assert(await page.locator('.playback .legend .earlier').isVisible())
-  run.validation = await validationEvidence(page, run.fr, pilots, run.earlier.completed)
+  const deferred = run.fr ? 'Sans affichage en direct, la prochaine comparaison peut attendre la fin du niveau.'
+    : 'With live graphics off, the next comparison may wait until the level ends.'
+  assert(await page.locator('.strip .legend').getByText(deferred, { exact: true }).isVisible())
+  await record(page, async () => {
+    run.validation = await validationEvidence(page, run.fr, pilots, run.earlier.completed)
+    await shot(page.locator('.activity .validation'), run, 'validation')
+    assert.equal(await rows(page).count(), run.earlier.completed)
+  })
   const { farthest, latest } = run.earlier.tape
   await seek(page, farthest.ms)
   await scene(page, run, 'last-recorded-scene')
   checkScroll(run.scenes['last-recorded-scene'], farthest.x, latest.screenWidth)
   await shot(page.getByTestId('results'), run, 'last-recorded')
-  await shot(page.locator('.activity .validation'), run, 'validation')
-  assert.equal(await rows(page).count(), run.earlier.completed)
   await button(page, run.fr ? 'Groupe' : 'Group').click()
   await graphicsOff(page, run)
   await action(page).press('Enter')
@@ -1329,16 +1556,13 @@ async function train(page, run) {
       await status.filter({ hasText: run.fr ? /Vol enregistré/ : /Recorded flight/ }).waitFor()
       await page.locator('.dd-stage canvas:visible').first().waitFor()
     } else await graphicsOff(page, run)
-    const before = await rows(page).count()
+    const before = await generation(page)
     // The visibility request can land part-way through a generation. Allow another
     // complete generation with graphics off, including its real result row.
-    await rows(page).nth(before + (n ? 0 : 1)).waitFor({ state: 'attached' })
+    await completedGenerations(page, before + (n ? 1 : 2))
     if (!n) await graphicsOff(page, run)
-    const after = await rows(page).count()
-    const result = await rows(page).nth(after - 1).evaluate(row => [...row.cells].map(cell => cell.textContent))
-    assert.equal(Number(result[0]), after)
-    assert.equal(result.length, 6)
-    run.visibility.push({ visible: n, before, after, result, report: await page.locator('.report').innerText() })
+    const after = await generation(page)
+    run.visibility.push({ visible: n, before, after, report: await page.locator('.report').innerText() })
     assert(page.workers().includes(worker), 'Worker changed during training')
   }
 
@@ -1347,7 +1571,7 @@ async function train(page, run) {
   await seek(page, 0)
   const prior = await groupEvidence(page, run, 'live', 12)
   assert(prior > 1, 'The first generation started with graphics off')
-  const latest = page.locator('.group-info').getByRole('button', {
+  const latest = page.locator('.strip').getByRole('button', {
     name: run.fr ? /Voir le dernier groupe/ : /Show latest group/,
   })
   await latest.press('Enter')
@@ -1355,7 +1579,7 @@ async function train(page, run) {
   assert.equal(await slider.inputValue(), '0')
   const duration = Number(await slider.getAttribute('max'))
   const first = await scene(page, run, 'group-early')
-  await page.locator('.timeline button').press('Space')
+  await playFromTimeline(page, run)
   await page.waitForFunction(() => document.querySelector('.timeline input')?.valueAsNumber >= 200)
   run.frameIntervalsMs = await page.evaluate(frameIntervals)
   assert.notEqual(await scene(page, run, 'group-playing'), first, 'Playing group did not move')
@@ -1382,8 +1606,18 @@ async function train(page, run) {
   await change(1)
   await seek(page, Math.min(350, Math.round(Number(await slider.getAttribute('max')) / 2)))
   await groupEvidence(page, run, 'single', 1)
+  assert(await page.locator('#single-pilot').isVisible())
+  assert.equal(await count.getAttribute('aria-describedby'), 'single-pilot')
   await scene(page, run, 'single')
   const stopped = await stopTrial(page, run, worker, job)
+  // Opening Record during live playback would take the cave off screen.
+  // Check each observed generation against its actual score row once stopped.
+  for (const change of run.visibility) {
+    const result = stopped.scores[change.after - 1]
+    assert.equal(Number(result[0]), change.after)
+    assert.equal(result.length, 6)
+    change.result = result
+  }
   job.recordings = checkRecordings(await page.evaluate(() => window.journeyRoute), true)
   if (testRewards(run)) checkElapsedReward(job, multiplier)
   run.customBot = { id: stopped.id, name: stopped.name }
@@ -1415,7 +1649,7 @@ async function train(page, run) {
   const recovery = await start(page, run, pilots, 100, { resume: true })
   assert.deepEqual(recovery.job.plan, job.plan, 'Custom route or rewards changed on recovery')
   if (testRewards(run)) {
-    await completedRows(page, recovery.job.fromGeneration + 1)
+    await completedGenerations(page, recovery.job.fromGeneration + 1)
     recovery.job.recordings = checkRecordings(await page.evaluate(() => window.journeyRoute), true)
     checkElapsedReward(recovery.job, multiplier)
   }
@@ -1451,21 +1685,12 @@ function checkReadings(fields, fr, ms, frame) {
   return hp
 }
 
-// Fresh comparisons record both commands. Check their displayed percentages
-// at the same positions as HP and memory, including the shorter flight's end.
+// Check both commands, HP and all 16 recorded memory units at the same
+// positions, including a shorter flight holding its final readings.
 async function replayReadings(page, run, tape, pinnedAt) {
   const { fr } = run
+  const signed = new Intl.NumberFormat(fr ? 'fr' : 'en', { signDisplay: 'exceptZero', maximumFractionDigits: 2 })
   const caption = (fr ? 'Mémoire en rediffusion · Gén. ' : 'Replay memory · Gen ') + tape.generation
-  const panel = page.locator('section.activity details').filter({ has: page.getByText(caption, { exact: true }) })
-  const toggle = panel.locator('summary')
-  await toggle.press('Enter')
-  const samples = panel.locator('.sample')
-  await samples.nth(1).waitFor()
-  const columns = await page.locator('table.comparison thead .key').allTextContents()
-  assert.deepEqual(await samples.locator('h3 .key').allTextContents(), columns)
-  const pilots = await samples.all()
-  assert.equal(pilots.length, 2)
-  for (const pilot of pilots) assert.equal(await pilot.locator('.units dd').count(), 16)
   const results = await resultHealth(page, fr)
   const duration = Number(await timeline(page).getAttribute('max'))
   const byTime = {}
@@ -1474,28 +1699,45 @@ async function replayReadings(page, run, tape, pinnedAt) {
     if (pinnedAt !== undefined && ms !== pinnedAt) continue
     if (pinnedAt === undefined) await seek(page, ms)
     else assert.equal(await timeline(page).inputValue(), String(ms))
-    const readings = {}
-    for (const [i, pilot] of pilots.entries()) {
-      const row = pilot.locator('.readings')
-      assert.equal(await row.getAttribute('aria-label'), fr ? 'Commandes et santé' : 'Commands and health')
-      const heading = await pilot.locator('h3').textContent()
-      const fields = await row.evaluate(namedFields)
-      const hp = checkReadings(fields, fr, ms, frames[i])
-      if (ms === duration) {
-        assert.notEqual(heading, byTime[0][columns[i]].heading, 'Replay sample time did not advance')
-        assert.equal(hp, results[i], columns[i] + ' final HP differs from result card')
+    byTime[ms] = await record(page, async () => {
+      const panel = page.locator('.activity details').filter({ has: page.getByText(caption, { exact: true }) })
+      const toggle = panel.locator('summary')
+      await toggle.press('Enter')
+      const samples = panel.locator('.sample')
+      await samples.nth(1).waitFor()
+      const columns = await page.locator('table.comparison thead .key').allTextContents()
+      assert.deepEqual(await samples.locator('h3 .key').allTextContents(), columns)
+      const pilots = await samples.all()
+      assert.equal(pilots.length, 2)
+      const readings = {}
+      for (const [i, pilot] of pilots.entries()) {
+        const row = pilot.locator('.readings')
+        assert.equal(await row.getAttribute('aria-label'), fr ? 'Commandes et santé' : 'Commands and health')
+        const heading = await pilot.locator('h3').textContent()
+        const fields = await row.evaluate(namedFields)
+        const hp = checkReadings(fields, fr, ms, frames[i])
+        assert.equal(frames[i].memory.length, 16)
+        const units = await pilot.locator('.units dd').allInnerTexts()
+        assert.deepEqual(units.map(text => text.trim()), frames[i].memory.map(signed.format),
+          columns[i] + ' memory at worker frame ' + frames[i].t)
+        if (ms === duration) {
+          assert.notEqual(heading, byTime[0][columns[i]].heading, 'Replay sample time did not advance')
+          assert.equal(hp, results[i], columns[i] + ' final HP differs from result card')
+        }
+        readings[columns[i]] = { heading, ...fields }
       }
-      readings[columns[i]] = { heading, ...fields }
-    }
-    byTime[ms] = readings
-    if (ms > 0 && ms < duration && pinnedAt === undefined) await shot(panel, run, 'replay-readings')
+      if (ms > 0 && ms < duration && pinnedAt === undefined) await shot(panel, run, 'replay-readings')
+      await toggle.press('Enter')
+      return readings
+    })
+    assert.equal(await timeline(page).inputValue(), String(ms), 'Record changed the replay position')
   }
-  await toggle.press('Enter')
   return byTime
 }
 
 async function replayRate(page, run, duration) {
   const labels = meterLabels(run.fr)
+  await openPanel(page, 'results')
   const panel = page.getByTestId('training-performance')
   const toggle = button(panel, labels.details)
   await toggle.press('Enter')
@@ -1522,7 +1764,8 @@ async function compare(page, run) {
   const slider = timeline(page)
   assert.deepEqual(await selectedBot(page), run.customBot)
   run.randomStart = await trainingEvidence(page, fr, 32, { inherited: true, run })
-  const current = await openReplay(page, run, { inherited: true })
+  if (fr) await phonePlayback(page, run)
+  const current = await (fr ? inspectReplay : openReplay)(page, run, { inherited: true })
   assert.equal(current.recorded, 3)
   const results = page.getByTestId('results')
   run.results = current.comparison
@@ -1531,6 +1774,9 @@ async function compare(page, run) {
   const duration = Number(await slider.getAttribute('max'))
   assert(duration > 100)
   if (fr) assert.equal(await slider.inputValue(), '0')
+  await seek(page, 0)
+  await playFromTimeline(page, run)
+  await page.waitForFunction(() => document.querySelector('.timeline input')?.valueAsNumber > 0)
   await slider.press('End')
   await slider.press('Home')
   assert.equal(await slider.inputValue(), '0')
@@ -1565,32 +1811,91 @@ async function compare(page, run) {
   await graphicsOff(page, run)
 }
 
+async function trainingPage(page) {
+  const back = page.getByTestId('back-to-training')
+  if (await back.isVisible()) await back.press('Enter')
+  else await page.locator('.masthead nav a:is([href="#/"], [href^="#/?panel="])').press('Enter')
+  await action(page).waitFor()
+}
+
+async function brainPage(page, run, name) {
+  const link = page.locator('.masthead nav a[href="#/bot"]')
+  assert((await link.innerText()).includes(name))
+  if (run.fr) await link.tap()
+  else await link.press('Enter')
+  await page.getByTestId('network-status').waitFor({ state: 'attached' })
+  assert.equal(await page.locator('.hub h1').innerText(), name)
+  assert.deepEqual(await page.locator('.hub nav a').allTextContents(), run.fr
+    ? ['Cerveau', 'Bilan', 'Atelier'] : ['Brain', 'Record', 'Workshop'])
+}
+
 async function editors(page, run) {
   const selected = await selectedBot(page)
-  const navigate = name => page.getByRole('navigation').getByRole('link', { name, exact: true }).press('Enter')
-  await navigate(run.fr ? 'Atelier' : 'Workshop')
+  const job = run.jobs.at(-1)
+  await brainPage(page, run, selected.name)
+  await inspectBrain(page, run, selected, job)
+  await page.locator('a[href="#/workshop"]').press('Enter')
   await page.locator('input[name=name]').fill('Nova')
   await page.locator('input[name=palette][value=lagoon]').check()
-  await page.locator('[data-action=save-look]').click()
+  const save = page.locator('[data-action=save-look]')
+  if (page.viewportSize().width >= 960) {
+    const [bar, button] = await Promise.all([page.getByTestId('back-to-training').boundingBox(), save.boundingBox()])
+    assert(bar.x + bar.width <= button.x, 'Back to training can cover the button that applies a look')
+  }
+  await save.click()
   assert.equal(await page.getByTestId('preview-name').innerText(), 'Nova')
-  await navigate(run.fr ? 'Profil' : 'Profile')
+  await page.locator('nav a[href="#/profile"]').press('Enter')
   await page.getByRole('heading', { name: 'Nova', exact: true }).waitFor()
   await page.locator('input[name=alias]').fill('Orion')
   await page.locator('[data-action=save-profile]').click()
   await page.getByRole('heading', { name: 'Orion', exact: true }).waitFor()
-  await navigate(run.fr ? 'Entraînement' : 'Training')
-  await action(page).waitFor()
-  assert.equal(await rows(page).count(), 3)
+  await trainingPage(page)
+  assert.equal((await history(page)).length, 3)
+  await openPanel(page, 'bot')
   await bot(page, 'look').click()
   await saved(page)
   assert.deepEqual(await selectedBot(page), selected)
   const palette = run.fr ? 'Lagon' : 'Lagoon'
-  await bot(page, 'portrait').and(page.getByRole('img', { name: selected.name + ', ' + palette + ',' })).waitFor()
+  const portrait = bot(page, 'portrait')
+  assert((await portrait.getAttribute('aria-label')).startsWith(selected.name + ', ' + palette + ','))
+  const art = bot(page, 'current').getByRole('img', { name: selected.name + ', ' + palette + ',' })
+  assert(await art.locator('svg').isVisible())
+  assert.equal(await art.getAttribute('aria-label'), await portrait.getAttribute('aria-label'))
+  await openPanel(page, 'results')
   const compare = page.getByTestId('compare')
   await compare.click()
   assert.equal(await compare.getAttribute('aria-pressed'), 'true')
   assert.equal(await page.getByTestId('results').innerText(), run.results)
   run.look = await recordingDescription(page, run.fr, run.randomReplay.seed, run.titles)
+}
+
+async function invitation(page, run) {
+  const { fr } = run
+  const line = page.getByTestId('account-line')
+  for (const [view, place] of [['bot', 'bots'], ['results', 'results']]) {
+    await openPanel(page, view)
+    const invite = page.getByTestId('account-invite').and(page.locator('[data-place=' + place + ']'))
+    assert(await invite.isVisible())
+    assert.match(await invite.innerText(), fr ? /comptes ne sont pas encore ouverts/i : /accounts aren’t open yet/i)
+    assert.equal(await invite.locator('a[href="#/profile"]').count(), 1)
+    assert.equal(await invite.locator('input, form, a:not([href="#/profile"])').count(), 0)
+  }
+  await openPanel(page, 'bot')
+  assert(await line.isVisible())
+  await line.locator('a[href="#/profile"]').press('Enter')
+  const benefits = page.getByTestId('account-benefits')
+  await benefits.waitFor()
+  assert.equal(await benefits.locator('form, input, a[href^="http"], a[href^="mailto:"]').count(), 0)
+  assert.equal(await page.locator('input[type=email], input[type=password], a[href^="mailto:"]').count(), 0)
+  run.invitation = await benefits.innerText()
+  assert.match(run.invitation, fr ? /à venir|prév|plus tard|bientôt/i : /future|planned|later|coming/i)
+  assert.match(run.invitation, fr ? /comptes ne sont pas encore ouverts/i : /accounts aren’t open yet/i)
+  assert.match(run.invitation, fr ? /sauvegardes restent dans ce navigateur/i : /saves stay in this browser/i)
+  assert.match(run.invitation, fr ? /jeu reste gratuit/i : /game stays free/i)
+  assert.match(run.invitation, fr ? /plusieurs bots.*appareils/i : /more bots.*device/i)
+  assert.match(run.invitation, fr ? /e-mail à vérifier/i : /verified email/i)
+  assert.match(run.invitation, fr ? /défi chaque mois/i : /challenge every month/i)
+  await shot(benefits, run, 'account-benefits')
 }
 
 // Measure the drawn outline against the text before and after the focused summary.
@@ -1680,7 +1985,13 @@ async function credits(page, run) {
 }
 
 async function history(page) {
-  return rows(page).evaluateAll(list => list.map(row => [...row.cells].map(cell => cell.textContent)))
+  if (await generation(page) === 0) {
+    await openPanel(page, 'results')
+    assert(await page.locator('.results-panel .empty').isVisible())
+    assert.equal(await page.locator('.results-panel :is(a.more, .versus, .chart)').count(), 0)
+    return []
+  }
+  return record(page, () => rows(page).evaluateAll(list => list.map(row => [...row.cells].map(cell => cell.textContent))))
 }
 
 // Compare only what a player can inspect. Wait for the transaction to commit
@@ -1715,25 +2026,44 @@ async function loadedBot(page, expected) {
   await checkLength(page, expected.total, expected.screens)
   // Saved scores survive a reload or selection. Replay tapes are session-only.
   assert(await page.getByTestId('compare').isDisabled())
-  assert.equal(await page.locator('table.comparison').count(), 0)
   assert.equal(await page.getByTestId('training-performance').count(), 0)
-  assert.equal(await page.locator('.activity .readings').count(), 0)
-  await trainingEvidence(page, false, expected.pilots, { inherited: expected.inherited > 0 })
+  await record(page, async () => {
+    assert.equal(await page.locator('table.comparison').count(), 0)
+    assert.equal(await page.locator('.activity .readings').count(), 0)
+    await inspectTraining(page, false, expected.pilots, { inherited: expected.inherited > 0 })
+  })
+}
+
+async function conflictWarning(page) {
+  await page.getByRole('heading', { name: 'Changed in another tab' }).waitFor()
+  assert.match(await page.getByTestId('dock').innerText(), /unsaved progress will be lost/)
+  await openPanel(page, 'bot')
+  const warning = bot(page, 'status').and(page.getByRole('alert'))
+  assert.equal(await warning.getAttribute('data-state'), 'tab')
+  assert.match(await warning.innerText(), /Another tab changed this bot.*unsaved progress will be lost/)
+  assert(await page.getByTestId('guest-reload').isVisible())
+  assert.equal(await page.getByTestId('guest-retry').count(), 0)
+  assert(await bot(page, 'release').isDisabled())
+  assert.equal(await bot(page, 'retry-save').count(), 0, 'Conflicts cannot overwrite another tab')
+  assert.equal(await action(page).count(), 0)
 }
 
 async function recover(page, run, first) {
   // Keep the original worker alive as a control. A fresh tab in this same
   // profile must restore the committed boundary without any in-memory state.
   const pilots = 64, rounds = 8
+  await openPanel(page, 'plan')
   await radio(page, 'Gentle turns').check()
   await chooseLength(page, 3)
   const editor = await elapsedEditor(page, run)
   await editor.apply('-0.5')
   await editor.close()
   await visible(page).fill('0')
+  // The stale guest worker must stop on its first conflict. Pause just
+  // before the final generation so it can still produce its own final tape.
+  await page.locator('.pace-control select').selectOption('eco')
   const { worker, job } = await start(page, run, pilots, rounds, { screens: 3 })
-  await page.waitForFunction(prior =>
-    Number(document.querySelector('[data-testid=bot-total] b')?.textContent) > prior, first.total)
+  await completedGenerations(page, rounds - 1)
   await pause(page, run)
   await graphicsOff(page, run)
   const partial = await checkpoint(page)
@@ -1741,7 +2071,7 @@ async function recover(page, run, first) {
   assert.equal(partial.id, first.id)
   assert.equal(partial.name, first.name)
   assert.equal(partial.inherited, first.total)
-  assert(partial.scores.length > 0 && partial.scores.length < rounds)
+  assert.equal(partial.scores.length, rounds - 1)
   assert.equal(partial.style, 'gentle')
   assert.equal(partial.screens, 3)
 
@@ -1751,10 +2081,12 @@ async function recover(page, run, first) {
     await loadedBot(restored, partial)
     await restored.reload()
     await loadedBot(restored, partial)
+    await openPanel(restored, 'bot')
     await bot(restored, 'resume').waitFor()
     await shot(bot(restored, 'memory'), run, 'interrupted')
 
     // Recovery must discard the draft budget and course but keep visibility.
+    await openPanel(restored, 'plan')
     await fullyRandom(restored, false).check()
     await chooseLength(restored, 2)
     await setBudget(restored, 16, 1)
@@ -1792,11 +2124,8 @@ async function recover(page, run, first) {
   await page.bringToFront()
   assert(page.workers().includes(worker))
   await action(page).press('Enter')
-  await finished(page, run, job)
+  await finished(page, run, job, true)
   await graphicsOff(page, run)
-  await bot(page, 'status').filter({ hasText: 'Another tab changed this bot' }).waitFor()
-  assert(await bot(page, 'unsaved').isVisible())
-  assert.equal(await bot(page, 'retry-save').count(), 0, 'Conflicts cannot overwrite another tab')
   run.controlOutcomes = await finalOutcomes(page, run)
   assert.deepEqual(run.controlOutcomes, run.recoveredOutcomes)
   // Only discard the stale test copy after comparing it with the saved one.
@@ -1841,45 +2170,26 @@ async function longerCourses(page, run) {
   await scrollReplay(page, run, 'six', replay.tape)
   await page.reload()
   await loadedBot(page, run.longest)
+  await openPanel(page, 'plan')
   assert.deepEqual(await customChoices(page, picks, edits, true), run.longCustom)
-}
-
-// Inject a single failure before the transaction opens, only in this offline
-// test document. Every retry goes to the original IndexedDB implementation.
-function failBotTransaction(mode) {
-  if (location.protocol !== 'file:' || window !== window.top) return
-  const transaction = IDBDatabase.prototype.transaction
-  IDBDatabase.prototype.transaction = function (stores, access, ...rest) {
-    const target = Array.isArray(stores) && stores.includes('bots') && (mode === 'readwrite' || stores.length === 1)
-    if (this.name === 'darwins-drones-bots' && access === mode && target) {
-      IDBDatabase.prototype.transaction = transaction
-      const error = mode === 'readwrite' ? 'QuotaExceededError' : 'InvalidStateError'
-      window.journeyStorageFault = { mode, error }
-      throw new DOMException('Offline journey storage test', error)
-    }
-    return transaction.call(this, stores, access, ...rest)
-  }
 }
 
 async function retryList(page, run, first) {
   const reader = await page.context().newPage()
   try {
-    await reader.addInitScript(failBotTransaction, 'readonly')
+    await reader.addInitScript(failBotOperation, 'readonly')
     await reader.goto(url)
-    const retry = bot(reader, 'retry-list').and(button(reader, 'Retry loading bots'))
+    const retry = reader.getByTestId('guest-retry')
     await retry.waitFor()
     run.listFault = await reader.evaluate(() => window.journeyStorageFault)
     assert.equal(run.listFault.error, 'InvalidStateError')
-    assert(await retry.isEnabled() && await bot(reader, 'name').isEditable())
-    assert.equal(await bot(reader, 'status').getAttribute('role'), 'alert')
-    await bot(reader, 'name').fill('Draft')
+    assert(await retry.isEnabled() && await reader.getByTestId('dock-retry').isVisible())
+    assert.equal(await action(reader).count(), 0, 'Unknown guest slot permitted training')
+    assert.equal(reader.workers().length, 0)
     await retry.press('Enter')
-    const select = bot(reader, 'select')
-    await select.waitFor()
-    assert.equal(await bot(reader, 'name').inputValue(), 'Draft', 'Retry discarded the unsaved draft')
+    await saved(reader)
     assert.equal(await retry.count(), 0)
     // The failed fifth-generation write must have left generation four intact.
-    await select.selectOption(first.id)
     await loadedBot(reader, first)
   } catch (error) {
     await shot(reader, run, 'list-failed').catch(e => report.errors.push(e.message))
@@ -1891,9 +2201,16 @@ async function retryList(page, run, first) {
 }
 
 async function retryCheckpoint(page, run, first) {
-  await page.evaluate(failBotTransaction, 'readwrite')
+  await page.evaluate(failBotOperation, 'readwrite')
   const { job } = await start(page, run, 16, 1)
   await finished(page, run, job)
+  const notice = page.getByTestId('save-notice')
+  await notice.waitFor()
+  assert.equal(await notice.getAttribute('data-reason'), 'quota')
+  assert.match(await notice.getByRole('alert').innerText(), /Storage full.*close or reload.*lose it/)
+  await button(notice, 'Open Bot').press('Enter')
+  await notice.waitFor({ state: 'hidden' })
+  await bot(page, 'status').and(page.locator(':focus')).waitFor()
   const retry = bot(page, 'retry-save').and(button(page, 'Retry save'))
   await retry.waitFor()
   run.saveFault = await page.evaluate(() => window.journeyStorageFault)
@@ -1902,73 +2219,342 @@ async function retryCheckpoint(page, run, first) {
   assert.equal(await bot(page, 'unsaved').getAttribute('role'), 'alert')
   assert.equal(await bot(page, 'status').getAttribute('data-state'), 'tab')
   assert.match(await bot(page, 'status').innerText(), /Storage full/)
-  assert.equal(await bot(page, 'select').inputValue(), first.id)
+  assert.equal((await selectedBot(page)).id, first.id)
   const scores = await history(page)
+  await openPanel(page, 'bot')
   await shot(bot(page, 'memory'), run, 'unsaved')
   await retryList(page, run, first)
   await retry.press('Enter')
   const restored = await checkpoint(page)
   assert.equal(await retry.count(), 0)
   assert.equal(await bot(page, 'unsaved').count(), 0)
+  assert.equal(await notice.count(), 0)
   assert.equal(restored.trainingSeed, job.trainingSeed)
   assert.deepEqual(restored.scores, scores)
   assert(await page.getByTestId('compare').isEnabled(), 'Retry dropped the replay')
   return restored
 }
 
+// A stale, still-running worker must actually stop on conflict. Releasing
+// its identity in another tab cannot let it recreate that bot or replace B.
+async function releaseWhileTraining(page, run, first, second, archive) {
+  const stale = await page.context().newPage()
+  try {
+    await stale.goto(url)
+    await saved(stale)
+    await openPanel(stale, 'plan')
+    await radio(stale, 'First flight').check()
+    await chooseLength(stale, 2)
+    await visible(stale).fill('0')
+    await stale.locator('.pace-control select').selectOption('eco')
+    const { worker, job } = await start(stale, run, 64, 8)
+    await completedGenerations(stale, 1)
+    await pause(stale, run)
+    await saved(stale)
+    const before = await generation(stale)
+    assert(before > 0 && before + 1 < job.rounds)
+    await page.bringToFront()
+    await page.reload()
+    await saved(page)
+    assert.equal((await selectedBot(page)).id, first.id)
+    await release(page, run, first)
+    assert(run.releases.at(-1).levels > 0)
+    await page.reload()
+    await bot(page, 'name').waitFor({ state: 'attached' })
+    assert.equal(await bot(page, 'current').count(), 0, 'Recovered an inactive bot without asking')
+    await chooseLegacy(page, [second], second)
+    await loadedBot(page, second)
+
+    await stale.bringToFront()
+    assert(stale.workers().includes(worker))
+    await Promise.all([worker.waitForEvent('close'), action(stale).press('Enter')])
+    await conflictWarning(stale)
+    const after = await generation(stale)
+    assert.equal(after, before + 1, 'Stale worker continued after its first rejected save')
+    assert.equal(await fingerprint(page, first.id), null)
+    assert.deepEqual(await fingerprint(page, second.id), archive)
+    run.conflict = { before, after, released: first.id, retained: second.id }
+  } finally {
+    await stale.close()
+    await page.bringToFront()
+  }
+}
+
 async function savedBots(page, run) {
-  const select = bot(page, 'select')
   assert.equal(await bot(page, 'name').inputValue(), 'Pip')
   await radio(page, 'First flight').check()
-  await finishTrial(page, run, 16, 4)
+  const starter = await finishTrial(page, run, 16, 4)
   const pip = await checkpoint(page)
   assert.equal(pip.name, 'Pip')
   assert.equal(pip.total, 4)
   assert.equal(pip.style, 'starter')
   await startup(page, run, 'starter')
   run.starter = await trainingEvidence(page, false, pip.pilots)
+  await openPanel(page, 'bot')
   await bot(page, 'rename').click()
   await bot(page, 'name').fill('Aurora')
   await bot(page, 'apply').click()
   const first = { ...pip, name: 'Aurora' }
   run.first = first
   assert.deepEqual(await checkpoint(page), first)
+  await brainPage(page, run, first.name)
+  await inspectBrain(page, run, first, starter)
+  await trainingPage(page)
+
+  const original = await fingerprint(page, first.id)
+  await legacyLibrary(page)
   await page.reload()
   await loadedBot(page, first)
+  assert.deepEqual(await fingerprint(page, first.id), original, 'Single legacy save was rewritten')
 
-  await bot(page, 'new').click()
-  await bot(page, 'name').fill('Mistral')
-  assert.equal(await select.inputValue(), '')
-  assert.equal(await rows(page).count(), 0)
-  await radio(page, 'Wide bend').check()
-  await finishTrial(page, run, 16, 3)
-  const second = await checkpoint(page)
-  run.second = second
+  const { handle } = await captureBot(page, first.id)
+  let breeze
+  try {
+    await release(page, run, first)
+    await bot(page, 'name').fill('Mistral')
+    assert.equal((await history(page)).length, 0)
+    await openPanel(page, 'plan')
+    await radio(page, 'Wide bend').check()
+    breeze = await finishTrial(page, run, 16, 3)
+    run.second = await checkpoint(page)
+    await legacyLibrary(page, handle)
+  } finally {
+    await handle.dispose()
+  }
+  const second = run.second
   assert.notEqual(first.id, second.id)
   assert.equal(second.name, 'Mistral')
   assert.equal(second.total, 3)
   assert.equal(second.style, 'breeze')
   run.breeze = await trainingEvidence(page, false, second.pilots)
-  await shot(bot(page, 'memory'), run, 'two-bots')
-
-  // Selecting A without saving it leaves B as the most recent durable save.
-  await select.selectOption(first.id)
+  const archive = await fingerprint(page, second.id)
+  await page.goto(url)
+  await page.reload()
+  await bot(page, 'chooser').waitFor()
+  await shot(bot(page, 'chooser'), run, 'two-bots')
+  assert.deepEqual(await fingerprint(page, first.id), original)
+  assert.deepEqual(await fingerprint(page, second.id), archive)
+  await chooseLegacy(page, [first, second], first)
   await loadedBot(page, first)
   await page.reload()
-  await loadedBot(page, second)
-  await select.selectOption(first.id)
   await loadedBot(page, first)
+  assert.deepEqual(await fingerprint(page, first.id), original)
+  assert.deepEqual(await fingerprint(page, second.id), archive)
+  await leaveWorkshop(page, run, first)
   const unlocked = await retryCheckpoint(page, run, first)
   assert.equal(unlocked.id, first.id)
   assert.equal(unlocked.total, 5)
   await checkLength(page, unlocked.total, 2, true)
+  await openPanel(page, 'bot')
   await shot(bot(page, 'memory'), run, 'unlocked')
   await page.reload()
   await loadedBot(page, unlocked)
   await recover(page, run, unlocked)
   await longerCourses(page, run)
-  await select.selectOption(second.id)
+  assert.deepEqual(await fingerprint(page, second.id), archive, 'Training changed an inactive legacy bot')
+  await releaseWhileTraining(page, run, first, second, archive)
+  await page.reload()
   await loadedBot(page, second)
+  await brainPage(page, run, second.name)
+  await inspectBrain(page, run, second, breeze, true)
+}
+
+// Exercise the tab-only fallback without denying access to the primary
+// phone page or its completed, persisted training run.
+async function deniedStorage(page, run, savedBot) {
+  const before = await fingerprint(page, savedBot.id)
+  assert(before)
+  const tab = await page.context().newPage()
+  const local = run.tabOnly = { fr: true, jobs: [], workerStarts: 0 }
+  tab.on('worker', () => { local.workerStarts++ })
+  try {
+    await tab.addInitScript(denyBotStorage)
+    await tab.goto(url)
+    const notice = tab.getByTestId('save-notice')
+    await notice.waitFor()
+    assert.equal(await notice.getAttribute('data-reason'), 'memoryOnly')
+    local.warning = await notice.getByRole('alert').innerText()
+    assert.match(local.warning, /ne permet pas la sauvegarde.*cet onglet uniquement.*fermez ou actualisez.*perdrez/)
+    assert((await tab.evaluate(() => window.journeyDenied)) > 0)
+    await button(notice, 'Ouvrir Bot').tap()
+    const status = bot(tab, 'status')
+    await status.and(tab.locator(':focus')).waitFor()
+    assert(await notice.isVisible())
+    assert.equal(await status.getAttribute('data-state'), 'tab')
+    assert.equal(await bot(tab, 'current').count(), 0)
+    await bot(tab, 'name').fill('Brume')
+    await visible(tab).fill('0')
+    const { job } = await start(tab, local, 16, 1)
+    await finished(tab, local, job)
+    await openPanel(tab, 'bot')
+    const selected = await selectedBot(tab)
+    assert.equal(selected.name, 'Brume')
+    assert.notEqual(selected.id, savedBot.id)
+    assert.equal(await bot(tab, 'total').locator('b').textContent(), '1')
+    assert.equal(await bot(tab, 'memory').getAttribute('data-slot'), 'occupied')
+    assert.equal(await status.getAttribute('data-state'), 'tab')
+    assert.equal(await bot(tab, 'retry-save').count(), 0)
+    assert(await bot(tab, 'unsaved').isVisible())
+    assert.equal(await tab.getByTestId('account-line').count(), 0)
+    assert(await action(tab).and(button(tab, nextLabel(true))).isEnabled())
+    const continued = await start(tab, local, 16, 1)
+    assert.equal(continued.job.mode, 'continue')
+    await finished(tab, local, continued.job)
+    assert.deepEqual(await selectedBot(tab), selected)
+    assert.equal(await bot(tab, 'total').locator('b').textContent(), '2')
+    assert.equal(await status.getAttribute('data-state'), 'tab')
+    assert.equal(local.workerStarts, 2)
+    assert.equal(await notice.getByRole('alert').innerText(), local.warning)
+    assert.equal(await fingerprint(page, selected.id), null)
+    await shot(tab, run, 'storage-denied')
+  } catch (error) {
+    await shot(tab, run, 'storage-denied-failed').catch(e => report.errors.push(e.message))
+    throw error
+  } finally {
+    await tab.close()
+    await page.bringToFront()
+  }
+  assert.deepEqual(await fingerprint(page, savedBot.id), before, 'Tab-only training changed the saved bot')
+}
+
+// Some browsers expose indexedDB and refuse to open it. SecurityError always
+// means that storage is off. UnknownError can also hide a real save, so only the
+// player may go on without it, and Retry must still bring it back.
+async function refusedStorage(page, run, savedBot) {
+  const { fr } = run
+  const before = await fingerprint(page, savedBot.id)
+  assert(before)
+  const press = control => fr ? control.tap() : control.press('Enter')
+  run.refused = []
+  for (const [by, error, reason] of [['throw', 'SecurityError', 'memoryOnly'], ['event', 'UnknownError', 'tabOnly']]) {
+    const tab = await page.context().newPage()
+    const local = { fr, by, error, jobs: [], workerStarts: 0 }
+    run.refused.push(local)
+    tab.on('worker', () => { local.workerStarts++ })
+    try {
+      await tab.addInitScript(refuseBotOpen, { by, error })
+      await tab.goto(url)
+      const notice = tab.getByTestId('save-notice')
+      if (by === 'event') {
+        const play = tab.getByTestId('dock-tab-only')
+        const retry = tab.getByTestId('dock-retry')
+        const offered = async () => {
+          await play.waitFor()
+          assert(await retry.isEnabled())
+          assert(await tab.getByTestId('guest-retry').isVisible() && await tab.getByTestId('guest-tab-only').isVisible())
+          assert.equal(await action(tab).count(), 0, 'An unread save permitted training')
+          assert.equal(await notice.count(), 0)
+          const text = await tab.getByTestId('dock').innerText()
+          assert.match(text, fr ? /Aucune sauvegarde n’a changé.*perdrez ce bot si vous fermez ou actualisez cet onglet/s
+            : /No save was changed.*lose that bot if you close or reload this tab/s)
+          return text
+        }
+        local.offer = await offered()
+        await shot(tab, run, 'storage-refused')
+        const opens = await tab.evaluate(() => window.journeyOpens)
+        await press(retry)
+        await tab.waitForFunction(count => window.journeyOpens > count, opens)
+        assert.equal(await offered(), local.offer)
+        await tab.evaluate(() => { window.journeyAllowed = true })
+        await press(retry)
+        await saved(tab)
+        assert.deepEqual(await selectedBot(tab), { id: savedBot.id, name: savedBot.name })
+        assert.equal(await play.count(), 0)
+        await tab.reload()
+        await offered()
+        await press(play)
+        await action(tab).and(tab.locator(':focus')).waitFor()
+      }
+      await notice.waitFor()
+      assert.equal(await notice.getAttribute('data-reason'), reason)
+      local.warning = await notice.getByRole('alert').innerText()
+      assert.match(local.warning, fr ? /cet onglet uniquement.*fermez ou actualisez.*perdrez/ : /this tab only.*close or reload.*lose it/)
+      assert.equal(await tab.getByTestId('dock-retry').count(), 0)
+      // Storage that comes back must not turn this bot into a second save.
+      const opens = await tab.evaluate(() => {
+        window.journeyAllowed = true
+        return window.journeyOpens
+      })
+      assert(opens > 0)
+      await visible(tab).fill('0')
+      const { job } = await start(tab, local, 16, 1)
+      await finished(tab, local, job)
+      await openPanel(tab, 'bot')
+      const selected = await selectedBot(tab)
+      assert.notEqual(selected.id, savedBot.id)
+      assert.equal(await bot(tab, 'status').getAttribute('data-state'), 'tab')
+      assert.equal(await bot(tab, 'retry-save').count(), 0)
+      assert(await bot(tab, 'unsaved').isVisible())
+      // The desktop panel covers the same warning, so only the phone repeats it above the dock.
+      if (fr) assert.equal(await notice.getAttribute('data-reason'), reason)
+      else assert.equal(await notice.count(), 0)
+      assert.equal(local.workerStarts, 1)
+      assert.equal(await tab.evaluate(() => window.journeyOpens), opens, 'A bot that stays in this tab reached the database')
+      assert.equal(await fingerprint(page, selected.id), null)
+    } catch (error) {
+      await shot(tab, run, 'storage-refused-failed').catch(e => report.errors.push(e.message))
+      throw error
+    } finally {
+      await tab.close()
+      await page.bringToFront()
+    }
+  }
+  assert.deepEqual(await fingerprint(page, savedBot.id), before, 'Playing without storage changed the saved bot')
+}
+
+// Asks to close the tab the way a player would. Only a page at risk answers.
+async function leave(tab, really) {
+  const [dialog] = await Promise.all([tab.waitForEvent('dialog'), tab.close({ runBeforeUnload: true })])
+  assert.equal(dialog.type(), 'beforeunload')
+  if (!really) return dialog.dismiss()
+  await Promise.all([tab.waitForEvent('close'), dialog.accept()])
+}
+
+// The Workshop has its own address and can put a look on the bot. Its tab must
+// warn about a write that is waiting or failed, without a visit to Training.
+async function leaveWorkshop(page, run, savedBot) {
+  const before = await fingerprint(page, savedBot.id)
+  run.workshopExit = []
+  for (const [fault, prepare, words, palette] of [
+    ['waiting', stallBotStorage, 'Saving…', 'lagoon'], ['failed', failBotOperation, 'This tab only', 'mint'],
+  ]) {
+    const tab = await page.context().newPage()
+    try {
+      await tab.goto(url + '#/workshop')
+      // A reload drops the look: the player hasn't chosen to keep a profile here.
+      const wear = tab.getByTestId('hub-look').and(tab.locator(':enabled'))
+      const pick = async () => {
+        await tab.locator('input[name=palette][value=' + palette + ']').check()
+        await tab.locator('[data-action=save-look]').click()
+        await wear.waitFor()
+      }
+      await pick()
+      assert.equal(await tab.getByTestId('dock').count(), 0, 'Training was opened first')
+      // The page has had a real click, so a warning could show here. Nothing is at risk yet.
+      const early = dialog => {
+        report.errors.push('Unexpected ' + dialog.type() + ' before the look changed')
+        return dialog.accept()
+      }
+      tab.on('dialog', early)
+      await tab.reload()
+      tab.off('dialog', early)
+      assert.equal(await tab.evaluate(() => location.hash), '#/workshop')
+      await pick()
+      await tab.evaluate(prepare, 'readwrite')
+      await wear.click()
+      const status = tab.locator('.hub header p').filter({ hasText: words })
+      await status.waitFor()
+      await leave(tab, false)
+      assert(await status.isVisible(), 'The tab closed or lost its bot')
+      assert.equal(await tab.getByTestId('dock').count(), 0)
+      await leave(tab, true)
+      run.workshopExit.push({ fault, words })
+    } finally {
+      if (!tab.isClosed()) await tab.close()
+      await page.bringToFront()
+    }
+  }
+  assert.deepEqual(await fingerprint(page, savedBot.id), before)
 }
 
 async function journey(page, run) {
@@ -1978,6 +2564,8 @@ async function journey(page, run) {
   }
   await page.goto(url)
   await action(page).waitFor()
+  run.landing = await landing(page)
+  if (run.id === 'desktop' || run.fr) await shot(page, run, 'landing')
   assert.equal(await page.locator('html').getAttribute('lang'), run.fr ? 'fr' : 'en')
   assert.equal(await page.locator('html[data-reduced]').count(), Number(run.fr))
   assert.equal(page.workers().length, 0)
@@ -1989,9 +2577,11 @@ async function journey(page, run) {
   if (run.id === 'memory') return savedBots(page, run)
 
   await previewGraphics(page, run)
+  if (!run.fallback) await logo(page, run)
   if (!run.fallback) await typePopulation(page, run)
   await chamber(page, run)
   await train(page, run)
+  await openPanel(page, 'plan')
   await fullyRandom(page, run.fr).check()
   assert.equal(await page.locator('.planner').count(), 0)
   assert.equal(await page.getByTestId('route-choice').count(), 0)
@@ -2012,8 +2602,15 @@ async function journey(page, run) {
   assert.equal(random.plan.style, 'random')
   await compare(page, run)
   await editors(page, run)
+  await invitation(page, run)
   if (!run.fallback) await credits(page, run)
-  assert.equal(run.workerStarts, run.jobs.length, 'Unexpected worker launch')
+  await brainPage(page, run, next.name)
+  await inspectBrain(page, run, next, random)
+  await page.reload()
+  await inspectBrain(page, run, next, random, true)
+  if (run.fr) await deniedStorage(page, run, next)
+  if (!run.fallback) await refusedStorage(page, run, next)
+  assert.equal(run.workerStarts, run.jobs.length + run.inspections.length, 'Unexpected worker launch')
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Horizontal overflow')
 }
 
@@ -2023,7 +2620,7 @@ async function scenario(id, fr, fallback) {
   const launchMode = fallback ? 'fallback' : 'chromium-default'
   const args = fallback ? ['--disable-webgl'] : []
   const ignoreDefaultArgs = fallback ? ['--enable-unsafe-swiftshader'] : []
-  const run = { id, fr, fallback, viewport, launchMode, args, ignoreDefaultArgs, jobs: [], visibility: [], scenes: {}, shots: {} }
+  const run = { id, fr, fallback, viewport, launchMode, args, ignoreDefaultArgs, jobs: [], inspections: [], visibility: [], scenes: {}, shots: {} }
   run.remoteAttempts = { http: 0, https: 0, ws: 0, wss: 0 }
   report.runs.push(run)
   const fail = message => report.errors.push(id + ' ' + message)
@@ -2056,7 +2653,8 @@ async function scenario(id, fr, fallback) {
       return route.abort()
     })
     await context.addInitScript(observeRenderer)
-    await context.addInitScript(observeRoutes)
+    await context.addInitScript(observeScenery)
+    await context.addInitScript(observeRoutes, offsets)
     await context.addInitScript(observeSound, clipAttacks())
     page = await context.newPage()
     return storage

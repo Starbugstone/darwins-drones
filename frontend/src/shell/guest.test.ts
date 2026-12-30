@@ -1,0 +1,426 @@
+import { readFileSync } from 'node:fs'
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, expect, it, vi } from 'vitest'
+import { createSSRApp, h, type Component } from 'vue'
+import { renderToString } from 'vue/server-renderer'
+import type { BotMeta } from '../bot-store'
+import BotMemory from '../components/BotMemory.vue'
+import RunControls from '../components/RunControls.vue'
+import Bot from '../pages/Bot.vue'
+import { startTraining } from '../runtime'
+import { useSession } from '../session'
+import { defaultConfig } from '../types'
+import AccountBenefits from './AccountBenefits.vue'
+import { useGuestView } from './guestView'
+import { lifetimeWords } from './lifetime'
+import { saveLabel } from './saveLabel'
+
+vi.mock('../runtime', () => ({ startTraining: vi.fn() }))
+vi.mock('../bot-store', () => ({ listBots: vi.fn(), loadBot: vi.fn(), saveBot: vi.fn() }))
+vi.mock('vue-router', async original => ({ ...await original<typeof import('vue-router')>(), useRoute: () => ({ name: 'bot', query: {} }) }))
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  vi.clearAllMocks()
+})
+
+const bot = (id: string, name = 'Pip', done = true): BotMeta => ({
+  id: id.padStart(8, '0'), name, seed: 8, total: 14, revision: 5, updated: 500, done,
+  config: defaultConfig(), generation: 10, history: [], size: 1,
+})
+type Guest = NonNullable<ReturnType<typeof useSession>['memory']['guest']>
+function slot(status: Guest['status'], options: Partial<Guest> & { selected?: BotMeta, saving?: 'saved' | 'tab' | 'failed' | 'local', issue?: 'conflict' | 'quota' } = {}) {
+  const { selected, saving = selected ? 'saved' : 'local', issue, ...guest } = options
+  const session = useSession()
+  session.memory = {
+    guest: { status, choices: [], archived: 0, memoryOnly: false, ...guest },
+    selected, id: selected?.id ?? '', bots: selected ? [selected] : [], status: saving, issue,
+    unsaved: saving === 'tab' && selected ? [selected.id] : [],
+  }
+  return session
+}
+// Links keep their words and page name, without a router.
+const RouterLink = { props: ['to'], render() { return h('a', { href: '#' + this.to?.name }, this.$slots.default?.()) } } as Component
+const render = (page: Component, lang: string, props = {}) =>
+  renderToString(createSSRApp(page, { lang, ...props }).component('RouterLink', RouterLink))
+const dock = (lang: string) => render(RunControls, lang, { config: defaultConfig(), comparing: false })
+const languages = ['en', 'fr'] as const
+
+it.each(languages)('gives a guest one bot, says what an account will add and sells nothing in %s', async lang => {
+  slot('occupied', { selected: bot('a1b2c3d4', 'Nova'), archived: 2 })
+  const panel = await render(BotMemory, lang)
+  expect(panel).toContain('data-testid="bot-current" data-id="a1b2c3d4"')
+  expect(panel).toContain('Nova')
+  expect(panel).toMatch(lang === 'fr' ? /(?:alt|aria-label)="Nova, [^"]*, sans accessoire"/ : /(?:alt|aria-label)="Nova, [^"]*, no accessory"/)
+  expect(panel).not.toMatch(/bot-new|bot-list|bot-option|bot-choose/)
+  expect(panel).toContain(lang === 'fr' ? '2 anciens bots restent sur cet appareil, inchangés' : '2 older bots stay on this device, unchanged')
+  const invite = panel.match(/data-testid="account-invite".*?<\/section>/s)![0]
+  expect(invite).toContain('data-place="bots"')
+  expect(invite).toContain(lang === 'fr' ? 'vous gardez un seul bot, avec tout l’entraînement' : 'you keep one bot, with all the training')
+  expect(invite).toContain(lang === 'fr' ? 'Les comptes ne sont pas encore ouverts' : 'Accounts aren’t open yet')
+
+  const offer = await render(AccountBenefits, lang)
+  expect(offer).toContain(lang === 'fr' ? 'Les comptes ne sont pas encore ouverts' : 'Accounts aren’t open yet')
+  expect(offer.match(lang === 'fr' ? /Prévu/g : /Planned/g)).toHaveLength(2)
+  // Each benefit carries its own label, so the monthly race and its cosmetics never read as open.
+  const benefits = offer.match(/<article.*?<\/article>/gs)!
+  expect(benefits).toHaveLength(2)
+  for (const benefit of benefits) expect(benefit).toMatch(lang === 'fr' ? /<em[^>]*>Prévu</ : /<em[^>]*>Planned</)
+  expect(benefits[1]).toContain(lang === 'fr' ? 'Récompenses cosmétiques' : 'Cosmetic rewards')
+  expect(panel).not.toMatch(/cosmetic|cosmétique/i)
+  for (const html of [invite, offer]) {
+    expect(html).not.toMatch(/<(?:form|input|button)/)
+    expect(html).not.toMatch(/\bfive bots|cinq bots|\b5 bots/i)
+  }
+})
+
+it.each(languages)('invites a guest only between levels, after a save, in %s', async lang => {
+  const AccountInvite = (await import('./AccountInvite.vue')).default
+  const session = slot('occupied', { selected: bot('a', 'Nova') })
+  const invite = () => render(AccountInvite, lang, { place: 'results' })
+  expect(await invite()).toContain('Nova')
+  session.phase = 'running'
+  expect(await invite()).not.toContain('account-invite')
+  session.phase = 'done'
+  slot('occupied', { selected: bot('a', 'Nova'), saving: 'tab', issue: 'quota' })
+  expect(await invite()).not.toContain('account-invite')
+  slot('empty')
+  expect(await invite()).not.toContain('account-invite')
+  slot('blocked', { selected: bot('a', 'Nova') })
+  expect(await invite()).not.toContain('account-invite')
+  slot('occupied', { selected: bot('a', 'Nova') }).checkpointMissed = true
+  expect(await invite()).not.toContain('account-invite')
+  expect(await render(AccountInvite, lang, { place: 'dock' })).not.toContain('account-line')
+})
+
+it.each(languages)('never says progress is kept when only this tab has it in %s', async lang => {
+  const fr = lang === 'fr'
+  const kept = fr ? /sauvegardes restent dans ce navigateur|vous gardez/ : /[Ss]aves stay in this browser|you keep/
+  const wear = fr ? 'Copier le style de l’atelier' : 'Copying a workshop look'
+  const lost = fr ? 'Si vous fermez ou actualisez cet onglet, vous le' : 'If you close or reload this tab, you’ll lose it'
+  slot('occupied', { selected: bot('a', 'Nova') })
+  const safe = await render(AccountBenefits, lang)
+  expect(safe).toMatch(kept)
+  expect(safe).not.toContain('profile-unsaved')
+  expect(await render(BotMemory, lang)).toContain((fr ? 'Les sauvegardes restent dans ce navigateur. ' : 'Saves stay in this browser. ') + wear)
+  const cases = [
+    ['memoryOnly', () => slot('occupied', { selected: bot('a', 'Nova'), memoryOnly: true, saving: 'tab' })],
+    ['tabOnly', () => slot('occupied', { selected: bot('a', 'Nova'), memoryOnly: true, tabOnly: 'chosen', saving: 'tab' })],
+    ['quota', () => slot('occupied', { selected: bot('a', 'Nova'), saving: 'tab', issue: 'quota' })],
+    ['conflict', () => slot('blocked', { selected: bot('a', 'Nova'), saving: 'tab', issue: 'conflict' })],
+    ['tab', () => slot('occupied', { selected: bot('a', 'Nova'), saving: 'tab' })],
+    ['missed', () => { slot('occupied', { selected: bot('a', 'Nova') }).checkpointMissed = true }],
+  ] as const
+  for (const [reason, arrange] of cases) {
+    // Rendering on the server stops the guest view's watcher, so each case needs a new store.
+    setActivePinia(createPinia())
+    arrange()
+    const offer = await render(AccountBenefits, lang)
+    expect(offer).toContain(`data-testid="profile-unsaved" data-reason="${reason}"`)
+    expect(offer).toContain(lost)
+    expect(offer).toContain(fr ? 'Les comptes ne sont pas encore ouverts' : 'Accounts aren’t open yet')
+    const panel = await render(BotMemory, lang)
+    expect(offer + panel).not.toMatch(kept)
+    expect(panel).toContain(wear)
+  }
+})
+
+it.each(languages)('sends a guest to the Bot panel instead of promising a save it could not open or check in %s', async lang => {
+  const fr = lang === 'fr'
+  const kept = fr ? /sauvegardes restent dans ce navigateur|vous gardez/ : /[Ss]aves stay in this browser|you keep/
+  const check = fr ? 'Vérifiez votre sauvegarde dans le panneau Bot' : 'Check your save in the Bot panel'
+  const cases = [
+    ['unreadable', () => slot('blocked', { saving: 'failed' })],
+    ['damaged', () => slot('blocked', { saving: 'failed', incompatible: bot('dead', 'Comet') })],
+    ['refused', () => slot('blocked', { selected: bot('a', 'Nova') })],
+    // The page keeps its last answer while the slot is read again.
+    ['retrying', () => { useGuestView(); slot('blocked', { saving: 'failed' }); slot('checking') }],
+  ] as const
+  for (const [name, arrange] of cases) {
+    setActivePinia(createPinia())
+    arrange()
+    const offer = await render(AccountBenefits, lang)
+    expect(offer, name).toContain(check)
+    expect(offer, name).toContain(fr ? 'Ouvrir Bot' : 'Open Bot')
+    expect(offer, name).not.toContain('profile-unsaved')
+    expect(offer + await render(BotMemory, lang), name).not.toMatch(kept)
+  }
+  // Nothing is known before the first read, so nothing is promised or wrong yet.
+  setActivePinia(createPinia())
+  slot('checking')
+  const first = await render(AccountBenefits, lang)
+  expect(first).not.toMatch(kept)
+  expect(first).not.toContain(check)
+})
+
+it.each(languages)('asks which of several older bots to train, without picking one, in %s', async lang => {
+  slot('choose', { choices: [bot('a', 'Nova'), bot('b', 'Biscuit')], archived: 2 })
+  const panel = await render(BotMemory, lang)
+  expect(panel).toContain('Nova')
+  expect(panel).toContain('Biscuit')
+  expect(panel.match(/type="radio"/g)).toHaveLength(2)
+  expect(panel).not.toContain('checked')
+  expect(panel.match(/<button[^>]*data-testid="bot-choose"[^>]*>/)![0]).toContain('disabled')
+  expect(panel).toContain(lang === 'fr' ? 'Les autres restent enregistrés sur cet appareil, inchangés' : 'The others stay saved on this device, unchanged')
+  expect(panel).not.toMatch(/bot-name|bot-release/)
+  // The price of changing later comes before the first bot in the list.
+  const cost = panel.indexOf(lang === 'fr' ? 'il faudra effacer le bot choisi et perdre sa progression' : 'you’d have to erase the bot you chose and lose its progress')
+  expect(cost).toBeGreaterThan(0)
+  expect(cost).toBeLessThan(panel.indexOf('type="radio"'))
+  const report = await dock(lang)
+  expect(report).toContain(lang === 'fr' ? 'Choisissez votre bot' : 'Choose your bot')
+  expect(report).not.toContain('training-action')
+  expect(await render(Bot, lang)).toContain('data-testid="bot-chooser"')
+  expect(startTraining).not.toHaveBeenCalled()
+})
+
+it.each(languages)('offers older bots beside a new one once the place is free in %s', async lang => {
+  slot('empty', { choices: [bot('b', 'Biscuit')], archived: 1 })
+  const panel = await render(BotMemory, lang)
+  expect(panel).toContain('data-testid="bot-name"')
+  expect(panel).toContain('Biscuit')
+  expect(panel).toContain(lang === 'fr' ? 'Ou reprenez un ancien bot' : 'Or bring back an older bot')
+  expect(await dock(lang)).toContain('training-action')
+})
+
+it.each(languages)('blocks play on unreadable saves and offers another read, never a new bot, in %s', async lang => {
+  slot('blocked', { saving: 'failed' })
+  const panel = await render(BotMemory, lang)
+  expect(panel).toContain('data-testid="guest-retry"')
+  expect(panel).toMatch(/role="alert"[^>]*>\s*(?:Couldn’t read the bots|Impossible de lire les bots)/)
+  expect(panel).not.toMatch(/bot-name|bot-release|bot-total|bot-retry-list/)
+  const report = await dock(lang)
+  expect(report).toContain('data-testid="dock-retry"')
+  expect(report).not.toContain('training-action')
+})
+
+it.each(languages)('admits another tab may have saved when a bot that was open is refused in %s', async lang => {
+  slot('blocked', { selected: bot('a', 'Nova') })
+  const panel = await render(BotMemory, lang)
+  expect(panel).toContain('data-testid="guest-retry"')
+  expect(panel).toContain(lang === 'fr' ? 'ouvrir la dernière version enregistrée' : 'open the latest save')
+  expect(panel).not.toMatch(/Nothing was changed|Rien n’a été modifié/)
+  slot('blocked', { selected: bot('a', 'Nova'), saving: 'tab', issue: 'quota' })
+  expect(await render(BotMemory, lang)).toContain(lang === 'fr' ? 'garde la progression non enregistrée' : 'keeps its unsaved progress')
+})
+
+it.each(languages)('sets a save this version can’t read aside without erasing it in %s', async lang => {
+  const broken = bot('dead', 'Comet')
+  const session = slot('blocked', { saving: 'failed', incompatible: broken })
+  expect(session.guestSlot?.canReset).toBe(true)
+  const panel = await render(BotMemory, lang)
+  const keep = panel.match(/data-testid="bot-start-over".*/s)![0]
+  expect(keep).toContain('data-kind="keep"')
+  expect(keep).toContain('Comet')
+  expect(keep).toContain('#00dead')
+  expect(keep).toContain(lang === 'fr' ? 'Garder inactive et recommencer' : 'Keep inactive and start over')
+  expect(panel).not.toMatch(/Erase|Effacer|guest-retry|bot-name/)
+  const report = await dock(lang)
+  expect(report).not.toMatch(/training-action|dock-retry/)
+  expect(report).toContain(lang === 'fr' ? 'endommagée ou provient d’une version incompatible' : 'damaged or comes from an incompatible version')
+})
+
+it.each(languages)('sets a save the engine rejects aside from the same place in %s', async lang => {
+  const session = slot('occupied', { selected: bot('beef', 'Nova') })
+  session.phase = 'failed'
+  session.error = 'incompatible Pip checkpoint rules, input order or pilot layout'
+  expect(session.guestSlot).toMatchObject({ status: 'occupied', canReset: true, incompatible: { name: 'Nova' } })
+  const panel = await render(BotMemory, lang)
+  expect(panel).toContain('data-kind="keep"')
+  expect(panel).not.toMatch(/Erase|Effacer|bot-resume/)
+  expect(await dock(lang)).toContain(lang === 'fr' ? 'créer un nouveau bot dans l’onglet Bot' : 'start a new bot from the Bot tab')
+})
+
+it.each(languages)('asks for a reload when another tab took over the bot in %s', async lang => {
+  slot('blocked', { selected: bot('a', 'Nova'), saving: 'tab', issue: 'conflict' })
+  const panel = await render(BotMemory, lang)
+  expect(panel).toContain('data-testid="guest-reload"')
+  expect(panel).toContain(lang === 'fr' ? 'progression non enregistrée de cet onglet sera perdue' : 'unsaved progress will be lost')
+  expect(panel).not.toMatch(/guest-retry|bot-retry-save/)
+  const report = await dock(lang)
+  expect(report).toContain(lang === 'fr' ? 'Recharger' : 'Reload')
+  expect(report).not.toContain('training-action')
+})
+
+it.each(languages)('offers play without saving only beside Retry, with its price, in %s', async lang => {
+  const fr = lang === 'fr'
+  const play = fr ? 'Jouer sans sauvegarder' : 'Play without saving'
+  const price = fr ? 'perdrez ce bot si vous fermez ou actualisez cet onglet' : 'lose that bot if you close or reload this tab'
+  const unchanged = fr ? /Aucune sauvegarde n’a changé|Rien n’a été modifié/ : /No save was changed|Nothing was changed/
+  slot('blocked', { saving: 'failed', tabOnly: 'offered' })
+  for (const [html, retry, choose] of [
+    [await dock(lang), 'dock-retry', 'dock-tab-only'], [await render(BotMemory, lang), 'guest-retry', 'guest-tab-only'],
+  ] as const) {
+    expect(html).toContain(`data-testid="${retry}"`)
+    expect(html).toMatch(new RegExp(`data-testid="${choose}"[^>]*>${play}<`))
+    expect(html).toContain(price)
+    expect(html).toMatch(unchanged)
+    // Nothing proves that this browser never saves, or that no save exists.
+    expect(html).not.toContain(fr ? 'ne permet pas la sauvegarde' : 'doesn’t allow saves')
+    expect(html).not.toMatch(/training-action|bot-name|bot-release/)
+  }
+  // Any other failure, and a bot that was already open, keep Retry alone.
+  for (const arrange of [() => slot('blocked', { saving: 'failed' }), () => slot('blocked', { selected: bot('a', 'Nova') })]) {
+    setActivePinia(createPinia())
+    arrange()
+    const html = await dock(lang) + await render(BotMemory, lang)
+    expect(html).toContain('dock-retry')
+    expect(html).not.toMatch(/tab-only/)
+    expect(html).not.toContain(play)
+  }
+
+  setActivePinia(createPinia())
+  slot('empty', { memoryOnly: true, tabOnly: 'chosen', saving: 'tab' })
+  const panel = await render(BotMemory, lang)
+  expect(panel).toContain('data-testid="bot-name"')
+  expect(panel).toContain(fr ? 'vos sauvegardes n’ont pas pu être ouvertes. Elles n’ont pas changé' : 'your saves couldn’t be opened. They haven’t changed')
+  expect(panel).toContain(fr ? 'mais ce bot sera perdu' : 'but you’ll lose this bot')
+  expect(panel).not.toMatch(/guest-retry|tab-only|bot-retry-save|role="alert"/)
+  const report = await dock(lang)
+  expect(report).toContain('data-reason="tabOnly"')
+  expect(report).toContain(fr ? 'Si vous fermez ou actualisez cet onglet, vous le perdrez' : 'If you close or reload this tab, you’ll lose it')
+  expect(report).toContain('training-action')
+})
+
+it.each(languages)('gives erase advice that works after a failed save in %s', async lang => {
+  const fr = lang === 'fr'
+  const retry = fr ? 'Réessayer la sauvegarde' : 'Retry save'
+  const wait = fr ? 'attendez la fin de la sauvegarde' : 'wait for the save to finish'
+  const space = fr ? 'Libérez de l’espace' : 'Free some space'
+  const advice = async () => {
+    const panel = await render(BotMemory, lang)
+    const erase = panel.slice(panel.indexOf('data-testid="bot-start-over"'))
+    expect(erase).toMatch(/<button[^>]*data-testid="bot-release"[^>]*>/)
+    return { button: panel.includes('data-testid="bot-retry-save"'), erase }
+  }
+  for (const issue of ['quota', undefined] as const) {
+    slot('occupied', { selected: bot('a', 'Nova'), saving: 'tab', issue })
+    const { button, erase } = await advice()
+    expect(button).toBe(true)
+    expect(erase).toContain(retry)
+    expect(erase).not.toContain(wait)
+    expect(erase.includes(space)).toBe(issue === 'quota')
+    // A reload would lose what Retry can still save.
+    expect(erase).not.toMatch(/reload|refresh|recharg|actualis/i)
+  }
+  slot('occupied', { selected: bot('a', 'Nova') }).phase = 'running'
+  const { button, erase } = await advice()
+  expect(button).toBe(false)
+  expect(erase).toContain(wait)
+  expect(erase).not.toContain(retry)
+})
+
+it.each(languages)('says when the browser keeps nothing in %s', async lang => {
+  slot('empty', { memoryOnly: true, saving: 'tab' })
+  const panel = await render(BotMemory, lang)
+  expect(panel).toContain(lang === 'fr' ? 'dans cet onglet uniquement' : 'in this tab only')
+  expect(panel).toContain('data-testid="bot-name"')
+  expect(panel).not.toMatch(/bot-retry-save|role="alert"/)
+})
+
+it.each(languages)('keeps a failed save in the header of the bot pages on a phone in %s', async lang => {
+  slot('occupied', { selected: bot('a', 'Nova') })
+  expect(await render(Bot, lang)).not.toContain('class="alarm"')
+  slot('occupied', { selected: bot('a', 'Nova'), saving: 'tab', issue: 'quota' })
+  expect(await render(Bot, lang)).toMatch(lang === 'fr' ? /<p class="alarm".*Cet onglet uniquement<\/p>/ : /<p class="alarm".*This tab only<\/p>/)
+  // The narrow layout hides the usual figures, never this line.
+  expect(readFileSync(new URL('../pages/Bot.vue', import.meta.url), 'utf8')).toContain('header p:not(.alarm) { display: none; }')
+})
+
+it.each(languages)('says saved beside the bot only while the last check stands in %s', async lang => {
+  const fr = lang === 'fr'
+  const stored = fr ? 'Enregistré ici' : 'Saved here'
+  const check = fr ? 'Sauvegarde à vérifier' : 'Check save'
+  const label = () => saveLabel(useSession(), useGuestView().status, lang)
+  const nova = { selected: bot('a', 'Nova') }
+  slot('occupied', nova)
+  expect(label()).toEqual({ text: stored, alert: false })
+  expect(await render(Bot, lang)).toContain(stored)
+  const cases = [
+    ['refused', () => slot('blocked', nova)],
+    ['retrying', () => { useGuestView(); slot('blocked', nova); slot('checking', nova) }],
+    ['missed', () => { slot('occupied', nova).checkpointMissed = true }],
+  ] as const
+  for (const [name, arrange] of cases) {
+    setActivePinia(createPinia())
+    arrange()
+    expect(label(), name).toEqual({ text: check, alert: true })
+    const page = await render(Bot, lang)
+    expect(page, name).toMatch(new RegExp(`<p class="alarm".*${check}</p>`))
+    expect(page, name).not.toContain(stored)
+    expect(await render(BotMemory, lang), name).not.toContain(stored)
+  }
+  // The panel explains a missed generation right below its status.
+  const panel = await render(BotMemory, lang)
+  expect(panel).toMatch(new RegExp(`data-testid="bot-status"[^>]*>\\s*${check}`))
+  expect(panel).toContain(fr ? 'Dernière génération non sauvegardée' : 'Latest generation not saved')
+  // A start rechecks the slot for a moment. A save that was verified stays confirmed.
+  setActivePinia(createPinia())
+  slot('occupied', nova)
+  useGuestView()
+  slot('checking', nova)
+  expect(label()).toEqual({ text: stored, alert: false })
+  // The dock still explains the problem and offers the same action.
+  setActivePinia(createPinia())
+  slot('blocked', nova)
+  const report = await dock(lang)
+  expect(report).toContain(fr ? 'Sauvegarde à vérifier' : 'Couldn’t check this save')
+  expect(report).toContain('data-testid="dock-retry"')
+})
+
+it('takes the words for a saved bot from one place', () => {
+  for (const page of ['../Training.vue', '../pages/Bot.vue', '../components/BotMemory.vue']) {
+    const source = readFileSync(new URL(page, import.meta.url), 'utf8')
+    expect(source).toContain('saveLabel(session, guest.status, props.lang)')
+    expect(source).not.toMatch(/Saved here|Enregistré ici/)
+  }
+})
+
+it.each([
+  ['en', 'lifetime generation', 'lifetime generations', 'lifetime gen', 'lifetime gens'],
+  ['fr', 'génération au total', 'générations au total', 'gén. au total', 'gén. au total'],
+] as const)('counts one lifetime generation in the singular in %s', async (lang, one, many, short, shorts) => {
+  slot('occupied', { selected: { ...bot('a', 'Nova'), total: 1 } })
+  expect(await render(Bot, lang)).toMatch(new RegExp(`<b[^>]*>1</b> ${one} <`))
+  slot('occupied', { selected: { ...bot('a', 'Nova'), total: 14 } })
+  expect(await render(Bot, lang)).toMatch(new RegExp(`<b[^>]*>14</b> ${many} <`))
+  // Rendering on the server stops the guest view's watcher, so start again with a new store.
+  setActivePinia(createPinia())
+  slot('choose', { choices: [{ ...bot('a', 'Nova'), total: 1 }, bot('b', 'Biscuit')], archived: 2 })
+  const chooser = await render(BotMemory, lang)
+  expect(chooser).toContain(`1 ${short} ·`)
+  expect(chooser).toContain(`14 ${shorts} ·`)
+  expect(lifetimeWords(0, lang)).toBe(lang === 'fr' ? one : many)
+})
+
+it.each(languages)('never offers another bot where a guest’s place is taken in %s', async lang => {
+  const another = lang === 'fr' ? /chois\S+ un autre bot|quel bot|l’un de vos bots/i : /choose another bot|which bot|one of your saved bots/i
+  const cases = [
+    ['occupied', () => slot('occupied', { selected: bot('a', 'Nova'), archived: 2 })],
+    ['unreadable', () => slot('blocked', { saving: 'failed', archived: 2 })],
+    ['damaged', () => slot('blocked', { saving: 'failed', incompatible: bot('dead', 'Comet'), archived: 2 })],
+    ['refused', () => slot('blocked', { selected: bot('a', 'Nova'), archived: 2 })],
+    ['rejected', () => {
+      const session = slot('occupied', { selected: bot('a', 'Nova'), archived: 2 })
+      session.phase = 'failed'
+      session.error = 'incompatible Pip checkpoint rules, input order or pilot layout'
+    }],
+  ] as const
+  for (const [name, arrange] of cases) {
+    setActivePinia(createPinia())
+    arrange()
+    for (const page of [Bot, BotMemory]) expect(await render(page, lang), name).not.toMatch(another)
+    expect(await dock(lang), name).not.toMatch(another)
+  }
+  expect(readFileSync(new URL('../pages/Bot.vue', import.meta.url), 'utf8')).not.toMatch(another)
+})
+
+it.each(languages)('keeps the full list for a library without a guest limit in %s', async lang => {
+  const session = useSession()
+  session.memory = { selected: bot('a', 'Nova'), id: bot('a').id, bots: [bot('a', 'Nova'), bot('b', 'Biscuit')], status: 'saved' }
+  expect(session.guestSlot).toBeUndefined()
+  const panel = await render(BotMemory, lang)
+  expect(panel.match(/data-testid="bot-option"/g)).toHaveLength(2)
+  expect(panel).toContain('data-testid="bot-new"')
+  expect(panel).not.toMatch(/account-invite|bot-start-over|bots-archived/)
+})

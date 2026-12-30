@@ -70,6 +70,19 @@ it('keeps independent edits from other tabs and drops unrecognised fields on an 
   expect(saved()).toEqual({ lang: 'en', use2d: false })
 })
 
+it('shows the health bar until the player hides it, and remembers that choice alone', () => {
+  const { setItem, saved } = storage('{"lang":"fr","health":"false"}')
+  const view = useDisplayPreferences('en', false)
+  expect(view.health.value).toBe(true)
+  expect(setItem).not.toHaveBeenCalled()
+  view.health.value = false
+  expect(saved()).toEqual({ lang: 'fr', health: false })
+  const reopened = useDisplayPreferences('en', false)
+  expect(reopened.health.value).toBe(false)
+  reopened.health.value = true
+  expect(saved()).toEqual({ lang: 'fr', health: true })
+})
+
 it.each(['{', 'null', '[]', '"fr"', '{"lang":"fr-CA","use2d":"true","large":1,"reduced":"false"}'])(
   'ignores invalid stored settings without writing on load (%s)', raw => {
     const { setItem } = storage(raw)
@@ -84,7 +97,8 @@ it('keeps settings usable when the browser denies access to local storage itself
   const view = useDisplayPreferences('fr', false)
   view.lang.value = 'en'
   view.large.value = true
-  expect([view.lang.value, view.large.value]).toEqual(['en', true])
+  view.health.value = false
+  expect([view.lang.value, view.large.value, view.health.value]).toEqual(['en', true, false])
 })
 
 it('keeps failed edits in memory and leaves the last durable settings intact', () => {

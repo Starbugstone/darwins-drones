@@ -6,6 +6,7 @@ import { cpus } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
+import { closePanel, panel } from '../journey/deck.mjs'
 import { cadence, motion, round } from './metrics.mjs'
 
 const { PLAYWRIGHT_ROOT, CHROME_BIN, BUILD_REVISION } = process.env
@@ -43,7 +44,7 @@ const report = {
   host: [process.platform, process.arch, cpus()[0]?.model], node: process.version,
   playwright: require(join(pkg, 'package.json')).version, mobile, viewport, fallback,
   launchMode, args, ignoreDefaultArgs, renderer: null,
-  course: 'chamber', screens, population, pace: 'balanced', generations, visible, workers: 0, errors: [],
+  generationSignal: 'dock.data-generation', course: 'chamber', screens, population, pace: 'balanced', generations, visible, workers: 0, errors: [],
 }
 
 // Observe the game's own context requests. Asking a blank canvas for WebGL could create it.
@@ -70,7 +71,8 @@ function observeContexts() {
   window.contextType = canvas => types.get(canvas)
 }
 
-// All timing stays in the page, from Start through the final score row.
+// Score rows live on Record. Keep the cave on screen and use the generation
+// counter in the training dock, from the Start gesture to the final update.
 function arm(button, { visible, generations }) {
   let scene, inView = false
   const view = new IntersectionObserver(entries => {
@@ -96,7 +98,7 @@ function arm(button, { visible, generations }) {
     }
     if (!timeline?.isConnected) timeline = document.querySelector('.timeline input')
     const active = inView && !document.hidden && timeline &&
-      timeline.previousElementSibling.getAttribute('aria-label') === 'Pause playback'
+      timeline.closest('.timeline').querySelector('button')?.getAttribute('aria-label') === 'Pause playback'
     // The game's callback can run after this one. Keep the draw's frame
     // timestamp, so a stall isn't shifted to the next interval.
     if (active && window.markerFrame !== marker && window.markerFrame >= start) {
@@ -108,9 +110,13 @@ function arm(button, { visible, generations }) {
     marker = window.markerFrame
     frame = requestAnimationFrame(tick)
   }
+  const dock = button.closest('[data-testid=dock]')
+  let running = false
   const scores = new MutationObserver(() => {
-    const count = document.querySelectorAll('.history tbody tr').length
-    if (count <= boundaries.length) return
+    const count = Number(dock.dataset.generation)
+    // Admission may leave the unlock level's last count visible for a turn.
+    if (dock.dataset.phase === 'running' && count === 0) running = true
+    if (!running || count !== boundaries.length + 1) return
     boundaries.push(performance.now())
     if (count === generations) {
       end = boundaries.at(-1)
@@ -124,7 +130,7 @@ function arm(button, { visible, generations }) {
     start = performance.now()
     before = heap()
     observer?.observe({ type: 'longtask' })
-    scores.observe(document.querySelector('.activity'), { childList: true, subtree: true })
+    scores.observe(dock, { attributes: true, attributeFilter: ['data-generation', 'data-phase'] })
     if (visible) frame = requestAnimationFrame(tick)
   }, { capture: true, once: true })
 
@@ -149,17 +155,20 @@ async function train(page) {
   const count = page.locator('#visible-count')
   const route = page.getByTestId('route-length').locator('strong')
   const status = page.getByTestId('bot-status')
+  await action.waitFor()
+  await panel(page, 'plan')
   assert(await page.getByRole('radio', { name: 'Open chamber', exact: true }).isChecked())
   assert.equal(await pilotsInput.inputValue(), '256')
   assert.equal(await count.inputValue(), '12')
   assert.equal(await route.innerText(), '2 screens')
-  assert.equal(await page.getByRole('combobox', { name: 'Training pace' }).inputValue(), report.pace)
+  assert.equal(await page.getByRole('combobox', { name: mobile ? 'Training pace' : 'Pace', exact: true }).inputValue(), report.pace)
 
   async function configure(size, length, shown) {
+    await panel(page, 'plan')
     await pilotsInput.fill(String(size))
     await rounds.fill(String(length))
     await count.fill(String(shown))
-    await action.focus()
+    await rounds.press('Tab')
     assert.equal(await pilotsInput.inputValue(), String(size))
     assert.equal(await rounds.inputValue(), String(length))
     assert.equal(await count.inputValue(), String(shown))
@@ -177,14 +186,18 @@ async function train(page) {
     // Unlock longer plans through the same bot's lifetime progress.
     report.unlock = { screens: 2, population: 16, generations: (screens - 2) * 5, visible: 0 }
     await configure(report.unlock.population, report.unlock.generations, report.unlock.visible)
+    await action.focus()
     report.unlock.seed = Number((await run()).match(/Seed (\d+)/)?.[1])
-    await page.locator('[data-testid=bot-status][data-state=saved]').waitFor()
+    await page.locator('[data-testid=bot-status][data-state=saved]').waitFor({ state: 'attached' })
+    await panel(page, 'plan')
     for (let size = 2; size < screens; size++) await page.getByTestId('route-add').click()
   }
   await configure(population, generations, visible)
   assert.equal(await route.innerText(), screens + ' screens')
   report.planSeed = Number(await page.getByTestId('route-seed').inputValue())
   assert(Number.isInteger(report.planSeed) && report.planSeed > 0)
+  await closePanel(page)
+  await action.focus()
   const stage = page.locator('.scene')
   if (!visible) assert.equal(await page.locator('.dark-view strong').innerText(), 'Group graphics off')
   page.on('worker', () => report.workers++)
@@ -207,6 +220,7 @@ async function train(page) {
   report.mainLongTasks = tasks && {
     count: tasks.length, totalMs: tasks.reduce((sum, ms) => sum + ms, 0), worstMs: Math.max(0, ...tasks),
   }
+  await panel(page, 'results')
   // Match labels so extra readouts can appear anywhere in Run details.
   const details = await page.getByTestId('training-performance').locator('.details dt').evaluateAll(labels =>
     Object.fromEntries(labels.map(dt => [dt.textContent.trim(), dt.nextElementSibling.textContent.trim()])))
@@ -217,7 +231,7 @@ async function train(page) {
   report.completed = Number(details['Completed generations'])
   report.seed = Number(result.match(/Seed (\d+)/)?.[1])
   report.checkpointBytes = checkpoint ? Number(checkpoint.replace(/,| bytes/g, '')) : null
-  await page.locator('[data-testid=bot-status]:not([data-state=saving])').waitFor()
+  await page.locator('[data-testid=bot-status]:not([data-state=saving])').waitFor({ state: 'attached' })
   report.saveState = await status.getAttribute('data-state')
   assert.equal(report.workers, 1)
   assert.equal(details['Training workers'], '0')

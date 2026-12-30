@@ -1,27 +1,52 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useId } from 'vue'
+import { computed, nextTick, ref, useId, watch } from 'vue'
 import type { Config } from '../types'
 import type { Lang } from '../guest'
 import { useSession } from '../session'
-import { canRetrySave } from '../bot-ui/memory'
+import { canRetrySave, needsReload } from '../bot-ui/memory'
 import { inProgress } from '../performance/throughput'
 import Icon from './Icon.vue'
-import PerformanceReadout from './PerformanceReadout.vue'
+import { useGuestView } from '../shell/guestView'
+import { unsavedReason } from '../shell/unsaved'
 
 const props = defineProps<{
   config: Config
   lang: Lang
   comparing: boolean
-  fps?: number
   invalidRewards?: boolean
+  /** The Bot panel beside the cave explains a failed save in full, so the notice steps aside.
+      On phones the panel is further down the page, so the notice stays. */
+  botOpen?: boolean
   pendingSetup?: 'seed' | 'budget'
 }>()
-const emit = defineEmits<{ compare: []; fixRewards: []; fixSetup: [] }>()
+const emit = defineEmits<{ compare: []; fixRewards: []; fixSetup: []; recover: []; openBot: [] }>()
 const session = useSession()
+const guest = useGuestView()
+const slot = computed(() => guest.status)
+const broken = computed(() => session.guestSlot?.incompatible)
+const stuck = computed(() => needsReload(session.memory))
 const primary = ref<HTMLButtonElement>()
+const again = ref<HTMLButtonElement>()
+const resume = ref<HTMLButtonElement>()
+const actions = ref<HTMLElement>()
+const heading = ref<HTMLElement>()
 const noticeId = useId()
-defineExpose({ focus: () => primary.value?.focus() })
+// Next level replaces an unfinished one, so focus never lands there while the level can still be resumed.
+const focus = () => (resume.value ?? primary.value ?? again.value)?.focus({ preventScroll: true })
+defineExpose({ focus })
 const t = computed(() => props.lang === 'fr' ? {
+  choose: 'Choisissez votre bot', chooseWhy: 'Sans compte, vous entraînez un seul bot. Les autres restent sur cet appareil.',
+  blocked: 'Sauvegardes illisibles', blockedWhy: 'Réessayez avant de commencer. Aucune sauvegarde n’a changé.',
+  offeredWhy: 'Aucune sauvegarde n’a changé. Réessayez, ou jouez sans sauvegarder. Vous perdrez ce bot si vous fermez ou actualisez cet onglet.', tabOnly: 'Jouer sans sauvegarder',
+  refused: 'Sauvegarde à vérifier', refusedWhy: 'Ce bot a peut-être changé dans un autre onglet, ou le navigateur n’a pas pu lire ses sauvegardes.',
+  latest: 'Réessayez pour ouvrir la dernière version enregistrée.', kept: 'Réessayez. Cet onglet garde la progression non enregistrée.',
+  broken: 'Sauvegarde inutilisable', stuck: 'Bot modifié ailleurs', stuckWhy: 'Un autre onglet a changé ce bot. Rechargez la page pour ouvrir la version enregistrée. La progression non enregistrée de cet onglet sera perdue.',
+  unsaved: {
+    tab: 'La sauvegarde a échoué. La progression reste dans cet onglet uniquement.', quota: 'Stockage saturé. La progression reste dans cet onglet uniquement.',
+    conflict: 'Un autre onglet a modifié ce bot. Votre progression reste dans cet onglet uniquement.', missed: 'La dernière génération n’est pas sauvegardée.',
+    memoryOnly: 'Ce navigateur ne permet pas la sauvegarde. Votre bot reste dans cet onglet uniquement.',
+    tabOnly: 'Vous jouez sans sauvegarder. Votre bot reste dans cet onglet uniquement.',
+  }, risk: 'Si vous fermez ou actualisez cet onglet, vous la perdrez.', riskBot: 'Si vous fermez ou actualisez cet onglet, vous le perdrez.', openBot: 'Ouvrir Bot', reload: 'Recharger',
   ready: 'Entraînez', suffix: '', returning: 'Continuer avec', running: 'Entraînement', paused: 'En pause',
   fixSetup: { seed: 'Vérifier la graine du plan', budget: 'Vérifier le budget d’entraînement' },
   fixRewards: 'Corriger les récompenses avant de démarrer',
@@ -32,17 +57,31 @@ const t = computed(() => props.lang === 'fr' ? {
   history: 'L’historique ne garde que les résultats. Dès la première sauvegarde, la population précédente est perdue.',
   retrySave: 'La première génération remplace la population de cet onglet. Le jeu peut réessayer la sauvegarde automatiquement. La première sauvegarde du nouveau niveau remplace la population enregistrée de ce bot, s’il en a une. L’historique ne garde que les résultats enregistrés.',
   tab: 'La première génération remplace la population dans cet onglet uniquement. La sauvegarde reste intacte. L’historique ne permet pas de retrouver la progression non enregistrée.',
-  recover: 'Pour continuer ce niveau, choisissez « Reprendre ce niveau » dans Mémoire du bot.',
-  interrupted: 'Un nouveau niveau remplacera la sauvegarde après une génération. Vous pouvez aussi reprendre ce niveau dans Mémoire du bot.',
+  recover: 'Pour continuer ce niveau, choisissez « Reprendre ce niveau ».', continue: 'Reprendre ce niveau',
+  interrupted: 'Un nouveau niveau remplacera la sauvegarde après une génération. Vous pouvez aussi reprendre ce niveau.',
   local: 'Les pilotes s’entraînent sur cet appareil.',
   intro: 'Comparez ensuite les champions dans une grotte inédite.',
   chamber: 'Ils visent chaque point de contrôle lumineux dans l’ordre, puis l’arrivée. La hauteur des portes varie selon la salle.',
   starter: 'Pour cet échauffement, les portes occupent toute la hauteur de la grotte. Même les débutants peuvent finir.',
   loading: 'Préparation de la première grotte…', pilots: 'pilotes évalués', generation: 'Génération',
   complete: 'générations terminées', replace: 'Un nouvel essai remplacera ces résultats.', seed: 'Graine', training: 'entraînement',
-  incompatible: 'Cette sauvegarde est incompatible avec les règles de cette version du jeu. Elle reste intacte. Choisissez un autre bot ou créez-en un dans Mémoire du bot.',
+  incompatible: 'Cette sauvegarde est incompatible avec les règles de cette version du jeu. Elle reste intacte.',
+  unusable: 'La sauvegarde est endommagée ou provient d’une version incompatible. Elle n’a pas été modifiée.',
+  keep: 'Vous pouvez la garder et créer un nouveau bot dans l’onglet Bot.', other: 'Choisissez un autre bot ou créez-en un dans l’onglet Bot.',
   failure: 'Vérifiez que votre navigateur accepte WebAssembly et les workers, puis réessayez.',
 } : {
+  choose: 'Choose your bot', chooseWhy: 'Without an account you train one bot. The others stay on this device.',
+  blocked: 'Couldn’t read your saves', blockedWhy: 'Try again before you start. No save was changed.',
+  offeredWhy: 'No save was changed. Try again, or play without saving. You’ll lose that bot if you close or reload this tab.', tabOnly: 'Play without saving',
+  refused: 'Couldn’t check this save', refusedWhy: 'Another tab may have changed this bot, or the browser couldn’t read its saves.',
+  latest: 'Try again to open the latest save.', kept: 'Try again. This tab keeps its unsaved progress.',
+  broken: 'This save can’t be used', stuck: 'Changed in another tab', stuckWhy: 'Another tab changed this bot. Reload the page to open the saved version. This tab’s unsaved progress will be lost.',
+  unsaved: {
+    tab: 'Saving failed. Your progress stays in this tab only.', quota: 'Storage full. Your progress stays in this tab only.',
+    conflict: 'Another tab changed this bot. Your progress stays in this tab only.', missed: 'The latest generation isn’t saved.',
+    memoryOnly: 'This browser doesn’t allow saves. Your bot stays in this tab only.',
+    tabOnly: 'You’re playing without saving. Your bot stays in this tab only.',
+  }, risk: 'If you close or reload this tab, you’ll lose it.', riskBot: 'If you close or reload this tab, you’ll lose it.', openBot: 'Open Bot', reload: 'Reload',
   ready: 'Teach', suffix: 'to fly', returning: 'Continue with', running: 'Training', paused: 'Training paused',
   fixSetup: { seed: 'Review plan seed', budget: 'Review training budget' },
   fixRewards: 'Fix reward values before starting',
@@ -53,23 +92,31 @@ const t = computed(() => props.lang === 'fr' ? {
   history: 'History keeps results only. After the first save you can’t restore the previous population.',
   retrySave: 'The first generation replaces this tab’s population. The game may retry saving automatically. The first successful save of the new level replaces this bot’s stored population, if any. History keeps saved results only.',
   tab: 'The first generation replaces the population in this tab only. Any existing save stays unchanged. History can’t restore unsaved progress.',
-  recover: 'To continue this level, choose Resume this level in Bot memory.',
-  interrupted: 'A new level replaces this save after one generation. You can also resume it in Bot memory.',
+  recover: 'To continue this level, choose Resume this level.', continue: 'Resume this level',
+  interrupted: 'A new level replaces this save after one generation. You can also resume this level.',
   local: 'Pilots practise on this device.',
   intro: 'Then compare the champions in an unseen cave.',
   chamber: 'They aim for each glowing checkpoint in order, then the finish. Gate heights vary by chamber.',
   starter: 'This warm-up has full-height gates. Even untrained pilots can finish.',
   loading: 'Preparing the first cave…', pilots: 'pilots evaluated', generation: 'Generation',
   complete: 'generations complete', replace: 'A new run replaces these results.', seed: 'Seed', training: 'training',
-  incompatible: 'This save is incompatible with this version’s game rules. Your save is unchanged. Choose or create another bot in Bot memory.',
+  incompatible: 'This save is incompatible with this version’s game rules. It remains unchanged.',
+  unusable: 'The save is damaged or comes from an incompatible version. It hasn’t been changed.',
+  keep: 'You can keep it and start a new bot from the Bot tab.', other: 'Choose another bot or start a new one in the Bot tab.',
   failure: 'Check that your browser allows WebAssembly and workers, then try again.',
 })
+const summary = computed(() => {
+  if (session.phase === 'ready') return session.memory.selected ? t.value.inherit : t.value.local
+  return completed.value + '/' + total.value + ' ' + t.value.complete
+})
 const offerComparison = computed(() => !props.comparing && !session.active && !!session.snapshot?.comparison)
+// An interrupted level is the likeliest thing to continue, so it takes the main button.
+const interrupted = computed(() => !session.active && session.canStart && !session.incompatibleSave && !!session.memory.selected && !session.memory.selected.done)
 const blocked = computed(() => !session.canStart || !!props.pendingSetup || !!props.invalidRewards)
 const introduction = computed(() => {
   const style = props.config.style
   const hint = style === 'chamber' || style === 'starter' ? t.value[style] : t.value.intro
-  return t.value.local + ' ' + hint
+  return hint
 })
 const action = computed(() => !session.active && session.memory.selected ? 'next' : ({
   ready: 'start', running: 'pause', paused: 'resume', cancelled: 'again', done: 'again', failed: 'retry',
@@ -85,9 +132,23 @@ const nextLevel = computed(() => {
   }
   if (memory.status === 'tab') return { warning: t.value.tab, recovery }
   if (!saved.done && session.phase !== 'failed') {
-    return { warning: t.value.history, recovery: t.value.interrupted }
+    // The loss comes first, so a small screen never cuts it off.
+    return { warning: t.value.interrupted, recovery: t.value.history }
   }
   return { warning: t.value.overwrite, recovery }
+})
+// Progress that only this tab holds. The panel with the details may be closed or behind another tab.
+const unsaved = computed(() => unsavedReason(session))
+const offered = computed(() => session.guestSlot?.tabOnly === 'offered')
+// A bot was already open, so the last check failed. The library doesn't say whether another tab
+// saved first or the read failed, and trying again only opens the stored copy if nothing is unsaved.
+const held = computed(() => {
+  const w = t.value
+  // The browser reports a failed checksum and an older format the same way.
+  if (broken.value) return { title: w.broken, why: w.unusable + ' ' + w.keep }
+  if (stuck.value) return { title: w.stuck, why: w.stuckWhy }
+  if (session.memory.selected) return { title: w.refused, why: w.refusedWhy + ' ' + (session.memory.unsaved?.length ? w.kept : w.latest) }
+  return { title: w.blocked, why: offered.value ? w.offeredWhy : w.blockedWhy }
 })
 const completed = computed(() => session.snapshot?.generation ?? 0)
 const total = computed(() => session.plan?.generations ?? props.config.generations)
@@ -95,123 +156,253 @@ const population = computed(() => session.plan?.population ?? props.config.popul
 const measured = computed(() => inProgress(session.snapshot))
 const progress = computed(() => Math.min(total.value, completed.value + measured.value / population.value))
 
-function run() {
+async function run() {
   if (session.phase === 'running') session.pause()
   else if (session.phase === 'paused') session.resume()
-  else if (!blocked.value) session.start(props.config)
+  else if (!blocked.value) {
+    await session.start(props.config)
+    await nextTick()
+    // The button is disabled during the check and gone if the start is refused.
+    if (document.activeElement === document.body) focus()
+  }
 }
+async function reopen() {
+  if (stuck.value) return location.reload()
+  await session.retryList()
+  await nextTick()
+  ;(again.value ?? primary.value)?.focus()
+}
+async function playInTab() {
+  await session.playInTab()
+  await nextTick()
+  focus()
+}
+// The last save can hold the buttons back for a moment after Stop. Focus waits on the heading, then moves to Resume.
+let stopping = false
 async function cancel() {
   session.cancel()
   await nextTick()
-  primary.value?.focus()
+  stopping = !session.canStart
+  if (stopping || (!resume.value && primary.value?.disabled)) heading.value?.focus({ preventScroll: true })
+  else focus()
 }
+watch(() => session.canStart, ready => {
+  if (!ready || !stopping) return
+  stopping = false
+  if (document.activeElement === heading.value) focus()
+}, { flush: 'post' })
+// A level can end just as the player presses Pause, which then becomes Next level. Move on to the result instead.
+watch(() => session.phase, async phase => {
+  if (phase !== 'done' || !actions.value?.contains(document.activeElement)) return
+  await nextTick()
+  heading.value?.focus({ preventScroll: true })
+})
 </script>
 
 <template>
   <div class="run-controls">
-    <div class="report">
-      <h1 :aria-live="session.phase === 'ready' ? 'off' : 'polite'" aria-atomic="true">
-        <template v-if="session.phase === 'ready'">
-          {{ session.memory.selected ? t.returning : t.ready }} <bdi>{{ session.name || 'Pip' }}</bdi>
-          {{ session.memory.selected ? '' : t.suffix }}
-        </template>
-        <template v-else-if="session.active">{{ t[session.phase] }} · <bdi>{{ session.name }}</bdi></template>
-        <template v-else>{{ t[session.phase] }}</template>
-      </h1>
-      <template v-if="session.active">
-        <p v-if="!session.snapshot">{{ t.loading }}</p>
-        <p v-else>
-          {{ t.generation }} {{ Math.min(completed + 1, total) }}/{{ total }}
-          · {{ measured }}/{{ population }} {{ t.pilots }}
-        </p>
-        <progress :value="progress" :max="total" :aria-label="t.complete" />
-      </template>
-      <p v-else-if="session.incompatibleSave" role="alert">{{ t.incompatible }}</p>
-      <p v-else>
+    <div class="notices">
+    <p v-if="unsaved && !botOpen && !(slot === 'blocked' && (stuck || broken))" class="notice" data-tone="alert" data-testid="save-notice" :data-reason="unsaved">
+      <span role="alert">{{ t.unsaved[unsaved] }} {{ unsaved === 'memoryOnly' || unsaved === 'tabOnly' ? t.riskBot : t.risk }}</span>
+      <button type="button" @click="emit('openBot')">{{ t.openBot }}</button>
+    </p>
+    <p v-if="slot !== 'choose' && slot !== 'blocked' && !session.active && (session.phase !== 'ready' || nextLevel || session.incompatibleSave)" class="notice" :data-tone="session.incompatibleSave || session.phase === 'failed' ? 'alert' : nextLevel ? 'warning' : 'info'">
+      <span v-if="session.incompatibleSave" role="alert">{{ t.incompatible }} {{ session.guestSlot ? t.keep : t.other }}</span>
+      <template v-else>
         <span v-if="session.phase === 'failed'" role="alert">{{ t.failure }} {{ session.error }}</span>
-        <template v-else-if="session.phase !== 'ready'">
-          {{ completed }}/{{ total }} {{ t.complete }} · {{ t.seed }} {{ session.seed }} ({{ t.training }})<br>
-        </template>
         <span v-if="nextLevel" :id="noticeId" data-testid="next-level-notice" aria-live="polite" aria-atomic="true">
-          {{ t.inherit }}
-          <strong>{{ nextLevel.warning }}</strong>
-          {{ nextLevel.recovery }}
+          <span v-if="session.phase !== 'ready'" class="hint">{{ t.inherit }}</span> <strong>{{ nextLevel.warning }}</strong> {{ nextLevel.recovery }}
         </span>
-        <template v-else-if="session.phase !== 'failed'">{{ session.phase === 'ready' ? introduction : t.replace }}</template>
-      </p>
+        <template v-else-if="session.phase !== 'failed'">{{ t.replace }}</template>
+      </template>
+    </p>
     </div>
-    <div class="actions u-flex u-items-center u-flex-wrap u-gap-2">
-      <button v-if="offerComparison" type="button" class="launch" @click="emit('compare')">
-        <Icon name="play" />{{ t.compare }}
-      </button>
-      <button v-if="pendingSetup && !session.active" type="button" class="cancel"
-        data-testid="fix-setup" :data-pending="pendingSetup" @click="emit('fixSetup')">
-        {{ t.fixSetup[pendingSetup] }}
-      </button>
-      <button v-else-if="invalidRewards && !session.active" type="button" class="cancel" @click="emit('fixRewards')">
-        {{ t.fixRewards }}
-      </button>
-      <button ref="primary" type="button" :class="offerComparison ? 'cancel' : 'launch'" data-testid="training-action"
-        :data-state="session.memory.status" :aria-describedby="nextLevel ? noticeId : undefined"
-        :disabled="!session.active && blocked" @click="run">
-        <Icon :name="action === 'pause' ? 'pause' : action === 'again' || action === 'retry' ? 'restart' : 'play'" />
-        {{ t[action] }}
-      </button>
-      <button v-if="session.active" class="cancel" type="button" @click="cancel">{{ t.cancel }}</button>
+    <div class="dock" data-testid="dock" :data-phase="session.phase" :data-generation="completed">
+      <progress v-if="session.active" :value="progress" :max="total" :aria-label="t.complete" />
+      <div class="openers"><slot /></div>
+      <div v-if="slot === 'choose'" class="pod"><div class="report"><h1>{{ t.choose }}</h1><p>{{ t.chooseWhy }}</p></div></div>
+      <div v-else-if="slot === 'blocked' && !session.active" class="pod">
+        <div class="report">
+          <h1>{{ held.title }}</h1>
+          <p>{{ held.why }}</p>
+        </div>
+        <div v-if="!broken" class="actions">
+          <button v-if="offered" type="button" class="quiet" data-testid="dock-tab-only" @click="playInTab">{{ t.tabOnly }}</button>
+          <button ref="again" type="button" class="launch" data-testid="dock-retry" @click="reopen"><Icon name="restart" />{{ stuck ? t.reload : t.retry }}</button>
+        </div>
+      </div>
+      <div v-else class="pod">
+        <div class="report">
+          <h1 ref="heading" tabindex="-1" :aria-live="session.phase === 'ready' ? 'off' : 'polite'" aria-atomic="true">
+            <template v-if="session.phase === 'ready'">
+              {{ session.memory.selected ? t.returning : t.ready }} <bdi>{{ session.name || 'Pip' }}</bdi>
+              {{ session.memory.selected ? '' : t.suffix }}
+            </template>
+            <template v-else-if="session.active">{{ t[session.phase] }} · <bdi>{{ session.name }}</bdi></template>
+            <template v-else>{{ t[session.phase] }}</template>
+          </h1>
+          <p v-if="session.active && !session.snapshot">{{ t.loading }}</p>
+          <p v-else-if="session.active" class="count">
+            <b data-testid="dock-generation">{{ t.generation }} {{ Math.min(completed + 1, total) }}/{{ total }}</b>
+            <span>{{ measured }}/{{ population }} {{ t.pilots }}</span>
+          </p>
+          <p v-else-if="summary" :class="{ told: nextLevel }">{{ summary }}<template v-if="session.phase !== 'ready'"> · <span data-testid="run-seed" :data-seed="session.seed">{{ t.seed }} {{ session.seed }} ({{ t.training }})</span></template>
+            <span v-else-if="!session.memory.selected" class="hint">{{ ' ' + introduction }}</span></p>
+          <slot name="after" />
+        </div>
+        <slot name="pace" />
+        <div ref="actions" class="actions">
+          <button v-if="interrupted" ref="resume" class="launch" type="button" data-testid="dock-resume" @click="emit('recover')"><Icon name="play" />{{ t.continue }}</button>
+          <button v-if="offerComparison" type="button" :class="interrupted ? 'quiet' : 'launch'" @click="emit('compare')">
+            <Icon name="play" />{{ t.compare }}
+          </button>
+          <button v-if="pendingSetup && !session.active" type="button" class="fix"
+            data-testid="fix-setup" :data-pending="pendingSetup" @click="emit('fixSetup')">
+            {{ t.fixSetup[pendingSetup] }}
+          </button>
+          <button v-else-if="invalidRewards && !session.active" type="button" class="fix" @click="emit('fixRewards')">
+            {{ t.fixRewards }}
+          </button>
+          <button v-if="session.active" class="quiet" type="button" @click="cancel">{{ t.cancel }}</button>
+          <button ref="primary" type="button" :class="offerComparison || interrupted ? 'quiet' : session.phase === 'running' ? 'hold' : 'launch'" data-testid="training-action"
+            :data-state="session.memory.status" :aria-describedby="nextLevel ? noticeId : undefined"
+            :disabled="!session.active && blocked" @click="run">
+            <Icon :name="action === 'pause' ? 'pause' : action === 'again' || action === 'retry' ? 'restart' : 'play'" />
+            {{ t[action] }}
+          </button>
+        </div>
+      </div>
     </div>
-    <PerformanceReadout :fps :lang />
   </div>
 </template>
 
 <style scoped>
-.run-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem 1.5rem;
-  padding: clamp(1rem, 2.4cqi, 1.5rem);
-  background: linear-gradient(110deg, #162e4f, #12223e 70%);
-  border-top: 1px solid #416084;
+.run-controls { display: contents; }
+.notices { grid-area: notice; }
+.notice {
+  margin: 0; padding: .5rem 1.25rem; font-size: .84rem; line-height: 1.45;
+  color: var(--muted); background: #0f1f3a; text-wrap: pretty;
 }
-.report { flex: 1 1 19rem; min-width: 0; overflow-wrap: anywhere; }
-h1 { margin: 0; font: italic 900 clamp(1.5rem, 3.3cqi, 2.15rem)/1.1 var(--display); }
+.notice strong { color: var(--amber); }
+.notice[data-tone=alert] { color: #ffd0b0; background: #33202f; }
+.notice + .notice { border-top: 1px solid var(--edge); }
+.notice button { min-height: 2rem; margin-left: .4rem; padding: .2rem .7rem; border-color: currentColor; border-radius: .4rem; background: none; color: inherit; }
+.dock {
+  grid-area: dock; position: relative; display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+  background: var(--deck);
+}
+progress { position: absolute; inset: 0 0 auto; width: 100%; height: .4rem; z-index: 2; appearance: none; border: 0; background: #223455; }
+progress::-webkit-progress-bar { background: #223455; }
+progress::-webkit-progress-value { background: linear-gradient(90deg, #2fb4da, var(--cyan)); }
+progress::-moz-progress-bar { background: var(--cyan); }
+[data-phase=paused] progress::-webkit-progress-value { background: var(--amber); }
+/* A minimum on the dock itself would let its grid row cut taller content off. */
+.openers { display: flex; align-items: stretch; min-height: 5.75rem; }
+.pod {
+  position: relative; isolation: isolate; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .5rem 1.1rem;
+  padding: .75rem 1.25rem .75rem 3rem; min-width: 0;
+}
+.pod::before {
+  content: ''; position: absolute; z-index: -1; inset: 0; background: linear-gradient(100deg, #1b3561, #14284a 60%);
+  clip-path: polygon(1.6rem 0, 100% 0, 100% 100%, 0 100%);
+}
+/* The buttons take their own row before they squeeze the report. */
+.report { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+h1 { margin: 0; font: italic 900 1.42rem/1.1 var(--display); text-wrap: balance; }
+h1:focus { outline: none; box-shadow: none; }
 bdi { color: var(--amber); }
-p { margin: .4rem 0 0; color: var(--muted); font-size: .92rem; max-width: 65ch; }
-[role=alert] { display: block; color: #ffcbaf; }
-.report strong { display: block; color: var(--amber); margin-block: .25rem; }
-progress { display: block; width: 100%; height: .6rem; margin-top: .6rem; color: var(--cyan); }
-.actions { min-width: 0; max-width: 100%; }
+.report p, .report :slotted(.line) { margin: .3rem 0 0; color: var(--muted); font-size: .84rem; line-height: 1.35; }
+/* Explanations only. Warnings stay on every screen: RunControls.test.ts reads this rule. */
+@media (max-width: 30rem) { .hint { display: none; } [data-phase=ready] .told { display: none; } }
+.count { display: flex; flex-wrap: wrap; gap: 0 .8rem; font-variant-numeric: tabular-nums; }
+.count b { color: white; }
+.actions { flex: 0 1 auto; display: flex; align-items: center; gap: .65rem; flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
 button {
-  max-width: 100%;
-  overflow-wrap: anywhere;
-  min-height: 3.25rem;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: .55em;
-  font-weight: 800;
-  border-radius: .82rem;
-  padding: .65em 1.3em;
+  display: inline-flex; align-items: center; justify-content: center; gap: .55em; min-height: 3.25rem; max-width: 100%;
+  padding: .55em 1.25em; font-weight: 800; border-radius: .6rem; border: 1px solid transparent;
 }
 .launch {
-  color: #061c36;
-  background: linear-gradient(#85f7ff, #4bdded);
-  border: 1px solid #adfaff;
-  box-shadow: 0 4px #1982a0, 0 9px 24px #35d7fb26;
-  font-size: 1.03rem;
+  color: #2a1703; background: linear-gradient(#ffdf8d, #ffbd4a); box-shadow: 0 4px #b06a1c, inset 0 1px #fff3cf;
+  font-size: 1.1rem; min-height: 3.5rem; transform: translateY(-2px);
 }
-button:disabled { opacity: .6; }
-.launch:enabled:hover { background: #a4fffa; }
-.launch:active { transform: translateY(2px); }
-.cancel { color: #e2edff; border: 1px solid #627d9e; background: #0e1e37; font-size: .94rem; }
-.cancel:hover { background: #263b5c; }
-@container flight (max-width: 42rem) {
-  .actions { width: 100%; }
-  .launch { flex: 1 1 auto; }
-  button { padding-inline: .85em; }
+.launch:enabled:hover { background: linear-gradient(#ffeab0, #ffcb68); }
+.launch:enabled:active { transform: translateY(2px); box-shadow: 0 0 #b06a1c; }
+.hold { color: #06203a; background: #8be9ff; box-shadow: 0 4px #2b87a5; }
+.quiet, .fix { color: #e6f0ff; background: #0d1d38; border-color: #58749a; }
+.quiet:enabled:hover { background: #22395e; }
+.fix { color: var(--amber); border-color: currentColor; }
+button:disabled { opacity: .55; box-shadow: none; }
+
+@media (min-width: 60.01rem) and (max-width: 84rem) {
+  .actions:has(> :nth-child(2)) svg { display: none; }
+  .actions:has(> :nth-child(2)) button { padding-inline: .8em; }
 }
-@container flight (max-width: 22rem) {
-  .cancel { flex: 1 1 auto; }
+@media (max-width: 68rem) { h1 { font-size: 1.2rem; } }
+@media (max-width: 60rem) and (min-height: 33.01rem), (max-width: 33.99rem) {
+  .openers { display: none; }
+  .notice { padding-inline: 1rem; }
+  .dock { grid-template-columns: minmax(0, 1fr); position: sticky; bottom: 0; z-index: 5; box-shadow: 0 -10px 24px #04091acc; padding-bottom: env(safe-area-inset-bottom); }
+  .pod { gap: .55rem .8rem; padding: .8rem 1rem .85rem; }
+  .pod::before { clip-path: none; }
+  .report { flex-basis: 100%; }
+  .report p { margin-top: .1rem; }
+  .actions { flex: 1 1 100%; flex-wrap: wrap; }
+  .actions button { flex: 1 1 auto; padding-inline: .8em; }
+  .launch { min-height: 3.25rem; }
+  .actions:has(> :nth-child(3)) .launch { flex-basis: 100%; }
 }
+@media (max-width: 30rem) {
+  .actions { gap: .6rem .5rem; }
+  .actions button { padding-inline: .6em; font-size: .97rem; }
+  .actions:has(> :nth-child(2)) svg { display: none; }
+}
+/* Larger French labels don't fit side by side, and three stacked buttons would cover the mini-map and camera. Let them wrap instead. */
+@media (max-width: 33.99rem) {
+  :root[data-large] .actions:has(> :nth-child(3)) button:not(.launch) { flex: 1 1 7rem; min-height: 48px; padding: .3em .4em; font-size: .88rem; line-height: 1.2; }
+}
+/* On a very short phone three stacked buttons would hide the flight. */
+@media (max-width: 33.99rem) and (max-height: 42rem) {
+  .told { display: none; }
+  .actions:has(> :nth-child(3)) button:not(.launch) { flex: 1 1 8rem; min-height: 2.75rem; padding: .3em .4em; font-size: .88rem; line-height: 1.2; }
+  /* With Larger text they would still cover the camera buttons. Resume says that training stopped, so only its title is hidden from view. */
+  :root[data-large] .notice { padding-block: .35rem; line-height: 1.3; }
+  :root[data-large] .pod:has(.actions > :nth-child(3)) { row-gap: 0; padding-block: .4rem .5rem; }
+  :root[data-large] .pod:has(.actions > :nth-child(3)) h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  :root[data-large] .actions:has(> :nth-child(3)) { gap: .4rem; }
+  :root[data-large] .actions:has(> :nth-child(3)) .launch { min-height: 48px; padding-block: .3em; }
+  :root[data-large] .actions:has(> :nth-child(3)) button:not(.launch) { flex-basis: 7rem; min-height: 44px; padding: .2em .4em; line-height: 1.15; }
+}
+/* Held sideways, a dock under the cave would cover the flight. The warning and the buttons stay beside it instead. */
+@media (min-width: 34rem) and (max-height: 33rem) {
+  .run-controls {
+    container: run / size; grid-area: run; position: sticky; top: 0; align-self: start; display: flex; flex-direction: column;
+    height: calc(100dvh - var(--mast)); overflow-y: auto; background: var(--deck);
+  }
+  .openers, .hint, [data-phase=ready] .told { display: none; }
+  .notice { padding: .45rem .75rem; font-size: .78rem; line-height: 1.35; }
+  .dock { flex: 1 0 auto; grid-template-columns: minmax(0, 1fr); }
+  .pod { flex-flow: column; align-items: stretch; justify-content: space-between; gap: .5rem; padding: .7rem .75rem .75rem; }
+  .pod::before { clip-path: none; }
+  .report, .actions { flex: none; }
+  h1 { font-size: 1.15rem; }
+  .report p { font-size: .8rem; }
+  .actions { gap: .5rem; }
+  .actions button { flex: 1 1 5.4rem; min-height: 2.75rem; padding-inline: .5em; }
+  .actions:has(> :nth-child(2)) svg { display: none; }
+  .actions:has(> :nth-child(2)) button { font-size: .88rem; line-height: 1.2; }
+  .actions .launch, .fix { flex-basis: 100%; }
+}
+/* This column has a fixed height, so everything in it tightens before the last button leaves the screen. Larger text counts here too. */
+@container run (max-width: 16rem) or (max-height: 18.5rem) { .told { display: none; } }
+@container run (max-height: 18.5rem) {
+  .notice { padding-block: .35rem; line-height: 1.3; }
+  .pod { gap: .35rem; padding-block: .5rem; }
+  .actions { gap: .4rem; }
+  .actions button, .actions .launch { min-height: 44px; padding-block: .25em; line-height: 1.15; }
+}
+@container run (max-height: 15.2rem) {
+  .report h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .pod { gap: 0; padding-block: .3rem .4rem; }
+}
+@media (forced-colors: active) { button { border-color: ButtonText; } }
 </style>

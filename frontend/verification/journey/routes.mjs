@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
+import { panel, revertDraft } from './deck.mjs'
 
-// Observe the UI's own worker. Keep metadata and byte counts only.
+// Observe the UI's own workers. Sample the inspector's Wasm reply separately
+// so it can never replace the training job or end up in the saved report.
 // Never send requests, inspect save contents or retain flight tapes.
-export function observeRoutes() {
+export function observeRoutes(offsets) {
   const post = Worker.prototype.postMessage
   const firstHits = events => events?.filter(event => event.kind === 'impact').slice(0, 2)
   // The final collision can come long after the two hits we scrub.
@@ -10,21 +12,50 @@ export function observeRoutes() {
     event: events?.at(-1), ms, hp,
     impact: events?.some(event => event.kind === 'impact' && event.t === ms),
   })
-  // Keep only the two command pairs at the three positions the player inspects.
+  // Keep only the readings at the three positions the player inspects.
   // The shorter tape holds its last frame while the longer one continues.
   function readings(early, latest) {
     const end = Math.max(early.ms, latest.ms)
     return [0, Math.round(end * 0.55), end].map(ms => ({
       ms,
-      pilots: [early, latest].map(({ tape }) => {
+      pilots: [early, latest].map(({ tape }, index) => {
         const frame = tape.frames.findLast(frame => frame.t <= ms)
-        return { t: frame?.t, hp: frame?.hp, choices: frame?.choices }
+        // Only the latest champion's recording appears in Brain.
+        const rayLengths = index === 1 ? frame?.rays.map(([x, y]) => Math.hypot(x - frame.x, y - frame.y)) : undefined
+        return { t: frame?.t, hp: frame?.hp, choices: frame?.choices, memory: frame?.memory, rayLengths }
       }),
     }))
   }
   const course = ({ length, height, screenWidth, timeLimitMs, gate, gateWindow, checkpoints, finish, finishWindow, hazards }) =>
     ({ length, height, screenWidth, timeLimitMs, gate, gateWindow, checkpoints, finish, finishWindow, hazards })
   Worker.prototype.postMessage = function (request, ...rest) {
+    if (request?.inspect instanceof Uint8Array) {
+      const checkpointBytes = request.inspect.byteLength
+      window.journeyWinner = undefined
+      // Vue can paint the ready state between message listeners. Observe
+      // the loading render itself, starting before postMessage returns.
+      const pending = { state: undefined, stale: 0 }
+      const loading = new MutationObserver(() => {
+        const status = document.querySelector('[data-testid=network-status]')
+        if (status?.dataset.state !== 'loading') return
+        pending.state = status.dataset.state
+        pending.stale = Math.max(pending.stale, document.querySelectorAll(
+          '[data-testid=network-identity], [data-testid=network-matrix], [data-testid=network-cell], ' +
+          '[data-testid=network-recording], [data-testid=network-now], [data-testid=network-sample]').length)
+      })
+      loading.observe(document, { childList: true, subtree: true, attributeFilter: ['data-state'] })
+      this.addEventListener('message', ({ data }) => {
+        loading.disconnect()
+        if (typeof data.champion !== 'string') return
+        const { seed, generation, population, routeSeed, rank, layout, weights, reference } = JSON.parse(data.champion)
+        const sample = values => Object.fromEntries(offsets.map(i => [i, values[i]]))
+        window.journeyWinner = {
+          pending,
+          checkpointBytes, seed, generation, population, routeSeed, rank, layout, parameters: weights.length,
+          reference: reference?.kind, current: sample(weights), earlier: reference && sample(reference.weights),
+        }
+      }, { capture: true, once: true })
+    }
     if (typeof request?.configJson === 'string') {
       const { style, route, sections, population, preset, weights } = JSON.parse(request.configJson)
       const recording = {
@@ -36,6 +67,7 @@ export function observeRoutes() {
       this.addEventListener('message', ({ data }) => {
         const { generation, sample, comparison, summary } = data.snapshot ?? {}
         if (data.checkpoint) recording.saveSizes[generation] = data.checkpoint.byteLength
+        if (summary) recording.lastSummary = { generation, completion: summary.completion }
         if (summary && !recording.firstSummary) {
           recording.firstSummary = {
             generation, completion: summary.completion, best: summary.best, median: summary.median,
@@ -52,11 +84,14 @@ export function observeRoutes() {
           })
         }
         if (comparison) {
-          const { seed, early, latest } = comparison
+          const { seed, early, latest, earlyStats, latestStats } = comparison
           const { frames } = latest.tape
           const farthest = frames.reduce((best, frame) => frame.x > best.x ? frame : best)
           recording.comparisons.push({
             generation, seed, early: course(early.tape), latest: course(latest.tape),
+            checkpointBytes: data.checkpoint?.byteLength, moments: frames.length,
+            outcomes: [early, latest].map(({ finished, hp, ms, progress }) => ({ finished, hp, ms, progress })),
+            tests: [earlyStats, latestStats].map(({ trials, completion }) => ({ trials, completion })),
             ending: ending(latest.tape.leadEvents, latest.ms, latest.hp),
             hits: firstHits(latest.tape.leadEvents),
             readings: readings(early, latest),
@@ -79,6 +114,7 @@ export const selectedLength = async page => parseInt(await control(page, 'length
 export const planSeed = async page => Number(await control(page, 'seed').inputValue())
 
 export async function checkLength(page, total, selected, unlocked = false) {
+  await panel(page, 'plan')
   const limit = unlockedScreens(total)
   const bot = page.getByTestId('bot-total')
   assert.equal(Number(await bot.locator('b').textContent()), total)
@@ -90,14 +126,17 @@ export async function checkLength(page, total, selected, unlocked = false) {
   assert.equal(await control(page, 'remove').isDisabled(), selected === 2)
   const notice = page.getByTestId('bot-unlock')
   if (unlocked) {
+    await panel(page, 'bot')
     await notice.waitFor()
     assert.deepEqual((await notice.innerText()).match(/\d+/g), [String(limit)])
+    await panel(page, 'plan')
   } else assert.equal(await notice.count(), 0)
 }
 
 const descriptions = locator => locator.evaluateAll(nodes => nodes.map(el => el.getAttribute('aria-label')))
 
 export async function chooseLength(page, screens) {
+  await panel(page, 'plan')
   const initial = await selectedLength(page)
   const seed = await planSeed(page)
   const delta = Math.sign(screens - initial)
@@ -159,8 +198,7 @@ export async function repeatSeed(page, fr) {
   const invalid = await pendingSeed(page, '0', fr)
   await page.getByTestId('fix-setup').press('Enter')
   await input.and(page.locator(':focus')).waitFor()
-  await input.press('Escape')
-  assert.equal(await input.inputValue(), seed)
+  await revertDraft(page, input, seed)
   assert(await action.isEnabled())
   const revert = control(page, 'revert')
   await pendingSeed(page, seed === '17' ? '18' : '17', fr)

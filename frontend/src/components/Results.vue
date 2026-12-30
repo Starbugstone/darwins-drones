@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import type { Run, Snapshot } from '../types'
 import type { Lang } from '../guest'
 import { replayLabels } from '../replayLabels'
+import { share } from '../activity/measurements'
 
 const props = defineProps<{
   comparison: NonNullable<Snapshot['comparison']>
@@ -33,7 +34,7 @@ const pilots = computed(() => [
   { id: 'latest', label: labels.value.latest, run: props.comparison.latest },
 ])
 const number = (value: number, precision = 1) => value.toLocaleString(props.lang, { maximumFractionDigits: precision })
-const percent = (fraction: number) => fraction.toLocaleString(props.lang, { style: 'percent', maximumFractionDigits: 1 })
+const percent = computed(() => share(props.lang))
 const seconds = (ms: number | null) => ms == null ? '—' : number(ms / 1000, 2) + ' s'
 // Without a count, a missed flag gives an exact result only on a single-checkpoint course.
 function checkpoints({ checkpoint, passedCheckpoints, checkpointCount, tape }: Run) {

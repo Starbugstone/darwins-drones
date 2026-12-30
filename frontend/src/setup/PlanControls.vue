@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useId } from 'vue'
+import { undoOnEscape } from '../shell/escape'
 import type { Lang, RoutePlan } from '../types'
 import { maxScreens, minScreens, newSeed, parseSeed } from './course'
 import HazardIcon from './HazardIcon.vue'
@@ -56,7 +57,7 @@ function apply() {
       <input ref="field" :id="id + '-seed'" v-model="seedText" name="plan-seed" type="text" inputmode="numeric"
         required autocomplete="off" @paste="preserveRows" v-validity="seed ? '' : copy.invalid"
         spellcheck="false" data-testid="route-seed" :aria-invalid="!seed" :aria-describedby="id + '-hint'"
-        @keydown.enter.prevent="apply" @keydown.esc.prevent="reset" />
+        @keydown.enter.prevent="apply" @keydown.esc="undoOnEscape($event, seedText !== String(route.seed), reset)" />
       <button type="button" data-testid="route-apply" :disabled="!seed || !pending"
         @click="apply">{{ copy.apply }}</button>
       <button v-if="pending" type="button" data-testid="route-revert" @click="reset">{{ copy.revert }}</button>

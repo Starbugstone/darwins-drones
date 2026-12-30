@@ -1,0 +1,40 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import type { Lang } from '../types'
+import Icon from '../components/Icon.vue'
+import { useSession } from '../session'
+import { trainingLink } from './panel'
+
+// Training sits at the bottom of the screen on every page about the bot, as its dock does beside the cave.
+const props = defineProps<{ lang: Lang }>()
+const session = useSession()
+const total = computed(() => session.plan?.generations ?? 0)
+const generation = computed(() => session.snapshot?.generation ?? 0)
+const t = computed(() => props.lang === 'fr'
+  ? { back: 'Retour à l’entraînement', generation: 'Génération', paused: 'En pause' }
+  : { back: 'Back to training', generation: 'Generation', paused: 'Paused' })
+</script>
+
+<template>
+  <RouterLink :to="trainingLink" class="training-bar" data-testid="back-to-training" :data-phase="session.phase">
+    <Icon name="training" /><b>{{ t.back }}</b>
+    <span v-if="session.active">{{ session.phase === 'paused' ? t.paused + ' · ' : '' }}{{ t.generation }} {{ Math.min(generation + 1, total) }}/{{ total }}</span>
+    <i v-if="session.active" aria-hidden="true" :style="{ width: 100 * generation / total + '%' }" />
+  </RouterLink>
+</template>
+
+<style scoped>
+.training-bar {
+  position: sticky; z-index: 5; bottom: 0; display: flex; align-items: center; gap: .6rem; min-height: 3.25rem; margin-top: 2rem;
+  padding: .3rem 1.1rem env(safe-area-inset-bottom); border: 1px solid var(--edge); border-bottom: 0; border-radius: .7rem .7rem 0 0;
+  background: linear-gradient(100deg, #1b3561, #14284a 60%); box-shadow: 0 -10px 24px #04091acc; color: var(--gold); text-decoration: none; overflow: hidden;
+}
+.training-bar:hover { background: #22406f; }
+.training-bar:focus-visible { outline-offset: -4px; box-shadow: none; }
+b { font: italic 900 1.08rem/1.2 var(--display); }
+span { margin-left: auto; color: white; font-size: .86rem; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
+[data-phase=paused] span { color: var(--amber); }
+i { position: absolute; inset: 0 auto auto 0; height: .25rem; background: var(--cyan); }
+[data-phase=paused] i { background: var(--amber); }
+@media (min-width: 60rem) { .training-bar { width: max-content; margin-left: auto; padding-right: 1.4rem; } span { margin-left: 1rem; } }
+</style>

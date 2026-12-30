@@ -1,9 +1,33 @@
 import type { BotMeta, BotSave } from '../bot-store'
+import type { GuestLibrary } from '../bot-store/guest'
 import type { Config, Snapshot } from '../types'
 
-type Storage = Pick<typeof import('../bot-store'), 'listBots' | 'loadBot' | 'saveBot'>
+type Store = typeof import('../bot-store')
+type Storage = Pick<Store, 'listBots' | 'loadBot' | 'saveBot'> & Partial<Pick<Store, 'guest'>>
+interface GuestView {
+  status: 'checking' | 'empty' | 'choose' | 'occupied' | 'blocked'
+  choices: BotMeta[]
+  archived: number
+  memoryOnly: boolean
+  /** The saves couldn't be opened and may still exist. Only the player can choose to go on without them. */
+  tabOnly?: 'offered' | 'chosen'
+  resetError?: 'conflict' | 'failed'
+  incompatible?: BotMeta
+}
+
+const named = (error: unknown, ...names: string[]) => error instanceof DOMException && names.includes(error.name)
+
+function noDatabase() {
+  try {
+    return !globalThis.indexedDB
+  } catch (error) {
+    return named(error, 'SecurityError')
+  }
+}
+
 type Status = 'local' | 'saved' | 'saving' | 'tab' | 'loading' | 'failed'
 export interface MemoryView {
+  guest?: GuestView
   bots: BotMeta[]
   selected?: BotMeta
   id: string
@@ -47,8 +71,13 @@ interface Entry {
   writing?: BotMeta
 }
 
-export function canRetrySave({ status, issue }: Pick<MemoryView, 'status' | 'issue'>) {
-  return status === 'tab' && issue !== 'conflict' && issue !== 'incompatible'
+// After another tab takes over this bot, only a reload can open the stored copy.
+export function needsReload({ guest, selected, issue }: Pick<MemoryView, 'guest' | 'selected' | 'issue'>) {
+  return guest?.status === 'blocked' && !guest.incompatible && !!selected && (issue === 'conflict' || issue === 'incompatible')
+}
+
+export function canRetrySave({ status, issue, guest }: Pick<MemoryView, 'status' | 'issue' | 'guest'>) {
+  return !guest?.memoryOnly && status === 'tab' && issue !== 'conflict' && issue !== 'incompatible'
 }
 
 // Only the selected bot, outstanding writes and unsaved session copies need
@@ -59,13 +88,35 @@ export function createMemory(storage: Storage, show: (view: MemoryView) => void)
   let reading: Pick<MemoryView, 'status' | 'id' | 'issue'> | undefined
   let request = 0
   let list: MemoryView['list']
+  const guest = 'guest' in storage ? storage.guest : undefined
+  let memoryOnly = !!guest && noDatabase()
+  let tabOnly: GuestView['tabOnly']
+  let opened = false
+  let catalogue: GuestLibrary = { choices: [], version: '', needsChoice: false }
+  let initialized = !guest || memoryOnly
+  let busy = false
+  let blocked = false
+  let resetError: GuestView['resetError']
+  let incompatible: BotMeta | undefined
+
+  function guestView(): GuestView | undefined {
+    if (!guest) return
+    const status = busy ? 'checking'
+      : blocked || selected?.issue === 'conflict' || selected?.issue === 'incompatible' ? 'blocked'
+      : !initialized ? 'checking' : selected ? 'occupied' : catalogue.needsChoice ? 'choose' : 'empty'
+    return {
+      status, memoryOnly, tabOnly, resetError, incompatible, archived: catalogue.choices.length,
+      choices: status === 'empty' || status === 'choose' ? catalogue.choices : [],
+    }
+  }
 
   function publish() {
     const all = Array.from(entries.values())
     show({
+      guest: guestView(),
       bots: all.map(entry => entry.meta), selected: selected?.meta, list,
       id: selected?.meta.id ?? '',
-      status: selected?.writing ? 'saving' : selected?.status ?? (list ? 'tab' : 'local'),
+      status: selected?.writing ? 'saving' : selected?.status ?? (list || memoryOnly ? 'tab' : 'local'),
       issue: selected?.issue, ...reading,
       // Retain the warning and protect the pending level until a retry commits.
       unsaved: all.filter(entry => entry.status === 'tab').map(entry => entry.meta.id),
@@ -89,22 +140,190 @@ export function createMemory(storage: Storage, show: (view: MemoryView) => void)
     list = undefined
   }
 
+  function useMemoryOnly() {
+    memoryOnly = true
+    initialized = true
+    blocked = false
+    reading = undefined
+    list = undefined
+  }
+
+  function playInTab() {
+    if (tabOnly !== 'offered' || busy) return false
+    tabOnly = 'chosen'
+    useMemoryOnly()
+    publish()
+    return true
+  }
+
+  // Once another tab owns the bot, no retry can store this tab's copy. Say so
+  // and keep its bytes. A copy with nothing unsaved can reopen the stored one.
+  function refused(error: unknown) {
+    const taken = selected?.status === 'tab' && named(error, 'ConflictError')
+    if (taken) selected!.issue = 'conflict'
+    blocked = !taken
+    list = taken ? undefined : 'failed'
+  }
+
   async function retryList() {
-    if (list !== 'failed') return false
+    if (list !== 'failed' || (guest && (!selected || !blocked))) return false
     list = 'retrying'
     publish()
     try {
-      discover(await storage.listBots())
-    } catch {
-      list = 'failed'
+      if (guest && selected) {
+        // A failed admission check must never replace unsaved work with the
+        // older stored copy. Recheck ownership without reloading the library.
+        await guest.check(selected.meta.id, selected.revision)
+        list = undefined
+        blocked = false
+      } else discover(await storage.listBots())
+      return true
+    } catch (error) {
+      if (guest) refused(error)
+      else list = 'failed'
+      return false
+    } finally {
+      publish()
     }
+  }
+
+  function canSelect(id?: string) {
+    if (!guest) return true
+    if (busy || selected?.writing || selected?.status === 'tab') return false
+    if (blocked || !initialized) return id === undefined
+    if (selected) return false
+    return id ? catalogue.choices.some(item => item.id === id) : !catalogue.needsChoice
+  }
+
+  async function selectGuest(id?: string) {
+    if (!guest || !canSelect(id)) return false
+    if (memoryOnly) return true
+    const choice = catalogue.choices.find(item => item.id === id)
+    let candidate = choice
+    incompatible = undefined
+    busy = true
+    resetError = undefined
+    reading = { status: 'loading', id: id ?? '' }
+    list = blocked ? 'retrying' : undefined
     publish()
-    return !list
+    try {
+      let saved: BotSave | undefined
+      if (choice) {
+        const chosen = await guest.choose(choice, catalogue.version)
+        catalogue = chosen.state
+        saved = chosen.saved
+      } else {
+        catalogue = await guest.inspect()
+        opened = true
+        if (catalogue.active) {
+          candidate = catalogue.active
+          saved = await storage.loadBot(catalogue.active.id)
+          if (!saved) throw new DOMException('Missing guest checkpoint.', 'DataError')
+        }
+      }
+      entries.clear()
+      selected = undefined
+      if (saved) {
+        const { bytes, ...meta } = saved
+        selected = register(meta, 'saved')
+        selected.bytes = bytes
+      }
+      reading = undefined
+      blocked = false
+      initialized = true
+      list = undefined
+      tabOnly = undefined
+      return true
+    } catch (error) {
+      // A tab that has read the saves never drops them. On the first read, a
+      // definite refusal plays like a browser without storage.
+      if (!opened && named(error, 'SecurityError')) {
+        tabOnly = undefined
+        useMemoryOnly()
+        return true
+      }
+      // Chromium uses UnknownError for blocked site data and for a store it
+      // can't open. A full disk can also stop the first open.
+      tabOnly = !opened && named(error, 'UnknownError', 'QuotaExceededError') ? 'offered' : undefined
+      blocked = true
+      const damaged = named(error, 'DataError')
+      if (damaged) incompatible = candidate
+      reading = {
+        status: 'failed', id: id ?? catalogue.active?.id ?? '',
+        issue: damaged ? 'incompatible' : undefined,
+      }
+      list = 'failed'
+      return false
+    } finally {
+      busy = false
+      publish()
+    }
+  }
+
+  // Always recheck the slot before a worker can run, including old tabs
+  // where another player has released the active bot in the meantime.
+  async function admit(id: string, name: string) {
+    if (!guest || memoryOnly || busy || blocked || !initialized || catalogue.needsChoice) return false
+    busy = true
+    resetError = undefined
+    publish()
+    try {
+      if (selected) await guest.check(selected.meta.id, selected.revision)
+      else catalogue = await guest.reserve(id, name, catalogue.version)
+      return true
+    } catch (error) {
+      refused(error)
+      return false
+    } finally {
+      busy = false
+      publish()
+    }
+  }
+
+  async function release(id: string, revision: number, preserve: boolean) {
+    const target = incompatible ?? selected?.meta
+    if (!guest || busy || !target || selected?.writing || (blocked && !incompatible) ||
+        (selected?.status === 'tab' && !memoryOnly)) return false
+    if (target.id !== id || target.revision !== revision) {
+      resetError = 'conflict'
+      publish()
+      return false
+    }
+    busy = true
+    resetError = undefined
+    publish()
+    try {
+      if (!memoryOnly) {
+        catalogue = preserve || incompatible
+          ? await guest.keepInactive(id, revision, catalogue.version, newBotId())
+          : await guest.release(id, revision, newBotId())
+      }
+      initialized = true
+      blocked = false
+      incompatible = undefined
+      reading = undefined
+      list = undefined
+      entries.clear()
+      selected = undefined
+      return true
+    } catch (error) {
+      if (named(error, 'ConflictError')) {
+        resetError = 'conflict'
+        incompatible = undefined
+        blocked = true
+        list = 'failed'
+      } else resetError = 'failed'
+      return false
+    } finally {
+      busy = false
+      publish()
+    }
   }
 
   // Undefined opens the most recent bot on first visit. Only an explicit
   // empty selection creates a new identity when saved bots exist.
   async function select(id?: string) {
+    if (guest) return selectGuest(id)
     const token = ++request
     if (selected?.status === 'saved' && !selected.writing) selected.bytes = undefined
     selected = undefined
@@ -186,6 +405,7 @@ export function createMemory(storage: Storage, show: (view: MemoryView) => void)
         const { bytes: _, ...committed } = await storage.saveBot({
           ...entry.writing, bytes: entry.bytes, revision: entry.revision,
         })
+        if (guest) catalogue.version = committed.id
         entry.revision = committed.revision
         if (entry.meta !== entry.writing) continue
         entry.meta = committed
@@ -208,7 +428,7 @@ export function createMemory(storage: Storage, show: (view: MemoryView) => void)
 
   async function retrySave() {
     const entry = selected
-    if (!entry || !canRetrySave(entry)) return
+    if (memoryOnly || busy || blocked || !entry || !canRetrySave(entry)) return
     const token = request
     if (list && (!await retryList() || token !== request)) return
     if (!entry.writing && canRetrySave(entry)) await flush(entry)
@@ -216,7 +436,10 @@ export function createMemory(storage: Storage, show: (view: MemoryView) => void)
 
   function write(save: BotSave) {
     const { bytes, ...meta } = save
-    const entry = selected ?? register(meta, list ? 'tab' : 'saved')
+    // A confirmation opened on an earlier tab-only generation must expire
+    // after a checkpoint or an edit, just like a durable revision.
+    if (memoryOnly) meta.revision++
+    const entry = selected ?? register(meta, list || memoryOnly ? 'tab' : 'saved')
     const nextGeneration = meta.total > entry.meta.total
     selected = entry
     entry.meta = meta
@@ -232,5 +455,9 @@ export function createMemory(storage: Storage, show: (view: MemoryView) => void)
     if (selected?.bytes) return { ...selected.meta, bytes: selected.bytes }
   }
 
-  return { select, current, write, retrySave, retryList }
+  if (guest) publish()
+  return {
+    select, current, write, retrySave, retryList, canSelect, admit, release, playInTab,
+    draft: () => catalogue.draft,
+  }
 }

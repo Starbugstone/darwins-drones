@@ -1,21 +1,40 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { useSession } from '../session'
-import { botName, canRetrySave, screensFor } from '../bot-ui/memory'
-import { useTabWarning } from '../bot-ui/tabWarning'
+import { botName, canRetrySave, needsReload, screensFor } from '../bot-ui/memory'
 import type { Lang } from '../types'
+import Portrait from '../shell/Portrait.vue'
+import { namedLook, portraitLabel } from '../bot-ui/look'
+import AccountInvite from '../shell/AccountInvite.vue'
+import BotChooser from '../shell/BotChooser.vue'
+import BotLibrary from '../shell/BotLibrary.vue'
+import ReleaseBot from '../shell/ReleaseBot.vue'
+import { undoOnEscape } from '../shell/escape'
+import { useGuestView } from '../shell/guestView'
+import { saveLabel } from '../shell/saveLabel'
+import { savesStay } from '../shell/unsaved'
 
 const props = defineProps<{ lang: Lang }>()
-const emit = defineEmits<{ resume: [] }>()
+const emit = defineEmits<{ resume: []; released: []; tabOnly: [] }>()
 const session = useSession()
 const bot = computed(() => session.memory.selected)
+const slot = computed(() => session.guestSlot)
+const guest = useGuestView()
 const editing = ref(false)
 const draft = ref('')
 const input = ref<HTMLInputElement>()
 const rename = ref<HTMLButtonElement>()
 const status = ref<HTMLElement>()
+const stuck = computed(() => needsReload(session.memory))
 const unsaved = computed(() => session.memory.unsaved ?? [])
-useTabWarning(session)
+const offered = computed(() => slot.value?.tabOnly === 'offered')
+defineExpose({
+  nameBot: () => input.value?.select(),
+  showStatus() {
+    status.value?.scrollIntoView({ block: 'center' })
+    status.value?.focus({ preventScroll: true })
+  },
+})
 const value = computed({
   get: () => editing.value ? draft.value : session.draftName,
   set: (name: string) => {
@@ -32,13 +51,20 @@ const legacy = computed(() => session.active
   ? !session.plan?.route
   : bot.value && !bot.value.done && !bot.value.config.route)
 const t = computed(() => props.lang === 'fr' ? {
-  title: 'Mémoire du bot', choose: 'Bot enregistré', create: 'Nouveau bot', label: 'Nom du bot', edit: 'Renommer',
+  yours: 'Votre bot', fresh: 'Nouveau bot', archived: (count: number) => count === 1 ? 'Un ancien bot reste sur cet appareil, inchangé.' : count + ' anciens bots restent sur cet appareil, inchangés.',
+  memoryOnly: 'Ce navigateur ne permet pas la sauvegarde. Votre bot restera dans cet onglet uniquement.',
+  tabOnly: 'Vous jouez sans sauvegarder, car vos sauvegardes n’ont pas pu être ouvertes. Elles n’ont pas changé. Recharger la page relance leur lecture, mais ce bot sera perdu.', playInTab: 'Jouer sans sauvegarder',
+  offered: 'Impossible d’ouvrir les sauvegardes. Le navigateur bloque peut-être le stockage. Rien n’a été modifié. Réessayez, ou jouez sans sauvegarder. Vous perdrez ce bot si vous fermez ou actualisez cet onglet.',
+  checking: 'Vérification des sauvegardes…', blocked: 'Impossible de lire les bots de ce navigateur. Rien n’a été modifié. Réessayez avant de commencer.',
+  refused: 'Ce bot a peut-être changé dans un autre onglet, ou le navigateur n’a pas pu lire ses sauvegardes.',
+  latest: 'Réessayez pour ouvrir la dernière version enregistrée.', kept: 'Réessayez. Cet onglet garde la progression non enregistrée.',
+  stuck: 'Un autre onglet a modifié ce bot. Rechargez la page pour ouvrir la version enregistrée. La progression non enregistrée de cet onglet sera perdue.', reload: 'Recharger la page', brain: 'Cerveau', screens: 'écrans débloqués', label: 'Nom du bot', edit: 'Renommer',
   apply: 'Valider', cancel: 'Annuler', invalid: 'Choisissez un nom de 1 à 24 caractères sans caractères de contrôle.',
   total: 'Générations au total', first: 'Premier niveau', prior: 'Acquis au départ', seed: 'Graine', training: 'entraînement',
   resume: 'Reprendre ce niveau', left: 'Générations restantes', plan: 'Reprend les réglages enregistrés et conserve le nombre de pilotes visibles.',
   legacy: 'La reprise conserve la grotte d’origine à un seul écran. Le nouveau parcours s’applique au niveau suivant.',
   unlocked: (count: number) => `Ce bot a débloqué des grottes de ${count} écrans. Vous pourrez choisir cette longueur au prochain niveau.`,
-  local: 'Sauvegarde locale dès la première génération.', saving: 'Sauvegarde…', saved: 'Enregistré ici',
+  local: 'Sauvegarde locale dès la première génération.', saving: 'Sauvegarde…',
   loading: 'Lecture des sauvegardes…', tab: 'Cet onglet uniquement. Le navigateur n’a pas pu enregistrer la progression. Les sauvegardes précédentes restent intactes.',
   conflict: 'Un autre onglet a modifié ce bot. Cette progression reste dans cet onglet uniquement.',
   quota: 'Stockage saturé. Cette progression reste dans cet onglet uniquement.',
@@ -46,19 +72,26 @@ const t = computed(() => props.lang === 'fr' ? {
   retryList: 'Recharger la liste des bots', retrySave: 'Réessayer la sauvegarde', unsaved: 'Non enregistré',
   warning: 'Si vous fermez ou actualisez cet onglet, vous perdrez les modifications non enregistrées. Sur mobile, le navigateur peut fermer l’onglet sans prévenir.',
   missed: 'Dernière génération non sauvegardée. Toute sauvegarde précédente reste intacte.',
-  failed: 'Impossible de charger ce bot. Réessayez ou choisissez un autre bot.', retry: 'Réessayer',
-  incompatible: 'Cette sauvegarde est incompatible ou endommagée. Elle reste intacte. Choisissez un autre bot ou créez-en un.',
+  failed: 'Impossible de charger ce bot. Réessayez.', retry: 'Réessayer',
+  incompatible: 'Cette sauvegarde est incompatible ou endommagée. Elle reste intacte.',
   help: 'Que garde mon bot ?',
   info: 'Chaque bot garde sa propre population, même les pilotes hors écran. Leurs acquis passent au niveau suivant. La mémoire à court terme (GRU) repart de zéro à chaque vol.',
-  privacy: 'Les sauvegardes restent dans ce navigateur. Copier le style de l’atelier conserve le nom du bot et ne modifie pas le profil.',
+  privacy: 'Les sauvegardes restent dans ce navigateur.', wear: 'Copier le style de l’atelier conserve le nom du bot et ne modifie pas le profil.',
 } : {
-  title: 'Bot memory', choose: 'Saved bot', create: 'New bot', label: 'Bot name', edit: 'Rename',
+  yours: 'Your bot', fresh: 'New bot', archived: (count: number) => count === 1 ? 'One older bot stays on this device, unchanged.' : count + ' older bots stay on this device, unchanged.',
+  memoryOnly: 'This browser doesn’t allow saves. Your bot will stay in this tab only.',
+  tabOnly: 'You’re playing without saving because your saves couldn’t be opened. They haven’t changed. Reloading the page tries them again, but you’ll lose this bot.', playInTab: 'Play without saving',
+  offered: 'Couldn’t open your saves. The browser may be blocking storage. Nothing was changed. Try again, or play without saving. You’ll lose that bot if you close or reload this tab.',
+  checking: 'Checking your saves…', blocked: 'Couldn’t read the bots in this browser. Nothing was changed. Try again before you start.',
+  refused: 'Another tab may have changed this bot, or the browser couldn’t read its saves.',
+  latest: 'Try again to open the latest save.', kept: 'Try again. This tab keeps its unsaved progress.',
+  stuck: 'Another tab changed this bot. Reload the page to open the saved version. This tab’s unsaved progress will be lost.', reload: 'Reload the page', brain: 'Brain', screens: 'screens unlocked', label: 'Bot name', edit: 'Rename',
   apply: 'Apply', cancel: 'Cancel', invalid: 'Use 1–24 characters without control characters.',
   total: 'Lifetime generations', first: 'First level', prior: 'Generations inherited', seed: 'Seed', training: 'training',
   resume: 'Resume this level', left: 'Generations left', plan: 'Restores the saved settings and keeps your visible count.',
   legacy: 'Resuming keeps the original single-screen cave. The new route applies to the next level.',
   unlocked: (count: number) => `This bot unlocked ${count}-screen caves. You can choose that length for the next level.`,
-  local: 'Saves here after the first generation.', saving: 'Saving…', saved: 'Saved here',
+  local: 'Saves here after the first generation.', saving: 'Saving…',
   loading: 'Reading local saves…', tab: 'This tab only. Browser saving failed. Earlier saves are unchanged.',
   conflict: 'Another tab changed this bot. Your progress stays in this tab only.',
   quota: 'Storage full. Your progress stays in this tab only.',
@@ -66,21 +99,31 @@ const t = computed(() => props.lang === 'fr' ? {
   retryList: 'Retry loading bots', retrySave: 'Retry save', unsaved: 'Not saved',
   warning: 'If you close or reload this tab, you’ll lose unsaved changes. On mobile, the browser may close the tab without warning.',
   missed: 'Latest generation not saved. Any previous save is unchanged.',
-  failed: 'Couldn’t load this bot. Try again or choose another bot.', retry: 'Retry',
-  incompatible: 'This save is incompatible or damaged. It remains unchanged. Choose another bot or create a new one.',
+  failed: 'Couldn’t load this bot. Try again.', retry: 'Retry',
+  incompatible: 'This save is incompatible or damaged. It remains unchanged.',
   help: 'What does my bot keep?',
   info: 'Each bot keeps its own population, including pilots off screen. Their learning carries into the next level. Short-term memory (GRU) resets on every flight.',
-  privacy: 'Saves stay in this browser. Copying a workshop look keeps this bot’s name and leaves your profile unchanged.',
+  privacy: 'Saves stay in this browser.', wear: 'Copying a workshop look keeps this bot’s name and leaves your profile unchanged.',
 })
 const statusText = computed(() => {
   const { list, issue, status } = session.memory
+  if (slot.value?.status === 'checking') return t.value.checking
+  if (slot.value?.status === 'blocked') {
+    if (slot.value.incompatible) return t.value.incompatible
+    if (stuck.value) return t.value.stuck
+    if (bot.value) return t.value.refused + ' ' + (unsaved.value.length ? t.value.kept : t.value.latest)
+    return offered.value ? t.value.offered : t.value.blocked
+  }
   if (list) return list === 'retrying' ? t.value.loading : t.value.list
-  return t.value[issue ?? status]
+  if (slot.value?.memoryOnly && !issue) return slot.value.tabOnly ? t.value.tabOnly : t.value.memoryOnly
+  if (issue) return t.value[issue]
+  return status === 'saved' ? saveLabel(session, guest.status, props.lang).text : t.value[status]
 })
 
-function select(event: Event) {
+function select(id: string) {
+  if (id === session.memory.id) return
   editing.value = false
-  void session.chooseBot((event.target as HTMLSelectElement).value)
+  void session.chooseBot(id)
 }
 
 function retry(kind: 'save' | 'list') {
@@ -88,6 +131,12 @@ function retry(kind: 'save' | 'list') {
   status.value?.focus()
   if (kind === 'save') void session.retrySave()
   else void session.retryList()
+}
+function reload() { location.reload() }
+async function playInTab() {
+  if (!await session.playInTab()) return
+  await nextTick()
+  emit('tabOnly')
 }
 
 async function editName() {
@@ -111,32 +160,36 @@ async function newBot() {
   await nextTick()
   input.value?.select()
 }
+function released() {
+  editing.value = false
+  emit('released')
+}
 watch(() => session.active, () => { editing.value = false })
 </script>
 
 <template>
-  <section class="memory" data-testid="bot-memory" aria-labelledby="memory-title">
-    <div class="row heading">
-      <h3 id="memory-title">{{ t.title }}</h3>
-      <button v-if="session.memory.id" data-testid="bot-new" :disabled="session.active" @click="newBot">+ {{ t.create }}</button>
+  <BotChooser v-if="guest.status === 'choose'" :lang />
+  <section v-else class="memory" data-testid="bot-memory" :data-slot="guest.status" aria-labelledby="memory-title">
+    <BotLibrary v-if="!slot" :lang @select="select" @create="newBot" />
+    <h3 v-else id="memory-title">{{ guest.status === 'empty' ? t.fresh : t.yours }}</h3>
+    <div v-if="slot && bot" class="bot" data-testid="bot-current" :data-id="bot.id">
+      <!-- Phones hide the dock's portrait, so this one carries the description there. -->
+      <Portrait :look="namedLook(bot.name, bot.look)" :label="portraitLabel(namedLook(bot.name, bot.look), lang)" />
+      <span><strong><bdi>{{ bot.name }}</bdi></strong> <code>#{{ bot.id.slice(-6) }}</code>
+        <small>{{ screensFor(bot.total) }} {{ t.screens }}<em v-if="unsaved.includes(bot.id)"> · {{ t.unsaved }}</em></small></span>
+      <RouterLink :to="{ name: 'bot' }" data-testid="bot-inspect">{{ t.brain }}</RouterLink>
     </div>
-    <div v-if="session.memory.bots.length" class="row">
-      <select :aria-label="t.choose" data-testid="bot-select" :disabled="session.active"
-        :value="session.memory.id" @change="select">
-        <option v-if="!session.memory.id" value="" disabled>{{ t.create }}</option>
-        <option v-for="item in session.memory.bots" :key="item.id" :value="item.id">
-          #{{ item.id.slice(-6) }} · {{ item.name }}{{ unsaved.includes(item.id) ? ' · ' + t.unsaved : '' }}
-        </option>
-      </select>
-      <button v-if="bot && !editing" ref="rename" data-testid="bot-rename" :disabled="session.active || !session.available" @click="editName">{{ t.edit }}</button>
+    <div v-if="bot && !editing" class="row wear">
+      <button ref="rename" data-testid="bot-rename" :disabled="session.active || !session.available" @click="editName">{{ t.edit }}</button>
+      <slot />
     </div>
 
-    <template v-if="editing || (!session.memory.id && session.memory.status !== 'loading')">
+    <template v-if="editing || (slot ? guest.status === 'empty' && !bot : !session.memory.id && session.memory.status !== 'loading')">
       <label class="row">
         <span>{{ t.label }}</span>
         <input ref="input" v-model="value" type="text" dir="auto" data-testid="bot-name" autocomplete="off"
           :aria-invalid="!botName(value)" :disabled="session.active"
-          @keydown.enter.prevent="editing && closeEditor(true)" @keydown.esc="editing && closeEditor(false)">
+          @keydown.enter.prevent="editing && closeEditor(true)" @keydown.esc="undoOnEscape($event, editing, () => closeEditor(false))">
       </label>
       <p v-if="!botName(value)" role="alert">{{ t.invalid }}</p>
       <div v-if="editing" class="row">
@@ -146,22 +199,25 @@ watch(() => session.active, () => { editing.value = false })
     </template>
 
     <div class="row counts">
-      <span v-if="session.memory.status !== 'loading' && (bot || !session.memory.id)" data-testid="bot-total"
+      <span v-if="session.memory.status !== 'loading' && (bot || guest.status !== 'blocked' && !session.memory.id)" data-testid="bot-total"
         :data-max-screens="session.maxScreens">{{ t.total }} · <b>{{ bot?.total ?? 0 }}</b></span>
       <span ref="status" class="status" tabindex="-1" data-testid="bot-status" :data-state="session.memory.status"
-        :role="['failed', 'tab'].includes(session.memory.status) ? 'alert' : session.active ? undefined : 'status'">
+        :role="guest.status === 'blocked' || !slot?.memoryOnly && ['failed', 'tab'].includes(session.memory.status) ? 'alert' : session.active ? undefined : 'status'">
         {{ statusText }}
       </span>
     </div>
-    <p v-if="unsaved.length" role="alert" data-testid="bot-unsaved">{{ t.warning }}</p>
-    <button v-if="session.memory.list" type="button" class="recover" data-testid="bot-retry-list"
+    <button v-if="stuck" type="button" class="recover" data-testid="guest-reload" @click="reload">{{ t.reload }}</button>
+    <button v-else-if="guest.status === 'blocked' && !slot?.incompatible" type="button" class="recover" data-testid="guest-retry" @click="retry('list')">{{ t.retry }}</button>
+    <button v-if="offered" type="button" data-testid="guest-tab-only" @click="playInTab">{{ t.playInTab }}</button>
+    <p v-if="unsaved.length && !stuck" role="alert" data-testid="bot-unsaved">{{ t.warning }}</p>
+    <button v-if="!slot && session.memory.list" type="button" class="recover" data-testid="bot-retry-list"
       :disabled="session.memory.list === 'retrying'" @click="retry('list')">{{ t.retryList }}</button>
-    <button v-if="bot && canRetrySave(session.memory) && !session.incompatibleSave" type="button"
+    <button v-if="bot && guest.status !== 'blocked' && canRetrySave(session.memory) && !session.incompatibleSave" type="button"
       class="recover" data-testid="bot-retry-save" :disabled="session.memory.list === 'retrying'"
       @click="retry('save')">{{ t.retrySave }}</button>
     <p v-if="session.checkpointMissed" role="alert">{{ t.missed }}</p>
     <p v-if="unlocked" role="status" data-testid="bot-unlock">{{ t.unlocked(session.maxScreens) }}</p>
-    <button v-if="session.memory.status === 'failed'" @click="session.chooseBot(session.memory.id)">{{ t.retry }}</button>
+    <button v-if="!slot && session.memory.status === 'failed'" @click="session.chooseBot(session.memory.id)">{{ t.retry }}</button>
     <p v-if="bot || session.active" data-testid="bot-origin">
       {{ levelOrigin ? t.prior + ' · ' + levelOrigin : t.first }}
       · {{ t.seed }} {{ session.active ? session.seed : bot?.seed }} ({{ t.training }})
@@ -173,8 +229,12 @@ watch(() => session.active, () => { editing.value = false })
     <p v-if="legacy && !session.incompatibleSave" data-testid="bot-legacy">{{ t.legacy }}</p>
     <details>
       <summary>{{ t.help }}</summary>
-      <p>{{ t.info }}</p><p>{{ t.privacy }}</p>
+      <p>{{ t.info }}</p><p>{{ savesStay(session, guest.status) ? t.privacy + ' ' + t.wear : t.wear }}</p>
     </details>
+    <p v-if="bot && slot?.archived" data-testid="bots-archived">{{ t.archived(slot.archived) }}</p>
+    <BotChooser v-if="guest.status === 'empty' && !bot && slot?.choices.length" optional :lang class="older" />
+    <AccountInvite v-if="slot" place="bots" :lang class="more" />
+    <ReleaseBot v-if="slot" :lang @released="released" />
   </section>
 </template>
 
@@ -212,4 +272,18 @@ b { color: white; font-variant-numeric: tabular-nums; }
 [role=alert] { color: var(--amber); }
 summary { font-weight: 800; padding-block: .2rem; }
 details p { margin-top: .5rem; }
+.memory { border: 0; margin: 0; padding: 0; gap: .6rem; font-size: .84rem; }
+h3 { font-size: 1.15rem; }
+.bot { --portrait: 4.6rem; display: flex; align-items: center; gap: .9rem; }
+.bot > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.bot strong { color: var(--amber); font: italic 900 1.6rem/1.15 var(--display); }
+.bot code { color: var(--muted); font: 600 .82rem var(--body); }
+.bot small { display: block; margin-top: .15rem; color: var(--muted); font-size: .84rem; }
+.bot em { color: var(--amber); font-style: normal; }
+.bot a { display: inline-flex; align-items: center; min-height: 2.5rem; padding: .3rem .9rem; border: 1px solid #49637d; border-radius: .5rem; color: var(--cyan); font-weight: 800; text-decoration: none; }
+.bot a:hover { background: #1f4468; color: white; }
+.more { margin-top: 1rem; }
+.older { margin-top: 1.2rem; padding-top: 1.2rem; border-top: 1px solid var(--edge); }
+.wear { flex-wrap: wrap; margin-top: .5rem; }
+.wear button, .wear :slotted(button) { min-height: 2.5rem; padding: .4rem .9rem; border: 1px solid #49637d; border-radius: .5rem; background: #152f48; color: var(--cyan); font-weight: 750; display: inline-flex; align-items: center; justify-content: center; gap: .4rem; }
 </style>

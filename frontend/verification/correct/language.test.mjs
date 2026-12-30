@@ -16,12 +16,13 @@ async function open(language) {
   const page = { render: () => null }
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: ['training', 'workshop', 'profile'].map(name => ({ path: '/' + name, name, component: page })),
+    routes: ['training', 'bot', 'record', 'workshop', 'profile'].map(name => ({ path: '/' + name, name, component: page })),
   })
   await router.push('/training')
   const html = await renderToString(createSSRApp(App).use(createPinia()).use(router))
   return {
     page: document.documentElement.lang,
+    // Phones get the same choice in the settings popover, which a server render leaves out.
     chosen: [...html.matchAll(/<button\b[^>]*>/g)].map(([tag]) => tag)
       .filter(tag => tag.includes('aria-pressed="true"')).map(tag => tag.match(/ lang="(\w+)"/)?.[1]),
     navigation: html.match(/<nav\b[^>]*aria-label="([^"]+)"/)?.[1],

@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, toRef, watch } from 'vue'
-import pip from '../../arcade/art/pip.webp'
 import { storeToRefs } from 'pinia'
 import { profile, type Preferences } from './guest'
-import { namedLook, portraitLabel, sameAppearance } from './bot-ui/look'
+import { portraitLabel, sameAppearance } from './bot-ui/look'
 import { groupOrigins } from './bot-ui/group'
+import type { Run } from './types'
 import { inProgress } from './performance/throughput'
 import { useSession } from './session'
 import { usePlayback } from './playback'
@@ -13,7 +13,6 @@ import { useFlightSound } from './sound'
 import { watchFlightAudio } from './stage/flightAudio'
 import type { StageRenderer } from './stage/stage'
 import Setup from './components/Setup.vue'
-import Activity from './components/Activity.vue'
 import Stage from './components/Stage.vue'
 import FlightPortrait from './components/FlightPortrait.vue'
 import SoundControls from './components/SoundControls.vue'
@@ -23,17 +22,30 @@ import VisibleBots from './components/VisibleBots.vue'
 import PaceControl from './components/PaceControl.vue'
 import LatestReplay from './components/LatestReplay.vue'
 import Results from './components/Results.vue'
+import PerformanceReadout from './components/PerformanceReadout.vue'
 import Icon from './components/Icon.vue'
+import Portrait from './shell/Portrait.vue'
+import ResultsPanel from './shell/ResultsPanel.vue'
+import { completedScores, share } from './activity/measurements'
+import { labels } from './setup/labels'
+import { isEdited } from './setup/config'
+import { panels, usePanel, type Panel } from './shell/panel'
+import { idleEscape } from './shell/escape'
+import { lifetimeWords } from './shell/lifetime'
+import { useMedia } from './shell/media'
+import { useReplay } from './shell/replay'
+import AccountInvite from './shell/AccountInvite.vue'
+import { useGuestView } from './shell/guestView'
+import { saveLabel } from './shell/saveLabel'
 
-const props = defineProps<Preferences & { use2d?: boolean; displayOpen?: boolean }>()
+const props = withDefaults(defineProps<Preferences & { use2d?: boolean; health?: boolean; displayOpen?: boolean }>(), { health: true })
 const emit = defineEmits<{ renderer: [mode?: StageRenderer] }>()
 const session = useSession()
 const { config, visible, look } = storeToRefs(session)
 const controls = ref<InstanceType<typeof RunControls>>()
 const setup = ref<InstanceType<typeof Setup>>()
-onMounted(() => { void session.chooseBot() })
 async function recover() {
-  session.start(plan.value, 'resume')
+  await session.start(plan.value, 'resume')
   if (session.active) setup.value?.clearSetupDrafts()
   await nextTick()
   controls.value?.focus()
@@ -44,10 +56,6 @@ watch(() => config.value.population, population => {
 })
 
 const workshop = ref(profile.read().look)
-const standard = namedLook('Pip')
-// Names are rendered only by Vue, outside the trusted decorative SVG.
-const portrait = computed(() => sameAppearance(look.value, standard)
-  ? undefined : globalThis.DDLook.render(namedLook('', look.value)))
 const portraitAlt = computed(() => portraitLabel(look.value, props.lang))
 const matchesWorkshop = computed(() => workshop.value && sameAppearance(workshop.value, look.value))
 const showRays = ref(false)
@@ -71,6 +79,9 @@ const {
   comparing, comparison, sample, pending, latest, timeMs, secondaryTimeMs, duration, playing, speed, fps, toggle, seek, frozen, held,
   replayGeneration, earlierReplay, activitySnapshot, pendingReplayGeneration, loadLatestComparison, camera, timeline, endingAge,
 } = usePlayback(session, visible, toRef(props, 'reduced'), onScreen)
+useReplay().link({
+  snapshot: activitySnapshot, timeMs: computed(() => comparison.value ? timeMs.value : 0), earlierReplay, generation: replayGeneration,
+})
 
 // Keep reactions on the displayed group or the pinned champion. Draft
 // edits and later worker messages belong to different flights.
@@ -124,6 +135,86 @@ const playingEarlier = computed(() => {
 const champions = computed(() => replayLabels(
   props.lang, replayGeneration.value, session.origin > 0, earlierReplay.value, !!pendingReplayGeneration.value,
 ))
+// The panel is a drawer on wide screens and a tab strip under the cave on phones.
+const { panel, show } = usePanel()
+const drawer = useMedia('(min-width: 60.01rem) and (min-height: 33.01rem)')
+// Nothing can train until the player picks a bot or the saves can be read.
+const guest = useGuestView()
+const choosing = computed(() => guest.status === 'choose' || guest.status === 'blocked')
+const unopened = computed(() => choosing.value && !session.memory.selected)
+const shownPanel = computed<Panel | undefined>(() => panel.value ?? (choosing.value ? 'bot' : drawer.value ? undefined
+  : session.memory.selected ? 'results' : 'plan'))
+// Once a bot is chosen or read, the panel that asked for it closes. Continue on the main button.
+watch(() => guest.status, async (status, before) => {
+  if (status !== 'occupied' || (before !== 'choose' && (before !== 'blocked' || panel.value))) return
+  await nextTick()
+  controls.value?.focus()
+})
+const paceInDock = useMedia('(min-width: 78rem) and (min-height: 33.01rem)')
+const panelRoot = ref<HTMLElement>()
+const panelBody = ref<HTMLElement>()
+const botPanel = ref<InstanceType<typeof BotMemory>>()
+watch(shownPanel, () => { if (drawer.value) panelBody.value?.scrollTo(0, 0) }, { flush: 'post' })
+async function openPanel(next: Panel) {
+  if (drawer.value && panel.value === next) return closePanel()
+  await show(next)
+  await nextTick()
+  if (drawer.value) panelRoot.value?.querySelector<HTMLElement>('[role=tab][aria-selected=true]')?.focus()
+}
+// The panel has the details and the retry. On phones it starts below the fold.
+async function openBot() {
+  await show('bot')
+  await nextTick()
+  botPanel.value?.showStatus()
+}
+// The place is free again. Keep the Bot panel open on the new bot's name.
+async function released() {
+  await show('bot')
+  await nextTick()
+  botPanel.value?.nameBot()
+}
+async function closePanel() {
+  const closed = shownPanel.value
+  await show()
+  await nextTick()
+  document.getElementById('open-' + closed)?.focus()
+}
+async function moveTab(step: number) {
+  const next = panels[(panels.indexOf(shownPanel.value!) + step + panels.length) % panels.length]!
+  await show(next)
+  await nextTick()
+  panelRoot.value?.querySelector<HTMLElement>('[role=tab][aria-selected=true]')?.focus()
+}
+async function fix(kind: 'setup' | 'rewards') {
+  await show('plan')
+  await nextTick()
+  if (kind === 'setup') setup.value?.focusPendingSetup()
+  else setup.value?.focusInvalidReward()
+}
+const finishes = computed(() => completedScores(session.history, session.snapshot).map(({ summary, flights }) => ({ rate: summary.completion, flights })))
+const lastFinishes = computed(() => finishes.value.at(-1))
+const spark = computed(() => finishes.value.map(({ rate }, i, all) =>
+  (all.length > 1 ? 60 * i / (all.length - 1) : 30) + ',' + (22 - 20 * rate)).join(' '))
+const percent = computed(() => share(props.lang, 0))
+const planned = computed(() => session.active && session.plan ? session.plan : config.value)
+const planText = computed(() => {
+  const words = labels[props.lang], plan = planned.value
+  return {
+    course: words.styles[plan.style].name + (plan.route ? ' · ' + plan.route.screens + ' ' + words.plan.screens : ''),
+    rules: words.presets[plan.preset].name + (isEdited(plan) ? ' (' + words.modified.toLowerCase() + ')' : '') + ' · ' + plan.population + ' × ' + plan.generations,
+  }
+})
+const saved = computed(() => saveLabel(session, guest.status, props.lang))
+// Recorded cues only. Old recordings without annotations show no marks.
+const marks = computed(() => {
+  const events = sample.value?.leadEvents ?? comparison.value?.latest.tape.leadEvents ?? []
+  return duration.value ? events.filter(e => e.kind !== 'progress' && e.kind !== 'timeout')
+    .map(e => ({ ...e, at: Math.min(100, 100 * e.t / duration.value) })) : []
+})
+const outcome = (run: Run) => {
+  const w = t.value.outcome
+  return run.finished ? w.finished + ' ' + clock.value.format(run.ms / 1000) + ' s' : (run.hp <= 0 ? w.lost : w.unfinished) + ' ' + percent.value(Math.min(run.progress, .99)) // Only a finish reads 100%.
+}
 const compareButton = ref<HTMLButtonElement>()
 async function openComparison() {
   comparing.value = true
@@ -131,6 +222,10 @@ async function openComparison() {
   compareButton.value?.focus()
 }
 const t = computed(() => props.lang === 'fr' ? {
+  cave: 'Grotte', strip: 'Vol enregistré', panel: 'Panneaux', closePanel: 'Fermer le panneau',
+  tabs: { plan: 'Plan', results: 'Résultats', bot: 'Bot' }, fresh: 'Nouveau bot', pick: 'Choisir un bot', unread: 'Bot non ouvert', none: 'Pas encore de résultat',
+  finishRate: 'Arrivées', locked: 'Plan en cours. Vous pourrez le modifier après l’arrêt.',
+  outcome: { finished: 'Arrivé en', lost: 'À court de PV,', unfinished: 'Inachevé,' },
   group: 'Groupe', compare: 'Comparer', preview: 'Aperçu', test: 'Grotte inédite', generation: 'Gén.',
   show: 'visibles sur', hidden: 'hors écran', awaiting: 'En attente d’un vol enregistré',
   waitingGroup: 'Les groupes de plusieurs pilotes apparaissent en fin de génération.',
@@ -144,11 +239,15 @@ const t = computed(() => props.lang === 'fr' ? {
   earlier: 'Ce vol a été enregistré lors d’une génération précédente.',
   speed: 'Vitesse de lecture', timeline: 'Position de lecture',
   play: 'Lire le vol', pause: 'Suspendre la lecture', replay: 'Revoir le vol', views: 'Vue du vol',
-  plan: 'Plan d’entraînement', edit: 'Personnaliser', how: 'Comment les pilotes apprennent',
+  how: 'Comment les pilotes apprennent',
   gates: 'Le centre du bot doit franchir les points de contrôle lumineux dans l’ordre, puis l’arrivée, toujours de gauche à droite.',
   reactions: 'Le portrait suit le premier pilote du groupe. Les signes + et − indiquent si l’événement rapporte ou coûte des points selon les réglages de ce vol. En comparaison, le portrait suit le champion en trait plein, sans attribution de points.',
   guide: 'Chaque génération explore trois nouvelles grottes. Les meilleurs pilotes et leurs variantes rejoignent la génération suivante. Tous participent, même hors écran. Les vols de test ne comptent pas dans la sélection.',
 } : {
+  cave: 'Cave', strip: 'Recorded flight', panel: 'Panels', closePanel: 'Close panel',
+  tabs: { plan: 'Plan', results: 'Results', bot: 'Bot' }, fresh: 'New bot', pick: 'Choose a bot', unread: 'Bot not opened', none: 'No results yet',
+  finishRate: 'Finishes', locked: 'This plan is running. You can edit it after you stop.',
+  outcome: { finished: 'Finished in', lost: 'Out of HP,', unfinished: 'Unfinished,' },
   group: 'Group', compare: 'Compare', preview: 'Preview', test: 'Unseen cave', generation: 'Gen',
   show: 'shown of', hidden: 'off screen', awaiting: 'Waiting for a recorded flight',
   waitingGroup: 'Groups of two or more appear at the end of a generation.',
@@ -162,7 +261,7 @@ const t = computed(() => props.lang === 'fr' ? {
   earlier: 'This recording is from an earlier generation.',
   speed: 'Playback speed', timeline: 'Playback position',
   play: 'Play flight', pause: 'Pause playback', replay: 'Replay flight', views: 'Flight view',
-  plan: 'Training plan', edit: 'Customise', how: 'How pilots learn',
+  how: 'How pilots learn',
   gates: 'The centre of the bot must cross each glowing band from left to right, passing all checkpoints in order before the finish.',
   reactions: 'The portrait follows the first pilot in the group. A + or − shows whether the event earns or costs points under that flight’s reward settings. In Compare, the portrait follows the champion with the solid line. Test flights earn no points.',
   guide: 'Every generation tries three fresh caves. Top pilots and their variants join the next generation. All pilots take part, even off screen. Test flights never affect selection.',
@@ -171,31 +270,14 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
 </script>
 
 <template>
-  <div class="grounds">
-    <section class="flight">
-      <div class="toolbar u-flex u-flex-wrap u-items-center u-justify-between">
-        <div class="switcher u-flex" role="group" :aria-label="t.views">
-          <button :aria-pressed="!comparing" @click="comparing = false">{{ t.group }}</button>
-          <button ref="compareButton" :aria-pressed="comparing" :disabled="!session.snapshot?.comparison" data-testid="compare"
-            :class="{ available: !comparing && session.snapshot?.comparison }" @click="comparing = true">
-            {{ t.compare }}
-          </button>
-        </div>
-        <SoundControls :lang :sound @open="mixerOpen = $event" />
-        <VisibleBots v-if="!comparing" :model-value="visible" :population="config.population"
-          :lang @update:model-value="session.setVisible" />
-        <div v-else class="toggles u-flex u-gap-2">
-          <button :aria-pressed="showTrail" @click="showTrail = !showTrail"><Icon name="trail" />{{ t.trails }}</button>
-          <button :aria-pressed="showRays" @click="showRays = !showRays"><Icon name="rays" />{{ t.rays }}</button>
-        </div>
-        <PaceControl :lang :pace="session.pace" @change="session.setPace" />
-      </div>
+  <div class="flightdeck" :data-panel="shownPanel">
+    <section class="cave flight" :aria-label="t.cave">
       <div v-if="comparison || (visible && (sample || session.active || !session.plan))" ref="scene" class="scene">
         <Stage v-if="onScreen" :key="use2d ? '2d' : 'auto'" :use2d @renderer="emit('renderer', $event)"
           v-model:camera="camera" :comparison :sample :visible="sample ? shown : visible"
           :time-ms :secondary-time-ms :lang :reduced :show-rays :show-trail :look :performance="lead" :inherited="session.origin > 0"
           :earlier-replay :replay-generation="replayGeneration" :pinned="!!pendingReplayGeneration" />
-        <FlightPortrait v-if="lead && onScreen" :frame="lead" :lang :look :comparing>
+        <FlightPortrait v-if="lead && onScreen" :frame="lead" :lang :look :comparing :health>
           <span v-if="comparison" class="scene-label">{{ t.test }}</span>
           <span v-else-if="sample" class="scene-label">{{ t.sample }} · {{ t.generation }} {{ sample.generation }}</span>
         </FlightPortrait>
@@ -209,222 +291,304 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
         <p v-if="!visible && (session.active || !session.plan)">{{ t.deferred }}</p>
         <p v-else-if="!session.snapshot?.comparison">{{ t.compareHint }}</p>
       </div>
+    </section>
 
-      <RunControls ref="controls" :config="plan" :lang :comparing :fps @compare="openComparison"
-        :pending-setup="setup?.pendingSetup" @fix-setup="setup?.focusPendingSetup()"
-        :invalid-rewards="setup?.invalidRewards" @fix-rewards="setup?.focusInvalidReward()" />
-      <div v-if="sample || comparison || (visible && session.active)" class="playback">
-        <div v-if="comparison" class="legend u-flex u-items-center u-flex-wrap">
-          <span class="early"><span class="pilot-line" aria-hidden="true" />{{ champions.early }}</span>
-          <span class="latest"><span class="pilot-line" aria-hidden="true" />{{ champions.latest }}</span>
-          <LatestReplay :lang :generation="pendingReplayGeneration" @load="loadLatestComparison" />
-          <span v-if="!visible && session.active" class="earlier">{{ t.deferred }}</span>
+    <section class="strip" :aria-label="t.strip">
+      <div class="row controls">
+        <div class="switcher" role="group" :aria-label="t.views">
+          <button :aria-pressed="!comparing" @click="comparing = false">{{ t.group }}</button>
+          <button ref="compareButton" :aria-pressed="comparing" :disabled="!session.snapshot?.comparison" data-testid="compare"
+            :class="{ available: !comparing && session.snapshot?.comparison }" @click="comparing = true">{{ t.compare }}</button>
         </div>
-        <div v-else-if="sample" class="group-info u-flex u-items-center u-flex-wrap u-gap-2">
-          <span data-testid="group-count">{{ shown }} {{ t.show }} {{ measuredPopulation }} · {{ measuredPopulation - shown }} {{ t.hidden }}</span>
-          <span v-if="shown < visible && !pending" class="notice">{{ session.active ? t.pending : t.nextRun }} · {{ visible }}</span>
-          <button v-if="pending" @click="latest">{{ t.recent }} · {{ t.generation }} {{ session.sample?.generation }}</button>
-          <span v-if="origins" class="origins" data-testid="group-origins" :data-generation="sample.generation">{{ origins }}</span>
-          <span v-if="playingEarlier" class="earlier">{{ t.earlier }}</span>
-        </div>
-        <span v-else>{{ session.plan?.route && visible > 1 ? t.waitingGroup : t.awaiting }}</span>
-        <div v-if="duration" class="timeline u-flex u-items-center">
+        <div v-if="duration" class="timeline">
           <button :aria-label="playLabel" :title="playLabel" :disabled="frozen" @click="toggle">
             <Icon :name="timeMs >= duration ? 'restart' : playing ? 'pause' : 'play'" />
           </button>
-          <input type="range" min="0" :max="duration" step="1" :value="timeMs" :aria-label="t.timeline"
-            :aria-valuetext="formatTime(timeMs) + ' s'" @input="seek(($event.target as HTMLInputElement).valueAsNumber)"
-            @keydown.left.prevent="seek(timeMs - 100)" @keydown.right.prevent="seek(timeMs + 100)">
-          <span>{{ formatTime(timeMs) }} / {{ formatTime(duration) }} s</span>
+          <div class="scrub">
+            <input type="range" min="0" :max="duration" step="1" :value="timeMs" :aria-label="t.timeline"
+              :style="{ '--at': 100 * timeMs / duration + '%' }"
+              :aria-valuetext="formatTime(timeMs) + ' s'" @input="seek(($event.target as HTMLInputElement).valueAsNumber)"
+              @keydown.left.prevent="seek(timeMs - 100)" @keydown.right.prevent="seek(timeMs + 100)">
+            <span class="marks" aria-hidden="true"><i v-for="(mark, i) in marks" :key="i" :class="mark.kind" :style="{ left: mark.at + '%' }" /></span>
+          </div>
+          <span class="clock">{{ formatTime(timeMs) }}<span class="total"> / {{ formatTime(duration) }}</span> s</span>
           <select v-model.number="speed" :aria-label="t.speed">
             <option v-for="rate in [0.25, 0.5, 1, 2]" :key="rate" :value="rate">{{ rate.toLocaleString(lang) }}×</option>
           </select>
         </div>
+        <span v-else class="waiting">{{ session.active ? session.plan?.route && visible > 1 ? t.waitingGroup : t.awaiting : '' }}</span>
+        <div class="tools">
+          <VisibleBots v-if="!comparing" :model-value="visible" :population="config.population"
+            :lang @update:model-value="session.setVisible" />
+          <template v-else>
+            <button class="toggle" :title="t.trails" :aria-pressed="showTrail" @click="showTrail = !showTrail"><Icon name="trail" />{{ t.trails }}</button>
+            <button class="toggle" :title="t.rays" :aria-pressed="showRays" @click="showRays = !showRays"><Icon name="rays" />{{ t.rays }}</button>
+          </template>
+          <SoundControls :lang :sound @open="mixerOpen = $event" />
+        </div>
       </div>
-      <Results v-if="comparison" :comparison :generation="replayGeneration" :inherited="session.origin > 0"
-        :earlier-replay :pinned="!!pendingReplayGeneration" :lang />
+      <div v-if="comparison" class="row facts legend">
+        <span class="early"><span class="pilot-line" aria-hidden="true" />{{ champions.early }} <b>{{ outcome(comparison.early) }}</b></span>
+        <span class="latest"><span class="pilot-line" aria-hidden="true" />{{ champions.latest }} <b>{{ outcome(comparison.latest) }}</b></span>
+        <LatestReplay :lang :generation="pendingReplayGeneration" @load="loadLatestComparison" />
+        <span v-if="!visible && session.active">{{ t.deferred }}</span>
+      </div>
+      <div v-else-if="sample" class="row facts">
+        <span data-testid="group-count">{{ shown }} {{ t.show }} {{ measuredPopulation }} · {{ measuredPopulation - shown }} {{ t.hidden }}</span>
+        <span v-if="shown < visible && !pending" class="hint">{{ session.active ? t.pending : t.nextRun }} · {{ visible }}</span>
+        <span v-if="origins" class="origins" data-testid="group-origins" :data-generation="sample.generation">{{ origins }}</span>
+        <span v-if="playingEarlier" class="earlier-note">{{ t.earlier }}</span>
+        <button v-if="pending" @click="latest">{{ t.recent }} · {{ t.generation }} {{ session.sample?.generation }}</button>
+      </div>
     </section>
-    <aside aria-labelledby="plan-heading">
-      <div class="pilot">
-        <RouterLink to="/workshop" class="u-flex u-items-center">
-          <div v-if="portrait" class="portrait" role="img" data-testid="bot-portrait" :aria-label="portraitAlt" v-html="portrait" />
-          <img v-else :src="pip" width="72" height="72" class="portrait" data-testid="bot-portrait" :alt="portraitAlt">
-          <div class="u-min-w-0">
-            <h2 id="plan-heading">{{ t.plan }}</h2>
-            <span>{{ t.edit }} <bdi>{{ look.name }}</bdi> ›</span>
-          </div>
-        </RouterLink>
-        <button v-if="workshop" type="button" class="apply-look" data-testid="bot-look"
-          :disabled="!session.available"
-          :aria-disabled="!!matchesWorkshop" @click="session.applyLook(workshop)">
-          <Icon v-if="matchesWorkshop" name="check" />
-          {{ matchesWorkshop ? t.applied : t.apply }}
-        </button>
+
+    <aside v-show="shownPanel" id="deck-panel" ref="panelRoot" class="panel" :aria-label="t.panel" @keydown.esc="drawer && idleEscape($event) && closePanel()">
+      <div class="panel-head">
+        <div class="tabs" role="tablist" :aria-label="t.panel" @keydown.right.prevent="moveTab(1)" @keydown.left.prevent="moveTab(-1)">
+          <button v-for="name in panels" :id="'tab-' + name" :key="name" type="button" role="tab" :aria-selected="shownPanel === name"
+            :aria-controls="'panel-' + name" :tabindex="shownPanel === name ? 0 : -1" @click="show(name)">
+            <span>{{ t.tabs[name] }}<em v-if="name === 'results' && lastFinishes">{{ percent(lastFinishes.rate) }}</em></span>
+          </button>
+        </div>
+        <button v-if="drawer && (panel || !choosing)" type="button" class="close" :aria-label="t.closePanel" :title="t.closePanel" @click="closePanel"><Icon name="close" /></button>
       </div>
-      <BotMemory :lang @resume="recover" />
-      <Setup v-if="!session.active || session.plan?.route" :key="session.draftKey" ref="setup"
-        v-model="config" :lang :max-screens="session.maxScreens"
-        :disabled="session.active || ['loading', 'failed'].includes(session.memory.status)" />
-      <details class="guide"><summary>{{ t.how }}</summary><p>{{ t.gates }}</p><p>{{ t.reactions }}</p>{{ t.guide }}</details>
+      <div ref="panelBody" class="panel-body">
+        <!-- Hidden, never unmounted: these own drafts and start blockers. -->
+        <div v-show="shownPanel === 'plan'" id="panel-plan" role="tabpanel" aria-labelledby="tab-plan">
+          <p v-if="session.active" class="locked">{{ t.locked }}</p>
+          <Setup v-if="!session.active || session.plan?.route" :key="session.draftKey" ref="setup"
+            v-model="config" :lang :max-screens="session.maxScreens"
+            :disabled="choosing || session.active || ['loading', 'failed'].includes(session.memory.status)" />
+          <PaceControl v-if="!paceInDock" class="pace-row" :lang :pace="session.pace" @change="session.setPace" />
+          <details class="guide"><summary>{{ t.how }}</summary><p>{{ t.gates }}</p><p>{{ t.reactions }}</p><p>{{ t.guide }}</p></details>
+        </div>
+        <div v-show="shownPanel === 'results'" id="panel-results" role="tabpanel" aria-labelledby="tab-results">
+          <ResultsPanel :snapshot="activitySnapshot" :history="session.history" :lang :inherited="session.origin > 0"
+            :earlier-replay :replay-generation="replayGeneration">
+            <Results v-if="comparison" :comparison :generation="replayGeneration" :inherited="session.origin > 0"
+              :earlier-replay :pinned="!!pendingReplayGeneration" :lang />
+            <template #next><AccountInvite place="results" :lang /></template>
+            <template #after><PerformanceReadout :fps :lang /></template>
+          </ResultsPanel>
+        </div>
+        <div v-show="shownPanel === 'bot'" id="panel-bot" role="tabpanel" aria-labelledby="tab-bot">
+          <BotMemory ref="botPanel" :lang @resume="recover" @released="released" @tab-only="controls?.focus()">
+            <button v-if="workshop" type="button" class="apply-look" data-testid="bot-look"
+              :disabled="!session.available" :aria-disabled="!!matchesWorkshop" @click="session.applyLook(workshop)">
+              <Icon v-if="matchesWorkshop" name="check" />{{ matchesWorkshop ? t.applied : t.apply }}
+            </button>
+          </BotMemory>
+        </div>
+      </div>
     </aside>
-    <section class="activity">
-      <Activity :snapshot="activitySnapshot" :history="session.history" :time-ms="comparison ? timeMs : 0"
-        :inherited="session.origin > 0" :earlier-replay :replay-generation="replayGeneration" :lang :reduced />
-    </section>
+
+    <RunControls ref="controls" :config="plan" :lang :comparing @compare="openComparison" @recover="recover"
+      :pending-setup="setup?.pendingSetup" @fix-setup="fix('setup')"
+      :invalid-rewards="setup?.invalidRewards" @fix-rewards="fix('rewards')" :bot-open="drawer && shownPanel === 'bot'" @open-bot="openBot">
+      <button id="open-bot" type="button" class="opener badge" :aria-expanded="shownPanel === 'bot'" aria-controls="deck-panel" @click="openPanel('bot')">
+        <span v-if="unopened"><strong>{{ guest.status === 'choose' ? t.pick : t.unread }}</strong></span>
+        <template v-else>
+        <Portrait :look :label="portraitAlt" data-testid="bot-portrait" />
+        <span><strong><bdi>{{ session.name || 'Pip' }}</bdi></strong>
+          <small>{{ session.memory.selected ? session.memory.selected.total + ' ' + lifetimeWords(session.memory.selected.total, lang, true) : t.fresh }}</small>
+          <small :class="{ warn: saved.alert }">{{ saved.text }}</small></span>
+        </template>
+      </button>
+      <button id="open-plan" type="button" class="opener" :aria-expanded="shownPanel === 'plan'" aria-controls="deck-panel" @click="openPanel('plan')">
+        <span><strong>{{ t.tabs.plan }}</strong><small>{{ planText.course }}</small><small>{{ planText.rules }}</small></span>
+      </button>
+      <button id="open-results" type="button" class="opener" :aria-expanded="shownPanel === 'results'" aria-controls="deck-panel" @click="openPanel('results')">
+        <span><strong>{{ t.tabs.results }}</strong>
+          <small v-if="!lastFinishes">{{ t.none }}</small>
+          <small v-else>{{ t.finishRate }}<template v-if="lastFinishes.flights"> · {{ lastFinishes.flights.finished }} / {{ lastFinishes.flights.trials }}</template></small></span>
+        <span v-if="lastFinishes" class="rate"><b>{{ percent(lastFinishes.rate) }}</b>
+          <svg v-if="finishes.length > 1" viewBox="0 0 60 24" aria-hidden="true"><path d="M0 22H60" /><polyline :points="spark" /></svg></span>
+      </button>
+      <template #after><AccountInvite v-if="shownPanel !== 'results' && session.phase === 'done'" place="dock" :lang /></template>
+      <template #pace><PaceControl v-if="paceInDock" compact :lang :pace="session.pace" @change="session.setPace" /></template>
+    </RunControls>
   </div>
 </template>
 
 <style scoped>
-.grounds {
+.flightdeck {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(20.5rem, 26vw, 22.5rem);
-  align-items: start;
-  gap: clamp(.85rem, 1.65vw, 1.5rem);
+  grid-template: 'cave panel' minmax(16rem, 1fr) 'strip panel' auto 'notice notice' auto 'dock dock' auto / minmax(0, 1fr) auto;
+  height: calc(100dvh - var(--mast)); min-height: 30rem;
 }
-.activity { grid-column: 1/-1; }
-.grounds > * { min-width: 0; }
-.flight, aside {
-  background: #0e1b34;
-  border: 1px solid #3d597d;
-  border-radius: 1.35rem;
-  box-shadow: inset 0 1px #5971964d, 0 1rem 2rem #03061940;
+.cave { grid-area: cave; container: flight / inline-size; min-width: 0; min-height: 0; background: #071027; }
+.scene { position: relative; isolation: isolate; width: 100%; height: 100%; overflow: hidden; }
+/* The stage is at least 270 px high unless told otherwise. A shorter cave would cut off the floor. */
+.scene > :deep(.dd-stage) { width: 100%; height: 100%; min-height: 0; }
+.preview {
+  position: absolute; inset: 1rem auto auto 1rem; display: flex; align-items: center; gap: .5em; padding: .4em .8em;
+  border-radius: .5em; background: #051329e6; color: #effbff; font-weight: 800; font-size: .84rem;
 }
-.flight { container: flight / inline-size; }
-.flight > :last-child { border-radius: 0 0 1.35rem 1.35rem; }
-aside { padding: 1.2rem; background: linear-gradient(160deg, #162843, #0d1b32); }
-.pilot {
-  padding-bottom: 1rem;
-  margin-bottom: 1rem;
-  border-bottom: 1px solid var(--line);
-  overflow-wrap: anywhere;
-}
-.pilot a { text-decoration: none; gap: .85rem; }
-.pilot h2 { margin: 0 0 .25rem; font: italic 900 1.55rem/1.1 var(--display); }
-.pilot span { color: var(--cyan); font-size: .88rem; font-weight: 800; }
-.pilot a:hover span { text-decoration: underline; }
-.pilot .apply-look { width: 100%; margin-top: .65rem; color: var(--cyan); }
-.pilot .apply-look[aria-disabled=true] { border-color: transparent; background: none; cursor: default; }
-.guide { margin-top: 1rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .85rem; }
-.guide summary { padding-top: .9rem; color: var(--cyan); font-weight: 800; }
-.guide[open] summary { padding-bottom: .65rem; }
-.guide p { margin: 0 0 .6rem; }
-.portrait { width: 3.65rem; height: 3.65rem; flex: none; filter: drop-shadow(0 3px 8px #52dfff30); }
-.portrait :deep(svg) { width: 100%; height: 100%; }
-.toolbar { padding: .8rem 1.1rem; gap: .65rem; }
-button, select {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 2.5rem;
-  color: var(--muted);
-  border: 1px solid #3c5375;
-  background: #122541;
-  font-size: .88rem;
-  font-weight: 800;
-  padding: .55rem .85rem;
-  border-radius: .6rem;
-  gap: .45rem;
-}
-button:hover:not(:disabled), select:hover { background: #223b5d; color: white; }
-button:disabled { color: #93a2c2; background: none; }
-button[aria-pressed=true] { color: var(--cyan); background: #193958; border-color: #3d7a99; }
-.switcher { padding: .18rem; border-radius: .8rem; background: #08142b; }
-.switcher button { min-height: 2.35rem; padding: .44rem .9rem; border-color: transparent; }
-.switcher .available { color: var(--amber); }
-.switcher .available::after { content: '›'; font-size: 1.2em; line-height: 1; }
-.scene {
-  position: relative;
-  isolation: isolate;
-  height: clamp(30.5rem, min(58vh, 68cqi), 40rem);
-  background: #071027;
-  overflow: hidden;
-}
-.scene-label.preview {
-  position: absolute;
-  inset: clamp(.6rem, 1.6cqi, 1.1rem) auto auto clamp(.6rem, 1.6cqi, 1.1rem);
-  display: flex;
-  align-items: center;
-  gap: .48em;
-  padding: .38em .8em;
-  border: 1px solid #86dfff61;
-  border-radius: .65em;
-  background: #051329e0;
-  color: #effbff;
-  font-weight: 800;
-  font-size: .84rem;
-  pointer-events: none;
-}
-.scene-label svg { color: var(--cyan); }
+.preview svg { color: var(--cyan); }
 .dark-view {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-height: 15rem;
-  gap: .7rem;
-  padding: 1.25rem;
-  text-align: center;
-  background: radial-gradient(ellipse at 50% 30%, #193555, #081630);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; gap: .7rem; padding: 1.25rem;
+  text-align: center; background: radial-gradient(ellipse at 50% 30%, #193555, #081630);
 }
 .dark-view > svg { font-size: 2rem; color: var(--cyan); }
 .dark-view strong { font: italic 900 1.45rem var(--display); }
 .dark-view p { margin: 0; font-size: .9rem; color: var(--muted); max-width: 50ch; }
-.playback {
-  padding: 1rem 1.2rem;
-  font-size: .9rem;
-  color: var(--muted);
-  border-top: 1px solid var(--line);
-}
-.legend { gap: .4rem 1.3rem; }
-.legend > span { display: flex; align-items: center; gap: .6rem; font-weight: 800; overflow-wrap: anywhere; }
-.early, .notice { color: var(--amber); }
-.latest { color: var(--cyan); }
-:deep(.pilot-line) { display: inline-block; flex: none; width: 1.85rem; border-top: 3px solid currentColor; }
+
+.strip { grid-area: strip; container: flight / inline-size; min-width: 0; background: var(--void); color: var(--muted); font-size: .84rem; }
+.row { display: flex; align-items: center; gap: .5rem 1.1rem; padding: .45rem 1.25rem; }
+.facts { flex-wrap: wrap; padding-top: 0; padding-bottom: .55rem; gap: .2rem 1.6rem; }
+.facts button { margin-left: auto; min-height: 2rem; color: var(--cyan); }
+.facts b { color: white; }
+.legend > span { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .55rem; font-weight: 800; }
+.early, .hint { color: var(--amber); } .latest { color: var(--cyan); }
+:deep(.pilot-line) { display: inline-block; flex: none; width: 1.7rem; border-top: 3px solid currentColor; }
 :deep(.early .pilot-line) { border-top-style: dashed; }
-.group-info button { margin-left: auto; color: var(--cyan); }
-.origins { width: 100%; color: #e6f3ff; font-variant-numeric: tabular-nums; }
-.earlier { width: 100%; font-size: .84rem; }
-.timeline { gap: .75rem; margin-top: .75rem; }
-.timeline button { min-width: 2.8rem; min-height: 2.8rem; color: var(--cyan); padding: .4rem; }
-.timeline input { flex: 1; min-width: 2rem; height: 2.75rem; cursor: pointer; margin: 0; }
-.timeline span { font-variant-numeric: tabular-nums; white-space: nowrap; color: white; }
-select { min-width: 3.5rem; padding-inline: .5rem; }
-@container flight (min-width: 34rem) and (max-width: 63rem) {
-  .toolbar :deep(.pace-control) {
-    display: flex;
-    align-items: center;
-    gap: .45rem 1rem;
-    flex-basis: 100%;
-    flex-wrap: wrap;
+.strip button, .strip select {
+  display: inline-flex; align-items: center; justify-content: center; gap: .45rem; min-height: 2.5rem; padding: .4rem .75rem;
+  color: var(--muted); background: none; border: 1px solid var(--edge); border-radius: .45rem; font-size: .84rem; font-weight: 800;
+}
+.strip select { background: var(--void); }
+.strip button:hover:not(:disabled) { color: white; background: #1a2f51; }
+.strip button[aria-pressed=true] { color: var(--cyan); background: #15304f; border-color: #3d7a99; }
+.strip button:disabled { opacity: .55; }
+.switcher { display: flex; flex: none; }
+.switcher button { border-radius: 0; }
+.switcher button:first-child { border-radius: .45rem 0 0 .45rem; border-right: 0; }
+.switcher button:last-child { border-radius: 0 .45rem .45rem 0; }
+.switcher .available { color: var(--amber); }
+.timeline { flex: 1; display: flex; align-items: center; gap: .75rem; min-width: 0; }
+.timeline > button { flex: none; width: 2.5rem; padding: 0; color: var(--cyan); font-size: 1rem; }
+.scrub { position: relative; flex: 1; min-width: 4rem; }
+.scrub input { display: block; appearance: none; width: 100%; height: 2.5rem; margin: 0; background: none; cursor: pointer; }
+.scrub input::-webkit-slider-runnable-track { height: .4rem; border-radius: 1rem; background: linear-gradient(90deg, var(--cyan) var(--at), #2a3e62 var(--at)); }
+.scrub input::-moz-range-track { height: .4rem; border-radius: 1rem; background: linear-gradient(90deg, var(--cyan) var(--at), #2a3e62 var(--at)); }
+.scrub input::-webkit-slider-thumb { appearance: none; width: 1.1rem; height: 1.1rem; margin-top: -.35rem; border-radius: 50%; background: white; border: 3px solid var(--cyan); }
+.scrub input::-moz-range-thumb { width: .8rem; height: .8rem; border-radius: 50%; background: white; border: 3px solid var(--cyan); }
+.marks { position: absolute; inset: 0 .55rem auto; height: 0; pointer-events: none; }
+.marks i { position: absolute; top: .22rem; width: .5rem; height: .5rem; margin-left: -.25rem; background: var(--cyan); transform: rotate(45deg); }
+.marks .impact { background: var(--rose); border-radius: 50%; }
+.marks .loss { background: none; border: 2px solid var(--rose); }
+.marks .finish { background: var(--gold); border-radius: 1px; transform: none; }
+.clock { font-variant-numeric: tabular-nums; white-space: nowrap; color: white; }
+.waiting { flex: 1; }
+.tools { display: flex; align-items: center; gap: .5rem; flex: none; }
+.tools :deep(.sound) { flex-wrap: nowrap; }
+.tools :deep(.sound button) { min-height: 2.5rem; min-width: 2.5rem; background: none; border-color: var(--edge); }
+
+.panel {
+  grid-area: panel; display: grid; grid-template-rows: auto minmax(0, 1fr); width: clamp(23rem, 31vw, 27rem); min-height: 0;
+  background: var(--deck); container: panel / inline-size;
+}
+.panel-head { display: flex; align-items: stretch; padding: .55rem .6rem 0 1.25rem; border-bottom: 1px solid var(--edge); }
+.tabs { display: flex; flex: 1; gap: .25rem; min-width: 0; }
+.tabs button {
+  position: relative; min-height: 2.9rem; padding: .3rem .85rem; border: 0; background: none; color: var(--muted); font: italic 900 1.05rem var(--display); isolation: isolate;
+}
+.tabs button::before { content: ''; position: absolute; z-index: -1; inset: 0 .1rem -1px; transform: skewX(-12deg); border-radius: .35rem .35rem 0 0; }
+.tabs button:hover { color: white; }
+.tabs [aria-selected=true] { color: white; }
+.tabs [aria-selected=true]::before { background: #1a3259; border-bottom: 3px solid var(--cyan); }
+.tabs em { margin-left: .5rem; color: var(--cyan); font: 800 .78rem var(--body); }
+.close { width: 2.75rem; border: 0; background: none; color: var(--muted); }
+.close:hover { color: white; }
+.panel-body { overflow: auto; overscroll-behavior: contain; padding: 1.25rem; scrollbar-color: #3a5480 transparent; }
+.locked { margin: 0 0 1rem; color: var(--amber); font-size: .84rem; }
+.guide { margin-top: 1.5rem; color: var(--muted); font-size: .84rem; }
+.guide summary { color: var(--cyan); font-weight: 800; padding-block: .4rem; }
+.guide p { margin: .4rem 0 .6rem; }
+.pace-row { margin-top: 1.5rem; }
+.apply-look { min-height: 2.75rem; }
+.panel :deep(.results) { padding: 0; border: 0; background: none; }
+.panel :deep(.results .columns) { grid-template-columns: 1fr 1fr; gap: 1.1rem; }
+.panel :deep(.performance) { grid-template-columns: minmax(0, 1fr); border-color: var(--edge); }
+
+.opener {
+  position: relative; display: flex; align-items: center; gap: .7rem; min-width: 0; padding: .7rem 1.25rem; border: 0; background: none; text-align: left; color: white;
+}
+.opener::after { content: ''; position: absolute; inset: 0 auto 0 -.55rem; width: 1px; background: var(--edge); transform: skewX(-14deg); }
+.opener:first-child::after { display: none; }
+.opener:hover { background: #12264a; }
+.opener[aria-expanded=true] { background: #15304f; box-shadow: inset 0 3px var(--cyan); }
+.opener > span { display: grid; min-width: 0; }
+.opener strong { font: italic 900 1.08rem/1.25 var(--display); }
+.opener small { color: var(--muted); font-size: .78rem; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rate { justify-items: end; } .rate b { color: var(--cyan); font: italic 900 1.35rem/1.1 var(--display); }
+.opener .warn { color: var(--amber); }
+.opener .rate svg { width: 4rem; height: 1.5rem; }
+.opener path { stroke: var(--edge); } .opener polyline { fill: none; stroke: var(--cyan); stroke-width: 2; stroke-linejoin: round; }
+.badge { --portrait: 3.9rem; padding-left: 1rem; }
+.badge strong { color: var(--amber); max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Beside an open panel the timeline keeps its length and the toggles keep only their icons. */
+@container flight (max-width: 62rem) {
+  .tools .toggle, .tools :deep(.speaker) { font-size: 0; gap: 0; min-width: 2.5rem; padding-inline: .6rem; }
+  .tools .toggle svg, .tools :deep(.speaker svg) { font-size: 1.05rem; }
+}
+
+@media (max-width: 68rem) { .opener small { display: none; } }
+/* Phones, and any window too short for a dock: one page, with the panel's tabs under the cave. */
+@media (max-width: 60rem), (max-height: 33rem) {
+  .flightdeck { height: auto; min-height: calc(100dvh - var(--mast)); }
+  .panel { width: auto; display: block !important; }
+  .panel-head { position: sticky; top: 0; z-index: 4; padding: .4rem 1rem 0; background: var(--deck); }
+  .tabs button { flex: 1; padding-inline: .3rem; }
+  .panel-body { overflow: visible; padding: 1.1rem 1rem 1.5rem; }
+  /* Keyboard focus stops clear of the fixed tabs. style.css does the same for the dock. */
+  .panel-body :deep(:is(a, button, input, select, summary)) { scroll-margin-top: 4.5rem; }
+  .row { padding-inline: 1rem; }
+  .waiting:empty { display: none; }
+  .facts { gap: .15rem 1rem; }
+}
+@media (max-width: 60rem) {
+  .controls { flex-wrap: wrap; }
+  .timeline { order: -1; flex: 1 1 100%; }
+  .tools { flex: 1; justify-content: space-between; }
+}
+/* Held upright, the action stays under the thumb. Warnings come right after the cave, where the fixed dock never covers them. */
+@media (max-width: 60rem) and (min-height: 33.01rem), (max-width: 33.99rem) {
+  .flightdeck { grid-template: 'cave' clamp(17rem, 68vw, 46dvh) 'notice' auto 'strip' auto 'panel' 1fr 'dock' auto / minmax(0, 1fr); }
+}
+/* The dock takes half of a very short screen, so the warning goes first and the cave ends above the buttons.
+   The cave's least height is in pixels: Larger text must not push the camera buttons under the dock. */
+@media (max-width: 33.99rem) and (max-height: 40rem) {
+  .flightdeck { grid-template: 'notice' auto 'cave' clamp(216px, 68vw, 17rem) 'strip' auto 'panel' 1fr 'dock' auto / minmax(0, 1fr); }
+}
+/* Larger text makes the warning and the dock taller, so taller phones need the same order. */
+@media (max-width: 33.99rem) and (max-height: 52rem) {
+  :root[data-large] .flightdeck { grid-template: 'notice' auto 'cave' clamp(216px, 68vw, 17rem) 'strip' auto 'panel' 1fr 'dock' auto / minmax(0, 1fr); }
+}
+/* Held sideways, the cave and its timeline fill the screen beside the warning and the buttons. The rest scrolls. */
+@media (min-width: 34rem) and (max-height: 33rem) {
+  .flightdeck {
+    --timeline: 52px;
+    grid-template: 'cave run' calc(100dvh - var(--mast) - var(--timeline)) 'strip run' auto 'panel run' 1fr / minmax(0, 1fr) clamp(15rem, 32vw, 18rem);
   }
-  .toolbar :deep(.pace-control p) { flex: 1 1 12rem; margin-top: 0; }
+  /* The timeline keeps this height with Larger text, so the cave stays tall enough to keep Pip above the mini-map. */
+  .controls { padding-block: 4px; }
+  .timeline :is(button, select, input) { min-height: 0; height: min(2.5rem, 44px); }
 }
-@container flight (max-width: 42rem) {
-  .toolbar { padding: .75rem; }
-  .switcher { flex: 1; }
-  .switcher button { flex: 1; }
-  .scene { height: clamp(270px, 71cqi, 30rem); }
-  .scene-label.preview { font-size: .75rem; }
+/* Too narrow for the mini-map and three full buttons side by side. */
+@container flight (max-width: 279px) {
+  .scene :deep(.camera) { gap: 3px; }
+  .scene :deep(.camera button) { min-width: 40px; }
 }
-@container flight (max-width: 28rem) {
-  .timeline { display: grid; grid-template-columns: auto 1fr auto; gap: .4rem; }
-  .timeline input { grid-column: 1/-1; grid-row: 1; width: 100%; }
-  .timeline span { text-align: center; font-size: .83rem; }
-  .playback { padding: .8rem; }
-  .toggles { width: 100%; flex-wrap: wrap; }
-  .toggles button { flex: 1; padding-inline: .35rem; gap: .3em; }
-  .scene-label.preview { font-size: .72rem; }
+@media (max-width: 30rem) {
+  .timeline { gap: .5rem; }
+  .timeline select { padding-inline: .4rem; }
+  .controls { gap: .5rem .4rem; }
+  .switcher button { padding-inline: .35rem; }
+  .tools { gap: .3rem; }
+  .controls:has(.visible-bots) .tools { display: contents; }
+  .controls:has(.visible-bots) :deep(.sound) { margin-left: auto; }
+  .controls :deep(.visible-bots) { order: 1; flex: 1 1 100%; justify-content: flex-start; }
+  .strip .toggle, .strip :deep(.sound button) { min-width: 2.5rem; padding-inline: .4rem; }
+  .controls { column-gap: .3rem; }
 }
-@container flight (max-width: 23rem) {
-  .toolbar { gap: .5rem; padding-inline: .55rem; }
-  .switcher button { padding-inline: .36rem; font-size: .83rem; }
-  .toolbar :deep(.sound) { flex: 1 0 auto; max-width: 100%; }
-  .toolbar :deep(.speaker) { flex: 1; }
-}
-@media (orientation: landscape) and (max-height: 33rem) {
-  .scene { height: clamp(270px, 100svh - 1rem, 28rem); }
-}
-@media (max-width: 59rem) {
-  .grounds { grid-template-columns: minmax(0, 1fr); }
+/* Beside the buttons on a small phone, the timeline gives way before Play or the speed menu. Its end stands for the length. */
+@container flight (max-width: 18rem) { .total { display: none; } }
+@container flight (max-width: 20rem) {
+  .controls { padding-inline: .6rem; }
+  .timeline { gap: .4rem; }
+  .timeline select { padding-inline: .3rem; }
+  .scrub { min-width: 1.5rem; }
 }
 </style>

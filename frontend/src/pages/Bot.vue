@@ -1,0 +1,122 @@
+<script setup lang="ts">
+import { computed, onActivated, onDeactivated, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { screensFor } from '../bot-ui/memory'
+import { sameAppearance } from '../bot-ui/look'
+import { profile, type Preferences } from '../guest'
+import Icon from '../components/Icon.vue'
+import { useSession } from '../session'
+import Activity from '../components/Activity.vue'
+import Editor from '../Editor.vue'
+import Portrait from '../shell/Portrait.vue'
+import { useReplay } from '../shell/replay'
+import { useGuestView } from '../shell/guestView'
+import NetworkInspector from '../inspector/NetworkInspector.vue'
+import AccountInvite from '../shell/AccountInvite.vue'
+import BotChooser from '../shell/BotChooser.vue'
+import JumpBar from '../shell/JumpBar.vue'
+import { lifetimeWords } from '../shell/lifetime'
+import { saveLabel } from '../shell/saveLabel'
+import TrainingBar from '../shell/TrainingBar.vue'
+
+const props = defineProps<Preferences>()
+const session = useSession()
+const guest = useGuestView()
+const route = useRoute()
+const tabs = ['bot', 'record', 'workshop'] as const
+const tab = computed(() => tabs.find(name => name === route.name) ?? last.value)
+const last = ref<typeof tabs[number]>('bot')
+watch(() => route.name, name => { last.value = tabs.find(item => item === name) ?? last.value }, { immediate: true })
+
+const t = computed(() => props.lang === 'fr' ? {
+  tabs: { bot: 'Cerveau', record: 'Bilan', workshop: 'Atelier' }, pages: 'Pages du bot', unread: 'Bot non ouvert', wear: 'Mettre ce style sur', worn: 'Style porté par', draft: 'L’atelier garde le style dans votre profil. Votre bot garde son style actuel jusqu’à ce que vous le changiez.', screens: 'écrans débloqués',
+} : {
+  tabs: { bot: 'Brain', record: 'Record', workshop: 'Workshop' }, pages: 'Bot pages', unread: 'Bot not opened', wear: 'Put this look on', worn: 'Look worn by', draft: 'The workshop keeps the look in your profile. Your bot keeps its current look until you change it.', screens: 'screens unlocked',
+})
+const replay = useReplay()
+const meta = computed(() => session.memory.selected)
+const saved = computed(() => saveLabel(session, guest.status, props.lang))
+// A save that did not open has no name to show, unless the store could read it.
+const title = computed(() => meta.value?.name ?? session.guestSlot?.incompatible?.name
+  ?? (guest.status === 'blocked' ? t.value.unread : session.name || 'Pip'))
+// KeepAlive keeps this page mounted. Close the inspection whenever it is off screen.
+const active = ref(true)
+const content = ref<HTMLElement>()
+// The workshop saves a look to the profile. Wearing it is a separate choice for each bot.
+const workshop = ref(profile.read().look)
+const worn = computed(() => !!workshop.value && sameAppearance(workshop.value, session.look))
+onActivated(() => { active.value = true; workshop.value = profile.read().look })
+onDeactivated(() => { active.value = false })
+</script>
+
+<template>
+  <BotChooser v-if="guest.status === 'choose'" :lang class="u-mt-6" />
+  <div v-else class="hub" :data-tab="tab">
+    <header>
+      <Portrait :look="session.look" />
+      <div class="who">
+        <h1><bdi>{{ title }}</bdi></h1>
+        <p v-if="meta" :class="{ alarm: saved.alert }"><b>{{ meta.total }}</b> {{ lifetimeWords(meta.total, lang) }} <span>·</span> <b>{{ screensFor(meta.total) }}</b> {{ t.screens }} <span>·</span> #{{ meta.id.slice(-6) }} <span>·</span> {{ saved.text }}</p>
+        <p v-else :class="{ alarm: saved.alert }">{{ saved.text }}</p>
+      </div>
+      <nav :aria-label="t.pages">
+        <RouterLink v-for="name in tabs" :key="name" :to="{ name }" :aria-current="tab === name ? 'page' : undefined">{{ t.tabs[name] }}</RouterLink>
+      </nav>
+    </header>
+    <NetworkInspector class="page" :lang :reduced :open="active && tab === 'bot'" />
+    <!-- The network page brings its own section list. -->
+    <JumpBar v-if="active && tab === 'record'" :content :lang :reduced />
+    <div v-if="tab === 'record'" ref="content" class="record">
+      <Activity :snapshot="replay.source ? replay.source.snapshot.value : session.snapshot" :history="session.history"
+        :time-ms="replay.source?.timeMs.value ?? 0" :earlier-replay="replay.source?.earlierReplay.value"
+        :inherited="meta || session.active ? session.origin > 0 : undefined" :replay-generation="replay.source?.generation.value ?? session.replayGeneration" :lang :reduced />
+      <AccountInvite place="results" :lang class="next" />
+    </div>
+    <div v-if="tab === 'workshop' && workshop" class="wear">
+      <p>{{ t.draft }}</p>
+      <button type="button" data-testid="hub-look" :disabled="!session.available" :aria-disabled="worn" @click="session.applyLook(workshop)">
+        <Icon v-if="worn" name="check" />{{ worn ? t.worn : t.wear }} <bdi>{{ session.name || 'Pip' }}</bdi>
+      </button>
+    </div>
+    <KeepAlive><Editor v-if="tab === 'workshop'" :lang :large :reduced @saved="workshop = profile.read().look" /></KeepAlive>
+    <TrainingBar :lang />
+  </div>
+</template>
+
+<style scoped>
+.hub { --jump-bar: 3rem; }
+.page { margin-top: 1.25rem; }
+.record :deep(h2) { scroll-margin-top: calc(var(--jump-bar) + 1rem); }
+header { --portrait: 5.5rem; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 1.1rem; margin-bottom: 0; border-bottom: 1px solid var(--edge); }
+.who { min-width: 0; }
+h1 { margin: 0; font: italic 900 clamp(1.8rem, 4vw, 2.6rem)/1.05 var(--display); overflow-wrap: anywhere; }
+header p { margin: .3rem 0 0; color: var(--muted); font-size: .9rem; } header p b { color: white; } header p span { color: #5c759f; }
+header .alarm { color: var(--amber); }
+header nav { grid-column: 1 / -1; display: flex; gap: .3rem; margin-top: .9rem; }
+header nav a { position: relative; isolation: isolate; padding: .7rem 1.3rem .8rem; color: var(--muted); font: italic 900 1.12rem/1 var(--display); text-decoration: none; }
+header nav a::before { content: ''; position: absolute; z-index: -1; inset: 0 .1rem -1px; transform: skewX(-12deg); border-radius: .35rem .35rem 0 0; }
+header nav a:hover { color: white; }
+header nav [aria-current] { color: white; } header nav [aria-current]::before { background: #1a3259; border-bottom: 3px solid var(--cyan); }
+.next { margin-top: 1.5rem; }
+.wear { display: flex; align-items: center; justify-content: space-between; gap: .75rem 1.5rem; margin-bottom: 1rem; }
+.wear p { margin: 0; color: var(--muted); font-size: .9rem; }
+.wear button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-height: 2.75rem; padding: .4rem 1.1rem; border: 1px solid #3d7a99; border-radius: .5rem; background: #15304f; color: var(--cyan); font-weight: 800; }
+.wear button:hover:not([aria-disabled=true]) { background: #1f4468; color: white; } .wear [aria-disabled=true] { border-color: transparent; background: none; }
+[data-tab=workshop] header { margin-bottom: 1.5rem; }
+@media (min-width: 60rem) {
+  header { --portrait: 5rem; }
+  header nav { grid-column: 3; align-self: end; margin: 0; }
+  /* The editor's own buttons sit on the right. */
+  [data-tab=workshop] .training-bar { margin-left: 0; }
+}
+@media (max-width: 47rem) {
+  .wear { flex-direction: column; align-items: stretch; }
+  header { --portrait: 2.9rem; gap: 0 .75rem; margin-bottom: 0; }
+  h1 { font-size: 1.6rem; }
+  header nav { margin-top: .5rem; }
+  [data-tab=workshop] header { margin-bottom: 1.1rem; }
+  /* The Bot panel has these figures. Without them the tabs stay put between pages. */
+  header p:not(.alarm) { display: none; }
+  header nav a { flex: 1; text-align: center; padding-inline: .4rem; }
+}
+</style>

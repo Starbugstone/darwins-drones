@@ -82,7 +82,7 @@ const samples = computed(() => {
         <p>
           {{ text.finishes }}
           <strong>{{ start.finished }} / {{ start.trials }}</strong>
-          <span>{{ fmt.percent(start.finished / start.trials) }}</span>
+          <span>{{ fmt.share(start.finished / start.trials) }}</span>
         </p>
       </div>
       <div class="start-info">
@@ -95,7 +95,7 @@ const samples = computed(() => {
         </details>
       </div>
     </section>
-    <div v-memo="[stats, chart, lang, labels, recording]" class="overview">
+    <div v-memo="[stats, chart, lang, labels, recording]" class="overview" :class="{ single: !stats }">
       <section>
         <h2>{{ text.comparison }}</h2>
         <template v-if="stats">
@@ -121,7 +121,7 @@ const samples = computed(() => {
               <tr class="rate">
                 <th scope="row">{{ text.completion }}</th>
                 <td v-for="pilot in pilots" :key="pilot" :class="pilot">
-                  {{ fmt.percent(stats[pilot].completion) }}
+                  {{ fmt.share(stats[pilot].completion) }}
                 </td>
               </tr>
               <tr>
@@ -131,7 +131,7 @@ const samples = computed(() => {
               <tr>
                 <th scope="row">{{ text.progress }}</th>
                 <td v-for="pilot in pilots" :key="pilot" :class="pilot">
-                  {{ fmt.percent(stats[pilot].progress) }}
+                  {{ fmt.share(stats[pilot].progress) }}
                   <span class="track" aria-hidden="true"><i :style="{ width: stats[pilot].progress * 100 + '%' }" /></span>
                 </td>
               </tr>
@@ -199,8 +199,8 @@ const samples = computed(() => {
                     <th scope="row">{{ generation }}</th>
                     <td>{{ fmt.points(summary.best) }}</td>
                     <td>{{ fmt.points(summary.median) }}</td>
-                    <td>{{ fmt.percent(summary.completion) }}</td>
-                    <td>{{ fmt.percent(summary.progress) }}</td>
+                    <td>{{ fmt.share(summary.completion) }}</td>
+                    <td>{{ fmt.share(summary.progress) }}</td>
                     <td>{{ fmt.points(summary.meanHp) }}</td>
                   </tr>
                 </tbody>
@@ -224,7 +224,7 @@ const samples = computed(() => {
               <dd>{{ group.stats.finished }} / {{ group.stats.trials }}</dd>
             </div>
             <div><dt>{{ text.failures }}</dt><dd>{{ group.stats.failed }}</dd></div>
-            <div><dt>{{ text.progress }}</dt><dd>{{ fmt.percent(group.stats.progress) }}</dd></div>
+            <div><dt>{{ text.progress }}</dt><dd>{{ fmt.share(group.stats.progress) }}</dd></div>
             <div><dt>{{ text.medianTime }}</dt><dd>{{ fmt.time(group.stats.medianMs) }}</dd></div>
           </dl>
         </div>
@@ -440,6 +440,7 @@ h3 { font: inherit; }
 }
 @container (min-width: 56rem) {
   .overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .overview.single { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
   .overview section + section { border-top: 0; border-left: 1px solid var(--line); }
   .groups { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--pad); }
   .groups > div + div { border-top: 0; padding-top: 0; border-left: 1px solid var(--line); padding-left: var(--pad); }

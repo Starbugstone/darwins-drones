@@ -9,7 +9,7 @@ export type { Lang }
 export type Preferences = { lang: Lang; large: boolean; reduced: boolean }
 export type Look = { name: string; palette: string; expression: string; accessory: string }
 
-type Profile = { read(): { look: Look | null; alias: string; persistent: boolean } }
+type Profile = { saveLook(look: Look): unknown; read(): { look: Look | null; alias: string; persistent: boolean } }
 type Editor = {
   mount(root: HTMLElement, ctx: Preferences & { store: Profile }): {
     refresh(): void

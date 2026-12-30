@@ -87,7 +87,7 @@ Read the [feature map](features/README.md) to choose commands for a change. For 
 
 The harness pins Playwright 1.61.1. It reuses copied dependencies if `npm ls playwright` succeeds and otherwise runs `npm ci` inside the run. Choose one browser option.
 
-- Use the pinned Chromium if Playwright already has it. There is nothing to set.
+- Use the pinned Chromium if Playwright already has it. Run `unset CHROME_BIN` first, because a value left in your shell replaces it.
 - Set `CHROME_BIN` to an installed Chromium. Say which version you used, because it may behave differently.
 - Run `"$V" browser "$RUN"` to download the pinned build into the run. Prefer this to `npx playwright install`, which can delete browsers that other projects use from the shared cache.
 

@@ -1,4 +1,4 @@
-import type { Comparison, Run, Stats } from '../types'
+import type { Comparison, Run, Stats, Tape } from '../types'
 
 function between(n: number, min: number, max: number) {
   return Number.isFinite(n) && n >= min && n <= max
@@ -14,21 +14,33 @@ function tuple(values: number[], length: number, min: number, max: number) {
   return Array.isArray(values) && values.length === length && values.every(v => between(v, min, max))
 }
 
+function point(pair: number[]) {
+  return Array.isArray(pair) && pair.length === 2 && Number.isFinite(pair[0]) && Number.isFinite(pair[1])
+}
+
+// Check the recorded data shape only. The game owns course geometry and scoring.
+function course(tape: Tape) {
+  const opening = (pair?: number[]) => pair === undefined || point(pair)
+  return [tape.length, tape.height, tape.gate, tape.finish].every(Number.isFinite) &&
+    [tape.roof, tape.floor].every(edge => Array.isArray(edge) && edge.length >= 2 && edge.every(point)) &&
+    opening(tape.gateWindow) && opening(tape.finishWindow) &&
+    (tape.checkpoints === undefined || (Array.isArray(tape.checkpoints) &&
+      tape.checkpoints.every(gate => Number.isFinite(gate?.x) && opening(gate.window))))
+}
+
 function recorded(run: Run) {
   const frames = run?.tape?.frames
-  if (!Array.isArray(frames) || !frames.length || frames.length > 541 ||
+  if (!Array.isArray(frames) || !frames.length || frames.length > 541 || !course(run.tape) ||
       typeof run.finished !== 'boolean' || typeof run.checkpoint !== 'boolean' ||
       !between(run.progress, 0, 1) || !between(run.hp, 0, 100) || !between(run.ms, 1, 36_000) ||
       frames[0]?.t !== 0 || frames.at(-1)?.t !== run.ms || frames.at(-1)?.hp !== run.hp) return false
-  return frames.every((frame, i) => frame && Number.isInteger(frame.t) && (!i || frame.t > frames[i - 1].t) &&
+  return frames.every((frame, i) => frame && Number.isInteger(frame.t) && (!i || frame.t > frames[i - 1]?.t) &&
     [frame.x, frame.y, frame.a].every(Number.isFinite) && between(frame.hp, 0, 100) &&
     tuple(frame.memory, 16, -1, 1) && tuple(frame.choices ?? [], 2, 0, 1) &&
-    Array.isArray(frame.rays) && frame.rays.length === 22 &&
-    frame.rays.every(point => Array.isArray(point) && point.length === 2 && point.every(Number.isFinite)))
+    Array.isArray(frame.rays) && frame.rays.length === 22 && frame.rays.every(point))
 }
 
-// Only accept complete recorded runs. A damaged or absent replay does not
-// prevent reading the winning pilot's weights.
+// A damaged or absent replay does not prevent reading the winning pilot's weights.
 export function validComparison(pair: Comparison) {
   return Number.isInteger(pair.seed) && between(pair.seed, 0, 0xffff_ffff) &&
     stats(pair.earlyStats) && stats(pair.latestStats) && recorded(pair.early) && recorded(pair.latest)

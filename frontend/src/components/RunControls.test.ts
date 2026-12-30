@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { h } from 'vue'
@@ -31,7 +32,7 @@ function render(lang: Lang, pendingSetup?: 'seed' | 'budget', invalidRewards = f
 }
 
 function nextLevelNotice(html: string, state = 'saved') {
-  const notice = html.match(/<span[^>]*data-testid="next-level-notice"[^>]*>.*?<\/span>/s)?.[0]
+  const notice = html.match(/<span[^>]*data-testid="next-level-notice".*?<\/p>/s)?.[0]
   const id = notice?.match(/ id="([^"]+)"/)?.[1]
   expect(id).toBeTruthy()
   const action = html.match(/<button[^>]*data-testid="training-action"[^>]*>/)?.[0]
@@ -39,6 +40,13 @@ function nextLevelNotice(html: string, state = 'saved') {
   expect(action).toContain(`data-state="${state}"`)
   return notice
 }
+
+it.each([
+  ['en', 'Pilots practise on this device. They aim for each glowing checkpoint'],
+  ['fr', 'Les pilotes s’entraînent sur cet appareil. Ils visent chaque point de contrôle'],
+] as const)('separates the two sentences a new player reads first in %s', async (lang, words) => {
+  expect((await render(lang)).replace(/<[^>]*>/g, '')).toContain(words)
+})
 
 it.each([
   ['en', 'Next level', 'learned population', 'current settings', 'first saved generation replaces the previous population',
@@ -53,7 +61,8 @@ it.each([
       const html = await render(lang)
       expect(html).toContain(next)
       const notice = nextLevelNotice(html)
-      for (const part of [learned, settings, overwrite, history]) expect(notice).toContain(part)
+      for (const part of [overwrite, history]) expect(notice).toContain(part)
+      for (const part of [learned, settings]) expect(phase === 'ready' ? html : notice).toContain(part)
       expect(notice).not.toContain(resume)
     }
 
@@ -66,7 +75,7 @@ it.each([
     for (const part of [overwrite, history, resume]) expect(notice).toContain(part)
     session.phase = 'cancelled'
     const stopped = nextLevelNotice(await render(lang))
-    for (const part of [learned, history, lang === 'en' ? 'resume it in Bot memory' : 'reprendre ce niveau dans Mémoire du bot']) {
+    for (const part of [learned, history, lang === 'en' ? 'also resume this level' : 'aussi reprendre ce niveau']) {
       expect(stopped).toContain(part)
     }
     for (const issue of ['conflict', 'incompatible'] as const) {
@@ -146,4 +155,107 @@ it.each([
     expect(active).not.toContain('fix-setup')
     expect(active).not.toContain(rewards)
   }
+})
+
+/** The words left on a phone. Drops each element with a class that the component's styles hide, whatever the condition. */
+function onPhone(html: string) {
+  const styles = readFileSync(new URL('RunControls.vue', import.meta.url), 'utf8').split('<style scoped>')[1]!
+  const hidden = [...styles.matchAll(/\.([\w-]+)\s*\{[^}]*display:\s*none/g)].map(match => match[1]!)
+  expect(hidden).toContain('openers')
+  const open: boolean[] = []
+  let text = ''
+  for (const [, close, tag, attributes, words] of html.replace(/<!--.*?-->/gs, '').matchAll(/<(\/?)([\w-]+)([^>]*)>|([^<]+)/g)) {
+    if (words) text += open.includes(true) ? '' : words
+    else if (close) open.pop()
+    else if (!['path', 'input', 'br'].includes(tag!) && !attributes!.endsWith('/')) {
+      const classes = attributes!.match(/ class="([^"]*)"/)?.[1]!.split(' ') ?? []
+      open.push(classes.some(name => hidden.includes(name)))
+    }
+  }
+  expect(open).toEqual([])
+  return text.replace(/\s+/g, ' ')
+}
+
+it.each([
+  ['en', 'A new level replaces this save after one generation. You can also resume this level.', 'first saved generation replaces the previous population',
+    'To continue this level, choose Resume this level.', 'first successful save of the new level replaces', 'Any existing save stays unchanged'],
+  ['fr', 'Un nouveau niveau remplacera la sauvegarde après une génération. Vous pouvez aussi reprendre ce niveau.', 'première génération sauvegardée remplace la population précédente',
+    'Pour continuer ce niveau, choisissez « Reprendre ce niveau ».', 'première sauvegarde du nouveau niveau remplace', 'La sauvegarde reste intacte'],
+] as const)('keeps every replacement warning on a phone in %s', async (lang, interrupted, overwrite, recover, retry, tab) => {
+  const phone = async () => onPhone(await render(lang))
+  const session = selectBot(false)
+  for (const phase of ['ready', 'cancelled'] as const) {
+    session.phase = phase
+    expect(await phone()).toContain(interrupted)
+  }
+  session.phase = 'failed'
+  expect(await phone()).toContain(overwrite)
+  expect(await phone()).toContain(recover)
+  selectBot(true)
+  for (const phase of ['ready', 'done'] as const) {
+    session.phase = phase
+    expect(await phone()).toContain(overwrite)
+  }
+  session.memory = { ...session.memory, status: 'tab', issue: 'quota', unsaved: ['a'] }
+  expect(await phone()).toContain(retry)
+  session.memory = { ...session.memory, issue: 'conflict' }
+  expect(await phone()).toContain(tab)
+})
+
+it.each([
+  ['en', 'Saving failed', 'Storage full', 'Another tab changed this bot', 'The latest generation isn’t saved', 'This browser doesn’t allow saves', 'If you close or reload this tab, you’ll lose it'],
+  ['fr', 'La sauvegarde a échoué', 'Stockage saturé', 'Un autre onglet a modifié ce bot', 'La dernière génération n’est pas sauvegardée', 'Ce navigateur ne permet pas la sauvegarde', 'Si vous fermez ou actualisez cet onglet, vous l'],
+] as const)('warns about unsaved progress during a run, while the bot panel is out of sight, in %s', async (lang, tab, quota, conflict, missed, memoryOnly, risk) => {
+  const session = selectBot(false)
+  const saved = session.memory
+  const phone = async () => onPhone(await render(lang))
+  for (const phase of ['running', 'paused', 'done'] as const) {
+    session.phase = phase
+    session.memory = saved
+    session.checkpointMissed = false
+    expect(await phone()).not.toContain(risk)
+    for (const [issue, words] of [[undefined, tab], ['quota', quota], ['conflict', conflict]] as const) {
+      session.memory = { ...saved, status: 'tab', issue, unsaved: ['a'] }
+      expect(await phone()).toContain(words)
+      expect(await phone()).toContain(risk)
+    }
+    // A retry keeps the warning until the browser has the save.
+    session.memory = { ...saved, status: 'saving', unsaved: ['a'] }
+    expect(await phone()).toContain(risk)
+    session.memory = saved
+    session.checkpointMissed = true
+    expect(await phone()).toContain(missed)
+    session.memory = { ...saved, status: 'tab', unsaved: ['a'], guest: { status: 'occupied', choices: [], archived: 0, memoryOnly: true } }
+    expect(await phone()).toContain(memoryOnly)
+  }
+  // The open panel gives the same alert, with the retry button.
+  const beside = await renderToString(h(RunControls, { lang, config: session.config, comparing: false, botOpen: true }))
+  expect(beside).not.toContain('save-notice')
+})
+
+it.each([
+  ['en', 'Couldn’t check this save', 'Another tab may have changed this bot', 'open the latest save', 'This tab keeps its unsaved progress', 'you’ll lose it', /No save was changed|Couldn’t read your saves/],
+  ['fr', 'Sauvegarde à vérifier', 'peut-être changé dans un autre onglet', 'ouvrir la dernière version enregistrée', 'Cet onglet garde la progression non enregistrée', 'vous la perdrez', /Aucune sauvegarde n’a changé|Sauvegardes illisibles/],
+] as const)('never claims the save is unchanged when a start is refused in %s', async (lang, title, why, latest, kept, risk, unchanged) => {
+  const session = selectBot(false)
+  const guest = { status: 'blocked' as const, choices: [], archived: 0, memoryOnly: false }
+  session.memory = { ...session.memory, list: 'failed', guest }
+  const html = await render(lang)
+  expect(html).toContain('data-testid="dock-retry"')
+  expect(html).not.toContain('save-notice')
+  const refused = onPhone(html)
+  for (const words of [title, why, latest]) expect(refused).toContain(words)
+  expect(refused).not.toMatch(unchanged)
+  for (const issue of [undefined, 'quota'] as const) {
+    session.memory = { ...session.memory, status: 'tab', issue, unsaved: ['a'], guest }
+    const unsaved = onPhone(await render(lang))
+    for (const words of [title, why, kept, risk]) expect(unsaved).toContain(words)
+    expect(unsaved).not.toContain(latest)
+  }
+})
+
+it.each(['en', 'fr'] as const)('says what a reload loses after another tab changed the bot in %s', async lang => {
+  const session = selectBot(false)
+  session.memory = { ...session.memory, status: 'tab', issue: 'conflict', unsaved: ['a'], guest: { status: 'blocked', choices: [], archived: 0, memoryOnly: false } }
+  expect(onPhone(await render(lang))).toContain(lang === 'fr' ? 'progression non enregistrée de cet onglet sera perdue' : 'unsaved progress will be lost')
 })

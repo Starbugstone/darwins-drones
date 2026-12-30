@@ -1,7 +1,7 @@
 import { computed, reactive } from 'vue'
 import type { Lang, Preferences } from './guest'
 
-type Display = Preferences & { use2d: boolean }
+type Display = Preferences & { use2d: boolean; health: boolean }
 const storageKey = 'darwins-drones.display.v1'
 
 // An inaccessible key must not be overwritten. Invalid values can be
@@ -19,7 +19,7 @@ function readChoices(): Partial<Display> | undefined {
     const data: Record<string, unknown> = JSON.parse(raw)
     if (!data || typeof data !== 'object' || Array.isArray(data)) return choices
     if (data.lang === 'en' || data.lang === 'fr') choices.lang = data.lang
-    for (const key of ['large', 'reduced', 'use2d'] as const) {
+    for (const key of ['large', 'reduced', 'use2d', 'health'] as const) {
       const value = data[key]
       if (typeof value === 'boolean') choices[key] = value
     }
@@ -35,6 +35,7 @@ export function useDisplayPreferences(browserLang: Lang, systemReduced: boolean)
     lang: chosen.lang ?? browserLang,
     large: chosen.large ?? false,
     use2d: chosen.use2d ?? false,
+    health: chosen.health ?? true,
     reduced: systemReduced || chosen.reduced === true,
   })
 
@@ -63,6 +64,6 @@ export function useDisplayPreferences(browserLang: Lang, systemReduced: boolean)
   }
 
   return {
-    lang: setting('lang'), large: setting('large'), reduced: setting('reduced'), use2d: setting('use2d'), syncMotion,
+    lang: setting('lang'), large: setting('large'), reduced: setting('reduced'), use2d: setting('use2d'), health: setting('health'), syncMotion,
   }
 }
