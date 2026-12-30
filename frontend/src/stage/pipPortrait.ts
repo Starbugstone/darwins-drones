@@ -14,14 +14,14 @@ function createActor(look?: Look) {
     frame(p: PipPerformance) {
       // Sample at 30 fps relative to the cue, starting on its first frame.
       // The camera and recorded flight still update on every animation frame.
-      const animated = p.animated && !p.ended
+      const animated = p.animated && (!p.ended || !!p.endingBeat)
       const elapsed = p.mood === 'focus' ? p.timeMs : p.ageMs
       const subframe = elapsed - Math.floor(elapsed * 30 / 1000) * (1000 / 30)
-      const timeMs = animated ? Math.round(p.timeMs - subframe) : 0
+      const timeMs = animated ? Math.round((p.ended ? elapsed : p.timeMs) - subframe) : 0
       const ageMs = animated && p.mood !== 'focus' ? Math.round(p.ageMs - subframe) : 0
       if (!last || timeMs !== last.timeMs || ageMs !== last.ageMs || animated !== last.animated
-        || last.mood !== p.mood || last.intensity !== p.intensity) {
-        last = { mood: p.mood, intensity: p.intensity, ended: p.ended, animated, timeMs, ageMs }
+        || last.mood !== p.mood || last.intensity !== p.intensity || (animated && last.ended !== p.ended)) {
+        last = { mood: p.mood, intensity: p.intensity, ended: p.ended, endingBeat: p.endingBeat, animated, timeMs, ageMs }
         pose = posePip(model, expression, last)
       }
       return pose

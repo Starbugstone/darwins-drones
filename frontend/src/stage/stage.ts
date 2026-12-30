@@ -143,7 +143,7 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
     while (poses.length < n) poses.push(emptyPose())
     for (let i = 0; i < n; i++) {
       const track = sample ? sample.tracks[i]! : (i ? runs!.early : runs!.latest).tape.frames
-      readFlightPose(poses[i]!, track, timeMs, smooth, terrain)
+      readFlightPose(poses[i]!, track, timeMs, smooth, terrain, i ? undefined : performance?.contact)
     }
     const { camera } = scene
     const { view } = camera
@@ -159,7 +159,7 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
       const track = sample ? sample.tracks[0]! : runs!.latest.tape.frames
       const end = track.at(-1)
       const t = end ? Math.min(timeMs, Array.isArray(end) ? end[0]! : end.t) : timeMs
-      readPose(focus, track, t, true)
+      readFlightPose(focus, track, t, true, terrain, performance?.contact)
       readPose(previous, track, Math.max(0, t - 120), true)
       if (previous.index >= 0) {
         focus.x += (previous.x - focus.x) * .32
@@ -179,7 +179,10 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
     }
     ctx.save()
     clipFlight(ctx, view, mask)
-    if (!sample && runs && showRays && lead.index >= 0) rays(ctx, view, runs.latest.tape.frames[lead.index]!)
+    // A contact between full sensor frames has no measured rays of its own.
+    if (!sample && runs && showRays && lead.index >= 0 && !performance?.contact) {
+      rays(ctx, view, runs.latest.tape.frames[lead.index]!)
+    }
     if (showTrail) {
       for (let i = n - 1; i >= 0; i--) {
         if (crowd) ctx.globalAlpha = i ? opacity[i]! : 1

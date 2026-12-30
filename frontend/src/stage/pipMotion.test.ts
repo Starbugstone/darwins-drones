@@ -97,6 +97,18 @@ it('holds the same distinct expression with effects disabled or at the end of th
   expect(new Set(still).size).toBe(moods.length)
 })
 
+it.each(['proud', 'sad', 'tired'] as const)('articulates the %s ending then settles to the seek pose', mood => {
+  const actor = pipActor()
+  const still = { ...frame(mood, 0), timeMs: 12000, ended: true }
+  const first = actor.frame({ ...still, endingBeat: true })
+  const second = actor.frame({ ...still, endingBeat: true, ageMs: 100 })
+  expect(second).not.toEqual(first)
+  expect(mood === 'proud' ? second.laugh : second.frown).not.toEqual(mood === 'proud' ? first.laugh : first.frown)
+  const resting = actor.frame(still)
+  expect(actor.frame({ ...still, animated: false, endingBeat: true, ageMs: 100 })).toBe(resting)
+  expect(actor.frame({ ...still, endingBeat: true, ageMs: 600 })).toEqual(resting)
+})
+
 afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()

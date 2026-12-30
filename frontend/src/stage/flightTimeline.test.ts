@@ -15,7 +15,8 @@ const lead = [
 ]
 const events: FlightEvent[] = [
   { t: 320, kind: 'progress' }, { t: 520, kind: 'progress' },
-  { t: 1175, kind: 'impact', hp: 91 }, { t: 1183, kind: 'impact', hp: 74 },
+  { t: 1175, kind: 'impact', hp: 91, pose: [25.2, 1.25, .6] },
+  { t: 1183, kind: 'impact', hp: 74, pose: [25.5, 1.25, .9] },
   { t: 2108, kind: 'checkpoint' }, { t: 2133, kind: 'progress' },
   { t: 3600, kind: 'progress' }, { t: 3600, kind: 'finish' },
 ]
@@ -46,6 +47,9 @@ it('updates HP on every hit even when two hits between poses share one reaction'
   for (const { at } of [flightTimeline(group, undefined, weights)!, flightTimeline(undefined, comparison())!]) {
     const times = [1174, 1175, 1176, 1182, 1183, 1184, 1200, 1182, 1174]
     expect(times.map(ms => at(ms, true).hp)).toEqual([100, 91, 91, 91, 74, 74, 74, 91, 100])
+    const first = [25.2, 1.25, .6], second = [25.5, 1.25, .9]
+    expect(times.map(ms => at(ms, false).contact))
+      .toEqual([undefined, first, first, first, second, second, undefined, first, undefined])
     expect(at(1183, false)).toMatchObject({ mood: 'surprised', ageMs: 8, hp: 74 })
   }
 })
@@ -122,6 +126,34 @@ it('prioritises a terminal loss over the last impact, and never charges a timeou
     .toMatchObject({ mood: 'tired', event: { kind: 'timeout', sign: 0 } })
 })
 
+it.each(['timeout', 'loss'] as const)('plays the contact before a simultaneous %s without repeating either cue', async kind => {
+  const hp = kind === 'loss' ? 0 : 1
+  const tape: Sample = { ...group, tracks: [[[0, 0, 0, 0, 100], [36000, 127, 2, 0, hp]]],
+    leadEvents: [{ t: 36000, kind: 'impact', hp }, { t: 36000, kind }] }
+  const { at } = flightTimeline(tape, undefined, weights)!
+  const scope = effectScope()
+  const sound = { play: vi.fn(), stop: vi.fn(), flight: vi.fn() }
+  const frame = shallowRef(at(35999, true))
+  scope.run(() => watchFlightAudio(sound, () => ({ track: tape, frame: frame.value, follow: true, speed: 1 })))
+  frame.value = at(36000, true, 0)
+  await nextTick()
+  expect(frame.value).toMatchObject({ hp, mood: 'surprised', ended: true, thrust: 0 })
+  expect(sound.play.mock.calls).toEqual([['impact', -1, false]])
+  frame.value = at(36000, true, surpriseMs - 1)
+  await nextTick()
+  expect(sound.play).toHaveBeenCalledOnce()
+  frame.value = at(36000, true, surpriseMs)
+  await nextTick()
+  expect(frame.value).toMatchObject({ hp, mood: kind === 'loss' ? 'sad' : 'tired', ageMs: 0 })
+  frame.value = at(36000, true, surpriseMs + 50)
+  await nextTick()
+  frame.value = at(36000, true)
+  await nextTick()
+  expect(sound.play.mock.calls).toEqual([['impact', -1, false], [kind, kind === 'loss' ? -1 : 0, false]])
+  expect(frame.value.endingBeat).toBe(false)
+  scope.stop()
+})
+
 it('sounds one crossed event, never a seek, resume, speed edit, stale pilot or hidden frame', async () => {
   const scope = effectScope()
   const sound = { play: vi.fn(), stop: vi.fn(), flight: vi.fn() }
@@ -129,7 +161,7 @@ it('sounds one crossed event, never a seek, resume, speed edit, stale pilot or h
   const ms = ref(0), speed = ref(1), audible = ref(true), follow = ref(false)
   scope.run(() => watchFlightAudio(sound, () => audible.value ? {
     track: selected.value.track, frame: selected.value.at(ms.value, true),
-    follow: follow.value, speed: speed.value,
+    follow: follow.value, speed: speed.value, comparison: selected.value.track !== lead,
   } : undefined))
   expect(sound.flight).toHaveBeenLastCalledWith(true, 1, -1)
   ms.value = 650
@@ -139,7 +171,7 @@ it('sounds one crossed event, never a seek, resume, speed edit, stale pilot or h
   ms.value = 1000
   await nextTick()
   expect(sound.flight).toHaveBeenLastCalledWith(true, .25, expect.closeTo(1 / 3))
-  expect(sound.play.mock.calls).toEqual([['progress', 1]])
+  expect(sound.play.mock.calls).toEqual([['progress', 1, false]])
   audible.value = false
   ms.value = 1200
   await nextTick()
@@ -157,12 +189,12 @@ it('sounds one crossed event, never a seek, resume, speed edit, stale pilot or h
   ms.value = 3600
   await nextTick()
   expect(sound.flight).toHaveBeenLastCalledWith(false, .25, 0)
-  expect(sound.play.mock.calls.at(-1)).toEqual(['finish', 0])
+  expect(sound.play.mock.calls.at(-1)).toEqual(['finish', 0, true])
   ms.value = 0
   await nextTick()
   ms.value = 1280
   await nextTick()
-  expect(sound.play.mock.calls).toEqual([['progress', 1], ['finish', 0], ['impact', 0]])
+  expect(sound.play.mock.calls).toEqual([['progress', 1, false], ['finish', 0, true], ['impact', 0, true]])
   sound.stop.mockClear()
   scope.stop()
   expect(sound.stop).toHaveBeenCalledOnce()

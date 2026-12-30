@@ -11,7 +11,6 @@ import { usePlayback } from './playback'
 import { replayLabels } from './replayLabels'
 import { useFlightSound } from './sound'
 import { watchFlightAudio } from './stage/flightAudio'
-import { flightTimeline } from './stage/flightTimeline'
 import type { StageRenderer } from './stage/stage'
 import Setup from './components/Setup.vue'
 import Activity from './components/Activity.vue'
@@ -70,14 +69,13 @@ onDeactivated(() => {
 
 const {
   comparing, comparison, sample, pending, latest, timeMs, duration, playing, speed, fps, toggle, seek, frozen, held,
-  replayGeneration, earlierReplay, activitySnapshot, pendingReplayGeneration, loadLatestComparison, camera,
+  replayGeneration, earlierReplay, activitySnapshot, pendingReplayGeneration, loadLatestComparison, camera, timeline, endingAge,
 } = usePlayback(session, visible, toRef(props, 'reduced'), onScreen)
 
 // Keep reactions on the displayed group or the pinned champion. Draft
 // edits and later worker messages belong to different flights.
-const timeline = computed(() => flightTimeline(sample.value, comparison.value?.latest, session.plan?.weights))
 const leadTime = computed(() => Math.min(timeMs.value, timeline.value?.end ?? 0))
-const lead = computed(() => timeline.value?.at(leadTime.value, camera.value.effects && !props.reduced))
+const lead = computed(() => timeline.value?.at(leadTime.value, camera.value.effects && !props.reduced, endingAge.value))
 const sound = useFlightSound()
 const mixerOpen = ref(false)
 const scene = ref<HTMLElement>()
@@ -110,7 +108,8 @@ watch(scene, (element, _, cleanup) => {
 watchFlightAudio(sound, () => {
   if (!sound.enabled.value || !onScreen.value || !inView.value || !foreground.value ||
     props.displayOpen || mixerOpen.value || held.value || !lead.value) return
-  return { track: timeline.value!.track, frame: lead.value, speed: speed.value, follow: camera.value.follow }
+  return { track: timeline.value!.track, frame: lead.value, speed: speed.value, follow: camera.value.follow,
+    comparison: comparing.value }
 })
 
 const measuredPopulation = computed(() => session.plan?.population ?? config.value.population)

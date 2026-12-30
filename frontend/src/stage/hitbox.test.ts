@@ -52,6 +52,25 @@ function frame([t, x, y, a, hp]: number[]): Frame {
   return { t: t!, x: x!, y: y!, a: a!, hp: hp!, rays: [], memory: [] }
 }
 
+it('uses the corrected impact pose between samples without changing sensor indices or entering the rock', () => {
+  const pose = emptyPose()
+  const points = [[7200, 93, 14.93, -.79, 100], [7333, 94.63, 14.46, -.8, 20]]
+  for (const track of [points, points.map(frame)]) {
+    for (const smooth of [false, true]) {
+      readFlightPose(pose, track, 7257, smooth, room)
+      expect(pose).toMatchObject({ x: 93, index: 0 })
+      readFlightPose(pose, track, 7258, smooth, room, [94.75, 14.6, -.794])
+      expect(pose).toMatchObject({ x: 94.75, y: 14.6, angle: -.794, index: 0, ended: false })
+      readFlightPose(pose, track, 7330, smooth, room, [94.76, 14.6, -.794])
+      expect(pose).toMatchObject({ x: 93, index: 0 })
+      readFlightPose(pose, track, 7330, smooth, room, [94.75, 5, -.794])
+      expect(pose).toMatchObject({ x: 93, index: 0 })
+      readFlightPose(pose, track, 7333, smooth, room)
+      expect(pose).toMatchObject({ x: 94.63, index: 1, ended: true })
+    }
+  }
+})
+
 it('holds the recorded pose if a sparse blend would cut through a floor or roof tip', () => {
   const cave = { ...room, floor: [[0, 4], [8, 4], [12, 8], [16, 4], [96, 4]],
     roof: [[0, 30], [8, 30], [12, 26], [16, 30], [96, 30]] }

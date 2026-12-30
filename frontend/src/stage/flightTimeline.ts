@@ -1,6 +1,6 @@
 import { effect } from '../setup/config'
 import type { FlightEvent, Frame, Run, Sample, Weights } from '../types'
-import { surpriseMs, type PipMood, type PipPerformance } from './reaction'
+import { outcomeMs, surpriseMs, type PipMood, type PipPerformance } from './reaction'
 import { clamp, frameIndex } from './replay'
 
 type Track = number[][] | Frame[]
@@ -44,16 +44,17 @@ function sign(kind: FlightEvent['kind'], weights?: Weights): SignedEvent['sign']
 // resetting the gasp on every tick of a scrape or chattering at high speed.
 function cues(events: FlightEvent[], weights?: Weights) {
   const result: SignedEvent[] = []
-  for (const [index, { kind, t }] of events.entries()) {
+  let lastImpact: number | undefined
+  for (const { kind, t } of events) {
+    if (kind === 'impact') lastImpact = t
     const previous = result.at(-1)
     const delta = previous ? t - previous.t : Infinity
     const value = sign(kind, weights)
     if (kind === 'progress' && (delta < 760 || (weights && !value))) continue
     if (kind === 'impact' && previous?.kind === 'impact' && delta < 420) continue
     if (!delta && (previous?.kind === 'progress' || kind === 'loss' || kind === 'timeout')) result.pop()
-    const contact = events[index - 1]
     const event: SignedEvent = { kind, t, sign: value }
-    if (kind === 'loss' && contact?.kind === 'impact' && contact.t === t) event.simultaneousImpact = true
+    if ((kind === 'loss' || kind === 'timeout') && lastImpact === t) event.simultaneousImpact = true
     result.push(event)
   }
   return result
@@ -93,28 +94,38 @@ export function flightTimeline(sample?: Sample, run?: Run, weights?: Weights) {
   // Even when a rapid scrape shares one gasp, every HP change has its own
   // tick. Never take health from a later pose or infer it from a reward.
   const impacts = record.filter(e => e.kind === 'impact' && e.hp !== undefined)
-  const events = cues(record, sample ? weights : undefined)
+  const training = sample ? weights : undefined
+  const events = cues(record, training)
+  const last = events.at(-1)
+  const outcome = last?.t === end && (last.kind === 'finish' || last.kind === 'loss' || last.kind === 'timeout')
+  const contact: SignedEvent | undefined = last?.simultaneousImpact
+    ? { t: end, kind: 'impact', sign: sign('impact', training) } : undefined
+  const delay = contact ? surpriseMs : 0
+  const endingMs = outcome ? delay + outcomeMs : 0
 
-  const at = (ms: number, animated: boolean): LeadFrame => {
+  const at = (ms: number, animated: boolean, endingAge?: number): LeadFrame => {
     const timeMs = clamp(ms, 0, end)
     const ended = timeMs >= end
     const index = Math.max(0, frameIndex(track, timeMs))
     const point = track[index]!
     const hit = impacts[frameIndex(impacts, timeMs)]
-    const latest = events[frameIndex(events, timeMs)]
-    const age = latest ? timeMs - latest.t : timeMs
+    const contactTick = hit && hit.t > time(point) ? hit : undefined
+    const endingBeat = ended && endingAge !== undefined && endingAge < endingMs
+    const gasp = endingBeat && endingAge < delay
+    const latest = gasp ? contact : events[frameIndex(events, timeMs)]
+    const age = endingBeat ? endingAge - (gasp ? 0 : delay) : latest ? timeMs - latest.t : timeMs
     const duration = latest?.kind === 'progress' ? 620 : 980
     const event = age < duration ? latest : undefined
     const mood = expression(event, age, !!run)
     const ageMs = !event ? Math.max(0, age - (latest ? duration : 0))
       : event.kind === 'impact' && age >= surpriseMs ? age - surpriseMs : age
     return {
-      mood, timeMs, ageMs, animated, ended, event,
-      hp: hit && hit.t > time(point) ? hit.hp! : health(point),
+      mood, timeMs, ageMs, animated, ended, endingBeat, event,
+      hp: contactTick?.hp ?? health(point), contact: contactTick?.pose,
       thrust: ended ? 0 : engineLevel(track, index),
       intensity: !event || !animated || ended ? 1 : clamp((duration - age) / 160, 0, 1),
     }
   }
 
-  return { track, end, at }
+  return { track, end, endingMs, at }
 }

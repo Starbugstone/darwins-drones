@@ -1,4 +1,4 @@
-import type { Frame, Tape } from '../types'
+import type { FlightEvent, Frame, Tape } from '../types'
 import { clamp, readPose, type Pose, type View } from './replay'
 
 // The round reference chassis in engine/experiment/src/game/cave.rs.
@@ -52,11 +52,16 @@ function clears(edge: number[][], x: number, y: number, side: number) {
   return true
 }
 
-export function readFlightPose(out: Pose, track: Frame[] | number[][], ms: number, smooth: boolean, course: Outline) {
+export function readFlightPose(out: Pose, track: Frame[] | number[][], ms: number, smooth: boolean, course: Outline,
+  contact?: FlightEvent['pose']) {
   readPose(out, track, ms, smooth)
-  if (!smooth || out.index < 0 || out.ended) return
-  const { x, y } = out
+  if ((!smooth && !contact) || out.index < 0 || out.ended) return
+  const x = contact?.[0] ?? out.x, y = contact?.[1] ?? out.y
   if (x < radius || x > course.length - radius || !clears(course.floor, x, y, 1) || !clears(course.roof, x, y, -1)) {
     readPose(out, track, ms, false)
+  } else if (contact) {
+    out.x = x
+    out.y = y
+    out.angle = contact[2]
   }
 }

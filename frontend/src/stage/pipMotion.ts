@@ -1,5 +1,5 @@
 import type { Joint, PipMesh } from './pip'
-import type { PipPerformance } from './reaction'
+import { outcomeMs, type PipPerformance } from './reaction'
 import { clamp } from './replay'
 
 // Local transforms in Pip's 100-unit portrait. Missing joints are folded
@@ -30,16 +30,18 @@ function beat(t: number, peak: number, span: number) {
 // repeating a frame and switching renderers never advance an animation.
 export function posePip(model: PipMesh, expression: string | undefined, frame: PipPerformance) {
   const { mood, intensity } = frame
-  const moving = frame.animated && !frame.ended
-  const t = moving ? frame.timeMs : 0
+  const moving = frame.animated && (!frame.ended || frame.endingBeat)
   const age = moving ? frame.ageMs : 120
+  // Ease the last syllable into the same still expression seen on a seek.
+  const settle = frame.ended && moving ? ease((age - 450) / (outcomeMs - 450)) : 0
+  const t = moving ? frame.timeMs * (1 - settle) : 0
   const joy = mood === 'happy' || mood === 'proud'
   const win = mood === 'proud', impact = mood === 'surprised'
   const sad = mood === 'sad', tired = mood === 'tired'
   const focus = mood === 'focus'
   const wow = focus && expression === 'wow', wink = focus && expression === 'wink'
   const strength = .62 + .38 * intensity
-  const recovery = moving ? ease((age - 390) / 275) : 0
+  const recovery = moving && !frame.ended ? ease((age - 390) / 275) : 0
   const lift = joy ? strength * (1 - .68 * recovery) : 0
   const sink = sad || tired ? strength * (1 - .86 * recovery) : 0
   const recoil = impact ? strength * (moving ? .42 + .58 * beat(age, 48, 132) : .65) : 0
@@ -78,7 +80,7 @@ export function posePip(model: PipMesh, expression: string | undefined, frame: P
   const glance = ease((cycle - 530) / 115) - ease((cycle - 1020) / 136)
   const gazeX = focus ? 1.2 * bob + 1.1 - 3.3 * glance : impact ? -1.1 : 0
   const gazeY = focus ? .85 * flutter + 1.3 * glance : 2.2 * sink - .7 * lift
-  const laugh = win ? moving && age > 260 && age < 465 : joy && (!moving || age < 338)
+  const laugh = win ? moving && age > 260 && age < 465 : joy && (!moving || frame.ended || age < 338)
   const squeeze = (impact && moving && age > 124) ? beat(age, 162, 46) : 0
   for (const left of [true, false]) {
     const x = left ? 49 : 70, sign = left ? -1 : 1
@@ -105,7 +107,7 @@ export function posePip(model: PipMesh, expression: string | undefined, frame: P
     pose[left ? 'cheekL' : 'cheekR'] = face(x + sign * 4, 56, sign * recoil, (laugh ? -2.6 : -.42) * lift + .7 * sink,
       sign * .12, 1 + .3 * lift)
     if (joy) {
-      const sparkle = .61 * lift + (moving ? .57 * beat(age, left ? 109 : 203, 140) : .34)
+      const sparkle = .61 * lift + (moving ? .57 * beat(age, left ? 109 : 203, 140) + .34 * settle : .34)
       pose[left ? 'shineL' : 'shineR'] = face(left ? 24 : 87, left ? 37 : 52, 0, 0, .34 * flutter, sparkle)
     }
   }
@@ -116,7 +118,7 @@ export function posePip(model: PipMesh, expression: string | undefined, frame: P
     const chirp = !moving ? .68 : win
       ? beat(age, 28, 41) + beat(age, 93, 34) + beat(age, 172, 65)
       : beat(age, 30, 50) + beat(age, 127, 67)
-    pose.laugh = face(59.5, 55, 0, laugh ? -.3 : .69, -.075 * hop, 1, .63 + .48 * chirp)
+    pose.laugh = face(59.5, 55, 0, laugh ? -.3 : .69, -.075 * hop, 1, .63 + .48 * (chirp + .68 * settle))
   } else if (impact || wow) {
     const open = impact && moving ? beat(age, 44, 96) + .58 * beat(age, 144, 43) : 0
     pose.gasp = face(59.5, 55, gazeX * .4, impact ? 1.3 : .5, 0, impact ? 1.5 : 1, 1 + .39 * open)

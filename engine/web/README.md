@@ -144,9 +144,11 @@ Each entry has a `kind` and a `t` in elapsed game milliseconds, rounded
 like the poses. A tick can fall between poses. Each new tenth of valid
 progress yields `progress`, each ordered first passage yields `checkpoint`,
 and a tick that reduces HP yields `impact`. Each new impact includes
-`hp`, the remaining integer health at the end of that tick. Several
-hits can fall between poses. If this field is absent, keep the last
-observed HP until the next sample. The last entry is `finish`,
+`hp` and `pose: [x, y, a]`, the remaining integer health and corrected
+pose at the end of that tick. Several hits can fall between samples.
+There are no new sensor rays or commands on an impact record. If either
+field is absent, keep its last observed value until the next sample.
+The last entry is `finish`,
 `loss` at zero HP, or `timeout` with HP remaining. Keep tied entries in
 order, including an impact followed by a loss at the same time.
 

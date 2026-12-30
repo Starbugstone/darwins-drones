@@ -1,6 +1,7 @@
 import { computed, ref, shallowRef, watch, type Ref } from 'vue'
 import type { Comparison, Sample } from './types'
 import type { useSession } from './session'
+import { flightTimeline } from './stage/flightTimeline'
 
 // A recording keeps the visibility chosen at the start of its generation.
 // Spread smaller groups over those same tracks, keeping the lead and last pilot.
@@ -82,21 +83,15 @@ export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref
     timeMs.value = 0
   }
 
-  // Give the lead's last expression and sound a moment on screen before
-  // replacing a completed group. A seek or replay cancels this handover.
-  const showingEnding = ref(false)
-  watch([atEnd, recording, held, onScreen], ([done, group, stopped, shown], [wasDone], cleanup) => {
-    const last = group?.leadEvents?.at(-1)
-    if (!done || wasDone || stopped || !shown || !last) return
-    const remaining = 600 - (duration.value - last.t) / speed.value
-    if (remaining <= 0) return
-    showingEnding.value = true
-    const timer = setTimeout(() => { showingEnding.value = false }, remaining)
-    cleanup(() => {
-      clearTimeout(timer)
-      showingEnding.value = false
-    })
-  })
+  // Only natural playback can start the last expression. Other pilots
+  // keep flying and the playhead never advances beyond the recording.
+  const timeline = computed(() => flightTimeline(sample.value, comparison.value?.latest, session.plan?.weights))
+  const endingAge = ref<number>()
+  const showingEnding = computed(() => endingAge.value !== undefined)
+  const ticking = computed(() => playing.value || showingEnding.value)
+  watch([() => timeline.value?.track, held, onScreen], () => {
+    endingAge.value = undefined
+  }, { flush: 'sync' })
 
   // At most the displayed tracks and the worker's newest batch stay alive.
   // A natural finish can advance to a newer group. A seek to the end holds
@@ -129,41 +124,56 @@ export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref
 
   function toggle() {
     if (atEnd.value) {
+      endingAge.value = undefined
       timeMs.value = 0
       paused.value = false
     } else paused.value = !paused.value
   }
 
   function seek(ms: number) {
+    endingAge.value = undefined
     paused.value = true
     timeMs.value = Math.max(0, Math.min(ms, duration.value))
   }
 
-  watch([playing, pinned, recording], ([enabled], _, cleanup) => {
+  watch([ticking, pinned, recording], ([enabled], _, cleanup) => {
     if (!enabled) return
     let previous: number | undefined
     let intervals = 0
     let measuredMs = 0
     let frame = requestAnimationFrame(advance)
     function advance(now: number) {
-      if (!playing.value) return
+      if (!ticking.value) return
       if (previous !== undefined) {
-        // Measure complete callback intervals, including stalls, at every playback speed.
+        const lead = timeline.value
         const elapsed = now - previous
-        intervals++
-        measuredMs += elapsed
-        if (measuredMs >= 500) {
-          fps.value = intervals * 1000 / measuredMs
-          intervals = 0
-          measuredMs = 0
+        if (lead && endingAge.value !== undefined) {
+          // Keep the gasp and outcome distinct even across a long stall.
+          const age = endingAge.value + Math.min(elapsed, 250)
+          endingAge.value = age >= lead.endingMs ? undefined : age
         }
-
-        // After a stall of a second or more, even 2× playback advances at most 20% of the flight.
-        const step = elapsed >= 1000 ? Math.min(100, duration.value / 10) : elapsed
-        timeMs.value = Math.min(duration.value, timeMs.value + step * speed.value)
+        if (playing.value) advanceFlight(elapsed)
       }
       previous = now
-      if (playing.value) frame = requestAnimationFrame(advance)
+      if (ticking.value) frame = requestAnimationFrame(advance)
+    }
+    function advanceFlight(elapsed: number) {
+      // Measure complete callback intervals, including stalls, at every playback speed.
+      intervals++
+      measuredMs += elapsed
+      if (measuredMs >= 500) {
+        fps.value = intervals * 1000 / measuredMs
+        intervals = 0
+        measuredMs = 0
+      }
+
+      // After a stall of a second or more, even 2× playback advances at most 20% of the flight.
+      const step = elapsed >= 1000 ? Math.min(100, duration.value / 10) : elapsed
+      const next = Math.min(duration.value, timeMs.value + step * speed.value)
+      const lead = timeline.value
+      if (lead?.endingMs && timeMs.value < lead.end && next >= lead.end) endingAge.value = 0
+      timeMs.value = next
+      if (atEnd.value) fps.value = undefined
     }
     cleanup(() => {
       cancelAnimationFrame(frame)
@@ -174,5 +184,6 @@ export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref
   return {
     comparing, comparison, replayGeneration, earlierReplay, activitySnapshot, pendingReplayGeneration,
     loadLatestComparison, camera, sample, pending, latest, timeMs, duration, playing, speed, fps, toggle, seek, frozen, held,
+    timeline, endingAge,
   }
 }
