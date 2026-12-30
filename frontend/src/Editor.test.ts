@@ -16,6 +16,8 @@ it('shows the profile editor with the shared store, whatever page it is on, and 
   const mount = vi.fn((_root: unknown, _context: { lang: string; store: unknown; shownLook(look: Look): Look }) => mounted)
   // There is no Workshop editor and no router here. The page needs neither.
   vi.stubGlobal('DDProfile', { mount })
+  const page = new EventTarget()
+  vi.stubGlobal('window', page)
   const props = reactive({ lang: 'en' as 'en' | 'fr', large: false, reduced: false })
   const app = renderer.createApp({ render: () => h(Editor, props) })
   app.provide(ssrContextKey, {})
@@ -30,6 +32,12 @@ it('shows the profile editor with the shared store, whatever page it is on, and 
   await nextTick()
   expect(context.lang).toBe('fr')
   expect(mounted.refresh).toHaveBeenCalled()
+  // Another tab wrote to the browser's storage.
+  mounted.refresh.mockClear()
+  page.dispatchEvent(new Event('storage'))
+  expect(mounted.refresh).toHaveBeenCalledOnce()
   app.unmount()
   expect(mounted.destroy).toHaveBeenCalledOnce()
+  page.dispatchEvent(new Event('storage'))
+  expect(mounted.refresh).toHaveBeenCalledOnce()
 })
