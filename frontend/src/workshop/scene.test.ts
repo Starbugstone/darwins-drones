@@ -69,7 +69,7 @@ function reach() {
     const shader = { uniforms: {} as { flex: Flex }, vertexShader: '', fragmentShader: '' }
     const material = part.material as unknown as { onBeforeCompile(shader: unknown): void }
     material.onBeforeCompile(shader)
-    return { part, flex: shader.uniforms.flex.value, spots: Array.from({ length: Math.ceil(position.count / 7) }, (_, i) => new Vector4().fromBufferAttribute(position, i * 7).setW(along.getX(i * 7))) }
+    return { part, flex: shader.uniforms.flex.value, spots: Array.from({ length: Math.ceil(position.count / 7) }, (_, i) => new Vector4(position.getX(i * 7), position.getY(i * 7), position.getZ(i * 7), along.getX(i * 7))) }
   })
   return () => {
     let top = -1
