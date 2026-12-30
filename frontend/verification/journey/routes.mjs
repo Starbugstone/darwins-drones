@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 // Never send requests, inspect save contents or retain flight tapes.
 export function observeRoutes() {
   const post = Worker.prototype.postMessage
+  const firstHits = events => events?.filter(event => event.kind === 'impact').slice(0, 2)
   // Keep only the two command pairs at the three positions the player inspects.
   // The shorter tape holds its last frame while the longer one continues.
   function readings(early, latest) {
@@ -42,6 +43,7 @@ export function observeRoutes() {
             generation: sample.generation, course: course(sample), pilots: sample.pilots, trackCount: sample.tracks.length,
             withSummary: !!summary && generation === sample.generation,
             ending: { event: sample.leadEvents?.at(-1), ms: last[0], hp: last[4] },
+            hits: firstHits(sample.leadEvents),
           })
         }
         if (comparison) {
@@ -51,6 +53,7 @@ export function observeRoutes() {
           recording.comparisons.push({
             generation, seed, early: course(early.tape), latest: course(latest.tape),
             ending: { event: latest.tape.leadEvents?.at(-1), ms: latest.ms, hp: latest.hp },
+            hits: firstHits(latest.tape.leadEvents),
             readings: readings(early, latest),
             startX: frames[0].x, farthest: { x: farthest.x, ms: farthest.t },
           })

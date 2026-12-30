@@ -345,6 +345,18 @@ async function ending(page, run, recording, test) {
   await seek(page, 100)
   assert.equal(await face.getAttribute('data-mood'), 'focus')
   assert.equal(await paint() === start, run.fr, 'Launch motion disagrees with the reduced-motion preference')
+  // A scrape can cost HP more than once between two pose samples.
+  let prior = 100
+  for (const hit of recording.hits) {
+    assert(Number.isInteger(hit.hp) && hit.hp >= 0 && hit.hp < prior)
+    for (const t of [hit.t - 1, hit.t, Math.min(ms, hit.t + 1), hit.t - 1]) {
+      await seek(page, t)
+      const expected = t < hit.t ? prior : hit.hp
+      assert.equal(await face.locator('.hp').innerText(), String(expected), 'HP at ' + t + ' ms')
+      assert((await face.locator('.reaction').getAttribute('aria-label')).endsWith(expected + (run.fr ? ' PV' : ' HP')))
+    }
+    prior = hit.hp
+  }
   await seek(page, ms)
   assert.equal(await face.getAttribute('data-event'), kind)
   assert.equal(await face.getAttribute('data-sign'), String(sign))
