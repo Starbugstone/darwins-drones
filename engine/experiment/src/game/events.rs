@@ -1,21 +1,20 @@
 //! Read the lead's completed ticks before poses are thinned for playback.
 
-use super::Trial;
+use super::{Pip, Trial};
 use serde::Serialize;
 
 #[derive(Serialize)]
 pub(crate) struct FlightEvent {
     t: u32,
+    #[serde(flatten)]
     kind: Kind,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    hp: Option<u8>,
 }
 
 #[derive(Serialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(tag = "kind", rename_all = "lowercase")]
 enum Kind {
     Progress,
-    Impact,
+    Impact { hp: u8, pose: [f64; 3] },
     Checkpoint,
     Finish,
     Loss,
@@ -40,24 +39,22 @@ impl<'a> Lead<'a> {
         }
     }
 
-    pub fn observe(&mut self, trial: &Trial, passed: usize) {
-        let mut emit = |kind, hp| {
-            self.events.push(FlightEvent {
-                t: trial.ms,
-                kind,
-                hp,
-            })
-        };
+    pub fn observe(&mut self, trial: &Trial, passed: usize, pip: &Pip) {
+        let mut emit = |kind| self.events.push(FlightEvent { t: trial.ms, kind });
         if trial.hp < self.hp {
-            emit(Kind::Impact, Some(trial.hp));
+            // Widen the corrected pose exactly as in the live track.
+            emit(Kind::Impact {
+                hp: trial.hp,
+                pose: [pip.x, pip.y, pip.a].map(f64::from),
+            });
             self.hp = trial.hp;
         }
         if passed > self.passed {
-            emit(Kind::Checkpoint, None);
+            emit(Kind::Checkpoint);
             self.passed = passed;
         }
         while self.next_tenth <= 10 && trial.progress >= f32::from(self.next_tenth) / 10.0 {
-            emit(Kind::Progress, None);
+            emit(Kind::Progress);
             self.next_tenth += 1;
         }
     }
@@ -70,10 +67,6 @@ impl<'a> Lead<'a> {
         } else {
             Kind::Timeout
         };
-        self.events.push(FlightEvent {
-            t: trial.ms,
-            kind,
-            hp: None,
-        });
+        self.events.push(FlightEvent { t: trial.ms, kind });
     }
 }

@@ -109,6 +109,8 @@ export interface FlightEvent {
   kind: 'progress' | 'impact' | 'checkpoint' | 'finish' | 'loss' | 'timeout'
   /** Exact HP remaining after this impact tick, when recorded. */
   hp?: number
+  /** Position and angle after contact on the same impact tick, when recorded. */
+  pose?: [x: number, y: number, a: number]
 }
 
 export interface Sample extends Course {

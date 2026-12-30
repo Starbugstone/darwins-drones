@@ -365,7 +365,7 @@ fn record_flight(
     let trial = simulate(
         network,
         cave,
-        |_, _, _, trial, passed| lead.observe(trial, passed),
+        |_, pip, _, trial, passed| lead.observe(trial, passed, pip),
         capture,
     );
     lead.end(&trial);
