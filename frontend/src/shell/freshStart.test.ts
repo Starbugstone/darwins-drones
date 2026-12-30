@@ -181,6 +181,14 @@ it('offers the erased bot’s name for the new one and puts the player on it', a
   await nextTick()
   const field = Object.assign(by('bot-name')!, { select: vi.fn() })
   expect(by('bot-reuse-name')!.content).toBe('Reuse the name Nova')
+  // The first save would bring back the name the level started with.
+  for (const phase of ['running', 'paused'] as const) {
+    session.phase = phase
+    await nextTick()
+    expect(by('bot-reuse-name'), phase).toBeUndefined()
+  }
+  session.phase = 'cancelled'
+  await nextTick()
   by('bot-reuse-name')!.props.onClick()
   for (let i = 0; i < 3; i++) await nextTick()
   expect(session.name).toBe('Nova')

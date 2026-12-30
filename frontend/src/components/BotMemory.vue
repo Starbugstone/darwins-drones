@@ -204,7 +204,8 @@ watch([() => session.active, () => bot.value?.id], () => { editing.value = false
           @keydown.enter.prevent="editing && closeEditor(true)" @keydown.esc="undoOnEscape($event, editing, () => closeEditor(false))">
       </label>
       <p v-if="!botName(value)" :id="invalidId" role="alert">{{ t.invalid }}</p>
-      <button v-if="!editing && session.formerName && botName(value) !== session.formerName" type="button" class="reuse" data-testid="bot-reuse-name"
+      <!-- A level keeps the name it started with, so this waits like the field above it. -->
+      <button v-if="!editing && !session.active && session.formerName && botName(value) !== session.formerName" type="button" class="reuse" data-testid="bot-reuse-name"
         @click="reuseName">{{ t.reuse }} <bdi>{{ session.formerName }}</bdi></button>
       <div v-if="editing" class="row">
         <button data-testid="bot-apply" :disabled="!botName(value)" @click="closeEditor(true)">{{ t.apply }}</button>
