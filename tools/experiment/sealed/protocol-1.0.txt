@@ -1,0 +1,257 @@
+# Does inheritance help Pip? Two-screen protocol, version 1.0
+
+**Sealed 2026-12-29T21:22:42Z, before any flight on the new seeds.**
+
+This fixes the questions, seeds, outcomes and decision rules of two new studies on
+two-screen Open chamber: a **confirmatory native Rust study** and a **descriptive check
+with the stock browser Wasm**. It contains no new result. It adds a random-search
+control to the question in the project's *First experiment* guide: do pilots improve
+because they inherit from earlier winners, or only because many pilots were tried?
+
+A separate identity sheet will later add code revisions, commands and log formats.
+It cannot change anything here.
+
+## What was already known
+
+The single-room studies of protocol 2.0 were running when this was sealed. The
+coordinating agent reports that one of their four logs was complete, that its
+collector had seen only structural checks, and that it had read no outcome. The author
+of this plan saw only the run folder's name. No quantitative result of that protocol
+shaped this plan, and none may change it.
+
+These earlier results were known. Counts are finishes by the winner of round 1 → round 10,
+each on eight unseen caves per seed.
+"The original 8" are seeds 1031, 2027, 3041, 4051, 5077, 6089, 7001 and 8123.
+
+| Earlier evidence | Seeds | Finishes |
+| --- | ---: | --- |
+| Two screens, Wasm, [release](../../Scrolling-final/README.md) | 347, 481, 917 | 17 → 18 of 24, one seed fell |
+| Same seeds, Wasm, [earlier draft](../../Scrolling-before/README.md) | 3 | 17 → 16 of 24 |
+| Two screens, Wasm, release | the original 8 | 27 → 50 of 64, seed 6089 fell |
+| Two screens, Wasm, [saved-pilot study](../../Continuation/README.md), source runs | 3 others | 15 → 22 of 24 |
+| Single room, Wasm | 347, 481, 917 | 15 → 17 of 24 |
+| Single room, Wasm | the original 8 | 35 → 48 of 64 |
+| Single room, native Rust | the original 8 | 35 → 46 of 64 |
+| Single room, native, memory reset at each decision | the original 8 | 51 → 41 of 64 |
+
+The saved-pilot study also compared saved with fresh pilots on Wide bend in three pairs.
+The saved populations' training finishes fell from 1,631 to 1,284 of 2,304, while the
+fresh ones rose from 123 to 1,052.
+
+So a rise from round 1 to round 10 on two screens is **already expected and is not the
+new question**. The three reports above contain no two-screen random search, damage ×3
+or Gentle turns result, and the author knows of none.
+
+## Fixed conditions
+
+| Setting | Value |
+| --- | --- |
+| Seeds | **16**: 90000001 + 1111111 × i, for i = 0 to 15. Route seed = session seed. |
+| Game | Two-screen Open chamber. Generator 4, motion 3, rewards 3, input order 1, seed schedule 1, evolution 1, network layout 1 |
+| Training | 256 pilots × 10 rounds × 3 caves shared by the whole round = 7,680 scored flights per arm and seed |
+| Display | Zero visible pilots |
+| Flight | 12-second limit, one checkpoint at the join, finish 5 units before the end. Pip needs HP above zero and must finish before the limit. |
+| Breeding | Keep the best 13, add 13 new pilots, fill 230 places by mutation after tournaments of five |
+| Pilot | The same 2,990-weight GRU in every arm. Memory starts at zero in each flight and weights never change during one. |
+
+[seeds.tsv](seeds.tsv) lists all **160** session seeds: these 16, and 144 used only by the
+Wasm random search. They are public practice seeds. Never use them for a championship.
+
+**Reward per cave under Balanced**, averaged over the caves flown: +1,000 for a finish,
++500 × best valid progress, +200 for the checkpoint, +0.5 per HP left on a finish,
+−0.5 per second, −0.5 per HP lost, −1.5 per full turn beyond the first and −60 at zero HP.
+
+### Native arms
+
+Each arm changes one thing from the reference.
+
+| Arm | Change |
+| --- | --- |
+| `reference` | None. Balanced, all eight multipliers at 1. |
+| `random` | No inheritance. Every round draws 256 new networks from the seed. |
+| `reward` | Damage multiplier 3 instead of 1 |
+| `style` | Trains on two-screen Gentle turns. Still examined on Open chamber. |
+| `label` | First seed only. Preset named `safety` with multipliers at 1. Must repeat the reference exactly. |
+
+Within a seed, all arms start with the same 256 pilots and use the same cave seeds. The
+first round of `random` is therefore also the first round of `reference`.
+
+### Champions
+
+Training rewards alone choose them. Within a round, ties go to the earlier slot.
+
+| Champion | Rule |
+| --- | --- |
+| `reference.first` | Winner of round 1 |
+| `reference.final`, `reward.final`, `style.final` | Winner of round 10, even if an earlier winner looks better |
+| `random.best` | Highest own-round reward among the ten round winners. Ties go to the earliest round. **Same scored-flight budget as evolution.** |
+| `random.rescored` | All ten round winners fly all 30 training caves. Highest mean reward wins, ties to the earliest round. **300 extra flights per seed, in favour of random search.** |
+| `random.last` | Winner of the last random round. Exploratory. |
+
+### The exam
+
+Every champion flies the **same 128 Open chamber layouts**, eight from each seed, in the
+order of [exam-caves.tsv](exam-caves.tsv). A layout is the *pair* of cave seed and that
+exam seed's route. A champion never brings its own route. No training, validation,
+replay or exam result other than training reward may select a pilot.
+
+## Outcomes and decisions
+
+A training seed is one sample, so n = 16. The 128 flights of a champion are repeated
+measurements. Crashes and timeouts count in every mean.
+
+| Claim | Difference, per seed | Outcome |
+| --- | --- | --- |
+| **Primary: inheritance** | `reference.final − random.best` **and** `reference.final − random.rescored` | Completion |
+| Secondary: damage | `reward.final − reference.final` | Mean remaining HP |
+| Secondary: style | `style.final − reference.final` | Completion |
+
+**Test.** Two-sided exact sign flip over all 65,536 patterns, counting ties as extreme.
+Use whole finishes and whole HP totals, so there is no rounding. The threshold is
+**p ≤ 0.05/3**, which is at most **1,092 patterns**. The three claims share this correction.
+A secondary claim does not depend on the primary one.
+
+| Inheritance result | Report |
+| --- | --- |
+| Both differences positive, both pass | Inheritance finished more unseen caves than random search |
+| Both negative, both pass | Random search finished more |
+| Anything else | No advantage detected. This does not show equality. |
+
+Damage and style are reported as higher, lower or not detected, by the same threshold.
+
+**Uninformative completion.** If both champions in a completion contrast finish below 5%
+(at most 102 of 2,048 flights) or both above 95% (at least 1,946), call that contrast
+uninformative, whatever its p value. A claim that needs it is then uninformative. Still
+publish the numbers. **Never promote another outcome in its place.**
+
+**Sensitivity checks**, shown beside each claim. They never change a verdict.
+
+- Exact two-sided sign test. Leave out tied seeds and state how many. With only ties, p = 1.
+- 95% t interval with 15 degrees of freedom: mean ± 2.131450 × standard deviation / 4.
+
+**Always report, without a verdict:**
+
+- Completion, progress, mean HP, crashes, timeouts and checkpoints for every champion.
+- Finish time as the median among finishers only, blank if nobody finishes.
+- `reference.final − reference.first`, `random.best − reference.first` and
+  `random.rescored − reference.first`. These show how much trying more pilots gives alone.
+- `reference.final − random.last`, and the other outcomes of the claim contrasts. Any
+  p value for these is exploratory and unadjusted.
+- All 16 differences per contrast, and **every seed that got worse**, by name.
+- Where failed flights ended, and whether by crash or timeout.
+
+## Wasm check, descriptive only
+
+It uses the unmodified release files through the public `Practice` API.
+
+| Release item | Identity |
+| --- | --- |
+| Source | commit `049e35ec7026635af797f870275f78edff6576b6`, tree `0380c992f21d7e07756b794dd7afc88c9b774eab` |
+| `dd_web_bg.wasm` | SHA-256 `0e656c89ee1b73673e45040b0d8009ccce860bb9ab9a63563d77fd954c9ba2e6` |
+| `dd_web.js` | SHA-256 `0e281edd74a69bd69a94c78326b94760bb258804518605f63f29a7db8c505789` |
+
+1. **Train** reference, damage ×3 and Gentle turns on the 16 seeds. Save after rounds 1 and 10.
+2. **Random search.** The reference's round 1 is the first of ten populations. The other nine
+   use seeds 200000000 + 9 × i + j, for j = 1 to 9, with route seed = session seed. Configure ten
+   rounds and advance only one. Choose `random.best` from `summary.best` alone, ties to the
+   earliest. This also costs 7,680 scored flights.
+3. **Freeze** 80 candidates: first, evolved, `random.best`, damage and style for each seed.
+   Record the SHA-256 of each untouched save.
+4. **Examine** each save with `Practice.continueOn` in a throwaway session for each of the 16
+   exam seeds: 16 pilots, one round, Balanced, Open chamber, zero visible, route seed = exam
+   seed. Read only `comparison.earlyStats` and the early replay. Discard the rest.
+5. **Check determinism** after the freeze. On its own seed, each reference first and evolved
+   save must repeat its original statistics and replay. So must each damage save's round 10
+   result. Report pass or fail. `random.best` from rounds 2 to 10 and the style save have no
+   matching original to compare.
+
+Report the finishes, progress and mean HP per seed, all differences and all declines.
+**Give no p value, interval or verdict.** Medians cover eight flights each, so there is no
+median over 128.
+
+**Limits**
+
+- Fresh random populations also get other training caves. In Open chamber the route seed
+  only redraws the same kind of layout, so this adds noise and weakens the pairing.
+- `random.rescored` is impossible here: the API cannot fly a saved pilot on chosen training
+  caves. No substitute is allowed.
+- Native and Wasm share seeds, exam layouts and starting pilots. They are not independent,
+  so never pool them or call one a replication of the other. Later pilots may differ, and
+  the earlier 46 against 48 finishes remain unexplained.
+- The API reports eight exam flights together. It hides cave IDs, layouts, single outcomes,
+  crash and timeout counts, and winner IDs. A save hash identifies a **file**, not a pilot.
+  Only the replay's geometry and ending can be inspected.
+
+## Order of work and blinding
+
+1. Seal this plan, then the identity sheet and checker. The coordinating agent verifies all
+   three before any flight on the 160 seeds.
+2. Test the code on other seeds only. The Wasm guard trial is allowed: 16 pilots, ten rounds,
+   seeds 1031 and 2027. It tests formats and is never evidence.
+3. In each study, train **all 16 seeds**, write every champion's identity, then start the
+   exams. Native records pilot IDs. Wasm records save hashes.
+4. The Wasm reply for round 10 already contains exam results. Store it unread and unprinted
+   until the freeze is written. Native must likewise not print its session's closing test.
+5. Seal both raw logs before anyone opens an outcome from either. If Wasm cannot run, record why
+   before opening native. A later Wasm run is then labelled as unblinded.
+6. Run the checker, then interpret.
+
+## Requirements before the first flight
+
+**Native**
+
+- Every flight goes through the two-screen game. The session's recorded callback receives no
+  route, so the study must add it. Require one checkpoint in total per flight, a course
+  length of 128 and rules 4/3/3 in the save header.
+- Prove from the real geometry that the 128 exam layouts differ from each other and from
+  every training, validation and replay layout of both studies.
+- Match the exam pairs to [exam-caves.tsv](exam-caves.tsv).
+- Log the pilot IDs, ranks and rewards of each round, and for every training flight: finish,
+  checkpoints, progress, HP, time and spin. Log the 30-cave rescoring in full.
+- Log for every exam flight the same values plus final x and y, and the ending: finish, crash
+  (zero HP) or timeout.
+- Each round of `random` must redraw from the seed. The `label` control must match exactly.
+
+**Wasm**
+
+- Check file hashes, save rules, denominators, whole finish counts and replay geometry,
+  start, windows and ending. Do not invent pilot IDs or cave IDs.
+
+**Identity sheet.** For each study: commit, tree and parent, file hashes, toolchain or Node
+version, exact command, log format, expected row count and this plan's SHA-256. The
+game code must equal the release tree outside test-only files and comments.
+
+**Checker.** A new one, tested on synthetic good and bad logs. The protocol 2.0 checker stays
+unchanged and must not be used here.
+
+## Failures and changes
+
+- Low scores, declines and surprising results are never a reason to rerun, or to drop a seed.
+- An execution fault is a crash, failed assertion, cut-off log, wrong hash or missing row. Keep
+  the attempt, record the time and reason, and do not open its outcomes. Repeat **all 16 seeds** of
+  that study on the same seeds. New code needs a new identity sheet first.
+- Without 16 complete seeds and a passing checker there is no confirmatory verdict.
+- Do not add seeds, split them into halves, stop early or tune settings.
+- This folder is never edited. Corrections go in a new dated file beside it. Any change to a
+  question, outcome or rule after an outcome on these seeds was seen makes that part
+  exploratory.
+
+## How to read the result
+
+- **What the primary claim covers:** this budget, these settings and these 128 layouts, in native
+  Rust. Players use the Wasm. If Wasm points the other way, say that the native result did
+  not carry over.
+- **"Learning"** means improvement through inheritance and repeated selection. Pilots do not
+  learn during a flight. This does not test whether memory helps.
+- **The test's assumption:** seeds are independent, and without an effect each difference is
+  symmetric around zero. Matching cannot guarantee that against random search, which chooses
+  its winner differently.
+- **Power is limited.** If all differences had the same size, 14 of 16 seeds would have to agree
+  (p = 0.0042). With 13, p = 0.0213 and the test misses.
+- **Budgets match in scored flights only.** Simulated time differs. The sessions also fly
+  validation and replay flights that select nobody.
+- **HP can rise through inactivity.** A pilot that never moves keeps 100. Say "less damage", and
+  always show completion and progress beside it.
+- **Style** measures transfer to Open chamber, not the quality of Gentle turns.
+- **Do not compare with the single-room study as a test.** Its layouts, windows, time limit,
+  motion and checkpoint rules differ. Never pool the two.

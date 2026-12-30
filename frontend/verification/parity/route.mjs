@@ -168,22 +168,22 @@ export function checkTraining(summary, { population, route, weights }, label) {
   const whole = n => Math.abs(n - Math.round(n)) < 1e-5
   const trials = population * 3
   assert(whole(completion * trials) && whole(meanHp * trials), label + ' trial counts')
+  assert(Math.round(meanHp * trials) >= Math.round(completion * trials), label + ' training finishes without HP')
   const finishes = terms.finish / 1000 * 3
   assert(terms.finish >= 0 && terms.finish <= 1000 && whole(finishes), label + ' finish normalization')
   assert(terms.progress >= 0 && terms.progress <= 500, label + ' progress normalization')
-  // The winner's term averages three equal-length routes. Only the sum of
-  // their integer gate counts can be recovered from this public report.
+  // Recover the winner's total passes, then repeat Score::for_trials
+  // exactly. Dividing each cave's count separately can break a tie.
   const gates = route.screens - 1
-  const points = 200 * (weights?.checkpoint ?? 1)
+  const total = 3 * gates
+  const points = (weights?.checkpoint ?? 1) * 200
   if (points === 0) {
     assert(terms.checkpoint === 0, label + ' disabled checkpoint reward')
     return
   }
-  const count = terms.checkpoint / points * (3 * gates)
-  const passes = Math.round(count)
-  // Summing three per-cave fractions may differ by a few binary64 ulps.
-  assert(Number.isFinite(terms.checkpoint) && count >= 0 && count <= 3 * gates &&
-    Math.abs(count - passes) <= 16 * Number.EPSILON * (3 * gates),
+  const passes = Math.round(terms.checkpoint / points * total)
+  assert(Number.isFinite(terms.checkpoint) && passes >= 0 && passes <= total &&
+    terms.checkpoint === points * (passes / total),
     `${label} checkpoint normalization failed for ${terms.checkpoint}`)
   assert(Math.round(finishes) * gates <= passes, label + ' finish without checkpoint sequence')
 }
@@ -201,7 +201,13 @@ export function checkBatch({ tracks, timeLimitMs }, summary, label) {
   const otherMs = summary.simulatedMs - time
   const otherHp = Math.round(summary.meanHp * trials) - health
   const otherFinishes = Math.round(summary.completion * trials) - finishes
-  assert(otherMs > 0 && otherMs <= remaining * timeLimitMs, label + ' three-trial time budget')
-  assert(otherHp >= 0 && otherHp <= remaining * 100, label + ' three-trial health')
   assert(otherFinishes >= 0 && otherFinishes <= remaining, label + ' three-trial finishes')
+  // A finish needs at least one integer HP and must precede the last tick.
+  // Any remaining HP beyond the finishers' capacity requires live timeouts.
+  assert(otherHp >= otherFinishes && otherHp <= remaining * 100, label + ' three-trial health')
+  const minTimeouts = Math.max(0, Math.ceil(otherHp / 100) - otherFinishes)
+  const tickMs = Math.round(1000 / 120)
+  const minMs = minTimeouts * timeLimitMs + (remaining - minTimeouts) * tickMs
+  const maxMs = remaining * timeLimitMs - otherFinishes * tickMs
+  assert(otherMs >= minMs && otherMs <= maxMs, label + ' three-trial time budget')
 }

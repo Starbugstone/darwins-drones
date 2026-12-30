@@ -179,7 +179,8 @@ function poses(track, room, label) {
     const [t, x, y, , hp] = pose
     assert(Number.isInteger(t) && t > time && t <= (room.timeLimitMs ?? 10000), label + ' invalid pose time ' + t)
     if (room.screenWidth) checkPosition(room, x, y, label + ' at ' + t + 'ms')
-    assert(Number.isInteger(hp) && hp >= 0 && hp <= health)
+    assert(health > 0, label + ' pose after zero HP at ' + time + 'ms')
+    assert(Number.isInteger(hp) && hp >= 0 && hp <= health, label + ' invalid HP at ' + t + 'ms')
     time = t
     health = hp
   }
@@ -247,7 +248,8 @@ function replay(run, config, label) {
   poses(frames.map(f => [f.t, f.x, f.y, f.a, f.hp]), geometry, label)
   assert.equal(frames.at(-1).hp, run.hp)
   assert.equal(frames.at(-1).t, run.ms)
-  start(geometry, frames[0].x, frames[0].y, config.style)
+  const { t, x, y, a, hp } = frames[0]
+  start(geometry, x, y, config.style)
   assert(frames[0].memory.every(v => v === 0))
   const limit = geometry.timeLimitMs ?? 10000
   if (config.route) checkProgress(run, label)
@@ -256,7 +258,7 @@ function replay(run, config, label) {
     assert(run.checkpoint && run.hp > 0 && run.ms < limit && run.progress === 1)
     assert(frames.at(-1).x >= geometry.finish)
   } else assert(run.hp === 0 || run.ms === limit)
-  return geometry
+  return { geometry, start: { t, x, y, a, hp } }
 }
 
 // Use each generation's current winner once. Repeating the cached early
@@ -285,10 +287,16 @@ function boundary({ generation, population, summary, comparison: c, validation }
   const limit = population * 3 * (config.route ? config.route.screens * 6000 : 10000)
   assert(Number.isInteger(summary.simulatedMs) && summary.simulatedMs > 0 && summary.simulatedMs <= limit,
     `${label} simulatedMs must be an integer from 1 to ${limit}, got ${summary.simulatedMs}`)
-  tuple(['finish', 'progress', 'checkpoint', 'health', 'time', 'damage', 'spin', 'loss']
-    .map(key => summary.terms[key]), 8)
+  // Match Terms::values in score.rs independently of JSON key order.
+  const terms = ['finish', 'progress', 'checkpoint', 'health', 'time', 'damage', 'spin', 'loss']
+    .map(key => summary.terms[key])
+  tuple(terms, 8)
   assert(Number.isInteger(c.seed))
-  if (config.route) checkTraining(summary, config, label)
+  if (config.route) {
+    checkTraining(summary, config, label)
+    const total = terms.reduce((sum, term) => sum + term)
+    assert.equal(summary.best, total, label + ' summary.best differs from term sum')
+  }
   equal(replay(c.early, config, label + ' early'), replay(c.latest, config, label + ' latest'), label + ' replay course')
   stats(c.earlyStats, 8)
   stats(c.latestStats, 8)

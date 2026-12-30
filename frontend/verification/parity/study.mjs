@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { parseArgs } from 'node:util'
+import { isDeepStrictEqual, parseArgs } from 'node:util'
 import { checkProgress, checkSaveRules, checkTraining } from './route.mjs'
 
 const budget = { population: 256, generations: 10, visible: 0, preset: 'balanced' }
@@ -58,6 +58,34 @@ function reported(stats, trials, limitMs, label) {
   return result
 }
 
+// The engine puts a cave's domain in its seed's top four bits. Dividing
+// also rejects negative and oversized numbers, which a shift would wrap.
+const domains = { validation: 2, replay: 3 }
+function checkSeed(seed, domain, label) {
+  assert(Number.isInteger(seed) && Math.floor(seed / 2 ** 28) === domains[domain], `${label} invalid ${domain} seed`)
+}
+
+// A replay has a pose every eighth 120 Hz tick and one at its exact end.
+// It ends in a finish, a crash or a timeout, and the last pose must agree.
+function checkEnding(run, routes, limitMs, label) {
+  const { tape, finished, checkpoint, progress, hp, ms } = run
+  const { frames, gate, finish } = tape
+  const msAt = tick => Math.round(tick * 1000 / 120)
+  const last = Math.round(ms * 120 / 1000)
+  assert(ms > 0 && ms <= limitMs && ms === msAt(last), label + ' invalid end time')
+  assert(Number.isInteger(hp) && hp >= 0 && hp <= 100, label + ' invalid HP')
+  assert.equal(frames.length, Math.ceil(last / 8) + 1, label + ' pose count')
+  assert(frames.every((pose, i) => pose?.t === msAt(Math.min(i * 8, last))), label + ' pose times')
+  const end = frames.at(-1)
+  assert.equal(end.hp, hp, label + ' last pose HP')
+  assert(Number.isFinite(end.x) && Number.isFinite(end.y), label + ' last pose position')
+  // A single room has one checkpoint, at its gate, and reports only the flag.
+  checkProgress(routes ? run : { ...run, checkpointCount: 1, passedCheckpoints: Number(checkpoint),
+    tape: { ...tape, checkpoints: [{ x: gate }] } }, label)
+  if (finished) assert(hp > 0 && ms < limitMs && progress === 1 && end.x >= finish, label + ' impossible finish')
+  else assert(hp === 0 || ms === limitMs, label + ' ends without a finish, crash or timeout')
+}
+
 export function measure(Practice, style, seed, routes) {
   const config = { ...budget, style }
   if (routes) config.route = { version: 4, screens: 2, seed }
@@ -87,9 +115,12 @@ export function measure(Practice, style, seed, routes) {
     }
     const { comparison, validation } = reply
     assert.deepEqual(validation.champions.map(c => c.generation), [1, 10])
-    assert.equal(validation.seeds?.length, counts.validationChampion.trials, label + ' validation caves')
+    assert(Array.isArray(validation.seeds) && validation.seeds.length === counts.validationChampion.trials,
+      label + ' validation caves')
     assert.equal(new Set([...validation.seeds, comparison.seed]).size, validation.seeds.length + 1,
       label + ' repeated validation or replay cave')
+    for (const cave of validation.seeds) checkSeed(cave, 'validation', label)
+    checkSeed(comparison.seed, 'replay', label)
     reported(validation.initial, counts.validationInitial.trials, limitMs, label + ' initial validation')
     for (const { generation, stats } of validation.champions) {
       reported(stats, counts.validationChampion.trials, limitMs, `${label} champion ${generation} validation`)
@@ -98,15 +129,21 @@ export function measure(Practice, style, seed, routes) {
     const replay = { seed: comparison.seed }
     for (const key of ['early', 'latest']) {
       unseen[key] = reported(comparison[key + 'Stats'], counts.unseen.trials, limitMs, `${label} ${key} test`)
+      const name = `${label} ${key} replay`
+      assert(Array.isArray(comparison[key]?.tape?.frames), name + ' missing tape')
       const { tape, ...result } = comparison[key]
       assert.equal(tape.length, routes ? 128 : 96, 'unexpected course length')
       if (routes) {
-        assert.equal(result.checkpointCount, config.route.screens - 1, key + ' checkpointCount')
-        checkProgress(comparison[key], key)
-      } else assert(!('passedCheckpoints' in result || 'checkpointCount' in result), key + ' unexpected route counts')
+        assert.equal(tape.checkpoints?.length, config.route.screens - 1, name + ' tape checkpoints')
+        assert.equal(result.checkpointCount, config.route.screens - 1, name + ' checkpointCount')
+      } else assert(!('passedCheckpoints' in result || 'checkpointCount' in result), name + ' unexpected route counts')
+      checkEnding(comparison[key], routes, limitMs, name)
       const { x, y } = tape.frames.at(-1)
       replay[key] = { ...result, x, y }
     }
+    // One seed is reported for both replays, so both must show its cave.
+    const [early, latest] = [comparison.early, comparison.latest].map(({ tape }) => ({ ...tape, frames: null }))
+    assert(isDeepStrictEqual(early, latest), label + ' replays show different caves')
     if (routes) checkSaveRules(session.checkpoint(), true, label)
     return { seed, config, training, unseen, validation, replay, repliesSha256: hash.digest('hex') }
   } finally {

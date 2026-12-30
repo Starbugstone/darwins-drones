@@ -359,6 +359,11 @@ Wasm.
 node --test frontend/verification/parity/course.node.mjs
 ```
 
+The command also runs the [frozen winner tests](frozen.node.mjs). A fake
+`Practice` session checks that the runner selects every winner before
+reading exam results and rejects altered reward multipliers in saved
+checkpoints. The [Wasm study](frozen.md) runs only when invoked separately.
+
 ## Additional suites
 
 `--recovery` and `--courses` select suites in place of the default. You can

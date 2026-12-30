@@ -1,5 +1,8 @@
 //! Session fixtures use synthetic populations. Recording tests replay individual games.
 
+mod attribution;
+mod two_screens;
+
 use super::*;
 use game::{Gates, Trial};
 use serde_json::json;

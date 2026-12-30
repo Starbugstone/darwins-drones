@@ -1,0 +1,2 @@
+# reproduce.py checks these bytes. Never convert line endings.
+* -text

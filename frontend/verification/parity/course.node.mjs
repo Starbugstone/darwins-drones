@@ -1,19 +1,20 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { test } from 'node:test'
+import './frozen.node.mjs'
 import './route.node.mjs'
 import './study.node.mjs'
 import './ticks.node.mjs'
 import { chamberRanges, checkCourse, inspect, sameTrace, verifyCheckpoints } from './check.mjs'
 import { play } from './play.mjs'
 
-function outline(step, gate = 50) {
-  const floor = Array.from({ length: 96 / step + 1 }, (_, i) => {
+function outline(step, gate = 50, length = 96) {
+  const floor = Array.from({ length: length / step + 1 }, (_, i) => {
     const x = step * i
     return [x, 4 + Math.max(0, 2 - Math.abs(x - gate) / 4)]
   })
   const roof = floor.map(([x, y]) => [x, y + 31])
-  return { length: 96, height: 44, gate, finish: 89, roof, floor }
+  return { length, height: 44, gate, finish: 89, roof, floor }
 }
 
 const bands = { gateWindow: [10, 18], finishWindow: [16, 24] }
@@ -41,21 +42,46 @@ test('each style requires its own grid and only starter omits both windows', () 
   }
 })
 
-function generation() {
-  const frame = { t: 0, x: 4, y: 5.25, a: 0, hp: 100, memory: Array(16).fill(0),
-    rays: Array(22).fill([4, 5.25]), choices: [0, 0] }
+function generation(route) {
+  const frame = { t: 0, x: 5, y: 5.25, a: 0, hp: 100, memory: Array(16).fill(0),
+    rays: Array(22).fill([5, 5.25]), choices: [0, 0] }
   const frames = [frame, { ...frame, t: 8, hp: 0, choices: [1, 0.25] }]
-  const tape = { ...outline(8), ...bands, frames }
+  const room = route ? { ...outline(4, 64, 128), screenWidth: 64, timeLimitMs: 12000, finish: 123,
+    checkpoints: [{ x: 64, window: bands.gateWindow }] } : outline(8)
+  const tape = { ...room, ...bands, frames }
   const early = { finished: false, checkpoint: false, progress: 0, hp: 0, ms: 8, tape }
+  if (route) Object.assign(early, { checkpointCount: 1, passedCheckpoints: 0 })
   const stats = { trials: 8, completion: 0, progress: 0, meanHp: 0, medianMs: null }
   const comparison = { seed: 123, early, latest: structuredClone(early), earlyStats: stats, latestStats: stats }
   const terms = { finish: 0, progress: 0, checkpoint: 0, health: 0, time: 0, damage: 0, spin: 0, loss: 0 }
   const summary = { best: 0, median: 0, completion: 0, progress: 0, meanHp: 0, terms, simulatedMs: 480000 }
   const reply = { generation: 1, population: 16, evaluated: 0, done: true, summary, comparison }
-  const config = { style: 'chamber', generations: 1, population: 16 }
-  const check = sample => inspect([JSON.stringify({ ...reply, sample })],
-    { seed: 731, config, batch: 16, visible: [sample ? 1 : 0] })
+  const config = { style: 'chamber', generations: 1, population: 16, route }
+  const check = (sample, options) => inspect([JSON.stringify({ ...reply, sample })],
+    { seed: 731, config, batch: 16, visible: [sample ? 1 : 0] }, options)
   return { check, summary, comparison }
+}
+
+for (const route of [undefined, { version: 4, screens: 2, seed: 4729 }]) {
+  test(`G${route?.version ?? 3} replays share a start and cannot regain HP`, () => {
+    const { check, comparison } = generation(route)
+    // On a continued course the two pilots can differ from generation one.
+    const verify = () => check(undefined, { changedCourse: true })
+    const { latest } = comparison
+    const [start, end] = latest.tape.frames
+    latest.ms = 200
+    end.t = latest.ms
+    const middle = { ...end, t: 133, hp: 80 }
+    latest.tape.frames = [start, { ...end, t: 67, hp: 80 }, middle, end]
+    verify()
+    start.x++
+    assert.throws(verify, /replay course\.start\.x/)
+    start.x--
+    middle.hp++
+    assert.throws(verify, /latest invalid HP at 133ms/)
+    middle.hp = 0
+    assert.throws(verify, /latest pose after zero HP at 133ms/)
+  })
 }
 
 test('diagnostics identify malformed live samples and replay tapes', () => {
