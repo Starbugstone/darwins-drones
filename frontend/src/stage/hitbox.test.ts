@@ -323,6 +323,32 @@ it.each([undefined, { use2d: true }])('paints the puffs under the look lines and
   stage.dispose()
 })
 
+it('keeps Pip and her puffs on the same recorded sample while her sensors show', () => {
+  const { ctx, stage, props, names } = testStage()
+  const puffs: string[] = []
+  ctx.drawImage.mockImplementation((...args) => { if (args.length === 9) puffs.push(args.slice(1).map(n => (n as number).toFixed(3)).join()) })
+  const frames = [0, 67, 133].map((t, i): Frame => ({ ...frame([t, 40 + i, 20, 0, 100]), rays: [[60, 20]], jets: [.3 + .3 * i, 0, 0, 0] }))
+  const tape: Tape = { length: 128, screenWidth: 64, height: 44, gate: 64, finish: 123, floor: [[0, 4], [128, 4]], roof: [[0, 35], [128, 35]], frames }
+  const run = { finished: false, checkpoint: false, progress: 0, ms: 133, hp: 100, tape }
+  const stats = { trials: 1, completion: 0, progress: 0, meanHp: 100, medianMs: null }
+  const comparison = { seed: 1, early: run, latest: run, earlyStats: stats, latestStats: stats }
+  const draw = (timeMs: number, showRays: boolean) => {
+    puffs.length = 0
+    stage.render({ ...props, comparison, timeMs, showRays }, 968, 557, 1, false, true, names)
+    return { x: (drawInset.mock.lastCall![1] as Pose[])[0]!.x, puffs: puffs.join(' ') }
+  }
+  // Between two samples nothing moves, not even the flicker. The next sample moves both.
+  const held = draw(67, true)
+  expect(held.puffs).not.toBe('')
+  for (const ms of [80, 100, 132]) expect(draw(ms, true)).toEqual(held)
+  expect(draw(0, true).puffs).not.toBe(held.puffs)
+  // Without the sensors, both move on.
+  const moved = draw(100, false)
+  expect(moved.x).toBeGreaterThan(held.x)
+  expect(moved.puffs).not.toBe(held.puffs)
+  stage.dispose()
+})
+
 it('bounds the puffs of a large group and leaves the pilot in front hers', () => {
   const { ctx, stage, props, names } = testStage()
   const pen = ctx as unknown as CanvasRenderingContext2D

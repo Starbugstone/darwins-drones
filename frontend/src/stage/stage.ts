@@ -207,7 +207,8 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
     damage.behind(ctx, view, radius, dim)
     ctx.save()
     clipFlight(ctx, view, mask)
-    jets.begin(ctx, view, radius, terrain, timeMs, effects && !reduced)
+    // With her sensors shown, Pip stays on each recorded sample, and so do her puffs.
+    jets.begin(ctx, view, radius, terrain, timeMs, effects && smooth)
     // The replay stops with the lead, and so do the jets of anyone still flying.
     for (let i = 0; i < n && !lead.ended; i++) {
       // The same flight in both roles would blow the same puffs twice.

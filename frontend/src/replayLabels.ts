@@ -13,3 +13,8 @@ export function replayLabels(lang: Lang, generation: number, inherited = false, 
     latest: (pinned ? selected : earlierReplay ? recorded : latest) + (fr ? ' · Gén. ' : ' · Gen ') + generation,
   }
 }
+
+/** Beside an earlier champion's result, when her own flight is longer than the replay. */
+export const stillFlying: Record<Lang, string> = {
+  en: 'still flying when the replay ends', fr: 'vole encore quand la rediffusion s’arrête',
+}

@@ -6,7 +6,8 @@ type Track = number[][] | Frame[]
 const time = (p: number[] | Frame) => Array.isArray(p) ? p[0]! : p.t
 const power = (p: number[] | Frame, jet: number) => Array.isArray(p) ? p[5 + jet]! / 100 : p.jets![jet]!
 
-function complete(p: number[] | Frame) {
+function complete(p: number[] | Frame | null | undefined) {
+  if (!p) return false
   if (Array.isArray(p)) return p.length === 9 && p.slice(5).every(n => Number.isInteger(n) && n >= 0 && n <= 100)
   return Array.isArray(p.jets) && p.jets.length === 4 && p.jets.every(n => Number.isFinite(n) && n >= 0 && n <= 1)
 }
@@ -14,7 +15,7 @@ function complete(p: number[] | Frame) {
 const recorded = new WeakMap<Track, boolean>()
 
 /** Whether every sample holds the applied power of all four jets. A recording
- * from before the jets, or with one bad value, plays without puffs. */
+ * from before the jets, or with one bad or missing sample, plays without puffs. */
 export function hasJets(track: Track) {
   let known = recorded.get(track)
   if (known === undefined) {
@@ -34,7 +35,7 @@ export function readJets(out: number[], track: Track, ms: number, smooth: boolea
   const p = track[index], next = track[index + 1]
   if (!p || !next) return false
   const from = time(p), gap = time(next) - from
-  const f = smooth && gap <= 200 ? (ms - from) / gap : 0
+  const f = smooth && gap > 0 && gap <= 200 ? Math.max(0, Math.min(1, (ms - from) / gap)) : 0
   let firing = false
   for (let jet = 0; jet < 4; jet++) {
     const held = power(p, jet)

@@ -10,7 +10,7 @@ import type { Run } from './types'
 import { inProgress } from './performance/throughput'
 import { useSession } from './session'
 import { usePlayback } from './playback'
-import { replayLabels } from './replayLabels'
+import { replayLabels, stillFlying } from './replayLabels'
 import { useFlightSound } from './sound'
 import { watchFlightAudio } from './stage/flightAudio'
 import type { StageRenderer } from './stage/stage'
@@ -312,7 +312,8 @@ const t = computed(() => props.lang === 'fr' ? {
       </div>
       <SoundNote :lang />
       <div v-if="comparison" class="row facts legend">
-        <span class="early"><span class="pilot-line" aria-hidden="true" />{{ champions.early }} <b>{{ outcome(comparison.early) }}</b></span>
+        <span class="early"><span class="pilot-line" aria-hidden="true" />{{ champions.early }} <b>{{ outcome(comparison.early) }}</b>
+          <small v-if="comparison.early.ms > comparison.latest.ms">{{ stillFlying[lang] }}</small></span>
         <span class="latest"><span class="pilot-line" aria-hidden="true" />{{ champions.latest }} <b>{{ outcome(comparison.latest) }}</b></span>
         <LatestReplay :lang :generation="pendingReplayGeneration" :last="lastGeneration" @load="loadLatestComparison" />
         <span v-if="!visible && session.active" class="deferred">{{ t.deferred }}</span>
@@ -561,6 +562,7 @@ const t = computed(() => props.lang === 'fr' ? {
   .timeline { order: -1; flex: 1 1 100%; }
   /* The line under the slider is part of its height here. */
   .waits { --line: 1.45rem; height: calc(3rem + var(--line)); }
+  @container flight (max-width: 17.5rem) { .waits { --line: 2.75rem; } }
   .tools { flex: 1; justify-content: space-between; }
 }
 /* Held upright, the action stays under the thumb. Warnings come right after the cave, where the fixed dock never covers them. */

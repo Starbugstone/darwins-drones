@@ -130,8 +130,11 @@ button:disabled { opacity: .55; }
 @container flight (max-width: 20rem) {
   .timeline { grid-template-columns: auto minmax(1.5rem, 1fr) auto auto; column-gap: .4rem; }
   select { padding-inline: .3rem; }
-  .key { grid-column: 1 / -1; }
 }
+/* The whole width keeps three kinds of mark on one line. The narrowest phones with Larger text still need two,
+   which are there for every flight, so the buttons below never move. Training reserves the same. */
+@container flight (max-width: 22rem) { .key { grid-column: 1 / -1; } }
+@container flight (max-width: 17.5rem) { .timeline { grid-template-rows: auto minmax(2.75rem, auto); } }
 /* Forced colours drop the gradient that draws the track. */
 @media (forced-colors: active) {
   .scrub input::-webkit-slider-runnable-track { forced-color-adjust: none; outline: 1px solid CanvasText; background: linear-gradient(90deg, CanvasText var(--at), Canvas var(--at)); }

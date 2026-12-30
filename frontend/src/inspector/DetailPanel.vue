@@ -137,7 +137,7 @@ async function open(target?: Target) {
         </div>
       </div>
       <p>{{ unit?.layer === 'input' ? inputNote(unit.index, text) : text.about[layer] }}</p>
-      <p v-if="now" class="now">{{ layer === 'output' ? text.answerNow : text.now }} <strong><data data-testid="network-now" :value="now.value">{{ now.text }}</data></strong><small v-if="now.measured">{{ now.measured }}</small></p>
+      <p v-if="now" class="now">{{ layer === 'output' ? text.answerNow : text.now }} <strong><data data-testid="network-now" :value="now.value">{{ now.text }}</data></strong> <small v-if="now.measured">{{ now.measured }}</small></p>
 
       <div v-if="layer === 'memory'" class="choice">
         <div class="segments" role="group" :aria-label="text.gateLabel">
@@ -246,7 +246,7 @@ h4 { margin: 1.2rem 0 .3rem; font: 800 .92rem/1.3 var(--body); color: var(--ink)
 .rms { color: var(--ink); font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; }
 .steps button:hover, .readings button:hover { background: var(--raised); }
 .now { margin-top: .8rem; padding: .55rem .8rem; border-radius: 6px; background: var(--deep); }
-.now small { margin-left: .6rem; font-size: .9em; }
+.now small { margin-left: .35rem; font-size: .9em; }
 .now strong { margin-left: .4rem; color: var(--ink); font-size: 1.1rem; font-variant-numeric: tabular-nums; }
 .choice { margin-top: 1rem; font-size: .86rem; color: var(--muted); }
 .choice .segments { margin-top: .35rem; }

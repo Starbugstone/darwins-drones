@@ -29,7 +29,7 @@ const rows = computed(() => opened.value ? props.moment.inputs.map((_, index) =>
   <div class="sample" data-testid="network-sample" :data-time="moment.t">
     <dl>
       <div><dt>{{ text.sampleAt }}</dt><dd>{{ fmt.thousandths(moment.t / 1000) }} {{ text.seconds }}</dd></div>
-      <div v-for="item in nearest" :key="item.key"><dt>{{ item.label }}</dt><dd>{{ item.value }}<small v-if="item.where">{{ item.where }}</small></dd></div>
+      <div v-for="item in nearest" :key="item.key"><dt>{{ item.label }}</dt><dd>{{ item.value }} <small v-if="item.where">{{ item.where }}</small></dd></div>
     </dl>
     <details @toggle="opened = ($event.target as HTMLDetailsElement).open">
       <summary>{{ text.allReadings }}</summary>
@@ -55,7 +55,7 @@ const rows = computed(() => opened.value ? props.moment.inputs.map((_, index) =>
 dl { display: flex; flex-wrap: wrap; gap: .5rem 1.8rem; margin: 0; }
 dt { color: var(--muted); font-size: .78rem; }
 dd { margin: 0; color: var(--ink); font-weight: 800; font-variant-numeric: tabular-nums; }
-small { margin-left: .5rem; color: var(--muted); font-size: .92em; font-weight: 600; }
+small { margin-left: .25rem; color: var(--muted); font-size: .92em; font-weight: 600; }
 p { max-width: 80ch; font-size: .82rem; }
 table { width: 100%; max-width: 44rem; border-collapse: collapse; margin-top: .6rem; font-size: .82rem; font-variant-numeric: tabular-nums; }
 th, td { padding: .3rem .25rem; text-align: right; vertical-align: baseline; }
