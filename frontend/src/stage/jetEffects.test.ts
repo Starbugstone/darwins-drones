@@ -19,7 +19,7 @@ const frames = (powers: number[][]) => powers.map((jets, i): Frame =>
 const steady = (jets: number[]) => Array.from({ length: 12 }, () => jets)
 const only = (jet: number, power: number) => [0, 1, 2, 3].map(i => i === jet ? power : 0)
 
-interface Picture { alpha: number, row: number, kind: 'cone' | 'hot' | 'wisp', x: number, y: number, w: number, h: number }
+interface Picture { alpha: number, row: number, kind: 'cone' | 'hot' | 'wisp' | 'flare', x: number, y: number, w: number, h: number }
 let log: string[] = []
 
 function context(pictures: Picture[] = []) {
@@ -37,8 +37,8 @@ function context(pictures: Picture[] = []) {
         if (key !== 'drawImage') return
         expect(store.globalCompositeOperation).toBe('destination-over')
         const [, sx, sy, , , x, y, w, h] = args as [number, number, number, number, number, number, number, number, number]
-        pictures.push({ alpha: store.globalAlpha as number, row: Math.floor(sy / 128),
-          kind: sx >= 512 ? 'wisp' : sx >= 256 ? 'hot' : 'cone', x: x + w / 2, y: y + h / 2, w, h })
+        pictures.push({ alpha: store.globalAlpha as number, row: Math.floor(sy / 192),
+          kind: sx < 320 ? 'cone' : sx < 640 ? 'hot' : sy % 192 ? 'flare' : 'wisp', x: x + w / 2, y: y + h / 2, w, h })
       }
     },
     set(_, key: string, value) {
