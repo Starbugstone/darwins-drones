@@ -26,7 +26,7 @@ The cave and its timeline show recorded flights. The bar at the bottom controls 
 - On a computer, that bar opens three panels beside the cave: your bot's name, **Plan**, and **Results**.
 - On a phone, **Plan**, **Results**, and **Bot** are tabs under the cave. This guide calls the panel behind your bot's name **Bot** on both.
 
-Select your bot's name in the header for its own pages: **Brain**, **Record**, and **Workshop**. Training continues while you read them. **Back to training** stays at the bottom of each page.
+Select your bot's name in the header for its own pages: **Brain**, **Record**, and **Workshop**. Training continues while you read them. **Back to training** stays at the bottom of the window. In a wide **Workshop**, it's at the top left instead, clear of Pip and her buttons.
 
 ## Start in Open chamber
 
@@ -169,7 +169,7 @@ Use these labels when you select **FR**.
 | **Stop**, **Training stopped** | **Arrêter**, **Entraînement arrêté** |
 | **Saved here**, **Resume this level** | **Enregistré ici**, **Reprendre ce niveau** |
 | **Check save**, **Retry save** | **Sauvegarde à vérifier**, **Réessayer la sauvegarde** |
-| **Retry**, **Try again** | **Réessayer** for both |
+| **Try again** | **Réessayer** |
 | **Play without saving** | **Jouer sans sauvegarder** |
 | **Reload**, **Reload the page** | **Recharger**, **Recharger la page** |
 | **Rename**, **Apply**, **Cancel** | **Renommer**, **Valider**, **Annuler** |

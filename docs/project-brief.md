@@ -282,7 +282,7 @@ The [player guides](training/README.md) were written from the source of this ver
 
 **Decided on 30 December 2026.** Guest play is the demo. Registration is free. Training and the championship never require payment.
 
-This is policy, not a description of the current build. The game has no accounts, garage, rewards, or championship yet. The game now [limits a guest to one active bot](#what-exists-and-what-is-planned). Every look in today's Workshop stays open to everyone. The first release shows no locked items.
+This is policy, not a description of the current build. The game has no accounts, garage, or championship yet, and nobody can earn a reward. The game now [limits a guest to one active bot](#what-exists-and-what-is-planned). Every starter look stays open to everyone. The Workshop also shows the three planned rewards as locked. Anyone can try one on there, but can't save it or wear it in flight.
 
 | | Guest | Free account, planned |
 | --- | --- | --- |
@@ -293,7 +293,7 @@ This is policy, not a description of the current build. The game has no accounts
 | Account rewards | None | Cosmetics granted by the server |
 | Monthly championship | No entry | Entry with a verified email, once it opens |
 
-The starter looks are the full set in today's Workshop, so nobody loses a look. They are four colour schemes, three expressions, and four accessory choices, including none. Future ads or paid cosmetics never add looks for guests.
+The starter looks include everything a bot could wear before, so nobody loses a look. They are four colour schemes, three expressions, and four accessory choices, including none. Future ads or paid cosmetics never add looks for guests.
 
 Encourage guests to register for private progress across devices and future championship access. Say plainly when either one isn't open yet.
 
@@ -306,7 +306,7 @@ Encourage guests to register for private progress across devices and future cham
 | **Blue striped scarf** | A flight milestone that the server runs and verifies | The milestone isn't defined. |
 | Championship cosmetics | Verified official results and a month's final standings. One cosmetic needs a finish. Another also needs a high place. | There are no official races. The cutoff for a high place isn't decided. |
 
-The game has none of these rewards yet, and nothing can grant one. The red scarf Pip already wears belongs to every starter look.
+The Workshop shows these rewards as locked, and nothing can grant one yet. The red scarf Pip already wears belongs to every starter look.
 
 - Grant a reward only to an eligible signed-in account, and only from the server. The server must have run and verified the flight itself.
 - Keep every reward locked until its own condition exists and an eligible account meets it. Add no demo or temporary unlock.
@@ -330,7 +330,7 @@ The game has none of these rewards yet, and nothing can grant one. The red scarf
 
 | Status | What it covers |
 | --- | --- |
-| The game | [One active guest bot](training/bot-memory.md#one-bot-without-an-account), with older bots kept inactive, and every starter look |
+| The game | [One active guest bot](training/bot-memory.md#one-bot-without-an-account), with older bots kept inactive, every starter look, and three locked rewards to try on |
 | Preprod | A [pinned version](deployment.md#keeping-the-preview-fixed) of the game, which can differ from this source. [Check the site itself](training/README.md#which-version-you-are-playing) before you say what it serves. |
 | Planned, not built | Accounts, private saves across devices, five garage slots, cosmetics granted by the server, and the championship |
 
@@ -342,7 +342,7 @@ The game has none of these rewards yet, and nothing can grant one. The red scarf
 - Show no sign-up form. Promise no date, reward, number of bots, or transfer of existing saves. Never suggest that guest play earns something for later.
 - Once registration works, write “Create a free account” in English and “Créer un compte gratuit” in French.
 
-The current invitations in **Results** and **Bot** say that accounts aren't open, but they don't mark each benefit **Planned**. The one in **Results** also says an account will let players open this bot on other devices, which promises a transfer. The **Record** page shows the same text as **Results**. When a level ends, the bottom bar can show a shorter line that links to **Profile** without saying that accounts aren't open. Correct the wording in a separate game change.
+The invitations in **Results**, **Record**, and **Bot** say that accounts aren't open and mark each benefit **Planned**. They promise no transfer of existing saves. When a level ends, the bottom bar can show a shorter line. It says the same about accounts, names no benefit, and links to **Profile**.
 
 ## Garage capacity (approved backlog)
 

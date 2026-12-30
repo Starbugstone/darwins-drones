@@ -40,12 +40,12 @@ You choose once. To change later, you'd have to [erase the bot you chose](#start
 
 If the game can't open your choice, it changes no saves. The **Bot** panel shows what to do next.
 
-- If the browser couldn't read the save, select **Retry**, then choose again.
+- If the browser couldn't read the save, select **Try again**, then choose again.
 - If the save is incompatible or damaged, select **Keep inactive and start over…** and confirm. The save stays on this device. You can then pick another under **Or bring back an older bot**. The save you set aside stays in that list, but it still won't open.
 
 If the browser allows no saves, or you choose to [play without saving](#play-without-saving), your bot lasts as long as the tab. The **Bot** panel and **Profile** both say so. **Profile** also warns you when your latest progress isn't saved, or when the game couldn't check your save.
 
-Accounts aren't open yet. An account will be free, and training never needs one. **Take your bots further**, in **Profile**, marks what an account may add as **Planned**. Nothing there is open, and playing as a guest earns nothing towards it. The game has no sign-up form and sends your saves nowhere.
+Accounts aren't open yet. An account will be free, and training never needs one. **Free accounts**, in **Profile**, marks what an account may add as **Planned**. Nothing there is open, and playing as a guest earns nothing towards it. The game has no sign-up form and sends your saves nowhere.
 
 ### Start over with a new bot
 
@@ -99,13 +99,14 @@ To leave and return to an unfinished level, check the save before closing the ta
 
 ## What survives a reload
 
-The game saves bot populations and histories in IndexedDB without requiring a profile. If the browser has no database or clearly refuses access to it, you can train one bot in this tab. If the saves can't be read, training waits until you select **Retry** and the read succeeds. When the game can't tell whether the browser is blocking storage, it also offers to [play without saving](#play-without-saving). Clearing the game's browser data can remove saved bots. The game never sends saves to an account or publishes a competition entry.
+The game saves bot populations and histories in IndexedDB without requiring a profile. If the browser has no database or clearly refuses access to it, you can train one bot in this tab. If the saves can't be read, training waits until you select **Try again** and the read succeeds. When the game can't tell whether the browser is blocking storage, it also offers to [play without saving](#play-without-saving). Clearing the game's browser data can remove saved bots. The game never sends saves to an account or publishes a competition entry.
 
-The game uses separate `localStorage` keys for the profile, display choices, and sound volumes.
+The game uses separate `localStorage` keys for the profile, display choices, sound volumes, and Workshop buttons.
 
 - If you tick **Remember me in this browser** and select **Save profile**, the game stores your nickname, character name, and workshop look under `darwins-drones.profile.v1`. **Forget saved profile** leaves bots and display choices intact.
 - The game saves your explicit language, text size, motion, health bar, and graphics choices under `darwins-drones.display.v1`, even without a saved profile. If storage fails, the changes still apply in this tab.
 - The game saves the five [sound volumes](pip-reactions.md#turn-on-sound) under `darwins-drones.sound.v1` when you change one. It does not save whether sound was on.
+- The game saves whether you turned off **Workshop sound** or paused Pip there under `darwins-drones.workshop.v1`.
 
 | Bot data in IndexedDB | Contents |
 | --- | --- |
@@ -152,9 +153,9 @@ Keep the tab open. A notice on the **Training** page says what this tab alone st
 | **Saving…** | Wait for **Saved here**. A retry keeps the unsaved warning until the write succeeds. |
 | **Latest generation not saved** | The worker sent a summary without a checkpoint. The previous checkpoint still applies. The worker tries again at the next generation boundary. **Retry save** cannot recreate a missing checkpoint. |
 | **This tab only** or **Storage full** | If storage is full, free some space on your device. Choose **Retry save** to write the newest checkpoint and edits. The game also retries automatically when a later generation produces a checkpoint, even with group graphics off. If training has ended, use the button. |
-| **Couldn’t read the bots in this browser** in **Bot**, or **Couldn’t read your saves** in the bottom bar | Select **Retry** or **Try again**. Training stays blocked until the read succeeds. No save was changed. If you also see **Play without saving**, [read what it does](#play-without-saving) before you choose it. |
+| **Couldn’t read the bots in this browser** in **Bot**, or **Couldn’t read your saves** in the bottom bar | Select **Try again**. Training stays blocked until the read succeeds. No save was changed. If you also see **Play without saving**, [read what it does](#play-without-saving) before you choose it. |
 | **Couldn’t open your saves** in **Bot** | The browser may be blocking storage. [Try again or play without saving](#play-without-saving). |
-| **Couldn’t check this save** in the bottom bar, or **Another tab may have changed this bot** in **Bot** | The browser may also have failed to read the saves. Select **Try again** or **Retry**. If this tab has no unsaved progress, that opens the latest save. If it does, the tab keeps that progress. You see the next message if another tab changed or erased the bot. |
+| **Couldn’t check this save** in the bottom bar, or **Another tab may have changed this bot** in **Bot** | The browser may also have failed to read the saves. Select **Try again**. If this tab has no unsaved progress, that opens the latest save. If it does, the tab keeps that progress. You see the next message if another tab changed or erased the bot. |
 | **Another tab changed this bot** in **Bot**, or **Changed in another tab** in the bottom bar | Select **Reload the page** or **Reload** to open what the browser now holds. Until then, this tab keeps its copy, but no retry can save it. Reloading loses its unsaved progress. The game can't merge the two histories. |
 | **This browser doesn’t allow saves** | Keep the tab open for as long as you want the bot. Closing or reloading it loses the bot. |
 | **This save is incompatible or damaged** in **Bot**, or **This save can’t be used** in the bottom bar | Select **Keep inactive and start over…** to set the save aside. You can then start one new bot or [bring back an older one](#one-bot-without-an-account). The game never erases the save. |
@@ -165,7 +166,7 @@ Sometimes the first read of your saves fails, and the browser doesn't say whethe
 
 | Choice | What happens |
 | --- | --- |
-| **Retry** in **Bot**, or **Try again** in the bottom bar | The game reads your saves again. First allow storage for this site or free some space. If the read succeeds, your bot loads. |
+| **Try again** in **Bot** or the bottom bar | The game reads your saves again. First allow storage for this site or free some space. If the read succeeds, your bot loads. |
 | **Play without saving** | You train a separate new bot in this tab only. Your saves aren't touched, and this tab never opens them again. You lose the new bot if you close or reload the tab. |
 
 To get back to your saves, reload the page. The game then tries to read them again.
