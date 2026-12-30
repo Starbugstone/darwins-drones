@@ -2219,7 +2219,7 @@ async function conflictWarning(page) {
   assert.match(await warning.innerText(), /Another tab changed or erased this bot.*unsaved progress will be lost/)
   assert(await page.getByTestId('guest-reload').isVisible())
   assert.equal(await page.getByTestId('guest-retry').count(), 0)
-  assert(await bot(page, 'release').isDisabled())
+  assert(await page.getByTestId('start-over-panel').isDisabled())
   assert.equal(await bot(page, 'retry-save').count(), 0, 'Conflicts cannot overwrite another tab')
   assert.equal(await action(page).count(), 0)
 }
