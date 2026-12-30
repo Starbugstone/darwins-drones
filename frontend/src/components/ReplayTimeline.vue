@@ -95,6 +95,8 @@ button:disabled { opacity: .55; }
   --thumb: calc(var(--scrub) / 3); display: block; appearance: none; width: 100%; height: var(--scrub); margin: 0;
   padding: calc(var(--scrub) * .08) 0 0; background: none; cursor: pointer;
 }
+/* A tight ring, clear of the key just below. */
+.scrub input:focus-visible { outline-offset: 0; }
 .scrub input::-webkit-slider-runnable-track { height: .4rem; border-radius: 1rem; background: linear-gradient(90deg, var(--cyan) var(--at), #2a3e62 var(--at)); }
 .scrub input::-moz-range-track { height: .4rem; border-radius: 1rem; background: linear-gradient(90deg, var(--cyan) var(--at), #2a3e62 var(--at)); }
 .scrub input::-webkit-slider-thumb { appearance: none; width: var(--thumb); height: var(--thumb); margin-top: calc(.2rem - var(--thumb) / 2); border-radius: 50%; background: white; border: 3px solid var(--cyan); }
