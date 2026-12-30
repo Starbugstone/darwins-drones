@@ -166,11 +166,14 @@ It reports eight tests together, so individual failures and a median over all fi
 ### Why the builds chose different winners
 
 **Small differences in the maths functions changed training scores, ranks and ultimately the winners.**
-After the [six runs with unmodified code](results.md#what-the-public-rerun-reproduced), a private post hoc diagnostic examined the three cases above.
-It used one Linux machine. Native Rust used glibc 2.39. The [release Wasm](results.md#release-build-and-commands) ran in Node 24.19.0 with its own maths functions.
+On 30 December 2026, after the [six runs with unmodified code](results.md#what-the-public-rerun-reproduced), a private diagnostic examined the three G4 cases above.
+The [G3 comparison on seed 917](results.md#why-native-rust-counted-one-more-finish) was a separate investigation.
+The G4 diagnostic ran on one Linux machine. Native Rust used glibc 2.39. The [release Wasm](results.md#release-build-and-commands) ran in Node 24.19.0 with its own maths functions.
 
-In generation 5 on **Gentle turns** seed `92222223`, the two paths for slot 103 were about 0.0017 game units apart just before the finish.
-The native pilot timed out with 15 HP and ranked 89th. The Wasm pilot finished with 65 HP and ranked 16th.
+In generation 5 on **Gentle turns** seed `92222223`, the saves put slot 103 in 89th place in native Rust and 16th in the Wasm release.
+The release recorded flights only in the first cave, so it had no replay of slot 103's third flight.
+On that flight the native pilot timed out with 15 HP. A reconstruction in native Rust using the five Wasm maths functions finished with 65 HP.
+The two native runs put the paths about 0.0017 game units apart just before the finish. The reconstructed flights matched the release totals for the generation.
 With the same random draws, [selection by rank](evolution.md#what-decides-the-next-generation) gave 142 of 256 pilots a different parent in generation 6.
 
 Two checks separated training from the exam.
