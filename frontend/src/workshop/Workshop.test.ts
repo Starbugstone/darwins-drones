@@ -39,6 +39,7 @@ function scene(canvas: Item) {
   return {
     canvas, dress: vi.fn(), advance: vi.fn(() => false), pose: vi.fn((_pose: Pose, _yaw: number, _pitch: number) => {}),
     resize: vi.fn(), render: vi.fn(), face: () => ({ x: .5, y: .4 }), lighten: vi.fn(), dispose: vi.fn(),
+    still: vi.fn((): Item | undefined => new Item('canvas')),
   }
 }
 const voice = {
@@ -91,6 +92,13 @@ function run(ms: number, step = 16) {
     for (const frame of due) frame(clock)
   }
 }
+/** The page has appeared, and what waited for that is done. */
+async function painted() {
+  await nextTick()
+  run(16)
+  await new Promise(done => setTimeout(done))
+  await nextTick()
+}
 const nova: Look = { name: 'Nova', palette: 'mint', expression: 'smile', accessory: 'none' }
 
 // What the bot page puts in the editor about its bot.
@@ -123,11 +131,8 @@ async function open(options: { access?: Access; reduced?: boolean; use2d?: boole
   app.provide(ssrContextKey, {})
   app.mount(new Item())
   unmount = () => app.unmount()
-  await nextTick()
   // The flat portrait shows first. The scene starts just after that frame.
-  run(16)
-  await new Promise(done => setTimeout(done))
-  await nextTick()
+  await painted()
   const by = (id: string) => places.view.find(item => item.props['data-testid'] === id)
   const get = (id: string) => by(id)!
   const last = () => scenes[scenes.length - 1].pose.mock.lastCall!
@@ -144,6 +149,9 @@ async function open(options: { access?: Access; reduced?: boolean; use2d?: boole
       return event.preventDefault.mock.calls.length > 0
     },
     async click(id: string) { get(id).props.onClick({}); await nextTick() },
+    shown: () => places.portrait.querySelector('.dw-canvas')!.children[0],
+    async leave() { page.here = false; await painted() },
+    async back() { page.here = true; await painted() },
   }
 }
 const pointer = (type: string, x: number, y: number, timeStamp: number, extra = {}) =>
@@ -452,7 +460,82 @@ it('stops while hidden, scrolled away or on another page, and picks up again', a
   view.pad.props.onPointermove(pointer('pointermove', 300, 100, 500))
   run(100)
   expect(view.angle()).toEqual([0, 0])
+  // Back within a moment, so nothing had to be rebuilt.
+  await painted()
   expect(scenes).toHaveLength(1)
+})
+
+it('keeps only a picture of her while the player is elsewhere, and returns as she was', async () => {
+  const view = await open()
+  await view.press('ArrowRight')
+  run(1500)
+  const angle = view.angle(), pose = { ...view.pose() }
+  // The page was scrolled down, so all it showed of her was the badge.
+  const box = view.places.portrait.querySelector('.dw-canvas')!
+  view.places.portrait.parent = Object.assign(new Item(), { props: { class: 'dw-mini' } })
+  Object.assign(box, { clientWidth: 80, clientHeight: 80 })
+  resized()
+  await view.leave()
+  const [first] = scenes
+  expect(first.resize).toHaveBeenLastCalledWith(400, 400, 2, false)
+  const picture = first.still.mock.results[0].value
+  expect(view.shown()).toBe(picture)
+  expect(first.dispose).toHaveBeenCalledTimes(1)
+  // The old canvas reports its release late.
+  first.canvas.dispatchEvent(new Event('webglcontextlost'))
+  expect(view.shown()).toBe(picture)
+
+  view.places.portrait.parent = view.places.scene
+  Object.assign(box, { clientWidth: 400, clientHeight: 400 })
+  view.page.here = true
+  await nextTick()
+  expect(scenes).toHaveLength(1)
+  expect(view.shown()).toBe(picture)
+  await painted()
+  expect(scenes).toHaveLength(2)
+  expect(view.shown()).toBe(scenes[1].canvas)
+  expect(view.angle()).toEqual(angle)
+  expect(scenes[1].pose.mock.calls[0][0]).toEqual(pose)
+  // Her stage never left the page, so nobody had to hear about it.
+  expect(view.lives).toEqual([true])
+  expect(frames.size).toBe(1)
+  for (let visit = 3; visit <= 6; visit++) {
+    await view.leave()
+    await view.back()
+    expect(scenes).toHaveLength(visit)
+  }
+  expect(scenes.map(({ dispose }) => dispose.mock.calls.length)).toEqual([1, 1, 1, 1, 1, 0])
+})
+
+it('shows the flat portrait when there is no picture to keep, no 3D to return to, or 2D was chosen elsewhere', async () => {
+  const view = await open()
+  const flat = () => {
+    expect(view.shown()).toBeUndefined()
+    expect(view.places.view.classes).not.toContain('dw-live')
+    expect(scenes[scenes.length - 1].dispose).toHaveBeenCalledTimes(1)
+  }
+  scenes[0].still.mockReturnValue(undefined)
+  await view.leave()
+  flat()
+  await view.back()
+  expect(view.lives).toEqual([true, false, true])
+
+  await view.leave()
+  expect(view.lives).toEqual([true, false, true])
+  vi.mocked(createScene).mockReturnValueOnce(undefined)
+  await view.back()
+  flat()
+  expect(view.lives).toEqual([true, false, true, false])
+
+  page.dispatchEvent(new Event('visibilitychange'))
+  await view.leave()
+  view.props.use2d = true
+  await nextTick()
+  await nextTick()
+  flat()
+  await view.back()
+  flat()
+  expect(view.lives).toEqual([true, false, true, false, true, false])
 })
 
 it('releases everything when it goes for good', async () => {
@@ -531,7 +614,7 @@ it('fits the scene to her box, and leaves it alone while the box has no size', a
 })
 
 it('lightens the scene on a slow device, then pauses where the player can see it', async () => {
-  const { get, click } = await open()
+  const { get, click, leave, back } = await open()
   run(16_000, 32)
   expect(scenes[0].lighten).not.toHaveBeenCalled()
   run(4000, 60)
@@ -544,6 +627,11 @@ it('lightens the scene on a slow device, then pauses where the player can see it
   expect(store.size).toBe(0)
   await click('workshop-pause')
   expect(frames.size).toBe(1)
+  // The device is as slow after a visit elsewhere.
+  await leave()
+  await back()
+  expect(scenes[1].lighten).toHaveBeenCalledTimes(1)
+  expect(scenes[1].resize).toHaveBeenLastCalledWith(400, 400, 1, false)
 })
 
 it('puts a locked reward on show and takes it off with the bot, the account, the page or a choice', async () => {

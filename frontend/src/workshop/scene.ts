@@ -357,6 +357,16 @@ function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer) {
   return {
     dress, advance, pose, resize,
     render() { renderer.render(scene, camera) },
+    /** A copy of the picture just drawn. Later the canvas may be empty again. */
+    still() {
+      const { domElement: drawn } = renderer
+      const copy = document.createElement('canvas'), pen = copy.getContext('2d')
+      if (!pen || gl.isContextLost()) return
+      copy.width = drawn.width
+      copy.height = drawn.height
+      pen.drawImage(drawn, 0, 0)
+      return copy
+    },
     /** Where her face is on the canvas, from 0 to 1 each way. */
     face() {
       const spot = joints.head.getWorldPosition(new Vector3()).add(new Vector3(0, 1.3, 0)).project(camera)

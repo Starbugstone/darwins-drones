@@ -18,8 +18,9 @@ const props = defineProps<{
   use2d: boolean
 }>()
 const emit = defineEmits<{
-  /** True while her 3D stage is on show. False when 3D failed or was turned
-   * off. Until the first answer, 3D is still starting. */
+  /** True while her 3D stage is on show, also as the picture that stands in
+   * for it. False when 3D failed or was turned off. Until the first answer,
+   * 3D is still starting. */
   live: [on: boolean]
 }>()
 
@@ -53,6 +54,7 @@ const stand = turntable()
 const voice = createVoice()
 let pip = performer(voice)
 let scene: WorkshopScene | undefined
+let stage: { width: number; height: number } | undefined
 let open = true, onScreen = true
 let frame = 0, last = 0, busy = false, flung = false
 let load = 16, light = false
@@ -74,14 +76,34 @@ function start() {
   }
   canvas.addEventListener('webglcontextlost', () => { if (scene === made) stop() })
   scene = made
-  pip = performer(voice)
   load = 16
-  light = false
+  // Behind her picture she comes back as she was. Otherwise she starts afresh.
+  if (!live.value) {
+    pip = performer(voice)
+    light = false
+  } else if (light) scene.lighten()
   scene.dress(props.outfit, false)
   host.value.replaceChildren(canvas)
-  setLive(true)
+  if (!live.value) setLive(true)
   fit()
   wake()
+}
+
+/** Lets the page appear before the work starts. */
+function afterPaint(work: () => void) { requestAnimationFrame(() => setTimeout(work)) }
+
+// While the player is on another page, only a picture of her stays. A phone
+// needs the memory for the flights, and allows few WebGL contexts at a time.
+function leave() {
+  if (open || !scene) return
+  scene.dress(props.outfit, false)
+  if (stage) size(stage.width, stage.height)
+  const picture = stage && scene.still()
+  if (!picture) return stop()
+  const old = scene
+  scene = undefined
+  host.value?.replaceChildren(picture)
+  old.dispose()
 }
 
 // The flat portrait takes over. Her voice still answers each change.
@@ -105,8 +127,15 @@ function rest() {
 
 function fit() {
   const box = host.value
-  if (!scene || !box?.clientWidth || !box.clientHeight) return
-  scene.resize(box.clientWidth, box.clientHeight, light ? 1 : Math.min(2, window.devicePixelRatio), !!box.closest('.dw-mini'))
+  if (!box?.clientWidth || !box.clientHeight) return
+  const { clientWidth: width, clientHeight: height } = box, badge = !!box.closest('.dw-mini')
+  if (!badge) stage = { width, height }
+  size(width, height, badge)
+}
+
+function size(width: number, height: number, badge = false) {
+  if (!scene) return
+  scene.resize(width, height, light ? 1 : Math.min(2, window.devicePixelRatio), badge)
   // Resizing clears the canvas. Draw before the browser shows it.
   draw(0)
 }
@@ -293,18 +322,18 @@ onMounted(() => {
   })
   sizes.observe(props.places.portrait)
   sight.observe(props.places.portrait)
-  // Let the flat portrait appear before the sculpting starts.
-  requestAnimationFrame(() => setTimeout(start))
+  afterPaint(start)
 })
 onActivated(() => {
   open = true
-  start()
   wake()
+  afterPaint(start)
 })
 onDeactivated(() => {
   open = false
   voice.hush()
   rest()
+  afterPaint(leave)
 })
 onBeforeUnmount(() => {
   open = false
