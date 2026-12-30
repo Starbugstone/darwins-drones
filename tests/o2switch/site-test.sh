@@ -68,7 +68,7 @@ place_artifact() {
 }
 source_of() { sed -nE 's/^\{"branch":"develop","commit":"([a-f0-9]{40})"\}$/\1/p' "$game/$1/source.json"; }
 sha=$(commit 'Disposable test source')
-holding=d1901b4a097e4cde675937e3cb06ed4c123602b7
+holding=6b2b89199b829b3144c28e879047d65d70617e69
 if [[ "$target" == preprod ]]; then
   built=$(sha256sum < "$archive" | cut -d ' ' -f 1)
   # What a visitor must receive, from the build that wasn't packaged.
@@ -175,6 +175,12 @@ check_release() {
     [[ "$(header "$path" X-Robots-Tag)" == 'noindex, nofollow' ]] || fail "$path must not be indexed"
   done
   for path in /missing /installer/ /source.json /deployment.json /arcade/ /scripts/ /reviewed.sha256 /preprod.sha256 /web.tar /src/main.ts /index.html.map; do expect_status 404 "$path"; done
+}
+# Only for the new release. Earlier artifacts carry their own .htaccess.
+check_headers() {
+  [[ "$(header "$1" X-Content-Type-Options)" == nosniff ]] || fail "$1 must keep its declared type"
+  [[ "$(header "$1" Referrer-Policy)" == same-origin ]] || fail "$1 must not send its address to other sites"
+  [[ "$(header "$1" X-Frame-Options)" == DENY ]] || fail "$1 must not open in a frame"
 }
 check_previous() {
   check_release HEAD "$initial"
@@ -312,6 +318,7 @@ if git -C "$origin" rev-parse -q --verify "refs/heads/deploy-$other_target" >/de
 must poll
 check_received FETCH_HEAD "$second" "$payload" "$parent"
 check_release FETCH_HEAD "$second"
+for path in / /release.txt /missing; do check_headers "$path"; done
 if [[ "$payload" == "$holding" ]]; then
   curl --silent "$base/" | cmp - site/index.html
   expect_status 404 /app.js
@@ -321,6 +328,7 @@ else
   while IFS= read -r path; do
     curl --fail --silent "$base/$path" | cmp - "$work/expected/public/$path"
     [[ "$(header "/$path" X-Robots-Tag)" == 'noindex, nofollow' ]] || fail "$path may be indexed"
+    check_headers "/$path"
   done < <(cd "$work/expected/public" && find . -type f ! -name .htaccess -printf '%P\n')
   expect_status 404 /app.js
   expect_status 404 /club/

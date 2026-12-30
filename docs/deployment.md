@@ -29,7 +29,7 @@ deploy-<target> branch
 └── source.json     the source branch and commit
 ```
 
-Production keeps exactly [the holding page](../site/index.html) and [the Apache rules](../site/.htaccess). Preprod keeps those rules and serves the Vue web build at `/`. Both sites redirect to HTTPS and send `X-Robots-Tag: noindex, nofollow`. The host adds `release.txt` to each target. Only `public/` goes into a release.
+Production keeps exactly [the holding page](../site/index.html) and [the Apache rules](../site/.htaccess). Preprod keeps those rules and serves the Vue web build at `/`. Both sites redirect to HTTPS and send `X-Robots-Tag: noindex, nofollow`. The rules also tell browsers to keep each file's declared type, to send no address to other sites and to refuse to show a page in a frame. Preprod gets a change to these rules with its next release. Production gets it only when the owner approves a merge into `main`. The host adds `release.txt` to each target. Only `public/` goes into a release.
 
 The game is two files. The page holds its styles and fonts. One script holds the artwork, the training worker and its Wasm engine. The host can refuse a visitor's later requests, so an open game makes none. **Start training** starts one worker from the script. Opening **Brain** to inspect a saved champion starts another. Reloading still needs the host. Open **Profile** and expand **Credits and licenses** for both font licences and the library notices.
 
@@ -64,7 +64,7 @@ If a deployment fails on the host, preprod stays on the old game until someone r
 
 If the publisher says that `deploy-preprod` has moved, or the one-day Actions artifact has expired, run the whole workflow again on the current head.
 
-Production doesn't take part. Both targets require the original `site/` tree `d1901b4a097e4cde675937e3cb06ed4c123602b7`. On `main` and pull requests into it, CI tests production without building a game, and publication reads only the holding site and installer from the source commit.
+Production doesn't take part. Both targets require the reviewed `site/` tree `6b2b89199b829b3144c28e879047d65d70617e69`. On `main` and pull requests into it, CI tests production without building a game, and publication reads only the holding site and installer from the source commit.
 
 ### Rehearsing the upgrade and rollback
 
