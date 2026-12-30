@@ -1,5 +1,7 @@
 import { expect, it, vi } from 'vitest'
-import { effectScope, nextTick, ref, shallowRef } from 'vue'
+import { effectScope, h, nextTick, ref, shallowRef } from 'vue'
+import { renderToString } from 'vue/server-renderer'
+import FlightPortrait from '../components/FlightPortrait.vue'
 import { defaultConfig, type FlightEvent, type Frame, type Run, type Sample } from '../types'
 import { watchFlightAudio } from './flightAudio'
 import { flightTimeline } from './flightTimeline'
@@ -74,11 +76,29 @@ it('reacts to the pinned test champion without scoring a test flight', () => {
   expect(at(3600, true)).toMatchObject({ mood: 'proud', thrust: 0, event: { sign: 0, kind: 'finish' } })
 })
 
+it.each(['en', 'fr'] as const)('describes the selected pilot, mood, signed event and HP in %s', async lang => {
+  const fr = lang === 'fr'
+  const look = { name: 'Nova', palette: 'mint', expression: 'wink', accessory: 'none' }
+  const portrait = (comparing: boolean) => {
+    const source = comparing ? flightTimeline(undefined, comparison()) : flightTimeline(group, undefined, weights)
+    return renderToString(h(FlightPortrait, { lang, look, comparing, frame: source!.at(1450, false) }))
+  }
+  const training = await portrait(false)
+  expect(training).toContain(fr ? 'Nova · Premier pilote · Tristesse · Choc · Pénalité · 74 PV'
+    : 'Nova · First pilot · Sad · Impact · Penalty · 74 HP')
+  expect(training).toContain('data-sign="-1"')
+  const replay = await portrait(true)
+  expect(replay).toContain(fr ? 'Hors score' : 'Unscored')
+  expect(replay).toContain(fr ? 'Nova · Champion en trait plein' : 'Nova · Solid-line champion')
+  expect(replay).toContain('data-sign="0"')
+  expect(replay).not.toContain(fr ? 'Pénalité' : 'Penalty')
+})
+
 it('prioritises a terminal loss over the last impact, and never charges a timeout as a loss', () => {
   const fatal: Sample = { ...group, tracks: [[...lead.slice(0, -1), [3600, 60, 2, 0, 0]]],
     leadEvents: [{ t: 3600, kind: 'impact' }, { t: 3600, kind: 'loss' }] }
   expect(flightTimeline(fatal, undefined, { ...weights, loss: -1 })!.at(3600, true))
-    .toMatchObject({ mood: 'happy', event: { kind: 'loss', sign: 1 } })
+    .toMatchObject({ mood: 'happy', event: { kind: 'loss', sign: 1, simultaneousImpact: true } })
   const timeout: Sample = { ...group, leadEvents: [{ t: 3600, kind: 'timeout' }] }
   expect(flightTimeline(timeout, undefined, weights)!.at(3600, true))
     .toMatchObject({ mood: 'tired', event: { kind: 'timeout', sign: 0 } })

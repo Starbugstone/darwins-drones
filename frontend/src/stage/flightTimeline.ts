@@ -4,7 +4,7 @@ import { surpriseMs, type PipMood, type PipPerformance } from './reaction'
 import { clamp, frameIndex } from './replay'
 
 type Track = number[][] | Frame[]
-export type SignedEvent = FlightEvent & { sign: -1 | 0 | 1 }
+export type SignedEvent = FlightEvent & { sign: -1 | 0 | 1; simultaneousImpact?: boolean }
 export interface LeadFrame extends PipPerformance {
   event?: SignedEvent
   hp: number
@@ -44,14 +44,17 @@ function sign(kind: FlightEvent['kind'], weights?: Weights): SignedEvent['sign']
 // resetting the gasp on every tick of a scrape or chattering at high speed.
 function cues(events: FlightEvent[], weights?: Weights) {
   const result: SignedEvent[] = []
-  for (const { kind, t } of events) {
+  for (const [index, { kind, t }] of events.entries()) {
     const previous = result.at(-1)
     const delta = previous ? t - previous.t : Infinity
     const value = sign(kind, weights)
     if (kind === 'progress' && (delta < 760 || (weights && !value))) continue
     if (kind === 'impact' && previous?.kind === 'impact' && delta < 420) continue
     if (!delta && (previous?.kind === 'progress' || kind === 'loss' || kind === 'timeout')) result.pop()
-    result.push({ kind, t, sign: value })
+    const contact = events[index - 1]
+    const event: SignedEvent = { kind, t, sign: value }
+    if (kind === 'loss' && contact?.kind === 'impact' && contact.t === t) event.simultaneousImpact = true
+    result.push(event)
   }
   return result
 }

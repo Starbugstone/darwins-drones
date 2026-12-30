@@ -21,7 +21,11 @@ export function watchFlightAudio(sound: Player, playback: () => Playback | undef
     if (previous && !continuing) sound.stop()
     sound.flight(!frame.ended, speed, follow ? frame.thrust : -1)
     const event = frame.event
-    if (continuing && event && previous.frame.timeMs < event.t) sound.play(event.kind, event.sign)
+    if (continuing && event && previous.frame.timeMs < event.t) {
+      // The mixer keeps the contact noise but gives the voice to the loss.
+      if (event.simultaneousImpact) sound.play('impact', 0)
+      sound.play(event.kind, event.sign)
+    }
   }, { immediate: true })
   onScopeDispose(() => sound.stop())
 }
