@@ -19,7 +19,7 @@ The [training guides](training/README.md) describe the local game. The sections 
 
 Both generators use 120 ticks per game second and one decision every four ticks. The name `practice-parity-v4` identifies the [test suite](training/results.md#node-and-chromium-agreement). Its recorded comparison used generator v3. Measure scrolling routes separately.
 
-The [historical build instructions](training/build.md#choose-the-source) cite the tested revision. Commit `3e1d81cf` contains identical engine and parity sources. Its checkpoint reader accepts generator v3. The [scrolling version](training/bot-memory.md#which-saves-are-compatible) accepts compatible saves from both v3 and v4.
+The [single-room merge](training/build.md#historical-builds) `3e1d81cf` has the same engine and parity sources as the tested revision `3e7c15be`. Its checkpoint reader accepts generator v3. The [scrolling version](training/bot-memory.md#which-saves-are-compatible) accepts compatible saves from both v3 and v4.
 
 ## Flight model
 

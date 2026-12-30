@@ -176,7 +176,7 @@ With the same random draws, [selection by rank](evolution.md#what-decides-the-ne
 Two checks separated training from the exam.
 
 - **Same winner, different runtimes.** Each of the six selected winners flew the same 128 exam layouts in both runtimes. For each winner, finish counts and total HP matched in all 16 batches. The builds had selected different winners during training.
-- **Same native program, different maths functions.** Loading the diagnostic library without replacing any functions reproduced the native saves and raw replies. The diagnostic then replaced `sin`, `cos`, `exp`, `log` and `tanh` together with their Wasm versions. All 30 saves and 30 raw replies matched Wasm byte for byte.
+- **Same native program, different maths functions.** Loading the diagnostic library without replacing any functions reproduced all 30 native saves. The diagnostic then replaced `sin`, `cos`, `exp`, `log` and `tanh` together with their Wasm versions. All 30 saves and 30 raw replies matched Wasm byte for byte.
 
 Reading a logged summary back can change its last digit. The diagnostic compared raw replies before that conversion.
 Across the evolved, damage ×3 and Gentle turns groups, only the three cases with different exam finishes or HP used the replacement functions.

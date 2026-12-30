@@ -6,8 +6,8 @@ Train Pip to fly through cartoon caves. You choose the course and rewards. The p
 
 The game runs offline in your browser. There is no hosted game. The public pages show a mock and a holding page.
 
-1. [Build the offline game](docs/training/build.md) if you need the game file.
-2. Open `frontend/dist-offline/index.html` in your browser. Look for **Training**, **Workshop**, and **Profile**.
+1. [Build the offline game](docs/training/build.md#choose-the-source) from `develop`. The default branch, `main`, lacks the game build.
+2. Before you play, [copy the game to a permanent folder](docs/training/build.md#keep-a-permanent-copy). Open that copy in your browser.
 3. [Train your first bot](docs/training/first-run.md) in **Open chamber**. Compare the first and latest champions on a cave neither saw during training.
 
 The game saves each bot's progress locally. Before you close the game, check for [**Saved here**](docs/training/bot-memory.md#when-a-save-becomes-recoverable) in **Bot memory**. The browser remembers your display choices automatically. [Saving a profile](docs/training/bot-memory.md#what-survives-a-reload) is optional.

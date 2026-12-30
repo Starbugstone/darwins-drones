@@ -4,9 +4,10 @@ Train Nova for ten generations in **Open chamber**. You choose the cave and the 
 
 ## Open the local game
 
-Open `frontend/dist-offline/index.html` from your [offline build](build.md). In the [package used for the film and timings](results.md#offline-player-speed), open `Darwins-Drones-Training.html`. Look for **Training**, **Workshop**, and **Profile** in the header.
+If you need the game, [build it from `develop`](build.md#choose-the-source) and [make a permanent copy](build.md#keep-a-permanent-copy) before you play.
+Open that copy in your browser. Look for **Training**, **Workshop**, and **Profile** in the header.
 
-The film and timings cover PR #22. The [playback changes in PR #23](architecture.md#how-to-hold-a-frame) let you keep the last group frame on screen and preserve a paused view when motion settings change.
+Return to the same file in the same browser profile. Moving or renaming the file can hide [local saves](bot-memory.md#what-survives-a-reload).
 
 If **Replay** shows **Scripted replay · Mock data**, you're in the separate `presentation-preview` gallery. Open the game file to train.
 

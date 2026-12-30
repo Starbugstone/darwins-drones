@@ -51,7 +51,9 @@ doesn't contain.
 ## Choose the commit
 
 Use a separate, clean clone with full history, Linux, GNU coreutils, Git,
-Bash and Python 3.12 or later. Keep this guide open while you switch commits.
+Bash and Python 3.12 or later. Keep this guide and the
+[CLI setup](../../docs/training/build.md#set-up-wasm-bindgen-for-this-shell)
+open while you switch commits. PR #24 predates these instructions.
 Run the commands from the repository root in a new Bash session.
 
 The walkthrough uses the public merge of PR #24. The study pins whole engine
@@ -147,6 +149,10 @@ fly() {
     --lib "$1" -- --ignored --exact --nocapture --test-threads=1
 }
 ```
+
+If you need wasm-bindgen on x86-64 Linux, set `scratch="$out"` in this
+shell and run the [CLI setup block](../../docs/training/build.md#set-up-wasm-bindgen-for-this-shell)
+from the current guide. Keep this shell open so the release build sees the CLI.
 
 ### Short native check
 
@@ -337,7 +343,7 @@ for name, omit in [
 PY
 ```
 
-Compare each count and SHA-256 with the [public rerun](../../docs/training/results.md#what-the-public-rerun-reproduced).
+Compare each count and SHA-256 with the table below. The [rerun report](../../docs/training/results.md#what-the-public-rerun-reproduced) describes the tested environment and limits.
 If a result differs, keep the log and report the difference with the tool versions.
 
 | Log under `$out` | Rows | SHA-256 |

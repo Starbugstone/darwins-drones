@@ -1,6 +1,9 @@
 # Pip's training results
 
-In [a new bot's first run](#a-recorded-first-run-in-open-chamber), pilot 1 missed the finish and ranked fifth of 32. The champions flew the same eight unseen caves. The generation 1 champion finished none and the generation 3 champion finished six.
+The [two-screen study with 16 new seeds](scrolling-study.md) counted first tries separately. In native Rust, **50 of 4,096** fresh pilots finished their first Open chamber cave.
+The champions flew 2,048 exam flights per generation on the same unseen layouts. Finishes rose from 1,230 in generation 1 to 1,636 in generation 10. With the same number of ranked flights, random search's best scores yielded 1,088 finishes.
+Giving only random search 300 extra flights per seed to rescore its candidates raised its total to 1,790.
+The [planned comparison](scrolling-study.md#did-breeding-help) detected no overall advantage for either method.
 
 In the [three-seed Wasm study](#three-populations-per-course), untrained pilots finished **942 of 2,304 attempts (40.89%)** on two-screen **First flight** and **54 of 2,304 (2.34%)** on two-screen **Open chamber**.
 In the [shorter single-room warm-up](#original-single-room-experiment), untrained pilots finished 1,077 of 2,304 attempts (47%).
@@ -8,13 +11,10 @@ In the [shorter single-room warm-up](#original-single-room-experiment), untraine
 On eight other Open chamber seeds, the two-screen champions improved from **27 to 50 finishes in 64 tests**.
 Seven populations improved. Seed 6089 fell from eight finishes to seven.
 
-The [two-screen study with 16 new seeds](scrolling-study.md) counted first tries separately. In native Rust, **50 of 4,096** fresh pilots finished their first Open chamber cave.
-The champions flew 2,048 exam flights per generation on the same unseen layouts. Finishes rose from 1,230 in generation 1 to 1,636 in generation 10. With the same number of ranked flights, random search's best scores yielded 1,088 finishes.
-Giving only random search 300 extra flights per seed to rescore its candidates raised its total to 1,790.
-The [planned comparison](scrolling-study.md#did-breeding-help) detected no overall advantage for either method.
-
 In the separate [native single-room studies](single-room-study.md), champions trained on **Open chamber** finished more Open chamber tests than champions trained on **Gentle turns**.
 The tests found no consistent advantage for recurrent memory or for breeding pilots over random search.
+
+In [a new bot's first run](#a-recorded-first-run-in-open-chamber), pilot 1 missed the finish and ranked fifth of 32. The champions flew the same eight unseen caves. The generation 1 champion finished none and the generation 3 champion finished six.
 
 ## What the public rerun reproduced
 
@@ -24,13 +24,13 @@ The [six logs](../../tools/experiment/README.md#compare-the-six-logs) cover two 
 The counts include headers and summaries. They exclude the format trial, copy check and Wasm smoke test.
 
 A separate count from the flight records agreed on all 432 results by winner and seed and all 26 comparisons.
-The analyst wrote the G4 protocol and checkers and knew the outcomes. The comparison was unblinded.
+The analyst who compared the G3 and G4 logs also wrote the G4 protocol and checkers. The comparison was unblinded because the analyst knew the original outcomes.
 Reusing known seeds left the sample sizes, p-values and conclusions unchanged.
 The rerun shows repeatability on one toolchain. It cannot authenticate the original recordings or establish agreement across platforms.
 
 The [G3 study](single-room-study.md) includes each winner's own eight caves from the [historical comparison](#open-chamber-on-eight-seeds).
 Across 64 tests per generation, the rerun reproduced the native change from 35 to 46 finishes and the memory reset change from 51 to 41.
-It omitted the G3 Wasm run in Node with 35 then 48 finishes out of 64 and the fixed command pairs with 29 of 64.
+The historical G3 Wasm run in Node recorded 35 then 48 finishes out of 64. Fixed command pairs finished 29 of 64. The rerun omitted both checks.
 The [G4 differences between native and Wasm](scrolling-study.md#wasm-in-node) appeared again.
 A separate [post hoc diagnostic](scrolling-study.md#why-the-builds-chose-different-winners) traced the three cases to changes in training ranks and parent selection.
 
@@ -135,7 +135,7 @@ The [controlled two-screen study](scrolling-study.md) used other populations. It
 The filmed [offline player](#offline-player-speed) and [PR #22 merge `8d0f325e`](https://github.com/Starbugstone/darwins-drones/commit/8d0f325e6c1bd506e2192f65f130be5c677a5330) share the same source tree.
 This run used generator 4, motion 3, rewards 3, input order 1, network layout 1 and the [release Wasm](#release-build-and-commands).
 You can [build and test the player](build.md#test-the-native-crates-and-build-wasm) and inspect the [decision loop](https://github.com/Starbugstone/darwins-drones/blob/8d0f325e6c1bd506e2192f65f130be5c677a5330/engine/experiment/src/game.rs#L350-L380).
-The film, browser records, instrumented build, logs and independent checker are internal evidence. A clean checkout cannot repeat those comparisons.
+The film and its evidence bundle are unpublished. The bundle contains the browser records, instrumented build, logs and independent checker. A clean checkout cannot repeat those comparisons.
 
 ## Does drawing fewer pilots change training?
 
@@ -181,7 +181,8 @@ With 12 visible pilots, six generations took **12.66 seconds** on a two-screen c
 Each run trained 256 pilots per generation in G4 **Open chamber** at **Balanced** pace with one worker.
 The four runs used fresh offline profiles in Chromium Headless Shell 149.0.7827.55 on Linux, at 1440 × 960 on an Intel Core i7-10750H. WebGL 2 used SwiftShader software rendering.
 
-To identify the pull request candidate, check `Build.json` beside `Darwins-Drones-Training.html`. Match the HTML checksum in `SHA256SUMS` to the value below.
+The PR #22 film and timings used an unpublished local package. If you have it, compare `Build.json` and the `SHA256SUMS` entry for `Darwins-Drones-Training.html` with the table below.
+You can [build the game from source](build.md#choose-the-source) without that package.
 
 | Item | Tested value |
 | --- | --- |

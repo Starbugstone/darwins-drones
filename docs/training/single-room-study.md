@@ -66,7 +66,7 @@ On fresh seeds, those flights took 161.08 hours of game time for random search a
 That cost 300 extra flights per seed. Only random search got this extra selection step. The exploratory **Last generation** comparison used only the tenth winner.
 
 In the recorded G3 settings study, random search selected the same pilot for two roles on five of the 16 training seeds. This happened three times in the original set and twice in the replication.
-The independent analyst compared each pair’s 64 exam records. Every field matched, including spin and the path digest. Count each pair as one pilot.
+The [analyst who wrote the G4 protocol and checkers](results.md#what-the-public-rerun-reproduced) compared each pair's 64 exam records. Every field matched, including spin and the path digest. Count each pair as one pilot.
 In the feedforward comparison, no pilot ID repeated within a group. The same ID across groups with different memory rules represents separate tests.
 
 The [public G3 checker](../../tools/experiment/README.md#fresh-single-room-log) covers only the original settings study’s seed set. It does not compare the exam records of champions who fill more than one role.

@@ -1,12 +1,24 @@
 # Build and verify the offline game
 
 Use Linux with Bash, Git, tar, GNU coreutils, `cmp`, a native linker, rustup, Node 24.19.0, and npm.
-Put [wasm-bindgen CLI 0.2.100](../../engine/web/README.md#isolated-linux-setup) on your `PATH`.
+The [wasm-bindgen download](#set-up-wasm-bindgen-for-this-shell) uses x86-64 Linux, `curl` and gzip.
 Allow network access for the toolchain and dependency installs. The finished game runs offline.
 
 ## Choose the source
 
-For the current game, use a revision with the Vue client, `frontend/package.json`, and the scrolling engine.
+For local play, use `develop`. The default branch, `main`, lacks `frontend/package.json` and `engine/web/build.sh`.
+Use one Bash session from checkout until you [make a permanent copy](#keep-a-permanent-copy).
+If you already have a fresh clone on `main`, run `git switch develop` at its root. Otherwise, clone `develop` directly.
+
+```bash
+git clone --branch develop https://github.com/Starbugstone/darwins-drones.git && cd darwins-drones
+```
+
+For local play, [prepare the build directory](#prepare-a-private-build-directory) next.
+To [repeat the six study runs](../../tools/experiment/README.md#choose-the-commit), use a separate clone at the PR #24 merge, `7d2aa33e7d72ae670a2aab3f523e1a14eaffd11d`.
+
+### Historical builds
+
 For a historical check, use the matching merge commit below. Each has the same source tree as the tested revision.
 
 | Check | Tested revision | Merge commit |
@@ -16,11 +28,10 @@ For a historical check, use the matching merge commit below. Each has the same s
 | [Film and player timings](results.md#offline-player-speed) | `5d8c2cc9` | `8d0f325e6c1bd506e2192f65f130be5c677a5330` |
 
 Skip the Vue build and player journey on both engine revisions. Skip the scrolling checks on the single-room revision.
-The [two-screen study](#repeat-the-two-screen-study) needs a separate Git checkout with the study tools.
 
 ## Prepare a private build directory
 
-Start a new Bash session at the repository root. Run the blocks in that session.
+Run this block at the repository root. It switches to a temporary copy of the committed files.
 For a historical check, replace `HEAD` below with the matching merge commit.
 Keep the printed directory name for cleanup if a step fails.
 
@@ -39,6 +50,27 @@ export CARGO_BUILD_JOBS=1 RUST_TEST_THREADS=1
 rustup toolchain install 1.85.0 --profile minimal --no-self-update \
 	--component rustfmt --component clippy --target wasm32-unknown-unknown
 ```
+
+## Set up wasm-bindgen for this shell
+
+The [build script](../../engine/web/build.sh) requires exactly `wasm-bindgen 0.2.100`.
+On x86-64 Linux, run this block in the build shell. It downloads the CLI only if needed and checks the archive against the [CI checksum](../../.github/workflows/game-checks.yml) before extraction.
+
+```bash
+if [[ $(wasm-bindgen --version 2>/dev/null) != "wasm-bindgen 0.2.100" ]]
+then
+	tools=$(mktemp -d "$scratch/wasm-bindgen.XXXXXXXX")
+	cli=wasm-bindgen-0.2.100-x86_64-unknown-linux-musl
+	curl -q --proto '=https' --proto-redir '=https' -fsSL --retry 3 -o "$tools/$cli.tar.gz" \
+		"https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.100/$cli.tar.gz"
+	echo "63d6a38deb65bd7023c02bdf382ab66b0d2c0241c8582fd3413b5a808b8aeb5b  $tools/$cli.tar.gz" | sha256sum -c -
+	tar -xzf "$tools/$cli.tar.gz" -C "$tools" --strip-components=1 "$cli/wasm-bindgen"
+	export PATH="$tools:$PATH"
+fi
+test "$(wasm-bindgen --version)" = "wasm-bindgen 0.2.100"
+```
+
+The [isolated engine build](../../engine/web/README.md#isolated-linux-setup) sets `PATH` only inside its subshell. It leaves the calling shell unchanged.
 
 ## Test the native crates and build Wasm
 
@@ -67,8 +99,15 @@ npm --prefix frontend run build
 npm --prefix frontend run build:offline
 ```
 
-For the single-file game, copy `frontend/dist-offline/index.html` to a permanent location and open the copy in your browser.
-The regular web build goes in `frontend/dist/`.
+## Keep a permanent copy
+
+1. Before opening the game, copy `frontend/dist-offline/index.html` to a permanent folder outside `$scratch`. Choose its filename now.
+2. Open the permanent copy and [train your first bot](first-run.md). Wait for **Saved here** in **Bot memory** before closing the tab.
+3. Reopen the same file in the same browser profile. Check **Saved bot** for your bot. [Browser storage](bot-memory.md#what-survives-a-reload) holds the saves. Moving or renaming the HTML file can hide them.
+
+The separate `frontend/dist/` directory holds the web build. For local play, you can now [remove the temporary build](#remove-temporary-files). The remaining checks are optional.
+
+## Check saved games
 
 Keep older builds with their saves. Check the [reader](../../engine/experiment/src/checkpoint.rs) against both compatible `PIPS` v2 formats.
 Single rooms omit `route` and use generator 3, motion 2, and rewards 2. Scrolling saves require a valid `route`, generator 4, motion 3, and rewards 3.
@@ -267,7 +306,7 @@ Compare counts, validation, and champions across visibility settings. Exclude lo
 ## Check the archived pilot recording
 
 These checks cover the [original single-room experiment](results.md#original-single-room-experiment). The [two-screen film](results.md#a-recorded-first-run-in-open-chamber) used a separate audit.
-The public engine reports population summaries. Individual trials and the observer tools are in the separate First Run Audit, outside Git.
+The public engine reports population summaries. The optional First Run Audit contains individual trials and observer tools. That archive is unpublished.
 If you have the audit, open a second shell at its root. Keep the directories together. Use Node 24 and Python 3.11 or later.
 
 ```bash
