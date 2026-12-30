@@ -79,6 +79,99 @@ function group(generation: number) {
   }
 }
 
+async function openGroup() {
+  const playback = setup()
+  playback.session.sample = group(2)
+  playback.view.comparing.value = false
+  await nextTick()
+  return playback
+}
+
+it('holds a group scrubbed to the last frame until Replay or Show latest group', async () => {
+  const { view, session, reduced, queued, tick } = await openGroup()
+  const first = session.sample
+  view.camera.value.follow = true
+  view.seek(view.duration.value)
+  await nextTick()
+  session.sample = group(3)
+  await nextTick()
+  expect(view.sample.value).toBe(first)
+  expect(view.pending.value).toBe(true)
+  for (const enabled of [true, false]) {
+    reduced.value = enabled
+    await nextTick()
+    expect(view.sample.value).toBe(first)
+    expect(view.timeMs.value).toBe(1000)
+    expect(view.camera.value.follow).toBe(true)
+    expect(queued()).toBe(false)
+  }
+
+  view.toggle()
+  await nextTick()
+  expect(view.timeMs.value).toBe(0)
+  tick(0)
+  tick(250)
+  expect(view.sample.value).toBe(first)
+  expect(view.timeMs.value).toBe(250)
+  view.seek(view.duration.value)
+  session.sample = group(4)
+  await nextTick()
+  expect(view.sample.value).toBe(first)
+  view.latest()
+  await nextTick()
+  expect(view.sample.value?.generation).toBe(4)
+  expect(view.pending.value).toBe(false)
+  expect(view.timeMs.value).toBe(0)
+  expect(queued()).toBe(false)
+})
+
+it.each([false, true])('advances to a late group after a natural finish with training pause set to %s', async paused => {
+  const { view, session, queued, tick } = await openGroup()
+  tick(0)
+  tick(500)
+  tick(1000)
+  await nextTick()
+  expect(queued()).toBe(false)
+  if (paused) session.pause()
+  session.sample = group(3)
+  await nextTick()
+  if (paused) {
+    expect(view.sample.value?.generation).toBe(2)
+    expect(view.timeMs.value).toBe(1000)
+    expect(queued()).toBe(false)
+    session.resume()
+    await nextTick()
+  }
+  expect(view.sample.value?.generation).toBe(3)
+  expect(view.timeMs.value).toBe(0)
+  expect(queued()).toBe(true)
+})
+
+it.each(['natural finish', 'training pause'])('keeps Follow through motion changes after a %s', async reason => {
+  const { view, session, reduced, queued, tick } = await openGroup()
+  view.camera.value.follow = true
+  tick(0)
+  tick(500)
+  if (reason === 'natural finish') tick(1000)
+  else session.pause()
+  await nextTick()
+  for (const enabled of [true, false]) {
+    reduced.value = enabled
+    await nextTick()
+    expect(view.camera.value.follow).toBe(true)
+    expect(view.timeMs.value).toBe(reason === 'natural finish' ? 1000 : 500)
+    expect(queued()).toBe(false)
+  }
+  if (reason === 'training pause') {
+    session.resume()
+    await nextTick()
+    expect(queued()).toBe(false)
+  }
+  view.toggle()
+  await nextTick()
+  expect(queued()).toBe(true)
+})
+
 it.each([
   ['comparison', 'pause'], ['comparison', 'seek'],
   ['group', 'pause'], ['group', 'seek'],
