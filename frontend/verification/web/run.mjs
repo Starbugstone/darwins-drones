@@ -132,8 +132,10 @@ async function train(page) {
 async function nextLevel(page) {
   const total = Number(await page.getByTestId('bot-total').locator('b').textContent()) + 1
   await page.getByRole('button', { name: 'Next level', exact: true }).click()
-  const failed = page.locator('[data-testid=dock][data-phase=failed]')
+  const dock = page.getByTestId('dock'), failed = dock.and(page.locator('[data-phase=failed]'))
   await page.getByTestId('bot-total').locator('b', { hasText: new RegExp(`^${total}$`) }).or(failed).waitFor({ state: 'attached' })
+  // The game saves after every generation. The total has moved, so this can't be the previous level's end.
+  await dock.and(page.locator('[data-phase=done]')).or(failed).waitFor({ state: 'attached' })
   if (await failed.count()) return 'error'
   await savedBot(page)
   return 'trained'

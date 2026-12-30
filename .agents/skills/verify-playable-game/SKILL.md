@@ -13,7 +13,7 @@ The game trains Pip pilots in a browser worker, saves them in IndexedDB, plays b
 | --- | --- | --- |
 | The web version starts its worker, trains, saves and reloads | `web saves` | Playback, French or phones |
 | The web version plays recorded flights, shows the saved network and trains a reloaded bot further | `web replay` | French or phones |
-| Once open, the web version trains, saves and opens Brain, Workshop and Profile while the host refuses all requests | `web requests` | Playback, the saved numbers or the real host |
+| Once open, the web version trains, saves and opens Brain, Workshop and Profile while the host refuses all requests. After a refused reload, the same saved bot returns and gains exactly one generation | `web requests` | Playback or the real host |
 | The offline file works across desktop, phone, no WebGL and older saves | `offline` | The web version's page and script |
 | Node and Chromium get the same results on the scrolling courses that new bots fly | `parity --routes` | Older one-room saves, or anything on screen |
 | They also agree on one-room bots, their saves and resuming them | `parity --recovery` | **Scrolling courses**, or anything on screen |
