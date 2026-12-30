@@ -1,13 +1,13 @@
-// Network layout 1, in the storage order of engine/neural. The engine reports
+// Network layout 2, in the storage order of engine/neural. The engine reports
 // the same table with every champion, and readChampion rejects any difference.
-export const dimensions = [32, 24, 16, 12, 2] as const
-export const parameterCount = 2990
+export const dimensions = [31, 24, 16, 12, 4] as const
+export const parameterCount = 2992
 /** Every weight and bias of a fresh pilot starts between −0.35 and +0.35. */
 export const startRange = 0.35
 
 export const layers = ['input', 'encoder', 'memory', 'decoder', 'output'] as const
 export type Layer = typeof layers[number]
-export const sizes: Record<Layer, number> = { input: 32, encoder: 24, memory: 16, decoder: 12, output: 2 }
+export const sizes: Record<Layer, number> = { input: 31, encoder: 24, memory: 16, decoder: 12, output: 4 }
 
 export const gates = ['update', 'reset', 'candidate'] as const
 export type Gate = typeof gates[number]
@@ -105,20 +105,23 @@ export function biasIndex(unit: Unit, gate: Gate): number | undefined {
   return blockOf(unit.layer === 'memory' ? gate : unit.layer).b + unit.index
 }
 
-export type InputGroup = 'short' | 'long' | 'motion' | 'marker' | 'boosts' | 'health'
+export type InputGroup = 'short' | 'long' | 'motion' | 'marker' | 'jets' | 'health'
 
 export function inputGroup(index: number): InputGroup {
   if (index < 16) return 'short'
   if (index < 22) return 'long'
-  if (index < 27) return 'motion'
-  if (index < 29) return 'marker'
-  return index < 31 ? 'boosts' : 'health'
+  if (index < 24) return 'motion'
+  if (index < 26) return 'marker'
+  return index < 30 ? 'jets' : 'health'
 }
 
 /** Inputs 0 to 21 are look lines. */
 export const lookCount = 22
 /** Positions of the other inputs that a recorded sample also holds. */
-export const inputAt = { sine: 24, cosine: 25, left: 29, right: 30, health: 31 } as const
+export const inputAt = { jets: 26, health: 30 } as const
+
+/** The four outputs, named after the way each one pushes Pip. */
+export const pushes = ['up', 'down', 'left', 'right'] as const
 
 /** How far a look line reaches, in cave units. */
 export function lookRange(index: number): number | undefined {
@@ -126,7 +129,7 @@ export function lookRange(index: number): number | undefined {
   if (index < lookCount) return 60
 }
 
-/** Degrees counterclockwise from where Pip faces. Undefined for the ten readings that are not look lines. */
+/** Degrees counterclockwise from the right of the screen. Undefined for the nine readings that are not look lines. */
 export function lookAngle(index: number): number | undefined {
   if (index < 16) return index * 22.5
   if (index < 22) return -37.5 + (index - 16) * 15

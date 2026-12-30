@@ -5,9 +5,9 @@ export interface Moment {
   t: number
   hp: number
   memory: number[]
-  /** The recorded pair, still zero before the first decision. */
-  boosts: [number, number]
-  /** The 32 inputs at this instant. The ones the sample doesn't hold are undefined. */
+  /** The power Pip last asked of each jet, still zero before the first decision. */
+  jets: readonly number[]
+  /** The 31 inputs at this instant. The ones the sample doesn't hold are undefined. */
   inputs: (number | undefined)[]
 }
 
@@ -16,10 +16,10 @@ const within = (value: unknown, low: number, high: number) =>
 
 /**
  * The engine stores where each look line ended, so its length over its reach is the reading.
- * Speed, turn rate and the next marker aren't stored. Working them out from other
- * samples would be a guess, so they stay undefined.
+ * Speed and the next marker aren't stored. Working them out from other samples would
+ * be a guess, so they stay undefined.
  */
-function readInputs({ x, y, a, hp, rays }: Frame, boosts: [number, number]) {
+function readInputs({ x, y, hp, rays }: Frame, jets: readonly number[]) {
   const inputs = new Array<number | undefined>(sizes.input).fill(undefined)
   if (rays?.length === lookCount) {
     rays.forEach(([endX, endY], index) => {
@@ -28,18 +28,13 @@ function readInputs({ x, y, a, hp, rays }: Frame, boosts: [number, number]) {
       if (share <= 1.001) inputs[index] = Math.min(1, share)
     })
   }
-  if (Number.isFinite(a)) {
-    inputs[inputAt.sine] = Math.sin(a)
-    inputs[inputAt.cosine] = Math.cos(a)
-  }
-  inputs[inputAt.left] = boosts[0]
-  inputs[inputAt.right] = boosts[1]
+  jets.forEach((power, index) => { inputs[inputAt.jets + index] = power })
   inputs[inputAt.health] = hp / 100
   return inputs
 }
 
 /**
- * The samples that hold every memory value and both boosts. The reader already ties the
+ * The samples that hold every memory value and all four jets. The reader already ties the
  * flight to this champion, so nothing here is recomputed from the weights.
  */
 export function readFlight(run?: Run) {
@@ -48,8 +43,8 @@ export function readFlight(run?: Run) {
   for (const frame of frames) {
     const { t, hp, memory, choices } = frame
     if (t >= 0 && within(hp, 0, 100) && memory?.length === sizes.memory && memory.every(value => within(value, -1, 1)) &&
-        choices?.length === 2 && choices.every(value => within(value, 0, 1))) {
-      moments.push({ t, hp, memory, boosts: choices, inputs: readInputs(frame, choices) })
+        choices?.length === sizes.output && choices.every(value => within(value, 0, 1))) {
+      moments.push({ t, hp, memory, jets: choices, inputs: readInputs(frame, choices) })
     }
   }
   if (moments.length < 2) return

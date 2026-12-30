@@ -1,7 +1,7 @@
 import type { Lang } from '../types'
 import { share } from '../activity/measurements'
 import { exact } from './network'
-import { inputAt, inputGroup, lookAngle, lookRange, type Gate, type InputGroup, type Layer, type Unit } from './layout'
+import { inputAt, inputGroup, lookAngle, lookCount, lookRange, type Gate, type InputGroup, type Layer, type Unit } from './layout'
 import type { Moment } from './recording'
 
 const en = {
@@ -29,7 +29,7 @@ const en = {
   groups: { network: 'Network', champion: 'Champion' },
   sectionNames: { map: 'Map', matrix: 'Matrix', spread: 'Distributions', results: 'Results', source: 'Source', glossary: 'Glossary' },
   modes: 'What to show',
-  learned: 'Learned weights', learnedCount: '2,990 numbers',
+  learned: 'Learned weights', learnedCount: '2,992 numbers',
   learnedNote: 'Fixed during every flight. Only a mutated copy in a later generation gets different ones. The save keeps them.',
   change: 'Compare winners', changeCount: { first: 'with this level’s first champion', previous: 'with the previous level’s champion' },
   changeNote: 'The difference between two winners, current minus earlier. It doesn’t show which mutations happened or prove better flying.',
@@ -40,26 +40,26 @@ const en = {
   noRecordingLibrary: 'No flight recorded for this champion. A recording lasts until you reload the page, start or resume a level, or change bots. With group graphics off, only a level’s last generation gets one.',
   missing: (n: string, of: string) => `${n} of ${of} recorded samples lack a reading and are left out.`,
 
-  layers: { input: 'Inputs', encoder: 'Encoder', memory: 'Memory', decoder: 'Decoder', output: 'Boosts' },
+  layers: { input: 'Inputs', encoder: 'Encoder', memory: 'Memory', decoder: 'Decoder', output: 'Jets' },
   units: (n: number) => `${n} units`, readings: (n: number) => `${n} readings`,
   mapLabel: 'Network map', mapHelp: 'Arrow keys move between units and layers. Enter opens a unit and Escape goes back.',
   whole: 'Whole network', previousLayer: 'Previous layer', nextLayer: 'Next layer', opened: (name: string) => `${name} opened`,
   overview: 'One decision', overviewNote: 'Pip repeats these five steps 30 times per game second. Choose one to look inside.',
   steps: {
     input: 'Pip reads her sensors, her movement and the next marker.',
-    encoder: '24 units each mix all 32 readings in their own way.',
+    encoder: '24 units each mix all 31 readings in their own way.',
     memory: '16 values carry what Pip has met so far in the flight.',
     decoder: '12 units read the updated memory.',
-    output: 'Two totals become the left and right boosts.',
+    output: 'Four totals become the power of the four jets.',
   },
   learnedHere: (n: string) => `${n} learned`, nothingLearned: 'none learned',
   back: 'Back to:', previous: 'Previous unit', next: 'Next unit',
   about: {
-    input: 'The game works out 30 of these numbers. The other two repeat Pip’s last boosts. None are learned. The bars compare the typical size (RMS) of the weights that read each group.',
-    encoder: 'Each unit multiplies all 32 readings by its own weights, adds them up with a bias, then squeezes the total between −1 and +1.',
+    input: 'The game works out 27 of these numbers. The other four repeat the power Pip last asked of each jet. None are learned. The bars compare the typical size (RMS) of the weights that read each group.',
+    encoder: 'Each unit multiplies all 31 readings by its own weights, adds them up with a bias, then squeezes the total between −1 and +1.',
     memory: 'Two gates and a candidate update the 16 memory values at every decision. Each of the three has its own weights.',
     decoder: 'Each unit weighs all 16 memory values just after they update, adds a bias, then squeezes the total between −1 and +1.',
-    output: 'Each boost weighs the 12 decoder units, adds a bias, and a sigmoid keeps the result between 0 and 1. The two boosts don’t have to add up to 1.',
+    output: 'Each jet weighs the 12 decoder units, adds a bias, and a sigmoid keeps the result between 0 and 1. That’s the power Pip asks for, from 0 to 100%. A jet is named after the way it pushes her, so its puff leaves on the other side. All four can work at once.',
   },
   gateLabel: 'Weights of the memory', gateMap: 'Old memory and the candidate are blended into the new memory. The update gate sets the share of each. The reset gate limits the old memory the candidate reads.',
   gateNames: { old: 'Old memory', encoder: 'Encoder', next: 'New memory' },
@@ -74,32 +74,32 @@ const en = {
   squares: ['Positive, solid', 'Negative, hollow or a tiny dash'], squaresChange: ['Increase, solid', 'Decrease, hollow or a tiny dash'],
   block: 'Block', sources: 'Weights to show', fromEncoder: 'From the encoder', fromMemory: 'From old memory', largestHere: 'Largest weights in this layer',
   inputGroups: {
-    short: '16 short sensors', long: '6 long sensors', motion: 'Movement and tilt', marker: 'Next marker', boosts: 'Last boosts', health: 'Health',
+    short: '16 short sensors', long: '6 long sensors', motion: 'Movement', marker: 'Next marker', jets: 'Last jet power', health: 'Health',
   },
   inputNotes: {
-    short: 'How much of a 20-unit line is clear before the rock. 1 means fully clear. The lines start at Pip’s centre and turn with her.',
-    long: 'How much of a 60-unit line is clear ahead of Pip. 1 means fully clear.',
+    short: 'How much of a 20-unit line is clear before the rock. 1 means fully clear. The lines start at Pip’s centre and always point the same way.',
+    long: 'How much of a 60-unit line is clear to the right of Pip, towards the finish. 1 means fully clear.',
     motion: 'Scaled between −1 and +1. Up and right are positive.',
     marker: 'Signed distance to the next checkpoint or the finish, kept between −1 and +1. The game supplies it even when no sensor reaches it.',
-    boosts: 'What Pip chose at the previous decision, from 0 to 1.',
+    jets: 'The power Pip asked of this jet at the previous decision, from 0 to 1.',
     health: 'Remaining HP divided by 100.',
   },
   inputs: [
-    'Horizontal speed', 'Vertical speed', 'Tilt (sine)', 'Tilt (cosine)', 'Turn rate',
-    'Marker, across', 'Marker, up or down', 'Last left boost', 'Last right boost', 'Health',
+    'Horizontal speed', 'Vertical speed', 'Marker, across', 'Marker, up or down',
+    'Last push up', 'Last push down', 'Last push left', 'Last push right', 'Health',
   ],
   short: 'Short sensor', long: 'Long sensor',
-  directions: { ahead: 'ahead', behind: 'behind', above: 'above', below: 'below' },
-  outputs: ['Left boost', 'Right boost'], outputCodes: ['L', 'R'],
+  directions: { right: 'right', left: 'left', above: 'above', below: 'below' },
+  outputs: ['Push up', 'Push down', 'Push left', 'Push right'], jets: ['Up', 'Down', 'Left', 'Right'],
   unitTitles: {
-    input: 'Input', encoder: 'Encoder unit', memory: 'Memory unit', decoder: 'Decoder unit', output: 'Boost',
+    input: 'Input', encoder: 'Encoder unit', memory: 'Memory unit', decoder: 'Decoder unit', output: 'Jet',
   },
   unitOf: (n: number, of: number) => `${n} of ${of}`,
 
   bias: 'Bias', biasNote: 'Added to the total whatever Pip reads.',
   incoming: 'Largest incoming weights', outgoing: 'Largest outgoing weights',
   allIncoming: (n: number) => `All ${n} incoming weights and the bias`, allOutgoing: (n: number) => `All ${n} outgoing weights`,
-  source: 'From', target: 'To', weight: 'Weight', index: 'Index', indexNote: 'Index is the position in the saved list, from 0 to 2,989.',
+  source: 'From', target: 'To', weight: 'Weight', index: 'Index', indexNote: 'Index is the position in the saved list, from 0 to 2,991.',
   deltaNote: 'Difference is current minus earlier, rounded to 7 significant digits. + is an increase and − a decrease.',
   matrix: (to: string, from: string) => `${to}: weights from ${from}`,
   matrixHelp: 'Arrow keys move between weights. Enter opens the unit in that row.',
@@ -128,33 +128,33 @@ const en = {
   now: 'Value now', notRecorded: 'Not recorded',
   play: 'Play the recording', pause: 'Pause the recording', restart: 'Play again', time: 'Time in the flight', seconds: 's',
   traces: 'The flight over time',
-  tracesNote: 'Sampled every other decision and at the end. Each sample holds the sensors at that instant, with the memory and boosts from the decision just before.',
-  looksKey: 'Sensors: brighter means a longer clear line. Arrows are relative to where Pip faces.',
-  barsKey: 'Memory and boosts: bars above a line are positive and bars below it are negative.',
+  tracesNote: 'Sampled every other decision and at the end. Each sample holds the sensors at that instant, with the memory and the jet power from the decision just before.',
+  looksKey: 'Sensors: brighter means a longer clear line. Arrows show the direction on screen.',
+  barsKey: 'Memory: bars above a line are positive and bars below it are negative. Jets: the taller the bar, the more power Pip asks for.',
   noLooks: 'This recording holds no sensor lines.',
   missingLooks: (n: string, of: string) => `Samples lacking a sensor line: ${n} of ${of}. Missing lines stay blank.`,
   sampleAt: 'Sample taken at', nearest: { short: 'Closest obstacle to Pip’s centre, short sensors', long: 'Closest obstacle to Pip’s centre, long sensors' },
   distance: (value: string) => `${value} units`, clearTo: (range: string) => `Clear for ${range} units`,
   lineOf: (value: string, range: string) => `${value} of ${range} units clear`,
-  allReadings: 'All 32 inputs in this sample', input: 'Input', value: 'Value', measured: 'Measured',
+  allReadings: 'All 31 inputs in this sample', input: 'Input', value: 'Value', measured: 'Measured',
   readingsNote: '“Value” is the number the network reads. “Measured” is the same thing in the game. Distances are in cave units from Pip’s centre, and she is 2.5 units wide.',
-  timingNote: 'Pip senses this just before her next decision. Memory and boosts come from the decision before, up to 1/30 s earlier, and start at zero.',
-  lastSample: 'The flight ends here, so no decision follows. Memory and boosts come from the last one, up to 1/30 s earlier.',
+  timingNote: 'Pip senses this just before her next decision. Memory and jet power come from the decision before, up to 1/30 s earlier, and start at zero.',
+  lastSample: 'The flight ends here, so no decision follows. Memory and jet power come from the last one, up to 1/30 s earlier.',
   outcome: {
     finished: (s: string, hp: string) => `This flight finished in ${s} s with ${hp} HP.`,
     lost: (s: string) => `This flight ran out of HP after ${s} s.`,
     timeout: (s: string) => `This flight ran out of time after ${s} s.`,
   },
   cave: (seed: string) => `Practice cave ${seed}, kept out of training.`,
-  blank: 'Speed, turn rate, the next marker and the activity of the encoder, gates and decoder aren’t recorded, so they stay blank.',
+  blank: 'Speed, the next marker and the activity of the encoder, gates and decoder aren’t recorded, so they stay blank.',
   hp: 'HP',
 
   spread: 'Where the weights sit now',
   spreadNote: 'A brand-new pilot draws each weight and bias evenly between −0.35 and +0.35. Only a mutation, in this pilot or an ancestor, can put one outside that range.',
-  spreadCount: (n: string, share: string) => `${n} of this champion’s 2,990 weights and biases (${share}) are outside it.`,
+  spreadCount: (n: string, share: string) => `${n} of this champion’s 2,992 weights and biases (${share}) are outside it.`,
   spreadInside: 'Those still inside may have changed too.',
   blocks: {
-    encoder: 'Encoder', update: 'Memory · update gate', reset: 'Memory · reset gate', candidate: 'Memory · candidate', decoder: 'Decoder', output: 'Boosts',
+    encoder: 'Encoder', update: 'Memory · update gate', reset: 'Memory · reset gate', candidate: 'Memory · candidate', decoder: 'Decoder', output: 'Jets',
   },
   showFacts: 'Show the save’s details', showTerms: 'Show the glossary',
   values: (n: string) => `${n} values`, mean: 'Mean', deviation: 'Spread (SD)', range: 'Range', outside: 'Outside start range',
@@ -177,7 +177,7 @@ const en = {
   saveFact: (revision: number, date: string) => `Revision ${revision}, ${date}`,
   storage: { browser: 'Saved in this browser', unverified: 'Check this save in the Bot panel', saving: 'Being saved now', tab: 'In this tab only, not saved', replaced: 'Replaced by a newer champion, still shown here' },
   scrolling: (n: number) => `Scrolling cave, ${n} screens`, room: 'Single room',
-  networkFact: 'Layout 1, 2,990 Float32 values', sigmaNote: 'About the standard deviation of each change in a mutated copy of this pilot',
+  networkFact: 'Layout 2, 2,992 Float32 values', sigmaNote: 'About the standard deviation of each change in a mutated copy of this pilot',
 
   glossary: 'Words used here',
   terms: [
@@ -218,7 +218,7 @@ const fr: typeof en = {
   groups: { network: 'Réseau', champion: 'Champion' },
   sectionNames: { map: 'Carte', matrix: 'Matrice', spread: 'Répartitions', results: 'Résultats', source: 'Origine', glossary: 'Vocabulaire' },
   modes: 'Affichage',
-  learned: 'Poids appris', learnedCount: '2 990 nombres',
+  learned: 'Poids appris', learnedCount: '2 992 nombres',
   learnedNote: 'Fixes pendant tout le vol. Seule une copie mutée, dans une génération suivante, en reçoit d’autres. La sauvegarde les conserve.',
   change: 'Comparer les vainqueurs', changeCount: { first: 'avec le premier champion du niveau', previous: 'avec le champion du niveau précédent' },
   changeNote: 'L’écart entre deux vainqueurs, valeur actuelle moins ancienne. Il ne montre pas quelles mutations ont eu lieu et ne prouve pas un meilleur vol.',
@@ -229,26 +229,26 @@ const fr: typeof en = {
   noRecordingLibrary: 'Aucun vol enregistré pour ce champion. Un enregistrement disparaît quand vous rechargez la page, commencez ou reprenez un niveau, ou changez de bot. Sans affichage du groupe, seule la dernière génération d’un niveau en produit un.',
   missing: (n, of) => `${n} instants enregistrés sur ${of} sont incomplets et ne sont pas affichés.`,
 
-  layers: { input: 'Entrées', encoder: 'Encodeur', memory: 'Mémoire', decoder: 'Décodeur', output: 'Commandes' },
+  layers: { input: 'Entrées', encoder: 'Encodeur', memory: 'Mémoire', decoder: 'Décodeur', output: 'Poussées' },
   units: n => `${n} unités`, readings: n => `${n} mesures`,
   mapLabel: 'Carte du réseau', mapHelp: 'Les flèches passent d’une unité ou d’une couche à l’autre. Entrée ouvre une unité et Échap revient en arrière.',
   whole: 'Réseau entier', previousLayer: 'Couche précédente', nextLayer: 'Couche suivante', opened: name => `${name} : ouvert`,
   overview: 'Une décision', overviewNote: 'Pip répète ces cinq étapes 30 fois par seconde de jeu. Choisissez-en une pour l’explorer.',
   steps: {
     input: 'Pip lit ses capteurs, son mouvement et le prochain repère.',
-    encoder: '24 unités combinent les 32 mesures, chacune à sa façon.',
+    encoder: '24 unités combinent les 31 mesures, chacune à sa façon.',
     memory: '16 valeurs gardent la trace de ce que Pip a rencontré pendant le vol.',
     decoder: '12 unités lisent la mémoire mise à jour.',
-    output: 'Deux totaux deviennent les commandes gauche et droite.',
+    output: 'Quatre totaux deviennent la puissance des quatre propulseurs.',
   },
   learnedHere: n => `${n} appris`, nothingLearned: 'aucun appris',
   back: 'Retour à :', previous: 'Unité précédente', next: 'Unité suivante',
   about: {
-    input: 'Le jeu calcule 30 de ces nombres. Les deux autres reprennent les dernières commandes de Pip. Aucun n’est appris. Les barres comparent la taille typique (RMS) des poids qui lisent chaque groupe.',
-    encoder: 'Chaque unité multiplie les 32 mesures par ses propres poids, les additionne avec un biais, puis ramène le total entre −1 et +1.',
+    input: 'Le jeu calcule 27 de ces nombres. Les quatre autres reprennent la dernière puissance que Pip a demandée à chaque propulseur. Aucun n’est appris. Les barres comparent la taille typique (RMS) des poids qui lisent chaque groupe.',
+    encoder: 'Chaque unité multiplie les 31 mesures par ses propres poids, les additionne avec un biais, puis ramène le total entre −1 et +1.',
     memory: 'Deux portes et un candidat mettent à jour les 16 valeurs de mémoire à chaque décision. Chacun des trois a ses propres poids.',
     decoder: 'Chaque unité pondère les 16 valeurs de mémoire juste après leur mise à jour, ajoute un biais, puis ramène le total entre −1 et +1.',
-    output: 'Chaque commande pondère les 12 unités du décodeur, ajoute un biais, puis une sigmoïde garde le résultat entre 0 et 1. La somme des deux n’est pas forcément 1.',
+    output: 'Chaque propulseur pondère les 12 unités du décodeur, ajoute un biais, puis une sigmoïde garde le résultat entre 0 et 1. C’est la puissance que Pip demande, de 0 à 100 %. Un propulseur porte le nom du sens dans lequel il la pousse. Sa bouffée sort donc du côté opposé. Les quatre peuvent fonctionner en même temps.',
   },
   gateLabel: 'Poids de la mémoire', gateMap: 'L’ancienne mémoire et le candidat se mélangent pour former la nouvelle mémoire. La porte de mise à jour règle la part de chacun. La porte de réinitialisation limite l’ancienne mémoire que lit le candidat.',
   gateNames: { old: 'Ancienne mémoire', encoder: 'Encodeur', next: 'Nouvelle mémoire' },
@@ -263,32 +263,32 @@ const fr: typeof en = {
   squares: ['Positif, plein', 'Négatif, creux ou petit tiret'], squaresChange: ['Hausse, plein', 'Baisse, creux ou petit tiret'],
   block: 'Bloc', sources: 'Poids à afficher', fromEncoder: 'Depuis l’encodeur', fromMemory: 'Depuis l’ancienne mémoire', largestHere: 'Plus grands poids de cette couche',
   inputGroups: {
-    short: '16 capteurs courts', long: '6 capteurs longs', motion: 'Mouvement et inclinaison', marker: 'Prochain repère', boosts: 'Dernières commandes', health: 'Santé',
+    short: '16 capteurs courts', long: '6 capteurs longs', motion: 'Mouvement', marker: 'Prochain repère', jets: 'Dernière puissance demandée', health: 'Santé',
   },
   inputNotes: {
-    short: 'Part dégagée d’une ligne de 20 unités avant la roche. 1 signifie entièrement dégagée. Les lignes partent du centre de Pip et tournent avec elle.',
-    long: 'Part dégagée d’une ligne de 60 unités devant Pip. 1 signifie entièrement dégagée.',
+    short: 'Part dégagée d’une ligne de 20 unités avant la roche. 1 signifie entièrement dégagée. Les lignes partent du centre de Pip et gardent toujours la même direction.',
+    long: 'Part dégagée d’une ligne de 60 unités à droite de Pip, vers l’arrivée. 1 signifie entièrement dégagée.',
     motion: 'Ramené entre −1 et +1. Le haut et la droite sont positifs.',
     marker: 'Distance signée au prochain point de contrôle ou à l’arrivée, limitée entre −1 et +1. Le jeu la fournit même si aucun capteur ne l’atteint.',
-    boosts: 'Le choix de Pip à la décision précédente, de 0 à 1.',
+    jets: 'La puissance que Pip a demandée à ce propulseur à la décision précédente, de 0 à 1.',
     health: 'PV restants divisés par 100.',
   },
   inputs: [
-    'Vitesse horizontale', 'Vitesse verticale', 'Inclinaison (sinus)', 'Inclinaison (cosinus)', 'Vitesse de rotation',
-    'Repère, écart horizontal', 'Repère, écart vertical', 'Dernière commande gauche', 'Dernière commande droite', 'Santé',
+    'Vitesse horizontale', 'Vitesse verticale', 'Repère, écart horizontal', 'Repère, écart vertical',
+    'Dernière poussée, haut', 'Dernière poussée, bas', 'Dernière poussée, gauche', 'Dernière poussée, droite', 'Santé',
   ],
   short: 'Capteur court', long: 'Capteur long',
-  directions: { ahead: 'devant', behind: 'derrière', above: 'au-dessus', below: 'en dessous' },
-  outputs: ['Commande gauche', 'Commande droite'], outputCodes: ['G', 'D'],
+  directions: { right: 'à droite', left: 'à gauche', above: 'au-dessus', below: 'en dessous' },
+  outputs: ['Poussée vers le haut', 'Poussée vers le bas', 'Poussée vers la gauche', 'Poussée vers la droite'], jets: ['Haut', 'Bas', 'Gauche', 'Droite'],
   unitTitles: {
-    input: 'Entrée', encoder: 'Unité de l’encodeur', memory: 'Unité de mémoire', decoder: 'Unité du décodeur', output: 'Commande',
+    input: 'Entrée', encoder: 'Unité de l’encodeur', memory: 'Unité de mémoire', decoder: 'Unité du décodeur', output: 'Propulseur',
   },
   unitOf: (n, of) => `${n} sur ${of}`,
 
   bias: 'Biais', biasNote: 'Ajouté au total, quelles que soient les mesures.',
   incoming: 'Plus grands poids entrants', outgoing: 'Plus grands poids sortants',
   allIncoming: n => `Les ${n} poids entrants et le biais`, allOutgoing: n => `Les ${n} poids sortants`,
-  source: 'Depuis', target: 'Vers', weight: 'Poids', index: 'Indice', indexNote: 'L’indice est la position dans la liste enregistrée, de 0 à 2 989.',
+  source: 'Depuis', target: 'Vers', weight: 'Poids', index: 'Indice', indexNote: 'L’indice est la position dans la liste enregistrée, de 0 à 2 991.',
   deltaNote: 'L’écart est la valeur actuelle moins l’ancienne, arrondi à 7 chiffres significatifs. + indique une hausse et − une baisse.',
   matrix: (to, from) => `${to} : poids depuis ${from}`,
   matrixHelp: 'Les flèches passent d’un poids à l’autre. Entrée ouvre l’unité de cette ligne.',
@@ -317,33 +317,33 @@ const fr: typeof en = {
   now: 'Valeur actuelle', notRecorded: 'Non enregistré',
   play: 'Lire l’enregistrement', pause: 'Suspendre l’enregistrement', restart: 'Revoir', time: 'Temps de vol', seconds: 's',
   traces: 'Le vol dans le temps',
-  tracesNote: 'Un relevé toutes les deux décisions, puis un dernier à la fin. Chacun contient les capteurs à cet instant, avec la mémoire et les commandes de la décision juste avant.',
-  looksKey: 'Capteurs : plus c’est clair, plus la ligne est dégagée. Les flèches sont relatives à la direction où Pip regarde.',
-  barsKey: 'Mémoire et commandes : au-dessus de la ligne, la valeur est positive. En dessous, elle est négative.',
+  tracesNote: 'Un relevé toutes les deux décisions, puis un dernier à la fin. Chacun contient les capteurs à cet instant, avec la mémoire et la puissance des propulseurs de la décision juste avant.',
+  looksKey: 'Capteurs : plus c’est clair, plus la ligne est dégagée. Les flèches donnent la direction à l’écran.',
+  barsKey: 'Mémoire : au-dessus de la ligne, la valeur est positive. En dessous, elle est négative. Propulseurs : plus la barre est haute, plus Pip demande de puissance.',
   noLooks: 'Cet enregistrement ne contient pas les lignes des capteurs.',
   missingLooks: (n, of) => `Relevés sans toutes les lignes des capteurs : ${n} sur ${of}. Les lignes manquantes restent vides.`,
   sampleAt: 'Relevé pris à', nearest: { short: 'Obstacle le plus proche du centre de Pip, capteurs courts', long: 'Obstacle le plus proche du centre de Pip, capteurs longs' },
   distance: value => `${value} unités`, clearTo: range => `Dégagé sur ${range} unités`,
   lineOf: (value, range) => `${value} unités dégagées sur ${range}`,
-  allReadings: 'Les 32 entrées de ce relevé', input: 'Entrée', value: 'Valeur', measured: 'Mesure',
+  allReadings: 'Les 31 entrées de ce relevé', input: 'Entrée', value: 'Valeur', measured: 'Mesure',
   readingsNote: '« Valeur » est le nombre lu par le réseau. « Mesure » donne la même chose dans le jeu. Les distances sont en unités de grotte depuis le centre de Pip, qui mesure 2,5 unités de large.',
-  timingNote: 'Pip perçoit ceci juste avant sa prochaine décision. La mémoire et les commandes viennent de la décision précédente, au plus 1/30 s avant, et partent de zéro.',
-  lastSample: 'Le vol s’arrête ici, donc aucune décision ne suit. La mémoire et les commandes viennent de la dernière, au plus 1/30 s avant.',
+  timingNote: 'Pip perçoit ceci juste avant sa prochaine décision. La mémoire et la puissance des propulseurs viennent de la décision précédente, au plus 1/30 s avant, et partent de zéro.',
+  lastSample: 'Le vol s’arrête ici, donc aucune décision ne suit. La mémoire et la puissance des propulseurs viennent de la dernière, au plus 1/30 s avant.',
   outcome: {
     finished: (s, hp) => `Ce vol a atteint l’arrivée en ${s} s avec ${hp} PV.`,
     lost: s => `Ce vol s’est terminé sans PV au bout de ${s} s.`,
     timeout: s => `Ce vol a manqué de temps au bout de ${s} s.`,
   },
   cave: seed => `Grotte d’essai ${seed}, exclue de l’entraînement.`,
-  blank: 'La vitesse, la vitesse de rotation, le prochain repère et l’activité de l’encodeur, des portes et du décodeur ne sont pas enregistrés. Ils restent vides.',
+  blank: 'La vitesse, le prochain repère et l’activité de l’encodeur, des portes et du décodeur ne sont pas enregistrés. Ils restent vides.',
   hp: 'PV',
 
   spread: 'Où se situent les poids',
   spreadNote: 'Un tout nouveau pilote tire chaque poids et chaque biais uniformément entre −0,35 et +0,35. Seule une mutation, chez ce pilote ou un ancêtre, peut en placer un hors de cet intervalle.',
-  spreadCount: (n, share) => `${n} des 2 990 poids et biais de ce champion (${share}) se trouvent en dehors.`,
+  spreadCount: (n, share) => `${n} des 2 992 poids et biais de ce champion (${share}) se trouvent en dehors.`,
   spreadInside: 'Ceux qui y restent ont pu changer aussi.',
   blocks: {
-    encoder: 'Encodeur', update: 'Mémoire · mise à jour', reset: 'Mémoire · réinitialisation', candidate: 'Mémoire · candidat', decoder: 'Décodeur', output: 'Commandes',
+    encoder: 'Encodeur', update: 'Mémoire · mise à jour', reset: 'Mémoire · réinitialisation', candidate: 'Mémoire · candidat', decoder: 'Décodeur', output: 'Poussées',
   },
   showFacts: 'Afficher les détails de la sauvegarde', showTerms: 'Afficher le vocabulaire',
   values: n => `${n} valeurs`, mean: 'Moyenne', deviation: 'Dispersion (écart type)', range: 'Étendue', outside: 'Hors intervalle de départ',
@@ -366,7 +366,7 @@ const fr: typeof en = {
   saveFact: (revision, date) => `Révision ${revision}, ${date}`,
   storage: { browser: 'Enregistrée dans ce navigateur', unverified: 'À vérifier dans le panneau Bot', saving: 'Enregistrement en cours', tab: 'Dans cet onglet uniquement, non enregistrée', replaced: 'Remplacée par celle d’un champion plus récent, toujours affichée ici' },
   scrolling: n => `Grotte défilante, ${n} écrans`, room: 'Salle unique',
-  networkFact: 'Disposition 1, 2 990 valeurs Float32', sigmaNote: 'Environ l’écart type de chaque changement dans une copie mutée de ce pilote',
+  networkFact: 'Disposition 2, 2 992 valeurs Float32', sigmaNote: 'Environ l’écart type de chaque changement dans une copie mutée de ce pilote',
 
   glossary: 'Vocabulaire',
   terms: [
@@ -391,7 +391,7 @@ export const formulas: Record<Exclude<Layer, 'input' | 'memory'> | Gate, string>
   reset: 'r = sigmoid(W·e + U·h + b)',
   candidate: 'c = tanh(W·e + U·(r ⊙ h) + b)',
   decoder: 'd = tanh(W·h′ + b)',
-  output: 'boost = sigmoid(W·d + b)',
+  output: 'power = sigmoid(W·d + b)',
 }
 export const memoryFormula = 'h′ = z ⊙ h + (1 − z) ⊙ c'
 
@@ -412,7 +412,6 @@ export function formats(lang: Lang) {
     signed: number({ signDisplay: 'exceptZero', minimumFractionDigits: 2, maximumFractionDigits: 2 }),
     points: number({ maximumFractionDigits: 2 }),
     tenths,
-    degrees: number({ signDisplay: 'exceptZero', maximumFractionDigits: 0 }),
     percent: number({ style: 'percent', maximumFractionDigits: 1 }),
     share: share(lang),
     seconds: (ms: number) => tenths(ms / 1000),
@@ -426,15 +425,15 @@ export type Formats = ReturnType<typeof formats>
 
 function direction(angle: number, words: Copy['directions']) {
   const degrees = (angle + 360) % 360
-  const across = degrees < 90 || degrees > 270 ? words.ahead : degrees > 90 && degrees < 270 ? words.behind : ''
+  const across = degrees < 90 || degrees > 270 ? words.right : degrees > 90 && degrees < 270 ? words.left : ''
   const upright = degrees > 0 && degrees < 180 ? words.above : degrees > 180 ? words.below : ''
   return [across, upright].filter(Boolean).join(', ')
 }
 
-/** Short code for encoder, memory, decoder and boost units. Inputs always use their name. */
+/** Short code for encoder, memory and decoder units. A jet has an arrow for the way it pushes. Inputs always use their name. */
 export function unitCode({ layer, index }: Unit, text: Copy) {
   if (layer === 'input') return String(index)
-  if (layer === 'output') return text.outputCodes[index]!
+  if (layer === 'output') return '↑↓←→'[index]!
   return { encoder: 'E', memory: 'M', decoder: 'D' }[layer] + (index + 1)
 }
 
@@ -442,11 +441,11 @@ export function unitName(unit: Unit, lang: Lang) {
   const text = copy[lang]
   if (unit.layer === 'output') return text.outputs[unit.index]!
   if (unit.layer !== 'input') return unitCode(unit, text)
-  if (lookAngle(unit.index) === undefined) return text.inputs[unit.index - 22]!
+  if (lookAngle(unit.index) === undefined) return text.inputs[unit.index - lookCount]!
   return `${unit.index < 16 ? text.short : text.long} ${lookName(unit.index, lang)}`
 }
 
-/** Where a look line points, from where Pip faces. */
+/** Where a look line points on screen. */
 export function lookName(index: number, lang: Lang) {
   const angle = lookAngle(index)!
   const degrees = new Intl.NumberFormat(lang, { signDisplay: index < 16 ? 'auto' : 'exceptZero' }).format(angle).replace('-', '−')
@@ -459,10 +458,6 @@ export function inputReading(inputs: Moment['inputs'], index: number, text: Copy
   if (value === undefined) return { value, text: text.notRecorded, measured: '' }
   const range = lookRange(index)
   if (range) return { value, text: fmt.plain(value), measured: text.lineOf(fmt.tenths(value * range), String(range)) }
-  if (index === inputAt.sine || index === inputAt.cosine) {
-    const angle = Math.atan2(inputs[inputAt.sine]!, inputs[inputAt.cosine]!) * 180 / Math.PI
-    return { value, text: fmt.signed(value), measured: fmt.degrees(angle) + '°' }
-  }
   return { value, text: fmt.plain(value), measured: index === inputAt.health ? `${fmt.points(value * 100)} ${text.hp}` : fmt.percent(value) }
 }
 
@@ -471,6 +466,6 @@ export function inputNote(index: number, text: Copy) {
 }
 
 export const inputGroupList: { group: InputGroup, start: number, end: number }[] = [
-  { group: 'short', start: 0, end: 16 }, { group: 'long', start: 16, end: 22 }, { group: 'motion', start: 22, end: 27 },
-  { group: 'marker', start: 27, end: 29 }, { group: 'boosts', start: 29, end: 31 }, { group: 'health', start: 31, end: 32 },
+  { group: 'short', start: 0, end: 16 }, { group: 'long', start: 16, end: 22 }, { group: 'motion', start: 22, end: 24 },
+  { group: 'marker', start: 24, end: 26 }, { group: 'jets', start: 26, end: 30 }, { group: 'health', start: 30, end: 31 },
 ]

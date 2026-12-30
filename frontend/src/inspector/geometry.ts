@@ -12,6 +12,8 @@ interface MapGeometry {
   /** Empty for a layer the map leaves out. */
   units: Record<Layer, Point[]>
   ring: Point & { radius: number }
+  /** Pip again, between her four jets. */
+  jets: Point
   headings: Record<Layer, Point>
 }
 
@@ -33,6 +35,11 @@ function onRing(index: number, centre: Point): Point {
   return { x: centre.x + Math.cos(angle) * ringSize, y: centre.y + Math.sin(angle) * ringSize }
 }
 
+/** Each jet sits on the side it pushes Pip towards, in the order up, down, left, right. */
+function cross({ x, y }: Point, across: number, along: number): Point[] {
+  return [{ x, y: y - along }, { x, y: y + along }, { x: x - across, y }, { x: x + across, y }]
+}
+
 const times = <T>(count: number, make: (index: number) => T) => Array.from({ length: count }, (_, i) => make(i))
 
 function wide(width: number): MapGeometry {
@@ -50,16 +57,17 @@ function wide(width: number): MapGeometry {
     x: x + (i % 2 ? zigzag : -zigzag), y: ring.y + (i - (count - 1) / 2) * step,
   }))
   const x: Record<Layer, number> = {
-    input: pip.x + 30, encoder, memory, decoder, output: decoder + 100 + spare * 0.2,
+    input: pip.x + 30, encoder, memory, decoder, output: decoder + 96 + spare * 0.2,
   }
+  const jets = { x: x.output, y: ring.y }
   return {
-    width, height, tall: false, pip, ring,
+    width, height, tall: false, pip, ring, jets,
     units: {
-      input: [...times(22, i => look(i, pip)), ...times(10, i => ({ x: first - 8, y: top + 212 + i * 32 }))],
+      input: [...times(22, i => look(i, pip)), ...times(9, i => ({ x: first - 8, y: top + 212 + i * 34 }))],
       encoder: column(24, x.encoder, 21.5, 13),
       memory: times(16, i => onRing(i, ring)),
       decoder: column(12, x.decoder, 40),
-      output: column(2, x.output, 160),
+      output: cross(jets, 37, 78),
     },
     headings: Object.fromEntries(layers.map(layer => [layer, { x: x[layer], y: 0 }])) as Record<Layer, Point>,
   }
@@ -71,6 +79,7 @@ function tall(width: number, shown: readonly Layer[]): MapGeometry {
   const centre = width / 2
   const pip = { x: Math.max(88, centre - 40), y: 0 }
   const ring = { x: centre, y: 0, radius: ringSize }
+  const jets = { x: centre, y: 0 }
   const units = Object.fromEntries(layers.map(layer => [layer, []])) as unknown as Record<Layer, Point[]>
   const headings = Object.fromEntries(layers.map(layer => [layer, { x: 0, y: 0 }])) as Record<Layer, Point>
   const rows = (count: number, columns: number, top: number) => times(count, i => ({
@@ -89,7 +98,7 @@ function tall(width: number, shown: readonly Layer[]): MapGeometry {
       const pitch = width < 300 ? 44 : 36
       units.input = [
         ...times(22, i => look(i, pip)),
-        ...times(10, i => ({ x: 12 + (i < 5 ? 0 : centre), y: readings + (i % 5) * pitch })),
+        ...times(9, i => ({ x: 12 + (i < 5 ? 0 : centre), y: readings + (i % 5) * pitch })),
       ]
       y = readings + 4 * pitch + 18
     } else if (layer === 'memory') {
@@ -97,15 +106,16 @@ function tall(width: number, shown: readonly Layer[]): MapGeometry {
       units.memory = times(16, i => onRing(i, ring))
       y = ring.y + ringSize + 34
     } else if (layer === 'output') {
-      units.output = times(2, i => ({ x: centre + (i - 0.5) * Math.min(180, width / 2), y: y + 40 }))
-      y += 84
+      jets.y = y + 104
+      units.output = cross(jets, 64, 72)
+      y += 214
     } else {
       const columns = layer === 'encoder' ? 8 : 6
       units[layer] = rows(sizes[layer], columns, y + 14)
       y += sizes[layer] / columns * 42
     }
   }
-  return { width, height: y + 4, tall: true, pip, ring, units, headings }
+  return { width, height: y + 4, tall: true, pip, ring, jets, units, headings }
 }
 
 export function mapGeometry(width: number, shown: readonly Layer[] = layers): MapGeometry {
@@ -124,7 +134,7 @@ export function weightMark(weight: number, scale: number, room: number) {
   return { shape: 'hollow', width: side, height: side } as const
 }
 
-export const traces = { look: 6, memory: 21, boost: 26, caption: 18 } as const
+export const traces = { look: 6, memory: 21, jet: 24, caption: 18 } as const
 
 /** Tops of the parts of the flight chart. Sensors come first, as they do in a decision. */
 export function traceLayout(looks: boolean, chosen: boolean) {
@@ -135,12 +145,12 @@ export function traceLayout(looks: boolean, chosen: boolean) {
     y = top + height + gap
     return top
   }
-  const own = chosen ? part(traces.boost) : undefined
+  const own = chosen ? part(traces.jet) : undefined
   const short = looks ? part(16 * traces.look) : undefined
   const long = looks ? part(6 * traces.look) : undefined
   const memory = part(sizes.memory * traces.memory)
-  const boosts = part(sizes.output * traces.boost, 0)
-  return { own, short, long, memory, boosts, height: y - gap + 4 }
+  const jets = part(sizes.output * traces.jet)
+  return { own, short, long, memory, jets, height: y - gap + 4 }
 }
 
 /** A curve between two units, if the map draws both. Links inside the memory bend towards the middle of its ring. */

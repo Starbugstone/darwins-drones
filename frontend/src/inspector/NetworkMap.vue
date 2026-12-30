@@ -5,7 +5,7 @@ import type { Lang } from '../types'
 import { copy, formats, inputReading, unitCode, unitName } from './copy'
 import { curve, mapGeometry, narrow } from './geometry'
 import {
-  biasIndex, incoming, isUnit, layers, matrix, outgoing, sizes, type Gate, type Layer, type Matrix, type Target, type Unit,
+  biasIndex, incoming, isUnit, layers, lookCount, matrix, outgoing, sizes, type Gate, type Layer, type Matrix, type Target, type Unit,
 } from './layout'
 import { links, strongest, type Values } from './network'
 import type { Moment } from './recording'
@@ -105,7 +105,7 @@ const dots = computed(() => {
   const { parameters, gate, moment } = props
   const values = Object.fromEntries(layers.map(layer => [layer, new Array(sizes[layer]).fill(undefined)])) as
     Record<Layer, (number | undefined)[]>
-  if (moment) return { ...values, input: moment.inputs, memory: moment.memory, output: moment.boosts }
+  if (moment) return { ...values, input: moment.inputs, memory: moment.memory, output: [...moment.jets] }
   const bias = (layer: Layer, index: number) => {
     const position = biasIndex({ layer, index }, gate)
     return position === undefined ? undefined : parameters[position]
@@ -242,17 +242,16 @@ function focused(event: FocusEvent, over: Unit) {
         : { left: map.headings[layer].x + 'px', top: 0 }"
       @click="emit('select', { layer })">
       <strong>{{ text.layers[layer] }}</strong>
-      <span>{{ layer === 'input' ? text.readings(32) : layer === 'output' ? '2' : text.units(sizes[layer]) }}</span>
+      <span>{{ layer === 'input' ? text.readings(sizes.input) : layer === 'output' ? sizes.output : text.units(sizes[layer]) }}</span>
     </button>
 
     <svg :width="map.width" :height="map.height" :viewBox="`0 0 ${map.width} ${map.height}`"
       @pointerleave="hovered = undefined">
       <g v-if="shown.includes('input')" class="looks" aria-hidden="true">
-        <line v-for="(at, index) in map.units.input.slice(0, 22)" :key="index" :x1="map.pip.x" :y1="map.pip.y" :x2="at.x" :y2="at.y"
+        <line v-for="(at, index) in map.units.input.slice(0, lookCount)" :key="index" :x1="map.pip.x" :y1="map.pip.y" :x2="at.x" :y2="at.y"
           :class="unit?.layer === 'encoder' && !moment ? dot('input', index)?.class : ''"
           :stroke-width="unit?.layer === 'encoder' && !moment ? 1 + 5 * size(dots.input[index] ?? 0) : 1" />
         <image :href="pip" :x="map.pip.x - 21" :y="map.pip.y - 21" width="42" height="42" />
-        <path class="nose" :d="`M${map.pip.x + 24} ${map.pip.y - 5}l7 5-7 5z`" />
       </g>
       <g class="edges" aria-hidden="true">
         <path v-for="edge in edges" :key="edge.key" :d="edge.d" :class="[edge.value < 0 ? 'negative' : 'positive', { quiet: edge.quiet }]"
@@ -274,19 +273,20 @@ function focused(event: FocusEvent, over: Unit) {
         <template v-for="layer in (['encoder', 'memory', 'decoder', 'output'] as const)" :key="layer">
           <text v-for="(_, index) in map.units[layer]" :key="index" :x="label(layer, index).x" :y="label(layer, index).y"
             :text-anchor="label(layer, index).anchor" :class="{ strong: layer === 'output' || (isUnit(target) && target.layer === layer && target.index === index) }">
-            {{ layer === 'output' ? text.outputs[index] : unitCode({ layer, index }, text) }}
+            {{ layer === 'output' ? text.jets[index] : unitCode({ layer, index }, text) }}
           </text>
         </template>
         <template v-if="moment && shown.includes('output')">
-          <text v-for="(value, index) in moment.boosts" :key="index" class="boost" text-anchor="middle"
+          <text v-for="(value, index) in moment.jets" :key="index" class="power" text-anchor="middle"
             :x="map.units.output[index]!.x" :y="map.units.output[index]!.y - (map.tall ? 23 : 25)">{{ fmt.percent(value) }}</text>
         </template>
+        <image v-if="shown.includes('output')" :href="pip" :x="map.jets.x - 14" :y="map.jets.y - 14" width="28" height="28" />
       </g>
     </svg>
     <template v-if="shown.includes('input')">
       <span v-for="(name, index) in text.inputs" :key="index" class="reading" aria-hidden="true" :style="map.tall
-        ? { left: map.units.input[22 + index]!.x + 16 + 'px', top: map.units.input[22 + index]!.y + 'px', width: map.width / 2 - 32 + 'px' }
-        : { right: map.width - map.units.input[22 + index]!.x + 16 + 'px', top: map.units.input[22 + index]!.y + 'px' }">{{ name }}</span>
+        ? { left: map.units.input[lookCount + index]!.x + 16 + 'px', top: map.units.input[lookCount + index]!.y + 'px', width: map.width / 2 - 32 + 'px' }
+        : { right: map.width - map.units.input[lookCount + index]!.x + 16 + 'px', top: map.units.input[lookCount + index]!.y + 'px' }">{{ name }}</span>
     </template>
     <div v-if="tip" class="tip" aria-hidden="true" :style="tip.style">
       <strong>{{ tip.name }}</strong><span v-if="tip.reading">{{ tip.reading }}</span>
@@ -321,7 +321,6 @@ svg { display: block; position: absolute; inset: 0; overflow: visible; }
 .looks line { stroke: var(--line); }
 .looks .positive, .edges .positive { stroke: var(--plus); }
 .looks .negative, .edges .negative { stroke: var(--minus); stroke-dasharray: 5 4; }
-.nose { fill: var(--muted); }
 .edges path { fill: none; opacity: .62; }
 .edges .quiet { opacity: .1; }
 .unit { cursor: pointer; outline: none; }
@@ -344,7 +343,7 @@ svg { display: block; position: absolute; inset: 0; overflow: visible; }
   stroke-linejoin: round;
 }
 .labels .strong { fill: var(--ink); font-size: 12.5px; }
-.labels .boost { fill: var(--ink); font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.labels .power { fill: var(--ink); font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .reading {
   position: absolute;
   transform: translateY(-50%);
@@ -375,7 +374,7 @@ svg { display: block; position: absolute; inset: 0; overflow: visible; }
   .looks line, .edges path:is(.positive, .negative), .dot.negative { stroke: CanvasText; }
   .body { fill: Canvas; stroke: CanvasText; }
   .dot.positive { fill: CanvasText; }
-  .labels :is(text, .strong, .boost) { fill: CanvasText; stroke: Canvas; }
+  .labels :is(text, .strong, .power) { fill: CanvasText; stroke: Canvas; }
   .chosen .body, .unit:hover .body, .unit:focus-visible :is(.body, .hit) { stroke: CanvasText; }
   .chosen .body { stroke-width: 5; }
 }
