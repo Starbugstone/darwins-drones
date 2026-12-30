@@ -3,11 +3,11 @@
 
 use super::{Cave, Jets, Pip, RADIUS};
 
-// Each jet's power moves this share of the way to its choice every tick.
+// Each jet's power moves this share of the way to its target every tick.
 const RESPONSE: f32 = 0.1;
-const UP: f32 = 0.018;
-const DOWN: f32 = 0.006;
-const SIDE: f32 = 0.009;
+const UP: f32 = 0.02;
+const DOWN: f32 = 0.01;
+const SIDE: f32 = 0.012;
 const FALL: f32 = 0.008;
 const DRAG: f32 = 0.022;
 // Pip leans at most this far, more slowly than her jets build up.
@@ -26,6 +26,15 @@ const _: () = {
     let limit = RADIUS * DRAG;
     assert!(steepest * steepest + SIDE * SIDE < limit * limit);
 };
+
+/// The power each jet is asked for. Up uses its whole range, because it has to
+/// hold Pip against gravity. The others stay off until a choice passes one half
+/// and reach full power at one. A new brain answers near one half everywhere,
+/// so without this gap all four jets would burn against each other all the time.
+fn powers([up, down, left, right]: Jets) -> Jets {
+    let above_half = |choice: f32| (2.0 * choice - 1.0).max(0.0);
+    [up, above_half(down), above_half(left), above_half(right)]
+}
 
 impl Pip {
     pub(super) fn step(&mut self, cave: &Cave, choices: Jets) {
@@ -52,8 +61,8 @@ impl Pip {
     }
 
     fn drift(&mut self, choices: Jets) {
-        for (jet, choice) in self.jets.iter_mut().zip(choices) {
-            *jet += (choice - *jet) * RESPONSE;
+        for (jet, power) in self.jets.iter_mut().zip(powers(choices)) {
+            *jet += (power - *jet) * RESPONSE;
         }
         let [up, down, left, right] = self.jets;
         // Every push stays screen-relative. Equal side jets cancel exactly.
