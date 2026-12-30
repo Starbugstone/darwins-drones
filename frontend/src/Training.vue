@@ -5,7 +5,7 @@ import { profile, type Preferences } from './guest'
 import { portraitLabel } from './bot-ui/look'
 import { useTrainingLook } from './bot-ui/trainingLook'
 import { useAccess } from './workshop/entitlements'
-import { groupOrigins } from './bot-ui/group'
+import { groupNote, groupOrigins } from './bot-ui/group'
 import type { Run } from './types'
 import { inProgress } from './performance/throughput'
 import { useSession } from './session'
@@ -132,8 +132,10 @@ const clock = computed(() => new Intl.NumberFormat(props.lang, { minimumFraction
 const formatTime = (ms: number) => clock.value.format(ms / 1000)
 const playingEarlier = computed(() => {
   const current = session.snapshot
-  return sample.value && current && sample.value.generation < current.generation + (inProgress(current) ? 1 : 0)
+  return !!sample.value && !!current && sample.value.generation < current.generation + (inProgress(current) ? 1 : 0)
 })
+const note = computed(() => groupNote(props.lang, shown.value, visible.value, session.active, playingEarlier.value))
+const lastGeneration = computed(() => session.plan?.generations ?? config.value.generations)
 const champions = computed(() => replayLabels(
   props.lang, replayGeneration.value, session.origin > 0, earlierReplay.value, !!pendingReplayGeneration.value,
 ))
@@ -231,14 +233,12 @@ const t = computed(() => props.lang === 'fr' ? {
   group: 'Groupe', compare: 'Comparer', preview: 'Aperçu', test: 'Grotte inédite', generation: 'Gén.',
   show: 'visibles sur', hidden: 'hors écran', awaiting: 'En attente d’un vol enregistré',
   waitingGroup: 'Les groupes de plusieurs pilotes apparaissent en fin de génération.',
-  pending: 'Demandé pour le prochain groupe', nextRun: 'Au prochain essai',
   off: 'Affichage du groupe désactivé', explain: 'Tous les pilotes participent, même hors écran. Augmentez le nombre de pilotes visibles pour suivre un groupe.',
   noSample: 'Aucun vol de groupe enregistré. Choisissez des pilotes visibles pour le prochain essai.',
   compareHint: 'La comparaison reste accessible dès que deux vols sont disponibles.',
   deferred: 'Sans affichage en direct, la prochaine comparaison peut attendre la fin du niveau.',
   apply: 'Utiliser le style de l’atelier', applied: 'Style de l’atelier appliqué',
-  sample: 'Vol enregistré', recent: 'Voir le dernier groupe', trails: 'Tracés', rays: 'Capteurs',
-  earlier: 'Ce vol a été enregistré lors d’une génération précédente.',
+  sample: 'Vol enregistré', trails: 'Tracés', rays: 'Capteurs',
   speed: 'Vitesse de lecture', timeline: 'Position de lecture',
   play: 'Lire le vol', pause: 'Suspendre la lecture', replay: 'Revoir le vol', views: 'Vue du vol',
   how: 'Comment les pilotes apprennent',
@@ -253,14 +253,12 @@ const t = computed(() => props.lang === 'fr' ? {
   group: 'Group', compare: 'Compare', preview: 'Preview', test: 'Unseen cave', generation: 'Gen',
   show: 'shown of', hidden: 'off screen', awaiting: 'Waiting for a recorded flight',
   waitingGroup: 'Groups of two or more appear at the end of a generation.',
-  pending: 'Requested for next group', nextRun: 'Next run',
   off: 'Group graphics off', explain: 'All pilots participate, even off screen. Increase visible pilots to watch a group.',
   noSample: 'No group flight was recorded. Choose visible pilots for the next run.',
   compareHint: 'You can still compare pilots once their flights are ready.',
   deferred: 'With live graphics off, the next comparison may wait until the level ends.',
   apply: 'Use workshop look', applied: 'Workshop look applied',
-  sample: 'Recorded flight', recent: 'Show latest group', trails: 'Trails', rays: 'Sensors',
-  earlier: 'This recording is from an earlier generation.',
+  sample: 'Recorded flight', trails: 'Trails', rays: 'Sensors',
   speed: 'Playback speed', timeline: 'Playback position',
   play: 'Play flight', pause: 'Pause playback', replay: 'Replay flight', views: 'Flight view',
   how: 'How pilots learn',
@@ -332,16 +330,17 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
       <div v-if="comparison" class="row facts legend">
         <span class="early"><span class="pilot-line" aria-hidden="true" />{{ champions.early }} <b>{{ outcome(comparison.early) }}</b></span>
         <span class="latest"><span class="pilot-line" aria-hidden="true" />{{ champions.latest }} <b>{{ outcome(comparison.latest) }}</b></span>
-        <LatestReplay :lang :generation="pendingReplayGeneration" @load="loadLatestComparison" />
-        <span v-if="!visible && session.active">{{ t.deferred }}</span>
+        <LatestReplay :lang :generation="pendingReplayGeneration" :last="lastGeneration" @load="loadLatestComparison" />
+        <span v-if="!visible && session.active" class="deferred">{{ t.deferred }}</span>
       </div>
       <div v-else-if="sample" class="row facts">
         <span data-testid="group-count">{{ shown }} {{ t.show }} {{ measuredPopulation }} · {{ measuredPopulation - shown }} {{ t.hidden }}</span>
-        <span v-if="shown < visible && !pending" class="hint">{{ session.active ? t.pending : t.nextRun }} · {{ visible }}</span>
         <span v-if="origins" class="origins" data-testid="group-origins" :data-generation="sample.generation">{{ origins }}</span>
-        <span v-if="playingEarlier" class="earlier-note">{{ t.earlier }}</span>
-        <button v-if="pending" @click="latest">{{ t.recent }} · {{ t.generation }} {{ session.sample?.generation }}</button>
+        <LatestReplay group :lang :generation="pending ? session.sample?.generation : undefined" :last="lastGeneration" @load="latest">
+          <span v-if="note" :class="{ hint: shown < visible }">{{ note }}</span>
+        </LatestReplay>
       </div>
+      <div v-else-if="session.active" class="row facts" />
     </section>
 
     <aside v-show="shownPanel" id="deck-panel" ref="panelRoot" class="panel" :aria-label="t.panel" @keydown.esc="drawer && idleEscape($event) && closePanel()">
@@ -438,7 +437,6 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
 .strip { grid-area: strip; container: flight / inline-size; min-width: 0; background: var(--void); color: var(--muted); font-size: .84rem; }
 .row { display: flex; align-items: center; gap: .5rem 1.1rem; padding: .45rem 1.25rem; }
 .facts { flex-wrap: wrap; padding-top: 0; padding-bottom: .55rem; gap: .2rem 1.6rem; }
-.facts button { margin-left: auto; min-height: 2rem; color: var(--cyan); }
 .facts b { color: white; }
 .legend > span { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .55rem; font-weight: 800; }
 .early, .hint { color: var(--amber); } .latest { color: var(--cyan); }
@@ -527,6 +525,16 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
 }
 
 @media (max-width: 68rem) { .opener small { display: none; } }
+/* The cave gets the height that the strip leaves. Keep two lines from the start of a level, even empty, so a newer
+   recording can't resize the cave or move the playback buttons. LatestReplay keeps room for its button. */
+@media (min-width: 60.01rem) and (min-height: 33.01rem) {
+  .facts {
+    display: grid; grid-template: repeat(2, minmax(1.05rem, auto)) / minmax(0, 1fr) auto; gap: 0 1.1rem;
+    padding-bottom: .45rem; line-height: 1.25;
+  }
+  .newest { grid-area: 1 / 2 / span 2; }
+  .deferred { grid-column: 1 / -1; }
+}
 /* Phones, and any window too short for a dock: one page, with the panel's tabs under the cave. */
 @media (max-width: 60rem), (max-height: 33rem) {
   .flightdeck { height: auto; min-height: calc(100dvh - var(--mast)); }
@@ -539,6 +547,7 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
   .row { padding-inline: 1rem; }
   .waiting:empty { display: none; }
   .facts { gap: .15rem 1rem; }
+  .facts:empty { display: none; }
 }
 @media (max-width: 60rem) {
   .controls { flex-wrap: wrap; }

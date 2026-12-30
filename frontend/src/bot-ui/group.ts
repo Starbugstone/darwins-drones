@@ -32,3 +32,12 @@ export function groupOrigins(sample: Sample, lang: Lang) {
   }
   return parts.join(' · ')
 }
+
+// One short line beside the recording. The button for a newer group takes its place.
+export function groupNote(lang: Lang, shown: number, visible: number, active: boolean, earlier: boolean) {
+  const fr = lang === 'fr'
+  const next = fr ? 'Demandé pour le prochain groupe' : 'Requested for next group'
+  const later = fr ? 'Au prochain essai' : 'Next run'
+  if (shown < visible) return (active ? next : later) + ' · ' + visible
+  if (earlier) return fr ? 'Vol d’une génération précédente' : 'Flight from an earlier generation'
+}
