@@ -27,9 +27,9 @@ When a flight plays to its end, Pip holds her final expression for just over hal
 
 A **+** marks an event that earns points under that flight's reward settings. A **−** marks an event that costs points. Changing the settings for your next level leaves the current recording's signs alone.
 
-The sign gives the direction only. Open **Score breakdown** on your bot's **Record** page for [the points](evolution.md#how-a-cave-contributes-to-the-score). If you set a multiplier to zero, its events have no sign.
+The sign gives the direction only. The game doesn't show the points for a single event. **Score breakdown**, on your bot's **Record** page, shows [the points](evolution.md#how-a-cave-contributes-to-the-score) for the latest champion, averaged over three training caves. She may not be the pilot you are watching. If you set a multiplier to zero, its events have no sign.
 
-In **Compare**, Pip looks happy at progress and checkpoints, proud at the finish, and sad after damage or at zero HP. These expressions describe the flight, not a score.
+In **Compare**, Pip looks happy at progress and checkpoints, proud at the finish, sad after damage or at zero HP, and tired when time runs out. These expressions describe the flight, not a score.
 
 To see a penalty become a reward, [reverse a multiplier](first-run.md#try-a-negative-reward-multiplier). For example, a negative **Damage taken** multiplier makes Pip gasp at a wall, then smile.
 
@@ -61,7 +61,7 @@ The replay works without sound.
 
 ## Read the damage marks
 
-Every mark comes from HP lost in the recording. A touch that costs nothing leaves no mark.
+Every damage mark comes from HP lost in the recording. A touch that costs nothing leaves no mark. The square only shows where a flight stopped.
 
 | Mark | What it means |
 | --- | --- |
@@ -69,7 +69,7 @@ Every mark comes from HP lost in the recording. A touch that costs nothing leave
 | Smoke trail | Pip has 60 HP or less. The smoke gets thicker and darker at 30 or less. |
 | Grooves on the wall, chips on Pip's ring | Where earlier hits landed |
 | Round puff with toy stars | The flight ended at zero HP |
-| Square | The flight stopped, whatever the reason |
+| Square, in **Group** only | This pilot's flight stopped. She may have finished, run out of time, or lost all her HP. |
 
 Running out of time never makes a puff. The marks follow the replay, so moving **Playback position** back removes the later ones. They change nothing in the flight or its score.
 
@@ -81,7 +81,7 @@ Select the sparkle button, **Animated effects**, on the cave. The scenery, spark
 
 ## Hide the health display
 
-Open **Display settings** and clear **Show health bar**. The heart, HP number, and meter disappear from the portrait together. The setting is separate from animated effects, and it never changes a flight or a score. **Results** still shows the final HP.
+Open **Display settings** and clear **Show health bar**. The heart, HP number, and meter disappear from the portrait together. The setting is separate from animated effects, and it never changes a flight or a score. In **Compare**, **Results** still shows each champion's final HP.
 
 ## Follow Pip without sound, colour, or motion
 
@@ -120,6 +120,6 @@ flowchart TD
 
 On scrolling caves, the game records events for one pilot per view as they happen in the simulation. It notes each new tenth of the course, checkpoint, loss of HP, and ending. If several happen close together, the portrait may skip some progress cues or merge repeated scrapes. Her HP still drops at the exact moment of each hit.
 
-[Older single-room levels](bot-memory.md#which-saves-are-compatible) have no event list. There, Pip reacts to recorded HP loss and zero HP, plus a finish in **Compare**. The game does not guess at progress or checkpoints from her position.
+[Older single-room levels](bot-memory.md#which-saves-are-compatible) have no event list. There, Pip reacts to recorded HP loss and zero HP, plus a finish in **Compare**. A complete **Compare** recording can also show **Time up**. The game does not guess at progress or checkpoints from her position.
 
 [Training guide](README.md) · [First run](first-run.md) · [How training runs](architecture.md)

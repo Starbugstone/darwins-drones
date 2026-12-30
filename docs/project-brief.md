@@ -256,7 +256,7 @@ Private leagues, endurance events, achievements, and engineering budgets remain 
 
 The [player guides](training/README.md) were written from the source of this version. Writing them included no browser checks. Check each point on the build you plan to release, in English and French. Correct the guide if the build differs. The [preprod rehearsal](deployment.md#rehearsing-the-first-flight-deck-release) scripts some of these steps in English. It doesn't replace this list.
 
-1. **Older bots.** Open a browser profile that holds several bots, one of them unreadable. Check that nothing is selected in advance and that every bot keeps its progress and look.
+1. **Older bots.** Open a browser profile that holds several bots, one of them unreadable. Check that nothing is selected in advance and that every bot keeps its progress and look. Choose the unreadable one. Check that you can set it aside and then open another.
 2. **One active bot.** Check that you can't switch bots while one is active. Erase it. Check the warning, **Cancel**, and the choice between a new bot and one older bot. Repeat with a second address in the same profile.
 3. **Saves at risk.** Block browser storage, then make a later check of a good save fail. Check that the bar, **Bot**, **Brain**, and **Profile** never call an unchecked bot saved. Where the browser hides why it refused, check [both choices](training/bot-memory.md#play-without-saving), **Try again** and **Play without saving**. Make a save fail in one tab, change or erase the bot in another, then retry in the first. Check that it offers **Reload** and warns about the loss. While saving fails, put a new look on the bot and check that closing the tab asks first.
 4. **Looks and rewards.** Check that a guest can use every starter look and every reward weight, and that no page offers a reward to earn now.
@@ -342,7 +342,7 @@ The game has none of these rewards yet, and nothing can grant one. The red scarf
 - Show no sign-up form. Promise no date, reward, number of bots, or transfer of existing saves. Never suggest that guest play earns something for later.
 - Once registration works, write “Create a free account” in English and “Créer un compte gratuit” in French.
 
-The current invitations in **Results** and **Bot** say that accounts aren't open, but they don't mark each benefit **Planned**. The one in **Results** also says an account will let players open this bot on other devices, which promises a transfer. Correct the wording in a separate game change.
+The current invitations in **Results** and **Bot** say that accounts aren't open, but they don't mark each benefit **Planned**. The one in **Results** also says an account will let players open this bot on other devices, which promises a transfer. The **Record** page shows the same text as **Results**. When a level ends, the bottom bar can show a shorter line that links to **Profile** without saying that accounts aren't open. Correct the wording in a separate game change.
 
 ## Garage capacity (approved backlog)
 

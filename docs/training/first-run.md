@@ -98,7 +98,7 @@ Use each number for the question it can answer.
 
 Always read a finish rate with its count. For one finish in 768 flights, the bottom bar on a wide screen shows **<1%** and **Finishes · 1 / 768**. On any other screen, open **Results** to see the count. The game never rounds one finish down to 0% or one failure up to 100%. With one decimal, the closest readings are **<0.1%** and **>99.9%**.
 
-**Results** shows the eight-cave comparison under **Test caves**. Reloading the page, starting or resuming a level, or changing bots clears it. More training can record a new one.
+**Results** shows the eight-cave comparison under **Test caves**. Reloading the page, starting or resuming a level, or starting over with another bot clears it. More training can record a new one.
 
 Tests and validation do not affect pilot selection. If neither champion finishes, compare **Mean progress**. [Results can vary between runs](results.md).
 
@@ -120,7 +120,7 @@ An invalid value such as `-0.55` blocks a new run. Select **Fix reward values be
 1. Select Nova's name in the header. **Brain** opens on the champion of the last saved generation.
 2. Select a unit on the map to see the weights beside it. On a phone, use the arrows above the map to move one layer at a time.
 3. Select **Compare winners** to see how far each value differs from the first champion's. [Read one change](network-inspector.md#read-a-change-between-champions) under **Matrix**.
-4. Select **Short-term memory** to replay the 16 values from a recorded flight. The recording lasts until you reload the page, start or resume a level, or change bots.
+4. Select **Short-term memory** to replay the 16 values from a recorded flight. The recording lasts until you reload the page, start or resume a level, or start over with another bot. A newer save also replaces or clears it.
 5. Select **Results** in the section bar to see how this champion flew.
 
 The weights can't show whether Nova flies better. [Explore Pip's brain](network-inspector.md) explains what each view can and can't tell you.

@@ -33,7 +33,7 @@ Select a unit on the map to see its bias and the weights beside it. On a phone, 
 | --- | --- | --- |
 | **Learned weights** | All 2,990 weights and biases. They stay fixed during every flight. | Never, once a champion is saved |
 | **Compare winners** | Each value minus an earlier champion's value | In generation 1 of a bot's first level. No earlier champion exists. |
-| **Short-term memory** | The 16 memory values during one recorded flight, with the sensors and boosts | If this champion has no recording, or [the tab has cleared it](#watch-a-recorded-flight) |
+| **Short-term memory** | The 16 memory values during one recorded flight, with the sensors and boosts | If this champion has no complete recording, or [the tab has cleared it](#watch-a-recorded-flight) |
 
 Your choice changes the map. **Learned weights** and **Compare winners** also change the squares under **Matrix**.
 
@@ -90,13 +90,13 @@ Memory belongs to a flight, so the save leaves it out. Pip starts each flight wi
 4. Under **The flight over time**, compare the rows. A brighter sensor row means a longer clear line. Memory values run from −1 to +1. In units **M1** to **M16**, a bar above the line is positive and a bar below it is negative. The two boosts run from 0 to 1, so their bars only rise.
 5. Open **All 32 inputs in this sample** to read each number. **Value** is what the network reads. **Measured** is the same reading in the game. Distances start at Pip's centre. She is 2.5 units wide, so an obstacle 1.25 units away touches her.
 
-The sensors belong to the moment shown. The memory and boosts come from the decision just before it, up to 1/30 of a second earlier.
+The sensors belong to the moment shown. The memory and boosts come from the decision just before it, up to 1/30 of a second earlier. The flight ends at the last sample, so no decision follows its sensor readings.
 
-The recording leaves out Pip's speed, turn rate, and next marker, and the activity of the encoder, gates, and decoder. The page keeps those blank. An older recording may also lack the sensors.
+The recording leaves out Pip's speed, turn rate, and next marker, and the activity of the encoder, gates, and decoder. The page keeps those blank. Every sample must hold all 22 sensor lines. If any are missing, the page rejects the whole recording and still shows the weights.
 
 The champion you have open keeps her recording while you stay on **Brain**. Each new save replaces the recording the tab holds. If that generation has none, the tab holds none. When you reopen **Brain** or select **View the newer champion**, you get the newest champion, with her recording if there is one.
 
-Reloading the page, starting or resuming a level, or changing bots also clears it. To get a new one, train another generation with group graphics on. With them off, only the level's last generation gets one. **Replay memory** on the **Record** page shows the memory values rounded to two decimals.
+Reloading the page, starting or resuming a level, or starting over with another bot also clears it. To get a new one, train another generation with group graphics on. With them off, only the level's last generation gets one. **Replay memory** on the **Record** page shows the memory values rounded to two decimals.
 
 ## Tell test results from training scores
 

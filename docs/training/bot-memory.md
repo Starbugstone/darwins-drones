@@ -36,7 +36,12 @@ If this browser already holds several bots, the game asks **Which bot will you t
 1. Compare each bot's name, look, ID and lifetime generations.
 2. Select one, then select **Train** with its name.
 
-You choose once. To change later, you'd have to [erase the bot you chose](#start-over-with-a-new-bot) and lose its progress. The other bots stay on this device, unchanged and inactive. If the game can't open your choice, nothing changes and you can choose again.
+You choose once. To change later, you'd have to [erase the bot you chose](#start-over-with-a-new-bot) and lose its progress. The other bots stay on this device, unchanged and inactive.
+
+If the game can't open your choice, it changes no saves. The **Bot** panel shows what to do next.
+
+- If the browser couldn't read the save, select **Retry**, then choose again.
+- If the save is incompatible or damaged, select **Keep inactive and start over…** and confirm. The save stays on this device. You can then pick another under **Or bring back an older bot**. The save you set aside stays in that list, but it still won't open.
 
 If the browser allows no saves, or you choose to [play without saving](#play-without-saving), your bot lasts as long as the tab. The **Bot** panel and **Profile** both say so. **Profile** also warns you when your latest progress isn't saved, or when the game couldn't check your save.
 
@@ -77,7 +82,7 @@ History keeps the previous level's saved results. You cannot restore its pilots 
 
 For example, a bot with 12 lifetime generations and two in this level inherited 10. Resuming keeps that number. Continuing starts the next level with 12 inherited generations.
 
-Each bot starts with two screens. Every five completed generations unlock one more screen for future [training courses](levels.md), up to six at 20 generations. The game checks the selected bot's limit again when you start a new level. Unlocking a screen leaves the active course unchanged. These limits apply to local practice only.
+Each bot starts with two screens. Every five completed generations unlock one more screen for future [training courses](levels.md), up to six at 20 generations. The game checks your bot's limit again when you start a new level. Unlocking a screen leaves the active course unchanged. These limits apply to local practice only.
 
 A generation counts toward this limit when the tab receives its checkpoint. A summary alone cannot unlock a screen. Each level allows 16 to 1,024 pilots and 1 to 100 generations.
 
@@ -113,7 +118,7 @@ With 256 pilots, the weights alone take 3,061,760 bytes at 2,990 four-byte weigh
 
 The saved history restores the chart and **Generation 1 training** counts. **Latest validation** shows the most recent saved batch of three caves. It lists the starting population, this level's first champion, and the champion from that validation generation. A level with fewer than ten completed generations has no validation batch.
 
-Reloading the page, starting or resuming a level, or changing bots clears group tracks, the [comparison on screen](architecture.md#which-champions-you-are-watching), **Replay memory**, and the eight-cave **Champion comparison** statistics. Resumed training can produce a new comparison. The [training rates](architecture.md#what-the-rates-measure) exclude restored generations, even when their summaries contain flight times.
+Reloading the page, starting or resuming a level, or starting over with another bot clears group tracks, the [comparison on screen](architecture.md#which-champions-you-are-watching), **Replay memory**, and the eight-cave **Champion comparison** statistics. Resumed training can produce a new comparison. The [training rates](architecture.md#what-the-rates-measure) exclude restored generations, even when their summaries contain flight times.
 
 On resume, the engine restores the champions from generation 1 and every tenth generation, plus the previous level's winner when present. If validation remains, it rebuilds a fresh level's starting population from the seed. A continued level stores its starting population while validation still needs it. **Next level** checks the entire checkpoint and uses only the ranked population to start the new level.
 
@@ -143,16 +148,16 @@ Keep the tab open. A notice on the **Training** page says what this tab alone st
 
 | Message | What to do |
 | --- | --- |
-| **Check save** | You see this in **Bot** or, on a wide screen, beside the bot's name in the bottom bar. The bot was saved before, but the latest check failed or the latest generation was missed. Open **Bot** and follow the message there. |
+| **Check save** | You see this under the bot's name on its own pages or, on a wide screen, in the bottom bar. After a missed generation, **Bot** shows it too. The bot was saved before, but the latest check failed or the latest generation was missed. Open **Bot** and follow the message there. |
 | **Saving…** | Wait for **Saved here**. A retry keeps the unsaved warning until the write succeeds. |
 | **Latest generation not saved** | The worker sent a summary without a checkpoint. The previous checkpoint still applies. The worker tries again at the next generation boundary. **Retry save** cannot recreate a missing checkpoint. |
 | **This tab only** or **Storage full** | If storage is full, free some space on your device. Choose **Retry save** to write the newest checkpoint and edits. The game also retries automatically when a later generation produces a checkpoint, even with group graphics off. If training has ended, use the button. |
 | **Couldn’t read the bots in this browser** in **Bot**, or **Couldn’t read your saves** in the bottom bar | Select **Retry** or **Try again**. Training stays blocked until the read succeeds. No save was changed. If you also see **Play without saving**, [read what it does](#play-without-saving) before you choose it. |
 | **Couldn’t open your saves** in **Bot** | The browser may be blocking storage. [Try again or play without saving](#play-without-saving). |
-| **Couldn’t check this save** | Another tab may have changed this bot, or the browser couldn't read its saves. Select **Try again**. If this tab has no unsaved progress, that opens the latest save. If it does, the tab keeps that progress. You see the next message if another tab changed or erased the bot. |
+| **Couldn’t check this save** in the bottom bar, or **Another tab may have changed this bot** in **Bot** | The browser may also have failed to read the saves. Select **Try again** or **Retry**. If this tab has no unsaved progress, that opens the latest save. If it does, the tab keeps that progress. You see the next message if another tab changed or erased the bot. |
 | **Another tab changed this bot** in **Bot**, or **Changed in another tab** in the bottom bar | Select **Reload the page** or **Reload** to open what the browser now holds. Until then, this tab keeps its copy, but no retry can save it. Reloading loses its unsaved progress. The game can't merge the two histories. |
 | **This browser doesn’t allow saves** | Keep the tab open for as long as you want the bot. Closing or reloading it loses the bot. |
-| **This save is incompatible or damaged** in **Bot**, or **This save can’t be used** in the bottom bar | Select **Keep inactive and start over…** to set the save aside and start one new bot. The game never erases it. |
+| **This save is incompatible or damaged** in **Bot**, or **This save can’t be used** in the bottom bar | Select **Keep inactive and start over…** to set the save aside. You can then start one new bot or [bring back an older one](#one-bot-without-an-account). The game never erases the save. |
 
 ### Play without saving
 
@@ -187,7 +192,7 @@ Opening a generator 3 save prepares a separate scrolling draft. **Resume this le
 
 A save can pass the browser checks and still fail the engine checks. Both actions reject generator 2 saves, version 1 checkpoints, and scrolling saves with motion 2 or rewards 2.
 
-If you see **This save is incompatible with this version’s game rules**, you can still read the bot's saved history. The game blocks training, renaming, and appearance changes for that bot. In **Bot**, select **Keep inactive and start over…** to start a new one. The rejected save stays intact.
+If you see **This save is incompatible with this version’s game rules**, you can still read the bot's saved history. The game blocks training, renaming, and appearance changes for that bot. In **Bot**, select **Keep inactive and start over…** to set it aside. You can then start a new bot or bring back an older one. The rejected save stays intact.
 
 The storage unit tests simulate failed commits, mismatched records, and conflicting writes. They use a test double for IndexedDB. They do not measure how much space a browser will allow or how long it will retain a save.
 
