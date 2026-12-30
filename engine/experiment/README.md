@@ -356,7 +356,8 @@ A fresh plan rebuilds its initial pilots from the seed. A continuation also
 stores its initial group while validation remains, then only the prior
 winner. So the usual save holds two groups: after generations 1 to 9 of a
 continued ten-generation plan it takes 13.7 MB with 256 pilots, or 54.8 MB
-with 1,024. With one group, the same populations take 6.9 MB and 27.4 MB. Saves omit frames, working memory, partial trials, and score history.
+with 1,024. With one group, the same populations take 6.9 MB and 27.4 MB.
+Saves omit frames, working memory, partial trials, and score history.
 
 ## Verification
 
