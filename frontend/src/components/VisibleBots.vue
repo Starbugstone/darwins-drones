@@ -48,6 +48,10 @@ input[type=number] {
   border-radius: .55rem;
   text-align: center;
 }
+/* The number stays when the slider has no room beside the timeline. Training.vue gives the timeline its own row below 54rem. */
+@media (min-width: 60.01rem) and (min-height: 33.01rem) {
+  @container flight (54.01rem <= width <= 58.75rem) { input[type=range] { display: none; } }
+}
 @container flight (max-width: 42rem) {
   .visible-bots { flex: 1; flex-wrap: wrap; justify-content: flex-end; }
   input[type=range] { display: none; }

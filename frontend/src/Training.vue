@@ -316,6 +316,7 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
             <option v-for="rate in [0.25, 0.5, 1, 2]" :key="rate" :value="rate">{{ rate.toLocaleString(lang) }}×</option>
           </select>
         </div>
+        <div v-else-if="session.active" class="timeline" />
         <div class="tools">
           <VisibleBots v-if="!comparing" :model-value="visible" :population="config.population"
             :lang @update:model-value="session.setVisible" />
@@ -455,6 +456,7 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
 .switcher button:last-child { border-radius: 0 .45rem .45rem 0; }
 .switcher .available { color: var(--amber); }
 .timeline { flex: 1; display: flex; align-items: center; gap: .75rem; min-width: 0; }
+.timeline:empty { display: none; }
 .timeline > button { flex: none; width: 2.5rem; padding: 0; color: var(--cyan); font-size: 1rem; }
 .scrub { position: relative; flex: 1; min-width: 4rem; }
 .scrub input { display: block; appearance: none; width: 100%; height: 2.5rem; margin: 0; background: none; cursor: pointer; }
@@ -533,6 +535,12 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
   .newest { grid-area: 1 / 2 / span 2; }
   .waiting { grid-area: 1 / 1 / span 2; }
   .deferred { grid-column: 1 / -1; }
+  /* Beside an open panel in a small window, the timeline takes its own row. It is there before the first flight too. */
+  @container flight (max-width: 54rem) {
+    .controls { flex-wrap: wrap; }
+    .timeline { order: -1; flex: 1 1 100%; min-height: 2.5rem; }
+    .timeline:empty { display: flex; }
+  }
 }
 /* Phones, and any window too short for a dock: one page, with the panel's tabs under the cave. */
 @media (max-width: 60rem), (max-height: 33rem) {
