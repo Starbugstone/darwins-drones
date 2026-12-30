@@ -535,11 +535,28 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
   .newest { grid-area: 1 / 2 / span 2; }
   .waiting { grid-area: 1 / 1 / span 2; }
   .deferred { grid-column: 1 / -1; }
+  /* The note about a single pilot takes a line under the controls instead of covering the timeline. */
+  .controls:has(small) { flex-wrap: wrap; column-gap: .5rem; }
+  .controls:has(small) .tools, .controls:has(small) :deep(.visible-bots) { display: contents; }
+  .controls:has(small) :deep(label) { margin-left: auto; }
+  .controls:has(small) :deep(small) { order: 1; flex: 1 1 100%; max-width: none; text-align: right; }
   /* Beside an open panel in a small window, the timeline takes its own row. It is there before the first flight too. */
-  @container flight (max-width: 54rem) {
+  @container flight (max-width: 53rem) {
     .controls { flex-wrap: wrap; }
     .timeline { order: -1; flex: 1 1 100%; min-height: 2.5rem; }
     .timeline:empty { display: flex; }
+  }
+  /* Larger text needs these to stay on two rows. */
+  @container flight (max-width: 36rem) {
+    .controls { column-gap: .4rem; }
+    .switcher button { padding-inline: .35rem; }
+    .tools, .tools :deep(.visible-bots) { gap: .3rem; }
+    .tools :deep(input[type=number]) { width: 2.9rem; }
+  }
+  @container flight (max-width: 28rem) {
+    .tools { display: contents; }
+    .timeline { flex-basis: 60%; }
+    .tools :deep(.sound) { order: -1; }
   }
 }
 /* A finger needs a taller replay button, so the two lines leave room for it from the start. */
