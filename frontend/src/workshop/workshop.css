@@ -69,6 +69,9 @@
   }
   & .dw-tools button:focus-visible { z-index: 1; }
   & .dw-tools svg { width: 1.2em; height: 1.2em; }
+  & [data-speaker="waiting"] .dw-waves { opacity: .5; }
+  & .dw-sound { margin: 0; color: var(--dw-amber); font-size: .84em; line-height: 1.5; text-align: center; text-wrap: balance; }
+  & .dw-sound:not(:empty) { margin-top: .5em; }
 
   /* A reward on trial must not look like one she owns. */
   &.dw-trying .dw-halo { filter: grayscale(.85); opacity: .5; }

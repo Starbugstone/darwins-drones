@@ -1,4 +1,5 @@
 import { makeClip } from '../sound/clips'
+import { useSpeaker } from '../sound/speaker'
 import { lineMs, lines, swell, type Line, type Syllable, type Vowel } from './lines'
 
 const rate = 24000
@@ -47,51 +48,37 @@ export function speak(line: Line, variation = 0) {
   return samples
 }
 
-/** Opens one audio context on the player's first gesture here. Lines are
- * played as they happen or not at all, so nothing is left to catch up on. */
-export function createVoice(options: { level: () => number; silent: () => boolean }) {
-  let context: AudioContext | undefined
-  let failed = false, disposed = false
-  let variation = 0
+/** Pip's words in the Workshop. Lines are played as they happen or not at all,
+ * so nothing is left to catch up on. Call it from a component's setup. */
+export function createVoice() {
+  const speaker = useSpeaker()
+  let variation = 0, asked = 0
   const clips = new Map<string, AudioBuffer>()
-  const live = new Set<{ source: AudioBufferSourceNode; gain: GainNode }>()
+  const live = new Set<{ context: AudioContext; source: AudioBufferSourceNode; gain: GainNode }>()
 
-  function hush() {
-    for (const { source, gain } of live) {
-      if (context?.state === 'running') {
+  /** Ends the line she is saying, and drops one that waits for the speaker to open. */
+  function hush(immediate = false) {
+    asked++
+    for (const { context, source, gain } of live) {
+      if (immediate) source.stop()
+      else {
         gain.gain.setTargetAtTime(0, context.currentTime, .004)
         source.stop(context.currentTime + .03)
-      } else source.stop()
+      }
     }
     live.clear()
   }
+  speaker.join(hush)
 
-  const quiet = () => disposed || document.hidden || options.silent() || !options.level()
-
-  function unlock() {
-    if (failed || disposed || options.silent() || context?.state === 'running') return
-    try {
-      if (!context) {
-        context = new AudioContext()
-        // An interruption drops the line instead of finishing it minutes later.
-        context.onstatechange = () => { if (context?.state !== 'running') hush() }
-      }
-      void context.resume().catch(() => {})
-    } catch {
-      failed = true
-    }
-  }
-
-  function begin(key: string, make: (open: AudioContext) => AudioBuffer, startIn: number, offset: number, strength: number) {
-    if (!context) return
+  function begin(context: AudioContext, key: string, make: () => AudioBuffer, startIn: number, offset: number, strength: number) {
     let buffer = clips.get(key)
-    if (!buffer) clips.set(key, buffer = make(context))
+    if (!buffer) clips.set(key, buffer = make())
     if (offset >= buffer.duration) return
     const source = context.createBufferSource(), gain = context.createGain()
     source.buffer = buffer
-    gain.gain.value = strength * options.level()
+    gain.gain.value = strength * speaker.levels.voice / 100
     source.connect(gain).connect(context.destination)
-    const sound = { source, gain }
+    const sound = { context, source, gain }
     source.onended = () => {
       source.disconnect()
       gain.disconnect()
@@ -101,59 +88,42 @@ export function createVoice(options: { level: () => number; silent: () => boolea
     source.start(context.currentTime + startIn, offset)
   }
 
-  function word(line: Line, index: number) {
-    return (open: AudioContext) => {
+  function word(context: AudioContext, line: Line, index: number) {
+    return () => {
       const samples = speak(line, index)
-      const buffer = open.createBuffer(1, samples.length, rate)
+      const buffer = context.createBuffer(1, samples.length, rate)
       buffer.getChannelData(0).set(samples)
       return buffer
     }
   }
 
   function say(line: Line, startIn: number, idle: boolean) {
-    if (quiet() || !context) return 0
-    const index = variation++ % 3
-    const strength = idle ? .5 : .95
-    if (context.state === 'running') {
-      hush()
-      begin(line + index, word(line, index), startIn / 1000, 0, strength)
+    const context = speaker.output()
+    // Idle chatter never waits for the speaker.
+    if (!speaker.on || !speaker.levels.voice || (idle && !context)) return 0
+    hush()
+    const index = variation++ % 3, strength = idle ? .5 : .95
+    if (context) {
+      begin(context, line + index, word(context, line, index), startIn / 1000, 0, strength)
       return (context.outputLatency || context.baseLatency || 0) * 1000
     }
-    if (idle) return 0
     // The gesture that changed her look may also be the one that opens the
     // speaker. Join the line already in progress, unless it is nearly over.
-    const asked = performance.now()
-    void context.resume().then(() => {
-      const late = performance.now() - asked - startIn
-      if (quiet() || late > 220) return
-      hush()
-      begin(line + index, word(line, index), Math.max(0, -late) / 1000, Math.max(0, late) / 1000, strength)
-    }).catch(() => {})
+    const mine = asked, from = performance.now()
+    void speaker.opened().then(open => {
+      const late = performance.now() - from - startIn
+      if (!open || open !== speaker.output() || mine !== asked || late > 220) return
+      begin(open, line + index, word(open, line, index), Math.max(0, -late) / 1000, Math.max(0, late) / 1000, strength)
+    })
     return 0
   }
 
   /** A crystal ring, heard as an accessory lands. */
   function chime(startIn: number) {
-    if (quiet() || context?.state !== 'running') return
-    begin('gate', open => makeClip(open, 'gate'), Math.max(0, startIn / 1000 - (context.outputLatency || 0)), 0, .8)
+    const context = speaker.output()
+    if (!context || !speaker.levels.voice) return
+    begin(context, 'gate', () => makeClip(context, 'gate'), Math.max(0, startIn / 1000 - (context.outputLatency || 0)), 0, .8)
   }
 
-  /** Nothing here plays in the background. The next gesture wakes it. */
-  function sleep() {
-    hush()
-    void context?.suspend().catch(() => {})
-  }
-
-  function dispose() {
-    hush()
-    disposed = true
-    const old = context
-    context = undefined
-    if (old && old.state !== 'closed') {
-      old.onstatechange = null
-      void old.close().catch(() => {})
-    }
-  }
-
-  return { unlock, say, chime, hush, sleep, dispose }
+  return { say, chime, hush() { hush() } }
 }

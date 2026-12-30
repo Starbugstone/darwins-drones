@@ -5,43 +5,21 @@ import SoundControls from '../components/SoundControls.vue'
 import { makeClip, type Clip } from './clips'
 import { useFlightSound } from './index'
 import { createMixer, type Levels } from './mixer'
+import { fakeBrowser, fakeDevice, settle, soundButton } from './testSpeaker'
 
 const levels: Levels = { voice: 100, impacts: 100, gates: 100, engine: 100, cave: 100 }
-const parameter = () => ({ value: 1, setTargetAtTime: vi.fn() })
-function audio() {
-  const sources: ReturnType<typeof source>[] = []
-  function source() {
-    return { start: vi.fn(), stop: vi.fn(), playbackRate: parameter(), connect: (node: GainNode) => node, loop: false,
-      buffer: null as AudioBuffer | null }
-  }
-  return {
-    sources, currentTime: 0, state: 'running', onstatechange: null as (() => void) | null,
-    resume: vi.fn().mockResolvedValue(undefined), close: vi.fn().mockResolvedValue(undefined),
-    createGain: () => ({ gain: parameter(), connect() {} }),
-    createBuffer: vi.fn((_channels: number, length: number) => {
-      const samples = new Float32Array(length)
-      return { getChannelData: () => samples }
-    }),
-    createBufferSource() {
-      const node = source()
-      sources.push(node)
-      return node
-    },
-  }
-}
+const choice = 'darwins-drones.workshop.v1'
 
 function setup() {
-  const device = audio()
-  const create = vi.fn(function () { return device })
-  const store = new Map<string, string>()
-  vi.stubGlobal('AudioContext', create)
-  vi.stubGlobal('window', Object.assign(new EventTarget(), {
-    localStorage: { getItem: store.get.bind(store), setItem: store.set.bind(store) },
-  }))
-  vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false }))
+  const browser = fakeBrowser()
   const scope = effectScope()
-  const open = () => scope.run(useFlightSound)!
-  return { device, create, store, scope, open }
+  /** Opens or reloads the game on the flight page. */
+  const open = () => {
+    const speaker = browser.visit()
+    return { speaker, sound: scope.run(useFlightSound)! }
+  }
+  const button = (lang: 'en' | 'fr' = 'en') => renderToString(h(SoundControls, { lang }))
+  return { ...browser, browser, scope, open, button }
 }
 
 afterEach(() => {
@@ -50,7 +28,7 @@ afterEach(() => {
 })
 
 it('has prompt, finite, distinct attacks and gives all channels headroom together', () => {
-  const context = audio() as unknown as BaseAudioContext
+  const context = fakeDevice() as unknown as BaseAudioContext
   const voices: Clip[] = ['happy', 'surprised', 'proud', 'sad', 'tired']
   function peak(clip: Clip) {
     const data = makeClip(context, clip).getChannelData(0)
@@ -65,7 +43,7 @@ it('has prompt, finite, distinct attacks and gives all channels headroom togethe
 })
 
 it('uses signed progress, independent gate and impact cues, and a single prioritised voice', () => {
-  const context = audio()
+  const context = fakeDevice()
   const mixer = createMixer(context as unknown as BaseAudioContext, levels)
   mixer.play('progress', 0)
   expect(context.sources).toHaveLength(0)
@@ -86,7 +64,7 @@ it('uses signed progress, independent gate and impact cues, and a single priorit
 })
 
 it('matches inverted rewards and neutral replay events, with varied gasps for repeated hits', () => {
-  const context = audio()
+  const context = fakeDevice()
   const output = context as unknown as BaseAudioContext
   const mixer = createMixer(output, { ...levels, impacts: 0, gates: 0 })
   mixer.play('finish', -1)
@@ -107,7 +85,7 @@ it('matches inverted rewards and neutral replay events, with varied gasps for re
 })
 
 it('lets a checkpoint chirp follow a gasp while retaining the two physical sounds', () => {
-  const context = audio()
+  const context = fakeDevice()
   const output = context as unknown as BaseAudioContext
   const mixer = createMixer(output, levels)
   mixer.play('impact', -1)
@@ -122,9 +100,10 @@ it('lets a checkpoint chirp follow a gasp while retaining the two physical sound
 })
 
 it.each(['progress', 'checkpoint'] as const)('chirps for unscored Compare %s but respects zero-weight Group events', async cue => {
-  const { open, device, scope } = setup()
-  const sound = open()
-  await sound.toggle()
+  const { open, gesture, devices, scope } = setup()
+  const { sound } = open()
+  await gesture()
+  const [device] = devices
   sound.play(cue, 0)
   const physical = cue === 'checkpoint' ? 1 : 0
   expect(device.sources).toHaveLength(physical)
@@ -136,15 +115,97 @@ it.each(['progress', 'checkpoint'] as const)('chirps for unscored Compare %s but
   scope.stop()
 })
 
-it('never allocates audio before a gesture and follows only one pilot, releasing loops before the finish tail', async () => {
-  vi.useFakeTimers()
-  const { open, create, device, scope } = setup()
-  const sound = open()
+it.each([
+  ['en', 'Sound is on. It starts when you click, tap or press a key.', 'Mute sound'],
+  ['fr', 'Le son est activé. Il démarre dès que vous cliquez, touchez l’écran ou appuyez sur une touche.', 'Couper le son'],
+] as const)('is on for a new player, and starts with the first gesture anywhere in %s', async (lang, waiting, mute) => {
+  const { open, press, gesture, activation, create, devices, store, button, scope } = setup()
+  const { speaker, sound } = open()
   sound.flight(true, 1, 1)
   sound.play('impact', -1)
+  let html = await button(lang)
+  expect(html).toContain('aria-pressed="true"')
+  expect(html).toContain('data-speaker="waiting"')
+  expect(html).toContain(`title="${waiting}"`)
+  expect(html).toMatch(/role="status"[^>]*><\/span>/)
+  // A touch only counts once it can no longer become a scroll.
+  window.dispatchEvent(new Event('pointerdown'))
+  expect(activation.isActive).toBe(false)
   expect(create).not.toHaveBeenCalled()
-  await sound.toggle()
-  expect(device.sources).toHaveLength(0)
+
+  press('pointerup')
+  await gesture('click')
+  expect(create).toHaveBeenCalledOnce()
+  expect(speaker.status).toBe('on')
+  expect(sound.enabled.value).toBe(true)
+  // What happened before stays unheard.
+  expect(devices[0].sources).toHaveLength(0)
+  html = await button(lang)
+  expect(html).toContain('aria-pressed="true"')
+  expect(html).toContain(`title="${mute}"`)
+  expect(store.size).toBe(0)
+  scope.stop()
+})
+
+it('leaves a first press on a sound button to that button', async () => {
+  const { open, gesture, create, scope } = setup()
+  const { speaker } = open()
+  for (const type of ['pointerdown', 'pointerup', 'click', 'keydown']) await gesture(type, soundButton)
+  expect(create).not.toHaveBeenCalled()
+  speaker.toggle()
+  await settle()
+  expect(speaker.status).toBe('off')
+  await gesture()
+  expect(create).not.toHaveBeenCalled()
+  scope.stop()
+})
+
+it('remembers the player’s choice, off and on again, for the whole game', async () => {
+  const { open, gesture, create, store, button, scope } = setup()
+  // Saved by the Workshop when it had its own sound button.
+  store.set(choice, '{"muted":true,"paused":true}')
+  let { speaker } = open()
+  expect(await button()).toContain('aria-pressed="false"')
+  expect(await button()).toContain('title="Enable sound"')
+  await gesture()
+  expect(create).not.toHaveBeenCalled()
+
+  speaker.toggle()
+  await settle()
+  expect(speaker.status).toBe('on')
+  expect(JSON.parse(store.get(choice)!)).toEqual({ muted: false, paused: true })
+  speaker = open().speaker
+  expect(speaker.status).toBe('waiting')
+  await gesture()
+  expect(speaker.status).toBe('on')
+
+  speaker.toggle()
+  expect(JSON.parse(store.get(choice)!)).toEqual({ muted: true, paused: true })
+  expect(open().speaker.status).toBe('off')
+  scope.stop()
+})
+
+it('is on for this visit when the browser blocks or garbles what it saved', async () => {
+  const { browser, open, gesture, store, scope } = setup()
+  for (const broken of ['{', 'null', '7', '{"muted":"yes"}']) {
+    store.set(choice, broken)
+    expect(open().speaker.on).toBe(true)
+    expect(store.get(choice)).toBe(broken)
+  }
+  browser.blocked = true
+  const { speaker } = open()
+  await gesture()
+  expect(speaker.status).toBe('on')
+  speaker.toggle()
+  expect(speaker.status).toBe('off')
+  scope.stop()
+})
+
+it('follows only one pilot, releasing loops before the finish tail', async () => {
+  const { open, gesture, devices, scope } = setup()
+  const { sound } = open()
+  await gesture()
+  const [device] = devices
   sound.flight(true, 1, -1)
   expect(device.sources).toHaveLength(1)
   for (let i = 0; i < 10; i++) sound.flight(true, 2, i / 10)
@@ -153,113 +214,142 @@ it('never allocates audio before a gesture and follows only one pilot, releasing
   sound.play('finish', 1)
   sound.flight(false, 1, -1)
   expect(device.sources.map(s => s.stop.mock.calls.length)).toEqual([1, 1, 0, 0])
-  sound.stop()
-  sound.stop()
-  expect(device.sources.every(s => s.stop.mock.calls.length === 1)).toBe(true)
   scope.stop()
-  vi.advanceTimersByTime(30)
-  expect(device.close).toHaveBeenCalledOnce()
+  expect(device.sources.every(s => s.stop.mock.calls.length === 1)).toBe(true)
 })
 
-it('silences running and incoming cues on hide, page exit and explicit mute', async () => {
-  const { open, device, scope } = setup()
-  const sound = open()
-  await sound.toggle()
+it('falls silent when muted, hidden or left, and comes back without a gesture when the tab does', async () => {
+  vi.useFakeTimers()
+  const { open, gesture, hide, devices, create, store, scope } = setup()
+  const { speaker, sound } = open()
+  await gesture()
+  const [device] = devices
+  const allStopped = () => device.sources.every(s => s.stop.mock.calls.length === 1)
   sound.play('timeout', 0)
-  Object.assign(document, { hidden: true })
-  document.dispatchEvent(new Event('visibilitychange'))
-  expect(device.sources[0].stop).toHaveBeenCalledOnce()
+  await hide(true)
+  expect(allStopped()).toBe(true)
   sound.play('finish', 1)
   sound.flight(true, 1, .2)
   expect(device.sources).toHaveLength(1)
-  Object.assign(document, { hidden: false })
+  // The fade ends first.
+  expect(device.suspend).not.toHaveBeenCalled()
+  vi.advanceTimersByTime(40)
+  expect(device.suspend).toHaveBeenCalledOnce()
+  await hide(false)
+  expect(speaker.status).toBe('on')
   sound.flight(true, 1, .2)
-  window.dispatchEvent(new Event('pagehide'))
-  expect(device.sources.every(s => s.stop.mock.calls.length === 1)).toBe(true)
-  await sound.toggle()
-  sound.play('checkpoint', 1)
   expect(device.sources).toHaveLength(3)
+  window.dispatchEvent(new Event('pagehide'))
+  expect(allStopped()).toBe(true)
+  await gesture()
+  sound.play('checkpoint', 1)
+  expect(device.sources).toHaveLength(5)
+  expect(store.size).toBe(0)
+  speaker.toggle()
+  expect(allStopped()).toBe(true)
+  await hide(true)
+  await hide(false)
+  sound.play('checkpoint', 1)
+  expect(speaker.status).toBe('off')
+  expect(device.sources).toHaveLength(5)
+  expect(create).toHaveBeenCalledOnce()
   scope.stop()
 })
 
 it.each([
-  ['en', 'suspended', 'Sound interrupted', 'Enable sound'],
-  ['fr', 'interrupted', 'Son interrompu', 'Activer le son'],
-] as const)('requires a new gesture after an interruption in %s', async (lang, state, hint, title) => {
-  const { open, device, create, scope } = setup()
-  const sound = open()
-  await sound.toggle()
+  ['en', 'suspended', 'Sound interrupted. It comes back when you click, tap or press a key.', 'Enable sound'],
+  ['fr', 'interrupted', 'Son interrompu. Il revient dès que vous cliquez, touchez l’écran ou appuyez sur une touche.', 'Activer le son'],
+] as const)('says that the browser interrupted it, and recovers with the next gesture in %s', async (lang, state, hint, title) => {
+  const { open, gesture, devices, store, button, scope } = setup()
+  const { speaker, sound } = open()
+  await gesture()
+  const [device] = devices
   sound.flight(true, 1, .5)
   sound.play('progress', 1)
-  expect(await renderToString(h(SoundControls, { lang, sound }))).toContain('role="status"')
   const stale = device.onstatechange!
   device.state = state
   stale()
   expect(sound.enabled.value).toBe(false)
   expect(device.close).toHaveBeenCalledOnce()
   for (const source of device.sources) expect(source.stop).toHaveBeenCalledWith(0)
-  const html = await renderToString(h(SoundControls, { lang, sound }))
+  const html = await button(lang)
   expect(html).toContain(hint)
   expect(html).toContain(`title="${title}"`)
   expect(html).toContain('aria-pressed="false"')
-  device.state = 'running'
   sound.play('finish', 1)
   expect(device.sources).toHaveLength(3)
-  const fresh = audio()
-  create.mockImplementationOnce(function () { return fresh })
-  await sound.toggle()
-  device.state = 'closed'
+  // It was the browser's doing, so it isn't kept as the player's choice.
+  expect(speaker.on).toBe(true)
+  expect(store.size).toBe(0)
+
+  await gesture('keydown')
   stale()
-  expect(sound.enabled.value).toBe(true)
-  expect(fresh.sources).toHaveLength(0)
+  expect(speaker.status).toBe('on')
+  expect(await button(lang)).not.toContain(hint)
+  expect(devices).toHaveLength(2)
+  expect(devices[1].sources).toHaveLength(0)
   sound.play('progress', 1)
-  expect(fresh.sources).toHaveLength(1)
+  expect(devices[1].sources).toHaveLength(1)
   scope.stop()
 })
 
-it('persists validated independent levels without restoring autoplay and tolerates blocked storage', async () => {
-  const { open, device, store, scope } = setup()
-  const key = 'darwins-drones.sound.v1'
-  store.set(key, '{"engine":0,"voice":105,"impacts":"0","cave":12}')
-  const sound = open()
-  expect(sound.levels).toMatchObject({ engine: 0, voice: 75, impacts: 65, cave: 12 })
-  await sound.toggle()
+it('persists validated independent levels and tolerates blocked storage', async () => {
+  const { browser, open, gesture, devices, store, scope } = setup()
+  store.set('darwins-drones.sound.v1', '{"engine":0,"voice":105,"impacts":"0","cave":12}')
+  const { speaker, sound } = open()
+  expect(speaker.levels).toMatchObject({ engine: 0, voice: 75, impacts: 65, cave: 12 })
+  await gesture()
   sound.flight(true, 1, 1)
-  sound.setLevel('cave', 0)
-  expect(device.sources[0].stop).toHaveBeenCalledOnce()
-  sound.setLevel('voice', 0)
+  speaker.setLevel('cave', 0)
+  expect(devices[0].sources[0].stop).toHaveBeenCalledOnce()
+  speaker.setLevel('voice', 0)
   sound.play('impact', -1)
-  expect(device.sources).toHaveLength(2)
-  const restored = open()
-  expect(restored.enabled.value).toBe(false)
-  expect(restored.levels).toMatchObject({ engine: 0, voice: 0, cave: 0 })
-  Object.defineProperty(window, 'localStorage', { get() { throw new Error('denied') } })
-  const fallback = open()
+  expect(devices[0].sources).toHaveLength(2)
+  expect(open().speaker.levels).toMatchObject({ engine: 0, voice: 0, cave: 0 })
+  browser.blocked = true
+  const fallback = open().speaker
   fallback.setLevel('voice', 89)
   expect(fallback.levels.voice).toBe(89)
   scope.stop()
 })
 
-it('survives denied, missing, and stalled unlocks without replaying missed events', async () => {
+it('says that sound is unavailable only to a player who pressed the button, and still saves it as on', async () => {
   vi.useFakeTimers()
-  const { open, device, scope } = setup()
-  const sound = open()
-  device.resume.mockRejectedValueOnce(new Error('blocked'))
-  await sound.toggle()
-  expect(sound.status.value).toBe('unavailable')
+  const { open, gesture, create, store, button, scope } = setup()
+  const { speaker, sound } = open()
+  const fail = () => create.mockImplementationOnce(function () { throw new Error('no device') })
+  fail()
+  await gesture()
+  expect(speaker.status).toBe('waiting')
+  expect(await button()).not.toContain('unavailable')
+
+  speaker.toggle()
+  fail()
+  speaker.toggle()
+  await settle()
+  expect(speaker.status).toBe('unavailable')
+  expect(await button()).toContain('Sound unavailable. Select Sound to try again.')
+  expect(await button('fr')).toContain('Son indisponible. Sélectionnez Son pour réessayer.')
+  expect(await button()).toContain('aria-pressed="false"')
+  expect(JSON.parse(store.get(choice)!)).toEqual({ muted: false, paused: false })
+
+  // A device that never answers is given up, and can't start late.
+  const stuck = fakeDevice()
   let release!: () => void
-  device.resume.mockReturnValueOnce(new Promise<void>(resolve => { release = resolve }))
-  const toggle = sound.toggle()
-  expect(sound.enabled.value).toBe(false)
-  expect(sound.status.value).toBe('starting')
-  vi.advanceTimersByTime(3000)
+  stuck.resume.mockReturnValueOnce(new Promise<void>(resolve => { release = resolve }))
+  create.mockImplementationOnce(function () { return stuck })
+  speaker.toggle()
+  await vi.advanceTimersByTimeAsync(2500)
+  expect(stuck.close).toHaveBeenCalledOnce()
+  stuck.state = 'running'
   release()
-  await toggle
-  expect(sound.enabled.value).toBe(false)
+  await settle()
+  expect(speaker.status).toBe('unavailable')
   sound.play('progress', 1)
-  expect(device.sources).toHaveLength(0)
-  vi.stubGlobal('AudioContext', undefined)
-  await sound.toggle()
-  expect(sound.status.value).toBe('unavailable')
+  expect(stuck.sources).toHaveLength(0)
+
+  await gesture()
+  expect(speaker.status).toBe('on')
+  expect(await button()).not.toContain('unavailable')
   scope.stop()
 })

@@ -2,9 +2,11 @@
 import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, useId, watch } from 'vue'
 import Icon from '../components/Icon.vue'
 import type { Lang, WorkshopPlaces } from '../guest'
+import { useSpeaker } from '../sound/speaker'
+import { soundWords } from '../sound/words'
 import { performer, type Outfit } from './performance'
 import { createScene, type WorkshopScene } from './scene'
-import { readSettings, saveSettings, voiceLevel, type Settings } from './settings'
+import { readSettings, saveSettings } from './settings'
 import { turntable, type View } from './turntable'
 import { createVoice } from './voice'
 
@@ -14,7 +16,6 @@ const props = defineProps<{
   lang: Lang
   reduced: boolean
   effects: boolean
-  muted: boolean
   use2d: boolean
 }>()
 const emit = defineEmits<{ live: [on: boolean] }>()
@@ -24,31 +25,27 @@ const t = computed(() => props.lang === 'fr' ? {
   hint: 'Glissez ou touchez', angle: 'Angle de vue',
   front: 'Face', side: 'Côté', back: 'Dos', top: 'Dessus', under: 'Dessous',
   spoken: { front: 'De face', right: 'De côté, vers la droite', back: 'De dos', left: 'De côté, vers la gauche', top: 'Vue de dessus', under: 'Vue de dessous' },
-  pause: 'Pause', sound: 'Son de l’atelier',
+  pause: 'Pause',
 } : {
   pad: '3D view', keys: 'Arrow keys turn the view, with Shift for bigger steps. Home returns to the front. Enter says hello.',
   hint: 'Drag or tap', angle: 'Viewing angle',
   front: 'Front', side: 'Side', back: 'Back', top: 'Top', under: 'Under',
   spoken: { front: 'Front view', right: 'Side view, facing right', back: 'Back view', left: 'Side view, facing left', top: 'Seen from above', under: 'Seen from below' },
-  pause: 'Pause', sound: 'Workshop sound',
+  pause: 'Pause',
 })
 
-const settings = ref(readSettings())
-const paused = ref(settings.value.paused)
-const silent = computed(() => settings.value.muted || props.muted)
+const speaker = useSpeaker()
+const sound = computed(() => soundWords(props.lang, speaker.status))
+const paused = ref(readSettings().paused)
 const moves = computed(() => props.effects && !props.reduced)
 const animated = computed(() => moves.value && !paused.value)
-function keep(change: Partial<Settings>) {
-  settings.value = { ...settings.value, ...change }
-  saveSettings(settings.value)
-}
 
 const id = useId()
 const host = ref<HTMLElement>(), pad = ref<HTMLElement>()
 const live = ref(false), played = ref(false)
 const facing = ref<View>('front'), spoken = ref('')
 const stand = turntable()
-const voice = createVoice({ level: voiceLevel, silent: () => silent.value })
+const voice = createVoice()
 let pip = performer(voice)
 let scene: WorkshopScene | undefined
 let open = true, onScreen = true
@@ -151,11 +148,6 @@ function pace(ms: number) {
   }
 }
 
-// Browsers only open the speaker during a gesture.
-function unlock() {
-  if (navigator.userActivation?.isActive !== false) voice.unlock()
-}
-
 function lookAt(x: number, y: number, ms = Infinity) {
   const box = host.value?.getBoundingClientRect()
   if (!scene || !animated.value || !box?.width) return
@@ -202,7 +194,6 @@ function drop(event: PointerEvent) {
 }
 /** False when she is too busy with a new look to answer. */
 function greet() {
-  unlock()
   const answered = pip.react('boop', animated.value && live.value)
   wake()
   return answered
@@ -242,21 +233,19 @@ const views = computed(() => [
 
 function togglePause() {
   paused.value = !paused.value
-  keep({ paused: paused.value })
+  saveSettings({ paused: paused.value })
 }
 function toggleSound() {
-  if (props.muted) return
-  keep({ muted: !settings.value.muted })
+  speaker.toggle()
   // The button always gets its chirp, or it would seem broken. In 2D no frame
   // ends her last reaction, so she stays busy with it until the next one.
-  if (!silent.value && !greet()) voice.say('boop', 0, false)
+  if (speaker.on && !greet()) voice.say('boop', 0, false)
 }
 
 watch(() => props.outfit, (outfit, before) => {
   const { reaction, accessory } = outfit
   scene?.dress(outfit, animated.value && !!reaction)
   if (reaction) {
-    unlock()
     pip.react(reaction, animated.value && live.value)
     if (accessory !== before.accessory && accessory !== 'none') voice.chime(live.value && animated.value ? 170 : 0)
   }
@@ -267,7 +256,6 @@ watch(animated, moving => {
   if (!moving) scene?.dress(props.outfit, false)
   wake()
 })
-watch(silent, off => { if (off) voice.hush() })
 watch(() => props.use2d, flat => flat ? stop() : start())
 
 const listening = new AbortController()
@@ -286,15 +274,10 @@ onMounted(() => {
     const { left, top, width, height } = target.getBoundingClientRect()
     lookAt(left + width / 2, top + height / 2, 1400)
   }, options)
-  // Before the editor's own handlers, so the first change can already be heard.
-  view.addEventListener('click', unlock, { ...options, capture: true })
-  view.addEventListener('keydown', unlock, { ...options, capture: true })
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) voice.sleep()
-    else {
-      start()
-      wake()
-    }
+    if (document.hidden) return
+    start()
+    wake()
   }, options)
   sizes = new ResizeObserver(fit)
   sight = new IntersectionObserver(entries => {
@@ -313,7 +296,7 @@ onActivated(() => {
 })
 onDeactivated(() => {
   open = false
-  voice.sleep()
+  voice.hush()
   rest()
 })
 onBeforeUnmount(() => {
@@ -322,7 +305,6 @@ onBeforeUnmount(() => {
   sizes?.disconnect()
   sight?.disconnect()
   stop()
-  voice.dispose()
 })
 </script>
 
@@ -344,12 +326,13 @@ onBeforeUnmount(() => {
       <button v-if="live && moves" type="button" :aria-pressed="paused" data-testid="workshop-pause" @click="togglePause">
         <Icon name="pause" />{{ t.pause }}
       </button>
-      <button type="button" :aria-pressed="!silent" :aria-disabled="muted" data-testid="workshop-sound" @click="toggleSound">
+      <button type="button" :aria-pressed="speaker.lit" :data-speaker="speaker.status" :title="sound.title" data-testid="workshop-sound" @click="toggleSound">
         <svg class="dw-icon" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z" /><path :d="silent ? 'm16 9 5 6m0-6-5 6' : 'M15.5 9q2 3 0 6M18.5 6.5q4 5.5 0 11'" />
-        </svg>{{ t.sound }}
+          <path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z" /><path v-if="speaker.lit" class="dw-waves" d="M15.5 9q2 3 0 6M18.5 6.5q4 5.5 0 11" /><path v-else d="m16 9 5 6m0-6-5 6" />
+        </svg>{{ sound.sound }}
       </button>
     </div>
+    <p class="dw-sound" role="status">{{ sound.message }}</p>
     <p class="dw-sr" role="status">{{ spoken }}</p>
   </Teleport>
 </template>

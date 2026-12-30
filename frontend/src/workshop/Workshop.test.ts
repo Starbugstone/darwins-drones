@@ -1,7 +1,12 @@
+import { createPinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { h, KeepAlive, nextTick, reactive, shallowRef, ssrContextKey } from 'vue'
+import { renderToString } from 'vue/server-renderer'
 import Icon from '../components/Icon.vue'
+import SoundControls from '../components/SoundControls.vue'
 import type { Look, WorkshopContext, WorkshopPlaces } from '../guest'
+import { useSpeaker } from '../sound/speaker'
+import { fakeDevice, settle } from '../sound/testSpeaker'
 import { useBrowserTemplate } from './browserTemplate'
 import { noAccounts, provideAccess, type Access } from './entitlements'
 import type { Pose } from './performance'
@@ -14,7 +19,7 @@ import { createVoice } from './voice'
 import Workshop from './Workshop.vue'
 
 // Mounts the real components and their handlers on a page made of plain
-// objects. The 3D scene and the speaker are recorded instead of played.
+// objects. The 3D scene and Pip's voice are recorded instead of played.
 vi.mock('./scene', () => ({ createScene: vi.fn() }))
 vi.mock('./voice', () => ({ createVoice: vi.fn() }))
 vi.mock('../guest', () => ({ profile: { read: () => ({ look: null, alias: '', persistent: true }), saveLook: vi.fn() } }))
@@ -37,7 +42,7 @@ function scene(canvas: Item) {
   }
 }
 const voice = {
-  say: vi.fn((_line: string, _startIn: number, _idle: boolean) => 0), unlock: vi.fn(), chime: vi.fn(), hush: vi.fn(), sleep: vi.fn(), dispose: vi.fn(),
+  say: vi.fn((_line: string, _startIn: number, _idle: boolean) => 0), chime: vi.fn(), hush: vi.fn(),
 }
 
 beforeEach(() => {
@@ -49,7 +54,7 @@ beforeEach(() => {
   page = Object.assign(new Item(), { hidden: false, createElement: (tag: string) => new Item(tag) })
   vi.stubGlobal('document', page)
   vi.stubGlobal('window', { devicePixelRatio: 3, localStorage: { getItem: (key: string) => store.get(key) ?? null, setItem: store.set.bind(store) } })
-  vi.stubGlobal('navigator', { userActivation: { isActive: true } })
+  vi.stubGlobal('AudioContext', vi.fn(function () { return fakeDevice() }))
   vi.stubGlobal('HTMLElement', Item)
   let id = 0
   vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback) => { frames.set(++id, run); return id })
@@ -87,7 +92,7 @@ const nova: Look = { name: 'Nova', palette: 'mint', expression: 'smile', accesso
 // What the bot page puts in the editor about its bot.
 const about = { wearing: () => 'Nova isn’t wearing it yet.', wear: () => h('button', 'Put this look on Nova') }
 async function open(options: { access?: Access; reduced?: boolean; use2d?: boolean } = {}) {
-  const props = reactive({ lang: 'en' as 'en' | 'fr', large: false, reduced: !!options.reduced, use2d: !!options.use2d, bot: 'a', effects: true, muted: false })
+  const props = reactive({ lang: 'en' as 'en' | 'fr', large: false, reduced: !!options.reduced, use2d: !!options.use2d, bot: 'a', effects: true })
   const page = reactive({ here: true })
   const access = shallowRef(options.access ?? noAccounts)
   const shop = shallowRef<InstanceType<typeof Workshop>>()
@@ -111,6 +116,7 @@ async function open(options: { access?: Access; reduced?: boolean; use2d?: boole
       return () => h(KeepAlive, null, { default: () => page.here ? h(Workshop, { ...props, ref: shop, onLive: live }, about) : h({ render: () => h('aside') }) })
     },
   })
+  app.use(createPinia())
   app.provide(ssrContextKey, {})
   app.mount(new Item())
   unmount = () => app.unmount()
@@ -183,7 +189,6 @@ it('greets on Enter or Space, once however long the key is held', async () => {
   expect(said()).toEqual(['boop'])
   expect(await press(' ')).toBe(true)
   expect(said()).toEqual(['boop', 'boop'])
-  expect(voice.unlock).toHaveBeenCalled()
 })
 
 it('shows each side from its button, and the other side on a second press', async () => {
@@ -307,20 +312,57 @@ it('stands still with reduced motion, and only changes her face for a moment', a
   expect(by('workshop-pause')).toBeUndefined()
 })
 
-it('pauses and mutes on request, and remembers both', async () => {
+it('pauses on request and remembers it', async () => {
   const { click, get } = await open()
   expect(frames.size).toBe(1)
   await click('workshop-pause')
   run(300)
   expect(frames.size).toBe(0)
   expect(get('workshop-pause').props['aria-pressed']).toBe(true)
-  await click('workshop-sound')
-  expect(voice.hush).toHaveBeenCalled()
-  expect(get('workshop-sound').props['aria-pressed']).toBe(false)
-  expect(JSON.parse(store.get('darwins-drones.workshop.v1')!)).toEqual({ muted: true, paused: true })
-  expect(vi.mocked(createVoice).mock.calls[0][0].silent()).toBe(true)
+  expect(JSON.parse(store.get('darwins-drones.workshop.v1')!)).toEqual({ muted: false, paused: true })
   await click('workshop-pause')
   expect(frames.size).toBe(1)
+})
+
+it('shares one sound switch with the flight, and says the same as its button', async () => {
+  const { click, get, places, props } = await open()
+  const speaker = useSpeaker()
+  const flight = () => renderToString(h(SoundControls, { lang: props.lang }))
+  const same = async (status: string, pressed: boolean) => {
+    await settle()
+    const button = get('workshop-sound'), html = await flight()
+    expect(speaker.status).toBe(status)
+    expect(button.props['aria-pressed']).toBe(pressed)
+    expect(button.props['data-speaker']).toBe(status)
+    for (const shown of [`aria-pressed="${pressed}"`, `data-speaker="${status}"`, `title="${button.props.title}"`]) expect(html).toContain(shown)
+  }
+  const saved = () => JSON.parse(store.get('darwins-drones.workshop.v1')!).muted
+  await same('waiting', true)
+  await click('workshop-sound')
+  await same('off', false)
+  expect(saved()).toBe(true)
+
+  const failed = 'Sound unavailable. Select Sound to try again.'
+  expect(places.controls.content).not.toContain(failed)
+  vi.stubGlobal('AudioContext', undefined)
+  await click('workshop-sound')
+  await same('unavailable', false)
+  expect(places.controls.content).toContain(failed)
+  expect(await flight()).toContain(failed)
+  expect(saved()).toBe(false)
+  props.lang = 'fr'
+  await same('unavailable', false)
+  expect(places.controls.content).toContain('Son indisponible. Sélectionnez Son pour réessayer.')
+  props.lang = 'en'
+
+  // What the button in flight does.
+  vi.stubGlobal('AudioContext', vi.fn(function () { return fakeDevice() }))
+  speaker.toggle()
+  await same('on', true)
+  expect(places.controls.content).not.toContain(failed)
+  speaker.toggle()
+  await same('off', false)
+  expect(saved()).toBe(true)
 })
 
 it.each([
@@ -331,9 +373,8 @@ it.each([
   await nextTick()
   expect(said()).toEqual(['giggle'])
   for (const chirps of [1, 2, 3]) {
-    voice.hush.mockClear()
     await click('workshop-sound')
-    expect(voice.hush).toHaveBeenCalledTimes(1)
+    expect(useSpeaker().on).toBe(false)
     expect(said()).toHaveLength(chirps)
     await click('workshop-sound')
     expect(said()).toEqual(['giggle', ...Array(chirps).fill('boop')])
@@ -345,7 +386,6 @@ it('stops while hidden, scrolled away or on another page, and picks up again', a
   const still = () => { run(100); return frames.size === 0 }
   page.hidden = true
   page.dispatchEvent(new Event('visibilitychange'))
-  expect(voice.sleep).toHaveBeenCalledTimes(1)
   expect(still()).toBe(true)
   page.hidden = false
   page.dispatchEvent(new Event('visibilitychange'))
@@ -360,7 +400,7 @@ it('stops while hidden, scrolled away or on another page, and picks up again', a
   view.pad.props.onPointerdown(pointer('pointerdown', 100, 100, 0))
   view.page.here = false
   await nextTick()
-  expect(voice.sleep).toHaveBeenCalledTimes(2)
+  expect(voice.hush).toHaveBeenCalledTimes(1)
   expect(still()).toBe(true)
   // Signing in elsewhere redraws the look. She waits for the player to return.
   view.context.onLook!({ ...nova, palette: 'orchid' }, 'open')
@@ -381,12 +421,9 @@ it('releases everything when it goes for good', async () => {
   unmount!()
   unmount = undefined
   expect(made.dispose).toHaveBeenCalledTimes(1)
-  expect(voice.dispose).toHaveBeenCalledTimes(1)
   expect(frames.size).toBe(0)
-  voice.unlock.mockClear()
-  view.places.view.dispatchEvent(new Event('click'))
+  view.places.view.dispatchEvent(new Event('pointerleave'))
   page.dispatchEvent(new Event('visibilitychange'))
-  expect(voice.unlock).not.toHaveBeenCalled()
   expect(scenes).toHaveLength(1)
   expect(frames.size).toBe(0)
 })

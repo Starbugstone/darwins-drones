@@ -328,7 +328,7 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
             <button class="toggle" :title="t.trails" :aria-pressed="showTrail" @click="showTrail = !showTrail"><Icon name="trail" />{{ t.trails }}</button>
             <button class="toggle" :title="t.rays" :aria-pressed="showRays" @click="showRays = !showRays"><Icon name="rays" />{{ t.rays }}</button>
           </template>
-          <SoundControls :lang :sound @open="mixerOpen = $event" />
+          <SoundControls :lang @open="mixerOpen = $event" />
         </div>
       </div>
       <div v-if="comparison" class="row facts legend">

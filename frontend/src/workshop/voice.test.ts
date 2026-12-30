@@ -1,50 +1,25 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { effectScope, type EffectScope } from 'vue'
+import { fakeBrowser, settle } from '../sound/testSpeaker'
 import { lineMs, lines, type Line } from './lines'
-import { readSettings, saveSettings, voiceLevel } from './settings'
+import { readSettings, saveSettings } from './settings'
 import { createVoice, speak } from './voice'
 
-const parameter = () => ({ value: 1, setTargetAtTime: vi.fn() })
-function audio() {
-  const sources: { start: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn>; volume: { value: number } }[] = []
-  return {
-    sources, currentTime: 0, outputLatency: .04, state: 'suspended', onstatechange: null as (() => void) | null, destination: {},
-    resume: vi.fn(async function (this: { state: string }) { this.state = 'running' }),
-    suspend: vi.fn(async function (this: { state: string }) { this.state = 'suspended' }),
-    close: vi.fn().mockResolvedValue(undefined),
-    createGain: () => ({ gain: parameter(), connect() {}, disconnect() {} }),
-    createBuffer: (_channels: number, length: number, rate: number) => {
-      const samples = new Float32Array(length)
-      return { duration: length / rate, getChannelData: () => samples }
-    },
-    createBufferSource() {
-      const source = {
-        buffer: null, start: vi.fn(), stop: vi.fn(), disconnect() {}, volume: { value: 0 },
-        connect(node: { gain: { value: number } }) { source.volume = node.gain; return node },
-      }
-      sources.push(source)
-      return source
-    },
-  }
-}
-
-let device: ReturnType<typeof audio>, page: { hidden: boolean }, store: Map<string, string>
-const create = vi.fn(function () { return device })
+let browser: ReturnType<typeof fakeBrowser>, speaker: ReturnType<typeof browser.visit>, scope: EffectScope
 beforeEach(() => {
-  device = audio()
-  create.mockClear()
-  page = { hidden: false }
-  store = new Map()
-  vi.stubGlobal('AudioContext', create)
-  vi.stubGlobal('document', page)
-  vi.stubGlobal('window', { localStorage: { getItem: (key: string) => store.get(key) ?? null, setItem: store.set.bind(store) } })
+  browser = fakeBrowser()
+  speaker = browser.visit()
+  scope = effectScope()
 })
-afterEach(() => vi.unstubAllGlobals())
-const flush = () => new Promise(done => setTimeout(done))
-async function opened(options = {}) {
-  const voice = createVoice({ level: () => 1, silent: () => false, ...options })
-  voice.unlock()
-  await flush()
-  return voice
+afterEach(() => {
+  scope.stop()
+  vi.unstubAllGlobals()
+})
+const createdVoice = () => scope.run(createVoice)!
+async function opened() {
+  const voice = createdVoice()
+  await browser.gesture()
+  return { voice, device: browser.devices[0] }
 }
 
 it.each(Object.keys(lines) as Line[])('says %s without a click, a gap at the start or clipping', line => {
@@ -59,12 +34,13 @@ it.each(Object.keys(lines) as Line[])('says %s without a click, a gap at the sta
 })
 
 it('stays closed until a gesture, then reports how late the speaker is', async () => {
-  const voice = createVoice({ level: () => 1, silent: () => false })
+  const voice = createdVoice()
   expect(voice.say('happy', 0, false)).toBe(0)
   voice.chime(170)
-  expect(create).not.toHaveBeenCalled()
-  voice.unlock()
-  await flush()
+  expect(browser.create).not.toHaveBeenCalled()
+  await browser.gesture()
+  const [device] = browser.devices
+  expect(device.sources).toHaveLength(0)
   expect(voice.say('happy', 90, false)).toBe(40)
   expect(device.sources[0].start).toHaveBeenCalledWith(.09, 0)
   // The ring is started early, so that it is heard as the hat lands.
@@ -73,101 +49,97 @@ it('stays closed until a gesture, then reports how late the speaker is', async (
 })
 
 it('is heard on the very change whose click opens the speaker', async () => {
-  const voice = createVoice({ level: () => 1, silent: () => false })
-  voice.unlock()
-  device.state = 'suspended'
+  const voice = createdVoice()
+  browser.press()
   voice.say('wow', 70, false)
-  await flush()
-  expect(device.sources).toHaveLength(1)
+  await settle()
+  expect(browser.devices[0].sources).toHaveLength(1)
 })
 
-it('leaves one line playing when several were asked for while the speaker opened', async () => {
-  device.resume.mockImplementation(async () => {
-    await flush()
-    device.state = 'running'
-  })
-  const voice = createVoice({ level: () => 1, silent: () => false })
-  voice.unlock()
+it('plays only the last line when several were asked for while the speaker opened', async () => {
+  const voice = createdVoice()
+  browser.press()
   for (let press = 0; press < 3; press++) voice.say('boop', 0, false)
-  expect(device.sources).toHaveLength(0)
-  await flush()
-  expect(device.sources.map(({ stop }) => stop.mock.calls.length)).toEqual([1, 1, 0])
+  await settle()
+  expect(browser.devices[0].sources.map(({ stop }) => stop.mock.calls.length)).toEqual([0])
+  browser.visit()
+  const left = createdVoice()
+  browser.press()
+  left.say('boop', 0, false)
+  left.hush()
+  await settle()
+  expect(browser.devices[1].sources).toHaveLength(0)
 })
 
 it('is silent when muted, turned down, hidden or closed', async () => {
-  let muted = true, level = 1
-  const voice = createVoice({ level: () => level, silent: () => muted })
-  voice.unlock()
-  expect(create).not.toHaveBeenCalled()
-  muted = false
-  voice.unlock()
-  await flush()
+  const { voice, device } = await opened()
   for (const [stop, start] of [
-    [() => { muted = true }, () => { muted = false }],
-    [() => { level = 0 }, () => { level = 1 }],
-    [() => { page.hidden = true }, () => { page.hidden = false }],
+    [() => speaker.toggle(), () => speaker.toggle()],
+    [() => speaker.setLevel('voice', 0), () => speaker.setLevel('voice', 80)],
+    [() => browser.hide(true), () => browser.hide(false)],
   ]) {
-    stop()
+    await stop()
     voice.say('happy', 0, false)
     voice.chime(0)
+    await settle()
     expect(device.sources).toHaveLength(0)
-    start()
+    await start()
+    await settle()
   }
   voice.say('happy', 0, false)
-  expect(device.sources).toHaveLength(1)
-  voice.dispose()
-  voice.say('happy', 0, false)
-  expect(device.sources).toHaveLength(1)
-  expect(device.close).toHaveBeenCalled()
+  expect(device.sources[0].volume.value).toBeCloseTo(.95 * .8)
+  scope.stop()
+  expect(device.sources[0].stop).toHaveBeenCalledOnce()
 })
 
-it('drops one line for the next, and drops everything when the page is left', async () => {
-  const voice = await opened()
+it('drops one line for the next, and the line in progress when sound goes off', async () => {
+  const { voice, device } = await opened()
   voice.say('happy', 0, false)
   voice.say('giggle', 0, false)
-  expect(device.sources[0].stop).toHaveBeenCalled()
-  voice.sleep()
-  expect(device.sources[1].stop).toHaveBeenCalled()
-  expect(device.suspend).toHaveBeenCalled()
-  // Idle chatter waits for the player to come back and touch something.
-  await flush()
+  expect(device.sources[0].stop).toHaveBeenCalledOnce()
+  speaker.toggle()
+  expect(device.sources[1].stop).toHaveBeenCalledOnce()
+})
+
+it('never lets idle chatter wait for the speaker', async () => {
+  const voice = createdVoice()
+  browser.press()
   voice.say('content', 0, true)
-  await flush()
-  expect(device.sources).toHaveLength(2)
+  await settle()
+  expect(browser.devices[0].sources).toHaveLength(0)
 })
 
 it('speaks more softly on its own than in answer to the player', async () => {
-  const voice = await opened()
+  const { voice, device } = await opened()
   voice.say('happy', 0, false)
   voice.say('happy', 0, true)
   expect(device.sources[1].volume.value).toBeLessThan(device.sources[0].volume.value)
 })
 
-it('works without a speaker', () => {
+it('works without a speaker', async () => {
   vi.stubGlobal('AudioContext', class { constructor() { throw new Error('no device') } })
-  const voice = createVoice({ level: () => 1, silent: () => false })
-  voice.unlock()
+  const { voice } = await opened()
   expect(voice.say('happy', 0, false)).toBe(0)
+  await settle()
   voice.hush()
-  voice.dispose()
 })
 
-it('remembers its own mute and pause, and follows the voice level of the flight', () => {
+it('saves sound and pause without touching the other one', () => {
+  const key = 'darwins-drones.workshop.v1'
   expect(readSettings()).toEqual({ muted: false, paused: false })
-  expect(voiceLevel()).toBe(.75)
-  saveSettings({ muted: true, paused: false })
-  expect(readSettings()).toEqual({ muted: true, paused: false })
-  store.set('darwins-drones.sound.v1', '{"voice":20}')
-  expect(voiceLevel()).toBe(.2)
-  // The flight's own settings are only read.
-  expect(store.get('darwins-drones.sound.v1')).toBe('{"voice":20}')
-  for (const broken of ['{', 'null', '7', '{"voice":"loud","muted":"yes"}']) {
-    store.set('darwins-drones.sound.v1', broken)
-    store.set('darwins-drones.workshop.v1', broken)
-    expect(voiceLevel()).toBe(.75)
+  saveSettings({ muted: true })
+  saveSettings({ paused: true })
+  // Older versions of the game read both from here.
+  expect(JSON.parse(browser.store.get(key)!)).toEqual({ muted: true, paused: true })
+  saveSettings({ muted: false })
+  expect(readSettings()).toEqual({ muted: false, paused: true })
+  for (const broken of ['{', 'null', '7', '{"muted":"yes"}']) {
+    browser.store.set(key, broken)
     expect(readSettings()).toEqual({ muted: false, paused: false })
   }
-  vi.stubGlobal('window', { get localStorage() { throw new Error('blocked') } })
+  saveSettings({ paused: true })
+  expect(JSON.parse(browser.store.get(key)!)).toEqual({ muted: false, paused: true })
+  browser.blocked = true
   expect(readSettings()).toEqual({ muted: false, paused: false })
   saveSettings({ muted: true, paused: true })
 })
