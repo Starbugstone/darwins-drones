@@ -481,7 +481,13 @@ function clipAttacks() {
 }
 
 function observeSound(attacks) {
-  const audio = window.journeySound = { starts: 0, active: 0, loops: 0, cues: 0, heard: [] }
+  const audio = window.journeySound = { contexts: 0, starts: 0, active: 0, loops: 0, cues: 0, heard: [] }
+  window.AudioContext = class extends AudioContext {
+    constructor(...args) {
+      super(...args)
+      audio.contexts++
+    }
+  }
   const start = AudioBufferSourceNode.prototype.start
   AudioBufferSourceNode.prototype.start = function (...args) {
     if (!this.loop) {
@@ -501,23 +507,86 @@ function observeSound(attacks) {
   }
 }
 
+const soundLog = page => page.evaluate(() => window.journeySound)
+const silence = page => page.waitForFunction(() => window.journeySound.active === 0)
+const flightSound = (page, run) => page.locator('.strip').getByRole('button', { name: run.fr ? 'Son' : 'Sound', exact: true })
+// A button that waits for the first gesture already looks on.
+async function soundShows(control, state) {
+  await control.and(control.page().locator(`[data-speaker=${state}]`)).waitFor()
+  assert.equal(await control.getAttribute('aria-pressed'), String(state !== 'off'))
+}
+
+// Browsers hold sound back until the player does something. Until then it is on, and no trouble to report.
+async function firstSound(page, control, gesture) {
+  await soundShows(control, 'waiting')
+  assert.deepEqual(await soundLog(page), { contexts: 0, starts: 0, active: 0, loops: 0, cues: 0, heard: [] })
+  assert.equal(await page.getByRole('status').filter({ hasText: /^(Sound|Son) / }).count(), 0, 'A page that waits for a gesture reported a sound problem')
+  await gesture()
+  await soundShows(control, 'on')
+  const { contexts, starts } = await soundLog(page)
+  assert.deepEqual({ contexts, starts }, { contexts: 1, starts: 0 })
+}
+
+// One switch for the whole game. It keeps the player's choice through a reload of either page.
+async function soundRemembered(page, run) {
+  const flight = flightSound(page, run), workshop = page.getByTestId('workshop-sound')
+  const press = control => run.fr ? control.tap() : control.press('Space')
+  const gesture = () => run.fr ? page.locator('.hub h1, .dock h1').first().tap() : page.keyboard.press('Tab')
+  // Turned off beside the flight, before the reload that brought the page here.
+  await page.locator('a[href="#/workshop"]').press('Enter')
+  await soundShows(workshop, 'off')
+  assert.equal((await soundLog(page)).contexts, 0, 'Sound that is off opened an audio device')
+  await press(workshop)
+  await soundShows(workshop, 'on')
+  await page.waitForFunction(() => window.journeySound.starts === 1)
+
+  await page.reload()
+  await workshop.waitFor()
+  await firstSound(page, workshop, gesture)
+  await trainingPage(page)
+  await soundShows(flight, 'on')
+  assert.equal((await soundLog(page)).contexts, 1, 'Each page opened its own audio device')
+  await silence(page)
+  await press(flight)
+  await soundShows(flight, 'off')
+
+  await page.reload()
+  await action(page).waitFor()
+  await soundShows(flight, 'off')
+  await gesture()
+  await soundShows(flight, 'off')
+  assert.equal((await soundLog(page)).contexts, 0, 'Sound that is off opened an audio device')
+  await press(flight)
+  await soundShows(flight, 'on')
+  await page.reload()
+  await action(page).waitFor()
+  await firstSound(page, flight, gesture)
+}
+
 async function soundControls(page, run, recording) {
   const { event, ms: endingMs } = recording.ending
-  const speaker = button(page, run.fr ? 'Son' : 'Sound')
+  const speaker = flightSound(page, run)
   const mixer = button(page, run.fr ? 'Réglages du son' : 'Sound settings')
   const follow = button(page, run.fr ? 'Suivre Pip' : 'Follow Pip')
   const speed = page.locator('.timeline select')
-  const sound = () => page.evaluate(() => window.journeySound)
-  const silent = () => page.waitForFunction(() => window.journeySound.active === 0)
-  assert.equal((await sound()).starts, 0)
-  assert.equal(await speaker.getAttribute('aria-pressed'), 'false')
+  const sound = () => soundLog(page)
+  const silent = () => silence(page)
+  const press = () => run.fr ? speaker.tap() : speaker.press('Space')
+  await soundShows(speaker, 'on')
   await seek(page, 0)
+  await silent()
   await speed.selectOption('0.25')
-  if (run.fr) await speaker.tap()
-  else await speaker.press('Space')
-  await speaker.and(page.locator('[aria-pressed=true]')).waitFor()
+  await press()
+  await soundShows(speaker, 'off')
+  const { starts } = await sound()
+  await playFromTimeline(page, run)
+  await page.waitForFunction(() => document.querySelector('.timeline input').valueAsNumber > 100)
+  await seek(page, 0)
+  assert.equal((await sound()).starts, starts, 'A flight played its sound although sound was off')
+  await press()
+  await soundShows(speaker, 'on')
   await follow.press('Enter')
-  assert.equal((await sound()).starts, 0, 'Enabling sound while paused started a recording')
+  assert.equal((await sound()).starts, starts, 'Enabling sound while paused started a recording')
   await playFromTimeline(page, run)
   await page.waitForFunction(() => window.journeySound.loops === 2)
   run.sound = { following: await sound() }
@@ -583,10 +652,11 @@ async function soundControls(page, run, recording) {
   await seek(page, 0)
   await silent()
   await speaker.press('Space')
-  assert.equal(await speaker.getAttribute('aria-pressed'), 'false')
+  await soundShows(speaker, 'off')
   await follow.press('Enter')
   await speed.selectOption('1')
   run.sound.muted = await sound()
+  assert.equal(run.sound.muted.contexts, 1, 'Sound opened a second audio device')
 }
 
 async function playFromTimeline(page, run) {
@@ -1341,6 +1411,8 @@ async function chamber(page, run) {
   // Keep the factory population and display count. Limit this first run to
   // one generation so both columns must show the same first champion.
   const initial = await finishTrial(page, run, 256, 1)
+  // A new player hears the first flight without touching Sound. Reduced motion leaves it paused.
+  if (!run.fr) await page.waitForFunction(() => window.journeySound.starts > 0)
   run.firstScenery = await page.evaluate(() => window.journeyScenery)
   assert.equal(run.firstScenery.length, 2)
   assert.deepEqual(run.firstScenery[1], run.firstScenery[0], 'The first flight painted its cave at two sizes')
@@ -2760,7 +2832,7 @@ async function journey(page, run) {
   assert.equal(await page.locator('html').getAttribute('lang'), run.fr ? 'fr' : 'en')
   assert.equal(await page.locator('html[data-reduced]').count(), Number(run.fr))
   assert.equal(page.workers().length, 0)
-  await page.keyboard.press('Tab')
+  await firstSound(page, flightSound(page, run), () => page.keyboard.press('Tab'))
   assert(await page.locator('.skip:focus-visible').isVisible())
   await page.keyboard.press('Enter')
   assert(await page.locator('main:focus').isVisible())
@@ -2807,6 +2879,7 @@ async function journey(page, run) {
   await inspectBrain(page, run, next, random, true)
   if (run.fr) await deniedStorage(page, run, next)
   if (!run.fallback) await refusedStorage(page, run, next)
+  await soundRemembered(page, run)
   assert.equal(run.workerStarts, run.jobs.length + run.inspections.length, 'Unexpected worker launch')
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Horizontal overflow')
 }

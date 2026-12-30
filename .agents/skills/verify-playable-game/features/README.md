@@ -5,7 +5,7 @@ Read this index first, then the file for the feature you changed.
 ## Baseline
 
 - Launch a run and set `G`, `RUN` and `EVIDENCE` as [the skill](../SKILL.md#launch) describes. `"$G" doctor "$RUN"` must pass.
-- Every drive starts in a new browser profile: no bots, no saved settings, `Open chamber` with two screens, 256 pilots and 12 visible, and sound off. No seed data is needed.
+- Every drive starts in a new browser profile: no bots, no saved settings, `Open chamber` with two screens, 256 pilots and 12 visible, and sound on. The browser holds the sound back until the first gesture. No seed data is needed.
 - The web drives use English on a 1280-pixel desktop. The offline drives are `desktop` (English), `mobile` (French, touch, reduced motion), `fallback` (English with WebGL turned off, so 2D graphics) and `memory` (English, older saves and several tabs).
 
 ## Finding your way
