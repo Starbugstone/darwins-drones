@@ -502,7 +502,7 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
 .panel :deep(.performance) { grid-template-columns: minmax(0, 1fr); border-color: var(--edge); }
 
 .opener {
-  position: relative; display: flex; align-items: center; gap: .7rem; min-width: 0; padding: .7rem 1.25rem; border: 0; background: none; text-align: left; color: white;
+  position: relative; flex: 1 1 auto; display: flex; align-items: center; gap: .7rem; min-width: 0; padding: .7rem 1.25rem; border: 0; background: none; text-align: left; color: white;
 }
 .opener::after { content: ''; position: absolute; inset: 0 auto 0 -.55rem; width: 1px; background: var(--edge); transform: skewX(-14deg); }
 .opener:first-child::after { display: none; }

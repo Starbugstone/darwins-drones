@@ -333,6 +333,9 @@ button {
 .fix { color: var(--amber); border-color: currentColor; }
 button:disabled { opacity: .55; box-shadow: none; }
 
+/* A fixed share for the tabs. Otherwise the first results widen their tab, the buttons wrap and the cave shrinks. */
+@media (min-width: 60.01rem) and (min-height: 33.01rem) { .dock { grid-template-columns: 44% minmax(0, 1fr); } }
+@media (min-width: 60.01rem) and (max-width: 68rem) and (min-height: 33.01rem) { .dock { grid-template-columns: 36% minmax(0, 1fr); } }
 @media (min-width: 60.01rem) and (max-width: 84rem) {
   .actions:has(> :nth-child(2)) svg { display: none; }
   .actions:has(> :nth-child(2)) button { padding-inline: .8em; }
