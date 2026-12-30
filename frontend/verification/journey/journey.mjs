@@ -460,7 +460,9 @@ async function soundControls(page, run, recording) {
   }
   const hit = recording.hits[0]
   if (hit && hit.t !== endingMs) {
-    const from = await approach(hit.t)
+    // The range input rounds fractional playback time to the nearest
+    // millisecond. Its displayed value can reach the hit one frame early.
+    const from = await approach(hit.t + 1)
     const contact = (await sound()).heard.slice(from)
     assert(contact.includes('bonk') && contact.includes('surprised'), 'Missing collision or gasp')
   }
