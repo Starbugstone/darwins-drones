@@ -316,7 +316,6 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
             <option v-for="rate in [0.25, 0.5, 1, 2]" :key="rate" :value="rate">{{ rate.toLocaleString(lang) }}×</option>
           </select>
         </div>
-        <span v-else class="waiting">{{ session.active ? session.plan?.route && visible > 1 ? t.waitingGroup : t.awaiting : '' }}</span>
         <div class="tools">
           <VisibleBots v-if="!comparing" :model-value="visible" :population="config.population"
             :lang @update:model-value="session.setVisible" />
@@ -340,7 +339,7 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
           <span v-if="note" :class="{ hint: shown < visible }">{{ note }}</span>
         </LatestReplay>
       </div>
-      <div v-else-if="session.active" class="row facts" />
+      <div v-else-if="session.active" class="row facts"><span class="waiting">{{ session.plan?.route && visible > 1 ? t.waitingGroup : t.awaiting }}</span></div>
     </section>
 
     <aside v-show="shownPanel" id="deck-panel" ref="panelRoot" class="panel" :aria-label="t.panel" @keydown.esc="drawer && idleEscape($event) && closePanel()">
@@ -469,8 +468,7 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
 .marks .loss { background: none; border: 2px solid var(--rose); }
 .marks .finish { background: var(--gold); border-radius: 1px; transform: none; }
 .clock { font-variant-numeric: tabular-nums; white-space: nowrap; color: white; }
-.waiting { flex: 1; }
-.tools { display: flex; align-items: center; gap: .5rem; flex: none; }
+.tools { display: flex; align-items: center; gap: .5rem; flex: none; margin-left: auto; }
 .tools :deep(.sound) { flex-wrap: nowrap; }
 .tools :deep(.sound button) { min-height: 2.5rem; min-width: 2.5rem; background: none; border-color: var(--edge); }
 
@@ -525,14 +523,15 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
 }
 
 @media (max-width: 68rem) { .opener small { display: none; } }
-/* The cave gets the height that the strip leaves. Keep two lines from the start of a level, even empty, so a newer
-   recording can't resize the cave or move the playback buttons. LatestReplay keeps room for its button. */
+/* The cave gets the height that the strip leaves. Keep two lines from the start of a level, so no
+   recording can resize the cave or move the playback buttons. LatestReplay keeps room for its button. */
 @media (min-width: 60.01rem) and (min-height: 33.01rem) {
   .facts {
     display: grid; grid-template: repeat(2, minmax(1.05rem, auto)) / minmax(0, 1fr) auto; gap: 0 1.1rem;
     padding-bottom: .45rem; line-height: 1.25;
   }
   .newest { grid-area: 1 / 2 / span 2; }
+  .waiting { grid-area: 1 / 1 / span 2; }
   .deferred { grid-column: 1 / -1; }
 }
 /* Phones, and any window too short for a dock: one page, with the panel's tabs under the cave. */
@@ -545,9 +544,7 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
   /* Keyboard focus stops clear of the fixed tabs. style.css does the same for the dock. */
   .panel-body :deep(:is(a, button, input, select, summary)) { scroll-margin-top: 4.5rem; }
   .row { padding-inline: 1rem; }
-  .waiting:empty { display: none; }
   .facts { gap: .15rem 1rem; }
-  .facts:empty { display: none; }
 }
 @media (max-width: 60rem) {
   .controls { flex-wrap: wrap; }
