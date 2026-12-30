@@ -9,7 +9,7 @@ import { makePip } from './pip'
 import { pipActor } from './pipPortrait'
 import { projection } from './projection'
 import type { PipPerformance } from './reaction'
-import { amber, clamp, emptyPose, readPose, visibleCount, wallAt, type Pose, type ReplayNames, type StageProps } from './replay'
+import { amber, clamp, emptyPose, sameRecording, visibleCount, wallAt, type Pose, type ReplayNames, type StageProps } from './replay'
 import type { Sample, Tape } from '../types'
 
 export type StageRenderer = 'webgl2' | '2d'
@@ -22,6 +22,8 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
   let gpu: ReturnType<typeof projection>
   let w = 0, h = 0, ratio = 1
   let course: Tape | Sample | undefined
+  let pair: StageProps['comparison']
+  let sharedRecording = false
   let key = ''
   let scene: ReturnType<typeof paintCavern>
   let mask: Path2D | undefined
@@ -90,6 +92,10 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
     if (!width || !height) return
     const sample = toRaw(props.sample), runs = toRaw(props.comparison)
     const terrain = sample ?? runs?.latest.tape
+    if (runs !== pair) {
+      pair = runs
+      sharedRecording = !!runs && sameRecording(runs)
+    }
     const dpr = clamp(density, 1, 2)
     const resized = w !== width || h !== height || ratio !== dpr
     if (resized) resize(width, height, dpr)
@@ -143,7 +149,8 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
     while (poses.length < n) poses.push(emptyPose())
     for (let i = 0; i < n; i++) {
       const track = sample ? sample.tracks[i]! : (i ? runs!.early : runs!.latest).tape.frames
-      readFlightPose(poses[i]!, track, timeMs, smooth, terrain, i ? undefined : performance?.contact)
+      const events = !i || (!sample && sharedRecording) ? terrain.leadEvents : undefined
+      readFlightPose(poses[i]!, track, timeMs, smooth, terrain, events)
     }
     const { camera } = scene
     const { view } = camera
@@ -159,8 +166,8 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
       const track = sample ? sample.tracks[0]! : runs!.latest.tape.frames
       const end = track.at(-1)
       const t = end ? Math.min(timeMs, Array.isArray(end) ? end[0]! : end.t) : timeMs
-      readFlightPose(focus, track, t, true, terrain, performance?.contact)
-      readPose(previous, track, Math.max(0, t - 120), true)
+      readFlightPose(focus, track, t, true, terrain, terrain.leadEvents)
+      readFlightPose(previous, track, Math.max(0, t - 120), true, terrain, terrain.leadEvents)
       if (previous.index >= 0) {
         focus.x += (previous.x - focus.x) * .32
         focus.y += (previous.y - focus.y) * .32

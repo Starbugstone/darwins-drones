@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import type { Frame, Sample } from '../types'
+import type { FlightEvent, Frame, Sample, Tape } from '../types'
 import { flightRadius, readFlightPose } from './hitbox'
 import * as mesh from './mesh'
 import { makePip } from './pip'
@@ -52,6 +52,10 @@ function frame([t, x, y, a, hp]: number[]): Frame {
   return { t: t!, x: x!, y: y!, a: a!, hp: hp!, rays: [], memory: [] }
 }
 
+function hit(t: number, x: number, y: number, hp = 20, a = -.794): FlightEvent {
+  return { t, kind: 'impact', pose: [x, y, a], hp }
+}
+
 it('uses the corrected impact pose between samples without changing sensor indices or entering the rock', () => {
   const pose = emptyPose()
   const points = [[7200, 93, 14.93, -.79, 100], [7333, 94.63, 14.46, -.8, 20]]
@@ -59,14 +63,44 @@ it('uses the corrected impact pose between samples without changing sensor indic
     for (const smooth of [false, true]) {
       readFlightPose(pose, track, 7257, smooth, room)
       expect(pose).toMatchObject({ x: 93, index: 0 })
-      readFlightPose(pose, track, 7258, smooth, room, [94.75, 14.6, -.794])
+      readFlightPose(pose, track, 7258, smooth, room, [hit(7258, 94.75, 14.6)])
       expect(pose).toMatchObject({ x: 94.75, y: 14.6, angle: -.794, index: 0, ended: false })
-      readFlightPose(pose, track, 7330, smooth, room, [94.76, 14.6, -.794])
+      readFlightPose(pose, track, 7330, smooth, room, [hit(7258, 94.76, 14.6)])
       expect(pose).toMatchObject({ x: 93, index: 0 })
-      readFlightPose(pose, track, 7330, smooth, room, [94.75, 5, -.794])
+      readFlightPose(pose, track, 7330, smooth, room, [hit(7258, 94.75, 5)])
       expect(pose).toMatchObject({ x: 93, index: 0 })
       readFlightPose(pose, track, 7333, smooth, room)
       expect(pose).toMatchObject({ x: 94.63, index: 1, ended: true })
+    }
+  }
+})
+
+it('blends through successive impacts on clear paths and holds only measured poses without motion', () => {
+  const pose = emptyPose()
+  const points = [[7200, 93, 14, -.79, 100], [7333, 94, 13, -.8, 20]]
+  const hits = [hit(7258, 94.75, 14, 50), hit(7283, 94.75, 13.5)]
+  for (const track of [points, points.map(frame)]) {
+    for (const [ms, x, y, held] of [[7229, 93.875, 14, 93], [7258, 94.75, 14, 94.75],
+      [7268, 94.75, 13.8, 94.75], [7308, 94.375, 13.25, 94.75], [7229, 93.875, 14, 93]]) {
+      readFlightPose(pose, track, ms, true, room, hits)
+      expect(pose).toMatchObject({ x, y, index: 0 })
+      readFlightPose(pose, track, ms, false, room, hits)
+      expect(pose).toMatchObject({ x: held, index: 0 })
+    }
+    readFlightPose(pose, track, 7229, true, room, [{ t: 7258, kind: 'impact', hp: 20 }])
+    expect(pose.x).toBe(93)
+  }
+})
+
+it('refuses the whole contact blend if the swept disc would pass through or graze a crest', () => {
+  for (const peak of [9, 12]) {
+    const cave = { ...room, floor: [[0, 4], [8, 4], [12, peak], [16, 4], [96, 4]] }
+    const pose = emptyPose()
+    const track = [[0, 8, 10, 0, 100], [150, 8, 10, 0, 20]]
+    const hits = [hit(100, 16, 10)]
+    for (const ms of [10, 50, 90, 100, 120, 149, 10]) {
+      readFlightPose(pose, track, ms, true, cave, hits)
+      expect(pose.x).toBe(ms < 100 ? 8 : 16)
     }
   }
 })
@@ -106,8 +140,8 @@ vi.mock('three', async importOriginal => ({
 vi.mock('./overview', () => ({ overview: () => drawInset }))
 vi.mock('./cavern', async importOriginal => ({
   ...await importOriginal<typeof import('./cavern')>(),
-  paintCavern(_v: unknown, _w: unknown, w: number, h: number) {
-    const camera = makeCamera(fitCave(w, h, room))
+  paintCavern(_v: unknown, _w: unknown, w: number, h: number, _project: unknown, _key: string, course = room) {
+    const camera = makeCamera(fitCave(w, h, course))
     return {
       camera,
       draw(_ctx: unknown, p: Pose, follow: boolean, _effects: boolean, _ms: number, full: boolean) {
@@ -165,6 +199,40 @@ function testStage(gl = surface(), options?: Parameters<typeof createStage>[4]) 
   const names = { early: 'First', latest: 'Latest' }
   return { ctx, gl, stage, props, names }
 }
+
+it('keeps both rings together on identical recordings but never borrows a hit for a tied pilot', () => {
+  const { stage, props, names } = testStage()
+  // The generation-one collision on cave 898340890, with the surrounding
+  // frames and the banks simplified to isolate the hit on the end wall.
+  const tape: Tape = {
+    length: 128, screenWidth: 64, height: 44, gate: 64, finish: 123,
+    floor: [[0, 4], [128, 4]], roof: [[0, 35], [128, 35]],
+    frames: [[9267, 125.5, 26, -.6, 100], [9333, 126.5, 26.8, -.61, 43]].map(frame),
+  }
+  const run = { finished: false, checkpoint: false, progress: 0, ms: 9333, hp: 43, tape }
+  const impact = hit(9300, 126.75, 26.74232292175293, 43, -.6025035977363586)
+  const latest = { ...run, tape: { ...tape, leadEvents: [impact] } }
+  const stats = { trials: 1, completion: 0, progress: 0, meanHp: 43, medianMs: null }
+  const comparison = { seed: 898340890, early: structuredClone(run), latest, earlyStats: stats, latestStats: stats }
+  const positions = (timeMs: number, reduced: boolean, pair = comparison) => {
+    stage.render({ ...props, comparison: pair, timeMs, reduced }, 968, 557, 1, true, true, names)
+    return (drawInset.mock.lastCall![1] as Pose[]).slice(0, 2).map(p => p.x)
+  }
+  for (const reduced of [true, false]) {
+    for (const ms of [9299, 9300, 9301, 9333, 9300, 9299]) {
+      const [x, other] = positions(ms, reduced)
+      expect(other).toBe(x)
+      if (ms === 9300) expect(x).toBe(126.75)
+    }
+  }
+  for (const change of [{ x: 126 }, { a: 1 }, { hp: 90 }, { choices: [.8, .2] as [number, number] },
+    { memory: [.1] }, { rays: [[1, 2]] }]) {
+    const early = structuredClone(run)
+    Object.assign(early.tape.frames[0]!, change)
+    expect(positions(9300, true, { ...comparison, early })).toEqual([126.75, early.tape.frames[0]!.x])
+  }
+  stage.dispose()
+})
 
 it.each(['manual', 'unavailable', 'failed'])('uses a visible 2D portrait with %s graphics', reason => {
   const gl = surface()

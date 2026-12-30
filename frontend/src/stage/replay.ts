@@ -49,6 +49,26 @@ export const cyan = '#6de8ff'
 export const amber = '#ffce75'
 export const clamp = (x: number, min: number, max: number) => Math.max(min, Math.min(max, x))
 
+function equalNumbers(a?: number[], b?: number[]) {
+  return a === b || (!!a && !!b && a.length === b.length && a.every((v, i) => v === b[i]))
+}
+
+// The engine can send one flight in both roles on the same cave. Only the
+// solid tape has impact events. A tied result or generation number alone
+// cannot tell us whether the dashed tape took that same flight.
+export function sameRecording({ early, latest }: Comparison) {
+  const a = early.tape.frames, b = latest.tape.frames
+  return early.ms === latest.ms && early.hp === latest.hp && early.finished === latest.finished &&
+    early.progress === latest.progress && early.checkpoint === latest.checkpoint &&
+    early.passedCheckpoints === latest.passedCheckpoints && early.checkpointCount === latest.checkpointCount &&
+    a.length === b.length && a.every((p, i) => {
+      const q = b[i]!
+      return p.t === q.t && p.x === q.x && p.y === q.y && p.a === q.a && p.hp === q.hp &&
+        equalNumbers(p.choices, q.choices) && equalNumbers(p.memory, q.memory) &&
+        p.rays.length === q.rays.length && p.rays.every((ray, j) => equalNumbers(ray, q.rays[j]))
+    })
+}
+
 // Find the recorded observation, independently for each tape.
 export function frameIndex(frames: { t: number }[] | number[][], ms: number) {
   let lo = 0, hi = frames.length
