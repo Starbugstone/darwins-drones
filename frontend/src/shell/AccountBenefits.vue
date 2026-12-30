@@ -18,6 +18,7 @@ const t = computed(() => props.lang === 'fr' ? {
   closed: 'Les comptes ne sont pas encore ouverts.', kept: 'En attendant, vos sauvegardes restent dans ce navigateur.',
   check: 'Vérifiez votre sauvegarde dans le panneau Bot avant de continuer.',
   memoryOnly: 'Ce navigateur ne permet pas la sauvegarde. Votre bot reste dans cet onglet uniquement. Si vous fermez ou actualisez cet onglet, vous le perdrez.',
+  tabOnly: 'Vous jouez sans sauvegarder. Votre bot reste dans cet onglet uniquement. Si vous fermez ou actualisez cet onglet, vous le perdrez.',
   atRisk: 'Vos derniers progrès ne sont pas sauvegardés. Si vous fermez ou actualisez cet onglet, vous les perdrez.', openBot: 'Ouvrir Bot',
   free: 'Le jeu reste gratuit. L’entraînement ne demande pas de compte.', train: 'Continuer l’entraînement',
   soon: 'Prévu',
@@ -31,6 +32,7 @@ const t = computed(() => props.lang === 'fr' ? {
   closed: 'Accounts aren’t open yet.', kept: 'Until then, your saves stay in this browser.',
   check: 'Check your save in the Bot panel before continuing.',
   memoryOnly: 'This browser doesn’t allow saves. Your bot stays in this tab only. If you close or reload this tab, you’ll lose it.',
+  tabOnly: 'You’re playing without saving. Your bot stays in this tab only. If you close or reload this tab, you’ll lose it.',
   atRisk: 'Your latest progress isn’t saved. If you close or reload this tab, you’ll lose it.', openBot: 'Open Bot',
   free: 'The game stays free. Training never needs an account.', train: 'Keep training',
   soon: 'Planned',
@@ -47,7 +49,7 @@ const t = computed(() => props.lang === 'fr' ? {
     <div class="lead">
       <h2 id="account-title">{{ t.title }}</h2>
       <p>{{ t.closed }} <template v-if="savesStay(session, guest.status)">{{ t.kept }}</template><template v-else-if="blocked && !unsaved">{{ t.check }}</template></p>
-      <p v-if="unsaved" class="risk" data-testid="profile-unsaved" :data-reason="unsaved">{{ unsaved === 'memoryOnly' ? t.memoryOnly : t.atRisk }}</p>
+      <p v-if="unsaved" class="risk" data-testid="profile-unsaved" :data-reason="unsaved">{{ unsaved === 'memoryOnly' || unsaved === 'tabOnly' ? t[unsaved] : t.atRisk }}</p>
       <RouterLink v-if="unsaved || blocked" :to="{ name: 'training', query: { panel: 'bot' } }">{{ t.openBot }}</RouterLink>
       <RouterLink v-else :to="trainingLink">{{ t.train }}</RouterLink>
       <p class="free">{{ t.free }}</p>

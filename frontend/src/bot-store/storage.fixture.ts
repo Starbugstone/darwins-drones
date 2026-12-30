@@ -13,7 +13,11 @@ export function storage(oldVersion = 0) {
   const checkpoints = new Map<string, Uint8Array>()
   const levels: BotMeta[] = []
   const guest = new Map<string, unknown>()
-  const db = { bots, checkpoints, levels, guest, error: undefined as DOMException | undefined, failDelete: false }
+  const db = {
+    bots, checkpoints, levels, guest, error: undefined as DOMException | undefined, failDelete: false,
+    // Browsers refuse to open a database either by throwing or through the request's error event.
+    refusal: undefined as { by: 'throw' | 'event', error: Error } | undefined,
+  }
   const queue: (() => void)[] = []
   let active = false
   function next() {
@@ -76,9 +80,19 @@ export function storage(oldVersion = 0) {
   })
   const createObjectStore = vi.fn()
   const open = vi.fn((_name: string, version: number) => {
+    const { refusal } = db
+    if (refusal?.by === 'throw') throw refusal.error
     const result = { transaction, close: vi.fn(), createObjectStore }
-    const event = { result, onsuccess: () => {}, onupgradeneeded: (_event: { oldVersion: number }) => {} }
+    const event = {
+      result, error: refusal?.error, onsuccess: () => {}, onerror: () => {},
+      onupgradeneeded: (_event: { oldVersion: number }) => {},
+    }
     queue.push(() => {
+      if (refusal) {
+        active = false
+        event.onerror()
+        return next()
+      }
       if (oldVersion < version) event.onupgradeneeded({ oldVersion })
       oldVersion = version
       event.onsuccess()

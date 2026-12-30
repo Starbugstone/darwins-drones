@@ -352,7 +352,7 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
         <button v-if="drawer && (panel || !choosing)" type="button" class="close" :aria-label="t.closePanel" :title="t.closePanel" @click="closePanel"><Icon name="close" /></button>
       </div>
       <div ref="panelBody" class="panel-body">
-        <!-- Hidden, never unmounted: these own drafts, start blockers and the unsaved-tab warning. -->
+        <!-- Hidden, never unmounted: these own drafts and start blockers. -->
         <div v-show="shownPanel === 'plan'" id="panel-plan" role="tabpanel" aria-labelledby="tab-plan">
           <p v-if="session.active" class="locked">{{ t.locked }}</p>
           <Setup v-if="!session.active || session.plan?.route" :key="session.draftKey" ref="setup"
@@ -371,7 +371,7 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
           </ResultsPanel>
         </div>
         <div v-show="shownPanel === 'bot'" id="panel-bot" role="tabpanel" aria-labelledby="tab-bot">
-          <BotMemory ref="botPanel" :lang @resume="recover" @released="released">
+          <BotMemory ref="botPanel" :lang @resume="recover" @released="released" @tab-only="controls?.focus()">
             <button v-if="workshop" type="button" class="apply-look" data-testid="bot-look"
               :disabled="!session.available" :aria-disabled="!!matchesWorkshop" @click="session.applyLook(workshop)">
               <Icon v-if="matchesWorkshop" name="check" />{{ matchesWorkshop ? t.applied : t.apply }}

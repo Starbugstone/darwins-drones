@@ -7,6 +7,7 @@ import {
 import type { BotMeta } from '../bot-store'
 import type { Lang } from '../guest'
 import { useSession } from '../session'
+import { canRetrySave } from '../bot-ui/memory'
 import { lifetimeWords } from './lifetime'
 
 const props = defineProps<{ lang: Lang }>()
@@ -26,8 +27,11 @@ const changed = computed(() => {
   return !!was && (now?.id !== was.id || now.revision !== was.revision || keep.value !== !!broken.value)
 })
 const ready = computed(() => !busy.value && !changed.value && !failure.value && session.guestSlot?.canReset)
+// Erasing waits for a save. Once that save has failed, waiting never helps.
+const held = computed(() => canRetrySave(session.memory) && session.guestSlot?.status !== 'blocked'
+  ? session.memory.issue === 'quota' ? 'full' : 'unsaved' : 'blocked')
 const problem = computed(() => failure.value ?? (busy.value || released.value ? undefined
-  : changed.value ? 'conflict' : session.guestSlot?.canReset ? undefined : 'blocked'))
+  : changed.value ? 'conflict' : session.guestSlot?.canReset ? undefined : held.value))
 const open = computed({
   get: () => !!target.value,
   set: (show: boolean) => {
@@ -62,6 +66,8 @@ const t = computed(() => props.lang === 'fr' ? {
   conflict: 'Ce bot a changé depuis l’ouverture de ce message. Rien n’a été effacé. Fermez, vérifiez-le, puis recommencez.',
   failed: 'Le navigateur n’a pas pu enregistrer ce choix. Fermez ce message et réessayez.',
   blocked: 'Indisponible pour le moment. Arrêtez l’entraînement et attendez la fin de la sauvegarde.',
+  full: 'Le stockage est saturé et les derniers progrès de ce bot ne sont pas sauvegardés. Libérez de l’espace sur cet appareil, puis choisissez « Réessayer la sauvegarde ». Vous pourrez ensuite effacer ce bot.',
+  unsaved: 'Les derniers progrès de ce bot ne sont pas sauvegardés. Choisissez « Réessayer la sauvegarde ». Vous pourrez ensuite effacer ce bot.',
 } : {
   summary: 'Start over with a new bot', intro: 'Without an account you have one bot. To start another, you first have to erase this one.', open: 'Erase this bot…',
   title: 'Erase',
@@ -73,6 +79,8 @@ const t = computed(() => props.lang === 'fr' ? {
   conflict: 'This bot changed after you opened this message. Nothing was erased. Close it, check the bot, then try again.',
   failed: 'The browser couldn’t store this choice. Close this message and try again.',
   blocked: 'Not available right now. Stop training and wait for the save to finish.',
+  full: 'Storage is full and this bot’s latest progress isn’t saved. Free some space on this device, then choose Retry save. You can erase the bot after that.',
+  unsaved: 'This bot’s latest progress isn’t saved. Choose Retry save. You can erase the bot after that.',
 })
 </script>
 
@@ -83,7 +91,7 @@ const t = computed(() => props.lang === 'fr' ? {
     <p v-else>{{ t.intro }}</p>
     <AlertDialogRoot v-model:open="open">
       <AlertDialogTrigger class="open" :class="{ keep: broken }" :disabled="!session.guestSlot?.canReset" data-testid="bot-release">{{ broken ? t.keepOpen : t.open }}</AlertDialogTrigger>
-      <p v-if="!session.guestSlot?.canReset && !open">{{ t.blocked }}</p>
+      <p v-if="!session.guestSlot?.canReset && !open">{{ t[held] }}</p>
       <AlertDialogPortal>
         <AlertDialogOverlay class="release-shade" />
         <AlertDialogContent class="release-dialog" :class="{ keep }" :lang data-testid="release-dialog" @close-auto-focus="restoreFocus">

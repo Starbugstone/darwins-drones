@@ -9,6 +9,7 @@ import { trainingLink } from './shell/panel'
 import Notices from './notices/Notices.vue'
 import { useDisplayPreferences } from './displayPreferences'
 import { useSession } from './session'
+import { useTabWarning } from './bot-ui/tabWarning'
 import type { StageRenderer } from './stage/stage'
 import mark from '../../arcade/art/mark.svg'
 
@@ -26,6 +27,8 @@ const destinations = ['training', 'bot', 'record', 'workshop', 'profile'] as con
 const pageKey = computed(() => ['bot', 'record', 'workshop'].includes(String(route.name)) ? 'hub' : String(route.name))
 // Every page needs the selection, including a reload that opens on the bot page.
 void session.chooseBot()
+// Any page can hold unsaved progress, including one opened by its own address.
+useTabWarning(session)
 const t = computed(() => lang.value === 'fr' ? {
   skip: 'Aller au contenu', nav: 'Navigation principale', training: 'Entraînement', workshop: 'Atelier', bot: 'Cerveau du bot', record: 'Bilan du bot', credits: 'Crédits et licences',
   profile: 'Profil', settings: 'Affichage', language: 'Langue', large: 'Agrandir le texte', reduced: 'Réduire les animations', health: 'Afficher la barre de vie',
@@ -70,7 +73,8 @@ watch(pageKey, async (_, previous) => {
 <template>
   <a class="skip" href="#content" @click.prevent="main?.focus()">{{ t.skip }}</a>
   <header class="masthead">
-    <RouterLink class="brand" :to="trainingLink">
+    <!-- Small screens show only the mark, so the link carries the name itself. -->
+    <RouterLink class="brand" :to="trainingLink" aria-label="Darwin’s Drones">
       <img :src="mark" width="56" height="42" alt="">
       <span>Darwin’s <strong>Drones</strong></span>
     </RouterLink>

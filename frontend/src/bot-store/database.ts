@@ -55,6 +55,8 @@ export async function transaction<T>(
         throw new DOMException('Local bot storage quota exceeded.', error.name)
       }
       if (error.name === 'ConflictError' || error.name === 'DataError') throw error
+      // These names can mean that the browser refuses storage, but only while opening it.
+      if (!db && (error.name === 'SecurityError' || error.name === 'UnknownError')) throw error
     }
     throw new Error('Local bot storage unavailable.', { cause: error })
   } finally {

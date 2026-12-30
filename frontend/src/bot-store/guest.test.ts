@@ -3,7 +3,7 @@ import { createPinia } from 'pinia'
 import { useSession } from '../session'
 import { startTraining } from '../runtime'
 import { defaultConfig, type Snapshot } from '../types'
-import { canRetrySave } from '../bot-ui/memory'
+import { canRetrySave, needsReload } from '../bot-ui/memory'
 import { guest, listBots, loadBot, saveBot, type BotSave } from './index'
 import { seedLegacy, storage } from './storage.fixture'
 
@@ -279,6 +279,158 @@ it('keeps exactly one in-memory identity when there is no database, including af
   expect(player.guestSlot?.status).toBe('empty')
 })
 
+const refusals = ['throw', 'event'] as const
+const denied = (name: string) => new DOMException('The user denied permission to access the database.', name)
+
+it.each(refusals)('plays in one tab when the browser definitely refuses to open storage by %s', async by => {
+  const { db, open, transaction } = storage()
+  db.refusal = { by, error: denied('SecurityError') }
+  const player = tab()
+  expect(await player.chooseBot()).toBe(true)
+  expect(player.guestSlot).toMatchObject({ status: 'empty', memoryOnly: true, limit: 1, canReset: false })
+  expect(player.guestSlot?.tabOnly).toBeUndefined()
+  expect(player.memory).toMatchObject({ status: 'tab', bots: [] })
+  expect(player.memory.list).toBeUndefined()
+  open.mockClear()
+  // Storage that comes back later must not turn this bot into a second guest save.
+  db.refusal = undefined
+  await player.start(config)
+  complete()
+  player.cancel()
+  const { id } = player.memory
+  expect(player.memory.unsaved).toEqual([id])
+  expect(canRetrySave(player.memory)).toBe(false)
+  await player.retrySave()
+  await player.start(config)
+  complete()
+  player.cancel()
+  expect(player.memory.selected).toMatchObject({ id, total: 2 })
+  expect(await player.chooseBot('')).toBe(false)
+  expect(await player.resetGuestBot(id, player.memory.selected!.revision)).toBe(true)
+  expect(player.guestSlot).toMatchObject({ status: 'empty', memoryOnly: true })
+  expect(open).not.toHaveBeenCalled()
+  expect(transaction).not.toHaveBeenCalled()
+  expect(db.bots.size + db.guest.size).toBe(0)
+})
+
+// Chromium reports blocked site data and a store it can't open under one name.
+it.each(refusals.flatMap(by => ['UnknownError', 'QuotaExceededError'].map(name => [by, name] as const)))(
+  'asks before playing without saves that may exist, after a refusal by %s with %s', async (by, name) => {
+    const { db, open, transaction } = storage()
+    const saved = await saveBot(bot('a'))
+    const stored = structuredClone([db.bots, db.checkpoints, db.levels, db.guest])
+    db.refusal = { by, error: denied(name) }
+    const player = tab()
+    expect(await player.chooseBot()).toBe(false)
+    const offer = { status: 'blocked', memoryOnly: false, tabOnly: 'offered', canReset: false }
+    expect(player.guestSlot).toMatchObject(offer)
+    await player.start(config)
+    expect(await player.chooseBot('')).toBe(false)
+    expect(start).not.toHaveBeenCalled()
+    expect(await player.retryList()).toBe(false)
+    expect(player.guestSlot).toMatchObject(offer)
+    // Retry opens the real save as soon as the browser allows it, and the offer is gone.
+    const patient = tab()
+    await patient.chooseBot()
+    db.refusal = undefined
+    expect(await patient.retryList()).toBe(true)
+    expect(patient.memory.selected).toMatchObject({ id: 'a', revision: saved.revision })
+    expect(patient.guestSlot?.tabOnly).toBeUndefined()
+    expect(await patient.playInTab()).toBe(false)
+    expect(patient.guestSlot).toMatchObject({ status: 'occupied', memoryOnly: false })
+
+    open.mockClear()
+    transaction.mockClear()
+    expect(await player.playInTab()).toBe(true)
+    expect(player.guestSlot).toMatchObject({ status: 'empty', memoryOnly: true, tabOnly: 'chosen', limit: 1, choices: [], archived: 0 })
+    expect(await player.playInTab()).toBe(false)
+    await player.start(config)
+    complete()
+    player.cancel()
+    await player.retrySave()
+    player.renameBot('Brume')
+    const { id } = player.memory
+    expect(id).not.toBe('a')
+    expect(player.memory).toMatchObject({ status: 'tab', unsaved: [id], selected: { name: 'Brume', total: 1 } })
+    expect(await player.chooseBot('')).toBe(false)
+    expect(await player.resetGuestBot(id, player.memory.selected!.revision)).toBe(true)
+    expect(open).not.toHaveBeenCalled()
+    expect(transaction).not.toHaveBeenCalled()
+    expect([db.bots, db.checkpoints, db.levels, db.guest]).toStrictEqual(stored)
+  })
+
+it.each([
+  ['another tab holding an older version', 'blocked'],
+  ['a newer version', new DOMException('Newer', 'VersionError')],
+  ['an aborted upgrade', new DOMException('Aborted', 'AbortError')],
+  ['an unnamed failure', new Error('Unavailable')],
+  ['a failure while reading', 'transaction'],
+] as const)('keeps a guest blocked with no way past the saves after %s', async (_, fault) => {
+  const { db, open } = storage()
+  await saveBot(bot('a'))
+  if (fault === 'transaction') db.error = denied('UnknownError')
+  else if (fault === 'blocked') {
+    open.mockImplementationOnce(() => {
+      const request = { onblocked: () => {} }
+      queueMicrotask(() => request.onblocked())
+      return request as never
+    })
+  } else db.refusal = { by: 'event', error: fault }
+  const player = tab()
+  expect(await player.chooseBot()).toBe(false)
+  expect(player.guestSlot).toMatchObject({ status: 'blocked', memoryOnly: false })
+  expect(player.guestSlot?.tabOnly).toBeUndefined()
+  expect(await player.playInTab()).toBe(false)
+  await player.start(config)
+  expect(start).not.toHaveBeenCalled()
+  db.error = undefined
+  db.refusal = undefined
+  expect(await player.retryList()).toBe(true)
+  expect(player.memory.selected?.id).toBe('a')
+})
+
+it.each(['SecurityError', 'UnknownError'])('keeps the bot and its unsaved progress when storage refuses to open later with %s', async name => {
+  const { db, open } = storage()
+  await saveBot(bot('a'))
+  const player = tab()
+  await player.chooseBot()
+  await player.start(config, 'resume')
+  db.refusal = { by: 'throw', error: denied(name) }
+  complete(2)
+  player.cancel()
+  await vi.waitFor(() => expect(player.memory.unsaved).toEqual(['a']))
+  await player.start(config)
+  const held = { status: 'blocked', memoryOnly: false, canReset: false }
+  expect(player.guestSlot).toMatchObject(held)
+  expect(await player.retryList()).toBe(false)
+  expect(player.guestSlot).toMatchObject(held)
+  expect(player.guestSlot?.tabOnly).toBeUndefined()
+  expect(await player.playInTab()).toBe(false)
+  expect(player.memory.selected).toMatchObject({ id: 'a', generation: 2 })
+  expect(start).toHaveBeenCalledOnce()
+  db.refusal = undefined
+  expect(await player.retryList()).toBe(true)
+  await player.retrySave()
+  expect(await loadBot('a')).toMatchObject({ generation: 2, bytes: Uint8Array.of(2) })
+
+  // The list proves that a guest is here even if the population can't be read next.
+  const work = open.getMockImplementation()!
+  open.mockImplementationOnce(work).mockImplementationOnce(() => { throw denied(name) })
+  const reopened = tab()
+  expect(await reopened.chooseBot()).toBe(false)
+  expect(reopened.guestSlot).toMatchObject(held)
+  expect(await reopened.playInTab()).toBe(false)
+  expect(await reopened.retryList()).toBe(true)
+  // An empty place that was read once is known too.
+  expect(await reopened.resetGuestBot('a', 2)).toBe(true)
+  db.refusal = { by: 'event', error: denied(name) }
+  await reopened.start(config)
+  expect(await reopened.retryList()).toBe(false)
+  expect(reopened.guestSlot).toMatchObject(held)
+  expect(await reopened.playInTab()).toBe(false)
+  expect(start).toHaveBeenCalledOnce()
+})
+
 it('stops a running stale tab at the next checkpoint without resurrecting its released bot', async () => {
   const { db } = storage()
   await saveBot(bot('a'))
@@ -322,6 +474,50 @@ it('recovers the latest tab checkpoint after both a failed save and a failed adm
   expect(player.memory.status).toBe('saved')
   expect(await loadBot('a')).toMatchObject({ generation: 2, bytes: Uint8Array.of(2) })
 })
+
+// The first check already sees the rival, or it fails to read and only Retry sees it.
+it.each((['changes', 'erases'] as const).flatMap(rival => [[rival, 'start'], [rival, 'retry']] as const))(
+  'offers only a reload once another tab %s a bot whose save was full, found on %s', async (rival, found) => {
+    const { db } = storage()
+    await saveBot(bot('a'))
+    const player = tab(), other = tab()
+    await Promise.all([player.chooseBot(), other.chooseBot()])
+    await player.start(config, 'resume')
+    db.error = new DOMException('Full', 'QuotaExceededError')
+    complete(2)
+    player.cancel()
+    await vi.waitFor(() => expect(player.memory.issue).toBe('quota'))
+    expect(canRetrySave(player.memory)).toBe(true)
+    if (found === 'retry') {
+      db.error = new DOMException('Unavailable', 'InvalidStateError')
+      await player.start(config)
+      expect(player.memory.list).toBe('failed')
+      expect(needsReload(player.memory)).toBe(false)
+    }
+    db.error = undefined
+    if (rival === 'changes') {
+      other.renameBot('Nova')
+      await vi.waitFor(() => expect(other.memory.status).toBe('saved'))
+    } else expect(await other.resetGuestBot('a', 1)).toBe(true)
+    const stored = structuredClone([db.bots, db.checkpoints, db.levels, db.guest])
+    const before = player.brainCheckpoint
+    expect(before).toBeDefined()
+
+    if (found === 'start') await player.start(config)
+    else expect(await player.retryList()).toBe(false)
+    const taken = { status: 'tab', issue: 'conflict', unsaved: ['a'], selected: { id: 'a', generation: 2 } }
+    for (const retry of [() => player.retryList(), () => player.retrySave(), () => player.start(config), () => player.chooseBot()]) {
+      expect(player.memory).toMatchObject(taken)
+      expect(player.guestSlot).toMatchObject({ status: 'blocked', memoryOnly: false, canReset: false })
+      expect(needsReload(player.memory)).toBe(true)
+      expect(canRetrySave(player.memory)).toBe(false)
+      await retry()
+    }
+    // The checkpoint keeps its identity only while the same bytes are held.
+    expect(player.brainCheckpoint).toBe(before)
+    expect(start).toHaveBeenCalledOnce()
+    expect([db.bots, db.checkpoints, db.levels, db.guest]).toStrictEqual(stored)
+  })
 
 it('never interprets a missing active save, orphaned population or unknown marker as an empty slot', async () => {
   const { db } = storage()

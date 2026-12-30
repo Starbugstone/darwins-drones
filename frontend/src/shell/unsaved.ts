@@ -5,7 +5,7 @@ export type Slot = NonNullable<Saves['memory']['guest']>['status'] | undefined
 
 /** Why this tab holds progress that the browser hasn't stored, or undefined when nothing is at risk. */
 export function unsavedReason({ memory: { unsaved, issue, guest }, checkpointMissed }: Saves) {
-  if (guest?.memoryOnly) return 'memoryOnly'
+  if (guest?.memoryOnly) return guest.tabOnly ? 'tabOnly' : 'memoryOnly'
   if (unsaved?.length) return issue === 'quota' || issue === 'conflict' ? issue : 'tab'
   return checkpointMissed ? 'missed' : undefined
 }

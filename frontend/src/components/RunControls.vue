@@ -37,6 +37,7 @@ defineExpose({ focus })
 const t = computed(() => props.lang === 'fr' ? {
   choose: 'Choisissez votre bot', chooseWhy: 'Sans compte, vous entraînez un seul bot. Les autres restent sur cet appareil.',
   blocked: 'Sauvegardes illisibles', blockedWhy: 'Réessayez avant de commencer. Aucune sauvegarde n’a changé.',
+  offeredWhy: 'Aucune sauvegarde n’a changé. Réessayez, ou jouez sans sauvegarder. Vous perdrez ce bot si vous fermez ou actualisez cet onglet.', tabOnly: 'Jouer sans sauvegarder',
   refused: 'Sauvegarde à vérifier', refusedWhy: 'Ce bot a peut-être changé dans un autre onglet, ou le navigateur n’a pas pu lire ses sauvegardes.',
   latest: 'Réessayez pour ouvrir la dernière version enregistrée.', kept: 'Réessayez. Cet onglet garde la progression non enregistrée.',
   broken: 'Sauvegarde inutilisable', stuck: 'Bot modifié ailleurs', stuckWhy: 'Un autre onglet a changé ce bot. Rechargez la page pour ouvrir la version enregistrée. La progression non enregistrée de cet onglet sera perdue.',
@@ -44,6 +45,7 @@ const t = computed(() => props.lang === 'fr' ? {
     tab: 'La sauvegarde a échoué. La progression reste dans cet onglet uniquement.', quota: 'Stockage saturé. La progression reste dans cet onglet uniquement.',
     conflict: 'Un autre onglet a modifié ce bot. Votre progression reste dans cet onglet uniquement.', missed: 'La dernière génération n’est pas sauvegardée.',
     memoryOnly: 'Ce navigateur ne permet pas la sauvegarde. Votre bot reste dans cet onglet uniquement.',
+    tabOnly: 'Vous jouez sans sauvegarder. Votre bot reste dans cet onglet uniquement.',
   }, risk: 'Si vous fermez ou actualisez cet onglet, vous la perdrez.', riskBot: 'Si vous fermez ou actualisez cet onglet, vous le perdrez.', openBot: 'Ouvrir Bot', reload: 'Recharger',
   ready: 'Entraînez', suffix: '', returning: 'Continuer avec', running: 'Entraînement', paused: 'En pause',
   fixSetup: { seed: 'Vérifier la graine du plan', budget: 'Vérifier le budget d’entraînement' },
@@ -70,6 +72,7 @@ const t = computed(() => props.lang === 'fr' ? {
 } : {
   choose: 'Choose your bot', chooseWhy: 'Without an account you train one bot. The others stay on this device.',
   blocked: 'Couldn’t read your saves', blockedWhy: 'Try again before you start. No save was changed.',
+  offeredWhy: 'No save was changed. Try again, or play without saving. You’ll lose that bot if you close or reload this tab.', tabOnly: 'Play without saving',
   refused: 'Couldn’t check this save', refusedWhy: 'Another tab may have changed this bot, or the browser couldn’t read its saves.',
   latest: 'Try again to open the latest save.', kept: 'Try again. This tab keeps its unsaved progress.',
   broken: 'This save can’t be used', stuck: 'Changed in another tab', stuckWhy: 'Another tab changed this bot. Reload the page to open the saved version. This tab’s unsaved progress will be lost.',
@@ -77,6 +80,7 @@ const t = computed(() => props.lang === 'fr' ? {
     tab: 'Saving failed. Your progress stays in this tab only.', quota: 'Storage full. Your progress stays in this tab only.',
     conflict: 'Another tab changed this bot. Your progress stays in this tab only.', missed: 'The latest generation isn’t saved.',
     memoryOnly: 'This browser doesn’t allow saves. Your bot stays in this tab only.',
+    tabOnly: 'You’re playing without saving. Your bot stays in this tab only.',
   }, risk: 'If you close or reload this tab, you’ll lose it.', riskBot: 'If you close or reload this tab, you’ll lose it.', openBot: 'Open Bot', reload: 'Reload',
   ready: 'Teach', suffix: 'to fly', returning: 'Continue with', running: 'Training', paused: 'Training paused',
   fixSetup: { seed: 'Review plan seed', budget: 'Review training budget' },
@@ -135,6 +139,7 @@ const nextLevel = computed(() => {
 })
 // Progress that only this tab holds. The panel with the details may be closed or behind another tab.
 const unsaved = computed(() => unsavedReason(session))
+const offered = computed(() => session.guestSlot?.tabOnly === 'offered')
 // A bot was already open, so the last check failed. The library doesn't say whether another tab
 // saved first or the read failed, and trying again only opens the stored copy if nothing is unsaved.
 const held = computed(() => {
@@ -143,7 +148,7 @@ const held = computed(() => {
   if (broken.value) return { title: w.broken, why: w.unusable + ' ' + w.keep }
   if (stuck.value) return { title: w.stuck, why: w.stuckWhy }
   if (session.memory.selected) return { title: w.refused, why: w.refusedWhy + ' ' + (session.memory.unsaved?.length ? w.kept : w.latest) }
-  return { title: w.blocked, why: w.blockedWhy }
+  return { title: w.blocked, why: offered.value ? w.offeredWhy : w.blockedWhy }
 })
 const completed = computed(() => session.snapshot?.generation ?? 0)
 const total = computed(() => session.plan?.generations ?? props.config.generations)
@@ -166,6 +171,11 @@ async function reopen() {
   await session.retryList()
   await nextTick()
   ;(again.value ?? primary.value)?.focus()
+}
+async function playInTab() {
+  await session.playInTab()
+  await nextTick()
+  focus()
 }
 // The last save can hold the buttons back for a moment after Stop. Focus waits on the heading, then moves to Resume.
 let stopping = false
@@ -193,7 +203,7 @@ watch(() => session.phase, async phase => {
   <div class="run-controls">
     <div class="notices">
     <p v-if="unsaved && !botOpen && !(slot === 'blocked' && (stuck || broken))" class="notice" data-tone="alert" data-testid="save-notice" :data-reason="unsaved">
-      <span role="alert">{{ t.unsaved[unsaved] }} {{ unsaved === 'memoryOnly' ? t.riskBot : t.risk }}</span>
+      <span role="alert">{{ t.unsaved[unsaved] }} {{ unsaved === 'memoryOnly' || unsaved === 'tabOnly' ? t.riskBot : t.risk }}</span>
       <button type="button" @click="emit('openBot')">{{ t.openBot }}</button>
     </p>
     <p v-if="slot !== 'choose' && slot !== 'blocked' && !session.active && (session.phase !== 'ready' || nextLevel || session.incompatibleSave)" class="notice" :data-tone="session.incompatibleSave || session.phase === 'failed' ? 'alert' : nextLevel ? 'warning' : 'info'">
@@ -216,7 +226,10 @@ watch(() => session.phase, async phase => {
           <h1>{{ held.title }}</h1>
           <p>{{ held.why }}</p>
         </div>
-        <div v-if="!broken" class="actions"><button ref="again" type="button" class="launch" data-testid="dock-retry" @click="reopen"><Icon name="restart" />{{ stuck ? t.reload : t.retry }}</button></div>
+        <div v-if="!broken" class="actions">
+          <button v-if="offered" type="button" class="quiet" data-testid="dock-tab-only" @click="playInTab">{{ t.tabOnly }}</button>
+          <button ref="again" type="button" class="launch" data-testid="dock-retry" @click="reopen"><Icon name="restart" />{{ stuck ? t.reload : t.retry }}</button>
+        </div>
       </div>
       <div v-else class="pod">
         <div class="report">

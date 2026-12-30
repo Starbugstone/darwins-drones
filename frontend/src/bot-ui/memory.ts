@@ -9,15 +9,19 @@ interface GuestView {
   choices: BotMeta[]
   archived: number
   memoryOnly: boolean
+  /** The saves couldn't be opened and may still exist. Only the player can choose to go on without them. */
+  tabOnly?: 'offered' | 'chosen'
   resetError?: 'conflict' | 'failed'
   incompatible?: BotMeta
 }
+
+const named = (error: unknown, ...names: string[]) => error instanceof DOMException && names.includes(error.name)
 
 function noDatabase() {
   try {
     return !globalThis.indexedDB
   } catch (error) {
-    return error instanceof DOMException && error.name === 'SecurityError'
+    return named(error, 'SecurityError')
   }
 }
 
@@ -85,7 +89,9 @@ export function createMemory(storage: Storage, show: (view: MemoryView) => void)
   let request = 0
   let list: MemoryView['list']
   const guest = 'guest' in storage ? storage.guest : undefined
-  const memoryOnly = !!guest && noDatabase()
+  let memoryOnly = !!guest && noDatabase()
+  let tabOnly: GuestView['tabOnly']
+  let opened = false
   let catalogue: GuestLibrary = { choices: [], version: '', needsChoice: false }
   let initialized = !guest || memoryOnly
   let busy = false
@@ -99,7 +105,7 @@ export function createMemory(storage: Storage, show: (view: MemoryView) => void)
       : blocked || selected?.issue === 'conflict' || selected?.issue === 'incompatible' ? 'blocked'
       : !initialized ? 'checking' : selected ? 'occupied' : catalogue.needsChoice ? 'choose' : 'empty'
     return {
-      status, memoryOnly, resetError, incompatible, archived: catalogue.choices.length,
+      status, memoryOnly, tabOnly, resetError, incompatible, archived: catalogue.choices.length,
       choices: status === 'empty' || status === 'choose' ? catalogue.choices : [],
     }
   }
@@ -134,6 +140,31 @@ export function createMemory(storage: Storage, show: (view: MemoryView) => void)
     list = undefined
   }
 
+  function useMemoryOnly() {
+    memoryOnly = true
+    initialized = true
+    blocked = false
+    reading = undefined
+    list = undefined
+  }
+
+  function playInTab() {
+    if (tabOnly !== 'offered' || busy) return false
+    tabOnly = 'chosen'
+    useMemoryOnly()
+    publish()
+    return true
+  }
+
+  // Once another tab owns the bot, no retry can store this tab's copy. Say so
+  // and keep its bytes. A copy with nothing unsaved can reopen the stored one.
+  function refused(error: unknown) {
+    const taken = selected?.status === 'tab' && named(error, 'ConflictError')
+    if (taken) selected!.issue = 'conflict'
+    blocked = !taken
+    list = taken ? undefined : 'failed'
+  }
+
   async function retryList() {
     if (list !== 'failed' || (guest && (!selected || !blocked))) return false
     list = 'retrying'
@@ -146,11 +177,14 @@ export function createMemory(storage: Storage, show: (view: MemoryView) => void)
         list = undefined
         blocked = false
       } else discover(await storage.listBots())
-    } catch {
-      list = 'failed'
+      return true
+    } catch (error) {
+      if (guest) refused(error)
+      else list = 'failed'
+      return false
+    } finally {
+      publish()
     }
-    publish()
-    return !list
   }
 
   function canSelect(id?: string) {
@@ -180,6 +214,7 @@ export function createMemory(storage: Storage, show: (view: MemoryView) => void)
         saved = chosen.saved
       } else {
         catalogue = await guest.inspect()
+        opened = true
         if (catalogue.active) {
           candidate = catalogue.active
           saved = await storage.loadBot(catalogue.active.id)
@@ -197,13 +232,25 @@ export function createMemory(storage: Storage, show: (view: MemoryView) => void)
       blocked = false
       initialized = true
       list = undefined
+      tabOnly = undefined
       return true
     } catch (error) {
+      // A tab that has read the saves never drops them. On the first read, a
+      // definite refusal plays like a browser without storage.
+      if (!opened && named(error, 'SecurityError')) {
+        tabOnly = undefined
+        useMemoryOnly()
+        return true
+      }
+      // Chromium uses UnknownError for blocked site data and for a store it
+      // can't open. A full disk can also stop the first open.
+      tabOnly = !opened && named(error, 'UnknownError', 'QuotaExceededError') ? 'offered' : undefined
       blocked = true
-      if (error instanceof DOMException && error.name === 'DataError') incompatible = candidate
+      const damaged = named(error, 'DataError')
+      if (damaged) incompatible = candidate
       reading = {
         status: 'failed', id: id ?? catalogue.active?.id ?? '',
-        issue: error instanceof DOMException && error.name === 'DataError' ? 'incompatible' : undefined,
+        issue: damaged ? 'incompatible' : undefined,
       }
       list = 'failed'
       return false
@@ -224,9 +271,8 @@ export function createMemory(storage: Storage, show: (view: MemoryView) => void)
       if (selected) await guest.check(selected.meta.id, selected.revision)
       else catalogue = await guest.reserve(id, name, catalogue.version)
       return true
-    } catch {
-      blocked = true
-      list = 'failed'
+    } catch (error) {
+      refused(error)
       return false
     } finally {
       busy = false
@@ -261,7 +307,7 @@ export function createMemory(storage: Storage, show: (view: MemoryView) => void)
       selected = undefined
       return true
     } catch (error) {
-      if (error instanceof DOMException && error.name === 'ConflictError') {
+      if (named(error, 'ConflictError')) {
         resetError = 'conflict'
         incompatible = undefined
         blocked = true
@@ -411,7 +457,7 @@ export function createMemory(storage: Storage, show: (view: MemoryView) => void)
 
   if (guest) publish()
   return {
-    select, current, write, retrySave, retryList, canSelect, admit, release,
+    select, current, write, retrySave, retryList, canSelect, admit, release, playInTab,
     draft: () => catalogue.draft,
   }
 }

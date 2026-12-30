@@ -2,7 +2,6 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useSession } from '../session'
 import { botName, canRetrySave, needsReload, screensFor } from '../bot-ui/memory'
-import { useTabWarning } from '../bot-ui/tabWarning'
 import type { Lang } from '../types'
 import Portrait from '../shell/Portrait.vue'
 import { namedLook, portraitLabel } from '../bot-ui/look'
@@ -16,7 +15,7 @@ import { saveLabel } from '../shell/saveLabel'
 import { savesStay } from '../shell/unsaved'
 
 const props = defineProps<{ lang: Lang }>()
-const emit = defineEmits<{ resume: []; released: [] }>()
+const emit = defineEmits<{ resume: []; released: []; tabOnly: [] }>()
 const session = useSession()
 const bot = computed(() => session.memory.selected)
 const slot = computed(() => session.guestSlot)
@@ -28,7 +27,7 @@ const rename = ref<HTMLButtonElement>()
 const status = ref<HTMLElement>()
 const stuck = computed(() => needsReload(session.memory))
 const unsaved = computed(() => session.memory.unsaved ?? [])
-useTabWarning(session)
+const offered = computed(() => slot.value?.tabOnly === 'offered')
 defineExpose({
   nameBot: () => input.value?.select(),
   showStatus() {
@@ -54,6 +53,8 @@ const legacy = computed(() => session.active
 const t = computed(() => props.lang === 'fr' ? {
   yours: 'Votre bot', fresh: 'Nouveau bot', archived: (count: number) => count === 1 ? 'Un ancien bot reste sur cet appareil, inchangé.' : count + ' anciens bots restent sur cet appareil, inchangés.',
   memoryOnly: 'Ce navigateur ne permet pas la sauvegarde. Votre bot restera dans cet onglet uniquement.',
+  tabOnly: 'Vous jouez sans sauvegarder, car vos sauvegardes n’ont pas pu être ouvertes. Elles n’ont pas changé. Recharger la page relance leur lecture, mais ce bot sera perdu.', playInTab: 'Jouer sans sauvegarder',
+  offered: 'Impossible d’ouvrir les sauvegardes. Le navigateur bloque peut-être le stockage. Rien n’a été modifié. Réessayez, ou jouez sans sauvegarder. Vous perdrez ce bot si vous fermez ou actualisez cet onglet.',
   checking: 'Vérification des sauvegardes…', blocked: 'Impossible de lire les bots de ce navigateur. Rien n’a été modifié. Réessayez avant de commencer.',
   refused: 'Ce bot a peut-être changé dans un autre onglet, ou le navigateur n’a pas pu lire ses sauvegardes.',
   latest: 'Réessayez pour ouvrir la dernière version enregistrée.', kept: 'Réessayez. Cet onglet garde la progression non enregistrée.',
@@ -79,6 +80,8 @@ const t = computed(() => props.lang === 'fr' ? {
 } : {
   yours: 'Your bot', fresh: 'New bot', archived: (count: number) => count === 1 ? 'One older bot stays on this device, unchanged.' : count + ' older bots stay on this device, unchanged.',
   memoryOnly: 'This browser doesn’t allow saves. Your bot will stay in this tab only.',
+  tabOnly: 'You’re playing without saving because your saves couldn’t be opened. They haven’t changed. Reloading the page tries them again, but you’ll lose this bot.', playInTab: 'Play without saving',
+  offered: 'Couldn’t open your saves. The browser may be blocking storage. Nothing was changed. Try again, or play without saving. You’ll lose that bot if you close or reload this tab.',
   checking: 'Checking your saves…', blocked: 'Couldn’t read the bots in this browser. Nothing was changed. Try again before you start.',
   refused: 'Another tab may have changed this bot, or the browser couldn’t read its saves.',
   latest: 'Try again to open the latest save.', kept: 'Try again. This tab keeps its unsaved progress.',
@@ -108,10 +111,11 @@ const statusText = computed(() => {
   if (slot.value?.status === 'blocked') {
     if (slot.value.incompatible) return t.value.incompatible
     if (stuck.value) return t.value.stuck
-    return bot.value ? t.value.refused + ' ' + (unsaved.value.length ? t.value.kept : t.value.latest) : t.value.blocked
+    if (bot.value) return t.value.refused + ' ' + (unsaved.value.length ? t.value.kept : t.value.latest)
+    return offered.value ? t.value.offered : t.value.blocked
   }
   if (list) return list === 'retrying' ? t.value.loading : t.value.list
-  if (slot.value?.memoryOnly && !issue) return t.value.memoryOnly
+  if (slot.value?.memoryOnly && !issue) return slot.value.tabOnly ? t.value.tabOnly : t.value.memoryOnly
   if (issue) return t.value[issue]
   return status === 'saved' ? saveLabel(session, guest.status, props.lang).text : t.value[status]
 })
@@ -129,6 +133,11 @@ function retry(kind: 'save' | 'list') {
   else void session.retryList()
 }
 function reload() { location.reload() }
+async function playInTab() {
+  if (!await session.playInTab()) return
+  await nextTick()
+  emit('tabOnly')
+}
 
 async function editName() {
   draft.value = bot.value?.name ?? ''
@@ -199,6 +208,7 @@ watch(() => session.active, () => { editing.value = false })
     </div>
     <button v-if="stuck" type="button" class="recover" data-testid="guest-reload" @click="reload">{{ t.reload }}</button>
     <button v-else-if="guest.status === 'blocked' && !slot?.incompatible" type="button" class="recover" data-testid="guest-retry" @click="retry('list')">{{ t.retry }}</button>
+    <button v-if="offered" type="button" data-testid="guest-tab-only" @click="playInTab">{{ t.playInTab }}</button>
     <p v-if="unsaved.length && !stuck" role="alert" data-testid="bot-unsaved">{{ t.warning }}</p>
     <button v-if="!slot && session.memory.list" type="button" class="recover" data-testid="bot-retry-list"
       :disabled="session.memory.list === 'retrying'" @click="retry('list')">{{ t.retryList }}</button>

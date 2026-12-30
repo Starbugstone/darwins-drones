@@ -135,6 +135,10 @@ export const useSession = defineStore('session', () => {
     return guestSlot.value && !memory.value.unsaved?.length ? chooseBot() : library.retryList()
   }
 
+  function playInTab() {
+    return library.playInTab() ? chooseBot() : false
+  }
+
   function renameBot(input: string) {
     const next = botName(input)
     const bot = library.current()
@@ -282,7 +286,7 @@ export const useSession = defineStore('session', () => {
   return {
     phase, active, snapshot, history, sample, replayGeneration, error, plan, seed,
     config, visible, memory, maxScreens, chooseBot, draftKey, draftName, renameBot, name,
-    guestSlot, resetGuestBot, retryList,
+    guestSlot, resetGuestBot, retryList, playInTab,
     retrySave: () => { if (!incompatibleSave.value) return library.retrySave() },
     available, canStart, incompatibleSave, origin, checkpointMissed,
     brainCheckpoint: brain.checkpoint, inspectChampion: brain.inspect,

@@ -105,6 +105,7 @@ it.each(languages)('never says progress is kept when only this tab has it in %s'
   expect(await render(BotMemory, lang)).toContain((fr ? 'Les sauvegardes restent dans ce navigateur. ' : 'Saves stay in this browser. ') + wear)
   const cases = [
     ['memoryOnly', () => slot('occupied', { selected: bot('a', 'Nova'), memoryOnly: true, saving: 'tab' })],
+    ['tabOnly', () => slot('occupied', { selected: bot('a', 'Nova'), memoryOnly: true, tabOnly: 'chosen', saving: 'tab' })],
     ['quota', () => slot('occupied', { selected: bot('a', 'Nova'), saving: 'tab', issue: 'quota' })],
     ['conflict', () => slot('blocked', { selected: bot('a', 'Nova'), saving: 'tab', issue: 'conflict' })],
     ['tab', () => slot('occupied', { selected: bot('a', 'Nova'), saving: 'tab' })],
@@ -239,6 +240,74 @@ it.each(languages)('asks for a reload when another tab took over the bot in %s',
   const report = await dock(lang)
   expect(report).toContain(lang === 'fr' ? 'Recharger' : 'Reload')
   expect(report).not.toContain('training-action')
+})
+
+it.each(languages)('offers play without saving only beside Retry, with its price, in %s', async lang => {
+  const fr = lang === 'fr'
+  const play = fr ? 'Jouer sans sauvegarder' : 'Play without saving'
+  const price = fr ? 'perdrez ce bot si vous fermez ou actualisez cet onglet' : 'lose that bot if you close or reload this tab'
+  const unchanged = fr ? /Aucune sauvegarde n’a changé|Rien n’a été modifié/ : /No save was changed|Nothing was changed/
+  slot('blocked', { saving: 'failed', tabOnly: 'offered' })
+  for (const [html, retry, choose] of [
+    [await dock(lang), 'dock-retry', 'dock-tab-only'], [await render(BotMemory, lang), 'guest-retry', 'guest-tab-only'],
+  ] as const) {
+    expect(html).toContain(`data-testid="${retry}"`)
+    expect(html).toMatch(new RegExp(`data-testid="${choose}"[^>]*>${play}<`))
+    expect(html).toContain(price)
+    expect(html).toMatch(unchanged)
+    // Nothing proves that this browser never saves, or that no save exists.
+    expect(html).not.toContain(fr ? 'ne permet pas la sauvegarde' : 'doesn’t allow saves')
+    expect(html).not.toMatch(/training-action|bot-name|bot-release/)
+  }
+  // Any other failure, and a bot that was already open, keep Retry alone.
+  for (const arrange of [() => slot('blocked', { saving: 'failed' }), () => slot('blocked', { selected: bot('a', 'Nova') })]) {
+    setActivePinia(createPinia())
+    arrange()
+    const html = await dock(lang) + await render(BotMemory, lang)
+    expect(html).toContain('dock-retry')
+    expect(html).not.toMatch(/tab-only/)
+    expect(html).not.toContain(play)
+  }
+
+  setActivePinia(createPinia())
+  slot('empty', { memoryOnly: true, tabOnly: 'chosen', saving: 'tab' })
+  const panel = await render(BotMemory, lang)
+  expect(panel).toContain('data-testid="bot-name"')
+  expect(panel).toContain(fr ? 'vos sauvegardes n’ont pas pu être ouvertes. Elles n’ont pas changé' : 'your saves couldn’t be opened. They haven’t changed')
+  expect(panel).toContain(fr ? 'mais ce bot sera perdu' : 'but you’ll lose this bot')
+  expect(panel).not.toMatch(/guest-retry|tab-only|bot-retry-save|role="alert"/)
+  const report = await dock(lang)
+  expect(report).toContain('data-reason="tabOnly"')
+  expect(report).toContain(fr ? 'Si vous fermez ou actualisez cet onglet, vous le perdrez' : 'If you close or reload this tab, you’ll lose it')
+  expect(report).toContain('training-action')
+})
+
+it.each(languages)('gives erase advice that works after a failed save in %s', async lang => {
+  const fr = lang === 'fr'
+  const retry = fr ? 'Réessayer la sauvegarde' : 'Retry save'
+  const wait = fr ? 'attendez la fin de la sauvegarde' : 'wait for the save to finish'
+  const space = fr ? 'Libérez de l’espace' : 'Free some space'
+  const advice = async () => {
+    const panel = await render(BotMemory, lang)
+    const erase = panel.slice(panel.indexOf('data-testid="bot-start-over"'))
+    expect(erase).toMatch(/<button[^>]*data-testid="bot-release"[^>]*>/)
+    return { button: panel.includes('data-testid="bot-retry-save"'), erase }
+  }
+  for (const issue of ['quota', undefined] as const) {
+    slot('occupied', { selected: bot('a', 'Nova'), saving: 'tab', issue })
+    const { button, erase } = await advice()
+    expect(button).toBe(true)
+    expect(erase).toContain(retry)
+    expect(erase).not.toContain(wait)
+    expect(erase.includes(space)).toBe(issue === 'quota')
+    // A reload would lose what Retry can still save.
+    expect(erase).not.toMatch(/reload|refresh|recharg|actualis/i)
+  }
+  slot('occupied', { selected: bot('a', 'Nova') }).phase = 'running'
+  const { button, erase } = await advice()
+  expect(button).toBe(false)
+  expect(erase).toContain(wait)
+  expect(erase).not.toContain(retry)
 })
 
 it.each(languages)('says when the browser keeps nothing in %s', async lang => {
