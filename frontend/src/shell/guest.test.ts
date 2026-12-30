@@ -204,6 +204,28 @@ it.each(languages)('offers older bots beside a new one once the place is free in
   expect(await dock(lang)).toContain('training-action')
 })
 
+it.each(languages)('explains in one friendly sentence why a bot from before the four jets starts again in %s', async lang => {
+  const words = lang === 'fr'
+    ? 'Nova</bdi> a quatre nouveaux propulseurs, donc son entraînement repart de zéro. Son nom et son look ne changent pas.'
+    : 'Nova</bdi> has four new jets, so her training starts from zero. Her name and look are the same.'
+  const session = slot('empty', { before: bot('a', 'Nova'), archived: 1, retired: 1 })
+  const page = await dock(lang)
+  expect(page.match(/<p[^>]*data-testid="bot-reset".*?<\/p>/s)![0]).toContain(words)
+  expect(page).toContain('training-action')
+  const panel = await render(BotMemory, lang)
+  expect(panel).toContain(lang === 'fr' ? 'Un ancien bot reste sur cet appareil, inchangé. Les bots entraînés avant les quatre propulseurs ne peuvent plus voler.'
+    : 'One older bot stays on this device, unchanged. Bots trained before the four jets can’t fly any more.')
+  // Nothing went wrong, and there is nothing to choose.
+  for (const html of [page, panel]) expect(html).not.toMatch(/role="alert"|data-tone="alert"|bot-chooser|incompatib|endommag|damaged/)
+
+  session.phase = 'running'
+  expect(await dock(lang)).not.toContain('bot-reset')
+  session.phase = 'ready'
+  slot('empty')
+  expect(await dock(lang)).not.toContain('bot-reset')
+  expect(await render(BotMemory, lang)).not.toContain('bots-archived')
+})
+
 it.each(languages)('blocks play on unreadable saves and offers another read, never a new bot, in %s', async lang => {
   slot('blocked', { saving: 'failed' })
   const panel = await render(BotMemory, lang)

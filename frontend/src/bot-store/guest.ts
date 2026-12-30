@@ -23,8 +23,17 @@ export function markOccupied(tx: IDBTransaction, id: string) {
 // release must survive reload, even with exactly one archived bot remaining.
 type Marker =
   | { state: 'empty'; version: string }
-  | { state: 'draft'; id: string; name: string }
+  | { state: 'draft'; id: string; name: string; before?: string }
   | { state: 'occupied'; id: string }
+
+// Every save starts with "PIPS" and its format. Format 3 came with Pip's four jets. An earlier brain
+// reads other inputs and has two outputs, so no later game can fly it. Read the bytes themselves:
+// earlier games drop any field they don't know from a bot's details.
+const oldestThatFlies = 3
+function retired(bytes: unknown) {
+  return bytes instanceof Uint8Array && bytes.length > 4 &&
+    String.fromCharCode(...bytes.subarray(0, 4)) === 'PIPS' && bytes[4]! < oldestThatFlies
+}
 
 export interface GuestLibrary {
   version: string
@@ -32,6 +41,10 @@ export interface GuestLibrary {
   draft?: { id: string; name: string }
   choices: BotMeta[]
   needsChoice: boolean
+  /** Bots that can't fly any more. They stay stored, and are never offered. */
+  retired: BotMeta[]
+  /** The retired bot whose name, look and plan a fresh one takes over, until that one is saved. */
+  before?: BotMeta
 }
 
 function conflict(): never {
@@ -63,15 +76,28 @@ async function inspect(tx: IDBTransaction): Promise<GuestLibrary> {
       keys.some(key => !isSlotKey(key) && (!validKey(key) || !ids.has(key))) ||
       (!bots.length && await read(tx.objectStore('levels').count()))) throw incompatible()
 
-  const active = slot?.state === 'occupied' ? bots.find(bot => bot.id === slot.id)
-    : !slot && bots.length === 1 ? bots[0] : undefined
-  if (slot?.state === 'occupied' && !active) throw incompatible()
+  if (slot?.state === 'occupied' && !ids.has(slot.id)) throw incompatible()
   if (slot?.state === 'draft' && ids.has(slot.id)) throw incompatible()
+
+  const old = new Set<BotMeta>()
+  // One at a time, because each save can take several megabytes.
+  for (const bot of bots) {
+    if (retired(await read(tx.objectStore('checkpoints').get(bot.id)))) old.add(bot)
+  }
+  const able = bots.filter(bot => !old.has(bot))
+  const active = slot?.state === 'occupied' ? able.find(bot => bot.id === slot.id)
+    : !slot && able.length === 1 ? able[0] : undefined
+  // A retired bot leaves its place free. Nothing is written until the fresh one starts training, so a
+  // reload finds the same state and an earlier game still opens the old bot. Without a choice made
+  // before the limit, the fresh bot follows the one used last.
+  const last = slot?.state === 'occupied' ? slot.id : slot?.state === 'draft' ? slot.before
+    : !slot && !able.length ? bots[0]?.id : undefined
   return {
     active, version: slot ? (slot.state === 'empty' ? slot.version : slot.id) : '',
     draft: slot?.state === 'draft' ? { id: slot.id, name: slot.name } : undefined,
-    choices: bots.filter(bot => bot !== active),
-    needsChoice: !slot && bots.length > 1,
+    choices: able.filter(bot => bot !== active),
+    needsChoice: !slot && able.length > 1,
+    retired: [...old], before: [...old].find(bot => bot.id === last),
   }
 }
 
@@ -113,7 +139,10 @@ export function createGuestAccess(loadBot: (id: string) => Promise<BotSave | und
         const active = state.choices.find(item => item.id === saved.id)
         if (!active || active.revision !== saved.revision) conflict()
         markOccupied(tx, saved.id)
-        return { active, choices: state.choices.filter(item => item !== active), needsChoice: false, version: saved.id }
+        return {
+          active, choices: state.choices.filter(item => item !== active), needsChoice: false, version: saved.id,
+          retired: state.retired,
+        }
       })
       return { state, saved }
     },
@@ -128,7 +157,8 @@ export function createGuestAccess(loadBot: (id: string) => Promise<BotSave | und
         if (state.needsChoice || (state.draft && state.draft.id !== id) ||
             state.choices.some(item => item.id === id)) conflict()
         if (!validKey(id) || !validKey(name)) throw incompatible()
-        setMarker(tx, { state: 'draft', id, name })
+        // Without a value there is no such field, exactly as in earlier games.
+        setMarker(tx, { state: 'draft', id, name, ...state.before && { before: state.before.id } })
         return { ...state, version: id, draft: { id, name } }
       })
     },
@@ -145,19 +175,19 @@ export function createGuestAccess(loadBot: (id: string) => Promise<BotSave | und
     // explicit confirmation can move it to the inactive list unchanged.
     keepInactive(id: string, revision: number, expected: string, version: string): Promise<GuestLibrary> {
       return transaction(stores, 'readwrite', async tx => {
-        const { active, choices, version: current } = await inspect(tx)
+        const { active, choices, retired, version: current } = await inspect(tx)
         const candidate = active ?? choices.find(item => item.id === id)
         if (!candidate || candidate.id !== id || candidate.revision !== revision || current !== expected ||
             !validKey(version)) conflict()
         setMarker(tx, { state: 'empty', version })
-        return { choices: active ? [active, ...choices] : choices, needsChoice: false, version }
+        return { choices: active ? [active, ...choices] : choices, retired, needsChoice: false, version }
       })
     },
 
     async release(id: string, revision: number, version: string): Promise<GuestLibrary> {
       await verified({ id, revision })
       return transaction(stores, 'readwrite', async tx => {
-        const { active, choices } = await inspect(tx)
+        const { active, choices, retired } = await inspect(tx)
         if (!active || active.id !== id || active.revision !== revision || !validKey(version)) conflict()
         const levels = IDBKeyRange.bound([id, 0], [id, Number.MAX_SAFE_INTEGER])
         try {
@@ -169,7 +199,7 @@ export function createGuestAccess(loadBot: (id: string) => Promise<BotSave | und
           tx.abort()
           throw error
         }
-        return { choices, needsChoice: false, version }
+        return { choices, retired, needsChoice: false, version }
       })
     },
   }

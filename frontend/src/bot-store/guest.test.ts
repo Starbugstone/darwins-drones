@@ -647,3 +647,133 @@ it('can retry an unreadable legacy choice and use the good save without touching
   expect(db.checkpoints.get('a')).toEqual(bot('a').bytes)
   expect(db.bots.get('a')).not.toHaveProperty('integrity')
 })
+
+/** A save with the start every format shares. Format 3 is the first with four jets. */
+const pips = (format: number, ...rest: number[]) => Uint8Array.of(80, 73, 80, 83, format, ...rest)
+const look = { name: 'Nova', palette: 'mint', expression: 'wink', accessory: 'bow' }
+const trained = (id: string, extra: Partial<BotSave> = {}): BotSave => {
+  const bytes = extra.bytes ?? pips(2, id.charCodeAt(0))
+  return { ...bot(id), name: 'Nova', look, bytes, size: bytes.length, config: { ...config, population: 40, generations: 7 }, ...extra }
+}
+type Db = ReturnType<typeof storage>['db']
+const raw = ({ bots, checkpoints, levels }: Db, ...ids: string[]) => structuredClone(
+  ids.map(id => [bots.get(id), checkpoints.get(id), levels.filter(item => item.id === id)]))
+
+it('starts a fresh bot with the name, look and plan of one from before the four jets, and never changes the old one', async () => {
+  const { db, transaction } = storage(2)
+  await seedLegacy(db, trained('a', { config: { ...config, population: 40, generations: 7, route: { version: 4, seed: 9, screens: 5 }, weights: { ...config.weights, spin: 2, time: 3 } } }))
+  db.levels.push({ ...trained('a'), revision: 1 })
+  db.guest.set(slotKey, { state: 'occupied', id: 'a' })
+  const original = raw(db, 'a')
+  transaction.mockClear()
+
+  // Every visit finds the same fresh bot. Looking changes nothing, so an earlier game could still open the old one.
+  for (let visit = 0; visit < 2; visit++) {
+    const player = tab()
+    expect(await player.chooseBot()).toBe(true)
+    expect(player.guestSlot).toMatchObject({ status: 'empty', before: { id: 'a', name: 'Nova' }, archived: 1, retired: 1, choices: [] })
+    expect(player.memory.selected).toBeUndefined()
+    expect([player.name, player.look, player.canStart]).toEqual(['Nova', look, true])
+    // Screens unlock from zero again.
+    expect(player.config).toMatchObject({ population: 40, generations: 7, route: { seed: 9, screens: 2 }, weights: { time: 3 } })
+  }
+  expect(transaction.mock.calls.every(([, mode]) => mode === 'readonly')).toBe(true)
+  expect(db.guest.get(slotKey)).toEqual({ state: 'occupied', id: 'a' })
+
+  // Stopped before the first save, the fresh bot still explains itself after a reload.
+  const first = tab()
+  await first.chooseBot()
+  await first.start(first.config)
+  expect(start.mock.calls.at(-1)![4]?.from).toBeUndefined()
+  first.cancel()
+  const player = tab()
+  await player.chooseBot()
+  expect(player.guestSlot).toMatchObject({ status: 'empty', before: { id: 'a' } })
+  expect([player.name, player.look]).toEqual(['Nova', look])
+
+  await player.start(player.config)
+  complete()
+  player.cancel()
+  await vi.waitFor(() => expect(player.memory.status).toBe('saved'))
+  expect(player.memory.selected).toMatchObject({ name: 'Nova', look, total: 1 })
+  expect(player.memory.id).not.toBe('a')
+  expect(player.guestSlot).toMatchObject({ status: 'occupied', archived: 1, retired: 1 })
+  expect(player.guestSlot?.before).toBeUndefined()
+  expect(raw(db, 'a')).toStrictEqual(original)
+
+  // Erasing the new bot leaves a blank start, not another reset.
+  expect(await player.resetGuestBot(player.memory.id, player.memory.selected!.revision)).toBe(true)
+  const later = tab()
+  await later.chooseBot()
+  expect(later.guestSlot).toMatchObject({ status: 'empty', archived: 1, choices: [] })
+  expect(later.guestSlot?.before).toBeUndefined()
+  expect(later.name).toBe('Pip')
+  expect(raw(db, 'a')).toStrictEqual(original)
+})
+
+it('follows the bot used last when several from before the four jets are stored, without asking', async () => {
+  const { db } = storage(2)
+  for (const [id, name, updated] of [['a', 'Lune', 5], ['b', 'Nova', 9], ['c', 'Biscuit', 7]] as const) {
+    await seedLegacy(db, trained(id, { name, bytes: pips(id === 'c' ? 1 : 2, 0) }))
+    db.bots.get(id)!.updated = updated
+  }
+  const original = raw(db, 'a', 'b', 'c')
+  const player = tab()
+  await player.chooseBot()
+  expect(player.guestSlot).toMatchObject({ status: 'empty', before: { id: 'b' }, archived: 3, retired: 3, choices: [] })
+  expect(player.name).toBe('Nova')
+  for (const id of ['a', 'b', 'c']) expect(await player.chooseBot(id)).toBe(false)
+  await player.start(player.config)
+  complete()
+  player.cancel()
+  await vi.waitFor(() => expect(player.memory.status).toBe('saved'))
+  expect(raw(db, 'a', 'b', 'c')).toStrictEqual(original)
+})
+
+it('stops a tab still running the older game once the fresh bot starts, and keeps what it had saved', async () => {
+  const { db } = storage(2)
+  const old = await seedLegacy(db, trained('a'))
+  db.guest.set(slotKey, { state: 'occupied', id: 'a' })
+  const player = tab()
+  await player.chooseBot()
+  // The older game saves again before the player presses Start, which the fresh bot doesn't mind.
+  const saved = await saveBot({ ...old, bytes: pips(2, 1), total: 2, generation: 2 })
+  await player.start(player.config)
+  expect(player.phase).toBe('running')
+  const original = raw(db, 'a')
+  await expect(saveBot({ ...saved, total: 3, generation: 3 })).rejects.toMatchObject({ name: 'ConflictError' })
+  complete()
+  player.cancel()
+  await vi.waitFor(() => expect(player.memory.status).toBe('saved'))
+  expect(raw(db, 'a')).toStrictEqual(original)
+})
+
+it('offers the four-jet bot again after a trip back to an earlier game', async () => {
+  const { db } = storage(2)
+  await seedLegacy(db, trained('a'))
+  await seedLegacy(db, trained('b', { name: 'Comet', bytes: pips(3, 1) }))
+  // The earlier game set the newer bot aside and opened the old one.
+  db.guest.set(slotKey, { state: 'occupied', id: 'a' })
+  const original = raw(db, 'a', 'b')
+  const player = tab()
+  await player.chooseBot()
+  expect(player.guestSlot).toMatchObject({ status: 'empty', before: { id: 'a' }, archived: 2, retired: 1, choices: [{ id: 'b' }] })
+  expect(await player.chooseBot('b')).toBe(true)
+  expect(player.memory.selected).toMatchObject({ id: 'b', name: 'Comet' })
+  expect(player.guestSlot).toMatchObject({ status: 'occupied', archived: 1, retired: 1 })
+  expect(player.guestSlot?.before).toBeUndefined()
+  expect(raw(db, 'a', 'b')).toStrictEqual(original)
+})
+
+it('never explains a reset to a new player, or without saves', async () => {
+  storage()
+  const fresh = tab()
+  await fresh.chooseBot()
+  expect(fresh.guestSlot).toMatchObject({ status: 'empty', archived: 0, retired: 0 })
+  expect(fresh.guestSlot?.before).toBeUndefined()
+  vi.stubGlobal('indexedDB', undefined)
+  const alone = tab()
+  await alone.chooseBot()
+  expect(alone.guestSlot).toMatchObject({ status: 'empty', memoryOnly: true, archived: 0 })
+  expect(alone.guestSlot?.before).toBeUndefined()
+})

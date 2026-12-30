@@ -15,6 +15,10 @@ interface GuestView {
   tabOnly?: 'offered' | 'chosen'
   resetError?: 'conflict' | 'failed'
   incompatible?: BotMeta
+  /** How many of the archived bots can't fly any more. */
+  retired?: number
+  /** A bot from before the four jets. The fresh one takes over its name, look and plan. */
+  before?: BotMeta
 }
 
 const named = (error: unknown, ...names: string[]) => error instanceof DOMException && names.includes(error.name)
@@ -100,7 +104,7 @@ export function createMemory(storage: Storage, show: (view: MemoryView) => void)
   let memoryOnly = missing || unverified
   let tabOnly: GuestView['tabOnly']
   let opened = false
-  let catalogue: GuestLibrary = { choices: [], version: '', needsChoice: false }
+  let catalogue: GuestLibrary = { choices: [], retired: [], version: '', needsChoice: false }
   let initialized = !guest || memoryOnly
   let busy = false
   let blocked = false
@@ -113,7 +117,9 @@ export function createMemory(storage: Storage, show: (view: MemoryView) => void)
       : blocked || selected?.issue === 'conflict' || selected?.issue === 'incompatible' ? 'blocked'
       : !initialized ? 'checking' : selected ? 'occupied' : catalogue.needsChoice ? 'choose' : 'empty'
     return {
-      status, memoryOnly, unverified, tabOnly, resetError, incompatible, archived: catalogue.choices.length,
+      status, memoryOnly, unverified, tabOnly, resetError, incompatible,
+      archived: catalogue.choices.length + catalogue.retired.length, retired: catalogue.retired.length,
+      before: selected ? undefined : catalogue.before,
       choices: status === 'empty' || status === 'choose' ? catalogue.choices : [],
     }
   }
