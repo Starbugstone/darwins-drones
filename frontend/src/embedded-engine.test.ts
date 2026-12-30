@@ -53,7 +53,7 @@ async function bundle({ root = 'game', worker = 'training', bindings = 'dd_web',
 
 const once = { copies: 1, wasm: 0 }
 
-it.each([['web', '?worker'], ['offline', '?worker&inline']])('embeds one engine in the %s worker, also from a linked generated folder', async (_, query) => {
+it.each([['separate', '?worker'], ['inlined', '?worker&inline']])('embeds one engine in the %s worker, also from a linked generated folder', async (_, query) => {
   expect(await bundle({ query })).toEqual(once)
   expect(await bundle({ query, root: 'linked' })).toEqual(once)
 })
