@@ -1,7 +1,8 @@
 import { execFile } from 'node:child_process'
-import { join, matchesGlob, posix } from 'node:path'
+import { join, posix } from 'node:path'
 import { promisify } from 'node:util'
 import { describe, expect, it } from 'vitest'
+import { command, commands, named, parse, steps } from './ci.mjs'
 import { read, root, sources, workflows } from './sources.mjs'
 
 const parity = 'frontend/verification/parity/run.mjs'
@@ -9,15 +10,8 @@ const game = '.github/workflows/game-checks.yml'
 const suite = /\.(?:test|spec)\.[cm]?[jt]sx?$|\.node\.mjs$/
 const harness = /-test\.(?:sh|php)$|(?:^|\/)test_[^/]+\.py$/
 
-// Keep the steps that run on pull requests and whose failure stops the job.
-const steps = workflows.map(read).filter(text => /^ {2}pull_request:/m.test(text))
-  .flatMap(text => text.replace(/(?:^|\s)#.*$/gm, '').replace(/\\\n\s*/g, ' ').split(/^ {6}- /m).slice(1))
-  .filter(step => !/^\s+(?:if: (?:\$\{\{ *)?false\b|continue-on-error: true)/m.test(step))
-const commands = steps.flatMap(step => step.split('\n')).filter(line => !/\|\| *(?:true|:)/.test(line))
-  .map(line => line.trim().replace(/^run: /, '').split(/[\s"']+/))
-const vitest = steps.some(step => /^\s+working-directory: frontend$/m.test(step) && /^\s*(?:run: )?npm (?:run )?test$/m.test(step))
-
-const named = path => commands.some(words => words.some(word => matchesGlob(path, word.replace(/^\.\//, ''))))
+const vitest = steps.some(step => !step.paths && step.folder === 'frontend' &&
+  step.commands.some(words => /^npm (?:run )?test$/.test(words.join(' '))))
 
 function reached() {
   const found = new Set(sources.filter(path => suite.test(path) &&
@@ -72,12 +66,44 @@ describe.skipIf(!workflows.includes(game) && !process.env.CI)('pull request chec
       `Run ${parity} with each of these options in ${game}.`).toEqual([])
   }, 30_000)
 
+  // The release script plays the published build. Both files are read, not run.
+  const release = 'tests/o2switch/site-test.sh', play = 'tests/o2switch/play-preprod.mjs'
+  const releases = parsed => parsed.steps.some(step => !step.paths &&
+    step.commands.some(words => words[0] === 'bash' && words[1] === release && words[2] === 'preprod'))
+  const plays = script => /^set -euo pipefail$/m.test(script) && !/^\s*set \+/m.test(script) &&
+    script.split('\n').filter(line => command(line)?.slice(0, 3).join(' ') === `node ${play} $base`).length === 1
+
   it('play the built game in the disposable preprod release', () => {
-    const [release, play] = ['tests/o2switch/site-test.sh', 'tests/o2switch/play-preprod.mjs']
-    expect(commands.some(words => words.includes(release) && words.includes('preprod')),
-      `Run ${release} preprod in a pull request step. It is the only check that the published build trains and reloads a save.`).toBe(true)
-    expect(read(release).split('\n').filter(line => !/^\s*#|\|\| *(?:true|:)/.test(line) && line.includes(`node ${play} `)),
-      `Run ${play} against the release in ${release}, and let its failure stop the script.`).toHaveLength(1)
+    expect(releases({ steps }), `Run bash ${release} preprod in a step that pull requests into develop reach and that can fail.`).toBe(true)
+    expect(plays(read(release)), `Run node ${play} "$base" on its own line in ${release}, so its failure stops the script.`).toBe(true)
+  })
+
+  const hosting = '.github/workflows/ci.yml'
+  const step = '          bash tests/o2switch/site-test.sh preprod "$game"'
+  const gate = "if: env.PREPROD == 'true'\n        env:"
+  it.each([
+    ['a push-only step', gate, "if: github.event_name == 'push'\n        env:"],
+    ['a variable that is false on pull requests', '(github.base_ref || github.ref_name)', 'github.ref_name'],
+    ['a disabled step', gate, 'if: false\n        env:'],
+    ['an ignored step', gate, gate.replace('\n', '\n        continue-on-error: true\n')],
+    ['a trigger for main only', 'pull_request:\n    branches: [develop, main]', 'pull_request:\n    branches: [main]'],
+    ['a trigger for some paths', 'pull_request:\n', "pull_request:\n    paths: ['site/**']\n"],
+    ['a swallowed failure', step, step + " || echo 'skipping'"],
+    ['a condition in the script', step, `          if [[ -n "$CI" ]]; then\n  ${step}\n          fi`],
+    ['a syntax check', step, step.replace('bash', 'bash -n')],
+    ['a printed command', step, step.replace('bash', 'echo bash')],
+    ['a comment', step, step.replace('bash', '# bash')],
+    ['the production release', step, step.replace('preprod', 'production')],
+  ])('reject %s for the preprod release', (_, from, to) => {
+    const changed = read(hosting).replace(from, to)
+    expect(changed, 'The file no longer has this text. Update the example.').not.toBe(read(hosting))
+    expect(releases(parse(changed))).toBe(false)
+  })
+
+  it.each([" || echo 'skipping browser'", ' || true', ' &', ' | cat', '; true'])('reject %j after the preprod play check', ending => {
+    const changed = read(release).replace(`${play} "$base"`, call => call + ending)
+    expect(changed, 'The file no longer has this text. Update the example.').not.toBe(read(release))
+    expect(plays(changed)).toBe(false)
   })
 
   it('leave out only the shell, PHP and Python harnesses whose README gives the command', () => {
