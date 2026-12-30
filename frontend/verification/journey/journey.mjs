@@ -16,7 +16,7 @@ import { artwork, checkDisplayPreferences, graphicsMenu, observeRenderer, observ
 import { checkElapsedReward, checkRewardFields, clipboardOptions, elapsedEditor, testRewards } from './rewards.mjs'
 import {
   checkChoices, checkFinishCount, checkLength, checkPlan, checkRecordings, chooseLength, countOf, customChoices,
-  observePause, observeRoutes, pendingSeed, planSeed, repeatSeed, selectedLength, undoReroll,
+  observePause, observeRoutes, pendingSeed, planSeed, rateEvidence, repeatSeed, selectedLength, undoReroll,
 } from './routes.mjs'
 
 const [file, out, flag, ...extra] = process.argv.slice(2)
@@ -875,7 +875,7 @@ async function finishRates(page, fr) {
   checkRate(read.rate, finishes, attempts)
   checkRate(read.tab, finishes, attempts, 0)
   assert.equal(read.dock, read.tab)
-  return read
+  return rateEvidence(read)
 }
 
 async function trainingEvidence(page, fr, pilots, options) {

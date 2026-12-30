@@ -139,6 +139,13 @@ export function checkFinishCount(read, fr) {
   return { finishes, attempts }
 }
 
+// A finished level must report the same results whether it ran straight
+// through, resumed in place or loaded a checkpoint in another tab.
+export function rateEvidence({ atPause, ...rates }) {
+  if (rates.phase === 'paused') rates.atPause = atPause
+  return rates
+}
+
 export function unlockedScreens(total) {
   return Math.min(6, 2 + Math.floor(total / 5))
 }

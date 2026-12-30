@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { startTraining } from '../../src/runtime'
-import { checkFinishCount, observePause, observeRoutes } from './routes.mjs'
+import { checkFinishCount, observePause, observeRoutes, rateEvidence } from './routes.mjs'
 
 // Only the worker is a test double. Deliver each reply first to the journey's
 // capture listener, then to the real runtime's onmessage handler.
@@ -75,4 +75,13 @@ it('rejects stale labels even at identical rates, lost pause evidence and extra 
   expect(() => check('paused', 5, 12, { attempts: 128 })).toThrow()
   reply(7, 12)
   expect(() => check('paused', 5, 12)).toThrow('Unexpected worker generation change')
+})
+
+it('keeps the click evidence only during Pause so finished and recovered results agree', () => {
+  const atPause = { summary: { generation: 7, completion: 11 / 192 } }
+  const paused = { phase: 'paused', completed: 7, count: '11 / 192', atPause }
+  expect(rateEvidence(paused)).toStrictEqual(paused)
+  const done = { phase: 'done', completed: 8, count: '18 / 192', lastSummary: { generation: 8, completion: 18 / 192 } }
+  expect(rateEvidence({ ...done, atPause })).toStrictEqual(done)
+  expect(rateEvidence({ ...done, atPause: undefined })).toStrictEqual(done)
 })
