@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import pip from '../../../arcade/art/pip.webp'
 import type { Lang } from '../types'
 import { copy, formats, inputReading, unitCode, unitName } from './copy'
@@ -58,41 +58,46 @@ const shown = computed<readonly Layer[]>(() => {
 })
 const map = computed(() => mapGeometry(width.value, shown.value))
 
+/** The unit under the mouse or the keyboard, on any layer the map draws. */
 const hovered = ref<Unit>()
+// A layer can leave the map without the pointer moving. Its unit must not stay in charge, or return with it.
+watch(shown, drawn => { if (hovered.value && !drawn.includes(hovered.value.layer)) hovered.value = undefined })
 const focus = computed<Target | undefined>(() => hovered.value ?? props.target)
 const unit = computed(() => isUnit(focus.value) ? focus.value : undefined)
 
 interface Edge { key: string, d: string, value: number, quiet: boolean }
 const edges = computed<Edge[]>(() => {
   const { parameters, gate, moment } = props
+  // Rank only links with both ends on the map, or hidden ones would take the place of those a phone can show.
+  const drawn = ({ from, to }: Matrix) => shown.value.includes(from) && shown.value.includes(to)
   const draw = (table: Matrix, found: { row: number, col: number, index: number, value: number }[], quiet = false) =>
-    found.map(({ row, col, index, value }) => ({
-      key: table.block + index, value, quiet,
-      d: curve(map.value, { layer: table.from, index: col }, { layer: table.to, index: row }),
-    }))
+    found.flatMap(({ row, col, index, value }) => {
+      const d = curve(map.value, { layer: table.from, index: col }, { layer: table.to, index: row })
+      return d ? [{ key: table.block + index, d, value, quiet }] : []
+    })
   if (moment) {
     // Only the memory is recorded, so only its products with the decoder weights are known.
     const table = matrix('decoder')
     const chosen = unit.value
     const range = !chosen ? {} : chosen.layer === 'memory' ? { col: chosen.index } : chosen.layer === 'decoder' ? { row: chosen.index } : undefined
-    if (!range || !shown.value.includes('decoder')) return []
+    if (!range || !drawn(table)) return []
     const terms = links(parameters, table, range).map(link => ({ ...link, value: link.value * moment.memory[link.col]! }))
     return draw(table, strongest(terms, chosen ? 8 : 16))
   }
   if (unit.value) {
     const { layer, index } = unit.value
-    const into = incoming(layer, gate).flatMap(table =>
+    const into = incoming(layer, gate).filter(drawn).flatMap(table =>
       links(parameters, table, { row: index }).map(link => ({ ...link, table })))
     const next = outgoing(layer, gate)
     return [
       ...strongest(into, 8).flatMap(link => draw(link.table, [link])),
-      ...(next && shown.value.includes(next.to) ? draw(next, strongest(links(parameters, next, { col: index }), 8)) : []),
+      ...(next && drawn(next) ? draw(next, strongest(links(parameters, next, { col: index }), 8)) : []),
     ]
   }
   const layer = focus.value?.layer
   const lit = layer === 'input' ? [outgoing('input', gate)!] : layer ? incoming(layer, gate) : undefined
   return [matrix('encoder'), matrix(gate), matrix(gate, 'u'), matrix('decoder'), matrix('output')]
-    .filter(table => shown.value.includes(table.from) && shown.value.includes(table.to)).flatMap(table => draw(table, strongest(links(parameters, table), 10), !!lit && !lit.some(({ start }) => start === table.start)))
+    .filter(drawn).flatMap(table => draw(table, strongest(links(parameters, table), 10), !!lit && !lit.some(({ start }) => start === table.start)))
 })
 
 /** One number per unit: its weight with the chosen unit, its bias, or its recorded value. */

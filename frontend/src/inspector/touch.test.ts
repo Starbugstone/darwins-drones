@@ -4,10 +4,10 @@ import ts from 'typescript'
 import * as Vue from 'vue'
 import { compileTemplate, parse } from 'vue/compiler-sfc'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { defaultConfig } from '../types'
+import { defaultConfig, type Lang } from '../types'
 import { copy, formats, unitName } from './copy'
 import { weightMark } from './geometry'
-import { blockOf, blocks, gates, layers, lookAngle, lookRange, matrix, parameterCount, type BlockName, type Gate, type Layer } from './layout'
+import { blockOf, blocks, gates, layers, lookAngle, lookRange, matrix, parameterCount, sizes, type BlockName, type Gate, type Layer } from './layout'
 import DetailPanel from './DetailPanel.vue'
 import NetworkExplorer from './NetworkExplorer.vue'
 import WeightMatrix from './WeightMatrix.vue'
@@ -35,7 +35,8 @@ for (const [name, component] of Object.entries(components)) {
   })
 }
 
-// Just enough of a page to press a real button and read what changed.
+// Just enough of a page to press a real button, move focus and read what changed.
+let active: El | undefined
 class El {
   props: Record<string, unknown> = {}
   children: El[] = []
@@ -55,10 +56,22 @@ class El {
     await nextTick()
     await nextTick()
   }
-  querySelector() { return null }
+  hear(name: string) { (this.props[name] as ((event: object) => void) | undefined)?.({ target: this }) }
+  /** Every move here follows a key press, so the unit that takes focus also shows its ring. */
+  focus() {
+    if (active === this) return
+    const old = active
+    active = this
+    old?.hear('onBlur')
+    this.hear('onFocus')
+  }
+  matches(selector: string) { return selector === ':focus-visible' && active === this }
+  querySelector(selector: string) {
+    const unit = selector.match(/^\[data-unit="(.+)"\]$/)?.[1]
+    return unit ? this.find('data-unit', unit)[0] ?? null : null
+  }
   scrollIntoView() {}
   getBoundingClientRect() { return { top: 0, left: 0 } }
-  focus() {}
 }
 const renderer = createRenderer<El, El>({
   createElement: tag => new El(tag),
@@ -92,12 +105,22 @@ async function mount(component: Vue.Component, props: object) {
 }
 
 const phone = 320
+const observers = new Set<(width: number) => void>()
+async function resize(width: number) {
+  for (const tell of observers) tell(width)
+  await nextTick()
+  await nextTick()
+}
 beforeEach(() => {
   setActivePinia(createPinia())
   vi.stubGlobal('ResizeObserver', class {
-    constructor(private readonly report: (entries: object[]) => void) {}
-    observe() { this.report([{ contentRect: { width: phone } }]) }
-    disconnect() {}
+    private readonly tell: (width: number) => void
+    constructor(report: (entries: object[]) => void) { this.tell = width => report([{ contentRect: { width } }]) }
+    observe() {
+      observers.add(this.tell)
+      this.tell(phone)
+    }
+    disconnect() { observers.delete(this.tell) }
   })
   vi.stubGlobal('requestAnimationFrame', (run: (now: number) => void) => {
     run(0)
@@ -112,6 +135,7 @@ beforeEach(() => {
 afterEach(() => {
   unmount?.()
   unmount = undefined
+  active = undefined
   vi.unstubAllGlobals()
 })
 
@@ -333,3 +357,100 @@ it('keeps the grid where the player left it when an encoder unit changes memory 
   expect([shown(), inPanel()]).toEqual(['reset', ['reset']])
   expect(isOpen('encoder')).toBe(true)
 })
+
+/** A phone's map with one layer open, and what the unit under the mouse or the keyboard adds to it. */
+async function layerMap(layer: Layer, lang: Lang) {
+  const page = await mount(NetworkExplorer, { ...saved, lang })
+  const map = () => page.all.find(({ props }) => props.role === 'group' && props['aria-label'] === copy[lang].mapLabel && props.style)!
+  const unit = (name: Layer, index = 0) => page.find('data-unit', `${name}-${index}`)[0]!
+  await page.find('data-layer', layer)[0]!.fire('onClick')
+  return {
+    page, unit,
+    drawn: () => layers.filter(name => unit(name)),
+    tip: () => map().all.find(({ props }) => props.class === 'tip')?.text,
+    /** Counts the lines, and checks that both ends of each one sit on a unit of the map. */
+    lines() {
+      const place = (x: number, y: number) => `${Math.round(x * 10) / 10} ${Math.round(y * 10) / 10}`
+      const centres = map().all.filter(({ props }) => props.class === 'body').map(({ props }) => place(props.cx as number, props.cy as number))
+      const paths = map().all.find(({ props }) => props.class === 'edges')!.all.filter(({ tag }) => tag === 'path')
+      for (const { props } of paths) {
+        const numbers = (props.d as string).match(/-?[\d.]+/g)!.map(Number)
+        expect(centres).toContain(place(numbers[0]!, numbers[1]!))
+        expect(centres).toContain(place(numbers.at(-2)!, numbers.at(-1)!))
+      }
+      return paths.length
+    },
+  }
+}
+const mouse = { pointerType: 'mouse' }
+/** Lines from one unit with only this layer and the one before it on the map: at most 8 in and 8 out. */
+const linked: Record<Layer, Partial<Record<Layer, number>>> = {
+  input: { input: 0 }, encoder: { input: 8, encoder: 8 }, memory: { encoder: 8, memory: 8 },
+  decoder: { memory: 16, decoder: 8 }, output: { decoder: 2, output: 8 },
+}
+
+for (const lang of ['en', 'fr'] as const) {
+  it.each(layers)(`links any unit a phone draws with %s open, by mouse and by keyboard, in ${lang}`, async layer => {
+    const { unit, drawn, lines, tip } = await layerMap(layer, lang)
+    expect(drawn()).toEqual(Object.keys(linked[layer]))
+    const resting = lines()
+    for (const [name, count] of Object.entries(linked[layer]) as [Layer, number][]) {
+      for (const index of [0, sizes[name] - 1]) {
+        await unit(name, index).fire('onPointerenter', mouse)
+        expect(lines(), `mouse on ${name} ${index}`).toBe(count)
+        const named = tip()
+        expect(named).toContain(unit(name, index).props['aria-label'])
+        await unit(name, index).parentElement!.parentElement!.fire('onPointerleave')
+        expect([lines(), tip()]).toEqual([resting, undefined])
+
+        // Arrow keys reach it from the unit beside it.
+        unit(name, (index + 1) % sizes[name]).focus()
+        await unit(name, (index + 1) % sizes[name]).fire('onKeydown', { key: 'ArrowLeft' })
+        expect(active).toBe(unit(name, index))
+        expect([lines(), tip()], `keyboard on ${name} ${index}`).toEqual([count, named])
+        await unit(name, index).fire('onBlur')
+        active = undefined
+      }
+    }
+  })
+
+  it.each([['memory', 'encoder'], ['output', 'decoder']] as const)(`steps up from %s to %s, whose own inputs are off the map, in ${lang}`, async (layer, above) => {
+    const { unit, lines, tip } = await layerMap(layer, lang)
+    unit(layer).focus()
+    await unit(layer).fire('onKeydown', { key: 'ArrowUp' })
+    expect(active).toBe(unit(above))
+    expect(tip()).toContain(unit(above).props['aria-label'])
+    expect(lines()).toBe(linked[layer][above])
+  })
+
+  it(`lets go of a unit once its layer leaves the map in ${lang}`, async () => {
+    const { page, unit, drawn, lines, tip } = await layerMap('memory', lang)
+    const turn = (label: string) => page.find('aria-label', label)[0]!.fire('onClick')
+    const resting = lines()
+    // The mouse rests on the map while the keyboard moves to the next layer and back.
+    await unit('encoder').fire('onPointerenter', mouse)
+    await turn(copy[lang].nextLayer)
+    expect(drawn()).toEqual(['memory', 'decoder'])
+    expect([lines(), tip()]).toEqual([20, undefined])
+    await turn(copy[lang].previousLayer)
+    expect(drawn()).toEqual(['encoder', 'memory'])
+    expect([lines(), tip()]).toEqual([resting, undefined])
+
+    // A unit the wider map still draws keeps its lines, now with its inputs.
+    await unit('encoder').fire('onPointerenter', mouse)
+    const named = tip()
+    await resize(1000)
+    expect(drawn()).toEqual([...layers])
+    expect([lines(), tip()]).toEqual([16, named])
+    // The narrower map leaves out the inputs, whether the mouse or the keyboard was there.
+    for (const reach of [() => unit('input').fire('onPointerenter', mouse), async () => unit('input').focus()]) {
+      await resize(1000)
+      await reach()
+      await nextTick()
+      expect([lines(), tip()]).toEqual([8, expect.stringContaining(unit('input').props['aria-label'] as string)])
+      await resize(phone)
+      expect(drawn()).toEqual(['encoder', 'memory'])
+      expect([lines(), tip()]).toEqual([resting, undefined])
+    }
+  })
+}

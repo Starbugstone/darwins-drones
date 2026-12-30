@@ -9,6 +9,7 @@ interface MapGeometry {
   tall: boolean
   /** Pip, at the centre of the look lines. */
   pip: Point
+  /** Empty for a layer the map leaves out. */
   units: Record<Layer, Point[]>
   ring: Point & { radius: number }
   headings: Record<Layer, Point>
@@ -142,10 +143,11 @@ export function traceLayout(looks: boolean, chosen: boolean) {
   return { own, short, long, memory, boosts, height: y - gap + 4 }
 }
 
-/** A curve between two units. Links inside the memory bend towards the middle of its ring. */
-export function curve({ units, ring, tall }: MapGeometry, from: Unit, to: Unit) {
-  const a = units[from.layer][from.index]!
-  const b = units[to.layer][to.index]!
+/** A curve between two units, if the map draws both. Links inside the memory bend towards the middle of its ring. */
+export function curve({ units, ring, tall }: MapGeometry, from: Unit, to: Unit): string | undefined {
+  const a = units[from.layer][from.index]
+  const b = units[to.layer][to.index]
+  if (!a || !b) return
   const round = (n: number) => Math.round(n * 10) / 10
   const start = `M${round(a.x)} ${round(a.y)}`
   const end = `${round(b.x)} ${round(b.y)}`

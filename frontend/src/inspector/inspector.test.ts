@@ -7,7 +7,7 @@ import { defaultConfig, type Comparison, type Frame, type Lang, type Run } from 
 import type { InspectionState } from '../brain-data'
 import { useSession } from '../session'
 import { copy, formats, inputReading, lookName } from './copy'
-import { mapGeometry, narrow, traceLayout } from './geometry'
+import { curve, mapGeometry, narrow, traceLayout } from './geometry'
 import { blockRange, blocks, layers, lookAngle, lookCount, lookRange, matrix, parameterCount, sizes, startRange, type BlockName, type Layer } from './layout'
 import { compare, exact, histogram, links, markScale } from './network'
 import { closest, neighbour, readFlight } from './recording'
@@ -98,6 +98,14 @@ it('keeps every unit inside the map and at least 24 pixels from its neighbours',
       })
     }
   }
+})
+
+it('draws a link only between two units on the map', () => {
+  const link = (shown: readonly Layer[], from: Layer, to: Layer) =>
+    curve(mapGeometry(320, shown), { layer: from, index: 0 }, { layer: to, index: 0 })
+  expect(link(['encoder', 'memory'], 'encoder', 'memory')).toMatch(/^M[\d.]+ [\d.]+C/)
+  expect(link(['encoder', 'memory'], 'input', 'encoder')).toBeUndefined()
+  expect(link(['encoder', 'memory'], 'memory', 'decoder')).toBeUndefined()
 })
 
 it('writes the shortest decimal that restores each Float32', () => {
