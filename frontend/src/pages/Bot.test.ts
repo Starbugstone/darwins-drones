@@ -99,9 +99,15 @@ it('keeps the way back to training in a corner only beside the editor’s own bu
   expect(styles.match(/[^\s{}]+(?= \{(?:[^{}]*;)?\s*width:)/g)).toEqual(['.corner'])
 })
 
-it('leaves room for the way back to training below whatever takes the keyboard focus', () => {
-  const styles = readFileSync(new URL('../style.css', import.meta.url), 'utf8')
-  const room = styles.match(/where\(\.hub\)[^{]*\{ scroll-margin-bottom: ([\d.]+)rem/)![1]
-  // On a small phone its words wrap and it grows to 4.25rem. A focus ring takes 6 px more.
-  expect(Number(room)).toBeGreaterThan(4.25 + 6 / 16)
+it('shows the whole generation on a small phone, and leaves room for the bar below the keyboard focus', () => {
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+  const bar = read('../shell/TrainingBar.vue'), page = read('../style.css')
+  const rem = (css: string, rule: RegExp) => Number(css.match(rule)![1])
+  const phone = bar.split('@media (max-width: 30rem) {')[1]?.split('\n}')[0]
+  expect(phone).toMatch(/\.training-bar \{ display: grid;/)
+  expect(phone).toMatch(/span \{ grid-column: 1 \/ -1; \}/)
+  // At its tallest, French in larger text at 320 px, the name takes two lines and the generation one. A focus ring adds 6 px.
+  const tallest = 2 * 1.2 * rem(bar, /\nb \{ font: italic 900 ([\d.]+)rem\/1\.2 /) + 1.5 * rem(bar, /\nspan \{[^}]*font-size: ([\d.]+)rem/)
+    + rem(bar, /padding: ([\d.]+)rem 1\.1rem env/)
+  expect(rem(page, /where\(\.hub\)[^{]*\{ scroll-margin-bottom: ([\d.]+)rem/)).toBeGreaterThan(tallest + 7 / 16)
 })

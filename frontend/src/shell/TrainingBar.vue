@@ -37,6 +37,11 @@ span { margin-left: auto; color: white; font-size: .86rem; font-weight: 700; fon
 [data-phase=paused] span { color: var(--amber); }
 i { position: absolute; inset: 0 auto auto 0; height: .25rem; background: var(--cyan); }
 [data-phase=paused] i { background: var(--amber); }
+/* Side by side, French words in larger text don't fit a small phone. The generation gets a line of its own there. */
+@media (max-width: 30rem) {
+  .training-bar { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; row-gap: 0; }
+  span { grid-column: 1 / -1; }
+}
 /* As wide as the page, it hides or shows a whole row. In a corner it would hide a value beside its name. */
 @media (min-width: 60rem) { .corner { width: max-content; padding-right: 1.4rem; } .corner span { margin-left: 1rem; } }
 </style>
