@@ -147,9 +147,6 @@ export const stranded: Landmark = p => {
 export const jellyArch: Landmark = p => {
   const { span, tone, mood: { a, b, lit, stone, dark, glow } } = p
   p.glow(0, -160, 180, 190, glow, .34)
-  for (const [x, y, h] of [[-52, -226, 46], [-24, -240, 66], [10, -242, 40], [44, -230, 58]] as const) {
-    p.poly(p.lin(x - 7, 0, x + 7, 0, tone(lit), tone(stone), tone(dark)), x - 8, y - 40, x + 8, y - 40, x + 2, y + h * .7, x, y + h, x - 3, y + h * .7)
-  }
   const arch = [-190, 120, -176, -60, -160, -200, -104, -300, 0, -332, 96, -306, 158, -220, 176, -80, 196, 120, 104, 120, 98, -40, 92, -150, 58, -218, 0, -238, -56, -216, -92, -150, -104, -40, -98, 120]
   p.blob(p.lin(-190, -200, 190, -60, tone(mix(lit, 0xffffff, .2)), tone(mix(stone, lit, .4)), tone(stone), tone(mix(stone, dark, .7))), ...arch)
   p.within(arch, true, () => {

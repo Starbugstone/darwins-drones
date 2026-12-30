@@ -16,8 +16,8 @@ export interface Mood {
   lamp: number
 }
 
-// Two times of day per place. Haze is the colour of the air, so it also sets
-// how strongly Pip separates from the scenery. Keep it cooler than he is.
+// Two times of day per place. Keep the haze cool so Pip's warm colours
+// stand out from the scenery.
 export const moods: Record<Biome, readonly [Mood, Mood]> = {
   geode: [
     { sky: [0x0c0f35, 0x29297a, 0x5259c4, 0x1b1854], glow: 0x86ccff, haze: 0x5660c6, lit: 0xa898f8, stone: 0x4c4199, dark: 0x1b174f, a: 0x6fe6ff, b: 0xdc8cff, lamp: 0xffd481 },

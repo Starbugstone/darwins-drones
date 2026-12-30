@@ -63,7 +63,7 @@ const status = computed(() => props.sound.status.value)
         </PopoverContent>
       </PopoverPortal>
     </PopoverRoot>
-    <span v-if="status === 'unavailable' || status === 'interrupted'" role="status">{{ t[status] }}</span>
+    <span role="status">{{ status === 'unavailable' || status === 'interrupted' ? t[status] : '' }}</span>
   </div>
 </template>
 
@@ -88,7 +88,7 @@ const status = computed(() => props.sound.status.value)
 .sound .mix { border-radius: 0 .6rem .6rem 0; border-left: none; }
 .sound button:hover { color: white; background: #223b5d; }
 .sound button:is([aria-pressed=true], [data-state=open]) { color: var(--cyan); background: #193958; }
-.sound [role=status] { width: 100%; color: var(--amber); font-size: .85rem; }
+.sound [role=status]:not(:empty) { width: 100%; color: var(--amber); font-size: .85rem; }
 .volume label { display: grid; grid-template-columns: 1fr auto; gap: .5rem .6rem; margin-top: .55rem; font-size: .9rem; }
 .volume label span + span { color: var(--cyan); font-variant-numeric: tabular-nums; }
 .volume input { grid-column: 1 / -1; width: 100%; min-width: 0; height: 2.75rem; cursor: pointer; }
