@@ -13,7 +13,7 @@ concurrency:
 jobs:
   game:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     defaults:
       run:
         shell: bash
@@ -183,3 +183,8 @@ jobs:
           trap 'rm -rf -- "$evidence"' EXIT
           node frontend/verification/journey/journey.mjs \
             "$PWD/frontend/dist-offline/index.html" "$evidence/results" --memory
+
+      - name: Play the web game and count its requests
+        if: steps.layout.outputs.rust_only != 'true'
+        timeout-minutes: 3
+        run: node frontend/verification/web/run.mjs "$PWD/frontend/dist"

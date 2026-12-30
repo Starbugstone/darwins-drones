@@ -5,7 +5,7 @@ set -euo pipefail
 
 usage='usage: game-verify.sh doctor [RUN]
        game-verify.sh launch
-       game-verify.sh web RUN [saves|replay]
+       game-verify.sh web RUN [saves|replay|requests]
        game-verify.sh offline RUN [desktop|mobile|fallback|memory]
        game-verify.sh parity RUN --routes|--recovery|[other run.mjs options]
        game-verify.sh clean RUN'
@@ -258,6 +258,7 @@ each() {
 web() {
   case $1 in
     saves) record web-saves node "$run/src/tests/o2switch/play-preprod.mjs" "${url%/}" ;;
+    requests) record web-requests node "$run/src/frontend/verification/web/run.mjs" "$run/src/frontend/dist" ;;
     replay) record web-replay node "$run/src/$scripts/replay.mjs" "$url" "$run/src/frontend/dist-offline/index.html" @OUT@ ;;
     *) fail "$usage" 2 ;;
   esac
@@ -297,7 +298,7 @@ case $command in
   doctor)
     if [[ -z ${2:-} ]]; then prerequisites; else load "$2"; healthy; fi
     ;;
-  web) load "${2:-}"; lock -s; ready; if [[ -n ${3:-} ]]; then web "$3"; else each web saves replay; fi ;;
+  web) load "${2:-}"; lock -s; ready; if [[ -n ${3:-} ]]; then web "$3"; else each web saves replay requests; fi ;;
   offline) load "${2:-}"; lock -s; ready; if [[ -n ${3:-} ]]; then offline "$3"; else each offline desktop mobile fallback memory; fi ;;
   parity) load "${2:-}"; lock -s; ready; parity "${@:3}" ;;
   clean) load "${2:-}"; lock -x; clean ;;

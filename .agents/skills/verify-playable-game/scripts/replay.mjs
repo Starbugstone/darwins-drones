@@ -1,7 +1,7 @@
 // Drives the web build where play-preprod.mjs stops: watching both recordings, reading the saved
 // network, and training the bot further after a reload. Run it through game-verify.sh.
 import assert from 'node:assert/strict'
-import { writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -13,14 +13,18 @@ const base = new URL(address)
 assert(base.protocol === 'http:' && base.hostname === '127.0.0.1' && offline && out, 'Run this through game-verify.sh')
 const file = pathToFileURL(offline).href
 const problems = []
+const requests = []
 
 const browser = await chromium.launch()
+// The engine that launch built beside both versions of the game. Doctor checks that it hasn't changed.
+const engine = await readFile(new URL('../generated/dd_web_bg.wasm', file), 'base64')
 const context = await browser.newContext({ locale: 'en-US', viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' })
 context.setDefaultTimeout(30_000)
 context.on('weberror', error => problems.push(String(error.error())))
 context.on('response', response => { if (!response.ok()) problems.push(`${response.status()} ${response.url()}`) })
 await context.route(/^(?:https?|file):/, route => {
   const target = route.request().url()
+  requests.push(target)
   if (route.request().method() === 'GET' && (new URL(target).origin === base.origin || target.split('#')[0] === file)) return route.continue()
   problems.push('Unexpected request: ' + target)
   return route.abort()
@@ -34,9 +38,22 @@ await context.addInitScript(() => {
     }
   }
 })
+// The worker starts from a copy of its code in the game's script, and drops that address at once.
+// Keep the code, so the engine that really starts can be compared with the one that was built.
+await context.addInitScript(() => {
+  const create = URL.createObjectURL
+  window.objects = new Map()
+  URL.createObjectURL = object => {
+    const url = create.call(URL, object)
+    window.objects.set(url, object)
+    return url
+  }
+})
 const page = await context.newPage()
 let workers = 0
+let opened = 0
 page.on('worker', () => { workers++ })
+page.on('load', () => { opened++ })
 const button = name => page.getByRole('button', { name, exact: true })
 const bot = part => page.getByTestId('bot-' + part)
 const network = part => page.getByTestId('network-' + part)
@@ -72,10 +89,23 @@ async function panelByKeyboard() {
   step('the panel opens and closes by keyboard')
 }
 
-/** Follow a control that must start this build's own worker. */
+/**
+ * The host can refuse a visitor's later requests. Each time the game opens, it must take only the
+ * page and its script, with the fonts, Pip and the training worker inside. Nothing else may ask.
+ */
+function checkRequests(when) {
+  const asked = requests.map(target => new URL(target).pathname.replace(/-[\w-]+\.js$/, ''))
+  assert.deepEqual(asked, Array(opened).fill(['/', '/assets/index']).flat(), `${when} asked for other files`)
+}
+
+/** Follow a control that must start this build's own worker, with this build's engine inside. */
 async function startsWorker(control) {
   const [worker] = await Promise.all([page.waitForEvent('worker'), control.click()])
-  assert.match(new URL(worker.url()).pathname, /^\/assets\/training\.worker-/, 'Expected the web build’s own worker')
+  const url = worker.url()
+  assert(url.startsWith('blob:' + base.origin + '/'), 'Expected a worker from the game’s script, not ' + url.slice(0, 100))
+  const code = await page.evaluate(url => window.objects.get(url)?.text(), url)
+  assert(code, 'The page did not make the code of this worker')
+  assert.equal(code.split(';base64,' + engine).length - 1, 1, 'The worker must hold one copy of the engine that launch built')
   return worker
 }
 
@@ -91,6 +121,7 @@ async function train(label, generations) {
   await startsWorker(button(label))
   await page.getByRole('heading', { name: 'Training complete', exact: true }).waitFor()
   await savedHere()
+  checkRequests(label)
 }
 
 /** Read the bot from its panel and its scores from Record, and stay on Record. */
@@ -121,6 +152,7 @@ async function openBrain({ id, total }) {
   assert.deepEqual({ bot, generation, storage }, { bot: id, generation: '2', storage: 'browser' })
   assert.equal(trained, total.match(/\d+$/)[0])
   if (page.workers().includes(worker)) await worker.waitForEvent('close')
+  checkRequests('Brain')
 }
 
 /** Choose one encoder weight by keyboard. Row 1, column 2 of its 32 inputs is number 34. */
@@ -213,8 +245,17 @@ try {
   assert.equal(await page.getByText(/mock data|scripted replay/i).count(), 0, 'This is a mock, not the game')
   assert.equal(await panel.count(), 1, 'Expected the training page with its Plan, Results and Bot panels')
   assert.equal(await bot('current').or(bot('chooser')).count(), 0, 'Expected a new browser profile')
+
+  await page.waitForFunction(() => {
+    const pips = [...document.querySelectorAll('img.portrait')]
+    return [...document.fonts].filter(font => font.status === 'loaded').length === 2 &&
+      pips.length && pips.every(pip => pip.complete && pip.naturalWidth)
+  })
+  assert.equal(opened, 1)
+  checkRequests('Opening the game')
   await panelByKeyboard()
   await train('Start training', 2)
+  step('the game opens with two requests, fonts and Pip included, and trains without another')
   assert.equal(await button('Sound').getAttribute('aria-pressed'), 'false', 'Sound must stay off until the player turns it on')
 
   await openLatestGroup(2)
@@ -259,6 +300,7 @@ try {
   step('Brain shows the saved network and what it remembered in the recorded flight')
 
   const started = workers
+  assert.equal(started, 2, 'The first level and Brain must each start one new worker')
   await page.reload()
   await savedHere()
   assert(await page.getByTestId('compare').isDisabled(), 'Recordings are not saved, so Compare must wait for new ones')
@@ -273,6 +315,7 @@ try {
   step('the bot, its count, its scores and its network survive a reload')
 
   await train('Next level', 1)
+  assert.equal(workers, started + 2, 'Brain and the next level must each start one new worker')
   await openPanel('bot')
   assert.match(await bot('origin').innerText(), /^Generations inherited · 2 /)
   assert.match(await bot('total').innerText(), /3$/)

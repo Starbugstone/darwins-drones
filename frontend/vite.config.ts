@@ -6,6 +6,7 @@ import presetWind3 from '@unocss/preset-wind3'
 import { viteSingleFile } from 'vite-plugin-singlefile'
 import { embeddedEngine } from './src/embedded-engine.ts'
 import notices from './src/notices/plugin.ts'
+import { webBuild } from './src/web-build.ts'
 
 const local = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 
@@ -27,12 +28,8 @@ const profileArt: Plugin = {
   },
 }
 
-export default defineConfig(({ command, mode }) => ({
+export default defineConfig(({ mode }) => ({
   base: './',
-  // The web build fetches the worker on first training or inspection.
-  resolve: command === 'build' && mode === 'production' ? {
-    alias: { './training.worker.ts?worker&inline': local('./src/training.worker.ts') + '?worker' },
-  } : undefined,
   plugins: [
     profileArt,
     engine.client,
@@ -40,6 +37,7 @@ export default defineConfig(({ command, mode }) => ({
     vue(),
     UnoCSS({ presets: [presetWind3({ prefix: 'u-', preflight: false })], inspector: false }),
     mode === 'offline' && viteSingleFile(),
+    webBuild(),
   ],
   // Vite bundles the training worker separately, so check its packages too.
   worker: { plugins: () => [engine.worker, notices()] },

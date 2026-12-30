@@ -202,11 +202,17 @@ if [[ "$target" == preprod ]]; then
   reject 'requires web.tar' "$sha"
   ln -s "$archive" "$work/link.tar"
   reject 'regular web.tar' "$sha" "$work/link.tar"
-  for change in missing extra hidden changed executable directory symlink account api private; do
+  for change in missing worker extra hidden changed executable directory symlink account api private; do
     dist="$work/$change"
     cp -a "$game/frontend/dist" "$dist"
     case "$change" in
-      missing) rm "$dist"/assets/training.worker-*.js ;;
+      missing) rm "$dist"/assets/index-*.js ;;
+      worker)
+        if grep -q '  assets/training\.worker-' tests/o2switch/preprod.sha256; then
+          rm "$dist"/assets/training.worker-*.js
+        else
+          touch "$dist/assets/training.worker-extra.js"
+        fi ;;
       extra) touch "$dist/assets/index.js.map" ;;
       hidden) touch "$dist/.env" ;;
       changed) echo 'draft' >> "$dist/index.html" ;;

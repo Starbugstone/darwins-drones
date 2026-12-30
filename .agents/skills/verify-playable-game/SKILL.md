@@ -11,9 +11,10 @@ The game trains Pip pilots in a browser worker, saves them in IndexedDB, plays b
 
 | You need to prove | Run | It does not prove |
 | --- | --- | --- |
-| The web version loads its worker, trains, saves and reloads | `web saves` | Playback, French or phones |
+| The web version starts its worker, trains, saves and reloads | `web saves` | Playback, French or phones |
 | The web version plays recorded flights, shows the saved network and trains a reloaded bot further | `web replay` | French or phones |
-| The offline file works across desktop, phone, no WebGL and older saves | `offline` | Separate web assets or the web worker |
+| Once open, the web version trains, saves and opens Brain, Workshop and Profile while the host refuses all requests. After a refused reload, the same saved bot returns and gains exactly one generation | `web requests` | Playback or the real host |
+| The offline file works across desktop, phone, no WebGL and older saves | `offline` | The web version's page and script |
 | Node and Chromium get the same results on the scrolling courses that new bots fly | `parity --routes` | Older one-room saves, or anything on screen |
 | They also agree on one-room bots, their saves and resuming them | `parity --recovery` | **Scrolling courses**, or anything on screen |
 | The mock screens in `arcade/` work | [verify-arcade-ui](../verify-arcade-ui/SKILL.md) | **Anything about the game** |
@@ -21,7 +22,7 @@ The game trains Pip pilots in a browser worker, saves them in IndexedDB, plays b
 
 `arcade/`, `replay-preview/` and `presentation-preview/` show invented results. A page that says `Mock data` or `Scripted replay` is not the game.
 
-The web and offline versions share their screens but load the worker, engine, fonts and pictures differently, and they keep separate saves. For a game change, run both.
+The web and offline versions share their screens but load differently, and they keep separate saves. The web version is a page and one script, which starts the training worker from its own copy. The offline version is one file. For a game change, run both.
 
 Everything runs on localhost with new browser profiles. Never point these commands at the live site. The owner's check after a release is in the [deployment guide](../../../docs/deployment.md#health-check).
 
@@ -60,7 +61,7 @@ The `hosted` line says whether the web build has exactly the files in the [revie
 ## Drive
 
 ```sh
-"$G" web "$RUN"                  # or one of: saves replay
+"$G" web "$RUN"                  # or one of: saves replay requests
 "$G" offline "$RUN"              # or one of: desktop mobile fallback memory
 "$G" parity "$RUN" --routes      # scrolling courses
 "$G" parity "$RUN" --recovery    # one-room saves
@@ -70,6 +71,7 @@ Without a name, `web` and `offline` run all their parts. With eight or more proc
 
 - `web saves` runs [play-preprod.mjs](../../../tests/o2switch/play-preprod.mjs), the check that guards the preprod package.
 - `web replay` runs [replay.mjs](scripts/replay.mjs), which covers what the others leave out on the web: playback, Record, Brain and a second level.
+- `web requests` runs the [request check](../../../frontend/verification/web/README.md) on its own server, which counts requests and then refuses them. `replay` also fails if anything after opening asks for a file, but it turns off the browser's cache, so only `requests` can show what a returning visitor asks for.
 - `offline` runs the [player journey](../../../frontend/verification/journey/README.md).
 - `parity` runs the [engine comparison](../../../frontend/verification/parity/README.md). Every new bot flies a scrolling course, and only `--routes` covers those. A `--recovery` pass alone says nothing about them. Run the two separately, because the runner refuses to combine them.
 

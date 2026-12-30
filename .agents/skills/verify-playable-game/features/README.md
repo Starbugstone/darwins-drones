@@ -26,12 +26,12 @@ On a desktop the panels are closed at first. The bot, `Plan` and `Results` butto
 
 | Feature | Web | Offline |
 | --- | --- | --- |
-| [Training](training.md) | `saves`, `replay` | `desktop`, `mobile`, `fallback`, `memory` |
+| [Training](training.md) | `saves`, `replay`, `requests` | `desktop`, `mobile`, `fallback`, `memory` |
 | [Recorded flights](recorded-flights.md) | `replay` | `desktop`, `mobile`, `fallback`, `memory` |
-| [Record and Brain](network-and-record.md) | `replay`. `saves` reads one score on Record | `desktop`, `mobile`, `fallback`, `memory` |
-| [Saved bots](saved-bots.md) | `saves`, `replay` | `desktop`, `mobile`, `fallback`, `memory` |
+| [Record and Brain](network-and-record.md) | `replay`. `saves` reads one score on Record. `requests` opens Brain | `desktop`, `mobile`, `fallback`, `memory` |
+| [Saved bots](saved-bots.md) | `saves`, `replay`, `requests` | `desktop`, `mobile`, `fallback`, `memory` |
 | [Display, sound, language and credits](display-and-credits.md) | `saves` for credits and fonts, `replay` for cave motion | `desktop`, `mobile`, `fallback` |
-| [Workshop and profile](workshop-and-profile.md) | Not driven | `desktop`, `mobile`, `fallback` |
+| [Workshop and profile](workshop-and-profile.md) | `requests` opens both, no more | `desktop`, `mobile`, `fallback` |
 
 A change to `App.vue`, `Training.vue`, `shell/`, `session.ts` or `training.worker.ts` can affect every feature, so run everything. For an engine change, add [parity](../../../../frontend/verification/parity/README.md) twice: `--routes` for the scrolling courses that new bots fly, and `--recovery` for one-room saves. Neither covers the other.
 

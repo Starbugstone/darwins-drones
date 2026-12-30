@@ -291,10 +291,17 @@ including any edits, when you select **Start training**.
 
 `frontend/src/training.worker.ts` embeds the Wasm bytes in both builds.
 The same worker trains bots and [reads saved champions](#read-a-saved-champion).
-The offline build inlines it. The production web build emits a separate
-worker asset, which the browser fetches on the first training run or
-inspection. Neither job downloads a separate `.wasm` file. The build fails
-unless the worker holds exactly one copy of the engine.
+Both builds put the worker inside the game's own script. Each training run
+or inspection starts a new worker from that copy, so neither downloads
+anything. The build fails unless the worker holds exactly one copy of the
+engine.
+
+In the web build, `frontend/src/web-build.ts` puts the styles, fonts and
+artwork in the page and its script. A fresh visit then takes two requests.
+The first use of the engine takes no more, whether the player starts
+training or inspects a saved pilot. The build stops if it writes another
+file. The [web check](../../frontend/verification/web/README.md) counts the
+requests in Chromium.
 
 `TrainingStart` in `frontend/src/types.ts` carries `configJson`, `seed`, and
 optional `memory`. The worker requires explicit integer `population` and

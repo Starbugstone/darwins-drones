@@ -23,7 +23,7 @@
 
 Preconditions: the baseline. Each drive trains its own bot first.
 
-- **Read the network on the web.** Run `"$G" web "$RUN" replay`. Opening `Brain` starts this build's own worker, which stops once it has read the save. The bot ID, generation and lifetime count match the saved bot. One weight chosen by keyboard equals the number the worker sent, and in `Compare winners` the current and earlier values and their difference are right.
+- **Read the network on the web.** Run `"$G" web "$RUN" replay`. Opening `Brain` starts a new worker with this build's engine inside, which stops once it has read the save. The bot ID, generation and lifetime count match the saved bot. One weight chosen by keyboard equals the number the worker sent, and in `Compare winners` the current and earlier values and their difference are right.
 - **Follow a memory value.** The same drive pauses the comparison at half a second. `Record` and `Brain` show the same value for memory unit 4, from the same cave.
 - **Reload.** The same drive finds the same weight after a reload. `Short-term memory` is unavailable, because the recording is gone.
 - **Check more weights and moments.** Run `"$G" offline "$RUN" desktop`, or `mobile` for French and touch. They check three weights in different parts of the network, reach a bias with the `Column` and `Row` buttons and play the recorded memory. Before the first save, `Brain` says `No champion saved yet`.

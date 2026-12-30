@@ -12,6 +12,7 @@ const parity = 'frontend/verification/parity/run.mjs'
 const preview = 'preview-checks/smoke.mjs'
 const preprod = 'tests/o2switch/play-preprod.mjs'
 const arcade = 'arcade-tests/smoke.mjs'
+const web = 'frontend/verification/web/run.mjs'
 const probe = '.agents/skills/verify-arcade-ui/scripts/probe.mjs'
 const replay = '.agents/skills/verify-playable-game/scripts/replay.mjs'
 const stock = { executablePath: null, args: [], ignoreDefaultArgs: [], channel: null }
@@ -75,6 +76,7 @@ describe('browser runs', () => {
       [preview, mode, () => [mode, join(root, mode + '-preview/index.html'), join(folder, mode)]]),
     [preview, 'composed', () => ['composed', page(), join(folder, 'composed')]],
     [preprod, 'preprod', () => [local]],
+    [web, 'web', () => [folder]],
     ...['all', 'solo', 'composed', 'tiles', 'club'].map(mode => [arcade, 'arcade-' + mode, () => [local + '/', mode]]),
     ...['shell', 'replay', 'studio', 'profile', 'a11y'].map(mode => [probe, 'probe-' + mode, () => [local + '/', 'solo', mode]]),
     [replay, 'web-replay', () => [local + '/', page(), folder]],
