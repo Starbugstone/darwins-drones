@@ -780,7 +780,10 @@ printf 'python3\\t%s\\n' "$*" >> "$CALLS"
         study = git(self.root, "rev-parse", "HEAD")
         (self.root / "engine/experiment/README.md").write_text("later wording\n")
         commit(self.root)
-        latest = git(self.root, "rev-parse", "HEAD")
+        later = git(self.root, "rev-parse", "HEAD")
+        (self.root / "docs.md").write_text("later page\n")
+        commit(self.root)
+        tip = git(self.root, "rev-parse", "HEAD")
         git(self.root, "init", "-q", "--bare", self.top / "origin.git")
         git(self.root, "remote", "add", "origin", self.top / "origin.git")
         git(self.root, "push", "-q", "origin", "HEAD:refs/heads/develop")
@@ -801,11 +804,11 @@ printf 'python3\\t%s\\n' "$*" >> "$CALLS"
         self.assertIn(find, self.guide)
         self.assertEqual(self.shell(find).stdout, study + "\n")
 
-        # Neither an unmerged commit nor one with other engine files is ever checked out as the study.
-        for wrong in (unmerged, latest):
+        # An unmerged commit, or one with other engine files, stops the step before it is checked out.
+        for wrong in (unmerged, later):
             with self.subTest(commit=wrong):
                 self.stops(choose(wrong))
-                self.assertEqual(head(), latest)
+                self.assertEqual(head(), tip)
         self.stops(f"set -e\npython3 -B {reproduce.TOOLS}/reproduce.py identity",
                    "engine/experiment is not the version that ran the study")
         (self.root / "notes.txt").write_text("left over\n")
