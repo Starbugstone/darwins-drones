@@ -1237,7 +1237,7 @@ async function inspectReplay(page, { fr }, { inherited = false, earlier = false,
   // The replay ends with the latest champion. Say so beside a first one who flies on.
   const [first, last] = tape.outcomes
   assert.deepEqual(await legend.locator('small').allTextContents(), first.ms > last.ms
-    ? [fr ? 'vole encore quand la rediffusion s’arrête' : 'still flying when the replay ends'] : [])
+    ? [fr ? 'encore en vol à la fin' : 'still flying at the end'] : [])
   const tests = page.locator('.results-panel .versus')
   for (const [i, side] of ['early', 'latest'].entries()) {
     const stats = tests.locator('.' + side)

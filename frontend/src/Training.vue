@@ -510,6 +510,11 @@ const t = computed(() => props.lang === 'fr' ? {
   .newest { grid-area: 1 / 2 / span 2; }
   .waiting { grid-area: 1 / 1 / span 2; }
   .deferred { grid-column: 1 / -1; }
+  /* Too narrow to add "still flying at the end" to every result. The note gets its own line, kept free without it. */
+  @container flight (max-width: 53rem) {
+    .early small { flex: 1 0 100%; line-height: .875rem; }
+    .early:not(:has(small)) { padding-bottom: .875rem; }
+  }
 }
 /* A short window has its buttons beside the cave instead of a panel, and the same controls to fit in the strip. */
 @media (min-width: 60.01rem) {
