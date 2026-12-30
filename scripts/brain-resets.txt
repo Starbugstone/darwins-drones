@@ -2,3 +2,4 @@
 # artifact that preprod served just before. It lets the next game reset its brains once, from that game only.
 # The owner must agree to each new line. Never remove one: later rehearsals need it to know which bots are too old.
 # See "Resetting every brain" in docs/deployment.md.
+0ed18d736913c26d6276cceed9c8c2ecaaa9128a
