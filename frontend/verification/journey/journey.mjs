@@ -392,6 +392,7 @@ async function soundControls(page, run, endingMs) {
   await follow.press('Enter')
   assert.equal((await sound()).starts, 0, 'Enabling sound while paused started a recording')
   await page.locator('.timeline button').press('Enter')
+  await page.locator('.scene').scrollIntoViewIfNeeded()
   await page.waitForFunction(() => window.journeySound.loops === 2)
   run.sound = { following: await sound() }
   if (run.fr) await mixer.tap()
@@ -410,10 +411,14 @@ async function soundControls(page, run, endingMs) {
   await panel.waitFor({ state: 'hidden' })
   // The lead can stop while other pilots keep flying. Crossing the ending
   // must sound the cue and stop both continuous sources at the lead's time.
-  await seek(page, endingMs - 100)
+  await seek(page, endingMs - 300)
   await silent()
   const { cues } = await sound()
   await page.locator('.timeline button').press('Enter')
+  // On a phone the timeline can be a whole screen below the flight.
+  // Playback is intentionally silent until the player scrolls back up.
+  await page.locator('.scene').scrollIntoViewIfNeeded()
+  await page.waitForFunction(() => window.journeySound.loops === 2)
   await page.waitForFunction(t => document.querySelector('.timeline input').valueAsNumber >= t, endingMs)
   await silent()
   run.sound.ending = await sound()

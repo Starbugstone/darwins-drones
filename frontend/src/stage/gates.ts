@@ -165,9 +165,13 @@ function aperture(course: Sample | Tape, view: View, g: Opening, scale: number) 
     ctx.fillStyle = '#ffe494'
     for (let i = 0; i < n; i++) ctx.fillRect(i % 2 ? 0 : -5, gap * i / n, 5, gap / n + .25)
   } else {
-    ctx.fillStyle = '#c9ffff'
+    // Keep a dark edge around the light where a pale cave shows through.
+    // It shares the crossing texture so it cannot extend beyond the opening.
+    ctx.fillStyle = '#071e3cda'
+    ctx.fillRect(-4, 0, 8, gap)
+    ctx.fillStyle = '#91faff'
     const n = Math.max(1, Math.round(gap / 13))
-    for (let i = 0; i < n; i++) ctx.fillRect(-1.35, (i + .2) * gap / n, 2.7, gap * .6 / n)
+    for (let i = 0; i < n; i++) ctx.fillRect(-1.75, (i + .2) * gap / n, 3.5, gap * .6 / n)
   }
 
   for (const sign of [-1, 1]) {
@@ -180,6 +184,7 @@ function aperture(course: Sample | Tape, view: View, g: Opening, scale: number) 
     halo.addColorStop(1, color + '00')
     ctx.fillStyle = halo
     ctx.fillRect(-22, 0, 44, 22)
+    if (!finish) panel(ctx, '#071e3c', -22,0, 22,0, 6,6, -6,6)
     panel(ctx, color, -20,0, 20,0, 5,4, -5,4)
     panel(ctx, '#fffef3', -15,0, 15,0, 0,2.7)
     ctx.restore()
