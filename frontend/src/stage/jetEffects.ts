@@ -42,7 +42,7 @@ function paintAtlas() {
       ctx.quadraticCurveTo(34, 9 + grow, 0, 5 + grow)
       ctx.closePath()
     }
-    for (const [u, v, r] of role === 'early' ? [[9, 0, 8], [37, 0, 14], [77, 0, 21]] : [[64, -13, 12], [62, 14, 11], [81, -7, 15], [85, 8, 13], [70, 3, 13]]) {
+    for (const [u, v, r] of role === 'early' ? [[14, 0, 8], [40, 0, 14], [77, 0, 21]] : [[64, -13, 12], [62, 14, 11], [81, -7, 15], [85, 8, 13], [70, 3, 13]]) {
       ctx.moveTo(u! + r! + grow, v!)
       ctx.arc(u!, v!, r! + grow, 0, turn)
     }
@@ -71,7 +71,7 @@ function paintAtlas() {
           ctx.fillStyle = heat
           ctx.beginPath()
           if (role === 'early') {
-            for (const [u, r] of [[9, 4], [37, 8], [75, 12]] as const) {
+            for (const [u, r] of [[14, 4], [40, 8], [75, 12]] as const) {
               ctx.moveTo(u + r, 0)
               ctx.arc(u, 0, r, 0, turn)
             }
@@ -83,7 +83,8 @@ function paintAtlas() {
           ctx.fill()
         } else {
           ctx.shadowColor = tone
-          ctx.shadowBlur = 16
+          // Small enough to fade out inside the cell. A cut edge would show.
+          ctx.shadowBlur = 10
           outline(role, 6)
           ctx.fillStyle = ink
           ctx.fill()
@@ -121,12 +122,12 @@ function noise(k: number, jet: number) {
   return ((n ^ (n >>> 16)) >>> 0) / 4294967296
 }
 
-// Pilots who haven't learned to rest a jet hold all four near half power. Low
-// and middle powers stay small, thin and faint so that a strong push flares up:
-// a fifth, half and full power are about .6, 1 and 2.7 times her radius long.
-const puffLength = (power: number) => .55 + 2.15 * power ** 2.2
-const puffWidth = (power: number) => .34 + .97 * power ** 1.8
-const puffLight = (power: number) => .42 + .58 * power ** 1.5
+// A hover alone needs almost half power from the jet that lifts her. Low and
+// middle powers stay small, thin and faint so that a strong push flares up: a
+// fifth, half and full power are about .7, 1.2 and 2.7 times her radius long.
+const puffLength = (power: number) => .55 + 2.15 * power ** 1.8
+const puffWidth = (power: number) => .36 + .95 * power ** 1.6
+const puffLight = (power: number) => .5 + .5 * power ** 1.5
 // In a group only the strong pushes of the others should catch the eye.
 const distantLight = (power: number) => .22 + .78 * power ** 2
 // A brain can't quite switch a jet off. Less than this counts as off.
@@ -134,7 +135,7 @@ const idle = .015
 /** Small views keep the puffs of the followed pilots large enough to see. */
 const puffScale = (radius: number) => Math.max(radius, 8)
 /** Room beside the ring for a puff of up to half power. */
-export const puffRoom = (radius: number) => puffScale(radius) * 1.05
+export const puffRoom = (radius: number) => puffScale(radius) * 1.2
 
 const stepMs = 45
 const wispMs = 300
@@ -222,8 +223,8 @@ export function jetEffects() {
           if (power < idle) continue
           let length = scale * puffLength(power), width = scale * puffWidth(power)
           if (!moving) {
-            length *= .7
-            width *= .75
+            length *= .85
+            width *= .85
           } else if (role !== 'other') {
             const beat = time * .043 + jet * 1.9
             length *= 1 + .05 * Math.sin(beat) + .04 * Math.sin(beat * 2.3)
