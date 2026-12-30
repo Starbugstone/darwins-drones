@@ -6,6 +6,7 @@ import { useSession } from '../session'
 import { trainingLink } from './panel'
 
 // Training sits at the bottom of the screen on every page about the bot, as its dock does beside the cave.
+// The Workshop moves it when it would cover Pip or her buttons.
 const props = defineProps<{ lang: Lang }>()
 const session = useSession()
 const total = computed(() => session.plan?.generations ?? 0)

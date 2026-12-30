@@ -65,7 +65,9 @@ watch([places, live, trying], () => {
 </script>
 
 <template>
-  <div>
+  <div class="dw-studio">
+    <!-- The page's way back to training. It comes first here, and workshop.css places it. -->
+    <slot />
     <div ref="root" />
     <template v-if="places && outfit">
       <Turntable :places :outfit :lang :reduced :effects :muted :use2d @live="live = $event" />

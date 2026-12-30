@@ -147,14 +147,61 @@
     &.dw-live .dw-scene { width: min(94%, 25em, 50svh); }
     & .dw-controls { justify-self: center; }
   }
+  /* Each button starts from its own label, or "Dessous" breaks in two on a small phone. */
   @container dw-view (width < 25em) {
-    & .dw-views { width: 100%; }
-    & .dw-views button { flex: 1; padding-inline: .2em; }
+    & .dw-views { width: 100%; flex-wrap: wrap; }
+    & .dw-views button { flex: 1 1 auto; padding-inline: .2em; }
   }
 
   @media (forced-colors: active) {
     & .dw-canvas, & .dw-prize { forced-color-adjust: none; }
     & .dw-tools button[aria-pressed="true"] { border: 2px solid Highlight; }
     & :is(.dw-hint, .dw-preview, .dw-lock) { background: Canvas; }
+  }
+}
+
+/* The page around the editor, with the way back to training in it. These widths
+   are the editor's own: its display and its form sit side by side from 53em. */
+.dw-studio {
+  container: dw-studio / inline-size;
+  display: flex;
+  flex-direction: column;
+
+  & > * { min-width: 0; }
+  /* On a phone or in a short window the bar is a strip along the bottom. As wide
+     as the page, it hides a whole row or none, and scrolling brings the row back. */
+  & > .training-bar.corner { order: 1; width: auto; margin-left: 0; }
+
+  /* Side by side, it takes the empty corner above Pip and nothing scrolls under it.
+     Below 30em the editor lets its display scroll away, so the strip stays there too. */
+  @media (height >= 30em) {
+    @container dw-studio (width >= 53em) {
+      & > .training-bar.corner {
+        order: 0;
+        align-self: flex-start;
+        top: 0;
+        bottom: auto;
+        width: max-content;
+        max-width: 45%;
+        margin: 0 0 -3.25rem;
+        padding-block: .3rem;
+        border: 1px solid var(--edge);
+        border-top: 0;
+        border-radius: 0 0 .7rem .7rem;
+        box-shadow: 0 10px 24px #04091acc;
+      }
+      & > :not(.training-bar) { --dd-workshop-top: 3.75rem; }
+    }
+  }
+
+  /* The display stays on screen beside the form, so it has to fit as a whole.
+     The last length is the room its title, buttons and name take. */
+  @container dw-studio (width >= 53em) {
+    & .dd-workshop .dw-display { align-self: start; margin-top: var(--dd-workshop-top, 0px); }
+    & .dd-workshop .dw-scene { max-width: max(12em, 100svh - var(--dd-workshop-top, 0px) - 15em); }
+    @media (height < 47em) {
+      & .dd-workshop h1 { font-size: 2em; }
+      & .dd-workshop .dw-scene { max-width: max(12em, 100svh - var(--dd-workshop-top, 0px) - 13.2em); }
+    }
   }
 }

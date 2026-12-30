@@ -93,8 +93,12 @@ onDeactivated(() => { active.value = false })
         <Icon v-if="worn" name="check" />{{ worn ? t.worn : t.wear }} <bdi>{{ session.name || 'Pip' }}</bdi>
       </button>
     </div>
-    <KeepAlive><Workshop v-if="tab === 'workshop'" ref="workshop" :lang :large :reduced :use2d :effects :muted :bot="meta?.id" @saved="savedLook = profile.read().look" /></KeepAlive>
-    <TrainingBar :lang />
+    <KeepAlive>
+      <Workshop v-if="tab === 'workshop'" ref="workshop" :lang :large :reduced :use2d :effects :muted :bot="meta?.id" @saved="savedLook = profile.read().look">
+        <TrainingBar :lang class="corner" />
+      </Workshop>
+    </KeepAlive>
+    <TrainingBar v-if="tab !== 'workshop'" :lang />
   </div>
 </template>
 
@@ -121,8 +125,6 @@ header nav [aria-current] { color: white; } header nav [aria-current]::before { 
 @media (min-width: 60rem) {
   header { --portrait: 5rem; }
   header nav { grid-column: 3; align-self: end; margin: 0; }
-  /* The editor's own buttons sit on the right. */
-  [data-tab=workshop] .training-bar { margin-left: 0; }
 }
 @media (max-width: 47rem) {
   .wear { flex-direction: column; align-items: stretch; }

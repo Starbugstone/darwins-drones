@@ -20,6 +20,7 @@ import {
   checkChoices, checkFinishCount, checkLength, checkPausedReplay, checkPlan, checkRecordings, chooseLength, countOf, customChoices,
   observePause, observeRoutes, pendingSeed, planSeed, rateEvidence, repeatSeed, selectedLength, undoReroll,
 } from './routes.mjs'
+import { workshopLayout } from './workshop.mjs'
 
 const [file, out, flag, ...extra] = process.argv.slice(2)
 const { PLAYWRIGHT_ROOT, CHROME_BIN, BUILD_REVISION } = process.env
@@ -46,6 +47,7 @@ const report = {
   graphicsSha256: digest(await readFile(new URL('./graphics.mjs', import.meta.url))),
   rewardsSha256: digest(await readFile(new URL('./rewards.mjs', import.meta.url))),
   routesSha256: digest(await readFile(new URL('./routes.mjs', import.meta.url))),
+  workshopSha256: digest(await readFile(new URL('./workshop.mjs', import.meta.url))),
   node: process.version, playwright: require(join(pkg, 'package.json')).version, runs: [], errors: [],
 }
 await mkdir(out)
@@ -1813,6 +1815,7 @@ async function editors(page, run) {
   await brainPage(page, run, selected.name)
   await inspectBrain(page, run, selected, job)
   await page.locator('a[href="#/workshop"]').press('Enter')
+  await workshopLayout(page, run, shot)
   await page.locator('input[name=name]').fill('Nova')
   await page.locator('input[name=palette][value=lagoon]').check()
   const save = page.locator('[data-action=save-look]')

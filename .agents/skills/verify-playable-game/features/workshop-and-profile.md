@@ -25,7 +25,8 @@ Preconditions: the baseline.
 
 - **Edit a look and nickname.** Run `"$G" offline "$RUN" desktop`. It saves the look `Nova` with the `Lagoon` palette and the nickname `Orion`, and both headings update.
 - **Use the look.** The same drive returns to `Training` and chooses `Use workshop look` in the `Bot` panel. The portrait changes. The bot keeps its name, ID, scores and open recording.
-- **Turn Pip.** No drive does this. Open `#/workshop` in a browser with WebGL 2 and check these by hand.
+- **Reach every view.** `"$G" offline "$RUN" desktop` and `mobile` press all six views in eight window sizes and check that `Back to training` leaves each button in reach. The desktop drive reads English and the phone drive French. After a layout change, open the `workshop-*` pictures too.
+- **Turn Pip.** No drive drags or flicks her. Open `#/workshop` in a browser with WebGL 2 and check these by hand.
   - Drag across `[data-testid="turntable"]`, flick it, and use the arrow keys, `Home` and `Enter`. The `view-front`, `view-side`, `view-back`, `view-top` and `view-under` buttons follow. On a phone, a vertical swipe still scrolls the page.
   - Choose an accessory, a colour and an expression, then `None`, `Undo edits` and save. Each visible change gets its own reaction with a happy sound or a wow, from the first click on. `[data-testid="workshop-sound"]` mutes only this page. `[data-testid="workshop-pause"]` stops everything but turning by hand.
   - Turn on `Reduced motion`. Nothing moves by itself, and a change only swaps her face for a moment. Turn on `Use 2D graphics`. The flat portrait replaces the turntable and still answers with sound.
@@ -33,7 +34,7 @@ Preconditions: the baseline.
 - **Read about accounts.** The same drive follows the invitation to `Profile`. There is no form to fill in.
 - **Use the look from Workshop.** No drive chooses `[data-testid="hub-look"]`. Try it by hand if you change it. The bot in the header changes and Pip cheers. The button also works on a guest's free place, before the first bot exists. It is missing when the bot's save couldn't be opened.
 - **Remember and forget a profile.** No game drive does this. The [offline preview checks](../../../../preview-checks/README.md) cover the same editors on their standalone pages. Try it by hand in the game if you change it.
-- **Proof.** Check `finished: true` and the `look` text in `offline-desktop/journey/report.json`. The drive takes no Workshop or Profile screenshot, so open both by hand after a visual change.
+- **Proof.** Check `finished: true` and the `look` text in `offline-desktop/journey/report.json`. The drive takes a Workshop picture in each window size and none of Profile, so open that one by hand after a visual change.
 
 ## Pictures of Pip in 3D
 
