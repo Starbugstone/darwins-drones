@@ -1,7 +1,8 @@
-import { Group, Mesh, Vector3, Vector4, type Camera, type Scene } from 'three'
+import { Group, Matrix4, Mesh, Vector3, Vector4, type Camera, type Object3D, type Scene } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 import { bent, type Flex } from './finishes'
-import { performer, reactions } from './performance'
+import { outfit } from './outfits'
+import { performer, reactions, type ActName, type Pose } from './performance'
 import { createScene } from './scene'
 import { views } from './turntable'
 
@@ -40,7 +41,7 @@ const now = (yaw: number, animated = true) => ({ resting: 'smile', accessory: 'n
 const resting = performer({ say: () => 0 }).advance(0, now(0, false))
 // The stand is the lowest thing on the stage.
 const groups = () => drawn.scene.children.filter(item => item instanceof Group).sort((a, b) => a.position.y - b.position.y)
-function meshes(root: Group) {
+function meshes(root: Object3D) {
   const found: Mesh[] = []
   root.traverse(part => { if (part instanceof Mesh) found.push(part) })
   return found
@@ -61,16 +62,23 @@ it.each([[0, 540], [45, 540], [200, 540], [0, 120]])('shows her whole stand at %
   expect(Math.max(...spots.map(({ x }) => Math.abs(x)))).toBeGreaterThan(.7)
 })
 
+/** Some points of each part she is made of, and the bend it is drawn with. */
+function samples(root: Object3D, every: number) {
+  return meshes(root).filter(part => part.geometry.attributes.gleam || part.geometry.attributes.tone).map(part => {
+    const { position, along } = part.geometry.attributes
+    const shader = { uniforms: {} as { flex?: Flex }, vertexShader: '', fragmentShader: '' }
+    const material = part.material as unknown as { onBeforeCompile(shader: unknown): void }
+    material.onBeforeCompile(shader)
+    const spots = Array.from({ length: Math.ceil(position.count / every) }, (_, i) => i * every)
+      .map(i => new Vector4(position.getX(i), position.getY(i), position.getZ(i), along?.getX(i) ?? 0))
+    return { part, flex: shader.uniforms.flex?.value ?? new Vector4(), spots }
+  })
+}
+
 /** How far her ears and scarf reach, where 1 is the top edge of the picture. */
 function reach(edge = ({ y }: Vector3) => y) {
   const spot = new Vector3()
-  const ears = meshes(groups()[1]).filter(part => part.geometry.attributes.along).map(part => {
-    const { position, along } = part.geometry.attributes
-    const shader = { uniforms: {} as { flex: Flex }, vertexShader: '', fragmentShader: '' }
-    const material = part.material as unknown as { onBeforeCompile(shader: unknown): void }
-    material.onBeforeCompile(shader)
-    return { part, flex: shader.uniforms.flex.value, spots: Array.from({ length: Math.ceil(position.count / 7) }, (_, i) => new Vector4(position.getX(i * 7), position.getY(i * 7), position.getZ(i * 7), along.getX(i * 7))) }
-  })
+  const ears = samples(groups()[1], 7).filter(({ part }) => part.geometry.attributes.along)
   return () => {
     let top = -1
     for (const { part, flex, spots } of ears) {
@@ -130,4 +138,158 @@ describe('her ears stay in the picture', () => {
       expect(highest, name).toBeGreaterThan(.9 * height)
     }
   })
+})
+
+interface Shape { positions: ArrayLike<number>; indices: ArrayLike<number> }
+/** Tells which spots are inside closed shapes. A line straight up from inside
+ * leaves them once more often than it enters. */
+function solid(shapes: Iterable<Shape>) {
+  const step = .05, shift = .137
+  const columns = new Map<number, [height: number, leaving: number][]>()
+  const column = (i: number, k: number) => i * 1000 + k
+  for (const { positions, indices } of shapes) {
+    for (let t = 0; t < indices.length; t += 3) {
+      const [a, b, c] = [0, 1, 2].map(n => [0, 1, 2].map(axis => positions[indices[t + n] * 3 + axis]))
+      const area = (b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0])
+      if (!area) continue
+      const [[west, east], [north, south]] = [0, 2].map(axis => [Math.min(a[axis], b[axis], c[axis]), Math.max(a[axis], b[axis], c[axis])])
+      for (let i = Math.ceil(west / step - shift); (i + shift) * step <= east; i++) {
+        for (let k = Math.ceil(north / step - shift); (k + shift) * step <= south; k++) {
+          const x = (i + shift) * step - a[0], z = (k + shift) * step - a[2]
+          const v = (x * (c[2] - a[2]) - z * (c[0] - a[0])) / area, w = ((b[0] - a[0]) * z - (b[2] - a[2]) * x) / area
+          if (v < 0 || w < 0 || v + w > 1) continue
+          const key = column(i, k)
+          if (!columns.has(key)) columns.set(key, [])
+          columns.get(key)!.push([a[1] + v * (b[1] - a[1]) + w * (c[1] - a[1]), -Math.sign(area)])
+        }
+      }
+    }
+  }
+  return ({ x, y, z }: Vector3) => {
+    let inside = 0
+    for (const [height, leaving] of columns.get(column(Math.round(x / step - shift), Math.round(z / step - shift))) ?? []) {
+      if (height > y) inside += leaving
+    }
+    return inside > 0
+  }
+}
+
+describe('her scarf', () => {
+  const acts: Record<ActName, true> = {
+    wow: true, cheer: true, admire: true, bare: true, wish: true, twirl: true, boop: true, dizzy: true, glance: true,
+    twitch: true, wonder: true, show: true, wiggle: true, wave: true, stretch: true, hiccup: true, peek: true,
+  }
+  const parts = ['head', 'body', 'tail', 'pawL', 'pawR', 'ringL', 'ringR', 'ringB']
+  const silent = { say: () => 0 }
+
+  /** Everything she does: each reaction to either side, each thing she does
+   * when left alone, fast spins, and standing still. */
+  function* everyPose(): Generator<[doing: string, pose: Pose, ms: number]> {
+    for (const name of reactions) for (const side of [.2, .8]) {
+      const pip = performer(silent, () => side)
+      pip.react(name, true)
+      while (pip.doing) yield [name, pip.advance(70, now(0)), 70]
+    }
+    let seed = 1
+    const left = new Set<string>(Object.keys(acts).filter(name => !(reactions as readonly string[]).includes(name)))
+    // With her back turned she looks over the shoulder that is nearer.
+    for (const yaw of [0, 0, 0, 160, 200]) {
+      const pip = performer(silent, () => (seed = seed * 16807 % 2147483647) / 2147483647)
+      for (let t = 0; t < 70000; t += 160) {
+        const look = { x: Math.sin(t / 3700), y: Math.cos(t / 5100) }
+        const pose = pip.advance(160, { ...now(yaw), accessory: 'crown', look })
+        left.delete(pip.doing ?? '')
+        if (pip.doing || t % 640 === 0) yield [pip.doing ?? 'breathing', pose, 160]
+      }
+    }
+    expect([...left], 'never seen').toEqual([])
+    for (const spin of [-800, 800]) {
+      const pip = performer(silent, () => .5)
+      for (let t = 0; t < 1500; t += 100) yield ['spinning', pip.advance(100, { ...now(0), spin }), 100]
+    }
+    // The scarf can stop at any point of its ripple.
+    for (let i = 0; i < 12; i++) yield ['standing still', resting, 220]
+  }
+
+  function dressed(accessory: string) {
+    const scene = open()
+    scene.dress({ ...wearing, accessory }, false)
+    scene.pose(resting, 0, 0)
+    scene.render()
+    const joint = (name: string) => drawn.scene.getObjectByName(name)!
+    // The joints that hang from one are parts of their own.
+    const own = (name: string, every: number) => samples(joint(name), every).filter(({ part }) => part.parent === joint(name))
+    const cloth = ['wrap', 'flutter', 'curl'].flatMap(name => own(name, 7).map(sample => ({ name, ...sample })))
+    return { scene, joint, own, cloth }
+  }
+
+  it.each(['none', 'scarf'])('lies round her neck and never passes through her (%s)', accessory => {
+    const { scene, joint, own, cloth } = dressed(accessory)
+    const ears = ['earL', 'earR'].flatMap(name => own(name, 1))
+    const solids = parts.map(name => ({
+      name, joint: joint(name),
+      inside: solid(own(name, 1).map(({ part: { geometry } }) => ({ positions: geometry.attributes.position.array, indices: geometry.index!.array }))),
+    }))
+    // The locked scarf takes the place of a hat.
+    for (const hat of accessory === 'none' ? ['beret', 'bow', 'crown', 'goggles', 'laurel'] : []) {
+      solids.push({ name: hat, joint: joint('hat'), inside: solid(outfit(hat).find(piece => piece.joint === 'hat')!.parts.values()) })
+    }
+    const through: Record<string, string> = {}
+    const local = new Vector3(), spot = new Vector3(), into = new Matrix4(), toNeck = new Matrix4()
+    let before = ''
+    for (const [doing, pose, ms] of everyPose()) {
+      // A scarf that has just arrived puffs up.
+      if (accessory === 'scarf' && doing !== before && (doing === 'wow' || doing === 'wish')) {
+        scene.dress(wearing, false)
+        scene.dress({ ...wearing, accessory }, true)
+      }
+      before = doing
+      scene.advance(ms, pose)
+      scene.pose(pose, 0, 0)
+      drawn.scene.updateMatrixWorld()
+      toNeck.copy(joint('wrap').matrixWorld).invert()
+      const reached = cloth.map(({ name, part, flex, spots }) => ({
+        name,
+        loose: spots.map(at => bent(at, flex, new Vector3()).applyMatrix4(part.matrixWorld)).filter(at => {
+          // The collar rests on her shoulders and tucks in under her chin.
+          const { x, y, z } = spot.copy(at).applyMatrix4(toNeck)
+          return Math.hypot(x, z) > 1.3 || y > .5
+        }),
+      }))
+      for (const { name, joint, inside } of solids) {
+        into.copy(joint.matrixWorld).invert()
+        for (const cloth of reached) {
+          if (cloth.loose.some(at => inside(local.copy(at).applyMatrix4(into)))) through[`${cloth.name} in ${name}`] ??= doing
+        }
+      }
+      // Her ears bend, so their shape is only worked out when the scarf flies that high.
+      const high = Math.max(...reached.flatMap(({ loose }) => loose.map(({ y }) => y)))
+      for (const { part, flex, spots } of ears) {
+        const drawnAt = (at: Vector4) => bent(at, flex, spot).applyMatrix4(part.matrixWorld)
+        if (spots.every((at, i) => i % 11 || drawnAt(at).y > high)) continue
+        const inside = solid([{ positions: spots.flatMap(at => drawnAt(at).toArray()), indices: part.geometry.index!.array }])
+        for (const cloth of reached) if (cloth.loose.some(inside)) through[`${cloth.name} in ${part.parent!.name}`] ??= doing
+      }
+    }
+    expect(through).toEqual({})
+  }, 30_000)
+
+  it.each(['none', 'scarf'])('trails from the back of her neck, in sight from the front and inside the picture (%s)', accessory => {
+    const { scene, joint, own, cloth } = dressed(accessory)
+    const toNeck = joint('wrap').matrixWorld.clone().invert()
+    const spots = cloth.flatMap(({ part, flex, spots }) => spots.map(at => bent(at, flex, new Vector3()).applyMatrix4(part.matrixWorld)))
+    const loose = spots.map(at => at.clone().applyMatrix4(toNeck)).filter(({ x, z }) => Math.hypot(x, z) > 1.35)
+    expect(loose.length).toBeGreaterThan(100)
+    expect(Math.max(...loose.map(({ z }) => z))).toBeLessThan(-.4)
+
+    const across = (at: Vector3) => at.project(drawn.camera).x
+    const cheek = Math.max(...own('head', 3).flatMap(({ part, spots }) => spots.map(({ x, y, z }) => across(new Vector3(x, y, z).applyMatrix4(part.matrixWorld)))))
+    expect(Math.max(...spots.map(across))).toBeGreaterThan(cheek + .05)
+
+    const side = reach(({ x }) => Math.abs(x))
+    for (let yaw = 0; yaw < 360; yaw += 20) for (const pitch of [-45, 0, 45]) {
+      scene.pose(resting, yaw, pitch)
+      expect(side(), `${yaw}°, ${pitch}°`).toBeLessThan(.985)
+    }
+  }, 30_000)
 })
