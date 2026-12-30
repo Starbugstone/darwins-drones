@@ -331,7 +331,9 @@ For the [seed 917 comparison](results.md#why-native-rust-counted-one-more-finish
 
 ## Render the training diagrams
 
-Use the scrolling checkout with the Playwright and Chromium setup above. Set `MERMAID_JS` to the absolute path of a local Mermaid 11.16.0 browser bundle, `dist/mermaid.min.js`. Run this block at the root of the extracted source tree. It needs no game build.
+Use the shell where you set up Playwright and Chromium above. At the root of the extracted `develop` source, check that `docs/training` contains this guide.
+The historical game revisions and the pinned study checkout lack these diagrams.
+Set `MERMAID_JS` to the absolute path of a local Mermaid 11.16.0 browser bundle, `dist/mermaid.min.js`. Run this block at the root of the extracted source tree. It needs no game build.
 
 ```bash
 export MERMAID_JS="${MERMAID_JS:?Set the path to mermaid.min.js}"
