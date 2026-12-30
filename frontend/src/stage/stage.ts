@@ -134,14 +134,15 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
       pip = needsPortrait ? rasterize(still!, 100, 100, 5) : undefined
     }
     ctx.clearRect(0, 0, w, h)
-    damage.begin(props.timeMs, effects && !props.reduced, sample ? visibleCount(sample, props.visible) : !runs ? 0 : sharedRecording ? 1 : 2)
+    const pilots = sample ? visibleCount(sample, props.visible) : !runs ? 0 : sharedRecording ? 1 : 2
+    damage.begin(props.timeMs, effects && !props.reduced, pilots, props.secondaryTimeMs)
     if (!scene || !terrain || !mask) {
       pose(w * .5, h * .49, Math.min(w * .54, h * .69), .075)
       return
     }
 
     const { timeMs, reduced, showRays, showTrail } = props
-    const n = sample ? visibleCount(sample, props.visible) : 2
+    const n = sample ? pilots : 2
     if (sample && n > 1 && !fleet.length) {
       for (const [tone, rim] of [['orchid', '#d2bcff'], ['mint', '#7effcf'], ['lagoon', '#89f1ff'], ['sunrise', '#ffe494']] as const) {
         if (tone === (palette ?? 'sunrise')) continue

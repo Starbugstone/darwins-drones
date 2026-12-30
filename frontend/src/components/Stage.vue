@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'v
 import { copy } from '../activity/copy'
 import { defaultCamera } from '../playback'
 import { replayLabels } from '../replayLabels'
+import { restingPuffOpacity } from '../stage/damage'
 import type { PipPerformance } from '../stage/reaction'
 import { describeReplay, replayTags, sectionCount, visibleCount, type StageProps } from '../stage/replay'
 import { createStage, type StageRenderer } from '../stage/stage'
@@ -65,12 +66,12 @@ const description = computed(() => {
       ? ` The centre of the character must cross the ${count} illuminated checkpoints in order from left to right, then the checkered finish.`
       : ' The centre of the character must cross the light from left to right at checkpoint 01, then at the checkered finish.')
       + (windowed ? ' Passing outside the light is possible but does not count.' : ' Each opening spans the full height of the cave.')
-  // Explain the puff only when a displayed recording really ends without HP.
+  // Describe only crash markers that remain visible with motion off.
   const puff = fr.value ? ' Un nuage rond signale un crash à zéro PV.' : ' A round puff marks a crash at zero HP.'
   if (props.sample) {
     const n = visibleCount(props.sample, props.visible)
     const generation = props.sample.generation
-    const crash = props.sample.tracks.slice(0, n).some(track => track.at(-1)?.[4] === 0)
+    const crash = props.sample.tracks.slice(0, n).some((track, i) => restingPuffOpacity(i, n) && track.at(-1)?.[4] === 0)
     return (fr.value
       ? `Entraînement, génération ${generation}. ${n} ${n === 1 ? 'pilote visible' : 'pilotes visibles'}. Un carré indique la fin du vol.`
       : `Training, generation ${generation}. Showing ${n} ${n === 1 ? 'pilot' : 'pilots'}. A square marks a stopped flight.`) + (crash ? puff : '') + gates + framing.value

@@ -15,6 +15,8 @@ export interface StageProps {
   sample?: Sample
   visible?: number
   timeMs: number
+  /** Other pilots' effects can finish while all recorded poses stand still. */
+  secondaryTimeMs?: number
   lang: 'en' | 'fr'
   reduced: boolean
   showRays: boolean

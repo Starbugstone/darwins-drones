@@ -63,8 +63,16 @@ it('never claims a wall or direction for other pilots, older recordings or incom
     for (const hit of hits) {
       expect(hit).toMatchObject({ nx: 0, ny: 0, slide: 0 })
       expect(hit.grooves).toBeUndefined()
+      expect(hit.scuff).toBeUndefined()
     }
   }
+})
+
+it.each([[94.76, 14.6], [94.75, 5]])('rejects a contact that puts the body in the rock at (%s, %s)', (x, y) => {
+  const poses = [[7200, 93, 14.93, -.79, 100], [7333, 94.63, 14.46, -.8, 20]]
+  const damage = readDamage(poses, cave, [{ t: 7258, kind: 'impact', hp: 20, pose: [x, y, -.794] }])
+  // Use the same fallback as an older track without measured contacts.
+  expect(damage.hits).toEqual(readDamage(poses.map(p => [...p]), cave).hits)
 })
 
 it('spaces starbursts and still cues through a rattling landing and bounds the scuffs', () => {
@@ -126,15 +134,31 @@ const poofInk = '#b9a4ea'
 const kept: NonNullable<Parameters<typeof damageEffects>[0]> = []
 const effects = damageEffects(kept)
 const camera = makeCamera(fitCave(968, 557, cave))
-function draw(flights: ReturnType<typeof readDamage>[], ms: number, moving = true, performance?: PipPerformance) {
+function draw(flights: ReturnType<typeof readDamage>[], ms: number, moving = true, performance?: PipPerformance, secondaryTimeMs?: number) {
   const { ctx, log } = recorder()
-  effects.begin(ms, moving, flights.length)
+  effects.begin(ms, moving, flights.length, secondaryTimeMs)
   flights.forEach((damage, i) => effects.add(damage, i ? undefined : performance))
   effects.behind(ctx, camera.view, 12)
   effects.around(ctx, camera.view, 12, { ...emptyPose(), index: 0, x: 50, y: 8 })
   effects.scuffs(ctx, 300, 200, 12, .3)
   return log
 }
+
+it.each([0, 50])('finishes a second crash %i ms before the last pose without moving the lead', gap => {
+  const ms = 2200 + gap
+  const lead = readDamage([[0, 40, 8, 0, 100], [ms, 42, 8, 0, 100]], cave)
+  const flights = [lead, readDamage(copy(), cave)]
+  const at = (clock: number) => draw(flights, ms, true, face({ timeMs: ms }), clock)
+  const burst = at(ms)
+  expect(String(burst)).toContain('#ff7a4a')
+  expect(at(ms + 120)).not.toEqual(burst)
+  const settled = at(2200 + 600)
+  expect(String(settled)).not.toContain('#ff7a4a')
+  expect(String(settled)).toContain(poofInk)
+  expect(at(Infinity)).toEqual(settled)
+  expect(draw(flights, ms, false, face({ timeMs: ms }), Infinity)).toEqual(settled)
+  expect(at(ms)).toEqual(burst)
+})
 
 it('draws nothing before the first hit and repeats every moment exactly after seeking', () => {
   const lead = readDamage(copy(), cave, events()), other = readDamage(copy(), cave)

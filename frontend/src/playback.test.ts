@@ -11,6 +11,7 @@ import { usePlayback } from './playback'
 import { replayLabels } from './replayLabels'
 import { startTraining } from './runtime'
 import { useSession } from './session'
+import { watchFlightAudio } from './stage/flightAudio'
 import type { StageProps } from './stage/replay'
 import { defaultConfig, type Comparison, type Frame, type Run } from './types'
 
@@ -70,7 +71,7 @@ function setup() {
   const first = pair(1000, 72)
   send(2, first)
   view.comparing.value = true
-  return { view, session, first, send, tick, screen, reduced, queued: () => !!frame }
+  return { view, session, first, send, tick, screen, reduced, scope, queued: () => !!frame }
 }
 
 function group(generation: number) {
@@ -217,6 +218,125 @@ it('plays an early lead ending once while the remaining pilots race on their own
   expect(view.endingAge.value).toBeUndefined()
   expect(frame().endingBeat).toBe(false)
   expect(view.playing.value).toBe(true)
+})
+
+function crash(run: Run) {
+  run.hp = 0
+  run.tape.frames.at(-1)!.hp = 0
+  return run
+}
+
+it.each([1000, 950])('settles the dashed crash at %i ms after natural play and immediately on seek', async ms => {
+  const { view, send, tick, queued, scope } = setup()
+  // Latest either finishes first or crashes 50 ms after First / Previous.
+  const comparison = pair(ms === 1000 ? 350 : 1000, 72)
+  comparison.early = crash(pair(ms * 2, 72).early)
+  if (ms === 1000) comparison.latest.finished = true
+  else crash(comparison.latest)
+  send(3, comparison)
+  view.loadLatestComparison()
+  const sound = { flight: vi.fn(), stop: vi.fn(), play: vi.fn() }
+  scope.run(() => watchFlightAudio(sound, () => ({
+    track: view.timeline.value!.track, frame: view.timeline.value!.at(view.timeMs.value, true, view.endingAge.value),
+    follow: false, speed: 1, comparison: true,
+  })))
+  await nextTick()
+  for (const t of [0, 350, 600, 850, 950, 1000]) {
+    tick(t)
+    await nextTick()
+  }
+  expect(view.playing.value).toBe(false)
+  expect(view.endingAge.value).toBe(ms === 1000 ? undefined : 0)
+  expect(view.secondaryTimeMs.value).toBe(1000)
+  expect(queued()).toBe(true)
+  const calls = sound.flight.mock.calls.length
+  for (const t of [1200, 1400, ms + 599, ms + 600]) {
+    tick(t)
+    await nextTick()
+    expect(view.timeMs.value).toBe(1000)
+    expect(view.secondaryTimeMs.value).toBe(t < ms + 600 ? t : Infinity)
+  }
+  if (ms === 1000) {
+    expect(sound.flight).toHaveBeenCalledTimes(calls)
+    expect(sound.play).toHaveBeenCalledExactlyOnceWith('finish', 0, true)
+  } else {
+    // The solid pilot's gasp and outcome keep their full 820 ms.
+    expect(view.endingAge.value).toBe(550)
+    tick(1800)
+    tick(1820)
+    await nextTick()
+  }
+  expect(queued()).toBe(false)
+  view.toggle()
+  await nextTick()
+  expect(view.secondaryTimeMs.value).toBe(0)
+  tick(2000)
+  tick(2500)
+  tick(3000)
+  expect(view.secondaryTimeMs.value).toBe(1000)
+  view.seek(1000)
+  await nextTick()
+  expect(view.secondaryTimeMs.value).toBe(Infinity)
+  expect(queued()).toBe(false)
+})
+
+async function crashGroup() {
+  const playback = await openGroup()
+  const sample = group(3)
+  for (const ms of [900, 1000]) sample.tracks.push([[0, 0, 1, 0, 100], [ms, 10, 1, 0, 0]])
+  playback.session.sample = sample
+  playback.view.latest()
+  await nextTick()
+  return playback
+}
+
+it('holds the displayed group until its last visible crash settles', async () => {
+  const { view, session, tick } = await crashGroup()
+  session.setVisible(2)
+  session.sample = group(4)
+  await nextTick()
+  for (const t of [0, 500, 1000, 1499]) tick(t)
+  await nextTick()
+  expect(view.secondaryTimeMs.value).toBe(1499)
+  expect(view.sample.value?.generation).toBe(3)
+  tick(1500)
+  await nextTick()
+  expect(view.sample.value?.generation).toBe(4)
+  expect(view.secondaryTimeMs.value).toBe(0)
+})
+
+it.each(['seek', 'hide', 'fewer pilots', 'pause', 'effects off', 'reduced'])('settles the group on %s and stops drawing', async reason => {
+  const { view, session, tick, queued, screen, reduced } = await crashGroup()
+  for (const t of [0, 500, 1000, 1100]) tick(t)
+  expect(view.secondaryTimeMs.value).toBe(1100)
+  if (reason === 'seek') view.seek(1000)
+  if (reason === 'hide') screen.value = false
+  if (reason === 'fewer pilots') session.setVisible(1)
+  if (reason === 'pause') session.pause()
+  if (reason === 'effects off') view.camera.value.effects = false
+  if (reason === 'reduced') reduced.value = true
+  await nextTick()
+  expect(view.secondaryTimeMs.value).toBe(Infinity)
+  expect(queued()).toBe(false)
+  screen.value = true
+  view.camera.value.effects = true
+  reduced.value = false
+  await nextTick()
+  expect(queued()).toBe(false)
+})
+
+it.each(['effects off', 'reduced'])('skips the group ending with %s', async reason => {
+  const { view, tick, queued, reduced } = await crashGroup()
+  if (reason === 'effects off') view.camera.value.effects = false
+  else {
+    reduced.value = true
+    view.toggle()
+  }
+  await nextTick()
+  for (const t of [0, 500, 1000]) tick(t)
+  await nextTick()
+  expect(view.secondaryTimeMs.value).toBe(Infinity)
+  expect(queued()).toBe(false)
 })
 
 it.each([.25, 1, 2])('keeps a full gasp before a finish at %s× when one paint crosses both', async speed => {
@@ -543,6 +663,11 @@ it.each(['en', 'fr'] as const)('explains the crash puff in %s only when a displa
   expect(await show({ sample: group, visible: 2 })).toContain(puff)
   // The crashed pilot is hidden here, and the first one only ran out of time.
   expect(await show({ sample: group, visible: 1 })).not.toContain(puff)
+  const crowd = { ...group, tracks: [...group.tracks, ...Array.from({ length: 23 }, () => flight(0))] }
+  expect(await show({ sample: crowd, visible: 24 })).toContain(puff)
+  expect(await show({ sample: crowd, visible: 25 })).not.toContain(puff)
+  crowd.tracks[0] = flight(0)
+  expect(await show({ sample: crowd, visible: 25 })).toContain(puff)
   const alive = pair(250, 72)
   expect(await show({ comparison: { ...alive, early: { ...alive.early, hp: 20 }, latest: { ...alive.latest, hp: 72 } } })).not.toContain(puff)
   expect(await show({ comparison: { ...alive, early: { ...alive.early, hp: 20 }, latest: { ...alive.latest, hp: 0 } } })).toContain(puff)

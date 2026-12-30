@@ -1,4 +1,4 @@
-import { bodyAt, cueMs, type Damage, type Hit } from './damage'
+import { bodyAt, cueMs, puffMs, restingPuffOpacity, type Damage, type Hit } from './damage'
 import type { SignedEvent } from './flightTimeline'
 import { surpriseMs, type PipPerformance } from './reaction'
 import { clamp, emptyPose, frameIndex, type Pose, type View } from './replay'
@@ -15,7 +15,6 @@ const turn = Math.PI * 2
 const starMs = 320
 const sparkMs = 460
 const smokeMs = 900
-const puffMs = 600
 export const crashScale = 3.2
 
 function noise(seed: number, k: number) {
@@ -278,7 +277,7 @@ interface Flight { damage: Damage, last: number, clock: number, delay: number }
  * left out. A still star, grooves, scuffs, one resting smoke cue and the
  * settled poof keep the same meaning. */
 export function damageEffects(flights: Flight[] = []) {
-  let count = 0, time = 0, moving = false, hurt = false
+  let count = 0, time = 0, secondary = 0, moving = false, hurt = false
 
   function visible(view: View, x: number, y: number, margin: number) {
     return x > -margin && x < view.width + margin && y > -margin && y < view.height + margin
@@ -287,10 +286,11 @@ export function damageEffects(flights: Flight[] = []) {
   return {
     /** Reuse one entry per displayed pilot, and let go of the recordings
      * of pilots that are no longer shown. */
-    begin(timeMs: number, animated: boolean, pilots: number) {
+    begin(timeMs: number, animated: boolean, pilots: number, secondaryTimeMs = timeMs) {
       if (flights.length > pilots) flights.length = pilots
       count = 0
       time = timeMs
+      secondary = secondaryTimeMs
       moving = animated
       hurt = false
     },
@@ -300,7 +300,7 @@ export function damageEffects(flights: Flight[] = []) {
       count++
       flight.damage = damage
       flight.last = frameIndex(damage.hits, time)
-      flight.clock = effectClock(damage.end, time, performance)
+      flight.clock = count === 1 ? effectClock(damage.end, time, performance) : secondary
       // The lead finishes gasping at the last contact before the poof.
       const hit = performance && damage.hits.at(-1)
       flight.delay = hit ? Math.max(0, hit.t + surpriseMs - damage.end) : 0
@@ -342,10 +342,9 @@ export function damageEffects(flights: Flight[] = []) {
         const x = view.x(damage.x), y = view.y(damage.y)
         const age = moving && clock < Infinity ? clock - end - delay : puffMs
         if (age < 0 || !visible(view, x, y, scale * 4)) continue
-        // A busy group keeps its crashes brief rather than burying the cave.
-        const rest = !i || count <= 2 ? 1 : count <= 24 ? .4 : 0
+        const rest = restingPuffOpacity(i, count)
         ctx.globalAlpha = alpha * (1 + (rest - 1) * clamp((age - 330) / 270, 0, 1))
-        if (ctx.globalAlpha > 0) poof(ctx, x, y, scale * (i ? .8 : 1), hits[last]!.seed, age, i ? 6 : 10, !!i && count > 24, ends)
+        if (ctx.globalAlpha > 0) poof(ctx, x, y, scale * (i ? .8 : 1), hits[last]!.seed, age, i ? 6 : 10, !rest, ends)
       }
       ctx.restore()
     },

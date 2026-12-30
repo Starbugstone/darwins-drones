@@ -1,5 +1,5 @@
 import type { FlightEvent, Frame, Tape } from '../types'
-import { radius, readFlightPose } from './hitbox'
+import { measuredContact, radius, readFlightPose } from './hitbox'
 import { clamp, frameIndex, type Pose } from './replay'
 
 type Track = number[][] | Frame[]
@@ -47,7 +47,13 @@ const reach = .12
 const burstGap = 340
 /** How long a contact stays marked when motion is off. */
 export const cueMs = 420
+export const puffMs = 600
 const maxScuffs = 7
+
+// In a busy group, other pilots' puffs clear to keep the cave readable.
+export function restingPuffOpacity(index: number, count: number) {
+  return !index || count <= 2 ? 1 : count <= 24 ? .4 : 0
+}
 
 const time = (p: number[] | Frame) => Array.isArray(p) ? p[0]! : p.t
 const health = (p: number[] | Frame) => Array.isArray(p) ? p[4]! : p.hp
@@ -148,17 +154,17 @@ function collect(track: Track, course: Outline, events?: FlightEvent[]) {
       hit.cue = true
       cueAt = t
     }
-    // Without a contact the scuff still records the hit, not its side.
-    hit.scuff ??= hit.seed % 628 / 100
     const angle = hit.scuff
-    if (scuffs >= maxScuffs || hits.some(h => h.scuff !== undefined && Math.cos(h.scuff - angle) > .92)) hit.scuff = undefined
-    else scuffs++
+    if (angle !== undefined) {
+      if (scuffs >= maxScuffs || hits.some(h => h.scuff !== undefined && Math.cos(h.scuff - angle) > .92)) hit.scuff = undefined
+      else scuffs++
+    }
     hits.push(hit)
   }
 
   const impacts = events?.filter(e => e.kind === 'impact')
-  if (impacts?.length && impacts.every(e => e.hp !== undefined && e.pose)) {
-    for (const { t, hp: left, pose } of impacts) add(t, left!, pose![0], pose![1], pose)
+  if (impacts?.length && impacts.every(e => measuredContact(course, e))) {
+    for (const { t, hp: left, pose } of impacts) add(t, left, pose[0], pose[1], pose)
   } else {
     // Other pilots and older recordings only show that HP fell between two
     // poses. Report it with the second pose and claim no surface or direction.

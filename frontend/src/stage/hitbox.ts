@@ -63,6 +63,10 @@ function fits(course: Outline, x: number, y: number, measured = false) {
     clears(course.roof, x, y, -1, limit)
 }
 
+export function measuredContact(course: Outline, hit: FlightEvent): hit is FlightEvent & Required<Pick<FlightEvent, 'pose' | 'hp'>> {
+  return !!hit.pose && hit.hp !== undefined && fits(course, hit.pose[0], hit.pose[1], true)
+}
+
 // Both endpoint discs already clear every facet. For the sweep between
 // them also check each wall vertex against the path, including a peak
 // that crosses all the way through to the wrong side of the centre line.
@@ -107,7 +111,7 @@ export function readFlightPose(out: Pose, track: Frame[] | number[][], ms: numbe
     const hit = events[i]!
     if (hit.t > end) break
     if (hit.kind !== 'impact') continue
-    if (!hit.pose || hit.hp === undefined || !fits(course, hit.pose[0], hit.pose[1], true)) return
+    if (!measuredContact(course, hit)) return
     recorded = true
     if (hit.t > ms) {
       to = hit.t

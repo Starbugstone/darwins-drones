@@ -68,7 +68,7 @@ onDeactivated(() => {
 })
 
 const {
-  comparing, comparison, sample, pending, latest, timeMs, duration, playing, speed, fps, toggle, seek, frozen, held,
+  comparing, comparison, sample, pending, latest, timeMs, secondaryTimeMs, duration, playing, speed, fps, toggle, seek, frozen, held,
   replayGeneration, earlierReplay, activitySnapshot, pendingReplayGeneration, loadLatestComparison, camera, timeline, endingAge,
 } = usePlayback(session, visible, toRef(props, 'reduced'), onScreen)
 
@@ -193,7 +193,7 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
       <div v-if="comparison || (visible && (sample || session.active || !session.plan))" ref="scene" class="scene">
         <Stage v-if="onScreen" :key="use2d ? '2d' : 'auto'" :use2d @renderer="emit('renderer', $event)"
           v-model:camera="camera" :comparison :sample :visible="sample ? shown : visible"
-          :time-ms :lang :reduced :show-rays :show-trail :look :performance="lead" :inherited="session.origin > 0"
+          :time-ms :secondary-time-ms :lang :reduced :show-rays :show-trail :look :performance="lead" :inherited="session.origin > 0"
           :earlier-replay :replay-generation="replayGeneration" :pinned="!!pendingReplayGeneration" />
         <FlightPortrait v-if="lead && onScreen" :frame="lead" :lang :look :comparing>
           <span v-if="comparison" class="scene-label">{{ t.test }}</span>
