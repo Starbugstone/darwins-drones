@@ -44,8 +44,8 @@ b { color: white; }
 [data-place=panel] button:enabled:hover { background: #3a1f33; }
 [data-place=panel][data-kind=keep] button { border-color: var(--cyan); color: var(--cyan); }
 [data-place=panel][data-kind=keep] button:enabled:hover { background: #1f4468; }
-/* Text in the notice, so it never looks like the next step. */
+/* Text in the notice, so it never looks like the next step. It's no taller than its line, because the cave gives up the height. */
 [data-place=dock] { display: inline; }
-[data-place=dock] button { min-height: 1.6rem; padding: 0 .15rem; border: 0; font-size: inherit; text-decoration: underline; text-underline-offset: .2em; }
+[data-place=dock] button { min-height: 0; padding: 0 .15rem; border: 0; font-size: inherit; text-decoration: underline; text-underline-offset: .2em; }
 @media (pointer: coarse) { [data-place=dock] button { min-height: 2.75rem; } }
 </style>
