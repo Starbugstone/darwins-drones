@@ -109,6 +109,29 @@ export function denyBotStorage() {
   })
 }
 
+// The browser hands out indexedDB, then refuses to open anything. Setting
+// journeyAllowed stands for a player who allows storage again.
+export function refuseBotOpen({ by, error }) {
+  if (location.protocol !== 'file:' || window !== window.top) return
+  window.journeyOpens = 0
+  const { open } = IDBFactory.prototype
+  IDBFactory.prototype.open = function (...args) {
+    window.journeyOpens++
+    if (window.journeyAllowed) return open.apply(this, args)
+    const denied = new DOMException('Offline journey storage test', error)
+    if (by === 'throw') throw denied
+    const request = { error: denied }
+    setTimeout(() => request.onerror?.(new Event('error')))
+    return request
+  }
+}
+
+// A disk so slow that a write never answers.
+export function stallBotStorage() {
+  if (location.protocol !== 'file:' || window !== window.top) return
+  IDBFactory.prototype.open = () => ({})
+}
+
 export async function release(page, run, bot) {
   const before = await fingerprint(page, bot.id)
   assert(before, 'Expected a committed save before release')

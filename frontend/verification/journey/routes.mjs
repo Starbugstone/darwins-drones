@@ -67,6 +67,7 @@ export function observeRoutes(offsets) {
       this.addEventListener('message', ({ data }) => {
         const { generation, sample, comparison, summary } = data.snapshot ?? {}
         if (data.checkpoint) recording.saveSizes[generation] = data.checkpoint.byteLength
+        if (summary) recording.lastSummary = { generation, completion: summary.completion }
         if (summary && !recording.firstSummary) {
           recording.firstSummary = {
             generation, completion: summary.completion, best: summary.best, median: summary.median,

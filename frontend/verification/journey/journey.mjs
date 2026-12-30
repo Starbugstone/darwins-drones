@@ -9,7 +9,9 @@ import { pathToFileURL } from 'node:url'
 import { makeClip } from '../../src/sound/clips.ts'
 import { emptyBrain, inspectBrain, offsets } from './brain.mjs'
 import { closePanel, generation, landing, panel as openPanel, record, revertDraft, rows } from './deck.mjs'
-import { captureBot, chooseLegacy, denyBotStorage, failBotOperation, fingerprint, legacyLibrary, release } from './guest.mjs'
+import {
+  captureBot, chooseLegacy, denyBotStorage, failBotOperation, fingerprint, legacyLibrary, refuseBotOpen, release, stallBotStorage,
+} from './guest.mjs'
 import { artwork, checkDisplayPreferences, graphicsMenu, observeRenderer, observeScenery, surfaceState } from './graphics.mjs'
 import { checkElapsedReward, checkRewardFields, clipboardOptions, elapsedEditor, testRewards } from './rewards.mjs'
 import {
@@ -847,11 +849,42 @@ function countOf(text, attempts) {
   return count
 }
 
-function checkRate(text, successes, attempts) {
-  const percent = text.replace(/\s/g, '').replace(',', '.')
-  assert.match(percent, /^\d+(\.\d+)?%$/)
-  assert(Math.abs(parseFloat(percent) - successes * 100 / attempts) <= 0.051,
-    text + ' disagrees with ' + successes + ' finishes in ' + attempts + ' attempts')
+// Only no finish at all reads 0%, and only a full score reads 100%.
+function checkRate(text, successes, attempts, digits = 1) {
+  const [, bound, number] = text.replace(/\s/g, '').replace(',', '.').match(/^([<>]?)(\d+(?:\.\d+)?)%$/) ?? []
+  assert(number, 'Not a percentage: ' + text)
+  const shown = Number(number)
+  const rate = successes * 100 / attempts
+  const words = text + ' disagrees with ' + successes + ' finishes in ' + attempts + ' attempts'
+  if (bound === '<') assert(rate > 0 && rate < shown, words)
+  else if (bound === '>') assert(rate < 100 && rate > shown, words)
+  else {
+    assert(Math.abs(shown - rate) <= 0.51 / 10 ** digits, words)
+    assert.equal(shown === 0, successes === 0, words)
+    assert.equal(shown === 100, successes === attempts, words)
+  }
+}
+
+// The dock, the tab and the panel all quote the latest generation the worker
+// scored, with the flights behind it. Read them at one moment, in case
+// training is still running.
+async function finishRates(page) {
+  const read = await page.evaluate(() => {
+    const text = selector => document.querySelector(selector)?.textContent.trim()
+    const { population, lastSummary } = window.journeyRoute
+    return {
+      population, lastSummary, count: text('[data-testid=finish-count]'), rate: text('[data-testid=finish-rate]'),
+      tab: text('#tab-results em'), dock: text('#open-results .rate b'), dockCount: text('#open-results small'),
+    }
+  })
+  const attempts = read.population * 3
+  const finishes = countOf(read.count, attempts)
+  assert.equal(finishes, Math.round(read.lastSummary.completion * attempts), 'Wrong count for generation ' + read.lastSummary.generation)
+  assert(read.dockCount.endsWith(' · ' + read.count), 'The dock hides the flights behind its rate: ' + read.dockCount)
+  checkRate(read.rate, finishes, attempts)
+  checkRate(read.tab, finishes, attempts, 0)
+  assert.equal(read.dock, read.tab)
+  return read
 }
 
 async function trainingEvidence(page, fr, pilots, options) {
@@ -999,6 +1032,7 @@ async function inspectReplay(page, { fr }, { inherited = false, earlier = false,
   await openPanel(page, 'results')
   const results = page.getByTestId('results')
   await results.waitFor()
+  const rates = await finishRates(page)
   const comparison = await results.innerText()
   assert.equal(await results.locator('dd').count(), 8)
   const legend = page.locator('.strip .legend')
@@ -1022,7 +1056,9 @@ async function inspectReplay(page, { fr }, { inherited = false, earlier = false,
     if (finished) return (fr ? 'Arrivé en ' : 'Finished in ') +
       (ms / 1000).toLocaleString(language, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' s'
     const status = hp <= 0 ? (fr ? 'À court de PV,' : 'Out of HP,') : (fr ? 'Inachevé,' : 'Unfinished,')
-    return status + ' ' + Math.min(progress, .99).toLocaleString(language, { style: 'percent', maximumFractionDigits: 0 })
+    const percent = value => value.toLocaleString(language, { style: 'percent', maximumFractionDigits: 0 })
+    if (progress > 0 && progress < .005) return status + ' <' + (fr ? '\u00a0' : '') + percent(.01)
+    return status + ' ' + percent(Math.min(progress, .99))
   })
   assert.deepEqual(await legend.locator('b').allTextContents(), outcomes)
   const tests = page.locator('.results-panel .versus')
@@ -1044,7 +1080,7 @@ async function inspectReplay(page, { fr }, { inherited = false, earlier = false,
 
   const { champions, scores } = await record(page, () => championTable(page, fr, inherited, earlier, recorded, expected, tape))
   assert(!/NaN|undefined/.test(comparison + champions))
-  return { completed, recorded, comparison, champions, testScores: scores, titles, description, tape }
+  return { completed, recorded, rates, comparison, champions, testScores: scores, titles, description, tape }
 }
 
 async function championTable(page, fr, inherited, earlier, recorded, expected, tape) {
@@ -1166,6 +1202,33 @@ async function previewGraphics(page, run) {
     assert.equal(run.workerStarts, 0)
   } finally {
     if (run.fr) await page.setViewportSize(viewport)
+  }
+}
+
+// Narrow screens drop the words beside the mark. Some leave out the link as
+// well, but one that stays on screen must keep its name and still work.
+async function logo(page, run) {
+  const viewport = page.viewportSize()
+  const brand = page.locator('.masthead .brand')
+  const named = page.getByRole('link', { name: 'Darwin’s Drones', exact: true })
+  run.logo = []
+  try {
+    for (const large of [false, true]) {
+      if (large) await largeText(page, run.fr, true)
+      for (const width of [320, 390, 430]) {
+        await page.setViewportSize({ width, height: viewport.height })
+        const visible = await brand.isVisible()
+        run.logo.push({ width, large, visible })
+        assert.equal(await named.count(), Number(visible), 'The logo link has no name at ' + width + ' px')
+        if (visible) assert(await brand.locator('span').isHidden(), 'Expected the mark alone at ' + width + ' px')
+      }
+    }
+    for (const large of [false, true]) assert(run.logo.some(state => state.large === large && state.visible), 'No logo link was checked')
+    await named.press('Enter')
+    await action(page).waitFor()
+  } finally {
+    if (await page.locator('html[data-large]').count()) await largeText(page, run.fr, false)
+    await page.setViewportSize(viewport)
   }
 }
 
@@ -2277,6 +2340,7 @@ async function savedBots(page, run) {
   await loadedBot(page, first)
   assert.deepEqual(await fingerprint(page, first.id), original)
   assert.deepEqual(await fingerprint(page, second.id), archive)
+  await leaveWorkshop(page, run, first)
   const unlocked = await retryCheckpoint(page, run, first)
   assert.equal(unlocked.id, first.id)
   assert.equal(unlocked.total, 5)
@@ -2353,6 +2417,142 @@ async function deniedStorage(page, run, savedBot) {
   assert.deepEqual(await fingerprint(page, savedBot.id), before, 'Tab-only training changed the saved bot')
 }
 
+// Some browsers expose indexedDB and refuse to open it. SecurityError always
+// means that storage is off. UnknownError can also hide a real save, so only the
+// player may go on without it, and Retry must still bring it back.
+async function refusedStorage(page, run, savedBot) {
+  const { fr } = run
+  const before = await fingerprint(page, savedBot.id)
+  assert(before)
+  const press = control => fr ? control.tap() : control.press('Enter')
+  run.refused = []
+  for (const [by, error, reason] of [['throw', 'SecurityError', 'memoryOnly'], ['event', 'UnknownError', 'tabOnly']]) {
+    const tab = await page.context().newPage()
+    const local = { fr, by, error, jobs: [], workerStarts: 0 }
+    run.refused.push(local)
+    tab.on('worker', () => { local.workerStarts++ })
+    try {
+      await tab.addInitScript(refuseBotOpen, { by, error })
+      await tab.goto(url)
+      const notice = tab.getByTestId('save-notice')
+      if (by === 'event') {
+        const play = tab.getByTestId('dock-tab-only')
+        const retry = tab.getByTestId('dock-retry')
+        const offered = async () => {
+          await play.waitFor()
+          assert(await retry.isEnabled())
+          assert(await tab.getByTestId('guest-retry').isVisible() && await tab.getByTestId('guest-tab-only').isVisible())
+          assert.equal(await action(tab).count(), 0, 'An unread save permitted training')
+          assert.equal(await notice.count(), 0)
+          const text = await tab.getByTestId('dock').innerText()
+          assert.match(text, fr ? /Aucune sauvegarde n’a changé.*perdrez ce bot si vous fermez ou actualisez cet onglet/s
+            : /No save was changed.*lose that bot if you close or reload this tab/s)
+          return text
+        }
+        local.offer = await offered()
+        await shot(tab, run, 'storage-refused')
+        const opens = await tab.evaluate(() => window.journeyOpens)
+        await press(retry)
+        await tab.waitForFunction(count => window.journeyOpens > count, opens)
+        assert.equal(await offered(), local.offer)
+        await tab.evaluate(() => { window.journeyAllowed = true })
+        await press(retry)
+        await saved(tab)
+        assert.deepEqual(await selectedBot(tab), { id: savedBot.id, name: savedBot.name })
+        assert.equal(await play.count(), 0)
+        await tab.reload()
+        await offered()
+        await press(play)
+        await action(tab).and(tab.locator(':focus')).waitFor()
+      }
+      await notice.waitFor()
+      assert.equal(await notice.getAttribute('data-reason'), reason)
+      local.warning = await notice.getByRole('alert').innerText()
+      assert.match(local.warning, fr ? /cet onglet uniquement.*fermez ou actualisez.*perdrez/ : /this tab only.*close or reload.*lose it/)
+      assert.equal(await tab.getByTestId('dock-retry').count(), 0)
+      // Storage that comes back must not turn this bot into a second save.
+      const opens = await tab.evaluate(() => {
+        window.journeyAllowed = true
+        return window.journeyOpens
+      })
+      assert(opens > 0)
+      await visible(tab).fill('0')
+      const { job } = await start(tab, local, 16, 1)
+      await finished(tab, local, job)
+      await openPanel(tab, 'bot')
+      const selected = await selectedBot(tab)
+      assert.notEqual(selected.id, savedBot.id)
+      assert.equal(await bot(tab, 'status').getAttribute('data-state'), 'tab')
+      assert.equal(await bot(tab, 'retry-save').count(), 0)
+      assert(await bot(tab, 'unsaved').isVisible())
+      // The desktop panel covers the same warning, so only the phone repeats it above the dock.
+      if (fr) assert.equal(await notice.getAttribute('data-reason'), reason)
+      else assert.equal(await notice.count(), 0)
+      assert.equal(local.workerStarts, 1)
+      assert.equal(await tab.evaluate(() => window.journeyOpens), opens, 'A bot that stays in this tab reached the database')
+      assert.equal(await fingerprint(page, selected.id), null)
+    } catch (error) {
+      await shot(tab, run, 'storage-refused-failed').catch(e => report.errors.push(e.message))
+      throw error
+    } finally {
+      await tab.close()
+      await page.bringToFront()
+    }
+  }
+  assert.deepEqual(await fingerprint(page, savedBot.id), before, 'Playing without storage changed the saved bot')
+}
+
+// Asks to close the tab the way a player would. Only a page at risk answers.
+async function leave(tab, really) {
+  const [dialog] = await Promise.all([tab.waitForEvent('dialog'), tab.close({ runBeforeUnload: true })])
+  assert.equal(dialog.type(), 'beforeunload')
+  if (!really) return dialog.dismiss()
+  await Promise.all([tab.waitForEvent('close'), dialog.accept()])
+}
+
+// The Workshop has its own address and can put a look on the bot. Its tab must
+// warn about a write that is waiting or failed, without a visit to Training.
+async function leaveWorkshop(page, run, savedBot) {
+  const before = await fingerprint(page, savedBot.id)
+  run.workshopExit = []
+  for (const [fault, prepare, words, palette] of [
+    ['waiting', stallBotStorage, 'Saving…', 'lagoon'], ['failed', failBotOperation, 'This tab only', 'mint'],
+  ]) {
+    const tab = await page.context().newPage()
+    try {
+      await tab.goto(url + '#/workshop')
+      await tab.locator('input[name=palette][value=' + palette + ']').check()
+      await tab.locator('[data-action=save-look]').click()
+      const wear = tab.getByTestId('hub-look')
+      await wear.waitFor()
+      assert.equal(await tab.getByTestId('dock').count(), 0, 'Training was opened first')
+      // The page has had a real click, so a warning could show here. Nothing is at risk yet.
+      const early = dialog => {
+        report.errors.push('Unexpected ' + dialog.type() + ' before the look changed')
+        return dialog.accept()
+      }
+      tab.on('dialog', early)
+      await tab.reload()
+      tab.off('dialog', early)
+      assert.equal(await tab.evaluate(() => location.hash), '#/workshop')
+      await wear.and(tab.locator(':enabled')).waitFor()
+      await tab.evaluate(prepare, 'readwrite')
+      await wear.click()
+      const status = tab.locator('.hub header p').filter({ hasText: words })
+      await status.waitFor()
+      await leave(tab, false)
+      assert(await status.isVisible(), 'The tab closed or lost its bot')
+      assert.equal(await tab.getByTestId('dock').count(), 0)
+      await leave(tab, true)
+      run.workshopExit.push({ fault, words })
+    } finally {
+      if (!tab.isClosed()) await tab.close()
+      await page.bringToFront()
+    }
+  }
+  assert.deepEqual(await fingerprint(page, savedBot.id), before)
+}
+
 async function journey(page, run) {
   if (run.id !== 'memory') {
     run.workerStarts = 0
@@ -2373,6 +2573,7 @@ async function journey(page, run) {
   if (run.id === 'memory') return savedBots(page, run)
 
   await previewGraphics(page, run)
+  if (!run.fallback) await logo(page, run)
   if (!run.fallback) await typePopulation(page, run)
   await chamber(page, run)
   await train(page, run)
@@ -2404,6 +2605,7 @@ async function journey(page, run) {
   await page.reload()
   await inspectBrain(page, run, next, random, true)
   if (run.fr) await deniedStorage(page, run, next)
+  if (!run.fallback) await refusedStorage(page, run, next)
   assert.equal(run.workerStarts, run.jobs.length + run.inspections.length, 'Unexpected worker launch')
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Horizontal overflow')
 }

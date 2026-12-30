@@ -120,6 +120,106 @@ async function checkButtons(page, fr, current, earlier) {
   assert.equal(await network(page, 'matrix').getAttribute('data-block'), 'reset', 'The first press did not show the block')
 }
 
+const layers = ['input', 'encoder', 'memory', 'decoder', 'output']
+const unit = (page, name) => page.locator('[data-unit=' + name + ']')
+const heading = (page, layer) => page.locator('.map .heading[data-layer=' + layer + ']')
+
+// A drawing error in Vue removes the map and only reaches the console, which
+// fails the run at the end. Stop here instead, with the step that caused it.
+async function drawn(page, expected, step) {
+  const map = await page.evaluate(() => {
+    const root = document.querySelector('.map')
+    if (!root) return null
+    const units = [...root.querySelectorAll('[data-unit]')]
+    return {
+      layers: [...new Set(units.map(el => el.dataset.unit.split('-')[0]))],
+      blank: units.some(el => !el.querySelector('.body').getBoundingClientRect().width),
+      links: root.querySelectorAll('.edges path[d^=M]').length,
+      focused: document.activeElement?.dataset?.unit ?? null,
+      tip: root.querySelector('.tip strong')?.textContent.trim() ?? null,
+    }
+  })
+  assert(map && !map.blank, 'The network map disappeared after ' + step)
+  assert.deepEqual(map.layers, expected, 'Wrong layers after ' + step)
+  assert(map.links > 0, 'The map lost its links after ' + step)
+  return { step, ...map }
+}
+
+// A narrow map draws the open layer and the one it reads. Units of that other
+// layer have links to a third layer that isn't there. Reach them with a real
+// mouse and with Tab and the arrow keys, then narrow the window under the mouse.
+async function checkMap(page, { fr }) {
+  const viewport = page.viewportSize()
+  const narrow = { width: fr ? viewport.width : 390, height: viewport.height }
+  const next = page.getByRole('button', { name: fr ? 'Couche suivante' : 'Next layer', exact: true })
+  const memory = ['encoder', 'memory'], decoder = ['memory', 'decoder'], boosts = ['decoder', 'output']
+  const seen = []
+  async function reach(name, expected, step) {
+    // The label over the unit confirms that the map noticed it. A missing map ends the wait too.
+    await page.waitForFunction(name => {
+      const unit = document.querySelector('.map [data-unit=' + name + ']')
+      return !unit || document.querySelector('.map .tip strong')?.textContent.trim() === unit.getAttribute('aria-label')
+    }, name)
+    const map = await drawn(page, expected, step)
+    assert.equal(map.tip, await unit(page, name).getAttribute('aria-label'))
+    seen.push(map)
+    return map
+  }
+  async function hover(name, expected, stay = false) {
+    await unit(page, name).hover()
+    const { tip } = await reach(name, expected, 'pointing at ' + name)
+    if (stay) return tip
+    await page.mouse.move(1, 1)
+    await page.locator('.map .tip').waitFor({ state: 'detached' })
+  }
+  async function press(key, name, expected, from) {
+    if (from) await from.press(key)
+    else await page.keyboard.press(key)
+    assert.equal((await reach(name, expected, key + ' to ' + name)).focused, name)
+  }
+  try {
+    await page.setViewportSize(narrow)
+    await page.locator('.map.tall').waitFor()
+    await heading(page, 'memory').press('Enter')
+    await drawn(page, memory, 'opening Memory')
+    await hover('encoder-0', memory)
+    await press('Tab', 'encoder-0', memory, heading(page, 'memory'))
+    for (const [key, name] of [
+      ['ArrowRight', 'encoder-1'], ['ArrowLeft', 'encoder-0'], ['ArrowDown', 'memory-0'], ['ArrowUp', 'encoder-0'],
+    ]) await press(key, name, memory)
+    await next.press('Enter')
+    await hover('memory-0', decoder)
+    await next.press('Enter')
+    await hover('decoder-0', boosts)
+    await press('Tab', 'decoder-0', boosts, heading(page, 'output'))
+    await page.keyboard.press('Enter')
+    await unit(page, 'decoder-0').and(page.locator('[aria-pressed=true]')).waitFor()
+    seen.push(await drawn(page, decoder, 'opening decoder-0'))
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Escape')
+    await unit(page, 'input-0').waitFor({ state: 'attached' })
+    seen.push(await drawn(page, layers, 'going back to the whole network'))
+
+    await page.setViewportSize({ width: 1440, height: viewport.height })
+    await page.locator('.map:not(.tall)').waitFor()
+    await heading(page, 'memory').press('Enter')
+    const input = await hover('input-0', layers, true)
+    await page.setViewportSize(narrow)
+    await unit(page, 'input-0').waitFor({ state: 'detached' })
+    const reflowed = await drawn(page, memory, 'narrowing the window over an input')
+    assert.notEqual(reflowed.tip, input, 'The map still names a unit it no longer draws')
+    seen.push(reflowed)
+    await hover('encoder-0', memory)
+    await press('Tab', 'encoder-0', memory, heading(page, 'memory'))
+    await page.keyboard.press('Escape')
+    await unit(page, 'input-0').waitFor({ state: 'attached' })
+  } finally {
+    await page.setViewportSize(viewport)
+  }
+  await page.locator(fr ? '.map.tall' : '.map:not(.tall)').waitFor()
+  return seen
+}
+
 // The recording skips the encoder, so a phone draws either the sensors or
 // the memory onwards. A computer draws everything and needs no switch.
 async function checkViews(page, fr) {
@@ -174,9 +274,9 @@ async function checkFlight(page, fr, tape, views) {
   const last = tape.readings.at(-1).pilots[1]
   assert.equal(await time.getAttribute('max'), String(last.t))
   assert.equal(await time.inputValue(), '0')
-  const unit = page.locator('[data-unit=memory-3]')
-  await activate(unit, fr)
-  assert.equal(await unit.getAttribute('aria-pressed'), 'true')
+  const third = unit(page, 'memory-3')
+  await activate(third, fr)
+  assert.equal(await third.getAttribute('aria-pressed'), 'true')
   await activate(recording.getByRole('button'), fr)
   await page.waitForFunction(() => document.querySelector('[data-testid=network-recording] input')?.valueAsNumber > 0)
   const sample = network(page, 'sample')
@@ -230,6 +330,7 @@ export async function inspectBrain(page, run, bot, job, reloaded = false) {
   const change = network(page, 'mode-change')
   assert.equal(await change.isEnabled(), !!reference)
   await checkCell(page, fr, cells[0], current)
+  if (!run.inspections.length && ['desktop', 'mobile'].includes(run.id)) run.networkMap = await checkMap(page, run)
   const tested = [cells[0].index]
   // Once in each language is enough. The fallback and saved-bot browsers repeat the desktop.
   const buttons = reference && !reloaded && ['desktop', 'mobile'].includes(run.id) &&
