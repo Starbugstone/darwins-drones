@@ -148,6 +148,14 @@ function inHead(x: number, y: number, z: number) {
   return Math.abs(x / width) ** 2.5 + Math.abs(v) ** 2.5 < 1
 }
 
+const [, neckY, neckZ] = pivot('head', origins.head)
+/** Whether a spot, in Three's axes from her head's joint, is inside her head or
+ * close to it. The visor bulges out in front of the shell. */
+export function nearHead(x: number, up: number, front: number) {
+  const [a, y, z] = [x, neckY - front, neckZ + up].map(v => v / 1.07)
+  return y < skin[0][3] ? faceY(a, z) < y : inHead(a, y, z)
+}
+
 /** The point on the head's shell seen from inside in one direction. */
 export function onHead(direction: Point, from: Point = [0, 0, 0]): Point {
   const d = unit(direction)

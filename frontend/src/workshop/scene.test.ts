@@ -1,8 +1,8 @@
-import { Group, Matrix4, Mesh, Vector3, Vector4, type Camera, type Object3D, type Scene } from 'three'
+import { Group, Matrix4, Mesh, Vector3, Vector4, type Camera, type Object3D, type PerspectiveCamera, type Scene } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 import { bent, type Flex } from './finishes'
 import { outfit } from './outfits'
-import { performer, reactions, type ActName, type Pose } from './performance'
+import { performer, reactions, type ActName, type Pose, type Reaction } from './performance'
 import { createScene } from './scene'
 import { views } from './turntable'
 
@@ -174,62 +174,78 @@ function solid(shapes: Iterable<Shape>) {
   }
 }
 
+const acts: Record<ActName, true> = {
+  wow: true, cheer: true, admire: true, bare: true, wish: true, twirl: true, boop: true, dizzy: true, glance: true,
+  twitch: true, wonder: true, show: true, wiggle: true, wave: true, stretch: true, hiccup: true, peek: true,
+}
+const parts = ['head', 'body', 'tail', 'pawL', 'pawR', 'ringL', 'ringR', 'ringB']
+const silent = { say: () => 0 }
+
+/** Everything she does: each reaction to either side, each thing she does
+ * when left alone, fast spins, and standing still. */
+function* everyPose(): Generator<[doing: string, pose: Pose, ms: number]> {
+  for (const name of reactions) for (const side of [.2, .8]) {
+    const pip = performer(silent, () => side)
+    pip.react(name, true)
+    while (pip.doing) yield [name, pip.advance(70, now(0)), 70]
+  }
+  let seed = 1
+  const left = new Set<string>(Object.keys(acts).filter(name => !(reactions as readonly string[]).includes(name)))
+  // With her back turned she looks over the shoulder that is nearer.
+  for (const yaw of [0, 0, 0, 160, 200]) {
+    const pip = performer(silent, () => (seed = seed * 16807 % 2147483647) / 2147483647)
+    for (let t = 0; t < 70000; t += 160) {
+      const look = { x: Math.sin(t / 3700), y: Math.cos(t / 5100) }
+      const pose = pip.advance(160, { ...now(yaw), accessory: 'crown', look })
+      left.delete(pip.doing ?? '')
+      if (pip.doing || t % 640 === 0) yield [pip.doing ?? 'breathing', pose, 160]
+    }
+  }
+  expect([...left], 'never seen').toEqual([])
+  for (const spin of [-800, 800]) {
+    const pip = performer(silent, () => .5)
+    for (let t = 0; t < 1500; t += 100) yield ['spinning', pip.advance(100, { ...now(0), spin }), 100]
+  }
+  // The scarf can stop at any point of its ripple.
+  for (let i = 0; i < 12; i++) yield ['standing still', resting, 220]
+}
+
+/** Every act, cut short by every reaction. Her paws then cross from one to the other. */
+function* everyChange(): Generator<[doing: string, pose: Pose, ms: number]> {
+  for (const first of Object.keys(acts) as ActName[]) for (const next of reactions) for (const [side, other] of [[.2, .2], [.2, .8]]) {
+    let turn = side
+    const pip = performer(silent, () => turn)
+    // Any act can be started by name, though the page only asks for reactions.
+    pip.react(first as Reaction, true)
+    for (let t = 0; t < 360; t += 40) pip.advance(40, now(0))
+    turn = other
+    if (!pip.react(next, true)) continue
+    for (let t = 0; t < 250; t += 50) yield [`${first}, then ${next}`, pip.advance(50, now(0)), 50]
+  }
+}
+
+/** Her parts in the scene, dressed and drawn at rest. */
+function dressed(accessory: string) {
+  const scene = open()
+  scene.dress({ ...wearing, accessory }, false)
+  scene.pose(resting, 0, 0)
+  scene.render()
+  const joint = (name: string) => drawn.scene.getObjectByName(name)!
+  // The joints that hang from one are parts of their own.
+  const own = (name: string, every: number) => samples(joint(name), every).filter(({ part }) => part.parent === joint(name))
+  const shape = (name: string) => ({
+    name, joint: joint(name),
+    inside: solid(own(name, 1).map(({ part: { geometry } }) => ({ positions: geometry.attributes.position.array, indices: geometry.index!.array }))),
+  })
+  const cloth = ['wrap', 'flutter', 'curl'].flatMap(name => own(name, 7).map(sample => ({ name, ...sample })))
+  return { scene, joint, own, shape, cloth }
+}
+
 describe('her scarf', () => {
-  const acts: Record<ActName, true> = {
-    wow: true, cheer: true, admire: true, bare: true, wish: true, twirl: true, boop: true, dizzy: true, glance: true,
-    twitch: true, wonder: true, show: true, wiggle: true, wave: true, stretch: true, hiccup: true, peek: true,
-  }
-  const parts = ['head', 'body', 'tail', 'pawL', 'pawR', 'ringL', 'ringR', 'ringB']
-  const silent = { say: () => 0 }
-
-  /** Everything she does: each reaction to either side, each thing she does
-   * when left alone, fast spins, and standing still. */
-  function* everyPose(): Generator<[doing: string, pose: Pose, ms: number]> {
-    for (const name of reactions) for (const side of [.2, .8]) {
-      const pip = performer(silent, () => side)
-      pip.react(name, true)
-      while (pip.doing) yield [name, pip.advance(70, now(0)), 70]
-    }
-    let seed = 1
-    const left = new Set<string>(Object.keys(acts).filter(name => !(reactions as readonly string[]).includes(name)))
-    // With her back turned she looks over the shoulder that is nearer.
-    for (const yaw of [0, 0, 0, 160, 200]) {
-      const pip = performer(silent, () => (seed = seed * 16807 % 2147483647) / 2147483647)
-      for (let t = 0; t < 70000; t += 160) {
-        const look = { x: Math.sin(t / 3700), y: Math.cos(t / 5100) }
-        const pose = pip.advance(160, { ...now(yaw), accessory: 'crown', look })
-        left.delete(pip.doing ?? '')
-        if (pip.doing || t % 640 === 0) yield [pip.doing ?? 'breathing', pose, 160]
-      }
-    }
-    expect([...left], 'never seen').toEqual([])
-    for (const spin of [-800, 800]) {
-      const pip = performer(silent, () => .5)
-      for (let t = 0; t < 1500; t += 100) yield ['spinning', pip.advance(100, { ...now(0), spin }), 100]
-    }
-    // The scarf can stop at any point of its ripple.
-    for (let i = 0; i < 12; i++) yield ['standing still', resting, 220]
-  }
-
-  function dressed(accessory: string) {
-    const scene = open()
-    scene.dress({ ...wearing, accessory }, false)
-    scene.pose(resting, 0, 0)
-    scene.render()
-    const joint = (name: string) => drawn.scene.getObjectByName(name)!
-    // The joints that hang from one are parts of their own.
-    const own = (name: string, every: number) => samples(joint(name), every).filter(({ part }) => part.parent === joint(name))
-    const cloth = ['wrap', 'flutter', 'curl'].flatMap(name => own(name, 7).map(sample => ({ name, ...sample })))
-    return { scene, joint, own, cloth }
-  }
-
   it.each(['none', 'scarf'])('lies round her neck and never passes through her (%s)', accessory => {
-    const { scene, joint, own, cloth } = dressed(accessory)
+    const { scene, joint, own, shape, cloth } = dressed(accessory)
     const ears = ['earL', 'earR'].flatMap(name => own(name, 1))
-    const solids = parts.map(name => ({
-      name, joint: joint(name),
-      inside: solid(own(name, 1).map(({ part: { geometry } }) => ({ positions: geometry.attributes.position.array, indices: geometry.index!.array }))),
-    }))
+    const solids = parts.map(shape)
     // The locked scarf takes the place of a hat.
     for (const hat of accessory === 'none' ? ['beret', 'bow', 'crown', 'goggles', 'laurel'] : []) {
       solids.push({ name: hat, joint: joint('hat'), inside: solid(outfit(hat).find(piece => piece.joint === 'hat')!.parts.values()) })
@@ -291,5 +307,41 @@ describe('her scarf', () => {
       scene.pose(resting, yaw, pitch)
       expect(side(), `${yaw}°, ${pitch}°`).toBeLessThan(.985)
     }
+  }, 30_000)
+})
+
+describe('her paws and their hover rings', () => {
+  const arms = ['pawL', 'ringL', 'pawR', 'ringR']
+  const bending = ['earL', 'earR', 'flutter', 'curl']
+
+  it.each([['in everything she does', everyPose], ['when one act cuts another short', everyChange]])('pass all the rest of her and stay in the picture %s', (_, poses) => {
+    const { scene, own, shape } = dressed('none')
+    const solids = [...parts, 'wrap', 'pin'].map(shape)
+    // The paws are tried against her solid parts, and her bending parts against the paws.
+    const moving = [...arms, ...bending].map(name => ({ name, samples: own(name, name.startsWith('ring') ? 9 : 19) }))
+    const camera = drawn.camera as PerspectiveCamera, half = Math.tan(camera.fov * Math.PI / 360)
+    const through: Record<string, string> = {}
+    const local = new Vector3()
+    let widest = 0
+    for (const [doing, pose, ms] of poses()) {
+      scene.advance(ms, pose)
+      scene.pose(pose, 0, 0)
+      drawn.scene.updateMatrixWorld()
+      const into = solids.map(({ joint }) => joint.matrixWorld.clone().invert())
+      for (const { name, samples } of moving) {
+        const arm = arms.includes(name)
+        const spots = samples.flatMap(({ part, flex, spots }) => spots.map(at => bent(at, flex, new Vector3()).applyMatrix4(part.matrixWorld)))
+        for (const [i, other] of solids.entries()) {
+          // A paw and its own ring belong together.
+          if (arm ? /^(paw|ring)[LR]$/.test(other.name) && other.name.at(-1) === name.at(-1) : !arms.includes(other.name)) continue
+          if (spots.some(at => other.inside(local.copy(at).applyMatrix4(into[i])))) through[`${name} in ${other.name}`] ??= doing
+        }
+        if (!arm) continue
+        // The furthest a spot comes to the side as she is turned all the way round, where 1 is the edge.
+        for (const { x, z } of spots) widest = Math.max(widest, Math.hypot(x, z) / Math.sqrt(camera.position.z ** 2 - x * x - z * z) / half)
+      }
+    }
+    expect(through).toEqual({})
+    expect(widest).toBeLessThan(1)
   }, 30_000)
 })
