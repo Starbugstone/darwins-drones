@@ -7,7 +7,7 @@ const sizes = [
   { name: 'desktop', width: 1280, height: 800, stage: 480, beside: true },
   { name: 'laptop', width: 1280, height: 720, stage: 420, beside: true },
   { name: 'small-window', width: 1024, height: 640, stage: 340, beside: true },
-  { name: 'short-window', width: 1280, height: 540, stage: 240, beside: true },
+  { name: 'short-window', width: 1280, height: 540, stage: 272, beside: true },
   { name: 'wide-phone', width: 932, height: 430, stage: 218 },
   { name: 'landscape', width: 844, height: 390, stage: 195 },
   { name: 'narrow-landscape', width: 667, height: 375, stage: 187 },
@@ -33,6 +33,9 @@ async function sweep() {
   const stage = document.querySelector('.dw-scene')
   const tools = [...document.querySelectorAll('.dw-tools button')]
   const parts = new Map([['stage', stage], ...tools.map(tool => [tool.dataset.testid, tool])])
+  // A short window keeps the title for screen readers only, one pixel wide.
+  const title = document.querySelector('.dw-display h1')
+  if (box(title).width > 1) parts.set('title', title)
   for (const field of document.querySelectorAll('.dw-console :is(.dw-input, .dw-option, button), .wear button')) {
     parts.set(field.dataset.testid ?? field.dataset.action ?? field.querySelector('input')?.value ?? 'name', field)
   }
