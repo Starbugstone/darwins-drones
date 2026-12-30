@@ -30,9 +30,9 @@ const last = ref<typeof tabs[number]>('bot')
 watch(() => route.name, name => { last.value = tabs.find(item => item === name) ?? last.value }, { immediate: true })
 
 const t = computed(() => props.lang === 'fr' ? {
-  tabs: { bot: 'Cerveau', record: 'Bilan', workshop: 'Atelier' }, pages: 'Pages du bot', unread: 'Bot non ouvert', wear: 'Mettre ce style sur', worn: 'Style porté par', draft: 'L’atelier garde le style dans votre profil. Votre bot garde son style actuel jusqu’à ce que vous le changiez.', screens: 'écrans débloqués',
+  tabs: { bot: 'Cerveau', record: 'Bilan', workshop: 'Atelier' }, pages: 'Pages du bot', unread: 'Bot non ouvert', wear: 'Mettre ce style sur', worn: 'Style porté par', wearing: 'le porte.', waiting: 'ne le porte pas encore.', draft: 'L’atelier garde le style dans votre profil. Votre bot garde son style actuel jusqu’à ce que vous le changiez.', screens: 'écrans débloqués',
 } : {
-  tabs: { bot: 'Brain', record: 'Record', workshop: 'Workshop' }, pages: 'Bot pages', unread: 'Bot not opened', wear: 'Put this look on', worn: 'Look worn by', draft: 'The workshop keeps the look in your profile. Your bot keeps its current look until you change it.', screens: 'screens unlocked',
+  tabs: { bot: 'Brain', record: 'Record', workshop: 'Workshop' }, pages: 'Bot pages', unread: 'Bot not opened', wear: 'Put this look on', worn: 'Look worn by', wearing: 'is wearing it.', waiting: 'isn’t wearing it yet.', draft: 'The workshop keeps the look in your profile. Your bot keeps its current look until you change it.', screens: 'screens unlocked',
 })
 const replay = useReplay()
 const meta = computed(() => session.memory.selected)
@@ -53,6 +53,10 @@ const next = computed(() => savedLook.value && putOn(savedLook.value, session.lo
 const worn = computed(() => !!next.value && sameAppearance(shownLook(next.value, access.value), wearing.value))
 // A save that didn't open can't change its look. The header says so.
 const dressable = computed(() => guest.status !== 'blocked' && !session.incompatibleSave)
+// The editor repeats the button below its save, where the player is. It appears
+// when it's needed, then stays to say that the bot wears the look.
+const offered = ref(false)
+watch(() => !!next.value && !worn.value, needed => { offered.value ||= needed }, { immediate: true })
 const workshop = ref<InstanceType<typeof Workshop>>()
 function wear() {
   if (worn.value || !next.value) return
@@ -90,12 +94,18 @@ onDeactivated(() => { active.value = false })
     <div v-if="tab === 'workshop' && next" class="wear">
       <p>{{ t.draft }}</p>
       <button v-if="dressable" type="button" data-testid="hub-look" :disabled="!session.available" :aria-disabled="worn" @click="wear">
-        <Icon v-if="worn" name="check" />{{ worn ? t.worn : t.wear }} <bdi>{{ session.name || 'Pip' }}</bdi>
+        <Icon v-if="worn" name="check" /><span>{{ worn ? t.worn : t.wear }} <bdi>{{ session.name || 'Pip' }}</bdi></span>
       </button>
     </div>
     <KeepAlive>
       <Workshop v-if="tab === 'workshop'" ref="workshop" :lang :large :reduced :use2d :effects :muted :bot="meta?.id" @saved="savedLook = profile.read().look">
         <TrainingBar :lang class="corner" />
+        <template #wearing><template v-if="next && dressable && session.available"><bdi>{{ session.name || 'Pip' }}</bdi> {{ worn ? t.wearing : t.waiting }}</template></template>
+        <template #wear>
+          <button v-if="next && dressable && offered" type="button" data-testid="wear-look" :disabled="!session.available" :aria-disabled="worn" @click="wear">
+            <Icon v-if="worn" name="check" /><span>{{ worn ? t.worn : t.wear }} <bdi>{{ session.name || 'Pip' }}</bdi></span>
+          </button>
+        </template>
       </Workshop>
     </KeepAlive>
     <TrainingBar v-if="tab !== 'workshop'" :lang />

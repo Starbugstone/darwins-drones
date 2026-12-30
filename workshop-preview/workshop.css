@@ -179,7 +179,7 @@
     filter: drop-shadow(0 .9em 1em #140d4e66);
   }
   & .dw-flat { display: contents; }
-  & :is(.dw-controls, .dw-rewards):empty { display: none; }
+  & :is(.dw-controls, .dw-rewards, .dw-wear):empty { display: none; }
   & .dw-plinth {
     position: absolute;
     bottom: 1.5%;

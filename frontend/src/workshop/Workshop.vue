@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, shallowRef, watch } from 'vue'
 import { profile, type Look, type Preferences, type WorkshopContext, type WorkshopPlaces } from '../guest'
 import { useAccess } from './entitlements'
 import RewardShelf from './RewardShelf.vue'
@@ -24,7 +24,8 @@ const live = ref(false)
 let mounted: ReturnType<typeof DDWorkshop.mount> | undefined
 
 const t = computed(() => props.lang === 'fr'
-  ? { preview: 'Aperçu seulement', off: 'Retirer' } : { preview: 'Preview only', off: 'Take off' })
+  ? { preview: 'Aperçu seulement', off: 'Retirer', name: 'Ce nom est pour votre profil. Il ne renomme pas votre bot.' }
+  : { preview: 'Preview only', off: 'Take off', name: 'This name is for your profile. It doesn’t rename your bot.' })
 
 function show(value?: string) {
   tryOn(value)
@@ -36,11 +37,21 @@ function takeOff() {
   places.value?.scene.querySelector<HTMLElement>('.dw-pad')?.focus({ preventScroll: true })
 }
 
+/** Brings the page's button for the saved look on screen. It can sit under the bar at the bottom. */
+function offer() {
+  places.value?.wear.querySelector('button')?.scrollIntoView({ block: 'nearest', behavior: props.reduced ? 'instant' : 'smooth' })
+}
+
 const context: WorkshopContext = Object.assign(hooks, {
   lang: props.lang, large: props.large, reduced: props.reduced,
   // The bot page offers the accepted look at once, so it needs to hear about a save.
   store: Object.assign(Object.create(profile) as typeof profile, {
-    saveLook(look: Look) { const result = profile.saveLook(look); emit('saved'); return result },
+    saveLook(look: Look) {
+      const result = profile.saveLook(look)
+      emit('saved')
+      void nextTick(offer)
+      return result
+    },
   }),
 })
 
@@ -72,6 +83,10 @@ watch([places, live, trying], () => {
     <template v-if="places && outfit">
       <Turntable :places :outfit :lang :reduced :effects :muted :use2d @live="live = $event" />
       <Teleport :to="places.rewards"><RewardShelf :lang :access :live :trying @try-on="show" /></Teleport>
+      <Teleport :to="places.nameNote">{{ t.name }}</Teleport>
+      <!-- What the page says about the bot, and its button to dress it. -->
+      <Teleport :to="places.wearing"><slot name="wearing" /></Teleport>
+      <Teleport :to="places.wear"><slot name="wear" /></Teleport>
       <Teleport v-if="trying" :to="places.scene">
         <div class="dw-preview" data-testid="try-on">
           <svg class="dw-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3" /></svg>

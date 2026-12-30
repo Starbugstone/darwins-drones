@@ -17,7 +17,7 @@ const sizes = [
 // Six views from five buttons. A second press on Side shows her other side.
 const turns = fr => fr ? [
   ['side', 'Côté', 'De côté, vers la droite'], ['side', 'Côté', 'De côté, vers la gauche'], ['back', 'Dos', 'De dos'],
-  ['top', 'Dessus', 'Vu de dessus'], ['under', 'Dessous', 'Vu de dessous'], ['front', 'Face', 'De face'],
+  ['top', 'Dessus', 'Vue de dessus'], ['under', 'Dessous', 'Vue de dessous'], ['front', 'Face', 'De face'],
 ] : [
   ['side', 'Side', 'Side view, facing right'], ['side', 'Side', 'Side view, facing left'], ['back', 'Back', 'Back view'],
   ['top', 'Top', 'Seen from above'], ['under', 'Under', 'Seen from below'], ['front', 'Front', 'Front view'],
@@ -85,6 +85,20 @@ async function pressAt(page, id, touch) {
   else await page.mouse.click(x, y)
 }
 
+// A second line in this label hides more of her ears. French on the smallest phone has the least room.
+async function previewLabel(page, at) {
+  await page.getByTestId('try-scarf').click()
+  const label = page.getByTestId('try-on')
+  const lines = await label.evaluate(pill => [...pill.querySelectorAll('span, button')].map(part => {
+    const text = document.createRange()
+    text.selectNodeContents(part)
+    return text.getClientRects().length
+  }))
+  assert.deepEqual(lines, [1, 1], at + ': the label over a reward on trial takes more than one line')
+  await label.getByRole('button').click()
+  await label.waitFor({ state: 'detached' })
+}
+
 export async function workshopLayout(page, run, shot) {
   const { fr, fallback, viewport } = run
   if (!fallback) await page.getByTestId('view-front').waitFor()
@@ -117,6 +131,7 @@ export async function workshopLayout(page, run, shot) {
       assert.equal(await page.evaluate(() => Math.round(scrollY)), Math.round(y), at + ': choosing a view moved the page')
     }
     await shot(page, run, 'workshop-' + name)
+    if (name === 'small-phone') await previewLabel(page, at)
   }
   await page.setViewportSize(viewport)
 }

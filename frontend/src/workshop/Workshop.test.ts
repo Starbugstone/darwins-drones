@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createRenderer, h, KeepAlive, nextTick, reactive, shallowRef, ssrContextKey } from 'vue'
+import { h, KeepAlive, nextTick, reactive, shallowRef, ssrContextKey } from 'vue'
 import Icon from '../components/Icon.vue'
 import type { Look, WorkshopContext, WorkshopPlaces } from '../guest'
 import { useBrowserTemplate } from './browserTemplate'
@@ -8,6 +8,7 @@ import type { Pose } from './performance'
 import RewardShelf from './RewardShelf.vue'
 import { createScene } from './scene'
 import { grants, useTestGrants } from './testGrants'
+import { Item, renderer } from './testPage'
 import Turntable from './Turntable.vue'
 import { createVoice } from './voice'
 import Workshop from './Workshop.vue'
@@ -23,49 +24,6 @@ for (const [component, file] of [
 ] as const) useBrowserTemplate(component, new URL(file, import.meta.url))
 
 const useRealRules = useTestGrants()
-
-class Item extends EventTarget {
-  parent?: Item
-  children: Item[] = []
-  props: Record<string, any> = {}
-  style: Record<string, string> = {}
-  clientWidth = 400
-  clientHeight = 400
-  classes = new Set<string>()
-  classList = { toggle: (name: string, on: boolean) => { this.classes[on ? 'add' : 'delete'](name) } }
-  setPointerCapture = vi.fn()
-  scrollIntoView = vi.fn()
-  focus = vi.fn()
-  constructor(readonly tag = 'div', public text = '') { super() }
-  matches() { return true }
-  getBoundingClientRect() { return { left: 0, top: 0, width: 400, height: 400 } }
-  replaceChildren(...items: Item[]) { this.children = items }
-  querySelector(selector: string) { return this.find(item => item.props.class === selector.slice(1)) }
-  find(test: (item: Item) => boolean): Item | undefined {
-    for (const child of this.children) {
-      const found = test(child) ? child : child.find(test)
-      if (found) return found
-    }
-  }
-  get content(): string { return this.text + this.children.map(child => child.content).join('') }
-}
-const renderer = createRenderer<Item, Item>({
-  createElement: tag => new Item(tag), createText: text => new Item('#text', text), createComment: () => new Item('#comment'),
-  insert(item, parent, anchor) {
-    item.parent?.children.splice(item.parent.children.indexOf(item), 1)
-    item.parent = parent
-    parent.children.splice(anchor ? parent.children.indexOf(anchor) : parent.children.length, 0, item)
-  },
-  remove(item) {
-    item.parent?.children.splice(item.parent.children.indexOf(item), 1)
-    item.parent = undefined
-  },
-  patchProp(item, key, _, value) { item.props[key] = value },
-  setText(item, text) { item.text = text },
-  setElementText(item, text) { item.children = text ? [new Item('#text', text)] : [] },
-  parentNode: item => item.parent ?? null,
-  nextSibling: item => item.parent?.children[item.parent.children.indexOf(item) + 1] ?? null,
-})
 
 let page: Item & { hidden: boolean }, frames: Map<number, FrameRequestCallback>, clock: number
 let seen: (on: boolean) => void
@@ -126,13 +84,16 @@ function run(ms: number, step = 16) {
 }
 const nova: Look = { name: 'Nova', palette: 'mint', expression: 'smile', accessory: 'none' }
 
+// What the bot page puts in the editor about its bot.
+const about = { wearing: () => 'Nova isn’t wearing it yet.', wear: () => h('button', 'Put this look on Nova') }
 async function open(options: { access?: Access; reduced?: boolean; use2d?: boolean } = {}) {
   const props = reactive({ lang: 'en' as 'en' | 'fr', large: false, reduced: !!options.reduced, use2d: !!options.use2d, bot: 'a', effects: true, muted: false })
   const page = reactive({ here: true })
   const access = shallowRef(options.access ?? noAccounts)
   const shop = shallowRef<InstanceType<typeof Workshop>>()
-  const places = Object.fromEntries(['view', 'scene', 'portrait', 'controls', 'rewards'].map(name => [name, new Item()])) as Record<keyof WorkshopPlaces, Item>
-  places.view.children = [places.scene, places.portrait, places.controls, places.rewards]
+  const names = ['scene', 'portrait', 'controls', 'rewards', 'nameNote', 'wearing', 'wear'] as const
+  const places = Object.fromEntries(['view', ...names].map(name => [name, new Item()])) as Record<keyof WorkshopPlaces, Item>
+  places.view.children = names.map(name => places[name])
   let context!: WorkshopContext
   const refresh = vi.fn(() => context.onLook!(context.shownLook!(nova), 'open'))
   vi.stubGlobal('DDWorkshop', {
@@ -146,7 +107,7 @@ async function open(options: { access?: Access; reduced?: boolean; use2d?: boole
   const app = renderer.createApp({
     setup() {
       provideAccess(access)
-      return () => h(KeepAlive, null, { default: () => page.here ? h(Workshop, { ...props, ref: shop }) : h({ render: () => h('aside') }) })
+      return () => h(KeepAlive, null, { default: () => page.here ? h(Workshop, { ...props, ref: shop }, about) : h({ render: () => h('aside') }) })
     },
   })
   app.provide(ssrContextKey, {})
@@ -286,6 +247,21 @@ it('answers each real change, and nothing when the page opens', async () => {
   expect(voice.chime).toHaveBeenCalledTimes(1)
 })
 
+it('puts the bot’s line and button in the editor, and shows the button after a save', async () => {
+  const { context, places, props } = await open({ reduced: true })
+  expect(places.wearing.content).toBe('Nova isn’t wearing it yet.')
+  expect(places.wear.content).toBe('Put this look on Nova')
+  const button = places.wear.find(item => item.tag === 'button')!
+  expect(button.scrollIntoView).not.toHaveBeenCalled()
+  context.store.saveLook(nova)
+  await nextTick()
+  expect(button.scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: 'nearest', behavior: 'instant' })
+  expect(places.nameNote.content).toBe('This name is for your profile. It doesn’t rename your bot.')
+  props.lang = 'fr'
+  await nextTick()
+  expect(places.nameNote.content).toBe('Ce nom est pour votre profil. Il ne renomme pas votre bot.')
+})
+
 it('is glad to take something off, and to hear that her bot wears the look', async () => {
   const { context, shop, click, by, said } = await open()
   context.onLook!({ ...nova, accessory: 'crown' }, 'edit')
@@ -344,6 +320,23 @@ it('pauses and mutes on request, and remembers both', async () => {
   expect(vi.mocked(createVoice).mock.calls[0][0].silent()).toBe(true)
   await click('workshop-pause')
   expect(frames.size).toBe(1)
+})
+
+it.each([
+  ['in 2D', { use2d: true }], ['with reduced motion', { reduced: true }], ['in 3D', {}],
+])('chirps once each time the sound comes back on, even right after a new look (%s)', async (_, options) => {
+  const { context, click, said } = await open(options)
+  context.onLook!({ ...nova, palette: 'orchid' }, 'edit')
+  await nextTick()
+  expect(said()).toEqual(['giggle'])
+  for (const chirps of [1, 2, 3]) {
+    voice.hush.mockClear()
+    await click('workshop-sound')
+    expect(voice.hush).toHaveBeenCalledTimes(1)
+    expect(said()).toHaveLength(chirps)
+    await click('workshop-sound')
+    expect(said()).toEqual(['giggle', ...Array(chirps).fill('boop')])
+  }
 })
 
 it('stops while hidden, scrolled away or on another page, and picks up again', async () => {

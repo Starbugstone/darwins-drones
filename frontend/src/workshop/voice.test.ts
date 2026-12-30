@@ -81,6 +81,19 @@ it('is heard on the very change whose click opens the speaker', async () => {
   expect(device.sources).toHaveLength(1)
 })
 
+it('leaves one line playing when several were asked for while the speaker opened', async () => {
+  device.resume.mockImplementation(async () => {
+    await flush()
+    device.state = 'running'
+  })
+  const voice = createVoice({ level: () => 1, silent: () => false })
+  voice.unlock()
+  for (let press = 0; press < 3; press++) voice.say('boop', 0, false)
+  expect(device.sources).toHaveLength(0)
+  await flush()
+  expect(device.sources.map(({ stop }) => stop.mock.calls.length)).toEqual([1, 1, 0])
+})
+
 it('is silent when muted, turned down, hidden or closed', async () => {
   let muted = true, level = 1
   const voice = createVoice({ level: () => level, silent: () => muted })

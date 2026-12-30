@@ -26,7 +26,7 @@ The cave and its timeline show recorded flights. The bar at the bottom controls 
 - On a computer, that bar opens three panels beside the cave: your bot's name, **Plan**, and **Results**.
 - On a phone, **Plan**, **Results**, and **Bot** are tabs under the cave. This guide calls the panel behind your bot's name **Bot** on both.
 
-Select your bot's name in the header for its own pages: **Brain**, **Record**, and **Workshop**. Training continues while you read them. **Back to training** stays at the bottom of each page.
+Select your bot's name in the header for its own pages: **Brain**, **Record**, and **Workshop**. Training continues while you read them. **Back to training** stays at the bottom of the window. In a wide **Workshop**, it's at the top left instead, clear of Pip and her buttons.
 
 ## Start in Open chamber
 
@@ -129,7 +129,7 @@ The weights can't show whether Nova flies better. [Explore Pip's brain](network-
 
 1. In **Bot**, check Nova's ID and look for 10 under **Lifetime generations**. Wait for **Saved here**. If saving fails, keep the tab open. Choose **Retry save** if available or [check the save status](bot-memory.md#when-a-save-becomes-recoverable).
 2. Select Nova's name in the header, then **Workshop**. Choose **Beret** under **Accessory**. If you changed the look, select **Apply look** or **Save look**, whichever appears.
-3. Select **Put this look on Nova**. Look for **Look worn by Nova**. In **Training**, **Use workshop look** in **Bot** does the same. Nova keeps the same name and ID.
+3. Below it, the page says that Nova isn't wearing the look yet. Select **Put this look on Nova**. Look for **Look worn by Nova**. In **Training**, **Use workshop look** in **Bot** does the same. Nova keeps the same name and ID.
 4. In **Plan**, keep **Open chamber** selected. Nova has [unlocked up to four screens](levels.md#choose-the-length). Select **Add screen** (+) once to try three screens with two checkpoints.
 5. In **Group**, set **Visible pilots** to 1. To train without group graphics, choose **Maximum** under **Training pace**. This sets the count to 0.
 6. Read the notice above **Next level**. The first successful save replaces Nova's previous population. History keeps results only. For a [stopped level](bot-memory.md#how-to-return-to-a-level), **Resume this level** in the bottom bar continues the saved plan instead.
@@ -169,7 +169,7 @@ Use these labels when you select **FR**.
 | **Stop**, **Training stopped** | **Arrêter**, **Entraînement arrêté** |
 | **Saved here**, **Resume this level** | **Enregistré ici**, **Reprendre ce niveau** |
 | **Check save**, **Retry save** | **Sauvegarde à vérifier**, **Réessayer la sauvegarde** |
-| **Retry**, **Try again** | **Réessayer** for both |
+| **Try again** | **Réessayer** |
 | **Play without saving** | **Jouer sans sauvegarder** |
 | **Reload**, **Reload the page** | **Recharger**, **Recharger la page** |
 | **Rename**, **Apply**, **Cancel** | **Renommer**, **Valider**, **Annuler** |

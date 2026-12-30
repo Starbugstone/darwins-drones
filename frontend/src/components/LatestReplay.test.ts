@@ -43,3 +43,12 @@ it('reserves the row and the button in the same wide layout', () => {
   expect(wide('../Training.vue')).toContain('.newest { grid-area: 1 / 2 / span 2; }')
   expect(wide('./LatestReplay.vue')).toContain('.room { display: block; visibility: hidden; white-space: nowrap; }')
 })
+
+it('keeps the replay button at least 44 px tall on phones and touch screens, with room for it in the row', () => {
+  const touch = (path: string) =>
+    readFileSync(new URL(path, import.meta.url), 'utf8').split('and (any-pointer: coarse) {')[1]
+  expect(readFileSync(new URL('./LatestReplay.vue', import.meta.url), 'utf8')).toContain('\nbutton { min-height: 2.75rem;')
+  expect(touch('./LatestReplay.vue')).toContain('button { min-height: 2.75rem; }')
+  // Two lines of 1.375rem hold the 2.75rem button.
+  expect(touch('../Training.vue')).toContain('grid-template-rows: repeat(2, minmax(1.375rem, auto));')
+})

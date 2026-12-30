@@ -225,7 +225,7 @@ test('save failure keeps edits and undo point, retry uses actual session scope',
   assert.equal(view.save(), false);
   assert.equal(view.state('en').canSave, true);
   assert.equal(view.save(), true);
-  assert.equal(view.state('en').status, 'Look applied');
+  assert.equal(view.state('en').status, 'Look kept in your profile');
   assert.match(view.state('en').scope, /session.*Profile/);
   assert.match(view.state('fr').scope, /session.*Profil/);
   assert.equal(view.state('fr').dirty, false);
@@ -254,8 +254,28 @@ test('failed default save offers Profile help and waits for explicit session app
   assert.deepEqual(writes, [pip]);
   assert.equal(view.save(), true);
   assert.deepEqual(writes, [pip, pip]);
-  assert.equal(view.state('fr').status, 'Style appliqué');
+  assert.equal(view.state('fr').status, 'Style gardé dans votre profil');
   assert.equal(view.state('en').canSave, false);
+});
+
+test('the host can speak about the saved look only while that look is on screen', () => {
+  const results = [{ ok: true, persistent: false }, { ok: false, persistent: false }, { ok: true, persistent: false }];
+  const view = editor({ read: () => ({ alias: '', look: null, persistent: false }), saveLook: () => results.shift() });
+  const settled = () => view.state('en').settled;
+  assert.equal(settled(), false);
+  view.edit('accessory', 'beret');
+  assert.equal(settled(), false);
+  assert.equal(view.save(), true);
+  assert.equal(settled(), true);
+  view.edit('name', 'Nova');
+  assert.equal(settled(), false);
+  view.undo();
+  assert.equal(settled(), true);
+  view.edit('palette', 'mint');
+  assert.equal(view.save(), false);
+  assert.equal(settled(), false);
+  assert.equal(view.save(), true);
+  assert.equal(settled(), true);
 });
 
 test('returning from Profile refreshes storage scope without replacing an unfinished look', () => {

@@ -316,6 +316,7 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
             <option v-for="rate in [0.25, 0.5, 1, 2]" :key="rate" :value="rate">{{ rate.toLocaleString(lang) }}×</option>
           </select>
         </div>
+        <div v-else-if="session.active" class="timeline" />
         <div class="tools">
           <VisibleBots v-if="!comparing" :model-value="visible" :population="config.population"
             :lang @update:model-value="session.setVisible" />
@@ -455,6 +456,7 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
 .switcher button:last-child { border-radius: 0 .45rem .45rem 0; }
 .switcher .available { color: var(--amber); }
 .timeline { flex: 1; display: flex; align-items: center; gap: .75rem; min-width: 0; }
+.timeline:empty { display: none; }
 .timeline > button { flex: none; width: 2.5rem; padding: 0; color: var(--cyan); font-size: 1rem; }
 .scrub { position: relative; flex: 1; min-width: 4rem; }
 .scrub input { display: block; appearance: none; width: 100%; height: 2.5rem; margin: 0; background: none; cursor: pointer; }
@@ -500,7 +502,7 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
 .panel :deep(.performance) { grid-template-columns: minmax(0, 1fr); border-color: var(--edge); }
 
 .opener {
-  position: relative; display: flex; align-items: center; gap: .7rem; min-width: 0; padding: .7rem 1.25rem; border: 0; background: none; text-align: left; color: white;
+  position: relative; flex: 1 1 auto; display: flex; align-items: center; gap: .7rem; min-width: 0; padding: .7rem 1.25rem; border: 0; background: none; text-align: left; color: white;
 }
 .opener::after { content: ''; position: absolute; inset: 0 auto 0 -.55rem; width: 1px; background: var(--edge); transform: skewX(-14deg); }
 .opener:first-child::after { display: none; }
@@ -533,7 +535,32 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
   .newest { grid-area: 1 / 2 / span 2; }
   .waiting { grid-area: 1 / 1 / span 2; }
   .deferred { grid-column: 1 / -1; }
+  /* The note about a single pilot takes a line under the controls instead of covering the timeline. */
+  .controls:has(small) { flex-wrap: wrap; column-gap: .5rem; }
+  .controls:has(small) .tools, .controls:has(small) :deep(.visible-bots) { display: contents; }
+  .controls:has(small) :deep(label) { margin-left: auto; }
+  .controls:has(small) :deep(small) { order: 1; flex: 1 1 100%; max-width: none; text-align: right; }
+  /* Beside an open panel in a small window, the timeline takes its own row. It is there before the first flight too. */
+  @container flight (max-width: 53rem) {
+    .controls { flex-wrap: wrap; }
+    .timeline { order: -1; flex: 1 1 100%; min-height: 2.5rem; }
+    .timeline:empty { display: flex; }
+  }
+  /* Larger text needs these to stay on two rows. */
+  @container flight (max-width: 36rem) {
+    .controls { column-gap: .4rem; }
+    .switcher button { padding-inline: .35rem; }
+    .tools, .tools :deep(.visible-bots) { gap: .3rem; }
+    .tools :deep(input[type=number]) { width: 2.9rem; }
+  }
+  @container flight (max-width: 28rem) {
+    .tools { display: contents; }
+    .timeline { flex-basis: 60%; }
+    .tools :deep(.sound) { order: -1; }
+  }
 }
+/* A finger needs a taller replay button, so the two lines leave room for it from the start. */
+@media (min-width: 60.01rem) and (min-height: 33.01rem) and (any-pointer: coarse) { .facts { grid-template-rows: repeat(2, minmax(1.375rem, auto)); } }
 /* Phones, and any window too short for a dock: one page, with the panel's tabs under the cave. */
 @media (max-width: 60rem), (max-height: 33rem) {
   .flightdeck { height: auto; min-height: calc(100dvh - var(--mast)); }

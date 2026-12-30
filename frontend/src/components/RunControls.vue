@@ -333,11 +333,15 @@ button {
 .fix { color: var(--amber); border-color: currentColor; }
 button:disabled { opacity: .55; box-shadow: none; }
 
+/* The tabs keep room for their usual results from the start. Otherwise the buttons can wrap when results arrive, and the cave shrinks. */
+@media (min-width: 60.01rem) and (min-height: 33.01rem) { .dock { grid-template-columns: minmax(36rem, auto) minmax(0, 1fr); } }
+@media (min-width: 60.01rem) and (max-width: 68rem) and (min-height: 33.01rem) { .dock { grid-template-columns: minmax(24.5rem, auto) minmax(0, 1fr); } }
+@media (min-width: 60.01rem) and (max-width: 84rem) and (min-height: 33.01rem) { .report { flex-basis: 9rem; } }
 @media (min-width: 60.01rem) and (max-width: 84rem) {
   .actions:has(> :nth-child(2)) svg { display: none; }
   .actions:has(> :nth-child(2)) button { padding-inline: .8em; }
 }
-@media (max-width: 68rem) { h1 { font-size: 1.2rem; } }
+@media (max-width: 76rem) { h1 { font-size: 1.2rem; } }
 @media (max-width: 60rem) and (min-height: 33.01rem), (max-width: 33.99rem) {
   .openers { display: none; }
   .notice { padding-inline: 1rem; }

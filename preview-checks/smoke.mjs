@@ -489,7 +489,8 @@ async function exercise(page, run) {
     await status(workshop, pending);
     await capture(persist ? 'save-pending' : 'apply-pending');
     await activate(saveLook);
-    const message = persist ? t('Look saved', 'Style enregistré') : t('Look applied', 'Style appliqué');
+    const message = persist ? t('Look saved', 'Style enregistré')
+      : composed ? t('Look kept in your profile', 'Style gardé dans votre profil') : t('Look applied', 'Style appliqué');
     await status(workshop, message);
     assert(await saveLook.isDisabled(), 'Unmodified saved look can still be submitted');
     await edit(name, 'Brouillon');
