@@ -17,7 +17,7 @@ The launch plan also includes accounts, cloud saves, and the [monthly championsh
 | Terrain | Generate varied courses procedurally. Show what each drone detects as it flies. |
 | Damage | Use one health bar. Collisions cost health. Exclude soft bodies, structural damage, and component failures. |
 | Training load | Let players choose how many agents train and how many appear on screen. Account for the device's available resources. |
-| Player control | Let players choose a drone type and a training level style independently. Signed-in players can personalise their drones and adjust training rewards. |
+| Player control | Let players choose a drone type and a training level style independently. Signed-in players can personalise their drones and adjust training rewards. Guests get [starter looks only](#guest-play-and-free-accounts-approved-backlog). |
 | Persistence | Save individual training runs on a backend. Keep multiple trained pilots so players can compare them. |
 | Competition | Everyone races the same seeded level for one calendar month. Replace it each month. |
 
@@ -102,12 +102,12 @@ Each bot keeps its own [training progress across levels](training/bot-memory.md#
 
 The planned launch experience includes six stages.
 
-1. **Workshop.** Compare drone specifications, choose a type, name the drone, and customise its appearance. Inspect the thrusters and sensor directions.
+1. **Workshop.** Compare drone specifications, choose a type, name the drone, and customise its appearance. Guests choose from the starter looks. Inspect the thrusters and sensor directions.
 2. **Training setup.** Choose a training style or mix. Roll a random cave or build it section by section. Select a reward preset and a training budget. Tune individual reward weights.
 3. **Training grounds.** Watch a sample of the population. Track progress, inspect one pilot, or turn off rendering.
-4. **Garage.** Save a trained pilot, resume a session, or start a new experiment from an earlier pilot.
+4. **Garage.** Save a trained pilot, resume a session, or start a new experiment from an earlier pilot. A guest has [one bot](#guest-play-and-free-accounts-approved-backlog). An account has five garage slots.
 5. **Testing grounds.** Compare pilots on identical courses, including caves they have never encountered.
-6. **Arena.** Submit a pilot and drone to the monthly course. Watch the checkpoint replay and compare the result with other players' entries.
+6. **Arena.** Submit a pilot and drone to the monthly course. Watch the checkpoint replay and compare the result with other players' entries. Entry needs an account with a verified email.
 
 The clearest demonstration of progress would put an early pilot, an intermediate pilot, and the current champion on the same unseen course. Their flight paths reveal whether they learned to brake, anticipate turns, or exploit the collision rules.
 
@@ -224,12 +224,41 @@ Private leagues, endurance events, achievements, and engineering budgets remain 
 - Pip’s cute, expressive cartoon appearance is the confirmed visual language for the fictional roster. Use a consistent stylized art direction with readable faces and playful personalities.
 - Give different character archetypes distinct illustrative silhouettes, expressions and decorative motifs. A sturdy-looking character can be stockier with a stern expression, while a sprightly character can look light and cheerful. These are cosmetic character cues, not physical engineering specifications. Recognizability must not depend on colour alone.
 - Leave space for player personalization: palettes, expressive faces, decals, hats, scarves and decorative accessories. Preserve the signature silhouettes so character types remain distinguishable after customization.
+- Give guests the starter looks only. Signed-in players can earn more through [server-confirmed rewards](#guest-play-and-free-accounts-approved-backlog). Every reward stays cosmetic.
 - Plan a reusable Blender character rig for expressive facial gestures, ears and cartoon limbs, squash-and-stretch and cosmetic accessory attachment. Preserve editable artist source and reusable visual animations. This is a purely decorative animation requirement, not a physical or flight-control model.
 - Treat the above as a future visual-art backlog. Schedule implementation when the visual asset workflow is ready; avoid interrupting the current teaser and interface work.
 
+## Guest play and free accounts (approved backlog)
+
+**Decided on 30 December 2026.** Guest play is the demo. Registration is free, and there is no paid subscription.
+
+This is policy, not a description of the current build. The game has no accounts, garage, rewards, or championship yet. It still lets a guest keep several bots, and every Workshop look is open.
+
+| | Guest | Free account, planned |
+| --- | --- | --- |
+| Bots | One trainable bot for each browser profile and site address (origin). No extra slots. | Five garage slots |
+| Progress | Training, levels, and training scores continue. The browser saves them when storage is available. | Private progress across devices |
+| Looks | Starter looks | Starter looks and earned cosmetics |
+| Account rewards | None | Cosmetics granted by the server |
+| Monthly championship | No entry | Entry with a verified email, once it opens |
+
+Encourage guests to register for private progress across devices and future championship access. Say plainly when either one isn't open yet.
+
+### What can unlock a reward
+
+- Grant a reward only to a signed-in account, and only from the server. It must have confirmed the milestone or verified an eligible championship result.
+- Never treat client state as proof. That includes saves, generation counts, and training scores, even after an upload.
+- If the server can't confirm a claim, deny the reward.
+- Guest play never earns a reward, even later. Registering or importing a guest save grants nothing for past play.
+- Keep account rewards apart from [reward weights](#reward-editor), which only score practice flights. Rewards never change flight, training, or official scoring.
+
+### What happens to older guest saves
+
+If a browser already holds several bots, let the player choose the one to train. Keep the others in the browser, unchanged and inactive. Never delete a save silently.
+
 ## Garage capacity (approved backlog)
 
-- Limit each player’s fictional garage to five occupied slots at launch.
+- Limit each account's fictional garage to five occupied slots at launch. Guests have one bot and no extra slots.
 - Provide a clearly labelled reset or release action for an occupied slot, with explicit confirmation before clearing it. The resulting empty slot can be reused for a new fictional garage entry. Past competition results remain visible and unchanged.
 - This is a player-facing product requirement for the backlog, not a new implementation task. Defer implementation until the existing garage frontend and backend are ready; do not interrupt the current milestone.
 

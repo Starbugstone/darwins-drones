@@ -114,9 +114,13 @@ Plan a monorepo with frontend, backend, engine, assets, docs, and infrastructure
 
 ## Accounts and access
 
-Guests can train and save locally. Use email and password for accounts. Require email verification for competition. Provide registered players with cloud saves, optional public profiles, data export, and account deletion. Keep weights private by default. AI sharing requires explicit player choice. Google sign-in can follow later.
+**30 December 2026.** Guest play is the demo. A guest trains one bot for each browser profile and origin, with starter looks only. The browser saves it when storage is available. Guests can't enter the championship or earn account rewards. The [guest policy](project-brief.md#guest-play-and-free-accounts-approved-backlog) also covers older saves and imports. Accounts and rewards aren't built, and the current game still lets a guest keep several bots.
 
-Initial per-account allowances are five active training sessions, 50 saved pilots, ten published champions, 25 reward presets, and 100 MB of cloud storage. Check these limits against actual save sizes before launch.
+Only the server can grant a reward, after it confirms a milestone or verifies an eligible championship result. Client state is never proof. If the server can't confirm a claim, deny it.
+
+Use email and password for accounts. Require email verification for competition. Provide registered players with cloud saves, optional public profiles, data export, and account deletion. Keep weights private by default. AI sharing requires explicit player choice. Google sign-in can follow later.
+
+Each account will have five garage slots. Storage has separate limits. Initial per-account allowances are five active training sessions, 50 saved pilots, ten published champions, 25 reward presets, and 100 MB of cloud storage. Check these limits against actual save sizes before launch.
 
 ## Presentation and accessibility
 
@@ -128,4 +132,4 @@ Use dynamic engine audio only for the followed drone. Include cave ambience, imp
 
 ## Commercial boundaries
 
-Keep training, competition, and every eligible drone type free. Never sell extra ranked attempts, faster learning, or superior hardware. Defer advertising until retention can be measured. Cosmetic purchases, supporter storage, and optional rewarded ads for cosmetics remain possibilities.
+Keep training, competition, and every eligible drone type free. Registration is free, with no paid subscription. Never sell extra ranked attempts, faster learning, or superior hardware. Defer advertising until retention can be measured. Cosmetic purchases, supporter storage, and optional rewarded ads for cosmetics remain possibilities, separate from cosmetics earned as account rewards.
