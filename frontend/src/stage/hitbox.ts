@@ -2,7 +2,7 @@ import type { FlightEvent, Frame, Tape } from '../types'
 import { clamp, frameIndex, readPose, type Pose, type View } from './replay'
 
 // The round reference chassis in engine/experiment/src/game/cave.rs.
-const radius = 1.25
+export const radius = 1.25
 type Outline = Pick<Tape, 'floor' | 'roof' | 'length'>
 
 export function flightRadius(view: View) {
@@ -63,6 +63,10 @@ function fits(course: Outline, x: number, y: number, measured = false) {
     clears(course.roof, x, y, -1, limit)
 }
 
+export function measuredContact(course: Outline, hit: FlightEvent): hit is FlightEvent & Required<Pick<FlightEvent, 'pose' | 'hp'>> {
+  return !!hit.pose && hit.hp !== undefined && fits(course, hit.pose[0], hit.pose[1], true)
+}
+
 // Both endpoint discs already clear every facet. For the sweep between
 // them also check each wall vertex against the path, including a peak
 // that crosses all the way through to the wrong side of the centre line.
@@ -76,6 +80,8 @@ function clearPath(edge: number[][], side: number, from: Pose, x: number, y: num
     if (dx && px >= left && px <= right && side * (from.y + (px - from.x) * dy / dx - py) < 0) return false
     const u = px - from.x, v = py - from.y
     const f = clamp((u * dx + v * dy) / length2, 0, 1)
+    // fits already checked these measured endpoints with float32 rounding.
+    if (f === 0 || f === 1) continue
     if ((u - f * dx) ** 2 + (v - f * dy) ** 2 < clearance2) return false
   }
   return true
@@ -105,7 +111,7 @@ export function readFlightPose(out: Pose, track: Frame[] | number[][], ms: numbe
     const hit = events[i]!
     if (hit.t > end) break
     if (hit.kind !== 'impact') continue
-    if (!hit.pose || hit.hp === undefined || !fits(course, hit.pose[0], hit.pose[1], true)) return
+    if (!measuredContact(course, hit)) return
     recorded = true
     if (hit.t > ms) {
       to = hit.t

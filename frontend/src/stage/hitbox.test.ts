@@ -92,11 +92,13 @@ it('blends through successive impacts on clear paths and holds only measured pos
   }
 })
 
+// G4 custom seed 8, plan Glow, screen six.
+const lateCave = { length: 384, floor: [[0, 0], [384, 0]],
+  roof: [[0, 35], [344, 22.43374252319336], [348, 14.899627685546875], [384, 35]] }
+
 it('accepts a measured late-course float32 tangency while enforcing the roof and end wall', () => {
-  // Pip.step on G4 custom seed 8, plan Glow, screen six. The corrected
-  // centre is 0.00001359 short of mathematical tangency after rounding.
-  const cave = { length: 384, floor: [[0, 0], [384, 0]],
-    roof: [[0, 35], [344, 22.43374252319336], [348, 14.899627685546875], [384, 35]] }
+  // The corrected centre from Pip.step is 0.00001359 short of mathematical tangency after rounding.
+  const cave = lateCave
   const from = 344.55828857421875, x = 344.5094299316406, y = 18.808584213256836
   const track = [[0, from, 18.673877716064453, 0, 100], [67, 344.4, 18.7, 0, 86]]
   const pose = emptyPose()
@@ -111,6 +113,34 @@ it('accepts a measured late-course float32 tangency while enforcing the roof and
       expect(pose.x).toBe(from)
     }
   }
+})
+
+it('blends up to and away from a rounded late crest contact, keeping interior chords strict', () => {
+  const [px, py] = lateCave.roof[2]!
+  // Construct an exact tangent on the tip, then round the centre as on
+  // the tape. Its nearest point on both the approach and departure is the hit.
+  const dy = .75 - 21 * 2 ** -20
+  const x = Math.fround(px - Math.sqrt(1.25 ** 2 - dy ** 2)), y = Math.fround(py - dy)
+  const shortfall = 1.25 - Math.hypot(px - x, py - y)
+  expect(shortfall).toBeGreaterThan(1e-5)
+  expect(shortfall).toBeLessThan(Math.hypot(2 ** -16, 2 ** -19))
+  const points = [[0, x - .25, y - .1875, 0, 100], [67, x - .125, y - .125, 0, 86]]
+  const hits = [hit(33, x, y, 86)]
+  const pose = emptyPose()
+  for (const track of [points, points.map(frame)]) {
+    readFlightPose(pose, track, 33, true, lateCave, hits)
+    expect(pose).toMatchObject({ x, y, index: 0 })
+    readFlightPose(pose, track, 16.5, true, lateCave, hits)
+    expect.soft(pose.x).toBe(x - .125)
+    readFlightPose(pose, track, 50, true, lateCave, hits)
+    expect.soft(pose.x).toBe(x - .0625)
+  }
+
+  // Halfway along a chord, the same shortfall still blocks the blend.
+  const high = py - 1.25 + shortfall
+  readFlightPose(pose, [[0, px - .5, high, 0, 100], [67, px + .6, high, 0, 86]], 16.5,
+    true, lateCave, [hit(33, px + .5, high, 86)])
+  expect(pose.x).toBe(px - .5)
 })
 
 it('refuses the whole contact blend if the swept disc would pass through or graze a crest', () => {
@@ -252,6 +282,59 @@ it('keeps both rings together on identical recordings but never borrows a hit fo
     const early = structuredClone(run)
     Object.assign(early.tape.frames[0]!, change)
     expect(positions(9300, true, { ...comparison, early })).toEqual([126.75, early.tape.frames[0]!.x])
+  }
+  stage.dispose()
+})
+
+function sharedWallCrash() {
+  const tape: Tape = {
+    length: 128, screenWidth: 64, height: 44, gate: 64, finish: 123,
+    floor: [[0, 4], [128, 4]], roof: [[0, 35], [128, 35]],
+    frames: [[7000, 124, 20, 0, 100], [7200, 126.75, 19, 0, 0]].map(frame),
+  }
+  const run = { finished: false, checkpoint: false, progress: 0, ms: 7200, hp: 0, tape }
+  const leadEvents = [hit(7200, 126.75, 19, 0, 0), { t: 7200, kind: 'loss' as const }]
+  const latest = { ...run, tape: { ...tape, leadEvents } }
+  const stats = { trials: 1, completion: 0, progress: 0, meanHp: 0, medianMs: null }
+  return { seed: 1, early: structuredClone(run), latest, earlyStats: stats, latestStats: stats }
+}
+
+it('marks a crash once when both roles show the same recording', () => {
+  const { ctx, stage, props, names } = testStage()
+  const styles: string[] = []
+  Object.defineProperty(ctx, 'fillStyle', { set: (style: string) => { styles.push(style) } })
+  const same = sharedWallCrash()
+  const tied = structuredClone(same)
+  tied.early.tape.frames[0]!.x = 123
+  const poofs = (comparison: typeof same) => {
+    styles.length = 0
+    stage.render({ ...props, comparison, timeMs: 7200 }, 968, 557, 1, true, true, names)
+    return styles.filter(style => style === '#b9a4ea').length
+  }
+  for (const [pair, expected] of [[same, 1], [tied, 2], [same, 1]] as const) expect(poofs(pair)).toBe(expected)
+  stage.dispose()
+})
+
+it('clears the shared crash burst in Follow and keeps both names on a short stage', () => {
+  const { ctx, stage, props, names } = testStage()
+  const comparison = sharedWallCrash()
+  const contact = { ...emptyPose(), index: 1, x: 126.75, y: 19, ended: true }
+  drawScene.mockImplementation((camera: Camera) => camera.focus(contact, true))
+  const labels: number[] = []
+  vi.spyOn(ctx, 'fillText').mockImplementation(() => { labels.push(ctx.translate.mock.lastCall![1]) })
+  for (const height of [489, 352, 489]) {
+    labels.length = 0
+    stage.render({ ...props, comparison, timeMs: 7200 }, 848, height, 1, true, true, names)
+    const { view } = drawScene.mock.lastCall![0] as Camera
+    const y = view.y(contact.y), radius = flightRadius(view)
+    expect(view.x(contact.x) + radius).toBeCloseTo(view.x(128))
+    expect(labels).toHaveLength(2)
+    // The dashed name is drawn first, below the solid one.
+    const gap = height === 489 ? 3.2 * radius + 2 : radius
+    expect(labels[0]! - 11).toBeGreaterThan(y + gap)
+    expect(labels[1]! + 11).toBeLessThan(y - gap)
+    expect(labels[0]! + 11).toBeLessThan(height)
+    expect(labels[1]! - 11).toBeGreaterThan(60)
   }
   stage.dispose()
 })

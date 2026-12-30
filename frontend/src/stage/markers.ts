@@ -135,11 +135,11 @@ const slots = [
   [1, .5], [-1, .5], [1, -.5], [-1, -.5],
 ] as const
 
-function place(t: Tag, other: Tag, camera: Camera, side: number, cue?: GateCue) {
+function place(t: Tag, other: Tag, camera: Camera, side: number, cue?: GateCue, clearance = 0) {
   const { view, zoom } = camera
   const { width, height } = view
   if (!t.present || t.cx < 0 || t.cy < 0 || t.cx > width || t.cy > height) return
-  const radius = Math.max(view.size * .68 + 6, flightRadius(view) + 12)
+  const radius = Math.max(view.size * .68 + 6, flightRadius(view) + 12, clearance)
   const inset = clamp(width * .27, 105, 228)
   for (const [dx, dy] of slots) {
     const y = t.cy + side * (dy * radius + Math.sign(dy) * 11)
@@ -164,11 +164,19 @@ export function comparisonTags() {
   const latest = tag(), early = tag()
   return {
     latest, early,
-    layout(camera: Camera, names: ReplayNames, lead: Pose, ghost: Pose, cue?: GateCue) {
+    layout(camera: Camera, names: ReplayNames, lead: Pose, ghost: Pose, cue?: GateCue, burstRadius = 0) {
       const { view } = camera
       anchor(latest, view, lead, names.latest)
       anchor(early, view, ghost, names.early)
       const side = latest.present && early.present && latest.cy > early.cy + view.size * .12 ? 1 : -1
+      // Reserve the shared crash star and its outline for the whole ending.
+      // If either name would be lost, keep the usual tight layout for both.
+      if (burstRadius) {
+        place(latest, early, camera, side, cue, burstRadius + 4)
+        place(early, latest, camera, -side, cue, burstRadius + 4)
+        if (latest.visible && early.visible) return
+        latest.visible = early.visible = false
+      }
       place(latest, early, camera, side, cue)
       place(early, latest, camera, -side, cue)
       // Try the constrained pilot first. If neither order fits, the legend

@@ -1,7 +1,9 @@
 import { computed, ref, shallowRef, watch, type Ref } from 'vue'
 import type { Comparison, Sample } from './types'
 import type { useSession } from './session'
+import { puffMs } from './stage/damage'
 import { flightTimeline } from './stage/flightTimeline'
+import { sameRecording } from './stage/replay'
 
 // A recording keeps the visibility chosen at the start of its generation.
 // Spread smaller groups over those same tracks, keeping the lead and last pilot.
@@ -20,6 +22,21 @@ export function visibleSample(recording: Sample | undefined, visible: number): S
 
 export function defaultCamera() {
   return { follow: false, full: false, effects: true }
+}
+
+// Only inspect the displayed tracks, once when playback reaches its end.
+// The lead already has its own ending, including a shared comparison.
+function lastOtherCrash(sample?: Sample, pair?: Comparison) {
+  if (pair) {
+    const last = pair.early.tape.frames.at(-1)
+    if (last?.hp === 0 && !sameRecording(pair)) return last.t
+  }
+  let latest = -Infinity
+  if (sample) for (let i = 1; i < sample.tracks.length; i++) {
+    const last = sample.tracks[i]!.at(-1)
+    if (last?.[4] === 0) latest = Math.max(latest, last[0]!)
+  }
+  return latest
 }
 
 export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref<number>, reduced: Ref<boolean>, onScreen: Ref<boolean>) {
@@ -87,10 +104,17 @@ export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref
   // keep flying and the playhead never advances beyond the recording.
   const timeline = computed(() => flightTimeline(sample.value, comparison.value?.latest, session.plan?.weights))
   const endingAge = ref<number>()
-  const showingEnding = computed(() => endingAge.value !== undefined)
+  // Only unfinished puffs can extend the other pilots' effects past the last
+  // pose. A seek or cancelled ending shows their settled picture immediately.
+  const crashClock = ref<number>()
+  const secondaryTimeMs = computed(() => atEnd.value ? crashClock.value ?? Infinity : timeMs.value)
+  const showingEnding = computed(() => endingAge.value !== undefined || crashClock.value !== undefined)
   const ticking = computed(() => playing.value || showingEnding.value)
   watch([() => timeline.value?.track, held, onScreen], () => {
     endingAge.value = undefined
+  }, { flush: 'sync' })
+  watch([sample, comparison, held, onScreen, reduced, () => camera.value.effects], () => {
+    crashClock.value = undefined
   }, { flush: 'sync' })
 
   // At most the displayed tracks and the worker's newest batch stay alive.
@@ -125,6 +149,7 @@ export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref
   function toggle() {
     if (atEnd.value) {
       endingAge.value = undefined
+      crashClock.value = undefined
       timeMs.value = 0
       paused.value = false
     } else paused.value = !paused.value
@@ -132,6 +157,7 @@ export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref
 
   function seek(ms: number) {
     endingAge.value = undefined
+    crashClock.value = undefined
     paused.value = true
     timeMs.value = Math.max(0, Math.min(ms, duration.value))
   }
@@ -139,6 +165,7 @@ export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref
   watch([ticking, pinned, recording], ([enabled], _, cleanup) => {
     if (!enabled) return
     let previous: number | undefined
+    let settleAt = 0
     let intervals = 0
     let measuredMs = 0
     let frame = requestAnimationFrame(advance)
@@ -151,6 +178,10 @@ export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref
           // Keep the gasp and outcome distinct even across a long stall.
           const age = endingAge.value + Math.min(elapsed, 250)
           endingAge.value = age >= lead.endingMs ? undefined : age
+        }
+        if (crashClock.value !== undefined) {
+          const clock = crashClock.value + elapsed
+          crashClock.value = clock >= settleAt ? undefined : clock
         }
         if (playing.value) advanceFlight(elapsed)
       }
@@ -173,7 +204,13 @@ export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref
       const lead = timeline.value
       if (lead?.endingMs && timeMs.value < lead.end && next >= lead.end) endingAge.value = 0
       timeMs.value = next
-      if (atEnd.value) fps.value = undefined
+      if (atEnd.value) {
+        fps.value = undefined
+        if (camera.value.effects && !reduced.value) {
+          settleAt = lastOtherCrash(sample.value, comparison.value) + puffMs
+          if (settleAt > next) crashClock.value = next
+        }
+      }
     }
     cleanup(() => {
       cancelAnimationFrame(frame)
@@ -184,6 +221,6 @@ export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref
   return {
     comparing, comparison, replayGeneration, earlierReplay, activitySnapshot, pendingReplayGeneration,
     loadLatestComparison, camera, sample, pending, latest, timeMs, duration, playing, speed, fps, toggle, seek, frozen, held,
-    timeline, endingAge,
+    timeline, endingAge, secondaryTimeMs,
   }
 }

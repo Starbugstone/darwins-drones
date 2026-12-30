@@ -1,13 +1,13 @@
 import type { Lang, Sample, Tape } from '../types'
 import { flightRadius } from './hitbox'
-import { amber, crestRadius, cyan, gateScale, type Camera, type Opening, type Pose, type View } from './replay'
+import { amber, clamp, crestRadius, cyan, gateScale, type Camera, type Opening, type Pose, type View } from './replay'
 
 type Context = CanvasRenderingContext2D
 
 // A recording has no per-frame checkpoint credit. Point only to the nearest
 // opening physically ahead of the selected pilot, including on reverse seeks.
 export function gateCue(camera: Camera, lead: Pose, lang: Lang) {
-  if (!camera.scrolling || camera.zoom <= 1 || lead.index < 0) return
+  if (!camera.scrolling || lead.index < 0) return
   const { view } = camera
   const x = view.x(lead.x)
   const index = view.gates.findIndex(g => g.x > x)
@@ -15,7 +15,9 @@ export function gateCue(camera: Camera, lead: Pose, lang: Lang) {
   if (!gate) return
   const right = gate.x >= view.width
   const vertical = gate.bottom <= 0 ? -1 : gate.top >= view.height ? 1 : 0
-  if (!right && !vertical) return
+  // Only Follow points beyond the right edge. One section can still be
+  // taller than the viewport, hiding an opening already in horizontal range.
+  if (right ? camera.zoom <= 1 : !vertical) return
   const fr = lang === 'fr'
   const numeral = String(index + 1).padStart(2, '0')
   const target = gate.finish ? (fr ? 'Arrivée' : 'Finish') : (fr ? 'Point de contrôle ' : 'Checkpoint ') + numeral
@@ -24,7 +26,8 @@ export function gateCue(camera: Camera, lead: Pose, lang: Lang) {
     : ['above', 'to the right', 'below'][1 + vertical] + (right && vertical ? ' and to the right' : '')
   const compact = !gate.finish && view.width <= 540
   const width = compact ? 56 : gate.finish ? 88 : fr ? 184 : 144
-  const y = view.height * (.5 + vertical * .18)
+  // Allow for the 28px plate even when it shifts left over the inset.
+  const y = view.height / 2 + vertical * clamp(view.height / 2 - 90, 0, view.height * .18)
   let left = view.width - width - 10
   // Near the far end of the course the camera stops panning before Pip does.
   const clearance = flightRadius(view) + 16

@@ -90,6 +90,37 @@ it('uses only recorded HP drops or known results on legacy tracks, never guesses
   expect(flightTimeline()).toBeUndefined()
 })
 
+it.each([10000, 12000])('recovers the legacy timeout only for a complete %i ms comparison', async ms => {
+  const first = comparison().tape.frames[0]!
+  const frames = Array.from({ length: ms * 15 / 1000 + 1 }, (_, i) =>
+    ({ ...first, t: Math.round(i * 1000 / 15), hp: i ? 74 : 100 }))
+  const course = ms === 10000 ? { ...cave, length: 96, finish: 88 } : { ...cave, screenWidth: 64, timeLimitMs: ms }
+  const run: Run = { finished: false, checkpoint: false, progress: .4, ms, hp: 74, tape: { ...course, frames } }
+  for (const partial of [
+    { ...run, tape: { ...course, frames: frames.slice(1) } },
+    { ...run, tape: { ...course, frames: frames.slice(0, -1) } },
+    { ...run, tape: { ...course, frames: frames.slice(0, -1) }, ms: frames.at(-2)!.t },
+    { ...run, tape: { ...cave, frames } }, // Unknown deadline on a longer course.
+    { ...run, hp: 73 }, { ...run, ms: ms - 1 }, { ...run, tape: { ...run.tape, leadEvents: [] } },
+  ]) {
+    const unknown = flightTimeline(undefined, partial)!
+    expect(unknown.endingMs).toBe(0)
+    expect(unknown.at(ms, true).mood).toBe('focus')
+  }
+  const { at } = flightTimeline(undefined, run)!
+  expect(at(ms, true, 0)).toMatchObject({ mood: 'tired', endingBeat: true, event: { t: ms, kind: 'timeout', sign: 0 } })
+  const scope = effectScope()
+  const sound = { play: vi.fn(), stop: vi.fn(), flight: vi.fn() }
+  const frame = shallowRef(at(ms - 1, true))
+  scope.run(() => watchFlightAudio(sound, () => ({ track: run, frame: frame.value, follow: false, speed: 1, comparison: true })))
+  frame.value = at(ms, true, 0)
+  await nextTick()
+  frame.value = at(ms, true, 30)
+  await nextTick()
+  scope.stop()
+  expect(sound.play.mock.calls).toEqual([['timeout', 0, true]])
+})
+
 it('reacts to the pinned test champion without scoring a test flight', () => {
   const { at } = flightTimeline(undefined, comparison(), { ...weights, checkpoint: -1, damage: -1 })!
   expect(at(1450, true)).toMatchObject({ mood: 'sad', event: { sign: 0, kind: 'impact' } })

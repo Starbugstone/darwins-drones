@@ -15,6 +15,8 @@ export interface StageProps {
   sample?: Sample
   visible?: number
   timeMs: number
+  /** Other pilots' effects can finish while all recorded poses stand still. */
+  secondaryTimeMs?: number
   lang: 'en' | 'fr'
   reduced: boolean
   showRays: boolean
@@ -192,21 +194,27 @@ function roomFit(width: number, height: number, tape: Tape | Sample) {
   const centre = Math.max(span, start + tape.finish) / 2
   const left = Math.max(margin, width / 2 - centre * scale)
   const bottom = (height + above - below + (high + low) * scale) / 2
-  return { left, bottom, scale, worldWidth: width, worldHeight: height }
+  return { left, bottom, scale, worldWidth: width, worldHeight: height, mapHeight: height }
 }
+
+// The portrait and route inset each reach 73px in from their edge.
+const hudMargin = 80
 
 function routeFit(width: number, height: number, tape: Tape | Sample) {
   // Neither later terrain extremes nor the number of sections may change
   // the scale of a screen. Allow a vertical crop on shallow displays.
   const scale = width / tape.screenWidth!
   const plane = tape.height * scale
-  const worldHeight = Math.max(height, plane + 2 * Math.max(64, height * .18))
-  return { left: 0, bottom: (worldHeight + plane) / 2, scale, worldWidth: tape.length * scale, worldHeight }
+  // Give the scrolling walls room to travel past a low floor or a high
+  // ceiling. This extra backing must not shrink the fixed Full course view.
+  const mapHeight = Math.max(height, plane + 2 * Math.max(64, height * .18))
+  const worldHeight = Math.max(mapHeight, plane + 2 * hudMargin)
+  return { left: 0, bottom: (worldHeight + plane) / 2, scale, worldWidth: tape.length * scale, worldHeight, mapHeight }
 }
 
 export function fitCave(width: number, height: number, tape: Tape | Sample) {
   const route = sectionCount(tape) > 1
-  const { left, bottom, scale, worldWidth, worldHeight } = route
+  const { left, bottom, scale, worldWidth, worldHeight, mapHeight } = route
     ? routeFit(width, height, tape)
     : roomFit(width, height, tape)
   const x = (n: number) => left + n * scale
@@ -222,7 +230,7 @@ export function fitCave(width: number, height: number, tape: Tape | Sample) {
     return badge
   })
   return {
-    x, y, gates, badges, spacing, width, height, worldWidth, worldHeight, route,
+    x, y, gates, badges, spacing, width, height, worldWidth, worldHeight, mapHeight, route,
     size: clamp(Math.min(width, height * 2) * .06, 34, 64),
   }
 }
@@ -278,8 +286,9 @@ function pan(offset: number, span: number, screen = span) {
 
 export function makeCamera(base: View) {
   const { width, height, worldWidth, worldHeight, route } = base
-  const closeUp = width < 500 ? 2.45 : 2.2
   const radius = base.x(1.25) - base.x(0)
+  const preferred = width < 500 ? 2.45 : 2.2
+  const closeUp = route ? clamp((height / 2 - hudMargin) / radius, 1, preferred) : preferred
   // Limit only the trailing camera offset. Leave room for the scene title,
   // pointer and inset when a fast climb or descent outruns the average.
   const maxLag = Math.max(0, (height / 2 - 82) / closeUp - radius) / (base.x(1) - base.x(0))
@@ -304,7 +313,7 @@ export function makeCamera(base: View) {
     focus(target?: Pose, follow = !route, full = false) {
       if (route && full) {
         const margin = Math.min(width * .09, 42)
-        zoom = Math.min((width - 2 * margin) / worldWidth, Math.max(height * .5, height - 108) / worldHeight)
+        zoom = Math.min((width - 2 * margin) / worldWidth, Math.max(height * .5, height - 108) / base.mapHeight)
         left = (worldWidth * zoom - width) / 2
         top = (worldHeight * zoom - height) / 2
       } else if (route) {
@@ -316,11 +325,15 @@ export function makeCamera(base: View) {
         // Let Pip move within the central band before tracking a climb.
         // The soft limits depend on one viewport, never the route length.
         const offset = (py - worldHeight / 2) * zoom
-        const margin = Math.min(height * .34, Math.max(height * .16, 80 + radius))
-        const band = height / 2 - margin
-        const drift = follow ? offset : Math.sign(offset) * ramp(Math.abs(offset) - band, height * .08)
+        const room = Math.max(0, height / 2 - hudMargin - radius * zoom)
+        const band = Math.min(height * .34, room)
+        // Blend both sides even when the band is shorter than the easing
+        // distance, so crossing the midline never jumps on a shallow stage.
+        const ease = height * .08
+        const drift = follow ? offset : ramp(offset - band, ease) - ramp(-offset - band, ease)
         const span = worldHeight * zoom - height
-        top = pan(span / 2 + drift, span, height)
+        const centre = span / 2 + offset
+        top = clamp(pan(span / 2 + drift, span, height), centre - room, centre + room)
       } else if (follow && target && target.index >= 0) {
         zoom = closeUp
         left = pan(base.x(target.x) * zoom - width * .44, width * (zoom - 1))
