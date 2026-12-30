@@ -110,9 +110,7 @@ flowchart TD
 	accDescr: The worker scores every pilot and breeds the next generation. It also sends a recording with the first pilot's events. The flight view, portrait and optional sound read the recording and send nothing back.
 	W["Worker scores all pilots"] --> N["Next generation"]
 	W -->|"Track and events"| R["Recording"]
-	R --> V["Flight view"]
-	R --> P["Portrait"]
-	R -->|"If sound is on"| S["Sound"]
+	R --> V["Flight view, portrait, and optional sound"]
 ```
 
 *Figure 1. Training continues on its own path. Muting Pip, hiding effects, or changing the graphics mode alters only what you see and hear.*
