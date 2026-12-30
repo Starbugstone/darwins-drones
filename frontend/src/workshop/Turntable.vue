@@ -4,7 +4,7 @@ import Icon from '../components/Icon.vue'
 import type { Lang, WorkshopPlaces } from '../guest'
 import { useSpeaker } from '../sound/speaker'
 import { soundWords } from '../sound/words'
-import { performer, type Outfit } from './performance'
+import { performer, reactionTo, type Outfit } from './performance'
 import { createScene, type WorkshopScene } from './scene'
 import { readSettings, saveSettings } from './settings'
 import { turntable, type View } from './turntable'
@@ -280,6 +280,8 @@ function toggleSound() {
 
 watch(() => props.outfit, (outfit, before) => {
   const { reaction, accessory } = outfit
+  // The picture that stands in for her scene has the old look. The flat portrait has the new one.
+  if (!scene && live.value && reactionTo(before, outfit)) stop()
   scene?.dress(outfit, animated.value && !!reaction)
   if (reaction) {
     pip.react(reaction, animated.value && live.value)

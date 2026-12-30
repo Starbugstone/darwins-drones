@@ -507,6 +507,33 @@ it('keeps only a picture of her while the player is elsewhere, and returns as sh
   expect(scenes.map(({ dispose }) => dispose.mock.calls.length)).toEqual([1, 1, 1, 1, 1, 0])
 })
 
+it.each(['while she is away', 'as the page opens again'])('never shows her in an old look when it changed %s', async when => {
+  const view = await open(), orchid: Look = { ...nova, palette: 'orchid' }
+  await view.press('ArrowRight')
+  run(1500)
+  const angle = view.angle()
+  await view.leave()
+  // The page redraws her on every return. The same look keeps the picture.
+  view.context.onLook!({ ...nova, name: 'Vega' }, 'open')
+  await nextTick()
+  expect(view.shown()).toBeDefined()
+  const change = () => view.context.onLook!(orchid, 'open')
+  view.refresh.mockImplementation(change)
+  if (when === 'while she is away') change()
+  else view.page.here = true
+  await nextTick()
+  await nextTick()
+  // Before anything is painted, the flat portrait has taken over.
+  expect(scenes).toHaveLength(1)
+  expect(view.shown()).toBeUndefined()
+  expect(view.places.view.classes).not.toContain('dw-live')
+  await view.back()
+  expect(scenes).toHaveLength(2)
+  expect(scenes[1].dress).toHaveBeenCalledWith(expect.objectContaining({ palette: 'orchid' }), false)
+  expect(view.angle()).toEqual(angle)
+  expect(view.lives).toEqual([true, false, true])
+})
+
 it('shows the flat portrait when there is no picture to keep, no 3D to return to, or 2D was chosen elsewhere', async () => {
   const view = await open()
   const flat = () => {
