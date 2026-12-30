@@ -1,5 +1,53 @@
 import assert from 'node:assert/strict'
 
+function viewportClip({ x, y, width, height }, viewport) {
+  const left = Math.floor(x), top = Math.floor(y)
+  const clip = { x: left, y: top, width: Math.ceil(x + width) - left, height: Math.ceil(y + height) - top }
+  assert(width > 0 && height > 0 && clip.x >= 0 && clip.y >= 0 && clip.x + clip.width <= viewport.width &&
+    clip.y + clip.height <= viewport.height, 'Scene would be clipped by the viewport ' + JSON.stringify({ clip, viewport }))
+  return clip
+}
+
+// Playwright 1.61 tests the promise returned by an async waitForFunction
+// predicate for truthiness. Await the actual frames inside evaluate instead.
+export async function sceneClip(page) {
+  const stage = page.locator('.scene')
+  await stage.waitFor()
+  const box = await stage.evaluate(async el => {
+    let previous, frame, timer
+    const deadline = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Scene did not settle in 20 s. Last bounds ' +
+        JSON.stringify(previous))), 20_000)
+    })
+    try {
+      await Promise.race([document.fonts.ready, deadline])
+      el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
+      for (;;) {
+        const paint = new Promise(resolve => { frame = requestAnimationFrame(resolve) })
+        await Promise.race([paint, deadline])
+        if (!el.isConnected) throw new Error('Scene detached during measurement')
+        const next = el.getBoundingClientRect()
+        if (previous && next.width && next.height &&
+          ['x', 'y', 'width', 'height'].every(key => previous[key] === next[key])) return next.toJSON()
+        previous = next
+      }
+    } finally {
+      clearTimeout(timer)
+      cancelAnimationFrame(frame)
+    }
+  })
+  return viewportClip(box, page.viewportSize())
+}
+
+// A worker update can add a row below the cave between measuring it and
+// capturing the PNG. The PNG dimensions alone cannot detect a stale crop.
+export async function checkSceneClip(page, clip, name) {
+  const box = await page.locator('.scene').boundingBox()
+  assert(box, 'Scene disappeared during ' + name)
+  const after = viewportClip(box, page.viewportSize())
+  assert.deepEqual(after, clip, 'Scene bounds changed during ' + name + ' ' + JSON.stringify({ clip, after }))
+}
+
 // Observe the game's own requests. An unavailable WebGL context and an
 // explicit choice to skip WebGL both display 2D, for different reasons.
 // Pip's ring is drawn after the scenery in the same call. Keep the canvas size of the first two

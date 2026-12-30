@@ -12,11 +12,13 @@ import { closePanel, generation, landing, panel as openPanel, record, revertDraf
 import {
   captureBot, chooseLegacy, denyBotStorage, failBotOperation, fingerprint, legacyLibrary, refuseBotOpen, release, stallBotStorage,
 } from './guest.mjs'
-import { artwork, checkDisplayPreferences, graphicsMenu, observeRenderer, observeScenery, surfaceState } from './graphics.mjs'
+import {
+  artwork, checkDisplayPreferences, checkSceneClip, graphicsMenu, observeRenderer, observeScenery, sceneClip, surfaceState,
+} from './graphics.mjs'
 import { checkElapsedReward, checkRewardFields, clipboardOptions, elapsedEditor, testRewards } from './rewards.mjs'
 import {
-  checkChoices, checkLength, checkPlan, checkRecordings, chooseLength, customChoices,
-  observeRoutes, pendingSeed, planSeed, repeatSeed, selectedLength, undoReroll,
+  checkChoices, checkFinishCount, checkLength, checkPausedReplay, checkPlan, checkRecordings, chooseLength, countOf, customChoices,
+  observePause, observeRoutes, pendingSeed, planSeed, rateEvidence, repeatSeed, selectedLength, undoReroll,
 } from './routes.mjs'
 
 const [file, out, flag, ...extra] = process.argv.slice(2)
@@ -255,6 +257,7 @@ async function stopTrial(page, run, worker, job) {
 }
 
 async function pause(page, run, comparing = false) {
+  await action(page).evaluate(observePause)
   await action(page).press('Space')
   await action(page).and(button(page, run.fr ? 'Reprendre' : 'Resume')).waitFor()
   assert.equal(await bot(page, 'resume').count(), 0, 'A paused worker is still active')
@@ -281,32 +284,6 @@ async function shot(target, run, name, options = {}) {
   await writeFile(join(out, image), png)
   run.shots[image] = digest(png)
   return run.shots[image]
-}
-
-// Use the two paint frames needed by the renderer to check layout as well.
-// A viewport clip avoids a second scroll and stability wait during playback.
-async function sceneClip(page) {
-  const stage = page.locator('.scene')
-  await stage.waitFor()
-  await stage.evaluate(el => el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' }))
-  const bounds = await page.waitForFunction(async () => {
-    await document.fonts.ready
-    const el = document.querySelector('.scene')
-    if (!el) return false
-    const frame = () => new Promise(resolve => requestAnimationFrame(() => resolve(el.getBoundingClientRect())))
-    const first = await frame()
-    const next = await frame()
-    if (!el.isConnected || !next.width || !next.height ||
-        ['x', 'y', 'width', 'height'].some(key => first[key] !== next[key])) return false
-    const x = Math.floor(next.left), y = Math.floor(next.top)
-    return { x, y, width: Math.ceil(next.right) - x, height: Math.ceil(next.bottom) - y }
-  })
-  const clip = await bounds.jsonValue()
-  await bounds.dispose()
-  const viewport = page.viewportSize()
-  assert(clip.x >= 0 && clip.y >= 0 && clip.x + clip.width <= viewport.width &&
-    clip.y + clip.height <= viewport.height, 'Scene would be clipped by the viewport')
-  return clip
 }
 
 // The wall bitmap holds two sections, refilling in half-screen steps. A CSS
@@ -356,7 +333,9 @@ async function scene(page, run, name, view = 'scroll', manual = false) {
   else assert.equal(canvases.some(c => c.type === 'webgl2'), !run.fallback, 'Unexpected canvas route at ' + name)
   const screens = await page.evaluate(() => window.journeyRoute.plan.route.screens)
   frame.camera = framing(frame, run.fr, screens, view)
-  return shot(page, run, name, { clip, scale: 'css' })
+  const hash = await shot(page, run, name, { clip, scale: 'css' })
+  await checkSceneClip(page, clip, name)
+  return hash
 }
 
 async function seek(page, ms) {
@@ -840,15 +819,6 @@ async function startup(page, run, style) {
   await camera(page, run, style, scroll)
 }
 
-function countOf(text, attempts) {
-  const pair = text.trim().match(/^(\d+)\s*\/\s*(\d+)$/)
-  assert(pair, 'Expected a count and denominator, got ' + text)
-  assert.equal(Number(pair[2]), attempts)
-  const count = Number(pair[1])
-  assert(count <= attempts)
-  return count
-}
-
 // Only no finish at all reads 0%, and only a full score reads 100%.
 function checkRate(text, successes, attempts, digits = 1) {
   const [, bound, number] = text.replace(/\s/g, '').replace(',', '.').match(/^([<>]?)(\d+(?:\.\d+)?)%$/) ?? []
@@ -865,26 +835,25 @@ function checkRate(text, successes, attempts, digits = 1) {
   }
 }
 
-// The dock, the tab and the panel all quote the latest generation the worker
-// scored, with the flights behind it. Read them at one moment, in case
-// training is still running.
-async function finishRates(page) {
+// Read the dock, tab, panel and worker in one turn. The generation printed
+// beside the count must agree even when two generations have the same rate.
+async function finishRates(page, fr) {
   const read = await page.evaluate(() => {
     const text = selector => document.querySelector(selector)?.textContent.trim()
-    const { population, lastSummary } = window.journeyRoute
+    const { population, lastSummary, atPause } = window.journeyRoute
+    const { phase, generation } = document.querySelector('[data-testid=dock]').dataset
     return {
+      phase, completed: Number(generation), atPause, tally: text('.results-panel .tally'),
       population, lastSummary, count: text('[data-testid=finish-count]'), rate: text('[data-testid=finish-rate]'),
       tab: text('#tab-results em'), dock: text('#open-results .rate b'), dockCount: text('#open-results small'),
     }
   })
-  const attempts = read.population * 3
-  const finishes = countOf(read.count, attempts)
-  assert.equal(finishes, Math.round(read.lastSummary.completion * attempts), 'Wrong count for generation ' + read.lastSummary.generation)
+  const { finishes, attempts } = checkFinishCount(read, fr)
   assert(read.dockCount.endsWith(' · ' + read.count), 'The dock hides the flights behind its rate: ' + read.dockCount)
   checkRate(read.rate, finishes, attempts)
   checkRate(read.tab, finishes, attempts, 0)
   assert.equal(read.dock, read.tab)
-  return read
+  return rateEvidence(read)
 }
 
 async function trainingEvidence(page, fr, pilots, options) {
@@ -1032,7 +1001,7 @@ async function inspectReplay(page, { fr }, { inherited = false, earlier = false,
   await openPanel(page, 'results')
   const results = page.getByTestId('results')
   await results.waitFor()
-  const rates = await finishRates(page)
+  const rates = await finishRates(page, fr)
   const comparison = await results.innerText()
   assert.equal(await results.locator('dd').count(), 8)
   const legend = page.locator('.strip .legend')
@@ -1451,6 +1420,7 @@ async function switchGraphics(page, run, worker, pinned, latest) {
 async function pinReplay(page, run, worker) {
   const { fr } = run
   const before = await openReplay(page, run)
+  run.pause.rates = before.rates
   const position = before.tape.readings[1].ms
   assert(position > 0 && position < before.tape.readings.at(-1).ms)
   await seek(page, position)
@@ -1462,13 +1432,11 @@ async function pinReplay(page, run, worker) {
   await action(page).press('Enter')
   await load.waitFor()
   const paused = await pause(page, run, true)
-  const latest = await page.evaluate(() => window.journeyRoute.comparisons.at(-1).generation)
-  assert(latest > before.recorded, 'No new comparison arrived while inspecting the replay')
-  assert.equal(await load.getAttribute('data-generation'), String(latest))
-  const label = (fr ? 'Charger la dernière rediffusion · Gén. ' : 'Load latest replay · Gen ') + latest
+  const offered = await load.getAttribute('data-generation')
+  const label = (fr ? 'Charger la dernière rediffusion · Gén. ' : 'Load latest replay · Gen ') + offered
   assert(await load.and(button(page, label)).isVisible())
   const pinned = await inspectReplay(page, run, { earlier: true, pinned: true })
-  assert.equal(pinned.recorded, before.recorded)
+  const latest = checkPausedReplay(pinned, { pinned: before.recorded, offered })
   assert.equal(await timeline(page).inputValue(), String(position))
   assert.deepEqual(await cards.allTextContents(), values)
   assert.equal(pinned.testScores, before.testScores, 'A paused recording changed its test results')
@@ -1485,7 +1453,7 @@ async function pinReplay(page, run, worker) {
   }
   const updated = await inspectReplay(page, run)
   assert.equal(updated.recorded, latest)
-  run.pinned = { position, recorded: pinned.recorded, title: pinned.titles[1], readings, latest, label }
+  run.pinned = { position, recorded: pinned.recorded, title: pinned.titles[1], readings, latest, label, rates: pinned.rates }
   await button(page, fr ? 'Groupe' : 'Group').click()
   assert.equal(await visible(page).inputValue(), '12')
   return paused
@@ -1505,6 +1473,7 @@ async function earlierReplay(page, run, pilots) {
   })
   run.customStart = await trainingEvidence(page, run.fr, pilots)
   run.earlier = await openReplay(page, run, { earlier: true })
+  checkPausedReplay(run.earlier)
   const deferred = run.fr ? 'Sans affichage en direct, la prochaine comparaison peut attendre la fin du niveau.'
     : 'With live graphics off, the next comparison may wait until the level ends.'
   assert(await page.locator('.strip .legend').getByText(deferred, { exact: true }).isVisible())
@@ -1575,7 +1544,14 @@ async function train(page, run) {
     name: run.fr ? /Voir le dernier groupe/ : /Show latest group/,
   })
   await latest.press('Enter')
-  assert(await groupEvidence(page, run, 'latest', 12) > prior)
+  const selected = await groupEvidence(page, run, 'latest', 12)
+  assert(selected > prior)
+  assert.equal(await slider.inputValue(), '0')
+  // The next recording adds a button that can wrap onto its own row.
+  // Let it appear while the chosen group is held at the start, so a change
+  // in cave size cannot count as motion between the three screenshots.
+  await latest.waitFor()
+  assert.equal(await page.getByTestId('group-origins').getAttribute('data-generation'), String(selected))
   assert.equal(await slider.inputValue(), '0')
   const duration = Number(await slider.getAttribute('max'))
   const first = await scene(page, run, 'group-early')
@@ -1583,8 +1559,10 @@ async function train(page, run) {
   await page.waitForFunction(() => document.querySelector('.timeline input')?.valueAsNumber >= 200)
   run.frameIntervalsMs = await page.evaluate(frameIntervals)
   assert.notEqual(await scene(page, run, 'group-playing'), first, 'Playing group did not move')
+  assert.deepEqual(run.scenes['group-playing'].clip, run.scenes['group-early'].clip)
   await seek(page, Math.min(1150, Math.round(duration * 0.5)))
   assert.notEqual(await scene(page, run, 'group-later'), first, 'Group scene did not move')
+  assert.deepEqual(run.scenes['group-later'].clip, run.scenes['group-early'].clip)
   await camera(page, run, 'group', run.scenes['group-later'])
   assert(await progress.isVisible())
   await page.getByRole('banner').scrollIntoViewIfNeeded()

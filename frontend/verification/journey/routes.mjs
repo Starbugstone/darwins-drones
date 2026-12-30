@@ -104,6 +104,64 @@ export function observeRoutes(offsets) {
   }
 }
 
+// A reply can arrive between Playwright's key press and the actual click.
+// Freeze the worker evidence on that click, before the game's Pause handler.
+// The runtime holds one outstanding reply until Resume, but our message
+// listener continues to see it, including any new comparison.
+export function observePause(button) {
+  const route = window.journeyRoute
+  route.atPause = undefined
+  button.addEventListener('click', () => {
+    route.atPause = { summary: route.lastSummary, comparison: route.comparisons.at(-1)?.generation }
+  }, { capture: true, once: true })
+}
+
+export function countOf(text, attempts) {
+  const pair = text.trim().match(/^(\d+)\s*\/\s*(\d+)$/)
+  assert(pair, 'Expected a count and denominator, got ' + text)
+  assert.equal(Number(pair[2]), attempts)
+  const count = Number(pair[1])
+  assert(count <= attempts)
+  return count
+}
+
+export function checkFinishCount(read, fr) {
+  const { phase, atPause, lastSummary } = read
+  const expected = phase === 'paused' ? atPause?.summary : lastSummary
+  assert(expected, 'Missing worker summary while ' + phase)
+  const ahead = lastSummary.generation - expected.generation
+  assert(ahead === 0 || ahead === 1, 'Unexpected worker generation change during Pause: ' + ahead)
+  assert.equal(read.completed, expected.generation, 'Dock and worker disagree on the completed generation')
+  assert.equal(read.tally, read.count + (fr ? ' vols · Gén. ' : ' flights · Gen ') + expected.generation)
+  const attempts = read.population * 3
+  const finishes = countOf(read.count, attempts)
+  assert.equal(finishes, Math.round(expected.completion * attempts), 'Wrong count for generation ' + expected.generation)
+  return { finishes, attempts }
+}
+
+// Opening Compare loads the last pair available at Pause. If the player
+// already had a pair open, only the Load latest button gets the new number.
+export function checkPausedReplay({ rates, recorded }, { pinned, offered } = {}) {
+  assert.equal(rates.phase, 'paused')
+  const latest = rates.atPause?.comparison
+  assert(Number.isInteger(latest) && latest > 0 && latest <= rates.completed, 'Missing or invalid comparison at Pause')
+  if (pinned === undefined) {
+    assert.equal(recorded, latest, 'Compare did not open the latest recording available at Pause')
+  } else {
+    assert.equal(recorded, pinned, 'The pinned recording changed')
+    assert(latest > pinned, 'No new comparison arrived while inspecting the replay')
+    assert.equal(offered, String(latest), 'Load latest offered the wrong generation')
+  }
+  return latest
+}
+
+// A finished level must report the same results whether it ran straight
+// through, resumed in place or loaded a checkpoint in another tab.
+export function rateEvidence({ atPause, ...rates }) {
+  if (rates.phase === 'paused') rates.atPause = atPause
+  return rates
+}
+
 export function unlockedScreens(total) {
   return Math.min(6, 2 + Math.floor(total / 5))
 }
