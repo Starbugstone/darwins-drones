@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { test } from 'node:test'
+import './frozen.node.mjs'
 import './route.node.mjs'
 import './study.node.mjs'
 import './ticks.node.mjs'

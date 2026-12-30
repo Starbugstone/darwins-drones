@@ -1,4 +1,4 @@
-//! Pip's practice game, motion v2 and generators v3/v4, for dd-neural layout 1.
+//! Pip's practice game uses motion v2 for G3 and motion v3 for G4 with dd-neural layout 1.
 //! One trial owns its cave, inputs, memory and clock. All distances are
 //! in illustration units.
 //!

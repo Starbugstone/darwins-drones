@@ -96,22 +96,34 @@ test('every attainable partial score uses integer passes across three routes', (
       checkProgress({ tape, progress, checkpoint: passed === gates, passedCheckpoints: passed,
         checkpointCount: gates, finished: false }, 'run')
       for (let b = 0; b <= gates; b++) for (let c = 0; c <= gates; c++) {
-        const score = 200 * ((passed / gates + b / gates + c / gates) / 3)
         const full = [passed, b, c].filter(n => n === gates).length
-        check(gates, score, full)
+        const share = (passed + b + c) / (3 * gates)
+        for (const weight of [-3, -1.5, 0.1, 1, 2.5]) check(gates, weight * 200 * share, full, weight)
       }
     }
-    assert.throws(() => check(gates, 200 * ((gates - 1) / gates / 3), 1), /finish without checkpoint/)
+    assert.throws(() => check(gates, 200 * ((gates - 1) / (3 * gates)), 1), /finish without checkpoint/)
     assert.throws(() => check(gates, 200 * (0.5 / gates / 3)), /checkpoint normalization/)
   }
   check(5, 200 / 15)
   check(5, -400 / 15, 0, -2)
+  // Both [4, 1, 1] and [1, 1, 4] earn exactly six fifteenths.
+  check(5, 80)
+  assert.throws(() => check(5, 80.00000000000001), /checkpoint normalization/)
+  assert.throws(() => check(5, -80.00000000000001, 0, -1), /checkpoint normalization/)
   check(5, 0, 1, 0)
   assert.throws(() => check(5, 1, 0, 0), /disabled checkpoint/)
   assert.throws(() => check(1, 200 / 15), /checkpoint normalization/)
   for (const invalid of [200 / 16, 100, -1, 201, null, '0']) {
     assert.throws(() => check(5, invalid), /checkpoint normalization/)
   }
+})
+
+test('training needs at least one whole HP per finish across all pilots', () => {
+  const terms = { checkpoint: 200, progress: 500, finish: 1000 }
+  const check = total => checkTraining({ terms, completion: 3 / 48, meanHp: total / 48, progress: 0.5 },
+    { ...config, population: 16 }, 'summary')
+  check(3)
+  assert.throws(() => check(2), /finishes without HP/)
 })
 
 test('starter evidence identifies a measured finish without mistaking timeouts or crashes for one', () => {
@@ -298,7 +310,9 @@ test('signed continuation resumes its own checkpoint and matches all replies and
     progress: 0, ms: 8, hp: 0, tape: { ...course, frames } }
   const stats = { trials: 8, meanHp: 0, progress: 0, completion: 0, medianMs: null }
   const comparison = { seed: 33, early: replay, latest: replay, earlyStats: stats, latestStats: stats }
-  const terms = { finish: 0, progress: 0, checkpoint: 0, health: 0, time: 0.008, damage: -25, spin: 0, loss: -60 }
+  // Deliberately serialize the terms in a different order from the engine's sum.
+  const terms = { finish: 0, progress: 0, checkpoint: 0, health: 0, loss: -60, damage: -25, spin: 0, time: 0.008 }
+  let best = -84.992, simulatedMs = 16 * (8 + 8 + 8)
   const pilots = expectedPilots(16, 5, true)
   const tracks = pilots.map(({ slot }) => [[0, 8, 5.25, 0, 100], [8, 8, 5.25, slot / 100, 0]])
   let fault, continuations = 0, restores = 0
@@ -320,8 +334,8 @@ test('signed continuation resumes its own checkpoint and matches all replies and
       assert.equal(count, 8)
       const generation = Math.floor(++this.batches / 2)
       if (this.batches % 2) return JSON.stringify({ generation, population: 16, evaluated: 8, done: false })
-      const best = this.restored && fault === 'score' ? 1 : 0
-      const summary = { best, median: 0, completion: 0, progress: 0, meanHp: 0, simulatedMs: 384, terms }
+      const summary = { best, median: best, completion: 0, progress: 0, meanHp: 0, simulatedMs, terms }
+      if (this.restored && fault === 'score') summary.best++
       return JSON.stringify({ generation, population: 16, evaluated: 0, done: generation === 2, comparison, summary,
         sample: { ...course, tracks, pilots, generation } })
     }
@@ -345,7 +359,18 @@ test('signed continuation resumes its own checkpoint and matches all replies and
   fault = 'save'
   await assert.rejects(check, /checkpoint differs at byte/)
   fault = undefined
+  best = 0
+  await assert.rejects(check, /summary.best.*term sum/)
+  // The same terms added in JSON key order differ by one rounding step.
+  simulatedMs = 16 * (8 + 83 + 83)
+  terms.time = 0.058
+  best = -60 - 25 + terms.time
+  await assert.rejects(check, /summary.best.*term sum/)
+  best = terms.time - 25 - 60
+  await check()
+  simulatedMs = 16 * (8 + 8 + 8)
   terms.time = -0.004
+  best = terms.time - 25 - 60
   await assert.rejects(check, /lost signed time reward/)
 })
 
@@ -356,4 +381,12 @@ test('three-trial totals must account for the entire first course', () => {
   assert.throws(() => check({ simulatedMs: 66401 }), /time budget/)
   assert.throws(() => check({ meanHp: 30 }), /health/)
   assert.throws(() => check({ completion: 0 }), /finishes/)
+  // First-course HP cannot be spent again on the two remaining courses.
+  const twoMore = { completion: 3 / 6, simulatedMs: 66384 }
+  check({ ...twoMore, meanHp: 192 / 6 })
+  assert.throws(() => check({ ...twoMore, meanHp: 191 / 6 }), /health/)
+  assert.throws(() => check({ ...twoMore, meanHp: 192 / 6, simulatedMs: 66392 }), /time budget/)
+  // At least 350 HP across four non-finishes requires four timeouts.
+  assert.throws(() => check({ simulatedMs: 66392 }), /time budget/)
+  assert.throws(() => check({ meanHp: 190 / 6, simulatedMs: 18401 }), /time budget/)
 })

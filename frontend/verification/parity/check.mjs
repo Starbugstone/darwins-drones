@@ -285,10 +285,16 @@ function boundary({ generation, population, summary, comparison: c, validation }
   const limit = population * 3 * (config.route ? config.route.screens * 6000 : 10000)
   assert(Number.isInteger(summary.simulatedMs) && summary.simulatedMs > 0 && summary.simulatedMs <= limit,
     `${label} simulatedMs must be an integer from 1 to ${limit}, got ${summary.simulatedMs}`)
-  tuple(['finish', 'progress', 'checkpoint', 'health', 'time', 'damage', 'spin', 'loss']
-    .map(key => summary.terms[key]), 8)
+  // Match Terms::values in score.rs independently of JSON key order.
+  const terms = ['finish', 'progress', 'checkpoint', 'health', 'time', 'damage', 'spin', 'loss']
+    .map(key => summary.terms[key])
+  tuple(terms, 8)
   assert(Number.isInteger(c.seed))
-  if (config.route) checkTraining(summary, config, label)
+  if (config.route) {
+    checkTraining(summary, config, label)
+    const total = terms.reduce((sum, term) => sum + term)
+    assert.equal(summary.best, total, label + ' summary.best differs from term sum')
+  }
   equal(replay(c.early, config, label + ' early'), replay(c.latest, config, label + ' latest'), label + ' replay course')
   stats(c.earlyStats, 8)
   stats(c.latestStats, 8)
