@@ -39,9 +39,9 @@ export const copy = {
       time: 'Flight time', damage: 'Damage', loss: 'Destruction',
     },
     memory: 'Replay memory',
-    commandNote: 'Left and right show the commands applied just before each frame. Both start idle at 0 s.',
+    jetNote: 'Each jet shows the power Pip asked for just before this moment. It’s named after the way it pushes her. All four start at zero.',
     memoryNote: 'The 16 memory values range from −1 to +1. Each row keeps its last readings after the flight ends. A dash means no reading.',
-    readings: 'Commands and health', left: 'Left', right: 'Right', health: 'HP', missing: 'Not recorded',
+    readings: 'Jets and health', up: 'Up', down: 'Down', left: 'Left', right: 'Right', health: 'HP', missing: 'Not recorded',
     unit: 'Unit', noSample: 'No sample at this time.',
   },
   fr: {
@@ -84,9 +84,9 @@ export const copy = {
       time: 'Durée du vol', damage: 'Dégâts', loss: 'Destruction',
     },
     memory: 'Mémoire en rediffusion',
-    commandNote: 'Les commandes gauche et droite sont au repos à 0 s. Les pourcentages indiquent les commandes appliquées juste avant chaque image.',
+    jetNote: 'Chaque propulseur indique la puissance que Pip a demandée juste avant cet instant. Il porte le nom du sens dans lequel il la pousse. Les quatre partent de zéro.',
     memoryNote: 'Les 16 valeurs de mémoire vont de −1 à +1. Les dernières mesures restent affichées en fin de vol. Un tiret indique une mesure absente.',
-    readings: 'Commandes et santé', left: 'Gauche', right: 'Droite', health: 'PV', missing: 'Non enregistré',
+    readings: 'Propulseurs et santé', up: 'Haut', down: 'Bas', left: 'Gauche', right: 'Droite', health: 'PV', missing: 'Non enregistré',
     unit: 'Unité', noSample: 'Aucune mesure à cet instant.',
   },
 }

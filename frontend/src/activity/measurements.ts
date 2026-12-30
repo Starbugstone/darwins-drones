@@ -102,8 +102,8 @@ export function frameAt<T extends { t: number }>(frames: readonly T[], timeMs: n
   return frames[lo - 1]
 }
 
-// Older tapes can have HP without commands. Even at time zero, only show
-// an idle command if the frame actually recorded it.
+// The power each jet was asked for, in the engine's order. Even at time zero, only
+// show an idle jet if the frame actually recorded it.
 export function replayReadings(
   frame: { choices?: readonly number[], hp?: number } | undefined,
   fmt: ReturnType<typeof formats>,
@@ -113,8 +113,10 @@ export function replayReadings(
     return { display: format(value), ratio: value / max }
   }
   return {
-    left: reading(frame?.choices?.[0], 1, fmt.percent),
-    right: reading(frame?.choices?.[1], 1, fmt.percent),
+    up: reading(frame?.choices?.[0], 1, fmt.percent),
+    down: reading(frame?.choices?.[1], 1, fmt.percent),
+    left: reading(frame?.choices?.[2], 1, fmt.percent),
+    right: reading(frame?.choices?.[3], 1, fmt.percent),
     health: reading(frame?.hp, 100, fmt.points),
   }
 }

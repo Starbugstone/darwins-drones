@@ -134,12 +134,12 @@ it('uses only recorded memory at or before replay time and holds the last sample
   expect(frameAt(frames, 200)).toBe(frames[2])
 })
 
-describe('recorded commands and HP', () => {
+describe('recorded jets and HP', () => {
   const en = formats('en')
   const frames = [
-    { t: 0, choices: [0, 0], hp: 100 },
-    { t: 67, choices: [.125, .8], hp: 72 },
-    { t: 92, choices: [1, .2], hp: 0 },
+    { t: 0, choices: [0, 0, 0, 0], hp: 100 },
+    { t: 67, choices: [.6, 0, .125, .8], hp: 72 },
+    { t: 92, choices: [1, .2, 0, .5], hp: 0 },
   ]
 
   it('reads the same frame as memory when scrubbing, including idle and terminal zero HP', () => {
@@ -148,6 +148,8 @@ describe('recorded commands and HP', () => {
     expect(at(66).right?.display).toBe('0%')
     expect(at(200).health?.display).toBe('0')
     expect(at(67)).toEqual({
+      up: { display: '60%', ratio: .6 },
+      down: { display: '0%', ratio: 0 },
       left: { display: '12.5%', ratio: .125 },
       right: { display: '80%', ratio: .8 },
       health: { display: '72', ratio: .72 },
@@ -158,10 +160,9 @@ describe('recorded commands and HP', () => {
   it('keeps missing readings distinct from zero, including older tapes at time zero', () => {
     const legacy = { t: 0, x: 5, y: 1, hp: 100 }
     const readings = replayReadings(legacy, en)
-    expect(readings.left).toBeUndefined()
-    expect(readings.right).toBeUndefined()
+    for (const jet of ['up', 'down', 'left', 'right'] as const) expect(readings[jet]).toBeUndefined()
     expect(readings.health?.display).toBe('100')
     expect(replayReadings(undefined, en).health).toBeUndefined()
-    expect(replayReadings({ choices: [NaN, 1.1] }, en)).toStrictEqual(replayReadings(undefined, en))
+    expect(replayReadings({ choices: [NaN, 1.1, -.1, 2] }, en)).toStrictEqual(replayReadings(undefined, en))
   })
 })
