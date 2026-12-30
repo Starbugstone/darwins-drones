@@ -542,6 +542,8 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
     .timeline:empty { display: flex; }
   }
 }
+/* A finger needs a taller replay button, so the two lines leave room for it from the start. */
+@media (min-width: 60.01rem) and (min-height: 33.01rem) and (any-pointer: coarse) { .facts { grid-template-rows: repeat(2, minmax(1.375rem, auto)); } }
 /* Phones, and any window too short for a dock: one page, with the panel's tabs under the cave. */
 @media (max-width: 60rem), (max-height: 33rem) {
   .flightdeck { height: auto; min-height: calc(100dvh - var(--mast)); }
