@@ -17,6 +17,7 @@ export class Item extends EventTarget {
   focus = vi.fn()
   constructor(readonly tag = 'div', public text = '') { super() }
   matches() { return true }
+  getRootNode() { return this }
   getBoundingClientRect() { return { left: 0, top: 0, width: 400, height: 400 } }
   replaceChildren(...items: Item[]) { this.children = items }
   querySelector(selector: string) {

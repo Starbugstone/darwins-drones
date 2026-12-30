@@ -1,5 +1,5 @@
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createSSRApp, h, nextTick, ssrContextKey, type Component, type SetupContext } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import type { BotMeta } from '../bot-store'
@@ -46,6 +46,7 @@ beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   asking.value = undefined
 })
+afterEach(() => vi.unstubAllGlobals())
 
 const nova: BotMeta = {
   id: 'a1b2c3d4', name: 'Nova', seed: 8, total: 14, revision: 5, updated: 500, done: true,
@@ -167,6 +168,8 @@ it('erases nothing after the bot changed or while its progress is unsaved, and s
 
 it('offers the erased bot’s name for the new one and puts the player on it', async () => {
   const session = occupy({ guest: { ...guest, status: 'empty', choices: [] }, selected: undefined, id: '', bots: [], status: 'local' })
+  // A text field asks which page it's on before it takes a new value.
+  for (const name of ['Document', 'ShadowRoot']) vi.stubGlobal(name, class {})
   const root = new Item()
   const app = renderer.createApp({ render: () => h(BotMemory, { lang: 'en' }) })
   app.component('RouterLink', RouterLink)
