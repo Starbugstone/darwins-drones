@@ -41,6 +41,13 @@ useBrowserTemplate(BotMemory, new URL('../components/BotMemory.vue', import.meta
 useBrowserTemplate(ReleaseBot, new URL('./ReleaseBot.vue', import.meta.url))
 useBrowserTemplate(StartOver, new URL('./StartOver.vue', import.meta.url))
 
+// Only what the dialog asks of the page: where the focus is, and its main part.
+const main = new Item('main'), page = { activeElement: undefined as Item | undefined, getElementById: () => main }
+function focusable(item: Item) {
+  item.focus.mockImplementation(() => { if (item.parent && !item.props.disabled) page.activeElement = item })
+  return item
+}
+
 beforeEach(() => {
   setActivePinia(createPinia())
   vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -93,6 +100,9 @@ it.each(languages)('offers a blank brain on the Brain page, in the Bot panel and
 })
 
 function open(lang: Lang = 'en') {
+  main.focus.mockClear()
+  page.activeElement = undefined
+  vi.stubGlobal('document', page)
   const root = new Item(), released = vi.fn()
   const app = renderer.createApp({ render: () => [h(StartOver, { place: 'dock', lang }), h(ReleaseBot, { lang, onReleased: released })] })
   app.provide(ssrContextKey, {})
@@ -101,10 +111,10 @@ function open(lang: Lang = 'en') {
   return {
     root, released, by, unmount: () => app.unmount(),
     async press(id: string) {
-      const button = by(id)!
+      const button = focusable(by(id)!)
       button.props.onClick({ currentTarget: button })
-      // The answer from the store, then the page.
-      for (let i = 0; i < 4; i++) await nextTick()
+      // The answer from the store, then the page, then the focus.
+      for (let i = 0; i < 6; i++) await nextTick()
       return button
     },
   }
@@ -132,6 +142,7 @@ it.each(languages)('names the bot, what goes and what stays before a brain is er
   await press('release-cancel')
   expect(by('release-confirm')).toBeUndefined()
   expect(opener.focus).toHaveBeenCalledOnce()
+  expect(main.focus).not.toHaveBeenCalled()
   expect(erase).not.toHaveBeenCalled()
   expect(released).not.toHaveBeenCalled()
 
@@ -165,6 +176,24 @@ it('erases nothing after the bot changed or while its progress is unsaved, and s
   expect(root.content).toContain('choose Retry save')
   await press('release-confirm')
   expect(erase).not.toHaveBeenCalled()
+  unmount()
+})
+
+it.each(['off', 'gone'] as const)('keeps the focus in the page when an erase is refused and the button that asked is %s', async state => {
+  const session = occupy()
+  session.resetGuestBot = vi.fn(async () => false)
+  const { by, press, released, unmount } = open()
+  const opener = await press('start-over-dock')
+  await press('release-confirm')
+  expect(by('release-confirm')!.props.disabled).toBe(true)
+  expect(by('release-cancel')!.focus).toHaveBeenCalledOnce()
+  if (state === 'off') occupy({ saving: true })
+  else occupy({ guest: { ...guest, status: 'empty', choices: [] }, selected: undefined, id: '', bots: [], status: 'local' })
+  await nextTick()
+  await press('release-cancel')
+  expect(page.activeElement).not.toBe(opener)
+  expect(main.focus).toHaveBeenCalledOnce()
+  expect(released).not.toHaveBeenCalled()
   unmount()
 })
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import {
   AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogOverlay, AlertDialogPortal,
   AlertDialogRoot, AlertDialogTitle,
@@ -28,6 +28,7 @@ const changed = computed(() => {
 const ready = computed(() => !busy.value && !changed.value && !failure.value && session.guestSlot?.canReset)
 const problem = computed(() => failure.value ? t.value[failure.value] : busy.value || released.value ? undefined
   : changed.value ? t.value.conflict : why.value)
+const cancelButton = ref<InstanceType<typeof AlertDialogCancel>>()
 const warning = ref<HTMLElement>()
 // The player may have scrolled past it before pressing Erase.
 watch(warning, shown => shown?.scrollIntoView({ block: 'nearest' }))
@@ -51,14 +52,23 @@ async function release() {
   const done = await session.resetGuestBot(bot.id, bot.revision)
   released.value = done
   busy.value = false
-  if (!done) { failure.value = session.guestSlot?.resetError ?? 'failed'; return }
+  if (!done) {
+    failure.value = session.guestSlot?.resetError ?? 'failed'
+    // Erase stays off now, so the focus goes to the one button left.
+    await nextTick()
+    cancelButton.value?.$el.focus({ preventScroll: true })
+    return
+  }
   close()
   emit('released')
 }
 // Once the bot has gone, the page moves on to the new one's name.
 function restoreFocus(event: Event) {
   event.preventDefault()
-  if (!released.value) opener?.focus()
+  if (released.value) return
+  opener?.focus()
+  // If the bot changed meanwhile, that button can be gone or off.
+  if (document.activeElement !== opener) document.getElementById('content')?.focus({ preventScroll: true })
 }
 const t = computed(() => props.lang === 'fr' ? {
   title: 'Repartir de zéro avec un cerveau vierge ?', about: 'Vous allez effacer',
@@ -103,7 +113,7 @@ const t = computed(() => props.lang === 'fr' ? {
           </template>
         </AlertDialogDescription>
         <div class="choices">
-          <AlertDialogCancel :disabled="busy" data-testid="release-cancel">{{ t.cancel }}</AlertDialogCancel>
+          <AlertDialogCancel ref="cancelButton" :disabled="busy" data-testid="release-cancel">{{ t.cancel }}</AlertDialogCancel>
           <!-- A plain button. AlertDialogAction would close before the store answers. -->
           <button type="button" class="confirm" :disabled="!ready" data-testid="release-confirm" @click="release">
             {{ busy ? keep ? t.keepBusy : t.busy : keep ? t.keepGo : t.erase }}</button>
