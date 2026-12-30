@@ -150,7 +150,7 @@ function label(layer: Layer, index: number) {
     const angle = Math.atan2(y - map.value.ring.y, x - map.value.ring.x)
     return { x: x + Math.cos(angle) * 23, y: y + Math.sin(angle) * 22 + 4, anchor: 'middle' }
   }
-  if (map.value.tall) return { x, y: y + (layer === 'output' ? 34 : 23), anchor: 'middle' }
+  if (map.value.tall) return { x, y: y + (layer === 'output' ? 37 : 23), anchor: 'middle' }
   // Between two decoder labels.
   if (layer === 'output') return { x, y: y + 40, anchor: 'middle' }
   const right = layer === 'decoder' || index % 2
@@ -283,7 +283,7 @@ function focused(event: FocusEvent, over: Unit) {
         </template>
         <template v-if="moment && shown.includes('output')">
           <text v-for="(value, index) in moment.jets" :key="index" class="power" text-anchor="middle"
-            :x="map.units.output[index]!.x" :y="map.units.output[index]!.y - (map.tall ? 23 : 25)">{{ fmt.percent(value) }}</text>
+            :x="map.units.output[index]!.x" :y="map.units.output[index]!.y - (map.tall ? 27 : 26)">{{ fmt.percent(value) }}</text>
         </template>
         <image v-if="shown.includes('output')" :href="pip" :x="map.jets.x - 14" :y="map.jets.y - 14" width="28" height="28" />
       </g>

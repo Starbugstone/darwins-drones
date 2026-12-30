@@ -67,7 +67,7 @@ function wide(width: number): MapGeometry {
       encoder: column(24, x.encoder, 21.5, 13),
       memory: times(16, i => onRing(i, ring)),
       decoder: column(12, x.decoder, 40),
-      output: cross(jets, 37, 78),
+      output: cross(jets, 37, 94),
     },
     headings: Object.fromEntries(layers.map(layer => [layer, { x: x[layer], y: 0 }])) as Record<Layer, Point>,
   }
@@ -102,13 +102,14 @@ function tall(width: number, shown: readonly Layer[]): MapGeometry {
       ]
       y = readings + 4 * pitch + 18
     } else if (layer === 'memory') {
-      ring.y = y + ringSize + 28
+      // A heading in larger text reaches past its row, so the top labels start lower.
+      ring.y = y + ringSize + 36
       units.memory = times(16, i => onRing(i, ring))
       y = ring.y + ringSize + 34
     } else if (layer === 'output') {
-      jets.y = y + 104
+      jets.y = y + 118
       units.output = cross(jets, 64, 72)
-      y += 214
+      y += 230
     } else {
       const columns = layer === 'encoder' ? 8 : 6
       units[layer] = rows(sizes[layer], columns, y + 14)
