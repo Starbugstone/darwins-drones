@@ -367,8 +367,11 @@ Open each SVG in `diagrams/`. Expect one each for architecture, bot memory, leve
 
 ## Remove temporary files
 
-Return to the build shell. Keep the game and any reports you need outside the printed directory.
-After you confirm the directory belongs to this build, remove only that directory.
+Confirm the printed directory belongs to this build. Keep the game and any reports you need outside it.
+Use the block below only in the original build shell because a new shell may lack `$scratch` or start in a different directory.
+
+If a failure closed the build shell, inspect the exact path printed during setup and manually remove only the confirmed build directory.
+If you lost the path, leave the files in place.
 
 ```bash
 if [[ "$PWD" == "$scratch" && "$scratch" == /tmp/dd-build.???????? ]]
