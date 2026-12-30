@@ -73,9 +73,11 @@ const cards = computed(() => rewards.map(reward => {
     <p class="dw-note">{{ t.note[standing] }}<template v-if="live && cards.some(card => card.state !== 'owned')">{{ ' ' + t.only }}</template></p>
     <ul>
       <li v-for="card in cards" :key="card.value" :data-testid="'reward-' + card.value" :data-state="card.state">
-        <!-- Fixed drawings from workshop.js, never saved text. -->
-        <span class="dw-prize" v-html="card.art" />
-        <svg v-if="card.state !== 'owned'" class="dw-icon dw-lock" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3" /></svg>
+        <span class="dw-picture">
+          <!-- Fixed drawings from workshop.js, never saved text. -->
+          <span class="dw-prize" v-html="card.art" />
+          <svg v-if="card.state !== 'owned'" class="dw-icon dw-lock" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3" /></svg>
+        </span>
         <div><strong>{{ card.name }}</strong><small><b>{{ card.kind }}</b><template v-if="card.detail">. {{ card.detail }}</template></small></div>
         <button v-if="live && card.state !== 'owned'" type="button" :data-testid="'try-' + card.value"
           @click="$emit('tryOn', trying === card.value ? undefined : card.value)">

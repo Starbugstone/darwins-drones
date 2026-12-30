@@ -59,6 +59,9 @@ it('moves the bar exactly when the editor puts its form beside Pip and holds her
 
   // At the end of the page the display may use only room that is empty there.
   expect(found(host, /; margin-bottom: -([\d.]+rem)/g)).toEqual(found(read('../style.css'), /#content\.shell \{ padding-block: [\d.]+rem ([\d.]+rem)/g))
-  const [used] = found(host, /\.dw-display \{ margin-bottom: -([\d.]+)em/g), [empty] = found(editor, /@media \(height < 51em\) \{\s*& \.dw-board \{ padding-block: ([\d.]+)em/g)
+  const [used] = found(host, /\.dw-display \{ margin-bottom: -([\d.]+)em/g), [empty] = found(host, /\.dw-board \{ padding-bottom: ([\d.]+)em/g)
   expect(Number(used)).toBeLessThan(Number(empty))
+  // The flat picture gets the same room as the turntable, or its title would go behind the bar.
+  expect(host.match(/& \.dd-workshop \.dw-scene \{\s*width: /g)).toHaveLength(1)
+  expect(host).not.toMatch(/&\.dw-live \.dw-scene \{\s*width: min\(100%/)
 })

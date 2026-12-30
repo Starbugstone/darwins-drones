@@ -9,10 +9,7 @@
   &.dw-live :is(.dw-flat, .dw-plinth) { display: none; }
   &.dw-live .dw-portrait { top: 50%; width: 100%; filter: none; }
   &.dw-live .dw-mini .dw-portrait { width: 80px; }
-  &.dw-live .dw-scene {
-    width: min(100%, 39em, max(22em, 60svh));
-    scroll-margin-top: calc(var(--dd-workshop-top, 0px) + .5em);
-  }
+  &.dw-live .dw-scene { scroll-margin-top: calc(var(--dd-workshop-top, 0px) + .5em); }
 
   & .dw-pad {
     position: absolute;
@@ -118,7 +115,8 @@
     padding-block: .5em;
   }
   & .dw-shelf li + li { border-top: 1px solid #33487399; }
-  /* The lock shares the picture's cell, so it stays on it when the row grows. */
+  /* The lock shares the picture's own box, so it stays on it when the text wraps. */
+  & .dw-picture { display: grid; }
   & .dw-prize, & .dw-lock { grid-area: 1 / 1; }
   & .dw-prize { display: flex; justify-content: center; }
   & .dw-shelf li:not([data-state="owned"]) .dw-prize { opacity: .62; filter: saturate(.55); }
@@ -195,15 +193,19 @@
       /* The end of the page pushes the display up. Give it the empty room below,
          the page's and then the board's, or her stage would slide under the bar. */
       & > :not(.training-bar) { --dd-workshop-top: 3.75rem; margin-bottom: -3rem; }
+      & .dd-workshop .dw-board { padding-bottom: 1.15em; }
       & .dd-workshop .dw-display { margin-bottom: -.75em; }
     }
   }
 
-  /* The display stays on screen beside the form, so it has to fit as a whole.
-     The last length is the room its title, buttons and name take. */
+  /* The display stays on screen beside the form, so it has to fit as a whole, in 3D
+     and in 2D. The last length is the room its title, buttons and name take. */
   @container dw-studio (width >= 53em) {
     & .dd-workshop .dw-display { align-self: start; margin-top: var(--dd-workshop-top, 0px); }
-    & .dd-workshop .dw-scene { max-width: max(10em, 100svh - var(--dd-workshop-top, 0px) - 15em); }
+    & .dd-workshop .dw-scene {
+      width: min(100%, 39em, max(22em, 60svh));
+      max-width: max(10em, 100svh - var(--dd-workshop-top, 0px) - 15em);
+    }
     /* A lower window also gets a smaller title, so it stays below the bar. */
     & .dd-workshop h1 { font-size: clamp(2em, 37svh - 15.6em, min(5cqi, 4.5em)); }
     /* Here the display scrolls away, so only her stage and buttons have to fit. */
