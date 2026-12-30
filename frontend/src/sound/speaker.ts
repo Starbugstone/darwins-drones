@@ -102,6 +102,8 @@ export const useSpeaker = defineStore('speaker', () => {
   function open() {
     if (!on.value || running.value || document.hidden) return
     clearTimeout(rest)
+    // The browser may have closed it while the sound was off. That is final.
+    if (context?.state === 'closed') context = undefined
     try {
       context ??= create()
     } catch {
@@ -138,7 +140,9 @@ export const useSpeaker = defineStore('speaker', () => {
       trouble.value = 'unavailable'
     }
     const wait = patience = setTimeout(giveUp, 2500)
-    void opening.then(ready => { if (!ready) giveUp() })
+    // A click elsewhere may have asked again since. That attempt gets its time too.
+    const attempt = opening
+    void attempt.then(ready => { if (!ready && attempt === opening) giveUp() })
   }
 
   /** Call once, when the game starts. Browsers hold sound back until the first

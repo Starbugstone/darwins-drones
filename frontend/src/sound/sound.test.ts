@@ -438,6 +438,92 @@ it('gives a healthy device its time after a press, when the player looks at anot
   scope.stop()
 })
 
+it.each(['hidden', 'off'] as const)('opens a new device when the browser closed the old one while the sound was %s', async away => {
+  vi.useFakeTimers()
+  const { open, gesture, hide, devices, create, scope } = setup()
+  const { speaker, sound } = open()
+  await gesture()
+  const [device] = devices
+  if (away === 'hidden') await hide(true)
+  else speaker.toggle()
+  vi.advanceTimersByTime(40)
+  device.state = 'closed'
+  device.resume.mockRejectedValue(new Error('closed'))
+  device.onstatechange!()
+  if (away === 'hidden') await hide(false)
+  else speaker.toggle()
+  await settle()
+  expect(speaker.status).toBe('on')
+  expect(create).toHaveBeenCalledTimes(2)
+  // The wait after the press is over too.
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(speaker.status).toBe('on')
+  sound.play('progress', 1)
+  expect(devices.map(({ sources }) => sources.length)).toEqual([0, 1])
+  scope.stop()
+})
+
+it('never gives up a newer attempt because an older one failed late', async () => {
+  vi.useFakeTimers()
+  const { open, gesture, create, scope } = setup()
+  /** A device whose attempts end only when the test says so. */
+  const slow = () => {
+    const device = fakeDevice(), attempts: { start(): void; fail(): void }[] = []
+    device.resume.mockImplementation(() => new Promise<void>((resolve, reject) => {
+      attempts.push({
+        start() {
+          device.state = 'running'
+          resolve()
+        },
+        fail() { reject(new Error('refused')) },
+      })
+    }))
+    create.mockImplementationOnce(function () { return device })
+    return { device, attempts }
+  }
+  /** Turns the sound off and on, then clicks elsewhere before it has started. */
+  const press = async (between = () => {}) => {
+    const { speaker } = open()
+    speaker.toggle()
+    speaker.toggle()
+    between()
+    await gesture()
+    return speaker
+  }
+
+  const { device, attempts } = slow()
+  let speaker = await press()
+  attempts[0].fail()
+  await settle()
+  expect(speaker.status).toBe('waiting')
+  expect(device.close).not.toHaveBeenCalled()
+  attempts[1].start()
+  await settle()
+  expect(speaker.status).toBe('on')
+
+  // The same, but the browser closes the device in between.
+  const old = slow(), next = slow()
+  speaker = await press(() => { old.device.state = 'closed' })
+  old.attempts[0].fail()
+  await settle()
+  expect(speaker.status).toBe('waiting')
+  next.attempts[0].start()
+  await settle()
+  expect(speaker.status).toBe('on')
+  expect(next.device.close).not.toHaveBeenCalled()
+
+  // The newer one never answers. The player still hears about it in time.
+  const stuck = slow()
+  speaker = await press()
+  stuck.attempts[0].fail()
+  await vi.advanceTimersByTimeAsync(2499)
+  expect(speaker.status).toBe('waiting')
+  await vi.advanceTimersByTimeAsync(1)
+  expect(speaker.status).toBe('unavailable')
+  expect(stuck.device.close).toHaveBeenCalledOnce()
+  scope.stop()
+})
+
 it('asks again after the browser refuses to start the device, and tells only a player who pressed the button', async () => {
   vi.useFakeTimers()
   const { open, gesture, create, devices, scope } = setup()
