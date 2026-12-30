@@ -55,16 +55,18 @@ const t = computed(() => props.lang === 'fr' ? {
   fixRewards: 'Corriger les récompenses avant de démarrer',
   done: 'Entraînement terminé', cancelled: 'Entraînement arrêté', failed: 'Entraînement interrompu',
   compare: 'Comparer les vols', start: 'Démarrer', pause: 'Pause', resume: 'Reprendre', cancel: 'Arrêter', again: 'Nouvel essai', next: 'Niveau suivant', retry: 'Réessayer',
-  inherit: 'Le niveau suivant utilise la population entraînée de ce bot avec vos réglages actuels.',
-  overwrite: 'La première génération sauvegardée remplace la population précédente. L’historique ne garde que les résultats.',
-  history: 'L’historique ne garde que les résultats. Dès la première sauvegarde, la population précédente est perdue.',
+  // The bot's name comes first in these three.
+  onward: ' garde ses acquis : le niveau suivant part de ses pilotes entraînés, avec vos réglages actuels.',
+  resuming: ' garde ses acquis. La reprise continue ce niveau après la dernière génération terminée.',
+  fresh: ' part de zéro, avec des cerveaux aléatoires.', unnamed: 'Votre bot',
+  overwrite: 'La première génération sauvegardée remplace définitivement les pilotes actuels.',
+  lost: 'Dès la première sauvegarde du nouveau niveau, les pilotes actuels seront perdus.',
   retrySave: 'La première génération remplace la population de cet onglet. Le jeu peut réessayer la sauvegarde automatiquement. La première sauvegarde du nouveau niveau remplace la population enregistrée de ce bot, s’il en a une. L’historique ne garde que les résultats enregistrés.',
   tab: 'La première génération remplace la population dans cet onglet uniquement. La sauvegarde reste intacte. L’historique ne permet pas de retrouver la progression non enregistrée.',
   recover: 'Pour continuer ce niveau, choisissez « Reprendre ce niveau ».', continue: 'Reprendre ce niveau',
   interrupted: 'Un nouveau niveau remplacera la sauvegarde après une génération. Vous pouvez aussi reprendre ce niveau.',
-  local: 'Les pilotes s’entraînent sur cet appareil.',
   intro: 'Comparez ensuite les champions dans une grotte inédite.',
-  chamber: 'Ils visent chaque point de contrôle lumineux dans l’ordre, puis l’arrivée. La hauteur des portes varie selon la salle.',
+  chamber: 'Les pilotes visent chaque point de contrôle lumineux dans l’ordre, puis l’arrivée. La hauteur des portes varie selon la salle.',
   starter: 'Pour cet échauffement, les portes occupent toute la hauteur de la grotte. Même les débutants peuvent finir.',
   loading: 'Préparation de la première grotte…', pilots: 'pilotes évalués', generation: 'Génération',
   complete: 'générations terminées', replace: 'Un nouvel essai remplacera ces résultats.', seed: 'Graine', training: 'entraînement',
@@ -92,16 +94,17 @@ const t = computed(() => props.lang === 'fr' ? {
   fixRewards: 'Fix reward values before starting',
   done: 'Training complete', cancelled: 'Training stopped', failed: 'Training interrupted',
   compare: 'Compare flights', start: 'Start training', pause: 'Pause training', resume: 'Resume', cancel: 'Stop', again: 'New run', next: 'Next level', retry: 'Try again',
-  inherit: 'Next level uses this bot’s learned population and your current settings.',
-  overwrite: 'The first saved generation replaces the previous population. History keeps results only.',
-  history: 'History keeps results only. After the first save you can’t restore the previous population.',
+  onward: '’s pilots keep what they’ve learned. Next level continues from them with your current settings.',
+  resuming: '’s pilots keep what they’ve learned. Resuming continues this level from the last complete generation.',
+  fresh: ' starts fresh, with random brains.', unnamed: 'Your bot',
+  overwrite: 'The first saved generation replaces the current pilots for good.',
+  lost: 'Once a new level saves, you can’t get the current pilots back.',
   retrySave: 'The first generation replaces this tab’s population. The game may retry saving automatically. The first successful save of the new level replaces this bot’s stored population, if any. History keeps saved results only.',
   tab: 'The first generation replaces the population in this tab only. Any existing save stays unchanged. History can’t restore unsaved progress.',
   recover: 'To continue this level, choose Resume this level.', continue: 'Resume this level',
   interrupted: 'A new level replaces this save after one generation. You can also resume this level.',
-  local: 'Pilots practise on this device.',
   intro: 'Then compare the champions in an unseen cave.',
-  chamber: 'They aim for each glowing checkpoint in order, then the finish. Gate heights vary by chamber.',
+  chamber: 'Pilots aim for each glowing checkpoint in order, then the finish. Gate heights vary by chamber.',
   starter: 'This warm-up has full-height gates. Even untrained pilots can finish.',
   loading: 'Preparing the first cave…', pilots: 'pilots evaluated', generation: 'Generation',
   complete: 'generations complete', replace: 'A new run replaces these results.', seed: 'Seed', training: 'training',
@@ -109,10 +112,6 @@ const t = computed(() => props.lang === 'fr' ? {
   unusable: 'The save is damaged or comes from an incompatible version. It hasn’t been changed.',
   keep: 'You can keep it and start a new bot from the Bot tab.', other: 'Choose another bot or start a new one in the Bot tab.',
   failure: 'Check that your browser allows WebAssembly and workers, then try again.',
-})
-const summary = computed(() => {
-  if (session.phase === 'ready') return session.memory.selected ? t.value.inherit : t.value.local
-  return completed.value + '/' + total.value + ' ' + t.value.complete
 })
 const offerComparison = computed(() => !props.comparing && !session.active && !!session.snapshot?.comparison)
 // An interrupted level is the likeliest thing to continue, so it takes the main button.
@@ -133,16 +132,18 @@ const nextLevel = computed(() => {
   const saved = memory.selected
   if (!saved || session.active || session.incompatibleSave) return
   const recovery = saved.done ? '' : t.value.recover
+  // What the next flights build on. It never promises better ones: caves and rewards can change.
+  const from = saved.done ? t.value.onward : t.value.resuming
   // An outstanding retry still has the unsaved copy until the write commits.
   if (canRetrySave(memory) || (memory.status === 'saving' && memory.unsaved?.includes(saved.id))) {
-    return { warning: t.value.retrySave, recovery }
+    return { from, warning: t.value.retrySave, recovery }
   }
-  if (memory.status === 'tab') return { warning: t.value.tab, recovery }
+  if (memory.status === 'tab') return { from, warning: t.value.tab, recovery }
   if (!saved.done && session.phase !== 'failed') {
     // The loss comes first, so a small screen never cuts it off.
-    return { warning: t.value.interrupted, recovery: t.value.history }
+    return { from, warning: t.value.interrupted, recovery: t.value.lost }
   }
-  return { warning: t.value.overwrite, recovery }
+  return { from, warning: t.value.overwrite, recovery }
 })
 // Progress that only this tab holds. The panel with the details may be closed or behind another tab.
 const unsaved = computed(() => unsavedReason(session))
@@ -218,7 +219,7 @@ watch(() => session.phase, async phase => {
       <template v-else>
         <span v-if="session.phase === 'failed'" role="alert">{{ t.failure }} {{ session.error }}</span>
         <span v-if="nextLevel" :id="noticeId" data-testid="next-level-notice" aria-live="polite" aria-atomic="true">
-          <span v-if="session.phase !== 'ready'" class="hint">{{ t.inherit }}</span> <strong>{{ nextLevel.warning }}</strong> {{ nextLevel.recovery }}
+          <span class="more"><bdi>{{ session.name }}</bdi>{{ nextLevel.from }}</span> <strong>{{ nextLevel.warning }}</strong> {{ nextLevel.recovery }}
         </span>
         <template v-else-if="session.phase !== 'failed'">{{ t.replace }}</template>
         <!-- Outside the live text, and away from the buttons that start a flight. -->
@@ -256,8 +257,9 @@ watch(() => session.phase, async phase => {
             <b data-testid="dock-generation">{{ t.generation }} {{ Math.min(completed + 1, total) }}/{{ total }}</b>
             <span>{{ measured }}/{{ population }} {{ t.pilots }}</span>
           </p>
-          <p v-else-if="summary" :class="{ told: nextLevel }">{{ summary }}<template v-if="session.phase !== 'ready'"> · <span data-testid="run-seed" :data-seed="session.seed">{{ t.seed }} {{ session.seed }} ({{ t.training }})</span></template>
-            <span v-else-if="!session.memory.selected" class="hint">{{ ' ' + introduction }}</span></p>
+          <p v-else-if="session.phase !== 'ready'" :class="{ told: nextLevel }">{{ completed }}/{{ total }} {{ t.complete }} · <span data-testid="run-seed" :data-seed="session.seed">{{ t.seed }} {{ session.seed }} ({{ t.training }})</span></p>
+          <!-- Nothing is known about the bot until the saves have been read. -->
+          <p v-else-if="!session.memory.selected && session.memory.status !== 'loading'"><bdi>{{ session.name || t.unnamed }}</bdi>{{ t.fresh }}<span class="hint">{{ ' ' + introduction }}</span></p>
           <slot name="after" />
         </div>
         <slot name="pace" />
@@ -322,9 +324,10 @@ progress::-moz-progress-bar { background: var(--cyan); }
 h1 { margin: 0; font: italic 900 1.42rem/1.1 var(--display); text-wrap: balance; }
 h1:focus { outline: none; box-shadow: none; }
 bdi { color: var(--amber); }
+:is(.notice, .report p) bdi { color: white; }
 .report p, .report :slotted(.line) { margin: .3rem 0 0; color: var(--muted); font-size: .84rem; line-height: 1.35; }
 /* Explanations only. Warnings stay on every screen: RunControls.test.ts reads this rule. */
-@media (max-width: 30rem) { .hint { display: none; } [data-phase=ready] .told { display: none; } }
+@media (max-width: 30rem) { .hint { display: none; } }
 .count { display: flex; flex-wrap: wrap; gap: 0 .8rem; font-variant-numeric: tabular-nums; }
 .count b { color: white; }
 .actions { flex: 0 1 auto; display: flex; align-items: center; gap: .65rem; flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
@@ -396,7 +399,7 @@ button:disabled { opacity: .55; box-shadow: none; }
     container: run / size; grid-area: run; position: sticky; top: 0; align-self: start; display: flex; flex-direction: column;
     height: calc(100dvh - var(--mast)); overflow-y: auto; background: var(--deck);
   }
-  .openers, .hint, .notice .more, [data-phase=ready] .told { display: none; }
+  .openers, .hint, .notice .more { display: none; }
   .notice { padding: .45rem .75rem; font-size: .78rem; line-height: 1.35; }
   .dock { flex: 1 0 auto; grid-template-columns: minmax(0, 1fr); }
   .pod { flex-flow: column; align-items: stretch; justify-content: space-between; gap: .5rem; padding: .7rem .75rem .75rem; }

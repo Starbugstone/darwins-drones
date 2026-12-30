@@ -47,28 +47,29 @@ function nextLevelNotice(html: string, state = 'saved') {
 }
 
 it.each([
-  ['en', 'Pilots practise on this device. They aim for each glowing checkpoint'],
-  ['fr', 'Les pilotes s’entraînent sur cet appareil. Ils visent chaque point de contrôle'],
+  ['en', 'Pip starts fresh, with random brains. Pilots aim for each glowing checkpoint'],
+  ['fr', 'Pip part de zéro, avec des cerveaux aléatoires. Les pilotes visent chaque point de contrôle'],
 ] as const)('separates the two sentences a new player reads first in %s', async (lang, words) => {
   expect((await render(lang)).replace(/<[^>]*>/g, '')).toContain(words)
 })
 
 it.each([
-  ['en', 'Next level', 'learned population', 'current settings', 'first saved generation replaces the previous population',
-    'History keeps results only', 'Resume this level', 'in this tab only'],
-  ['fr', 'Niveau suivant', 'population entraînée', 'réglages actuels', 'première génération sauvegardée remplace la population précédente',
-    'L’historique ne garde que les résultats', 'Reprendre ce niveau', 'dans cet onglet uniquement'],
-] as const)('explains what Next level replaces after completion, reload or failure in %s',
-  async (lang, next, learned, settings, overwrite, history, resume, tab) => {
+  ['en', 'Next level', 'pilots keep what they’ve learned', 'Next level continues from them with your current settings', 'first saved generation replaces the current pilots for good',
+    'Resuming continues this level from the last complete generation', 'you can’t get the current pilots back', 'Resume this level', 'in this tab only'],
+  ['fr', 'Niveau suivant', 'garde ses acquis', 'le niveau suivant part de ses pilotes entraînés, avec vos réglages actuels', 'première génération sauvegardée remplace définitivement les pilotes actuels',
+    'La reprise continue ce niveau après la dernière génération terminée', 'les pilotes actuels seront perdus', 'Reprendre ce niveau', 'dans cet onglet uniquement'],
+] as const)('explains what Next level builds on and replaces after completion, reload or failure in %s',
+  async (lang, next, learned, onward, overwrite, resuming, lost, resume, tab) => {
     const session = selectBot(true)
     for (const phase of ['done', 'ready', 'failed'] as const) {
       session.phase = phase
       const html = await render(lang)
       expect(html).toContain(next)
       const notice = nextLevelNotice(html)
-      for (const part of [overwrite, history]) expect(notice).toContain(part)
-      for (const part of [learned, settings]) expect(phase === 'ready' ? html : notice).toContain(part)
-      expect(notice).not.toContain(resume)
+      for (const part of [learned, onward, overwrite]) expect(notice).toContain(part)
+      // Said once, beside the warning. The dock doesn't repeat it.
+      expect(html.split(learned)).toHaveLength(2)
+      for (const part of [resume, resuming]) expect(notice).not.toContain(part)
     }
 
     selectBot(false)
@@ -77,10 +78,10 @@ it.each([
     expect(failed).toContain('role="alert"')
     expect(failed).toContain(session.error)
     const notice = nextLevelNotice(failed)
-    for (const part of [overwrite, history, resume]) expect(notice).toContain(part)
+    for (const part of [learned, resuming, overwrite, resume]) expect(notice).toContain(part)
     session.phase = 'cancelled'
     const stopped = nextLevelNotice(await render(lang))
-    for (const part of [learned, history, lang === 'en' ? 'also resume this level' : 'aussi reprendre ce niveau']) {
+    for (const part of [learned, resuming, lost, lang === 'en' ? 'also resume this level' : 'aussi reprendre ce niveau']) {
       expect(stopped).toContain(part)
     }
     for (const issue of ['conflict', 'incompatible'] as const) {
@@ -93,6 +94,29 @@ it.each([
     }
     expect(session.config).toMatchObject({ population: 16, weights: { time: -.5 } })
     expect(startTraining).not.toHaveBeenCalled()
+  })
+
+it.each([
+  ['en', 'Nova’s pilots keep what they’ve learned.', 'Kite starts fresh, with random brains.', 'Your bot starts fresh', /better|improve|smarter/i],
+  ['fr', 'Nova garde ses acquis', 'Kite part de zéro, avec des cerveaux aléatoires.', 'Votre bot part de zéro', /meilleur|progress|amélior/i],
+] as const)('says by name whether training starts from learned pilots or random brains, without promising more, in %s',
+  async (lang, learned, fresh, unnamed, promise) => {
+    const words = async () => (await render(lang)).replace(/<[^>]*>/g, '').replace(/\s+/g, ' ')
+    const session = useSession()
+    session.draftName = 'Kite'
+    expect(await words()).toContain(fresh)
+    session.draftName = ''
+    expect(await words()).toContain(unnamed)
+    // Until the saves are read, this could still be a trained bot.
+    session.memory = { ...session.memory, status: 'loading' }
+    expect(await words()).not.toContain(unnamed)
+    selectBot(true)
+    session.memory = { ...session.memory, selected: { ...session.memory.selected!, name: 'Nova' } }
+    for (const done of [true, false]) {
+      session.memory = { ...session.memory, selected: { ...session.memory.selected!, done } }
+      expect(await words()).toContain(learned)
+      expect(await words()).not.toMatch(promise)
+    }
   })
 
 it.each([
@@ -237,9 +261,9 @@ function onPhone(html: string) {
 }
 
 it.each([
-  ['en', 'A new level replaces this save after one generation. You can also resume this level.', 'first saved generation replaces the previous population',
+  ['en', 'A new level replaces this save after one generation. You can also resume this level.', 'first saved generation replaces the current pilots for good',
     'To continue this level, choose Resume this level.', 'first successful save of the new level replaces', 'Any existing save stays unchanged'],
-  ['fr', 'Un nouveau niveau remplacera la sauvegarde après une génération. Vous pouvez aussi reprendre ce niveau.', 'première génération sauvegardée remplace la population précédente',
+  ['fr', 'Un nouveau niveau remplacera la sauvegarde après une génération. Vous pouvez aussi reprendre ce niveau.', 'première génération sauvegardée remplace définitivement les pilotes actuels',
     'Pour continuer ce niveau, choisissez « Reprendre ce niveau ».', 'première sauvegarde du nouveau niveau remplace', 'La sauvegarde reste intacte'],
 ] as const)('keeps every replacement warning on a phone in %s', async (lang, interrupted, overwrite, recover, retry, tab) => {
   const phone = async () => onPhone(await render(lang))

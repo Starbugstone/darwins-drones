@@ -78,6 +78,8 @@ If older bots remain, **Or bring back an older bot** offers them. If your bot ch
 
 **Resume this level** and **Next level** use the latest checkpoint in this tab, even if the browser has yet to save it. After a reload, only the last successful save is available.
 
+The notice above **Next level** says which case applies, with your bot's name. Each level trains the same line of pilots further, but nothing guarantees a better flight. Every generation flies three new caves, and new reward settings can lead the pilots elsewhere. [Compare champions on the same test caves](first-run.md#check-for-improvement-on-fresh-caves) to see whether training helped.
+
 You can choose **Next level** after stopping an unfinished level. The first checkpoint of the new level replaces the previous population in this tab. The first successful write, including an automatic retry, replaces the stored population. If another tab changed the save, training stops here and [only a reload](#what-to-do-if-a-save-fails) opens the saved version.
 
 History keeps the previous level's saved results. You cannot restore its pilots from those results or recover unsaved generations you left behind.

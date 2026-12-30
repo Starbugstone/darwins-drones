@@ -221,10 +221,18 @@ async function replacementNotice(page, fr, complete = true) {
   const text = await notice.innerText()
   assert.match(text, fr ? /remplac/i : /replac/i)
   assert.match(text, fr ? /génération/i : /generation/i)
-  const warning = fr ? 'La première génération sauvegardée remplace la population précédente.'
-    : 'The first saved generation replaces the previous population.'
-  if (complete) assert(text.includes(warning))
-  assert(text.includes(fr ? 'L’historique ne garde que les résultats.' : 'History keeps results only.'))
+  const warning = complete
+    ? fr ? 'La première génération sauvegardée remplace définitivement les pilotes actuels.' : 'The first saved generation replaces the current pilots for good.'
+    : fr ? 'Dès la première sauvegarde du nouveau niveau, les pilotes actuels seront perdus.' : 'Once a new level saves, you can’t get the current pilots back.'
+  assert(text.includes(warning))
+  // What the bot keeps comes first, by name. Small phones, and phones held sideways, leave it out.
+  const learned = notice.locator('.more')
+  const { width, height } = page.viewportSize()
+  const large = await page.evaluate(() => document.documentElement.hasAttribute('data-large'))
+  const room = width < 544 ? height > (large ? 832 : 704) : height > 528
+  assert.equal(await learned.isVisible(), room)
+  const { name } = await selectedBot(page)
+  if (room) assert((await learned.innerText()).startsWith(name + (fr ? ' garde ses acquis' : '’s pilots keep what they’ve learned.')))
   return text
 }
 
