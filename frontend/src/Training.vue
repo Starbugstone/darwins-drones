@@ -171,8 +171,8 @@ async function openBot() {
   await nextTick()
   botPanel.value?.showStatus()
 }
-// The place is free again. Keep the Bot panel open on the new bot's name.
-async function released() {
+// The place is free again, or the new bot's name isn't valid. Open the Bot panel on the name.
+async function nameBot() {
   await show('bot')
   await nextTick()
   botPanel.value?.nameBot()
@@ -373,7 +373,7 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
           </ResultsPanel>
         </div>
         <div v-show="shownPanel === 'bot'" id="panel-bot" role="tabpanel" aria-labelledby="tab-bot">
-          <BotMemory ref="botPanel" :lang @resume="recover" @released="released" @tab-only="controls?.focus()">
+          <BotMemory ref="botPanel" :lang @resume="recover" @released="nameBot" @tab-only="controls?.focus()">
             <button v-if="savedLook" type="button" class="apply-look" data-testid="bot-look"
               :disabled="!session.available" :aria-disabled="matchesWorkshop" @click="applyWorkshop">
               <Icon v-if="matchesWorkshop" name="check" />{{ matchesWorkshop ? t.applied : t.apply }}
@@ -384,13 +384,13 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
     </aside>
 
     <RunControls ref="controls" :config="plan" :lang :comparing @compare="openComparison" @recover="recover"
-      :pending-setup="setup?.pendingSetup" @fix-setup="fix('setup')"
+      @fix-name="nameBot" :pending-setup="setup?.pendingSetup" @fix-setup="fix('setup')"
       :invalid-rewards="setup?.invalidRewards" @fix-rewards="fix('rewards')" :bot-open="drawer && shownPanel === 'bot'" @open-bot="openBot">
       <button id="open-bot" type="button" class="opener badge" :aria-expanded="shownPanel === 'bot'" aria-controls="deck-panel" @click="openPanel('bot')">
         <span v-if="unopened"><strong>{{ guest.status === 'choose' ? t.pick : t.unread }}</strong></span>
         <template v-else>
         <Portrait :look :label="portraitAlt" data-testid="bot-portrait" />
-        <span><strong><bdi>{{ session.name || 'Pip' }}</bdi></strong>
+        <span><strong><bdi>{{ session.name || t.tabs.bot }}</bdi></strong>
           <small>{{ session.memory.selected ? session.memory.selected.total + ' ' + lifetimeWords(session.memory.selected.total, lang, true) : t.fresh }}</small>
           <small :class="{ warn: saved.alert }">{{ saved.text }}</small></span>
         </template>

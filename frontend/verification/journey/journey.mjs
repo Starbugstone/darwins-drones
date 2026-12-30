@@ -1400,6 +1400,7 @@ async function chamber(page, run) {
 
   // Start the editable course with an independent identity and a clean history.
   await release(page, run, run.initialBot)
+  await fixName(page, run)
   await bot(page, 'name').fill('Kite')
   if (!run.fallback) {
     await brainPage(page, run, 'Kite')
@@ -2413,6 +2414,21 @@ async function releaseWhileTraining(page, run, first, second, archive) {
     await stale.close()
     await page.bringToFront()
   }
+}
+
+// Without a name nothing can start. The dock says so and opens the field, even from another panel.
+async function fixName(page, run) {
+  const field = bot(page, 'name')
+  await field.fill(' ')
+  await openPanel(page, 'plan')
+  assert(await action(page).isDisabled(), 'A bot without a name can train')
+  const title = await page.getByTestId('dock').locator('h1').innerText()
+  assert(!title.includes('Pip'), 'The dock names a bot that has no name')
+  const fix = page.getByTestId('fix-name').and(button(page, run.fr ? 'Corriger le nom du bot' : 'Fix the bot’s name'))
+  if (run.fr) await fix.tap()
+  else await fix.press('Enter')
+  await field.and(page.locator(':focus')).waitFor()
+  assert.equal(await field.getAttribute('aria-invalid'), 'true')
 }
 
 async function savedBots(page, run) {

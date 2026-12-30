@@ -198,6 +198,7 @@ Use these labels when you select **FR**.
 | **New best progress**, **First pass of each checkpoint**, **Finish** | **Record de progression**, **Premier passage à chaque point de contrôle**, **Arrivée** |
 | **Change sign for Elapsed time** | **Changer le signe de Temps écoulé** |
 | **Penalty**, **Reward**, **Check values** | **Malus**, **Bonus**, **Valeurs à vérifier** |
+| **Fix the bot’s name** | **Corriger le nom du bot** |
 | **Fix reward values before starting** | **Corriger les récompenses avant de démarrer** |
 | **Restore preset · Balanced** | **Rétablir le profil · Équilibre** |
 | **Latest validation**, **Starting population** | **Dernière validation**, **Population de départ** |

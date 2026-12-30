@@ -39,7 +39,7 @@ const meta = computed(() => session.memory.selected)
 const saved = computed(() => saveLabel(session, guest.status, props.lang))
 // A save that did not open has no name to show, unless the store could read it.
 const title = computed(() => meta.value?.name ?? session.guestSlot?.incompatible?.name
-  ?? (guest.status === 'blocked' ? t.value.unread : session.name || 'Pip'))
+  ?? (guest.status === 'blocked' ? t.value.unread : session.name || 'Bot'))
 // KeepAlive keeps this page mounted. Close the inspection whenever it is off screen.
 const active = ref(true)
 const content = ref<HTMLElement>()

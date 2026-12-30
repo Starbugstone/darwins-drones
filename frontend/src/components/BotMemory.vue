@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, useId, watch } from 'vue'
 import { useSession } from '../session'
 import { botName, canRetrySave, needsReload, screensFor } from '../bot-ui/memory'
 import type { Lang } from '../types'
@@ -30,12 +30,18 @@ const stuck = computed(() => needsReload(session.memory))
 const unsaved = computed(() => session.memory.unsaved ?? [])
 const offered = computed(() => slot.value?.tabOnly === 'offered')
 defineExpose({
-  nameBot: () => input.value?.select(),
+  nameBot,
   showStatus() {
     status.value?.scrollIntoView({ block: 'center' })
     status.value?.focus({ preventScroll: true })
   },
 })
+// Selecting the text doesn't move focus in every browser.
+function nameBot() {
+  input.value?.focus()
+  input.value?.select()
+}
+const invalidId = useId()
 const value = computed({
   get: () => editing.value ? draft.value : session.draftName,
   set: (name: string) => {
@@ -144,7 +150,7 @@ async function editName() {
   draft.value = bot.value?.name ?? ''
   editing.value = true
   await nextTick()
-  input.value?.select()
+  nameBot()
 }
 
 async function closeEditor(apply: boolean) {
@@ -159,7 +165,7 @@ async function newBot() {
   editing.value = false
   await session.chooseBot('')
   await nextTick()
-  input.value?.select()
+  nameBot()
 }
 function released() {
   editing.value = false
@@ -189,10 +195,10 @@ watch(() => session.active, () => { editing.value = false })
       <label class="row">
         <span>{{ t.label }}</span>
         <input ref="input" v-model="value" type="text" dir="auto" data-testid="bot-name" autocomplete="off"
-          :aria-invalid="!botName(value)" :disabled="session.active"
+          :aria-invalid="!botName(value)" :aria-describedby="botName(value) ? undefined : invalidId" :disabled="session.active"
           @keydown.enter.prevent="editing && closeEditor(true)" @keydown.esc="undoOnEscape($event, editing, () => closeEditor(false))">
       </label>
-      <p v-if="!botName(value)" role="alert">{{ t.invalid }}</p>
+      <p v-if="!botName(value)" :id="invalidId" role="alert">{{ t.invalid }}</p>
       <div v-if="editing" class="row">
         <button data-testid="bot-apply" :disabled="!botName(value)" @click="closeEditor(true)">{{ t.apply }}</button>
         <button @click="closeEditor(false)">{{ t.cancel }}</button>

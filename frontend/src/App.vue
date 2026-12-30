@@ -85,7 +85,7 @@ watch(pageKey, async (_, previous) => {
       </RouterLink>
       <RouterLink :to="{ name: 'bot' }" class="bot-link" :class="{ on: pageKey === 'hub' }" :aria-current="pageKey === 'hub' ? 'page' : undefined">
         <span v-if="guest.status === 'choose'" class="pick">{{ t.pick }}</span>
-        <template v-else><Portrait :look="session.look" /><bdi>{{ session.name || 'Pip' }}</bdi></template>
+        <template v-else><Portrait :look="session.look" /><bdi>{{ session.name || 'Bot' }}</bdi></template>
       </RouterLink>
       <RouterLink :to="{ name: 'profile' }" class="profile-link" :class="{ on: pageKey === 'profile' }" :aria-label="t.profile" :aria-current="pageKey === 'profile' ? 'page' : undefined">
         <Icon name="profile" /><span>{{ t.profile }}</span>

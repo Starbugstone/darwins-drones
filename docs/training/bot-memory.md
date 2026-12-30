@@ -12,7 +12,7 @@ When you open the game, it loads your bot's checkpoint and chart without startin
 
 ### Rename a bot
 
-Name a new bot before its first run, in **Bot name** in the **Bot** panel. To rename it later:
+Name a new bot before its first run, in **Bot name** in the **Bot** panel. If the name is empty or invalid, **Start training** is off. Select **Fix the bot’s name** beside it to go to the field. To rename a bot later:
 
 1. Wait for training to end, or select **Stop**. You can't rename a bot while its level is running or paused.
 2. In the **Bot** panel, select **Rename**.

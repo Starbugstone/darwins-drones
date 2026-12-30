@@ -1,14 +1,19 @@
 import { readFileSync } from 'node:fs'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
-import { h } from 'vue'
+import { h, nextTick, ref, ssrContextKey } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { startTraining } from '../runtime'
 import { useSession } from '../session'
 import { defaultConfig, type Lang } from '../types'
+import { useBrowserTemplate } from '../workshop/browserTemplate'
+import { Item, renderer } from '../workshop/testPage'
+import BotMemory from './BotMemory.vue'
 import RunControls from './RunControls.vue'
 
 vi.mock('../runtime', () => ({ startTraining: vi.fn() }))
+useBrowserTemplate(RunControls, new URL('./RunControls.vue', import.meta.url))
+useBrowserTemplate(BotMemory, new URL('./BotMemory.vue', import.meta.url))
 
 beforeEach(() => {
   setActivePinia(createPinia())
@@ -155,6 +160,61 @@ it.each([
     expect(active).not.toContain('fix-setup')
     expect(active).not.toContain(rewards)
   }
+})
+
+const languages = ['en', 'fr'] as const
+it.each(languages)('says when only the name keeps a new bot from training in %s', async lang => {
+  const session = useSession()
+  const disabled = /<button[^>]*data-testid="training-action"[^>]* disabled/
+  const label = lang === 'en' ? 'Fix the bot’s name' : 'Corriger le nom du bot'
+  const title = (html: string) => html.match(/<h1.*?<\/h1>/s)![0].replace(/<[^>]*>/g, '').trim().replace(/\s+/g, ' ')
+  expect(title(await render(lang))).toBe(lang === 'en' ? 'Teach Pip to fly' : 'Entraînez Pip')
+  for (const name of ['', '   ', 'x'.repeat(25), 'Nova\u200b']) {
+    session.draftName = name
+    const html = await render(lang, 'seed', true)
+    expect(html).toMatch(disabled)
+    expect(html).toContain(label)
+    expect(title(html)).toBe(lang === 'en' ? 'Teach your bot to fly' : 'Entraînez votre bot')
+    // One thing to fix at a time, and the name comes first.
+    expect(html).not.toContain('fix-setup')
+  }
+  // A first run that ended before its first save leaves the name to edit.
+  session.phase = 'cancelled'
+  expect(await render(lang)).toContain(label)
+  session.phase = 'ready'
+  session.draftName = 'Nova'
+  const named = await render(lang)
+  expect(named).not.toMatch(disabled)
+  expect(named).not.toContain(label)
+  // A saved bot has a name of its own, whatever the empty field held.
+  session.draftName = ''
+  selectBot(true)
+  expect(await render(lang)).not.toContain(label)
+})
+
+it('leads from the dock to the name field and says what a name needs', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const session = useSession()
+  session.memory = { ...session.memory, guest: { status: 'empty', choices: [], archived: 0, memoryOnly: false } }
+  session.draftName = ''
+  const root = new Item(), panel = ref<InstanceType<typeof BotMemory>>()
+  const app = renderer.createApp({ render: () => [
+    h(BotMemory, { ref: panel, lang: 'en' }),
+    h(RunControls, { lang: 'en', config: session.config, comparing: false, onFixName: () => panel.value!.nameBot() }),
+  ] })
+  app.component('RouterLink', { render: () => null })
+  app.provide(ssrContextKey, {})
+  app.mount(root)
+  await nextTick()
+  const by = (id: string) => root.find(item => item.props['data-testid'] === id)!
+  const field = Object.assign(by('bot-name'), { select: vi.fn() })
+  by('fix-name').props.onClick()
+  // Selecting the text alone doesn't focus the field in every browser.
+  expect(field.focus).toHaveBeenCalledOnce()
+  expect(field.select).toHaveBeenCalledOnce()
+  expect(field.props['aria-invalid']).toBe(true)
+  expect(root.find(item => item.props.id === field.props['aria-describedby'])!.content).toContain('1–24 characters')
+  app.unmount()
 })
 
 /** The words left on a phone. Drops each element with a class that the component's styles hide, whatever the condition. */

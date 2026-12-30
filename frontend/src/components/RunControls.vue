@@ -19,7 +19,7 @@ const props = defineProps<{
   botOpen?: boolean
   pendingSetup?: 'seed' | 'budget'
 }>()
-const emit = defineEmits<{ compare: []; fixRewards: []; fixSetup: []; recover: []; openBot: [] }>()
+const emit = defineEmits<{ compare: []; fixName: []; fixRewards: []; fixSetup: []; recover: []; openBot: [] }>()
 const session = useSession()
 const guest = useGuestView()
 const slot = computed(() => guest.status)
@@ -47,7 +47,8 @@ const t = computed(() => props.lang === 'fr' ? {
     memoryOnly: 'Ce navigateur ne permet pas la sauvegarde. Votre bot reste dans cet onglet uniquement.',
     tabOnly: 'Vous jouez sans sauvegarder. Votre bot reste dans cet onglet uniquement.',
   }, risk: 'Si vous fermez ou actualisez cet onglet, vous la perdrez.', riskBot: 'Si vous fermez ou actualisez cet onglet, vous le perdrez.', openBot: 'Ouvrir Bot', reload: 'Recharger',
-  ready: 'Entraînez', suffix: '', returning: 'Continuer avec', running: 'Entraînement', paused: 'En pause',
+  ready: 'Entraînez', suffix: '', nameless: 'Entraînez votre bot', returning: 'Continuer avec', running: 'Entraînement', paused: 'En pause',
+  fixName: 'Corriger le nom du bot',
   fixSetup: { seed: 'Vérifier la graine du plan', budget: 'Vérifier le budget d’entraînement' },
   fixRewards: 'Corriger les récompenses avant de démarrer',
   done: 'Entraînement terminé', cancelled: 'Entraînement arrêté', failed: 'Entraînement interrompu',
@@ -82,7 +83,8 @@ const t = computed(() => props.lang === 'fr' ? {
     memoryOnly: 'This browser doesn’t allow saves. Your bot stays in this tab only.',
     tabOnly: 'You’re playing without saving. Your bot stays in this tab only.',
   }, risk: 'If you close or reload this tab, you’ll lose it.', riskBot: 'If you close or reload this tab, you’ll lose it.', openBot: 'Open Bot', reload: 'Reload',
-  ready: 'Teach', suffix: 'to fly', returning: 'Continue with', running: 'Training', paused: 'Training paused',
+  ready: 'Teach', suffix: 'to fly', nameless: 'Teach your bot to fly', returning: 'Continue with', running: 'Training', paused: 'Training paused',
+  fixName: 'Fix the bot’s name',
   fixSetup: { seed: 'Review plan seed', budget: 'Review training budget' },
   fixRewards: 'Fix reward values before starting',
   done: 'Training complete', cancelled: 'Training stopped', failed: 'Training interrupted',
@@ -112,6 +114,8 @@ const summary = computed(() => {
 const offerComparison = computed(() => !props.comparing && !session.active && !!session.snapshot?.comparison)
 // An interrupted level is the likeliest thing to continue, so it takes the main button.
 const interrupted = computed(() => !session.active && session.canStart && !session.incompatibleSave && !!session.memory.selected && !session.memory.selected.done)
+// A new bot can't start until its name is valid. The field may be in a closed panel.
+const nameless = computed(() => !session.active && !session.name)
 const blocked = computed(() => !session.canStart || !!props.pendingSetup || !!props.invalidRewards)
 const introduction = computed(() => {
   const style = props.config.style
@@ -234,8 +238,9 @@ watch(() => session.phase, async phase => {
       <div v-else class="pod">
         <div class="report">
           <h1 ref="heading" tabindex="-1" :aria-live="session.phase === 'ready' ? 'off' : 'polite'" aria-atomic="true">
-            <template v-if="session.phase === 'ready'">
-              {{ session.memory.selected ? t.returning : t.ready }} <bdi>{{ session.name || 'Pip' }}</bdi>
+            <template v-if="session.phase === 'ready' && nameless">{{ t.nameless }}</template>
+            <template v-else-if="session.phase === 'ready'">
+              {{ session.memory.selected ? t.returning : t.ready }} <bdi>{{ session.name }}</bdi>
               {{ session.memory.selected ? '' : t.suffix }}
             </template>
             <template v-else-if="session.active">{{ t[session.phase] }} · <bdi>{{ session.name }}</bdi></template>
@@ -256,7 +261,8 @@ watch(() => session.phase, async phase => {
           <button v-if="offerComparison" type="button" :class="interrupted ? 'quiet' : 'launch'" @click="emit('compare')">
             <Icon name="play" />{{ t.compare }}
           </button>
-          <button v-if="pendingSetup && !session.active" type="button" class="fix"
+          <button v-if="nameless" type="button" class="fix" data-testid="fix-name" @click="emit('fixName')">{{ t.fixName }}</button>
+          <button v-else-if="pendingSetup && !session.active" type="button" class="fix"
             data-testid="fix-setup" :data-pending="pendingSetup" @click="emit('fixSetup')">
             {{ t.fixSetup[pendingSetup] }}
           </button>
