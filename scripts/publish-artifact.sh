@@ -14,9 +14,13 @@ esac
 [[ "$sha" =~ ^[a-f0-9]{40}$ ]] || { echo 'Need a full commit SHA.' >&2; exit 1; }
 
 remote_head() { git ls-remote --exit-code origin "refs/heads/$1" | cut -f1; }
+require_current_source() {
+  local head
+  head=$(remote_head "$source_branch") # A separate assignment, so a failed lookup stops the script.
+  [[ "$head" == "$sha" ]] || { echo "$source_branch has moved past $sha; nothing published."; exit 0; }
+}
 # A re-run of an old workflow must not put an old commit back.
-head=$(remote_head "$source_branch") # A separate assignment, so a failed lookup stops the script.
-[[ "$head" == "$sha" ]] || { echo "$source_branch has moved past $sha; nothing published."; exit 0; }
+require_current_source
 
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
@@ -32,7 +36,7 @@ if [[ "$source_branch" == develop ]]; then
   archive=${3:?Preprod requires web.tar}
   [[ -f "$archive" && ! -L "$archive" ]] || { echo 'Expected a regular web.tar.' >&2; exit 1; }
   cp -- "$archive" "$work/web.tar"
-  reviewed=e8896f481dde3bbbc704df5fcdb0e6edb27c96b8a87aba0e1f30a6a768eae0b6
+  reviewed=6fe0124c8bc7639cc3bdcd2c6af6973b69fa01822da1dc257189c39b4bd1ef6c
   [[ "$(sha256sum < "$work/web.tar")" == "$reviewed  -" ]] || {
     echo 'Preprod requires the reviewed web archive. See docs/deployment.md.' >&2; exit 1
   }
@@ -40,7 +44,7 @@ if [[ "$source_branch" == develop ]]; then
   tar -xf "$work/web.tar" -C "$work/public"
   git --work-tree="$work" add -f -- public/index.html public/assets
   git update-index --add --cacheinfo 100644 "$(git rev-parse "$sha:site/.htaccess")" public/.htaccess
-  [[ "$(git write-tree --prefix=public/)" == 227e6387603cd162880a993dfa3df9e47f34b760 ]] || {
+  [[ "$(git write-tree --prefix=public/)" == e2213f59ae5baf48c1f73625ff4a11530e7b56af ]] || {
     echo 'Unexpected preprod public tree.' >&2; exit 1
   }
 else
@@ -56,6 +60,8 @@ if previous=$(remote_head "$deploy_branch"); then
   parent=(-p "$previous")
 fi
 commit=$(git commit-tree "$tree" "${parent[@]}" -m "Artifact of $source_branch at $sha")
+# The preprod source can advance while we verify and assemble the web archive.
+if [[ "$source_branch" == develop ]]; then require_current_source; fi
 # Never forced: if another run published first, this one fails instead of overwriting it.
 git push --quiet origin "$commit:refs/heads/$deploy_branch"
 echo "Published $sha to $deploy_branch as $commit."
