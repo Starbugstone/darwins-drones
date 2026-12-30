@@ -21,26 +21,17 @@ If you have the older layout, you can keep playing. To use the screens in these 
 
 If you built the game, use the commit that the [build guide](build.md#prepare-a-private-build-directory) printed. For preprod, start from the site itself.
 
-1. Open [`/release.txt`](https://preprod.darwins-drones.starbugstone.com/release.txt). Copy the first 40 characters. They name the commit that deployed the site, which can be newer than the game.
-2. In a clone of this repository, put that commit between the quotes and run this block.
+1. Open [`/release.txt`](https://preprod.darwins-drones.starbugstone.com/release.txt). Copy the first 40 characters. They name the commit that the game was built from.
+2. In a clone of this repository, put that commit between the quotes and run this block. It lists what has changed in the game since the version these guides describe.
 
 	```sh
 	deployed=''
 	git fetch origin develop
-	git show "${deployed:?Paste the commit from release.txt}:scripts/build-preprod.sh" | grep '^revision='
+	git log --oneline 099b22c7b94df1ef35c72c2a01b1512261e7a464.."${deployed:?Paste the commit from release.txt}" -- \
+		engine frontend/src arcade workshop-preview profile-preview
 	```
 
-3. Compare the result with the commits below.
-
-| Game source | Version |
-| --- | --- |
-| `c91899a017e51726268e0fa40181c6942fb61261` | The newer layout, with Pip in 3D and locked rewards in **Workshop** |
-| `099b22c7b94df1ef35c72c2a01b1512261e7a464` | The newer layout described here |
-| `914cf3692be9328b257d3c8c479bc3e7add41040` | The first playable game, with the older layout |
-
-If step 2 prints nothing, or a commit that isn't listed, go by the links at the top of the page.
-
-The deployment guide at the deploying commit names the same source under [Keeping the preview fixed](../deployment.md#keeping-the-preview-fixed). The copy on another branch can name a game that isn't on the site yet. These steps also work after a rollback, because each release keeps its own marker.
+These steps also work after a rollback, because each release keeps its own marker. Preprod served a [pinned version](../deployment.md#how-a-game-reaches-preprod) until 30 December 2026. If the marker starts with `97299e27` or an older commit, its `scripts/build-preprod.sh` names the game's source after `revision=`.
 
 ## Find the newer screens
 

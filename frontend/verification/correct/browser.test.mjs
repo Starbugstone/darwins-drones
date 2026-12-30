@@ -126,8 +126,8 @@ describe('browser runs', () => {
 
   it.each([
     ['missing', "      CHROME_BIN: ''\n", ''],
-    ['set in one step only', /( {6}CHROME_BIN: ''\n)([^]*?RUSTUP_TOOLCHAIN: '1.85.0'\n)/, "$2          CHROME_BIN: ''\n"],
-    ['overridden in a step', "          RUSTUP_TOOLCHAIN: '1.85.0'\n", '$&          CHROME_BIN: /usr/bin/google-chrome\n'],
+    ['set in one step only', /( {6}CHROME_BIN: ''\n)([^]*? {10}PLAYWRIGHT_ROOT: .*\n)/, "$2          CHROME_BIN: ''\n"],
+    ['overridden in a step', / {10}PLAYWRIGHT_ROOT: .*\n/, '$&          CHROME_BIN: /usr/bin/google-chrome\n'],
     ['exported by a script', '          game="$RUNNER_TEMP/game"\n', '          export CHROME_BIN=/usr/bin/google-chrome\n$&'],
   ])('rejects a hosting job with CHROME_BIN %s', (_, from, to) => {
     const workflow = read('.github/workflows/ci.yml')

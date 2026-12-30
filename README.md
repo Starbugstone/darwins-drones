@@ -6,7 +6,7 @@ Train Pip to fly through cartoon caves. You choose the course and rewards. The p
 
 [Open the preprod game](https://preprod.darwins-drones.starbugstone.com/) in English or French. Training runs on your device and needs no account. Choose **Open chamber** for your first cave.
 
-Preprod serves a [pinned version](docs/deployment.md#keeping-the-preview-fixed), which can differ from the source you are reading. If the top of the page shows your bot's name, you have the newer layout, and the [player guides](docs/training/README.md) apply. If it shows **Workshop** instead, [see what the older game lacks and how to find its source](docs/training/README.md#which-version-you-are-playing).
+Preprod serves the [newest game on `develop`](docs/deployment.md#how-a-game-reaches-preprod) that passed its checks, which can differ from the source you are reading. If the top of the page shows your bot's name, you have the newer layout, and the [player guides](docs/training/README.md) apply. If it shows **Workshop** instead, [see what the older game lacks and how to find its source](docs/training/README.md#which-version-you-are-playing).
 
 Use the same browser profile and preprod address to return to a saved bot. Clearing site data removes your saves. The offline copy has separate storage.
 

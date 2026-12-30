@@ -100,6 +100,29 @@ describe.skipIf(!workflows.includes(game) && !process.env.CI)('pull request chec
   })
 
   const hosting = '.github/workflows/ci.yml'
+
+  // GitHub blocks every merge into develop until checks with exactly these names pass.
+  // A name line or a matrix changes the name it sees, and a path filter can leave it waiting for good.
+  const reports = (parsed, check) => parsed.jobs.some(({ name, job, steps }) => name === check &&
+    !job.name && !job.strategy && steps.length > 0 && steps.every(step => !step.paths))
+  const required = [['hosting', hosting], ['game', game]]
+
+  it.each(required)('report %s, which every merge into develop needs', (check, path) => {
+    expect(reports(parse(read(path)), check),
+      `Keep the ${check} job in ${path}, and run it on every pull request. To rename it, change the ruleset on develop first.`).toBe(true)
+  })
+
+  it.each(required.flatMap(([check, path]) => [
+    [check, 'under a new id', path, `\n  ${check}:\n`, `\n  ${check}-checks:\n`],
+    [check, 'under a new name', path, `\n  ${check}:\n`, `\n  ${check}:\n    name: All checks\n`],
+    [check, 'once for each part of a matrix', path, `\n  ${check}:\n`, `\n  ${check}:\n    strategy:\n      matrix:\n        part: [1, 2]\n`],
+    [check, 'for some paths only', path, '  pull_request:\n', "  pull_request:\n    paths: ['frontend/**']\n"],
+  ]))('reject %s reported %s', (check, _, path, from, to) => {
+    const changed = read(path).replace(from, to)
+    expect(changed, 'The file no longer has this text. Update the example.').not.toBe(read(path))
+    expect(reports(parse(changed), check)).toBe(false)
+  })
+
   const step = '          bash tests/o2switch/site-test.sh preprod "$game"'
   const gate = "if: env.PREPROD == 'true'\n        env:"
   it.each([

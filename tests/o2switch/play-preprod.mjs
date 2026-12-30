@@ -18,26 +18,49 @@ if (process.argv.length !== 3) {
   for (const id of releases) assert.match(id, /^[a-f0-9]{40}-\d{14}-[a-f0-9]{8}$/)
   assert.equal(new Set(releases).size, 3)
 }
+// Every saved bot travels through these releases. The last one named in the log is where a failure happened.
+const route = [
+  [first, 'the first playable game'],
+  [prior, 'the game already on preprod'],
+  [candidate, 'the new release'],
+  [prior, 'the game already on preprod, after a rollback'],
+  [candidate, 'the new release, on return'],
+]
+let playing = ''
+let failed = ''
+let waiting = []
 const browser = await chromium.launch()
 try {
-  await profile(smoke)
+  if (root) nowPlaying('the new release, in an empty browser')
+  await profile('Empty browser', smoke)
   console.log('Chromium ' + browser.version() + ' passed credits, fonts, lazy training and bot recovery.')
   if (root) {
-    await profile(upgrade)
-    console.log('The bot, its look and the older bot survived the upgrade, a rollback and the return.')
+    await Promise.all([
+      profile('Bot chosen in the game already on preprod', (page, train) => upgrade(page, train, prior)),
+      profile('Bot chosen in the new release', (page, train) => upgrade(page, train, candidate)),
+    ])
+    console.log('Both bots, their looks and the older bots survived the upgrade, a rollback and the return.')
   }
+} catch (error) {
+  console.error('Stopped: ' + failed + (playing && ', while playing ' + playing) + '.')
+  throw error
 } finally {
   await browser.close()
 }
 
-async function profile(check) {
+function nowPlaying(label) {
+  playing = label
+  console.log('Now playing: ' + label + '.')
+}
+
+async function profile(name, check) {
   const context = await browser.newContext({ locale: 'en-US', serviceWorkers: 'block' })
   context.setDefaultTimeout(90_000)
   const errors = []
   const workerRequests = []
   const workers = []
   const expected = []
-  // Both earlier games ask for a worker file. Later builds start the worker from their own script.
+  // The first playable game asks for a worker file. Later games start the worker from their own script.
   const inline = 'Worker from the script'
   const source = worker => worker.url().startsWith('blob:' + base + '/') ? inline : worker.url()
   context.on('page', tab => {
@@ -130,6 +153,9 @@ async function profile(check) {
   try {
     await check(page, train, inspect)
     checkRequests()
+  } catch (error) {
+    failed ||= name
+    throw error
   } finally {
     await context.close()
   }
@@ -253,10 +279,27 @@ function firstPlayableView(bot) {
   return { ...bot, scores }
 }
 
-// Switch only the three-slot disposable installation. Keep one origin and
-// browser profile, and check the actual document as well as the release ID.
-async function switchRelease(page, id) {
-  execFileSync('php', ['tests/o2switch/site-command.php', root + '/control/config.json', base, 'rollback', id])
+// Switch only the three-slot disposable installation. Both profiles share it, so it moves on
+// only when each has finished with the release before.
+function nextRelease() {
+  return new Promise((resolve, reject) => {
+    waiting.push({ resolve, reject })
+    if (waiting.length < 2) return
+    const both = waiting
+    waiting = []
+    try {
+      const [id, label] = route.shift()
+      nowPlaying(label)
+      execFileSync('php', ['tests/o2switch/site-command.php', root + '/control/config.json', base, 'rollback', id])
+      for (const one of both) one.resolve(id)
+    } catch (error) {
+      for (const one of both) one.reject(error)
+    }
+  })
+}
+// Keep one origin and browser profile, and check the actual document as well as the release ID.
+async function openNextRelease(page) {
+  const id = await nextRelease()
   const marker = await page.request.get(base + '/release.txt')
   assert.equal(await marker.text(), id + '\n')
   const response = await (page.url() === 'about:blank' ? page.goto(base + '/') : page.reload())
@@ -318,10 +361,10 @@ async function worn(page) {
   await page.getByTestId('hub-look').and(page.locator('[aria-disabled=true]')).waitFor()
 }
 
-// Two bots in the first game, a choice and a saved look in the current one,
-// then the new release, a rollback to the current game and a return.
-async function upgrade(page, train) {
-  await switchRelease(page, first)
+// Two bots in the first playable game, then a choice and a saved look in `from`. The game on preprod
+// and the new release must both be able to do that, or the next game couldn't be rehearsed.
+async function upgrade(page, train, from) {
+  await openNextRelease(page)
   await page.locator('section.activity').waitFor()
   const chosen = await train(false, 'Orbit')
   await page.getByTestId('bot-new').click()
@@ -330,11 +373,7 @@ async function upgrade(page, train) {
   const inactive = await fingerprint(page, other.id)
   let save = await fingerprint(page, chosen.id)
 
-  await switchRelease(page, prior)
-  await page.getByTestId('bot-chooser').waitFor()
-  await chooseLegacy(page, [chosen, other], chosen)
-  let bot = await savedBot(page, true, chosen.name, chosen.total)
-  assert.deepEqual(firstPlayableView(bot), chosen)
+  let bot = null
   let kept = null
 
   // Nothing may move when a release opens saves it didn't write.
@@ -383,31 +422,45 @@ async function upgrade(page, train) {
     await unchanged()
   }
 
-  await page.reload()
-  await unchanged()
-  // Looks last beyond a reload only for a guest who asks this browser to remember them.
-  await visit(page, 'profile')
-  await page.locator('input[name=alias]').fill('Orion')
-  await page.locator('input[name=remember]').check()
-  await page.locator('[data-action=save-profile]').click()
-  await page.getByRole('heading', { name: 'Orion', exact: true }).waitFor()
-  await dress({ palette: 'lagoon', accessory: 'beret', expression: 'wink' })
-  await level()
+  async function start() {
+    await page.getByTestId('bot-chooser').waitFor()
+    await chooseLegacy(page, [chosen, other], chosen)
+    bot = await savedBot(page, true, chosen.name, chosen.total)
+    assert.deepEqual(firstPlayableView(bot), chosen)
+    await page.reload()
+    await unchanged()
+    // Looks last beyond a reload only for a guest who asks this browser to remember them.
+    await visit(page, 'profile')
+    await page.locator('input[name=alias]').fill('Orion')
+    await page.locator('input[name=remember]').check()
+    await page.locator('[data-action=save-profile]').click()
+    await page.getByRole('heading', { name: 'Orion', exact: true }).waitFor()
+    await dress({ palette: 'lagoon', accessory: 'beret', expression: 'wink' })
+    await level()
+  }
 
-  await switchRelease(page, candidate)
-  await unchanged()
-  // The new Workshop turns Pip in 3D and keeps every reward locked.
+  if (from === prior) {
+    await openNextRelease(page)
+    await start()
+  } else {
+    await nextRelease() // This player never opened that game.
+  }
+
+  await openNextRelease(page)
+  if (from === candidate) await start()
+  else await unchanged()
+  // Pip is on her turntable, and no release may unlock a reward.
   await visit(page, 'workshop')
   await page.getByTestId('view-front').waitFor()
-  assert.deepEqual(await page.getByTestId('rewards').locator('li').evaluateAll(cards => cards.map(card => card.dataset.state)),
-    ['locked', 'locked', 'locked'])
+  const rewards = await page.getByTestId('rewards').locator('li').evaluateAll(cards => cards.map(card => card.dataset.state))
+  assert(rewards.length && rewards.every(state => state === 'locked'), 'Unlocked reward: ' + rewards)
   await dress({ palette: 'orchid', accessory: 'crown', expression: 'wow' })
   await level()
 
-  await switchRelease(page, prior)
+  await openNextRelease(page)
   await unchanged()
   await level()
 
-  await switchRelease(page, candidate)
+  await openNextRelease(page)
   await unchanged()
 }

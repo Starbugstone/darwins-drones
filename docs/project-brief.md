@@ -331,7 +331,7 @@ The Workshop shows these rewards as locked, and nothing can grant one yet. The r
 | Status | What it covers |
 | --- | --- |
 | The game | [One active guest bot](training/bot-memory.md#one-bot-without-an-account), with older bots kept inactive, every starter look, and three locked rewards to try on |
-| Preprod | A [pinned version](deployment.md#keeping-the-preview-fixed) of the game, which can differ from this source. [Check the site itself](training/README.md#which-version-you-are-playing) before you say what it serves. |
+| Preprod | The [newest game on `develop`](deployment.md#how-a-game-reaches-preprod) that passed its checks, which can differ from this source. [Check the site itself](training/README.md#which-version-you-are-playing) before you say what it serves. |
 | Planned, not built | Accounts, private saves across devices, five garage slots, cosmetics granted by the server, and the championship |
 
 ### Inviting a guest to register

@@ -46,7 +46,7 @@ files() {
 }
 manifest() { files | (cd "$root" && xargs -0 sha256sum); }
 
-# Every file below a folder, in the format of preprod.sha256. Extra arguments go to find first.
+# The SHA-256 and path of every file below a folder. Extra arguments go to find first.
 inventory() { (cd "$1" && find . "${@:2}" -type f -printf '%P\0' | LC_ALL=C sort -z | xargs -0 sha256sum); }
 # The run's own copy of what manifest lists, with anything added to it since.
 copied() {
@@ -62,14 +62,6 @@ served() {
   (cd "$run/src/frontend/dist" && find . -type f -printf '%P\n') | LC_ALL=C sort | while IFS= read -r path; do
     printf '%s  %s\n' "$(curl -fsS --noproxy '*' --max-time 5 "$url$path" | sha256sum | cut -d ' ' -f 1)" "$path"
   done
-}
-# .htaccess comes from the hosting package, not from the build.
-hosted() {
-  if inventory "$run/src/frontend/dist" | cmp -s - <(grep -v '  \.htaccess$' "$run/src/tests/o2switch/preprod.sha256"); then
-    echo 'same files as the reviewed preprod inventory, with none missing or added'
-  else
-    echo 'differs from the reviewed preprod files; a pass here says nothing about preprod'
-  fi
 }
 
 load() {
@@ -101,7 +93,6 @@ healthy() {
     { echo "BAD      $url does not serve every file of this run's game"; return 1; }
   echo "ok       the Vue game is at $url"
   echo "offline  $run/src/frontend/dist-offline/index.html"
-  echo "hosted   $(hosted)"
 }
 
 engine() {
@@ -202,7 +193,7 @@ launch() {
     [[ -z $url ]] || break
     sleep 0.1
   done
-  printf 'url=%s\nhosted=%s\n' "$url" "$(hosted)" >>"$run/run.txt"
+  printf 'url=%s\n' "$url" >>"$run/run.txt"
   cp "$run/run.txt" "$evidence/run.txt"
   healthy
   echo "RUN=$run"

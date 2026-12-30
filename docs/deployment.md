@@ -5,7 +5,7 @@
 | preprod | `develop` | `deploy-preprod` | `https://preprod.darwins-drones.starbugstone.com` | `darwins-drones-preprod` |
 | production | `main` | `deploy-production` | `https://darwins-drones.starbugstone.com` | `darwins-drones-production` |
 
-Work lands on `develop` first. [Preprod](https://preprod.darwins-drones.starbugstone.com/) serves the [pinned game build](#keeping-the-preview-fixed). A new deployment can keep the same game. Production stays on the holding page even when `develop` merges into `main`.
+Work lands on `develop` first. [Preprod](https://preprod.darwins-drones.starbugstone.com/) serves [the newest game on `develop`](#how-a-game-reaches-preprod) that passed its checks. Production stays on the holding page even when `develop` merges into `main`.
 
 **Initial installation (29 December 2026)** — Dot installed both targets with the same static holding page and enabled polling with one cron job each. The host's other cron jobs were verified unchanged.
 
@@ -47,49 +47,82 @@ Check for **Saved here** in the **Bot** panel before closing. Training stops whe
 └── current -> releases/<active release>
 ```
 
-### Keeping the preview fixed
+### How a game reaches preprod
 
-Both targets require the original `site/` tree `d1901b4a097e4cde675937e3cb06ed4c123602b7`. On `main` and pull requests into it, CI tests production without a game build, archive or mock. Production publication reads only the holding site and installer from the source commit.
+Every push to `develop` that passes [CI](../.github/workflows/ci.yml) publishes the game built from that commit. Nothing is pinned, so a merged pull request needs no second one. If another push arrives first, only the newest commit is published. Pull requests into `develop` run the same checks and never publish.
 
-On `develop` and pull requests into it, the read-only hosting job also [builds the web game](../scripts/build-preprod.sh) from the frozen source `c91899a017e51726268e0fa40181c6942fb61261`. It uses Rust 1.85.0, wasm-bindgen 0.2.100, Node 24.19.0 and the locked dependencies. Future edits to the game do not change this preview. The release ID and `source.json` identify the **deploying commit**, which can be newer than the game source.
+GitHub merges a pull request into `develop` only when its `hosting` and `game` checks have passed on top of the latest `develop`. Nobody can bypass that rule, so the full [game checks](../.github/workflows/game-checks.yml) have always run on the files that get published. Keep both job names: without a check of that name, nothing can merge until the rule changes. [ci-reach.test.mjs](../frontend/verification/correct/ci-reach.test.mjs) checks them.
 
-1. [Package](../scripts/package-preprod.sh) all of `frontend/dist/` with sorted paths, fixed ownership and timestamps. The tar preserves modes. Its SHA-256 must equal `622f293fc6d400d8f119618f6651f8711718ad5981661444131d0c7f48df75eb`.
-2. The [disposable deployment](../tests/o2switch/site-test.sh) exercises the real publisher and controller. It checks every file against the [SHA-256 inventory](../tests/o2switch/preprod.sha256), compares Apache responses, [plays one generation and reloads a save](../tests/o2switch/play-preprod.mjs), then restores the previous game and the first playable one.
-3. Pull requests test the [raw tar transfer](https://github.com/actions/upload-artifact/tree/v7.0.2#permission-loss) by downloading the same run's archive and comparing it byte for byte. Only a successful push check on `develop` passes it to the publish job. The publisher checks the archive hash before extraction and verifies the final `public/` tree `51decc00ee1952234d8527c8f339b7579b030c34` before pushing. Its 3 regular files total 2,644,932 bytes including `.htaccess`. No build runs with write access or on the host.
+1. **Build twice.** The [build script](../scripts/build-preprod.sh) makes two clean copies of the commit, each with its own crates, packages and output. It uses Rust 1.85.0, wasm-bindgen 0.2.100, Node 24.19.0 and the locked dependencies. The two web archives must match byte for byte. No build runs with write access or on the host.
+2. **Check the archive.** The [archive rule](../scripts/check-web-archive.sh) allows one page of up to 640 KiB and one script of up to 4 MiB, each with a fixed path, mode, owner and time. Anything else stops the release, such as a link, hidden file, source map or separate worker. So does any marker of the local account client. The game may explain future accounts, but the opt-in local account build and its server must stay out of preprod.
+3. **Rehearse the release.** The [disposable deployment](../tests/o2switch/site-test.sh) runs the real publisher and controller, and compares every file that Apache serves with the second build. It then [plays the game and follows two saved bots](#rehearsing-the-upgrade-and-rollback) through an upgrade and a rollback.
+4. **Hand over.** The build job gives the publish job the archive's SHA-256 and the artifact that the rehearsal started from. The [publisher](../scripts/publish-artifact.sh) refuses any other archive, applies the archive rule again before it unpacks anything, and stops if `deploy-preprod` has moved since the rehearsal. Pull requests test the [raw tar transfer](https://github.com/actions/upload-artifact/tree/v7.0.2#permission-loss) by downloading the same run's archive and comparing it byte for byte.
 
-A missing script, separate worker, source map, hidden entry, link, mode change or different build output stops publication. For a new game release, pin the reviewed commit on `develop` in the build script. Review the archive hash and public tree in the publisher, the inventory and the fixture’s `payload` together. Keep the fixture’s `prior_tree` at the fallback below. If the one-day Actions artifact expires, rerun the full workflow on the current head to rebuild it.
+A push that changes nothing in `public/` or the installer publishes nothing, so a change to the documents doesn't use one of the three releases on the host. `/release.txt` and `source.json` name **the last commit that changed what preprod serves**, which can be older than `develop`.
+
+If a deployment fails on the host, preprod stays on the old game until someone runs [`retry`](#maintenance) or the game next changes. A change to the documents no longer starts another attempt, because it creates no new artifact.
+
+If the publisher says that `deploy-preprod` has moved, or the one-day Actions artifact has expired, run the whole workflow again on the current head.
+
+Production doesn't take part. Both targets require the original `site/` tree `d1901b4a097e4cde675937e3cb06ed4c123602b7`. On `main` and pull requests into it, CI tests production without building a game, and publication reads only the holding site and installer from the source commit.
 
 ### Rehearsing the upgrade and rollback
 
-The read-only job builds in production mode. Package only `frontend/dist/`. The packager rejects markers for local account submission, API calls and private storage even in assets the browser never loads. Review the entire inventory before accepting its hashes. The game may explain future accounts, but the opt-in local account build and its server must stay out of preprod.
-
-The fixture takes `public/` and `source.json` from the first two artifacts below. It fetches missing commits into disposable bare repositories. No earlier release goes into the web tar.
-
-| Earlier release | Deploying source | Artifact | Public tree |
-| --- | --- | --- | --- |
-| Flight deck, the fallback | `22f85cdd51a5067d1386edbdd7d55e1c851850ff` | `2ab9d76e5a10fca72c2db46b5d0098d18f7bd45b` | `e2213f59ae5baf48c1f73625ff4a11530e7b56af` |
-| First playable game | `33957660231099fe33436a8b448808e0d001c036` | `ce9803a7c6d6ed2b949c2b9d72525808a0950086` | `227e6387603cd162880a993dfa3df9e47f34b760` |
-| Original mock | `914cf3692be9328b257d3c8c479bc3e7add41040` | `e803b61092749865214d8fa4dd8b4fd965a9fe58` | `7cab5eb01a2896a7580956974b9d6fe5068cf9fa` |
-
-The flight deck was built from `099b22c7b94df1ef35c72c2a01b1512261e7a464`. Its web archive has SHA-256 `6fe0124c8bc7639cc3bdcd2c6af6973b69fa01822da1dc257189c39b4bd1ef6c`. The first playable game was built from `914cf3692be9328b257d3c8c479bc3e7add41040`. Its web archive has SHA-256 `e8896f481dde3bbbc704df5fcdb0e6edb27c96b8a87aba0e1f30a6a768eae0b6`. Each deploying commit keeps its own `tests/o2switch/preprod.sha256` inventory.
-
-The controller keeps three releases, so the fixture holds the first playable game, the flight deck and the new release. The mock is listed only for a deliberate return to it.
+Every pull request into `develop` and every push to it releases three games in the disposable installation: the first playable game, the game at the head of `deploy-preprod`, and the new one. The first two are the exact files that players received. The first playable game kept several bots. It is artifact `ce9803a7c6d6ed2b949c2b9d72525808a0950086`, built from `914cf3692be9328b257d3c8c479bc3e7add41040`.
 
 One browser profile first visits the new release. A second tab must refuse to start another bot and reopen the first tab’s save on retry. Profile offers no sign-in. The game requests only static assets and the page. After reload, Brain must read the same bot’s saved champion.
 
-A second profile follows one bot through every release. After each change of release and each reload, the bot's name, ID, generations, scores, checkpoint and look must be exactly as they were left. So must the older bot and the profile. Only the first playable game's older rounding of two scores is allowed for. Reissuing the flight deck itself skips this profile.
+Two more profiles then go through the releases side by side. Each player trains two bots in the first playable game and later chooses one. The first player chooses in the game on preprod now, and the second waits for the new release. Without the second player, a game that breaks this choice could reach preprod, and no later game could then be rehearsed.
 
-| Release | What the player does |
+After each change of release and each reload, the bot's name, ID, generations, scores, checkpoint and look must be exactly as they were left. So must the older bot and the profile. Only the first playable game's older rounding of two scores is allowed for.
+
+| Release, as the log names it | First player | Second player |
+| --- | --- | --- |
+| The first playable game | Trains two bots | Trains two bots |
+| The game already on preprod | Chooses one bot, asks the browser to remember the profile, saves a look, puts it on the bot and trains | Waits |
+| The new release | Finds the same bot and look | Chooses a bot and does the same there |
+| | Sees Pip in the Workshop with every reward locked, changes the look and trains | The same |
+| The game already on preprod, after a rollback | Finds the new progress and the new look, then trains again | The same |
+| The new release, on return | Finds the bot as the other game left it | The same |
+
+If any of this fails, nothing is published. A new save format therefore needs a compatible recovery build on preprod first. Never convert a newer save back automatically, clear storage or ask players to erase a bot to recover.
+
+One set of scripts plays every release: [play-preprod.mjs](../tests/o2switch/play-preprod.mjs), and the journey's [deck.mjs](../frontend/verification/journey/deck.mjs) and [guest.mjs](../frontend/verification/journey/guest.mjs). If a pull request changes a control that they use, make them accept both versions until the new one is on preprod. If you revert that pull request, keep the scripts that accept both.
+
+### If the rehearsal fails
+
+Preprod keeps the game it has, so players notice nothing. Every way out is a rerun or an ordinary pull request. Nobody needs the host. Never push to `deploy-preprod` by hand or switch the rehearsal off.
+
+| What the log shows | What to do |
 | --- | --- |
-| First playable game | Trains two bots |
-| Flight deck | Chooses one bot, asks the browser to remember the profile, saves a look, puts it on the bot and trains |
-| New release | Finds the same bot and look, sees Pip in 3D with every reward locked, changes the look and trains |
-| Flight deck, after a rollback | Finds the new progress and the new look, then trains again |
-| New release, on return | Finds the bot as the flight deck left it |
+| A download, an install or a timeout failed | Choose **Re-run all jobs** on the newest `develop` run. |
+| `deploy-preprod has moved since the save rehearsal` | The same. Another run published first, so saves must be rehearsed from that game. |
+| The script can't find a control that a player can see and use | Fix the script in a pull request, so that it accepts both the old and the new control. Merging the fix publishes the game. |
+| `Stopped`, while playing **the game already on preprod** | Skip that game once, as described below. |
+| `Stopped`, while playing **the new release** | Fix the new game. |
+| `Stopped`, while playing **the game already on preprod, after a rollback** | Fix the new game. It left a save that the other game can't use, so players would lose progress after a rollback. **Never skip a game for this.** |
+
+The script prints a `Now playing` line for each release. The last three rows assume that a rerun stops in the same place and that the script itself is right.
+
+If the game already on preprod can't be played, every pull request fails, even one that reverts the new game. A host rollback doesn't help, because the rehearsal starts from the `deploy-preprod` branch. **Skipping a game leaves its saves untested, so the owner must agree each time.**
+
+1. Find the two artifacts:
+
+   ```bash
+   git fetch origin deploy-preprod
+   git rev-parse FETCH_HEAD                               # skipped
+   git log --format='%H %s' FETCH_HEAD -- public | head   # older: the second entry
+   ```
+
+   Each entry in that list is a different game. If the second one can't be played either, take the third.
+2. Work in the pull request that fixes or reverts the broken game. In [build-preprod.sh](../scripts/build-preprod.sh), put both full IDs in the line `skipped='' older=''`. Name the skipped game and the owner's agreement in the description. Don't merge the line without the fix: it would publish nothing and could then skip saves for an unrelated game.
+3. Merge it. CI follows the bots from the older game to the new one, shows a warning that names the skipped artifact, and publishes as usual.
+
+The line stops applying once preprod has a newer artifact. CI then prints a notice until a pull request empties it.
 
 ### Test locally
 
-Use Linux with Git, PHP 8.3, Docker and the [game build prerequisites](training/build.md). Run from the repository root. The production fixture works independently with `bash tests/o2switch/site-test.sh production`. The preprod fixture needs Playwright's Chromium system libraries. Both fixtures publish to disposable local repositories and run Apache on loopback.
+Use Linux with Git, PHP 8.3, Docker and the [game build prerequisites](training/build.md). Run from the repository root. The build uses the last commit, or the one you name after the directory, and leaves out uncommitted changes. The production fixture works independently with `bash tests/o2switch/site-test.sh production`. The preprod fixture needs Playwright's Chromium system libraries. Both fixtures publish to disposable local repositories and run Apache on loopback.
 
 ```bash
 (
@@ -97,18 +130,19 @@ Use Linux with Git, PHP 8.3, Docker and the [game build prerequisites](training/
   scratch=$(mktemp -d)
   trap 'rm -rf -- "$scratch"' EXIT
   export RUSTUP_TOOLCHAIN=1.85.0 PLAYWRIGHT_BROWSERS_PATH="$scratch/browsers" CHROME_BIN=''
+  export PLAYWRIGHT_ROOT="$scratch/arcade-tests"
   rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update --target wasm32-unknown-unknown
-  game="$scratch/game"
-  bash scripts/build-preprod.sh "$game"
-  npm ci --prefix "$game/arcade-tests" --ignore-scripts --no-audit --no-fund
-  "$game/arcade-tests/node_modules/.bin/playwright" install --only-shell chromium
-  bash tests/o2switch/site-test.sh preprod "$game"
+  bash scripts/build-preprod.sh "$scratch/game"
+  cp -R arcade-tests "$PLAYWRIGHT_ROOT"
+  npm ci --prefix "$PLAYWRIGHT_ROOT" --ignore-scripts --no-audit --no-fund
+  "$PLAYWRIGHT_ROOT/node_modules/.bin/playwright" install --only-shell chromium
+  bash tests/o2switch/site-test.sh preprod "$scratch/game"
 )
 ```
 
 ## How a release goes live
 
-1. GitHub Actions runs [`ci.yml`](../.github/workflows/ci.yml) on a push to `develop` or `main`. If every check passes and the commit is still the head of its branch, it publishes the artifact with the workflow's own short-lived token. Pull requests never publish to a deployment branch.
+1. GitHub Actions runs [`ci.yml`](../.github/workflows/ci.yml) on a push to `develop` or `main`. If every check passes and the commit is still the head of its branch, it publishes the artifact with the workflow's own short-lived token. It skips a `develop` commit that would change nothing on preprod. Pull requests never publish to a deployment branch.
 2. On o2switch, each target has a cron job that runs its own controller every minute. The controller fetches its artifact branch, and refuses an artifact whose `source.json` names the other source branch.
 3. It copies `public/` into a new release directory and adds `release.txt`. Nothing is built on the host.
 4. It switches the `current` symlink, then runs the [health check](#health-check). If that fails, it switches back.
@@ -153,7 +187,7 @@ curl --fail --silent --show-error "https://$host/" | grep -c '<html'
 
 Dot's temporary `holding/public` and the bootstrap page have no `release.txt`. A successful release of the `site/` holding page does have one and can pass health checks after rollback.
 
-The controller checks static delivery only. After a preprod release, verify the expected deploying commit prefix, HTTPS redirect and robots header. Then use a fresh browser profile with English controls and site storage enabled.
+The controller checks static delivery only. After a preprod release, check that `/release.txt` starts with [the last commit that changed the game](#how-a-game-reaches-preprod), then check the HTTPS redirect and robots header. Then use a fresh browser profile with English controls and site storage enabled.
 
 1. In **Training**, open **Plan**. Set **Pilots per generation** to 16 and **Generations** to 1. Select **Start training** and wait for **Training complete**.
 2. Open **Bot** by selecting Pip in the dock or the **Bot** tab below the cave. Wait for **Saved here**. Note the name, ID suffix and lifetime generation count.
@@ -161,51 +195,37 @@ The controller checks static delivery only. After a preprod release, verify the 
 4. From **Bot**, open **Brain**. Check that **Saved champion** shows the same bot ID suffix and generation. The network should appear without a new request.
 5. Open **Workshop**. Pip should turn in 3D, and all three rewards should be locked.
 
-### Roll back the preview on preprod only
+### Roll back preprod
 
-Before rollout, record the full preprod release ID from `/release.txt` privately. Confirm the artifact's public tree and inventory. Several deploying commits can serve identical files. Use the flight deck tree above for the rollback. The controller keeps three releases. Two further successful deployments after rollout can displace the fallback, even for documentation-only pushes.
+Rolling back the files leaves browser saves in place. There are two ways.
 
-Rolling back the files leaves browser data in place. These checks cover the G4 scrolling game and starter looks. Before another change to the Workshop or the cave generator, repeat the rehearsal with the actual prior artifact. The health check can restore that artifact automatically. Before allowing G5 saves, prove the fallback can preserve them and that returning to G5 restores the same progress and look. If a previous build could overwrite those saves, ship a compatible recovery build first. Never convert a G5 save back to G4 automatically, clear storage or ask players to erase a bot to recover.
+**Revert the pull request.** This is the usual way, and it needs nobody on the host. Revert it on `develop` like any other change. CI builds the earlier game again, rehearses saves from the current game to it and publishes it. It works for a game of any age, including one that has left the host. If its rehearsal fails, see [If the rehearsal fails](#if-the-rehearsal-fails). When the cause is a save that the earlier game can't use, fix the current game instead.
+
+**Go back on the host.** This is the quickest way, but only the three latest games are there. Each was rehearsed only with the one before it, so go back one release at a time. Revert the pull request afterwards, or the next release will contain the fault again.
 
 Run each step separately in the same terminal. If any command prints `skipping`, it did nothing even if it exited with status 0. Wait for the lock to be released and retry that command before continuing.
 
-**1. Check preprod status.**
+1. List the releases. In `state.successful` the newest comes first.
 
-```bash
-preprod_control() {
-  /opt/alt/php83/usr/bin/php "$HOME/apps/darwins-drones-preprod/control/deploy.php" \
-    "$HOME/apps/darwins-drones-preprod/control/config.json" "$@"
-}
-preprod_control status
-```
+   ```bash
+   preprod_control() {
+     /opt/alt/php83/usr/bin/php "$HOME/apps/darwins-drones-preprod/control/deploy.php" \
+       "$HOME/apps/darwins-drones-preprod/control/config.json" "$@"
+   }
+   preprod_control status
+   ```
 
-Confirm the recorded ID appears in `state.successful`. If it has expired, skip steps 2–4. Open a reviewed packaging change into `develop`, preserving unrelated work. For the flight deck, restore the frozen game source, archive hash, inventory and public tree from its deploying source above. For a deliberate return to the mock, restore its packaging with the `arcade/` pin `622ecbaf4024811f9a4763c1fd88a7befdcd3815`. Verify the original public tree and rollback in the disposable deployment before merge. Let CI publish a fresh release and check its new source ID and files. Never push the historical artifact directly.
+2. Put the full ID of the release after `current` in that list between the quotes, then go back to it. This pauses polling.
 
-**2. Insert the verified full ID between the quotes before running this assignment.**
+   ```bash
+   fallback_id=''
+   preprod_control rollback "${fallback_id:?Copy a release ID from state.successful}"
+   ```
 
-```bash
-fallback_id=''
-```
+3. Run `preprod_control status` again. `current` must be that ID and `enabled` must be `false`. From outside the host, `/release.txt` must show the same ID. Then follow the numbered [health check](#health-check) steps in a fresh browser profile.
+4. Run `preprod_control enable`. The host doesn't return to a commit it has already tried, so it keeps the earlier game until CI publishes the next one.
 
-**3. Roll back preprod.** This pauses polling.
-
-```bash
-preprod_control rollback "${fallback_id:?A verified release ID is required}"
-```
-
-**4. Verify the rollback.**
-
-```bash
-preprod_control status
-```
-
-Confirm `enabled` is `false` and `current` equals the recorded ID. From outside the host, verify the same ID at preprod `/release.txt`.
-
-- For the flight deck, check its inventory and follow the first four steps of the [health check](#health-check) in a fresh browser profile. It loads its worker from a separate file, and its **Workshop** shows a flat Pip and no rewards.
-- For the first playable game, train 16 pilots for one generation in a fresh browser profile. Wait for **Saved here** in **Bot memory**, reload and compare the bot and **Results by generation**. This version predates **Brain**.
-- For the mock, verify `/`, successful responses for `/app.js` and `/club/`, and a 404 for the game worker.
-
-Keep polling paused until the next preprod artifact is approved. Leave `main`, production, the document roots and both cron jobs alone.
+Leave `main`, production, the document roots and both cron jobs alone. Never push an old artifact to `deploy-preprod` by hand.
 
 ## Install a target
 
