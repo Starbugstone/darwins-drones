@@ -12,7 +12,7 @@ import DetailPanel from './DetailPanel.vue'
 import NetworkExplorer from './NetworkExplorer.vue'
 import WeightMatrix from './WeightMatrix.vue'
 
-const { createRenderer, h, nextTick, ssrContextKey } = Vue
+const { createRenderer, h, markRaw, nextTick, ssrContextKey } = Vue
 
 // Vitest compiles components for the server, which leaves out everything that answers a press.
 // Give each one the browser's version of its own template.
@@ -42,7 +42,10 @@ class El {
   children: El[] = []
   parentElement: El | null = null
   own = ''
-  constructor(readonly tag: string) {}
+  constructor(readonly tag: string) {
+    // Vue leaves a browser's elements as they are too.
+    markRaw(this)
+  }
   get text(): string { return this.own + this.children.map(child => child.text).join('') }
   get all(): El[] { return this.children.flatMap(child => [child, ...child.all]) }
   find(key: string, value: unknown) { return this.all.filter(({ props }) => String(props[key]) === String(value)) }
@@ -360,7 +363,9 @@ it('keeps the grid where the player left it when an encoder unit changes memory 
 
 /** A phone's map with one layer open, and what the unit under the mouse or the keyboard adds to it. */
 async function layerMap(layer: Layer, lang: Lang) {
-  const page = await mount(NetworkExplorer, { ...saved, lang })
+  // The earlier a weight, the larger. So the largest links into a unit come from the layer a phone may leave out.
+  const champion = { ...saved.champion, weights: [...saved.champion.weights].reverse() }
+  const page = await mount(NetworkExplorer, { ...saved, champion, lang })
   const map = () => page.all.find(({ props }) => props.role === 'group' && props['aria-label'] === copy[lang].mapLabel && props.style)!
   const unit = (name: Layer, index = 0) => page.find('data-unit', `${name}-${index}`)[0]!
   await page.find('data-layer', layer)[0]!.fire('onClick')
@@ -406,7 +411,7 @@ for (const lang of ['en', 'fr'] as const) {
         // Arrow keys reach it from the unit beside it.
         unit(name, (index + 1) % sizes[name]).focus()
         await unit(name, (index + 1) % sizes[name]).fire('onKeydown', { key: 'ArrowLeft' })
-        expect(active).toBe(unit(name, index))
+        expect(active?.props['data-unit']).toBe(`${name}-${index}`)
         expect([lines(), tip()], `keyboard on ${name} ${index}`).toEqual([count, named])
         await unit(name, index).fire('onBlur')
         active = undefined
@@ -418,7 +423,7 @@ for (const lang of ['en', 'fr'] as const) {
     const { unit, lines, tip } = await layerMap(layer, lang)
     unit(layer).focus()
     await unit(layer).fire('onKeydown', { key: 'ArrowUp' })
-    expect(active).toBe(unit(above))
+    expect(active?.props['data-unit']).toBe(above + '-0')
     expect(tip()).toContain(unit(above).props['aria-label'])
     expect(lines()).toBe(linked[layer][above])
   })
