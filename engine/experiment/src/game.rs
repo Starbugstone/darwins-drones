@@ -1,4 +1,4 @@
-//! Pip's practice game uses motion v6 with dd-neural layout 2.
+//! Pip's practice game uses motion v6 with dd-neural layout 3.
 //! One trial owns its cave, inputs, memory and clock. All distances are
 //! in illustration units.
 //!
@@ -63,7 +63,7 @@ const MOTION: Range<usize> = RAYS.end..RAYS.end + 2;
 const TARGET: Range<usize> = MOTION.end..MOTION.end + 2;
 const FEEDBACK: Range<usize> = TARGET.end..TARGET.end + 5;
 const _: () = {
-    assert!(Network::LAYOUT.version == 2);
+    assert!(Network::LAYOUT.version == 3);
     assert!(Network::LAYOUT.inputs == FEEDBACK.end);
     assert!(Network::LAYOUT.outputs + 1 == FEEDBACK.end - FEEDBACK.start);
 };

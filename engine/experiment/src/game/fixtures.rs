@@ -2,21 +2,24 @@
 
 use super::{simulate, trial, Cave, Network, Recording, MOTION, TARGET, TIMEOUT_TICKS};
 use crate::score::{Score, Terms};
-use dd_neural::PARAM_COUNT;
+use dd_neural::{HIDDEN, OUTPUTS, PARAM_COUNT};
 use serde::Serialize;
 
 pub(super) const PIP: u32 = u32::from_be_bytes(*b"Pip!");
 pub(super) const BOOM: u32 = u32::from_be_bytes(*b"BOOM");
 
 // First weight of each layer's block, and of its biases where a pilot uses
-// them. The network guide lists the whole layout.
-const CANDIDATE: usize = 2080;
-const CANDIDATE_BIAS: usize = 2720;
-const DECODER: usize = 2736;
-const HEAD: usize = 2940;
-const HEAD_BIASES: [usize; 4] = [2988, 2989, 2990, 2991];
+// them. They follow the layout, so a wider memory moves them by itself.
+const CANDIDATE: usize = Network::GRU.end - (Network::GRU.end - Network::GRU.start) / 3;
+const CANDIDATE_BIAS: usize = Network::GRU.end - HIDDEN;
+const DECODER: usize = Network::DECODER.start;
+const HEAD: usize = Network::HEAD.start;
+const HEAD_BIASES: [usize; OUTPUTS] = {
+    let first = Network::HEAD.end - OUTPUTS;
+    [first, first + 1, first + 2, first + 3]
+};
 
-pub(super) fn finish_pilot() -> Network {
+pub(crate) fn finish_weights() -> [f32; PARAM_COUNT] {
     // One active memory value holds the height of the current opening. It asks
     // for more lift below that height, and less while Pip already climbs. The
     // right jet burns steadily.
@@ -29,16 +32,24 @@ pub(super) fn finish_pilot() -> Network {
     let [up, _, _, right] = HEAD_BIASES;
     weights[up] = -0.4;
     weights[right] = 0.6;
-    Network::from_slice(&weights).unwrap()
+    weights
 }
 
-pub(super) fn impact_pilot() -> Network {
+pub(super) fn finish_pilot() -> Network {
+    Network::from_slice(&finish_weights()).unwrap()
+}
+
+pub(crate) fn impact_weights() -> [f32; PARAM_COUNT] {
     let mut weights = [0.0; PARAM_COUNT];
     let [up, _, left, _] = HEAD_BIASES;
     // Both burn hard and steadily, up into the roof and back into the wall.
     weights[up] = 3.0;
     weights[left] = 3.0;
-    Network::from_slice(&weights).unwrap()
+    weights
+}
+
+pub(super) fn impact_pilot() -> Network {
+    Network::from_slice(&impact_weights()).unwrap()
 }
 
 pub(super) fn timeout_pilot() -> Network {

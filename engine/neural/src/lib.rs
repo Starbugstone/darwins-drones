@@ -1,7 +1,7 @@
-//! The game's version 2 network uses a dense encoder, a GRU, a dense decoder,
+//! The game's version 3 network uses a dense encoder, a GRU, a dense decoder,
 //! and a sigmoid head. All layers use `f32`.
 //!
-//! [`Network`] uses the [`GameV2`] preset and holds [`PARAM_COUNT`] weights in one
+//! [`Network`] uses the [`GameV3`] preset and holds [`PARAM_COUNT`] weights in one
 //! flat slice. To test other sizes, declare a separate [`Preset`] at compile time.
 //!
 //! ```
@@ -21,11 +21,12 @@ mod preset;
 
 pub use preset::{Layout, LoadError, Memory, Preset, WeightsError};
 
-/// The game's fixed version 2 architecture. Give experiments their own preset.
-/// Version 1 had 32 inputs and two outputs. Its weights are never converted.
-pub type GameV2 = Preset<2, 31, 24, 16, 12, 4>;
+/// The game's fixed version 3 architecture. Give experiments their own preset.
+/// Version 2 had 16 memory values. Version 1 also had 32 inputs and two outputs.
+/// The weights of either are never converted.
+pub type GameV3 = Preset<3, 31, 24, 32, 12, 4>;
 /// The network used by the game.
-pub type Network = GameV2;
+pub type Network = GameV3;
 /// Recurrent memory for one game sequence.
 pub type State = Memory<HIDDEN>;
 
@@ -39,10 +40,10 @@ pub const OUTPUTS: usize = Network::LAYOUT.outputs;
 pub const PARAM_COUNT: usize = Network::PARAM_COUNT;
 
 const _: () = {
-    assert!(Network::LAYOUT.version == 2);
+    assert!(Network::LAYOUT.version == 3);
     assert!(INPUTS == 31 && Network::LAYOUT.encoded == 24);
-    assert!(HIDDEN == 16 && Network::LAYOUT.decoded == 12);
-    assert!(OUTPUTS == 4 && PARAM_COUNT == 2992);
+    assert!(HIDDEN == 32 && Network::LAYOUT.decoded == 12);
+    assert!(OUTPUTS == 4 && PARAM_COUNT == 6688);
 };
 
 #[cfg(test)]
@@ -90,19 +91,19 @@ mod tests {
         for (index, value) in [
             (67, 1.5),     // encoder W[2, 5]
             (746, 0.25),   // encoder b[2]
-            (1411, -0.75), // update b[3]
-            (2073, 1.5),   // reset b[9]
-            (2154, 2.0),   // candidate W[3, 2]
-            (2298, -1.25), // candidate W[9, 2]
-            (2521, 3.0),   // candidate U[3, 9]
-            (2723, -0.5),  // candidate b[3]
-            (2851, 1.25),  // decoder W[7, 3]
-            (2935, 0.125), // decoder b[7]
-            (2959, -3.0),  // head W[1, 7]
-            (2983, 2.0),   // head W[3, 7]
-            (2988, -0.25), // head b[0]
-            (2989, 0.75),  // head b[1]
-            (2991, -1.5),  // head b[3]
+            (2563, -0.75), // update b[3]
+            (4393, 1.5),   // reset b[9]
+            (4490, 2.0),   // candidate W[3, 2]
+            (4634, -1.25), // candidate W[9, 2]
+            (5289, 3.0),   // candidate U[3, 9]
+            (6211, -0.5),  // candidate b[3]
+            (6467, 1.25),  // decoder W[7, 3]
+            (6631, 0.125), // decoder b[7]
+            (6655, -3.0),  // head W[1, 7]
+            (6679, 2.0),   // head W[3, 7]
+            (6684, -0.25), // head b[0]
+            (6685, 0.75),  // head b[1]
+            (6687, -1.5),  // head b[3]
         ] {
             weights[index] = value;
         }

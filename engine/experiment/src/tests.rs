@@ -4,6 +4,7 @@ mod attribution;
 mod two_screens;
 
 use super::*;
+use game::fixtures::{finish_weights, impact_weights};
 use game::{Gates, Trial};
 use serde_json::json;
 
@@ -996,36 +997,19 @@ fn check_recordings(weights: &[f32], seed: [u8; 4], style: &str) -> Trial {
 
 #[test]
 fn live_tracks_match_comparison_through_timeout_and_lethal_impact() {
-    let mut weights = [0.0; dd_neural::PARAM_COUNT];
+    let weights = [0.0; dd_neural::PARAM_COUNT];
     for style in ["starter", "breeze", "random"] {
         let timeout = check_recordings(&weights, *b"BELL", style);
         assert_eq!(timeout.ms, 10_000);
     }
-    // Up and left burn steadily, as in the impact fixture.
-    let [up, left] = [2988, 2990];
-    weights[up] = 3.0;
-    weights[left] = 3.0;
-    let crash = check_recordings(&weights, *b"BOOM", "chamber");
+    let crash = check_recordings(&impact_weights(), *b"BOOM", "chamber");
     assert_eq!(crash.hp, 0);
     assert!(crash.ms < 10_000);
 }
 
 #[test]
 fn live_tracks_match_comparison_through_the_finish() {
-    // Same one-cell winner as the finish fixture.
-    let mut weights = [0.0; dd_neural::PARAM_COUNT];
-    for (i, weight) in [
-        (25, 2.0),
-        (23, -1.5),
-        (2080, 1.0),
-        (2736, 1.0),
-        (2940, 1.5),
-        (2988, -0.4),
-        (2991, 0.6),
-    ] {
-        weights[i] = weight;
-    }
-    let winner = check_recordings(&weights, *b"Pip!", "gentle");
+    let winner = check_recordings(&finish_weights(), *b"Pip!", "gentle");
     assert!(winner.finished && winner.checkpoint);
     assert_eq!(winner.ms, 4700); // Between the regular 4667 and 4733 ms frames.
 }
