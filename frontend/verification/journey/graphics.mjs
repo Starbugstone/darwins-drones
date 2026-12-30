@@ -347,7 +347,11 @@ export async function checkBar(bar, width, slack = 2) {
 }
 
 /** An outlined track around its fill. The share comes from the value, so a fill that the layout drops still counts as missing. */
-export const filled = el => el.clientWidth * parseFloat(el.firstElementChild.style.width) / 100 + 2
+export const filled = el => {
+  const { paddingLeft, paddingRight } = getComputedStyle(el)
+  const inside = el.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight)
+  return inside * parseFloat(el.firstElementChild.style.width) / 100 + 2
+}
 
 export async function forcedBars(page, run, name, bars) {
   const seen = (run.forcedBars ??= {})[name] = []
