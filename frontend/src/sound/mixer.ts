@@ -26,7 +26,7 @@ export function createMixer(context: BaseAudioContext, levels: Levels) {
   const buffers = new Map<string, AudioBuffer>()
   const live: Partial<Record<Channel, Sound>> = {}
   let variation = 0
-  let voiceUntil = 0, priority = 0, nextBonk = 0, nextGate = 0
+  let voiceStart = 0, priority = 0, nextBonk = 0, nextGate = 0
 
   function release(channel: Channel, immediate = false) {
     const sound = live[channel]
@@ -79,13 +79,14 @@ export function createMixer(context: BaseAudioContext, levels: Levels) {
       nextGate = now + .24
       start('gates', 'gate')
     }
-    // A fatal hit keeps the bonk, but the terminal expression gets the voice.
-    // Frequent progress and scraping contacts never queue up behind it.
+    // A gasp lasts 177 ms. Let a checkpoint chirp follow it after the
+    // visible recoil. Frequent progress and scrapes never queue up.
     const voice = reaction(cue, sign, comparison)
     const rank = cue === 'progress' ? 1 : cue === 'checkpoint' ? 2 : cue === 'impact' ? 3 : 4
-    if (!voice || !levels.voice || (rank <= priority && now < voiceUntil)) return
+    const hold = priority === 1 ? .64 : priority === 3 && cue === 'checkpoint' ? .18 : .38
+    if (!voice || !levels.voice || (rank <= priority && now - voiceStart < hold)) return
     priority = rank
-    voiceUntil = now + (cue === 'progress' ? .64 : .38)
+    voiceStart = now
     start('voice', voice, variation++ % 3)
   }
 
@@ -112,7 +113,7 @@ export function createMixer(context: BaseAudioContext, levels: Levels) {
 
   function stop(immediate = false) {
     for (const channel of channels) release(channel, immediate)
-    voiceUntil = nextBonk = nextGate = variation = 0
+    priority = nextBonk = nextGate = variation = 0
   }
 
   return { play, flight, stop, adjust }

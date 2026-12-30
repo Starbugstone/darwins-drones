@@ -126,10 +126,11 @@ it('prioritises a terminal loss over the last impact, and never charges a timeou
     .toMatchObject({ mood: 'tired', event: { kind: 'timeout', sign: 0 } })
 })
 
-it.each(['timeout', 'loss'] as const)('plays the contact before a simultaneous %s without repeating either cue', async kind => {
+it.each(['timeout', 'loss', 'finish'] as const)('plays the contact before a simultaneous %s without repeating either cue', async kind => {
   const hp = kind === 'loss' ? 0 : 1
   const tape: Sample = { ...group, tracks: [[[0, 0, 0, 0, 100], [36000, 127, 2, 0, hp]]],
-    leadEvents: [{ t: 36000, kind: 'impact', hp }, { t: 36000, kind }] }
+    leadEvents: [{ t: 32500, kind: 'impact', hp: 90 }, { t: 33000, kind: 'impact', hp: 75 },
+      { t: 36000, kind: 'impact', hp }, { t: 36000, kind: 'progress' }, { t: 36000, kind }] }
   const { at } = flightTimeline(tape, undefined, weights)!
   const scope = effectScope()
   const sound = { play: vi.fn(), stop: vi.fn(), flight: vi.fn() }
@@ -144,13 +145,61 @@ it.each(['timeout', 'loss'] as const)('plays the contact before a simultaneous %
   expect(sound.play).toHaveBeenCalledOnce()
   frame.value = at(36000, true, surpriseMs)
   await nextTick()
-  expect(frame.value).toMatchObject({ hp, mood: kind === 'loss' ? 'sad' : 'tired', ageMs: 0 })
+  const mood = { loss: 'sad', timeout: 'tired', finish: 'proud' }[kind]
+  const sign = { loss: -1, timeout: 0, finish: 1 }[kind]
+  expect(frame.value).toMatchObject({ hp, mood, ageMs: 0, event: { kind, sign, simultaneousImpact: true } })
   frame.value = at(36000, true, surpriseMs + 50)
   await nextTick()
   frame.value = at(36000, true)
   await nextTick()
-  expect(sound.play.mock.calls).toEqual([['impact', -1, false], [kind, kind === 'loss' ? -1 : 0, false]])
+  expect(sound.play.mock.calls).toEqual([['impact', -1, false], [kind, sign, false]])
   expect(frame.value.endingBeat).toBe(false)
+  expect(at(36000, false)).toMatchObject({ mood, animated: false })
+  expect(at(35999, false).hp).toBe(75)
+  expect(at(36000, false, 0)).toMatchObject({ hp, mood: 'surprised', animated: false })
+  scope.stop()
+})
+
+it.each([0, 8])('preserves a hit %i ms before a checkpoint on the same paint, even after a rewind', async gap => {
+  const sample: Sample = { ...group, leadEvents: [
+    { t: 1175, kind: 'impact', hp: 91 }, { t: 1175 + gap, kind: 'checkpoint' },
+    { t: 1192, kind: 'impact', hp: 74 }, { t: 1192, kind: 'progress' },
+  ] }
+  const { at } = flightTimeline(sample, undefined, { ...weights, checkpoint: -1 })!
+  const scope = effectScope()
+  const sound = { play: vi.fn(), stop: vi.fn(), flight: vi.fn() }
+  const frame = shallowRef(at(1174, true))
+  scope.run(() => watchFlightAudio(sound, () => ({ track: lead, frame: frame.value, follow: false, speed: 2 })))
+  for (const ms of [1193, 1394, 1395, 1450, 1174, 1184, 1395]) {
+    frame.value = at(ms, true)
+    await nextTick()
+  }
+  const once = [['impact', -1, false], ['checkpoint', -1, false]]
+  expect(sound.play.mock.calls).toEqual([...once, ...once])
+  expect(at(1174, false)).toMatchObject({ hp: 100, mood: 'focus' })
+  expect(at(1175, false)).toMatchObject({ hp: 91, mood: 'surprised' })
+  expect(at(1394, false)).toMatchObject({ hp: 74, mood: 'surprised', event: { t: 1175 } })
+  expect(at(1395, false)).toMatchObject({ mood: 'sad', ageMs: 0, event: { kind: 'checkpoint', t: 1175 + gap } })
+  expect(!!frame.value.event?.simultaneousImpact).toBe(gap === 0)
+  scope.stop()
+})
+
+it('keeps the original impact clock when the next tick finishes in the same paint', async () => {
+  const run = comparison()
+  run.tape.leadEvents = [{ t: 3592, kind: 'impact', hp: 74 }, { t: 3600, kind: 'finish' }]
+  const { at } = flightTimeline(undefined, run)!
+  const scope = effectScope()
+  const sound = { play: vi.fn(), stop: vi.fn(), flight: vi.fn() }
+  const frame = shallowRef(at(3580, true))
+  scope.run(() => watchFlightAudio(sound, () => ({ track: run, frame: frame.value, follow: false, speed: 2, comparison: true })))
+  frame.value = at(3600, true, 0)
+  await nextTick()
+  expect(frame.value).toMatchObject({ mood: 'surprised', ageMs: 8, event: { t: 3592, sign: 0 } })
+  frame.value = at(3600, true, 212)
+  await nextTick()
+  expect(frame.value).toMatchObject({ mood: 'proud', ageMs: 0 })
+  expect(frame.value.event?.simultaneousImpact).toBeUndefined()
+  expect(sound.play.mock.calls).toEqual([['impact', 0, true], ['finish', 0, true]])
   scope.stop()
 })
 

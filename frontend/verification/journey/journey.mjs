@@ -334,10 +334,12 @@ async function seek(page, ms) {
 // Compare the portrait with the lead's own terminal sample, even if another
 // pilot flew longer. Check the paint as well as the accessible result.
 async function ending(page, run, recording, test) {
-  const { event, ms, hp } = recording.ending
+  const { event, ms, hp, impact } = recording.ending
   const limit = (test ? recording.latest : recording.course).timeLimitMs
   const kind = !hp ? 'loss' : ms === limit ? 'timeout' : 'finish'
   assert.deepEqual(event, { t: ms, kind })
+  assert.equal(typeof impact, 'boolean')
+  if (kind === 'loss') assert(impact, 'Zero HP without a final impact')
   const sign = test || kind === 'timeout' ? 0 : kind === 'loss' ? -1 : 1
   const face = page.locator('.flight-portrait')
   const paint = async () => digest(await face.locator('canvas').evaluate(canvas => canvas.toDataURL()))
@@ -486,7 +488,7 @@ async function soundControls(page, run, recording) {
   const heard = run.sound.ending.heard.slice(from)
   assert.equal(heard.filter(name => name === voice).length, 1)
   if (event.kind === 'finish') assert(heard.includes('gate'))
-  if (event.kind === 'loss' || hit?.t === endingMs) {
+  if (recording.ending.impact) {
     assert(heard.includes('bonk') && heard.includes('surprised') && heard.indexOf('surprised') < heard.indexOf(voice))
   }
   await seek(page, 0)

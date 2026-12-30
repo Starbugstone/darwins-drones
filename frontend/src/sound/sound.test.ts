@@ -106,6 +106,21 @@ it('matches inverted rewards and neutral replay events, with varied gasps for re
   }
 })
 
+it('lets a checkpoint chirp follow a gasp while retaining the two physical sounds', () => {
+  const context = audio()
+  const output = context as unknown as BaseAudioContext
+  const mixer = createMixer(output, levels)
+  mixer.play('impact', -1)
+  context.currentTime = .22
+  mixer.play('checkpoint', 1)
+  const expected: Clip[] = ['bonk', 'surprised', 'gate', 'happy']
+  expect(context.sources).toHaveLength(expected.length)
+  for (const [i, clip] of expected.entries()) {
+    const data = context.sources[i].buffer!.getChannelData(0)
+    expect(data.slice(0, 256)).toEqual(makeClip(output, clip, i === 3 ? 1 : 0).getChannelData(0).slice(0, 256))
+  }
+})
+
 it.each(['progress', 'checkpoint'] as const)('chirps for unscored Compare %s but respects zero-weight Group events', async cue => {
   const { open, device, scope } = setup()
   const sound = open()
@@ -176,6 +191,7 @@ it.each([
   await sound.toggle()
   sound.flight(true, 1, .5)
   sound.play('progress', 1)
+  expect(await renderToString(h(SoundControls, { lang, sound }))).toContain('role="status"')
   const stale = device.onstatechange!
   device.state = state
   stale()

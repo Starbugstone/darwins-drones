@@ -23,10 +23,10 @@ export function watchFlightAudio(sound: Player, playback: () => Playback | undef
     sound.flight(!frame.ended, speed, follow ? frame.thrust : -1)
     const event = frame.event
     if (!continuing || !event) return
-    // On the last tick contact and outcome share a timestamp. The gasp
-    // plays immediately, the outcome on its own first frame, once.
-    const afterGasp = frame.endingBeat && event.simultaneousImpact &&
-      previous.frame.event?.kind === 'impact' && previous.frame.event.t === event.t
+    // At a checkpoint or ending the impact can be the last thing we
+    // painted even though both timestamps have already been crossed.
+    const afterGasp = (!frame.ended || frame.endingBeat) && previous.frame.event?.kind === 'impact' &&
+      previous.frame.event.t === event.impact?.t
     if (previous.frame.timeMs < event.t || afterGasp) sound.play(event.kind, event.sign, !!comparison)
   }, { immediate: true })
   onScopeDispose(() => sound.stop())

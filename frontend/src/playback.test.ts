@@ -218,9 +218,29 @@ it('plays an early lead ending once while the remaining pilots race on their own
   expect(view.playing.value).toBe(true)
 })
 
+it.each([.25, 1, 2])('keeps a full gasp before a finish at %s× when one paint crosses both', async speed => {
+  const { view, session, tick } = await openGroup()
+  session.sample = { ...group(3), leadEvents: [{ t: 1000, kind: 'impact', hp: 72 }, { t: 1000, kind: 'finish' }] }
+  view.latest()
+  view.speed.value = speed
+  view.seek(988)
+  await nextTick()
+  view.toggle()
+  await nextTick()
+  const frame = () => view.timeline.value!.at(view.timeMs.value, true, view.endingAge.value)
+  const end = 12 / speed
+  tick(0)
+  tick(end)
+  expect(frame()).toMatchObject({ mood: 'surprised', ageMs: 0, hp: 72 })
+  tick(end + 219)
+  expect(frame().mood).toBe('surprised')
+  tick(end + 220)
+  expect(frame()).toMatchObject({ mood: 'proud', ageMs: 0, timeMs: 1000 })
+})
+
 it.each(['seek', 'hide', 'graphics off', 'switch', 'pause', 'replay'])('cancels the ending on %s', async reason => {
   const { view, session, tick, screen } = await openGroup()
-  session.sample = { ...group(3), leadEvents: [{ t: 1000, kind: 'finish' }] }
+  session.sample = { ...group(3), leadEvents: [{ t: 1000, kind: 'impact', hp: 72 }, { t: 1000, kind: 'finish' }] }
   view.latest()
   await nextTick()
   tick(0)

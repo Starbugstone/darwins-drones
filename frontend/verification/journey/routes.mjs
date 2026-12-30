@@ -5,6 +5,11 @@ import assert from 'node:assert/strict'
 export function observeRoutes() {
   const post = Worker.prototype.postMessage
   const firstHits = events => events?.filter(event => event.kind === 'impact').slice(0, 2)
+  // The final collision can come long after the two hits we scrub.
+  const ending = (events, ms, hp) => ({
+    event: events?.at(-1), ms, hp,
+    impact: events?.some(event => event.kind === 'impact' && event.t === ms),
+  })
   // Keep only the two command pairs at the three positions the player inspects.
   // The shorter tape holds its last frame while the longer one continues.
   function readings(early, latest) {
@@ -42,7 +47,7 @@ export function observeRoutes() {
           recording.groups.push({
             generation: sample.generation, course: course(sample), pilots: sample.pilots, trackCount: sample.tracks.length,
             withSummary: !!summary && generation === sample.generation,
-            ending: { event: sample.leadEvents?.at(-1), ms: last[0], hp: last[4] },
+            ending: ending(sample.leadEvents, last[0], last[4]),
             hits: firstHits(sample.leadEvents),
           })
         }
@@ -52,7 +57,7 @@ export function observeRoutes() {
           const farthest = frames.reduce((best, frame) => frame.x > best.x ? frame : best)
           recording.comparisons.push({
             generation, seed, early: course(early.tape), latest: course(latest.tape),
-            ending: { event: latest.tape.leadEvents?.at(-1), ms: latest.ms, hp: latest.hp },
+            ending: ending(latest.tape.leadEvents, latest.ms, latest.hp),
             hits: firstHits(latest.tape.leadEvents),
             readings: readings(early, latest),
             startX: frames[0].x, farthest: { x: farthest.x, ms: farthest.t },

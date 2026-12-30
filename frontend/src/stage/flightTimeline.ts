@@ -4,7 +4,8 @@ import { outcomeMs, surpriseMs, type PipMood, type PipPerformance } from './reac
 import { clamp, frameIndex } from './replay'
 
 type Track = number[][] | Frame[]
-export type SignedEvent = FlightEvent & { sign: -1 | 0 | 1; simultaneousImpact?: boolean }
+type Cue = FlightEvent & { sign: -1 | 0 | 1 }
+export type SignedEvent = Cue & { impact?: Cue; simultaneousImpact?: boolean }
 export interface LeadFrame extends PipPerformance {
   event?: SignedEvent
   hp: number
@@ -44,20 +45,31 @@ function sign(kind: FlightEvent['kind'], weights?: Weights): SignedEvent['sign']
 // resetting the gasp on every tick of a scrape or chattering at high speed.
 function cues(events: FlightEvent[], weights?: Weights) {
   const result: SignedEvent[] = []
-  let lastImpact: number | undefined
+  let lastImpact: Cue | undefined
   for (const { kind, t } of events) {
-    if (kind === 'impact') lastImpact = t
     const previous = result.at(-1)
     const delta = previous ? t - previous.t : Infinity
     const value = sign(kind, weights)
     if (kind === 'progress' && (delta < 760 || (weights && !value))) continue
-    if (kind === 'impact' && previous?.kind === 'impact' && delta < 420) continue
-    if (!delta && (previous?.kind === 'progress' || kind === 'loss' || kind === 'timeout')) result.pop()
     const event: SignedEvent = { kind, t, sign: value }
-    if ((kind === 'loss' || kind === 'timeout') && lastImpact === t) event.simultaneousImpact = true
+    if (kind === 'impact') {
+      lastImpact = event
+      if (previous?.kind === 'impact' && delta < 420) continue
+      if (previous?.kind === 'checkpoint' && previous.impact && t - previous.impact.t < surpriseMs) continue
+    } else if (kind !== 'progress' && lastImpact && t - lastImpact.t < surpriseMs) {
+      // The gate or ending can be on the very same tick as a hit, or
+      // one tick later with no intervening paint. Keep both timestamps.
+      event.impact = lastImpact
+      if (t === lastImpact.t) event.simultaneousImpact = true
+    }
+    if (!delta) result.pop()
     result.push(event)
   }
   return result
+}
+
+function delayAfterHit(event?: SignedEvent) {
+  return event?.impact ? event.impact.t + surpriseMs - event.t : 0
 }
 
 function expression(event: SignedEvent | undefined, age: number, test: boolean): PipMood {
@@ -98,10 +110,7 @@ export function flightTimeline(sample?: Sample, run?: Run, weights?: Weights) {
   const events = cues(record, training)
   const last = events.at(-1)
   const outcome = last?.t === end && (last.kind === 'finish' || last.kind === 'loss' || last.kind === 'timeout')
-  const contact: SignedEvent | undefined = last?.simultaneousImpact
-    ? { t: end, kind: 'impact', sign: sign('impact', training) } : undefined
-  const delay = contact ? surpriseMs : 0
-  const endingMs = outcome ? delay + outcomeMs : 0
+  const endingMs = outcome ? delayAfterHit(last) + outcomeMs : 0
 
   const at = (ms: number, animated: boolean, endingAge?: number): LeadFrame => {
     const timeMs = clamp(ms, 0, end)
@@ -111,9 +120,12 @@ export function flightTimeline(sample?: Sample, run?: Run, weights?: Weights) {
     const hit = impacts[frameIndex(impacts, timeMs)]
     const contactTick = hit && hit.t > time(point) ? hit : undefined
     const endingBeat = ended && endingAge !== undefined && endingAge < endingMs
-    const gasp = endingBeat && endingAge < delay
-    const latest = gasp ? contact : events[frameIndex(events, timeMs)]
-    const age = endingBeat ? endingAge - (gasp ? 0 : delay) : latest ? timeMs - latest.t : timeMs
+    const cue = events[frameIndex(events, timeMs)]
+    const elapsed = endingBeat ? endingAge : timeMs - (cue?.t ?? 0)
+    const delay = delayAfterHit(cue)
+    const gasp = (!ended || endingBeat) && elapsed < delay ? cue?.impact : undefined
+    const latest = gasp ?? cue
+    const age = gasp ? elapsed + (surpriseMs - delay) : Math.max(0, elapsed - delay)
     const duration = latest?.kind === 'progress' ? 620 : 980
     const event = age < duration ? latest : undefined
     const mood = expression(event, age, !!run)
