@@ -312,7 +312,7 @@ const t = computed(() => props.lang === 'fr' ? {
       </div>
       <SoundNote :lang />
       <div v-if="comparison" class="row facts legend">
-        <span class="early"><span class="pilot-line" aria-hidden="true" />{{ champions.early }} <b>{{ outcome(comparison.early) }}</b><template v-if="comparison.early.ms > comparison.latest.ms"><span class="visually-hidden">, </span><small>{{ stillFlying[lang] }}</small></template></span>
+        <span class="early"><span class="pilot-line" aria-hidden="true" />{{ champions.early }} <b>{{ outcome(comparison.early) }}</b><template v-if="stillFlying(lang, comparison)"><span class="visually-hidden">, </span><small>{{ stillFlying(lang, comparison) }}</small></template></span>
         <span class="latest"><span class="pilot-line" aria-hidden="true" />{{ champions.latest }} <b>{{ outcome(comparison.latest) }}</b></span>
         <LatestReplay :lang :generation="pendingReplayGeneration" :last="lastGeneration" @load="loadLatestComparison" />
         <span v-if="!visible && session.active" class="deferred">{{ t.deferred }}</span>

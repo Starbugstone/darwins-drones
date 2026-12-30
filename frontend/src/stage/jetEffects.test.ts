@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Frame, Jets, Sample } from '../types'
 import { flightRadius } from './hitbox'
 import { hasPuffs, jetEffects, nozzles, puffCrowd, type JetRole } from './jetEffects'
-import { hasJets, readJets } from './jets'
+import { blend, hasJets, readJets } from './jets'
 import { emptyPose, fitCave, makeCamera, readPose } from './replay'
 
 const cave: Sample = {
@@ -107,6 +107,12 @@ it('never blends past a sample when two of them share a moment or run backwards'
       expect(out.every(n => n >= 0 && n <= .8), `${a} ${b} ${c} at ${ms}: ${out}`).toBe(true)
     }
   }
+})
+
+it('blends only between samples in order and close together', () => {
+  for (const [from, next, ms, share] of [
+    [0, 100, 25, .25], [0, 200, 200, 1], [0, 201, 100, 0], [100, 100, 100, 0], [100, 50, 75, 0], [100, 200, 50, 0], [100, 200, 250, 1],
+  ] as const) expect(blend(from, next, ms), `${from} ${next} at ${ms}`).toBe(share)
 })
 
 it('plays a recording without puffs when it is older or holds one bad value', () => {

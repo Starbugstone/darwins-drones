@@ -72,6 +72,8 @@ it('names every weight as the engine uses it', () => {
 it('covers every stored number once', () => {
   expect(blocks.map(blockRange).flat()).toEqual([0, 768, 768, 2592, 2592, 4416, 4416, 6240, 6240, 6636, 6636, 6688])
   expect(parameterCount).toBe(6688)
+  expect(copy.en.indexNote).toContain('from 0 to 6,687.')
+  expect(copy.fr.indexNote.replace(/\s/g, ' ')).toContain('de 0 à 6 687.')
 })
 
 it('quotes the starting range and mutation rate the engine uses', () => {

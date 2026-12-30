@@ -5,7 +5,8 @@ import { layout, memoryCells, parameterCount } from '../brain-data/shape'
 import { inputAt, inputGroup, lookAngle, lookCount, lookRange, type Gate, type InputGroup, type Layer, type Unit } from './layout'
 import type { Moment } from './recording'
 
-const weightCount = (lang: Lang) => new Intl.NumberFormat(lang).format(parameterCount)
+const count = (lang: Lang, n: number) => new Intl.NumberFormat(lang).format(n)
+const weightCount = (lang: Lang) => count(lang, parameterCount)
 
 const en = {
   title: 'Neural network',
@@ -102,7 +103,7 @@ const en = {
   bias: 'Bias', biasNote: 'Added to the total whatever Pip reads.',
   incoming: 'Largest incoming weights', outgoing: 'Largest outgoing weights',
   allIncoming: (n: number) => `All ${n} incoming weights and the bias`, allOutgoing: (n: number) => `All ${n} outgoing weights`,
-  source: 'From', target: 'To', weight: 'Weight', index: 'Index', indexNote: 'Index is the position in the saved list, from 0 to 2,991.',
+  source: 'From', target: 'To', weight: 'Weight', index: 'Index', indexNote: `Index is the position in the saved list, from 0 to ${count('en', parameterCount - 1)}.`,
   deltaNote: 'Difference is current minus earlier, rounded to 7 significant digits. + is an increase and − a decrease.',
   matrix: (to: string, from: string) => `${to}: weights from ${from}`,
   matrixHelp: 'Arrow keys move between weights. Enter opens the unit in that row.',
@@ -292,7 +293,7 @@ const fr: typeof en = {
   bias: 'Biais', biasNote: 'Ajouté au total, quelles que soient les mesures.',
   incoming: 'Plus grands poids entrants', outgoing: 'Plus grands poids sortants',
   allIncoming: n => `Les ${n} poids entrants et le biais`, allOutgoing: n => `Les ${n} poids sortants`,
-  source: 'Depuis', target: 'Vers', weight: 'Poids', index: 'Indice', indexNote: 'L’indice est la position dans la liste enregistrée, de 0 à 2 991.',
+  source: 'Depuis', target: 'Vers', weight: 'Poids', index: 'Indice', indexNote: `L’indice est la position dans la liste enregistrée, de 0 à ${count('fr', parameterCount - 1)}.`,
   deltaNote: 'L’écart est la valeur actuelle moins l’ancienne, arrondi à 7 chiffres significatifs. + indique une hausse et − une baisse.',
   matrix: (to, from) => `${to} : poids depuis ${from}`,
   matrixHelp: 'Les flèches passent d’un poids à l’autre. Entrée ouvre l’unité de cette ligne.',
