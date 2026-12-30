@@ -35,7 +35,7 @@ const en = {
   noChange: 'This is the level’s first champion, so there is no earlier winner to compare.',
   recorded: 'Short-term memory', recordedCount: '16 values',
   recordedNote: 'Changes at every decision. It restarts at zero on each flight, and the save leaves it out.',
-  noRecording: 'No flight recorded for this champion. Recordings last until you reload the page. With group graphics off, only a level’s last generation gets one.',
+  noRecording: 'No flight recorded for this champion. A recording lasts until you reload the page, start or resume a level, or change bots. With group graphics off, only a level’s last generation gets one.',
   missing: (n: string, of: string) => `${n} of ${of} recorded samples lack a reading and are left out.`,
 
   layers: { input: 'Inputs', encoder: 'Encoder', memory: 'Memory', decoder: 'Decoder', output: 'Boosts' },
@@ -223,7 +223,7 @@ const fr: typeof en = {
   noChange: 'C’est le premier champion du niveau. Il n’y a pas encore de vainqueur précédent à comparer.',
   recorded: 'Mémoire à court terme', recordedCount: '16 valeurs',
   recordedNote: 'Change à chaque décision. Elle repart de zéro à chaque vol et n’est pas sauvegardée.',
-  noRecording: 'Aucun vol enregistré pour ce champion. Les enregistrements disparaissent quand vous rechargez la page. Sans affichage du groupe, seule la dernière génération d’un niveau en produit un.',
+  noRecording: 'Aucun vol enregistré pour ce champion. Un enregistrement disparaît quand vous rechargez la page, commencez ou reprenez un niveau, ou changez de bot. Sans affichage du groupe, seule la dernière génération d’un niveau en produit un.',
   missing: (n, of) => `${n} instants enregistrés sur ${of} sont incomplets et ne sont pas affichés.`,
 
   layers: { input: 'Entrées', encoder: 'Encodeur', memory: 'Mémoire', decoder: 'Décodeur', output: 'Commandes' },

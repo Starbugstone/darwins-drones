@@ -303,6 +303,9 @@ for (const lang of ['en', 'fr'] as const) {
     expect(disabled(fresh)).toEqual([false, true, true])
     expect(fresh).toContain(text.noChange)
     expect(fresh).toContain(text.noRecording)
+    // Every level and every change of bot clears the recording, not only a reload.
+    for (const end of lang === 'fr' ? ['rechargez la page', 'commencez ou reprenez un niveau', 'changez de bot']
+      : ['reload the page', 'start or resume a level', 'change bots']) expect(text.noRecording).toContain(end)
     expect(fresh).toContain(text.noResults)
 
     for (const reference of ['first', 'previous'] as const) {
