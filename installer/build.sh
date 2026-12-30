@@ -3,4 +3,5 @@
 # CI already built the files, so nothing from the artifact runs here.
 set -euo pipefail
 mkdir -p "$2"
-cp -R "$1/public" "$2/public"
+# -P keeps links as links. The controller then refuses them.
+cp -RP "$1/public" "$2/public"

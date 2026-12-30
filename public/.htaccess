@@ -16,6 +16,10 @@ RewriteRule ^ https://%1%{REQUEST_URI} [R=301,L,NE]
 <IfModule mod_headers.c>
   # A holding page: neither address belongs in search results yet.
   Header always set X-Robots-Tag "noindex, nofollow"
+  # Browsers keep each file's declared type, send no address to other sites, and refuse to show a page in a frame.
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "same-origin"
+  Header always set X-Frame-Options "DENY"
   # The page and release.txt must show a new release or a rollback at once.
   <FilesMatch "\.(html|txt)$">
     Header set Cache-Control "no-cache"
