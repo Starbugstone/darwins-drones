@@ -390,6 +390,16 @@ button[aria-pressed=true] { color: var(--cyan); background: #193958; border-colo
 .timeline input { flex: 1; min-width: 2rem; height: 2.75rem; cursor: pointer; margin: 0; }
 .timeline span { font-variant-numeric: tabular-nums; white-space: nowrap; color: white; }
 select { min-width: 3.5rem; padding-inline: .5rem; }
+@container flight (min-width: 34rem) and (max-width: 63rem) {
+  .toolbar :deep(.pace-control) {
+    display: flex;
+    align-items: center;
+    gap: .45rem 1rem;
+    flex-basis: 100%;
+    flex-wrap: wrap;
+  }
+  .toolbar :deep(.pace-control p) { flex: 1 1 12rem; margin-top: 0; }
+}
 @container flight (max-width: 42rem) {
   .toolbar { padding: .75rem; }
   .switcher { flex: 1; }
@@ -403,8 +413,17 @@ select { min-width: 3.5rem; padding-inline: .5rem; }
   .timeline span { text-align: center; font-size: .83rem; }
   .playback { padding: .8rem; }
   .toggles { width: 100%; flex-wrap: wrap; }
-  .toggles button { flex: 1; }
+  .toggles button { flex: 1; padding-inline: .35rem; gap: .3em; }
   .scene-label.preview { font-size: .72rem; }
+}
+@container flight (max-width: 23rem) {
+  .toolbar { gap: .5rem; padding-inline: .55rem; }
+  .switcher button { padding-inline: .36rem; font-size: .83rem; }
+  .toolbar :deep(.sound) { flex: 1 0 auto; max-width: 100%; }
+  .toolbar :deep(.speaker) { flex: 1; }
+}
+@media (orientation: landscape) and (max-height: 33rem) {
+  .scene { height: clamp(270px, 100svh - 1rem, 28rem); }
 }
 @media (max-width: 59rem) {
   .grounds { grid-template-columns: minmax(0, 1fr); }
