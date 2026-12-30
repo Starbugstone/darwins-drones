@@ -322,6 +322,23 @@ it('pauses and mutes on request, and remembers both', async () => {
   expect(frames.size).toBe(1)
 })
 
+it.each([
+  ['in 2D', { use2d: true }], ['with reduced motion', { reduced: true }], ['in 3D', {}],
+])('chirps once each time the sound comes back on, even right after a new look (%s)', async (_, options) => {
+  const { context, click, said } = await open(options)
+  context.onLook!({ ...nova, palette: 'orchid' }, 'edit')
+  await nextTick()
+  expect(said()).toEqual(['giggle'])
+  for (const chirps of [1, 2, 3]) {
+    voice.hush.mockClear()
+    await click('workshop-sound')
+    expect(voice.hush).toHaveBeenCalledTimes(1)
+    expect(said()).toHaveLength(chirps)
+    await click('workshop-sound')
+    expect(said()).toEqual(['giggle', ...Array(chirps).fill('boop')])
+  }
+})
+
 it('stops while hidden, scrolled away or on another page, and picks up again', async () => {
   const view = await open()
   const still = () => { run(100); return frames.size === 0 }

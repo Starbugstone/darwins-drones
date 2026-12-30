@@ -199,10 +199,12 @@ function drop(event: PointerEvent) {
   }
   wake()
 }
+/** False when she is too busy with a new look to answer. */
 function greet() {
   unlock()
-  pip.react('boop', animated.value && live.value)
+  const answered = pip.react('boop', animated.value && live.value)
   wake()
+  return answered
 }
 
 const turns: Record<string, readonly [number, number]> = { ArrowLeft: [-15, 0], ArrowRight: [15, 0], ArrowUp: [0, 15], ArrowDown: [0, -15] }
@@ -244,7 +246,9 @@ function togglePause() {
 function toggleSound() {
   if (props.muted) return
   keep({ muted: !settings.value.muted })
-  if (!silent.value) greet()
+  // The button always gets its chirp, or it would seem broken. In 2D no frame
+  // ends her last reaction, so she stays busy with it until the next one.
+  if (!silent.value && !greet()) voice.say('boop', 0, false)
 }
 
 watch(() => props.outfit, (outfit, before) => {
