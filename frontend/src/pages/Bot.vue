@@ -21,7 +21,7 @@ import { lifetimeWords } from '../shell/lifetime'
 import { saveLabel } from '../shell/saveLabel'
 import TrainingBar from '../shell/TrainingBar.vue'
 
-const props = withDefaults(defineProps<Preferences & { use2d?: boolean; effects?: boolean; muted?: boolean }>(), { effects: true })
+const props = defineProps<Preferences & { use2d?: boolean }>()
 const emit = defineEmits<{ renderer: [mode?: StageRenderer] }>()
 const session = useSession()
 const guest = useGuestView()
@@ -104,7 +104,7 @@ onDeactivated(() => { active.value = false })
       </button>
     </div>
     <KeepAlive>
-      <Workshop v-if="tab === 'workshop'" ref="workshop" :lang :large :reduced :use2d :effects :muted :bot="meta?.id" @live="live = $event" @saved="savedLook = profile.read().look">
+      <Workshop v-if="tab === 'workshop'" ref="workshop" :lang :large :reduced :use2d :bot="meta?.id" @live="live = $event" @saved="savedLook = profile.read().look">
         <TrainingBar :lang class="corner" />
         <template #wearing><template v-if="next && dressable && session.available"><bdi>{{ session.name || 'Pip' }}</bdi> {{ worn ? t.wearing : t.waiting }}</template></template>
         <template #wear>
