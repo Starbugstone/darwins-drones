@@ -141,6 +141,20 @@ const stepMs = 45
 const wispMs = 300
 const strong = .6
 
+/** The most pilots with puffs in one picture, the one in front included. */
+export const puffCrowd = 128
+
+/** Whether pilot `i` of a group has puffs. In a larger group the choice follows
+ * her place in the recording, so it holds for the whole flight. It is spread
+ * evenly, also over the three colours the pilots behind the first one take in
+ * turn. Otherwise a group of 384 would have puffs on one colour only. */
+export function hasPuffs(i: number, count: number) {
+  if (!i || count <= puffCrowd) return true
+  const others = count - 1, colour = (i - 1) % 3
+  const place = Math.floor((i - 1) / 3) + colour * Math.floor(others / 3) + Math.min(colour, others % 3)
+  return place * (puffCrowd - 1) % others < puffCrowd - 1
+}
+
 /** Paints a puff of gas at each working jet. The recording gives the power and
  * the clock gives the rest, so nothing is kept from one frame to the next: the
  * same moment always has the same picture, paused or played either way.

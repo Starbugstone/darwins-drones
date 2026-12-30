@@ -319,6 +319,36 @@ it.each([undefined, { use2d: true }])('paints the puffs under the look lines and
   stage.dispose()
 })
 
+it('bounds the puffs of a large group and leaves the pilot in front hers', () => {
+  const { ctx, stage, props, names } = testStage()
+  const pen = ctx as unknown as CanvasRenderingContext2D
+  let puffs: string[] = [], pilots = 0
+  ctx.drawImage.mockImplementation((...args) => {
+    if (args.length === 9) puffs.push([pen.globalAlpha, ...args.slice(1)].join())
+    else pilots++
+  })
+  // The mesh draws the pilot in front. Everyone is on screen with two jets at work.
+  const tracks = Array.from({ length: 400 }, (_, i) => [0, 100, 200, 300].map(t => [t, 40 + i * .1 + t / 100, 20, 0, 100, 50, 0, 0, 50]))
+  const draw = (visible: number, timeMs: number, reduced = false) => {
+    puffs = []
+    pilots = 0
+    stage.render({ ...props, sample: { ...room, generation: 1, tracks }, visible, timeMs, reduced }, 968, 557, 1, false, true, names)
+    expect(pilots).toBe(visible - 1)
+    return puffs
+  }
+  for (const reduced of [false, true]) {
+    const lead = draw(1, 150, reduced)
+    expect(lead.length).toBeGreaterThan(3)
+    expect(draw(128, 150, reduced)).toHaveLength(lead.length + 127 * 2)
+    const crowd = draw(400, 150, reduced)
+    expect(crowd).toHaveLength(lead.length + 127 * 2)
+    expect(crowd.slice(0, lead.length)).toEqual(lead)
+    draw(400, 250, reduced)
+    expect(draw(400, 150, reduced)).toEqual(crowd)
+  }
+  stage.dispose()
+})
+
 it('draws the others from a few small pictures and makes those only once', () => {
   const { ctx, stage, props, names } = testStage()
   const create = vi.spyOn(document, 'createElement'), pen = ctx as unknown as CanvasRenderingContext2D

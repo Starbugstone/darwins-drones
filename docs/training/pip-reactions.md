@@ -69,7 +69,7 @@ Pip has four jets on her ring. Each one is named after the way it pushes her, an
 
 - A longer, wider, brighter puff means more power. A weak jet leaves only a small, faint puff, and a jet at rest leaves none.
 - In **Compare**, the champion with the solid line has whole puffs. The one with the dashed line has puffs in three beads, so you can tell them apart without colour.
-- In **Group**, every pilot has her own puffs. Those of the first pilot are the brightest.
+- In **Group**, every pilot has her own puffs. Those of the first pilot are the brightest. With more than 128 visible pilots, only the first pilot and 127 others across the group have puffs. They stay the same for the whole flight.
 
 Her upward jet is the strongest, because it has to beat gravity. Pip leans a little into a sideways push. Neither the lean nor the puffs change the flight.
 

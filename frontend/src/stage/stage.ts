@@ -4,7 +4,7 @@ import { readDamage } from './damage'
 import { crashScale, damageEffects } from './damageEffects'
 import { drawGateCue, gateCue } from './gates'
 import { caveMask, clipFlight, flightRadius, readFlightPose } from './hitbox'
-import { jetEffects, nozzles, puffRoom } from './jetEffects'
+import { hasPuffs, jetEffects, nozzles, puffRoom } from './jetEffects'
 import { hasJets } from './jets'
 import { comparisonTags, crowdOpacity, marker, rays, smaller, sprite, stamp, stopped, trail } from './markers'
 import { rasterize } from './mesh'
@@ -210,7 +210,7 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
     jets.begin(ctx, view, radius, terrain, timeMs, effects && !reduced)
     for (let i = 0; i < n; i++) {
       // The same flight in both roles would blow the same puffs twice.
-      if (i && !sample && sharedRecording) continue
+      if (sample ? !hasPuffs(i, n) : i && sharedRecording) continue
       const track = sample ? sample.tracks[i]! : (i ? runs!.early : runs!.latest).tape.frames
       if (!i) jets.add(track, poses[i]!, 'latest', 1, terrain.leadEvents)
       else if (sample) jets.add(track, poses[i]!, 'other', othersAlpha(n) * (crowd ? opacity[i]! : 1))
