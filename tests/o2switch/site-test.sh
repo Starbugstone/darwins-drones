@@ -202,7 +202,7 @@ if [[ "$target" == preprod ]]; then
   reject 'requires web.tar' "$sha"
   ln -s "$archive" "$work/link.tar"
   reject 'regular web.tar' "$sha" "$work/link.tar"
-  for change in missing worker extra hidden changed executable directory symlink account api private; do
+  for change in missing worker extra hidden changed executable directory symlink account api template private; do
     dist="$work/$change"
     cp -a "$game/frontend/dist" "$dist"
     case "$change" in
@@ -221,9 +221,10 @@ if [[ "$target" == preprod ]]; then
       symlink) ln -s ../index.html "$dist/assets/.link" ;;
       account) echo 'account-submit' > "$dist/assets/unloaded.js" ;;
       api) echo 'fetch("/api/session")' >> "$dist/index.html" ;;
+      template) echo "fetch(\`/api/saves\`)" >> "$dist"/assets/index-*.js ;;
       private) echo 'darwins-drones-private-test' > "$dist/assets/unloaded.js" ;;
     esac
-    if [[ "$change" =~ ^(symlink|account|api|private)$ ]]; then
+    if [[ "$change" =~ ^(symlink|account|api|template|private)$ ]]; then
       if bash scripts/package-preprod.sh "$dist" > /dev/null 2>"$work/pack.log"; then fail "packaged $change"; fi
       if [[ "$change" != symlink ]]; then grep -Fq 'Local account code' "$work/pack.log"; fi
       tar -cf "$work/bad.tar" -C "$dist" .
