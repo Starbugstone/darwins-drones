@@ -238,7 +238,7 @@ The pilot with the highest mean training score becomes the generation's champion
 
 For validation and comparison statistics, `completion` is the fraction of trials that finish. Both `progress` and `meanHp` include failures. Only finishers contribute to `medianMs`. The value is `null` if nobody finishes.
 
-### Reading the Activity panel
+### Reading the Record page
 
 **Generation 1 training** counts attempts across the whole starting population. The app infers **Fresh start** from zero inherited generations. Resuming a level that began fresh keeps that label even after training. **Next level** starts another generation 1 with saved parents.
 

@@ -4,9 +4,9 @@
 
 A player trains an autonomous drone to navigate procedural caves and watches it learn. The player can change the incentives, inspect the pilot's decisions, and compare different generations on the same course.
 
-You can [train Pip offline](training/first-run.md), save bots in your browser, and compare champions on unseen caves. The [implementation baseline](implementation-baseline.md#local-practice-and-the-original-plan) distinguishes the scrolling game from the [original single-room experiment](first-experiment.md).
+You can [train Pip offline](training/first-run.md), save one bot in your browser, and compare champions on unseen caves. The [implementation baseline](implementation-baseline.md#local-practice-and-the-original-plan) distinguishes the scrolling game from the [original single-room experiment](first-experiment.md).
 
-The launch plan also includes accounts, cloud saves, and the [monthly championship](monthly-championship.md). These features are unavailable in the local game. See the [training guides](training/README.md) for the controls you can use now.
+The launch plan also includes accounts, cloud saves, and the [monthly championship](monthly-championship.md). These features are unavailable in the game. See the [training guides](training/README.md) for the controls you can use now.
 
 ## Confirmed scope
 
@@ -19,7 +19,7 @@ The launch plan also includes accounts, cloud saves, and the [monthly championsh
 | Training load | Let players choose how many agents train and how many appear on screen. Account for the device's available resources. |
 | Player control | Let players choose a drone type and a training level style independently. All players, including guests, can adjust the [reward weights](#reward-editor) used in training. |
 | Appearance | Guests choose from the [starter looks](#guest-play-and-free-accounts-approved-backlog). Signed-in players can earn more. |
-| Persistence | Save individual training runs on a backend. Keep multiple trained pilots so players can compare them. |
+| Persistence | Guests keep [one bot](#guest-play-and-free-accounts-approved-backlog) in their browser. Accounts will save training runs on a backend. Keep multiple trained pilots so players can compare them. |
 | Competition | Everyone races the same seeded level for one calendar month. Replace it each month. |
 
 Full 3D flight has no planned milestone. A 3D workshop camera remains compatible with 2.5D flight.
@@ -124,15 +124,28 @@ Each drone starts with 100 HP. Use the speed into the surface to calculate damag
 
 At zero HP the flight ends. Until then, the drone retains full handling. Sparks, scratches, smoke, and an explosion communicate damage without changing physics. Impact thresholds, the damage curve, and rules for prolonged wall contact still need testing.
 
+**30 December 2026.** Two display features are approved. The game has both. They still need the [checks before release](#before-the-first-release). Neither may change damage, scores, training, saves, or recordings.
+
+- **Health display.** The heart, HP number, and meter for the watched pilot are optional. Show or hide all three together, and show them by default. The choice is separate from the animation setting. Hiding them never changes the recorded HP.
+- **Damage effects.** Draw cartoon sparks, scratches, and smoke only for a recorded loss of HP. Burst into a round puff only at zero HP. A contact that costs nothing leaves no mark. With reduced motion, keep still marks with the same meaning.
+
+Running out of time isn't damage. A pilot that times out keeps her remaining HP and never bursts. Always tell players which one ended the flight, with **Out of HP** or **Time up**, even when health or effects are hidden.
+
+The [reactions guide](training/pip-reactions.md#read-the-damage-marks) describes the marks and the **Show health bar** setting.
+
 ### Terrain and presentation
 
 Show the 2.5D course from the side. Each section fills one screen of playable terrain at the default zoom. Scroll horizontally by default. Adding a section extends the cave by one screen width without shrinking earlier sections. Keep the one-camera layout as the baseline for reproducing the [first flight experiment](first-experiment.md#build-the-smallest-useful-flight).
 
 Generate the collision outline and visible cave walls from the same seed and geometry. Background scenery stays outside the flight plane. Players should be able to tell exactly which surfaces can hit their drone.
 
-In group and comparison replays, Pip's visible body must match his in-game contact boundary at every zoom level. Keep the selection ring and glow decorative. Neither should make Pip look buried in the terrain.
+In group and comparison replays, Pip's visible body must match her in-game contact boundary at every zoom level. Keep the selection ring and glow decorative. Neither should make Pip look buried in the terrain.
 
 Give beginners a spacious chamber and a short cave with a gentle bend and a checkpoint. Increase difficulty through narrower gaps, vertical shafts, and sharper turns. Check clearance against the drone's size and reject impossible layouts. Wind and moving obstacles are candidates for later experiments.
+
+Make procedural caves look distinct and illustrated. Each course now takes one of [eight illustrated places](training/levels.md#read-the-scenery), chosen from its own seed and obstacles. Keep Pip, the gates, and the walls easy to see against the art. New art must leave the contact outline, recorded flights, and training results unchanged.
+
+Keep background rock softer than the walls that can hit Pip. With reduced motion or effects off, hold one still picture per section. Never show the same landmark twice at a join. The [scenery guide](training/levels.md#read-the-scenery) tells players what counts as contact.
 
 The proposed setting is an underground research facility on an alien planet. Possible environments include crystal caverns, abandoned mines, ice, magma, and bioluminescent vegetation. Lighting, exhaust, particles, and background depth should preserve the readability of the flight path.
 
@@ -159,11 +172,30 @@ Offer presets for speed, safety, precision, and balanced flight. Give players co
 
 Show each reward's contribution to the total. In local training, divide the [200 base points](training/evolution.md#how-a-cave-contributes-to-the-score) equally among intermediate checkpoints. Credit each once, on its first valid passage in order. Keep that credit if the flight later fails. Reward only new maximum progress. Check for pilots that farm points by hovering, oscillating around a checkpoint, or sliding along a wall. Save the reward configuration with each run.
 
+Let [Pip's reactions](training/pip-reactions.md) follow the sign of the player's own settings. She looks happy when an event earns points and sad when it costs points. If the player rewards damage, she gasps at the impact and then looks happy. Show the sign as **+** or **−** beside the event's name. Test flights earn no points, so **Compare** shows no signs.
+
 **Competitive scoring stays independent of training rewards.** A player's private score has no standing on the leaderboard.
 
 ### Observation and replay
 
+Give each question one place in the game. The [first run](training/first-run.md#find-the-three-panels) teaches these places in order.
+
+| Place | What the player does there |
+| --- | --- |
+| **Training** | Watch flights, set the plan, and start, pause, or stop the run |
+| **Results**, in **Training** | Check the current run and the shared test caves |
+| Bot page, **Brain** | Read the saved champion's weights, changes, and recorded memory |
+| Bot page, **Record** | Read scores, validation, and history |
+| Bot page, **Workshop** | Change the look |
+| **Profile** | Set the nickname, check whether progress is saved, and read what an account will add |
+
 For practice flights, provide a clean spectator view, a selected pilot's sensors, a neural activity view, trails, and a crash heatmap. Show the recurrent state over time alongside sensor readings and throttle commands. Use contrasting colours, line styles, and labels so information remains readable without red and green distinctions.
+
+Show a close-up portrait of the pilot the player is watching, with her HP and latest event. Keep the portrait, flight, and [sound](training/pip-reactions.md#turn-on-sound) on the recording's clock, including when the player pauses or moves the slider. Take events from the simulation. If an older recording lacks them, leave them out instead of guessing from positions. When a flight plays to its end, show Pip's final expression before moving on. Seeking to the end shows a still. Reactions and sound must never affect training or contact.
+
+Let players open the saved champion's network and read [every weight and bias](training/network-inspector.md). Read the real save with the shared engine. Say what each number comes from, leave anything unrecorded blank, and never present a large weight as proof of influence. If the level has no earlier champion, say so instead of inventing a comparison.
+
+Show a weight's sign by shape as well as colour. Name the earlier champion beside every comparison, because the finish count and **Compare winners** can use [different references](training/network-inspector.md#check-which-champion-is-the-reference). Keep [test results apart from training scores](training/network-inspector.md#tell-test-results-from-training-scores). Offer memory and sensor readings only when the tab holds that champion's recorded flight.
 
 Track generation, completed trials, survival, best and median training scores, course completion, and simulation throughput. Save milestone flights such as first take-off and first finish. A slow-motion replay should let players inspect a failure without slowing ongoing training.
 
@@ -213,27 +245,44 @@ Private leagues, endurance events, achievements, and engineering budgets remain 
 - Add a section at the default zoom. Check that the view scrolls through the join and the original terrain keeps its scale.
 - Pause group and comparison replays just before and at first contact with each cave surface. At every zoom, check that the visible gap closes exactly at contact. Toggle selection and check that Pip never appears inside the rock.
 - Check all five options at each step for distinct terrain and a passable join. Compare beginner and harder routes for changes in clearance or turns. Repeat the plan with fresh seeds and check that the layout varies within the chosen constraints.
-- Train one bot across levels and switch to another. Check that the second bot's progress and course lengths stay unchanged. Switch back and choose **Next level** to train the experienced bot on a longer cave.
+- With an account, train one bot across levels and switch to another. Check that the second bot's progress and course lengths stay unchanged. Switch back and choose **Next level** to train the experienced bot on a longer cave.
 - Run the same generation with graphics on and off. Check that all pilots share the same batch and that scores and selected parents match across runs.
 - Measure learning speed and success on unfamiliar courses. Tune physics coefficients, sensor normalisation, numeric reward weights, and the mutation schedule.
 - Benchmark desktop and mobile workload presets. Measure save sizes, test recovery, and refine storage limits.
 - Validate monthly courses with each chassis. Confirm server execution capacity, replay consistency, and month rollover behaviour.
 - Review concept art and confirm the deployment domains before launch.
 
+### Before the first release
+
+The [player guides](training/README.md) were written from the source of this version. Writing them included no browser checks. Check each point on the build you plan to release, in English and French. Correct the guide if the build differs. The [preprod rehearsal](deployment.md#rehearsing-the-first-flight-deck-release) scripts some of these steps in English. It doesn't replace this list.
+
+1. **Older bots.** Open a browser profile that holds several bots, one of them unreadable. Check that nothing is selected in advance and that every bot keeps its progress and look.
+2. **One active bot.** Check that you can't switch bots while one is active. Erase it. Check the warning, **Cancel**, and the choice between a new bot and one older bot. Repeat with a second address in the same profile.
+3. **Saves at risk.** Block browser storage, then make a later check of a good save fail. Check that the bar, **Bot**, **Brain**, and **Profile** never call an unchecked bot saved. Where the browser hides why it refused, check [both choices](training/bot-memory.md#play-without-saving), **Try again** and **Play without saving**. Make a save fail in one tab, change or erase the bot in another, then retry in the first. Check that it offers **Reload** and warns about the loss. Open the Workshop by its own address, leave a change unsaved, and check that closing the tab asks first.
+4. **Looks and rewards.** Check that a guest can use every starter look and every reward weight, and that no page offers a reward to earn now.
+5. **Accounts.** Check that the web build and the offline file say that accounts aren't open, show no sign-up form, and send no saves.
+6. **Brain.** Read a weight, a change, and a recorded flight. Repeat with the column and row buttons on a phone. Open a memory block on the map and check that the grid shows the same block. Reload, then choose **Next level**. Check each reference name against the [guide](training/network-inspector.md#check-which-champion-is-the-reference).
+7. **Reactions and sound.** Watch a natural ending, a hit just before a checkpoint, a seek to the end, and an interrupted sound. Repeat with reduced motion and a screen reader.
+8. **Health and damage.** Hide and show the health display with animated effects on and off. Check that scores and recordings stay the same. Compare a flight that ends at zero HP with one that runs out of time. Rewind past a hit, and check that a harmless touch leaves no mark.
+9. **Small screens.** Repeat the main steps on a phone, upright and sideways, and with a keyboard. Check that a screen reader calls the logo **Darwin's Drones** when only the mark shows.
+10. **Names.** Rename a bot after a level ends. Check that its ID, levels, and progress stay the same after a reload.
+11. **Finish rates.** Check that the bar and **Results** show the finishes and attempts behind each training rate. Only zero finishes may read 0%, and only a full score may read 100%.
+
 ## Character art and animation (approved backlog)
 
-- Pip’s cute, expressive cartoon appearance is the confirmed visual language for the fictional roster. Use a consistent stylized art direction with readable faces and playful personalities.
+- Pip is “she” in the game's documentation and text. Her cute, expressive cartoon appearance is the confirmed visual language for the fictional roster. Use a consistent stylized art direction with readable faces and playful personalities.
 - Give different character archetypes distinct illustrative silhouettes, expressions and decorative motifs. A sturdy-looking character can be stockier with a stern expression, while a sprightly character can look light and cheerful. These are cosmetic character cues, not physical engineering specifications. Recognizability must not depend on colour alone.
 - Leave space for player personalization: palettes, expressive faces, decals, hats, scarves and decorative accessories. Preserve the signature silhouettes so character types remain distinguishable after customization.
-- Give guests the starter looks only. Signed-in players can earn more through [server-confirmed rewards](#guest-play-and-free-accounts-approved-backlog). Every reward stays cosmetic.
+- Give guests the starter looks only. Once accounts and rewards exist, signed-in players can earn more through [server-confirmed rewards](#what-can-unlock-a-reward). Every reward stays cosmetic.
 - Plan a reusable Blender character rig for expressive facial gestures, ears and cartoon limbs, squash-and-stretch and cosmetic accessory attachment. Preserve editable artist source and reusable visual animations. This is a purely decorative animation requirement, not a physical or flight-control model.
-- Treat the above as a future visual-art backlog. Schedule implementation when the visual asset workflow is ready; avoid interrupting the current teaser and interface work.
+- Pip's [flight reactions](training/pip-reactions.md) are a first step. Her ears, scarf, paws, and face move in code on her existing model. The Blender rig and the wider roster remain in the backlog.
+- Treat the remaining items as a future visual-art backlog. Schedule implementation when the visual asset workflow is ready; avoid interrupting the current teaser and interface work.
 
 ## Guest play and free accounts (approved backlog)
 
 **Decided on 30 December 2026.** Guest play is the demo. Registration is free. Training and the championship never require payment.
 
-This is policy, not a description of the current build. The game has no accounts, garage, rewards, or championship yet. It still lets a guest keep several bots, and every Workshop look is open.
+This is policy, not a description of the current build. The game has no accounts, garage, rewards, or championship yet. The game now [limits a guest to one active bot](#what-exists-and-what-is-planned). Every look in today's Workshop stays open to everyone. The first release shows no locked items.
 
 | | Guest | Free account, planned |
 | --- | --- | --- |
@@ -250,8 +299,13 @@ Encourage guests to register for private progress across devices and future cham
 
 ### What can unlock a reward
 
-- Grant a reward only to a signed-in account, and only from the server. It must have confirmed the milestone or verified an eligible championship result.
-- Never treat client state as proof. That includes saves, generation counts, and training scores, even after an upload.
+**Decided on 30 December 2026.** Wait for a server-verified flight milestone. This replaces every earlier proposal to reward a backup, a restore, a sign-in, or other account activity.
+
+- Grant a reward only to an eligible signed-in account, and only from the server. The server must have run and verified the flight itself, for a milestone or an official championship race.
+- No milestone is defined yet, so nothing can grant a reward today. Keep every reward locked until the milestone is defined and an eligible account meets it. Add no demo or temporary unlock.
+- Keep championship rewards separate from the milestone. One needs a finish in an official race. Another also needs a high place, with a cutoff still to be decided. Both wait for official races and a month's final standings.
+- Never count registering, signing in, importing, backing up, syncing, or restoring.
+- Never treat client state as proof. That includes flight results, saves, generation counts, and training scores, even after an upload.
 - If the server can't confirm a claim, deny the reward.
 - Guest play never earns a reward, even later. Registering or importing a guest save grants nothing for past play.
 - Keep account rewards apart from [reward weights](#reward-editor), which only score practice flights. Rewards never change flight, training, or official scoring.
@@ -263,6 +317,24 @@ Encourage guests to register for private progress across devices and future cham
 - To free the place, the player must erase the active bot. Warn that its progress will be lost, and ask for explicit confirmation.
 - The player can then start a fresh bot or bring back one inactive bot.
 - Keep unreadable saves inactive. Never delete a save silently.
+
+### What exists and what is planned
+
+**30 December 2026.** From the source of this version.
+
+| Status | What it covers |
+| --- | --- |
+| The game | [One active guest bot](training/bot-memory.md#one-bot-without-an-account), with older bots kept inactive, and every starter look |
+| Preprod | A [pinned version](deployment.md#keeping-the-preview-fixed) of the game, which can differ from this source. [Check the site itself](training/README.md#which-version-you-are-playing) before you say what it serves. |
+| Planned, not built | Accounts, private saves across devices, five garage slots, cosmetics granted by the server, and the championship |
+
+### Inviting a guest to register
+
+- Wait until the player has a complete saved generation with nothing at risk. Keep the invitation out of the results while pilots train.
+- Never cover the game or block the next level. Never suggest that declining deletes a bot.
+- Say that an account will be free. Until registration opens, say **Accounts aren't open yet** and mark each benefit **Planned**.
+- Show no sign-up form. Promise no date, reward, number of bots, or transfer of existing saves. Never suggest that guest play earns something for later.
+- Once registration works, write “Create a free account” in English and “Créer un compte gratuit” in French.
 
 ## Garage capacity (approved backlog)
 

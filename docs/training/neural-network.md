@@ -1,6 +1,6 @@
 # Pip's neural network
 
-Each pilot has 2,990 weights, including biases, and 16 values of short-term memory. During a cave trial, `Network::step` updates the memory and returns two arcade boosts. The weights stay fixed throughout the trial. [Evolution](evolution.md) changes them between generations.
+Each pilot has 2,990 weights, including biases, and 16 values of short-term memory. You can [read your own champion's weights](network-inspector.md) in the game. During a cave trial, `Network::step` updates the memory and returns two arcade boosts. The weights stay fixed throughout the trial. [Evolution](evolution.md) changes them between generations.
 
 The [pilot interface](../implementation-baseline.md#pilot-interface) fixes the layer sizes, Float32 arithmetic, and activation functions. The [project brief](../project-brief.md#sensors-and-control) requires private memory for each pilot. The Rust crate `dd-neural` defines the weight order, gate equations, and initial memory for layout 1.
 
@@ -80,7 +80,7 @@ Outputs 0 and 1 are the left and right boosts, respectively. Each has its own si
 
 The boosts and the lines turn with Pip. The game applies each pair for up to four ticks in `engine/experiment/src/game/motion.rs`. A trial can end between decisions.
 
-**Replay memory** shows 16 values per champion. The comparison samples memory before every other decision, starting at time zero, and at the final tick. The first frame holds `[0, 0]` because the pilot has yet to choose. Later frames show the last pair of `choices` that the game applied before the sample.
+**Replay memory**, on the bot's **Record** page, shows 16 values per champion. The comparison samples memory before every other decision, starting at time zero, and at the final tick. The first frame holds `[0, 0]` because the pilot has yet to choose. Later frames show the last pair of `choices` that the game applied before the sample.
 
 In `frontend/src/activity/measurements.ts`, `frameAt` holds the last sample at or before the replay time, even after a pilot finishes. For [playback](architecture.md#how-the-side-view-works), `readPose` in `frontend/src/stage/replay.ts` can interpolate position and angle between samples. The display never sends these poses back to the trial.
 

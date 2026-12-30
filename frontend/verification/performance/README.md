@@ -1,6 +1,6 @@
 # Measure offline training on scrolling caves
 
-Use Node 24 and the [pinned Playwright installation](../../../arcade-tests/README.md) with its bundled Chromium. Run the example from the repository root after building the offline game. For another trusted G4 build, replace the HTML path with its absolute path.
+Use Node 24 and the [pinned Playwright installation](../../../arcade-tests/README.md) with its bundled Chromium. Run the example from the repository root after building the offline game. For another trusted G4 build, replace the HTML path with its absolute path. The build must have the training dock at the bottom of the screen. For an older build, use the runner from the same revision. Keep the `journey` directory beside `performance`, because the runner imports `deck.mjs` from it.
 
 ```sh
 unset CHROME_BIN
@@ -50,7 +50,9 @@ Choose at most one flag. Add `--mobile` to any mode for 360 × 800 touch emulati
 
 ## Read the results
 
-- `elapsedMs` runs from Start to the final score row. `generationMs` splits that time at each new row. The first generation includes worker startup. Later generations include any scheduled validation.
+- `elapsedMs` runs from Start until the page shows the final completed generation. `generationMs` splits that time at each completed generation. The runner watches `data-generation` on the dock, which counts completed generations. The dock's heading names the generation still in progress. The first generation includes worker startup. Later generations include any scheduled validation.
+- `generationSignal` reads `dock.data-generation`. Earlier reports lack this field and timed new score rows instead. Those rows now live on the **Record** page, away from the cave. No comparison of the two signals is recorded here, so don't treat a small gap between old and new reports as a speed change.
+- Each time is when the page updated, not when the worker finished. On longer caves, the runner ignores the count left by the `unlock` run and waits for the new level to start at zero. If one page update skips a generation, the run fails instead of guessing its time.
 - `pilotsPerSecond` counts each evaluated pilot once per generation. `gameSecondsPerSecond` preserves the UI's formatted rate. It sums three flights per pilot in completed generations and divides by active time. The sum excludes validation and replay.
 - `playingRaf` measures intervals between consecutive on-screen draws of Pip's marker while playback advances. The probe checks the 2D overlay on both rendering paths and uses the browser's animation timestamps. Pauses, missing draws and replay resets break the sequence. `firstDrawMs` and `firstMotionMs` give the delays to the first observed marker and the first advancing interval. A one-generation run can finish with zero intervals and null FPS. Graphics-off runs have null `playingRaf`.
 - `pageRaf` includes the wait for a recording. Use it only to assess page responsiveness. Both interval summaries use nearest-rank percentiles, count stalls over 50 ms and estimate FPS from interval count divided by sampled duration. Neither proves pixel changes, GPU throughput or frame presentation. The runner takes no screenshots.

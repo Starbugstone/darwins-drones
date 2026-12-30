@@ -6,7 +6,7 @@ See the [project brief](project-brief.md) for gameplay and the [championship rul
 
 ## Local practice and the original plan
 
-The [training guides](training/README.md) describe the local game. The sections below this comparison preserve the original design and starting values.
+The [training guides](training/README.md) describe the local game. The sections below this comparison preserve the original design and starting values. Paragraphs marked 30 December 2026 record later decisions.
 
 | Area | Local practice |
 | --- | --- |
@@ -16,6 +16,10 @@ The [training guides](training/README.md) describe the local game. The sections 
 | Course choices | The [planner](training/levels.md) offers five paths per custom section. Each bot starts with two screens and gains one more for every five completed lifetime generations, up to six. These local practice settings can change independently of the championship rules. |
 | Rewards | Generator v3 keeps rewards v2 and its single checkpoint. For generator v4, [rewards v3](training/evolution.md#how-a-cave-contributes-to-the-score) split 200 base points equally among intermediate checkpoints. Each first passage in order earns its share, even if the flight later fails. The game sums whole passes across the three training caves before dividing by the total available checkpoints. |
 | Workload and saves | One worker runs training, even with no visible bots. The browser stores [each bot's checkpoint](training/bot-memory.md) locally. Cloud saves and ranked submissions remain planned. |
+| Reactions and sound | A portrait of the watched pilot shows [her expression, HP, and latest event](training/pip-reactions.md). **Group** marks events as rewards or penalties. **Compare** is unscored. Sound has five volumes and starts off on every visit. |
+| Guest bots | A guest trains [one bot for each browser profile and address](training/bot-memory.md#one-bot-without-an-account). Older bots stay on the device, unchanged and inactive. If the browser allows no saves, the bot lasts as long as the tab. If the saves may exist but can't be opened, the game [asks before it plays without them](training/bot-memory.md#play-without-saving). The game says that accounts aren't open yet. It has no sign-up form and uploads no saves. |
+| Network view | The [Brain page](training/network-inspector.md) reads the saved champion's 2,990 weights and biases with the shared engine. It can't change, export, or upload them. It also shows changes since an earlier champion, and recorded sensors, memory, and boosts while the tab holds that flight. |
+| Cave art | Each course takes one of [eight illustrated places](training/levels.md#read-the-scenery) from its seed and obstacles. The art never changes contact. |
 
 Both generators use 120 ticks per game second and one decision every four ticks. The name `practice-parity-v4` identifies the [test suite](training/results.md#node-and-chromium-agreement). Its recorded comparison used generator v3. Measure scrolling routes separately.
 
@@ -114,13 +118,28 @@ Plan a monorepo with frontend, backend, engine, assets, docs, and infrastructure
 
 ## Accounts and access
 
-**30 December 2026.** Guest play is the demo. A guest trains one bot for each browser profile and origin, with starter looks only. The browser saves it when storage is available. Guests can adjust training reward weights. They can't enter the championship or earn account rewards. The [guest policy](project-brief.md#guest-play-and-free-accounts-approved-backlog) also covers older saves and imports. Accounts and rewards aren't built, and the current game still lets a guest keep several bots.
+**30 December 2026.** Guest play is the demo. A guest trains one bot for each browser profile and origin, with starter looks only. The browser saves it when storage is available. Guests can adjust training reward weights. They can't enter the championship or earn account rewards. The [guest policy](project-brief.md#guest-play-and-free-accounts-approved-backlog) also covers older saves and imports. Accounts and rewards aren't built. The game now limits a guest to one active bot. See [what exists and what is planned](project-brief.md#what-exists-and-what-is-planned).
 
-Only the server can grant a reward, after it confirms a milestone or verifies an eligible championship result. Client state is never proof. If the server can't confirm a claim, deny it.
+Only the server can grant a reward, from a flight it ran and verified itself. That means a flight milestone or an eligible championship result. No milestone is defined yet, so no reward can be granted. Backups, restores, sign-ins, and client state never count. If the server can't confirm a claim, deny it. The [reward rules](project-brief.md#what-can-unlock-a-reward) record the decision.
 
 Use email and password for accounts. Require email verification for competition. Provide registered players with cloud saves, optional public profiles, data export, and account deletion. Keep weights private by default. AI sharing requires explicit player choice. Google sign-in can follow later.
 
 Each account will have five garage slots. Storage has separate limits. Initial per-account allowances are five active training sessions, 50 saved pilots, ten published champions, 25 reward presets, and 100 MB of cloud storage. Check these limits against actual save sizes before launch.
+
+### Guest saves in the game
+
+The [player guide](training/bot-memory.md#one-bot-without-an-account) covers these cases. Check them [before the first release](project-brief.md#before-the-first-release).
+
+| Case | What the game does |
+| --- | --- |
+| Several guest bots in one browser | Asks which one to train and selects none in advance. Each keeps its progress and look. |
+| A save it can't read or check | Blocks training and offers another try. It changes nothing. It never calls the bot saved until a check succeeds. |
+| A browser that clearly refuses storage | Starts one bot in the tab and says that it won't be saved. |
+| A first read that fails without a clear reason, or because storage is full | Offers **Try again** or [**Play without saving**](training/bot-memory.md#play-without-saving). After the second choice, the tab never opens the saves again. |
+| Full storage | Keeps the latest progress in the tab and offers **Retry save**. |
+| Another tab changed or erased a bot with unsaved progress here | Stops retrying and offers a reload, with a warning about the loss. The other tab's save stays intact. |
+| A save from incompatible rules | Keeps the save. The player can set it aside and start one new bot. |
+| **Erase this bot…** | Erases one bot, after a message shows its name, ID, and lifetime generations, and the player confirms. If the bot changes while the message is open, it erases nothing. |
 
 ## Presentation and accessibility
 
@@ -129,6 +148,12 @@ Use industrial science fiction with restrained humour, mechanical drones, graphi
 Ship English and French from the start. Support keyboard navigation, interface scaling, reduced motion, colour-independent cues, particle controls, and plain-language learning explanations. Prioritise desktop and provide observation, competition results, management, and training on mobile where performance permits.
 
 Use dynamic engine audio only for the followed drone. Include cave ambience, impacts, checkpoint cues, interface feedback, milestone sounds, and optional original ambient music. Provide independent audio controls.
+
+**30 December 2026.** The portrait, HP, and damage marks follow the [display rules in the brief](project-brief.md#flight-and-collision-rules). Keep sound off until the player turns it on. Pip gasps when she hits a wall, then reacts to the reward or penalty. Give every reaction a word, plus a **+** or **−** when it earns or costs points, so that players can follow it without sound or colour. With reduced motion, use still expressions. The current mix covers Pip's voice, impacts, gates, the engine in **Follow**, and cave ambience. It has no interface sounds or music.
+
+If the browser interrupts the audio, turn sound off, say so, and drop the missed sounds. Let the player turn it back on. In **Compare**, Pip can chirp at progress and checkpoints, but show no reward sign there.
+
+In the network view, use a solid mark for a positive value and a hollow or dashed mark for a negative one. Let the keyboard reach every weight. On a phone, open the page's sections from one button that names the current one. The [inspector guide](training/network-inspector.md) has the French labels.
 
 ## Commercial boundaries
 

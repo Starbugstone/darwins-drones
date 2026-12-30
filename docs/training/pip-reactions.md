@@ -1,0 +1,126 @@
+# Read Pip's reactions and turn on sound
+
+Pip shows how her flight is going. Her portrait sits in the top left corner of the cave, beside her HP and the latest event. Sound is off until you turn it on.
+
+If you named your bot Nova, the portrait shows Nova with the look you gave her.
+
+## Which pilot the portrait follows
+
+| View | Pilot in the portrait | Reward signs |
+| --- | --- | --- |
+| **Group** | The first pilot in the recorded group | Shown |
+| **Compare** | The champion drawn with the solid line | Never shown. Test flights earn no points. |
+
+The portrait, the flight, and the sound share one clock. Pause or move **Playback position** and the portrait shows the expression for that moment.
+
+When a flight plays to its end, Pip holds her final expression for just over half a second. If she hits a wall just before a checkpoint or the end, she gasps first. If you move the slider to the end instead, you see the still expression and hear nothing.
+
+## What each reaction means
+
+| Recorded event | Expression in **Group** |
+| --- | --- |
+| **Progress** or **Checkpoint** | Happy if your settings reward it. Sad if they penalise it. |
+| **Impact** | A short gasp of surprise. She then looks sad if damage costs points, or happy if you chose to reward it. |
+| **Finish** | Proud, unless your settings penalise finishing. |
+| **Out of HP** | Sad, unless you chose to reward it. |
+| **Time up** | Tired, with no sign. |
+
+A **+** marks an event that earns points under that flight's reward settings. A **−** marks an event that costs points. Changing the settings for your next level leaves the current recording's signs alone.
+
+The sign gives the direction only. Open **Score breakdown** on your bot's **Record** page for [the points](evolution.md#how-a-cave-contributes-to-the-score). If you set a multiplier to zero, its events have no sign.
+
+In **Compare**, Pip looks happy at progress and checkpoints, proud at the finish, and sad after damage or at zero HP. These expressions describe the flight, not a score.
+
+To see a penalty become a reward, [reverse a multiplier](first-run.md#try-a-negative-reward-multiplier). For example, a negative **Damage taken** multiplier makes Pip gasp at a wall, then smile.
+
+## Turn on sound
+
+1. Open **Training** and select **Sound** under the cave.
+2. Select **Play flight** if the replay is paused.
+3. Open **Sound settings** to set the five volumes. The replay goes quiet while this panel is open.
+4. Select **Sound** again to mute everything.
+
+| Volume | What you hear |
+| --- | --- |
+| **Pip's voice** | Short chirps for her reactions |
+| **Impacts** | A soft bonk at a wall |
+| **Checkpoints and finish** | A chime |
+| **Engine in Follow view** | A motor hum while **Follow** is on |
+| **Cave ambience** | Quiet moving air |
+
+Sound is off each time you open or reload the game. The browser keeps your volumes if it allows saves.
+
+Sound stops when you pause, leave **Training**, switch to another window or tab, open **Display settings**, or scroll the replay out of view. Moving the slider plays nothing. In **Compare**, Pip still chirps happily at progress and checkpoints, although they earn no points there.
+
+| Message | What to do |
+| --- | --- |
+| **Sound interrupted** | Your browser or device stopped the audio. Select **Sound** to turn it back on. Sounds you missed don't play late. |
+| **Sound unavailable** | Select **Sound** to try again. |
+
+The replay works without sound.
+
+## Read the damage marks
+
+The cave shows a mark only where the recording has a loss of HP. A touch that costs nothing leaves no mark.
+
+| Mark | What it means |
+| --- | --- |
+| Star, sparks, and smoke | A hit just cost HP. Sparks follow the direction of a slide. |
+| Grooves on the wall, chips on Pip's ring | Where earlier hits landed |
+| Round puff with toy stars | The flight ended at zero HP |
+| Square | The flight stopped, whatever the reason |
+
+Running out of time never makes a puff. The marks follow the replay, so moving **Playback position** back removes the later ones. They change nothing in the flight or its score.
+
+With **Reduced motion** on or **Animated effects** off, the sparks and drifting smoke disappear. A still star, the grooves, the chips, and the puff keep the same meaning.
+
+## Turn the moving effects off
+
+Select the sparkle button, **Animated effects**, on the cave. The scenery, sparks, and drifting smoke stop, and the flight plays on. Select it again to turn them back on. The button is hidden while **Reduced motion** is on, because the effects are already off.
+
+## Hide the health display
+
+Open **Display settings** and clear **Show health bar**. The heart, HP number, and meter disappear from the portrait together. The setting is separate from animated effects, and it never changes a flight or a score. **Results** still shows the final HP.
+
+## Follow Pip without sound, colour, or motion
+
+- Each event appears as a word, with **+** or **−** when it has a sign. You don't need sound or colour to read it.
+- Screen readers get the pilot, expression, event, and reward or penalty as text. They also get the HP unless you hide it.
+- With **Reduced motion** on or **Animated effects** off, each reaction is a still picture. Sound keeps its own switch.
+- All sound controls work from the keyboard and have French labels.
+
+| English | French |
+| --- | --- |
+| **Sound**, **Sound settings** | **Son**, **Réglages du son** |
+| **Pip's voice**, **Impacts** | **Voix de Pip**, **Chocs** |
+| **Checkpoints and finish** | **Points de contrôle et arrivée** |
+| **Engine in Follow view**, **Cave ambience** | **Moteur en mode Suivre**, **Ambiance de la grotte** |
+| **Progress**, **Checkpoint**, **Finish** | **Progrès**, **Point franchi**, **Arrivée** |
+| **Impact**, **Out of HP**, **Time up** | **Choc**, **Zéro PV**, **Temps écoulé** |
+| **Animated effects**, **Show health bar** | **Effets animés**, **Afficher la barre de vie** |
+| **Sound interrupted**, **Sound unavailable** | **Son interrompu**, **Son indisponible** |
+
+## Why reactions don't change training
+
+The game scores every pilot before you see a recording. The portrait and sound read that recording. Nothing they do goes back to the training worker.
+
+```mermaid
+flowchart TD
+	accTitle: Reactions come after scoring
+	accDescr: The worker scores every pilot and breeds the next generation. It also sends a recording with the first pilot's events. The flight view, portrait and optional sound read the recording and send nothing back.
+	W["Worker scores all pilots"] --> N["Next generation"]
+	W -->|"Track and events"| R["Recording"]
+	R --> V["Flight view"]
+	R --> P["Portrait"]
+	R -->|"If sound is on"| S["Sound"]
+```
+
+*Figure 1. Training continues on its own path. Muting Pip, hiding effects, or changing the graphics mode alters only what you see and hear.*
+
+## What older recordings can show
+
+On scrolling caves, the game records events for one pilot per view as they happen in the simulation. It notes each new tenth of the course, checkpoint, loss of HP, and ending. If several happen close together, the portrait may skip some progress cues or merge repeated scrapes. Her HP still drops at the exact moment of each hit.
+
+[Older single-room levels](bot-memory.md#which-saves-are-compatible) have no event list. There, Pip reacts to recorded HP loss and zero HP, plus a finish in **Compare**. The game does not guess at progress or checkpoints from her position.
+
+[Training guide](README.md) · [First run](first-run.md) · [How training runs](architecture.md)
