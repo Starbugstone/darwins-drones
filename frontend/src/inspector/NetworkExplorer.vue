@@ -119,6 +119,8 @@ const root = ref<HTMLElement>()
 const explore = ref<HTMLElement>()
 /** Opens a unit from further down the page and brings the map back into view. */
 async function show(unit: Target) {
+  // A phone's recording leaves the encoder off the map, so its units open on their learned weights.
+  if (compact.value && moment.value && unit.layer === 'encoder') mode.value = 'learned'
   target.value = unit
   await nextTick()
   explore.value?.querySelector<SVGElement>(`[data-unit="${unit.layer}-${unit.index}"]`)?.focus({ preventScroll: true })

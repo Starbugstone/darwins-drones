@@ -151,6 +151,18 @@ const saved = {
   bot: { id: 'a', name: 'Pip', revision: 1, updated: 0, seed: 9, total: 1, generation: 1, config: defaultConfig(), history: [] },
   storage: 'browser', reduced: true,
 }
+/** A recorded flight of two moments, with every sensor reading. */
+const comparison = (() => {
+  const pose = { x: 30, y: 20, a: 0 }
+  const rays = Array.from({ length: 22 }, (_, i) => {
+    const angle = lookAngle(i)! * Math.PI / 180
+    return [pose.x + Math.cos(angle) * lookRange(i)! / 2, pose.y + Math.sin(angle) * lookRange(i)! / 2]
+  })
+  const frame = (t: number) => ({ t, ...pose, hp: 80, memory: new Array(16).fill(0.5), choices: [0.2, 0.9], rays })
+  const stats = { trials: 8, completion: 1, progress: 1, meanHp: 90, medianMs: 4200 }
+  const latest = { finished: true, hp: 80, ms: 67, tape: { frames: [frame(0), frame(67)] } }
+  return { seed: 77, early: latest, latest, earlyStats: stats, latestStats: stats }
+})()
 
 for (const lang of ['en', 'fr'] as const) {
   const text = copy[lang]
@@ -233,15 +245,7 @@ for (const lang of ['en', 'fr'] as const) {
   })
 
   it(`switches a phone between the recorded inputs and memory in ${lang}`, async () => {
-    const pose = { x: 30, y: 20, a: 0 }
-    const rays = Array.from({ length: 22 }, (_, i) => {
-      const angle = lookAngle(i)! * Math.PI / 180
-      return [pose.x + Math.cos(angle) * lookRange(i)! / 2, pose.y + Math.sin(angle) * lookRange(i)! / 2]
-    })
-    const frame = (t: number) => ({ t, ...pose, hp: 80, memory: new Array(16).fill(0.5), choices: [0.2, 0.9], rays })
-    const stats = { trials: 8, completion: 1, progress: 1, meanHp: 90, medianMs: 4200 }
-    const latest = { finished: true, hp: 80, ms: 67, tape: { frames: [frame(0), frame(67)] } }
-    const page = await mount(NetworkExplorer, { ...saved, comparison: { seed: 77, early: latest, latest, earlyStats: stats, latestStats: stats }, lang })
+    const page = await mount(NetworkExplorer, { ...saved, comparison, lang })
     const drawn = () => ['input', 'encoder', 'memory', 'decoder', 'output'].filter(layer => page.find('data-unit', layer + '-0').length)
     const view = (name: string) => page.id('network-view-' + name)
     const pressed = () => ['input', 'memory'].map(name => view(name).props['aria-pressed'])
@@ -270,6 +274,26 @@ for (const lang of ['en', 'fr'] as const) {
     expect(page.find('data-testid', 'network-view-input')).toHaveLength(0)
   })
 }
+
+it.each([
+  ['a phone', phone, 'encoder', 'learned'], ['a phone', phone, 'memory', 'memory'], ['a phone', phone, 'decoder', 'memory'],
+  ['a computer', 1000, 'encoder', 'memory'],
+] as const)('moves focus from the grid to its unit on the map while a recording is open on %s (%i px, %s)', async (_, width, layer, mode) => {
+  const page = await mount(NetworkExplorer, { ...saved, comparison, lang: 'en' })
+  await resize(width)
+  await page.id('network-mode-memory').fire('onClick')
+  const block = layer === 'memory' ? 'candidate' : layer
+  await page.find('data-testid', 'network-block').find(({ props }) => props['data-block'] === block)!.fire('onClick')
+  const grid = page.id('network-matrix')
+  grid.focus()
+  await grid.fire('onKeydown', { key: 'Home' })
+  await grid.fire('onKeydown', { key: 'PageUp' })
+  await grid.fire('onKeydown', { key: 'Enter' })
+  expect(active?.props['data-unit']).toBe(layer + '-0')
+  expect(active?.props['aria-pressed']).toBe(true)
+  // Only a unit that the recording leaves off the map brings back the learned weights.
+  expect(page.id('network-mode-' + mode).props['aria-pressed']).toBe(true)
+})
 
 it('starts the details of another unit at its name', async () => {
   const { page, unit } = await opened('memory')
