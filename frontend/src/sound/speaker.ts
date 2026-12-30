@@ -39,7 +39,9 @@ export const useSpeaker = defineStore('speaker', () => {
 
   let context: AudioContext | undefined
   let opening: Promise<AudioContext | undefined> = Promise.resolve(undefined)
-  let rest: ReturnType<typeof setTimeout> | undefined, patience: ReturnType<typeof setTimeout> | undefined
+  let rest: ReturnType<typeof setTimeout> | undefined
+  // Runs while a press on a sound button waits for the device.
+  let patience: ReturnType<typeof setTimeout> | undefined
   const players = new Set<(immediate: boolean) => void>()
 
   function setLevel(channel: Channel, value: number) {
@@ -54,10 +56,17 @@ export const useSpeaker = defineStore('speaker', () => {
     }
   }
 
+  /** The press has its sound, or the wait is over for another reason. */
+  function settle() {
+    clearTimeout(patience)
+    patience = undefined
+  }
+
   // A stopped context can't run a fade. Its sources end at once.
   function silence() {
     for (const stop of players) stop(context?.state !== 'running')
     running.value = false
+    settle()
   }
 
   /** Lets the last fades end before the device stops. Nothing is left to play when it wakes. */
@@ -104,13 +113,13 @@ export const useSpeaker = defineStore('speaker', () => {
       if (asked !== context || asked.state !== 'running' || !on.value || document.hidden) return undefined
       running.value = true
       trouble.value = undefined
+      settle()
       return asked
     }, () => undefined)
   }
 
   /** For a sound button. Pressed while the sound is stuck, it tries again. */
   function toggle() {
-    clearTimeout(patience)
     if (lit.value) {
       on.value = false
       sleep()
@@ -121,14 +130,14 @@ export const useSpeaker = defineStore('speaker', () => {
     on.value = true
     saveSettings({ muted: false })
     open()
-    // The player asked for sound here, so say when it doesn't come.
-    const asked = context
+    // The player asked for sound here, so say when it doesn't come. A device
+    // that is only waking up after a visit to another tab gets all its time.
     const giveUp = () => {
-      if (asked !== context || !on.value || running.value || document.hidden) return
+      if (patience !== wait) return
       drop()
       trouble.value = 'unavailable'
     }
-    patience = setTimeout(giveUp, 2500)
+    const wait = patience = setTimeout(giveUp, 2500)
     void opening.then(ready => { if (!ready) giveUp() })
   }
 
