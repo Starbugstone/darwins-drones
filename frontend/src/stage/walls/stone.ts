@@ -1,13 +1,16 @@
-import { mix, vertex, type MeshData } from '../mesh'
+import { mix } from '../mesh'
 import { clamp, wallAt } from '../replay'
-import { facet, light, minerals, oval, pigment, wash, type Brush, type Point, type Random, type Theme } from './paint'
+import type { Biome } from '../vista/biomes'
+import { css } from '../vista/brush'
+import { facet, light, oval, pigment, wash, type Brush, type Minerals, type Point, type Random } from './paint'
 
 // Work with both banks facing up. Only the final vertex or canvas transform
 // flips the ceiling, so the key always comes from inside the tunnel, left.
 export interface Bank {
   edge: Point[]
   roof: boolean
-  theme: Theme
+  biome: Biome
+  ink: Minerals
   random: Random
   unit: number
   w: number
@@ -25,155 +28,101 @@ export function details(bank: Bank, x: number) {
   return bank.crop ? pigment(bank.crop.seed ^ Math.imul(Math.round(x * 64), 0x9e3779b1)) : bank.random
 }
 
-// Each piece has a rough perimeter, a broken bevel and an offset crown.
-// Split the bevel normals at the fractures but interpolate across the crown.
-function boulder(m: MeshData, bank: Bank, x: number, y: number, rx: number, ry: number,
-                 lean: number, exposure: number, z: number) {
-  const { random, theme, roof, h } = bank
-  const { sky, rock } = minerals[theme]
-  const ink = 0x050820
-  const base = mix(rock, 0x302769, random() * .52)
-  const tone = (l: number) => mix(ink, l > .63 ? mix(base, sky, (l - .63) / .37) : base,
-    clamp(Math.min(1, l / .63) * exposure, 0, 1))
-  const point = (a: number, b: number, d: number, l: number) => {
-    const py = y + ry * b + rx * a * lean
-    return vertex(m, x + rx * a, roof ? h - py : py, z + d, tone(l))
-  }
-  const count = 7 + Math.floor(random() * 4)
-  const offset = random() * 1.4
-  const crown = point(random() * .42 - .3, -.24, 1.8, .36 + random() * .22)
-  const ring = Array.from({ length: count }, (_, i) => {
-    const a = (i + random() * .52) * 2 * Math.PI / count + offset
-    const radius = .86 + random() * .2
-    const cut = (n: number) => radius * Math.sign(n) * Math.abs(n) ** .68
-    const u = cut(Math.cos(a)), v = cut(Math.sin(a))
-    const bevel = .57 + random() * .31
-    const p = u * bevel - .072, q = v * bevel - .105
-    const lip = point(p, q, 1.25, clamp(.24 - .17 * u - .43 * v + random() * .18, .04, .92))
-    return { u, v, p, q, lip }
-  })
-  ring.forEach((a, i) => {
-    const b = ring[(i + 1) % count]!
-    const dx = (b.u - a.u) * rx, dy = (b.v - a.v) * ry
-    const l = clamp((dx * .88 - dy * .4) / Math.hypot(dx, dy), 0, 1)
-    const shine = .1 + l * (.72 + .18 * random())
-    const left = point(a.u, a.v, 0, shine * .16)
-    const right = point(b.u, b.v, 0, shine * .36)
-    const lit = point(a.p, a.q, 1.25, shine)
-    const end = point(b.p, b.q, 1.25, shine * .79)
-    m.indices.push(left, right, lit, lit, right, end, a.lip, b.lip, crown)
-    if (l > .67) {
-      // Short bright cleavages follow the fracture direction. A dark
-      // undercut on one side makes even a sliver read as a separate layer.
-      const chip = (t: number, drop: number, value: number) =>
-        point((a.p + t * (b.p - a.p)) * .83, (a.q + t * (b.q - a.q)) * .88 + drop, 1.86, value)
-      const start = chip(.04, .06, .52), end = chip(.86, .01, .82)
-      m.indices.push(start, chip(.34, -.01, .94), end, start, end, chip(.56, .13, .06))
-    }
-  })
-}
+interface Cover { step: number, thin: number, thick: number, round: boolean, top: number, body: number, under: number }
 
-export function relief(m: MeshData, bank: Bank) {
-  const { w, h, unit, edge, random, roof } = bank
-  let z = 0
-  // Interleave plate-like ledges and exposed end grain, then throw the
-  // nearest mass into shadow. Offsets vary independently on each bank.
-  for (const [depth, size, light] of [[.13, .88, 1], [.42, 1.1, .77], [.83, 1.46, .32]] as const) {
-    for (let x = -unit * .5; x < w + unit;) {
-      const lip = wallAt(edge, x), rock = h - lip
-      const rx = size * unit * (.26 + random() * .66)
-      const ry = rock * (.19 + .2 * random()) * size
-      const slope = (wallAt(edge, x + rx) - wallAt(edge, x - rx)) / (2 * rx)
-      const lean = clamp(slope + random() * .38 - .19, -.46, .46)
-      const y = lip + rock * (depth + (random() - .5) * .28)
-      const exposure = light * (.72 + random() * .31) * (roof ? .86 : 1)
-      boulder(m, bank, x, y, rx, ry, lean, exposure, z += 2)
-      if (random() < .6) {
-        boulder(m, bank, x + rx * .56, y + ry * .37, rx * .44, ry * .52, lean, exposure, z += 2)
-      }
-      x += rx * (1.06 + random() * .38)
-    }
+// What has settled on the ledge. Thickness is in hundredths of a unit.
+function cover({ biome, ink }: Bank): Cover {
+  const { lit, stone, dark, a, b } = ink
+  switch (biome) {
+    case 'geode': return { step: 9, thin: 3, thick: 13, round: false, top: mix(b, 0xffffff, .5), body: b, under: mix(b, dark, .7) }
+    case 'ice': return { step: 21, thin: 7, thick: 22, round: true, top: 0xffffff, body: mix(lit, a, .3), under: mix(stone, a, .4) }
+    case 'glowcap': return { step: 15, thin: 7, thick: 25, round: true, top: mix(b, lit, .5), body: mix(b, stone, .5), under: mix(b, dark, .72) }
+    case 'thorns': return { step: 12, thin: 7, thick: 29, round: true, top: mix(b, lit, .35), body: mix(b, stone, .56), under: mix(b, dark, .78) }
+    case 'mine': return { step: 17, thin: 4, thick: 11, round: false, top: mix(lit, a, .3), body: mix(stone, a, .24), under: mix(stone, dark, .6) }
+    case 'fossil': return { step: 26, thin: 6, thick: 17, round: true, top: mix(lit, 0xffffff, .35), body: mix(lit, stone, .4), under: mix(stone, dark, .4) }
+    case 'karst': return { step: 14, thin: 5, thick: 19, round: true, top: mix(lit, 0xffffff, .6), body: mix(lit, a, .16), under: mix(stone, dark, .3) }
+    case 'magma': return { step: 12, thin: 5, thick: 14, round: false, top: mix(stone, lit, .5), body: mix(stone, dark, .4), under: a }
   }
 }
 
 export function shelf(ctx: Brush, bank: Bank) {
-  const { random, w, edge, theme, unit } = bank
-  const { rim, bounce, shade } = minerals[theme]
-  // Keep the entire survey, even two very close knots. Only subdivide
-  // *between* knots to vary the thickness and surface of the deposits.
-  const path = new Path2D()
-  const back: Point[] = []
-  const s = unit / 100
-  for (let k = 1; k < edge.length; k++) {
-    const [x0, y0] = edge[k - 1]!, [x1, y1] = edge[k]!
-    const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / (13 * s)))
-    const ledge = s * (5 + random() * 5)
-    for (let j = 0; j < n; j++) {
-      const t = (j ? j + random() * .7 - .35 : 0) / n
-      const x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t
-      const depth = ledge * (.6 + random() * .76)
-      path.lineTo(x, y)
-      back.push([x, y + depth])
-      if (random() < .34) {
-        const d = depth * (1.3 + random())
-        if (!intersects(bank, x, d)) continue
-        facet(ctx, shade + 'c0', x - d * .8, y, x + d * .1, y + d, x + d * .31, y + depth, x + d * .68, y)
-        facet(ctx, bounce + '5c', x - d * .8, y, x + d * .1, y + d, x - d * .1, y + depth * .72)
+  const { w, edge, unit, biome, ink, crop } = bank
+  const { rim, shade } = ink
+  const s = unit / 100, kind = cover(bank)
+  // Keep the entire survey, even two very close knots. The lower hem is an
+  // independent, fixed walk, so both sides of a cut agree on every tongue.
+  const walk = pigment((crop?.seed ?? 71) ^ 0x3b9a)
+  const hem: Point[] = []
+  for (let x = -kind.step * s; x < w + kind.step * s; x += kind.step * s * (.6 + walk() * .8)) {
+    const long = hem.length % 2 ? kind.thick * (.45 + walk() * .7) : kind.thin * (.6 + walk() * .6)
+    hem.push([x, wallAt(edge, x) + s * long])
+  }
+  const band = (drop: number) => {
+    const path = new Path2D()
+    for (const p of edge) path.lineTo(...p)
+    for (let i = hem.length - 1; i >= 0; i--) {
+      const [x, y] = hem[i]!, next = hem[Math.max(0, i - 1)]!
+      if (kind.round) path.quadraticCurveTo(x, y + drop, (x + next[0]) / 2, (y + next[1]) / 2 + drop)
+      else path.lineTo(x, y + drop)
+    }
+    path.closePath()
+    return path
+  }
+  ctx.fillStyle = shade + 'b0'
+  ctx.fill(band(7 * s))
+  ctx.fillStyle = css(kind.under)
+  ctx.fill(band(3 * s))
+  if (biome === 'magma') {
+    ctx.save()
+    ctx.globalCompositeOperation = 'lighter'
+    ctx.fillStyle = css(ink.a, .3)
+    ctx.fill(band(11 * s))
+    ctx.restore()
+  }
+  ctx.fillStyle = css(kind.body)
+  ctx.fill(band(0))
+
+  for (let i = 1; i < hem.length; i++) {
+    const [x, y] = hem[i]!, u = hem[i - 1]![0], lip = wallAt(edge, x), wide = x - u
+    if (!intersects(bank, x, wide + 30 * s)) continue
+    const random = details(bank, x)
+    if (biome === 'geode') {
+      // A druse of small terminations packed along the break.
+      const r = wide * (.5 + random() * .5), d = (y - lip) * (.7 + random() * .7)
+      facet(ctx, wash(ctx, x, lip, x, lip + d, '#ffffff', css(mix(i % 3 ? ink.b : ink.a, 0xffffff, .3)), css(kind.under)), x - r * .5, lip - 1, x + r * .5, lip - 1, x + r * .3, lip + d * .7, x, lip + d, x - r * .36, lip + d * .6)
+      facet(ctx, css(ink.dark, .4), x + r * .5, lip, x + r * .3, lip + d * .7, x, lip + d, x + r * .08, lip + 1)
+    } else if (biome === 'ice' || biome === 'fossil' || biome === 'karst') {
+      oval(ctx, css(kind.top, .7), x - wide * .1, lip + (y - lip) * .34, wide * .46, (y - lip) * .26, -.1)
+      if (biome === 'karst') oval(ctx, css(0xffffff, .85), x - wide * .16, lip + (y - lip) * .5, wide * .1, (y - lip) * .13)
+      if (biome === 'fossil' && i % 2) oval(ctx, css(kind.under, .5), x, y + 2 * s, wide * .4, 1.3 * s)
+    } else if (biome === 'glowcap' || biome === 'thorns') {
+      for (let k = 0; k < 4; k++) {
+        const v = x + (random() - .5) * wide * 1.4, t = random()
+        oval(ctx, css(k % 2 ? kind.top : kind.under, .5 + .3 * random()), v, lip + (y - lip) * t * .8 + s, s * (1.6 + random() * 2.6), s * (1.3 + random() * 1.4), random() * 3)
       }
-    }
-  }
-  const end = edge[edge.length - 1]!
-  path.lineTo(...end)
-  path.lineTo(end[0], end[1] + 6 * s)
-  for (const p of back.reverse()) path.lineTo(...p)
-  ctx.fillStyle = bounce + '90'
-  ctx.fill(path)
-  for (let i = 1; i < back.length; i++) {
-    const [x, y] = back[i]!, [u, v] = back[i - 1]!
-    const dx = u - x, r = random() * s
-    if (r < s * .23) continue
-    const round = theme === 'thorns' || theme === 'magma'
-    const cut = round ? 0 : random() * dx * .4
-    if (!intersects(bank, x, dx + 1)) continue
-    // Break the band into flakes, frost drips or warm scallops of clinker.
-    if (round) {
-      const radius = Math.max(.7, Math.min(dx * .6, r * 8))
-      oval(ctx, wash(ctx, x, y - radius, x, y + radius, rim, bounce, shade),
-        x, y - 2 * s, radius, radius * .9)
     } else {
-      const depth = r * r / s * (theme === 'ice' ? 19 : 9)
-      facet(ctx, wash(ctx, x, y - 5, x, y + depth + 1, rim + 'cf', bounce + 'ba', shade + '54'),
-        x, y - 4 * s, u, v - 4 * s, u - dx * .28, v + depth * .51, x + cut, y + depth)
-    }
-    if (r > .42 * s) {
-      facet(ctx, rim, x, y - s * 3, x + .24 * dx, y - s * 4, u, v - s * 5)
+      // Loose stones, each with a lit top. Slag keeps some fire under it.
+      const r = s * (3 + random() * 6), v = lip + r * .72
+      const body = mix(kind.body, random() < .4 ? ink.lit : ink.dark, random() * .4)
+      facet(ctx, css(mix(body, ink.dark, .5)), x - r, v, x - r * .5, v - r * .7, x + r * .6, v - r * .66, x + r, v + r * .1, x + r * .5, v + r * .7, x - r * .6, v + r * .7)
+      facet(ctx, css(mix(body, ink.lit, .55)), x - r, v, x - r * .5, v - r * .7, x + r * .6, v - r * .66, x + r * .2, v - r * .1)
     }
   }
-  for (let x = 0; x < w; x += s * (22 + random() * 51)) {
+  for (let x = 0; x < w; x += s * (34 + walk() * 60)) {
     if (!intersects(bank, x, unit)) continue
-    const fleck = details(bank, x)
-    const y = wallAt(edge, x)
-    light(ctx, x, y, s * (28 + fleck() * 60), s * (16 + fleck() * 32), rim + '54')
-    for (let i = 0; i < 7; i++) {
-      const u = x + s * (fleck() - .5) * 59
-      const v = wallAt(edge, u) + s * (2 + fleck() ** 2 * 24)
-      const r = (.5 + fleck() ** 3 * 3) * s
-      oval(ctx, i % 2 ? rim + 'b0' : shade + '8a', u, v, r, .5 * r, -.41)
-    }
+    light(ctx, x, wallAt(edge, x), s * 62, s * 30, css(ink.glow, .26))
   }
-  // Grazing light along the actual contact edge. The clip keeps the
-  // outside half of both strokes out of the playable channel.
+  // Grazing light along the actual contact edge. The clip keeps the outside
+  // half of each stroke out of the playable channel.
   ctx.beginPath()
   for (const p of edge) ctx.lineTo(...p)
   ctx.lineJoin = 'round'
-  ctx.lineWidth = Math.max(5, s * 7)
-  ctx.strokeStyle = wash(ctx, 0, 0, w, 0, bounce, rim + 'b0', bounce, rim + 'ab', bounce)
+  ctx.lineWidth = Math.max(5.6, s * 7.4)
+  ctx.strokeStyle = css(mix(kind.top, ink.glow, .35), .62)
   ctx.stroke()
-  ctx.lineWidth = Math.max(2.6, s * 3.8)
-  const crest = ctx.createLinearGradient(0, 0, w, 0)
-  for (let i = 0; i <= 16; i++) {
-    crest.addColorStop(i / 16, i % 2 ? rim + 'bf' : random() > .5 ? '#fffde5' : '#ffffff')
-  }
+  ctx.lineWidth = Math.max(2.8, s * 3.8)
+  const crest = ctx.createLinearGradient(0, 0, w, 0), stops = clamp(Math.round(w / unit / 1.6), 6, 40)
+  for (let i = 0; i <= stops; i++) crest.addColorStop(i / stops, i % 2 ? rim : '#ffffff')
   ctx.strokeStyle = crest
   ctx.stroke()
 }

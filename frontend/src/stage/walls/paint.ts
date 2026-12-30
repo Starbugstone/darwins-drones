@@ -1,17 +1,26 @@
+import { mix } from '../mesh'
+import type { Biome, Mood, Scenery } from '../vista/biomes'
+import { css } from '../vista/brush'
+
 export type Brush = CanvasRenderingContext2D
 export type Point = [number, number]
 export type Random = () => number
 export type Finish = string | CanvasGradient
 
-// Sky and rock light the bevels. Bounce and rim pick out the reflected
-// colour and contact surface against the deep shade of the crevices.
-export const minerals = {
-  crystal: { sky: 0x7af6ff, rock: 0x5347a5, bounce: '#bf64ff', rim: '#93ffff', shade: '#100f35' },
-  ice:     { sky: 0xc3ffff, rock: 0x2674bc, bounce: '#55dfff', rim: '#d3ffff', shade: '#071a36' },
-  magma:   { sky: 0xffb278, rock: 0x913552, bounce: '#ff502d', rim: '#ffcf83', shade: '#250d29' },
-  thorns:  { sky: 0xc1ff91, rock: 0x187577, bounce: '#3afbaa', rim: '#bcff94', shade: '#081d2b' },
+// The rock in front is the same stone as the landmarks behind it, without the
+// air in between. Bounce is what the place itself throws back at the walls.
+export function minerals({ biome, mood }: Scenery) {
+  const { a, b, lit, stone, dark } = mood
+  const bounce: Record<Biome, number> = { geode: b, glowcap: b, mine: a, karst: a, fossil: b, ice: a, magma: a, thorns: b }
+  return {
+    lit, stone, dark: mix(dark, 0x060818, .35), glow: bounce[biome], a, b,
+    bounce: css(bounce[biome]).slice(0, 7),
+    rim: css(mix(lit, 0xffffff, .55)).slice(0, 7),
+    shade: css(mix(dark, 0x060818, .45)).slice(0, 7),
+  }
 }
-export type Theme = keyof typeof minerals
+export type Minerals = ReturnType<typeof minerals>
+export type { Biome, Mood }
 
 export function pigment(seed: number): Random {
   let n = seed >>> 0
