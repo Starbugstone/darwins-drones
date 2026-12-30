@@ -43,10 +43,6 @@ useBrowserTemplate(StartOver, new URL('./StartOver.vue', import.meta.url))
 
 // Only what the dialog asks of the page: where the focus is, and its main part.
 const main = new Item('main'), page = { activeElement: undefined as Item | undefined, getElementById: () => main }
-function focusable(item: Item) {
-  item.focus.mockImplementation(() => { if (item.parent && !item.props.disabled) page.activeElement = item })
-  return item
-}
 
 beforeEach(() => {
   setActivePinia(createPinia())
@@ -117,6 +113,11 @@ function open(lang: Lang = 'en') {
   app.provide(ssrContextKey, {})
   app.mount(root)
   const by = (id: string) => root.find(item => item.props['data-testid'] === id)
+  // As in a browser: a button that is off, or no longer on the page, can't take the focus.
+  const focusable = (item: Item) => {
+    item.focus.mockImplementation(() => { if (root.find(other => other === item) && !item.props.disabled) page.activeElement = item })
+    return item
+  }
   return {
     root, released, by, unmount: () => app.unmount(),
     async press(id: string) {
