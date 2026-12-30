@@ -668,6 +668,17 @@ it.each(['en', 'fr'] as const)('explains the crash puff in %s only when a displa
   expect(await show({ sample: crowd, visible: 25 })).not.toContain(puff)
   crowd.tracks[0] = flight(0)
   expect(await show({ sample: crowd, visible: 25 })).toContain(puff)
+
+  // The jets of everyone, up to 128 pilots. In a larger group nobody can see the others' puffs.
+  const jets = { ...group, tracks: Array.from({ length: 129 }, () => flight(20).map(row => [...row, 50, 0, 0, 20])) }
+  const everyone = lang === 'fr' ? 'Des bouffées montrent chaque propulseur actif et sa puissance.' : 'Puffs show each working jet and its power.'
+  const across = lang === 'fr' ? 'Des bouffées montrent les propulseurs actifs de la première pilote et d’autres dans tout le groupe, 128 au total.'
+    : 'Puffs show the working jets of the first pilot and others across the group, 128 in all.'
+  expect(await show({ sample: jets, visible: 128 })).toContain(everyone)
+  const large = await show({ sample: jets, visible: 129 })
+  expect(large).toContain(across)
+  expect(large).not.toContain(everyone)
+  expect(await show({ sample: group, visible: 2 })).not.toMatch(/Puffs show|Des bouffées/)
   const alive = pair(250, 72)
   expect(await show({ comparison: { ...alive, early: { ...alive.early, hp: 20 }, latest: { ...alive.latest, hp: 72 } } })).not.toContain(puff)
   expect(await show({ comparison: { ...alive, early: { ...alive.early, hp: 20 }, latest: { ...alive.latest, hp: 0 } } })).toContain(puff)
