@@ -92,6 +92,27 @@ it('blends through successive impacts on clear paths and holds only measured pos
   }
 })
 
+it('accepts a measured late-course float32 tangency while enforcing the roof and end wall', () => {
+  // Pip.step on G4 custom seed 8, plan Glow, screen six. The corrected
+  // centre is 0.00001359 short of mathematical tangency after rounding.
+  const cave = { length: 384, floor: [[0, 0], [384, 0]],
+    roof: [[0, 35], [344, 22.43374252319336], [348, 14.899627685546875], [384, 35]] }
+  const from = 344.55828857421875, x = 344.5094299316406, y = 18.808584213256836
+  const track = [[0, from, 18.673877716064453, 0, 100], [67, 344.4, 18.7, 0, 86]]
+  const pose = emptyPose()
+  for (const smooth of [true, false]) {
+    const hits = [hit(8, x, y, 86, 0)]
+    readFlightPose(pose, track, 4, smooth, cave, hits)
+    expect(pose.x).toBe(smooth ? (from + x) / 2 : from)
+    readFlightPose(pose, track, 8, smooth, cave, hits)
+    expect(pose).toMatchObject({ x, y, index: 0 })
+    for (const bad of [hit(8, Math.fround(x + .00003), y, 86), hit(8, 382.750001, 12, 86)]) {
+      readFlightPose(pose, track, 8, smooth, cave, [bad])
+      expect(pose.x).toBe(from)
+    }
+  }
+})
+
 it('refuses the whole contact blend if the swept disc would pass through or graze a crest', () => {
   for (const peak of [9, 12]) {
     const cave = { ...room, floor: [[0, 4], [8, 4], [12, peak], [16, 4], [96, 4]] }
@@ -202,12 +223,13 @@ function testStage(gl = surface(), options?: Parameters<typeof createStage>[4]) 
 
 it('keeps both rings together on identical recordings but never borrows a hit for a tied pilot', () => {
   const { stage, props, names } = testStage()
-  // The generation-one collision on cave 898340890, with the surrounding
-  // frames and the banks simplified to isolate the hit on the end wall.
+  // Generation one on cave 898340890, with the banks simplified to
+  // isolate the hit on the end wall between these two recorded samples.
   const tape: Tape = {
     length: 128, screenWidth: 64, height: 44, gate: 64, finish: 123,
     floor: [[0, 4], [128, 4]], roof: [[0, 35], [128, 35]],
-    frames: [[9267, 125.5, 26, -.6, 100], [9333, 126.5, 26.8, -.61, 43]].map(frame),
+    frames: [[9267, 126.08560180664062, 26.835458755493164, -.6006466746330261, 100],
+      [9333, 126.66755676269531, 26.7336368560791, -.6042767763137817, 43]].map(frame),
   }
   const run = { finished: false, checkpoint: false, progress: 0, ms: 9333, hp: 43, tape }
   const impact = hit(9300, 126.75, 26.74232292175293, 43, -.6025035977363586)

@@ -31,11 +31,14 @@ export function clipFlight(ctx: CanvasRenderingContext2D, view: View, mask: Path
 }
 
 const clearance2 = (radius - 1e-5) ** 2
+// Beyond x=256 half a float32 step is 2^-16, against at most 2^-19
+// vertically. Bound rounding of measured endpoints by the diagonal.
+const lateClearance2 = (radius - Math.hypot(2 ** -16, 2 ** -19)) ** 2
 
 // The straight line between sparse observations can cut through a crest.
 // Check only facets under the interpolated disc, allowing for f32 rounding
 // at tangency. The separate WebGL layer must also have a valid centre.
-function clears(edge: number[][], x: number, y: number, side: number) {
+function clears(edge: number[][], x: number, y: number, side: number, limit: number) {
   let lo = 1, hi = edge.length - 1
   while (lo < hi) {
     const mid = (lo + hi) >>> 1
@@ -49,13 +52,15 @@ function clears(edge: number[][], x: number, y: number, side: number) {
     const u = x - a[0]!, v = y - a[1]!
     if (u >= 0 && u <= dx && side * (dx * v - dy * u) < 0) return false
     const t = clamp((u * dx + v * dy) / (dx * dx + dy * dy), 0, 1)
-    if ((u - t * dx) ** 2 + (v - t * dy) ** 2 < clearance2) return false
+    if ((u - t * dx) ** 2 + (v - t * dy) ** 2 < limit) return false
   }
   return true
 }
 
-function fits(course: Outline, x: number, y: number) {
-  return x >= radius && x <= course.length - radius && clears(course.floor, x, y, 1) && clears(course.roof, x, y, -1)
+function fits(course: Outline, x: number, y: number, measured = false) {
+  const limit = measured && x >= 256 ? lateClearance2 : clearance2
+  return x >= radius && x <= course.length - radius && clears(course.floor, x, y, 1, limit) &&
+    clears(course.roof, x, y, -1, limit)
 }
 
 // Both endpoint discs already clear every facet. For the sweep between
@@ -100,7 +105,7 @@ export function readFlightPose(out: Pose, track: Frame[] | number[][], ms: numbe
     const hit = events[i]!
     if (hit.t > end) break
     if (hit.kind !== 'impact') continue
-    if (!hit.pose || hit.hp === undefined || !fits(course, hit.pose[0], hit.pose[1])) return
+    if (!hit.pose || hit.hp === undefined || !fits(course, hit.pose[0], hit.pose[1], true)) return
     recorded = true
     if (hit.t > ms) {
       to = hit.t
@@ -111,7 +116,7 @@ export function readFlightPose(out: Pose, track: Frame[] | number[][], ms: numbe
     ;[out.x, out.y, out.angle] = hit.pose
   }
   if (!smooth || !recorded || from === ms || end - start > 200) return
-  if (!fits(course, out.x, out.y) || !fits(course, x, y) ||
+  if (!fits(course, out.x, out.y, true) || !fits(course, x, y, true) ||
       !clearPath(course.floor, 1, out, x, y) || !clearPath(course.roof, -1, out, x, y)) return
   const f = (ms - from) / (to - from)
   out.x += (x - out.x) * f
