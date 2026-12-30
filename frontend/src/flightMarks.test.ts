@@ -57,9 +57,12 @@ it.each([
   ['fr', 'Repères de ce vol', ['Point franchi : 1 à 2,3 s, 2 à 5,1 s', 'Arrivée : 6,1 s', 'Choc : 1,2 s, 4,0 s'], 'Zéro PV : 3,0 s'],
 ] as const)('explains only the marks of this flight, in words and with their times, in %s', async (lang, label, words, lost) => {
   const html = (await show(lang, events)).replace(/<!--.*?-->/g, '')
-  const key = html.match(/<ul id="([^"]+)" class="key" aria-label="([^"]+)".*?<\/ul>/s)!
-  expect(key[2]).toBe(label)
-  expect(html).toContain(`aria-describedby="${key[1]}"`)
+  const key = html.match(/<ul class="key" aria-label="([^"]+)".*?<\/ul>/s)!
+  expect(key[1]).toBe(label)
+  // The slider reads out the lines themselves. The list's own label would replace them.
+  const ids = [...key[0].matchAll(/<li id="([^"]+)"/g)].map(([, id]) => id)
+  expect(ids).toHaveLength(words.length)
+  expect(html).toContain(`aria-describedby="${ids.join(' ')}"`)
   const items = (list: string) => [...list.matchAll(/<li.*?<\/li>/gs)].map(([item]) => item.replace(/<svg.*?<\/svg>/gs, '').replace(/<[^>]*>/g, '').trim())
   expect(items(key[0])).toEqual(words)
   // A shape or a number tells the marks apart, never colour alone.
@@ -67,6 +70,10 @@ it.each([
   expect([...marks.matchAll(/data-mark="(\w+)"/g)].map(([, kind]) => kind)).toEqual(['impact', 'checkpoint', 'impact', 'checkpoint', 'finish'])
   expect([...marks.matchAll(/<text[^>]*>(\d)<\/text>/g)].map(([, n]) => n)).toEqual(['1', '2'])
   expect(items((await show(lang, list(['loss', 3000]))).replace(/<!--.*?-->/g, ''))).toEqual([lost])
+  // On a narrow slider the flag pushes the last checkpoint out. Its line stays, without a symbol.
+  const late = (await show(lang, list(['checkpoint', 6000], ['finish', 6070]))).replace(/<!--.*?-->/g, '')
+  expect([...late.match(/<ul.*<\/ul>/s)![0].matchAll(/<li.*?<\/li>/gs)].map(([item]) => [/^<li[^>]*visually-hidden/.test(item), item.includes('<svg')]))
+    .toEqual([[true, false], [false, true]])
   // Older recordings and a flight without events show no key and no empty list.
   for (const none of [undefined, [], list(['timeout', 6070])]) {
     const bare = await show(lang, none)

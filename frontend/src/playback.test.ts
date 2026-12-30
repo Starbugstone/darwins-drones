@@ -217,6 +217,9 @@ it('ends the replay with the first pilot and hands over after that ending, while
   session.sample = group(4)
   tick(930)
   tick(1130)
+  // The other pilots' effects are over. Her ending still plays.
+  expect(view.secondaryTimeMs.value).toBe(Infinity)
+  expect(frame().endingBeat).toBe(true)
   tick(1329)
   await nextTick()
   // The gasp and the expression take 820 ms. The other flight never adds to that.

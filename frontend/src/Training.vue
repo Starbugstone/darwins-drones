@@ -443,7 +443,7 @@ const t = computed(() => props.lang === 'fr' ? {
 .switcher button:last-child { border-radius: 0 .45rem .45rem 0; }
 .switcher .available { color: var(--amber); }
 .timeline { flex: 1; }
-.waits { display: none; }
+.waits { height: 3rem; }
 .tools { display: flex; align-items: center; gap: .5rem; flex: none; margin-left: auto; }
 .tools :deep(.sound button) { min-height: 2.5rem; min-width: 2.5rem; background: none; border-color: var(--edge); }
 
@@ -515,7 +515,6 @@ const t = computed(() => props.lang === 'fr' ? {
   /* The slider and the line with its key are there from the start of a level, so the first recording resizes nothing. */
   .controls { --key: 1.45rem; }
   .controls:has(.timeline) { padding-bottom: calc(var(--pad) + var(--key)); }
-  .waits { display: block; height: 3rem; }
   /* The note about a single pilot takes a line under the controls instead of covering the timeline. */
   .controls:has(small) { flex-wrap: wrap; column-gap: .5rem; }
   .controls:has(small) .tools, .controls:has(small) :deep(.visible-bots) { display: contents; }
@@ -560,6 +559,8 @@ const t = computed(() => props.lang === 'fr' ? {
 @media (max-width: 60rem) {
   .controls { flex-wrap: wrap; }
   .timeline { order: -1; flex: 1 1 100%; }
+  /* The line under the slider is part of its height here. */
+  .waits { --line: 1.45rem; height: calc(3rem + var(--line)); }
   .tools { flex: 1; justify-content: space-between; }
 }
 /* Held upright, the action stays under the thumb. Warnings come right after the cave, where the fixed dock never covers them. */
@@ -583,7 +584,7 @@ const t = computed(() => props.lang === 'fr' ? {
   }
   /* The timeline keeps this height with Larger text, so the cave stays tall enough to keep Pip above the mini-map. */
   .controls { --pad: 4px; }
-  .waits { height: min(3rem, 44px); }
+  .waits { height: calc(min(3rem, 44px) + var(--line, 0px)); }
 }
 /* Too narrow for the mini-map and three full buttons side by side. */
 @container flight (max-width: 279px) {

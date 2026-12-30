@@ -31,12 +31,14 @@ const kinds: FlightMark['kind'][] = ['checkpoint', 'finish', 'impact', 'loss']
 const track = ref<HTMLElement>()
 const room = ref(8)
 const shown = computed(() => fitMarks(marks.value, props.duration, room.value))
-// Name what is on the slider, with every time, also of marks that had to give way.
+// Name what is on the slider, with every time, also of marks that had to give way. A kind that
+// lost all its marks on a narrow slider stays for screen readers alone.
 const key = computed(() => kinds.flatMap(kind => {
-  if (!shown.value.some(mark => mark.kind === kind)) return []
   const found = marks.value.filter(mark => mark.kind === kind)
+  if (!found.length) return []
   const times = found.map(({ number, t: ms }) => (number ? number + t.value.at : '') + props.format(ms) + ' s').join(', ')
-  return [{ kind, number: found[0]!.number, word: t.value[kind], times: t.value.colon + times }]
+  const drawn = shown.value.some(mark => mark.kind === kind)
+  return [{ id: keyId + kind, kind, drawn, number: found[0]!.number, word: t.value[kind], times: t.value.colon + times }]
 }))
 
 let observer: ResizeObserver | undefined
@@ -58,7 +60,7 @@ onBeforeUnmount(() => observer?.disconnect())
     </button>
     <div class="scrub">
       <input type="range" min="0" :max="duration" step="1" :value="time" :aria-label="t.position"
-        :aria-describedby="key.length ? keyId : undefined" :style="{ '--at': 100 * time / duration + '%' }"
+        :aria-describedby="key.map(item => item.id).join(' ') || undefined" :style="{ '--at': 100 * time / duration + '%' }"
         :aria-valuetext="format(time) + ' s'" @input="emit('seek', ($event.target as HTMLInputElement).valueAsNumber)"
         @keydown.left.prevent="emit('seek', time - 100)" @keydown.right.prevent="emit('seek', time + 100)">
       <span ref="track" class="marks" aria-hidden="true" :style="{ '--course': markSize.course, '--health': markSize.health }">
@@ -70,8 +72,10 @@ onBeforeUnmount(() => observer?.disconnect())
     <select v-model.number="speed" :aria-label="t.speed">
       <option v-for="rate in [0.25, 0.5, 1, 2]" :key="rate" :value="rate">{{ rate.toLocaleString(lang) }}×</option>
     </select>
-    <ul v-if="key.length" :id="keyId" class="key" :aria-label="t.key" data-testid="flight-key">
-      <li v-for="{ kind, number, word, times } in key" :key="kind"><MarkIcon :kind :number />{{ word }}<span class="visually-hidden">{{ times }}</span></li>
+    <ul v-if="key.length" class="key" :aria-label="t.key" data-testid="flight-key">
+      <li v-for="{ id, kind, drawn, number, word, times } in key" :id :key="kind" :class="{ 'visually-hidden': !drawn }">
+        <MarkIcon v-if="drawn" :kind :number />{{ word }}<span class="visually-hidden">{{ times }}</span>
+      </li>
     </ul>
   </div>
 </template>
@@ -109,6 +113,8 @@ button:disabled { opacity: .55; }
 .clock { font-variant-numeric: tabular-nums; white-space: nowrap; color: white; }
 .key { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: .1rem .9rem; margin: 0; padding: .25rem 0 0; list-style: none; font-size: .78rem; line-height: 1.2rem; }
 .key li { display: flex; align-items: center; gap: .35rem; }
+/* On its own row, the key's line stays there for a flight without marks, so the buttons below never move. */
+@media (max-width: 60rem) { .timeline { grid-template-rows: auto minmax(1.45rem, auto); } }
 .key svg { font-size: 1rem; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 /* Beside other buttons, the key hangs below the slider. They stay level with it, and Training keeps the line free. */
@@ -125,5 +131,12 @@ button:disabled { opacity: .55; }
   .timeline { grid-template-columns: auto minmax(1.5rem, 1fr) auto auto; column-gap: .4rem; }
   select { padding-inline: .3rem; }
   .key { grid-column: 1 / -1; }
+}
+/* Forced colours drop the gradient that draws the track. */
+@media (forced-colors: active) {
+  .scrub input::-webkit-slider-runnable-track { forced-color-adjust: none; outline: 1px solid CanvasText; background: linear-gradient(90deg, CanvasText var(--at), Canvas var(--at)); }
+  .scrub input::-moz-range-track { forced-color-adjust: none; outline: 1px solid CanvasText; background: linear-gradient(90deg, CanvasText var(--at), Canvas var(--at)); }
+  .scrub input::-webkit-slider-thumb { forced-color-adjust: none; border-color: CanvasText; background: Canvas; }
+  .scrub input::-moz-range-thumb { forced-color-adjust: none; border-color: CanvasText; background: Canvas; }
 }
 </style>
