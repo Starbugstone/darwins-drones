@@ -8,7 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { makeClip } from '../../src/sound/clips.ts'
 import { emptyBrain, inspectBrain, offsets } from './brain.mjs'
-import { closePanel, generation, landing, panel as openPanel, record, revertDraft, rows } from './deck.mjs'
+import { closePanel, controlsFit, generation, landing, panel as openPanel, record, revertDraft, rows } from './deck.mjs'
 import {
   captureBot, chooseLegacy, denyBotStorage, failBotOperation, fingerprint, legacyLibrary, refuseBotOpen, release, stallBotStorage,
 } from './guest.mjs'
@@ -1175,7 +1175,10 @@ function checkScroll(frame, x, screenWidth) {
 async function scrollReplay(page, run, prefix, tape) {
   const { farthest, latest } = tape
   await seek(page, 0)
-  if (prefix === 'inherited') await compactLabels(page, run, true)
+  if (prefix === 'inherited') {
+    await compactLabels(page, run, true)
+    await controlsFit(page, run, 'comparison', largeText)
+  }
   if (prefix !== 'first') await fullCourse(page, run, prefix)
   await scene(page, run, prefix + '-comparison')
   const start = run.scenes[prefix + '-comparison']
@@ -1719,6 +1722,7 @@ async function train(page, run) {
   assert.notEqual(run.pause.positionMs, null)
   await forcedBars(page, run, 'dock', [[progress, el => el.clientWidth * el.value / el.max + 2]])
   await compactLabels(page, run, false)
+  await controlsFit(page, run, 'paused group', largeText)
   const previous = await pinReplay(page, run, worker)
   await action(page).press('Enter')
   await page.waitForFunction(value => document.querySelector('progress')?.value > value, previous.paused)
@@ -1733,6 +1737,8 @@ async function train(page, run) {
   assert.equal(await count.getAttribute('aria-describedby'), 'single-pilot')
   await scene(page, run, 'single')
   const stopped = await stopTrial(page, run, worker, job)
+  // The note about one pilot is still there, and the dock has the most buttons it can.
+  await controlsFit(page, run, 'stopped level', largeText)
   // Opening Record during live playback would take the cave off screen.
   // Check each observed generation against its actual score row once stopped.
   for (const change of run.visibility) {
