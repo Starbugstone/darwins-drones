@@ -7,11 +7,16 @@ trap 'rm -rf -- "$work"' EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }
 a=$(printf 'a%.0s' {1..40}) b=$(printf 'b%.0s' {1..40}) c=$(printf 'c%.0s' {1..40})
 
-# decide STARTING_ARTIFACT OLD_LINES NEW_LINES
+# decide STARTING_ARTIFACT OLD_LINES NEW_LINES [LINES_OF_A_SKIPPED_GAME]
 decide() {
+  local lists=("$work/old" "$work/new")
   printf '# A comment\n\n%s\n' "$2" > "$work/old"
   printf '# Another comment\n%s\n' "$3" > "$work/new"
-  bash scripts/brain-resets.sh "$1" "$work/old" "$work/new"
+  if (($# > 3)); then
+    printf '%s\n' "$4" > "$work/skipped"
+    lists+=("$work/skipped")
+  fi
+  bash scripts/brain-resets.sh "$1" "${lists[@]}"
 }
 accept() {
   local case=$1 expected=$2 got
@@ -44,6 +49,15 @@ for line in "${a:0:12}" "${a^^}" deploy-preprod '*' "$a " " $a" "$a $b" "$a # re
   refuse "the line '$line'" 'one full artifact ID' "$a" '' "$line"
 done
 refuse 'a short starting ID' 'full ID of the starting artifact' "${a:0:12}" '' ''
+
+# The game on preprod can be skipped once, for an older one to start from. A reset must not be skipped with it.
+accept 'a skip before any reset' 'keep keep' "$a" '' '' ''
+accept 'a skip after a reset' 'reset keep' "$b" "$a" "$a" "$a"
+accept 'a reset from the older game' 'keep reset' "$a" '' "$a" ''
+refuse 'a skipped reset that would count again' 'the same resets' "$a" '' "$a" "$a"
+refuse 'a skipped reset that is also taken back' 'the same resets' "$a" '' '' "$a"
+refuse 'a skipped second reset' 'the same resets' "$b" "$a" "$a"$'\n'"$b" "$a"$'\n'"$b"
+refuse 'a skipped game with an unreadable list' 'one full artifact ID' "$a" '' '' "${a:0:12}"
 
 # The real list, from any starting game that already has it.
 decision=$(bash scripts/brain-resets.sh "$a" scripts/brain-resets.txt scripts/brain-resets.txt)

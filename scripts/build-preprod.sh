@@ -36,16 +36,27 @@ fetch_artifact "$start" served
 
 # Trained bots must carry over from that game, unless this release resets every brain on purpose.
 # The starting game's own source says which resets it already had, so a new line applies only once.
-source_commit=$(sed -nE 's/^\{"branch":"develop","commit":"([a-f0-9]{40})"\}$/\1/p' "$game/served/source.json")
 sources="$game/source.git"
 git init --quiet --bare "$sources"
 git -C "$sources" remote add origin "$(git remote get-url origin)"
-git -C "$sources" fetch --quiet --no-tags --depth=1 --filter=blob:none origin "${source_commit:?Unexpected source.json in $start}"
-listed=$(git -C "$sources" ls-tree "$source_commit" scripts/brain-resets.txt)
-: > "$game/resets-before.txt" # Games from before the first reset have no list.
-if [[ -n "$listed" ]]; then git -C "$sources" show "$source_commit:scripts/brain-resets.txt" > "$game/resets-before.txt"; fi
+resets_of() {
+  local source_commit listed
+  source_commit=$(sed -nE 's/^\{"branch":"develop","commit":"([a-f0-9]{40})"\}$/\1/p' "$game/$1/source.json")
+  git -C "$sources" fetch --quiet --no-tags --depth=1 --filter=blob:none origin "${source_commit:?Unexpected source.json in the $1 game}"
+  listed=$(git -C "$sources" ls-tree "$source_commit" scripts/brain-resets.txt)
+  # Games from before the first reset have no list.
+  if [[ -n "$listed" ]]; then git -C "$sources" show "$source_commit:scripts/brain-resets.txt"; fi
+}
+resets_of served > "$game/resets-before.txt"
 git show "$commit:scripts/brain-resets.txt" > "$game/resets.txt"
-bash scripts/brain-resets.sh "$start" "$game/resets-before.txt" "$game/resets.txt" > "$game/brains.txt"
+lists=("$game/resets-before.txt" "$game/resets.txt")
+if [[ "$start" != "$served" ]]; then
+  # Skipping a reset would let it count twice.
+  fetch_artifact "$served" skipped
+  resets_of skipped > "$game/resets-skipped.txt"
+  lists+=("$game/resets-skipped.txt")
+fi
+bash scripts/brain-resets.sh "$start" "${lists[@]}" > "$game/brains.txt"
 if grep -q ' reset$' "$game/brains.txt"; then
   echo "::warning::This release resets every brain. The rehearsal proves the reset from $start, and nothing carries over."
 fi
