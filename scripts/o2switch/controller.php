@@ -276,25 +276,39 @@ class HostingDeployer
             } else {
                 mkdir("$destination/public", 0750, true);
                 $this->run(['cp', '-R', "$output/.", "$destination/public/"]);
+                self::refuseLinks($destination);
                 // A framework-neutral static SPA fallback; preserve a supplied .htaccess.
                 if (!is_file("$destination/public/.htaccess")) {
                     file_put_contents("$destination/public/.htaccess", "Options -Indexes -MultiViews\nDirectoryIndex index.html\nRewriteEngine On\nRewriteRule ^\\.well-known/acme-challenge/[A-Za-z0-9_-]+$ - [END]\nRewriteRule (^|/)\\. - [F,L]\nRewriteCond %{REQUEST_FILENAME} -f [OR]\nRewriteCond %{REQUEST_FILENAME} -d\nRewriteRule ^ - [L]\nRewriteRule ^ index.html [L]\n");
                 }
             }
         }
-        if (!is_file("$destination/public/index.html") || is_link($destination) || is_link("$destination/public")) {
+        // Writing through a link would change a file outside the release, so look before the first write.
+        self::refuseLinks($destination);
+        if (!is_file("$destination/public/index.html")) {
             throw new RuntimeException('Build must produce a real release directory with public/index.html.');
         }
         file_put_contents("$root/releases/$id/public/release.txt", $id."\n");
         $this->run(['chmod', '-R', 'u=rwX,g=rX,o=', "$root/releases/$id"]);
         // Static web workers need to traverse release parents and read public assets.
-        // Keep application internals private; reject public symlinks before chmod.
+        // Keep application internals private.
         chmod($destination, 0755);
         chmod("$destination/public", 0755);
-        $publicFiles = new RecursiveIteratorIterator(new RecursiveDirectoryIterator("$destination/public", FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::SELF_FIRST);
-        foreach ($publicFiles as $file) {
+        foreach (self::publicFiles($destination) as $file) chmod($file->getPathname(), $file->isDir() ? 0755 : 0644);
+    }
+
+    private static function publicFiles(string $release): RecursiveIteratorIterator
+    {
+        return new RecursiveIteratorIterator(new RecursiveDirectoryIterator("$release/public", FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::SELF_FIRST);
+    }
+
+    private static function refuseLinks(string $release): void
+    {
+        if (is_link($release) || is_link("$release/public") || !is_dir("$release/public")) {
+            throw new RuntimeException('Build must produce a real release directory with public/index.html.');
+        }
+        foreach (self::publicFiles($release) as $file) {
             if ($file->isLink()) throw new RuntimeException('Public output must not contain symlinks.');
-            chmod($file->getPathname(), $file->isDir() ? 0755 : 0644);
         }
     }
 
@@ -426,8 +440,9 @@ class HostingDeployer
         }
         $this->state['successful'] = array_values(array_filter($keep, fn ($id) => is_file("$root/releases/$id/deployment.json")));
         $this->save();
-        // Bound retained diagnostic files. Build logs are separately capped per process.
-        $logs = glob("$root/logs/*.log");
+        // Bound the release logs. The poller's cron.log and the controller's control.log stay.
+        // Each log is separately capped per process.
+        $logs = preg_grep('/\/[a-f0-9]{40}-[0-9]{14}-[a-f0-9]{8}\.log$/D', glob("$root/logs/*.log"));
         usort($logs, fn ($a, $b) => filemtime($b) <=> filemtime($a));
         foreach (array_slice($logs, 20) as $log) if ($log !== $this->log) unlink($log);
     }

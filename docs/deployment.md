@@ -285,13 +285,52 @@ Set the variables from install step 1 and the `control` function from step 3 aga
 | Pause or resume deployments | `control disable` or `control enable` |
 | Retry a commit that failed | `bash "$project_root/control/run.sh" "$project_php" retry` |
 | Roll back | `control rollback FULL_RELEASE_ID`, with an ID from `control status`. This turns polling off; run `control enable` when ready. |
-| Update the controller | `control disable`, `git -C "$project_checkout" pull --ff-only`, the `install.sh` line from step 1, `control check`, `control enable` |
+| Update the controller | [Four steps](#update-the-controller), once for each target |
 | Remove a target | Delete its cron job, switch the document root back to `holding/public`, then delete everything in `$project_root` except `holding/`, and `$project_checkout`. The other target is unaffected. |
 
 If a push changes nothing, look at the CI run first, then `control status` and `logs/cron.log`: polling is off, CI failed, or that commit already failed once.
 
+### Update the controller
+
+The host runs its own copy of the control files, and a deployment never replaces it. After a change in `scripts/o2switch` reaches the target's `deploy-` branch, update that copy. The site stays up. If a command prints `skipping`, a poll was running and the command did nothing, so run it again.
+
+1. Pause polling and keep the present controller:
+
+   ```bash
+   control disable
+   cp -p "$project_root/control/controller.php" "$project_root/control/controller.before.php"
+   ```
+
+2. Fetch the new files. The hash must match `scripts/o2switch/controller.php` in the commit you mean to install:
+
+   ```bash
+   git -C "$project_checkout" pull --ff-only
+   sha256sum "$project_checkout/installer/controller.php"
+   ```
+
+3. Install and check them. The settings, releases and live game stay as they are:
+
+   ```bash
+   bash "$project_checkout/installer/install.sh" "$target" "$project_php"
+   control check
+   ```
+
+4. Turn polling on again. `current` must be the release from before or a newer one, and `enabled` must be `true`:
+
+   ```bash
+   control enable
+   control status
+   ```
+
+To undo it, run `control disable`, `cp -p "$project_root/control/controller.before.php" "$project_root/control/controller.php"`, `control check` and `control enable`.
+
 ## Where the files come from
 
-`controller.php` is `deploy.php` from the private repository `Starbugstone/test-auto-deploy` at commit `9e94f20`, unchanged. `run.sh`, `deploy-test.php` and `health-test.php` are unchanged copies from the same commit. Fix problems there first, then copy them here.
+`controller.php` is `deploy.php` from the private repository `Starbugstone/test-auto-deploy` at commit `9e94f20`, with two fixes made here:
+
+- It refuses links in `public/` before it writes anything there. The original wrote `release.txt` first, so a link with that name could change a file outside the release.
+- It deletes only old release logs. The original could also delete `cron.log` and `control.log`.
+
+`deploy-test.php` comes from the same commit and has extra tests for both fixes. `run.sh` and `health-test.php` are unchanged copies. The other sites need both fixes too, so make them in that repository before you copy a newer version here.
 
 The other o2switch sites build on the host and look up CI with a GitHub token. [`deploy.php`](../scripts/o2switch/deploy.php) replaces those two steps here, so the host needs neither a token nor the project's sources.

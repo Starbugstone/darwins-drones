@@ -30,6 +30,15 @@ class FixtureDeployer extends HostingDeployer
         return $this->health;
     }
 }
+/** Keeps the real build() and prune(). */
+class BuildFixtureDeployer extends HostingDeployer
+{
+    public string $sha;
+    protected function preflight(): void {}
+    protected function head(): string { return $this->sha; }
+    protected function approved(string $sha): bool { return true; }
+    protected function healthy(string $id, ?string $previous = null): bool { return true; }
+}
 class GitFixtureDeployer extends HostingDeployer
 {
     public function fetch(): string { return $this->head(); }
@@ -138,6 +147,81 @@ try {
     $defaultDeployer = new GitFixtureDeployer(array_replace($gitConfig, ['ssh_key' => '']));
     verify($defaultDeployer->fetch() === $expectedSha, 'Default SSH identity behavior must still work');
     verify(!in_array('-i', file("$root/ssh-args", FILE_IGNORE_NEW_LINES), true), 'Empty ssh_key must leave identity selection to SSH');
+
+    // Run the real build on real commits. A link in public/ must not send a write outside the release.
+    $site = "$root/site";
+    $git = fn (string ...$arguments) => trim($gitDeployer->execute(['git', '-C', $site, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com', ...$arguments]));
+    $gitDeployer->execute(['git', 'init', '--initial-branch=main', $site]);
+    $commit = function (array $files, array $links = []) use ($site, $git): string {
+        HostingDeployer::removeTree("$site/public");
+        mkdir("$site/public/assets", 0755, true);
+        foreach ($files as $path => $text) file_put_contents("$site/public/$path", $text);
+        foreach ($links as $path => $to) symlink($to, "$site/public/$path");
+        $git('add', '-A');
+        $git('commit', '-m', 'Fixture');
+        return $git('rev-parse', 'HEAD');
+    };
+    $page = ['index.html' => '<html>', 'assets/game.js' => 'game'];
+    // Stand-ins for npm and for the installed build step. Both copy the files as they are.
+    file_put_contents("$bin/npm", "#!/bin/sh\nif [ \"\$1\" = run ]; then cp -R public dist; fi\n");
+    chmod("$bin/npm", 0700);
+    putenv("PATH=$bin:".getenv('PATH')); // PHP finds npm through its own PATH, not the one it gives the command.
+    foreach (['custom', 'vite-static'] as $profile) {
+        $base = "$root/$profile";
+        mkdir("$base/control", 0700, true);
+        copy(__DIR__.'/../../scripts/o2switch/build.sh', "$base/control/build.sh");
+        $builder = new BuildFixtureDeployer(array_replace($config, [
+            'root' => $base, 'repository_path' => $site, 'php_bin' => "$bin/php", 'node_bin_dir' => $bin, 'frontend_dir' => '.',
+            'profile' => $profile, 'custom_build_script' => $profile === 'custom' ? "$base/control/build.sh" : '', 'health_mode' => 'static',
+        ]));
+        $builder->sha = $commit($page + ['release.txt' => 'not the host\'s own marker']);
+        $builder->command('deploy');
+        $live = readlink("$base/current");
+        verify(file_get_contents("$live/public/release.txt") === basename($live)."\n", 'The host must write its own release marker');
+        verify(file_get_contents("$live/public/assets/game.js") === 'game', 'The real build must publish the files');
+        verify((fileperms($live) & 0777) === 0755 && (fileperms("$live/public/assets") & 0777) === 0755 && (fileperms("$live/public/index.html") & 0777) === 0644, 'Public files must be readable and not writable');
+        $secret = "$base/shared/secret";
+        file_put_contents($secret, 'private');
+        chmod($secret, 0600);
+        foreach (['release.txt' => $secret, '.htaccess' => "$base/shared/created", 'assets/secret.txt' => $secret, 'shared' => "$base/shared"] as $path => $to) {
+            $builder->sha = $commit($page, [$path => $to]);
+            $reason = '';
+            try { $builder->command('deploy'); } catch (RuntimeException $e) { $reason = $e->getMessage(); }
+            verify(file_get_contents($secret) === 'private' && (fileperms($secret) & 0777) === 0600, "$profile: a link at $path must not change a file outside the release");
+            verify(!file_exists("$base/shared/created"), "$profile: a link at $path must not create a file outside the release");
+            verify($reason === 'Public output must not contain symlinks.', "$profile: a link at $path must be refused, got: $reason");
+            verify(readlink("$base/current") === $live && count(glob("$base/releases/*")) === 1, "$profile: a refused link must leave the live release alone");
+        }
+        if ($profile === 'custom') {
+            // Here public itself can arrive as a link. The static profile copies the files behind it instead.
+            mkdir("$base/shared/public");
+            file_put_contents("$base/shared/public/index.html", '<html>');
+            HostingDeployer::removeTree("$site/public");
+            symlink("$base/shared/public", "$site/public");
+            $git('add', '-A');
+            $git('commit', '-m', 'Fixture');
+            $builder->sha = $git('rev-parse', 'HEAD');
+            $refused = false;
+            try { $builder->command('deploy'); } catch (RuntimeException) { $refused = true; }
+            verify($refused && readlink("$base/current") === $live, 'A linked public folder must be refused');
+            verify(scandir("$base/shared/public") === ['.', '..', 'index.html'], 'A linked public folder must not be written to');
+        }
+
+        // Old release logs go. The poller's and controller's own logs stay, whatever their age.
+        array_map('unlink', glob("$base/logs/*.log"));
+        foreach (['cron.log', 'control.log', 'notes.log'] as $name) { file_put_contents("$base/logs/$name", $name); touch("$base/logs/$name", 1); }
+        for ($i = 10; $i < 35; ++$i) {
+            $name = "$base/logs/".str_repeat('a', 40)."-202601010000$i-".str_repeat('0', 8).'.log';
+            file_put_contents($name, 'old');
+            touch($name, 1000 + $i);
+        }
+        $builder->sha = $commit($page + ['assets/new.js' => 'new']);
+        $builder->command('deploy');
+        foreach (['cron.log', 'control.log', 'notes.log'] as $name) verify(is_file("$base/logs/$name"), "$profile: pruning must keep $name");
+        $kept = glob("$base/logs/".str_repeat('[a-f0-9]', 40).'-*.log');
+        verify(count($kept) === 20, "$profile: pruning must keep the 20 newest release logs, kept ".count($kept));
+        verify(is_file("$base/logs/".basename(readlink("$base/current")).'.log') && !is_file("$base/logs/".str_repeat('a', 40).'-20260101000010-00000000.log'), "$profile: pruning must remove the oldest release logs");
+    }
     echo "Hosting deployer tests passed.\n";
 } finally {
     HostingDeployer::removeTree($root);
