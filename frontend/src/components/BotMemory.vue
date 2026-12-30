@@ -4,7 +4,7 @@ import { useSession } from '../session'
 import { botName, canRetrySave, needsReload, screensFor } from '../bot-ui/memory'
 import type { Lang } from '../types'
 import Portrait from '../shell/Portrait.vue'
-import { namedLook, portraitLabel } from '../bot-ui/look'
+import { guestLook, portraitLabel } from '../bot-ui/look'
 import AccountInvite from '../shell/AccountInvite.vue'
 import BotChooser from '../shell/BotChooser.vue'
 import BotLibrary from '../shell/BotLibrary.vue'
@@ -19,6 +19,7 @@ const emit = defineEmits<{ resume: []; released: []; tabOnly: [] }>()
 const session = useSession()
 const bot = computed(() => session.memory.selected)
 const slot = computed(() => session.guestSlot)
+const guestPortrait = computed(() => slot.value && bot.value && guestLook(bot.value.name, bot.value.look))
 const guest = useGuestView()
 const editing = ref(false)
 const draft = ref('')
@@ -54,11 +55,11 @@ const t = computed(() => props.lang === 'fr' ? {
   yours: 'Votre bot', fresh: 'Nouveau bot', archived: (count: number) => count === 1 ? 'Un ancien bot reste sur cet appareil, inchangé.' : count + ' anciens bots restent sur cet appareil, inchangés.',
   memoryOnly: 'Ce navigateur ne permet pas la sauvegarde. Votre bot restera dans cet onglet uniquement.',
   tabOnly: 'Vous jouez sans sauvegarder, car vos sauvegardes n’ont pas pu être ouvertes. Elles n’ont pas changé. Recharger la page relance leur lecture, mais ce bot sera perdu.', playInTab: 'Jouer sans sauvegarder',
-  offered: 'Impossible d’ouvrir les sauvegardes. Le navigateur bloque peut-être le stockage. Rien n’a été modifié. Réessayez, ou jouez sans sauvegarder. Vous perdrez ce bot si vous fermez ou actualisez cet onglet.',
+  offered: 'Impossible d’ouvrir les sauvegardes. Le stockage de ce navigateur est peut-être bloqué ou saturé. Rien n’a été modifié. Réessayez, ou jouez sans sauvegarder. Vous perdrez ce bot si vous fermez ou actualisez cet onglet.',
   checking: 'Vérification des sauvegardes…', blocked: 'Impossible de lire les bots de ce navigateur. Rien n’a été modifié. Réessayez avant de commencer.',
   refused: 'Ce bot a peut-être changé dans un autre onglet, ou le navigateur n’a pas pu lire ses sauvegardes.',
-  latest: 'Réessayez pour ouvrir la dernière version enregistrée.', kept: 'Réessayez. Cet onglet garde la progression non enregistrée.',
-  stuck: 'Un autre onglet a modifié ce bot. Rechargez la page pour ouvrir la version enregistrée. La progression non enregistrée de cet onglet sera perdue.', reload: 'Recharger la page', brain: 'Cerveau', screens: 'écrans débloqués', label: 'Nom du bot', edit: 'Renommer',
+  latest: 'Réessayez pour voir ce qui est enregistré maintenant.', kept: 'Réessayez. Cet onglet garde la progression non enregistrée.',
+  stuck: 'Un autre onglet a modifié ou effacé ce bot. Rechargez la page pour voir ce qui est enregistré maintenant. La progression non enregistrée de cet onglet sera perdue.', reload: 'Recharger la page', brain: 'Cerveau', screens: 'écrans débloqués', label: 'Nom du bot', edit: 'Renommer',
   apply: 'Valider', cancel: 'Annuler', invalid: 'Choisissez un nom de 1 à 24 caractères sans caractères de contrôle.',
   total: 'Générations au total', first: 'Premier niveau', prior: 'Acquis au départ', seed: 'Graine', training: 'entraînement',
   resume: 'Reprendre ce niveau', left: 'Générations restantes', plan: 'Reprend les réglages enregistrés et conserve le nombre de pilotes visibles.',
@@ -81,11 +82,11 @@ const t = computed(() => props.lang === 'fr' ? {
   yours: 'Your bot', fresh: 'New bot', archived: (count: number) => count === 1 ? 'One older bot stays on this device, unchanged.' : count + ' older bots stay on this device, unchanged.',
   memoryOnly: 'This browser doesn’t allow saves. Your bot will stay in this tab only.',
   tabOnly: 'You’re playing without saving because your saves couldn’t be opened. They haven’t changed. Reloading the page tries them again, but you’ll lose this bot.', playInTab: 'Play without saving',
-  offered: 'Couldn’t open your saves. The browser may be blocking storage. Nothing was changed. Try again, or play without saving. You’ll lose that bot if you close or reload this tab.',
+  offered: 'Couldn’t open your saves. This browser’s storage may be blocked or full. Nothing was changed. Try again, or play without saving. You’ll lose that bot if you close or reload this tab.',
   checking: 'Checking your saves…', blocked: 'Couldn’t read the bots in this browser. Nothing was changed. Try again before you start.',
   refused: 'Another tab may have changed this bot, or the browser couldn’t read its saves.',
-  latest: 'Try again to open the latest save.', kept: 'Try again. This tab keeps its unsaved progress.',
-  stuck: 'Another tab changed this bot. Reload the page to open the saved version. This tab’s unsaved progress will be lost.', reload: 'Reload the page', brain: 'Brain', screens: 'screens unlocked', label: 'Bot name', edit: 'Rename',
+  latest: 'Try again to see what’s saved now.', kept: 'Try again. This tab keeps its unsaved progress.',
+  stuck: 'Another tab changed or erased this bot. Reload the page to see what’s saved now. This tab’s unsaved progress will be lost.', reload: 'Reload the page', brain: 'Brain', screens: 'screens unlocked', label: 'Bot name', edit: 'Rename',
   apply: 'Apply', cancel: 'Cancel', invalid: 'Use 1–24 characters without control characters.',
   total: 'Lifetime generations', first: 'First level', prior: 'Generations inherited', seed: 'Seed', training: 'training',
   resume: 'Resume this level', left: 'Generations left', plan: 'Restores the saved settings and keeps your visible count.',
@@ -99,7 +100,7 @@ const t = computed(() => props.lang === 'fr' ? {
   retryList: 'Retry loading bots', retrySave: 'Retry save', unsaved: 'Not saved',
   warning: 'If you close or reload this tab, you’ll lose unsaved changes. On mobile, the browser may close the tab without warning.',
   missed: 'Latest generation not saved. Any previous save is unchanged.',
-  failed: 'Couldn’t load this bot. Try again.', retry: 'Retry',
+  failed: 'Couldn’t load this bot. Try again.', retry: 'Try again',
   incompatible: 'This save is incompatible or damaged. It remains unchanged.',
   help: 'What does my bot keep?',
   info: 'Each bot keeps its own population, including pilots off screen. Their learning carries into the next level. Short-term memory (GRU) resets on every flight.',
@@ -174,7 +175,7 @@ watch(() => session.active, () => { editing.value = false })
     <h3 v-else id="memory-title">{{ guest.status === 'empty' ? t.fresh : t.yours }}</h3>
     <div v-if="slot && bot" class="bot" data-testid="bot-current" :data-id="bot.id">
       <!-- Phones hide the dock's portrait, so this one carries the description there. -->
-      <Portrait :look="namedLook(bot.name, bot.look)" :label="portraitLabel(namedLook(bot.name, bot.look), lang)" />
+      <Portrait v-if="guestPortrait" :look="guestPortrait" :label="portraitLabel(guestPortrait, lang)" />
       <span><strong><bdi>{{ bot.name }}</bdi></strong> <code>#{{ bot.id.slice(-6) }}</code>
         <small>{{ screensFor(bot.total) }} {{ t.screens }}<em v-if="unsaved.includes(bot.id)"> · {{ t.unsaved }}</em></small></span>
       <RouterLink :to="{ name: 'bot' }" data-testid="bot-inspect">{{ t.brain }}</RouterLink>

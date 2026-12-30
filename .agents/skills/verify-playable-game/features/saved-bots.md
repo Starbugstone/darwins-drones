@@ -20,7 +20,7 @@ A guest has one bot. The browser keeps its trained population and scores, so a p
 - Choose `Rename` in the `Bot` panel.
 - Open `Start over with a new bot`, then choose `Erase this bot…` and `Erase permanently`.
 - With several older saves, the `Bot` panel opens by itself and asks `Which bot will you train?`.
-- Choose `Retry save`, `Retry` or `Reload the page` when a warning offers it.
+- Choose `Try again`, `Retry save` or `Reload the page` when a warning offers it.
 - When a save fails, choose `Open Bot` in the warning above the dock. It opens the `Bot` panel.
 
 ## Driving it with game-verify

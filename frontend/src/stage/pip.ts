@@ -15,6 +15,8 @@ const gold = [0xde6810, 0xffb521, 0xffdf5b, 0xfff9b9]
 const white = [0xfffbdc, 0xffffff]
 const coral = [0xe4275a, 0xff7c73, 0xffc28f]
 const ink = [0x230f40, 0x441456]
+const navy = [0x0c1041, 0x163467, 0x255399, 0x4d83bb]
+const wool = [0xc88852, 0xffde9a, 0xfff7ce, 0xfffbed]
 const turn = Math.PI * 2
 
 function shade(ramp: number[], light: number) {
@@ -72,7 +74,7 @@ export function makePip(look?: Look, flight = false, articulated = false) {
     })
   }
 
-  function ribbon(curve: Curve, radius: number, ramp: number[], taper = 0) {
+  function ribbon(curve: Curve, radius: number, ramp: number[], taper = 0, stripes?: number[][]) {
     const [x0, y0, x1, y1, x2, y2, x3, y3] = curve
     surface(12, 24, (u, t) => {
       const s = 1 - t
@@ -83,7 +85,8 @@ export function makePip(look?: Look, flight = false, articulated = false) {
       const d = Math.hypot(dx, dy), side = Math.cos(u * Math.PI), nz = Math.sin(u * Math.PI)
       const nx = -dy / d * side, ny = dx / d * side
       const r = radius * Math.sqrt(1 - t ** 6) * (1 - taper * t)
-      vertex(m, x + r * nx, y + r * ny, z + nz, shade(ramp, .32 + .34 * nz - .44 * ny - .2 * nx))
+      const thread = stripes?.[Math.floor(t * stripes.length)] ?? ramp
+      vertex(m, x + r * nx, y + r * ny, z + nz, shade(thread, .32 + .34 * nz - .44 * ny - .2 * nx))
     })
   }
 
@@ -106,12 +109,22 @@ export function makePip(look?: Look, flight = false, articulated = false) {
     })
   }
 
+  const knit = look?.accessory === 'scarf'
   part('tail')
-  ribbon([42, 68, 23, 76, 20, 54, 4, 56], 6, berry, .7)
-  part('scarf')
-  ribbon([39, 67, 25, 50, 12, 70, 3, 45], 6.7, berry, .25)
-  ribbon([7, 59, 9, 55, 10, 53, 14, 52], 1, gold)
-  ribbon([5, 56, 6, 53, 9, 51, 12, 50], .56, gold)
+  if (knit) {
+    const stripes = [navy, wool, ice, navy, wool, ice, navy, ice]
+    ribbon([42, 68, 27, 74, 22, 62, 9, 66], 5.3, navy, 0, stripes)
+    dome(9, 66, 4.6, 4.6, wool)
+    part('scarf')
+    ribbon([39, 67, 28, 48, 12, 62, 6, 43], 6.9, navy, 0, stripes)
+    dome(6, 43, 5, 5, wool)
+  } else {
+    ribbon([42, 68, 23, 76, 20, 54, 4, 56], 6, berry, .7)
+    part('scarf')
+    ribbon([39, 67, 25, 50, 12, 70, 3, 45], 6.7, berry, .25)
+    ribbon([7, 59, 9, 55, 10, 53, 14, 52], 1, gold)
+    ribbon([5, 56, 6, 53, 9, 51, 12, 50], .56, gold)
+  }
   part('earL')
   ribbon([40, 35, 38, 12, 20, 7, 15, 25], 7.5, body)
   ribbon([38, 31, 33, 17, 24, 11, 16, 25], 4.1, coral)
@@ -124,7 +137,11 @@ export function makePip(look?: Look, flight = false, articulated = false) {
   dome(50, 89, 7.6, 1.5, ice)
   halo(50, 94, 8.3, .04)
   part('shell')
-  dome(51, 73, 18, 5.7, berry, .03, .76)
+  if (knit) {
+    dome(51, 74, 19, 6.4, navy, .03, .76)
+    dome(51, 74, 18.5, 4, ice, .03, .76)
+    dome(51, 73, 18.5, 2.4, wool, .03, .76)
+  } else dome(51, 73, 18, 5.7, berry, .03, .76)
   dome(54, 50, 32, 23, body, .02, .87)
   dome(59, 50, 24.9, 16.9, [0xffdb65, body[0]!, body[1]!], .015, .77)
   dome(59, 49.6, 24.1, 16, glass, .015, .77)
@@ -225,6 +242,29 @@ export function makePip(look?: Look, flight = false, articulated = false) {
     }
     dome(50, 26, 13, 3.3, gold, 0, .54)
     dome(50, 23, 3, 4, berry)
+  } else if (look?.accessory === 'goggles') {
+    dome(54, 29, 24, 3.8, [0x230f40, 0x753552, 0x98485f], -.05, .6)
+    dome(54, 26, 10, 2.6, gold, -.05)
+    for (const sign of [-1, 1]) {
+      const x = 54 + 10 * sign, y = 25 - .6 * sign
+      dome(x, y, 9.4, 8.6, ink)
+      dome(x, y, 8.5, 7.7, gold)
+      dome(x, y, 6.1, 5.6, [0x341841, 0x692346, 0xd56521, 0xffca56])
+      dome(x - 1.6, y - 2, 3.2, 1.1, white, -.54)
+    }
+  } else if (look?.accessory === 'laurel') {
+    for (const side of [-1, 1]) {
+      ribbon([53, 29, 53 + side * 12, 29, 53 + side * 18, 21, 53 + side * 21, 12], 1.35, gold)
+      for (let i = 0; i < 3; i++) {
+        const x = 53 + side * (6 + i * 5), y = 28 - i * (i + 1)
+        dome(x, y - 3.2, 2.1, 5.3, gold, side * (.18 - .2 * i))
+        dome(x + side * 4, y + 1, 5.6, 2.2, gold, side * (.21 - .28 * i))
+      }
+      dome(53 + side * 20, 14, 2.6, 6.2, gold, side * .56)
+    }
+    dome(53, 28, 5.4, 5.4, gold)
+    dome(53, 28, 3.9, 3.9, berry)
+    dome(52, 26.4, 1.3, .85, white, -.5)
   }
 
   for (const sign of [-1, 1]) {

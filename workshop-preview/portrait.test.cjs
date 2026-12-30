@@ -18,7 +18,7 @@ function* looks() {
 }
 
 // Ignore instance numbering so a new set of IDs cannot count as new artwork.
-const artwork = look => render(look).replaceAll(/dd-pip-\d+-/g, 'pip-');
+const artwork = (look, allowedAccessory) => render(look, allowedAccessory).replaceAll(/dd-pip-\d+-/g, 'pip-');
 
 test('only the three approved choices affect the picture', () => {
   assert.deepEqual(Object.keys(page), ['DDLook']);
@@ -45,6 +45,23 @@ test('each of the 48 looks has distinct artwork and works without an external as
     variants.add(svg);
   }
   assert.equal(variants.size, 48);
+});
+
+test('only an explicitly approved and supported reward changes the starter portrait', () => {
+  const starter = { palette: 'mint', expression: 'wink', accessory: 'none' };
+  const pictures = new Set([artwork(starter)]);
+  for (const accessory of ['scarf', 'goggles', 'laurel']) {
+    const saved = { ...starter, accessory };
+    assert.equal(artwork(saved), artwork(starter));
+    assert.equal(artwork(saved, 'other'), artwork(starter));
+    const svg = artwork(saved, accessory);
+    assert.doesNotMatch(svg, /<(?:text|image|script|style|foreignObject)\b|\b(?:href|src|on\w+)=|url\((?!#)|NaN|undefined/i);
+    pictures.add(svg);
+  }
+  assert.equal(pictures.size, 4);
+  for (const accessory of ['constructor', 'unknown', '"><script>']) {
+    assert.equal(artwork({ ...starter, accessory }, accessory), artwork(starter));
+  }
 });
 
 test('portraits can share a page, including two copies of the same look', () => {

@@ -302,3 +302,51 @@ test('Profile storage recovery clears the failure but leaves the draft unsaved',
   view.undo();
   assert.deepEqual(view.draft, custom);
 });
+
+test('without a host, a rewarded or unknown look is drawn as a starter and kept as it was', () => {
+  const saved = { name: 'Nova', palette: 'aurora-2', accessory: 'scarf', expression: 'wink' };
+  const writes = [];
+  const store = {
+    read: () => ({ alias: '', look: saved, persistent: true }),
+    saveLook(look) { writes.push(look); return { ok: true, persistent: true }; },
+  };
+  const view = editor(store);
+  assert.deepEqual(view.state('en').visible, { ...saved, palette: 'sunrise', accessory: 'none' });
+  assert.match(view.state('en').description, /Sunrise.*None.*Wink/);
+  assert.equal(view.state('en').dirty, false);
+  view.edit('accessory', 'scarf');
+  view.edit('accessory', 'goggles');
+  assert.equal(view.state('en').dirty, false);
+  view.edit('name', 'Vega');
+  assert.equal(view.save(), true);
+  assert.deepEqual(writes, [{ ...saved, name: 'Vega' }]);
+});
+
+test('an earned accessory can be chosen only while the host says it is owned', () => {
+  let earned = [];
+  const shownLook = look => earned.includes(look.accessory) || choices.accessory.includes(look.accessory)
+    ? look : { ...look, accessory: 'none' };
+  const view = editor(undefined, { earned: () => earned, shownLook });
+  view.edit('accessory', 'scarf');
+  assert.equal(view.draft.accessory, 'none');
+  earned = ['scarf'];
+  view.edit('accessory', 'scarf');
+  assert.match(view.state('en').description, /Blue striped scarf/);
+  assert.match(view.state('fr').description, /Écharpe bleue rayée/);
+
+  // Signing out takes back an unsaved pick. A saved one stays, unseen.
+  earned = [];
+  view.refreshEarned();
+  assert.deepEqual(view.draft, pip);
+  earned = ['scarf'];
+  view.edit('accessory', 'scarf');
+  assert.equal(view.save(), true);
+  earned = [];
+  view.refreshEarned();
+  assert.equal(view.draft.accessory, 'scarf');
+  assert.equal(view.state('en').visible.accessory, 'none');
+  assert.equal(view.state('en').dirty, false);
+  earned = ['scarf'];
+  view.refreshEarned();
+  assert.equal(view.state('en').visible.accessory, 'scarf');
+});

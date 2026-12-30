@@ -1,0 +1,122 @@
+import assert from 'node:assert/strict'
+
+// The desktop journey is in English and the phone's is in French, so together
+// they cover every size in both languages. `stage` is the width in CSS pixels
+// that Pip's square must keep. With `beside`, the form sits next to her.
+const sizes = [
+  { name: 'desktop', width: 1280, height: 800, stage: 480, beside: true },
+  { name: 'laptop', width: 1280, height: 720, stage: 420, beside: true },
+  { name: 'small-window', width: 1024, height: 640, stage: 340, beside: true },
+  { name: 'short-window', width: 1280, height: 540, stage: 272, beside: true },
+  { name: 'wide-phone', width: 932, height: 430, stage: 218 },
+  { name: 'landscape', width: 844, height: 390, stage: 195 },
+  { name: 'narrow-landscape', width: 667, height: 375, stage: 187 },
+  { name: 'small-phone', width: 320, height: 640, stage: 250 },
+]
+
+// Six views from five buttons. A second press on Side shows her other side.
+const turns = fr => fr ? [
+  ['side', 'Côté', 'De côté, vers la droite'], ['side', 'Côté', 'De côté, vers la gauche'], ['back', 'Dos', 'De dos'],
+  ['top', 'Dessus', 'Vu de dessus'], ['under', 'Dessous', 'Vu de dessous'], ['front', 'Face', 'De face'],
+] : [
+  ['side', 'Side', 'Side view, facing right'], ['side', 'Side', 'Side view, facing left'], ['back', 'Back', 'Back view'],
+  ['top', 'Top', 'Seen from above'], ['under', 'Under', 'Seen from below'], ['front', 'Front', 'Front view'],
+]
+
+// Runs in the page. Layout follows scrollTo at once, so one pass can read every
+// scroll position without waiting for frames.
+async function sweep() {
+  await document.fonts.ready
+  await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
+  const box = element => element.getBoundingClientRect()
+  const bar = document.querySelector('[data-testid=back-to-training]')
+  const stage = document.querySelector('.dw-scene')
+  const tools = [...document.querySelectorAll('.dw-tools button')]
+  const parts = new Map([['stage', stage], ...tools.map(tool => [tool.dataset.testid, tool])])
+  // A short window keeps the title for screen readers only, one pixel wide.
+  const title = document.querySelector('.dw-display h1')
+  if (box(title).width > 1) parts.set('title', title)
+  for (const field of document.querySelectorAll('.dw-console :is(.dw-input, .dw-option, button), .wear button')) {
+    parts.set(field.dataset.testid ?? field.dataset.action ?? field.querySelector('input')?.value ?? 'name', field)
+  }
+  // One line of text has one rectangle.
+  const broken = tools.filter(tool => tool.scrollWidth > tool.clientWidth || [...tool.childNodes].some(node => {
+    if (node.nodeType !== Node.TEXT_NODE || !node.data.trim()) return false
+    const text = document.createRange()
+    text.selectNodeContents(node)
+    return text.getClientRects().length > 1
+  })).map(tool => tool.innerText.trim())
+  const start = scrollY, last = document.documentElement.scrollHeight - innerHeight
+  const lost = [], together = [], covered = {}, unseen = new Set(parts.keys())
+  for (let y = 0; ; y = Math.min(y + 4, last)) {
+    scrollTo({ top: y, behavior: 'instant' })
+    const b = box(bar)
+    if (b.top < -.5 || b.left < -.5 || b.bottom > innerHeight + .5 || b.right > innerWidth + .5) lost.push(y)
+    let whole = true
+    for (const [name, part] of parts) {
+      const p = box(part)
+      const under = p.left < b.right - .5 && p.right > b.left + .5 && p.top < b.bottom - .5 && p.bottom > b.top + .5
+      if (under) (covered[name] ??= []).push(y)
+      if (!under && p.top >= -.5 && p.bottom <= innerHeight + .5) unseen.delete(name)
+      else if (name === 'stage' || tools.includes(part)) whole = false
+    }
+    if (whole) together.push(y)
+    if (y >= last) break
+  }
+  scrollTo({ top: start, behavior: 'instant' })
+  return {
+    stage: Math.round(box(stage).width), bar: Math.round(box(bar).width), page: Math.round(box(document.querySelector('.dw-studio')).width),
+    last, lost, broken, covered, unseen: [...unseen], together: together.length && [together[0], together.at(-1)],
+    overflow: document.documentElement.scrollWidth - innerWidth,
+  }
+}
+
+// Presses what is really at that point of the screen. A locator would first
+// scroll a covered button into view and hide the fault.
+async function pressAt(page, id, touch) {
+  const { x, y, hit } = await page.getByTestId(id).evaluate(button => {
+    const { left, top, width, height } = button.getBoundingClientRect()
+    const y = top + height / 2
+    const hit = [.15, .5, .85].every(part => button.contains(document.elementFromPoint(left + width * part, y)))
+    return { x: left + width / 2, y, hit }
+  })
+  assert(hit, 'Something covers ' + id)
+  if (touch) await page.touchscreen.tap(x, y)
+  else await page.mouse.click(x, y)
+}
+
+export async function workshopLayout(page, run, shot) {
+  const { fr, fallback, viewport } = run
+  if (!fallback) await page.getByTestId('view-front').waitFor()
+  run.workshop = []
+  for (const { name, width, height, stage, beside } of sizes) {
+    await page.setViewportSize({ width, height })
+    const at = `${name} ${width}x${height}`
+    const layout = await page.evaluate(sweep)
+    run.workshop.push({ name, width, height, ...layout })
+    assert.deepEqual(layout.lost, [], at + ': Back to training leaves the screen')
+    assert.deepEqual(layout.unseen, [], at + ': no scroll position shows these whole')
+    assert.deepEqual(layout.broken, [], at + ': these labels do not fit on one line')
+    assert(layout.together, at + ': Pip and her buttons never fit on the screen together')
+    assert(layout.overflow <= 0, at + ': the page scrolls sideways')
+    if (beside) assert.deepEqual(layout.covered, {}, at + ': Back to training covers part of the Workshop')
+    else assert(Math.abs(layout.bar - layout.page) <= 1, at + ': Back to training covers half a row')
+    if (fallback) continue
+    assert(layout.stage >= stage - 1, `${at}: Pip has only ${layout.stage} px`)
+
+    // The first and last of those positions are the ones the bar comes closest to.
+    for (const [i, [id, label, spoken]] of turns(fr).entries()) {
+      const y = layout.together[i % 2]
+      await page.evaluate(top => scrollTo({ top, behavior: 'instant' }), y)
+      await pressAt(page, 'view-' + id, fr)
+      const button = page.getByTestId('view-' + id)
+      await button.and(page.locator('[aria-pressed=true]')).waitFor()
+      await page.locator('.dw-controls [role=status]').filter({ hasText: spoken }).waitFor()
+      assert.equal((await button.innerText()).trim(), label)
+      assert.equal(await page.locator('.dw-views [aria-pressed=true]').count(), 1)
+      assert.equal(await page.evaluate(() => Math.round(scrollY)), Math.round(y), at + ': choosing a view moved the page')
+    }
+    await shot(page, run, 'workshop-' + name)
+  }
+  await page.setViewportSize(viewport)
+}

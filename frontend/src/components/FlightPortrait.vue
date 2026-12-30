@@ -136,6 +136,11 @@ bdi { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width:
 }
 @media (forced-colors: active) {
   .lens, .readings, .sign { border: 1px solid CanvasText; }
+  /* Forced colours drop the gradients, which would leave these see-through over the cave. */
+  .lens, .readings { background: Canvas; }
   .hp svg { fill: CanvasText; }
+  /* They also paint every other background alike, so the bar needs an outline and the text colour. */
+  .meter { height: 8px; padding: 1px; border: 1px solid CanvasText; border-radius: 0; background: Canvas; forced-color-adjust: none; }
+  .meter div { background: CanvasText; }
 }
 </style>

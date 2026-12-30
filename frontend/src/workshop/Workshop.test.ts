@@ -1,0 +1,520 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { createRenderer, h, KeepAlive, nextTick, reactive, shallowRef, ssrContextKey } from 'vue'
+import Icon from '../components/Icon.vue'
+import type { Look, WorkshopContext, WorkshopPlaces } from '../guest'
+import { useBrowserTemplate } from './browserTemplate'
+import { noAccounts, provideAccess, type Access } from './entitlements'
+import type { Pose } from './performance'
+import RewardShelf from './RewardShelf.vue'
+import { createScene } from './scene'
+import { grants, useTestGrants } from './testGrants'
+import Turntable from './Turntable.vue'
+import { createVoice } from './voice'
+import Workshop from './Workshop.vue'
+
+// Mounts the real components and their handlers on a page made of plain
+// objects. The 3D scene and the speaker are recorded instead of played.
+vi.mock('./scene', () => ({ createScene: vi.fn() }))
+vi.mock('./voice', () => ({ createVoice: vi.fn() }))
+vi.mock('../guest', () => ({ profile: { read: () => ({ look: null, alias: '', persistent: true }), saveLook: vi.fn() } }))
+
+for (const [component, file] of [
+  [Workshop, './Workshop.vue'], [Turntable, './Turntable.vue'], [RewardShelf, './RewardShelf.vue'], [Icon, '../components/Icon.vue'],
+] as const) useBrowserTemplate(component, new URL(file, import.meta.url))
+
+const useRealRules = useTestGrants()
+
+class Item extends EventTarget {
+  parent?: Item
+  children: Item[] = []
+  props: Record<string, any> = {}
+  style: Record<string, string> = {}
+  clientWidth = 400
+  clientHeight = 400
+  classes = new Set<string>()
+  classList = { toggle: (name: string, on: boolean) => { this.classes[on ? 'add' : 'delete'](name) } }
+  setPointerCapture = vi.fn()
+  scrollIntoView = vi.fn()
+  focus = vi.fn()
+  constructor(readonly tag = 'div', public text = '') { super() }
+  matches() { return true }
+  getBoundingClientRect() { return { left: 0, top: 0, width: 400, height: 400 } }
+  replaceChildren(...items: Item[]) { this.children = items }
+  querySelector(selector: string) { return this.find(item => item.props.class === selector.slice(1)) }
+  find(test: (item: Item) => boolean): Item | undefined {
+    for (const child of this.children) {
+      const found = test(child) ? child : child.find(test)
+      if (found) return found
+    }
+  }
+  get content(): string { return this.text + this.children.map(child => child.content).join('') }
+}
+const renderer = createRenderer<Item, Item>({
+  createElement: tag => new Item(tag), createText: text => new Item('#text', text), createComment: () => new Item('#comment'),
+  insert(item, parent, anchor) {
+    item.parent?.children.splice(item.parent.children.indexOf(item), 1)
+    item.parent = parent
+    parent.children.splice(anchor ? parent.children.indexOf(anchor) : parent.children.length, 0, item)
+  },
+  remove(item) {
+    item.parent?.children.splice(item.parent.children.indexOf(item), 1)
+    item.parent = undefined
+  },
+  patchProp(item, key, _, value) { item.props[key] = value },
+  setText(item, text) { item.text = text },
+  setElementText(item, text) { item.children = text ? [new Item('#text', text)] : [] },
+  parentNode: item => item.parent ?? null,
+  nextSibling: item => item.parent?.children[item.parent.children.indexOf(item) + 1] ?? null,
+})
+
+let page: Item & { hidden: boolean }, frames: Map<number, FrameRequestCallback>, clock: number
+let seen: (on: boolean) => void
+let store: Map<string, string>
+let unmount: (() => void) | undefined
+const scenes: ReturnType<typeof scene>[] = []
+function scene(canvas: Item) {
+  return {
+    canvas, dress: vi.fn(), advance: vi.fn(() => false), pose: vi.fn((_pose: Pose, _yaw: number, _pitch: number) => {}),
+    resize: vi.fn(), render: vi.fn(), face: () => ({ x: .5, y: .4 }), lighten: vi.fn(), dispose: vi.fn(),
+  }
+}
+const voice = {
+  say: vi.fn((_line: string, _startIn: number, _idle: boolean) => 0), unlock: vi.fn(), chime: vi.fn(), hush: vi.fn(), sleep: vi.fn(), dispose: vi.fn(),
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  scenes.length = 0
+  clock = 0
+  frames = new Map()
+  store = new Map()
+  page = Object.assign(new Item(), { hidden: false, createElement: (tag: string) => new Item(tag) })
+  vi.stubGlobal('document', page)
+  vi.stubGlobal('window', { devicePixelRatio: 3, localStorage: { getItem: (key: string) => store.get(key) ?? null, setItem: store.set.bind(store) } })
+  vi.stubGlobal('navigator', { userActivation: { isActive: true } })
+  vi.stubGlobal('HTMLElement', Item)
+  let id = 0
+  vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback) => { frames.set(++id, run); return id })
+  vi.stubGlobal('cancelAnimationFrame', (frame: number) => frames.delete(frame))
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(report: (entries: object[]) => void) { seen = isIntersecting => report([{ isIntersecting }]) }
+    observe() {}
+    disconnect() {}
+  })
+  vi.mocked(createScene).mockImplementation(canvas => {
+    const made = scene(canvas as unknown as Item)
+    scenes.push(made)
+    return made as unknown as ReturnType<typeof createScene>
+  })
+  vi.mocked(createVoice).mockReturnValue(voice)
+})
+afterEach(() => {
+  unmount?.()
+  unmount = undefined
+  vi.unstubAllGlobals()
+})
+
+/** Plays frames until `ms` have passed or she stands still. */
+function run(ms: number, step = 16) {
+  for (const end = clock + ms; clock < end && frames.size;) {
+    clock += step
+    const due = [...frames.values()]
+    frames.clear()
+    for (const frame of due) frame(clock)
+  }
+}
+const nova: Look = { name: 'Nova', palette: 'mint', expression: 'smile', accessory: 'none' }
+
+async function open(options: { access?: Access; reduced?: boolean; use2d?: boolean } = {}) {
+  const props = reactive({ lang: 'en' as 'en' | 'fr', large: false, reduced: !!options.reduced, use2d: !!options.use2d, bot: 'a', effects: true, muted: false })
+  const page = reactive({ here: true })
+  const access = shallowRef(options.access ?? noAccounts)
+  const shop = shallowRef<InstanceType<typeof Workshop>>()
+  const places = Object.fromEntries(['view', 'scene', 'portrait', 'controls', 'rewards'].map(name => [name, new Item()])) as Record<keyof WorkshopPlaces, Item>
+  places.view.children = [places.scene, places.portrait, places.controls, places.rewards]
+  let context!: WorkshopContext
+  const refresh = vi.fn(() => context.onLook!(context.shownLook!(nova), 'open'))
+  vi.stubGlobal('DDWorkshop', {
+    artwork: () => '<svg></svg>', label: (_lang: string, value: string) => value,
+    mount(_root: Item, ctx: WorkshopContext) {
+      context = ctx
+      refresh()
+      return { places, refresh, destroy: vi.fn() }
+    },
+  })
+  const app = renderer.createApp({
+    setup() {
+      provideAccess(access)
+      return () => h(KeepAlive, null, { default: () => page.here ? h(Workshop, { ...props, ref: shop }) : h({ render: () => h('aside') }) })
+    },
+  })
+  app.provide(ssrContextKey, {})
+  app.mount(new Item())
+  unmount = () => app.unmount()
+  await nextTick()
+  // The flat portrait shows first. The scene starts just after that frame.
+  run(16)
+  await new Promise(done => setTimeout(done))
+  await nextTick()
+  const by = (id: string) => places.view.find(item => item.props['data-testid'] === id)
+  const get = (id: string) => by(id)!
+  const last = () => scenes[scenes.length - 1].pose.mock.lastCall!
+  return {
+    props, page, access, places, context, refresh, by, get, shop,
+    pad: get('turntable'),
+    angle: () => [Math.round(last()[1]), Math.round(last()[2])],
+    pose: () => last()[0],
+    said: () => voice.say.mock.calls.filter(([, , idle]) => !idle).map(([line]) => line),
+    async press(key: string, extra = {}) {
+      const event = { key, preventDefault: vi.fn(), ...extra }
+      get('turntable').props.onKeydown(event)
+      await nextTick()
+      return event.preventDefault.mock.calls.length > 0
+    },
+    async click(id: string) { get(id).props.onClick({}); await nextTick() },
+  }
+}
+const pointer = (type: string, x: number, y: number, timeStamp: number, extra = {}) =>
+  ({ type, clientX: x, clientY: y, timeStamp, isPrimary: true, button: 0, pointerId: 1, ...extra })
+function sweep(pad: Item, dx: number, end = 'pointerup') {
+  pad.props.onPointerdown(pointer('pointerdown', 100, 100, 0))
+  for (let i = 1; i <= 8; i++) pad.props.onPointermove(pointer('pointermove', 100 + dx * i / 8, 100, i * 16))
+  pad.props[end === 'pointerup' ? 'onPointerup' : 'onPointercancel'](pointer(end, 100 + dx, 100, 8 * 16 + 4))
+}
+
+it('turns with the arrow keys and returns with Home', async () => {
+  const { press, angle, get, places } = await open()
+  expect(await press('ArrowRight')).toBe(true)
+  run(1500)
+  expect(angle()).toEqual([15, 0])
+  await press('ArrowRight', { shiftKey: true })
+  await press('ArrowUp')
+  run(1500)
+  expect(angle()).toEqual([60, 15])
+  await nextTick()
+  expect(get('view-side').props['aria-pressed']).toBe(true)
+  expect(places.controls.content).toContain('Side view, facing right')
+  await press('Home')
+  run(1500)
+  expect(angle()).toEqual([0, 0])
+  expect(places.controls.content).toContain('Front view')
+})
+
+it('leaves every other key and shortcut to the page', async () => {
+  const { press, angle, said } = await open()
+  for (const key of ['Tab', 'Escape', 'a', 'PageDown', 'End']) expect(await press(key)).toBe(false)
+  for (const held of ['ctrlKey', 'metaKey', 'altKey']) expect(await press('ArrowRight', { [held]: true })).toBe(false)
+  run(500)
+  expect(angle()).toEqual([0, 0])
+  expect(said()).toEqual([])
+})
+
+it('greets on Enter or Space, once however long the key is held', async () => {
+  const { press, said } = await open()
+  expect(await press('Enter')).toBe(true)
+  // Long enough for the greeting to end while the key is still down.
+  for (let i = 0; i < 40; i++) {
+    run(48)
+    expect(await press('Enter', { repeat: true })).toBe(true)
+  }
+  expect(said()).toEqual(['boop'])
+  expect(await press(' ')).toBe(true)
+  expect(said()).toEqual(['boop', 'boop'])
+  expect(voice.unlock).toHaveBeenCalled()
+})
+
+it('shows each side from its button, and the other side on a second press', async () => {
+  const { click, angle } = await open()
+  for (const [id, view] of [['back', 180], ['side', 90], ['side', 270]] as const) {
+    await click('view-' + id)
+    run(2000)
+    await nextTick()
+    expect(((angle()[0] % 360) + 360) % 360).toBe(view)
+  }
+  await click('view-top')
+  run(2000)
+  expect(angle()[1]).toBe(68)
+  await click('view-under')
+  run(2000)
+  expect(angle()[1]).toBe(-68)
+})
+
+it('follows a drag, glides after a flick and stops dead when the page takes the touch', async () => {
+  const { pad, angle, said } = await open()
+  sweep(pad, 80)
+  run(16)
+  const dropped = angle()[0]
+  expect(dropped).toBeGreaterThanOrEqual(40)
+  run(3000)
+  expect(angle()[0]).toBeGreaterThan(dropped + 20)
+  const rested = angle()[0]
+  sweep(pad, 80, 'pointercancel')
+  run(3000)
+  expect(angle()[0]).toBe(rested + 40)
+  expect(said()).toEqual([])
+})
+
+it('greets on a tap, ignores other buttons and fingers, and gets dizzy after a wild spin', async () => {
+  const { pad, said } = await open()
+  pad.props.onPointerdown(pointer('pointerdown', 50, 50, 0, { button: 2 }))
+  pad.props.onPointerdown(pointer('pointerdown', 50, 50, 0, { isPrimary: false }))
+  pad.props.onPointerup(pointer('pointerup', 50, 50, 40))
+  expect(said()).toEqual([])
+  pad.props.onPointerdown(pointer('pointerdown', 50, 50, 100))
+  pad.props.onPointerup(pointer('pointerup', 52, 50, 180))
+  expect(said()).toEqual(['boop'])
+  run(1500)
+  sweep(pad, 380)
+  run(4000)
+  expect(said()).toEqual(['boop', 'whoa'])
+})
+
+it('answers each real change, and nothing when the page opens', async () => {
+  const { context, said } = await open()
+  expect(said()).toEqual([])
+  context.onLook!({ ...nova, accessory: 'crown' }, 'edit')
+  await nextTick()
+  expect(scenes[0].dress).toHaveBeenLastCalledWith(expect.objectContaining({ accessory: 'crown' }), true)
+  expect(said()).toEqual(['wow'])
+  expect(voice.chime).toHaveBeenCalledWith(170)
+  context.onLook!({ ...nova, accessory: 'crown', palette: 'orchid' }, 'edit')
+  await nextTick()
+  context.onLook!({ ...nova, accessory: 'crown', palette: 'orchid' }, 'save')
+  await nextTick()
+  expect(said()).toEqual(['wow', 'giggle', 'proud'])
+  expect(voice.chime).toHaveBeenCalledTimes(1)
+})
+
+it('is glad to take something off, and to hear that her bot wears the look', async () => {
+  const { context, shop, click, by, said } = await open()
+  context.onLook!({ ...nova, accessory: 'crown' }, 'edit')
+  await nextTick()
+  context.onLook!(nova, 'edit')
+  await nextTick()
+  expect(said()).toEqual(['wow', 'happy'])
+  await click('try-scarf')
+  await nextTick()
+  expect(said()).toEqual(['wow', 'happy', 'curious'])
+  // The bot can't wear a reward on trial, so the cheer is for the real look.
+  shop.value!.celebrate()
+  await nextTick()
+  await nextTick()
+  expect(said()).toEqual(['wow', 'happy', 'curious', 'happy'])
+  expect(scenes[0].dress.mock.lastCall![0]).toMatchObject(nova)
+  expect(by('try-on')).toBeUndefined()
+})
+
+it('stands still with reduced motion, and only changes her face for a moment', async () => {
+  const { context, said, pose, press, angle, pad, by } = await open({ reduced: true })
+  run(200)
+  expect(frames.size).toBe(0)
+  context.onLook!({ ...nova, accessory: 'crown' }, 'edit')
+  await nextTick()
+  expect(scenes[0].dress).toHaveBeenLastCalledWith(expect.anything(), false)
+  run(100)
+  expect(pose()).toMatchObject({ lift: 0, spin: 0, turn: 0 })
+  expect(pose().wow).toBeGreaterThan(.5)
+  run(5000)
+  expect(frames.size).toBe(0)
+  expect(pose().wow).toBe(0)
+  expect(said()).toEqual(['wow'])
+  // Turning by hand still works. It just doesn't glide.
+  await press('ArrowRight')
+  run(16)
+  expect(angle()).toEqual([15, 0])
+  sweep(pad, 80)
+  run(3000)
+  expect(angle()).toEqual([55, 0])
+  expect(frames.size).toBe(0)
+  expect(by('workshop-pause')).toBeUndefined()
+})
+
+it('pauses and mutes on request, and remembers both', async () => {
+  const { click, get } = await open()
+  expect(frames.size).toBe(1)
+  await click('workshop-pause')
+  run(300)
+  expect(frames.size).toBe(0)
+  expect(get('workshop-pause').props['aria-pressed']).toBe(true)
+  await click('workshop-sound')
+  expect(voice.hush).toHaveBeenCalled()
+  expect(get('workshop-sound').props['aria-pressed']).toBe(false)
+  expect(JSON.parse(store.get('darwins-drones.workshop.v1')!)).toEqual({ muted: true, paused: true })
+  expect(vi.mocked(createVoice).mock.calls[0][0].silent()).toBe(true)
+  await click('workshop-pause')
+  expect(frames.size).toBe(1)
+})
+
+it('stops while hidden, scrolled away or on another page, and picks up again', async () => {
+  const view = await open()
+  const still = () => { run(100); return frames.size === 0 }
+  page.hidden = true
+  page.dispatchEvent(new Event('visibilitychange'))
+  expect(voice.sleep).toHaveBeenCalledTimes(1)
+  expect(still()).toBe(true)
+  page.hidden = false
+  page.dispatchEvent(new Event('visibilitychange'))
+  expect(still()).toBe(false)
+
+  seen(false)
+  expect(still()).toBe(true)
+  seen(true)
+  expect(still()).toBe(false)
+
+  // A drag cut off by leaving must not carry on afterwards.
+  view.pad.props.onPointerdown(pointer('pointerdown', 100, 100, 0))
+  view.page.here = false
+  await nextTick()
+  expect(voice.sleep).toHaveBeenCalledTimes(2)
+  expect(still()).toBe(true)
+  // Signing in elsewhere redraws the look. She waits for the player to return.
+  view.context.onLook!({ ...nova, palette: 'orchid' }, 'open')
+  await nextTick()
+  expect(still()).toBe(true)
+  view.page.here = true
+  await nextTick()
+  expect(still()).toBe(false)
+  view.pad.props.onPointermove(pointer('pointermove', 300, 100, 500))
+  run(100)
+  expect(view.angle()).toEqual([0, 0])
+  expect(scenes).toHaveLength(1)
+})
+
+it('releases everything when it goes for good', async () => {
+  const view = await open()
+  const [made] = scenes
+  unmount!()
+  unmount = undefined
+  expect(made.dispose).toHaveBeenCalledTimes(1)
+  expect(voice.dispose).toHaveBeenCalledTimes(1)
+  expect(frames.size).toBe(0)
+  voice.unlock.mockClear()
+  view.places.view.dispatchEvent(new Event('click'))
+  page.dispatchEvent(new Event('visibilitychange'))
+  expect(voice.unlock).not.toHaveBeenCalled()
+  expect(scenes).toHaveLength(1)
+  expect(frames.size).toBe(0)
+})
+
+it('falls back to the flat portrait without WebGL, and still speaks', async () => {
+  vi.mocked(createScene).mockReturnValue(undefined)
+  const { places, context, said, by, get } = await open()
+  expect(places.view.classes).not.toContain('dw-live')
+  expect(get('turntable').style.display).toBe('none')
+  for (const id of ['view-front', 'workshop-pause', 'try-scarf']) expect(by(id)).toBeUndefined()
+  expect(by('workshop-sound')).toBeDefined()
+  context.onLook!({ ...nova, expression: 'wink' }, 'edit')
+  await nextTick()
+  expect(said()).toEqual(['happy'])
+  expect(frames.size).toBe(0)
+})
+
+it('swaps between 2D and 3D, and recovers after the graphics card drops the page', async () => {
+  const { props, places } = await open({ use2d: true })
+  expect(scenes).toHaveLength(0)
+  props.use2d = false
+  await nextTick()
+  await nextTick()
+  expect(places.view.classes).toContain('dw-live')
+  scenes[0].canvas.dispatchEvent(new Event('webglcontextlost'))
+  await nextTick()
+  await nextTick()
+  expect(places.view.classes).not.toContain('dw-live')
+  expect(scenes[0].dispose).toHaveBeenCalledTimes(1)
+  page.dispatchEvent(new Event('visibilitychange'))
+  await nextTick()
+  expect(scenes).toHaveLength(2)
+  // The first canvas reports its loss late. The new scene stays.
+  scenes[0].canvas.dispatchEvent(new Event('webglcontextlost'))
+  expect(scenes[1].dispose).not.toHaveBeenCalled()
+  props.use2d = true
+  await nextTick()
+  expect(scenes[1].dispose).toHaveBeenCalledTimes(1)
+  expect(frames.size).toBe(0)
+})
+
+it('lightens the scene on a slow device, then pauses where the player can see it', async () => {
+  const { get, click } = await open()
+  run(16_000, 32)
+  expect(scenes[0].lighten).not.toHaveBeenCalled()
+  run(4000, 60)
+  expect(scenes[0].lighten).toHaveBeenCalledTimes(1)
+  expect(scenes[0].resize).toHaveBeenLastCalledWith(400, 400, 1)
+  run(8000, 60)
+  await nextTick()
+  expect(get('workshop-pause').props['aria-pressed']).toBe(true)
+  // It was the page's choice, so it isn't remembered as the player's.
+  expect(store.size).toBe(0)
+  await click('workshop-pause')
+  expect(frames.size).toBe(1)
+})
+
+it('puts a locked reward on show and takes it off with the bot, the account, the page or a choice', async () => {
+  const view = await open()
+  const worn = () => scenes[0].dress.mock.lastCall![0].accessory
+  const tryScarf = async () => {
+    await view.click('try-scarf')
+    expect(worn()).toBe('scarf')
+    expect(view.places.view.classes).toContain('dw-trying')
+    expect(view.by('try-on')).toBeDefined()
+    expect(view.context.earned).toEqual([])
+  }
+  const gone = async () => {
+    await nextTick()
+    await nextTick()
+    expect(worn()).toBe('none')
+    expect(view.by('try-on')).toBeUndefined()
+    expect(view.places.view.classes).not.toContain('dw-trying')
+  }
+  await tryScarf()
+  expect(view.places.scene.scrollIntoView).toHaveBeenCalled()
+  await view.click('try-scarf')
+  await gone()
+  await tryScarf()
+  view.props.bot = 'b'
+  await gone()
+  await tryScarf()
+  view.access.value = { account: 'a', entitlements: { status: 'checking', account: 'a' } }
+  await gone()
+  await tryScarf()
+  view.page.here = false
+  await gone()
+  view.page.here = true
+  await nextTick()
+  await tryScarf()
+  view.context.onLook!({ ...nova, name: 'Vega' }, 'save')
+  await gone()
+  await tryScarf()
+  view.places.scene.find(item => item.tag === 'button')!.props.onClick()
+  await gone()
+  expect(view.pad.focus).toHaveBeenCalledWith({ preventScroll: true })
+})
+
+it('offers a granted scarf to its owner alone', async () => {
+  const owner: Access = { account: 'a', entitlements: { status: 'ready', account: 'a', grants: [grants[0]] } }
+  const { access, context, refresh, get, by } = await open({ access: owner })
+  expect(context.earned).toEqual(['scarf'])
+  expect(get('reward-scarf').props['data-state']).toBe('owned')
+  expect(by('try-scarf')).toBeUndefined()
+  refresh.mockClear()
+  access.value = { ...owner, account: 'b' }
+  await nextTick()
+  expect(refresh).toHaveBeenCalled()
+  expect(context.earned).toEqual([])
+  expect(get('reward-scarf').props['data-state']).toBe('checking')
+  access.value = noAccounts
+  await nextTick()
+  expect(get('reward-scarf').props['data-state']).toBe('locked')
+})
+
+it('keeps an old scarf grant locked, and draws a look that wears it without the scarf', async () => {
+  useRealRules()
+  const old = { ...grants[0], reason: 'backup-restored' }
+  const { context, get } = await open({ access: { account: 'a', entitlements: { status: 'ready', account: 'a', grants: [old] } } })
+  expect(context.earned).toEqual([])
+  expect(get('reward-scarf').props['data-state']).toBe('locked')
+  expect(get('try-scarf')).toBeDefined()
+  const saved = Object.freeze({ ...nova, accessory: 'scarf' })
+  expect(context.shownLook!(saved)).toEqual(nova)
+})

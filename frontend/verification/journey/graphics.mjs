@@ -48,8 +48,6 @@ export async function checkSceneClip(page, clip, name) {
   assert.deepEqual(after, clip, 'Scene bounds changed during ' + name + ' ' + JSON.stringify({ clip, after }))
 }
 
-// Observe the game's own requests. An unavailable WebGL context and an
-// explicit choice to skip WebGL both display 2D, for different reasons.
 // Pip's ring is drawn after the scenery in the same call. Keep the canvas size of the first two
 // draws. A different size means the scenery was painted again before the first flight could move.
 export function observeScenery() {
@@ -63,6 +61,8 @@ export function observeScenery() {
   }
 }
 
+// Observe the game's own requests. An unavailable WebGL context and an
+// explicit choice to skip WebGL both display 2D, for different reasons.
 export function observeRenderer() {
   const contexts = new WeakMap()
   const attempted = new WeakSet()
@@ -288,5 +288,71 @@ export function artwork(layers) {
       if (data[i + 3]) colours.add((data[i] << 16) | (data[i + 1] << 8) | data[i + 2])
     }
     return colours.size
+  })
+}
+
+// Forced colours paint every ordinary background alike, so a bar can match its
+// track. Check on a light and a dark theme, then give the page its colours back.
+export async function forcedColors(page, check) {
+  try {
+    for (const theme of ['light', 'dark']) {
+      await page.emulateMedia({ forcedColors: 'active', colorScheme: theme })
+      await check(theme)
+    }
+  } finally {
+    await page.emulateMedia({ forcedColors: 'none', colorScheme: 'light' })
+  }
+}
+
+// Playwright can leave a bar under the fixed dock or "Back to training".
+// Scroll it clear first, as a player would.
+function uncover(el) {
+  const covered = () => {
+    const { x, y, width, height } = el.getBoundingClientRect()
+    const hit = document.elementFromPoint(x + width / 2, y + height / 2)
+    const fixed = hit?.closest('[data-testid=dock], [data-testid=back-to-training]')
+    return !hit || !!fixed && !fixed.contains(el)
+  }
+  if (covered()) el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
+  return !covered()
+}
+
+// Count the columns in the bar's middle row that carry the text colour.
+// `width` runs in the page and says how many there should be. A rounded end only
+// paints part of its columns, so the picture is taken with square ends.
+export async function checkBar(bar, width, slack = 2) {
+  assert(await bar.evaluate(uncover), `${bar} stays under a fixed button`)
+  const png = (await bar.screenshot({ style: '* { border-radius: 0 !important }' })).toString('base64')
+  const { forced, painted } = await bar.evaluate(async (el, png) => {
+    const image = new Image()
+    image.src = 'data:image/png;base64,' + png
+    await image.decode()
+    const { naturalWidth: columns, naturalHeight: rows } = image
+    const brush = new OffscreenCanvas(columns, rows).getContext('2d')
+    brush.drawImage(image, 0, 0)
+    const { data } = brush.getImageData(0, Math.floor(rows / 2), columns, 1)
+    const own = el.style.color
+    el.style.color = 'CanvasText'
+    const ink = getComputedStyle(el).color.match(/\d+/g).slice(0, 3).map(Number)
+    el.style.color = own
+    return {
+      forced: matchMedia('(forced-colors: active)').matches,
+      painted: Array.from({ length: columns }, (_, x) => ink.every((value, i) => Math.abs(data[x * 4 + i] - value) < 16)).filter(Boolean).length,
+    }
+  }, png)
+  const expected = await bar.evaluate(width)
+  assert(forced, 'Forced colours changed during capture')
+  assert(Math.abs(painted - expected) <= slack, `${bar} paints ${painted} of ${expected} columns in forced colours`)
+  return { painted, expected }
+}
+
+/** An outlined track around its fill. */
+export const filled = el => el.firstElementChild.getBoundingClientRect().width + 2
+
+export async function forcedBars(page, run, name, bars) {
+  const seen = (run.forcedBars ??= {})[name] = []
+  assert(bars.length, 'No bars to check in ' + name)
+  await forcedColors(page, async theme => {
+    for (const [bar, width, slack] of bars) seen.push({ theme, ...await checkBar(bar, width, slack) })
   })
 }

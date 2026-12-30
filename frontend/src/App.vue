@@ -130,7 +130,7 @@ watch(pageKey, async (_, previous) => {
     <RouterView v-slot="{ Component }">
       <KeepAlive>
         <component :is="Component" :key="pageKey" :lang :reduced :large
-          v-bind="route.name === 'training' ? { use2d, health, displayOpen, onRenderer: reportRenderer } : {}" />
+          v-bind="route.name === 'training' ? { use2d, health, displayOpen, onRenderer: reportRenderer } : pageKey === 'hub' ? { use2d } : {}" />
       </KeepAlive>
     </RouterView>
   </main>

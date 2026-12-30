@@ -303,9 +303,10 @@ for (const lang of ['en', 'fr'] as const) {
     expect(disabled(fresh)).toEqual([false, true, true])
     expect(fresh).toContain(text.noChange)
     expect(fresh).toContain(text.noRecording)
-    // Every level and every change of bot clears the recording, not only a reload.
-    for (const end of lang === 'fr' ? ['rechargez la page', 'commencez ou reprenez un niveau', 'changez de bot']
-      : ['reload the page', 'start or resume a level', 'change bots']) expect(text.noRecording).toContain(end)
+    // Every level clears the recording, not only a reload.
+    for (const end of lang === 'fr' ? ['rechargez la page', 'commencez ou reprenez un niveau']
+      : ['reload the page', 'start or resume a level']) expect(text.noRecording).toContain(end)
+    expect(fresh).not.toMatch(lang === 'fr' ? /chang\S+ de bot|autre bot/ : /(?:change|switch) bots|another bot/)
     expect(fresh).toContain(text.noResults)
 
     for (const reference of ['first', 'previous'] as const) {
@@ -317,6 +318,13 @@ for (const lang of ['en', 'fr'] as const) {
       expect(html).toContain(text.tests(8))
       expect(html).toMatch(/8 \/ 8[\s\S]*2 \/ 8/)
     }
+  })
+
+  it(`says that changing bots clears a recording only without a guest limit in ${lang}`, async () => {
+    const session = useSession()
+    session.memory = { ...session.memory, guest: undefined }
+    expect(await render(ready(), lang)).toContain(text.noRecordingLibrary)
+    expect(text.noRecordingLibrary).toContain(lang === 'fr' ? 'changez de bot' : 'change bots')
   })
 
   it(`leads with the finishes on unseen caves, then the training score in ${lang}`, async () => {

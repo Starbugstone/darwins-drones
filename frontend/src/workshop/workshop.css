@@ -1,0 +1,233 @@
+/* The turntable and the reward shelf. The editor's own styles are in
+   workshop-preview/workshop.css, whose colours and containers these share. */
+.dd-workshop {
+  & .dw-canvas { width: 100%; aspect-ratio: 1; }
+  & .dw-canvas:empty { display: none; }
+  & .dw-canvas canvas { display: block; width: 100%; height: 100%; }
+
+  /* The 3D stage brings its own plinth and shadow. */
+  &.dw-live :is(.dw-flat, .dw-plinth) { display: none; }
+  &.dw-live .dw-portrait { top: 50%; width: 100%; filter: none; }
+  &.dw-live .dw-mini .dw-portrait { width: 80px; }
+  &.dw-live .dw-scene { scroll-margin-top: calc(var(--dd-workshop-top, 0px) + .5em); }
+
+  & .dw-pad {
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    border-radius: 1.6em;
+    cursor: grab;
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  & .dw-pad:active { cursor: grabbing; }
+  & .dw-pad:focus-visible { outline: 3px solid white; outline-offset: -3px; }
+  & .dw-hint {
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: 94%;
+    padding: .2em .9em;
+    border-radius: 1em;
+    background: #071229c4;
+    color: var(--dw-muted);
+    font-size: .82em;
+    pointer-events: none;
+  }
+  & .dw-hint.dw-done { visibility: hidden; }
+
+  & .dw-controls { width: 100%; }
+  & .dw-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: .5em;
+  }
+  & .dw-views { display: flex; min-width: 0; }
+  & .dw-tools button {
+    padding: .3em .8em;
+    min-height: 44px;
+    font-size: .88em;
+    background: #14234a;
+    border-color: #4a639a;
+    box-shadow: none;
+  }
+  & .dw-views button { border-radius: 0; margin-inline-start: -1px; }
+  & .dw-views button:first-child { border-radius: .82em 0 0 .82em; margin: 0; }
+  & .dw-views button:last-child { border-radius: 0 .82em .82em 0; }
+  & .dw-tools button[aria-pressed="true"] {
+    position: relative;
+    background: #134362;
+    border-color: var(--dw-cyan);
+    color: #ccfffb;
+  }
+  & .dw-tools button:focus-visible { z-index: 1; }
+  & .dw-tools svg { width: 1.2em; height: 1.2em; }
+
+  /* A reward on trial must not look like one she owns. */
+  &.dw-trying .dw-halo { filter: grayscale(.85); opacity: .5; }
+  &.dw-trying .dw-pad { box-shadow: inset 0 0 0 2px #071229; outline: 2px dashed var(--dw-amber); outline-offset: -2px; }
+  &.dw-trying .dw-pad:focus-visible { outline: 3px solid white; outline-offset: -3px; }
+  & .dw-preview {
+    position: absolute;
+    z-index: 2;
+    top: .5em;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: .55em;
+    width: max-content;
+    max-width: 96%;
+    padding: .3em .4em .3em .9em;
+    border: 1px solid var(--dw-amber);
+    border-radius: 2em;
+    background: #101a38f2;
+    color: var(--dw-amber);
+    font-size: .92em;
+    font-weight: 800;
+  }
+  & .dw-preview button { min-height: 44px; padding: .2em 1em; border-radius: 2em; color: white; box-shadow: none; }
+
+  & .dw-rewards { min-width: 0; }
+  & .dw-shelf {
+    padding: .85em .95em;
+    border: 1px dashed #51689b;
+    border-radius: 1em;
+    background: #0c163266;
+  }
+  & .dw-shelf h2 { margin: 0; line-height: 1.4; }
+  & .dw-shelf h2 .dw-icon { color: var(--dw-amber); }
+  & .dw-note { margin: .15em 0 .4em; color: var(--dw-muted); font-size: .84em; line-height: 1.5; text-wrap: pretty; }
+  & .dw-note:empty { display: none; }
+  & .dw-shelf ul { display: grid; margin: 0; padding: 0; list-style: none; }
+  & .dw-shelf li {
+    display: grid;
+    grid-template-columns: 3.9em minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .2em .8em;
+    padding-block: .5em;
+  }
+  & .dw-shelf li + li { border-top: 1px solid #33487399; }
+  /* The lock shares the picture's own box, so it stays on it when the text wraps. */
+  & .dw-picture { display: grid; }
+  & .dw-prize, & .dw-lock { grid-area: 1 / 1; }
+  & .dw-prize { display: flex; justify-content: center; }
+  & .dw-shelf li:not([data-state="owned"]) .dw-prize { opacity: .62; filter: saturate(.55); }
+  & .dw-lock {
+    position: relative;
+    place-self: end;
+    padding: .18em;
+    border-radius: 50%;
+    background: #0b1530;
+    color: var(--dw-amber);
+  }
+  & .dw-shelf strong { display: block; line-height: 1.3; }
+  & .dw-shelf small { display: block; color: var(--dw-muted); font-size: .82em; line-height: 1.45; }
+  & .dw-shelf small b { color: #dce8ff; }
+  & .dw-shelf [data-state="owned"] small b { color: var(--dw-cyan); }
+  & .dw-shelf button { min-height: 44px; padding: .3em .9em; font-size: .88em; }
+
+  @media (hover: hover) {
+    & :is(.dw-tools, .dw-shelf, .dw-preview) button:not([aria-disabled="true"]):hover { border-color: white; filter: brightness(1.13); }
+  }
+  @container dw-form (width < 21em) {
+    & .dw-shelf li { grid-template-columns: 3.9em minmax(0, 1fr); }
+    & .dw-shelf button { grid-column: 2; justify-self: start; }
+  }
+  @container dw-view (width < 53em) {
+    &.dw-live .dw-scene { width: min(94%, 25em, 50svh); }
+    & .dw-controls { justify-self: center; }
+  }
+  /* Each button starts from its own label, or "Dessous" breaks in two on a small phone. */
+  @container dw-view (width < 25em) {
+    & .dw-views { width: 100%; flex-wrap: wrap; }
+    & .dw-views button { flex: 1 1 auto; padding-inline: .2em; }
+  }
+
+  @media (forced-colors: active) {
+    & .dw-canvas, & .dw-prize { forced-color-adjust: none; }
+    & .dw-tools button[aria-pressed="true"] { border: 2px solid Highlight; }
+    & :is(.dw-hint, .dw-preview, .dw-lock) { background: Canvas; }
+    /* An icon keeps its own colour, and amber fades on a light theme. */
+    & .dw-lock { color: CanvasText; }
+  }
+}
+
+/* The page around the editor, with the way back to training in it. These widths
+   are the editor's own: its display and its form sit side by side from 53em. */
+.dw-studio {
+  container: dw-studio / inline-size;
+  display: flex;
+  flex-direction: column;
+
+  & > * { min-width: 0; }
+  /* On a phone or in a short window the bar is a strip along the bottom. As wide
+     as the page, it hides a whole row or none, and scrolling brings the row back. */
+  & > .training-bar.corner { order: 1; width: auto; margin-left: 0; }
+
+  /* Side by side, it takes the empty corner above Pip and nothing scrolls under it.
+     Below 30em the editor lets its display scroll away, so the strip stays there too. */
+  @media (height >= 30em) {
+    @container dw-studio (width >= 53em) {
+      & > .training-bar.corner {
+        order: 0;
+        align-self: flex-start;
+        top: 0;
+        bottom: auto;
+        width: max-content;
+        max-width: 45%;
+        margin: 0 0 -3.25rem;
+        padding-block: .3rem;
+        border: 1px solid var(--edge);
+        border-top: 0;
+        border-radius: 0 0 .7rem .7rem;
+        box-shadow: 0 10px 24px #04091acc;
+      }
+      /* The end of the page pushes the display up. Give it the empty room below,
+         the page's and then the board's, or her stage would slide under the bar. */
+      & > :not(.training-bar) { --dd-workshop-top: 3.75rem; margin-bottom: -3rem; }
+      & .dd-workshop .dw-board { padding-bottom: 1.15em; }
+      & .dd-workshop .dw-display { margin-bottom: -.75em; }
+    }
+  }
+
+  /* The display stays on screen beside the form, so it has to fit as a whole, in 3D
+     and in 2D. The last length is the room its title, buttons and name take. */
+  @container dw-studio (width >= 53em) {
+    & .dd-workshop .dw-display { align-self: start; margin-top: var(--dd-workshop-top, 0px); }
+    & .dd-workshop .dw-scene {
+      width: min(100%, 39em, max(22em, 60svh));
+      max-width: max(10em, 100svh - var(--dd-workshop-top, 0px) - 15em);
+    }
+    /* A lower window also gets a smaller title, so it stays below the bar. */
+    & .dd-workshop h1 { font-size: clamp(2em, 37svh - 15.6em, min(5cqi, 4.5em)); }
+    /* Here the display scrolls away, so only her stage and buttons have to fit. */
+    @media (height < 30em) { & .dd-workshop .dw-scene { max-width: max(10em, 100svh - 13.2em); } }
+  }
+
+  /* Where she stays on screen and room is short, she and her buttons come first.
+     The tab above still names the page, and the form beside her still has her name. */
+  @media (height >= 30em) {
+    @container dw-studio (width >= 53em) {
+      @media (height < 36em) {
+        & .dd-workshop h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+        & .dd-workshop .dw-scene { max-width: max(10em, 100svh - var(--dd-workshop-top, 0px) - 13em); }
+      }
+      /* Below 75em her buttons take two rows. With her name under them, the end of
+         the page would push the title behind the bar. */
+      @container dw-studio (width < 75em) {
+        @media (height < 66em) {
+          & .dd-workshop .dw-plate { position: absolute; }
+          & .dd-workshop .dw-moniker { display: none; }
+        }
+      }
+    }
+  }
+}

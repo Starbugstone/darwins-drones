@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, useId, watch } from 'vue'
 import type { Lang } from '../guest'
-import { namedLook } from '../bot-ui/look'
+import { guestLook } from '../bot-ui/look'
 import { screensFor } from '../bot-ui/memory'
 import { useSession } from '../session'
 import { lifetimeWords } from './lifetime'
@@ -54,7 +54,7 @@ const t = computed(() => props.lang === 'fr' ? {
       <p :id="group + '-final'">{{ t.final }} <b>{{ t.cost }}</b></p>
       <label v-for="bot in bots" :key="bot.id">
         <input v-model="picked" type="radio" :name="group" :value="bot.id" :aria-describedby="group + '-final'">
-        <Portrait :look="namedLook(bot.name, bot.look)" />
+        <Portrait :look="guestLook(bot.name, bot.look)" />
         <span><strong><bdi>{{ bot.name }}</bdi></strong> <code>#{{ bot.id.slice(-6) }}</code>
           <small>{{ bot.total }} {{ lifetimeWords(bot.total, lang, true) }} · {{ screensFor(bot.total) }} {{ t.screens }}</small></span>
       </label>

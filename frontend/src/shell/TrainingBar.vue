@@ -6,6 +6,7 @@ import { useSession } from '../session'
 import { trainingLink } from './panel'
 
 // Training sits at the bottom of the screen on every page about the bot, as its dock does beside the cave.
+// The Workshop moves it when it would cover Pip or her buttons.
 const props = defineProps<{ lang: Lang }>()
 const session = useSession()
 const total = computed(() => session.plan?.generations ?? 0)
@@ -36,5 +37,16 @@ span { margin-left: auto; color: white; font-size: .86rem; font-weight: 700; fon
 [data-phase=paused] span { color: var(--amber); }
 i { position: absolute; inset: 0 auto auto 0; height: .25rem; background: var(--cyan); }
 [data-phase=paused] i { background: var(--amber); }
-@media (min-width: 60rem) { .training-bar { width: max-content; margin-left: auto; padding-right: 1.4rem; } span { margin-left: 1rem; } }
+/* Side by side, French words in larger text don't fit a small phone. The generation gets a line of its own there. */
+@media (max-width: 30rem) {
+  .training-bar { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; row-gap: 0; }
+  span { grid-column: 1 / -1; }
+}
+/* As wide as the page, it hides or shows a whole row. In a corner it would hide a value beside its name. */
+@media (min-width: 60rem) { .corner { width: max-content; padding-right: 1.4rem; } .corner span { margin-left: 1rem; } }
+@media (forced-colors: active) {
+  /* Without its gradient, the page would show through. */
+  .training-bar { background: Canvas; }
+  i, [data-phase=paused] i { background: CanvasText; }
+}
 </style>

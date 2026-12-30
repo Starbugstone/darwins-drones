@@ -8,6 +8,7 @@ import { defaultConfig, type Lang } from '../types'
 import { copy, formats, unitName } from './copy'
 import { weightMark } from './geometry'
 import { blockOf, blocks, gates, layers, lookAngle, lookRange, matrix, parameterCount, sizes, type BlockName, type Gate, type Layer } from './layout'
+import BlockSpread from './BlockSpread.vue'
 import DetailPanel from './DetailPanel.vue'
 import NetworkExplorer from './NetworkExplorer.vue'
 import WeightMatrix from './WeightMatrix.vue'
@@ -37,6 +38,7 @@ for (const [name, component] of Object.entries(components)) {
 
 // Just enough of a page to press a real button, move focus and read what changed.
 let active: El | undefined
+let scrolled: [El, ScrollLogicalPosition | undefined] | undefined
 class El {
   props: Record<string, unknown> = {}
   children: El[] = []
@@ -73,8 +75,9 @@ class El {
     const unit = selector.match(/^\[data-unit="(.+)"\]$/)?.[1]
     return unit ? this.find('data-unit', unit)[0] ?? null : null
   }
-  scrollIntoView() {}
-  getBoundingClientRect() { return { top: 0, left: 0 } }
+  scrollIntoView(options: ScrollIntoViewOptions = {}) { scrolled = [this, options.block] }
+  bottom = 0
+  getBoundingClientRect() { return { top: 0, left: 0, bottom: this.bottom } }
 }
 const renderer = createRenderer<El, El>({
   createElement: tag => new El(tag),
@@ -130,6 +133,7 @@ beforeEach(() => {
     return 0
   })
   vi.stubGlobal('cancelAnimationFrame', () => {})
+  vi.stubGlobal('innerHeight', 900)
   vi.stubGlobal('addEventListener', () => {})
   vi.stubGlobal('removeEventListener', () => {})
   // The canvases have nothing to draw on here.
@@ -138,7 +142,7 @@ beforeEach(() => {
 afterEach(() => {
   unmount?.()
   unmount = undefined
-  active = undefined
+  active = scrolled = undefined
   vi.unstubAllGlobals()
 })
 
@@ -151,6 +155,18 @@ const saved = {
   bot: { id: 'a', name: 'Pip', revision: 1, updated: 0, seed: 9, total: 1, generation: 1, config: defaultConfig(), history: [] },
   storage: 'browser', reduced: true,
 }
+/** A recorded flight of two moments, with every sensor reading. */
+const comparison = (() => {
+  const pose = { x: 30, y: 20, a: 0 }
+  const rays = Array.from({ length: 22 }, (_, i) => {
+    const angle = lookAngle(i)! * Math.PI / 180
+    return [pose.x + Math.cos(angle) * lookRange(i)! / 2, pose.y + Math.sin(angle) * lookRange(i)! / 2]
+  })
+  const frame = (t: number) => ({ t, ...pose, hp: 80, memory: new Array(16).fill(0.5), choices: [0.2, 0.9], rays })
+  const stats = { trials: 8, completion: 1, progress: 1, meanHp: 90, medianMs: 4200 }
+  const latest = { finished: true, hp: 80, ms: 67, tape: { frames: [frame(0), frame(67)] } }
+  return { seed: 77, early: latest, latest, earlyStats: stats, latestStats: stats }
+})()
 
 for (const lang of ['en', 'fr'] as const) {
   const text = copy[lang]
@@ -233,15 +249,7 @@ for (const lang of ['en', 'fr'] as const) {
   })
 
   it(`switches a phone between the recorded inputs and memory in ${lang}`, async () => {
-    const pose = { x: 30, y: 20, a: 0 }
-    const rays = Array.from({ length: 22 }, (_, i) => {
-      const angle = lookAngle(i)! * Math.PI / 180
-      return [pose.x + Math.cos(angle) * lookRange(i)! / 2, pose.y + Math.sin(angle) * lookRange(i)! / 2]
-    })
-    const frame = (t: number) => ({ t, ...pose, hp: 80, memory: new Array(16).fill(0.5), choices: [0.2, 0.9], rays })
-    const stats = { trials: 8, completion: 1, progress: 1, meanHp: 90, medianMs: 4200 }
-    const latest = { finished: true, hp: 80, ms: 67, tape: { frames: [frame(0), frame(67)] } }
-    const page = await mount(NetworkExplorer, { ...saved, comparison: { seed: 77, early: latest, latest, earlyStats: stats, latestStats: stats }, lang })
+    const page = await mount(NetworkExplorer, { ...saved, comparison, lang })
     const drawn = () => ['input', 'encoder', 'memory', 'decoder', 'output'].filter(layer => page.find('data-unit', layer + '-0').length)
     const view = (name: string) => page.id('network-view-' + name)
     const pressed = () => ['input', 'memory'].map(name => view(name).props['aria-pressed'])
@@ -269,7 +277,55 @@ for (const lang of ['en', 'fr'] as const) {
     await page.id('network-mode-learned').fire('onClick')
     expect(page.find('data-testid', 'network-view-input')).toHaveLength(0)
   })
+
+  it(`never rounds one weight to none, or all but one to all, in ${lang}`, async () => {
+    const lead = async (parameters: Float32Array) =>
+      (await mount(BlockSpread, { parameters, earlierName: '', lang, compact: false })).find('class', 'lead')[0]!.text
+    expect(await lead(new Float32Array(parameterCount).fill(0.5, 0, 1))).toMatch(/\(<\s?0[.,]1\s?%\)/)
+    expect(await lead(new Float32Array(parameterCount).fill(0.5, 1))).toMatch(/\(>\s?99[.,]9\s?%\)/)
+  })
 }
+
+it.each([
+  ['a phone', phone, 'encoder', 'learned'], ['a phone', phone, 'memory', 'memory'], ['a phone', phone, 'decoder', 'memory'],
+  ['a computer', 1000, 'encoder', 'memory'],
+] as const)('moves focus from the grid to its unit on the map while a recording is open on %s (%i px, %s)', async (_, width, layer, mode) => {
+  const page = await mount(NetworkExplorer, { ...saved, comparison, lang: 'en' })
+  await resize(width)
+  await page.id('network-mode-memory').fire('onClick')
+  const block = layer === 'memory' ? 'candidate' : layer
+  await page.find('data-testid', 'network-block').find(({ props }) => props['data-block'] === block)!.fire('onClick')
+  const grid = page.id('network-matrix')
+  grid.focus()
+  await grid.fire('onKeydown', { key: 'Home' })
+  await grid.fire('onKeydown', { key: 'PageUp' })
+  await grid.fire('onKeydown', { key: 'Enter' })
+  expect(active?.props['data-unit']).toBe(layer + '-0')
+  expect(active?.props['aria-pressed']).toBe(true)
+  // Only a unit that the recording leaves off the map brings back the learned weights.
+  expect(page.id('network-mode-' + mode).props['aria-pressed']).toBe(true)
+})
+
+it.each([[360, 189, 'map'], [360, 191, 'unit'], [780, 609, 'map']] as const)('on a screen %i px high, a unit %i px down the map brings the %s into view', async (height, bottom, shown) => {
+  vi.stubGlobal('innerHeight', height)
+  const { page, unit } = await opened('encoder')
+  unit('encoder', 23).bottom = bottom
+  const grid = page.id('network-matrix')
+  grid.focus()
+  await grid.fire('onKeydown', { key: 'PageDown' })
+  await grid.fire('onKeydown', { key: 'Enter' })
+  expect(active).toBe(unit('encoder', 23))
+  expect(scrolled![0].props[shown === 'map' ? 'class' : 'data-unit']).toBe(shown === 'map' ? 'explore' : 'encoder-23')
+  expect(scrolled![1] ?? 'start').toBe(shown === 'map' ? 'start' : 'center')
+})
+
+it('starts the details of another unit at its name', async () => {
+  const { page, unit } = await opened('memory')
+  const panel = page.find('class', 'panel detail')[0]!
+  const scrolled = Object.assign(panel, { scrollTop: 120 })
+  await unit('memory', 3).fire('onClick')
+  expect(scrolled.scrollTop).toBe(0)
+})
 
 it('keeps the sign of the smallest weights in their shape', () => {
   // A phone draws the encoder in squares of about 9 px, and a computer in squares of up to 24 px.

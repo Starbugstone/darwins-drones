@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
-import { effectScope, h, reactive } from 'vue'
+import { effectScope, h, reactive, shallowRef } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { defaultConfig, type Config, type Snapshot } from '../types'
 import { startTraining } from '../runtime'
@@ -11,6 +11,9 @@ import RunControls from '../components/RunControls.vue'
 import { botName, screensFor } from './memory'
 import { useTabWarning } from './tabWarning'
 import { namedLook, portraitLabel } from './look'
+import { useTrainingLook } from './trainingLook'
+import { shownLook, type Access } from '../workshop/entitlements'
+import { grants, useTestGrants } from '../workshop/testGrants'
 
 vi.mock('../runtime', () => ({ startTraining: vi.fn() }))
 // This adapter exercises a library without a guest limit. The real guest
@@ -328,6 +331,81 @@ it('copies workshop cosmetics on request and keeps each bot’s identity through
   expect(saves.get('a')).toMatchObject({ look: { ...accepted, name: 'Aurore' }, total: 15, bytes: Uint8Array.of(10) })
   expect(saves.get('b')).toMatchObject({ revision: 5, look: { palette: 'orchid' } })
   expect(accepted.name).toBe('Guest')
+})
+
+useTestGrants()
+const holding = (reason = grants[0].reason): Access =>
+  ({ account: 'a', entitlements: { status: 'ready', account: 'a', grants: [{ ...grants[0], reason }] } })
+const owner = holding()
+
+it('keeps a hidden scarf when applying a new colour in Training and reveals it when grants return', async () => {
+  const raw = { ...workshop, name: 'Pip', accessory: 'scarf' }
+  saves.set('a', { ...record('a', 8), look: raw })
+  const session = useSession()
+  await session.chooseBot()
+  const access = shallowRef<Access>({ account: 'a', entitlements: { status: 'checking', account: 'a' } })
+  const saved = shallowRef({ ...workshop, accessory: 'none' })
+  const { look, matchesWorkshop, applyWorkshop } = useTrainingLook(session, saved, access)
+  expect(look.value.accessory).toBe('none')
+  expect(matchesWorkshop.value).toBe(true)
+  applyWorkshop()
+  expect(saveBot).not.toHaveBeenCalled()
+
+  saved.value = { ...workshop, palette: 'orchid', accessory: 'scarf' }
+  expect(matchesWorkshop.value).toBe(false)
+  applyWorkshop()
+  await vi.waitFor(() => expect(session.memory.status).toBe('saved'))
+  expect(saves.get('a')?.look).toEqual({ ...raw, palette: 'orchid' })
+  expect(look.value.accessory).toBe('none')
+  access.value = holding('backup-restored')
+  expect(look.value.accessory).toBe('none')
+  access.value = owner
+  expect(look.value.accessory).toBe('scarf')
+  expect(matchesWorkshop.value).toBe(true)
+  expect(saveBot).toHaveBeenCalledOnce()
+})
+
+it('rechecks the active library and selection when the Training look button is pressed', async () => {
+  const session = useSession()
+  const bot = { ...record('a', 8), look: { ...workshop, name: 'Pip', accessory: 'beret' } }
+  saves.set('a', bot)
+  await session.chooseBot()
+  const apply = vi.spyOn(session, 'applyLook').mockImplementation(() => {})
+  const saved = shallowRef({ ...workshop, accessory: 'scarf' })
+  const { matchesWorkshop, applyWorkshop } = useTrainingLook(session, saved, shallowRef(owner))
+  expect(matchesWorkshop.value).toBe(false)
+  const guest = { choices: [bot], archived: 1, memoryOnly: false }
+  session.memory = { ...session.memory, guest: { ...guest, status: 'occupied', choices: [] } }
+  expect(matchesWorkshop.value).toBe(true)
+  applyWorkshop()
+  expect(apply).not.toHaveBeenCalled()
+  saved.value = { ...saved.value, palette: 'orchid' }
+  applyWorkshop()
+  expect(apply).toHaveBeenCalledWith({ ...saved.value, accessory: 'beret' })
+  session.memory = { bots: [], id: '', status: 'local', guest: { ...guest, status: 'choose' } }
+  expect(matchesWorkshop.value).toBe(false)
+  applyWorkshop()
+  expect(apply).toHaveBeenCalledOnce()
+  expect(bot.look.accessory).toBe('beret')
+})
+
+it('keeps denied and unknown choices through a checkpoint, rename and reload', async () => {
+  const raw = { ...workshop, name: 'Pip', palette: 'aurora-2', accessory: 'scarf' }
+  saves.set('a', { ...record('a', 8), look: raw })
+  const session = useSession()
+  await session.chooseBot()
+  const offline = shownLook(session.look, { account: 'a', entitlements: { status: 'unavailable', account: 'a' } })
+  expect(offline).toEqual({ ...raw, palette: 'sunrise', accessory: 'none' })
+  await session.start(config, 'resume')
+  complete(3, 10, true)
+  await vi.waitFor(() => expect(session.memory.status).toBe('saved'))
+  expect(saves.get('a')?.look).toEqual(raw)
+  session.renameBot('Lune')
+  await vi.waitFor(() => expect(session.memory.status).toBe('saved'))
+  setActivePinia(createPinia())
+  const reloaded = useSession()
+  await reloaded.chooseBot()
+  expect(reloaded.look).toEqual({ ...raw, name: 'Lune' })
 })
 
 it('stores a new look with the first checkpoint and preserves its name after a change of pace', async () => {

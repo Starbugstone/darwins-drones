@@ -11,6 +11,7 @@ import { startTraining } from '../runtime'
 import { useSession } from '../session'
 import { defaultConfig } from '../types'
 import AccountBenefits from './AccountBenefits.vue'
+import AccountInvite from './AccountInvite.vue'
 import { useGuestView } from './guestView'
 import { lifetimeWords } from './lifetime'
 import { saveLabel } from './saveLabel'
@@ -46,41 +47,57 @@ const render = (page: Component, lang: string, props = {}) =>
 const dock = (lang: string) => render(RunControls, lang, { config: defaultConfig(), comparing: false })
 const languages = ['en', 'fr'] as const
 
-it.each(languages)('gives a guest one bot, says what an account will add and sells nothing in %s', async lang => {
+it.each(languages)('offers a guest one bot and describes free accounts without promising a transfer or rewards in %s', async lang => {
+  const fr = lang === 'fr'
   slot('occupied', { selected: bot('a1b2c3d4', 'Nova'), archived: 2 })
   const panel = await render(BotMemory, lang)
   expect(panel).toContain('data-testid="bot-current" data-id="a1b2c3d4"')
   expect(panel).toContain('Nova')
   expect(panel).toMatch(lang === 'fr' ? /(?:alt|aria-label)="Nova, [^"]*, sans accessoire"/ : /(?:alt|aria-label)="Nova, [^"]*, no accessory"/)
   expect(panel).not.toMatch(/bot-new|bot-list|bot-option|bot-choose/)
+  expect(panel).not.toMatch(/cosmetic|cosmétique/i)
   expect(panel).toContain(lang === 'fr' ? '2 anciens bots restent sur cet appareil, inchangés' : '2 older bots stay on this device, unchanged')
   const invite = panel.match(/data-testid="account-invite".*?<\/section>/s)![0]
   expect(invite).toContain('data-place="bots"')
-  expect(invite).toContain(lang === 'fr' ? 'vous gardez un seul bot, avec tout l’entraînement' : 'you keep one bot, with all the training')
-  expect(invite).toContain(lang === 'fr' ? 'Les comptes ne sont pas encore ouverts' : 'Accounts aren’t open yet')
-
+  expect(invite).toContain(fr ? 'vous gardez un seul bot et profitez de tout l’entraînement' : 'one bot, all training options and every starter look')
+  const results = await render(AccountInvite, lang, { place: 'results' })
+  expect(results).toContain(fr ? 'Enregistré dans ce navigateur uniquement' : 'Saved in this browser only')
+  const line = await render(AccountInvite, lang, { place: 'dock' })
   const offer = await render(AccountBenefits, lang)
-  expect(offer).toContain(lang === 'fr' ? 'Les comptes ne sont pas encore ouverts' : 'Accounts aren’t open yet')
-  expect(offer.match(lang === 'fr' ? /Prévu/g : /Planned/g)).toHaveLength(2)
-  // Each benefit carries its own label, so the monthly race and its cosmetics never read as open.
+  for (const card of [invite, results]) {
+    const text = card.replace(/<[^>]*>/g, '')
+    expect(text).toContain(fr ? 'À venir · Sauvegardes privées sur plusieurs appareils' : 'Planned · Private saves across devices')
+    expect(text).toContain(fr ? 'À venir · Défis mensuels avec une adresse e-mail vérifiée' : 'Planned · Monthly challenges with a verified email')
+  }
+  expect(offer.match(fr ? /Prévu/g : /Planned/g)).toHaveLength(2)
   const benefits = offer.match(/<article.*?<\/article>/gs)!
   expect(benefits).toHaveLength(2)
-  for (const benefit of benefits) expect(benefit).toMatch(lang === 'fr' ? /<em[^>]*>Prévu</ : /<em[^>]*>Planned</)
-  expect(benefits[1]).toContain(lang === 'fr' ? 'Récompenses cosmétiques' : 'Cosmetic rewards')
-  expect(panel).not.toMatch(/cosmetic|cosmétique/i)
-  for (const html of [invite, offer]) {
+  for (const benefit of benefits) expect(benefit).toMatch(fr ? /<em[^>]*>Prévu</ : /<em[^>]*>Planned</)
+  expect(benefits[0]).toContain(fr ? 'Sauvegardes privées sur plusieurs appareils' : 'Private saves across devices')
+  expect(benefits[1]).toContain(fr ? 'Adresse e-mail à vérifier' : 'Needs a verified email')
+  for (const html of [invite, results, line, offer]) {
+    expect(html).toContain(fr ? 'Les comptes ne sont pas encore ouverts' : 'Accounts aren’t open yet')
+    expect(html).toMatch(fr ? /compte gratuit/i : /free account/i)
     expect(html).not.toMatch(/<(?:form|input|button)/)
-    expect(html).not.toMatch(/\bfive bots|cinq bots|\b5 bots/i)
+    expect(html).not.toMatch(/cosmetic|cosmétique|reward|récompense|(?:five|cinq|5|several|plusieurs|more) bots/i)
+    expect(html).not.toMatch(/open it on|le retrouver sur|transfer|transférer|import/i)
   }
 })
 
 it.each(languages)('invites a guest only between levels, after a save, in %s', async lang => {
-  const AccountInvite = (await import('./AccountInvite.vue')).default
-  const session = slot('occupied', { selected: bot('a', 'Nova') })
   const invite = () => render(AccountInvite, lang, { place: 'results' })
+  slot('occupied', { selected: { ...bot('a', 'Nova', false), total: 0, generation: 0 } })
+  expect(await invite()).not.toContain('account-invite')
+  const session = slot('occupied', { selected: bot('a', 'Nova') })
+  session.memory.status = 'saving'
+  for (const place of ['bots', 'dock', 'results']) {
+    expect(await render(AccountInvite, lang, { place })).not.toMatch(/account-invite|account-line/)
+  }
+  session.memory.status = 'saved'
   expect(await invite()).toContain('Nova')
   session.phase = 'running'
   expect(await invite()).not.toContain('account-invite')
+  expect(await render(AccountInvite, lang, { place: 'bots' })).toContain('account-invite')
   session.phase = 'done'
   slot('occupied', { selected: bot('a', 'Nova'), saving: 'tab', issue: 'quota' })
   expect(await invite()).not.toContain('account-invite')
@@ -121,6 +138,7 @@ it.each(languages)('never says progress is kept when only this tab has it in %s'
     expect(offer).toContain(fr ? 'Les comptes ne sont pas encore ouverts' : 'Accounts aren’t open yet')
     const panel = await render(BotMemory, lang)
     expect(offer + panel).not.toMatch(kept)
+    expect(panel).not.toContain('account-invite')
     expect(panel).toContain(wear)
   }
 })
@@ -198,7 +216,7 @@ it.each(languages)('admits another tab may have saved when a bot that was open i
   slot('blocked', { selected: bot('a', 'Nova') })
   const panel = await render(BotMemory, lang)
   expect(panel).toContain('data-testid="guest-retry"')
-  expect(panel).toContain(lang === 'fr' ? 'ouvrir la dernière version enregistrée' : 'open the latest save')
+  expect(panel).toContain(lang === 'fr' ? 'voir ce qui est enregistré maintenant' : 'see what’s saved now')
   expect(panel).not.toMatch(/Nothing was changed|Rien n’a été modifié/)
   slot('blocked', { selected: bot('a', 'Nova'), saving: 'tab', issue: 'quota' })
   expect(await render(BotMemory, lang)).toContain(lang === 'fr' ? 'garde la progression non enregistrée' : 'keeps its unsaved progress')
@@ -235,6 +253,8 @@ it.each(languages)('asks for a reload when another tab took over the bot in %s',
   slot('blocked', { selected: bot('a', 'Nova'), saving: 'tab', issue: 'conflict' })
   const panel = await render(BotMemory, lang)
   expect(panel).toContain('data-testid="guest-reload"')
+  // The other tab may have erased the bot, so nothing promises a saved version.
+  expect(panel).toContain(lang === 'fr' ? 'a modifié ou effacé ce bot. Rechargez la page pour voir ce qui est enregistré maintenant' : 'changed or erased this bot. Reload the page to see what’s saved now')
   expect(panel).toContain(lang === 'fr' ? 'progression non enregistrée de cet onglet sera perdue' : 'unsaved progress will be lost')
   expect(panel).not.toMatch(/guest-retry|bot-retry-save/)
   const report = await dock(lang)
@@ -251,7 +271,8 @@ it.each(languages)('offers play without saving only beside Retry, with its price
   for (const [html, retry, choose] of [
     [await dock(lang), 'dock-retry', 'dock-tab-only'], [await render(BotMemory, lang), 'guest-retry', 'guest-tab-only'],
   ] as const) {
-    expect(html).toContain(`data-testid="${retry}"`)
+    // The dock and the panel give the same action the same name.
+    expect(html).toMatch(new RegExp(`data-testid="${retry}"[^>]*>(?:<svg.*?</svg>)?\\s*${fr ? 'Réessayer' : 'Try again'}\\s*<`, 's'))
     expect(html).toMatch(new RegExp(`data-testid="${choose}"[^>]*>${play}<`))
     expect(html).toContain(price)
     expect(html).toMatch(unchanged)
@@ -259,6 +280,8 @@ it.each(languages)('offers play without saving only beside Retry, with its price
     expect(html).not.toContain(fr ? 'ne permet pas la sauvegarde' : 'doesn’t allow saves')
     expect(html).not.toMatch(/training-action|bot-name|bot-release/)
   }
+  // Either cause can stop the first read, and the player isn’t told which.
+  expect(await render(BotMemory, lang)).toContain(fr ? 'est peut-être bloqué ou saturé' : 'may be blocked or full')
   // Any other failure, and a bot that was already open, keep Retry alone.
   for (const arrange of [() => slot('blocked', { saving: 'failed' }), () => slot('blocked', { selected: bot('a', 'Nova') })]) {
     setActivePinia(createPinia())
@@ -308,6 +331,33 @@ it.each(languages)('gives erase advice that works after a failed save in %s', as
   expect(button).toBe(false)
   expect(erase).toContain(wait)
   expect(erase).not.toContain(retry)
+})
+
+it.each(languages)('never tells a player to wait before erasing when a check failed or another tab took the bot in %s', async lang => {
+  const fr = lang === 'fr'
+  const wait = fr ? 'attendez la fin de la sauvegarde' : 'wait for the save to finish'
+  const again = fr ? 'Choisissez d’abord « Réessayer »' : 'Choose Try again first'
+  const erase = async () => {
+    const panel = await render(BotMemory, lang)
+    const advice = panel.slice(panel.indexOf('data-testid="bot-start-over"'))
+    expect(advice.match(/<button[^>]*data-testid="bot-release"[^>]*>/)?.[0]).toMatch(/\sdisabled/)
+    expect(advice).not.toContain(wait)
+    return { panel, advice }
+  }
+  // Even with progress that only this tab holds, the check comes before the save.
+  for (const options of [{}, { saving: 'tab', issue: 'quota' }] as const) {
+    slot('blocked', { selected: bot('a', 'Nova'), ...options })
+    const { panel, advice } = await erase()
+    expect(panel).toContain('data-testid="guest-retry"')
+    expect(advice).toContain(again)
+    expect(advice).not.toMatch(/reload|recharg/i)
+  }
+  slot('blocked', { selected: bot('a', 'Nova'), saving: 'tab', issue: 'conflict' })
+  const { panel, advice } = await erase()
+  expect(panel).toContain('data-testid="guest-reload"')
+  expect(advice).toContain(fr ? 'Un autre onglet a modifié ou effacé ce bot' : 'Another tab changed or erased this bot')
+  expect(advice).toContain(fr ? 'Rechargez d’abord la page. La progression non enregistrée de cet onglet sera perdue' : 'Reload the page first. This tab’s unsaved progress will be lost')
+  expect(advice).not.toContain(again)
 })
 
 it.each(languages)('says when the browser keeps nothing in %s', async lang => {

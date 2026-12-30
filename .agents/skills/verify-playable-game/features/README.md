@@ -18,7 +18,7 @@ Read this index first, then the file for the feature you changed.
 | Workshop | `#/workshop` | Pip's look |
 | Profile | `#/profile` | The nickname, and what an account will add |
 
-The header links to `Training`, the bot by its name and `Profile`. The bot's page has the `Brain`, `Record` and `Workshop` tabs, and `Back to training` at the bottom.
+The header links to `Training`, the bot by its name and `Profile`. The bot's page has the `Brain`, `Record` and `Workshop` tabs, and `Back to training` at the bottom. In a Workshop with two columns that link is at the top left instead.
 
 On a desktop the panels are closed at first. The bot, `Plan` and `Results` buttons in the dock open them, and `Escape` or the open panel's own button closes them. On a phone they are tabs under the cave and one is always open. A closed panel stays in the page, so open it before you fill a field, and never take its hidden text as proof that a player can see it.
 

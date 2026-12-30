@@ -7,7 +7,8 @@ import { profile, type Preferences } from '../guest'
 import Icon from '../components/Icon.vue'
 import { useSession } from '../session'
 import Activity from '../components/Activity.vue'
-import Editor from '../Editor.vue'
+import Workshop from '../workshop/Workshop.vue'
+import { noAccounts, putOn, shownLook, useAccess } from '../workshop/entitlements'
 import Portrait from '../shell/Portrait.vue'
 import { useReplay } from '../shell/replay'
 import { useGuestView } from '../shell/guestView'
@@ -19,7 +20,7 @@ import { lifetimeWords } from '../shell/lifetime'
 import { saveLabel } from '../shell/saveLabel'
 import TrainingBar from '../shell/TrainingBar.vue'
 
-const props = defineProps<Preferences>()
+const props = withDefaults(defineProps<Preferences & { use2d?: boolean; effects?: boolean; muted?: boolean }>(), { effects: true })
 const session = useSession()
 const guest = useGuestView()
 const route = useRoute()
@@ -43,9 +44,23 @@ const title = computed(() => meta.value?.name ?? session.guestSlot?.incompatible
 const active = ref(true)
 const content = ref<HTMLElement>()
 // The workshop saves a look to the profile. Wearing it is a separate choice for each bot.
-const workshop = ref(profile.read().look)
-const worn = computed(() => !!workshop.value && sameAppearance(workshop.value, session.look))
-onActivated(() => { active.value = true; workshop.value = profile.read().look })
+const signedIn = useAccess()
+// The guest's own bot wears starters, even while someone is signed in.
+const access = computed(() => session.guestSlot ? noAccounts : signedIn.value)
+const wearing = computed(() => shownLook(session.look, access.value))
+const savedLook = ref(profile.read().look)
+const next = computed(() => savedLook.value && putOn(savedLook.value, session.look, access.value))
+const worn = computed(() => !!next.value && sameAppearance(shownLook(next.value, access.value), wearing.value))
+// A save that didn't open can't change its look. The header says so.
+const dressable = computed(() => guest.status !== 'blocked' && !session.incompatibleSave)
+const workshop = ref<InstanceType<typeof Workshop>>()
+function wear() {
+  if (worn.value || !next.value) return
+  session.applyLook(next.value)
+  // A bot that couldn't take the look gets no cheer.
+  if (worn.value) workshop.value?.celebrate()
+}
+onActivated(() => { active.value = true; savedLook.value = profile.read().look })
 onDeactivated(() => { active.value = false })
 </script>
 
@@ -53,7 +68,7 @@ onDeactivated(() => { active.value = false })
   <BotChooser v-if="guest.status === 'choose'" :lang class="u-mt-6" />
   <div v-else class="hub" :data-tab="tab">
     <header>
-      <Portrait :look="session.look" />
+      <Portrait :look="wearing" />
       <div class="who">
         <h1><bdi>{{ title }}</bdi></h1>
         <p v-if="meta" :class="{ alarm: saved.alert }"><b>{{ meta.total }}</b> {{ lifetimeWords(meta.total, lang) }} <span>·</span> <b>{{ screensFor(meta.total) }}</b> {{ t.screens }} <span>·</span> #{{ meta.id.slice(-6) }} <span>·</span> {{ saved.text }}</p>
@@ -72,14 +87,18 @@ onDeactivated(() => { active.value = false })
         :inherited="meta || session.active ? session.origin > 0 : undefined" :replay-generation="replay.source?.generation.value ?? session.replayGeneration" :lang :reduced />
       <AccountInvite place="results" :lang class="next" />
     </div>
-    <div v-if="tab === 'workshop' && workshop" class="wear">
+    <div v-if="tab === 'workshop' && next" class="wear">
       <p>{{ t.draft }}</p>
-      <button type="button" data-testid="hub-look" :disabled="!session.available" :aria-disabled="worn" @click="session.applyLook(workshop)">
+      <button v-if="dressable" type="button" data-testid="hub-look" :disabled="!session.available" :aria-disabled="worn" @click="wear">
         <Icon v-if="worn" name="check" />{{ worn ? t.worn : t.wear }} <bdi>{{ session.name || 'Pip' }}</bdi>
       </button>
     </div>
-    <KeepAlive><Editor v-if="tab === 'workshop'" :lang :large :reduced @saved="workshop = profile.read().look" /></KeepAlive>
-    <TrainingBar :lang />
+    <KeepAlive>
+      <Workshop v-if="tab === 'workshop'" ref="workshop" :lang :large :reduced :use2d :effects :muted :bot="meta?.id" @saved="savedLook = profile.read().look">
+        <TrainingBar :lang class="corner" />
+      </Workshop>
+    </KeepAlive>
+    <TrainingBar v-if="tab !== 'workshop'" :lang />
   </div>
 </template>
 
@@ -106,8 +125,6 @@ header nav [aria-current] { color: white; } header nav [aria-current]::before { 
 @media (min-width: 60rem) {
   header { --portrait: 5rem; }
   header nav { grid-column: 3; align-self: end; margin: 0; }
-  /* The editor's own buttons sit on the right. */
-  [data-tab=workshop] .training-bar { margin-left: 0; }
 }
 @media (max-width: 47rem) {
   .wear { flex-direction: column; align-items: stretch; }

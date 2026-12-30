@@ -17,7 +17,7 @@ const room: Sample = {
 
 it('keeps the complete flight silhouette in the round hitbox at every roll', () => {
   for (const expression of ['smile', 'wink', 'wow']) {
-    for (const accessory of ['none', 'bow', 'crown', 'beret']) {
+    for (const accessory of ['none', 'bow', 'crown', 'beret', 'scarf', 'goggles', 'laurel']) {
       const { positions } = makePip({ name: 'Pip', palette: 'sunrise', expression, accessory }, true)
       let outer = 0
       for (let i = 0; i < positions.length; i += 3) {

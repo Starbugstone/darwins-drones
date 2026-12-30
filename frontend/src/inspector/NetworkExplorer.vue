@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onDeactivated, ref, watch } from '
 import { frameAt } from '../activity/measurements'
 import type { BotMeta } from '../bot-store'
 import type { Champion } from '../brain-data'
+import { useGuestView } from '../shell/guestView'
 import type { Comparison, Lang } from '../types'
 import { copy, formats, unitName, type Copy } from './copy'
 import { isUnit, layers, parameterCount, type Gate, type Target } from './layout'
@@ -26,6 +27,7 @@ const props = defineProps<{
   lang: Lang
   reduced: boolean
 }>()
+const guest = useGuestView()
 const text = computed(() => copy[props.lang])
 const fmt = computed(() => formats(props.lang))
 
@@ -119,10 +121,18 @@ const root = ref<HTMLElement>()
 const explore = ref<HTMLElement>()
 /** Opens a unit from further down the page and brings the map back into view. */
 async function show(unit: Target) {
+  // A phone's recording leaves the encoder off the map, so its units open on their learned weights.
+  if (compact.value && moment.value && unit.layer === 'encoder') mode.value = 'learned'
   target.value = unit
   await nextTick()
-  explore.value?.querySelector<SVGElement>(`[data-unit="${unit.layer}-${unit.index}"]`)?.focus({ preventScroll: true })
-  explore.value?.scrollIntoView({ behavior: props.reduced ? 'auto' : 'smooth' })
+  const map = explore.value
+  const mark = map?.querySelector<SVGElement>(`[data-unit="${unit.layer}-${unit.index}"]`)
+  if (!map || !mark) return
+  mark.focus({ preventScroll: true })
+  // The bars at the top and bottom take up to 170 px. A unit too low for a short screen comes to its middle instead.
+  const low = mark.getBoundingClientRect().bottom - map.getBoundingClientRect().top > innerHeight - 170
+  const place = low ? mark : map
+  place.scrollIntoView({ block: low ? 'center' : 'start', behavior: props.reduced ? 'auto' : 'smooth' })
 }
 /** Another layer changes what a phone draws. Keep its top in view if it slid under the section bar. */
 async function pick(chosen?: Target) {
@@ -180,7 +190,7 @@ const lines = computed(() => {
         </button>
         <button type="button" data-testid="network-mode-memory" :aria-pressed="mode === 'memory'" :disabled="!flight" @click="mode = 'memory'">
           <strong>{{ text.recorded }}</strong><em>{{ text.recordedCount }}</em>
-          <span>{{ flight ? text.recordedNote : text.noRecording }}</span>
+          <span>{{ flight ? text.recordedNote : guest.status ? text.noRecording : text.noRecordingLibrary }}</span>
         </button>
       </div>
 
@@ -312,6 +322,12 @@ h3 { margin: 0; font: italic 900 1.5rem/1.2 var(--display); color: var(--ink); }
 @media (min-height: 50rem) {
   @container inspector (min-width: 74rem) {
     .explore > * { position: sticky; top: calc(var(--nav) + 1rem); }
+    /* A recording makes the map's column taller than the screen, which would hold the end of the details out of reach.
+       They scroll by themselves above the bar at the bottom. The padding leaves room for focus rings. */
+    .figure:has(> .transport) + .detail {
+      top: calc(var(--nav) + .5rem); max-height: calc(100dvh - var(--nav) - 4rem);
+      margin: -.5rem; padding: .5rem; overflow-y: auto; scrollbar-width: thin;
+    }
   }
 }
 @media (forced-colors: active) {

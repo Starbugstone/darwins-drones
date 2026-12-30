@@ -131,4 +131,10 @@ dt { color: #dbe8fb; } dd { margin: 0; display: grid; grid-template-columns: 1fr
 .minus .bar i { left: auto; right: 50%; border-radius: 2px 0 0 2px; background: repeating-linear-gradient(115deg, var(--rose) 0 4px, #a94d68 4px 6px); }
 .minus dd { color: var(--rose); }
 .more { justify-self: start; color: var(--cyan); font-weight: 800; text-underline-offset: .25em; }
+@media (forced-colors: active) {
+  .bar { background: linear-gradient(CanvasText, CanvasText) 50%/1px 100% no-repeat; forced-color-adjust: none; }
+  .bar i { background: CanvasText; }
+  /* Outlined, like the negative weights in Brain. */
+  .minus .bar i { border: 1px solid CanvasText; background: none; }
+}
 </style>

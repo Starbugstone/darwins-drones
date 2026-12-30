@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { expect, it, vi } from 'vitest'
 import { effectScope, h, nextTick, ref, shallowRef } from 'vue'
 import { renderToString } from 'vue/server-renderer'
@@ -170,6 +171,23 @@ it.each([['en', 'HP', 'Out of HP'], ['fr', 'PV', 'Zéro PV']] as const)(
     expect(crash).toMatch(new RegExp('aria-label="Nova · [^"]*' + lost))
   },
 )
+
+it.each([[false, 4], [false, 96], [true, 4], [true, 96]])('shows HP by the length of the meter (comparing: %s, HP: %i)', async (comparing, hp) => {
+  const look = { name: 'Nova', palette: 'mint', expression: 'wink', accessory: 'none' }
+  const source = comparing ? flightTimeline(undefined, comparison()) : flightTimeline(group, undefined, weights)
+  const html = await renderToString(h(FlightPortrait, { lang: 'en', look, comparing, frame: { ...source!.at(1450, false), hp } }))
+  expect(html).toMatch(new RegExp(`class="meter"[^>]*><div[^>]*style="width:${hp}%`))
+})
+
+// The player journey checks the painted result. This only stops the rules from being dropped.
+it('gives the meter an outline, a fill and a solid panel in forced colours', () => {
+  const styles = readFileSync(new URL('../components/FlightPortrait.vue', import.meta.url), 'utf8')
+  const forced = styles.split('@media (forced-colors: active) {')[1]!
+  const rule = (selector: string) => forced.split('\n').find(line => line.startsWith(`  ${selector} {`))
+  expect(rule('.meter')).toMatch(/border: 1px solid CanvasText;.* background: Canvas;/)
+  expect(rule('.meter div')).toContain('background: CanvasText;')
+  expect(rule('.lens, .readings')).toContain('background: Canvas;')
+})
 
 it('prioritises a terminal loss over the last impact, and never charges a timeout as a loss', () => {
   const fatal: Sample = { ...group, tracks: [[...lead.slice(0, -1), [3600, 60, 2, 0, 0]]],

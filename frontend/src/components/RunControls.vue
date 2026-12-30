@@ -39,8 +39,8 @@ const t = computed(() => props.lang === 'fr' ? {
   blocked: 'Sauvegardes illisibles', blockedWhy: 'Réessayez avant de commencer. Aucune sauvegarde n’a changé.',
   offeredWhy: 'Aucune sauvegarde n’a changé. Réessayez, ou jouez sans sauvegarder. Vous perdrez ce bot si vous fermez ou actualisez cet onglet.', tabOnly: 'Jouer sans sauvegarder',
   refused: 'Sauvegarde à vérifier', refusedWhy: 'Ce bot a peut-être changé dans un autre onglet, ou le navigateur n’a pas pu lire ses sauvegardes.',
-  latest: 'Réessayez pour ouvrir la dernière version enregistrée.', kept: 'Réessayez. Cet onglet garde la progression non enregistrée.',
-  broken: 'Sauvegarde inutilisable', stuck: 'Bot modifié ailleurs', stuckWhy: 'Un autre onglet a changé ce bot. Rechargez la page pour ouvrir la version enregistrée. La progression non enregistrée de cet onglet sera perdue.',
+  latest: 'Réessayez pour voir ce qui est enregistré maintenant.', kept: 'Réessayez. Cet onglet garde la progression non enregistrée.',
+  broken: 'Sauvegarde inutilisable', stuck: 'Bot modifié ailleurs', stuckWhy: 'Un autre onglet a modifié ou effacé ce bot. Rechargez la page pour voir ce qui est enregistré maintenant. La progression non enregistrée de cet onglet sera perdue.',
   unsaved: {
     tab: 'La sauvegarde a échoué. La progression reste dans cet onglet uniquement.', quota: 'Stockage saturé. La progression reste dans cet onglet uniquement.',
     conflict: 'Un autre onglet a modifié ce bot. Votre progression reste dans cet onglet uniquement.', missed: 'La dernière génération n’est pas sauvegardée.',
@@ -74,8 +74,8 @@ const t = computed(() => props.lang === 'fr' ? {
   blocked: 'Couldn’t read your saves', blockedWhy: 'Try again before you start. No save was changed.',
   offeredWhy: 'No save was changed. Try again, or play without saving. You’ll lose that bot if you close or reload this tab.', tabOnly: 'Play without saving',
   refused: 'Couldn’t check this save', refusedWhy: 'Another tab may have changed this bot, or the browser couldn’t read its saves.',
-  latest: 'Try again to open the latest save.', kept: 'Try again. This tab keeps its unsaved progress.',
-  broken: 'This save can’t be used', stuck: 'Changed in another tab', stuckWhy: 'Another tab changed this bot. Reload the page to open the saved version. This tab’s unsaved progress will be lost.',
+  latest: 'Try again to see what’s saved now.', kept: 'Try again. This tab keeps its unsaved progress.',
+  broken: 'This save can’t be used', stuck: 'Changed in another tab', stuckWhy: 'Another tab changed or erased this bot. Reload the page to see what’s saved now. This tab’s unsaved progress will be lost.',
   unsaved: {
     tab: 'Saving failed. Your progress stays in this tab only.', quota: 'Storage full. Your progress stays in this tab only.',
     conflict: 'Another tab changed this bot. Your progress stays in this tab only.', missed: 'The latest generation isn’t saved.',
@@ -404,5 +404,11 @@ button:disabled { opacity: .55; box-shadow: none; }
   .report h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .pod { gap: 0; padding-block: .3rem .4rem; }
 }
-@media (forced-colors: active) { button { border-color: ButtonText; } }
+@media (forced-colors: active) {
+  button { border-color: ButtonText; }
+  progress { border: 1px solid CanvasText; background: Canvas; forced-color-adjust: none; }
+  progress::-webkit-progress-bar { background: Canvas; }
+  progress::-webkit-progress-value, [data-phase=paused] progress::-webkit-progress-value { background: CanvasText; }
+  progress::-moz-progress-bar { background: CanvasText; }
+}
 </style>

@@ -37,7 +37,7 @@ function reading(group: { name: string, counts: number[], stats: { count: number
   if (at.value?.block !== group.name) return
   const { bin } = at.value
   const count = group.counts[bin]!
-  return text.value.bar(fmt.value.signed(edge(bin)), fmt.value.signed(edge(bin + 1)), fmt.value.whole(count), fmt.value.percent(count / group.stats.count))
+  return text.value.bar(fmt.value.signed(edge(bin)), fmt.value.signed(edge(bin + 1)), fmt.value.whole(count), fmt.value.share(count / group.stats.count))
 }
 function point(event: PointerEvent, block: string) {
   const box = (event.currentTarget as Element).getBoundingClientRect()
@@ -56,7 +56,7 @@ function key(event: KeyboardEvent, block: string) {
   <div>
     <p class="lead">
       {{ text.spreadNote }}
-      <strong>{{ text.spreadCount(fmt.whole(groups.all.outside), fmt.percent(groups.all.outside / groups.all.count)) }}</strong>
+      <strong>{{ text.spreadCount(fmt.whole(groups.all.outside), fmt.share(groups.all.outside / groups.all.count)) }}</strong>
       {{ text.spreadInside }}
     </p>
     <div class="blocks">
@@ -91,7 +91,7 @@ function key(event: KeyboardEvent, block: string) {
             <div><dt>{{ text.range }}</dt><dd>{{ fmt.signed(group.stats.min) }} … {{ fmt.signed(group.stats.max) }}</dd></div>
             <div v-if="group.change"><dt>{{ text.changedLabel }}</dt><dd>{{ fmt.whole(group.change.changed) }} / {{ fmt.whole(group.stats.count) }}</dd></div>
             <div v-if="group.change"><dt>{{ text.meanChange }}</dt><dd>{{ fmt.thousandths(group.change.mean) }}</dd></div>
-            <div><dt>{{ text.outside }}</dt><dd>{{ fmt.percent(group.stats.outside / group.stats.count) }}</dd></div>
+            <div><dt>{{ text.outside }}</dt><dd>{{ fmt.share(group.stats.outside / group.stats.count) }}</dd></div>
           </dl>
         </Fold>
       </figure>

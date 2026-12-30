@@ -4,38 +4,39 @@ import type { Lang } from '../guest'
 import { useSession } from '../session'
 import { unsavedReason } from './unsaved'
 
-// Accounts aren't open. Every version says so and links to what one will add.
 const props = defineProps<{ lang: Lang; place: 'dock' | 'results' | 'bots' }>()
 const session = useSession()
 const id = useId()
-// Earned by a complete saved generation, and never shown while pilots train.
-// In the bot panel it answers where New bot went, so it stays with the bot.
-// It promises that a guest keeps the bot, so it waits until nothing is at risk.
+// The bot can be selected before its first checkpoint has finished saving.
+// Only the Bot panel keeps the invitation during training.
 const shown = computed(() => {
   const slot = session.guestSlot
-  if (slot?.status !== 'occupied' || slot.incompatible || !session.memory.selected || unsavedReason(session)) return false
-  return props.place === 'bots' || (!session.active && session.memory.status === 'saved')
+  if (slot?.status !== 'occupied' || slot.incompatible || unsavedReason(session)) return false
+  const { selected, status } = session.memory
+  return status === 'saved' && (selected?.total ?? 0) > 0 && (props.place === 'bots' || !session.active)
 })
 const t = computed(() => props.lang === 'fr' ? {
-  go: 'Emmenez', further: 'plus loin', here: 'Enregistré dans ce navigateur uniquement.', more: 'Envie d’un autre bot ?',
-  results: 'Un compte gratuit permettra de le retrouver sur vos autres appareils et de l’inscrire aux défis mensuels, une fois votre adresse e-mail vérifiée. Les comptes ne sont pas encore ouverts.',
-  bots: 'Sans compte, vous gardez un seul bot, avec tout l’entraînement et tous les styles de départ. Un compte gratuit permettra d’en entraîner plusieurs et de les retrouver sur vos autres appareils. Les comptes ne sont pas encore ouverts.',
-  link: 'Découvrir le futur compte',
+  title: 'À quoi servira le compte gratuit ?', here: 'Enregistré dans ce navigateur uniquement.',
+  bots: 'Sans compte, vous gardez un seul bot et profitez de tout l’entraînement et de tous les styles de départ.',
+  closed: 'Les comptes ne sont pas encore ouverts.', planned: 'À venir',
+  benefits: ['Sauvegardes privées sur plusieurs appareils', 'Défis mensuels avec une adresse e-mail vérifiée'],
+  link: 'Découvrir le compte gratuit',
 } : {
-  go: 'Take', further: 'further', here: 'Saved in this browser only.', more: 'Want another bot?',
-  results: 'A free account will let you open it on your other devices and, once your email is verified, enter it in monthly challenges. Accounts aren’t open yet.',
-  bots: 'Without an account you keep one bot, with all the training and all the starter looks. A free account will let you train several and open them on your other devices. Accounts aren’t open yet.',
-  link: 'See what an account will add',
+  title: 'Curious about free accounts?', here: 'Saved in this browser only.',
+  bots: 'As a guest you get one bot, all training options and every starter look.',
+  closed: 'Accounts aren’t open yet.', planned: 'Planned',
+  benefits: ['Private saves across devices', 'Monthly challenges with a verified email'],
+  link: 'About free accounts',
 })
 </script>
 
 <template>
-  <span v-if="shown && place === 'dock'" class="line" data-testid="account-line">{{ t.here }}
+  <span v-if="shown && place === 'dock'" class="line" data-testid="account-line">{{ t.here }} {{ t.closed }}
     <RouterLink :to="{ name: 'profile' }">{{ t.link }}</RouterLink></span>
   <section v-else-if="shown" class="invite" :aria-labelledby="id" data-testid="account-invite" :data-place="place">
-    <h3 :id><template v-if="place === 'bots'">{{ t.more }}</template>
-      <template v-else>{{ t.go }} <bdi>{{ session.name }}</bdi> {{ t.further }}</template></h3>
-    <p><b v-if="place === 'results'">{{ t.here }}</b> {{ t[place as 'results' | 'bots'] }}</p>
+    <h3 :id>{{ t.title }}</h3>
+    <p><b v-if="place === 'results'"><bdi>{{ session.name }}</bdi> · {{ t.here }}</b><template v-else>{{ t.bots }}</template> {{ t.closed }}</p>
+    <p v-for="benefit in t.benefits" :key="benefit"><b>{{ t.planned }}</b> · {{ benefit }}</p>
     <RouterLink :to="{ name: 'profile' }">{{ t.link }}</RouterLink>
   </section>
 </template>
