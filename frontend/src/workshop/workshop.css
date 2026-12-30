@@ -82,10 +82,11 @@
     transform: translateX(-50%);
     display: flex;
     align-items: center;
-    gap: .55em;
+    gap: .4em;
     width: max-content;
-    max-width: 96%;
-    padding: .3em .4em .3em .9em;
+    /* French fits on one line beside its button in 18em. A low stage is narrower than that. */
+    max-width: min(90cqi, max(96%, 18em));
+    padding: .3em .35em .3em .7em;
     border: 1px solid var(--dw-amber);
     border-radius: 2em;
     background: #101a38f2;
@@ -93,7 +94,7 @@
     font-size: .92em;
     font-weight: 800;
   }
-  & .dw-preview button { min-height: 44px; padding: .2em 1em; border-radius: 2em; color: white; box-shadow: none; }
+  & .dw-preview button { flex: none; min-height: 44px; padding: .2em .75em; border-radius: 2em; color: white; box-shadow: none; white-space: nowrap; }
 
   & .dw-name-note:not(:empty) { margin-top: .5em; color: var(--dw-muted); font-size: .84em; line-height: 1.5; text-wrap: pretty; }
   & .dw-wearing { color: white; font-weight: 800; }
