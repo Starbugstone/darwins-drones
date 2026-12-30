@@ -38,6 +38,7 @@ for (const [name, component] of Object.entries(components)) {
 
 // Just enough of a page to press a real button, move focus and read what changed.
 let active: El | undefined
+let scrolled: [El, ScrollLogicalPosition | undefined] | undefined
 class El {
   props: Record<string, unknown> = {}
   children: El[] = []
@@ -74,8 +75,9 @@ class El {
     const unit = selector.match(/^\[data-unit="(.+)"\]$/)?.[1]
     return unit ? this.find('data-unit', unit)[0] ?? null : null
   }
-  scrollIntoView() {}
-  getBoundingClientRect() { return { top: 0, left: 0 } }
+  scrollIntoView(options: ScrollIntoViewOptions = {}) { scrolled = [this, options.block] }
+  bottom = 0
+  getBoundingClientRect() { return { top: 0, left: 0, bottom: this.bottom } }
 }
 const renderer = createRenderer<El, El>({
   createElement: tag => new El(tag),
@@ -131,6 +133,7 @@ beforeEach(() => {
     return 0
   })
   vi.stubGlobal('cancelAnimationFrame', () => {})
+  vi.stubGlobal('innerHeight', 900)
   vi.stubGlobal('addEventListener', () => {})
   vi.stubGlobal('removeEventListener', () => {})
   // The canvases have nothing to draw on here.
@@ -139,7 +142,7 @@ beforeEach(() => {
 afterEach(() => {
   unmount?.()
   unmount = undefined
-  active = undefined
+  active = scrolled = undefined
   vi.unstubAllGlobals()
 })
 
@@ -301,6 +304,19 @@ it.each([
   expect(active?.props['aria-pressed']).toBe(true)
   // Only a unit that the recording leaves off the map brings back the learned weights.
   expect(page.id('network-mode-' + mode).props['aria-pressed']).toBe(true)
+})
+
+it.each([[360, 189, 'map'], [360, 191, 'unit'], [780, 609, 'map']] as const)('on a screen %i px high, a unit %i px down the map brings the %s into view', async (height, bottom, shown) => {
+  vi.stubGlobal('innerHeight', height)
+  const { page, unit } = await opened('encoder')
+  unit('encoder', 23).bottom = bottom
+  const grid = page.id('network-matrix')
+  grid.focus()
+  await grid.fire('onKeydown', { key: 'PageDown' })
+  await grid.fire('onKeydown', { key: 'Enter' })
+  expect(active).toBe(unit('encoder', 23))
+  expect(scrolled![0].props[shown === 'map' ? 'class' : 'data-unit']).toBe(shown === 'map' ? 'explore' : 'encoder-23')
+  expect(scrolled![1] ?? 'start').toBe(shown === 'map' ? 'start' : 'center')
 })
 
 it('starts the details of another unit at its name', async () => {

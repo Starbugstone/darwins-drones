@@ -123,8 +123,14 @@ async function show(unit: Target) {
   if (compact.value && moment.value && unit.layer === 'encoder') mode.value = 'learned'
   target.value = unit
   await nextTick()
-  explore.value?.querySelector<SVGElement>(`[data-unit="${unit.layer}-${unit.index}"]`)?.focus({ preventScroll: true })
-  explore.value?.scrollIntoView({ behavior: props.reduced ? 'auto' : 'smooth' })
+  const map = explore.value
+  const mark = map?.querySelector<SVGElement>(`[data-unit="${unit.layer}-${unit.index}"]`)
+  if (!map || !mark) return
+  mark.focus({ preventScroll: true })
+  // The bars at the top and bottom take up to 170 px. A unit too low for a short screen comes to its middle instead.
+  const low = mark.getBoundingClientRect().bottom - map.getBoundingClientRect().top > innerHeight - 170
+  const place = low ? mark : map
+  place.scrollIntoView({ block: low ? 'center' : 'start', behavior: props.reduced ? 'auto' : 'smooth' })
 }
 /** Another layer changes what a phone draws. Keep its top in view if it slid under the section bar. */
 async function pick(chosen?: Target) {
