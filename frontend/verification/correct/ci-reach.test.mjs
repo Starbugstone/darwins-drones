@@ -68,7 +68,10 @@ describe.skipIf(!workflows.includes(game) && !process.env.CI)('pull request chec
   }, 30_000)
 
   it('run every browser journey', () => {
-    const journeys = read(journey).match(/--only=\(([\w|]+)\)/)[1].split('|')
+    const source = read(journey)
+    const journeys = source.match(/--only=\(([\w|]+)\)/)[1].split('|')
+    const scenarios = source.match(/^const scenarios = \[(.*)\]$/m)[1].match(/\w+/g)
+    expect([...scenarios, 'memory'].sort(), `Let --only in ${journey} choose every scenario.`).toEqual(journeys.toSorted())
     const runs = jobs.filter(({ steps }) => steps.some(step => step.commands.some(words => words[1] === journey)))
     expect(runs.flatMap(({ body }) => body.match(/^ {8}journey: \[(.*)\]$/m)?.[1].split(', ')).sort(),
       `List each of these once under matrix.journey in ${game}.`).toEqual(journeys.sort())
