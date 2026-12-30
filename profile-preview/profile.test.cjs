@@ -374,6 +374,35 @@ test("invalid character names fail on save and reload without overwriting storag
   }
 });
 
+test("the guest profile shows starters while alias edits and refreshes preserve opaque choices", t => {
+  fixture(t);
+  const store = openStore();
+  const raw = { ...look, palette: "aurora-2", accessory: "scarf" };
+  assert.deepEqual(store.saveLook(raw), memory);
+  assert.deepEqual(store.saveAlias("Lune", true), stored);
+  const { node, ctx, view } = mountProfile(t, store);
+  assert.equal(node("section").dataset.palette, "sunrise");
+  assert.equal(node(".dp-expression").textContent, "Wink");
+  assert.equal(node(".dp-accessory").textContent, "None");
+  ctx.shownLook = saved => ({ ...saved, palette: "sunrise" });
+  view.refresh();
+  assert.equal(node(".dp-accessory").textContent, "Blue striped scarf");
+  ctx.lang = "fr";
+  view.refresh();
+  assert.equal(node(".dp-accessory").textContent, "Écharpe bleue rayée");
+  delete ctx.shownLook;
+  view.refresh();
+  assert.equal(node(".dp-accessory").textContent, "Aucun");
+  assert.deepEqual(store.saveAlias("Nova"), stored);
+  assert.deepEqual(openStore().read(), { alias: "Nova", look: raw, persistent: true });
+  const future = { ...raw, expression: "x".repeat(40), accessory: "constructor" };
+  assert.deepEqual(store.saveLook(future), stored);
+  view.refresh();
+  assert.equal(node(".dp-expression").textContent, "Sourire");
+  assert.equal(node(".dp-accessory").textContent, "Aucun");
+  assert.deepEqual(openStore().read().look, future);
+});
+
 test("only exact looks are accepted and callers never hold a reference to the stored look", t => {
   fixture(t);
   const profile = openStore();
@@ -382,8 +411,9 @@ test("only exact looks are accepted and callers never hold a reference to the st
   profile.saveLook(next);
   next.name = "Changed";
   profile.read().look.palette = "Changed";
-  for (const invalid of [null, 4, [], {}, { ...look, palette: "lime" },
-    { ...look, accessory: "cap" }, { ...look, expression: "grin" }, { ...look, extra: true },
+  for (const invalid of [null, 4, [], {}, { ...look, palette: "Lime" },
+    { ...look, accessory: "cap!" }, { ...look, expression: "grin\n" }, { ...look, extra: true },
+    ...["", "é", "2scarf", "-cap", "a".repeat(41), "accessory:scarf", "a b"].map(accessory => ({ ...look, accessory })),
     { ...look, palette: ["mint"] }, { ...look, [Symbol()]: true }, { name: "Pip", palette: "sunrise" },
     { ...look, get palette() { throw new Error("not a data field"); } }]) {
     assert.deepEqual(profile.saveLook(invalid), { ok: false, persistent: true });
@@ -399,7 +429,7 @@ test("invalid or unknown records stay intact until explicitly forgotten", t => {
     { ...saved, alias: null }, { ...saved, alias: " Tabs " }, { ...saved, alias: "e\u0301" },
     { ...saved, alias: "\u202e" }, { ...saved, alias: "a".repeat(25) },
     { ...saved, look: { ...look, name: "  Pip" } }, { ...saved, look: { ...look, name: "E\u0301toile" } },
-    { ...saved, look: { ...look, extra: 0 } }, { ...saved, look: { ...look, accessory: "hat" } },
+    { ...saved, look: { ...look, extra: 0 } }, { ...saved, look: { ...look, accessory: "hat!" } },
     { version: 1, alias: "" }
   ].map(row => JSON.stringify(row))]) {
     values.set(KEY, raw);

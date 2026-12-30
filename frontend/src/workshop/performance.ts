@@ -1,0 +1,512 @@
+import type { Look } from '../guest'
+import { mouthAt, type Line } from './lines'
+
+// Every number is an offset from the sculpt's rest pose. Lengths use the
+// sculpt's units, turns are radians and expressions run from 0 to 1.
+const still = {
+  lift: 0, sway: 0, leanX: 0, leanZ: 0, spin: 0, stretch: 0,
+  nod: 0, turn: 0, tilt: 0,
+  earL: 0, earR: 0, foldL: 0, foldR: 0,
+  gazeX: 0, gazeY: 0, shutL: 0, shutR: 0, arcL: 0, arcR: 0, wide: 0, stars: 0, brow: 0, blush: 0,
+  laugh: 0, wow: 0, hum: 0, open: 0,
+  pawLX: 0, pawLY: 0, pawLZ: 0, pawLR: 0, pawRX: 0, pawRY: 0, pawRZ: 0, pawRR: 0,
+  tail: 0, breeze: 0, hat: 0, light: 0,
+}
+export type Pose = typeof still
+const expression = ['shutL', 'shutR', 'arcL', 'arcR', 'wide', 'stars', 'brow', 'blush', 'laugh', 'wow', 'hum', 'open', 'gazeX', 'gazeY'] as const
+
+export function ease(t: number) {
+  const f = Math.min(1, Math.max(0, t))
+  return f * f * (3 - 2 * f)
+}
+function beat(t: number, peak: number, span: number) { return ease(1 - Math.abs(t - peak) / span) }
+function hold(t: number, from: number, to: number, rise = 120, fall = 200) {
+  return ease((t - from) / rise) * ease((to - t) / fall)
+}
+
+interface Act {
+  ms: number
+  /** Her voice, starting `at` ms into the act. */
+  line?: Line
+  at?: number
+  /** The moment to hold when motion is off. */
+  peak: number
+  play(t: number, p: Pose, side: 1 | -1, said: number): void
+}
+
+function squint(p: Pose, k: number) {
+  p.arcL = Math.max(p.arcL, k)
+  p.arcR = Math.max(p.arcR, k)
+  p.blush = Math.max(p.blush, k)
+}
+function hop(t: number, p: Pose, peak: number, height: number) {
+  // Crouch, spring and land, in that order.
+  p.lift += height * beat(t, peak, 150) - .08 * beat(t, peak - 150, 70) - .07 * beat(t, peak + 165, 80)
+  p.stretch += .1 * beat(t, peak - 45, 90) - .09 * beat(t, peak - 150, 70) - .08 * beat(t, peak + 165, 80)
+}
+function ears(p: Pose, spread: number, back = 0) {
+  p.earL += spread
+  p.earR -= spread
+  p.foldL += back
+  p.foldR += back
+}
+
+const acts = {
+  // A new accessory drops in. She looks up at it, gasps, then beams.
+  wow: { ms: 1450, line: 'wow', at: 70, peak: 330, play(t, p, side, said) {
+    const awe = hold(t, 30, 880, 90, 160), joy = hold(t, 800, 1450, 130, 260)
+    hop(t, p, 215, .4)
+    p.wide = .95 * awe
+    p.stars = hold(t, 170, 900, 90, 120)
+    p.gazeY += .8 * awe - .2 * joy
+    p.gazeX += .25 * side * awe
+    p.nod -= .15 * awe
+    p.tilt += .07 * side * awe - .09 * side * joy
+    p.wow = hold(t, 60, 700, 50, 90)
+    p.open = said
+    p.laugh = Math.max(joy, 0)
+    squint(p, joy)
+    ears(p, .1 * beat(t, 240, 190) + .06 * beat(t, 520, 150), -.16 * awe + .1 * beat(t, 1010, 180))
+    p.pawLY += .55 * awe
+    p.pawRY += .55 * awe
+    p.pawLX -= .2 * awe
+    p.pawRX += .2 * awe
+    p.pawLR += .3 * awe
+    p.pawRR -= .3 * awe
+    p.tail += .5 * Math.sin(t / 42) * joy
+    p.breeze += .7 * awe
+    p.light = beat(t, 300, 420)
+  } },
+  // Two hops and a cheer, for a new expression or anything else she likes.
+  cheer: { ms: 1250, line: 'happy', at: 90, peak: 380, play(t, p, side, said) {
+    const k = hold(t, 40, 1160, 90, 240)
+    hop(t, p, 215, .36)
+    hop(t, p, 590, .24)
+    squint(p, k)
+    p.laugh = k
+    p.open = said
+    p.tilt += side * (.1 * beat(t, 260, 240) - .1 * beat(t, 640, 240))
+    ears(p, .1 * beat(t, 300, 130) + .08 * beat(t, 670, 130), .12 * beat(t, 420, 160))
+    p.pawLY += .7 * beat(t, 230, 210)
+    p.pawRY += .7 * beat(t, 590, 210)
+    p.tail += .55 * Math.sin(t / 38) * k
+    p.breeze += .6 * k
+    p.light = .7 * k
+  } },
+  // Colour washes over her. She checks one paw, then the other, and giggles
+  // as it reaches her ears.
+  admire: { ms: 1700, line: 'giggle', at: 740, peak: 940, play(t, p, side, said) {
+    const first = hold(t, 40, 430, 120, 130), second = hold(t, 390, 790, 120, 130), joy = hold(t, 720, 1700, 130, 280)
+    const [near, far] = side < 0 ? ['L', 'R'] as const : ['R', 'L'] as const
+    p.gazeX += side * (first - second)
+    p.gazeY -= .75 * (first + second)
+    p.turn += side * .24 * (first - second)
+    p.nod += .13 * (first + second) - .06 * joy
+    p[`paw${near}Y`] += .95 * first
+    p[`paw${far}Y`] += .95 * second
+    p[`paw${near}Z`] += .55 * first
+    p[`paw${far}Z`] += .55 * second
+    p[`paw${near}X`] -= side * .35 * first
+    p[`paw${far}X`] += side * .35 * second
+    p[`paw${near}R`] += .3 * Math.sin(t / 60) * first
+    p[`paw${far}R`] += .3 * Math.sin(t / 60) * second
+    p.wide = .5 * Math.max(first, second)
+    p.hum = Math.max(first, second)
+    squint(p, joy)
+    p.laugh = joy
+    p.open = said
+    p.lift += .1 * said
+    p.tail += .5 * Math.sin(t / 40) * joy
+    ears(p, .07 * Math.sin(t / 70) * joy)
+    p.light = hold(t, 0, 760, 200, 400)
+  } },
+  // Something came off. She feels for it, then decides she likes this too.
+  bare: { ms: 1450, line: 'happy', at: 640, peak: 860, play(t, p, side, said) {
+    const puzzled = hold(t, 40, 680, 120, 140), joy = hold(t, 620, 1450, 130, 260)
+    p.gazeY += .85 * puzzled
+    p.nod -= .1 * puzzled
+    p.tilt += side * .2 * puzzled
+    p.brow = puzzled
+    p.hum = puzzled
+    p.open = said
+    p[side < 0 ? 'pawLY' : 'pawRY'] += 1.1 * puzzled + .14 * Math.sin(t / 58) * puzzled
+    ears(p, .13 * beat(t, 420, 150) + .09 * beat(t, 640, 120))
+    squint(p, joy)
+    p.laugh = joy
+    p.tail += .4 * Math.sin(t / 44) * joy
+  } },
+  // A locked reward is on trial. She wonders about it and keeps her delight
+  // for a real change.
+  wish: { ms: 1300, line: 'curious', at: 160, peak: 420, play(t, p, side, said) {
+    const k = hold(t, 40, 1240, 120, 260)
+    p.gazeY += .85 * k
+    p.nod -= .1 * k
+    p.tilt += side * .2 * k
+    p.brow = k
+    p.hum = k
+    p.open = said
+    ears(p, .13 * beat(t, 420, 150) + .09 * beat(t, 640, 120))
+  } },
+  // A saved look earns a full twirl.
+  twirl: { ms: 1750, line: 'proud', at: 760, peak: 980, play(t, p, side, said) {
+    const turn = ease((t - 110) / 760), pride = hold(t, 700, 1750, 130, 300)
+    p.spin = side * Math.PI * 2 * (turn < 1 ? turn : 0)
+    p.leanX -= .1 * beat(t, 60, 90)
+    hop(t, p, 480, .42)
+    p.pawLX -= .5 * beat(t, 480, 330) + .45 * pride
+    p.pawRX += .5 * beat(t, 480, 330) + .45 * pride
+    p.pawLY += .75 * pride
+    p.pawRY += .75 * pride
+    p.pawLR += .5 * pride
+    p.pawRR -= .5 * pride
+    p.breeze += 1.5 * beat(t, 480, 400) + .3 * pride
+    squint(p, pride)
+    p.laugh = pride
+    p.open = said
+    p.nod -= .1 * pride
+    ears(p, .22 * beat(t, 480, 330) + .07 * beat(t, 900, 120))
+    p.tail += .5 * Math.sin(t / 40) * pride
+    p.light = beat(t, 820, 500)
+  } },
+  // Poked. She squashes like the toy she is.
+  boop: { ms: 760, line: 'boop', at: 30, peak: 160, play(t, p, side, said) {
+    const k = hold(t, 20, 700, 50, 220)
+    p.stretch -= .17 * beat(t, 90, 90) - .09 * beat(t, 250, 100) + .05 * beat(t, 400, 110)
+    p.leanX -= .1 * beat(t, 110, 130)
+    squint(p, k)
+    p.laugh = k
+    p.open = said
+    ears(p, .15 * beat(t, 130, 100) - .08 * beat(t, 290, 110), .16 * beat(t, 150, 140))
+    p.tilt += side * .07 * k
+  } },
+  // Spun too fast.
+  dizzy: { ms: 1650, line: 'whoa', at: 60, peak: 420, play(t, p, _side, said) {
+    const k = hold(t, 30, 1500, 120, 420)
+    p.leanZ += .13 * Math.sin(t / 128) * k
+    p.sway += .16 * Math.sin(t / 128 + .6) * k
+    p.gazeX += .85 * Math.cos(t / 92) * k
+    p.gazeY += .85 * Math.sin(t / 92) * k
+    p.wide = .7 * k
+    p.wow = hold(t, 40, 820, 60, 140)
+    p.hum = hold(t, 800, 1500, 100, 220)
+    p.open = said
+    p.pawLY += .3 * Math.sin(t / 88) * k
+    p.pawRY -= .3 * Math.sin(t / 88) * k
+    ears(p, .09 * Math.sin(t / 105) * k)
+  } },
+
+  // Between visits she keeps herself amused.
+  glance: { ms: 1750, peak: 0, play(t, p, side) {
+    const first = hold(t, 60, 780, 130, 130), second = hold(t, 760, 1600, 150, 200)
+    p.gazeX += side * (first - .8 * second)
+    p.gazeY += .35 * first
+    p.turn += side * (.2 * first - .16 * second)
+    p[side < 0 ? 'earL' : 'earR'] -= side * .1 * beat(t, 260, 130)
+  } },
+  twitch: { ms: 900, peak: 0, play(t, p, side) {
+    const k = beat(t, 150, 75) - .6 * beat(t, 270, 70) + .8 * beat(t, 430, 75) - .4 * beat(t, 550, 80)
+    p[side < 0 ? 'earL' : 'earR'] -= side * .17 * k
+    p[side < 0 ? 'foldL' : 'foldR'] += .1 * k
+  } },
+  wonder: { ms: 2300, line: 'curious', at: 240, peak: 0, play(t, p, side, said) {
+    const k = hold(t, 60, 2200, 220, 320)
+    p.tilt += side * .24 * k
+    p.brow = k
+    p.wide = .3 * k
+    p.hum = k
+    p.open = said
+    p.gazeX -= side * .35 * k
+    p.gazeY += .2 * k
+    ears(p, .1 * beat(t, 330, 170), -.1 * k)
+  } },
+  // Only when she has something on her head to show off.
+  show: { ms: 2200, line: 'content', at: 900, peak: 0, play(t, p, side, said) {
+    const up = hold(t, 60, 900, 180, 180), joy = hold(t, 880, 2150, 160, 320)
+    p.gazeY += .95 * up
+    p.gazeX += side * .2 * up
+    p.nod -= .09 * up
+    p.hat = .13 * Math.sin(t / 68) * hold(t, 320, 1050, 120, 160)
+    p[side < 0 ? 'pawLY' : 'pawRY'] += 1.05 * up
+    p.turn += side * .28 * (hold(t, 900, 1500, 180, 180) - hold(t, 1480, 2150, 180, 220))
+    p.hum = Math.max(up, joy)
+    p.open = said
+    squint(p, joy)
+  } },
+  wiggle: { ms: 1500, line: 'giggle', at: 180, peak: 0, play(t, p, _side, said) {
+    const k = hold(t, 40, 1420, 140, 240)
+    p.leanZ += .06 * Math.sin(t / 74) * k
+    p.sway += .07 * Math.sin(t / 74) * k
+    p.tail += .75 * Math.sin(t / 37) * k
+    ears(p, .06 * Math.sin(t / 74) * k)
+    squint(p, k)
+    p.laugh = k
+    p.open = said
+  } },
+  wave: { ms: 1900, line: 'happy', at: 260, peak: 0, play(t, p, side, said) {
+    const k = hold(t, 60, 1780, 200, 260), paw = side < 0 ? 'L' : 'R'
+    p[`paw${paw}Y`] += 1.25 * k
+    p[`paw${paw}X`] += side * .25 * k
+    p[`paw${paw}Z`] += .3 * k
+    p[`paw${paw}R`] += .42 * Math.sin(t / 82) * k
+    p.tilt -= side * .11 * k
+    p.laugh = k
+    p.open = said
+    p.blush = .6 * k
+    p.lift += .06 * Math.sin(t / 164) * k
+  } },
+  stretch: { ms: 2700, line: 'yawn', at: 380, peak: 0, play(t, p, side, said) {
+    const k = hold(t, 80, 1500, 380, 260), shake = hold(t, 1560, 2300, 90, 260)
+    p.stretch += .09 * k
+    p.lift += .14 * k
+    p.nod -= .17 * k
+    p.shutL = p.shutR = hold(t, 260, 1440, 180, 160)
+    p.wow = hold(t, 330, 1180, 130, 160)
+    p.open = said
+    p.pawLY += .9 * k
+    p.pawRY += .9 * k
+    p.pawLX -= .4 * k
+    p.pawRX += .4 * k
+    ears(p, -.07 * k, .2 * k)
+    p.turn += side * .13 * Math.sin(t / 44) * shake
+    ears(p, .11 * Math.sin(t / 44) * shake)
+  } },
+  hiccup: { ms: 1250, line: 'hiccup', at: 110, peak: 0, play(t, p, side, said) {
+    p.lift += .2 * beat(t, 150, 90)
+    p.stretch += .08 * beat(t, 140, 70) - .06 * beat(t, 260, 90)
+    const after = hold(t, 180, 1180, 90, 260)
+    p.wide = .8 * hold(t, 90, 620, 40, 150)
+    p.wow = hold(t, 90, 250, 30, 60)
+    p.hum = hold(t, 250, 1180, 60, 200)
+    p.open = said
+    p.blush = after
+    p.gazeX += side * .7 * hold(t, 420, 1100, 120, 200)
+    ears(p, .14 * beat(t, 180, 90))
+  } },
+  // Her back is to the player. She looks over her shoulder, far enough to
+  // show the face the player chose.
+  peek: { ms: 2500, line: 'curious', at: 520, peak: 0, play(t, p, side, said) {
+    const k = hold(t, 60, 2350, 440, 440)
+    p.spin = side * .6 * k
+    p.turn += side * 1.4 * k
+    p.leanZ -= side * .05 * k
+    p.tail += .6 * Math.sin(t / 46) * hold(t, 600, 2000, 160, 260)
+    p.gazeX += side * .7 * k
+    p.hum = hold(t, 480, 1000, 120, 200)
+    p.open = said
+    ears(p, .1 * beat(t, 560, 160))
+  } },
+} satisfies Record<string, Act>
+export type ActName = keyof typeof acts
+const act = (name: ActName): Act => acts[name]
+
+export const reactions = ['wow', 'cheer', 'admire', 'bare', 'wish', 'twirl', 'boop', 'dizzy'] as const satisfies readonly ActName[]
+export type Reaction = typeof reactions[number]
+
+export interface Scene {
+  /** The expression the player chose. She always returns to it. */
+  resting: string
+  accessory: string
+  /** Turntable yaw in degrees, and its speed. */
+  yaw: number
+  spin: number
+  /** Where the cursor is from her face, from -1 to 1 each way. */
+  look?: { x: number; y: number }
+  /** False with reduced motion, effects off or an explicit pause. */
+  animated: boolean
+}
+
+export interface Voice {
+  /** Speaks if sound is on, and returns the delay in ms until it is heard. */
+  say(line: Line, startIn: number, idle: boolean): number
+}
+
+// Reduced motion swaps her face for a moment and moves nothing else.
+const stillMs = 1100
+
+function rest(p: Pose, resting: string, k = 1) {
+  if (resting === 'wink') p.arcR = Math.max(p.arcR, k)
+  if (resting === 'wow') {
+    p.wide = Math.max(p.wide, .8 * k)
+    p.stars = Math.max(p.stars, k)
+    p.wow = Math.max(p.wow, k)
+    p.open = Math.max(p.open, .45 * k)
+  }
+}
+
+/** Decides what Pip is doing on each frame. It holds no timers, so a hidden
+ * or paused page stops her where she is and nothing queues up behind it. */
+export function performer(voice: Voice, random: () => number = Math.random) {
+  let clock = 0
+  let current: { name: ActName; age: number; side: 1 | -1; spoke: number; idle: boolean } | undefined
+  let nextIdle = 2600, quietUntil = 0, sinceTouch = 0
+  let nextBlink = 1400, again = false
+  let previous: ActName | undefined
+  let shown: Pose = { ...still }, blendFrom: Pose | undefined, blendAge = 0
+  let gazeX = 0, gazeY = 0, drag = 0
+
+  function leave() {
+    // A twirl cut short takes the short way back to the front.
+    blendFrom = { ...shown, spin: shown.spin - Math.PI * 2 * Math.round(shown.spin / Math.PI / 2) }
+    blendAge = 0
+  }
+
+  function start(name: ActName, idle: boolean, animated: boolean, side: 1 | -1 = random() < .5 ? -1 : 1) {
+    const { line, at = 0 } = act(name)
+    // Idle chatter is occasional. She acts in silence the rest of the time.
+    const speaks = line && (!idle || clock >= quietUntil)
+    const delay = speaks ? Math.min(140, Math.max(0, voice.say(line, animated ? at : 0, idle))) : 0
+    if (speaks) quietUntil = clock + 24000 + 16000 * random()
+    current = { name, age: -delay, side, spoke: at, idle }
+    leave()
+    previous = name
+  }
+
+  function chooseIdle(scene: Scene): ActName {
+    const away = Math.cos(scene.yaw * Math.PI / 180) < -.3
+    const pool: ActName[] = away ? ['peek', 'peek', 'wiggle', 'twitch']
+      : ['glance', 'glance', 'twitch', 'wonder', 'wiggle', 'wave', 'hiccup', 'stretch']
+    if (!away && scene.accessory !== 'none' && scene.accessory !== 'scarf') pool.push('show', 'show')
+    const fresh = pool.filter(name => name !== previous)
+    return fresh[Math.min(fresh.length - 1, Math.floor(random() * fresh.length))]
+  }
+
+  function react(name: Reaction, animated: boolean) {
+    // A poke or a spin never interrupts her delight at a new outfit.
+    const busy = current && !current.idle && current.age < act(current.name).ms * .6
+    if (busy && (name === 'boop' || name === 'dizzy')) return false
+    start(name, false, animated)
+    touch()
+    return true
+  }
+
+  /** The player is busy with her. Let them look before she starts something. */
+  function touch() {
+    sinceTouch = 0
+    nextIdle = Math.max(nextIdle, clock + 3200)
+    if (current?.idle) {
+      current = undefined
+      leave()
+    }
+  }
+
+  function motionless(scene: Scene, ms: number) {
+    const p = { ...still }
+    if (current && !current.idle) {
+      current.age += ms
+      if (current.age < stillMs) {
+        const { play, peak } = act(current.name)
+        const sampled = { ...still }
+        play(peak, sampled, current.side, .7)
+        for (const key of expression) p[key] = sampled[key]
+        shown = p
+        return p
+      }
+    }
+    current = undefined
+    rest(p, scene.resting)
+    shown = p
+    return p
+  }
+
+  function advance(ms: number, scene: Scene): Pose {
+    clock += ms
+    if (!scene.animated) return motionless(scene, ms)
+    sinceTouch += ms
+    if (current) {
+      current.age += ms
+      if (current.age >= act(current.name).ms) {
+        current = undefined
+        // Left alone for a while, she settles down.
+        nextIdle = clock + (sinceTouch > 60000 ? 11000 : 4200) + 5200 * random()
+      }
+    } else if (clock >= nextIdle && !scene.spin) {
+      const name = chooseIdle(scene)
+      // Over the shoulder that is nearer to the player.
+      start(name, true, true, name !== 'peek' ? undefined : Math.sin(scene.yaw * Math.PI / 180) > 0 ? -1 : 1)
+    }
+
+    const p = { ...still }
+    const breath = clock / 1000
+    p.lift = .085 * Math.sin(breath * 2.1)
+    p.sway = .035 * Math.sin(breath * 1.3)
+    p.leanZ = .012 * Math.sin(breath * 1.3 + .8)
+    p.stretch = .008 * Math.sin(breath * 2.1 - .9)
+    p.pawLY = .07 * Math.sin(breath * 2.1 - .9)
+    p.pawRY = .07 * Math.sin(breath * 2.1 - 1.5)
+    p.earL = .018 * Math.sin(breath * 1.7)
+    p.earR = .022 * Math.sin(breath * 1.5 + 1)
+    p.tail = .05 * Math.sin(breath * 2.6)
+    p.breeze = .28 + .08 * Math.sin(breath * .9)
+
+    if (current) {
+      const { line, play } = act(current.name)
+      const said = line ? mouthAt(line, current.age - current.spoke) : 0
+      play(Math.max(0, current.age), p, current.side, said)
+    }
+    const calm = current ? 1 - Math.max(p.arcL, p.laugh, p.wow, p.hum, p.wide) : 1
+    rest(p, scene.resting, ease(calm * 2 - .5))
+
+    // Eye contact while she faces the player, then a little of the head follows.
+    const turn = ((scene.yaw + 180) % 360 + 360) % 360 - 180
+    const facing = ease((95 - Math.abs(turn)) / 40)
+    const wantX = (scene.look?.x ?? 0) * facing - Math.max(-.7, Math.min(.7, turn / 60)) * facing
+    const wantY = (scene.look?.y ?? 0) * facing
+    const follow = 1 - Math.exp(-ms / 130)
+    gazeX += (wantX - gazeX) * follow
+    gazeY += (wantY - gazeY) * follow
+    const free = current && !current.idle ? .25 : 1
+    p.gazeX = Math.max(-1, Math.min(1, p.gazeX + .8 * gazeX * free))
+    p.gazeY = Math.max(-1, Math.min(1, p.gazeY + .8 * gazeY * free))
+    p.turn += .17 * gazeX * free
+    p.nod -= .09 * gazeY * free
+
+    // Ears and scarf trail behind a spin and swing back when it stops.
+    drag += (Math.max(-1, Math.min(1, scene.spin / 420)) - drag) * (1 - Math.exp(-ms / 95))
+    p.earL += .2 * drag
+    p.earR += .2 * drag
+    p.foldL += .1 * Math.abs(drag)
+    p.foldR += .1 * Math.abs(drag)
+    p.breeze += 1.3 * Math.abs(drag)
+    p.pawLX -= .22 * Math.abs(drag)
+    p.pawRX += .22 * Math.abs(drag)
+
+    if (clock >= nextBlink) {
+      const age = clock - nextBlink
+      const k = beat(age, 75, 75)
+      p.shutL = Math.max(p.shutL, k)
+      p.shutR = Math.max(p.shutR, k)
+      if (age > 150) {
+        again = !again && random() < .22
+        nextBlink = clock + (again ? 90 : 2100 + 3400 * random())
+      }
+    }
+
+    if (blendFrom) {
+      blendAge += ms
+      // Her head takes longer to come back from over her shoulder.
+      const k = ease(blendAge / (110 + 140 * Math.abs(blendFrom.turn)))
+      for (const key of Object.keys(p) as (keyof Pose)[]) p[key] = blendFrom[key] + (p[key] - blendFrom[key]) * k
+      if (k === 1) blendFrom = undefined
+    }
+    shown = p
+    return p
+  }
+
+  return {
+    react, touch, advance,
+    get doing() { return current?.name },
+  }
+}
+
+export type Performer = ReturnType<typeof performer>
+
+export type Appearance = Omit<Look, 'name'>
+/** What Pip wears, with her reaction if the player just changed it. */
+export type Outfit = Appearance & { reaction?: Reaction }
+
+/** Which reaction suits an edit. Undefined when nothing visible changed. */
+export function reactionTo(before: Appearance, after: Appearance): Reaction | undefined {
+  if (before.accessory !== after.accessory) return after.accessory === 'none' ? 'bare' : 'wow'
+  if (before.palette !== after.palette) return 'admire'
+  if (before.expression !== after.expression) return after.expression === 'wow' ? 'wow' : 'cheer'
+}

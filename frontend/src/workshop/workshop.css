@@ -1,0 +1,160 @@
+/* The turntable and the reward shelf. The editor's own styles are in
+   workshop-preview/workshop.css, whose colours and containers these share. */
+.dd-workshop {
+  & .dw-canvas { width: 100%; aspect-ratio: 1; }
+  & .dw-canvas:empty { display: none; }
+  & .dw-canvas canvas { display: block; width: 100%; height: 100%; }
+
+  /* The 3D stage brings its own plinth and shadow. */
+  &.dw-live :is(.dw-flat, .dw-plinth) { display: none; }
+  &.dw-live .dw-portrait { top: 50%; width: 100%; filter: none; }
+  &.dw-live .dw-mini .dw-portrait { width: 80px; }
+  &.dw-live .dw-scene {
+    width: min(100%, 39em, max(22em, 60svh));
+    scroll-margin-top: calc(var(--dd-workshop-top, 0px) + .5em);
+  }
+
+  & .dw-pad {
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    border-radius: 1.6em;
+    cursor: grab;
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  & .dw-pad:active { cursor: grabbing; }
+  & .dw-pad:focus-visible { outline: 3px solid white; outline-offset: -3px; }
+  & .dw-hint {
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: 94%;
+    padding: .2em .9em;
+    border-radius: 1em;
+    background: #071229c4;
+    color: var(--dw-muted);
+    font-size: .82em;
+    pointer-events: none;
+  }
+  & .dw-hint.dw-done { visibility: hidden; }
+
+  & .dw-controls { width: 100%; }
+  & .dw-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: .5em;
+  }
+  & .dw-views { display: flex; min-width: 0; }
+  & .dw-tools button {
+    padding: .3em .8em;
+    min-height: 44px;
+    font-size: .88em;
+    background: #14234a;
+    border-color: #4a639a;
+    box-shadow: none;
+  }
+  & .dw-views button { border-radius: 0; margin-inline-start: -1px; }
+  & .dw-views button:first-child { border-radius: .82em 0 0 .82em; margin: 0; }
+  & .dw-views button:last-child { border-radius: 0 .82em .82em 0; }
+  & .dw-tools button[aria-pressed="true"] {
+    position: relative;
+    background: #134362;
+    border-color: var(--dw-cyan);
+    color: #ccfffb;
+  }
+  & .dw-tools button:focus-visible { z-index: 1; }
+  & .dw-tools svg { width: 1.2em; height: 1.2em; }
+
+  /* A reward on trial must not look like one she owns. */
+  &.dw-trying .dw-halo { filter: grayscale(.85); opacity: .5; }
+  &.dw-trying .dw-pad { box-shadow: inset 0 0 0 2px #071229; outline: 2px dashed var(--dw-amber); outline-offset: -2px; }
+  &.dw-trying .dw-pad:focus-visible { outline: 3px solid white; outline-offset: -3px; }
+  & .dw-preview {
+    position: absolute;
+    z-index: 2;
+    top: .5em;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: .55em;
+    width: max-content;
+    max-width: 96%;
+    padding: .3em .4em .3em .9em;
+    border: 1px solid var(--dw-amber);
+    border-radius: 2em;
+    background: #101a38f2;
+    color: var(--dw-amber);
+    font-size: .92em;
+    font-weight: 800;
+  }
+  & .dw-preview button { min-height: 44px; padding: .2em 1em; border-radius: 2em; color: white; box-shadow: none; }
+
+  & .dw-rewards { min-width: 0; }
+  & .dw-shelf {
+    padding: .85em .95em;
+    border: 1px dashed #51689b;
+    border-radius: 1em;
+    background: #0c163266;
+  }
+  & .dw-shelf h2 { margin: 0; line-height: 1.4; }
+  & .dw-shelf h2 .dw-icon { color: var(--dw-amber); }
+  & .dw-note { margin: .15em 0 .4em; color: var(--dw-muted); font-size: .84em; line-height: 1.5; text-wrap: pretty; }
+  & .dw-note:empty { display: none; }
+  & .dw-shelf ul { display: grid; margin: 0; padding: 0; list-style: none; }
+  & .dw-shelf li {
+    position: relative;
+    display: grid;
+    grid-template-columns: 3.9em minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .2em .8em;
+    padding-block: .5em;
+  }
+  & .dw-shelf li + li { border-top: 1px solid #33487399; }
+  & .dw-prize { display: flex; justify-content: center; }
+  & .dw-shelf li:not([data-state="owned"]) .dw-prize { opacity: .62; filter: saturate(.55); }
+  & .dw-lock {
+    position: absolute;
+    left: 2.6em;
+    bottom: .35em;
+    padding: .18em;
+    border-radius: 50%;
+    background: #0b1530;
+    color: var(--dw-amber);
+  }
+  & .dw-shelf strong { display: block; line-height: 1.3; }
+  & .dw-shelf small { display: block; color: var(--dw-muted); font-size: .82em; line-height: 1.45; }
+  & .dw-shelf small b { color: #dce8ff; }
+  & .dw-shelf [data-state="owned"] small b { color: var(--dw-cyan); }
+  & .dw-shelf button { min-height: 44px; padding: .3em .9em; font-size: .88em; }
+
+  @media (hover: hover) {
+    & :is(.dw-tools, .dw-shelf, .dw-preview) button:not([aria-disabled="true"]):hover { border-color: white; filter: brightness(1.13); }
+  }
+  @container dw-form (width < 21em) {
+    & .dw-shelf li { grid-template-columns: 3.9em minmax(0, 1fr); }
+    & .dw-shelf button { grid-column: 2; justify-self: start; }
+  }
+  @container dw-view (width < 53em) {
+    &.dw-live .dw-scene { width: min(94%, 25em, 50svh); }
+    & .dw-controls { justify-self: center; }
+  }
+  @container dw-view (width < 25em) {
+    & .dw-views { width: 100%; }
+    & .dw-views button { flex: 1; padding-inline: .2em; }
+  }
+
+  @media (forced-colors: active) {
+    & .dw-canvas, & .dw-prize { forced-color-adjust: none; }
+    & .dw-tools button[aria-pressed="true"] { border: 2px solid Highlight; }
+    & :is(.dw-hint, .dw-preview, .dw-lock) { background: Canvas; }
+  }
+}

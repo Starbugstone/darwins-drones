@@ -2,7 +2,9 @@
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, toRef, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { profile, type Preferences } from './guest'
-import { portraitLabel, sameAppearance } from './bot-ui/look'
+import { portraitLabel } from './bot-ui/look'
+import { useTrainingLook } from './bot-ui/trainingLook'
+import { useAccess } from './workshop/entitlements'
 import { groupOrigins } from './bot-ui/group'
 import type { Run } from './types'
 import { inProgress } from './performance/throughput'
@@ -41,7 +43,7 @@ import { saveLabel } from './shell/saveLabel'
 const props = withDefaults(defineProps<Preferences & { use2d?: boolean; health?: boolean; displayOpen?: boolean }>(), { health: true })
 const emit = defineEmits<{ renderer: [mode?: StageRenderer] }>()
 const session = useSession()
-const { config, visible, look } = storeToRefs(session)
+const { config, visible } = storeToRefs(session)
 const controls = ref<InstanceType<typeof RunControls>>()
 const setup = ref<InstanceType<typeof Setup>>()
 async function recover() {
@@ -55,9 +57,9 @@ watch(() => config.value.population, population => {
   if (visible.value > population) session.setVisible(population)
 })
 
-const workshop = ref(profile.read().look)
+const savedLook = ref(profile.read().look)
+const { look, matchesWorkshop, applyWorkshop } = useTrainingLook(session, savedLook, useAccess())
 const portraitAlt = computed(() => portraitLabel(look.value, props.lang))
-const matchesWorkshop = computed(() => workshop.value && sameAppearance(workshop.value, look.value))
 const showRays = ref(false)
 const showTrail = ref(true)
 const open = ref(true)
@@ -67,7 +69,7 @@ document.addEventListener('visibilitychange', refreshVisibility)
 onBeforeUnmount(() => document.removeEventListener('visibilitychange', refreshVisibility))
 onActivated(() => {
   open.value = true
-  workshop.value = profile.read().look
+  savedLook.value = profile.read().look
   refreshVisibility()
 })
 onDeactivated(() => {
@@ -373,8 +375,8 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
         </div>
         <div v-show="shownPanel === 'bot'" id="panel-bot" role="tabpanel" aria-labelledby="tab-bot">
           <BotMemory ref="botPanel" :lang @resume="recover" @released="released" @tab-only="controls?.focus()">
-            <button v-if="workshop" type="button" class="apply-look" data-testid="bot-look"
-              :disabled="!session.available" :aria-disabled="!!matchesWorkshop" @click="session.applyLook(workshop)">
+            <button v-if="savedLook" type="button" class="apply-look" data-testid="bot-look"
+              :disabled="!session.available" :aria-disabled="matchesWorkshop" @click="applyWorkshop">
               <Icon v-if="matchesWorkshop" name="check" />{{ matchesWorkshop ? t.applied : t.apply }}
             </button>
           </BotMemory>

@@ -13,15 +13,28 @@
       });
   }
 
+  // Match workshop/entitlements.ts. A saved slug is data, never a grant.
+  function wellFormed(value) {
+    return typeof value === "string" && /^[a-z][a-z0-9-]{0,39}$/.test(value);
+  }
+
   function normalizeLook(look) {
     if (!exact(look, ["name", "palette", "accessory", "expression"])
-      || !["sunrise", "lagoon", "orchid", "mint"].includes(look.palette)
-      || !["none", "beret", "bow", "crown"].includes(look.accessory)
-      || !["smile", "wink", "wow"].includes(look.expression)) return null;
+      || !wellFormed(look.palette) || !wellFormed(look.accessory) || !wellFormed(look.expression)) return null;
     const name = normalizeName(look.name);
     // Workshop rejects all format characters, including those trim() removes.
     if (!name || /\p{Cf}/u.test(look.name)) return null;
     return { ...look, name };
+  }
+
+  // The standalone profile has no account provider.
+  function starterLook(look) {
+    return {
+      name: look.name,
+      palette: ["sunrise", "lagoon", "orchid", "mint"].includes(look.palette) ? look.palette : DEFAULT_LOOK.palette,
+      accessory: ["none", "beret", "bow", "crown"].includes(look.accessory) ? look.accessory : DEFAULT_LOOK.accessory,
+      expression: ["smile", "wink", "wow"].includes(look.expression) ? look.expression : DEFAULT_LOOK.expression
+    };
   }
 
   // Only the guest alias may be empty. Check controls before trimming tabs or newlines.
@@ -187,6 +200,7 @@
       palette: "Palette", accessory: "Accessory", expression: "Expression",
       sunrise: "Sunrise", lagoon: "Lagoon", orchid: "Orchid", mint: "Mint",
       none: "None", beret: "Beret", bow: "Bow", crown: "Crown",
+      scarf: "Blue striped scarf", goggles: "Flight goggles", laurel: "Laurel wreath",
       smile: "Smile", wink: "Wink", wow: "Surprise"
     },
     fr: {
@@ -210,6 +224,7 @@
       palette: "Palette", accessory: "Accessoire", expression: "Expression",
       sunrise: "Aurore", lagoon: "Lagon", orchid: "Orchidée", mint: "Menthe",
       none: "Aucun", beret: "Béret", bow: "Nœud", crown: "Couronne",
+      scarf: "Écharpe bleue rayée", goggles: "Lunettes de vol", laurel: "Couronne de laurier",
       smile: "Sourire", wink: "Clin d’œil", wow: "Surprise"
     }
   };
@@ -298,7 +313,7 @@
       status.classList.toggle("dp-error", Boolean(warning));
       status.textContent = t[warning] || t[message] || "";
 
-      const look = profile.look || { ...DEFAULT_LOOK };
+      const look = (ctx.shownLook || starterLook)(profile.look || DEFAULT_LOOK);
       const illustrated = typeof globalThis.DDLook?.render === "function";
       find("section").dataset.palette = look.palette;
       find(".dp-caption bdi").textContent = look.name;
@@ -308,7 +323,7 @@
       find(".dp-accessory").textContent = t[look.accessory];
       find(".dp-expression").textContent = t[look.expression];
       // Keep user text out of decorative HTML, even if a renderer includes a title.
-      portrait.innerHTML = illustrated ? globalThis.DDLook.render({ ...look, name: DEFAULT_LOOK.name })
+      portrait.innerHTML = illustrated ? globalThis.DDLook.render({ ...look, name: DEFAULT_LOOK.name }, look.accessory)
         : '<img src="../arcade/art/pip.webp" alt="" width="1152" height="1152">';
     }
 

@@ -4,7 +4,7 @@ import { useSession } from '../session'
 import { botName, canRetrySave, needsReload, screensFor } from '../bot-ui/memory'
 import type { Lang } from '../types'
 import Portrait from '../shell/Portrait.vue'
-import { namedLook, portraitLabel } from '../bot-ui/look'
+import { guestLook, portraitLabel } from '../bot-ui/look'
 import AccountInvite from '../shell/AccountInvite.vue'
 import BotChooser from '../shell/BotChooser.vue'
 import BotLibrary from '../shell/BotLibrary.vue'
@@ -19,6 +19,7 @@ const emit = defineEmits<{ resume: []; released: []; tabOnly: [] }>()
 const session = useSession()
 const bot = computed(() => session.memory.selected)
 const slot = computed(() => session.guestSlot)
+const guestPortrait = computed(() => slot.value && bot.value && guestLook(bot.value.name, bot.value.look))
 const guest = useGuestView()
 const editing = ref(false)
 const draft = ref('')
@@ -174,7 +175,7 @@ watch(() => session.active, () => { editing.value = false })
     <h3 v-else id="memory-title">{{ guest.status === 'empty' ? t.fresh : t.yours }}</h3>
     <div v-if="slot && bot" class="bot" data-testid="bot-current" :data-id="bot.id">
       <!-- Phones hide the dock's portrait, so this one carries the description there. -->
-      <Portrait :look="namedLook(bot.name, bot.look)" :label="portraitLabel(namedLook(bot.name, bot.look), lang)" />
+      <Portrait v-if="guestPortrait" :look="guestPortrait" :label="portraitLabel(guestPortrait, lang)" />
       <span><strong><bdi>{{ bot.name }}</bdi></strong> <code>#{{ bot.id.slice(-6) }}</code>
         <small>{{ screensFor(bot.total) }} {{ t.screens }}<em v-if="unsaved.includes(bot.id)"> · {{ t.unsaved }}</em></small></span>
       <RouterLink :to="{ name: 'bot' }" data-testid="bot-inspect">{{ t.brain }}</RouterLink>

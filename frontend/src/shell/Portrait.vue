@@ -3,12 +3,17 @@ import { computed } from 'vue'
 import pip from '../../../arcade/art/pip.webp'
 import { namedLook, sameAppearance } from '../bot-ui/look'
 import type { Look } from '../guest'
+import { shownLook, useAccess } from '../workshop/entitlements'
 
 const props = defineProps<{ look?: Look; label?: string }>()
+const access = useAccess()
 const standard = namedLook('Pip')
 // The name never enters the trusted decorative SVG.
-const art = computed(() => !props.look || sameAppearance(props.look, standard)
-  ? undefined : globalThis.DDLook.render(namedLook('', props.look)))
+const art = computed(() => {
+  if (!props.look) return
+  const look = shownLook(props.look, access.value)
+  if (!sameAppearance(look, standard)) return globalThis.DDLook.render(namedLook('', look), look.accessory)
+})
 </script>
 
 <template>

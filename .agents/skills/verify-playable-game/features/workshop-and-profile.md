@@ -5,6 +5,8 @@ Workshop changes how Pip looks. Profile holds a guest nickname that can be remem
 ## Sub-features
 
 - `look-edit` edits and applies a look.
+- `look-turn` shows Pip in 3D and lets the player turn her. She idles, looks at the cursor and reacts to each change.
+- `look-rewards` lists the rewards. A locked one can only be previewed.
 - `look-use` puts the look on the bot.
 - `account-preview` says that accounts are not open yet and what they will add.
 - `profile-edit` sets a nickname.
@@ -23,13 +25,48 @@ Preconditions: the baseline.
 
 - **Edit a look and nickname.** Run `"$G" offline "$RUN" desktop`. It saves the look `Nova` with the `Lagoon` palette and the nickname `Orion`, and both headings update.
 - **Use the look.** The same drive returns to `Training` and chooses `Use workshop look` in the `Bot` panel. The portrait changes. The bot keeps its name, ID, scores and open recording.
+- **Turn Pip.** No drive does this. Open `#/workshop` in a browser with WebGL 2 and check these by hand.
+  - Drag across `[data-testid="turntable"]`, flick it, and use the arrow keys, `Home` and `Enter`. The `view-front`, `view-side`, `view-back`, `view-top` and `view-under` buttons follow. On a phone, a vertical swipe still scrolls the page.
+  - Choose an accessory, a colour and an expression, then `None`, `Undo edits` and save. Each visible change gets its own reaction with a happy sound or a wow, from the first click on. `[data-testid="workshop-sound"]` mutes only this page. `[data-testid="workshop-pause"]` stops everything but turning by hand.
+  - Turn on `Reduced motion`. Nothing moves by itself, and a change only swaps her face for a moment. Turn on `Use 2D graphics`. The flat portrait replaces the turntable and still answers with sound.
+- **Preview a reward.** No drive does this. No reward can be earned yet, with or without an account. Each card in `[data-testid="rewards"]` has `data-state="locked"` and says `Not available yet`. Choose `[data-testid="try-scarf"]`. Pip wears it under `Preview only` with a curious hum instead of a cheer, and `[data-action="save-look"]` still saves the real look. With accounts, a signed-in player with the guest bot open sees `locked` cards and a note that rewards are for private bots. `input[name="accessory"][value="scarf"]` never appears. A look that was saved with the scarf is drawn in her own red one and keeps the value. The red scarf is part of every starter look and has no card.
 - **Read about accounts.** The same drive follows the invitation to `Profile`. There is no form to fill in.
-- **Use the look from Workshop.** No drive chooses `Put this look on`. Try it by hand if you change it.
+- **Use the look from Workshop.** No drive chooses `[data-testid="hub-look"]`. Try it by hand if you change it. The bot in the header changes and Pip cheers. The button also works on a guest's free place, before the first bot exists. It is missing when the bot's save couldn't be opened.
 - **Remember and forget a profile.** No game drive does this. The [offline preview checks](../../../../preview-checks/README.md) cover the same editors on their standalone pages. Try it by hand in the game if you change it.
 - **Proof.** Check `finished: true` and the `look` text in `offline-desktop/journey/report.json`. The drive takes no Workshop or Profile screenshot, so open both by hand after a visual change.
 
+## Pictures of Pip in 3D
+
+A unit test can't tell you whether she looks right. After a change to her shape, paint, poses or stage, take these pictures and open every one. Use a desktop window of 1280 by 800, and phones of 390 by 844 and 320 by 640 with touch and a pixel ratio of 3. Keep the script outside the checkout, and start Chromium as the other drives do.
+
+Freeze the page's clock to catch an exact moment. Call `page.clock.install()` before you open the page and `page.clock.pauseAt()` once she is on the turntable, then step with `page.clock.runFor(ms)`. Mute the Workshop first, because her pose waits for the speaker. Replace `Math.random` with a seeded one so that the idles repeat.
+
+| Set | Pictures | Look for |
+| --- | --- | --- |
+| Looks at rest | Each starter accessory in `Sunrise` from `view-front`, `view-side`, `view-back`, `view-top` and `view-under`. The other three colours from the front, back and below. Each expression from the front on both phones | Eyes and mouth read at arm's length. Every accessory and colour can be told apart from behind. Nothing floats, flickers or cuts through her head or ears |
+| Rewards on trial | `try-goggles` and `try-laurel` from the front and back. `try-scarf` from all five views, each beside accessory `None` from the same view | The dashed frame and `Preview only` leave her face and the reward in view. Her own red scarf and the locked blue one can't be mistaken for each other |
+| Reactions | The ages below, from the front. Repeat accessory at 330 ms and save at 980 ms from the back | Her face matches the sound. Hats land on her head |
+| Idles | One picture every 500 ms for two minutes, from the front and again from the back | At least five different idles. From behind she looks over her shoulder far enough to show her face |
+
+Ages are in milliseconds after the click.
+
+| Change | Ages |
+| --- | --- |
+| Accessory on, or the `Surprise` expression | 120, 330, 950 |
+| Accessory `None` | 300, 860 |
+| Colour | 240, 590, 940 |
+| Another expression, or `Put this look on` | 230, 380, 590 |
+| Save | 490, 980 |
+| Locked reward on trial | 420 |
+| Tap | 90, 160 |
+| Wild spin | 420, 1100 |
+
+The first idle starts after about 2.6 seconds. Play the page at normal speed as well, with sound, to judge the voice and to measure frame times. The frozen clock says nothing about either.
+
 ## Gotchas
 
+- Only a server grant with the exact reason in [entitlements.ts](../../../../frontend/src/workshop/entitlements.ts) unlocks a reward. No reason is set, so even an old grant for the scarf stays locked. Don't add one before its milestone is agreed. A save, an import or browser storage never unlocks anything. After sign-out the saved look keeps its value and is drawn with a starter.
+- While a saved look has an accessory the player can't wear, `Put this look on` leaves the bot's own accessory alone.
 - The editors live in `workshop-preview/` and `profile-preview/`. A change there reaches the game, so test both.
 - The pages in those folders are previews. A pass there does not show that the game uses the result.
 - On the web, `requests` only opens both pages and checks that their fonts and pictures load. The editor pictures are inside the page and its script, so the build stops if one becomes a separate file.

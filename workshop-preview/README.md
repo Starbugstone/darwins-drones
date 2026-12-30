@@ -19,6 +19,20 @@ The optional store exposes synchronous `read() → { alias, look, persistent }` 
 
 If saving fails, the preview stays intact. Profile shows the on-device save options. If the store falls back to session mode, the player must choose **Apply look** to use the preview in that session.
 
+### Rewards and the turntable
+
+Starter looks need no host support. The game adds the rest through optional context fields, which the editor reads on every `refresh()` and edit.
+
+| Field | Use |
+| --- | --- |
+| `earned` | Accessories the server granted to this player. Only these join the four starter choices. The game's list is empty until a reward can be earned. |
+| `shownLook(look)` | Returns the look to draw. Without it, a rewarded or unknown value is drawn as the starter for its slot. The saved value stays as it is. |
+| `onLook(look, change)` | Called with the drawn look. `change` is `open`, `edit`, `undo` or `save`. Typing a name doesn't call it. |
+
+When `earned` loses an item, an unsaved pick of it returns to the last saved accessory.
+
+`mount()` also returns `places`, the elements where a host can add its own view. `controls` and `rewards` take up no room while they're empty. The game puts its [turntable](../frontend/src/workshop/Turntable.vue) in `scene`, `portrait` and `controls`, and its [reward shelf](../frontend/src/workshop/RewardShelf.vue) in `rewards`. `DDWorkshop.artwork(group, value)` and `DDWorkshop.label(lang, value)` give the picture and name of each choice.
+
 The companion `globalThis.DDLook.render(look)` supplies decorative markup inside a square. The workshop moves the same portrait to the nameplate when the large display scrolls above the viewport. The accessible caption includes the current name. Only the appearance details are live so typing keeps the caption current without repeating every selection.
 
 Names use 1–24 Unicode code points after trimming and NFC normalization. The editor rejects control and format characters, isolated surrogates, and line and paragraph separators. This excludes invisible joiners in some combined emoji, while individual emoji such as 🌟 are fine.

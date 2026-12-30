@@ -12,7 +12,11 @@
   };
   let instance = 0;
 
-  function render(look) {
+  // Only game callers pass the accessory approved for display. A saved
+  // look on its own (including in the standalone previews) gets starters.
+  function render(look, allowedAccessory) {
+    const reward = allowedAccessory === look?.accessory ? allowedAccessory : undefined;
+    const knit = reward === 'scarf';
     const key = look?.palette;
     const tones = typeof key === 'string' && Object.hasOwn(palettes, key)
       ? palettes[key] : palettes.sunrise;
@@ -37,7 +41,8 @@
     const honey = radial(.38, -.12, 1.16, ...tones);
     const cheek = radial(.44, -.12, 1.13, ...tones);
     const inside = radial(.4, 0, 1, 'ffc196', 'ff7a66', 'ec3c58');
-    const berry = radial(.55, -.08, 1.1, 'ffb49a', 'ff476b', 'ee084b', 'a60049', '570747');
+    const berry = knit ? radial(.55, -.08, 1.1, '4597ca', '285890', '132e60', '0a1643')
+      : radial(.55, -.08, 1.1, 'ffb49a', 'ff476b', 'ee084b', 'a60049', '570747');
     const gold = linear('ffffbf', 'ffdb4b', 'ffae14', 'eb6910');
     const ice = linear('ecffff', '6efffa', '35eaff', '518aff');
     const glass = radial(.48, .54, .62, '040333', '100747', '20106b', '573097');
@@ -74,15 +79,30 @@
       <path fill="none" stroke="#fff" opacity=".78" stroke-width="9" d="M637 137Q712 93 771 117"/>
       <path fill="none" stroke="#baffff" stroke-width="10" d="M819 150Q865 225 844 289"/>`;
 
+    function pom(x, y) {
+      return `<g transform="translate(${x} ${y})">
+        <circle r="49" fill="${shine}" stroke="${ink}" stroke-width="11"/>
+        <path stroke="#fff" stroke-width="10" d="M-31-9Q-25-27-4-31M-13 0Q-7-12 9-16"/>
+        <path stroke="#e9b875" stroke-width="9" d="M1 30Q24 29 31 7"/>
+      </g>`;
+    }
+
     const scarf = `
       <path stroke="${ink}" stroke-width="12" fill="${berry}"
-        d="M690 790C815 716 847 796 997 759L1046 717C910 757 977 635 817 652L687 700Z"/>
-      <path fill="#ffb84d" d="M921 710Q945 752 959 765L980 761Q940 730 938 718ZM952 725L991 758 1002 750 965 727Z"/>
+        d="M690 790C815 716 847 796 997 759L1046 717C910 757 977 635 817 652L687 700Z"/>${knit ? `
+      <path fill="${ice}" d="M832 651Q867 696 853 760L890 765Q905 699 870 655Z"/>
+      <path fill="${shine}" d="M909 672Q931 710 924 767L949 766Q957 727 935 696Z"/>
+      ${pom(1026, 742)}` : `
+      <path fill="#ffb84d" d="M921 710Q945 752 959 765L980 761Q940 730 938 718ZM952 725L991 758 1002 750 965 727Z"/>`}
       <path stroke="${ink}" stroke-width="12" fill="${berry}"
-        d="M732 624C789 538 883 529 939 560 988 588 1013 509 1076 494 1121 639 1000 719 922 690 859 667 825 638 745 703Z"/>
+        d="M732 624C789 538 883 529 939 560 988 588 1013 509 1076 494 1121 639 1000 719 922 690 859 667 825 638 745 703Z"/>${knit ? `
+      <path fill="${ice}" d="M848 549Q823 600 830 658L875 669Q862 607 891 548ZM971 568Q978 624 1009 675L1047 640Q1014 598 1010 543Z"/>
+      <path fill="${shine}" d="M917 555Q894 624 912 686L943 693Q923 635 946 564Z"/>
+      <path stroke="#83daff" stroke-width="8" d="M803 570Q847 538 897 554"/>
+      ${pom(1060, 532)}` : `
       <path fill="#ffb951" d="M998 549L1015 534Q1034 575 1071 610L1055 636Q1023 601 998 549ZM1024 526L1034 519Q1057 554 1084 578L1081 594Q1043 559 1024 526Z"/>
       <path fill="none" stroke="#ffb9ac" stroke-width="9" opacity=".72" d="M814 563Q874 534 934 566"/>
-      <path fill="#ffd7b1" d="M1037 528Q1054 512 1070 509 1064 520 1037 528"/>
+      <path fill="#ffd7b1" d="M1037 528Q1054 512 1070 509 1064 520 1037 528"/>`}
       <path fill="${cheek}" stroke="${ink}" stroke-width="12"
         d="M371 865Q349 1019 525 1003 683 988 657 839Z"/>
       <path fill="${glass}" stroke="${ink}" stroke-width="9" d="M403 966Q487 923 650 932 632 990 521 1004 440 1011 403 966Z"/>
@@ -93,9 +113,11 @@
       </g>
       ${glint(510, 1063, .92)}
       <path stroke="${ink}" stroke-width="12" fill="${berry}"
-        d="M375 803C340 805 332 842 350 859 340 940 548 894 641 870 709 899 762 820 687 757Z"/>
+        d="M375 803C340 805 332 842 350 859 340 940 548 894 641 870 709 899 762 820 687 757Z"/>${knit ? `
+      <path stroke="${ice}" stroke-width="24" d="M359 847Q492 870 712 818"/>
+      <path stroke="${shine}" stroke-width="13" d="M372 877Q501 899 693 845"/>` : `
       <path fill="#6c0646" d="M350 855Q412 860 504 843L543 859Q401 857 350 855"/>
-      <path fill="none" stroke="#ffa4b1" stroke-width="11" opacity=".83" d="M362 836Q370 825 405 824"/>`;
+      <path fill="none" stroke="#ffa4b1" stroke-width="11" opacity=".83" d="M362 836Q370 825 405 824"/>`}`;
 
     const faceShape = 'M143 601C136 489 238 435 398 414 560 392 638 425 648 551 662 674 577 726 413 750 219 777 150 727 143 601Z';
     const head = `
@@ -184,6 +206,38 @@
     }
 
     function accessory() {
+      if (reward === 'goggles') {
+        const amber = radial(.34, .18, .9, 'ffffda', 'ffca56', 'd56521', '692346', '341841');
+        const lens = `<circle r="88" fill="${gold}" stroke="${ink}" stroke-width="13"/>
+          <circle r="64" fill="${amber}" stroke="#743328" stroke-width="9"/>
+          <path stroke="#fff" stroke-width="15" d="M-42-9Q-33-40 0-43"/>
+          <path stroke="#ffe494" stroke-width="7" d="M10 46Q36 41 45 12"/>`;
+        return `<g transform="translate(431 304) rotate(-7)">
+          <path d="M-250 85Q-218-31 0-8T253 81" stroke="${ink}" stroke-width="73"/>
+          <path d="M-250 85Q-218-31 0-8T253 81" stroke="#753552" stroke-width="51"/>
+          <rect x="-49" y="-25" width="98" height="43" rx="19" fill="${gold}" stroke="${ink}" stroke-width="8"/>
+          <g transform="translate(-103 0)">${lens}</g><g transform="translate(103 0)">${lens}</g>
+        </g>`;
+      }
+      if (reward === 'laurel') {
+        const leaf = `<path d="M0 0Q-49-43 0-111Q49-46 0 0Z" fill="${gold}" stroke="#82332b" stroke-width="8"/>
+          <path d="M-7-25Q-16-50-3-80" stroke="#fff7ab" stroke-width="8"/>`;
+        const spray = `<path d="M0 0Q161 0 206-137" stroke="#a44418" stroke-width="24"/>
+          <path d="M0 0Q161 0 206-137" stroke="${gold}" stroke-width="12"/>
+          <g transform="translate(47 -3) rotate(5)">${leaf}</g>
+          <g transform="translate(50 0) rotate(101)">${leaf}</g>
+          <g transform="translate(116 -26) rotate(-9)">${leaf}</g>
+          <g transform="translate(124 -23) rotate(79)">${leaf}</g>
+          <g transform="translate(169 -70) rotate(-3)">${leaf}</g>
+          <g transform="translate(177 -76) rotate(59)">${leaf}</g>
+          <g transform="translate(190 -111) rotate(27)">${leaf}</g>`;
+        return `<g transform="translate(435 331) rotate(-7)">
+          ${spray}<g transform="scale(-1 1)">${spray}</g>
+          <circle r="51" fill="${gold}" stroke="${ink}" stroke-width="10"/>
+          <circle r="35" fill="${berry}" stroke="#a64531" stroke-width="6"/>
+          ${glint(-12, -16, .6)}
+        </g>`;
+      }
       switch (look?.accessory) {
         case 'beret': {
           const velvet = radial(.38, -.2, 1.15, 'b1b8ff', '7069f7', '4542b8', '21134e');

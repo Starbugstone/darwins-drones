@@ -14,8 +14,18 @@ function frame(mood: PipMood, ageMs: number): PipPerformance {
   return { mood, timeMs: 2000 + ageMs, ageMs, animated: true, ended: false, intensity: 1 }
 }
 
+it('gives each new accessory its own relief without changing the face', () => {
+  const outfits = ['none', 'scarf', 'goggles', 'laurel'].map(accessory => makePip({ ...look, accessory }, true, true))
+  const eyes = outfits.map(model => {
+    const eye = model.parts.find(part => part.joint === 'eyeL')!
+    return model.positions.slice(eye.start, eye.end).filter((_, i) => i % 3 !== 2)
+  })
+  expect(new Set(outfits.map(model => model.positions.length)).size).toBe(outfits.length)
+  for (const eye of eyes) expect(eye).toEqual(eyes[0])
+})
+
 it('keeps animated ears, paws, scarf and accessories inside the measured disc at every roll', () => {
-  for (const accessory of ['none', 'bow', 'crown', 'beret']) {
+  for (const accessory of ['none', 'bow', 'crown', 'beret', 'scarf', 'goggles', 'laurel']) {
     for (const expression of ['smile', 'wow', 'wink']) {
       const model = makePip({ ...look, accessory, expression }, true, true)
       const xyz = model.positions
@@ -114,23 +124,24 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it('shares one cropped set of parts between the fallback and portrait through seeks', () => {
+it.each(['bow', 'scarf', 'goggles', 'laurel'])('shares one set of %s parts between the fallback and portrait through seeks', accessory => {
+  const worn = { ...look, accessory }
   const ctx = { clearRect() {}, setTransform() {}, save() {}, restore() {}, transform: vi.fn(), drawImage: vi.fn() }
   const canvas = { width: 192, height: 192, getContext: () => ctx } as unknown as HTMLCanvasElement
   vi.stubGlobal('document', { createElement: () => canvas })
   const bake = vi.spyOn(mesh, 'rasterize').mockReturnValue(canvas)
-  const actor = pipActor(look)
+  const actor = pipActor(worn)
   const p = frame('surprised', 60)
   const pose = actor.frame(p)
   actor.image(pose)
   expect(bake).toHaveBeenCalledOnce()
   expect(ctx.transform.mock.calls).toEqual(actor.model.parts.flatMap(({ joint }) => pose[joint] ? [pose[joint]] : []))
   ctx.drawImage.mockClear()
-  drawPortrait(canvas, look, p)
+  drawPortrait(canvas, worn, p)
   expect(ctx.drawImage).toHaveBeenCalledOnce()
-  for (const mood of moods) drawPortrait(canvas, look, frame(mood, 0))
+  for (const mood of moods) drawPortrait(canvas, worn, frame(mood, 0))
   expect(bake).toHaveBeenCalledOnce()
-  expect(pipActor({ ...look, name: 'Nova' })).toBe(actor)
+  expect(pipActor({ ...worn, name: 'Nova' })).toBe(actor)
   expect(pipActor({ ...look, accessory: 'beret' })).not.toBe(actor)
 })
 
@@ -145,12 +156,13 @@ vi.mock('three', async original => ({
   },
 }))
 
-it('projects one sheet per look, then changes only the WebGL joint transforms in close-up', () => {
+it.each(['crown', 'scarf', 'goggles', 'laurel'])('projects one %s sheet, then changes only the WebGL joint transforms in close-up', accessory => {
+  render.mockClear()
   const surface = { style: {}, getContext: () => ({ isContextLost: () => false }) } as unknown as HTMLCanvasElement
   const copy = vi.fn()
   vi.stubGlobal('document', { createElement: () => ({ getContext: () => ({ drawImage: copy }) }) })
   const gpu = projection(surface)!
-  const actor = pipActor({ ...look, accessory: 'crown' })
+  const actor = pipActor({ ...look, accessory })
   gpu.model(actor.model)
   const tiles = pipSheet(actor.model)
   expect(copy).toHaveBeenCalledOnce()

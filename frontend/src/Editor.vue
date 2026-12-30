@@ -2,6 +2,7 @@
 import { onActivated, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { profile, type Look, type Preferences } from './guest'
+import { shownLook, useAccess } from './workshop/entitlements'
 
 const props = defineProps<Preferences>()
 const emit = defineEmits<{ saved: [] }>()
@@ -11,15 +12,16 @@ const root = ref<HTMLElement>()
 const store = Object.assign(Object.create(profile) as typeof profile, {
   saveLook(look: Look) { const result = profile.saveLook(look); emit('saved'); return result },
 })
-const context = { ...props, store }
+const access = useAccess()
+const context = { ...props, store, shownLook: (look: Look) => shownLook(look, access.value) }
 let mounted: ReturnType<typeof editor.mount>
 
 onMounted(() => { mounted = editor.mount(root.value!, context) })
 onActivated(() => mounted.refresh())
-watch(props, () => {
+watch([props, access], () => {
   Object.assign(context, props)
-  mounted.refresh()
-})
+  mounted?.refresh()
+}, { deep: true })
 onBeforeUnmount(() => mounted.destroy())
 </script>
 

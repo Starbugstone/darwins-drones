@@ -1,0 +1,364 @@
+import {
+  BufferGeometry, Color, DirectionalLight, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial,
+  NeutralToneMapping, PerspectiveCamera, PlaneGeometry, PMREMGenerator, PointLight, Points, Scene, TorusGeometry, Vector3, Vector4,
+  WebGLRenderer, type Object3D,
+} from 'three'
+import { angles, clay, oval, type Finish, type Paint, type Part } from './clay'
+import { createBurst, createFinishes, createGlow, createMotes, type Flex } from './finishes'
+import { outfit } from './outfits'
+import { ease, type Pose } from './performance'
+import { faceSlope, paint, sculptPip, skeleton, type Joint, type Piece } from './sculpt'
+
+const ground = -3.95
+
+function geometry(part: Part, finish: Finish, flexible: boolean) {
+  const shape = new BufferGeometry()
+  const set = (name: string, values: number[], size: number) => shape.setAttribute(name, new Float32BufferAttribute(values, size))
+  set('position', part.positions, 3)
+  set('normal', part.normals, 3)
+  if (finish === 'coat') set('tone', part.tones, 1)
+  else {
+    set('color', part.colors, 3)
+    if (finish !== 'aura') set('gleam', part.gleams, 1)
+  }
+  if (flexible) set('along', part.along, 1)
+  shape.setIndex(part.indices)
+  return shape
+}
+
+// The softboxes of the original portrait, as seen in Pip's reflections.
+function studio() {
+  const scene = new Scene()
+  scene.background = new Color().setRGB(.15, .13, .25)
+  const box = (x: number, y: number, z: number, color: number, power: number, wide: number, tall = wide) => {
+    const light = new Mesh(new PlaneGeometry(wide, tall), new MeshBasicMaterial({ side: DoubleSide }))
+    light.material.color.setHex(color).multiplyScalar(power)
+    light.position.set(x, y, z)
+    light.lookAt(0, 0, 0)
+    scene.add(light)
+  }
+  box(-4.2, 7.3, 5.7, 0xfff0ce, 5.5, 4.1)
+  box(3.6, 1.8, 6.5, 0xffe0d3, 1.5, 5.2)
+  box(.7, 6.7, -2.9, 0xfff090, 6, 3.6, 2)
+  box(4.6, 1.2, -4.1, 0x31faff, 9, 1.5, 5.4)
+  box(-5.2, -.1, -2, 0x64d9ff, 6.5, 1.9, 5)
+  box(-1.8, -6.1, 2.1, 0xcb96ff, .9, 4.8)
+  box(1.3, -5, -2.8, 0x46eeff, 2.4, 3, 3.9)
+  return scene
+}
+
+function plinth(): Piece['parts'] {
+  const c = clay()
+  const hull = paint('satin', [[0, 0x0a1433], [.6, 0x1b2f68], [1, 0x36539c]]), deck = paint('satin', 0x13244f)
+  const steel = paint('gold', 0x7f9ed6), neon = paint('gloss', 0x3df0ff, 1.15), teal = paint('gloss', 0x1c86a8, .35)
+  const amber = paint('gloss', 0xffb64d, .9)
+  const rows: [number, number, Paint][] = [
+    [-.62, .05, hull], [-.62, 2.95, hull], [-.54, 3.3, hull], [-.26, 3.5, neon], [-.2, 3.5, hull], [-.08, 3.44, steel], [0, 3.32, steel],
+    [.01, 3.16, deck], [0, 2.66, neon], [0, 2.59, deck], [-.015, 1.86, teal], [-.015, 1.8, deck], [0, .05, deck],
+  ]
+  c.weave(rows.map(([z, r]) => angles(96).map(a => [r * Math.cos(a), r * Math.sin(a), z])), rows.slice(0, -1).map(row => row[2]))
+  // Uneven marks round the rim show how far she has turned.
+  for (const [i, a] of angles(36).entries()) {
+    const quarter = i % 9 === 0
+    const place = { turn: [0, 0, a * 180 / Math.PI] }
+    c.bean([2.91, 0, .01], quarter ? [.17, .1, .03] : [.09, .022, .02], quarter ? amber : steel, [0, 0, 0], place)
+  }
+  // Two chevrons mark the front.
+  for (const r of [2.28, 2.06]) {
+    for (const side of [-1, 1]) c.bean([side * .13, -r, .01], [.17, .034, .02], amber, [0, 0, side * 32])
+  }
+  c.patch(angles(48).map(a => oval(a)), (u, v, d) => [2.5 * u, 2.5 * v, .03 + d],
+    [[1, 0, pool], [.8, 0, pool], [.6, 0, pool], [.4, 0, pool], [.2, 0, pool], [.02, 0, pool]])
+  return c.parts
+}
+const pool: Paint = { ...paint('aura', [[0, 0], [.45, 0x04304a], [1, 0x35b9d6]]), radial: true }
+
+function points(count: number) {
+  const seeds: number[] = []
+  // Evenly spread directions, so a burst has no empty side.
+  for (let i = 0; i < count; i++) {
+    const y = 1 - 2 * (i + .5) / count, r = Math.sqrt(1 - y * y), a = i * 2.39996
+    seeds.push(r * Math.cos(a), y, r * Math.sin(a), (i * .618034) % 1)
+  }
+  const shape = new BufferGeometry()
+  shape.setAttribute('position', new Float32BufferAttribute(new Float32Array(count * 3), 3))
+  shape.setAttribute('seed', new Float32BufferAttribute(seeds, 4))
+  return shape
+}
+
+function release(gl: WebGL2RenderingContext, renderer?: WebGLRenderer) {
+  try {
+    renderer?.dispose()
+  } finally {
+    if (!gl.isContextLost()) {
+      if (renderer) renderer.forceContextLoss()
+      else gl.getExtension('WEBGL_lose_context')?.loseContext()
+    }
+  }
+}
+
+/** Undefined when this browser can't draw in 3D. The flat portrait stays. */
+export function createScene(canvas: HTMLCanvasElement) {
+  let gl: WebGL2RenderingContext | null = null
+  let renderer: WebGLRenderer | undefined
+  try {
+    gl = canvas.getContext('webgl2', { alpha: true, antialias: true, powerPreference: 'low-power' })
+    if (!gl) return
+    renderer = new WebGLRenderer({ canvas, context: gl, alpha: true, antialias: true })
+    return build(gl, renderer)
+  } catch {
+    try {
+      if (gl) release(gl, renderer)
+    } catch {
+      // The page falls back to the flat portrait either way.
+    }
+  }
+}
+
+function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer) {
+  renderer.setClearColor(0, 0)
+  renderer.toneMapping = NeutralToneMapping
+  renderer.toneMappingExposure = 1.02
+  renderer.shadowMap.enabled = true
+
+  const scene = new Scene(), camera = new PerspectiveCamera(24, 1, 4, 60)
+  const finishes = createFinishes()
+  const prefilter = new PMREMGenerator(renderer), room = studio()
+  const reflections = prefilter.fromScene(room, .035)
+  finishes.light(reflections.texture)
+  prefilter.dispose()
+  strip(room)
+
+  const key = new DirectionalLight(0xfff0d2, 1.9)
+  key.position.set(-5, 9, 8)
+  key.castShadow = true
+  key.shadow.mapSize.set(1024, 1024)
+  key.shadow.radius = 5
+  key.shadow.bias = -.0006
+  key.shadow.normalBias = .035
+  Object.assign(key.shadow.camera, { left: -5, right: 5, top: 5.4, bottom: -5.4, near: 2, far: 24 })
+  const rim = new DirectionalLight(0x4df4ff, 2.1), edge = new DirectionalLight(0x86b8ff, 1.1)
+  rim.position.set(6, 2.4, -7)
+  edge.position.set(-7, 1, -4)
+  const uplight = new PointLight(0x3fe8ff, 16, 9)
+  uplight.position.set(0, ground + .5, .6)
+  scene.add(key, rim, edge, uplight)
+
+  const base = new Group(), tilt = new Group(), turn = new Group(), figure = new Group()
+  base.position.y = ground
+  tilt.position.y = .02
+  figure.position.y = -.12
+  scene.add(base, tilt.add(turn.add(figure)))
+
+  const joints = {} as Record<Joint, Group>
+  const home = {} as Record<Joint, Vector3>
+  for (const { joint, position } of skeleton) {
+    joints[joint] = new Group()
+    home[joint] = new Vector3(...position)
+    joints[joint].position.copy(home[joint])
+  }
+  for (const { joint, parent } of skeleton) (parent ? joints[parent] : figure).add(joints[joint])
+
+  const bends = { earL: { value: new Vector4() }, earR: { value: new Vector4() }, flutter: { value: new Vector4() }, curl: { value: new Vector4() } }
+  function assemble({ joint, parts, flexible = false }: Piece) {
+    const flex: Flex | undefined = flexible ? bends[joint as keyof typeof bends] : undefined
+    return Array.from(parts, ([finish, part]) => {
+      const mesh = new Mesh(geometry(part, finish, flexible), finishes.get(finish, flex))
+      const solid = finish !== 'aura'
+      mesh.castShadow = solid && finish !== 'glass'
+      // Shadows follow the unbent shape, so bending parts don't receive them.
+      mesh.receiveShadow = solid && !flexible
+      return { joint, mesh }
+    })
+  }
+  for (const { joint, mesh } of sculptPip().flatMap(assemble)) joints[joint].add(mesh)
+  for (const { mesh } of assemble({ joint: 'body', parts: plinth() })) {
+    mesh.castShadow = false
+    base.add(mesh)
+  }
+
+  const pulse = { value: 1 }
+  const halo = createGlow(0x1fb6ff, .62, pulse)
+  for (const [joint, radius] of [['ringL', .966], ['ringR', .966], ['ringB', .613]] as const) {
+    joints[joint].add(new Mesh(new TorusGeometry(radius, radius * .27, 14, 56).rotateX(Math.PI / 2), halo))
+  }
+  const burst = createBurst(), motes = createMotes()
+  const sparks = new Points(points(54), burst), dust = new Points(points(22), motes)
+  sparks.frustumCulled = dust.frustumCulled = false
+  sparks.visible = false
+  scene.add(sparks, dust)
+
+  const wardrobe = new Map<string, ReturnType<typeof assemble>>()
+  let wearing: string | undefined
+  let popping = 1, washing = 1, breeze = 0, whirl = 0
+
+  function wear(accessory: string) {
+    if (wearing === accessory) return false
+    for (const { joint, mesh } of wardrobe.get(wearing ?? '') ?? []) joints[joint].remove(mesh)
+    let pieces = wardrobe.get(accessory)
+    if (!pieces) wardrobe.set(accessory, pieces = outfit(accessory).flatMap(assemble))
+    for (const { joint, mesh } of pieces) joints[joint].add(mesh)
+    wearing = accessory
+    return true
+  }
+
+  /** Dress her. With `animate` the change is played, otherwise it is simply made. */
+  function dress(look: { palette: string; accessory: string }, animate: boolean) {
+    const swapped = wear(look.accessory), painted = finishes.paint(look.palette)
+    if (!animate) {
+      popping = washing = 1
+      finishes.wash.value = 100
+      sparks.visible = false
+      return
+    }
+    if (painted) washing = 0
+    if (swapped) popping = 0
+    if (!painted && (!swapped || look.accessory === 'none')) return
+    burst.uniforms.first.value.copy(painted ? finishes.trim() : new Color(0xffdf75))
+    burst.uniforms.second.value.setHex(painted ? 0xffffff : 0x74f6ff)
+    burst.uniforms.from.value = painted ? [0, -.6, 0] : look.accessory === 'scarf' ? [0, -1.7, 0] : [0, 1.75, .6]
+    burst.uniforms.age.value = painted ? -.1 : -.16
+    sparks.visible = true
+  }
+
+  /** Moves everything that isn't part of her pose. Returns true until it settles. */
+  function advance(ms: number, pose: Pose) {
+    breeze += ms / 1000 * (2.4 + 2.8 * pose.breeze)
+    whirl += ms / 1000 * (.55 + 5 * pose.light)
+    motes.uniforms.clock.value += ms / 1000
+    popping = Math.min(1, popping + ms / 620)
+    washing = Math.min(1, washing + ms / 760)
+    finishes.wash.value = washing < 1 ? -4.8 + 9.8 * ease(washing) : 100
+    if (sparks.visible) {
+      burst.uniforms.age.value += ms / 1000
+      sparks.visible = burst.uniforms.age.value < 1.5
+    }
+    return popping < 1 || washing < 1 || sparks.visible
+  }
+
+  function slide(joint: Joint, dx: number, dy: number, wide = 1, tall = wide) {
+    const { x, y, z } = home[joint], group = joints[joint]
+    group.visible = wide > .04
+    if (!group.visible) return
+    group.position.set(x + dx, y + dy, z + faceSlope(joint, dx, dy))
+    group.scale.set(wide, tall, wide)
+  }
+
+  function pose(p: Pose, yaw: number, pitch: number) {
+    const { body, head, tail, wrap, hat, pin, ringL, ringR, ringB } = joints
+    tilt.rotation.x = pitch * Math.PI / 180
+    turn.rotation.y = yaw * Math.PI / 180 + p.spin
+    base.rotation.y = yaw * Math.PI / 180
+    const tall = 1 + p.stretch, wide = 1 - .45 * p.stretch
+    figure.scale.set(wide, tall, wide)
+    figure.position.set(p.sway, -.12 + p.lift + 3.2 * p.stretch, 0)
+    figure.rotation.set(p.leanX, 0, p.leanZ)
+
+    head.rotation.set(p.nod, p.turn, p.tilt)
+    body.rotation.set(-.5 * p.leanX, .12 * p.turn, -.8 * p.leanZ)
+    wrap.rotation.set(.35 * p.nod, .3 * p.turn, .3 * p.tilt)
+    pin.rotation.z = .5 * p.tilt
+    tail.rotation.set(0, .55 * p.tail, .2 * p.tail)
+    for (const side of ['L', 'R'] as const) {
+      const ear = joints[`ear${side}`], lean = p[`ear${side}`], fold = p[`fold${side}`]
+      ear.rotation.set(.45 * fold, 0, .55 * lean)
+      bends[`ear${side}`].value.set(1.5 * lean, 1.4 * fold, 0, 0)
+
+      const paw = joints[`paw${side}`], from = home[`paw${side}`]
+      paw.position.set(from.x + p[`paw${side}X`], from.y + p[`paw${side}Y`], from.z + p[`paw${side}Z`])
+      paw.rotation.z = p[`paw${side}R`]
+
+      const dx = .12 * p.gazeX, dy = .1 * p.gazeY
+      const arc = p[`arc${side}`] >= .5, shut = p[`shut${side}`]
+      const eyeWide = 1 + .38 * p.wide, eyeTall = (1 + .13 * p.wide) * Math.max(.07, 1 - .96 * shut)
+      slide(`eye${side}`, dx, dy, arc ? 0 : eyeWide, eyeTall)
+      slide(`arc${side}`, .4 * dx, .4 * dy, arc ? .72 + .28 * ease(2 * p[`arc${side}`] - 1) : 0)
+      slide(`star${side}`, dx, dy, arc || shut > .4 ? 0 : p.stars)
+      joints[`star${side}`].rotation.z = .5 * Math.sin(whirl * 2)
+      slide(`aura${side}`, dx, dy, 1 + .2 * p.wide, 1 - .3 * shut)
+      slide(`brow${side}`, .3 * dx, .1 * p.brow + .4 * dy, p.brow)
+      slide(`cheek${side}`, 0, .05 * p.blush, 1 + .16 * p.blush)
+    }
+    joints.browL.rotation.z = .16 * p.brow
+    joints.browR.rotation.z = .3 * p.brow
+
+    const mouths = { laugh: p.laugh, wow: p.wow, hum: p.hum }
+    const shown = (Object.keys(mouths) as (keyof typeof mouths)[]).reduce((a, b) => mouths[b] > mouths[a] ? b : a)
+    const speaking = mouths[shown] >= .5
+    const dx = .05 * p.gazeX, dy = .04 * p.gazeY
+    slide('smile', dx, dy, speaking ? 0 : 1)
+    for (const mouth of ['laugh', 'wow', 'hum'] as const) {
+      const size = speaking && mouth === shown ? .6 + .4 * ease(2 * mouths[mouth] - 1) : 0
+      if (mouth === 'laugh') slide(mouth, dx, dy, size, size * (.72 + .5 * p.open))
+      else if (mouth === 'wow') slide(mouth, dx, dy, size * (.62 + .45 * p.open), size * (.55 + .7 * p.open))
+      else slide(mouth, dx, dy, size * (1 - .35 * p.open), size * (1 + 1.6 * p.open))
+    }
+
+    // A hat drops on, squashes and settles. A scarf puffs up where it is.
+    const after = popping - .28
+    const squash = popping === 1 ? 1 : after < 0 ? 1.1 : 1 - .3 * Math.exp(-7 * after) * Math.cos(20 * after)
+    hat.scale.setScalar(1)
+    wrap.scale.setScalar(1)
+    ;(wearing === 'scarf' ? wrap : hat).scale.set(1.6 - .6 * squash, squash, 1.6 - .6 * squash)
+    hat.position.y = home.hat.y + 1.1 * (1 - ease(popping / .28))
+    hat.rotation.z = p.hat
+
+    ringL.rotation.y = whirl
+    ringR.rotation.y = -whirl
+    ringB.rotation.y = .7 * whirl
+    joints.flutter.rotation.set(0, .84 - .12 * p.breeze, .09 * p.breeze)
+    joints.curl.rotation.set(0, .66 - .1 * p.breeze, .05 * p.breeze)
+    bends.flutter.value.set(0, 0, .1 + .17 * p.breeze, breeze)
+    bends.curl.value.set(0, 0, .08 + .14 * p.breeze, breeze + 1.7)
+    pulse.value = 1 + .9 * p.light
+    uplight.intensity = 16 + 16 * p.light
+  }
+
+  function resize(width: number, height: number, density: number) {
+    renderer.setPixelRatio(density)
+    renderer.setSize(width, height, false)
+    camera.aspect = width / height
+    // In the small badge above the phone form, only her head and hat fit.
+    const badge = width < 150
+    const half = (badge ? 2.95 : 4.45) / Math.min(1, camera.aspect)
+    const distance = half / Math.tan(camera.fov * Math.PI / 360)
+    camera.position.set(0, badge ? 1.3 : 1.9, distance)
+    camera.lookAt(0, badge ? .95 : -.2, 0)
+    camera.updateProjectionMatrix()
+    dust.visible = !badge
+    burst.uniforms.size.value = motes.uniforms.size.value = 1.1 * height * density / (2 * Math.tan(camera.fov * Math.PI / 360))
+  }
+
+  return {
+    dress, advance, pose, resize,
+    render() { renderer.render(scene, camera) },
+    /** Where her face is on the canvas, from 0 to 1 each way. */
+    face() {
+      const spot = joints.head.getWorldPosition(new Vector3()).add(new Vector3(0, 1.3, 0)).project(camera)
+      return { x: (spot.x + 1) / 2, y: (1 - spot.y) / 2 }
+    },
+    lighten() {
+      renderer.shadowMap.enabled = false
+      key.castShadow = false
+    },
+    dispose() {
+      strip(scene)
+      for (const pieces of wardrobe.values()) for (const { mesh } of pieces) mesh.geometry.dispose()
+      finishes.dispose()
+      for (const material of [halo, burst, motes]) material.dispose()
+      reflections.dispose()
+      key.shadow.map?.dispose()
+      release(gl, renderer)
+    },
+  }
+}
+
+function strip(root: Object3D) {
+  root.traverse(item => {
+    const { geometry, material } = item as Partial<Mesh>
+    geometry?.dispose()
+    if (material && !Array.isArray(material)) material.dispose()
+  })
+}
+
+export type WorkshopScene = NonNullable<ReturnType<typeof createScene>>

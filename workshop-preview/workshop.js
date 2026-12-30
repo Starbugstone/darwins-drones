@@ -14,6 +14,7 @@
       sunrise: 'Sunrise', lagoon: 'Lagoon', orchid: 'Orchid', mint: 'Mint',
       none: 'None', beret: 'Beret', bow: 'Bow', crown: 'Crown',
       smile: 'Smile', wink: 'Wink', wow: 'Surprise',
+      scarf: 'Blue striped scarf', goggles: 'Flight goggles', laurel: 'Laurel wreath',
       apply: 'Apply look', save: 'Save look', undo: 'Undo edits',
       empty: 'Enter a name.', long: 'Choose a name of up to 24 characters.',
       invalid: 'Remove control or formatting characters, including the invisible joiners in some emoji.',
@@ -31,6 +32,7 @@
       sunrise: 'Aurore', lagoon: 'Lagon', orchid: 'Orchidée', mint: 'Menthe',
       none: 'Aucun', beret: 'Béret', bow: 'Nœud', crown: 'Couronne',
       smile: 'Sourire', wink: 'Clin d’œil', wow: 'Surprise',
+      scarf: 'Écharpe bleue rayée', goggles: 'Lunettes de vol', laurel: 'Couronne de laurier',
       apply: 'Appliquer', save: 'Enregistrer', undo: 'Annuler les modifications',
       empty: 'Saisissez un nom.', long: 'Choisissez un nom de 24 caractères maximum.',
       invalid: 'Retirez les caractères de contrôle ou de mise en forme, y compris les signes invisibles qui relient certains émojis.',
@@ -54,15 +56,26 @@
     return { name, count, error };
   }
 
+  function starterLook(look) {
+    const shown = { ...look };
+    for (const [key, [fallback, ...rest]] of Object.entries(choices)) {
+      if (!rest.includes(look[key])) shown[key] = fallback;
+    }
+    return shown;
+  }
+
   // The committed copy is also the undo point. Only an explicit, successful
   // application advances it. The draft keeps the raw text and caret intact.
-  function editor(store) {
+  // The host decides which accessories were earned and how to show a saved
+  // look that this player can't wear. The saved value itself stays put.
+  function editor(store, { earned = () => [], shownLook = starterLook } = {}) {
     const profile = store?.read();
     let baseline = { ...(profile?.look ?? initial) };
     let applied = Boolean(profile?.look);
     let persistent = Boolean(profile?.persistent);
     let failed = false;
     const draft = { ...baseline };
+    const offered = (key, value) => choices[key]?.includes(value) || (key === 'accessory' && earned().includes(value));
 
     function state(lang) {
       const t = words[lang];
@@ -79,9 +92,10 @@
       }
       const displayName = error ? baseline.name : name;
       const identity = t.preview + ', ' + displayName + ', ';
-      const appearance = Object.keys(choices).map(key => t[key] + ' · ' + t[draft[key]]).join(', ');
+      const visible = shownLook({ ...draft });
+      const appearance = Object.keys(choices).map(key => t[key] + ' · ' + t[visible[key]]).join(', ');
       return {
-        dirty, canSave, count, failed, status, scope, identity, appearance,
+        dirty, canSave, count, failed, status, scope, identity, appearance, visible,
         description: identity + appearance,
         action: store && persistent ? t.save : t.apply,
         error: error ? t[error] : '', displayName,
@@ -89,7 +103,7 @@
     }
 
     function edit(key, value) {
-      if (key !== 'name' && !choices[key]?.includes(value)) return;
+      if (key !== 'name' && !offered(key, value)) return;
       draft[key] = value;
       failed = false;
     }
@@ -127,7 +141,12 @@
       persistent = next;
     }
 
-    return { draft, state, edit, save, undo, refreshScope };
+    // An unsaved pick goes when the player no longer owns it.
+    function refreshEarned() {
+      if (!offered('accessory', draft.accessory)) draft.accessory = baseline.accessory;
+    }
+
+    return { draft, state, edit, save, undo, refreshScope, refreshEarned };
   }
 
   const paths = {
@@ -165,6 +184,19 @@
       <g fill="#fff49c"><circle cx="7" cy="12" r="3"/><circle cx="57" cy="12" r="3"/><circle cx="32" cy="5" r="3"/></g>`,
   };
 
+  Object.assign(accessories, {
+    scarf: `<path d="M9 14q23 13 46 0l1 9q-24 13-48 0Z" fill="#27408c" stroke="#141c4b" stroke-width="2"/>
+      <path d="M20 19l1 8m22-8-1 8" stroke="#5fe4ee" stroke-width="4"/><path d="M31 21v8" stroke="#fff1d2" stroke-width="4"/>
+      <path d="M40 25l12-1 4 12-13 1Z" fill="#27408c" stroke="#141c4b" stroke-width="2"/><path d="m43 31 11-1" stroke="#5fe4ee" stroke-width="3"/>
+      <circle cx="50" cy="38" r="3.5" fill="#fff1d2"/>`,
+    goggles: `<path d="M3 19h58" stroke="#8a3f3f" stroke-width="7"/><path d="M28 20h8" stroke="#f2a52c" stroke-width="5"/>
+      <g fill="#ff9a2b" stroke="#ffd06a" stroke-width="4"><circle cx="19" cy="21" r="11"/><circle cx="45" cy="21" r="11"/></g>
+      <path d="M13 18q2-4 6-4m20 4q2-4 6-4" stroke="#fff3c9" stroke-width="2.5"/>`,
+    laurel: `<g fill="#ffcf4d" stroke="#a96a12" stroke-width="1.2">${[-1, 1].map(side => [0, 1, 2, 3].map(i =>
+      `<ellipse rx="7" ry="3.4" transform="translate(${32 + side * (12 + 5 * i - i * i * .4)} ${32 - 7.5 * i}) rotate(${side * (-28 - 17 * i)})"/>`).join('')).join('')}</g>
+      <circle cx="32" cy="34" r="4" fill="#ff4778" stroke="#ffd9a0"/>`,
+  });
+
   function artwork(group, value) {
     if (group === 'palette') return `<span aria-hidden="true" class="dw-swatch dw-${value}"></span>`;
     const eyes = value === 'wink'
@@ -180,18 +212,22 @@
     </svg>`;
   }
 
-  function group(key) {
-    return `<fieldset>
-      <legend><span class="dw-label">${icon(key)}<span data-word="${key}"></span></span></legend>
-      <div class="dw-options dw-${key}">${choices[key].map(value => `
+  function option(key, value) {
+    return `
         <label class="dw-option">
           <input type="radio" name="${key}" value="${value}">
           ${artwork(key, value)}
           <span data-word="${value}"></span>
           <span class="dw-tick">${icon('check')}</span>
-        </label>`).join('')}
+        </label>`;
+  }
+
+  function group(key) {
+    return `<fieldset>
+      <legend><span class="dw-label">${icon(key)}<span data-word="${key}"></span></span></legend>
+      <div class="dw-options dw-${key}">${choices[key].map(value => option(key, value)).join('')}
       </div>
-    </fieldset>`;
+    </fieldset>${key === 'accessory' ? '<div class="dw-rewards"></div>' : ''}`;
   }
 
   function useBadge({ isIntersecting, boundingClientRect }) {
@@ -210,7 +246,8 @@
 
   let instance = 0;
   function mount(root, ctx) {
-    const model = editor(ctx.store);
+    const earned = () => (ctx.earned ?? []).filter(value => Object.hasOwn(accessories, value));
+    const model = editor(ctx.store, { earned, shownLook: look => (ctx.shownLook ?? starterLook)(look) });
     const id = 'dw-' + ++instance;
     const view = document.createElement('div');
     view.className = 'dd-workshop';
@@ -218,11 +255,12 @@
       <div class="dw-board">
         <figure class="dw-display">
           <h1 tabindex="-1"><span data-word="title"></span><i aria-hidden="true"></i></h1>
-          <div class="dw-scene" aria-hidden="true">
-            <div class="dw-halo"></div>
-            <div class="dw-plinth"></div>
-            <div class="dw-portrait" data-testid="portrait" aria-hidden="true"></div>
+          <div class="dw-scene">
+            <div class="dw-halo" aria-hidden="true"></div>
+            <div class="dw-plinth" aria-hidden="true"></div>
+            <div class="dw-portrait" data-testid="portrait" aria-hidden="true"><div class="dw-flat"></div></div>
           </div>
+          <div class="dw-controls"></div>
           <figcaption class="dw-plate">
             <div class="dw-mini" aria-hidden="true"></div>
             <span class="dw-moniker" aria-hidden="true"><bdi data-testid="preview-name"></bdi></span>
@@ -263,22 +301,37 @@
     const scene = find('.dw-scene');
     const plate = find('.dw-plate');
     const mini = find('.dw-mini');
-    const radios = form.querySelectorAll('[type="radio"]');
-    const labels = view.querySelectorAll('[data-word]');
+    const flat = find('.dw-flat');
+    const accessoryOptions = find('.dw-options.dw-accessory');
     const setText = (node, text) => {
       if (node.textContent !== text) node.textContent = text;
     };
 
+    // Only earned rewards join the choices. They can come and go with the account.
+    function paintEarned() {
+      model.refreshEarned();
+      const values = earned();
+      for (const input of accessoryOptions.querySelectorAll('input')) {
+        if (!choices.accessory.includes(input.value) && !values.includes(input.value)) input.closest('label').remove();
+      }
+      for (const value of values) {
+        if (!accessoryOptions.querySelector(`[value="${value}"]`)) accessoryOptions.insertAdjacentHTML('beforeend', option('accessory', value));
+      }
+    }
+
     let lastArt;
-    function paint() {
+    // `change` tells the host why the look differs: open, edit, undo or save.
+    function paint(change) {
       const state = model.state(ctx.lang);
       const look = model.draft;
-      const art = [look.palette, look.accessory, look.expression].join('/');
+      const { palette, accessory, expression } = state.visible;
+      const art = [palette, accessory, expression].join('/');
       if (lastArt !== art) {
-        portrait.innerHTML = globalThis.DDLook.render({ ...look, name: state.displayName });
+        flat.innerHTML = globalThis.DDLook.render({ palette, accessory, expression, name: state.displayName }, accessory);
         lastArt = art;
       }
-      for (const radio of radios) radio.checked = radio.value === look[radio.name];
+      if (change) ctx.onLook?.(state.visible, change);
+      for (const radio of form.querySelectorAll('[type="radio"]')) radio.checked = radio.value === look[radio.name];
       if (name.value !== look.name) name.value = look.name;
       name.setAttribute('aria-invalid', String(Boolean(state.error)));
       setText(find('.dw-error'), state.error);
@@ -301,8 +354,9 @@
       view.lang = ctx.lang;
       view.classList.toggle('dw-large', ctx.large);
       view.classList.toggle('dw-reduced', ctx.reduced);
-      for (const node of labels) setText(node, words[ctx.lang][node.dataset.word]);
-      paint();
+      paintEarned();
+      for (const node of view.querySelectorAll('[data-word]')) setText(node, words[ctx.lang][node.dataset.word]);
+      paint('open');
     }
 
     // Native focus scrolling can stop at the invisible radio's inner edge.
@@ -318,19 +372,18 @@
     form.addEventListener('input', event => {
       const field = event.target;
       model.edit(field.name, field.value);
-      paint();
+      paint(field.name === 'name' ? undefined : 'edit');
     });
     form.addEventListener('submit', event => {
       event.preventDefault();
       if (model.state(ctx.lang).canSave) {
-        model.save();
-        paint();
+        paint(model.save() ? 'save' : undefined);
       }
     });
     undo.addEventListener('click', () => {
       if (!model.state(ctx.lang).dirty) return;
       model.undo();
-      paint();
+      paint('undo');
     });
 
     // Keep the same portrait visible beside the name when the full-size
@@ -342,6 +395,8 @@
     observer?.observe(scene);
     updateView();
     return {
+      // Empty elements for a host that adds a turntable and a reward shelf.
+      places: { view, scene, portrait, controls: find('.dw-controls'), rewards: find('.dw-rewards') },
       refresh() {
         model.refreshScope();
         updateView();
@@ -354,6 +409,7 @@
     };
   }
 
-  globalThis.DDWorkshop = { mount };
+  const label = (lang, key) => words[lang][key];
+  globalThis.DDWorkshop = { mount, artwork, label };
   if (typeof module !== 'undefined' && module.exports) module.exports = { editor, choices, checkName, useBadge, optionScroll };
 })();

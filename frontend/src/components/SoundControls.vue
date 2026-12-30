@@ -21,14 +21,14 @@ const t = computed(() => props.lang === 'fr' ? {
   interrupted: 'Son interrompu. Sélectionnez Son pour le réactiver.',
   voice: 'Voix de Pip', impacts: 'Chocs', gates: 'Points de contrôle et arrivée',
   engine: 'Moteur en mode Suivre', cave: 'Ambiance de la grotte',
-  visit: 'Le son est toujours coupé quand vous ouvrez ou actualisez le jeu. Ce navigateur garde vos volumes s’il autorise la sauvegarde.',
+  visit: 'Le son des vols est toujours coupé quand vous ouvrez ou actualisez le jeu. Ce navigateur garde vos volumes s’il autorise la sauvegarde.',
 } : {
   sound: 'Sound', enable: 'Enable sound', mute: 'Mute sound', mixer: 'Sound settings', close: 'Close',
   unavailable: 'Sound unavailable. Enable sound to try again.',
   interrupted: 'Sound interrupted. Select Sound to turn it back on.',
   voice: 'Pip’s voice', impacts: 'Impacts', gates: 'Checkpoints and finish',
   engine: 'Engine in Follow view', cave: 'Cave ambience',
-  visit: 'Sound starts off each time you open or reload the game. This browser keeps your volumes if it allows saves.',
+  visit: 'Flight sound starts off each time you open or reload the game. This browser keeps your volumes if it allows saves.',
 })
 const on = computed(() => props.sound.enabled.value)
 const status = computed(() => props.sound.status.value)
