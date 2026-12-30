@@ -96,7 +96,7 @@ const nova: Look = { name: 'Nova', palette: 'mint', expression: 'smile', accesso
 // What the bot page puts in the editor about its bot.
 const about = { wearing: () => 'Nova isn’t wearing it yet.', wear: () => h('button', 'Put this look on Nova') }
 async function open(options: { access?: Access; reduced?: boolean; use2d?: boolean } = {}) {
-  const props = reactive({ lang: 'en' as 'en' | 'fr', large: false, reduced: !!options.reduced, use2d: !!options.use2d, bot: 'a', effects: true })
+  const props = reactive({ lang: 'en' as 'en' | 'fr', large: false, reduced: !!options.reduced, use2d: !!options.use2d, bot: 'a' })
   const page = reactive({ here: true })
   const access = shallowRef(options.access ?? noAccounts)
   const shop = shallowRef<InstanceType<typeof Workshop>>()

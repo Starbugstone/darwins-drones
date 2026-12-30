@@ -15,7 +15,6 @@ const props = defineProps<{
   outfit: Outfit
   lang: Lang
   reduced: boolean
-  effects: boolean
   use2d: boolean
 }>()
 const emit = defineEmits<{ live: [on: boolean] }>()
@@ -39,7 +38,7 @@ const sound = computed(() => soundWords(props.lang, speaker.status))
 // Her voice is all there is to hear here, so a level of zero would look like a fault.
 const silent = computed(() => speaker.lit && !speaker.levels.voice)
 const paused = ref(readSettings().paused)
-const moves = computed(() => props.effects && !props.reduced)
+const moves = computed(() => !props.reduced)
 const animated = computed(() => moves.value && !paused.value)
 
 const id = useId()

@@ -7,12 +7,11 @@ import Turntable from './Turntable.vue'
 import { useWardrobe } from './wardrobe'
 import './workshop.css'
 
-const props = withDefaults(defineProps<Preferences & {
+const props = defineProps<Preferences & {
   /** The selected bot. A preview never follows the player to another one. */
   bot?: string
   use2d?: boolean
-  effects?: boolean
-}>(), { effects: true })
+}>()
 const emit = defineEmits<{ saved: []; live: [on: boolean] }>()
 const access = useAccess()
 const { outfit, trying, tryOn, celebrate, hooks } = useWardrobe(access)
@@ -81,7 +80,7 @@ watch([places, live, trying], () => {
     <slot />
     <div ref="root" />
     <template v-if="places && outfit">
-      <Turntable :places :outfit :lang :reduced :effects :use2d @live="live = $event; emit('live', $event)" />
+      <Turntable :places :outfit :lang :reduced :use2d @live="live = $event; emit('live', $event)" />
       <Teleport :to="places.rewards"><RewardShelf :lang :access :live :trying @try-on="show" /></Teleport>
       <Teleport :to="places.nameNote">{{ t.name }}</Teleport>
       <!-- What the page says about the bot, and its button to dress it. Both
