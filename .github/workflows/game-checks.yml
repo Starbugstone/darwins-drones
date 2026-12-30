@@ -16,8 +16,6 @@ defaults:
 
 env:
   RUSTUP_TOOLCHAIN: '1.85.0'
-  CARGO_BUILD_JOBS: '1'
-  RUST_TEST_THREADS: '1'
 
 jobs:
   native:
@@ -129,7 +127,7 @@ jobs:
               env -i PATH="$tools:$PATH" HOME="$build/home" TMPDIR="$build/tmp" \
                 RUSTUP_HOME="$rustup_home" RUSTUP_TOOLCHAIN="$RUSTUP_TOOLCHAIN" \
                 CARGO_HOME="$build/cargo" CARGO_TARGET_DIR="$build/target" \
-                CARGO_BUILD_JOBS="$CARGO_BUILD_JOBS" CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 \
+                CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 \
                 LC_ALL=C TZ=UTC SOURCE_DATE_EPOCH="$epoch" bash engine/web/build.sh
             )
           done
