@@ -420,7 +420,8 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
 <style scoped>
 .flightdeck {
   display: grid;
-  grid-template: 'cave panel' minmax(16rem, 1fr) 'strip panel' auto 'notice notice' auto 'dock dock' auto / minmax(0, 1fr) auto;
+  /* The cave's least height is in pixels. With Larger text it would otherwise push the main button below a laptop's screen. */
+  grid-template: 'cave panel' minmax(256px, 1fr) 'strip panel' auto 'notice notice' auto 'dock dock' auto / minmax(0, 1fr) auto;
   height: calc(100dvh - var(--mast)); min-height: 30rem;
 }
 .cave { grid-area: cave; container: flight / inline-size; min-width: 0; min-height: 0; background: #071027; }
