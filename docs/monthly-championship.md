@@ -7,7 +7,8 @@ One course per calendar month. Players train against fresh random terrain and su
 | Rule | Decision |
 | --- | --- |
 | Rotation | Open the new course at 00:00 UTC on the first day of each month. Archive the previous standings. |
-| Practice | Unlimited random layouts in the player's chosen styles. Publish the theme and challenges. Reserve every official seed for competition permanently. |
+| Course | Make the monthly course harder than the toughest training cave and substantially longer than the longest training cave available to any bot. |
+| Practice | Offer unlimited fresh layouts in the player's chosen styles, including caves built section by section. Publish the theme and challenges. Reserve every official seed for competition permanently. |
 | Eligibility | Verified account, any eligible chassis, new or previously saved pilot. The player can enter a different pairing on the next attempt. |
 | Attempts | Five per account per UTC day across all pilots and chassis. Keep the best result of the month. Rewatching a result costs no attempt. |
 | Simulation | Freeze the pilot weights, chassis specification, engine, rules, course, and environmental events. Reset recurrent memory. Run each entry independently without contact between drones. |
@@ -54,10 +55,12 @@ While a month is active, create a separate race summary on the server. Render th
 
 Apply this boundary to shared results, exports, and replays as well as the main UI. Do not send the map to a hidden renderer. Use decorative motion independent of the pilot's controls. The split times reveal relative difficulty, so keep the feedback coarse and enforce the daily submission limit.
 
-Practice flights always allow full visualisation. After the month closes, unlock each player's full official replays. Only include opted-in public runs in a championship replay of up to 20 leading drones. Replay access does not release the seed, expose neural weights, or enable official courses in training.
+Practice flights always allow full visualisation. After the month closes, unlock each player's full official replays. Only include opted-in public runs in a championship replay of up to 20 leading drones. The client never receives, displays, or uses official seeds, even after the month closes. Replay access does not expose neural weights or enable official courses in training.
 
 ## Acceptance checks
 
+- Before opening entries, compare the number of playable sections in the monthly course with the maximum across all training plans and bot experience levels. Check that the monthly course is substantially longer. Compare the turns and clearances with the hardest training layouts and check that the route remains passable.
+- Check that neither the checkpoint replay nor the full replay needs or includes an official seed.
 - Two different layouts with identical summaries produce the same lane animation and split table.
 - First attempts, lost leads, recovered leads, timeouts, destruction before gate one, and slower finishes have useful, honest results.
 - The player can skip, replay, or use reduced motion without changing a result or consuming attempts.

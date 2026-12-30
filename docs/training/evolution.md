@@ -1,0 +1,261 @@
+# How Pip's pilots learn across generations
+
+Each bot trains its own population of pilots. A pilot keeps its [neural network weights](neural-network.md#weight-layout-1) fixed across three cave trials. Its short-term memory starts at zero in each cave. A high training score gives the pilot a better chance of passing its weights to the next generation.
+
+The [project brief](../project-brief.md#learning-and-experiments) calls this process neuroevolution. The [implementation baseline](../implementation-baseline.md#evolution-and-rewards) sets the population rules. The [training results](results.md#single-rooms-and-scrolling-caves) cover specific settings and courses. All pilots use `GameV1`. The game uses no backpropagation, NEAT, PPO, or crossover.
+
+## What decides the next generation
+
+A fresh plan starts with 256 random pilots by default. You can choose 16 to 1,024 pilots and 1 to 100 generations. A continued plan uses the bot's saved population as parents.
+
+`Pilot::fresh` in `engine/experiment/src/evolution.rs` draws all 2,990 values, including biases, uniformly from −0.35 inclusive to 0.35 exclusive. Mutation strength `sigma` starts at 0.12. The browser draws a training seed for each new level. That seed fixes the random pilot draws. The editable [plan seed](levels.md#fly-the-course) shapes the caves.
+
+The [network](neural-network.md#one-decision) draws no random numbers during a trial. A sigmoid returns 0.5 at zero input. Random weights and biases can already produce unequal boosts on the first decision, before any selection.
+
+```mermaid
+flowchart TD
+	accTitle: How one generation of 256 pilots produces the next
+	accDescr: All 256 pilots try the same three fresh caves. Eight reward multipliers affect the mean training score. Rank determines the 13 elites and tournament winners for 230 copies. Another 13 pilots start fresh. Separate evaluation results never feed back into selection.
+	P["256 pilots"] -->|3 shared caves each| T["768 trials"]
+	T -->|8 reward multipliers| S["Mean score per pilot"]
+	S --> R["Rank all 256 pilots"]
+	R --> E["Keep the top 13"]
+	E --> A["Draw from all ranks"]
+	A -->|Best of 5 per copy| M["Mutate 230 copies"]
+	M --> F["Add 13 fresh pilots"]
+	F -->|Next generation| P
+```
+
+*Figure 1. Rank all 256 pilots by mean score on three fresh caves. Keep the top 13 unchanged, mutate 230 copies of tournament winners and add 13 fresh pilots. Validation and comparison never affect rank.*
+
+`Caves::new` draws three fresh practice seeds per generation. All pilots in that generation face the same three caves. Separate random streams keep reproduction independent of the cave schedule. The four sets of seeds for training, validation, replay, and comparison statistics cannot overlap within a session.
+
+`Session` in `engine/experiment/src/lib.rs` ranks the population once every pilot has completed all three trials. The highest mean score wins. A stable sort keeps the earlier slot first when the full `f64` totals tie. Two scores that look equal after rounding can still rank differently. A pilot cannot become a parent during its own generation.
+
+The player influences selection through the course plan and the eight [reward multipliers](#what-a-reward-preset-changes). The game measures progress, crossings, health, time, and turns during each trial. The score uses those outcomes after the trial. A pilot never receives its score as an input.
+
+Validation, replay, and the eight held-out test caves measure frozen pilots. None contributes points, changes a parent, or stops training early. The plan ends after its chosen generation count unless the player stops it.
+
+## What pace and visibility change
+
+The [performance controls](../project-brief.md#performance-controls) keep the population independent of the visible count. With 256 pilots, the game runs 768 training trials per generation at every pace. The validation schedule also stays the same.
+
+`frontend/src/training.worker.ts` evaluates up to eight training pilots per batch. **Training pace** sets the delay between batches in `frontend/src/runtime.ts`. **Eco** waits 48 milliseconds. **Balanced** waits 16 milliseconds with pilots visible and skips the wait at zero. **Performance** and **Maximum** add no delay.
+
+In `frontend/src/session.ts`, **Maximum** also sets the visible count to zero. Showing pilots again switches **Maximum** to **Balanced**. The engine reads the visible count at the start of each generation.
+
+With pilots visible, the game records the first training cave for that many pilots and compares champions after the generation. At zero, it skips those recordings and defers the comparison until pilots are visible again or the plan ends.
+
+The [group labels](architecture.md#why-the-visible-count-can-change-during-training) describe only the displayed tracks. On scrolling courses, `Origin::of` identifies how the game filled each slot. A **mutated** copy can still make the same choices as its parent.
+
+## Which caves the pilots share
+
+`defaultConfig` in `frontend/src/types.ts` selects **Open chamber** with two screens. The worker in `frontend/src/training.worker.ts` requires a [scrolling route](#scrolling-caves) for every new level. It can resume a compatible single-room save. The same plan applies to training, validation, and comparison.
+
+A window defines the heights where Pip's centre can cross a checkpoint or finish. The game guide calls these windows lit bands.
+
+### Single-room caves
+
+The original experiment uses generator 3. A plan without `route` keeps this version, including a custom plan with several sections in one room. Each cave has one checkpoint, one finish, and a 10-second limit.
+
+| `style` | English | French | Cave layout | Window at each crossing |
+| --- | --- | --- | --- | --- |
+| `chamber` | **Open chamber** | **Salle ouverte** | A wide room with a shallow arch. | 44% of the usable height. The seed sets each midpoint separately between 26% and 74% of that height. |
+| `starter` | **First flight** | **Premier vol** | A short, broad bend. | Full height |
+| `breeze` | **Wide bend** | **Virage large** | A longer, gentle bend. | Middle 84% |
+| `gentle` | **Gentle turns** | **Virages doux** | A narrower room with a higher arch. | Middle 72% |
+| `random` | **Fully random** | **Tout aléatoire** | One to five sections, including a chimney or a drop and at least one hazard. | Middle 72% |
+| `custom` | **Custom** | **Sur mesure** | The player sets one to five sections in order. Each can have a fixed or random shape, difficulty, and hazard. | Middle 72% |
+
+For the same seed, **First flight** covers one third of the **Open chamber** distance and **Wide bend** covers two thirds. Both keep the same finish and relative checkpoint position. The first four styles have no hazards.
+
+**First flight** is a warm-up. On this short route, rightward drift can carry a pilot through both full-height markers. The [first recorded pilot](results.md#pilot-1-on-first-flight) finished before any selection took place. Its success cannot establish that training helped.
+
+`Cave::with_windows` in `engine/experiment/src/game/cave.rs` measures where Pip's centre can pass clear of both walls, including nearby hazards. In `engine/experiment/src/sample.rs`, `Course` pairs each marker's horizontal position with its inclusive height limits. Live samples and comparison recordings use `gate` with `gateWindow` and `finish` with `finishWindow`. **First flight** omits both windows.
+
+`valid_course` in `engine/experiment/src/game/sections.rs` requires a `sections` list for `custom` and rejects it for other styles. An omitted hazard means none. In `engine/experiment/src/game/hazards.rs`, ice changes the roof, magma changes the floor, and thorns can change either. Hazards add no separate reward term.
+
+### Scrolling caves
+
+The [terrain design](../project-brief.md#terrain-and-presentation) gives each section one screen. Generator 4 in `engine/experiment/src/game/route.rs` requires an explicit `route` with `version` 4, a nonzero `seed`, and 2 to 6 `screens`. Each screen adds 64 game units and six seconds to the trial. A checkpoint separates adjacent screens. The finish sits five units before the end.
+
+For example, a three-screen route has checkpoints at 64 and 128, a finish at 187, and an 18-second limit. Crossing a screen boundary preserves Pip's remaining health, elapsed time, and [GRU memory](neural-network.md#one-decision).
+
+| Style | Window as a fraction of usable height | Midpoint measured from the lower limit |
+| --- | --- | --- |
+| `chamber` | 50% | 28% to 72% |
+| `starter` | Full height | Halfway between floor and roof |
+| `breeze` | 84% | 50% |
+| `gentle` | 70% | 40% to 60% |
+| `random` and `custom` | 80% on easy sections, 70% on medium, 58% on hard | 42% to 58% |
+
+For `custom`, each screen has one ordered section and one entry in `route.picks` between 0 and 4. Other styles omit both `sections` and `picks`. A fixed choice preserves the section's shape, difficulty, or hazard. The generator draws each `random` choice again for each cave. The route seed and picks combine with the fresh cave seed to vary the layout.
+
+The app [unlocks longer routes](bot-memory.md#how-experience-changes-the-next-level) as the selected bot completes generations. The engine accepts lengths of two to six screens.
+
+Scrolling recordings add `screenWidth`, `timeLimitMs`, and an ordered `checkpoints` list. Each entry gives `x` and an optional `window`. The original `gate` and `gateWindow` fields describe the first checkpoint.
+
+## How the game measures progress
+
+Pip starts with 100 health points. A finish requires a left-to-right crossing of every checkpoint in order and then the finish line. Each crossing must occur with health left and strictly before the cave's time limit.
+
+In `engine/experiment/src/game.rs`, `Trial::advance_route` handles both generators. The tick must start left of the active marker and end on or beyond it. The game interpolates the height of Pip's centre between those positions. Both edges of the window count. A miss leaves the same marker active until Pip crosses inside the window from the left.
+
+Rewards v2 and v3 use the same progress calculation. It measures distance to the nearest point of the active window. The [network inputs](neural-network.md#game-inputs-and-outputs-version-1) give the offset to its midpoint. The game uses this formula while Pip is left of the marker and clear of the walls.
+
+```text
+dx = marker_x - pip_x
+dy = pip_y - clamp(pip_y, low, high)
+remaining = sqrt(dx × dx + dy × dy)
+fraction = (marker_x - start_x - remaining) / (finish_x - start_x)
+```
+
+For example, suppose the checkpoint sits 40 units along an 80-unit route. Three units before it and four above its upper edge, Pip is five units from the window. That gives `35 / 80` progress, worth 218.75 base points. At the same horizontal position within the band, the distance falls to three units. Progress rises to `37 / 80`, worth 231.25 points.
+
+The game computes the fraction in `f64`, then converts it to `f32`. Progress starts at zero and keeps the best fraction. Sliding along a wall or lining up beyond a missed window earns no further approach points.
+
+The game checks crossings first. A valid checkpoint crossing guarantees at least the checkpoint's horizontal fraction of the route, `40 / 80` in the example. A valid finish sets progress to 1.
+
+**First flight** uses horizontal distance alone, capped at the next marker. Even a slide along the wall can earn progress there.
+
+## How a cave contributes to the score
+
+`Score::new` in `engine/experiment/src/score.rs` combines three training caves and sums the eight contributions in `f64`. The table gives each term's value for one cave before the player's multipliers.
+
+| Term | Points per cave |
+| --- | --- |
+| `finish` | +1,000 for a finish |
+| `progress` | +500 times the best valid fraction of the route |
+| `checkpoint` | +200 × intermediate checkpoints passed in order ÷ total intermediate checkpoints |
+| `health` | +0.5 per remaining health point on a finish, zero otherwise |
+| `time` | −0.0005 per elapsed millisecond, including failed trials |
+| `damage` | −0.5 per health point lost |
+| `spin` | −1.5 per turn beyond the first, including fractional turns in either direction |
+| `loss` | −60 at zero health |
+
+Under the [first-passage rule](../implementation-baseline.md#evolution-and-rewards), only the first valid crossing of each checkpoint in order earns its share. The finish has a separate reward. Generator 3 keeps rewards v2, so its one checkpoint still earns all 200 base points.
+
+On a three-screen generator 4 route, the checkpoints at 64 and 128 each earn 100 base points. Suppose Pip crosses the first twice, then times out or loses all HP before the second. The checkpoint term is 100 with **Balanced** or 200 with the **Precision** multiplier of 2. Clearing both earns 200 base points even if Pip misses the finish.
+
+Rewards v3 sums the integer passes and available checkpoints across all three caves. The game divides once, then multiplies the fraction by `weights.checkpoint × 200`. All three caves have the same number of checkpoints. The other terms use the mean over the three trials.
+
+On six screens, `[4, 1, 1]` and `[1, 1, 4]` both give six passes out of 15. Each earns exactly 80 points with **Balanced**. Adding rounded fractions for each cave could break that tie.
+
+The game sums the absolute turns, so a turn in the opposite direction cannot cancel an earlier turn. A timeout with health left costs time but incurs no `loss` penalty. The score has no separate bonus for survival or penalty for the number of wall contacts.
+
+For example, the synthetic finish in `engine/experiment/src/tests.rs` takes four seconds, leaves 80 health points, and totals three turns. With every multiplier at 1, the terms add up in table order.
+
+```text
+1000 + 500 + 200 + 40 - 2 - 10 - 3 + 0 = 1725
+```
+
+Three identical trials give the pilot a mean of 1,725.
+
+## What a reward preset changes
+
+The plan's `weights` object supplies eight reward multipliers to `Score::new`. A multiplier can change which pilots become parents without changing any pilot's 2,990 network weights.
+
+Each multiplier ranges from −3 to 3. Zero disables a term. A negative multiplier reverses its sign. In the four-second example, a `time` multiplier of −1 changes the contribution from −2 to +2 points.
+
+`applyPreset` in `frontend/src/setup/config.ts` resets all multipliers to 1 before it applies the changes below. **Edited** marks a preset when any multiplier differs. Choosing another preset replaces your edits.
+
+| Preset | Changes |
+| --- | --- |
+| `balanced` | None |
+| `speed` | `time` = 2, `progress` = 1.5 |
+| `safety` | `health` = 2, `damage` = 2, `loss` = 1.5 |
+| `precision` | `checkpoint` = 2, `spin` = 2 |
+
+Rust checks the preset name and uses the supplied multipliers. Each omitted multiplier defaults to 1. Passing the name `speed` alone leaves every term at its balanced value.
+
+## How a pilot passes on its weights
+
+When a parent population exists, `next_pilot` reserves the first 5% of places for unchanged top pilots, the elites. The last 5% go to fresh pilots. Each count rounds to the nearest integer, with halves up and a minimum of one. Mutated copies fill the remaining places.
+
+| Population | Unchanged elites | Mutated copies | Fresh pilots |
+| ---: | ---: | ---: | ---: |
+| 16 | 1 | 14 | 1 |
+| 256 | 13 | 230 | 13 |
+
+For each copy, a tournament draws five distinct pilots at random from the entire previous population. The highest-ranked pilot of the five is the sole parent. A pilot can win several tournaments.
+
+An elite keeps its weights and its mutation strength. At 256 pilots, several of the 230 copies can share a parent. Different weights can also produce the same choices.
+
+`Pilot::mutate` uses adaptive Gaussian mutation. For each child, the game draws a standard normal value `Z` with the Box-Muller method. The child's strength is `clamp(parent_sigma × exp(0.2 × Z), 0.02, 0.30)`.
+
+Each of the 2,990 weights, including the biases, has an independent 10% chance of mutation. For each mutation, the game adds the child's strength times a separate standard normal draw. The expected count is 299 mutations per copy. The actual count varies.
+
+## What a bot keeps between plans
+
+The [resume checkpoint](../project-brief.md#saves-and-competition) preserves the bot's ranked population, including each pilot's weights and mutation strength. `Session::checkpoint` in `engine/experiment/src/checkpoint.rs` accepts only a completed generation. The checkpoint excludes partial trials, replay frames, score history, and each pilot's 16 memory values.
+
+```mermaid
+flowchart TD
+	accTitle: Which pilots a bot uses after a restart
+	accDescr: After saving generation 3, resume the unfinished plan at generation 4 or use the saved ranks as parents for generation 1 on a new plan. The selected bot stores its new checkpoint and score history separately.
+	S["Saved after generation 3"] -->|Resume this level| R["Same plan"]
+	S -->|Next level| C["New plan"]
+	R --> A["Generation 4"]
+	C --> B["Generation 1"]
+	A --> G["Complete a generation"]
+	B --> G
+	G --> K["Checkpoint"]
+	G --> H["Score history"]
+```
+
+*Figure 2. A new bot starts with random pilots. A saved bot can resume its unfinished plan or use its ranks as parents for a new level. Only that bot gets the new checkpoint. The separate score history cannot restore a population.*
+
+| Operation | Starting population and schedule | Baseline for comparison |
+| --- | --- | --- |
+| `Session::new` | The training seed determines the initial weights and cave schedule. | The champion of generation 1. Both sides match in that generation. |
+| `Session::resume` | The same plan keeps its generation count, settings, ranked pilots, and random stream. A completed plan stays complete. | The original baseline of that plan. |
+| `Session::continue_on` | A new plan starts at generation zero. The saved ranks supply parents. The new plan's seed determines the caves and random draws. | The champion at the saved boundary. Both champions face the new plan's caves. |
+
+The app opens the most recently updated bot. [Starting a new bot](bot-memory.md#which-population-starts-a-level) calls `Session::new` without saved pilots. The same training seed reproduces the initial draws. Resuming requires a [compatible checkpoint](neural-network.md#checkpoint-compatibility) to restore the ranks and random stream.
+
+The local store in `frontend/src/bot-store/index.ts` keeps a separate record for each bot ID. The record includes the checkpoint, name, appearance, total generation count, and current plan history. In `frontend/src/bot-ui/memory.ts`, `compact` drops comparison tapes and live tracks from that history. If a write fails, the newest checkpoint can remain in the current tab alone.
+
+On resume, `frontend/src/session.ts` restores the plan's history. On continuation, the bot keeps its total generation count and starts a new history. For example, after ten generations on one plan and two on the next, the bot has completed twelve generations. The new plan reports generation 2. Neither the displayed history nor the bot's appearance affects rank.
+
+The first elite of a continued plan is the saved champion. The new population size sets both quotas. If a plan grows from 16 to 1,024 pilots, it needs 51 elites. The game copies the 16 saved pilots in rank order three times, then copies the top three again. Each tournament still draws five distinct candidates from the 16 saved pilots.
+
+The pilots that compete in generation 1 of the new plan form its initial group for validation. A change from 16 to 256 pilots therefore gives 256 initial pilots. The tests in `engine/experiment/src/checkpoint/tests.rs` cover resizing, separate bot histories, and continuation from a single room to a scrolling route.
+
+A saved champion carries its weights to the next course. That carryover alone cannot show whether the champion needs its GRU memory or how well it handles new caves.
+
+## What the results measure
+
+The pilot with the highest mean training score becomes the generation's champion. `engine/experiment/src/evaluation.rs` keeps each pilot's weights fixed during evaluation. It measures game outcomes independently of the player's score multipliers.
+
+| Result | Pilots and caves | Meaning |
+| --- | --- | --- |
+| `summary` after every generation | All pilots on the three shared training caves | `best` and `median` describe pilot scores. `terms` breaks down the winner's mean score. Completion, progress, and remaining health cover the whole population. |
+| `validation` every tenth generation | All initial pilots and the champions of generation 1 and every tenth generation so far, on three new shared caves | `initial` pools the initial population. Each entry in `champions` reports one frozen pilot on the same batch. |
+| `comparison.early` and `comparison.latest` | The baseline champion and the champion of the recorded generation on one fixed held-out cave | The two recordings show what happened in that cave. |
+| `comparison.earlyStats` and `comparison.latestStats` | The same two champions on eight other fixed held-out caves | Both pilots face the same test across generations. The replay cave contributes no trials to these statistics. |
+
+`summary.simulatedMs` sums game time over the training trials alone. Validation and comparison add no time to that field. Elapsed time on the player's clock is a separate measurement.
+
+For validation and comparison statistics, `completion` is the fraction of trials that finish. Both `progress` and `meanHp` include failures. Only finishers contribute to `medianMs`. The value is `null` if nobody finishes.
+
+### Reading the Activity panel
+
+**Generation 1 training** counts attempts across the whole starting population. The app infers **Fresh start** from zero inherited generations. Resuming a level that began fresh keeps that label even after training. **Next level** starts another generation 1 with saved parents.
+
+In `frontend/src/activity/measurements.ts`, `startingFlights` multiplies the unrounded completion fraction by the number of attempts and rounds to the nearest integer. The panel waits for the first generation summary.
+
+The [single-room run with seed 347](results.md#pilot-1-on-first-flight) recorded 361 finishes in 768 attempts. The test in `frontend/src/activity/measurements.test.ts` uses that same fraction. Each of the 256 pilots can finish up to three times. The game already selected the **First champion** from that population. Beating the population average alone cannot show learning.
+
+**Latest validation** first appears at generation 10. For example, generation 20 tests champions 1, 10, and 20 on three fresh caves. The panel shows champions 1 and 20 alongside the starting population. Each champion has three attempts. The population has 48 attempts for 16 pilots or 768 for 256 pilots.
+
+**Champion comparison** uses the eight fixed test caves for its figures. In a fresh plan, both columns show the same pilot at generation 1. In a continued plan, the baseline comes from the previous plan. **Earlier recording** means the recorded generation can lag behind training.
+
+### Evidence of learning
+
+Training scores can rise because the next batch contains easier caves. The latest champion can still perform worse than the baseline on the fixed batch. The synthetic tests in `engine/experiment/src/tests.rs` include a comparison that falls from two finishes in eight trials to none. They also vary validation outcomes while checking that the same parents win.
+
+The single-room `paired_chamber` diagnostic in `engine/experiment/src/game/baseline.rs` uses eight session seeds. For each seed, evolution evaluates 256 pilots over ten generations of three caves each. A separate search tries 256 fixed boost pairs on the same 30 training caves. Each search uses 7,680 training trials.
+
+The generation 1 champion, the generation 10 champion, and the best fixed pair face the same eight held-out caves per seed. The fixed pair comes from a 16 by 16 grid. A better result than that pair cannot rule out every fixed pair or sequence. The [other diagnostics](neural-network.md#what-the-game-diagnostics-isolate) test what happens when the pilot loses readings or recurrent memory.
+
+Evidence of learning requires [comparisons on unseen caves across independent populations](../first-experiment.md#run-a-controlled-comparison). If nobody finishes, [the experiment record](../first-experiment.md#record-the-results) includes progress and failure locations and leaves finish time blank.

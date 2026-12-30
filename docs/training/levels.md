@@ -1,0 +1,123 @@
+# Choose a training cave
+
+Open **Training** and find **Training course** under **Training plan**. In French, look for **Parcours d’entraînement** under **Plan d’entraînement**. The plan stays locked while a run is active or paused.
+
+## Choose the length
+
+Select a bot in **Bot memory** and check **Lifetime generations**. A new bot starts with two screens. Every five completed generations unlock one more screen for the next level, up to six. Other bots keep their own limits.
+
+| Lifetime generations | Maximum screens | Checkpoints at that length | Flight time limit |
+| --- | --- | --- | --- |
+| 0 to 4 | 2 | 1 | 12 seconds |
+| 5 to 9 | 3 | 2 | 18 seconds |
+| 10 to 14 | 4 | 3 | 24 seconds |
+| 15 to 19 | 5 | 4 | 30 seconds |
+| 20 or more | 6 | 5 | 36 seconds |
+
+Use **Add screen** (+) or **Remove screen** (−) beside the screen count. At default zoom, each section fills one screen. Adding a section extends the scrolling cave and adds six seconds to the flight. HP and pilot memory carry across the joins.
+
+## Set the training budget
+
+Set **Pilots per generation** to a whole number from 16 to 1,024 and **Generations** to a whole number from 1 to 100. In French, use **Pilotes par génération** and **Générations**.
+
+Press Enter or leave the field to apply a valid value. Press Escape while editing to keep the previous value. An invalid budget blocks a new run. Select **Review training budget** or **Vérifier le budget d’entraînement** to return to the field.
+
+In **Group**, choose how many pilots to show under **Visible pilots** or **Pilotes visibles**. The count cannot exceed the population. Choosing 0 turns off group graphics. Each pilot still flies three training caves per generation.
+
+## Choose a course without obstacles
+
+| English | French | When to choose it |
+| --- | --- | --- |
+| **Open chamber** | **Salle ouverte** | Start a [first run](first-run.md) with wide passages and gates that vary in height. |
+| **First flight** | **Premier vol** | Try the controls with full-height gates. Even untrained pilots can finish this warm-up. |
+| **Wide bend** | **Virage large** | Practise gentle bends with broad, centred gates. |
+| **Gentle turns** | **Virages doux** | Follow alternating arches and dips through narrower passages. |
+
+## Let the game choose the whole cave
+
+Select **Fully random** or **Tout aléatoire** in French. You choose the length. The game draws each section's shape, difficulty, and obstacle anew for every cave, even with the same **Plan seed**.
+
+Starting on the first or second screen, every other screen has a steep climb or drop and one obstacle. Each remaining screen has a 50% chance of an obstacle.
+
+## Design a cave section by section
+
+Select **Custom** or **Sur mesure**. Choose one of five illustrated paths for each screen. Each card shows an example of a different shape. The walls vary with each cave. The first path is always **Easy** with no obstacle.
+
+To try a two-screen plan, start with a dip, then weave past ice. Applying a different seed replaces all your sections.
+
+1. Set the length to two screens. Enter `42` in **Plan seed** and choose **Apply**. If the seed already reads `42`, skip **Apply**.
+2. Select section 1 in the numbered strip. Choose the first card, **Dip**, **Easy**, **None**.
+3. Choose **Next section**. Select the fourth card, **Slalom**, **Medium**, **Ice**. Check for a tick and **Selected** with **Path 4**.
+
+```mermaid
+flowchart TD
+	accTitle: Two-screen custom cave with plan seed 42
+	accDescr: Fly through an easy dip with no obstacle, cross checkpoint 01, then follow a medium slalom past ice to the finish.
+	A["1. Dip, Easy, None"] --> B["Checkpoint 01"]
+	B --> C["2. Slalom, Medium, Ice"]
+	C --> D["Finish"]
+```
+
+*Figure 1. With plan seed 42, pick path 1 for the dip and path 4 for the slalom. Pass checkpoint 01 between the two screens before crossing the finish.*
+
+### Adjust one section
+
+Select its number or use **Previous** and **Next section**. Under **Fine-tune**, change any of these settings. If any setting differs from the original suggestion at this position, the tick disappears. **Edited** and **Original pick** show which path you changed. Check the current shape, difficulty, and obstacle above the cards.
+
+| English | French | What to choose |
+| --- | --- | --- |
+| **Shape** | **Forme** | **Straight** stays level. **Rise** climbs gradually. **Chimney** climbs steeply. **Drop** descends steeply. **Dip** goes down and back up. **Arch** goes up and back down. **Slalom** combines both bends. |
+| **Difficulty** | **Difficulté** | **Easy** leaves the widest passage and gate. **Medium** narrows both. **Hard** leaves the least room. |
+| **Natural obstacle** | **Obstacle naturel** | **Ice** hangs from the roof. **Magma** rises from the floor. **Thorns** can grow on either wall. **None** leaves the passage clear. |
+
+Choose **Random** for any field you want the game to draw again for each cave. A random obstacle always gives you ice, magma or thorns. In French, choose **Aléatoire** for shape or difficulty and **Hasard** for obstacles.
+
+Under **Reorder**, use **Move section left** or **Move section right**. A section keeps its settings and path number. The new position has its own suggestions, so a moved section can show **Edited**. **Add screen** appends a section. **Remove screen** deletes the selected section.
+
+In French, look for **Sélectionnée**, **Ajuster**, **Modifiée**, **Choix initial**, and **Réordonner**.
+
+### Repeat or replace the choices
+
+Share the **Plan seed** to repeat the five options at each position. Include the length, card numbers, and edits to share the plan. The exact walls vary from cave to cave.
+
+To change the **Plan seed**, enter a whole number from 1 to 4,294,967,295 using digits only. While you edit, **Current seed** shows the applied value. The cards stay the same. Leaving the field keeps the draft and blocks a new run until you apply or revert it.
+
+| English | French | What to do |
+| --- | --- | --- |
+| **Review plan seed** | **Vérifier la graine du plan** | Return to the draft. **Current seed** appears as **Graine actuelle**. |
+| **Revert** | **Rétablir** | Discard the draft and keep your sections. Escape does the same in the seed field. |
+| **Apply** | **Valider** | Replace all sections with the new seed's first suggestions. Enter does the same. |
+| **Reroll** | **Relancer** | Replace the seed and sections in one step when no draft is pending. |
+| **Undo** | **Annuler** | Restore the previous seed and sections after applying or rerolling. Use this before editing again. |
+
+## Fly the course
+
+Select **Start training** for a new bot. For a saved bot, **Next level** uses your changes. The first successful save replaces the previous population.
+
+To [return to an unfinished level](bot-memory.md#how-to-return-to-a-level), choose **Resume this level** in **Bot memory**. This clears draft edits to the course, budget, and rewards, including an unapplied seed. For a scrolling cave, check **Saved plan restored. Plan seed** or **Plan enregistré rétabli. Graine du plan** for the restored number. Older single-screen saves keep their original course.
+
+The three seeds have different roles.
+
+| English | French | What the number controls |
+| --- | --- | --- |
+| **Plan seed** | **Graine du plan** | Shapes terrain in every scrolling mode. Also repeats the five **Custom** suggestions at each position. |
+| **Seed** … **(training)** | **Graine** … **(entraînement)** | Sets the pilot draws and cave sequence for the level. All pilots in a generation try the same three fresh layouts. **Resume this level** keeps this seed. **Next level** draws a new one. |
+| **Same unseen cave** … **(cave seed)** | **Même grotte inédite** … **(graine de la grotte)** | Identifies the [separate replay cave](first-run.md#compare-the-test-flights) shared by both champions under this plan. The eight test caves use other seeds. |
+
+### Check the gates and wall contacts
+
+Select the map button, **Full course** or **Parcours complet**, to see the entire route. Each join has a dashed checkpoint. The finish has a chequered band.
+
+Return to the scrolling view. The inset tracks the first group pilot or the champion with the solid trail in [the selected comparison](first-run.md#compare-while-training-continues). **Screen 2/3** or **Écran 2/3** means the pilot reached the second screen. Check **Checkpoints passed** separately. A pilot can miss the gate.
+
+In a close view, an arrow points to the nearest opening ahead when it is off screen. A narrow display can show just its number, such as **01**. The arrow cannot tell you whether the pilot missed an earlier checkpoint.
+
+The bot's centre must cross each lit band from left to right in order, then cross the finish with HP left before time runs out. After a miss, the pilot must return to the left and try again. Only **First flight** accepts crossings at any height.
+
+Select **Follow** for a close view. Use the bot's round body to judge wall contact. The ring, glow and map markers are visual aids. A hard hit costs HP. Sliding onto an obstacle on the same wall costs no extra HP until the bot separates and hits again.
+
+### Check the score
+
+In **Score breakdown**, find **Checkpoints**. In French, look for **Points de contrôle** under **Détail du score**. With **Balanced**, the [scrolling rule](evolution.md#how-a-cave-contributes-to-the-score) divides 200 points equally among the checkpoints before the finish. On a three-screen cave, passing the first checkpoint earns 100 points. Passing it again adds nothing. The pilot keeps those points even if it crashes or times out before the second checkpoint.
+
+The game counts passes across all three training caves. For example, passing one, two, and zero checkpoints gives three out of six, worth 100 points with **Balanced**. The separate replay cave contributes no points. Each valid checkpoint also sets a minimum for that flight's [progress score](evolution.md#how-the-game-measures-progress).

@@ -10,10 +10,8 @@ Git can prove it. The seeds were new only to that recording, so a rerun gives no
 new confirmatory evidence. Every report and JSON file from
 [reproduce.py](reproduce.py) says so and names its commit and code.
 
-**Trust only logs that you made from a fresh build.** The checks show that a log is
-complete and agrees with itself and with the named code's rules. They can't show
-who made it. If someone sends you logs, treat a pass as a consistency check and
-run the study yourself.
+Run the study from a fresh build. A pass means the supplied logs met the
+[checks below](#limits). The checker cannot authenticate the logs or establish who made them.
 
 All seeds are public practice seeds. Never use them for a championship.
 
@@ -49,9 +47,42 @@ doesn't contain.
 | The sealed log | The original recording. Use [a fresh log](#fresh-single-room-log). |
 | Identity sheet, coordinator and authorization | Steps of the original run. A reproduction doesn't need them. |
 
+## Choose the commit
+
+Use a separate, clean clone with full history, Linux, GNU coreutils, Git,
+Bash and Python 3.12 or later. Keep this guide open while you switch commits.
+Run the commands from the repository root in a new Bash session.
+
+The walkthrough uses the public merge of PR #24. The study pins whole engine
+directories. Even the later edit to `engine/web/README.md` changes the Git ID
+of `engine/web`, so `identity` must refuse that version of the game.
+
+```bash
+set -eu
+git fetch origin
+git switch --detach origin/develop
+study=7d2aa33e7d72ae670a2aab3f523e1a14eaffd11d
+git merge-base --is-ancestor "$study" origin/develop
+test "$(python3 -B tools/experiment/reproduce.py find "$study")" = "$study"
+git switch --detach "$study"
+python3 -B tools/experiment/reproduce.py identity
+```
+
+With no argument, `python3 -B tools/experiment/reproduce.py find` searches
+the first-parent history of `origin/develop` for the newest commit with the
+wrapper and matching sources. The commands above start that search at the
+PR #24 merge. If the check fails, check your clone and revision. Leave the pins intact.
+
+`identity` refuses the checkout unless:
+
+- the commit has a parent and is on a remote-tracking branch
+- `engine/experiment`, `engine/neural`, `engine/web` and the five study files in
+  `frontend/verification/parity` match the pinned Git IDs
+- tracked files are unchanged and any untracked files match the repository’s ignore rules
+
 ## Test the tools
 
-These need Linux with GNU coreutils, Git, Bash and Python 3.12 or later. They run no game code.
+These tests run without the game.
 
 ```sh
 python3 -B tools/experiment/test_reproduce.py
@@ -62,34 +93,12 @@ Leave out the three names to run all of `tools/experiment/sealed/test_check_scro
 That takes about two minutes. Don't start that file directly. It needs the original
 folder names, which `selftest` recreates in a temporary folder.
 
-## Choose the commit
-
-Clone the repository with its full history. Then let the wrapper find the newest
-commit on `develop` that still holds the study's exact code:
-
-```sh
-git fetch origin
-git switch --detach origin/develop
-git switch --detach "$(python3 -B tools/experiment/reproduce.py find)"
-python3 -B tools/experiment/reproduce.py identity
-```
-
-This works after `develop` moves on. Later engine changes are refused on purpose,
-so return to the commit that `find` prints instead of editing the pins. To test an
-unmerged branch, use `find HEAD` there.
-
-`identity` refuses the checkout unless:
-
-- the commit has a parent and is on a remote-tracking branch
-- `engine/experiment`, `engine/neural`, `engine/web` and the five study files in
-  `frontend/verification/parity` match the pinned Git IDs
-- no file is changed or untracked
-
 ## Run it
 
-You need Rust 1.85.0, Node 24, GNU time at `/usr/bin/time` and the
+Use Rust 1.85.0 with the `wasm32-unknown-unknown` target, wasm-bindgen CLI
+0.2.100, Node 24.19.0, GNU time at `/usr/bin/time` and the
 [Wasm build tools](../../engine/web/README.md#build-from-the-repository-root).
-Start `bash` at the root of the clean checkout and keep it open for every step.
+Keep the same Bash session open for every step.
 Any failure closes that shell. Your logs stay in the folder that the first step prints.
 
 To work offline, load your prepared tools first. Then export
@@ -165,7 +174,10 @@ The copy test covers only seed 1031. For all eight seeds, the wrapper checks row
 order, seeds, engine settings and caves. It recomputes training and exam summaries
 from the logged flights. The log omits individual validation flights, so the
 wrapper checks the validation schedule, trial counts and plausible bounds on the
-summaries. These checks say nothing about the original private log.
+initial population and generation 1 and 10 champion summaries. A pass cannot
+verify those values against raw flights. The wrapper also skips the original
+analyst’s comparison of exam records when one pilot fills two champion roles.
+These checks say nothing about the original private log.
 
 The other three single-room commands are in the
 [engine guide](../../engine/experiment/README.md#optional-native-studies-protocol-2).
@@ -209,9 +221,12 @@ This copies the whole generated folder, including its hidden checksum file, so t
 normal `engine/web/build.sh` can replace it later. The step stops if
 `frontend/generated` already exists. Start from a checkout without one.
 
-Run the format check, then the study:
+Use Node 24.19.0, the version tested for this command. The script runs only
+when `import.meta.main` is true. A runtime that leaves it undefined can exit
+successfully with an empty log. Check the version and each output file.
 
 ```bash
+test "$(node --version)" = v24.19.0
 parity=frontend/verification/parity
 for mode in smoke study; do
   begin "wasm-$mode"
@@ -219,6 +234,7 @@ for mode in smoke study; do
   sha256sum "$parity"/{frozen.mjs,frozen.node.mjs,frozen.md,study.mjs,route.mjs} >> "$out/wasm-$mode/revision"
   /usr/bin/time -v -o "$out/wasm-$mode/$mode.time" node "$parity/frozen.mjs" "--$mode" \
     > "$out/wasm-$mode/$mode.jsonl" 2> "$out/wasm-$mode/$mode.err"
+  test -s "$out/wasm-$mode/$mode.jsonl"
   finish "wasm-$mode"
   if [[ $mode == smoke ]]; then
     python3 -B tools/experiment/reproduce.py guard --wasm "$out/wasm-smoke"
@@ -244,8 +260,9 @@ repeats your reason, so leave out names and paths from your machine.
 | `smoke.jsonl` | 18 |
 | `study.jsonl` | 1,491 |
 
-Exit status 0 means the logs are complete and consistent, whatever they found. 1
-means the wrapper refused the checkout or found a problem. 2 means wrong usage.
+Exit status 0 means the requested checks passed, whatever the study found.
+Status 1 means the wrapper refused the checkout or found a problem. Status 2
+means wrong usage.
 
 ### Read an uninformative comparison
 
@@ -258,20 +275,26 @@ them or put another outcome in their place.
 
 ## Report the outcome
 
-The reports record the commit, code, compiler, C library, platform and Node
-version. Add your commands, results and unresolved differences. Exact digits are
-expected only from the same platform and toolchain. Report any other difference
-as a finding.
+Each run’s `revision` file starts with the Git commit, tree and parents.
+For native runs, `native_tools` adds the compiler details, Cargo version,
+glibc version, kernel and architecture. The Wasm steps record the Node version
+and script hashes. The wrapper relies on these records for the reported tool versions.
 
-For local comparisons, consider adding a short manual note about the CPU model
-and relevant options from `RUSTFLAGS` or Cargo configuration overrides. Leave
-out private paths and secrets. Avoid pasting environment or configuration dumps.
+Record the CPU model separately. Note any compiler or Cargo overrides that
+affected the build, or say if you used none. Include the Wasm target,
+wasm-bindgen CLI version, commands, results and unresolved differences.
+Omit machine names, local paths and private settings. Avoid configuration dumps.
+Different platforms and toolchains can give different results.
 
 Share `reproduction.md`, `reproduction.json` and `g3.json`. Keep raw logs out of
 Git. The `.err` files contain paths from your machine.
 
 ## Limits
 
+- The native study and the Wasm study report validation summaries without
+  individual validation flights. The checker can test their schedules, counts
+  and bounds. It cannot recompute the results. It also relies on the recorded
+  path, layout, save and reply hashes.
 - The wrapper trusts the `revision` file and the log's own account of which code
   ran. It can't detect an invented log, and it doesn't show that the physics is right.
 - The older `frontend/verification/parity/study.mjs` compares two replays without

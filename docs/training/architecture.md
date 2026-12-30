@@ -1,0 +1,165 @@
+# How training runs in the browser
+
+With **Visible pilots** set to 12, the game still evaluates all 256 pilots in the default population. The 12 tracks you see are recordings. A group can still be on screen when the next generation starts.
+
+```mermaid
+flowchart TD
+	accTitle: What changes when you hide the group
+	accDescr: The worker runs all pilots at either visibility setting. Vue receives summaries and checkpoints in both cases. With zero visible pilots the engine skips group tracks and defers comparisons until visibility returns or the level ends.
+	U["Vue and Pinia"] -->|Plan, seed, optional save| W["Worker runs Wasm"]
+	W --> A["All pilots try 3 caves"]
+	A -->|Group visible| V["Record tracks"]
+	A -->|Zero visible| H["Skip tracks"]
+	V --> R["Rank all pilots"]
+	H --> R
+	R -->|Summary| C["Vue charts"]
+	R -->|Checkpoint| B["Bot memory"]
+	B --> D["IndexedDB"]
+```
+
+*Figure 1. Every pilot flies all three caves. With a visible group, Vue gets selected first-cave tracks and a champion comparison each generation. With zero visible throughout, it gets no group tracks and only the final comparison.*
+
+## What the worker computes
+
+The [offline build](build.md) includes the JavaScript worker and the Rust engine compiled to WebAssembly, or Wasm. Starting training, resuming a saved level, or starting the next level creates one worker for the session.
+
+Vue sends the plan and waits for each reply before requesting more work. The worker calls `Practice.advance` for up to eight pilots at a time. A batch ends early if the generation ends.
+
+**Pause training** stops new batches. If a reply arrives during the pause, the tab holds it until **Resume**. **Stop** discards any held reply and ends the worker.
+
+The worker sends progress and results back as snapshots. At a generation boundary, it also tries to transfer a binary checkpoint to the tab. Vue can update the charts while the browser saves the population. A chart update alone cannot confirm a [successful save](bot-memory.md#when-a-save-becomes-recoverable).
+
+Rust advances the game at 120 ticks per game second. The [neural network](neural-network.md) makes a decision every fourth tick. The combined boost turns with the bot. The difference between the two boosts changes its rotation.
+
+## How a plan becomes a cave
+
+New [training courses](levels.md) use generator 4. Each screen adds 64 game units to one continuous cave, 44 units high. The engine places a checkpoint at each join and the finish five units before the end. A two-screen cave has one checkpoint at 64, a finish at 123 and a 12-second limit. Each extra screen adds six game seconds.
+
+Single rooms keep motion v2. Rounding can stop a slide when Pip touches the [same slope twice](results.md#why-native-rust-counted-one-more-finish). Scrolling caves use motion v3. A corner stop requires two faces whose contact normals point against each other, with a negative dot product. Pip stops only if the second correction would push him back into the first face. The correction costs no extra HP.
+
+The default **Open chamber** varies the heights of the lit bands. The bot's centre must cross every checkpoint in order from left to right, then the finish, with HP left and before time runs out. Rust calculates the crossing height between game ticks. Both edges count. After a miss, the bot must approach again from the left. Progress tracks the best valid fraction of the distance from launch to finish.
+
+Generator 4 adds two integers to each replay run, `comparison.early` and `comparison.latest`. Each run reports valid first passages in order as `passedCheckpoints` and the total intermediate checkpoints as `checkpointCount`. The finish is separate. For playback, use the length of the recorded course's `checkpoints` list when available. Otherwise, use `checkpointCount`. Generator 3 omits both fields.
+
+The Boolean `checkpoint` means the pilot cleared every intermediate checkpoint in order. A pilot that passes one of two has `passedCheckpoints: 1`, `checkpointCount: 2`, and `checkpoint: false`. That pilot earns half the [checkpoint points](evolution.md#how-a-cave-contributes-to-the-score) on an equivalent training flight. A true flag alone never proves a finish.
+
+**First flight** alone uses the full height at every crossing. A random pilot can finish by drifting right. **Wide bend**, **Gentle turns**, **Fully random** and **Custom** use bands.
+
+The **Plan seed** shapes the terrain in every scrolling course. In **Custom**, it also repeats the five path options for each screen. Only this style stores a choice from 0 to 4 in `route.picks` and a matching entry in `sections` for every screen. The choice helps seed the layout. The section sets the shape, difficulty and hazard after edits.
+
+The training seed determines the level's pilot draws and schedule of cave seeds. Each generation shares three fresh training caves. The engine combines each cave seed with the plan seed and screen choices. It resolves **Random** settings for each cave. The [cave seed beside the replay](levels.md#fly-the-course) belongs to a separate cave.
+
+## What counts as an attempt
+
+Every pilot tries the same three training caves in a generation. At the default population, **Generation 1 training** covers 256 pilots × 3 caves, or 768 attempts. To count finishes, the interface multiplies the population's completion rate by the attempt count and rounds to the nearest integer. After all attempts end, the engine ranks pilots by training score for [evolution](evolution.md). The top pilot becomes the first champion.
+
+**Champion comparison** reports each champion's results on eight fixed test caves for this level. **Compare** plays one separate cave. Every tenth generation, the engine also tests the starting population and saved champions on three new validation caves. Only training scores affect selection.
+
+If you repeatedly use the same test results to choose settings or pick a champion, those caves have influenced your decision. They can no longer give you an independent check of that choice. The [results guide](results.md) explains how to read the counts.
+
+## Why the visible count can change during training
+
+At the start of each generation, the engine reads **Visible pilots**. It chooses slots before scoring and records only their first training cave. Choosing slots leaves the random draws for breeding and caves untouched. Reducing the count can hide tracks immediately. Increasing it beyond the recorded group takes effect with a later group.
+
+On a scrolling course, a request to record one pilot returns slot zero in the first batch. For two or more, the engine spreads the recording across the population, including the first and last slots. It sends this group at the end of the generation.
+
+All pilots in a new bot's first generation start with random weights. In **Group**, **Includes this bot’s first-ever pilot** identifies a recording that includes slot zero of that generation. **First pilot inherited from the previous level** means slot zero holds the saved winner instead. From generation 2 onward, a single visible pilot shows the previous generation's champion. The engine ranks the current pilots after all trials end.
+
+Once the engine has parents to breed from, the course version affects which pilots you see.
+
+| Course | 12 recorded out of 256 pilots |
+| --- | --- |
+| Scrolling, generator 4 | One unchanged pilot, ten mutated pilots and one fresh random pilot. |
+| Saved single room, generator 3 | The first 12 slots, all unchanged pilots. |
+
+The **Group** generation, origin counts, and playback duration describe the tracks on screen. Reduce a scrolling recording from 12 to two and you keep the first and last recorded pilots. Reduce it to one and you keep the first. Single-room recordings keep the first requested tracks. Their caption gives the evaluation order, such as **First 12 pilots evaluated** or **First pilot evaluated**.
+
+Set **Visible pilots** to zero in **Group** to see **Group graphics off**. All pilots still compete. Generations that start at zero skip group recordings and intermediate comparisons. Summaries and scheduled validation still arrive.
+
+In [four runs from the same save](results.md#does-drawing-fewer-pilots-change-training), the ranked pilots and scores matched at every generation, including with graphics off.
+
+**Compare** remains available at zero once the game has a recording. The final generation always includes a comparison.
+
+The worker sends one cave outline per group. Each track holds time, position, angle and HP, including the last pose even after an early crash. On scrolling courses, poses are at most 200 ms apart, with up to 181 per track. Single rooms keep up to 100. Comparison recordings keep 15 frames per game second plus the final pose and include sensor rays, commands and network memory.
+
+Playback keeps the group on screen and the newest incoming group. When a group plays to the end, the newest group starts as soon as it is available. **Pause training** delays that switch until you resume. You can also [hold the last frame](#how-to-hold-a-frame).
+
+## Which champions you are watching
+
+Opening **Compare** pins the latest recorded pair. The replay, flight results, eight-cave comparison, and **Replay memory** stay with that pair, even when playback ends. Training can keep updating the progress bar, score chart, and validation results.
+
+The generation number beside the champion identifies the recording on screen.
+
+| Label | What it means |
+| --- | --- |
+| **Latest champion** | The recording matches the latest completed generation. |
+| **Last recorded champion** | Training has completed a later generation without a new comparison. This can happen with group graphics off. |
+| **Recorded champion** | A newer comparison is ready. **Load latest replay** shows its generation number. |
+
+Select **Load latest replay** to switch to the newest pair at the start of its flight. Playback keeps your speed and pause setting. Switching to **Group** releases the pinned pair. Reopening **Compare** loads the newest available recording.
+
+## How the side view works
+
+The side view is 2.5D. Flight and sensing stay in one plane. By default, the game tries to draw the cave and lead bot with Three.js, an orthographic camera, and WebGL 2. Canvas layers show scenery, other pilots, trails, and rays. The recorded cave outlines and the bot's contact radius set the wall edges and body size at each zoom.
+
+[**Use 2D graphics**](first-run.md#compare-the-test-flights) skips WebGL setup and draws the same meshes with Canvas 2D. If WebGL setup fails or the browser loses the WebGL context, the game switches to Canvas 2D without changing your preference. Switching renderers preserves the selected replay and its position without restarting training.
+
+The camera scrolls horizontally with one section per screen. The inset shows the current section and pilot positions. Choose **Full course** for a fixed view or **Follow** for a close-up of the first group pilot or the champion from the displayed generation. Camera changes affect playback alone.
+
+In **Compare**, turn on **Sensors** to see that champion's 22 rays. The view uses recorded poses so the rays start at the measured position. Open **Replay memory**. Move the playback slider to pause at a point in the flight.
+
+Each champion's row shows the last sample at or before that time. **Left** and **Right** show the boost commands that produced the pose. Both start at zero. The row also shows HP and 16 memory values. A dash means no reading. When one flight ends first, its final readings stay visible.
+
+## How to hold a frame
+
+Move **Playback position** to pause either view. With the slider focused, press End to hold the last frame. In **Group**, a newer recording can arrive without replacing that frame. **Replay flight** restarts the same recording. **Show latest group** loads the newest one at zero and keeps playback paused.
+
+**Pause playback** and **Playback speed** affect only the recording. **Pause training** freezes the group replay, but you can still play a champion comparison.
+
+With **Reduced motion** on, each view starts paused. Select **Play flight** to play the current recording. Switching between **Group** and **Compare** applies the current motion setting again.
+
+Turning on **Reduced motion** in the game or through the system pauses a moving replay and turns off **Follow**. If the replay is already paused, it keeps the recording, time and **Follow** setting. Turning reduced motion off keeps your play or pause choice for the loaded flight.
+
+With reduced motion on, the game disables animated effects and shows recorded poses without interpolating between them. Pip can shift slightly when you change the setting at a time between samples. **Replay memory** still shows the same readings.
+
+## What sets the pace
+
+**Training pace** sets the wait between batches. Changing it during a level affects elapsed time without changing game ticks, cave draws, or selection.
+
+| Pace | Added wait | Visible pilots |
+| --- | --- | --- |
+| **Eco** | 48 ms | Keeps your count. |
+| **Balanced** by default | 16 ms with visible pilots, otherwise none | Keeps your count. |
+| **Performance** | None | Keeps your count. |
+| **Maximum** | None | Sets the count to zero. |
+
+Raising the count above zero in **Maximum** switches the pace to **Balanced**. Choosing another pace alone leaves the count at zero. All four settings use the same worker. A first-launch benchmark, a custom pace, and multiple workers remain in the [workload plan](../implementation-baseline.md#workload-and-recovery).
+
+## What the rates measure
+
+**Active time** includes background time and excludes training pauses. Changing pace or visibility does not reset the counters. After **Resume this level**, only new work counts.
+
+The main readout shows pilots evaluated per second and completed generations per minute. Each pilot counts once for all three training flights. The pilot count includes completed evaluations in the current generation.
+
+Open **Run details** to see how fast training and playback run.
+
+| Reading | What it measures |
+| --- | --- |
+| **Game seconds / s** | The sum of all pilots' training flight times in newly completed generations, divided by active time. The sum excludes validation, champion tests, and replays. |
+| **Playback frames / s (est.)** | The rate of browser animation callbacks during visible playback. Each estimate covers at least half a second and includes stalls. It does not count game ticks or confirm how many frames reached the screen. |
+
+The game rate reads **No full generation** until the first new generation ends, or **Unavailable** for missing timing data. The frame rate reads **Inactive or waiting** when playback pauses, ends, or has too few samples. A comparison can still show a frame rate with zero visible pilots.
+
+In **Run details**, **Latest group / visible limit** counts tracks in the newest group up to the visible limit. An earlier group can still be playing. The panel also shows pilot and generation totals. **Save · gen** gives the latest checkpoint's generation and size in bytes.
+
+**Training workers** reflects the session state. It shows one while training runs or pauses and zero after it ends. It cannot tell you whether the worker is busy.
+
+Hiding the tab or leaving **Training** stops playback and the regular updates to the rate display. The game keeps the selected comparison, playback position, and camera settings. Training can continue in the background, though the browser may suspend it. Closing the tab ends training. [Bot memory](bot-memory.md) describes what survives.
+
+## What the comparisons check
+
+The scrolling tests compare Wasm replies in Node and a browser worker. They run the same 16 pilots with 16, five, one, or zero visible. The summaries and final comparison must match. The tests also check when a group arrives and match each track and origin to its slot in the full group.
+
+Recovery tests compare checkpoint bytes at the same visibility setting. These checks cover the tested plans and seeds. They do not measure drawing speed or test browser storage.
+
+[Training guide](README.md) · [First run](first-run.md)

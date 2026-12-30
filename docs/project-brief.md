@@ -2,9 +2,11 @@
 
 29 December 2026 · Approved design baseline
 
-A player trains an autonomous drone to navigate procedural caves, watches it learn, and races saved pilots against other players. The player can change the incentives, inspect the pilot's decisions, and compare different generations on the same course.
+A player trains an autonomous drone to navigate procedural caves and watches it learn. The player can change the incentives, inspect the pilot's decisions, and compare different generations on the same course.
 
-The design is agreed. The [implementation baseline](implementation-baseline.md) sets the starting parameters for testing. The [monthly championship](monthly-championship.md) defines scoring, attempts, and the checkpoint replay. The [Phase 0 results](phase-0-results.md) support development on o2switch. The game engine and playable build are still pending.
+You can [train Pip offline](training/first-run.md), save bots in your browser, and compare champions on unseen caves. The [implementation baseline](implementation-baseline.md#local-practice-and-the-original-plan) distinguishes the scrolling game from the [original single-room experiment](first-experiment.md).
+
+The launch plan also includes accounts, cloud saves, and the [monthly championship](monthly-championship.md). These features are unavailable in the local game. See the [training guides](training/README.md) for the controls you can use now.
 
 ## Confirmed scope
 
@@ -23,7 +25,9 @@ Full 3D flight has no planned milestone. A 3D workshop camera remains compatible
 
 ## Monthly competition rules
 
-Each month has one official level. A single seed determines the layout for every ranked entry throughout the month. When the month changes, the competition moves to a new seed and course.
+Each month will have one official level. It must be harder than the toughest training cave and substantially longer than the longest cave any bot can train on. The [rules](monthly-championship.md#rules) leave the exact length open. The 24-screen cave exists only in an engine test of clearance and checkpoint order.
+
+A single seed determines the layout for every ranked entry throughout the month. When the month changes, the competition moves to a new seed and course.
 
 Publish the month's terrain characteristics and challenges. Players choose which skills to practise and which drone to enter. Every new training level uses a fresh random seed and follows the selected training style. The official seed is reserved for competition and never enters training, even after the month ends.
 
@@ -44,7 +48,7 @@ Months can have themes. Later updates can introduce obstacles and events. Player
 3. **Run official attempts.** Evaluate frozen pilots on the server. Reset recurrent memory before each attempt. Give every pilot the same starting state and environmental events.
 4. **Close the month.** Archive results, open a fresh leaderboard, and keep players' saved pilots and training sessions. Record which monthly rules each session uses.
 
-Use separate seed ranges for training, validation, and official races. The training generator accepts only training seeds, including on resume. The server keeps the official seed and course data out of practice tools, downloadable saves, and client-side race simulation.
+Use separate seed ranges for training, validation, and official races. The training generator accepts only training seeds, including on resume. Official seeds stay on the server permanently. The client never receives, displays, or uses them. Keep official course data out of practice tools, downloadable saves, and client-side race simulation.
 
 Players get five submissions per UTC day. The best result counts. A checkpoint replay shows their drone against their previous best, with time gaps and health at each gate. The visual uses evenly spaced markers independent of the hidden course. Full official replays unlock after the month closes. See [the championship rules](monthly-championship.md) for ranking, incomplete flights, and replay visibility.
 
@@ -78,7 +82,11 @@ All four launch drones have two engines, 100 HP, identical sensor interfaces, an
 | Speed runs | Long straights and braking distances | Carry speed into a controlled stop. |
 | Mixed terrain | Combinations of available styles | Adapt to unfamiliar transitions. |
 
-Players can mix training styles by percentage from launch. For a winding cave with narrow exits, a player could choose 50% slalom, 30% narrow passages, and 20% monthly practice. The weights control how often the generator selects each style. Each draw produces a new layout.
+The launch plan includes mixing training styles by percentage. For a winding cave with narrow exits, a player could choose 50% slalom, 30% narrow passages, and 20% monthly practice. The weights control how often the generator selects each style. Each draw produces a new layout.
+
+Players can roll a fully random cave or build one section at a time, from start to finish. The current [custom planner](training/levels.md#design-a-cave-section-by-section) uses a random plan seed to offer five distinct, playable options per section. Let the player choose the section's shape, difficulty, and hazard. Each option must connect to the route so far and allow a path to the finish.
+
+Keep the chosen sections in order as a training plan. Vary the layout on each draw while preserving each section's shape, difficulty, and hazard.
 
 A later extension is a progressive curriculum. Start with open chambers, introduce checkpoint navigation, then practise precision and speed before switching to monthly practice. The progression criteria are open. Compare this approach with a mixed training plan under the same evaluation budget.
 
@@ -90,8 +98,12 @@ A transfer experiment could copy a saved network to a different chassis with com
 
 ## Player experience
 
+Each bot keeps its own [training progress across levels](training/bot-memory.md#how-experience-changes-the-next-level). In local practice, a bot starts with two screens and can [unlock longer caves](training/levels.md#choose-the-length) up to six screens. Training one bot leaves the others' progress and course lengths unchanged.
+
+The planned launch experience includes six stages.
+
 1. **Workshop.** Compare drone specifications, choose a type, name the drone, and customise its appearance. Inspect the thrusters and sensor directions.
-2. **Training setup.** Select a training level style, a reward preset, and a training budget. Tune individual reward weights.
+2. **Training setup.** Choose a training style or mix. Roll a random cave or build it section by section. Select a reward preset and a training budget. Tune individual reward weights.
 3. **Training grounds.** Watch a sample of the population. Track progress, inspect one pilot, or turn off rendering.
 4. **Garage.** Save a trained pilot, resume a session, or start a new experiment from an earlier pilot.
 5. **Testing grounds.** Compare pilots on identical courses, including caves they have never encountered.
@@ -113,9 +125,13 @@ At zero HP the flight ends. Until then, the drone retains full handling. Sparks,
 
 ### Terrain and presentation
 
+Show the 2.5D course from the side. Each section fills one screen of playable terrain at the default zoom. Scroll horizontally by default. Adding a section extends the cave by one screen width without shrinking earlier sections. Keep the one-camera layout as the baseline for reproducing the [first flight experiment](first-experiment.md#build-the-smallest-useful-flight).
+
 Generate the collision outline and visible cave walls from the same seed and geometry. Background scenery stays outside the flight plane. Players should be able to tell exactly which surfaces can hit their drone.
 
-Start with a spacious chamber and a short cave with a bend and a checkpoint. Increase difficulty through narrower gaps, vertical shafts, and sharper turns. Check clearance against the drone's size and reject impossible layouts. Wind and moving obstacles are candidates for later experiments.
+In group and comparison replays, Pip's visible body must match his in-game contact boundary at every zoom level. Keep the selection ring and glow decorative. Neither should make Pip look buried in the terrain.
+
+Give beginners a spacious chamber and a short cave with a gentle bend and a checkpoint. Increase difficulty through narrower gaps, vertical shafts, and sharper turns. Check clearance against the drone's size and reject impossible layouts. Wind and moving obstacles are candidates for later experiments.
 
 The proposed setting is an underground research facility on an alien planet. Possible environments include crystal caverns, abandoned mines, ice, magma, and bioluminescent vegetation. Lighting, exhaust, particles, and background depth should preserve the readability of the flight path.
 
@@ -127,7 +143,7 @@ The [pilot interface](implementation-baseline.md#pilot-interface) defines the 32
 
 The recurrent network controls the drone during flight. Its memory changes at each decision. Neuroevolution changes the network weights between generations. Choose successful networks, retain some unchanged, and mutate copies to create the next population. Use tournament selection and adaptive Gaussian mutation. The [evolution defaults](implementation-baseline.md#evolution-and-rewards) guide the first benchmark.
 
-Draw fresh random training levels each generation. Give every pilot in that generation the same batch so terrain difficulty cannot favour one pilot. Use separate validation levels for evaluation and keep their scores out of parent selection. Record success on unfamiliar terrain alongside training progress.
+Whether the player rolls a cave or builds one, draw a fresh batch of layouts each generation. Give every pilot in that generation the same batch so terrain difficulty cannot favour one pilot. Use separate validation levels for evaluation and keep their scores out of parent selection. Record success on unfamiliar terrain alongside training progress.
 
 | Experiment | What it tests |
 | --- | --- |
@@ -140,7 +156,7 @@ Draw fresh random training levels each generation. Give every pilot in that gene
 
 Offer presets for speed, safety, precision, and balanced flight. Give players controls for progress, checkpoints, completion, time, collisions, health loss, and control smoothness. Leave fuel efficiency out of the launch presets.
 
-Show each reward's contribution to the total. Count checkpoints once and reward only new maximum progress. Check for pilots that farm points by hovering, oscillating around a checkpoint, or sliding along a wall. Save the reward configuration with each run.
+Show each reward's contribution to the total. In local training, divide the [200 base points](training/evolution.md#how-a-cave-contributes-to-the-score) equally among intermediate checkpoints. Credit each once, on its first valid passage in order. Keep that credit if the flight later fails. Reward only new maximum progress. Check for pilots that farm points by hovering, oscillating around a checkpoint, or sliding along a wall. Save the reward configuration with each run.
 
 **Competitive scoring stays independent of training rewards.** A player's private score has no standing on the leaderboard.
 
@@ -152,6 +168,8 @@ Track generation, completed trials, survival, best and median training scores, c
 
 ## Performance controls
 
+Local training uses one worker. Players can set the [training budget and visible count](training/levels.md#set-the-training-budget) and choose a [pace](training/architecture.md#what-sets-the-pace). The table illustrates the planned independent controls. The examples carry no performance guarantee.
+
 | Setting | Example | Effect |
 | --- | --- | --- |
 | Population | 256 | Number of distinct pilots evaluated in a generation. |
@@ -159,19 +177,19 @@ Track generation, completed trials, survival, best and median training scores, c
 | Visible drones | 12 | Number of flights drawn. Zero disables live rendering. |
 | Worker count | 4 | Number of background workers sharing the simulation workload. |
 
-The example values illustrate independent controls. They carry no performance guarantee. A worker can process multiple flights. Higher worker counts can increase CPU load and battery use.
+A worker can process multiple flights. Higher worker counts can increase CPU load and battery use.
 
 Run physics at a fixed time step. Use the same physics, sensor rules, and decision intervals for every flight. Keep a pilot's random seed independent of worker assignment. Collect the whole generation before selecting parents so fast failures gain no advantage.
 
-Automatic mode adjusts the render rate, effects, and worker workload using frame time, simulation throughput, and interface responsiveness. Let players cap CPU work manually. Keep population size under player control because it changes the learning experiment.
+The planned automatic mode adjusts the render rate, effects, and worker workload using frame time, simulation throughput, and interface responsiveness. Let players cap CPU work manually. Keep population size under player control because it changes the learning experiment.
 
 Benchmark on desktop and mobile with zero, a few, and many visible drones. Record simulated seconds per real second, time per generation, frame times, memory use, and save size. Compare outcomes for the same seed across worker counts. Test recovery after a tab freezes or closes.
 
 ## Architecture
 
-Run the shared Rust engine locally in WebAssembly workers. Render with Three.js and manage the UI in Vue. Save progress to IndexedDB and synchronise signed-in accounts with Symfony and MariaDB. No installation is required. Closing the browser stops training.
+The local game runs the shared Rust engine in a WebAssembly worker. Vue manages the interface. Three.js and Canvas draw the [side view](training/architecture.md#how-the-side-view-works). IndexedDB stores bot progress. Closing the browser stops training.
 
-Symfony queues official attempts. A single cron-triggered Node.js worker on o2switch runs the shared Wasm module and exits after a bounded batch. Return results asynchronously under the [hosting decision](phase-0-results.md). See the [implementation baseline](implementation-baseline.md) for the stack, tests, storage, access, accessibility, audio, and commercial decisions.
+The launch plan calls for browser play without installation and account sync with Symfony and MariaDB. Under the [hosting decision](phase-0-results.md), Symfony would queue official attempts and return results asynchronously. A single cron-triggered Node.js worker on o2switch would run the shared Wasm module and exit after a bounded batch. See the [implementation baseline](implementation-baseline.md) for the stack, tests, storage, access, accessibility, audio, and commercial decisions.
 
 ## Saves and competition
 
@@ -191,6 +209,11 @@ Private leagues, endurance events, achievements, and engineering budgets remain 
 
 ## Remaining validation
 
+- Add a section at the default zoom. Check that the view scrolls through the join and the original terrain keeps its scale.
+- Pause group and comparison replays just before and at first contact with each cave surface. At every zoom, check that the visible gap closes exactly at contact. Toggle selection and check that Pip never appears inside the rock.
+- Check all five options at each step for distinct terrain and a passable join. Compare beginner and harder routes for changes in clearance or turns. Repeat the plan with fresh seeds and check that the layout varies within the chosen constraints.
+- Train one bot across levels and switch to another. Check that the second bot's progress and course lengths stay unchanged. Switch back and choose **Next level** to train the experienced bot on a longer cave.
+- Run the same generation with graphics on and off. Check that all pilots share the same batch and that scores and selected parents match across runs.
 - Measure learning speed and success on unfamiliar courses. Tune physics coefficients, sensor normalisation, numeric reward weights, and the mutation schedule.
 - Benchmark desktop and mobile workload presets. Measure save sizes, test recovery, and refine storage limits.
 - Validate monthly courses with each chassis. Confirm server execution capacity, replay consistency, and month rollover behaviour.

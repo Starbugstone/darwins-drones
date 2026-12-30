@@ -6,7 +6,7 @@ Use the [implementation baseline](implementation-baseline.md) for the first run.
 
 ## Phase 0.1 browser and Node comparison
 
-The original host run could not open the browser fixture. Close that gap while the first flight model is in development.
+The original host run could not open the browser fixture. Use this procedure to compare the synthetic fixture in both runtimes. The [single-room engine results](training/results.md#node-and-chromium-agreement) cover a separate comparison.
 
 1. Run `node tools/phase0/drone-runner-check.cjs` with Node 24. Capture the JSON, version and commit. Generate the self-contained HTML from that same revision with `node tools/phase0/drone-runner-check.cjs --browser-html`.
 2. In Playwright, load the generated HTML into a real Chromium page with `page.setContent(html)`. This removes the need to open a local file or serve a public test page. Read the JSON text from `#result`. Fail the test on exceptions, absent output, or a failed assertion.
@@ -18,6 +18,8 @@ The original host run could not open the browser fixture. Close that gap while t
 Build the Wasm module once and load those bytes in both runtimes. Use a fixed test pilot, a non-competition seed, fixed initial state, and versioned rules. Include a clean finish, a damaging collision, and a timeout. Compare checkpoint order and ticks, impacts, health, termination tick, score and final state. Report the first divergent tick. Investigate differences before using seed-only replays. Synthetic agreement cannot certify game behaviour.
 
 ## Build the smallest useful flight
+
+Keep this one-camera, one-checkpoint experiment as the [single-room reproduction baseline](training/build.md#choose-the-source). Omit `route` for its frozen fixtures. New [scrolling courses](project-brief.md#terrain-and-presentation) give each section a screen and place a checkpoint at every join. Test those courses [separately](training/build.md#check-scrolling-routes).
 
 Use one reference drone with two independent, fixed thrusters. Simulate horizontal and vertical motion plus rotation in a 2D plane. Render the course in side view. Draw the same collision boundaries the sensors detect.
 
