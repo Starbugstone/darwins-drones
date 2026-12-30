@@ -4,6 +4,9 @@
 //! covers native Rust and single-room generator 3 only, so it says nothing
 //! about Wasm or scrolling routes.
 //!
+//! Its recorded results belong to the game in which Pip turned on two
+//! boosters. A run now flies her four jets, so never pool or compare the two.
+//!
 //! # Conditions
 //! Eight session seeds each train 256 pilots for 10 rounds on three shared
 //! caves per round, or 7,680 scored flights per condition.
@@ -242,7 +245,7 @@ fn pilot_id(pilot: &Pilot) -> u64 {
     Digest::of(std::iter::once(pilot.sigma.to_bits()).chain(weights)).0
 }
 
-// A tape adds the cave, poses, look lines, memory and both glow choices.
+// A tape adds the cave, poses, look lines, memory, choices and jets.
 fn flight_id(trial: &Trial) -> u64 {
     let mut digest = Digest::of([
         u32::from(trial.finished),
@@ -250,7 +253,6 @@ fn flight_id(trial: &Trial) -> u64 {
         trial.progress.to_bits(),
         u32::from(trial.hp),
         trial.ms,
-        trial.spin.to_bits(),
     ]);
     if let Some(tape) = &trial.tape {
         serde_json::to_writer(&mut digest, tape).unwrap();
@@ -332,8 +334,7 @@ fn columns(trials: &[Trial]) -> Value {
         "checkpoint": trials.iter().map(|t| u8::from(t.checkpoint)).collect::<Vec<_>>(),
         "progress": trials.iter().map(|t| f64::from(t.progress)).collect::<Vec<_>>(),
         "hp": trials.iter().map(|t| t.hp).collect::<Vec<_>>(),
-        "ms": trials.iter().map(|t| t.ms).collect::<Vec<_>>(),
-        "spin": trials.iter().map(|t| f64::from(t.spin)).collect::<Vec<_>>()
+        "ms": trials.iter().map(|t| t.ms).collect::<Vec<_>>()
     })
 }
 
@@ -353,7 +354,6 @@ fn recompute(flights: &Value, attempts: Range<usize>, multipliers: &Value) -> f6
         total += weight("health") * 0.5 * hp * finished;
         total -= weight("time") * 0.5 * read("ms") / 1000.0;
         total -= weight("damage") * 0.5 * (100.0 - hp);
-        total -= weight("spin") * 1.5 * (read("spin") - 1.0).max(0.0);
         total -= weight("loss") * 60.0 * lost;
     }
     total / count

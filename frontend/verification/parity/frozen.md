@@ -2,7 +2,7 @@
 
 **Descriptive check, scrolling protocol 1.0.** How much does selecting among fresh draws achieve, and how does that compare with inheritance and repeated selection? Pilots keep their weights fixed during flight. This check uses only [public Practice calls](../../../engine/web/src/lib.rs) on the browser module in Node 24. It measures no browser performance.
 
-The sealed protocol SHA-256 is `71b04c00d51f966431a6d664555cb295ef06e8585861c88a0b90faa331d19dab`. The scripts start from `a1746780aa43fb32ff9c23e76fc2843c160b37ad`. The release is `049e35ec7026635af797f870275f78edff6576b6`, tree `0380c992f21d7e07756b794dd7afc88c9b774eab`. The engine trees differ by one comment. The study checks changed. Keep copies of both release inputs with the evidence.
+The sealed protocol SHA-256 is `71b04c00d51f966431a6d664555cb295ef06e8585861c88a0b90faa331d19dab`. The scripts start from `a1746780aa43fb32ff9c23e76fc2843c160b37ad`. The release is `049e35ec7026635af797f870275f78edff6576b6`, tree `0380c992f21d7e07756b794dd7afc88c9b774eab`. The engine trees differ by one comment. The study checks changed. Keep copies of both release inputs with the evidence. That release flew with two boosters. Its save format 2, motion 3 and rewards 3 stay pinned in the runner, so it refuses a build with four jets.
 
 ## Run order
 

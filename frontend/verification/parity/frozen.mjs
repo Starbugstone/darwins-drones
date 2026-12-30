@@ -89,7 +89,7 @@ export function checkParentWeights(json, expected) {
 
 function save(session, settings, generation) {
   const bytes = Uint8Array.from(session.checkpoint())
-  checkSaveRules(bytes, true, 'training')
+  checkSaveRules(bytes, true, 'training', undefined, { save: 2, motion: 3, rewards: 3 })
   // Only the bounded JSON header. Leave all pilot records opaque.
   const view = Buffer.from(bytes.buffer)
   const json = view.toString('utf8', 7, 7 + view.readUInt16LE(5))

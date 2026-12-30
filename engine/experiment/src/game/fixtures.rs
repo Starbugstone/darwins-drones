@@ -35,8 +35,9 @@ pub(super) fn finish_pilot() -> Network {
 pub(super) fn impact_pilot() -> Network {
     let mut weights = [0.0; PARAM_COUNT];
     let [up, _, left, _] = HEAD_BIASES;
-    weights[up] = 1.0;
-    weights[left] = 1.0;
+    // Both burn hard and steadily, up into the roof and back into the wall.
+    weights[up] = 3.0;
+    weights[left] = 3.0;
     Network::from_slice(&weights).unwrap()
 }
 

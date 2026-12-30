@@ -70,7 +70,6 @@ fn outcome(finished: bool) -> Trial {
         progress: if finished { 1.0 } else { 0.25 },
         hp: if finished { 80 } else { 0 },
         ms: 4000,
-        spin: if finished { 3.0 } else { 0.0 },
         gates: None,
         tape: None,
     }
@@ -138,7 +137,7 @@ impl Fixture {
                 let mut state = dd_neural::State::default();
                 let mut inputs = [0.0; dd_neural::INPUTS];
                 inputs[0] = (seed & 0xffff) as f32 / 65536.0;
-                let [progress, _] = network.step(&inputs, &mut state);
+                let [progress, ..] = network.step(&inputs, &mut state);
                 if let Some(tape) = &mut result.tape {
                     tape["frames"][1]["memory"] = json!(state.as_array());
                 } else if success && !result.finished {
@@ -308,15 +307,24 @@ fn scrolling_plans_reject_malformed_routes_and_mismatched_choices() {
 fn rewards_apply_signed_edits_once_and_pay_no_survival_bonus() {
     let finished = std::array::from_fn(|_| outcome(true));
     let lost = std::array::from_fn(|_| outcome(false));
-    assert_eq!(Score::new(&finished, Terms::default()).total, 1725.0);
+    assert_eq!(Score::new(&finished, Terms::default()).total, 1728.0);
     assert_eq!(Score::new(&lost, Terms::default()).total, 13.0);
 
     let mut edited = config(1, 0);
     edited["preset"] = json!("precision");
     edited["weights"] = json!({"finish":-3, "damage":0, "spin":-1, "loss":3});
     let config = Config::parse(&edited.to_string()).unwrap();
-    assert_eq!(Score::new(&finished, config.weights).total, -2259.0);
+    assert_eq!(Score::new(&finished, config.weights).total, -2262.0);
     assert_eq!(Score::new(&lost, config.weights).total, -57.0);
+    // Pip no longer turns, so the rotation multiplier never moves a score.
+    for spin in [-3.0, 0.0, 3.0] {
+        let weights = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, spin, 1.0];
+        let score = json!(Score::new(&finished, Terms::from_values(weights)));
+        assert_eq!(
+            (&score["total"], &score["terms"]["spin"]),
+            (&json!(1728.0), &json!(0.0))
+        );
+    }
 
     let mut hover = std::array::from_fn(|_| Trial {
         hp: 100,
@@ -539,10 +547,10 @@ fn one_boundary_per_call_and_a_worse_latest_result_stays_visible() {
     assert_eq!(
         first["summary"],
         json!({
-            "best":1725.0, "median":869.0, "completion":0.5, "progress":0.625, "meanHp":40.0,
+            "best":1728.0, "median":870.5, "completion":0.5, "progress":0.625, "meanHp":40.0,
             "simulatedMs":192000,
             "terms":{"finish":1000.0,"progress":500.0,"checkpoint":200.0,"health":40.0,
-                     "time":-2.0,"damage":-10.0,"spin":-3.0,"loss":0.0}
+                     "time":-2.0,"damage":-10.0,"spin":0.0,"loss":0.0}
         })
     );
     let early = &first["comparison"];
@@ -894,7 +902,7 @@ fn tracks_are_bounded_measured_poses_including_the_final_frame() {
     recording["frames"] = Value::Array(
         (0..=301)
             .map(
-                |t| json!({"t":t*10,"x":t,"y":2.5,"a":-0.75,"hp":51,"memory":[0.5],"rays":[[1,2]]}),
+                |t| json!({"t":t*10,"x":t,"y":2.5,"a":-0.25,"hp":51,"jets":[0,100,7,50],"memory":[0.5],"rays":[[1,2]]}),
             )
             .collect(),
     );
@@ -902,11 +910,17 @@ fn tracks_are_bounded_measured_poses_including_the_final_frame() {
     let sample = serde_json::to_value(sampling.finish(1).unwrap()).unwrap();
     let track = sample["tracks"][0].as_array().unwrap();
     assert!(track.len() <= 100);
-    assert_eq!(track[0], json!([0.0, 0.0, 2.5, -0.75, 51.0]));
-    assert_eq!(track[1], json!([40.0, 4.0, 2.5, -0.75, 51.0]));
+    assert_eq!(
+        track[0],
+        json!([0.0, 0.0, 2.5, -0.25, 51.0, 0.0, 100.0, 7.0, 50.0])
+    );
+    assert_eq!(
+        track[1],
+        json!([40.0, 4.0, 2.5, -0.25, 51.0, 0.0, 100.0, 7.0, 50.0])
+    );
     assert_eq!(
         track.last().unwrap(),
-        &json!([3010.0, 301.0, 2.5, -0.75, 51.0])
+        &json!([3010.0, 301.0, 2.5, -0.25, 51.0, 0.0, 100.0, 7.0, 50.0])
     );
     assert!(sample.get("frames").is_none());
     assert!(sample.get("hazards").is_none());
@@ -961,7 +975,12 @@ fn check_recordings(weights: &[f32], seed: [u8; 4], style: &str) -> Trial {
         .iter()
         .step_by(stride)
         .chain([last])
-        .map(|frame| ["t", "x", "y", "a", "hp"].map(|key| frame[key].as_f64().unwrap()))
+        .map(|frame| {
+            let pose = ["t", "x", "y", "a", "hp"].map(|key| frame[key].as_f64().unwrap());
+            let jets = frame["jets"].as_array().unwrap().iter();
+            let percent = jets.map(|power| (power.as_f64().unwrap() * 100.0).round());
+            pose.into_iter().chain(percent).collect::<Vec<_>>()
+        })
         .collect();
     tape["generation"] = json!(1);
     tape["tracks"] = json!([track]);
@@ -982,23 +1001,31 @@ fn live_tracks_match_comparison_through_timeout_and_lethal_impact() {
         let timeout = check_recordings(&weights, *b"BELL", style);
         assert_eq!(timeout.ms, 10_000);
     }
-    weights[dd_neural::PARAM_COUNT - 2..].copy_from_slice(&[-3.5, 20.0]);
+    // Up and left burn steadily, as in the impact fixture.
+    let [up, left] = [2988, 2990];
+    weights[up] = 3.0;
+    weights[left] = 3.0;
     let crash = check_recordings(&weights, *b"BOOM", "chamber");
     assert_eq!(crash.hp, 0);
-    assert!(crash.spin > 1.0 && crash.ms < 10_000);
+    assert!(crash.ms < 10_000);
 }
 
 #[test]
 fn live_tracks_match_comparison_through_the_finish() {
-    // Same one-cell winner as the generator v3 finish fixture.
+    // Same one-cell winner as the finish fixture.
     let mut weights = [0.0; dd_neural::PARAM_COUNT];
-    for i in [27, 2104, 2760] {
-        weights[i] = 1.0;
+    for (i, weight) in [
+        (25, 2.0),
+        (23, -1.5),
+        (2080, 1.0),
+        (2736, 1.0),
+        (2940, 1.5),
+        (2988, -0.4),
+        (2991, 0.6),
+    ] {
+        weights[i] = weight;
     }
-    weights[2964] = 0.2;
-    weights[2988] = 0.3;
-    weights[2989] = -0.2;
     let winner = check_recordings(&weights, *b"Pip!", "gentle");
     assert!(winner.finished && winner.checkpoint);
-    assert_eq!(winner.ms, 4575); // Between the regular 4533 and 4600 ms frames.
+    assert_eq!(winner.ms, 4700); // Between the regular 4667 and 4733 ms frames.
 }

@@ -40,8 +40,10 @@ node frontend/verification/parity/study.mjs --group training
 
 Each seed starts a fresh population of 256 with balanced unit weights,
 zero visible pilots and ten generations. The default omits `route` to
-repeat the single-room protocol from #20 with generator 3, motion 2 and
-rewards 2. The command computes all results from the loaded build.
+fly the single-room protocol from #20 with generator 3, motion 6 and
+rewards 6. The command computes all results from the loaded build. The
+counts quoted below are from motion 2, when Pip turned on two boosters. A
+run with her four jets gives other counts.
 
 - `unseen` uses Open chamber seeds 1031, 2027, 3041, 4051, 5077, 6089, 7001
   and 8123. Compare `unseen.early` and `unseen.latest` in the pooled record
@@ -60,8 +62,8 @@ SHA-256 `8efe921832e62791ea3a76efedf64877f7e4a3267033b1dd7b7aeee26b0ba529`.
 It reproduced 35/64 finishes in generation one and 48/64 in generation ten.
 Those counts describe single rooms only.
 
-Add `--routes` for a separate two-screen study with generator 4, motion 3
-and rewards 3. Each session seed also serves as its route seed. The study
+Add `--routes` for a separate two-screen study with generator 4, motion 6
+and rewards 6. Each session seed also serves as its route seed. The study
 checks the versions in each final save and reports gate counts on both replays.
 
 Output is JSON Lines. The `practice-study-v1` seed and pooled rows retain
@@ -94,8 +96,8 @@ include the study mocks and require no Wasm.
 
 ## Scrolling routes
 
-Run this suite separately with generator 4, motion 3 and rewards 3. The
-single-room suites keep their original inputs and digests.
+Run this suite separately with generator 4, motion 6 and rewards 6. The
+single-room suites keep their original inputs.
 
 ```sh
 node --test frontend/verification/parity/route.node.mjs
@@ -177,9 +179,9 @@ the same plan resumed after generation one. Both time contributions must
 be positive. The receipt records them in `routes.continuation.timeRewards`.
 
 The runner compares each save byte across runtimes. It reads rule versions
-from the bounded JSON header of test saves. Scrolling saves require generator
-4, motion 3 and rewards 3. The two one-room parent saves require generator 3,
-motion 2 and rewards 2. For the signed continuation, it also checks the
+from the bounded JSON header of test saves. Every save uses format 3, motion 6
+and rewards 6. Scrolling saves require generator 4, and the two one-room parent
+saves require generator 3. For the signed continuation, it also checks the
 continued flag, generation, preset and exact bits of all eight multipliers.
 The runner never decodes pilot records or prints saves.
 
@@ -221,7 +223,7 @@ node frontend/verification/parity/run.mjs --ticks
 ```
 
 Node and a fresh Chromium worker call `practiceFixtures()` with no arguments.
-The function runs three fixed pilots outside the training sessions. Version 1
+The function runs three fixed pilots outside the training sessions. Version 2
 uses the four bytes of each practice seed tag in big-endian order.
 
 | Fixture | Seed tag | Style | Required outcome |
@@ -256,6 +258,10 @@ replays still contain sampled frames.
 
 ### Updating the tick baseline
 
+The digest comes from Wasm. A native build gives the same ticks, contacts,
+HP and scores, but positions in `finish` can differ in the last digits because
+the platform's `tanh` and `exp` differ.
+
 1. For a deliberate change to the fixed traces, increment the report version
    in [fixtures.rs](../../../engine/experiment/src/game/fixtures.rs). Update
    `baseline.version` in [ticks.mjs](ticks.mjs), the synthetic tests and the
@@ -288,7 +294,7 @@ from this invocation. Run all suites to check coverage across course types.
 - The game records every eighth tick and the terminal pose. At 120 Hz the
   rounded milliseconds uniquely identify each recorded tick. The runner
   checks this cadence. The adapter exposes checkpoint and finish flags,
-  sampled poses, choices, memory, rays, HP and training scores. It does not expose
+  sampled poses, choices, jet powers, memory, rays, HP and training scores. It does not expose
   exact contact or checkpoint ticks, individual impact events, a per-replay
   score or a way to inject a fixed pilot. A matching receipt cannot establish
   equality between samples. Build hashes and the source revision identify the

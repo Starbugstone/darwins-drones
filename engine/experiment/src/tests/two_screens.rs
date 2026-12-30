@@ -8,6 +8,10 @@
 //! the two files to see every change. `single_room_rows_match_the_sealed_log`
 //! checks the copy against sealed rows, character for character.
 //!
+//! The plan and its recorded result belong to the game in which Pip turned on
+//! two boosters. The code below now flies her four jets, so a new study needs
+//! a new plan and new seeds. To repeat this one, check out its own revision.
+//!
 //! # Declared in advance
 //! The sealed plan is PROTOCOL.md, version 1.0. `PLAN` holds its SHA-256. It
 //! was fixed before any flight on the sixteen new seeds and lists every
@@ -347,7 +351,7 @@ fn pilot_id(pilot: &Pilot) -> u64 {
     Digest::of(std::iter::once(pilot.sigma.to_bits()).chain(weights)).0
 }
 
-// A tape adds the cave, poses, look lines, memory and both glow choices.
+// A tape adds the cave, poses, look lines, memory, choices and jets.
 fn flight_id(trial: &Trial) -> u64 {
     let mut digest = Digest::of([
         u32::from(trial.finished),
@@ -355,7 +359,6 @@ fn flight_id(trial: &Trial) -> u64 {
         trial.progress.to_bits(),
         u32::from(trial.hp),
         trial.ms,
-        trial.spin.to_bits(),
     ]);
     if let Some(tape) = &trial.tape {
         serde_json::to_writer(&mut digest, tape).unwrap();
@@ -479,8 +482,7 @@ fn columns(trials: &[Trial]) -> Value {
         "checkpoint": trials.iter().map(|t| u8::from(t.checkpoint)).collect::<Vec<_>>(),
         "progress": trials.iter().map(|t| f64::from(t.progress)).collect::<Vec<_>>(),
         "hp": trials.iter().map(|t| t.hp).collect::<Vec<_>>(),
-        "ms": trials.iter().map(|t| t.ms).collect::<Vec<_>>(),
-        "spin": trials.iter().map(|t| f64::from(t.spin)).collect::<Vec<_>>()
+        "ms": trials.iter().map(|t| t.ms).collect::<Vec<_>>()
     })
 }
 
@@ -501,7 +503,6 @@ fn recompute(flights: &Value, attempts: Range<usize>, multipliers: &Value) -> f6
         total += weight("health") * 0.5 * hp * finished;
         total -= weight("time") * 0.5 * read("ms") / 1000.0;
         total -= weight("damage") * 0.5 * (100.0 - hp);
-        total -= weight("spin") * 1.5 * (read("spin") - 1.0).max(0.0);
         total -= weight("loss") * 60.0 * lost;
     }
     total / count
@@ -651,10 +652,12 @@ fn train(
             let engine = header(&session.checkpoint().unwrap());
             assert!(engine["sections"].is_null());
             assert_eq!(engine["route"], json!(route));
-            let versions = if study.scrolling {
-                [4, 3, 3]
-            } else {
-                [3, 2, 2]
+            // The sealed plan names motion 3 and rewards 3, before the four
+            // jets, so a run under its name stops here.
+            let versions = match (study.name, study.scrolling) {
+                ("twoScreens", _) => [4, 3, 3],
+                (_, true) => [4, 6, 6],
+                (_, false) => [3, 6, 6],
             };
             let rules = ["generator", "motion", "rewards"].into_iter();
             for (rule, version) in rules.zip(versions) {
