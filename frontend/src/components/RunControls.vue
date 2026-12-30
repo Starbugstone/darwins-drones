@@ -45,6 +45,7 @@ const t = computed(() => props.lang === 'fr' ? {
     tab: 'La sauvegarde a échoué. La progression reste dans cet onglet uniquement.', quota: 'Stockage saturé. La progression reste dans cet onglet uniquement.',
     conflict: 'Un autre onglet a modifié ce bot. Votre progression reste dans cet onglet uniquement.', missed: 'La dernière génération n’est pas sauvegardée.',
     memoryOnly: 'Ce navigateur ne permet pas la sauvegarde. Votre bot reste dans cet onglet uniquement.',
+    unverified: 'Ce navigateur ne peut pas sauvegarder de bots depuis cette page. Votre bot reste dans cet onglet uniquement.',
     tabOnly: 'Vous jouez sans sauvegarder. Votre bot reste dans cet onglet uniquement.',
   }, risk: 'Si vous fermez ou actualisez cet onglet, vous la perdrez.', riskBot: 'Si vous fermez ou actualisez cet onglet, vous le perdrez.', openBot: 'Ouvrir Bot', reload: 'Recharger',
   ready: 'Entraînez', suffix: '', nameless: 'Entraînez votre bot', returning: 'Continuer avec', running: 'Entraînement', paused: 'En pause',
@@ -81,6 +82,7 @@ const t = computed(() => props.lang === 'fr' ? {
     tab: 'Saving failed. Your progress stays in this tab only.', quota: 'Storage full. Your progress stays in this tab only.',
     conflict: 'Another tab changed this bot. Your progress stays in this tab only.', missed: 'The latest generation isn’t saved.',
     memoryOnly: 'This browser doesn’t allow saves. Your bot stays in this tab only.',
+    unverified: 'This browser can’t save bots from this page. Your bot stays in this tab only.',
     tabOnly: 'You’re playing without saving. Your bot stays in this tab only.',
   }, risk: 'If you close or reload this tab, you’ll lose it.', riskBot: 'If you close or reload this tab, you’ll lose it.', openBot: 'Open Bot', reload: 'Reload',
   ready: 'Teach', suffix: 'to fly', nameless: 'Teach your bot to fly', returning: 'Continue with', running: 'Training', paused: 'Training paused',
@@ -207,7 +209,7 @@ watch(() => session.phase, async phase => {
   <div class="run-controls">
     <div class="notices">
     <p v-if="unsaved && !botOpen && !(slot === 'blocked' && (stuck || broken))" class="notice" data-tone="alert" data-testid="save-notice" :data-reason="unsaved">
-      <span role="alert">{{ t.unsaved[unsaved] }} {{ unsaved === 'memoryOnly' || unsaved === 'tabOnly' ? t.riskBot : t.risk }}</span>
+      <span role="alert">{{ t.unsaved[unsaved] }} {{ session.guestSlot?.memoryOnly ? t.riskBot : t.risk }}</span>
       <button type="button" @click="emit('openBot')">{{ t.openBot }}</button>
     </p>
     <p v-if="slot !== 'choose' && slot !== 'blocked' && !session.active && (session.phase !== 'ready' || nextLevel || session.incompatibleSave)" class="notice" :data-tone="session.incompatibleSave || session.phase === 'failed' ? 'alert' : nextLevel ? 'warning' : 'info'">

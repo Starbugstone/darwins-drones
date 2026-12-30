@@ -1,3 +1,4 @@
+import { webcrypto } from 'node:crypto'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createPinia } from 'pinia'
 import { useSession } from '../session'
@@ -321,6 +322,51 @@ it('keeps exactly one in-memory identity when there is no database, including af
   expect(await player.resetGuestBot(id, player.memory.selected!.revision)).toBe(true)
   expect(player.memory.bots).toEqual([])
   expect(player.guestSlot?.status).toBe('empty')
+})
+
+// As over plain http. Random numbers are still there.
+const insecure = { getRandomValues: (array: Uint8Array<ArrayBuffer>) => webcrypto.getRandomValues(array) }
+it('plays without saves, and never opens the ones it holds, on a page where the browser gives no checksum', async () => {
+  const { db, open } = storage()
+  await saveBot(bot('a'))
+  const stored = structuredClone([db.bots, db.checkpoints, db.levels, db.guest])
+  open.mockClear()
+  vi.stubGlobal('crypto', insecure)
+  const player = tab()
+  expect(await player.chooseBot()).toBe(true)
+  expect(player.guestSlot).toMatchObject({ status: 'empty', memoryOnly: true, unverified: true, choices: [], archived: 0, limit: 1 })
+  expect(player.guestSlot?.tabOnly).toBeUndefined()
+  expect(player.canStart).toBe(true)
+  await player.start(config)
+  complete()
+  player.cancel()
+  const { id } = player.memory
+  expect(id).not.toBe('a')
+  expect(player.memory).toMatchObject({ status: 'tab', unsaved: [id], selected: { total: 1 } })
+  expect(canRetrySave(player.memory)).toBe(false)
+  await player.retrySave()
+  player.renameBot('Brume')
+  await player.start(config)
+  complete()
+  player.cancel()
+  expect(player.memory.selected).toMatchObject({ id, name: 'Brume', total: 2 })
+  expect(await player.resetGuestBot(id, player.memory.selected!.revision)).toBe(true)
+  expect(player.guestSlot).toMatchObject({ status: 'empty', memoryOnly: true, unverified: true })
+  expect(open).not.toHaveBeenCalled()
+  expect([db.bots, db.checkpoints, db.levels, db.guest]).toStrictEqual(stored)
+
+  // The same saves open where the browser can check them.
+  vi.stubGlobal('crypto', webcrypto)
+  const secure = tab()
+  await secure.chooseBot()
+  expect(secure.memory.selected).toMatchObject({ id: 'a' })
+  expect(secure.guestSlot).toMatchObject({ status: 'occupied', memoryOnly: false, unverified: false })
+})
+
+it('names a missing database as the reason, even without a checksum', () => {
+  vi.stubGlobal('indexedDB', undefined)
+  vi.stubGlobal('crypto', insecure)
+  expect(tab().guestSlot).toMatchObject({ memoryOnly: true, unverified: false })
 })
 
 const refusals = ['throw', 'event'] as const

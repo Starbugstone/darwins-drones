@@ -122,6 +122,7 @@ it.each(languages)('never says progress is kept when only this tab has it in %s'
   expect(await render(BotMemory, lang)).toContain((fr ? 'Les sauvegardes restent dans ce navigateur. ' : 'Saves stay in this browser. ') + wear)
   const cases = [
     ['memoryOnly', () => slot('occupied', { selected: bot('a', 'Nova'), memoryOnly: true, saving: 'tab' })],
+    ['unverified', () => slot('occupied', { selected: bot('a', 'Nova'), memoryOnly: true, unverified: true, saving: 'tab' })],
     ['tabOnly', () => slot('occupied', { selected: bot('a', 'Nova'), memoryOnly: true, tabOnly: 'chosen', saving: 'tab' })],
     ['quota', () => slot('occupied', { selected: bot('a', 'Nova'), saving: 'tab', issue: 'quota' })],
     ['conflict', () => slot('blocked', { selected: bot('a', 'Nova'), saving: 'tab', issue: 'conflict' })],
@@ -366,6 +367,23 @@ it.each(languages)('says when the browser keeps nothing in %s', async lang => {
   expect(panel).toContain(lang === 'fr' ? 'dans cet onglet uniquement' : 'in this tab only')
   expect(panel).toContain('data-testid="bot-name"')
   expect(panel).not.toMatch(/bot-retry-save|role="alert"/)
+})
+
+it.each(languages)('says why nothing can be saved from a page that isn’t secure, and what to do, in %s', async lang => {
+  const fr = lang === 'fr'
+  slot('empty', { memoryOnly: true, unverified: true, saving: 'tab' })
+  const panel = await render(BotMemory, lang)
+  expect(panel).toContain(fr ? 'ce navigateur ne peut pas vérifier les sauvegardes' : 'This browser can’t check saves on this page')
+  expect(panel).toContain(fr ? 'Les bots déjà enregistrés dans ce navigateur n’ont pas changé' : 'Bots already saved in this browser haven’t changed')
+  expect(panel).toContain(fr ? 'dans cet onglet uniquement' : 'in this tab only')
+  expect(panel).toContain('https://')
+  expect(panel).toContain('data-testid="bot-name"')
+  expect(panel).not.toMatch(/bot-retry-save|guest-retry|guest-tab-only|role="alert"/)
+  const report = await dock(lang)
+  expect(report).toContain('data-reason="unverified"')
+  expect(report).toContain(fr ? 'Ce navigateur ne peut pas sauvegarder de bots depuis cette page' : 'This browser can’t save bots from this page')
+  expect(report).toContain(fr ? 'vous le perdrez' : 'you’ll lose it')
+  expect(report).not.toMatch(/data-testid="training-action"[^>]* disabled/)
 })
 
 it.each(languages)('keeps a failed save in the header of the bot pages on a phone in %s', async lang => {

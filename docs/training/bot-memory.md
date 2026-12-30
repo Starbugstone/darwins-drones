@@ -99,7 +99,7 @@ To leave and return to an unfinished level, check the save before closing the ta
 
 ## What survives a reload
 
-The game saves bot populations and histories in IndexedDB without requiring a profile. If the browser has no database or clearly refuses access to it, you can train one bot in this tab. If the saves can't be read, training waits until you select **Try again** and the read succeeds. When the game can't tell whether the browser is blocking storage, it also offers to [play without saving](#play-without-saving). Clearing the game's browser data can remove saved bots. The game never sends saves to an account or publishes a competition entry.
+The game saves bot populations and histories in IndexedDB without requiring a profile. If the browser has no database or clearly refuses access to it, you can train one bot in this tab. The same applies on a page where the browser [can't check saves](#what-to-do-if-a-save-fails). If the saves can't be read, training waits until you select **Try again** and the read succeeds. When the game can't tell whether the browser is blocking storage, it also offers to [play without saving](#play-without-saving). Clearing the game's browser data can remove saved bots. The game never sends saves to an account or publishes a competition entry.
 
 The game uses separate `localStorage` keys for the profile, display choices, sound volumes, and Workshop buttons.
 
@@ -158,6 +158,7 @@ Keep the tab open. A notice on the **Training** page says what this tab alone st
 | **Couldn’t check this save** in the bottom bar, or **Another tab may have changed this bot** in **Bot** | The browser may also have failed to read the saves. Select **Try again**. If this tab has no unsaved progress, that opens the latest save. If it does, the tab keeps that progress. You see the next message if another tab changed or erased the bot. |
 | **Another tab changed this bot** in **Bot**, or **Changed in another tab** in the bottom bar | Select **Reload the page** or **Reload** to open what the browser now holds. Until then, this tab keeps its copy, but no retry can save it. Reloading loses its unsaved progress. The game can't merge the two histories. |
 | **This browser doesn’t allow saves** | Keep the tab open for as long as you want the bot. Closing or reloading it loses the bot. |
+| **This browser can’t save bots from this page** in the notice, or **This browser can’t check saves on this page** in **Bot** | Every save carries a checksum. Browsers can withhold the tool that computes it on a page opened over plain `http`, and some may do so for a file. The game then opens no saves and makes none, so bots already in this browser stay as they are. To keep a bot, open the game over `https`. If you opened a file, try another browser. |
 | **This save is incompatible or damaged** in **Bot**, or **This save can’t be used** in the bottom bar | Select **Keep inactive and start over…** to set the save aside. You can then start one new bot or [bring back an older one](#one-bot-without-an-account). The game never erases the save. |
 
 ### Play without saving

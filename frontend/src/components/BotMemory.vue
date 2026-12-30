@@ -60,6 +60,7 @@ const legacy = computed(() => session.active
 const t = computed(() => props.lang === 'fr' ? {
   yours: 'Votre bot', fresh: 'Nouveau bot', archived: (count: number) => count === 1 ? 'Un ancien bot reste sur cet appareil, inchangé.' : count + ' anciens bots restent sur cet appareil, inchangés.',
   memoryOnly: 'Ce navigateur ne permet pas la sauvegarde. Votre bot restera dans cet onglet uniquement.',
+  unverified: 'Sur cette page, ce navigateur ne peut pas vérifier les sauvegardes, donc le jeu n’en fait aucune. Les bots déjà enregistrés dans ce navigateur n’ont pas changé. Votre bot restera dans cet onglet uniquement. Pour garder un bot, ouvrez le jeu à une adresse qui commence par https://. Si vous avez ouvert un fichier, essayez un autre navigateur.',
   tabOnly: 'Vous jouez sans sauvegarder, car vos sauvegardes n’ont pas pu être ouvertes. Elles n’ont pas changé. Recharger la page relance leur lecture, mais ce bot sera perdu.', playInTab: 'Jouer sans sauvegarder',
   offered: 'Impossible d’ouvrir les sauvegardes. Le stockage de ce navigateur est peut-être bloqué ou saturé. Rien n’a été modifié. Réessayez, ou jouez sans sauvegarder. Vous perdrez ce bot si vous fermez ou actualisez cet onglet.',
   checking: 'Vérification des sauvegardes…', blocked: 'Impossible de lire les bots de ce navigateur. Rien n’a été modifié. Réessayez avant de commencer.',
@@ -87,6 +88,7 @@ const t = computed(() => props.lang === 'fr' ? {
 } : {
   yours: 'Your bot', fresh: 'New bot', archived: (count: number) => count === 1 ? 'One older bot stays on this device, unchanged.' : count + ' older bots stay on this device, unchanged.',
   memoryOnly: 'This browser doesn’t allow saves. Your bot will stay in this tab only.',
+  unverified: 'This browser can’t check saves on this page, so the game makes none. Bots already saved in this browser haven’t changed. Your bot will stay in this tab only. To keep a bot, open the game at an address that starts with https://. If you opened a file, try another browser.',
   tabOnly: 'You’re playing without saving because your saves couldn’t be opened. They haven’t changed. Reloading the page tries them again, but you’ll lose this bot.', playInTab: 'Play without saving',
   offered: 'Couldn’t open your saves. This browser’s storage may be blocked or full. Nothing was changed. Try again, or play without saving. You’ll lose that bot if you close or reload this tab.',
   checking: 'Checking your saves…', blocked: 'Couldn’t read the bots in this browser. Nothing was changed. Try again before you start.',
@@ -122,7 +124,7 @@ const statusText = computed(() => {
     return offered.value ? t.value.offered : t.value.blocked
   }
   if (list) return list === 'retrying' ? t.value.loading : t.value.list
-  if (slot.value?.memoryOnly && !issue) return slot.value.tabOnly ? t.value.tabOnly : t.value.memoryOnly
+  if (slot.value?.memoryOnly && !issue) return t.value[slot.value.tabOnly ? 'tabOnly' : slot.value.unverified ? 'unverified' : 'memoryOnly']
   if (issue) return t.value[issue]
   return status === 'saved' ? saveLabel(session, guest.status, props.lang).text : t.value[status]
 })
