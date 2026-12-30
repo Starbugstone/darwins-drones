@@ -563,7 +563,7 @@ function observeSpeakers() {
 
 // The player turned the sound off beside the first flight. Until soundRemembered, nothing may bring it back.
 // If `muted` is false in the storage, something pressed the button or the last write was lost.
-// If the key is missing, the browser never kept the choice.
+// If the key is missing, the browser never got the choice. Look for a script that touched localStorage too early.
 async function soundStaysOff(page, run, when, control = flightSound(page, run)) {
   const state = await control.getAttribute('data-speaker')
   if (state === 'off') return
@@ -3120,14 +3120,15 @@ async function scenario(id, fr, fallback) {
     })
     run.chromium = browser.version()
     run.initialStorage = await openProfile()
-    // Capture counts before the app can create its empty bot database.
+    // Ask for the databases before the app can create its empty one. Read the storage only after the answer.
+    // Chromium can refuse a page that touches localStorage while it is still opening. That page sees its
+    // own writes, but the browser never gets them, and no error says so.
     await page.addInitScript(() => {
       if (location.protocol !== 'file:' || window !== window.top) return
-      const state = {
+      window.journeyProfile = indexedDB.databases().then(dbs => ({
         protocol: location.protocol, online: navigator.onLine,
-        local: localStorage.length, session: sessionStorage.length,
-      }
-      window.journeyProfile = indexedDB.databases().then(dbs => ({ ...state, databases: dbs.length }))
+        local: localStorage.length, session: sessionStorage.length, databases: dbs.length,
+      }))
     })
     await journey(page, run)
     if (id === 'desktop') {
