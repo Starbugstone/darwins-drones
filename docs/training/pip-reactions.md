@@ -1,6 +1,6 @@
-# Read Pip's reactions and turn on sound
+# Read Pip's reactions and set the sound
 
-Pip shows how her flight is going. Her portrait sits in the top left corner of the cave, beside her HP and the latest event. Sound is off until you turn it on.
+Pip shows how her flight is going. Her portrait sits in the top left corner of the cave, beside her HP and the latest event. Sound is on until you turn it off.
 
 If you named your bot Nova, the portrait shows Nova with the look you gave her.
 
@@ -33,29 +33,33 @@ In **Compare**, Pip looks happy at progress and checkpoints, proud at the finish
 
 To see a penalty become a reward, [reverse a multiplier](first-run.md#try-a-negative-reward-multiplier). For example, a negative **Damage taken** multiplier makes Pip gasp at a wall, then smile.
 
-## Turn on sound
+## Set the sound
 
-1. Open **Training** and select **Sound** under the cave.
-2. Select **Play flight** if the replay is paused.
-3. Open **Sound settings** to set the five volumes. The replay goes quiet while this panel is open.
-4. Select **Sound** again to mute everything.
+Browsers keep a page silent until you use it. The first sound comes after your first click, tap, or key press. Until then, the waves on the **Sound** button are dimmed.
+
+1. Open **Training** and select **Play flight** if the replay is paused.
+2. Open **Sound settings** under the cave to set the five volumes. The replay goes quiet while this panel is open.
+3. Select **Sound** to mute everything. Select it again to turn the sound back on.
+
+**Sound** in the **Workshop** is the same switch, so turning it off in one place turns it off in the other.
 
 | Volume | What you hear |
 | --- | --- |
-| **Pip's voice** | Short chirps for her reactions |
+| **Pip's voice** | Short chirps for her reactions, also in the **Workshop** |
 | **Impacts** | A soft bonk at a wall |
 | **Checkpoints and finish** | A chime |
 | **Engine in Follow view** | A motor hum while **Follow** is on |
 | **Cave ambience** | Quiet moving air |
 
-Sound is off each time you open or reload the game. The browser keeps your volumes if it allows saves.
+The browser remembers your choice and your volumes if it allows saves. If you turned off **Workshop sound** in an earlier version, sound is off in the whole game until you turn it on.
 
-Sound stops when you pause, leave **Training**, switch to another window or tab, open **Display settings**, or scroll the replay out of view. Moving the slider plays nothing. In **Compare**, Pip still chirps happily at progress and checkpoints, although they earn no points there.
+Flight sound stops when you pause, leave **Training**, switch to another window or tab, open **Display settings**, or scroll the replay out of view. Moving the slider plays nothing. In **Compare**, Pip still chirps happily at progress and checkpoints, although they earn no points there.
 
 | Message | What to do |
 | --- | --- |
-| **Sound interrupted** | Your browser or device stopped the audio. Select **Sound** to turn it back on. Sounds you missed don't play late. |
+| **Sound interrupted** | Your browser or device stopped the audio. Click, tap, or press a key to bring it back. Sounds you missed don't play late. |
 | **Sound unavailable** | Select **Sound** to try again. |
+| **Pip’s voice is at 0%** | Her voice is all there is to hear in the **Workshop**. Raise it in **Training**, under **Sound settings**. |
 
 The replay works without sound.
 
@@ -100,6 +104,7 @@ Open **Display settings** and clear **Show health bar**. The heart, HP number, a
 | **Impact**, **Out of HP**, **Time up** | **Choc**, **Zéro PV**, **Temps écoulé** |
 | **Animated effects**, **Show health bar** | **Effets animés**, **Afficher la barre de vie** |
 | **Sound interrupted**, **Sound unavailable** | **Son interrompu**, **Son indisponible** |
+| **Pip’s voice is at 0%** | **La voix de Pip est à 0 %** |
 
 ## Why reactions don't change training
 
