@@ -69,7 +69,12 @@ function fixName() {
 // The editor repeats the button below its save, where the player is. It appears
 // when it's needed, then stays to say that the bot wears the look.
 const offered = ref(false)
-watch(() => !!next.value && !worn.value, needed => { offered.value ||= needed }, { immediate: true })
+// Nobody knows what the bot wears until its save has been read. An empty name can still be fixed.
+const needed = computed(() => !!next.value && !worn.value && (session.available || nameless.value))
+// Another bot starts over. A new bot gets its ID from its first save in the middle of a level, and stays the same bot.
+watch([() => meta.value?.id, needed] as const, ([id, now], [before]) => {
+  offered.value = now || (offered.value && (id === before || session.active))
+}, { immediate: true })
 const workshop = ref<InstanceType<typeof Workshop>>()
 function wear() {
   if (worn.value || !next.value) return

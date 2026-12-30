@@ -173,5 +173,46 @@ it('follows the page’s own button when the bot can’t change its look', async
 
   const loading = await open(owning(plain, { status: 'loading' }))
   expect(loading.line()).toBe('')
-  for (const id of ['wear-look', 'hub-look']) expect(loading.by(id)!.props.disabled, id).toBe(true)
+  expect(loading.by('hub-look')!.props.disabled).toBe(true)
+  expect(loading.button()).toBeUndefined()
+})
+
+it('waits for the save before it offers the look under the editor', async () => {
+  profile.look = beret
+  // After a reload on this page, the free place wears the plain look until the saves have been read.
+  const checking = { ...free, guest: { ...free.guest, status: 'checking' } } satisfies Session['memory']
+  const dressed = await open(checking)
+  expect(dressed.button()).toBeUndefined()
+  dressed.session.memory = owning(beret)
+  await nextTick()
+  expect(dressed.line()).toBe('Nova is wearing it.')
+  expect(dressed.button()).toBeUndefined()
+  unmount!()
+
+  const plainly = await open(checking)
+  plainly.session.memory = owning(plain)
+  await nextTick()
+  expect(plainly.button()!.content).toBe('Put this look on Nova')
+})
+
+it('starts over with another bot, and not when a new bot is first saved', async () => {
+  profile.look = beret
+  const { session, button } = await open(free)
+  button()!.props.onClick({})
+  await nextTick()
+  const pressed = button()!
+  expect(pressed.content).toBe('Look worn by Pip')
+  // The first generation of a level saves the bot and gives it an ID.
+  session.phase = 'running'
+  session.memory = owning(beret)
+  await nextTick()
+  expect(button()).toBe(pressed)
+  session.phase = 'done'
+  await nextTick()
+  expect(button()).toBe(pressed)
+
+  const { selected } = owning(beret)
+  session.memory = owning(beret, { selected: { ...selected!, id: 'e5f6a7b8' }, id: 'e5f6a7b8' })
+  await nextTick()
+  expect(button()).toBeUndefined()
 })
