@@ -500,6 +500,38 @@ it('says that storage is full when a new bot can’t start, and keeps it as the 
   expect(late.history).toHaveLength(1)
 })
 
+it.each(['try again', 'play in the tab'])('keeps a new bot as set up when a full browser refuses an older one, then can %s', async next => {
+  const { db } = storage()
+  await seedLegacy(db, bot('a'))
+  await seedLegacy(db, bot('b'))
+  const player = tab()
+  await player.chooseBot()
+  await player.chooseBot('a')
+  expect(await player.resetGuestBot('a', 1)).toBe(true)
+  player.draftName = 'Lune'
+  player.applyLook(look)
+  player.config = { ...player.config, population: 40 }
+  const asSetUp = () => [player.name, player.look, player.config.population]
+  const setUp = ['Lune', { ...look, name: 'Lune' }, 40]
+  expect(asSetUp()).toEqual(setUp)
+  db.full = true
+  expect(await player.chooseBot('b')).toBe(false)
+  expect(player.guestSlot).toMatchObject(noRoom)
+  expect(asSetUp()).toEqual(setUp)
+  if (next === 'try again') {
+    expect(await player.retryList()).toBe(true)
+    expect(player.guestSlot).toMatchObject({ status: 'empty', choices: [{ id: 'b' }] })
+    expect(asSetUp()).toEqual(setUp)
+    // With room again, the older bot opens with its own look.
+    db.full = false
+    expect(await player.chooseBot('b')).toBe(true)
+    expect(asSetUp()).toEqual(['Pip', expect.not.objectContaining({ palette: 'mint' }), config.population])
+  } else {
+    expect(await player.playInTab()).toBe(true)
+    expect(asSetUp()).toEqual(setUp)
+  }
+})
+
 it('can play a new bot in the tab when storage is full, with every saved bot left alone', async () => {
   const { db, open } = storage()
   const player = tab()

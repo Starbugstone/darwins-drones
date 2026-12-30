@@ -101,8 +101,8 @@ export const useSession = defineStore('session', () => {
     if (active.value || !library.canSelect(id)) return false
     const token = ++revision
     clearLevel()
-    draftLook.value = undefined
     if (!await library.select(id) || token !== revision) return false
+    draftLook.value = undefined
     prepareBot(id)
     return true
   }

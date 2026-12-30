@@ -129,7 +129,11 @@ it.each(languages)('never says progress is kept when only this tab has it in %s'
     ['quota', () => slot('occupied', { selected: bot('a', 'Nova'), saving: 'tab', issue: 'quota' })],
     ['conflict', () => slot('blocked', { selected: bot('a', 'Nova'), saving: 'tab', issue: 'conflict' })],
     ['tab', () => slot('occupied', { selected: bot('a', 'Nova'), saving: 'tab' })],
-    ['missed', () => { slot('occupied', { selected: bot('a', 'Nova') }).checkpointMissed = true }],
+    ['missed', () => {
+      const session = slot('occupied', { selected: bot('a', 'Nova') })
+      session.checkpointMissed = true
+      session.phase = 'paused'
+    }],
   ] as const
   for (const [reason, arrange] of cases) {
     // Rendering on the server stops the guest view's watcher, so each case needs a new store.
@@ -144,6 +148,13 @@ it.each(languages)('never says progress is kept when only this tab has it in %s'
     expect(panel).not.toContain('account-invite')
     expect(panel).toContain(wear)
   }
+  // Once training stops, a missed generation is already gone. Closing the tab can't lose it.
+  useSession().phase = 'ready'
+  const gone = await render(AccountBenefits, lang)
+  expect(gone).toContain('data-reason="missed"')
+  expect(gone).toContain(fr ? 'La dernière génération n’est pas sauvegardée.' : 'The latest generation isn’t saved.')
+  expect(gone).not.toContain(lost)
+  expect(gone).not.toMatch(kept)
 })
 
 it.each(languages)('sends a guest to the Bot panel instead of promising a save it could not open or check in %s', async lang => {

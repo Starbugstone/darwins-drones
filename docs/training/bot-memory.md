@@ -199,7 +199,7 @@ Once your bot is open in the tab, the game no longer offers this choice. If a la
 
 ### The warning when you close the tab
 
-The game asks the browser to warn you before you close or reload the tab if your bot has a pending write or an unsaved copy. It does this on every page, including **Workshop**. It also asks if the worker missed the latest checkpoint. Browsers can close a tab without showing the warning, especially on mobile. Closing the tab loses any progress held only there.
+The game asks the browser to warn you before you close or reload the tab if your bot has a pending write or an unsaved copy. It does this on every page, including **Workshop**. It also asks if training is running or paused and the worker missed the latest checkpoint. Once training stops, that generation is already lost, so the tab closes without a question. Browsers can close a tab without showing the warning, especially on mobile. Closing the tab loses any progress held only there.
 
 ## Which saves are compatible
 

@@ -672,8 +672,8 @@ it.each(['en', 'fr'] as const)('explains the crash puff in %s only when a displa
   // The jets of everyone, up to 128 pilots. In a larger group nobody can see the others' puffs.
   const jets = { ...group, tracks: Array.from({ length: 129 }, () => flight(20).map(row => [...row, 50, 0, 0, 20])) }
   const everyone = lang === 'fr' ? 'Des bouffées montrent chaque propulseur actif et sa puissance.' : 'Puffs show each working jet and its power.'
-  const across = lang === 'fr' ? 'Des bouffées montrent les propulseurs actifs de la première pilote et d’autres dans tout le groupe, 128 au total.'
-    : 'Puffs show the working jets of the first pilot and others across the group, 128 in all.'
+  const across = lang === 'fr' ? 'Des bouffées montrent les propulseurs actifs de la première pilote et de 127 autres dans tout le groupe.'
+    : 'Puffs show the working jets of the first pilot and 127 others across the group.'
   expect(await show({ sample: jets, visible: 128 })).toContain(everyone)
   const large = await show({ sample: jets, visible: 129 })
   expect(large).toContain(across)

@@ -9,8 +9,11 @@ const access = useAccess()
 const context = { ...props, store: profile, shownLook: (look: Look) => shownLook(look, access.value) }
 let mounted: ReturnType<typeof DDProfile.mount>
 
-// Another tab can change or forget the saved profile. That also withdraws an open question about it.
-const changedElsewhere = () => mounted.refresh()
+// Another tab can change or forget the saved profile, or clear the whole storage, which sends no key.
+// That also withdraws an open question about it. Settings share the storage and leave the page alone.
+const changedElsewhere = ({ key }: StorageEvent) => {
+  if (key === null || key === globalThis.DDProfile.KEY) mounted.refresh()
+}
 onMounted(() => {
   mounted = globalThis.DDProfile.mount(root.value!, context)
   window.addEventListener('storage', changedElsewhere)

@@ -48,7 +48,7 @@ type Workshop = {
 
 declare global {
   var DDLook: { render(look: Look, allowedAccessory?: string): string }
-  var DDProfile: Editor & { openStore(): Profile }
+  var DDProfile: Editor & { KEY: string; openStore(): Profile }
   var DDWorkshop: Workshop
 }
 
