@@ -25,17 +25,19 @@ const t = computed(() => props.lang === 'fr' ? {
   hint: 'Glissez ou touchez', angle: 'Angle de vue',
   front: 'Face', side: 'Côté', back: 'Dos', top: 'Dessus', under: 'Dessous',
   spoken: { front: 'De face', right: 'De côté, vers la droite', back: 'De dos', left: 'De côté, vers la gauche', top: 'Vue de dessus', under: 'Vue de dessous' },
-  pause: 'Pause',
+  pause: 'Pause', quiet: 'La voix de Pip est à 0 %. Augmentez-la dans Entraînement, sous Réglages du son.',
 } : {
   pad: '3D view', keys: 'Arrow keys turn the view, with Shift for bigger steps. Home returns to the front. Enter says hello.',
   hint: 'Drag or tap', angle: 'Viewing angle',
   front: 'Front', side: 'Side', back: 'Back', top: 'Top', under: 'Under',
   spoken: { front: 'Front view', right: 'Side view, facing right', back: 'Back view', left: 'Side view, facing left', top: 'Seen from above', under: 'Seen from below' },
-  pause: 'Pause',
+  pause: 'Pause', quiet: 'Pip’s voice is at 0%. Raise it in Training, under Sound settings.',
 })
 
 const speaker = useSpeaker()
 const sound = computed(() => soundWords(props.lang, speaker.status))
+// Her voice is all there is to hear here, so a level of zero would look like a fault.
+const silent = computed(() => speaker.lit && !speaker.levels.voice)
 const paused = ref(readSettings().paused)
 const moves = computed(() => props.effects && !props.reduced)
 const animated = computed(() => moves.value && !paused.value)
@@ -332,7 +334,7 @@ onBeforeUnmount(() => {
         </svg>{{ sound.sound }}
       </button>
     </div>
-    <p class="dw-sound" role="status">{{ sound.message }}</p>
+    <p class="dw-sound" role="status">{{ silent ? t.quiet : sound.message }}</p>
     <p class="dw-sr" role="status">{{ spoken }}</p>
   </Teleport>
 </template>

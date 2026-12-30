@@ -365,6 +365,26 @@ it('shares one sound switch with the flight, and says the same as its button', a
   expect(saved()).toBe(true)
 })
 
+it('says so when sound is on but her voice is at zero', async () => {
+  const { click, places, props } = await open()
+  const speaker = useSpeaker(), quiet = 'Pip’s voice is at 0%. Raise it in Training, under Sound settings.'
+  expect(places.controls.content).not.toContain(quiet)
+  speaker.setLevel('voice', 0)
+  await nextTick()
+  expect(places.controls.content).toContain(quiet)
+  props.lang = 'fr'
+  await nextTick()
+  expect(places.controls.content).toContain('La voix de Pip est à 0 %. Augmentez-la dans Entraînement, sous Réglages du son.')
+  props.lang = 'en'
+  await click('workshop-sound')
+  expect(places.controls.content).not.toContain(quiet)
+  await click('workshop-sound')
+  expect(places.controls.content).toContain(quiet)
+  speaker.setLevel('voice', 5)
+  await nextTick()
+  expect(places.controls.content).not.toContain(quiet)
+})
+
 it.each([
   ['in 2D', { use2d: true }], ['with reduced motion', { reduced: true }], ['in 3D', {}],
 ])('chirps once each time the sound comes back on, even right after a new look (%s)', async (_, options) => {
