@@ -342,6 +342,9 @@ async function ending(page, run, recording, test) {
   const paint = async () => digest(await face.locator('canvas').evaluate(canvas => canvas.toDataURL()))
   await seek(page, 0)
   const start = await paint()
+  await seek(page, 100)
+  assert.equal(await face.getAttribute('data-mood'), 'focus')
+  assert.equal(await paint() === start, run.fr, 'Launch motion disagrees with the reduced-motion preference')
   await seek(page, ms)
   assert.equal(await face.getAttribute('data-event'), kind)
   assert.equal(await face.getAttribute('data-sign'), String(sign))
@@ -357,13 +360,14 @@ async function ending(page, run, recording, test) {
 }
 
 function observeSound() {
-  const audio = window.journeySound = { starts: 0, active: 0, loops: 0 }
+  const audio = window.journeySound = { starts: 0, active: 0, loops: 0, cues: 0 }
   const start = AudioBufferSourceNode.prototype.start
   AudioBufferSourceNode.prototype.start = function (...args) {
     start.apply(this, args)
     audio.starts++
     audio.active++
     if (this.loop) audio.loops++
+    else audio.cues++
     this.addEventListener('ended', () => {
       audio.active--
       if (this.loop) audio.loops--
@@ -371,7 +375,7 @@ function observeSound() {
   }
 }
 
-async function soundControls(page, run) {
+async function soundControls(page, run, endingMs) {
   const speaker = button(page, run.fr ? 'Son' : 'Sound')
   const mixer = button(page, run.fr ? 'Réglages du son' : 'Sound settings')
   const follow = button(page, run.fr ? 'Suivre Pip' : 'Follow Pip')
@@ -404,6 +408,16 @@ async function soundControls(page, run) {
   assert.deepEqual(await sound(), paused, 'Audio leaked behind sound settings')
   await page.keyboard.press('Escape')
   await panel.waitFor({ state: 'hidden' })
+  // The lead can stop while other pilots keep flying. Crossing the ending
+  // must sound the cue and stop both continuous sources at the lead's time.
+  await seek(page, endingMs - 100)
+  await silent()
+  const { cues } = await sound()
+  await page.locator('.timeline button').press('Enter')
+  await page.waitForFunction(t => document.querySelector('.timeline input').valueAsNumber >= t, endingMs)
+  await silent()
+  run.sound.ending = await sound()
+  assert(run.sound.ending.cues > cues, 'No cue on the final approach or ending')
   await seek(page, 0)
   await silent()
   await speaker.press('Space')
@@ -1006,7 +1020,7 @@ async function chamber(page, run) {
   await shot(page.locator('.group-info'), run, 'fresh-group')
   await startup(page, run, 'chamber')
   await ending(page, run, initial.recordings.firstGroup, false)
-  await soundControls(page, run)
+  await soundControls(page, run, initial.recordings.firstGroup.ending.ms)
   await largeText(page, run.fr, true)
   run.initial = await trainingEvidence(page, run.fr, 256, { run })
   run.initial.runDetails = await runDetails(page, run, {
