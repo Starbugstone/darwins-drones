@@ -94,6 +94,15 @@ it.each(languages)('offers a blank brain on the Brain page, in the Bot panel and
     expect(button(running[place], place), place).toMatch(/\sdisabled/)
     expect(running[place], place).toContain(lang === 'fr' ? 'Arrêtez l’entraînement' : 'Stop training')
   }
+  // A generation that was never kept is lost once training stops. Nothing is left to wait for.
+  session.phase = 'cancelled'
+  session.checkpointMissed = true
+  for (const [place, html] of Object.entries(await places())) {
+    expect(button(html, place), place).toContain(words)
+    expect(button(html, place), place).not.toMatch(/\sdisabled/)
+    expect(html, place).not.toContain(lang === 'fr' ? 'Arrêtez l’entraînement' : 'Stop training')
+  }
+  session.checkpointMissed = false
   session.phase = 'ready'
   occupy({ guest: { ...guest, status: 'empty', choices: [] }, selected: undefined, id: '', bots: [], status: 'local' })
   for (const [place, html] of Object.entries(await places())) expect(html, place).not.toContain('start-over')

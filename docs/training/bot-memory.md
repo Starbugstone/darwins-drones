@@ -64,7 +64,7 @@ The new bot starts with random brains, the default look and the default plan. Yo
 
 This erases one bot. The game has no button that erases them all.
 
-Unless you play without saving, you can't erase a bot while its latest progress is unsaved. On **Brain** and in **Bot**, the text beside the button says what to do. From the notice, the message itself says it. If a save failed, select **Retry save**. If storage is full, free some space on your device first. If you can't, reload the page. You lose this tab's unsaved progress, but you can then erase the bot's last save, if it has one.
+Unless you play without saving, you can't erase a bot while its latest progress is unsaved. A generation that [wasn't kept](#what-to-do-if-a-save-fails) doesn't count: it's lost once you stop training, so there is nothing to wait for. On **Brain** and in **Bot**, the text beside the button says what to do. From the notice, the message itself says it. If a save failed, select **Retry save**. If storage is full, free some space on your device first. If you can't, reload the page. You lose this tab's unsaved progress, but you can then erase the bot's last save, if it has one.
 
 If older bots remain, **Or bring back an older bot** offers them. If your bot changes while the message is open, nothing is erased.
 

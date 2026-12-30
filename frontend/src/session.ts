@@ -54,9 +54,9 @@ export const useSession = defineStore('session', () => {
     const incompatible = guest.incompatible ?? (incompatibleSave.value ? memory.value.selected : undefined)
     return {
       ...guest, incompatible, limit: 1 as const,
+      // A generation without a checkpoint is lost once training stops, so it never holds this back.
       canReset: (guest.status === 'occupied' || (guest.status === 'blocked' && !!guest.incompatible)) &&
-        !active.value && !checkpointMissed.value &&
-        !saving && (guest.memoryOnly || !unsaved?.length),
+        !active.value && !saving && (guest.memoryOnly || !unsaved?.length),
     }
   })
   const available = computed(() => {

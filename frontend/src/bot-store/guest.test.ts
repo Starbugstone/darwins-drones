@@ -547,6 +547,39 @@ it('stops a running stale tab at the next checkpoint without resurrecting its re
   expect(db.guest.get(slotKey)).toMatchObject({ state: 'empty' })
 })
 
+it('erases a bot after a generation that was never kept, but never progress that can still be saved', async () => {
+  const { db } = storage()
+  await saveBot(bot('a'))
+  const player = tab()
+  await player.chooseBot()
+  await player.start(config, 'resume')
+  // The worker can send a summary without a checkpoint.
+  const miss = (generation: number) => start.mock.calls.at(-1)![2](checkpoint(generation))
+  miss(2)
+  expect(player.checkpointMissed).toBe(true)
+  expect(player.guestSlot?.canReset).toBe(false)
+  // The next generation reaches this tab but not the browser, and the one after is missed again.
+  db.error = new DOMException('Full', 'QuotaExceededError')
+  complete(3)
+  miss(4)
+  player.cancel()
+  await vi.waitFor(() => expect(player.memory.issue).toBe('quota'))
+  expect(player.checkpointMissed).toBe(true)
+  expect(player.guestSlot?.canReset).toBe(false)
+  expect(await player.resetGuestBot('a', player.memory.selected!.revision)).toBe(false)
+  db.error = undefined
+  await player.retrySave()
+  await vi.waitFor(() => expect(player.memory).toMatchObject({ status: 'saved', unsaved: [], selected: { generation: 3 } }))
+  // Generation 4 is gone, and no save can bring it back.
+  expect(player.checkpointMissed).toBe(true)
+  expect(player.guestSlot?.canReset).toBe(true)
+  expect(await player.resetGuestBot('a', player.memory.selected!.revision + 1)).toBe(false)
+  expect(db.bots.has('a')).toBe(true)
+  expect(await player.resetGuestBot('a', player.memory.selected!.revision)).toBe(true)
+  expect(db.bots.size).toBe(0)
+  expect(player.checkpointMissed).toBe(false)
+})
+
 it('recovers the latest tab checkpoint after both a failed save and a failed admission read', async () => {
   const { db } = storage()
   await saveBot(bot('a'))
