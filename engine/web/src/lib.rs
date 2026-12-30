@@ -7,6 +7,12 @@ pub fn practice_fixtures() -> String {
     dd_experiment::practice_fixtures()
 }
 
+/// Inspect the current champion and any earlier comparison winner as JSON.
+#[wasm_bindgen(js_name = inspectChampion)]
+pub fn inspect_champion(bytes: &[u8]) -> Result<String, String> {
+    Session::inspect_champion(bytes)
+}
+
 #[wasm_bindgen]
 pub struct Practice(Session);
 

@@ -116,13 +116,40 @@ once. Free it on failure or cancellation too.
 | `practice.checkpoint()` | An opaque `Uint8Array` after any complete generation, including the last. |
 | `Practice.resume(bytes)` | A new instance at the saved boundary. A completed plan stays complete. |
 | `Practice.continueOn(bytes, configJson, seed)` | A new plan at generation zero with the saved ranks as parents and the previous winner as the early pilot. |
+| `inspectChampion(bytes)` | JSON for the first ranked pilot of the saved generation and any earlier comparison winner. This module function creates no session. |
 
-Construction and the three save calls throw the session's error string on
-failure. Both loaders accept compatible [v2 saves](../experiment/README.md#local-saves-v2)
+Construction, saving, loading and inspection throw the session's error string on
+failure. All readers accept compatible [v2 saves](../experiment/README.md#local-saves-v2)
 for single rooms (generator 3, motion 2, rewards 2) and scrolling caves
 (generator 4, motion 3, rewards 3). They reject generator 2 saves and
 scrolling saves with motion 2 or rewards 2. Keep the last complete save
 until the next write succeeds.
+
+### Inspect a saved champion
+
+Call `JSON.parse(inspectChampion(bytes))` on demand in a local worker.
+The reader checks every record and reports rank 1 of the saved
+`population`. Ties keep the earlier training slot. The report identifies the
+level by its training `seed`, completed `generation`, budget `generations` and
+`continued` flag. For generator 3, `routeSeed` is null and `screens` is 1.
+Generator 4 reports the scrolling plan's own seed and screen count.
+Keep the bot ID and lifetime progress with the request. Only
+`comparison.latest` from the same checkpoint reply can supply this winner's replay frames.
+
+The optional `reference` holds the earlier winner's `kind`, `weights` and
+`sigma`. A fresh level omits it at generation 1 and reports that first
+winner as `first` from generation 2 onward. A continued level always
+reports the previous level's saved winner as `previous`, even at generation 1.
+Differences between winners cannot establish ancestry or how either pilot
+will perform on a new course.
+
+`layout`, `inputOrder`, `dimensions` and `parameters` describe the
+[network](../../docs/training/neural-network.md#weight-layout-1).
+`sigma` is the pilot's mutation strength. `Float32Array.from(report.weights)`
+recovers all 2,990 parameters exactly. Each entry in `blocks` names a
+layer or gate. Its zero-based offsets count parameters. Read `w` as a
+row-major matrix of `rows` by `cols`, `u` as a square matrix of width
+`rows` when present, and `b` as `rows` biases.
 
 ### Scrolling samples
 

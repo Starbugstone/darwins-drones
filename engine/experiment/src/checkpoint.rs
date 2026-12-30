@@ -163,20 +163,22 @@ fn values(record: &[u8]) -> (f32, impl Iterator<Item = f32> + '_) {
     (values.next().unwrap(), values)
 }
 
-fn read_pilot(record: &[u8]) -> Pilot {
-    let (sigma, weights) = values(record);
-    Pilot {
-        weights: weights.collect(),
-        sigma,
-    }
+fn read_pilots(records: &[u8]) -> impl Iterator<Item = Pilot> + '_ {
+    records.chunks_exact(PILOT_BYTES).map(|record| {
+        let (sigma, weights) = values(record);
+        Pilot {
+            weights: weights.collect(),
+            sigma,
+        }
+    })
 }
 
-// Both operations validate the entire save. Only resume needs to materialise
-// frozen pilots or reconstruct the original draw order from the old seed.
+// Validate the entire save before exposing either slice. Inspection reads
+// at most two winners. Only resume needs the full set of frozen pilots.
 struct Checkpoint<'a> {
     header: Header,
     config: Config,
-    parents: Vec<Pilot>,
+    ranked: &'a [u8],
     archive: &'a [u8],
 }
 
@@ -226,11 +228,10 @@ impl<'a> Checkpoint<'a> {
             }
         }
         let (ranked, archive) = records.split_at(header.population * PILOT_BYTES);
-        let parents = ranked.chunks_exact(PILOT_BYTES).map(read_pilot).collect();
         Ok(Self {
             header,
             config,
-            parents,
+            ranked,
             archive,
         })
     }
@@ -301,14 +302,14 @@ impl Session {
         let Checkpoint {
             header,
             config,
-            parents,
+            ranked,
             archive,
         } = Checkpoint::read(bytes)?;
         let mut run = Self::start(config, header.seed);
         run.generation = header.generation;
         run.random = Random(header.random);
-        run.parents = parents;
-        let mut pilots = archive.chunks_exact(PILOT_BYTES).map(read_pilot);
+        run.parents = read_pilots(ranked).collect();
+        let mut pilots = read_pilots(archive);
         for round in header.older_champions() {
             run.archive.champions.push((round, pilots.next().unwrap()));
         }
@@ -339,13 +340,15 @@ impl Session {
     /// chooses the new caves and draws. The old bytes remain untouched.
     pub fn continue_on(bytes: &[u8], config_json: &str, seed: u32) -> Result<Self, String> {
         let config = Config::parse(config_json)?;
-        let parents = Checkpoint::read(bytes)?.parents;
+        let parents = read_pilots(Checkpoint::read(bytes)?.ranked).collect();
         let mut run = Self::start(config, seed);
         run.parents = parents;
         run.prior = Some(run.parents[0].clone());
         Ok(run)
     }
 }
+
+mod inspection;
 
 #[cfg(test)]
 mod tests;
