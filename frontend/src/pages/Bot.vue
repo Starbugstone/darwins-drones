@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onActivated, onDeactivated, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { screensFor } from '../bot-ui/memory'
 import { sameAppearance } from '../bot-ui/look'
 import { profile, type Preferences } from '../guest'
@@ -18,6 +18,7 @@ import AccountInvite from '../shell/AccountInvite.vue'
 import BotChooser from '../shell/BotChooser.vue'
 import JumpBar from '../shell/JumpBar.vue'
 import StartOver from '../shell/StartOver.vue'
+import { naming } from '../shell/freshStart'
 import { lifetimeWords } from '../shell/lifetime'
 import { saveLabel } from '../shell/saveLabel'
 import TrainingBar from '../shell/TrainingBar.vue'
@@ -27,6 +28,7 @@ const emit = defineEmits<{ renderer: [mode?: StageRenderer | 'starting'] }>()
 const session = useSession()
 const guest = useGuestView()
 const route = useRoute()
+const router = useRouter()
 const tabs = ['bot', 'record', 'workshop'] as const
 const tab = computed(() => tabs.find(name => name === route.name) ?? last.value)
 const last = ref<typeof tabs[number]>('bot')
@@ -34,8 +36,10 @@ watch(() => route.name, name => { last.value = tabs.find(item => item === name) 
 
 const t = computed(() => props.lang === 'fr' ? {
   tabs: { bot: 'Cerveau', record: 'Bilan', workshop: 'Atelier' }, pages: 'Pages du bot', unread: 'Bot non ouvert', wear: 'Mettre ce style sur', worn: 'Style porté par', wearing: 'le porte.', waiting: 'ne le porte pas encore.', draft: 'L’atelier garde le style dans votre profil. Votre bot garde son style actuel jusqu’à ce que vous le changiez.', screens: 'écrans débloqués',
+  yours: 'votre bot', unnamed: 'Votre bot doit d’abord avoir un nom valide.', fixName: 'Corriger le nom du bot',
 } : {
   tabs: { bot: 'Brain', record: 'Record', workshop: 'Workshop' }, pages: 'Bot pages', unread: 'Bot not opened', wear: 'Put this look on', worn: 'Look worn by', wearing: 'is wearing it.', waiting: 'isn’t wearing it yet.', draft: 'The workshop keeps the look in your profile. Your bot keeps its current look until you change it.', screens: 'screens unlocked',
+  yours: 'your bot', unnamed: 'Your bot needs a valid name first.', fixName: 'Fix the bot’s name',
 })
 const replay = useReplay()
 const meta = computed(() => session.memory.selected)
@@ -56,6 +60,12 @@ const next = computed(() => savedLook.value && putOn(savedLook.value, session.lo
 const worn = computed(() => !!next.value && sameAppearance(shownLook(next.value, access.value), wearing.value))
 // A save that didn't open can't change its look. The header says so.
 const dressable = computed(() => guest.status !== 'blocked' && !session.incompatibleSave)
+// A new bot can't take a look until its name is valid. The way to fix that replaces the button.
+const nameless = computed(() => !session.name && !worn.value)
+function fixName() {
+  naming.value = true
+  void router.push({ name: 'training', query: { panel: 'bot' } })
+}
 // The editor repeats the button below its save, where the player is. It appears
 // when it's needed, then stays to say that the bot wears the look.
 const offered = ref(false)
@@ -104,18 +114,23 @@ onDeactivated(() => { active.value = false })
       <AccountInvite place="results" :lang class="next" />
     </div>
     <div v-if="tab === 'workshop' && next" class="wear">
-      <p>{{ t.draft }}</p>
-      <button v-if="dressable" type="button" data-testid="hub-look" :disabled="!session.available" :aria-disabled="worn" @click="wear">
-        <Icon v-if="worn" name="check" /><span>{{ worn ? t.worn : t.wear }} <bdi>{{ session.name || 'Pip' }}</bdi></span>
+      <p>{{ t.draft }} <strong v-if="dressable && nameless">{{ t.unnamed }}</strong></p>
+      <button v-if="dressable && nameless" type="button" class="fix" data-testid="hub-name" @click="fixName">{{ t.fixName }}</button>
+      <button v-else-if="dressable" type="button" data-testid="hub-look" :disabled="!session.available" :aria-disabled="worn" @click="wear">
+        <Icon v-if="worn" name="check" /><span>{{ worn ? t.worn : t.wear }} <bdi>{{ session.name || t.yours }}</bdi></span>
       </button>
     </div>
     <KeepAlive>
       <Workshop v-if="tab === 'workshop'" ref="workshop" :lang :large :reduced :use2d :bot="meta?.id" @live="live = $event" @saved="savedLook = profile.read().look">
         <TrainingBar :lang class="corner" />
-        <template #wearing><template v-if="next && dressable && session.available"><bdi>{{ session.name || 'Pip' }}</bdi> {{ worn ? t.wearing : t.waiting }}</template></template>
+        <template #wearing>
+          <template v-if="next && dressable && nameless">{{ t.unnamed }}</template>
+          <template v-else-if="next && dressable && session.available"><bdi>{{ session.name }}</bdi> {{ worn ? t.wearing : t.waiting }}</template>
+        </template>
         <template #wear>
-          <button v-if="next && dressable && offered" type="button" data-testid="wear-look" :disabled="!session.available" :aria-disabled="worn" @click="wear">
-            <Icon v-if="worn" name="check" /><span>{{ worn ? t.worn : t.wear }} <bdi>{{ session.name || 'Pip' }}</bdi></span>
+          <button v-if="next && dressable && offered && nameless" type="button" class="fix" data-testid="wear-name" @click="fixName">{{ t.fixName }}</button>
+          <button v-else-if="next && dressable && offered" type="button" data-testid="wear-look" :disabled="!session.available" :aria-disabled="worn" @click="wear">
+            <Icon v-if="worn" name="check" /><span>{{ worn ? t.worn : t.wear }} <bdi>{{ session.name || t.yours }}</bdi></span>
           </button>
         </template>
       </Workshop>
@@ -141,8 +156,12 @@ header nav [aria-current] { color: white; } header nav [aria-current]::before { 
 .next { margin-top: 1.5rem; }
 .wear { display: flex; align-items: center; justify-content: space-between; gap: .75rem 1.5rem; margin-bottom: 1rem; }
 .wear p { margin: 0; color: var(--muted); font-size: .9rem; }
+.wear strong { color: var(--amber); }
 .wear button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-height: 2.75rem; padding: .4rem 1.1rem; border: 1px solid #3d7a99; border-radius: .5rem; background: #15304f; color: var(--cyan); font-weight: 800; }
-.wear button:hover:not([aria-disabled=true]) { background: #1f4468; color: white; } .wear [aria-disabled=true] { border-color: transparent; background: none; }
+.wear button:enabled:hover:not([aria-disabled=true]) { background: #1f4468; color: white; } .wear [aria-disabled=true] { border-color: transparent; background: none; }
+/* The editor shows the same buttons under its own save. */
+.hub :is(.wear, .dw-wear) button:disabled { opacity: .55; }
+.hub :is(.wear, .dw-wear) .fix { border-color: currentColor; background: #0d1d38; color: var(--amber); }
 [data-tab=workshop] header { margin-bottom: 1.5rem; }
 @media (min-width: 60rem) {
   header { --portrait: 5rem; }
