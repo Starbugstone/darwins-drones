@@ -88,7 +88,8 @@ The [replay cave](first-run.md#compare-the-test-flights) is separate from the ei
 - [Tell a better score from better flying](first-run.md#check-for-improvement-on-fresh-caves).
 - [Resume a saved level or start the next one](bot-memory.md#which-population-starts-a-level).
 - [Retry a failed save](bot-memory.md#what-to-do-if-a-save-fails) or [play without saving](bot-memory.md#play-without-saving).
-- [See what one guest bot means, or start over with a new one](bot-memory.md#one-bot-without-an-account).
+- [See what one guest bot means](bot-memory.md#one-bot-without-an-account).
+- [Start fresh with a blank brain](bot-memory.md#start-fresh-with-a-blank-brain).
 - [Rename a bot](bot-memory.md#rename-a-bot).
 - [Check which profile and display choices the browser remembers](bot-memory.md#what-survives-a-reload).
 

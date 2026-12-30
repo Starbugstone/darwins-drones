@@ -1399,7 +1399,7 @@ async function chamber(page, run) {
   }
 
   // Start the editable course with an independent identity and a clean history.
-  await release(page, run, run.initialBot)
+  await release(page, run, run.initialBot, run.id === 'desktop' ? 'dock' : 'panel')
   await fixName(page, run)
   await bot(page, 'name').fill('Kite')
   if (!run.fallback) {
@@ -2487,7 +2487,7 @@ async function savedBots(page, run) {
   const { handle } = await captureBot(page, first.id)
   let breeze
   try {
-    await release(page, run, first)
+    await release(page, run, first, 'brain')
     await bot(page, 'name').fill('Mistral')
     assert.equal((await history(page)).length, 0)
     await openPanel(page, 'plan')

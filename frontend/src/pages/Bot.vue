@@ -17,6 +17,7 @@ import NetworkInspector from '../inspector/NetworkInspector.vue'
 import AccountInvite from '../shell/AccountInvite.vue'
 import BotChooser from '../shell/BotChooser.vue'
 import JumpBar from '../shell/JumpBar.vue'
+import StartOver from '../shell/StartOver.vue'
 import { lifetimeWords } from '../shell/lifetime'
 import { saveLabel } from '../shell/saveLabel'
 import TrainingBar from '../shell/TrainingBar.vue'
@@ -88,7 +89,9 @@ onDeactivated(() => { active.value = false })
         <RouterLink v-for="name in tabs" :key="name" :to="{ name }" :aria-current="tab === name ? 'page' : undefined">{{ t.tabs[name] }}</RouterLink>
       </nav>
     </header>
-    <NetworkInspector class="page" :lang :reduced :open="active && tab === 'bot'" />
+    <NetworkInspector class="page" :lang :reduced :open="active && tab === 'bot'">
+      <StartOver v-if="session.guestSlot" place="brain" :lang />
+    </NetworkInspector>
     <!-- The network page brings its own section list. -->
     <JumpBar v-if="active && tab === 'record'" :content :lang :reduced />
     <div v-if="tab === 'record'" ref="content" class="record">

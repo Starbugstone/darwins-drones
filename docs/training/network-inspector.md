@@ -1,6 +1,6 @@
 # Explore Pip's brain
 
-Open the **Brain** page to read the network of your bot's saved champion. You see the real weights from your save, not a drawing of a typical network. The page only reads them. It can't change, export, or upload them.
+Open the **Brain** page to read the network of your bot's saved champion. You see the real weights from your save, not a drawing of a typical network. The page only reads them. It can't change, export, or upload them. **Start with a blank brain…**, beside the title, [erases the whole bot](bot-memory.md#start-fresh-with-a-blank-brain) once you confirm.
 
 ## Open the network
 

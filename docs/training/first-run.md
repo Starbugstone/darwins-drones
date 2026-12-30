@@ -173,7 +173,8 @@ Use these labels when you select **FR**.
 | **Play without saving** | **Jouer sans sauvegarder** |
 | **Reload**, **Reload the page** | **Recharger**, **Recharger la page** |
 | **Rename**, **Apply**, **Cancel** | **Renommer**, **Valider**, **Annuler** |
-| **Start over with a new bot**, **Erase this bot…** | **Repartir avec un nouveau bot**, **Effacer ce bot…** |
+| **Start with a blank brain…**, **Erase and start fresh** | **Repartir avec un cerveau vierge…**, **Effacer et repartir de zéro** |
+| **Reuse the name** | **Reprendre le nom** |
 | **Which bot will you train?** | **Quel bot voulez-vous entraîner ?** |
 | **Save · gen**, **Screen 1/2** | **Sauvegarde · gén.**, **Écran 1/2** |
 | **Run details**, **Game seconds / s** | **Détails de l’essai**, **Secondes de jeu / s** |

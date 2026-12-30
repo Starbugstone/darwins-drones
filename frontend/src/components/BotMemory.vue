@@ -8,14 +8,14 @@ import { guestLook, portraitLabel } from '../bot-ui/look'
 import AccountInvite from '../shell/AccountInvite.vue'
 import BotChooser from '../shell/BotChooser.vue'
 import BotLibrary from '../shell/BotLibrary.vue'
-import ReleaseBot from '../shell/ReleaseBot.vue'
+import StartOver from '../shell/StartOver.vue'
 import { undoOnEscape } from '../shell/escape'
 import { useGuestView } from '../shell/guestView'
 import { saveLabel } from '../shell/saveLabel'
 import { savesStay } from '../shell/unsaved'
 
 const props = defineProps<{ lang: Lang }>()
-const emit = defineEmits<{ resume: []; released: []; tabOnly: [] }>()
+const emit = defineEmits<{ resume: []; tabOnly: [] }>()
 const session = useSession()
 const bot = computed(() => session.memory.selected)
 const slot = computed(() => session.guestSlot)
@@ -66,7 +66,7 @@ const t = computed(() => props.lang === 'fr' ? {
   checking: 'Vérification des sauvegardes…', blocked: 'Impossible de lire les bots de ce navigateur. Rien n’a été modifié. Réessayez avant de commencer.',
   refused: 'Ce bot a peut-être changé dans un autre onglet, ou le navigateur n’a pas pu lire ses sauvegardes.',
   latest: 'Réessayez pour voir ce qui est enregistré maintenant.', kept: 'Réessayez. Cet onglet garde la progression non enregistrée.',
-  stuck: 'Un autre onglet a modifié ou effacé ce bot. Rechargez la page pour voir ce qui est enregistré maintenant. La progression non enregistrée de cet onglet sera perdue.', reload: 'Recharger la page', brain: 'Cerveau', screens: 'écrans débloqués', label: 'Nom du bot', edit: 'Renommer',
+  stuck: 'Un autre onglet a modifié ou effacé ce bot. Rechargez la page pour voir ce qui est enregistré maintenant. La progression non enregistrée de cet onglet sera perdue.', reload: 'Recharger la page', brain: 'Cerveau', screens: 'écrans débloqués', label: 'Nom du bot', edit: 'Renommer', reuse: 'Reprendre le nom',
   apply: 'Valider', cancel: 'Annuler', invalid: 'Choisissez un nom de 1 à 24 caractères sans caractères de contrôle.',
   total: 'Générations au total', first: 'Premier niveau', prior: 'Acquis au départ', seed: 'Graine', training: 'entraînement',
   resume: 'Reprendre ce niveau', left: 'Générations restantes', plan: 'Reprend les réglages enregistrés et conserve le nombre de pilotes visibles.',
@@ -94,7 +94,7 @@ const t = computed(() => props.lang === 'fr' ? {
   checking: 'Checking your saves…', blocked: 'Couldn’t read the bots in this browser. Nothing was changed. Try again before you start.',
   refused: 'Another tab may have changed this bot, or the browser couldn’t read its saves.',
   latest: 'Try again to see what’s saved now.', kept: 'Try again. This tab keeps its unsaved progress.',
-  stuck: 'Another tab changed or erased this bot. Reload the page to see what’s saved now. This tab’s unsaved progress will be lost.', reload: 'Reload the page', brain: 'Brain', screens: 'screens unlocked', label: 'Bot name', edit: 'Rename',
+  stuck: 'Another tab changed or erased this bot. Reload the page to see what’s saved now. This tab’s unsaved progress will be lost.', reload: 'Reload the page', brain: 'Brain', screens: 'screens unlocked', label: 'Bot name', edit: 'Rename', reuse: 'Reuse the name',
   apply: 'Apply', cancel: 'Cancel', invalid: 'Use 1–24 characters without control characters.',
   total: 'Lifetime generations', first: 'First level', prior: 'Generations inherited', seed: 'Seed', training: 'training',
   resume: 'Resume this level', left: 'Generations left', plan: 'Restores the saved settings and keeps your visible count.',
@@ -169,11 +169,14 @@ async function newBot() {
   await nextTick()
   nameBot()
 }
-function released() {
-  editing.value = false
-  emit('released')
+// The button goes once the names match, so the focus moves to the field.
+async function reuseName() {
+  session.draftName = session.formerName
+  await nextTick()
+  nameBot()
 }
-watch(() => session.active, () => { editing.value = false })
+// Starting a level or erasing the bot ends an unfinished rename.
+watch([() => session.active, () => bot.value?.id], () => { editing.value = false })
 </script>
 
 <template>
@@ -201,6 +204,8 @@ watch(() => session.active, () => { editing.value = false })
           @keydown.enter.prevent="editing && closeEditor(true)" @keydown.esc="undoOnEscape($event, editing, () => closeEditor(false))">
       </label>
       <p v-if="!botName(value)" :id="invalidId" role="alert">{{ t.invalid }}</p>
+      <button v-if="!editing && session.formerName && botName(value) !== session.formerName" type="button" class="reuse" data-testid="bot-reuse-name"
+        @click="reuseName">{{ t.reuse }} <bdi>{{ session.formerName }}</bdi></button>
       <div v-if="editing" class="row">
         <button data-testid="bot-apply" :disabled="!botName(value)" @click="closeEditor(true)">{{ t.apply }}</button>
         <button @click="closeEditor(false)">{{ t.cancel }}</button>
@@ -236,6 +241,7 @@ watch(() => session.active, () => { editing.value = false })
       <p>{{ t.left }} · {{ bot.config.generations - bot.generation }}<br>{{ t.plan }}</p>
     </template>
     <p v-if="legacy && !session.incompatibleSave" data-testid="bot-legacy">{{ t.legacy }}</p>
+    <StartOver v-if="slot" place="panel" :lang />
     <details>
       <summary>{{ t.help }}</summary>
       <p>{{ t.info }}</p><p>{{ savesStay(session, guest.status) ? t.privacy + ' ' + t.wear : t.wear }}</p>
@@ -243,7 +249,6 @@ watch(() => session.active, () => { editing.value = false })
     <p v-if="bot && slot?.archived" data-testid="bots-archived">{{ t.archived(slot.archived) }}</p>
     <BotChooser v-if="guest.status === 'empty' && !bot && slot?.choices.length" optional :lang class="older" />
     <AccountInvite v-if="slot" place="bots" :lang class="more" />
-    <ReleaseBot v-if="slot" :lang @released="released" />
   </section>
 </template>
 
@@ -292,6 +297,7 @@ h3 { font-size: 1.15rem; }
 .bot a { display: inline-flex; align-items: center; min-height: 2.5rem; padding: .3rem .9rem; border: 1px solid #49637d; border-radius: .5rem; color: var(--cyan); font-weight: 800; text-decoration: none; }
 .bot a:hover { background: #1f4468; color: white; }
 .more { margin-top: 1rem; }
+.reuse { justify-self: start; }
 .older { margin-top: 1.2rem; padding-top: 1.2rem; border-top: 1px solid var(--edge); }
 .wear { flex-wrap: wrap; margin-top: .5rem; }
 .wear button, .wear :slotted(button) { min-height: 2.5rem; padding: .4rem .9rem; border: 1px solid #49637d; border-radius: .5rem; background: #152f48; color: var(--cyan); font-weight: 750; display: inline-flex; align-items: center; justify-content: center; gap: .4rem; }

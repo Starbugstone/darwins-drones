@@ -36,7 +36,7 @@ If this browser already holds several bots, the game asks **Which bot will you t
 1. Compare each bot's name, look, ID and lifetime generations.
 2. Select one, then select **Train** with its name.
 
-You choose once. To change later, you'd have to [erase the bot you chose](#start-over-with-a-new-bot) and lose its progress. The other bots stay on this device, unchanged and inactive.
+You choose once. To change later, you'd have to [erase the bot you chose](#start-fresh-with-a-blank-brain) and lose its progress. The other bots stay on this device, unchanged and inactive.
 
 If the game can't open your choice, it changes no saves. The **Bot** panel shows what to do next.
 
@@ -47,20 +47,26 @@ If the browser allows no saves, or you choose to [play without saving](#play-wit
 
 Accounts aren't open yet. An account will be free, and training never needs one. **Free accounts**, in **Profile**, marks what an account may add as **Planned**. Nothing there is open, and playing as a guest earns nothing towards it. The game has no sign-up form and sends your saves nowhere.
 
-### Start over with a new bot
+### Start fresh with a blank brain
 
-Erasing a bot is permanent. You lose its trained population, history and levels. Your profile, workshop look and older bots stay. You can't switch to an older bot until you erase the active one.
+To train from nothing again, erase your bot and start a new one. Erasing is permanent.
+
+- **You lose** every trained pilot, the results of all levels and the unlocked screens.
+- **You keep** your profile, the look saved in the Workshop, your display settings and any older bots on this device.
+
+The new bot starts with random brains, the default look and the default plan. You can't switch to an older bot until you erase the active one.
 
 1. Stop training and wait for **Saved here**. If you play without saving, there's nothing to wait for.
-2. In the **Bot** panel, open **Start over with a new bot** and select **Erase this bot…**.
+2. Select **Start with a blank brain…**. You'll find it beside the title of the **Brain** page, in the **Bot** panel, and in the notice above **Next level**. Small phones, and phones held sideways, leave it out of the notice.
 3. Check the name, ID and lifetime generations in the message.
-4. Select **Erase permanently**, or **Cancel** to keep the bot.
+4. Select **Erase and start fresh**, or **Cancel** to keep the bot.
+5. The **Bot** panel opens on the new bot's name. Type one, or select **Reuse the name**, followed by the old bot's name.
 
 This erases one bot. The game has no button that erases them all.
 
-Unless you play without saving, you can't erase a bot while its latest progress is unsaved. The message under the button says what to do. If a save failed, select **Retry save**. If storage is full, free some space on your device first. If you can't, reload the page. You lose this tab's unsaved progress, but you can then erase the bot's last save, if it has one.
+Unless you play without saving, you can't erase a bot while its latest progress is unsaved. On **Brain** and in **Bot**, the text beside the button says what to do. From the notice, the message itself says it. If a save failed, select **Retry save**. If storage is full, free some space on your device first. If you can't, reload the page. You lose this tab's unsaved progress, but you can then erase the bot's last save, if it has one.
 
-You can then name a new bot. If older bots remain, **Or bring back an older bot** offers them. If the bot changes while the message is open, nothing is erased.
+If older bots remain, **Or bring back an older bot** offers them. If your bot changes while the message is open, nothing is erased.
 
 ## Which population starts a level
 

@@ -7,6 +7,7 @@ import { canRetrySave, needsReload } from '../bot-ui/memory'
 import { inProgress } from '../performance/throughput'
 import Icon from './Icon.vue'
 import { useGuestView } from '../shell/guestView'
+import StartOver from '../shell/StartOver.vue'
 import { unsavedReason } from '../shell/unsaved'
 
 const props = defineProps<{
@@ -220,6 +221,8 @@ watch(() => session.phase, async phase => {
           <span v-if="session.phase !== 'ready'" class="hint">{{ t.inherit }}</span> <strong>{{ nextLevel.warning }}</strong> {{ nextLevel.recovery }}
         </span>
         <template v-else-if="session.phase !== 'failed'">{{ t.replace }}</template>
+        <!-- Outside the live text, and away from the buttons that start a flight. -->
+        <StartOver v-if="nextLevel && session.guestSlot" place="dock" :lang class="more" />
       </template>
     </p>
     </div>
@@ -372,6 +375,9 @@ button:disabled { opacity: .55; box-shadow: none; }
 @media (max-width: 33.99rem) {
   :root[data-large] .actions:has(> :nth-child(3)) button:not(.launch) { flex: 1 1 7rem; min-height: 48px; padding: .3em .4em; font-size: .88rem; line-height: 1.2; }
 }
+/* These lines would push the cave or its controls under the dock. The Bot panel has the same button. */
+@media (max-width: 33.99rem) and (max-height: 44rem) { .notice .more { display: none; } }
+@media (max-width: 33.99rem) and (max-height: 52rem) { :root[data-large] .notice .more { display: none; } }
 /* On a very short phone three stacked buttons would hide the flight. */
 @media (max-width: 33.99rem) and (max-height: 42rem) {
   .told { display: none; }
@@ -390,7 +396,7 @@ button:disabled { opacity: .55; box-shadow: none; }
     container: run / size; grid-area: run; position: sticky; top: 0; align-self: start; display: flex; flex-direction: column;
     height: calc(100dvh - var(--mast)); overflow-y: auto; background: var(--deck);
   }
-  .openers, .hint, [data-phase=ready] .told { display: none; }
+  .openers, .hint, .notice .more, [data-phase=ready] .told { display: none; }
   .notice { padding: .45rem .75rem; font-size: .78rem; line-height: 1.35; }
   .dock { flex: 1 0 auto; grid-template-columns: minmax(0, 1fr); }
   .pod { flex-flow: column; align-items: stretch; justify-content: space-between; gap: .5rem; padding: .7rem .75rem .75rem; }

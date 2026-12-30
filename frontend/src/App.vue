@@ -4,8 +4,10 @@ import { useRoute, useRouter } from 'vue-router'
 import { PopoverRoot, PopoverTrigger, PopoverContent, PopoverClose, PopoverPortal } from 'reka-ui'
 import Icon from './components/Icon.vue'
 import Portrait from './shell/Portrait.vue'
+import ReleaseBot from './shell/ReleaseBot.vue'
 import { useGuestView } from './shell/guestView'
 import { creditsHash } from './shell/credits'
+import { naming } from './shell/freshStart'
 import { trainingLink } from './shell/panel'
 import Notices from './notices/Notices.vue'
 import { useDisplayPreferences } from './displayPreferences'
@@ -17,6 +19,7 @@ import mark from '../../arcade/art/mark.svg'
 const session = useSession()
 const guest = useGuestView()
 const route = useRoute()
+const router = useRouter()
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
 const browserLang = /^fr(?:-|$)/i.test(navigator.language) ? 'fr' : 'en'
 const { lang, large, reduced, use2d, health, syncMotion } = useDisplayPreferences(browserLang, motion.matches)
@@ -58,11 +61,16 @@ const graphicsStatus = computed(() => {
 function motionChanged() { syncMotion(motion.matches) }
 motion.addEventListener('change', motionChanged)
 // Also runs when the link is pressed again on the page it leads to.
-const stopCredits = useRouter().afterEach(async to => {
+const stopCredits = router.afterEach(async to => {
   if (to.hash !== creditsHash) return
   await nextTick()
   notices.value?.show()
 })
+// Any page can erase the bot. Training then opens its Bot panel on the new one's name.
+function nameNewBot() {
+  naming.value = true
+  if (route.name !== 'training') void router.push({ name: 'training', query: { panel: 'bot' } })
+}
 onBeforeUnmount(() => {
   stopCredits()
   motion.removeEventListener('change', motionChanged)
@@ -76,7 +84,7 @@ watchEffect(() => {
   document.title = t.value[page] + ' · Darwin’s Drones'
 })
 watch(pageKey, async (_, previous) => {
-  if (!previous || previous === 'undefined' || route.hash === creditsHash) return
+  if (!previous || previous === 'undefined' || route.hash === creditsHash || naming.value) return
   await nextTick()
   main.value?.focus({ preventScroll: true })
 })
@@ -146,5 +154,6 @@ watch(pageKey, async (_, previous) => {
       </KeepAlive>
     </RouterView>
   </main>
+  <ReleaseBot :lang @released="nameNewBot" />
   <Notices v-if="pageKey !== 'training'" ref="notices" :lang />
 </template>

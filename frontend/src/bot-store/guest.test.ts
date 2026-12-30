@@ -217,6 +217,7 @@ it('keeps a newer occupied save and its older neighbour intact on rollback', asy
 
   // Only confirming “Keep inactive” may vacate the slot. Neither bot is erased.
   expect(await player.resetGuestBot('a', next.revision)).toBe(true)
+  expect(player.formerName).toBe('')
   expect(player.guestSlot).toMatchObject({ status: 'empty', archived: 2 })
   expect(records.slice(0, 3)).toStrictEqual(before.slice(0, 3))
 })
@@ -233,7 +234,10 @@ it('blocks stale releases, resumes and late writes after the slot changes elsewh
   expect(old.guestSlot).toMatchObject({ status: 'blocked', resetError: 'conflict' })
   expect(await old.retryList()).toBe(true)
   expect(old.memory.selected?.name).toBe('Nova')
+  expect(player.formerName).toBe('')
   expect(await player.resetGuestBot('a', 2)).toBe(true)
+  // The next bot can take the name, but nobody chose it yet.
+  expect(player).toMatchObject({ formerName: 'Nova', name: 'Pip' })
   await old.start(config, 'resume')
   expect(start).not.toHaveBeenCalled()
   expect(old.guestSlot?.status).toBe('blocked')

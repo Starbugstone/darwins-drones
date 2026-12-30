@@ -33,6 +33,7 @@ import { labels } from './setup/labels'
 import { isEdited } from './setup/config'
 import { panels, usePanel, type Panel } from './shell/panel'
 import { idleEscape } from './shell/escape'
+import { naming } from './shell/freshStart'
 import { lifetimeWords } from './shell/lifetime'
 import { useMedia } from './shell/media'
 import { useReplay } from './shell/replay'
@@ -176,7 +177,10 @@ async function nameBot() {
   await show('bot')
   await nextTick()
   botPanel.value?.nameBot()
+  naming.value = false
 }
+// The Brain page can erase the bot too. Training may open for the first time after that.
+watch(() => naming.value && open.value, asked => { if (asked) void nameBot() }, { immediate: true })
 async function closePanel() {
   const closed = shownPanel.value
   await show()
@@ -373,7 +377,7 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
           </ResultsPanel>
         </div>
         <div v-show="shownPanel === 'bot'" id="panel-bot" role="tabpanel" aria-labelledby="tab-bot">
-          <BotMemory ref="botPanel" :lang @resume="recover" @released="nameBot" @tab-only="controls?.focus()">
+          <BotMemory ref="botPanel" :lang @resume="recover" @tab-only="controls?.focus()">
             <button v-if="savedLook" type="button" class="apply-look" data-testid="bot-look"
               :disabled="!session.available" :aria-disabled="matchesWorkshop" @click="applyWorkshop">
               <Icon v-if="matchesWorkshop" name="check" />{{ matchesWorkshop ? t.applied : t.apply }}

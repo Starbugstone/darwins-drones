@@ -13,6 +13,7 @@ vi.mock('reka-ui', async () => {
   const slot = defineComponent((_, { slots }) => () => h('div', slots.default?.()))
   return { PopoverRoot: slot, PopoverTrigger: slot, PopoverPortal: slot, PopoverContent: slot, PopoverClose: slot }
 })
+vi.mock('../shell/ReleaseBot.vue', () => ({ default: { render: () => null } }))
 useBrowserTemplate(App, new URL('../App.vue', import.meta.url))
 useBrowserTemplate(Notices, new URL('./Notices.vue', import.meta.url))
 
