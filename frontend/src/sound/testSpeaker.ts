@@ -83,6 +83,13 @@ export function fakeBrowser() {
       await settle()
     },
 
+    /** Another tab saves something, and the browser tells this one. */
+    async elsewhere(key: string, value: object) {
+      store.set(key, JSON.stringify(value))
+      window.dispatchEvent(Object.assign(new Event('storage'), { key }))
+      await settle()
+    },
+
     async hide(hidden: boolean) {
       browser.page.hidden = hidden
       browser.page.dispatchEvent(new Event('visibilitychange'))

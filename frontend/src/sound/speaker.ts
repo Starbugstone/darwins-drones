@@ -1,6 +1,6 @@
 import { computed, onScopeDispose, reactive, ref } from 'vue'
 import { defineStore } from 'pinia'
-import { readSettings, saveSettings } from '../workshop/settings'
+import { readSettings, saveSettings, settingsKey } from '../workshop/settings'
 import { channels, type Channel, type Levels } from './mixer'
 
 const storageKey = 'darwins-drones.sound.v1'
@@ -159,6 +159,18 @@ export const useSpeaker = defineStore('speaker', () => {
       else if (context) open()
     })
     window.addEventListener('pagehide', sleep)
+    // The browser tells each tab what the others saved.
+    window.addEventListener('storage', ({ key }) => {
+      if (key === storageKey) Object.assign(levels, readLevels())
+      if (key !== settingsKey) return
+      const wanted = !readSettings().muted
+      if (wanted === on.value) return
+      on.value = wanted
+      if (!wanted) return sleep()
+      // Only a gesture in this tab starts it here. Coming back to the tab doesn't.
+      drop()
+      trouble.value = undefined
+    })
   }
 
   /** The open speaker. Undefined while the game must be silent. */

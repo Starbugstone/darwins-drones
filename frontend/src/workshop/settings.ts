@@ -1,4 +1,4 @@
-const storageKey = 'darwins-drones.workshop.v1'
+export const settingsKey = 'darwins-drones.workshop.v1'
 
 export interface Settings {
   /** Sound is off in the whole game. The choice was the Workshop's first and
@@ -12,7 +12,7 @@ export interface Settings {
 function read(): Settings | undefined {
   let raw: string | null
   try {
-    raw = window.localStorage.getItem(storageKey)
+    raw = window.localStorage.getItem(settingsKey)
   } catch {
     return undefined
   }
@@ -33,7 +33,7 @@ export function saveSettings(change: Partial<Settings>) {
   const saved = read()
   if (!saved) return
   try {
-    window.localStorage.setItem(storageKey, JSON.stringify({ ...saved, ...change }))
+    window.localStorage.setItem(settingsKey, JSON.stringify({ ...saved, ...change }))
   } catch {
     // Storage is optional. The buttons still work for this visit.
   }

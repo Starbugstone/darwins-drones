@@ -41,7 +41,7 @@ Browsers keep a page silent until you use it. The first sound comes after your f
 2. Open **Sound settings** under the cave to set the five volumes. The replay goes quiet while this panel is open.
 3. Select **Sound** to mute everything. Select it again to turn the sound back on.
 
-**Sound** in the **Workshop** is the same switch, so turning it off in one place turns it off in the other.
+**Sound** in the **Workshop** is the same switch, so turning it off in one place turns it off in the other. Other tabs with the game follow your choice and your volumes too. When you turn the sound on, each of them stays quiet until you click, tap, or press a key there.
 
 | Volume | What you hear |
 | --- | --- |
