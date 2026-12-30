@@ -149,7 +149,7 @@ it.each([false, true])('advances to a late group after a natural finish with tra
 
 it('shows a lead finish before the next group and cancels the handover on a seek', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  onTestFinished(() => vi.useRealTimers())
+  onTestFinished(() => { vi.useRealTimers() })
   const { view, session, queued, tick } = await openGroup()
   session.sample = { ...group(3), leadEvents: [{ t: 1000, kind: 'finish' }] }
   view.latest()
