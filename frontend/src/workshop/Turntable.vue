@@ -17,7 +17,11 @@ const props = defineProps<{
   reduced: boolean
   use2d: boolean
 }>()
-const emit = defineEmits<{ live: [on: boolean] }>()
+const emit = defineEmits<{
+  /** True while her 3D stage is on show. False when 3D failed or was turned
+   * off. Until the first answer, 3D is still starting. */
+  live: [on: boolean]
+}>()
 
 const t = computed(() => props.lang === 'fr' ? {
   pad: 'Vue 3D', keys: 'Les flèches font tourner la vue, avec Maj pour de plus grands pas. Origine revient de face. Entrée dit bonjour.',
@@ -64,8 +68,10 @@ function start() {
   // A canvas never gets a second context, so each start brings its own.
   const canvas = document.createElement('canvas')
   const made = createScene(canvas)
-  // The page can't tell a failure from a slow start by itself.
-  if (!made) return setLive(false)
+  if (!made) {
+    setLive(false)
+    return stop()
+  }
   canvas.addEventListener('webglcontextlost', () => { if (scene === made) stop() })
   scene = made
   pip = performer(voice)

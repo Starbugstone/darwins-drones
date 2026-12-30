@@ -99,12 +99,11 @@ async function open(options: { access?: Access; reduced?: boolean; use2d?: boole
   const props = reactive({ lang: 'en' as 'en' | 'fr', large: false, reduced: !!options.reduced, use2d: !!options.use2d, bot: 'a' })
   const page = reactive({ here: true })
   const access = shallowRef(options.access ?? noAccounts)
-  const shop = shallowRef<InstanceType<typeof Workshop>>()
+  const shop = shallowRef<InstanceType<typeof Workshop>>(), lives: boolean[] = []
   const names = ['scene', 'portrait', 'controls', 'rewards', 'nameNote', 'wearing', 'wear'] as const
   const places = Object.fromEntries(['view', ...names].map(name => [name, new Item()])) as Record<keyof WorkshopPlaces, Item>
   places.view.children = names.map(name => places[name])
   let context!: WorkshopContext
-  const live = vi.fn()
   const refresh = vi.fn(() => context.onLook!(context.shownLook!(nova), 'open'))
   vi.stubGlobal('DDWorkshop', {
     artwork: () => '<svg></svg>', label: (_lang: string, value: string) => value,
@@ -117,7 +116,7 @@ async function open(options: { access?: Access; reduced?: boolean; use2d?: boole
   const app = renderer.createApp({
     setup() {
       provideAccess(access)
-      return () => h(KeepAlive, null, { default: () => page.here ? h(Workshop, { ...props, ref: shop, onLive: live }, about) : h({ render: () => h('aside') }) })
+      return () => h(KeepAlive, null, { default: () => page.here ? h(Workshop, { ...props, ref: shop, onLive: (on: boolean) => { lives.push(on) } }, about) : h({ render: () => h('aside') }) })
     },
   })
   app.use(createPinia())
@@ -133,7 +132,7 @@ async function open(options: { access?: Access; reduced?: boolean; use2d?: boole
   const get = (id: string) => by(id)!
   const last = () => scenes[scenes.length - 1].pose.mock.lastCall!
   return {
-    props, page, access, places, context, refresh, by, get, shop, live,
+    props, page, access, places, context, refresh, by, get, shop, lives,
     pad: get('turntable'),
     angle: () => [Math.round(last()[1]), Math.round(last()[2])],
     pose: () => last()[0],
@@ -471,9 +470,10 @@ it('releases everything when it goes for good', async () => {
 
 it('falls back to the flat portrait without WebGL, and still speaks', async () => {
   vi.mocked(createScene).mockReturnValue(undefined)
-  const { places, context, said, by, get, live } = await open()
+  const { places, context, said, by, get, lives } = await open()
+  // The page has to know that 3D won't come, not only that it isn't there yet.
+  expect(lives).toEqual([false])
   expect(places.view.classes).not.toContain('dw-live')
-  expect(live).not.toHaveBeenCalledWith(true)
   expect(get('turntable').style.display).toBe('none')
   for (const id of ['view-front', 'workshop-pause', 'try-scarf']) expect(by(id)).toBeUndefined()
   expect(by('workshop-sound')).toBeDefined()
@@ -484,19 +484,20 @@ it('falls back to the flat portrait without WebGL, and still speaks', async () =
 })
 
 it('swaps between 2D and 3D, and recovers after the graphics card drops the page', async () => {
-  const { props, places, live } = await open({ use2d: true })
+  const { props, places, lives } = await open({ use2d: true })
   expect(scenes).toHaveLength(0)
+  expect(lives).toEqual([])
   props.use2d = false
   await nextTick()
   await nextTick()
   expect(places.view.classes).toContain('dw-live')
   // The page passes this on to the display settings.
-  expect(live.mock.lastCall).toEqual([true])
+  expect(lives.at(-1)).toBe(true)
   scenes[0].canvas.dispatchEvent(new Event('webglcontextlost'))
   await nextTick()
   await nextTick()
   expect(places.view.classes).not.toContain('dw-live')
-  expect(live.mock.lastCall).toEqual([false])
+  expect(lives.at(-1)).toBe(false)
   expect(scenes[0].dispose).toHaveBeenCalledTimes(1)
   page.dispatchEvent(new Event('visibilitychange'))
   await nextTick()
@@ -506,6 +507,7 @@ it('swaps between 2D and 3D, and recovers after the graphics card drops the page
   expect(scenes[1].dispose).not.toHaveBeenCalled()
   props.use2d = true
   await nextTick()
+  expect(lives).toEqual([true, false, true, false])
   expect(scenes[1].dispose).toHaveBeenCalledTimes(1)
   expect(frames.size).toBe(0)
 })
