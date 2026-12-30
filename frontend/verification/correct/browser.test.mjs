@@ -13,6 +13,7 @@ const preview = 'preview-checks/smoke.mjs'
 const preprod = 'tests/o2switch/play-preprod.mjs'
 const arcade = 'arcade-tests/smoke.mjs'
 const probe = '.agents/skills/verify-arcade-ui/scripts/probe.mjs'
+const replay = '.agents/skills/verify-playable-game/scripts/replay.mjs'
 const stock = { executablePath: null, args: [], ignoreDefaultArgs: [], channel: null }
 const fallback = { ...stock, args: ['--disable-webgl'], ignoreDefaultArgs: ['--enable-unsafe-swiftshader'] }
 const local = 'http://127.0.0.1:1'
@@ -76,6 +77,7 @@ describe('browser runs', () => {
     [preprod, 'preprod', () => [local]],
     ...['all', 'solo', 'composed', 'tiles', 'club'].map(mode => [arcade, 'arcade-' + mode, () => [local + '/', mode]]),
     ...['shell', 'replay', 'studio', 'profile', 'a11y'].map(mode => [probe, 'probe-' + mode, () => [local + '/', 'solo', mode]]),
+    [replay, 'web-replay', () => [local + '/', page(), folder]],
     ...[[], ...parityModes].map(args => [parity, ['parity', ...args].join(''), () => args]),
   ]
 
