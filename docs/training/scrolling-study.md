@@ -149,7 +149,7 @@ This descriptive check adds no independent samples. Each row covers 2,048 exam f
 
 On their own exam seeds, the first, evolved and damage ×3 saves all reproduced their original Wasm test statistics and replay.
 First and evolved winners matched native finish counts and mean HP on all 16 seeds.
-Each runtime repeated its own results. Across runtimes, two cases differed in finishes and mean HP. A third differed only in mean HP.
+Each runtime repeated its own results. Across runtimes, two cases differed in finishes and mean HP. In the third, neither winner finished a cave, but their mean HP differed.
 Each winner flew 128 exam layouts per seed. Mean HP includes failures.
 
 | Winner | Seed | Native finishes | Wasm finishes | Native mean HP | Wasm mean HP |
@@ -158,16 +158,34 @@ Each winner flew 128 exam layouts per seed. Mean HP includes failures.
 | Gentle turns | 92222223 | 98 | 38 | 88.99 | 49.47 |
 | Gentle turns | 98888889 | 0 | 0 | 100.00 | 28.21 |
 
-Small score differences appeared early. The cause of the later differences remains unresolved.
-
 Compare `random.best` only within each runtime. Native Rust drew new pilots from one session's random stream and used the reference's ten training batches.
 After the shared first round, Wasm started nine separate sessions. Their training caves differed from the native batches.
-The public interface cannot rescore saved pilots on chosen training caves.
+The separate `random.rescored` comparison ran only in native Rust. The public Wasm interface cannot rescore saved pilots on chosen training caves.
 It reports eight tests together, so individual failures and a median over all finishers are unavailable.
+
+### Why the builds chose different winners
+
+**Small differences in the maths functions changed training scores, ranks and ultimately the winners.**
+After the [six runs with unmodified code](results.md#what-the-public-rerun-reproduced), a private post hoc diagnostic examined the three cases above.
+It used one Linux machine. Native Rust used glibc 2.39. The [release Wasm](results.md#release-build-and-commands) ran in Node 24.19.0 with its own maths functions.
+
+In generation 5 on **Gentle turns** seed `92222223`, the two paths for slot 103 were about 0.0017 game units apart just before the finish.
+The native pilot timed out with 15 HP and ranked 89th. The Wasm pilot finished with 65 HP and ranked 16th.
+With the same random draws, [selection by rank](evolution.md#what-decides-the-next-generation) gave 142 of 256 pilots a different parent in generation 6.
+
+Two checks separated training from the exam.
+
+- **Same winner, different runtimes.** Each of the six selected winners flew the same 128 exam layouts in both runtimes. For each winner, finish counts and total HP matched in all 16 batches. The builds had selected different winners during training.
+- **Same native program, different maths functions.** Loading the diagnostic library without replacing any functions reproduced the native saves and raw replies. The diagnostic then replaced `sin`, `cos`, `exp`, `log` and `tanh` together with their Wasm versions. All 30 saves and 30 raw replies matched Wasm byte for byte.
+
+Reading a logged summary back can change its last digit. The diagnostic compared raw replies before that conversion.
+Across the evolved, damage ×3 and Gentle turns groups, only the three cases with different exam finishes or HP used the replacement functions.
+The other 45 training runs matched on both measures, though progress sometimes differed slightly.
+The test did not isolate any one function or cover browsers or other platforms. It adds no independent samples and changes no reported game result.
 
 ## Run costs and limits
 
-Native Rust ran 569,816 flights in total. These included 499,200 ranked flights with the one-seed preset check, 4,800 extra rescoring flights, 51,480 unranked session flights and 14,336 exam flights.
+The original native Rust study ran 569,816 flights in total. These included 499,200 ranked flights with the one-seed preset check, 4,800 extra rescoring flights, 51,480 unranked session flights and 14,336 exam flights.
 Ranked flights took 348 simulated hours for the reference and 385 for random search.
 The native run took about 12 minutes 26 seconds. The Wasm run took 17 minutes 4 seconds in Node 24.19.0.
 A generation took a median 1.27 seconds across 480 full training rounds in Node.

@@ -32,6 +32,7 @@ The [G3 study](single-room-study.md) includes each winner's own eight caves from
 Across 64 tests per generation, the rerun reproduced the native change from 35 to 46 finishes and the memory reset change from 51 to 41.
 It omitted the G3 Wasm run in Node with 35 then 48 finishes out of 64 and the fixed command pairs with 29 of 64.
 The [G4 differences between native and Wasm](scrolling-study.md#wasm-in-node) appeared again.
+A separate [post hoc diagnostic](scrolling-study.md#why-the-builds-chose-different-winners) traced the three cases to changes in training ranks and parent selection.
 
 ### Rerun environment
 
