@@ -144,11 +144,14 @@ function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer) {
   uplight.position.set(0, ground + .5, .6)
   scene.add(key, rim, edge, uplight)
 
-  const base = new Group(), tilt = new Group(), turn = new Group(), figure = new Group()
-  base.position.y = ground
+  const stand = new Group(), base = new Group(), tilt = new Group(), turn = new Group(), figure = new Group()
+  // A round stand would reach below the picture this close to the camera. This one
+  // is flatter, like the flat portrait's pedestal, and its marks still turn with her.
+  stand.scale.set(1, .4, .5)
+  stand.position.y = ground
   tilt.position.y = .02
   figure.position.y = -.12
-  scene.add(base, tilt.add(turn.add(figure)))
+  scene.add(stand.add(base), tilt.add(turn.add(figure)))
 
   const joints = {} as Record<Joint, Group>
   const home = {} as Record<Joint, Vector3>
