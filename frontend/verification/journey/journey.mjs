@@ -2358,7 +2358,8 @@ async function checkpoint(page, fr = false) {
 
 async function finalOutcomes(page, run) {
   const replay = await openReplay(page, run, { inherited: true })
-  return { scores: await history(page), ...replay }
+  // The replay is already playing. Leave out the section it has reached, or two tabs would differ by chance.
+  return { scores: await history(page), ...replay, description: replay.description.replace(/ Screen \d\/\d\.$/, '') }
 }
 
 async function loadedBot(page, expected) {
