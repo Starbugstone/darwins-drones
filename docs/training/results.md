@@ -442,7 +442,7 @@ The game fixes the [network layout](neural-network.md#one-decision) at 32 inputs
 The independent check regenerated all 256 pilots in order from seed 347 and matched their recorded digests.
 On a [continued level](bot-memory.md#which-population-starts-a-level), slot 0 inherits the saved champion. Generation 1 alone does not establish a fresh draw.
 
-The original runs logged summaries. A later `game10` replay recorded the [32 inputs](neural-network.md#game-inputs-and-outputs-version-1), memory before and after each call, and both boosts.
+The original runs logged summaries. A later `game10` replay recorded the [32 inputs](neural-network.md#game-inputs-and-outputs-version-2), memory before and after each call, and both boosts.
 It matched the unmodified module's 32 generation replies, 256 ranked pilot digests, and save digest.
 Pip made 93 decisions at ticks 0, 4, 8, and so on through 368. The last pair drove ticks 369 and 370.
 All 370 post-start poses matched the logged boosts and memory exactly.

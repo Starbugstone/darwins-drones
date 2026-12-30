@@ -7,7 +7,9 @@ import { checkBatch, checkSaveRules } from './route.mjs'
 const visible = [16, 5, 1, 0]
 const route = screens => ({ version: 4, seed: 4729, screens })
 const chamber = { style: 'chamber', route: route(2) }
-const starter = { style: 'starter', route: route(2), seed: 731, generations: 1 }
+// Sixteen untrained pilots rarely finish cleanly. After 731, the seed of the
+// other plans, this is the first one that includes a clean finish.
+const starter = { style: 'starter', route: route(2), seed: 732, generations: 1 }
 const random = { style: 'random', route: route(3) }
 const custom = { style: 'custom', route: { ...route(6), picks: [4, 2, 0, 3, 1, 2] },
   sections: [

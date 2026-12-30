@@ -154,9 +154,9 @@ Check both reports for `ok` set to `true` and the same module hashes as the one-
 1. In `routes.json`, expect `practice-routes-v3`. Check ordered gates and checkpoint credit on two, three, and six screens. Record `routes.checkpointsSha256` for the save comparison across visibility settings and resume.
 2. In each main case, check `sparsePilots` for slots 0, 3, 7, 11, and 15. Expect five fresh pilots in generation 1 and one unchanged, three mutated, and one fresh in generation 2.
 3. Check both `routes.continuation.timeRewards` values. A `time` multiplier of −2 must give a positive contribution before and after recovery.
-4. In `route-finish.json`, expect `practice-route-finish-v2`. Check `cases[0].finish` for a two-screen **First flight** finish with 100 HP before 12,000 game ms. Use `source` to distinguish a training track from a champion replay.
+4. In `route-finish.json`, expect `practice-route-finish-v3`. Check `cases[0].finish` for a two-screen **First flight** finish with 100 HP before 12,000 game ms. Use `source` to distinguish a training track from a champion replay.
 
-Compare this finish with `routes.starter.finish`. Both suites use 16 visible pilots, training seed 731, and plan seed 4729. The separate check requires a clean finish on the same trial.
+Compare this finish with `routes.starter.finish`. Both suites use 16 visible pilots, training seed 732, and plan seed 4729. The separate check requires a clean finish on the same trial.
 
 ## Check the offline player journey
 
@@ -185,14 +185,14 @@ node frontend/verification/parity/study.mjs --routes > scrolling.jsonl
 test -s scrolling.jsonl
 ```
 
-Check the metadata for generator 3 in `rooms.jsonl` and generator 4, motion 3, and rewards 3 in `scrolling.jsonl`.
+Check the metadata for generator 3 in `rooms.jsonl` and generator 4, motion 6, and rewards 6 in `scrolling.jsonl`.
 Both studies use 256 fresh pilots, ten generations, **Balanced** rewards, and zero visible pilots. The second uses two screens and each population seed as its route seed.
 
 Use `--group training` or `--group unseen` to run one group. In `counts`, check how the study infers finishes. It rounds `completion × trials`. Training assumes three attempts per pilot. Validation and tests report trial counts. The replies omit the eight test seeds.
 
 1. In the pooled `training` group, compare the first and last `training` entries for each style. Each counts 2,304 attempts.
 2. In the pooled `unseen` group, compare `unseen.early` with `unseen.latest`. Each counts 64 champion flights.
-3. Use the per-seed rows to check regressions and finish times. Compare only the single rooms with the [historical results](results.md#webassembly-results).
+3. Use the per-seed rows to check regressions and finish times. The [historical results](results.md#webassembly-results) come from the two boosters, so don't compare them with a new run.
 
 ## Repeat the two-screen study
 

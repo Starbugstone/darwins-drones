@@ -188,7 +188,7 @@ try {
     chromium: browser.version(), wasmSha256: sha(wasm), glueSha256: sha(glue), population, cases: [],
   }
   if (finishOnly) {
-    receipt.fixture = 'practice-route-finish-v2'
+    receipt.fixture = 'practice-route-finish-v3'
     const { receipt: starter } = await verifyStarter(compare, plan, examples, { requireClean: true })
     receipt.cases.push(starter)
   } else if (values.routes) {

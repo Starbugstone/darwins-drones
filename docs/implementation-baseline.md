@@ -10,7 +10,7 @@ The [training guides](training/README.md) describe the local game. The sections 
 
 | Area | Local practice |
 | --- | --- |
-| Pip | Flight, sensing, and contact share one plane. Pip's hitbox is a circle with a radius of 1.25 game units. The [short and long rays](training/neural-network.md#game-inputs-and-outputs-version-1) reach 20 and 60 game units. These units have no conversion to metres. |
+| Pip | Flight, sensing, and contact share one plane. Pip's hitbox is a circle with a radius of 1.25 game units. The [short and long rays](training/neural-network.md#game-inputs-and-outputs-version-2) reach 20 and 60 game units. These units have no conversion to metres. |
 | Single room | Generator v3 uses one camera, one checkpoint, and a 10-second limit. Omit `route` to choose it. The [single-room experiment](training/results.md) ran on it with the earlier motion v2. |
 | Scrolling cave | New levels use [generator v4](training/architecture.md#how-a-plan-becomes-a-cave). Each screen adds 64 game units and six seconds to one continuous flight. A checkpoint marks each join. Two screens give 12 seconds. The clock, HP, and pilot memory carry across joins. |
 | Jets | Pip has [four jets](training/pip-reactions.md#read-the-four-jets) that push her up, down, left, and right on the screen, each with its own power. She doesn't turn. All caves use motion v6. |

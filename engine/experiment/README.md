@@ -29,7 +29,7 @@ and a local practice seed. Keep competition seeds out of every practice run.
 | `sections` | Required for `custom`. Omit for all other styles. |
 | `route` | Optional [scrolling plan](#scrolling-caves-v4). Omit for a single room. |
 | `preset` | `balanced`, `speed`, `safety`, or `precision`. |
-| `weights` | Optional object of [reward multipliers](#rewards-v2-and-v3) from −3 to 3. Omitted terms default to 1. |
+| `weights` | Optional object of [reward multipliers](#rewards-v6) from −3 to 3. Omitted terms default to 1. `spin` is accepted and ignored. |
 
 Rust validates `preset` as a label and reads the multipliers from `weights`.
 If you set `preset` to `speed` and omit `weights`, all eight multipliers stay at 1.
@@ -94,41 +94,67 @@ The finish sits five units before the end. The example has a checkpoint at
 x = 64, a finish at x = 123, and a 12-second limit. Only a test walks the
 centreline of a 24-screen cave. Practice rejects that length.
 
-## Motion v2 and v3
+## Motion v6
 
 Cave distances use illustration units with no defined SI scale.
 [Pip's motion](src/game/motion.rs) updates 120 times per game second.
-Right is positive x, up is positive y, and angles increase
-counterclockwise in radians. Both glows turn with Pip. A brighter left glow
-turns Pip clockwise and a brighter right glow turns Pip counterclockwise.
+Right is positive x and up is positive y.
+
+Pip has four jets, always in the order **up, down, left, right**. Each is named
+after the way it pushes her, and its puff leaves on the other side. Their
+directions are fixed to the screen. Pip never turns.
+
+| Rule, per tick | Value |
+| --- | ---: |
+| Full up jet | 0.020 |
+| Full down jet | 0.010 |
+| Full left or right jet | 0.012 |
+| Gravity | 0.008 |
+| Drag, as a share of her speed | 0.022 |
+| Build-up, as a share of the way to the asked power | 0.1 |
+
+`powers` turns each choice into the power the jet is asked for. Up uses its
+whole range, so she hovers at 40% up. Down, left and right rest until a choice
+passes one half, then grow to full power at one: `max(0, 2 × choice - 1)`.
+The [tuning record](../../docs/training/evolution.md#how-the-four-jets-were-tuned)
+gives the reasons and measurements. Opposite side jets at equal power cancel
+exactly.
+
+A compile-time check proves that no tick can carry her centre through a wall,
+even with every jet at full power. A change to these constants that breaks the
+proof doesn't build.
+
+`a` holds a lean of at most 0.35 radians for the replay. It follows the side
+jets smoothly and grows counterclockwise, so a push to the right leans her
+clockwise and gives a negative value. The lean never affects flight, look lines
+or contact.
 
 The game tracks contact separately for the floor, roof, and each end wall.
 A hard bump costs HP only when contact starts. Sliding onto another spike
 on the same surface costs no extra HP until Pip separates and hits it again.
 Damage leaves handling unchanged.
 
-Single rooms retain motion 2. Rounding on a second contact with the same
-slope can stop Pip's slide. In scrolling caves, motion 3 requires opposing
-contact normals (`dot < 0`) for a corner stop. Pip stops only if correcting
-the second contact would send Pip back into the first face. Touching the
-same slope twice cannot trigger that stop. The corner correction costs no
-extra HP in either version.
+Single rooms keep an older corner rule. Rounding on a second contact with the
+same slope can stop Pip's slide there. Scrolling caves require opposing contact
+normals (`dot < 0`) for a corner stop. Pip stops only if correcting the second
+contact would send her back into the first face. Touching the same slope twice
+cannot trigger that stop. The corner correction costs no extra HP in either.
 
 Each pilot starts every [trial](src/game.rs) with 100 HP, zero previous
 choices, and zeroed [GRU memory](../neural/README.md). Every four ticks
-the pilot reads 32 inputs and chooses both glows. Inputs 27 and 28 give
-the offset to the active opening's centre.
+the pilot reads [31 inputs](../../docs/training/neural-network.md#game-inputs-and-outputs-version-2)
+and chooses for all four jets. Inputs 24 and 25 give the offset to the active
+opening's centre.
 
 Pip's centre must cross every checkpoint in order, then the finish, moving
 right with HP left before time expires. The game interpolates the crossing
 height between ticks and accepts both window edges. The bands do not block
 Pip or the look lines. After a miss, Pip must return left and cross again.
 
-## Rewards v2 and v3
+## Rewards v6
 
-Single rooms use generator 3 and rewards 2. Scrolling caves use generator 4
-and rewards 3. Only the checkpoint term differs between reward versions.
-Practice rewards have no effect on championship scoring.
+Single rooms use generator 3 and scrolling caves use generator 4. Both use
+rewards 6. Practice rewards have no effect on championship scoring.
 
 Progress starts at zero and keeps the best valid route fraction. On approach, the
 fraction is `(targetX − startX − distance) / (finishX − startX)`. Distance
@@ -150,7 +176,7 @@ A zero multiplier disables a term. A negative multiplier reverses its effect.
 | `health` | +0.5 per remaining HP on completion only |
 | `time` | −0.5 per second |
 | `damage` | −0.5 per HP lost |
-| `spin` | −1.5 per absolute turn beyond the first, summed across both directions |
+| `spin` | Always 0. Retired with rewards 6, because Pip no longer turns. Its multiplier is ignored. |
 | `loss` | −60 at zero HP |
 
 Each checkpoint counts once, on its first valid crossing in order. Pip keeps
@@ -204,7 +230,9 @@ visibility setting before comparing checkpoint bytes.
 Check every reply for `sample`. The session sends the selected pilots' first
 training flights once, in the reply that completes the set. The one-based
 `sample.generation` can exceed `generation` by one. Each [track](src/sample.rs)
-contains measured `[t, x, y, a, hp]` poses, including that pilot's final pose.
+contains measured `[t, x, y, a, hp, up, down, left, right]` poses, including that
+pilot's final pose. The last four are the applied jet powers as whole numbers
+from 0 to 100.
 
 | Plan | Slots for `n` visible pilots | Sample arrives | Maximum poses per track |
 | --- | --- | --- | ---: |
@@ -265,9 +293,11 @@ caves. `latest` always uses the current winner, even after a regression.
 Each run reports `finished`, `checkpoint`, `progress`, `hp`, `ms`, and `tape`.
 The game records `tape.frames` every eighth tick and on the final tick.
 Times are in milliseconds. Each frame adds 16 `memory` values, 22 ray
-endpoints in `rays`, and `choices` to the pose. The `[left, right]` pair
-records the last commands applied before that frame. It starts at `[0, 0]`.
-Live tracks contain only poses.
+endpoints in `rays`, `choices` and `jets` to the pose. Both hold four values
+from 0 to 1 in the order up, down, left, right, and start at zero. `choices`
+are the network's raw answers before that frame, as inputs 26 to 29 read them
+back. `jets` are the powers applied at that moment. Live tracks contain only
+poses and powers.
 
 Each tape and live sample carries one course with `length`, `height`, `gate`,
 `finish`, `roof`, `floor`, and any `hazards`. Only `starter` omits `gateWindow`
@@ -283,7 +313,7 @@ integers. `passedCheckpoints` counts the joins Pip cleared in order.
 `checkpoint` becomes true when the counts match, even if Pip misses the
 finish. Single-room runs omit both counts.
 
-## Local saves v2
+## Local saves v3
 
 `checkpoint()` returns opaque bytes at a completed generation boundary,
 including the last. It fails before the first result and during partial
@@ -300,28 +330,26 @@ If you expand a saved population from 16 to 1,024 pilots, the game cycles
 through the 16 saved ranks to fill 51 unchanged slots. The 35 repeats limit
 variety in the first generation of the new plan.
 
-Both loaders check the whole [PIPS v2 container](src/checkpoint.rs).
-The saved plan determines the required versions.
+Both loaders check the whole [PIPS v3 container](src/checkpoint.rs).
+Every save uses motion 6 and rewards 6. The saved plan determines the
+generator: 3 for a single room without `route`, 4 for a scrolling cave with a
+valid `route`. Resume keeps the saved rules. A continuation can use the same
+parents in a new single room or switch to a scrolling plan.
 
-| Saved plan | Generator | Motion | Rewards |
-| --- | ---: | ---: | ---: |
-| Single room without `route` | 3 | 2 | 2 |
-| Scrolling cave with a valid `route` | 4 | 3 | 3 |
+Both loaders require `dd-experiment@0.1.0`, version 2 of the input order and
+network layout, and version 1 of the seed schedule and evolution. The layout
+has dimensions `[31, 24, 16, 12, 4]` and 2,992 parameters.
 
-Both loaders reject earlier scrolling saves with motion 2 or rewards 2.
-Single-room saves keep their original byte format. Resume keeps the saved
-rules. A continuation can use the same parents in a new single room or
-switch to a scrolling plan.
-
-Both loaders require `dd-experiment@0.1.0` and version 1 of the
-input order, seed schedule, evolution, and network layout.
-The layout has dimensions `[32, 24, 16, 12, 2]` and 2,990 parameters.
-Both methods reject v1 containers and generator 2 saves in v2 containers.
+Saves from before the four jets use container 2. Both loaders and the champion
+inspection stop at that number with `unsupported Pip checkpoint version 2,
+expected 3`. The older game refuses a container 3 save in the same way. A
+container 3 save with any other rule number fails with `incompatible Pip
+checkpoint rules`. Earlier games and drafts used 1 to 5 for motion and rewards.
 Invalid headers, lengths, checksums, or pilot values also cause errors.
 Keep rejected bytes for a compatible build or restore a known good save.
 
 The JSON header allows 2,048 bytes. Framing and checksum add 11 bytes.
-Each pilot record uses 11,964 bytes of little-endian `f32` values for
+Each pilot record uses 11,972 bytes of little-endian `f32` values for
 mutation strength and weights. Saves include the ranks and older champions.
 A fresh plan rebuilds its initial pilots from the seed. A continuation also
 stores its initial group while validation remains, then only the prior
@@ -341,6 +369,10 @@ cargo test --manifest-path engine/experiment/Cargo.toml --locked --offline --lib
 
 ### Historical single-room comparison
 
+The results in this section come from before 30 December 2026, when Pip had
+two boosters, 32 inputs and 2,990 weights. The commands now fly her four jets,
+so a new run can't reproduce these numbers. Never pool the two.
+
 The optional native audits run from `engine/experiment/` without `route`.
 
 ```sh
@@ -351,7 +383,8 @@ cargo test --release --locked --offline --jobs 1 --lib game::baseline::memory::r
 
 - `generation_one` counts finishes per pilot across three training caves.
 - `paired_chamber` compares the champions of generations 1 and 10 with a
-  fixed pair of glow commands selected by grid search. Evolution and grid
+  fixed set of jet commands selected by grid search. The recorded study
+  used a pair of booster commands. Evolution and grid
   search each use 7,680 training flights per seed. All three pilots fly
   the same eight test caves per seed.
 - `reset_each_decision` repeats training and evaluation on the same eight
@@ -384,6 +417,13 @@ commands, rule versions, seeds, configuration, and failures with each run.
 If nobody finishes, report progress and failure locations and leave finish time blank.
 
 ### Optional native studies, protocol 2
+
+This section describes the recorded studies, which also belong to the two
+boosters. To repeat them, check out the revisions in the
+[results](../../docs/training/results.md) first. The same commands in this
+version fly the four jets with 2,992 weights, motion 6 and rewards 6.
+Feedforward then writes protocol 3. Attribution still writes `"2.0"`, so check
+`rules` in its protocol row before you compare logs.
 
 Run each command separately from `engine/experiment/` with cached dependencies.
 Keep `--exact` so a name cannot also select its replication. Record the commit,

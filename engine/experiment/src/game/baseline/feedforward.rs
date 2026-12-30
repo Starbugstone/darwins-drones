@@ -47,8 +47,10 @@
 //! Both sets, the primary contrast and this rule were fixed before this study
 //! ran. Protocol 2 widened the exam from 8 caves per winner to 64, also before
 //! any run. Protocol 3 flies Pip's four jets. Never pool its rows with the
-//! recorded results of protocol 2, which come from her two boosters. The primary contrast is `ff16` minus `gru` on completion at
-//! generation 10. It counts as replicated only if both of these hold:
+//! recorded results of protocol 2, which come from her two boosters.
+//!
+//! The primary contrast is `ff16` minus `gru` on completion at generation 10.
+//! It counts as replicated only if both of these hold:
 //! - Each set, tested separately, has a two-sided exact sign-flip p < 0.05.
 //! - The mean difference has the same sign in both sets.
 //!
