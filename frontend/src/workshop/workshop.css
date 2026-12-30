@@ -69,6 +69,9 @@
   }
   & .dw-tools button:focus-visible { z-index: 1; }
   & .dw-tools svg { width: 1.2em; height: 1.2em; }
+  & [data-speaker="waiting"] .dw-waves { opacity: .5; }
+  & .dw-sound { margin: 0; color: var(--dw-amber); font-size: .84em; line-height: 1.5; text-align: center; text-wrap: balance; }
+  & .dw-sound:not(:empty) { margin-top: .5em; }
 
   /* A reward on trial must not look like one she owns. */
   &.dw-trying .dw-halo { filter: grayscale(.85); opacity: .5; }
@@ -91,7 +94,8 @@
     border-radius: 2em;
     background: #101a38f2;
     color: var(--dw-amber);
-    font-size: .92em;
+    /* 18em at 5cqi is the full 90cqi, so French keeps its line with Larger text on a small phone. */
+    font-size: clamp(.75em, 5cqi, .92em);
     font-weight: 800;
   }
   & .dw-preview button { flex: none; min-height: 44px; padding: .2em .75em; border-radius: 2em; color: white; box-shadow: none; white-space: nowrap; }

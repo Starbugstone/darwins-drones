@@ -7,14 +7,12 @@ import Turntable from './Turntable.vue'
 import { useWardrobe } from './wardrobe'
 import './workshop.css'
 
-const props = withDefaults(defineProps<Preferences & {
+const props = defineProps<Preferences & {
   /** The selected bot. A preview never follows the player to another one. */
   bot?: string
   use2d?: boolean
-  effects?: boolean
-  muted?: boolean
-}>(), { effects: true })
-const emit = defineEmits<{ saved: []; live: [on: boolean] }>()
+}>()
+const emit = defineEmits<{ saved: []; live: [on?: boolean] }>()
 const access = useAccess()
 const { outfit, trying, tryOn, celebrate, hooks } = useWardrobe(access)
 defineExpose({ celebrate })
@@ -48,6 +46,7 @@ const context: WorkshopContext = Object.assign(hooks, {
   store: Object.assign(Object.create(profile) as typeof profile, {
     saveLook(look: Look) {
       const result = profile.saveLook(look)
+      tryOn()
       emit('saved')
       void nextTick(offer)
       return result
@@ -81,12 +80,13 @@ watch([places, live, trying], () => {
     <slot />
     <div ref="root" />
     <template v-if="places && outfit">
-      <Turntable :places :outfit :lang :reduced :effects :muted :use2d @live="live = $event; emit('live', $event)" />
+      <Turntable :places :outfit :lang :reduced :use2d @live="live = !!$event; emit('live', $event)" />
       <Teleport :to="places.rewards"><RewardShelf :lang :access :live :trying @try-on="show" /></Teleport>
       <Teleport :to="places.nameNote">{{ t.name }}</Teleport>
-      <!-- What the page says about the bot, and its button to dress it. -->
-      <Teleport :to="places.wearing"><slot name="wearing" /></Teleport>
-      <Teleport :to="places.wear"><slot name="wear" /></Teleport>
+      <!-- What the page says about the bot, and its button to dress it. Both
+           are about the saved look, so they wait while a reward is on trial. -->
+      <Teleport :to="places.wearing"><slot v-if="!trying" name="wearing" /></Teleport>
+      <Teleport :to="places.wear"><slot v-if="!trying" name="wear" /></Teleport>
       <Teleport v-if="trying" :to="places.scene">
         <div class="dw-preview" data-testid="try-on">
           <svg class="dw-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3" /></svg>

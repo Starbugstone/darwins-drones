@@ -1,31 +1,40 @@
 const storageKey = 'darwins-drones.workshop.v1'
-const soundKey = 'darwins-drones.sound.v1'
-export interface Settings { muted: boolean; paused: boolean }
 
-function read(key: string): Record<string, unknown> | undefined {
+export interface Settings {
+  /** Sound is off in the whole game. The choice was the Workshop's first and
+   * stays under its key, where older versions of the game read and keep it. */
+  muted: boolean
+  /** Pip stands still in the Workshop. */
+  paused: boolean
+}
+
+/** Undefined when the browser blocks storage. */
+function read(): Settings | undefined {
+  let raw: string | null
   try {
-    const data: unknown = JSON.parse(window.localStorage.getItem(key) ?? '{}')
-    return data && typeof data === 'object' ? data as Record<string, unknown> : {}
+    raw = window.localStorage.getItem(storageKey)
   } catch {
     return undefined
+  }
+  try {
+    const data = JSON.parse(raw ?? '{}')
+    return { muted: data?.muted === true, paused: data?.paused === true }
+  } catch {
+    return { muted: false, paused: false }
   }
 }
 
 export function readSettings(): Settings {
-  const saved = read(storageKey)
-  return { muted: saved?.muted === true, paused: saved?.paused === true }
+  return read() ?? { muted: false, paused: false }
 }
 
-export function saveSettings(settings: Settings) {
+/** Only for a button the player pressed. The other choice stays as it was saved. */
+export function saveSettings(change: Partial<Settings>) {
+  const saved = read()
+  if (!saved) return
   try {
-    window.localStorage.setItem(storageKey, JSON.stringify(settings))
+    window.localStorage.setItem(storageKey, JSON.stringify({ ...saved, ...change }))
   } catch {
     // Storage is optional. The buttons still work for this visit.
   }
-}
-
-/** "Pip's voice" from the flight's sound settings, from 0 to 1. */
-export function voiceLevel() {
-  const level = read(soundKey)?.voice
-  return typeof level === 'number' && level >= 0 && level <= 100 ? level / 100 : .75
 }

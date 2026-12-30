@@ -256,7 +256,7 @@ try {
   await panelByKeyboard()
   await train('Start training', 2)
   step('the game opens with two requests, fonts and Pip included, and trains without another')
-  assert.equal(await button('Sound').getAttribute('aria-pressed'), 'false', 'Sound must stay off until the player turns it on')
+  assert.equal(await button('Sound').getAttribute('aria-pressed'), 'true', 'Sound must stay on until the player turns it off')
 
   await openLatestGroup(2)
   assert.match(await page.getByTestId('group-count').innerText(), /^12 shown of 16/)

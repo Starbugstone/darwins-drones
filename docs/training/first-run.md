@@ -45,7 +45,7 @@ These steps are for a new bot. Open **Training**, then **Bot**. If you see **New
 
 You can show 0 to 256 pilots without changing the training budget. A larger [group](architecture.md#why-the-visible-count-can-change-during-training) may take another generation to appear. With 12 recorded and displayed from generation 2 onward, expect **1 unchanged**, **10 mutated**, and **1 fresh**.
 
-The portrait in the corner shows how the first pilot's flight is going. Sound is off until you select **Sound**. See [what each reaction means](pip-reactions.md).
+The portrait in the corner shows how the first pilot's flight is going. Sound is on, and starts with your first click, tap, or key press. Select **Sound** to turn it off. See [what each reaction means](pip-reactions.md).
 
 ### If you already have a bot
 

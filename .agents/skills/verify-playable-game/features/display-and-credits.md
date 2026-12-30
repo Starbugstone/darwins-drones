@@ -1,6 +1,6 @@
 # Display, sound, language and credits
 
-A player can switch language, enlarge text, reduce motion, stop the scenery, use 2D graphics and turn on sound. The credits list the licences.
+A player can switch language, enlarge text, reduce motion, stop the scenery, use 2D graphics and set the sound. The credits list the licences.
 
 ## Sub-features
 
@@ -10,7 +10,7 @@ A player can switch language, enlarge text, reduce motion, stop the scenery, use
 - `display-effects` stops the moving scenery and keeps the flight.
 - `display-2d` replaces WebGL with 2D graphics, by choice or when WebGL is missing.
 - `display-keep` keeps explicit choices after a reload.
-- `sound-on` turns on sound, which is off at first, and sets its five volumes.
+- `sound` turns sound off and on for the whole game, which starts with it on, and sets its five volumes.
 - `credits-read` opens the credits and each licence.
 
 ## How to get to it (user POV)
@@ -27,7 +27,7 @@ Preconditions: the baseline.
 
 - **Keep choices.** Run `"$G" offline "$RUN" desktop`. French, larger text and 2D survive a reload. If storage is blocked they still work in the tab.
 - **Stop the scenery.** Run `"$G" web "$RUN" replay`. `Animated effects` changes a paused cave, and the pilots still move without it. With reduced motion, the button is hidden.
-- **Turn on sound.** Run `"$G" offline "$RUN" desktop`. Sound starts only with playback, stops while the mixer is open and stops at the end of the flight. `replay` checks that training leaves it off.
+- **Set the sound.** Run `"$G" offline "$RUN" desktop`. Sound is on, waits for the first gesture and reports no trouble meanwhile. It starts only with playback, stops while the mixer is open and stops at the end of the flight. Once off, it stays off through a reload, in flight and in the Workshop, and opens no audio device. Turning it back on is kept in the same way. `replay` checks that training leaves it on.
 - **Switch graphics during a run.** The desktop drive compares WebGL, 2D and WebGL again at one paused moment. The bot, camera, worker and save stay the same.
 - **Use French on a phone.** Run `"$G" offline "$RUN" mobile`. It uses touch at 360 pixels and checks labels at 320.
 - **Play without WebGL.** Run `"$G" offline "$RUN" fallback`. The status reads `WebGL unavailable. Using 2D graphics.` This drive turns WebGL off, so it says nothing about the default graphics.

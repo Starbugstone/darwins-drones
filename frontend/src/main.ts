@@ -6,6 +6,7 @@ import Training from './Training.vue'
 import Profile from './pages/Profile.vue'
 import BotPage from './pages/Bot.vue'
 import { creditsHash } from './shell/credits'
+import { useSpeaker } from './sound/speaker'
 import 'virtual:uno.css'
 import './style.css'
 
@@ -23,4 +24,6 @@ const router = createRouter({
   scrollBehavior: (to, from) => to.name === from.name || to.hash === creditsHash ? false : { top: 0 },
 })
 
-createApp(App).use(createPinia()).use(router).mount('#app')
+const pinia = createPinia()
+createApp(App).use(pinia).use(router).mount('#app')
+useSpeaker(pinia).listen()

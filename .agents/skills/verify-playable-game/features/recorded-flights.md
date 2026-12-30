@@ -21,7 +21,7 @@ The game plays back flights that the worker recorded: a group from training, or 
 - Choose `Follow`, `Full course` or `Animated effects` on the cave. In a comparison, choose `Trails` or `Sensors` below it.
 - Look at the portrait in the corner of the cave for the reaction and HP.
 - Choose `Load latest replay` when a newer comparison arrives.
-- Choose `Sound` on the flight panel to listen. Open `Sound settings` beside it for the five volume sliders.
+- Sound is on from the first gesture. Choose `Sound` on the flight panel to turn it off. Open `Sound settings` beside it for the five volume sliders.
 
 ## Driving it with game-verify
 
@@ -44,7 +44,7 @@ Preconditions: the baseline. Each drive trains its own bot first.
 - Moving the position slider pauses playback.
 - Seeking to the last frame shows the final expression. Play through the ending to see the motion. If the last tick includes a hit, Pip gasps before reacting to the outcome.
 - Training signs follow the selected reward settings. Compare is unscored. Older single-room saves can only show a drop in HP once a pose records it.
-- Sound starts muted on each visit. The volume sliders keep their values when local storage is available. The flight must be visible and playing to hear it.
+- Sound is on unless the player turned it off, here or in the Workshop. That choice and the volume sliders are kept when local storage is available. The flight must be visible and playing to hear it.
 - When a group flight ends by itself, a newer waiting group replaces it after the last reaction. Pause and choose `Show latest group` before comparing frames or lengths.
 - The portrait and the scenery move during playback too. A changed screenshot does not show that the pilots moved.
 - The scenery follows the playback clock, so a paused cave is completely still. That is correct.

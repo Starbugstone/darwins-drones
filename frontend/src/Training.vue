@@ -18,6 +18,7 @@ import Setup from './components/Setup.vue'
 import Stage from './components/Stage.vue'
 import FlightPortrait from './components/FlightPortrait.vue'
 import SoundControls from './components/SoundControls.vue'
+import SoundNote from './components/SoundNote.vue'
 import RunControls from './components/RunControls.vue'
 import BotMemory from './components/BotMemory.vue'
 import VisibleBots from './components/VisibleBots.vue'
@@ -328,9 +329,10 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
             <button class="toggle" :title="t.trails" :aria-pressed="showTrail" @click="showTrail = !showTrail"><Icon name="trail" />{{ t.trails }}</button>
             <button class="toggle" :title="t.rays" :aria-pressed="showRays" @click="showRays = !showRays"><Icon name="rays" />{{ t.rays }}</button>
           </template>
-          <SoundControls :lang :sound @open="mixerOpen = $event" />
+          <SoundControls :lang @open="mixerOpen = $event" />
         </div>
       </div>
+      <SoundNote :lang />
       <div v-if="comparison" class="row facts legend">
         <span class="early"><span class="pilot-line" aria-hidden="true" />{{ champions.early }} <b>{{ outcome(comparison.early) }}</b></span>
         <span class="latest"><span class="pilot-line" aria-hidden="true" />{{ champions.latest }} <b>{{ outcome(comparison.latest) }}</b></span>
@@ -475,7 +477,6 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
 .marks .finish { background: var(--gold); border-radius: 1px; transform: none; }
 .clock { font-variant-numeric: tabular-nums; white-space: nowrap; color: white; }
 .tools { display: flex; align-items: center; gap: .5rem; flex: none; margin-left: auto; }
-.tools :deep(.sound) { flex-wrap: nowrap; }
 .tools :deep(.sound button) { min-height: 2.5rem; min-width: 2.5rem; background: none; border-color: var(--edge); }
 
 .panel {

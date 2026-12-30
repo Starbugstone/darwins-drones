@@ -41,7 +41,7 @@ const slots = Object.keys(starters) as Slot[]
 // server verifies itself, so an older grant for it stays locked.
 export const rewards: readonly Reward[] = [
   { item: 'accessory:scarf', slot: 'accessory', value: 'scarf' },
-  { item: 'accessory:goggles', slot: 'accessory', value: 'goggles', source: 'milestone' },
+  { item: 'accessory:goggles', slot: 'accessory', value: 'goggles', source: 'championship' },
   { item: 'accessory:laurel', slot: 'accessory', value: 'laurel', source: 'championship' },
 ]
 

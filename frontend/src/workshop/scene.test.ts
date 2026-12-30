@@ -30,10 +30,10 @@ vi.mock('three', async original => {
 })
 
 const wearing = { palette: 'sunrise', accessory: 'none' }
-function open(size = 540) {
+function open(size = 540, badge = false) {
   const scene = createScene({ getContext: () => ({}) } as unknown as HTMLCanvasElement)!
   scene.dress(wearing, false)
-  scene.resize(size, size, 1)
+  scene.resize(size, size, 1, badge)
   return scene
 }
 const now = (yaw: number, animated = true) => ({ resting: 'smile', accessory: 'none', yaw, spin: 0, animated })
@@ -46,8 +46,8 @@ function meshes(root: Group) {
   return found
 }
 
-it.each([0, 45, 200])('shows her whole stand at %s degrees', yaw => {
-  const scene = open()
+it.each([[0, 540], [45, 540], [200, 540], [0, 120]])('shows her whole stand at %s degrees on a stage of %s pixels', (yaw, size) => {
+  const scene = open(size)
   scene.pose(resting, yaw, 0)
   scene.render()
 
@@ -62,7 +62,7 @@ it.each([0, 45, 200])('shows her whole stand at %s degrees', yaw => {
 })
 
 /** How far her ears and scarf reach, where 1 is the top edge of the picture. */
-function reach() {
+function reach(edge = ({ y }: Vector3) => y) {
   const spot = new Vector3()
   const ears = meshes(groups()[1]).filter(part => part.geometry.attributes.along).map(part => {
     const { position, along } = part.geometry.attributes
@@ -75,7 +75,7 @@ function reach() {
     let top = -1
     for (const { part, flex, spots } of ears) {
       part.updateWorldMatrix(true, false)
-      for (const at of spots) top = Math.max(top, bent(at, flex, spot).applyMatrix4(part.matrixWorld).project(drawn.camera).y)
+      for (const at of spots) top = Math.max(top, edge(bent(at, flex, spot).applyMatrix4(part.matrixWorld).project(drawn.camera)))
     }
     return top
   }
@@ -100,6 +100,13 @@ describe('her ears stay in the picture', () => {
         expect(top(), `${yaw}°, ${pitch}°, ${t} ms`).toBeLessThan(.985)
       }
     }
+  })
+
+  it.each(Object.entries(views))('in the badge beside the phone form, seen from %s', (_, [yaw, pitch]) => {
+    const scene = open(80, true)
+    scene.pose(resting, yaw, pitch)
+    scene.render()
+    expect(reach(({ x, y }) => Math.max(Math.abs(x), y))()).toBeLessThan(.985)
   })
 
   it('without moving her while she stands, or taking the hop out of her', () => {

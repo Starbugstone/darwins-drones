@@ -335,13 +335,12 @@ function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer) {
     uplight.intensity = 16 + 16 * p.light
   }
 
-  function resize(width: number, height: number, density: number) {
+  /** The badge is the small picture beside the phone form. Only her head, ears and hat fit in it. */
+  function resize(width: number, height: number, density: number, badge: boolean) {
     renderer.setPixelRatio(density)
     renderer.setSize(width, height, false)
     camera.aspect = width / height
-    // In the small badge above the phone form, only her head, ears and hat fit.
-    const badge = width < 150
-    const half = (badge ? 3.4 : 4.45) / Math.min(1, camera.aspect)
+    const half = (badge ? 3.75 : 4.45) / Math.min(1, camera.aspect)
     const distance = half / Math.tan(camera.fov * Math.PI / 360)
     camera.position.set(0, badge ? 1.3 : 1.9, distance)
     camera.lookAt(0, badge ? .95 : -.2, 0)
@@ -358,6 +357,16 @@ function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer) {
   return {
     dress, advance, pose, resize,
     render() { renderer.render(scene, camera) },
+    /** A copy of the picture just drawn. Later the canvas may be empty again. */
+    still() {
+      const { domElement: drawn } = renderer
+      const copy = document.createElement('canvas'), pen = copy.getContext('2d')
+      if (!pen || gl.isContextLost()) return
+      copy.width = drawn.width
+      copy.height = drawn.height
+      pen.drawImage(drawn, 0, 0)
+      return copy
+    },
     /** Where her face is on the canvas, from 0 to 1 each way. */
     face() {
       const spot = joints.head.getWorldPosition(new Vector3()).add(new Vector3(0, 1.3, 0)).project(camera)

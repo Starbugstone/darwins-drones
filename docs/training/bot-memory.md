@@ -109,12 +109,12 @@ To leave and return to an unfinished level, check the save before closing the ta
 
 The game saves bot populations and histories in IndexedDB without requiring a profile. If the browser has no database or clearly refuses access to it, you can train one bot in this tab. The same applies on a page where the browser [can't check saves](#what-to-do-if-a-save-fails). If the saves can't be read, training waits until you select **Try again** and the read succeeds. When the game can't tell whether the browser is blocking storage, it also offers to [play without saving](#play-without-saving). Clearing the game's browser data can remove saved bots. The game never sends saves to an account or publishes a competition entry.
 
-The game uses separate `localStorage` keys for the profile, display choices, sound volumes, and Workshop buttons.
+The game uses separate `localStorage` keys for the profile, display choices, sound volumes, and the buttons for sound and Pip's movement in the **Workshop**.
 
 - If you tick **Remember me in this browser** and select **Save profile**, the game stores your nickname, character name, and workshop look under `darwins-drones.profile.v1`. **Forget saved profile** asks you to confirm. It leaves bots and display choices intact.
 - The game saves your explicit language, text size, motion, health bar, and graphics choices under `darwins-drones.display.v1`, even without a saved profile. If storage fails, the changes still apply in this tab.
-- The game saves the five [sound volumes](pip-reactions.md#turn-on-sound) under `darwins-drones.sound.v1` when you change one. It does not save whether sound was on.
-- The game saves whether you turned off **Workshop sound** or paused Pip there under `darwins-drones.workshop.v1`.
+- The game saves the five [sound volumes](pip-reactions.md#set-the-sound) under `darwins-drones.sound.v1` when you change one.
+- The game saves whether you turned off **Sound**, for the whole game, or paused Pip in the **Workshop** under `darwins-drones.workshop.v1`. If nothing is saved there, sound is on.
 
 | Bot data in IndexedDB | Contents |
 | --- | --- |

@@ -1,7 +1,13 @@
+import { createPinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { h, KeepAlive, nextTick, reactive, shallowRef, ssrContextKey } from 'vue'
+import { renderToString } from 'vue/server-renderer'
 import Icon from '../components/Icon.vue'
+import SoundControls from '../components/SoundControls.vue'
+import SoundNote from '../components/SoundNote.vue'
 import type { Look, WorkshopContext, WorkshopPlaces } from '../guest'
+import { useSpeaker } from '../sound/speaker'
+import { fakeDevice, settle } from '../sound/testSpeaker'
 import { useBrowserTemplate } from './browserTemplate'
 import { noAccounts, provideAccess, type Access } from './entitlements'
 import type { Pose } from './performance'
@@ -14,7 +20,7 @@ import { createVoice } from './voice'
 import Workshop from './Workshop.vue'
 
 // Mounts the real components and their handlers on a page made of plain
-// objects. The 3D scene and the speaker are recorded instead of played.
+// objects. The 3D scene and Pip's voice are recorded instead of played.
 vi.mock('./scene', () => ({ createScene: vi.fn() }))
 vi.mock('./voice', () => ({ createVoice: vi.fn() }))
 vi.mock('../guest', () => ({ profile: { read: () => ({ look: null, alias: '', persistent: true }), saveLook: vi.fn() } }))
@@ -26,7 +32,7 @@ for (const [component, file] of [
 const useRealRules = useTestGrants()
 
 let page: Item & { hidden: boolean }, frames: Map<number, FrameRequestCallback>, clock: number
-let seen: (on: boolean) => void
+let seen: (on: boolean) => void, resized: () => void
 let store: Map<string, string>
 let unmount: (() => void) | undefined
 const scenes: ReturnType<typeof scene>[] = []
@@ -34,10 +40,11 @@ function scene(canvas: Item) {
   return {
     canvas, dress: vi.fn(), advance: vi.fn(() => false), pose: vi.fn((_pose: Pose, _yaw: number, _pitch: number) => {}),
     resize: vi.fn(), render: vi.fn(), face: () => ({ x: .5, y: .4 }), lighten: vi.fn(), dispose: vi.fn(),
+    still: vi.fn((): Item | undefined => new Item('canvas')),
   }
 }
 const voice = {
-  say: vi.fn((_line: string, _startIn: number, _idle: boolean) => 0), unlock: vi.fn(), chime: vi.fn(), hush: vi.fn(), sleep: vi.fn(), dispose: vi.fn(),
+  say: vi.fn((_line: string, _startIn: number, _idle: boolean) => 0), chime: vi.fn(), hush: vi.fn(),
 }
 
 beforeEach(() => {
@@ -49,12 +56,16 @@ beforeEach(() => {
   page = Object.assign(new Item(), { hidden: false, createElement: (tag: string) => new Item(tag) })
   vi.stubGlobal('document', page)
   vi.stubGlobal('window', { devicePixelRatio: 3, localStorage: { getItem: (key: string) => store.get(key) ?? null, setItem: store.set.bind(store) } })
-  vi.stubGlobal('navigator', { userActivation: { isActive: true } })
+  vi.stubGlobal('AudioContext', vi.fn(function () { return fakeDevice() }))
   vi.stubGlobal('HTMLElement', Item)
   let id = 0
   vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback) => { frames.set(++id, run); return id })
   vi.stubGlobal('cancelAnimationFrame', (frame: number) => frames.delete(frame))
-  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(report: () => void) { resized = report }
+    observe() {}
+    disconnect() {}
+  })
   vi.stubGlobal('IntersectionObserver', class {
     constructor(report: (entries: object[]) => void) { seen = isIntersecting => report([{ isIntersecting }]) }
     observe() {}
@@ -82,20 +93,26 @@ function run(ms: number, step = 16) {
     for (const frame of due) frame(clock)
   }
 }
+/** The page has appeared, and what waited for that is done. */
+async function painted() {
+  await nextTick()
+  run(16)
+  await new Promise(done => setTimeout(done))
+  await nextTick()
+}
 const nova: Look = { name: 'Nova', palette: 'mint', expression: 'smile', accessory: 'none' }
 
 // What the bot page puts in the editor about its bot.
 const about = { wearing: () => 'Nova isn’t wearing it yet.', wear: () => h('button', 'Put this look on Nova') }
 async function open(options: { access?: Access; reduced?: boolean; use2d?: boolean } = {}) {
-  const props = reactive({ lang: 'en' as 'en' | 'fr', large: false, reduced: !!options.reduced, use2d: !!options.use2d, bot: 'a', effects: true, muted: false })
+  const props = reactive({ lang: 'en' as 'en' | 'fr', large: false, reduced: !!options.reduced, use2d: !!options.use2d, bot: 'a' })
   const page = reactive({ here: true })
   const access = shallowRef(options.access ?? noAccounts)
-  const shop = shallowRef<InstanceType<typeof Workshop>>()
+  const shop = shallowRef<InstanceType<typeof Workshop>>(), lives: (boolean | undefined)[] = []
   const names = ['scene', 'portrait', 'controls', 'rewards', 'nameNote', 'wearing', 'wear'] as const
   const places = Object.fromEntries(['view', ...names].map(name => [name, new Item()])) as Record<keyof WorkshopPlaces, Item>
   places.view.children = names.map(name => places[name])
   let context!: WorkshopContext
-  const live = vi.fn()
   const refresh = vi.fn(() => context.onLook!(context.shownLook!(nova), 'open'))
   vi.stubGlobal('DDWorkshop', {
     artwork: () => '<svg></svg>', label: (_lang: string, value: string) => value,
@@ -108,22 +125,20 @@ async function open(options: { access?: Access; reduced?: boolean; use2d?: boole
   const app = renderer.createApp({
     setup() {
       provideAccess(access)
-      return () => h(KeepAlive, null, { default: () => page.here ? h(Workshop, { ...props, ref: shop, onLive: live }, about) : h({ render: () => h('aside') }) })
+      return () => h(KeepAlive, null, { default: () => page.here ? h(Workshop, { ...props, ref: shop, onLive: (on?: boolean) => { lives.push(on) } }, about) : h({ render: () => h('aside') }) })
     },
   })
+  app.use(createPinia())
   app.provide(ssrContextKey, {})
   app.mount(new Item())
   unmount = () => app.unmount()
-  await nextTick()
   // The flat portrait shows first. The scene starts just after that frame.
-  run(16)
-  await new Promise(done => setTimeout(done))
-  await nextTick()
+  await painted()
   const by = (id: string) => places.view.find(item => item.props['data-testid'] === id)
   const get = (id: string) => by(id)!
   const last = () => scenes[scenes.length - 1].pose.mock.lastCall!
   return {
-    props, page, access, places, context, refresh, by, get, shop, live,
+    props, page, access, places, context, refresh, by, get, shop, lives,
     pad: get('turntable'),
     angle: () => [Math.round(last()[1]), Math.round(last()[2])],
     pose: () => last()[0],
@@ -135,6 +150,9 @@ async function open(options: { access?: Access; reduced?: boolean; use2d?: boole
       return event.preventDefault.mock.calls.length > 0
     },
     async click(id: string) { get(id).props.onClick({}); await nextTick() },
+    shown: () => places.portrait.querySelector('.dw-canvas')!.children[0],
+    async leave() { page.here = false; await painted() },
+    async back() { page.here = true; await painted() },
   }
 }
 const pointer = (type: string, x: number, y: number, timeStamp: number, extra = {}) =>
@@ -183,7 +201,6 @@ it('greets on Enter or Space, once however long the key is held', async () => {
   expect(said()).toEqual(['boop'])
   expect(await press(' ')).toBe(true)
   expect(said()).toEqual(['boop', 'boop'])
-  expect(voice.unlock).toHaveBeenCalled()
 })
 
 it('shows each side from its button, and the other side on a second press', async () => {
@@ -263,6 +280,23 @@ it('puts the bot’s line and button in the editor, and shows the button after a
   expect(places.nameNote.content).toBe('Ce nom est pour votre profil. Il ne renomme pas votre bot.')
 })
 
+it('says nothing about her bot while a locked reward is on trial', async () => {
+  const { context, places, click } = await open()
+  const about = () => [places.wearing.content, places.wear.content]
+  const said = ['Nova isn’t wearing it yet.', 'Put this look on Nova']
+  await click('try-scarf')
+  expect(about()).toEqual(['', ''])
+  await click('try-scarf')
+  expect(about()).toEqual(said)
+  await click('try-scarf')
+  // A save leaves the reward behind, and offers the button at once.
+  context.store.saveLook(nova)
+  await nextTick()
+  await nextTick()
+  expect(about()).toEqual(said)
+  expect(places.wear.find(item => item.tag === 'button')!.scrollIntoView).toHaveBeenCalledOnce()
+})
+
 it('is glad to take something off, and to hear that her bot wears the look', async () => {
   const { context, shop, click, by, said } = await open()
   context.onLook!({ ...nova, accessory: 'crown' }, 'edit')
@@ -307,20 +341,77 @@ it('stands still with reduced motion, and only changes her face for a moment', a
   expect(by('workshop-pause')).toBeUndefined()
 })
 
-it('pauses and mutes on request, and remembers both', async () => {
+it('pauses on request and remembers it', async () => {
   const { click, get } = await open()
   expect(frames.size).toBe(1)
   await click('workshop-pause')
   run(300)
   expect(frames.size).toBe(0)
   expect(get('workshop-pause').props['aria-pressed']).toBe(true)
-  await click('workshop-sound')
-  expect(voice.hush).toHaveBeenCalled()
-  expect(get('workshop-sound').props['aria-pressed']).toBe(false)
-  expect(JSON.parse(store.get('darwins-drones.workshop.v1')!)).toEqual({ muted: true, paused: true })
-  expect(vi.mocked(createVoice).mock.calls[0][0].silent()).toBe(true)
+  expect(JSON.parse(store.get('darwins-drones.workshop.v1')!)).toEqual({ muted: false, paused: true })
   await click('workshop-pause')
   expect(frames.size).toBe(1)
+})
+
+it('shares one sound switch with the flight, and says the same as its button', async () => {
+  const { click, get, places, props } = await open()
+  const speaker = useSpeaker()
+  const flight = () => renderToString(h('div', [h(SoundControls, { lang: props.lang }), h(SoundNote, { lang: props.lang })]))
+  const same = async (status: string, pressed: boolean) => {
+    await settle()
+    const button = get('workshop-sound'), html = await flight()
+    expect(speaker.status).toBe(status)
+    expect(button.props['aria-pressed']).toBe(pressed)
+    expect(button.props['data-speaker']).toBe(status)
+    for (const shown of [`aria-pressed="${pressed}"`, `data-speaker="${status}"`, `title="${button.props.title}"`]) expect(html).toContain(shown)
+  }
+  const saved = () => JSON.parse(store.get('darwins-drones.workshop.v1')!).muted
+  await same('waiting', true)
+  await click('workshop-sound')
+  await same('off', false)
+  expect(saved()).toBe(true)
+
+  const failed = 'Sound unavailable. Select Sound to try again.'
+  expect(places.controls.content).not.toContain(failed)
+  vi.stubGlobal('AudioContext', undefined)
+  await click('workshop-sound')
+  await same('unavailable', false)
+  expect(places.controls.content).toContain(failed)
+  expect(await flight()).toContain(failed)
+  expect(saved()).toBe(false)
+  props.lang = 'fr'
+  await same('unavailable', false)
+  expect(places.controls.content).toContain('Son indisponible. Sélectionnez Son pour réessayer.')
+  props.lang = 'en'
+
+  // What the button in flight does.
+  vi.stubGlobal('AudioContext', vi.fn(function () { return fakeDevice() }))
+  speaker.toggle()
+  await same('on', true)
+  expect(places.controls.content).not.toContain(failed)
+  speaker.toggle()
+  await same('off', false)
+  expect(saved()).toBe(true)
+})
+
+it('says so when sound is on but her voice is at zero', async () => {
+  const { click, places, props } = await open()
+  const speaker = useSpeaker(), quiet = 'Pip’s voice is at 0%. Raise it in Training, under Sound settings.'
+  expect(places.controls.content).not.toContain(quiet)
+  speaker.setLevel('voice', 0)
+  await nextTick()
+  expect(places.controls.content).toContain(quiet)
+  props.lang = 'fr'
+  await nextTick()
+  expect(places.controls.content).toContain('La voix de Pip est à 0 %. Augmentez-la dans Entraînement, sous Réglages du son.')
+  props.lang = 'en'
+  await click('workshop-sound')
+  expect(places.controls.content).not.toContain(quiet)
+  await click('workshop-sound')
+  expect(places.controls.content).toContain(quiet)
+  speaker.setLevel('voice', 5)
+  await nextTick()
+  expect(places.controls.content).not.toContain(quiet)
 })
 
 it.each([
@@ -331,9 +422,8 @@ it.each([
   await nextTick()
   expect(said()).toEqual(['giggle'])
   for (const chirps of [1, 2, 3]) {
-    voice.hush.mockClear()
     await click('workshop-sound')
-    expect(voice.hush).toHaveBeenCalledTimes(1)
+    expect(useSpeaker().on).toBe(false)
     expect(said()).toHaveLength(chirps)
     await click('workshop-sound')
     expect(said()).toEqual(['giggle', ...Array(chirps).fill('boop')])
@@ -345,7 +435,6 @@ it('stops while hidden, scrolled away or on another page, and picks up again', a
   const still = () => { run(100); return frames.size === 0 }
   page.hidden = true
   page.dispatchEvent(new Event('visibilitychange'))
-  expect(voice.sleep).toHaveBeenCalledTimes(1)
   expect(still()).toBe(true)
   page.hidden = false
   page.dispatchEvent(new Event('visibilitychange'))
@@ -360,7 +449,7 @@ it('stops while hidden, scrolled away or on another page, and picks up again', a
   view.pad.props.onPointerdown(pointer('pointerdown', 100, 100, 0))
   view.page.here = false
   await nextTick()
-  expect(voice.sleep).toHaveBeenCalledTimes(2)
+  expect(voice.hush).toHaveBeenCalledTimes(1)
   expect(still()).toBe(true)
   // Signing in elsewhere redraws the look. She waits for the player to return.
   view.context.onLook!({ ...nova, palette: 'orchid' }, 'open')
@@ -372,7 +461,138 @@ it('stops while hidden, scrolled away or on another page, and picks up again', a
   view.pad.props.onPointermove(pointer('pointermove', 300, 100, 500))
   run(100)
   expect(view.angle()).toEqual([0, 0])
+  // Back within a moment, so nothing had to be rebuilt.
+  await painted()
   expect(scenes).toHaveLength(1)
+})
+
+it('keeps only a picture of her while the player is elsewhere, and returns as she was', async () => {
+  const view = await open()
+  await view.press('ArrowRight')
+  run(1500)
+  const angle = view.angle(), pose = { ...view.pose() }
+  // The page was scrolled down, so all it showed of her was the badge.
+  const box = view.places.portrait.querySelector('.dw-canvas')!
+  view.places.portrait.parent = Object.assign(new Item(), { props: { class: 'dw-mini' } })
+  Object.assign(box, { clientWidth: 80, clientHeight: 80 })
+  resized()
+  await view.leave()
+  const [first] = scenes
+  expect(first.resize).toHaveBeenLastCalledWith(400, 400, 2, false)
+  const picture = first.still.mock.results[0].value
+  expect(view.shown()).toBe(picture)
+  expect(first.dispose).toHaveBeenCalledTimes(1)
+  // The old canvas reports its release late.
+  first.canvas.dispatchEvent(new Event('webglcontextlost'))
+  expect(view.shown()).toBe(picture)
+
+  view.places.portrait.parent = view.places.scene
+  Object.assign(box, { clientWidth: 400, clientHeight: 400 })
+  view.page.here = true
+  await nextTick()
+  expect(scenes).toHaveLength(1)
+  expect(view.shown()).toBe(picture)
+  await painted()
+  expect(scenes).toHaveLength(2)
+  expect(view.shown()).toBe(scenes[1].canvas)
+  expect(view.angle()).toEqual(angle)
+  expect(scenes[1].pose.mock.calls[0][0]).toEqual(pose)
+  // Her stage never left the page, so nobody had to hear about it.
+  expect(view.lives).toEqual([true])
+  expect(frames.size).toBe(1)
+  for (let visit = 3; visit <= 6; visit++) {
+    await view.leave()
+    await view.back()
+    expect(scenes).toHaveLength(visit)
+  }
+  expect(scenes.map(({ dispose }) => dispose.mock.calls.length)).toEqual([1, 1, 1, 1, 1, 0])
+})
+
+it.each(['while she is away', 'as the page opens again'])('never shows her in an old look when it changed %s', async when => {
+  const view = await open(), orchid: Look = { ...nova, palette: 'orchid' }
+  await view.press('ArrowRight')
+  run(1500)
+  const angle = view.angle()
+  await view.leave()
+  // The page redraws her on every return. The same look keeps the picture.
+  view.context.onLook!({ ...nova, name: 'Vega' }, 'open')
+  await nextTick()
+  expect(view.shown()).toBeDefined()
+  const change = () => view.context.onLook!(orchid, 'open')
+  view.refresh.mockImplementation(change)
+  if (when === 'while she is away') change()
+  else view.page.here = true
+  await nextTick()
+  await nextTick()
+  // Before anything is painted, the flat portrait has taken over.
+  expect(scenes).toHaveLength(1)
+  expect(view.shown()).toBeUndefined()
+  expect(view.places.view.classes).not.toContain('dw-live')
+  await view.back()
+  expect(scenes).toHaveLength(2)
+  expect(scenes[1].dress).toHaveBeenCalledWith(expect.objectContaining({ palette: 'orchid' }), false)
+  expect(view.angle()).toEqual(angle)
+  expect(view.lives).toEqual([true, undefined, true])
+})
+
+it('reports a failure only once 3D has failed, never while it is built again', async () => {
+  const view = await open()
+  await view.leave()
+  view.page.here = true
+  await nextTick()
+  // Her picture stands in, so she is still on show.
+  expect(view.lives).toEqual([true])
+  await painted()
+  expect(view.lives).toEqual([true])
+
+  scenes[1].canvas.dispatchEvent(new Event('webglcontextlost'))
+  expect(view.lives).toEqual([true, false])
+  await view.leave()
+  view.page.here = true
+  await nextTick()
+  // The next try has not begun, and could go either way.
+  expect(scenes).toHaveLength(2)
+  expect(view.lives).toEqual([true, false, undefined])
+  vi.mocked(createScene).mockReturnValueOnce(undefined)
+  await painted()
+  expect(view.lives).toEqual([true, false, undefined, false])
+  await view.leave()
+  await view.back()
+  expect(view.lives).toEqual([true, false, undefined, false, undefined, true])
+})
+
+it('shows the flat portrait when there is no picture to keep, no 3D to return to, or 2D was chosen elsewhere', async () => {
+  const view = await open()
+  const flat = () => {
+    expect(view.shown()).toBeUndefined()
+    expect(view.places.view.classes).not.toContain('dw-live')
+    expect(scenes[scenes.length - 1].dispose).toHaveBeenCalledTimes(1)
+  }
+  scenes[0].still.mockReturnValue(undefined)
+  await view.leave()
+  flat()
+  await view.back()
+  expect(view.lives).toEqual([true, undefined, true])
+
+  await view.leave()
+  expect(view.lives).toEqual([true, undefined, true])
+  vi.mocked(createScene).mockReturnValueOnce(undefined)
+  await view.back()
+  flat()
+  expect(view.lives).toEqual([true, undefined, true, false])
+
+  page.dispatchEvent(new Event('visibilitychange'))
+  await view.leave()
+  view.props.use2d = true
+  // The page hears of it as it opens, before anything is painted.
+  view.page.here = true
+  await nextTick()
+  await nextTick()
+  flat()
+  await painted()
+  flat()
+  // 2D is the player's choice. That is no failure either.
+  expect(view.lives).toEqual([true, undefined, true, false, true, undefined])
 })
 
 it('releases everything when it goes for good', async () => {
@@ -381,21 +601,20 @@ it('releases everything when it goes for good', async () => {
   unmount!()
   unmount = undefined
   expect(made.dispose).toHaveBeenCalledTimes(1)
-  expect(voice.dispose).toHaveBeenCalledTimes(1)
+  await painted()
   expect(frames.size).toBe(0)
-  voice.unlock.mockClear()
-  view.places.view.dispatchEvent(new Event('click'))
+  view.places.view.dispatchEvent(new Event('pointerleave'))
   page.dispatchEvent(new Event('visibilitychange'))
-  expect(voice.unlock).not.toHaveBeenCalled()
   expect(scenes).toHaveLength(1)
   expect(frames.size).toBe(0)
 })
 
 it('falls back to the flat portrait without WebGL, and still speaks', async () => {
   vi.mocked(createScene).mockReturnValue(undefined)
-  const { places, context, said, by, get, live } = await open()
+  const { places, context, said, by, get, lives } = await open()
+  // The page has to know that 3D won't come, not only that it isn't there yet.
+  expect(lives).toEqual([false])
   expect(places.view.classes).not.toContain('dw-live')
-  expect(live).not.toHaveBeenCalledWith(true)
   expect(get('turntable').style.display).toBe('none')
   for (const id of ['view-front', 'workshop-pause', 'try-scarf']) expect(by(id)).toBeUndefined()
   expect(by('workshop-sound')).toBeDefined()
@@ -406,19 +625,20 @@ it('falls back to the flat portrait without WebGL, and still speaks', async () =
 })
 
 it('swaps between 2D and 3D, and recovers after the graphics card drops the page', async () => {
-  const { props, places, live } = await open({ use2d: true })
+  const { props, places, lives } = await open({ use2d: true })
   expect(scenes).toHaveLength(0)
+  expect(lives).toEqual([])
   props.use2d = false
   await nextTick()
   await nextTick()
   expect(places.view.classes).toContain('dw-live')
   // The page passes this on to the display settings.
-  expect(live.mock.lastCall).toEqual([true])
+  expect(lives.at(-1)).toBe(true)
   scenes[0].canvas.dispatchEvent(new Event('webglcontextlost'))
   await nextTick()
   await nextTick()
   expect(places.view.classes).not.toContain('dw-live')
-  expect(live.mock.lastCall).toEqual([false])
+  expect(lives.at(-1)).toBe(false)
   expect(scenes[0].dispose).toHaveBeenCalledTimes(1)
   page.dispatchEvent(new Event('visibilitychange'))
   await nextTick()
@@ -428,17 +648,36 @@ it('swaps between 2D and 3D, and recovers after the graphics card drops the page
   expect(scenes[1].dispose).not.toHaveBeenCalled()
   props.use2d = true
   await nextTick()
+  expect(lives).toEqual([true, false, true, undefined])
   expect(scenes[1].dispose).toHaveBeenCalledTimes(1)
   expect(frames.size).toBe(0)
 })
 
+it('fits the scene to her box, and leaves it alone while the box has no size', async () => {
+  const { places } = await open()
+  const [made] = scenes, box = places.portrait.querySelector('.dw-canvas')!
+  expect(made.resize.mock.calls).toEqual([[400, 400, 2, false]])
+  for (const [clientWidth, clientHeight] of [[0, 400], [400, 0], [0, 0]]) {
+    Object.assign(box, { clientWidth, clientHeight })
+    resized()
+  }
+  expect(made.resize).toHaveBeenCalledTimes(1)
+  // A low window makes the stage as small as the badge. Only the badge leaves out the stand.
+  for (const mini of [false, true]) {
+    places.portrait.parent = Object.assign(new Item(), { props: { class: mini ? 'dw-mini' : 'dw-scene' } })
+    Object.assign(box, { clientWidth: 80, clientHeight: 80 })
+    resized()
+    expect(made.resize).toHaveBeenLastCalledWith(80, 80, 2, mini)
+  }
+})
+
 it('lightens the scene on a slow device, then pauses where the player can see it', async () => {
-  const { get, click } = await open()
+  const { get, click, leave, back } = await open()
   run(16_000, 32)
   expect(scenes[0].lighten).not.toHaveBeenCalled()
   run(4000, 60)
   expect(scenes[0].lighten).toHaveBeenCalledTimes(1)
-  expect(scenes[0].resize).toHaveBeenLastCalledWith(400, 400, 1)
+  expect(scenes[0].resize).toHaveBeenLastCalledWith(400, 400, 1, false)
   run(8000, 60)
   await nextTick()
   expect(get('workshop-pause').props['aria-pressed']).toBe(true)
@@ -446,6 +685,11 @@ it('lightens the scene on a slow device, then pauses where the player can see it
   expect(store.size).toBe(0)
   await click('workshop-pause')
   expect(frames.size).toBe(1)
+  // The device is as slow after a visit elsewhere.
+  await leave()
+  await back()
+  expect(scenes[1].lighten).toHaveBeenCalledTimes(1)
+  expect(scenes[1].resize).toHaveBeenLastCalledWith(400, 400, 1, false)
 })
 
 it('puts a locked reward on show and takes it off with the bot, the account, the page or a choice', async () => {

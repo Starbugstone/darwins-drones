@@ -75,7 +75,7 @@ To [hold the last frame](architecture.md#how-to-hold-a-frame), focus **Playback 
 
 In **Compare**, the baseline is **First champion · Gen 1** for a new bot or **Previous champion** after **Next level**. The [champion labels](architecture.md#which-champions-you-are-watching) describe the pair on screen. Select [**Load latest replay**](first-run.md#compare-while-training-continues) to switch when a newer pair arrives.
 
-Pip's portrait reacts to events in the flight you are watching. [Read her reactions and turn on sound](pip-reactions.md).
+Pip's portrait reacts to events in the flight you are watching. [Read her reactions and set the sound](pip-reactions.md).
 
 The [replay cave](first-run.md#compare-the-test-flights) is separate from the eight test caves. Replays never affect selection.
 
