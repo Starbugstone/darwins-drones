@@ -23,6 +23,8 @@ Keep this one-camera, one-checkpoint experiment as the [single-room reproduction
 
 Use one reference drone with two independent, fixed thrusters. Simulate horizontal and vertical motion plus rotation in a 2D plane. Render the course in side view. Draw the same collision boundaries the sensors detect.
 
+**30 December 2026.** The game now uses [four jets and no rotation](implementation-baseline.md#flight-model). Results recorded before that date used the two thrusters above.
+
 Start with room to take off, one bend, a checkpoint, and a finish gate. Generate three fresh layouts per generation and share them across its pilots. Reject layouts the reference drone cannot fit through. To succeed, cross the checkpoint and finish in order before timeout with health remaining.
 
 Keep the physics step, sensor intervals, and control rate independent of rendering. Test a gentle landing, a hard impact, and sustained wall contact before training. Log the impact speed and HP lost. A drone with 1 HP should handle like the same drone at full health.

@@ -30,7 +30,7 @@ You train [one bot](docs/training/bot-memory.md#one-bot-without-an-account) as a
 | [Reproduce the two-screen study](tools/experiment/README.md#choose-the-commit) | Use the study tools at `7d2aa33e7d72ae670a2aab3f523e1a14eaffd11d` with Node 24.19.0. See the [engine guide](engine/experiment/README.md) for the single-room studies. |
 | [Project brief](docs/project-brief.md) | Current local practice, planned roster, training styles, and delivery order. |
 | [Monthly championship](docs/monthly-championship.md) | Planned competition rules for attempts, scoring, and replays. |
-| [Implementation baseline](docs/implementation-baseline.md) | Flight, 32 inputs, GRU evolution, browser workload, stack, accounts, and presentation. |
+| [Implementation baseline](docs/implementation-baseline.md) | Flight, 31 inputs, GRU evolution, browser workload, stack, accounts, and presentation. |
 | [Phase 0 results](docs/phase-0-results.md) | Measurements, hosting constraints, worker architecture and ranked release checks. |
 | [Phase 0 runbook](docs/phase-0.md) | Reproduction steps and the synthetic test scripts. |
 | [First experiment](docs/first-experiment.md) | Original single-room protocol, [results to record](docs/first-experiment.md#record-the-results), and [handoff evidence](AGENTS.md#handoff-evidence). |

@@ -109,9 +109,9 @@ The separate `frontend/dist/` directory holds the web build. For local play, you
 
 ## Check saved games
 
-Keep older builds with their saves. Check the [reader](../../engine/experiment/src/checkpoint.rs) against both compatible `PIPS` v2 formats.
-Single rooms omit `route` and use generator 3, motion 2, and rewards 2. Scrolling saves require a valid `route`, generator 4, motion 3, and rewards 3.
-Check that both actions reject corrupt records, unknown formats, generator 2, and earlier scrolling saves with motion 2 or rewards 2.
+Keep older builds with their saves. Check the [reader](../../engine/experiment/src/checkpoint.rs) against both kinds of `PIPS` v3 save.
+Single rooms omit `route` and use generator 3. Scrolling saves require a valid `route` and generator 4. Both use motion 6 and rewards 6.
+Check that both actions reject corrupt records, unknown formats, and every save from [before the four jets](bot-memory.md#a-bot-from-before-the-four-jets).
 
 - **Resume this level** restores the unfinished level at its last saved generation boundary. It keeps the original generator, plan, seed, ranked population, and random state.
 - **Next level** starts a new generator 4 level with a fresh training seed. The [saved population](bot-memory.md#which-saves-are-compatible) supplies the parents. Slot zero keeps the previous champion.

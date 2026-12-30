@@ -29,13 +29,13 @@ Vue sends the plan and waits for each reply before requesting more work. The wor
 
 The worker sends progress and results back as snapshots. At a generation boundary, it also tries to transfer a binary checkpoint to the tab. Vue can update the charts while the browser saves the population. A chart update alone cannot confirm a [successful save](bot-memory.md#when-a-save-becomes-recoverable).
 
-Rust advances the game at 120 ticks per game second. The [neural network](neural-network.md) makes a decision every fourth tick. The combined boost turns with the bot. The difference between the two boosts changes its rotation.
+Rust advances the game at 120 ticks per game second. The [neural network](neural-network.md) makes a decision every fourth tick: how much power each of Pip's four jets gets, from nothing to full. The jets push her up, down, left, or right on the screen. Each one builds up and dies down smoothly. Pip never turns. She leans into a sideways push for show, and the lean changes nothing in the flight.
 
 ## How a plan becomes a cave
 
 New [training courses](levels.md) use generator 4. Each screen adds 64 game units to one continuous cave, 44 units high. The engine places a checkpoint at each join and the finish five units before the end. A two-screen cave has one checkpoint at 64, a finish at 123 and a 12-second limit. Each extra screen adds six game seconds.
 
-Single rooms keep motion v2. Rounding can stop a slide when Pip touches the [same slope twice](results.md#why-native-rust-counted-one-more-finish). Scrolling caves use motion v3. A corner stop requires two faces whose contact normals point against each other, with a negative dot product. Pip stops only if the second correction would push her back into the first face. The correction costs no extra HP.
+All caves use motion v6. Single rooms keep an older corner rule: rounding can stop a slide when Pip touches the [same slope twice](results.md#why-native-rust-counted-one-more-finish). In scrolling caves, a corner stop requires two faces whose contact normals point against each other, with a negative dot product. Pip stops only if the second correction would push her back into the first face. The correction costs no extra HP.
 
 The default **Open chamber** varies the heights of the lit bands. The bot's centre must cross every checkpoint in order from left to right, then the finish, with HP left and before time runs out. Rust calculates the crossing height between game ticks. Both edges count. After a miss, the bot must approach again from the left. Progress tracks the best valid fraction of the distance from launch to finish.
 
@@ -94,7 +94,7 @@ In [four runs from the same save](results.md#does-drawing-fewer-pilots-change-tr
 
 **Compare** remains available at zero once the game has a recording. The final generation always includes a comparison.
 
-The worker sends one cave outline per group. Each track holds time, position, angle and HP, including the last pose even after an early crash. On scrolling courses, poses are at most 200 ms apart, with up to 181 per track. Single rooms keep up to 100. Comparison recordings keep 15 frames per game second plus the final pose and include sensor rays, commands and network memory.
+The worker sends one cave outline per group. Each track holds time, position, lean, HP and the power of the four jets, including the last pose even after an early crash. On scrolling courses, poses are at most 200 ms apart, with up to 181 per track. Single rooms keep up to 100. Comparison recordings keep 15 frames per game second plus the final pose and include sensor rays, network memory, the power Pip asked for and the power each jet gave.
 
 On scrolling courses, the engine also records events for the first pilot in the group and the latest champion. It checks every game tick for progress, checkpoints, lost HP, and the ending. An event can therefore fall between two recorded poses. Each impact carries the HP left at that tick, plus Pip's position and angle after contact. The portrait never shows an earlier HP value, and the replay draws her against the wall when she hits it. These events drive [Pip's portrait and sound](pip-reactions.md). They carry no points, and checkpoints omit them.
 
@@ -126,7 +126,7 @@ The camera scrolls horizontally with one section per screen. The inset shows the
 
 In **Compare**, turn on **Sensors** to see that champion's 22 rays. The view uses recorded poses so the rays start at the measured position. Move the playback slider to pause at a point in the flight. Then open **Replay memory** on your bot's **Record** page. It keeps the same pair and time.
 
-Each champion's row shows the last sample at or before that time. **Left** and **Right** show the boost commands that produced the pose. Both start at zero. The row also shows HP and 16 memory values. A dash means no reading. When one flight ends first, its final readings stay visible.
+Each champion's row shows the last sample at or before that time. The cross shows the power Pip asked for from each jet: **Up**, **Down**, **Left**, and **Right**. All four start at zero. The row also shows HP and 16 memory values. A dash means no reading. When one flight ends first, its final readings stay visible.
 
 ## How to hold a frame
 

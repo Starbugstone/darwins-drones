@@ -31,9 +31,9 @@ Select a unit on the map to see its bias and the weights beside it. On a phone, 
 
 | View | What it shows | When it is missing |
 | --- | --- | --- |
-| **Learned weights** | All 2,990 weights and biases. They stay fixed during every flight. | Never, once a champion is saved |
+| **Learned weights** | All 2,992 weights and biases. They stay fixed during every flight. | Never, once a champion is saved |
 | **Compare winners** | Each value minus an earlier champion's value | In generation 1 of a bot's first level. No earlier champion exists. |
-| **Short-term memory** | The 16 memory values during one recorded flight, with the sensors and boosts | If this champion has no complete recording, or [the tab has cleared it](#watch-a-recorded-flight) |
+| **Short-term memory** | The 16 memory values during one recorded flight, with the sensors and the four jets | If this champion has no complete recording, or [the tab has cleared it](#watch-a-recorded-flight) |
 
 Your choice changes the map. **Learned weights** and **Compare winners** also change the squares under **Matrix**.
 
@@ -45,7 +45,7 @@ Your choice changes the map. **Learned weights** and **Compare winners** also ch
 4. Read **Chosen value**, then **Column** and **Row**. Below them are the exact value and its **Index** in the save.
 5. Select **Open** with the unit's name to see its largest incoming weights. For the full list, expand **All … incoming weights and the bias**. The number depends on the unit.
 
-**Column** is what the unit reads, and **Row** is the unit. In the encoder block, **Input 5** is the short sensor at 112.5°, behind and above Pip. In row **E20**, that square is the weight encoder unit 20 gives to that sensor. Inputs are numbered from 0 to 31. Column **b** holds each unit's bias. The buttons wrap round at each edge.
+**Column** is what the unit reads, and **Row** is the unit. In the encoder block, **Input 5** is the short sensor at 112.5°, behind and above Pip. In row **E20**, that square is the weight encoder unit 20 gives to that sensor. Inputs are numbered from 0 to 30. Column **b** holds each unit's bias. The buttons wrap round at each edge.
 
 Until you choose a square, the page shows **Largest weight here**. That reading leaves out the biases.
 
@@ -86,13 +86,13 @@ Memory belongs to a flight, so the save leaves it out. Pip starts each flight wi
 
 1. Select **Short-term memory**. If you can't, this champion has no recording in this tab.
 2. Select **Play the recording**, or move **Time in the flight**.
-3. Watch the dots for the sensors, memory, and both boosts. Lines show each weight multiplied by its memory value.
-4. Under **The flight over time**, compare the rows. A brighter sensor row means a longer clear line. Memory values run from −1 to +1. In units **M1** to **M16**, a bar above the line is positive and a bar below it is negative. The two boosts run from 0 to 1, so their bars only rise.
-5. Open **All 32 inputs in this sample** to read each number. **Value** is what the network reads. **Measured** is the same reading in the game. Distances start at Pip's centre. She is 2.5 units wide, so an obstacle 1.25 units away touches her.
+3. Watch the dots for the sensors, the memory, and the four jets. The jets form a small cross around Pip: **Up**, **Down**, **Left**, and **Right**, each with the power she asks for in percent. Lines show each weight multiplied by its memory value.
+4. Under **The flight over time**, compare the rows. A brighter sensor row means a longer clear line. Memory values run from −1 to +1. In units **M1** to **M16**, a bar above the line is positive and a bar below it is negative. The four jets run from 0 to 1, so their bars only rise.
+5. Open **All 31 inputs in this sample** to read each number. **Value** is what the network reads. **Measured** is the same reading in the game. Distances start at Pip's centre. She is 2.5 units wide, so an obstacle 1.25 units away touches her.
 
-The sensors belong to the moment shown. The memory and boosts come from the decision just before it, up to 1/30 of a second earlier. The flight ends at the last sample, so no decision follows its sensor readings.
+The sensors belong to the moment shown. The memory and jets come from the decision just before it, up to 1/30 of a second earlier. A real jet needs a moment to reach the power Pip asks for, so [the puffs in the replay](pip-reactions.md#read-the-four-jets) can lag behind. The flight ends at the last sample, so no decision follows its sensor readings.
 
-The recording leaves out Pip's speed, turn rate, and next marker, and the activity of the encoder, gates, and decoder. The page keeps those blank. Every sample must hold all 22 sensor lines. If any are missing, the page rejects the whole recording and still shows the weights.
+The recording leaves out Pip's speed and next marker, and the activity of the encoder, gates, and decoder. The page keeps those blank. Every sample must hold all 22 sensor lines. If any are missing, the page rejects the whole recording and still shows the weights.
 
 The champion you have open keeps her recording while you stay on **Brain**. Each new save replaces the recording the tab holds. If that generation has none, the tab holds none. When you reopen **Brain** or select **View the newer champion**, you get the newest champion, with her recording if there is one.
 
@@ -143,7 +143,8 @@ A new pilot draws each value evenly between −0.35 and +0.35. Later, each value
 | **Results**, **Source**, **Glossary** | **Résultats**, **Origine**, **Vocabulaire** |
 | **Learned weights**, **Compare winners** | **Poids appris**, **Comparer les vainqueurs** |
 | **Short-term memory**, **The flight over time** | **Mémoire à court terme**, **Le vol dans le temps** |
-| **All 32 inputs in this sample** | **Les 32 entrées de ce relevé** |
+| **All 31 inputs in this sample** | **Les 31 entrées de ce relevé** |
+| **Up**, **Down**, **Left**, **Right** | **Haut**, **Bas**, **Gauche**, **Droite** |
 | **Value**, **Measured** | **Valeur**, **Mesure** |
 | **Every weight**, **Bias**, **Index** | **Tous les poids**, **Biais**, **Indice** |
 | **Chosen value**, **Chosen difference** | **Valeur choisie**, **Écart choisi** |
