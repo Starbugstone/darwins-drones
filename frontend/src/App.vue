@@ -19,12 +19,16 @@ const route = useRoute()
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
 const browserLang = /^fr(?:-|$)/i.test(navigator.language) ? 'fr' : 'en'
 const { lang, large, reduced, use2d, health, syncMotion } = useDisplayPreferences(browserLang, motion.matches)
-const renderer = ref<StageRenderer>()
 const displayOpen = ref(false)
 const main = ref<HTMLElement>()
 const destinations = ['training', 'bot', 'record', 'workshop', 'profile'] as const
 // The three bot pages share one kept-alive hub, so switching tabs keeps its state.
 const pageKey = computed(() => ['bot', 'record', 'workshop'].includes(String(route.name)) ? 'hub' : String(route.name))
+// Each page reports its own scene. A page that was put away can still report after the next one opens.
+const scenes = ref<Record<string, StageRenderer | undefined>>({})
+const showTraining = (mode?: StageRenderer) => { scenes.value.training = mode }
+const showHub = (mode?: StageRenderer) => { scenes.value.hub = mode }
+const renderer = computed(() => scenes.value[pageKey.value])
 // Every page needs the selection, including a reload that opens on the bot page.
 void session.chooseBot()
 // Any page can hold unsaved progress, including one opened by its own address.
@@ -43,7 +47,6 @@ const t = computed(() => lang.value === 'fr' ? {
   close: 'Close', pick: 'Choose a bot', running: 'In progress', paused: 'Paused',
 })
 
-function reportRenderer(mode?: StageRenderer) { renderer.value = mode }
 const graphicsStatus = computed(() => {
   if (!renderer.value) return t.value.off
   if (renderer.value === 'webgl2') return t.value.webgl
@@ -130,7 +133,7 @@ watch(pageKey, async (_, previous) => {
     <RouterView v-slot="{ Component }">
       <KeepAlive>
         <component :is="Component" :key="pageKey" :lang :reduced :large
-          v-bind="route.name === 'training' ? { use2d, health, displayOpen, onRenderer: reportRenderer } : pageKey === 'hub' ? { use2d } : {}" />
+          v-bind="route.name === 'training' ? { use2d, health, displayOpen, onRenderer: showTraining } : pageKey === 'hub' ? { use2d, onRenderer: showHub } : {}" />
       </KeepAlive>
     </RouterView>
   </main>

@@ -1952,6 +1952,10 @@ async function editors(page, run) {
   await inspectBrain(page, run, selected, job)
   await page.locator('a[href="#/workshop"]').press('Enter')
   await workshopLayout(page, run, shot)
+  // Display settings must name what draws Pip here, not the cave that just closed.
+  const menu = await graphicsMenu(page, run)
+  run.workshopGraphics = await menu.read(false)
+  await menu.close()
   await forcedLock(page, run)
   await page.locator('input[name=name]').fill('Nova')
   await page.locator('input[name=palette][value=lagoon]').check()

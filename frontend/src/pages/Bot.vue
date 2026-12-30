@@ -11,6 +11,7 @@ import Workshop from '../workshop/Workshop.vue'
 import { noAccounts, putOn, shownLook, useAccess } from '../workshop/entitlements'
 import Portrait from '../shell/Portrait.vue'
 import { useReplay } from '../shell/replay'
+import type { StageRenderer } from '../stage/stage'
 import { useGuestView } from '../shell/guestView'
 import NetworkInspector from '../inspector/NetworkInspector.vue'
 import AccountInvite from '../shell/AccountInvite.vue'
@@ -21,6 +22,7 @@ import { saveLabel } from '../shell/saveLabel'
 import TrainingBar from '../shell/TrainingBar.vue'
 
 const props = withDefaults(defineProps<Preferences & { use2d?: boolean; effects?: boolean; muted?: boolean }>(), { effects: true })
+const emit = defineEmits<{ renderer: [mode?: StageRenderer] }>()
 const session = useSession()
 const guest = useGuestView()
 const route = useRoute()
@@ -64,6 +66,10 @@ function wear() {
   // A bot that couldn't take the look gets no cheer.
   if (worn.value) workshop.value?.celebrate()
 }
+// Only the workshop draws a scene here. While 3D Pip isn't on show, her flat portrait is.
+const live = ref(false)
+watch((): StageRenderer | undefined => tab.value !== 'workshop' || guest.status === 'choose' ? undefined : live.value ? 'webgl2' : '2d',
+  mode => emit('renderer', mode), { immediate: true })
 onActivated(() => { active.value = true; savedLook.value = profile.read().look })
 onDeactivated(() => { active.value = false })
 </script>
@@ -98,7 +104,7 @@ onDeactivated(() => { active.value = false })
       </button>
     </div>
     <KeepAlive>
-      <Workshop v-if="tab === 'workshop'" ref="workshop" :lang :large :reduced :use2d :effects :muted :bot="meta?.id" @saved="savedLook = profile.read().look">
+      <Workshop v-if="tab === 'workshop'" ref="workshop" :lang :large :reduced :use2d :effects :muted :bot="meta?.id" @live="live = $event" @saved="savedLook = profile.read().look">
         <TrainingBar :lang class="corner" />
         <template #wearing><template v-if="next && dressable && session.available"><bdi>{{ session.name || 'Pip' }}</bdi> {{ worn ? t.wearing : t.waiting }}</template></template>
         <template #wear>

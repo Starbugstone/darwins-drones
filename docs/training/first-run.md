@@ -79,7 +79,7 @@ You train [one bot](bot-memory.md#one-bot-without-an-account) without an account
 
 If playback stutters, open **Display settings** and tick **Use 2D graphics**. The replay keeps the same pair. Look for **2D graphics active.**
 
-When the game switches to 2D automatically, the box stays clear and the status reads **WebGL unavailable. Using 2D graphics.** To retry WebGL, tick the box and then clear it. Look for **WebGL 2 active.**
+When the game switches to 2D automatically, the box stays clear and the status reads **WebGL unavailable. Using 2D graphics.** To retry WebGL, tick the box and then clear it. Look for **WebGL 2 active.** In the **Workshop**, the status describes Pip's 3D view.
 
 ## Check for improvement on fresh caves
 
