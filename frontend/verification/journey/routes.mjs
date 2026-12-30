@@ -36,16 +36,21 @@ export function observeRoutes() {
             timePoints: summary.terms?.time,
           }
         }
-        if (sample) recording.groups.push({
-          generation: sample.generation, course: course(sample), pilots: sample.pilots, trackCount: sample.tracks.length,
-          withSummary: !!summary && generation === sample.generation,
-        })
+        if (sample) {
+          const last = sample.tracks[0].at(-1)
+          recording.groups.push({
+            generation: sample.generation, course: course(sample), pilots: sample.pilots, trackCount: sample.tracks.length,
+            withSummary: !!summary && generation === sample.generation,
+            ending: { event: sample.leadEvents?.at(-1), ms: last[0], hp: last[4] },
+          })
+        }
         if (comparison) {
           const { seed, early, latest } = comparison
           const { frames } = latest.tape
           const farthest = frames.reduce((best, frame) => frame.x > best.x ? frame : best)
           recording.comparisons.push({
             generation, seed, early: course(early.tape), latest: course(latest.tape),
+            ending: { event: latest.tape.leadEvents?.at(-1), ms: latest.ms, hp: latest.hp },
             readings: readings(early, latest),
             startX: frames[0].x, farthest: { x: farthest.x, ms: farthest.t },
           })

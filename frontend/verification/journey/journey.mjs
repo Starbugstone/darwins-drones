@@ -330,6 +330,89 @@ async function seek(page, ms) {
   assert.equal(Number(await timeline(page).inputValue()), ms)
 }
 
+// Compare the portrait with the lead's own terminal sample, even if another
+// pilot flew longer. Check the paint as well as the accessible result.
+async function ending(page, run, recording, test) {
+  const { event, ms, hp } = recording.ending
+  const limit = (test ? recording.latest : recording.course).timeLimitMs
+  const kind = !hp ? 'loss' : ms === limit ? 'timeout' : 'finish'
+  assert.deepEqual(event, { t: ms, kind })
+  const sign = test || kind === 'timeout' ? 0 : kind === 'loss' ? -1 : 1
+  const face = page.locator('.flight-portrait')
+  const paint = async () => digest(await face.locator('canvas').evaluate(canvas => canvas.toDataURL()))
+  await seek(page, 0)
+  const start = await paint()
+  await seek(page, ms)
+  assert.equal(await face.getAttribute('data-event'), kind)
+  assert.equal(await face.getAttribute('data-sign'), String(sign))
+  assert.equal(await face.getAttribute('data-mood'), { loss: 'sad', timeout: 'tired', finish: 'proud' }[kind])
+  assert.equal(await face.locator('.hp').innerText(), String(hp))
+  const finish = await paint()
+  assert.notEqual(finish, start, 'The terminal expression did not change the portrait')
+  await shot(page.locator('.scene'), run, test ? 'compare-ending' : 'group-ending')
+  await seek(page, 0)
+  assert.equal(await paint(), start, 'A reverse seek kept the previous expression')
+  await seek(page, ms)
+  assert.equal(await paint(), finish, 'Revisiting the same ending changed the portrait')
+}
+
+function observeSound() {
+  const audio = window.journeySound = { starts: 0, active: 0, loops: 0 }
+  const start = AudioBufferSourceNode.prototype.start
+  AudioBufferSourceNode.prototype.start = function (...args) {
+    start.apply(this, args)
+    audio.starts++
+    audio.active++
+    if (this.loop) audio.loops++
+    this.addEventListener('ended', () => {
+      audio.active--
+      if (this.loop) audio.loops--
+    }, { once: true })
+  }
+}
+
+async function soundControls(page, run) {
+  const speaker = button(page, run.fr ? 'Son' : 'Sound')
+  const mixer = button(page, run.fr ? 'Réglages du son' : 'Sound settings')
+  const follow = button(page, run.fr ? 'Suivre Pip' : 'Follow Pip')
+  const speed = page.locator('.timeline select')
+  const sound = () => page.evaluate(() => window.journeySound)
+  const silent = () => page.waitForFunction(() => window.journeySound.active === 0)
+  assert.equal((await sound()).starts, 0)
+  assert.equal(await speaker.getAttribute('aria-pressed'), 'false')
+  await seek(page, 0)
+  await speed.selectOption('0.25')
+  if (run.fr) await speaker.tap()
+  else await speaker.press('Space')
+  assert.equal(await speaker.getAttribute('aria-pressed'), 'true')
+  await follow.press('Enter')
+  assert.equal((await sound()).starts, 0, 'Enabling sound while paused started a recording')
+  await page.locator('.timeline button').press('Enter')
+  await page.waitForFunction(() => window.journeySound.loops === 2)
+  run.sound = { following: await sound() }
+  if (run.fr) await mixer.tap()
+  else await mixer.press('Enter')
+  const panel = page.locator('.preferences.volume')
+  await panel.waitFor()
+  await silent()
+  const paused = await sound()
+  const controls = panel.getByRole('slider')
+  assert.equal(await controls.count(), 5)
+  await controls.first().press('ArrowLeft')
+  assert.equal(await controls.first().inputValue(), '74')
+  await shot(panel, run, 'sound-settings')
+  assert.deepEqual(await sound(), paused, 'Audio leaked behind sound settings')
+  await page.keyboard.press('Escape')
+  await panel.waitFor({ state: 'hidden' })
+  await seek(page, 0)
+  await silent()
+  await speaker.press('Space')
+  assert.equal(await speaker.getAttribute('aria-pressed'), 'false')
+  await follow.press('Enter')
+  await speed.selectOption('1')
+  run.sound.muted = await sound()
+}
+
 // Reuse a paused group and a scrubbed comparison. No extra training or timer.
 async function compactLabels(page, run, replay) {
   if (run.fallback) return
@@ -922,6 +1005,8 @@ async function chamber(page, run) {
   assert.equal(await groupEvidence(page, run, 'fresh', 12), 1)
   await shot(page.locator('.group-info'), run, 'fresh-group')
   await startup(page, run, 'chamber')
+  await ending(page, run, initial.recordings.firstGroup, false)
+  await soundControls(page, run)
   await largeText(page, run.fr, true)
   run.initial = await trainingEvidence(page, run.fr, 256, { run })
   run.initial.runDetails = await runDetails(page, run, {
@@ -939,6 +1024,7 @@ async function chamber(page, run) {
   await shot(page.locator('section.activity'), run, 'large-evidence')
   await largeText(page, run.fr, false)
   await scrollReplay(page, run, 'first', run.firstReplay.tape)
+  await ending(page, run, run.firstReplay.tape, true)
 
   // The first continuation also checks the historical keyboard regression
   // with the locale's usual decimal separator.
@@ -1884,6 +1970,7 @@ async function scenario(id, fr, fallback) {
     })
     await context.addInitScript(observeRenderer)
     await context.addInitScript(observeRoutes)
+    await context.addInitScript(observeSound)
     page = await context.newPage()
     return storage
   }
