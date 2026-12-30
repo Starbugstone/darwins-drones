@@ -18,20 +18,23 @@ onDeactivated(() => { if (open.value) show(false) })
 const t = computed(() => props.lang === 'fr' ? {
   sound: 'Son', enable: 'Activer le son', mute: 'Couper le son', mixer: 'Réglages du son', close: 'Fermer',
   unavailable: 'Son indisponible. Réessayez en activant le son.',
+  interrupted: 'Son interrompu. Sélectionnez Son pour le réactiver.',
   voice: 'Voix de Pip', impacts: 'Chocs', gates: 'Points de contrôle et arrivée',
   engine: 'Moteur en mode Suivre', cave: 'Ambiance de la grotte',
 } : {
   sound: 'Sound', enable: 'Enable sound', mute: 'Mute sound', mixer: 'Sound settings', close: 'Close',
   unavailable: 'Sound unavailable. Enable sound to try again.',
+  interrupted: 'Sound interrupted. Select Sound to turn it back on.',
   voice: 'Pip’s voice', impacts: 'Impacts', gates: 'Checkpoints and finish',
   engine: 'Engine in Follow view', cave: 'Cave ambience',
 })
 const on = computed(() => props.sound.enabled.value)
+const status = computed(() => props.sound.status.value)
 </script>
 
 <template>
   <div class="sound" :lang>
-    <button class="speaker" type="button" :aria-pressed="on" :title="on ? t.mute : t.enable"
+    <button class="speaker" type="button" :aria-pressed="on" :aria-busy="status === 'starting'" :title="on ? t.mute : t.enable"
       @click="sound.toggle">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -60,7 +63,7 @@ const on = computed(() => props.sound.enabled.value)
         </PopoverContent>
       </PopoverPortal>
     </PopoverRoot>
-    <span v-if="sound.unavailable.value" role="status">{{ t.unavailable }}</span>
+    <span v-if="status === 'unavailable' || status === 'interrupted'" role="status">{{ t[status] }}</span>
   </div>
 </template>
 
@@ -86,7 +89,7 @@ const on = computed(() => props.sound.enabled.value)
 .sound button:hover { color: white; background: #223b5d; }
 .sound button:is([aria-pressed=true], [data-state=open]) { color: var(--cyan); background: #193958; }
 .sound [role=status] { width: 100%; color: var(--amber); font-size: .85rem; }
-.volume label { display: grid; grid-template-columns: 1fr auto; gap: 0 .6rem; margin-top: .55rem; font-size: .9rem; }
+.volume label { display: grid; grid-template-columns: 1fr auto; gap: .5rem .6rem; margin-top: .55rem; font-size: .9rem; }
 .volume label span + span { color: var(--cyan); font-variant-numeric: tabular-nums; }
 .volume input { grid-column: 1 / -1; width: 100%; min-width: 0; height: 2.75rem; cursor: pointer; }
 </style>

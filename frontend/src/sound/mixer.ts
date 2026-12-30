@@ -6,12 +6,13 @@ export const channels = ['voice', 'impacts', 'gates', 'engine', 'cave'] as const
 export type Channel = typeof channels[number]
 export type Levels = Record<Channel, number>
 
-function reaction(cue: Cue, sign: Sign): Voice | undefined {
+function reaction(cue: Cue, sign: Sign, comparison: boolean): Voice | undefined {
   if (cue === 'impact') return 'surprised'
   if (cue === 'timeout') return 'tired'
   if (cue === 'finish' && sign >= 0) return 'proud'
   if (sign < 0 || (cue === 'loss' && !sign)) return 'sad'
-  if (sign > 0) return 'happy'
+  // Compare celebrates the flight without awarding training points.
+  if (sign > 0 || (comparison && (cue === 'progress' || cue === 'checkpoint'))) return 'happy'
 }
 
 interface Sound {
@@ -68,7 +69,7 @@ export function createMixer(context: BaseAudioContext, levels: Levels) {
     return sound
   }
 
-  function play(cue: Cue, sign: Sign) {
+  function play(cue: Cue, sign: Sign, comparison = false) {
     const now = context.currentTime
     if (cue === 'impact' && levels.impacts && now >= nextBonk) {
       nextBonk = now + .23
@@ -80,7 +81,7 @@ export function createMixer(context: BaseAudioContext, levels: Levels) {
     }
     // A fatal hit keeps the bonk, but the terminal expression gets the voice.
     // Frequent progress and scraping contacts never queue up behind it.
-    const voice = reaction(cue, sign)
+    const voice = reaction(cue, sign, comparison)
     const rank = cue === 'progress' ? 1 : cue === 'checkpoint' ? 2 : cue === 'impact' ? 3 : 4
     if (!voice || !levels.voice || (rank <= priority && now < voiceUntil)) return
     priority = rank

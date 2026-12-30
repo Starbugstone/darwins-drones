@@ -1,5 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { effectScope } from 'vue'
+import { effectScope, h } from 'vue'
+import { renderToString } from 'vue/server-renderer'
+import SoundControls from '../components/SoundControls.vue'
 import { makeClip, type Clip } from './clips'
 import { useFlightSound } from './index'
 import { createMixer, type Levels } from './mixer'
@@ -104,6 +106,21 @@ it('matches inverted rewards and neutral replay events, with varied gasps for re
   }
 })
 
+it.each(['progress', 'checkpoint'] as const)('chirps for unscored Compare %s but respects zero-weight Group events', async cue => {
+  const { open, device, scope } = setup()
+  const sound = open()
+  await sound.toggle()
+  sound.play(cue, 0)
+  const physical = cue === 'checkpoint' ? 1 : 0
+  expect(device.sources).toHaveLength(physical)
+  sound.stop()
+  sound.play(cue, 0, true)
+  expect(device.sources).toHaveLength(2 * physical + 1)
+  const happy = makeClip(device as unknown as BaseAudioContext, 'happy')
+  expect(device.sources.at(-1)!.buffer!.getChannelData(0).slice(0, 250)).toEqual(happy.getChannelData(0).slice(0, 250))
+  scope.stop()
+})
+
 it('never allocates audio before a gesture and follows only one pilot, releasing loops before the finish tail', async () => {
   vi.useFakeTimers()
   const { open, create, device, scope } = setup()
@@ -144,14 +161,43 @@ it('silences running and incoming cues on hide, page exit and explicit mute', as
   sound.flight(true, 1, .2)
   window.dispatchEvent(new Event('pagehide'))
   expect(device.sources.every(s => s.stop.mock.calls.length === 1)).toBe(true)
-  sound.flight(true, 1, -1)
-  device.state = 'suspended'
-  device.onstatechange!()
-  expect(device.sources[3].stop).toHaveBeenCalledWith(0)
-  device.state = 'running'
   await sound.toggle()
   sound.play('checkpoint', 1)
-  expect(device.sources).toHaveLength(4)
+  expect(device.sources).toHaveLength(3)
+  scope.stop()
+})
+
+it.each([
+  ['en', 'suspended', 'Sound interrupted', 'Enable sound'],
+  ['fr', 'interrupted', 'Son interrompu', 'Activer le son'],
+] as const)('requires a new gesture after an interruption in %s', async (lang, state, hint, title) => {
+  const { open, device, create, scope } = setup()
+  const sound = open()
+  await sound.toggle()
+  sound.flight(true, 1, .5)
+  sound.play('progress', 1)
+  const stale = device.onstatechange!
+  device.state = state
+  stale()
+  expect(sound.enabled.value).toBe(false)
+  expect(device.close).toHaveBeenCalledOnce()
+  for (const source of device.sources) expect(source.stop).toHaveBeenCalledWith(0)
+  const html = await renderToString(h(SoundControls, { lang, sound }))
+  expect(html).toContain(hint)
+  expect(html).toContain(`title="${title}"`)
+  expect(html).toContain('aria-pressed="false"')
+  device.state = 'running'
+  sound.play('finish', 1)
+  expect(device.sources).toHaveLength(3)
+  const fresh = audio()
+  create.mockImplementationOnce(function () { return fresh })
+  await sound.toggle()
+  device.state = 'closed'
+  stale()
+  expect(sound.enabled.value).toBe(true)
+  expect(fresh.sources).toHaveLength(0)
+  sound.play('progress', 1)
+  expect(fresh.sources).toHaveLength(1)
   scope.stop()
 })
 
@@ -184,10 +230,12 @@ it('survives denied, missing, and stalled unlocks without replaying missed event
   const sound = open()
   device.resume.mockRejectedValueOnce(new Error('blocked'))
   await sound.toggle()
-  expect(sound.unavailable.value).toBe(true)
+  expect(sound.status.value).toBe('unavailable')
   let release!: () => void
   device.resume.mockReturnValueOnce(new Promise<void>(resolve => { release = resolve }))
   const toggle = sound.toggle()
+  expect(sound.enabled.value).toBe(false)
+  expect(sound.status.value).toBe('starting')
   vi.advanceTimersByTime(3000)
   release()
   await toggle
@@ -196,6 +244,6 @@ it('survives denied, missing, and stalled unlocks without replaying missed event
   expect(device.sources).toHaveLength(0)
   vi.stubGlobal('AudioContext', undefined)
   await sound.toggle()
-  expect(sound.unavailable.value).toBe(true)
+  expect(sound.status.value).toBe('unavailable')
   scope.stop()
 })
