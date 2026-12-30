@@ -413,7 +413,7 @@ for (const lang of ['en', 'fr'] as const) {
 
     const read = (index: number) => inputReading(near.inputs, index, text, fmt)
     expect(read(9)).toMatchObject({ text: fmt.plain(0.16), measured: text.lineOf(fmt.tenths(3.2), '20') })
-    expect(read(27).measured).toBe(fmt.percent(0.9))
+    expect(read(27)).toEqual({ value: 0.9, text: fmt.plain(0.9), measured: text.ownAnswer })
     expect(read(30).measured).toBe('90 ' + text.hp)
     for (const index of unrecorded) expect(read(index)).toEqual({ value: undefined, text: text.notRecorded, measured: '' })
     // The note on gaps names what is missing, and doesn't deny the inputs shown above it.

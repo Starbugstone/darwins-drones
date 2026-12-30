@@ -503,7 +503,8 @@ const playLabel = computed(() => timeMs.value >= duration.value ? t.value.replay
 .pace-row { margin-top: 1.5rem; }
 .apply-look { min-height: 2.75rem; }
 .panel :deep(.results) { padding: 0; border: 0; background: none; }
-.panel :deep(.results .columns) { grid-template-columns: 1fr 1fr; gap: 1.1rem; }
+/* Side by side on every phone, and one above the other once larger text no longer fits. */
+.panel :deep(.results .columns) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.4rem), 1fr)); gap: 1.1rem; }
 .panel :deep(.performance) { grid-template-columns: minmax(0, 1fr); border-color: var(--edge); }
 
 .opener {
