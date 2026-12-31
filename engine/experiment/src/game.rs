@@ -298,6 +298,8 @@ pub(crate) enum Recording<'a> {
     Live(&'a mut Sampling),
     Comparison,
     LeadComparison(&'a mut Vec<FlightEvent>),
+    /// Every input of every decision, for a network that anyone can follow.
+    Inputs(&'a mut Vec<[f32; INPUTS]>),
 }
 
 /// Session input must pass `valid_course` before reaching a trial.
@@ -326,6 +328,21 @@ fn play(network: &Network, cave: Cave, record: Recording<'_>) -> Trial {
     let capacity = cave.timeout_ticks().div_ceil(FRAME_TICKS) as usize + 1;
     match record {
         Recording::None => simulate(network, &cave, ignore_tick, |_, _, _, _| {}),
+        Recording::Inputs(seen) => {
+            seen.push(Pip::new(&cave).inputs(&cave, 0usize, [0.0; OUTPUTS]));
+            let last = cave.timeout_ticks();
+            simulate(
+                network,
+                &cave,
+                |tick, pip, choices, trial, passed| {
+                    let ended = trial.finished || pip.hp == 0 || tick == last;
+                    if tick % DECISION_TICKS == 0 && !ended {
+                        seen.push(pip.inputs(&cave, passed, choices));
+                    }
+                },
+                |_, _, _, _| {},
+            )
+        }
         Recording::Live(sampling) => {
             let (poses, events) = sampling.begin(|| cave.course());
             poses.reserve_exact(capacity);

@@ -2,6 +2,8 @@
 
 Open the **Brain** page to read the network of your bot's saved champion. You see the real weights from your save, not a drawing of a typical network. The page only reads them. It can't change, export, or upload them. **Start with a blank brain…**, beside the title, [erases the whole bot](bot-memory.md#start-fresh-with-a-blank-brain) once you confirm.
 
+New to neural networks? Select **How Pip learns** beside the title. [That page](how-pip-learns.md) explains the brain step by step, with your own bot as the example.
+
 ## Open the network
 
 1. Complete at least one generation. Until then the page reads **No champion saved yet**.
