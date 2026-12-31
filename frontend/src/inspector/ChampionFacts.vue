@@ -31,7 +31,7 @@ const facts = computed(() => {
     { label: t.facts.level, value: t.generation(champion.generation, champion.generations) },
     { label: t.facts.total, value: f.whole(bot.total) },
     { label: t.facts.rank, value: t.rankFact(champion.population), note: t.rankNote },
-    { label: t.facts.course, value: champion.generator === 4 ? t.scrolling(champion.screens) : t.room },
+    { label: t.facts.course, value: champion.generator === 5 ? t.rooms(champion.screens) : champion.generator === 4 ? t.scrolling(champion.screens) : t.room },
     { label: t.facts.seed, value: String(champion.seed) },
     { label: t.facts.network, value: t.networkFact },
     { label: t.facts.sigma, value: f.plain(champion.sigma), note: t.sigmaNote },

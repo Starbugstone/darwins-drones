@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { defaultConfig, type Config, type CourseSection, type RoutePlan } from '../types'
 import {
   arrange, chooseCourse, difficulties, hazardFor, hazards, initialSections, normalizePlan, parseSeed,
-  sectionChoices, shapes, styles, validCourse, validSections,
+  courseOf, routeLength, sectionChoices, shapes, styles, validCourse, validSections,
 } from './course'
 import { labels } from './labels'
 
@@ -128,6 +128,29 @@ describe('scrolling plans', () => {
     }
   })
 
+  it('makes vertical caves from rooms, in the random style and with the same seed, budget and rewards', () => {
+    const config: Config = { ...defaultConfig(), population: 32, visible: 7, route: { version: 4, seed: 39, screens: 6 } }
+    const vertical = chooseCourse(config, 'vertical')
+    expect(vertical).toEqual({ ...config, style: 'random', route: { version: 5, seed: 39, rooms: 2 } })
+    expect(validCourse(vertical)).toBe(true)
+    expect([courseOf(vertical), courseOf(config)]).toEqual(['vertical', 'chamber'])
+    const long = chooseCourse(config, 'vertical', undefined, undefined, 5)
+    for (let cap = 2; cap <= 6; cap++) {
+      const next = normalizePlan(long, cap)
+      expect(next).toEqual({ ...long, route: { version: 5, seed: 39, rooms: Math.min(cap, 5) } })
+      expect(routeLength(next.route!)).toBe(Math.min(cap, 5))
+    }
+    // Screens never come from a number of rooms.
+    expect(chooseCourse(long, 'random').route).toEqual({ version: 4, seed: 39, screens: 2 })
+    // A save from before scrolling caves can go there too.
+    const { route: _, ...old } = config
+    expect(validCourse(chooseCourse(old, 'vertical'))).toBe(true)
+    for (const route of [{ version: 5, seed: 39 }, { version: 5, seed: 39, rooms: 7 }, { version: 5, seed: 0, rooms: 2 }, { version: 5, seed: 39, rooms: 2, screens: 2 }]) {
+      expect(validCourse({ ...vertical, route: route as unknown as RoutePlan })).toBe(false)
+    }
+    expect(validCourse({ ...vertical, style: 'chamber' })).toBe(false)
+  })
+
   it('repeats five different concrete profiles per position and covers every obstacle and difficulty', () => {
     for (const seed of [1, 2026, 0x8000_0000, 0xffff_ffff]) {
       for (let i = 0; i < 6; i++) {
@@ -219,7 +242,7 @@ describe('scrolling plans', () => {
 
   it('rejects invalid versions, lengths, seeds, pick indices and extraneous fields', () => {
     const base = defaultConfig()
-    const route = base.route!
+    const route = base.route as RoutePlan
     const custom = chooseCourse(base, 'custom')
     for (const bad of [null, [], {}, { ...route, version: 3 }, { ...route, extra: true },
       ...[0, -1, 1.5, '1', NaN, 0x1_0000_0000].map(seed => ({ ...route, seed })),

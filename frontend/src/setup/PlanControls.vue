@@ -1,17 +1,19 @@
 <script setup lang="ts">
 import { computed, ref, useId } from 'vue'
 import { undoOnEscape } from '../shell/escape'
-import type { Lang, RoutePlan } from '../types'
-import { maxScreens, minScreens, newSeed, nextUnlock, parseSeed } from './course'
+import type { Lang, RoomPlan, RoutePlan } from '../types'
+import { maxScreens, minScreens, newSeed, nextUnlock, parseSeed, routeLength } from './course'
 import HazardIcon from './HazardIcon.vue'
 import { labels } from './labels'
 import { preserveRows, vValidity } from './setupDrafts'
 
-const props = defineProps<{ route: RoutePlan; limit: number; lang: Lang; canUndo: boolean }>()
+const props = defineProps<{ route: RoutePlan | RoomPlan; limit: number; lang: Lang; canUndo: boolean }>()
 const emit = defineEmits<{
   resize: [action: 'add' | 'remove']; reseed: [seed: number]; undo: []
 }>()
 const copy = computed(() => labels[props.lang].plan)
+const length = computed(() => routeLength(props.route))
+const unit = computed(() => props.route.version === 5 ? copy.value.rooms : copy.value)
 const id = useId()
 const field = ref<HTMLInputElement>()
 const seedText = defineModel<string>('seedText', { required: true })
@@ -33,21 +35,21 @@ function apply() {
 
 <template>
   <div class="controls">
-    <div class="length" role="group" :aria-describedby="id + '-limit'" :aria-label="copy.screens">
-      <button type="button" data-testid="route-remove" :aria-label="copy.remove" :title="copy.remove"
-        :disabled="route.screens <= minScreens" @click="emit('resize', 'remove')">−</button>
+    <div class="length" role="group" :aria-describedby="id + '-limit'" :aria-label="unit.screens">
+      <button type="button" data-testid="route-remove" :aria-label="unit.remove" :title="unit.remove"
+        :disabled="length <= minScreens" @click="emit('resize', 'remove')">−</button>
       <div role="status" data-testid="route-length">
-        <strong>{{ route.screens }} {{ copy.screens }}</strong>
+        <strong>{{ length }} {{ unit.screens }}</strong>
         <span class="meter" aria-hidden="true">
-          <i v-for="i in maxScreens" :key="i" :class="{ used: i <= route.screens, locked: i > limit }" />
+          <i v-for="i in maxScreens" :key="i" :class="{ used: i <= length, locked: i > limit }" />
         </span>
       </div>
-      <button type="button" data-testid="route-add" :aria-label="copy.add" :title="copy.add"
-        :disabled="route.screens >= limit" @click="emit('resize', 'add')">+</button>
+      <button type="button" data-testid="route-add" :aria-label="unit.add" :title="unit.add"
+        :disabled="length >= limit" @click="emit('resize', 'add')">+</button>
     </div>
     <p :id="id + '-limit'" data-testid="route-limit">
-      {{ limit }}/{{ maxScreens }} {{ copy.unlocked }}<template v-if="limit < maxScreens">.
-        {{ copy.nextUnlock }} {{ nextUnlock(limit) }} {{ copy.total }}</template>.
+      {{ limit }}/{{ maxScreens }} {{ unit.unlocked }}<template v-if="limit < maxScreens">.
+        {{ unit.nextUnlock }} {{ nextUnlock(limit) }} {{ copy.total }}</template>.
     </p>
 
     <label :for="id + '-seed'">{{ copy.seed }}</label>

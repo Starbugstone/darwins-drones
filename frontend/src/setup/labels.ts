@@ -2,10 +2,11 @@ import type { Lang } from '../types'
 
 const en = {
   style: 'Training course',
-  intro: { chamber: 'Start here', starter: 'Easy warm-up' },
+  intro: { chamber: 'Start here', starter: 'Easy warm-up', vertical: 'Hard, for later' },
   gates: {
     bands: 'The bot’s centre must cross each lit checkpoint band in order from left to right, then the finish band.',
     fullHeight: 'The bot can cross at any height, moving right through each checkpoint in order, then the finish.',
+    arrows: 'The bot’s centre must cross each lit checkpoint band in order, the way its arrow points, then the finish band.',
   },
   styles: {
     chamber: { name: 'Open chamber', hint: 'Each cave places the bands higher or lower.' },
@@ -16,6 +17,7 @@ const en = {
     breeze: { name: 'Wide bend', hint: 'A gentle bend with plenty of room and no obstacles.' },
     gentle: { name: 'Gentle turns', hint: 'Follow a series of broad curves.' },
     random: { name: 'Fully random', hint: 'Each cave has a steep climb or drop and ice, thorns or magma.' },
+    vertical: { name: 'Vertical caves', hint: 'Shafts taller than the screen. From three rooms on, a passage also turns back. Train in easier courses first.' },
     custom: {
       name: 'Custom',
       hint: 'Pick one of five paths per screen. Fine-tune its shape, difficulty and obstacle. The walls vary from cave to cave.',
@@ -25,6 +27,7 @@ const en = {
     title: 'Cave sketch', section: 'Section', shape: 'Shape', difficulty: 'Difficulty',
     left: 'Move section left', right: 'Move section right', add: 'Add screen', remove: 'Remove screen',
     screens: 'screens', unlocked: 'unlocked for this bot', nextUnlock: 'Next at', total: 'lifetime generations',
+    rooms: { screens: 'rooms', add: 'Add room', remove: 'Remove room', unlocked: 'unlocked for this bot', nextUnlock: 'Next at' },
     seed: 'Plan seed', apply: 'Apply', reroll: 'Reroll', undo: 'Undo',
     revert: 'Revert', applied: 'Current seed', restored: 'Saved plan restored. Plan seed',
     pending: 'Apply this seed or revert before starting.',
@@ -56,7 +59,7 @@ const en = {
   own: 'My own rewards',
   choice: {
     places: {
-      chamber: 'Gates high and low', gentle: 'Long, soft curves', random: 'Ice, thorns, magma!',
+      chamber: 'Gates high and low', gentle: 'Long, soft curves', random: 'Ice, thorns, magma!', vertical: 'Shafts and U-turns',
     },
     sets: {
       balanced: 'Sets the Balanced rewards: finishing counts most.',
@@ -103,10 +106,11 @@ export const labels: Record<Lang, typeof en> = {
   en,
   fr: {
     style: 'Parcours d’entraînement',
-    intro: { chamber: 'Débuter ici', starter: 'Échauffement facile' },
+    intro: { chamber: 'Débuter ici', starter: 'Échauffement facile', vertical: 'Difficile, pour plus tard' },
     gates: {
       bands: 'Le centre du bot doit traverser les bandes lumineuses de gauche à droite, à chaque point de contrôle dans l’ordre puis à l’arrivée.',
       fullHeight: 'Le bot franchit les points de contrôle dans l’ordre puis l’arrivée vers la droite, à n’importe quelle hauteur.',
+      arrows: 'Le centre du bot doit traverser les bandes lumineuses dans l’ordre et dans le sens de leur flèche, puis celle de l’arrivée.',
     },
     styles: {
       chamber: { name: 'Salle ouverte', hint: 'Les bandes changent de hauteur selon la grotte.' },
@@ -117,6 +121,7 @@ export const labels: Record<Lang, typeof en> = {
       breeze: { name: 'Virage large', hint: 'Un virage doux et spacieux, sans obstacle.' },
       gentle: { name: 'Virages doux', hint: 'Suivez une série de larges courbes.' },
       random: { name: 'Tout aléatoire', hint: 'Une montée ou une descente abrupte avec de la glace, des épines ou du magma.' },
+      vertical: { name: 'Grottes verticales', hint: 'Des puits plus hauts que l’écran. À partir de trois salles, un passage revient aussi en arrière. Entraînez d’abord votre bot sur des parcours plus faciles.' },
       custom: {
         name: 'Sur mesure',
         hint: 'Choisissez un des cinq tracés par écran. Ajustez la forme, la difficulté et l’obstacle. Les parois varient d’une grotte à l’autre.',
@@ -126,6 +131,7 @@ export const labels: Record<Lang, typeof en> = {
       title: 'Croquis', section: 'Section', shape: 'Forme', difficulty: 'Difficulté',
       left: 'Déplacer la section à gauche', right: 'Déplacer la section à droite', add: 'Ajouter un écran', remove: 'Retirer un écran',
       screens: 'écrans', unlocked: 'débloqués pour ce bot', nextUnlock: 'Prochain à', total: 'générations au total',
+      rooms: { screens: 'salles', add: 'Ajouter une salle', remove: 'Retirer une salle', unlocked: 'débloquées pour ce bot', nextUnlock: 'Prochaine à' },
       seed: 'Graine du plan', apply: 'Valider', reroll: 'Relancer', undo: 'Annuler',
       revert: 'Rétablir', applied: 'Graine actuelle', restored: 'Plan enregistré rétabli. Graine du plan',
       pending: 'Validez cette graine ou rétablissez la précédente avant de démarrer.',
@@ -156,7 +162,7 @@ export const labels: Record<Lang, typeof en> = {
     own: 'Mes propres récompenses',
     choice: {
       places: {
-        chamber: 'Portes décalées', gentle: 'Longues courbes', random: 'Glace, épines, magma',
+        chamber: 'Portes décalées', gentle: 'Longues courbes', random: 'Glace, épines, magma', vertical: 'Puits et demi-tours',
       },
       sets: {
         balanced: 'Applique le profil Équilibre : l’arrivée compte le plus.',

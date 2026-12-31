@@ -38,13 +38,24 @@ export interface RoutePlan {
   picks?: number[]
 }
 
+/** A cave made of rooms, with shafts and passages that double back. The engine draws the rooms from the seed. */
+export interface RoomPlan {
+  version: 5
+  /** Nonzero uint32 for the plan, independent of the level's training seed. */
+  seed: number
+  rooms: number
+  /** Only a route made of screens has these. */
+  screens?: undefined
+  picks?: undefined
+}
+
 export interface Config {
   population: number
   generations: number
   visible?: number
   style: 'starter' | 'breeze' | 'chamber' | 'gentle' | 'random' | 'custom'
   /** Absent on single-room saves from before scrolling courses. */
-  route?: RoutePlan
+  route?: RoutePlan | RoomPlan
   /** Custom caves only. One editable shape, difficulty and hazard per scrolling screen. */
   sections?: CourseSection[]
   preset: 'balanced' | 'speed' | 'safety' | 'precision'

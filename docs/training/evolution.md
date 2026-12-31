@@ -93,6 +93,8 @@ For `custom`, each screen has one ordered section and one entry in `route.picks`
 
 The app [unlocks longer routes](bot-memory.md#how-experience-changes-the-next-level) as your bot completes generations. The engine accepts lengths of two to six screens.
 
+[**Vertical caves**](levels.md#climb-through-vertical-caves) don't use this generator. Their rooms come from [generator 5](architecture.md#caves-made-of-rooms), and each opening is a line across the way through instead of a window at one distance.
+
 Scrolling recordings add `screenWidth`, `timeLimitMs`, and an ordered `checkpoints` list. Each entry gives `x` and an optional `window`. The original `gate` and `gateWindow` fields describe the first checkpoint.
 
 ## How the game measures progress
@@ -306,6 +308,33 @@ What has to work is the way up. The same seven seeds trained one bot each, from 
 After ten generations on **Fully random**, a bot that came this way finished 29% of the caves and a blank one 13%. Each new course looks hard at first, because a champion that races through **Open chamber** hits the walls of **Gentle turns**.
 
 The order matters. With eight other seeds and six seconds per screen, bots that started with **First flight** and **Wide bend** reached 6% on **Fully random**, and bots that started with **Open chamber** reached 15%. On the two warm-up courses a push to the right is enough, so they teach a bot to go fast but not to steer.
+
+#### Vertical caves, one room at a time
+
+Three bots went on from **Gentle turns** into [**Vertical caves**](levels.md#climb-through-vertical-caves). No room was chosen by their results. Each trained ten generations on **Open chamber**, ten on **Gentle turns**, then climbed from two rooms upwards with its own pilots. The first four columns count all training flights. The last two count each bot's final champion on 200 unseen caves. All of it was measured before levels ended with a final exam.
+
+| Rooms | Generation 1 | Generation 10 | Generation 20 | Generation 40 | Champion finishes | Single bots |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 2.0% | 48.8% | 63.2% | | 561 of 600 (94%) | 85% to 99% |
+| 3 | 0.0% | 14.6% | 33.3% | 44.2% | 494 of 600 (82%) | 73% to 90% |
+| 4 | 0.1% | 6.4% | 24.5% | 29.1% | 415 of 600 (69%) | 51% to 85% |
+| 5 | 1.0% | 5.3% | 5.4% | 7.5% | 257 of 600 (43%) | 0% to 68% |
+| 6 | 0.0% | 0.0% | 0.0% | 0.0% | 0 of 600 (0%) | none |
+
+Three more bots made the same climb, but they also helped to choose the rooms. At six rooms, only those three had any finishes: 157 of 600. From two to five rooms they had 515, 550, 442 and 286 of 600. Their results say what the course was built on, not what to expect.
+
+**Six rooms are very hard.** After 40 generations, none of the three bots in the table had finished a cave. But their training flights came further all the time: 10% of the way in generation 1, 26% in generation 10, and 39% in generation 40. Two of them trained for 40 more generations. Their champions then finished 61 and 4 of 200 caves.
+
+Over all six bots, 78% of the lost flights with five rooms ran out of time, and 64% with six rooms. That happened most often in the U-turn, the shaft and the passage at the end. No lost flight had missed a gate, because an easy room's gate is as wide as the way.
+
+Four findings shaped the course:
+
+- **The new room comes first.** There every pilot meets it. At the end of the cave, only the few that got through the other rooms would.
+- **One new kind of room for each length.** A first version of six rooms drew one of three new kinds for each cave, put the others in any order, and added spikes to half of them. Three bots finished 0 of 600 caves after 40 generations, and 8 of 600 with a fixed order. With only the U-turn on the way down as the new room, the same three bots finished 157. A zigzag in its place gave 47. Zigzags and caverns stay out of the course for now.
+- **Easy rooms lean into the new direction.** At upright blocks, bots slid to a stop and stayed there. Now each wall that turns them slopes the way they should go.
+- **Their bends are round.** Each joint turns by five degrees or less, so a slide costs almost nothing at a calm speed. Bots that slid through a steep way down at 0.2 units per tick lost 66 HP on sharp corners and lose 12 now.
+
+**Open point: the step from easy to medium rooms.** The course has only easy rooms so far. The champions of three bots that had climbed to five rooms got through an easy U-turn in 151 of 300 flights and down an easy steep way in 261 of 300. At medium difficulty they got through neither, in 300 flights each. After four rooms it was 98 of 300 down the medium way and still none through the medium U-turn. Medium rooms are narrower, their corners are square, and only the middle 70% of an exit counts. The course needs a step in between before it can offer them.
 
 #### How the jets share the work
 

@@ -186,7 +186,7 @@ Both `Session::resume` and `Session::continue_on` call `Checkpoint::read` in `en
 | `build` | `dd-experiment@0.1.0` |
 | `rules.motion` | `7` |
 | `rules.input_order` | `3` |
-| `rules.generator` | `3` without `route`, `4` with a valid scrolling `route` |
+| `rules.generator` | `3` without `route`, `4` with a valid scrolling `route`, `5` with a `route` made of [rooms](architecture.md#caves-made-of-rooms) |
 | `rules.seed_schedule` | `1` |
 | `rules.evolution` | `1` |
 | `rules.rewards` | `6` |
@@ -198,7 +198,7 @@ Single rooms and scrolling routes share every rule except the generator, which `
 
 A save from before the four jets uses format 1 or 2. A bot with 16 memory values uses format 3. Format 4 comes from bots that [learned to fly with gravity](bot-memory.md#a-bot-that-learned-to-fly-with-gravity), and it has no [copy of the first brain](bot-memory.md#her-first-brain). The reader stops at that number, for example with `unsupported Pip checkpoint version 4, expected 5`. An older game stops at format 5 in the same way. No reader converts or changes an earlier save. A save with format 5 and any older rule fails with `incompatible Pip checkpoint rules`. Earlier games and drafts used motion versions 1 to 6 and reward versions 1 to 5, so never use those numbers again.
 
-On continuation, the reader checks the original save against its own rules. A new scrolling plan can then inherit a single-room population. Both generators use the same input order and network layout.
+On continuation, the reader checks the original save against its own rules. A new scrolling plan can then inherit a single-room population. All generators use the same input order and network layout. A game from before vertical caves refuses a save with generator 5 as `incompatible Pip checkpoint rules`, and leaves it unchanged.
 
 The tests in `engine/experiment/src/checkpoint/tests.rs` also use `[31, 18, 34, 18, 4]`, another layout with 6,688 weights. Both operations reject that layout.
 

@@ -16,6 +16,7 @@ The game trains Pip pilots in a browser worker, saves them in IndexedDB, plays b
 | Once open, the web version trains, saves and opens Brain, Workshop and Profile while the host refuses all requests. After a refused reload, the same saved bot returns and gains exactly one generation | `web requests` | Playback or the real host |
 | The offline file works across desktop, phone, no WebGL and older saves | `offline` | The web version's page and script |
 | Node and Chromium get the same results on the scrolling courses that new bots fly | `parity --routes` | Older one-room saves, or anything on screen |
+| They also agree on vertical caves | `parity --rooms` | The other courses, or anything on screen |
 | They also agree on one-room bots, their saves and resuming them | `parity --recovery` | **Scrolling courses**, or anything on screen |
 | The mock screens in `arcade/` work | [verify-arcade-ui](../verify-arcade-ui/SKILL.md) | **Anything about the game** |
 | The preprod package installs, plays and rolls back | [The disposable hosting test](../../../docs/deployment.md#test-locally) | Uncommitted changes, because it builds a commit |
@@ -62,8 +63,9 @@ A pass describes your checkout. It says nothing about Apache or the live site. P
 
 ```sh
 "$G" web "$RUN"                  # or one of: saves replay requests
-"$G" offline "$RUN"              # or one of: desktop mobile fallback memory
+"$G" offline "$RUN"              # or one of: desktop mobile fallback memory vertical
 "$G" parity "$RUN" --routes      # scrolling courses
+"$G" parity "$RUN" --rooms       # vertical caves
 "$G" parity "$RUN" --recovery    # one-room saves
 ```
 
@@ -73,9 +75,9 @@ Without a name, `web` and `offline` run all their parts. With eight or more proc
 - `web replay` runs [replay.mjs](scripts/replay.mjs), which covers what the others leave out on the web: playback, Record, Brain and a second level.
 - `web requests` runs the [request check](../../../frontend/verification/web/README.md) on its own server, which counts requests and then refuses them. `replay` also fails if anything after opening asks for a file, but it turns off the browser's cache, so only `requests` can show what a returning visitor asks for.
 - `offline` runs the [player journey](../../../frontend/verification/journey/README.md).
-- `parity` runs the [engine comparison](../../../frontend/verification/parity/README.md). Every new bot flies a scrolling course, and only `--routes` covers those. A `--recovery` pass alone says nothing about them. Run the two separately, because the runner refuses to combine them.
+- `parity` runs the [engine comparison](../../../frontend/verification/parity/README.md). Every new bot flies a scrolling course, and only `--routes` covers those. Vertical caves need `--rooms`. A `--recovery` pass alone says nothing about either. Run them separately, because the runner refuses to combine them.
 
-Read the [feature map](features/README.md) to choose parts for a change. For a full proof, run `web` and `offline` without a name. For an engine change, add both parity commands.
+Read the [feature map](features/README.md) to choose parts for a change. For a full proof, run `web` and `offline` without a name. For an engine change, add the three parity commands.
 
 Every drive uses Playwright's own Chromium, as [AGENTS.md](../../../AGENTS.md#repeated-mistakes-and-what-stops-them) requires, and ignores `CHROME_BIN`. If you run the journey or parity scripts without `game-verify.sh`, set `CHROME_BIN=''` yourself, because they use any browser it names. Only the graphics differ:
 

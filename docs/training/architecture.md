@@ -34,7 +34,7 @@ Rust advances the game at 120 ticks per game second. The [neural network](neural
 
 ## How a plan becomes a cave
 
-New [training courses](levels.md) use generator 4. Each screen adds 64 game units to one continuous cave, 44 units high. The engine places a checkpoint at each join and the finish five units before the end. A two-screen cave has one checkpoint at 64, a finish at 123 and an 18-second limit. Each extra screen adds nine game seconds.
+New [training courses](levels.md) use generator 4, except [vertical caves](#caves-made-of-rooms). Each screen adds 64 game units to one continuous cave, 44 units high. The engine places a checkpoint at each join and the finish five units before the end. A two-screen cave has one checkpoint at 64, a finish at 123 and an 18-second limit. Each extra screen adds nine game seconds.
 
 All caves use motion v7. Single rooms keep an older corner rule: rounding can stop a slide when Pip touches the [same slope twice](results.md#why-native-rust-counted-one-more-finish). In scrolling caves, a corner stop requires two faces whose contact normals point against each other, with a negative dot product. Pip stops only if the second correction would push her back into the first face. The correction costs no extra HP.
 
@@ -49,6 +49,22 @@ The Boolean `checkpoint` means the pilot cleared every intermediate checkpoint i
 The **Plan seed** shapes the terrain in every scrolling course. In **Custom**, it also repeats the five path options for each screen. Only this style stores a choice from 0 to 4 in `route.picks` and a matching entry in `sections` for every screen. The choice helps seed the layout. The section sets the shape, difficulty and hazard after edits.
 
 The training seed determines the level's pilot draws and schedule of cave seeds. Each generation shares three fresh training caves. The engine combines each cave seed with the plan seed and screen choices. It resolves **Random** settings for each cave. The [cave seed beside the replay](levels.md#fly-the-course) belongs to a separate cave.
+
+### Caves made of rooms
+
+**Vertical caves** use generator 5. Its caves have rooms instead of screens, and [closed outlines](../../engine/experiment/README.md#caves-made-of-rooms-v5) instead of one floor and one roof. That's what lets a shaft go straight up and a passage turn back over itself.
+
+| | Screens, generator 4 | Rooms, generator 5 |
+| --- | --- | --- |
+| Size | 64 by 44 units each | As wide and as tall as the room needs |
+| Checkpoints | One at each join, crossed to the right | One at each door, and two inside a U-turn or a zigzag. Each has its own direction. |
+| Progress | Along x | Along the way through the cave, so flying up a shaft or back to the left counts |
+| Time | Nine seconds per screen | Nine seconds per room, and more for long rooms |
+| In a recording | `roof`, `floor`, and `checkpoints` | `level`, with `rings`, `rooms`, and `gates` |
+
+Motion, damage, sensors, scoring, and [the 31 inputs](neural-network.md#game-inputs-and-outputs-version-3) are the same, so a bot can move between the two. A recording leaves the way through the cave out.
+
+The distance that Pip covers in a slide earns nothing until the next gate. That's on purpose: she has to fly, and crossing the gate counts the whole way.
 
 ## What counts as an attempt
 

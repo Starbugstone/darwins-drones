@@ -2,7 +2,7 @@
 
 Open **Training**, then **Plan**, and find **Training course**. In French, look for **Parcours d’entraînement** in **Plan**. The plan stays locked while a run is active or paused.
 
-On a phone, [a simple choice of four caves](first-run.md#choose-a-cave-and-a-goal-on-a-phone) comes first. The courses, budget, and seed on this page are behind **Full plan: every setting**, or **Plan complet : tous les réglages** in French.
+On a phone, [a simple choice of five caves](first-run.md#choose-a-cave-and-a-goal-on-a-phone) comes first. The courses, budget, and seed on this page are behind **Full plan: every setting**, or **Plan complet : tous les réglages** in French.
 
 ## Choose the length
 
@@ -53,6 +53,28 @@ With **Reduced motion** on or **Animated effects** off, each section keeps one s
 Select **Fully random** or **Tout aléatoire** in French. You choose the length. The game draws each section's shape, difficulty, and obstacle anew for every cave, even with the same **Plan seed**.
 
 Starting on the first or second screen, every other screen has a steep climb or drop and one obstacle. Each remaining screen has a 50% chance of an obstacle.
+
+## Climb through vertical caves
+
+Select **Vertical caves** or **Grottes verticales**. A cave has rooms instead of screens. Some are taller than the screen, and in a U-turn Pip has to fly back to the left for a while. The small map in the corner shows the whole cave.
+
+Every length brings one new room, and it always comes first. The others follow, from the hardest to the easiest.
+
+| Rooms | The new room | Then |
+| --- | --- | --- |
+| 2 | A shaft straight up | A passage with gentle bends |
+| 3 | A U-turn: up, back to the left, up again | The shaft and the passage |
+| 4 | A steep way down | The three rooms above |
+| 5 | A hall, over one mound and under the next, or the other way round | The four rooms above |
+| 6 | A U-turn on the way down | The five rooms above |
+
+Two caves with the same number of rooms never look the same. Their sizes, slants, bends and scenery change with every cave.
+
+The bends in these rooms are round. Pip can slide along them into the new direction. At a calm speed that costs almost nothing, but a fast slide still hurts.
+
+A new bot can choose this course, but it will crash a lot. Train it on **Open chamber** and **Gentle turns** first. When its flights finish often enough, add one room.
+
+Each room gives nine seconds. If the way through it is longer than 72 units, it gives one more second for every 12 units, or part of them.
 
 ## Design a cave section by section
 
@@ -127,7 +149,7 @@ Return to the scrolling view. The inset tracks the first group pilot or the cham
 
 In a close view, an arrow points to the nearest opening ahead when it is off screen. A narrow display can show just its number, such as **01**. The arrow cannot tell you whether the pilot missed an earlier checkpoint.
 
-The bot's centre must cross each lit band from left to right in order, then cross the finish with HP left before time runs out. After a miss, the pilot must return to the left and try again. Only **First flight** accepts crossings at any height.
+The bot's centre must cross each lit band from left to right in order, then cross the finish with HP left before time runs out. After a miss, the pilot must return to the left and try again. Only **First flight** accepts crossings at any height. In a vertical cave, each band has an arrow instead. It shows which way to cross, because some bands are crossed upwards, downwards, or to the left.
 
 Select **Follow** for a close view. Use the bot's round body to judge wall contact. The ring, glow and map markers are visual aids. A careful touch costs nothing, but Pip is fragile: a clear hit often costs a third of her health, and flying fast straight into a wall ends the flight. Resting on a wall or scraping along it slowly is free, but sliding into something hard costs as much as flying into it.
 

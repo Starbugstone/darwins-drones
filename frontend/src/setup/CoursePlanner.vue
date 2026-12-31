@@ -1,20 +1,21 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, useId, watch } from 'vue'
-import type { CourseSection, Lang, RoutePlan } from '../types'
-import { arrange, difficulties, hazardFor, hazards, minScreens, sectionChoices, shapes, type Action } from './course'
+import type { CourseSection, Lang, RoomPlan, RoutePlan } from '../types'
+import { arrange, difficulties, hazardFor, hazards, makeRoute, minScreens, routeLength, sectionChoices, shapes, type Action } from './course'
 import HazardIcon from './HazardIcon.vue'
 import PlanControls from './PlanControls.vue'
 import SectionPreview from './SectionPreview.vue'
 import { labels } from './labels'
 
-const props = defineProps<{ route: RoutePlan; sections?: CourseSection[]; lang: Lang; maxScreens: number }>()
-const emit = defineEmits<{ change: [route: RoutePlan, sections?: CourseSection[]] }>()
+const props = defineProps<{ route: RoutePlan | RoomPlan; sections?: CourseSection[]; lang: Lang; maxScreens: number }>()
+const emit = defineEmits<{ change: [route: RoutePlan | RoomPlan, sections?: CourseSection[]] }>()
 const seedText = defineModel<string>('seedText', { required: true })
 const copy = computed(() => labels[props.lang].plan)
 const hazardName = useId() + '-hazard'
 const sketch = ref<HTMLDivElement>()
 const selected = ref(0)
-const index = computed(() => Math.min(selected.value, props.route.screens - 1))
+const length = computed(() => routeLength(props.route))
+const index = computed(() => Math.min(selected.value, length.value - 1))
 const active = computed(() => props.sections?.[index.value])
 const cards = computed(() => sectionChoices(props.route.seed, index.value))
 // A moved section keeps its pick number, but its new position has different
@@ -31,14 +32,14 @@ const edited = computed(() => {
 })
 const hasRandom = computed(() => props.sections?.some(s =>
   s.shape === 'random' || s.difficulty === 'random' || s.hazard === 'random'))
-const previous = shallowRef<{ route: RoutePlan; sections?: CourseSection[]; position: number; replacedBy: number }>()
+const previous = shallowRef<{ route: RoutePlan | RoomPlan; sections?: CourseSection[]; position: number; replacedBy: number }>()
 
 watch(() => props.route.seed, seed => {
   if (previous.value?.route.seed !== seed) selected.value = 0
   if (previous.value?.replacedBy !== seed) previous.value = undefined
 })
 // The simple choice can change the length too. Undo would bring the old one back.
-watch(() => props.route.screens, () => { previous.value = undefined })
+watch(length, () => { previous.value = undefined })
 watch(() => !!props.sections, () => {
   selected.value = 0
   previous.value = undefined
@@ -46,8 +47,8 @@ watch(() => !!props.sections, () => {
 
 function reseed(seed: number) {
   previous.value = { route: props.route, sections: props.sections, position: index.value, replacedBy: seed }
-  const route: RoutePlan = { version: 4, screens: props.route.screens, seed }
-  if (!props.sections) return emit('change', route)
+  const route = makeRoute(props.route.version, seed, length.value)
+  if (!props.sections || route.version === 5) return emit('change', route)
   route.picks = Array(route.screens).fill(0)
   emit('change', route, route.picks.map((_, i) => sectionChoices(seed, i)[0]))
 }
@@ -68,13 +69,14 @@ function describe(section: CourseSection, position: number, name = copy.value.se
 }
 
 function replace(section: CourseSection, pick?: number) {
-  if (!props.sections || !props.route.picks) return
+  const { sections: parts, route } = props
+  if (!parts || route.version === 5 || !route.picks) return
   previous.value = undefined
-  const sections = props.sections.slice()
-  const picks = props.route.picks.slice()
+  const sections = parts.slice()
+  const picks = route.picks.slice()
   sections[index.value] = section
   if (pick !== undefined) picks[index.value] = pick
-  emit('change', { ...props.route, picks }, sections)
+  emit('change', { ...route, picks }, sections)
 }
 
 function edit(key: keyof CourseSection, event: Event) {
@@ -90,13 +92,10 @@ async function visit(position: number) {
 
 function adjust(action: Action) {
   const { route, sections } = props
-  if (action === 'add' && route.screens >= props.maxScreens) return
-  if (action === 'remove' && route.screens <= minScreens) return
+  if (action === 'add' && length.value >= props.maxScreens) return
+  if (action === 'remove' && length.value <= minScreens) return
   previous.value = undefined
-  if (!sections) {
-    const screens = route.screens + (action === 'add' ? 1 : -1)
-    return emit('change', { ...route, screens })
-  }
+  if (!sections || route.version === 5) return emit('change', makeRoute(route.version, route.seed, length.value + (action === 'add' ? 1 : -1)))
   const result = arrange(sections, index.value, action, route)
   if (!result) return
   emit('change', { ...route, screens: result.sections.length, picks: result.picks }, result.sections)
@@ -110,8 +109,8 @@ function adjust(action: Action) {
   <div v-if="sections && active" class="planner">
     <div class="heading">
       <div aria-live="polite">
-        <strong>{{ copy.section }} {{ index + 1 }} / {{ route.screens }}</strong>
-        <span>{{ index === route.screens - 1 ? copy.finish : copy.options }}</span>
+        <strong>{{ copy.section }} {{ index + 1 }} / {{ length }}</strong>
+        <span>{{ index === length - 1 ? copy.finish : copy.options }}</span>
       </div>
       <div class="reorder" role="group" :aria-label="copy.reorder">
         <b>{{ copy.reorder }}</b>
@@ -166,7 +165,7 @@ function adjust(action: Action) {
       <button type="button" data-testid="route-previous" :disabled="index === 0" @click="visit(index - 1)">
         ← {{ copy.previous }}
       </button>
-      <button type="button" data-testid="route-next" :disabled="index === route.screens - 1" @click="visit(index + 1)">
+      <button type="button" data-testid="route-next" :disabled="index === length - 1" @click="visit(index + 1)">
         {{ copy.next }} →
       </button>
     </div>
