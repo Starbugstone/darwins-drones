@@ -17,15 +17,12 @@ use Symfony\Component\Uid\Uuid;
 class WaitingEmail
 {
     public const SIGN_UP = 'sign_up';
+    public const NEW_PASSWORD = 'new_password';
+    public const PASSWORD_CHANGED = 'password_changed';
+    public const FOR_PLAYERS = [self::NEW_PASSWORD, self::PASSWORD_CHANGED];
 
     #[ORM\Id, ORM\Column(type: UuidType::NAME)]
     public readonly Uuid $id;
-
-    #[ORM\Column(length: 20)]
-    public readonly string $kind;
-
-    #[ORM\Column(length: 180)]
-    public readonly string $recipient;
 
     #[ORM\Column]
     public readonly \DateTimeImmutable $createdAt;
@@ -42,14 +39,15 @@ class WaitingEmail
     public readonly int $unfinished;
 
     public function __construct(
-        /** If it goes, its emails go too. The column may be empty, because a later kind has no sign-up. */
-        #[ORM\ManyToOne, ORM\JoinColumn(onDelete: 'CASCADE')] public readonly SignUp $signUp,
+        /** One of the above. */
+        #[ORM\Column(length: 20)] public readonly string $kind,
+        #[ORM\Column(length: 180)] public readonly string $recipient,
         /** en or fr. */
         #[ORM\Column(length: 2)] public readonly string $lang,
+        /** Only SIGN_UP has one. If it goes, its emails go too. */
+        #[ORM\ManyToOne, ORM\JoinColumn(onDelete: 'CASCADE')] public readonly ?SignUp $signUp = null,
     ) {
         $this->id = Uuid::v4();
-        $this->kind = self::SIGN_UP;
-        $this->recipient = $signUp->email;
         $this->createdAt = $this->nextTryAt = new \DateTimeImmutable();
         $this->refusals = $this->unfinished = 0;
     }

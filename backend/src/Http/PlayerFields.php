@@ -16,6 +16,7 @@ final class PlayerFields
     /** Any text without a null byte. It may still be empty or wrong, so the route checks it. */
     private const TEXT = '[^\\x00]{0,1024}';
     private const CREDENTIALS = ['email' => self::TEXT, 'password' => self::TEXT];
+    private const LANG = 'en|fr';
     private const TOKEN = '[0-9a-f]{1,32}\\.[A-Za-z0-9_-]{43}\\.[A-Za-z0-9_-]{40,80}';
     /** From a link in an email. One that a mail program has cut short must get in too, so that the player hears about the link. */
     private const LINK = '[A-Za-z0-9_-]{0,64}';
@@ -34,8 +35,10 @@ final class PlayerFields
         'api_session' => [],
         'api_sign_in' => self::CREDENTIALS,
         'api_sign_out' => [],
-        'api_sign_up' => self::CREDENTIALS + ['lang' => 'en|fr'],
+        'api_sign_up' => self::CREDENTIALS + ['lang' => self::LANG],
         'api_confirm' => ['token' => self::LINK, 'password' => self::TEXT],
+        'api_ask_new_password' => ['email' => self::TEXT, 'lang' => self::LANG],
+        'api_new_password' => ['token' => self::LINK, 'password' => self::TEXT, 'lang' => self::LANG],
     ];
 
     /** Errors have one form for every route. See Problem. */
@@ -46,5 +49,7 @@ final class PlayerFields
         'api_sign_out' => self::SIGNED_OUT,
         'api_sign_up' => ['status' => 'unconfirmed'],
         'api_confirm' => self::SESSION,
+        'api_ask_new_password' => ['status' => 'requested'],
+        'api_new_password' => ['status' => 'changed'],
     ];
 }

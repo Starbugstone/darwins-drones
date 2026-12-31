@@ -12,6 +12,7 @@ use Symfony\Component\Uid\Uuid;
 final class LinkToken
 {
     public const CONFIRM = 'confirm';
+    public const NEW_PASSWORD = 'new-password';
     /** Half of a SHA-256. With the ID, that gives 43 characters, and the last one is always a letter or a digit. Some mail programs leave out a dash at the end of a link. */
     private const SIGNATURE = 16;
 
@@ -19,23 +20,34 @@ final class LinkToken
     {
     }
 
-    /** @param string $purpose what the link is for, so that it can't be used for anything else */
-    public function make(string $purpose, Uuid $id): string
+    /**
+     * @param string $purpose what the link is for, so that it can't be used for anything else
+     * @param string $state   what has to stay the same until the link is opened. The token doesn't show it.
+     */
+    public function make(string $purpose, Uuid $id, #[\SensitiveParameter] string $state = ''): string
     {
-        return $this->sign($purpose, $id->toBinary());
+        return $this->sign($purpose, $id->toBinary(), $state);
     }
 
-    /** The ID, or null if this server didn't make the token for this purpose. */
-    public function read(string $purpose, #[\SensitiveParameter] string $token): ?Uuid
+    /** The ID, or null if this server didn't make the token for this purpose and state. */
+    public function read(string $purpose, #[\SensitiveParameter] string $token, #[\SensitiveParameter] string $state = ''): ?Uuid
+    {
+        $id = self::id($token);
+
+        return $id && hash_equals($this->sign($purpose, $id->toBinary(), $state), $token) ? $id : null;
+    }
+
+    /** Anyone can write any ID. Use this only to look up the state, then call read(). */
+    public static function id(#[\SensitiveParameter] string $token): ?Uuid
     {
         $id = substr((string) base64_decode(strtr($token, '-_', '+/'), true), 0, 16);
 
-        return 16 === \strlen($id) && hash_equals($this->sign($purpose, $id), $token) ? Uuid::fromBinary($id) : null;
+        return 16 === \strlen($id) ? Uuid::fromBinary($id) : null;
     }
 
-    private function sign(string $purpose, string $id): string
+    private function sign(string $purpose, string $id, string $state): string
     {
-        $signature = substr(hash_hmac('sha256', "link:$purpose:$id", $this->secret, true), 0, self::SIGNATURE);
+        $signature = substr(hash_hmac('sha256', "link:$purpose:$id$state", $this->secret, true), 0, self::SIGNATURE);
 
         return rtrim(strtr(base64_encode($id.$signature), '+/', '-_'), '=');
     }

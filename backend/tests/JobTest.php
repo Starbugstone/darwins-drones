@@ -57,16 +57,17 @@ final class JobTest extends OnAHost
     public function testTheOwnerSeesThatEmailsDoNotLeave(): void
     {
         self::console('one', 'app:work');
-        foreach (['0:59', '1:01', '25:00'] as $age) {
-            self::database()->exec("INSERT INTO upgrades.waiting_email (id, kind, recipient, lang, created_at, next_try_at) VALUES (UNHEX(MD5('$age')), 'later', 'pip@example.test', 'en', UTC_TIMESTAMP() - INTERVAL '$age' HOUR_MINUTE, UTC_TIMESTAMP())");
+        // A link for a new password goes after an hour, so the owner has to hear about it sooner.
+        foreach (['0:59' => 'later', '1:01' => 'later', '0:14' => 'new_password', '0:16' => 'new_password'] as $age => $kind) {
+            self::database()->exec("INSERT INTO upgrades.waiting_email (id, kind, recipient, lang, created_at, next_try_at) VALUES (UNHEX(MD5('$age')), '$kind', 'pip@example.test', 'en', UTC_TIMESTAMP() - INTERVAL '$age' HOUR_MINUTE, UTC_TIMESTAMP())");
         }
         [$exit, $text] = self::console('one', 'app:check');
         self::assertSame(0, $exit);
-        self::assertStringEndsWith("\n  WARNING: Emails that wait for more than an hour: 2. The last line of logs/job.log says why.\nReady, but ask about the warning first.", $text);
+        self::assertStringEndsWith("\n  WARNING: Emails that wait for too long: 2. The last line of logs/job.log says why.\nReady, but ask about the warning first.", $text);
         self::assertStringNotContainsString('pip@', $text);
         // A wrong address is refused for a day. One or two of them are no reason to worry, but many can mean the site.
         self::database()->exec('UPDATE upgrades.waiting_email SET refusals = 1');
-        $says = 'Emails that the mail server has refused for more than an hour: %d. A few can have a wrong address. If it refuses all of them, ask the mail provider.';
+        $says = 'Emails that the mail server keeps refusing: %d. A few can have a wrong address. If it refuses all of them, ask the mail provider.';
         self::assertStringEndsWith("\n  ".\sprintf($says, 2)."\nReady.", self::console('one', 'app:check')[1]);
         self::database()->exec("INSERT INTO upgrades.waiting_email (id, kind, recipient, lang, created_at, next_try_at, refusals) SELECT UNHEX(MD5(seq)), 'later', 'pip@example.test', 'en', UTC_TIMESTAMP() - INTERVAL 2 HOUR, UTC_TIMESTAMP(), 1 FROM upgrades.seq_1_to_3");
         self::assertStringEndsWith("\n  WARNING: ".\sprintf($says, 5)."\nReady, but ask about the warning first.", self::console('one', 'app:check')[1]);

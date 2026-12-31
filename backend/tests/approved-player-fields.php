@@ -43,4 +43,12 @@ return [
     'api_confirm sends user.id: [0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}',
     'api_confirm sends user.email: [^\\s<>"@]{1,178}@[^\\s<>"@]{1,178}',
     'api_confirm sends csrfToken: [0-9a-f]{1,32}\\.[A-Za-z0-9_-]{43}\\.[A-Za-z0-9_-]{40,80}',
+    // Asking for a new password, and the page behind the link in that email.
+    'api_ask_new_password accepts email: [^\\x00]{0,1024}',
+    'api_ask_new_password accepts lang: en|fr',
+    'api_ask_new_password sends status: requested',
+    'api_new_password accepts token: [A-Za-z0-9_-]{0,64}',
+    'api_new_password accepts password: [^\\x00]{0,1024}',
+    'api_new_password accepts lang: en|fr',
+    'api_new_password sends status: changed',
 ];

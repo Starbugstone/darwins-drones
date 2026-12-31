@@ -33,7 +33,7 @@ final class SignUps
         $signUp = new SignUp($email, $this->hashers->getPasswordHasher(Player::class)->hash($password));
         $this->entities->wrapInTransaction(function () use ($signUp, $lang, $keep): void {
             $this->entities->persist($signUp);
-            $this->entities->persist(new WaitingEmail($signUp, $lang));
+            $this->entities->persist(new WaitingEmail(WaitingEmail::SIGN_UP, $signUp->email, $lang, $signUp));
             $this->entities->flush();
             $keep || $this->entities->createQuery('DELETE FROM App\Entity\SignUp s WHERE s.id = :id')->setParameter('id', $signUp->id, UuidType::NAME)->execute();
         });

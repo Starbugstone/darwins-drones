@@ -50,6 +50,8 @@ Release 6 has to widen the gate before a pilot can enter or a result can leave:
 | `GET /api/session` | | Who is signed in |
 | `POST /api/account` | `{email, password, lang}` | 202 and `{status: "unconfirmed"}`. Sends an email and signs nobody in. `lang` is `en` or `fr`. |
 | `POST /api/account/confirmation` | `{token, password}` | Confirms the address and signs in |
+| `POST /api/password-reset` | `{email, lang}` | 202 and `{status: "requested"}`. Sends a link if the address has an account. |
+| `PUT /api/password-reset` | `{token, password, lang}` | `{status: "changed"}`. Signs the player out everywhere, and nobody in. `lang` is for the email that says so. |
 | `POST /api/session` | `{email, password}` | Signs in |
 | `DELETE /api/session` | | Signs out this browser |
 
@@ -65,7 +67,7 @@ Every error has the form `{"error": {"code", "message"}}`. Choose what to tell t
 | 401 | `invalid_credentials` |
 | 403 | `invalid_csrf`, also for a request from another site. `wrong_password` |
 | 404, 405 | `not_found`, `method_not_allowed` |
-| 410 | `link_expired`: the link was already used, is too old or isn't complete |
+| 410 | `link_expired`: the link was already used, is too old or isn't complete. For a new password, also if the password has changed since. |
 | 422 | `invalid_email`, `password_too_short` |
 | 429 | `too_many_attempts`. `Retry-After` says how many seconds to wait. |
 | 500 | `server_error` |
@@ -85,7 +87,8 @@ Every error has the form `{"error": {"code", "message"}}`. Choose what to tell t
 | Password | At least 12 characters |
 | Sign-in attempts | 5 a minute for one email address and visitor, 25 a minute for one visitor |
 | Sign-ups | 5 an hour for one visitor. For one mailbox, 3 an hour and 10 a day are kept. |
-| Links | 25 tries a minute for one visitor, 5 passwords a minute for one link |
+| Requests for a new password | 5 an hour for one visitor. For one address, 3 an hour and 10 a day are kept. |
+| Links | 25 tries a minute for one visitor, 5 passwords a minute for one link that confirms an address |
 | Emails | `EMAILS_PER_HOUR` for the whole site, 50 if it isn't set. Sign-ups can use four fifths of them. It isn't strict: at 50, almost 80 can leave within some hours. So set at most half of what the host allows. |
 | Session | Ends when the browser closes, or 12 hours after its last use |
 
@@ -101,33 +104,48 @@ php bin/console app:player:role player@example.test admin
 
 **Deleting a player, or changing their role or password, ends all their sessions at once.** A session only says who signed in, and the server reads that player again on every request.
 
-These parts are missing, so accounts must stay off on a host: a forgotten password, changing it, account deletion and export, and every screen for the player.
+These parts are missing, so accounts must stay off on a host: changing the password while signed in, account deletion and export, and every screen for the player.
+
+### A forgotten password
+
+**The answer is the same for every address**, as for a sign-up. The request only adds an email to the table. `app:work` looks up the address, and deletes the request within about a minute if it has no account.
+
+**The arrival of a stranger's own emails can still give a hint.** The stranger asks for a link for themselves, three times for someone else, then for themselves again. If the other address has an account, three more emails leave in between, so the stranger's two arrive further apart. It isn't silent, because the owner of that address gets those three emails.
+
+**Nothing in the database can open an account.** No table holds the link. Its token has the player's ID and the time of the request, signed with `APP_SECRET` together with the present address and password. So it ends after an hour, and as soon as one of the two changes. That is also why it works only once, and why a new password ends every other link.
+
+- **After the change, the player gets a second email.** It says what to do if it was somebody else.
+- **Sign-ups can't use up a player's tries, or keep these emails waiting.** They have counts of their own, leave first, and can use the last fifth of an hour's emails.
+- **Only the exact address counts, unlike for sign-ups.** Nothing is sent to `pip+1@example.com` unless it has an account. If it counted as `pip@example.com`, a stranger could use up that player's tries, and no email would arrive.
+- **A stranger who knows the address can still use up its ten requests a day.** Its owner gets those ten links, but no other one until the next day. Without that limit, the stranger could fill the mailbox instead.
 
 ### Emails
 
-**A request only adds an email to the table `waiting_email`. `app:work` sends it.** So a slow mail server holds up no visitor, and the time an answer takes doesn't tell whether an address has an account. While accounts are closed, the command only deletes old sign-ups. If something is wrong, it prints one line without an address, a link or a password, whatever the mail server said. `bin/local up` runs it every five seconds. On a host, [the control files](../docs/deployment.md#the-servers-job) start it every minute.
+**A request only adds an email to the table `waiting_email`. `app:work` sends it.** So a slow mail server holds up no visitor, and the time an answer takes doesn't tell whether an address has an account. While accounts are closed, the command only deletes [what is too old](#the-job). If something is wrong, it prints one line without an address, a link or a password, whatever the mail server said. `bin/local up` runs it every five seconds. On a host, [the control files](../docs/deployment.md#the-servers-job) start it every minute.
 
 [Letters.php](src/Email/Letters.php) holds every text, in English and French. They are plain text with one link.
 
-- **The link leads to `#/confirm/TOKEN` in the game.** The token holds the ID of the sign-up, signed with `APP_SECRET`, so nobody can read a working link in the database. It works once, for a day. Opening it changes nothing by itself, because mail scanners open links too.
-- **If the address already has an account, its email says so instead.** The sign-up then goes, because nobody could confirm it. Its text already offers a new password, so accounts can only open once that works. The page can't tell the difference, only the mailbox can.
+- **The link leads to `#/confirm/TOKEN` or `#/new-password/TOKEN` in the game.** The first token holds the ID of the sign-up, signed with `APP_SECRET`, so nobody can read a working link in the database. It works once, for a day. The second is [described above](#a-forgotten-password). Opening it changes nothing by itself, because mail scanners open links too.
+- **If the address already has an account, its email says so instead.** The sign-up then goes, because nobody could confirm it. It also says that the player can choose a new password in the game. The page can't tell the difference, only the mailbox can.
 - **The site's own address comes from the name of its folder**, as in [target.php](../scripts/o2switch/target.php). Never take the host name of a request, because its sender chooses it. Any other place needs `SITE_URL`.
-- **The last fifth of an hour's emails is for players who have an account**, such as for a new password. Otherwise false sign-ups could keep them out. Nothing uses it yet.
-- **A stranger can use up the ten emails that a mailbox gets in a day.** Its owner then gets no link until the next day. Without that limit, the stranger could fill the mailbox instead.
+- **The last fifth of an hour's emails is for players who have an account**, such as for a new password. Otherwise false sign-ups could keep them out.
+- **A stranger can use up the ten emails for sign-ups that a mailbox gets in a day.** Its owner then can't sign up until the next day. Without that limit, the stranger could fill the mailbox instead. Links for a new password have [a count of their own](#a-forgotten-password), also ten a day, and each new password sends one more email.
 - **About eight visitors can use up an hour's emails for sign-ups.** New players then wait for theirs until the next hour. The addresses often needn't even work, because many mail servers take an email first and send it back later.
+- **About five visitors with nine accounts between them can use up all 50 emails of an hour**, the players' fifth too. Each request can send a link, and then the email about the change. A player who asks in that hour may get no link, and has to ask again. All of a visitor's requests already count together, whatever the address. Keeping a share for players who had no email that day would only cost the strangers a few more accounts. A higher `EMAILS_PER_HOUR` helps, if the host allows it.
 
 No failure repeats an email without end:
 
 | What happened | What the server does |
 | --- | --- |
-| It can't connect, or the mail server refuses the sign-in or `MAIL_FROM` | Every email waits, and keeps its place. |
-| The mail server refuses this email, or the connection breaks before it has all of it. So the email hasn't arrived. | It tries again after 1, 5, 30 and 120 minutes, then every two hours. The email goes with its sign-up, after a day. |
-| It refuses five recipients in a row | The run ends. The others keep their place until the next one, a minute later. |
+| It can't connect, or the mail server refuses the sign-in or `MAIL_FROM` | Every email waits, and keeps its place. One that is too old still goes: a link for a new password after an hour, the email about a changed password after a day, and a sign-up with its email after a day. |
+| The mail server refuses this email, or the connection breaks before it has all of it. So the email hasn't arrived. | It tries again after 1, 5, 30 and 120 minutes, then every two hours. It goes at the same age as above. |
+| It refuses five recipients in a row, or the connection breaks | The others keep their place until the next run, a minute later. This ends only the turn of the players or that of the sign-ups, never both. |
+| It gives no answer for ten seconds, or for a minute at the end of an email | The connection counts as broken. No run starts an email after 30 seconds, so after a whole minute the sign-ups wait for the next run. |
 | The connection or the command stops at the end of the email, so it may have arrived | It sends the email once more, after ten minutes at the earliest. Never a third time. The `Message-ID` stays the same, so a mailbox can tell. |
 
 **A refusal never deletes an email, whatever its number.** It can mean that the address is wrong, but also that the host has stopped the whole mail account. Nobody would get the lost emails back.
 
-**A few false sign-ups can't stop the others.** An email that was refused comes after all that weren't, and among equals the one that has waited longest comes first. So each false address takes one of the five places in a run once, before anyone who signed up after it. Many mail servers look at the sender only once they know a recipient. If one refuses an email, the server therefore asks it about `MAIL_FROM` too. If it refuses that as well and has taken nothing in this run, the email waits for ten minutes and keeps its place.
+**A few false sign-ups can't stop the others.** Players come before sign-ups. In each group, an email that was refused comes after all that weren't, and among equals the one that has waited longest comes first. So each false address takes one of the five places in a run once, before anyone who signed up after it. Many mail servers look at the sender only once they know a recipient. If one refuses an email, the server therefore asks it about `MAIL_FROM` too. If it refuses that as well and has taken nothing in this run, the email waits for ten minutes and keeps its place.
 
 The server notes each try before it sends, so this also holds if the computer is switched off in between. Only an email that has arrived, or may have, counts for `EMAILS_PER_HOUR`. Otherwise two visitors could stop every sign-up with addresses that don't exist.
 
@@ -136,23 +154,33 @@ The server notes each try before it sends, so this also holds if the computer is
 `app:work` runs every minute, one run at a time. This is what it does, in this order:
 
 1. It notes that it runs, in `shared/server/job`. `app:check` reads that note and says whether the job runs. If the note can't be written, the disk may be full. The limits couldn't count then, so no email leaves.
-2. It deletes sign-ups that are older than a day, and once an hour the counts and sessions that have ended, and files that a stopped run has left behind. All of these are about players or visitors, so they go while accounts are closed too.
+2. It deletes sign-ups that are older than a day, and emails about passwords that are no longer of use. Once an hour, it also deletes the counts and sessions that have ended, and files that a stopped run has left behind. All of these are about players or visitors, so they go while accounts are closed too.
 3. If accounts are open, it sends the emails.
 
-No answer of the database may take longer than ten seconds. The host stops a run after 110 seconds, so two runs never have the same email. `app:check` also warns about emails that wait for more than an hour.
+No answer of the database may take longer than ten seconds. The host stops a run after 110 seconds, so two runs never have the same email. `app:check` also warns about emails that wait for more than an hour, and about links for a new password after 15 minutes, because they go after an hour.
+
+An earlier release leaves emails of a kind that it doesn't know. After a rollback to one from before the links for a new password, `app:check` can warn about them although `logs/job.log` says nothing. Nothing is wrong then, and the newer release sends or deletes them.
 
 **The control files look for `src/Command/WorkCommand.php` in the release that is online.** Don't move or rename it. A release without this file has no job.
 
-### The page behind the link
+### The pages behind the links
 
-It comes later, with the other screens. Until then, the game shows its start page for this address and drops the token. The page has to:
+They come later, with the other screens. Until then, the game shows its start page for these addresses and drops the token. **Both pages have to remove the token from the address at once**, with `router.replace`, before they load or ask for anything. Otherwise the link stays in the browser's history. Keep the token in memory only.
 
-1. **Remove the token from the address at once**, with `router.replace`, before it loads or asks for anything. Otherwise the link stays in the browser's history. Keep the token in memory only.
-2. Ask for the password that the player chose for this sign-up. Say so, because someone who signed up twice has two.
-3. Get the session first, for its `csrfToken`, then send the token and the password together. The player is then signed in. Whoever was signed in before in this browser is signed out.
-4. Tell these answers apart. After `wrong_password`, ask again. After `link_expired`, offer to sign in or to sign up again. After `too_many_attempts`, say how long to wait.
+The page that confirms an address, `#/confirm/TOKEN`:
 
-After a sign-up, the game can only say that an email is on its way. It never knows whether the address already has an account.
+1. Ask for the password that the player chose for this sign-up. Say so, because someone who signed up twice has two.
+2. Get the session first, for its `csrfToken`, then send the token and the password together. The player is then signed in. Whoever was signed in before in this browser is signed out.
+3. Tell these answers apart. After `wrong_password`, ask again. After `link_expired`, offer to sign in or to sign up again. After `too_many_attempts`, say how long to wait.
+
+The page for a new password, `#/new-password/TOKEN`:
+
+1. Ask for a new password of at least 12 characters. The page can't say whose it is, because it never learns the address.
+2. Get the session first, for its `csrfToken`, then send the token, the password and the language together.
+3. After `changed`, say that the player is now signed out everywhere, and offer to sign in. Get the session again before that, because this browser may have been signed in too.
+4. Tell these answers apart. After `password_too_short`, ask again. The link still works. After `link_expired`, offer to ask for another link. After `too_many_attempts`, say how long to wait.
+
+After a sign-up, the game can only say that an email is on its way. After a request for a new password, it can only say that one is on its way if the address has an account. It never knows more, and must not guess.
 
 ### Room for the admin section
 

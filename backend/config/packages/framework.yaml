@@ -34,6 +34,9 @@ framework:
         sign_up_visitor: { policy: sliding_window, limit: 5, interval: '1 hour' }
         sign_up_address_hour: { policy: sliding_window, limit: 3, interval: '1 hour' }
         sign_up_address_day: { policy: sliding_window, limit: 10, interval: '1 day' }
+        new_password_visitor: { policy: sliding_window, limit: 5, interval: '1 hour' }
+        new_password_address_hour: { policy: sliding_window, limit: 3, interval: '1 hour' }
+        new_password_address_day: { policy: sliding_window, limit: 10, interval: '1 day' }
         link_visitor: { policy: fixed_window, limit: 25, interval: '1 minute' }
         link_password: { policy: fixed_window, limit: 5, interval: '1 minute' }
         emails: { policy: sliding_window, limit: '%env(int:EMAILS_PER_HOUR)%', interval: '1 hour' }
