@@ -222,11 +222,15 @@ it('measures the way between two taps on the glass, also on a page that is zoome
   const { clock, opens, press, close } = guarded()
   const view = (scale: number, offsetLeft = 0, offsetTop = 0) => vi.stubGlobal('visualViewport', { scale, offsetLeft, offsetTop })
   view(3, 100, 200)
+  page.covered = [[200, 300, 240, 320]]
   await opens([130, 230])
   clock.pass(120)
   // 40 px of the page are 120 px for the finger. 20 px are 60.
   expect(press([170, 230])).toBe('taken')
   expect(press([150, 230])).toBe('stopped')
+  // The place of a covered button is one on the page. On the glass, these numbers belong to another spot.
+  expect(press([220, 310])).toBe('stopped')
+  expect(press([175, 303])).toBe('taken')
   // The player moved the zoomed page. The same place on the glass is another one on the page.
   view(3, 180, 200)
   expect(press([210, 230])).toBe('stopped')

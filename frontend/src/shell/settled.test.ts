@@ -49,95 +49,88 @@ it('takes the first press on a page that has just opened', async () => {
   expect(settled()).toBe(false)
 })
 
-// The first tap changes the buttons and the page freezes some time later. The second tap comes when it can answer again,
-// before its overdue timer or after it.
-const starts = [...Array.from({ length: settling / 50 }, (_, i) => i * 50), settling - 1]
-it.each(starts)('takes no tap that waited behind a freeze, %i ms after other buttons have come', async at => {
-  for (const freeze of [150, 350, 700, 2600, 60_000]) for (const timerFirst of [false, true]) {
-    // A short freeze makes a tap too early by 100 ms at most.
-    if (freeze === 150 && at >= settling - 100) continue
-    const { settled, change } = buttons('compare,next')
-    await change('next')
-    clock.pass(at)
-    clock.freeze(freeze)
-    if (timerFirst) clock.next()
-    const order = freeze + ' ms, ' + (timerFirst ? 'after' : 'before') + ' the timer'
-    // The browser hands the press over first and the click a moment later.
-    expect(settled(), 'press, ' + order).toBe(false)
-    clock.pass(20)
-    expect(settled(), 'click, ' + order).toBe(false)
-    // The next one is meant.
-    clock.pass(settling)
-    expect(settled(), order).toBe(true)
-  }
-})
-
-it.each([0, 50, 100, 200, 300, 350, 399])('takes no tap that waited behind any of several short freezes in a row, from %i ms on', async at => {
-  for (const freeze of [110, 150, 250]) for (const timerFirst of [false, true]) {
-    const { settled, change } = buttons('compare,next')
-    await change('next')
-    const changed = performance.now()
-    clock.pass(at)
-    // A tap that waits behind a freeze was made after it began. Later than this it was meant for the new button.
-    for (let i = 1; performance.now() - changed < settling - 100; i++) {
-      clock.freeze(freeze)
-      if (timerFirst) clock.next()
-      expect(settled(), `freeze ${i} of ${freeze} ms, ${timerFirst ? 'after' : 'before'} the timer`).toBe(false)
-      if (!timerFirst) clock.next()
-    }
-    clock.pass(settling)
-    expect(settled()).toBe(true)
-  }
-})
-
-/** A page that can do nothing for `busy` ms, then runs for `free` ms, again and again. Someone presses all the time.
- * Returns how long after the change a press counts. */
-async function wait(busy: number, free: number) {
+/** A page that freezes at these times, counted from the moment its buttons change. `to` lets it run until then. The timers
+ * that a freeze has held up run as soon as it ends, before a press that waited for the same moment or after it. */
+async function page(...freezes: [start: number, length: number][]) {
   const timers = new Map<number, { at: number; run: () => void }>()
-  let time = 1000, count = 0
-  vi.stubGlobal('setTimeout', (run: () => void, ms: number) => {
-    timers.set(++count, { at: time + ms, run })
-    return count
-  })
+  let time = 0, count = 0
+  vi.stubGlobal('setTimeout', (run: () => void, ms: number) => timers.set(++count, { at: time + ms, run }) && count)
   vi.stubGlobal('clearTimeout', (id: number) => timers.delete(id))
-  vi.spyOn(performance, 'now').mockImplementation(() => time)
-  const { settled, change } = buttons('pause')
-  await change('resume,stop')
-  while (time < 6000) {
-    time += busy
-    // The press that waited goes first, then the timers that are overdue.
-    for (let i = 0; i <= free; i += 5) {
-      if (settled()) return time - 1000
-      for (const [id, { at, run }] of timers) if (at <= time && timers.delete(id)) run()
-      if (settled()) return time - 1000
-      if (i < free) time += 5
+  vi.spyOn(performance, 'now').mockImplementation(() => 1000 + time)
+  const { settled, change } = buttons('compare,next')
+  await change('next')
+  const awake = (at: number) => freezes.reduce((at, [start, length]) => at > start && at < start + length ? start + length : at, at)
+  return { settled, to(end: number, timersFirst = true) {
+    for (const [id, { at, run }] of timers) {
+      if (awake(at) > end || awake(at) === end && !timersFirst) continue
+      timers.delete(id)
+      time = Math.max(time, awake(at))
+      run()
     }
+    time = end
+  } }
+}
+/** The browser hands over a press that waited up to 300 ms after the freeze. Of a mouse, the press can come at once and the
+ * click later. */
+const arrivals = [0, 1, 20, 50, 100, 150, 200, 250, 300].flatMap(late => [true, false].map(timersFirst => [late, timersFirst] as const))
+const words = (late: number, timersFirst: boolean) => `${late} ms after the freeze, ${timersFirst ? 'after' : 'before'} the timer`
+
+const starts = [...Array.from({ length: settling / 50 }, (_, i) => i * 50), settling - 1]
+it.each(starts)('takes no tap made in the first half second that waited behind a freeze from %i ms on', async start => {
+  for (const length of [110, 150, 250, 350, 700, 2600, 60_000]) for (const [late, timersFirst] of arrivals) {
+    const { settled, to } = await page([start, length])
+    to(start + length + late, timersFirst)
+    expect(settled(), length + ' ms, ' + words(late, timersFirst)).toBe(false)
+    // The next one is meant.
+    to(start + length + late + settling)
+    expect(settled(), length + ' ms').toBe(true)
+  }
+})
+
+it.each([1, 40, 100, 170, 250, 290])('takes no such tap when the page freezes again %i ms later, before the tap has arrived', async run => {
+  for (const start of [0, 200, 450, 499]) for (const length of [150, 700, 2600]) for (const second of [110, 400, 1500]) for (const timersFirst of [true, false]) {
+    const again = start + length + run, { settled, to } = await page([start, length], [again, second])
+    to(again + second, timersFirst)
+    expect(settled(), [start, length, second, timersFirst].join()).toBe(false)
+  }
+})
+
+it.each([250, 320, 345])('takes no tap from a second freeze, %i ms after the first one showed the new buttons', async run => {
+  for (const length of [150, 700, 2000]) for (const [late, timersFirst] of arrivals) {
+    const { settled, to } = await page([0, 2600], [2600 + run, length])
+    to(2600 + run + length + late, timersFirst)
+    expect(settled(), length + ' ms, ' + words(late, timersFirst)).toBe(false)
+  }
+})
+
+/** How long after the change a press counts, on a page that is busy for `busy` ms and then free for `free` ms all the time. */
+async function wait(busy: number, free: number, timersFirst = true) {
+  const { settled, to } = await page(...Array.from({ length: 30 }, (_, i) => [i * (busy + free), busy] as [number, number]))
+  for (let time = 0; time < 30 * (busy + free); time += 5) {
+    const into = time % (busy + free)
+    // No press arrives during a freeze.
+    if (into && into < busy) continue
+    to(time, timersFirst)
+    if (settled()) return time
   }
 }
 
-// Each limit is what the first rule needed, which counted at most 100 ms of every freeze. A phone that is slow all the time must not
-// keep its player waiting for longer.
+// The first rule counted at most 100 ms of each freeze. This one needs no longer once a picture takes a sixth of a second, and
+// less from 0.3 s on. Below that, a tap can still be on its way when the first rule already took it.
 it.each([
-  [60, 5, 515], [90, 20, 545], [100, 5, 525], [100, 30, 625], [110, 5, 575], [120, 10, 645], [120, 30, 725], [120, 50, 630], [140, 30, 825],
-  [150, 20, 835], [170, 5, 875], [200, 10, 1045], [250, 30, 1375], [300, 5, 1525], [400, 20, 2085],
-])('takes a press on a page that is busy for %i ms and free for %i, after %i ms at most', async (busy, free, most) => {
-  expect(await wait(busy, free)).toBeLessThanOrEqual(most)
+  [60, 5, 515, 520], [110, 5, 685, 1030], [140, 20, 785, 1100], [170, 5, 1045, 1045], [200, 5, 1225, 1225], [250, 5, 1525, 1525],
+  [300, 5, 1825, 1520], [400, 5, 2425, 1615], [600, 20, 3085, 2460], [900, 5, 5425, 3615], [900, 50, 4705, 2830],
+])('takes a press soon on a slow page: %i ms busy, %i ms free, once after %i ms, now after %i', async (busy, free, _before, now) => {
+  // Before or after the overdue timer makes no difference.
+  for (const timersFirst of [true, false]) expect(await wait(busy, free, timersFirst)).toBeLessThanOrEqual(now)
 })
 
-it('takes no tap from a second freeze that began soon after the first one had ended', async () => {
-  for (const freeze of [150, 700]) {
-    const { settled, change } = buttons('pause,stop')
-    await change('next')
-    clock.freeze(2600)
-    clock.next()
-    // The new button has been in sight for only a quarter of a second.
-    clock.pass(250)
-    clock.freeze(freeze)
-    expect(settled(), String(freeze)).toBe(false)
-    clock.next()
-    clock.pass(settling)
-    expect(settled(), String(freeze)).toBe(true)
-  }
+it('always takes a press in the end, with the slow timers of a hidden tab or after a night in a pocket', async () => {
+  expect(await wait(995, 5)).toBeLessThanOrEqual(4000)
+  expect(await wait(59_995, 5)).toBeLessThanOrEqual(240_000)
+  const { settled, to } = await page([30, 3e7])
+  to(30 + 3e7 + 400)
+  expect(settled()).toBe(true)
 })
 
 it('starts again when the page freezes before it can show the new buttons', async () => {
@@ -145,7 +138,7 @@ it('starts again when the page freezes before it can show the new buttons', asyn
   await change('next')
   clock.freeze(2600)
   clock.next()
-  for (const gap of [100, 200, 99]) {
+  for (const gap of [100, 200, 49]) {
     clock.pass(gap)
     expect(settled()).toBe(false)
   }

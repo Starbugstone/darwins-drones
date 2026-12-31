@@ -9,7 +9,7 @@ import Sheet from './Sheet.vue'
 useBrowserTemplate(Sheet, new URL('./Sheet.vue', import.meta.url))
 let clock: ReturnType<typeof useClock>
 beforeEach(() => {
-  vi.stubGlobal('document', { body: {}, activeElement: null, getElementById: () => null, querySelector: () => null })
+  vi.stubGlobal('document', { body: {}, activeElement: null, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] })
   clock = useClock()
 })
 afterEach(() => {

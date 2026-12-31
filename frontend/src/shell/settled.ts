@@ -4,42 +4,44 @@ import { onScopeDispose, watch } from 'vue'
 export const settling = 500
 /** A page that needs longer than this to answer is frozen, and presses wait behind the freeze. */
 const freeze = 100
+/** A press that waited can still be on its way for this long after the freeze. */
+const late = 300
+/** On a page that froze at once, the new buttons must have been in sight for this long. */
+const seen = 350
+/** How often the page shows that it answers. */
+const beat = 25
 
 /** Whether the buttons had stood still for half a second before a press. Otherwise a second tap could press the
  * button that has just taken the first one's place. `layout` names what stands there. It's empty while nothing
  * can be pressed, because the first buttons of all took nobody's place. With `now`, they stand there from the start
  * and may already have come under a finger.
  *
- * A press that waited behind a freeze can be as old as the freeze. So after one, only the time before it counts, until the
- * timer has run on time again: the browser hands the waiting press over before that. The press's own time would tell
- * too, but in Safari that clock can drift far from the page's on a page that stays open. */
+ * A timer keeps watch, because a press can't tell how long it has waited. Its own time would, but in Safari that clock can
+ * drift far from the page's on a page that stays open. */
 export function useSettled(layout: () => string, now = false) {
-  let changed = 0, since = 0, last = 0, late = false, timer: ReturnType<typeof setTimeout> | undefined
-  /** Whether half a second has passed. After a long freeze it must have passed before that freeze. A short one counts for
-   * 100 ms, or a phone that is slow all the time would keep its player waiting. */
-  const passed = (time: number) => {
-    const gap = time - last
-    if (gap <= freeze) return time - since >= settling
-    return last - changed >= (gap > 3 * freeze ? settling : settling - freeze) && last - since >= settling - freeze
-  }
+  let ripe = 0, wake = 0, last = 0, timer: ReturnType<typeof setTimeout> | undefined
+  /** Any press made after the last turn was made late enough, and no older one can still come. */
+  const ready = () => last >= ripe && last > wake
   function start() {
-    changed = since = last = performance.now()
-    late = false
+    last = performance.now()
+    ripe = last + settling
     clearTimeout(timer)
-    timer = setTimeout(tick, 50)
+    timer = setTimeout(() => {
+      ripe = Math.max(ripe, performance.now() + seen)
+      turn()
+    }, beat)
   }
-  function tick() {
-    const time = performance.now()
-    // A page that froze at once has only just shown its new buttons.
-    if (last === since) since = last = Math.max(since, time - freeze)
-    const done = passed(time)
-    late = time - last > freeze
+  function turn() {
+    const time = performance.now(), frozen = time - last > freeze, done = ready()
+    // Presses made too early can wait behind this freeze. Later freezes hold nothing up, or a slow page would never be done.
+    if (frozen && last < ripe) wake = time + late
     last = time
-    // Never an interval: after a freeze its next turn could come before the waiting press.
-    timer = done ? undefined : setTimeout(tick, 50)
+    // A press can also come right after the freeze that held it up on its way.
+    timer = done || !frozen && ready() ? undefined : setTimeout(turn, beat)
   }
   if (now) start()
   watch(layout, (_, before) => { if (before) start() }, { flush: 'post' })
   onScopeDispose(() => clearTimeout(timer))
-  return () => timer === undefined || !late && passed(performance.now())
+  // On a slow page the press can come before a turn that is overdue. It decides as that turn would.
+  return () => timer === undefined || ready() && performance.now() - last > beat
 }

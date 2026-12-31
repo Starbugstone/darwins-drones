@@ -498,7 +498,7 @@ it.each([['a phone', true], ['a computer', false]] as const)('never starts Next 
     return !press.preventDefault.mock.calls.length
   }
   // Next level now stands where the finger is.
-  for (const time of [4700, 4850, 5000]) await page.press('Next level', time)
+  for (const time of [4700, 4850, 4950]) await page.press('Next level', time)
   expect(focuses()).toBe(false)
   expect(start).not.toHaveBeenCalled()
   await page.press('Next level', 5050)
