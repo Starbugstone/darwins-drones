@@ -54,6 +54,10 @@ watch([row, () => props.lang, () => playing.value ? undefined : thought.value], 
   told.value = [t.value.senses(near.value.replaceAll('**', '')), t.value.mixes, t.value.remembers, t.value.decides, t.value.blows(list)][row.value]!
 }, { immediate: true })
 
+// Speak a row when the player opens it. The slider moves the text too often to read it out each time.
+const spoken = ref('')
+watch(row, () => { spoken.value = told.value })
+
 const flight = ref<HTMLCanvasElement>()
 useCanvas(flight, () => 250, () => [thought.value, look.value, props.lang], (context, width) => {
   const { cave } = props.lesson.flight
@@ -148,7 +152,7 @@ useCanvas(network, () => pitch * 4 + 62, () => [thought.value, props.lesson], (c
       <div class="player">
         <button type="button" :aria-label="playing ? t.pause : t.play" @click="play"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="playing ? 'M6 4h4v16H6zM14 4h4v16h-4z' : 'M7 4l13 8-13 8z'" /></svg></button>
         <input v-model.number="at" type="range" min="0" :max="last" :aria-label="t.time" :aria-valuetext="seconds" data-testid="learn-time">
-        <output>{{ seconds }}</output>
+        <span aria-hidden="true">{{ seconds }}</span>
       </div>
       <p data-testid="learn-now"><Rich :text="now" /></p>
       <p class="kind">{{ own ? t.mine : t.theirs }}</p>
@@ -164,7 +168,8 @@ useCanvas(network, () => pitch * 4 + 62, () => [thought.value, props.lesson], (c
     </div>
     <div class="told">
       <h3>{{ t.rows[row]![0] }}</h3>
-      <p aria-live="polite" data-testid="learn-told">{{ told }}</p>
+      <p data-testid="learn-told">{{ told }}</p>
+      <p class="visually-hidden" aria-live="polite">{{ spoken }}</p>
       <p class="soft">{{ t.tap }}</p>
     </div>
   </div>
@@ -175,7 +180,7 @@ useCanvas(network, () => pitch * 4 + 62, () => [thought.value, props.lesson], (c
 .player button { flex: none; display: grid; place-items: center; width: 2.9rem; height: 2.9rem; border: 1px solid var(--edge); border-radius: .6rem; background: #10264a; color: var(--cyan); }
 svg { width: 1.3rem; fill: currentColor; }
 .player input { flex: 1; min-width: 0; height: 2.75rem; }
-.player output { min-width: 3.4rem; text-align: right; font-variant-numeric: tabular-nums; }
+.player span { min-width: 3.4rem; text-align: right; font-variant-numeric: tabular-nums; }
 figure p { min-height: 3em; }
 .kind { min-height: 0; }
 .net { position: relative; }

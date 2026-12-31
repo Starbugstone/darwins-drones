@@ -13,12 +13,14 @@ const t = computed(() => copy[props.lang].brains)
 const percent = computed(() => new Intl.NumberFormat(props.lang, { style: 'percent' }))
 const earlier = computed(() => props.lesson.earlier)
 
-function ending({ finished, hp, ms, progress }: Flight) {
+function ending({ cave, finished, hp, ms, progress, missed }: Flight) {
   const words = {
     finished, hp, seconds: (ms / 1000).toLocaleString(props.lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }),
     // Rounding up would say that she got all the way.
     share: percent.value.format(Math.min(.99, Math.floor(progress * 100) / 100)),
   }
+  if (missed === cave.gates.length - 1) return t.value.missedFinish
+  if (missed !== undefined) return t.value.missed(missed + 1, words.share)
   return finished ? t.value.finish(words) : hp > 0 ? t.value.late(words) : t.value.crash(words)
 }
 

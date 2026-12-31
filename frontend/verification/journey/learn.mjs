@@ -39,9 +39,12 @@ export async function learnPage(page, run, bot, job, kind) {
 
   const time = part(page, 'learn-time'), now = part(page, 'learn-now')
   await time.press('Home')
-  const start = await now.innerText()
+  const picture = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() =>
+    done(document.querySelector('#learn-2 figure canvas').toDataURL())))))
+  const start = await picture()
   await time.press('End')
-  assert.notEqual(await now.innerText(), start, 'The flight looks the same from start to end')
+  assert.notEqual(await picture(), start, 'The flight looks the same from start to end')
+  assert(await now.innerText())
   const play = lesson.locator('.player button')
   await activate(play, fr)
   await page.waitForFunction(() => Number(document.querySelector('[data-testid=learn-time]').value) > 3)
@@ -55,8 +58,10 @@ export async function learnPage(page, run, bot, job, kind) {
 
   const neuron = part(page, 'neuron-status')
   assert.equal(await neuron.getAttribute('data-won'), 'false')
-  await part(page, 'knob-below').fill('2.5')
-  await part(page, 'knob-above').fill('-2.5')
+  // By name, as a screen reader finds them.
+  const knob = name => lesson.getByRole('slider', { name, exact: true })
+  await knob(fr ? 'Roche proche en dessous' : 'Rock close below').fill('2.5')
+  await knob(fr ? 'Roche proche au-dessus' : 'Rock close above').fill('-2.5')
   assert.equal(await neuron.getAttribute('data-won'), 'true')
 
   const answers = part(page, 'notes-jets'), kept = await answers.innerText()

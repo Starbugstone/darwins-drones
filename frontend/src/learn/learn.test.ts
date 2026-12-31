@@ -118,8 +118,25 @@ describe('a saved bot', () => {
     expect(training).toContain('this picture shows Sample Pip’s')
   })
 
+  it('explains a flight that went past a checkpoint or the finish', async () => {
+    const past = (passedCheckpoints: number, x: number) => {
+      const early = run({ finished: false, checkpoint: passedCheckpoints === 1, passedCheckpoints, progress: .46, ms: 12_000 })
+      early.tape.frames.at(-1)!.x = x
+      return ends(early)
+    }
+    const ends = async (early: Run) => {
+      const flown = replay()
+      return plain(await show(Brains, { lesson: makeLesson(champion('first'), { ...flown, comparison: { ...flown.comparison, early } }, history) }))
+    }
+    expect(await past(0, 126)).toContain('She flew past checkpoint 1 without going through it. Her distance stops counting there, at 46% of the way.')
+    expect(await past(1, 126)).toContain('She flew past the finish without going through it.')
+    expect(await past(0, 60)).toContain('She ran out of time after 46% of the way.')
+  })
+
   it('says when today’s brain did worse, and never rounds a miss up to the finish', async () => {
-    const html = plain(await show(Brains, { lesson: makeLesson(champion('first'), replay(), history) }))
+    const flown = replay()
+    flown.comparison.early.tape.frames.at(-1)!.x = 119
+    const html = plain(await show(Brains, { lesson: makeLesson(champion('first'), flown, history) }))
     expect(html).toContain('She ran out of time after 99% of the way.')
     expect(html).toContain('A later brain isn’t always better.')
   })

@@ -45,8 +45,8 @@ const won = computed(() => results.value.every(result => result.right))
       </li>
     </ul>
     <div class="box">
-      <label><span>{{ t.below }}</span><output>{{ number(below, 1) }}</output><input v-model.number="below" type="range" min="-3" max="3" step=".1" data-testid="knob-below"></label>
-      <label><span>{{ t.above }}</span><output>{{ number(above, 1) }}</output><input v-model.number="above" type="range" min="-3" max="3" step=".1" data-testid="knob-above"></label>
+      <label><span>{{ t.below }}</span><b aria-hidden="true">{{ number(below, 1) }}</b><input :aria-valuetext="number(below, 1)" v-model.number="below" type="range" min="-3" max="3" step=".1" data-testid="knob-below"></label>
+      <label><span>{{ t.above }}</span><b aria-hidden="true">{{ number(above, 1) }}</b><input :aria-valuetext="number(above, 1)" v-model.number="above" type="range" min="-3" max="3" step=".1" data-testid="knob-above"></label>
       <p class="soft"><Rich :text="t.sum(number(below, 1), number(above, 1), number(total(0), 2), percent.format(results[0]!.out))" /></p>
     </div>
   </div>
@@ -68,7 +68,7 @@ svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: #4a3d80; }
 .right .gauge i { background: var(--plus); }
 label { display: grid; grid-template-columns: 1fr auto; gap: 0 .6rem; font-weight: 800; }
 label input { grid-column: 1 / -1; width: 100%; margin: 0; height: 2.75rem; }
-output { color: var(--cyan); font-variant-numeric: tabular-nums; }
+label b { color: var(--cyan); font-variant-numeric: tabular-nums; }
 .box .soft { min-height: 4.5em; font-variant-numeric: tabular-nums; }
 .win { padding: .75rem .95rem; border-radius: .7rem; background: #0d3b36; color: #d5fff0; font-weight: 700; }
 @container learn (min-width: 46rem) { .scenes { gap: 1rem; } }

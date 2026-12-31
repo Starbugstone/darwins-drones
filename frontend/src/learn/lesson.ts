@@ -23,6 +23,8 @@ export interface Flight {
   progress: number
   hp: number
   ms: number
+  /** The gate that she flew past without going through it. Her progress stops there. */
+  missed?: number
 }
 
 export interface Crowd {
@@ -63,8 +65,14 @@ function cave(course: Tape | Sample): Cave {
   }
 }
 
-function flight({ tape, finished, progress, hp, ms }: Run): Flight {
-  return { cave: cave(tape), path: tape.frames.map(({ t, x, y }) => [t, x, y]), finished, progress, hp, ms }
+function flight({ tape, finished, progress, hp, ms, checkpoint, passedCheckpoints }: Run): Flight {
+  const course = cave(tape)
+  // A single room has one checkpoint and no count.
+  const next = passedCheckpoints ?? (checkpoint ? course.gates.length - 1 : 0)
+  const missed = !finished && tape.frames.some(({ x }) => x > course.gates[next]!.x)
+  return {
+    cave: course, path: tape.frames.map(({ t, x, y }) => [t, x, y]), finished, progress, hp, ms, ...(missed ? { missed: next } : {}),
+  }
 }
 
 function crowd(sample: Sample): Crowd {
