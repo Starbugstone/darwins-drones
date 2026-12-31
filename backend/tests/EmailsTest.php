@@ -98,6 +98,8 @@ final class EmailsTest extends OnAHost
         [$owner, $stranger] = [self::visitor(), self::visitor()];
         $stranger->email = $owner->email;
         $stranger->signUp();
+        // The owner tries the stranger's link first, because the right one ends all others. The database only keeps seconds.
+        self::sql('UPDATE waiting_email SET created_at = created_at - INTERVAL 1 SECOND');
         $owner->signUp();
         self::work();
         $emails = self::emailsTo($owner);
@@ -106,11 +108,10 @@ final class EmailsTest extends OnAHost
         foreach ($emails as $email) {
             $outcomes[self::link($email)] = $owner->confirmLink(self::link($email))->outcome();
         }
-        asort($outcomes);
-        self::assertSame(['200', '403 wrong_password'], array_values($outcomes));
+        self::assertSame(['403 wrong_password', '200'], array_values($outcomes));
         self::assertSame($owner->email, $owner->session()->data['user']['email']);
         // Not even with the stranger's link and the stranger's password.
-        self::assertSame('410 link_expired', $stranger->confirmLink(array_key_last($outcomes))->outcome());
+        self::assertSame('410 link_expired', $stranger->confirmLink(array_key_first($outcomes))->outcome());
         self::assertSame('401 invalid_credentials', $stranger->signIn()->outcome());
         self::assertSame(200, $owner->signIn()->status);
     }
