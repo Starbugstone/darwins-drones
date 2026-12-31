@@ -5,6 +5,7 @@ import { copy } from '../../src/inspector/copy.ts'
 import { labels } from '../../src/setup/labels.ts'
 import { flightRadius } from '../../src/stage/hitbox.ts'
 import { makeCamera } from '../../src/stage/replay.ts'
+import { screenMs } from '../parity/route.mjs'
 import { read } from './sources.mjs'
 
 // The game uses these values. Read them from Rust so a check needs no Wasm build.
@@ -51,6 +52,15 @@ describe('values copied from the engine', () => {
     const checkpoint = 'engine/experiment/src/checkpoint.rs'
     expect(oldestThatFlies, `Give VERSION from ${checkpoint}, or an older bot opens as a damaged save.`)
       .toBe(engine(checkpoint, /\bconst VERSION: u8 = (\d+);/g))
+  })
+
+  it('the guide and the browser checks give the flight time of the engine', () => {
+    const route = 'engine/experiment/src/game/route.rs'
+    const seconds = engine(route, /\bconst SECONDS_PER_SCREEN: u32 = (\d+);/g)
+    expect(screenMs, `Give the time from ${route} in frontend/verification/parity/route.mjs.`).toBe(seconds * 1000)
+    const rows = [...read('docs/training/levels.md').matchAll(/^\| \d[^|]*\| (\d) \| \d \| (\d+) seconds \|$/gm)]
+    expect(rows.map(([, screens, limit]) => [Number(screens), Number(limit)]),
+      `Give ${seconds} seconds per screen in the table of docs/training/levels.md.`).toEqual([2, 3, 4, 5, 6].map(n => [n, n * seconds]))
   })
 
   it.each(['en', 'fr'])('the %s reward text gives the checkpoint points', lang => {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { aggregate, counts, measure, metadata } from './study.mjs'
-import { checkSaveRules } from './route.mjs'
+import { checkSaveRules, screenMs } from './route.mjs'
 
 function mockSave(motion, generator, rewards) {
   const header = Buffer.from(JSON.stringify({ rules: { motion, generator, rewards } }))
@@ -10,7 +10,7 @@ function mockSave(motion, generator, rewards) {
   return Buffer.concat([prefix, header, Buffer.from([255])])
 }
 
-const limits = { room: 10000, route: 12000 }
+const limits = { room: 10000, route: 2 * screenMs }
 
 // Follow the engine's clock: a pose every eighth 120 Hz tick plus the last.
 // Every ending starts at x 8. The defaults crash before the first gate.
@@ -86,7 +86,7 @@ test('study keeps training counts, unseen results and replay data separate', () 
   assert.deepEqual(scrolling.config.route, { version: 4, screens: 2, seed: 3 })
   assert.equal(scrolling.replay.early.passedCheckpoints, 0)
   assert.equal(JSON.stringify(scrolling.replay.latest), JSON.stringify({ finished: false, checkpoint: true,
-    passedCheckpoints: 1, checkpointCount: 1, progress: 0.75, hp: 40, ms: 12000, x: 70, y: 9 }))
+    passedCheckpoints: 1, checkpointCount: 1, progress: 0.75, hp: 40, ms: limits.route, x: 70, y: 9 }))
 })
 
 // Each bad header differs in one version. The route tests cover motion.
@@ -182,7 +182,7 @@ test('scrolling medians use the two-screen time limit', () => {
   const late = medianMs => unseen('latest', { medianMs })
   assert.equal(measured(late(11000), true).unseen.latest.medianMs, 11000)
   assert.throws(() => measured(late(11000)), /finishes without a median in time/)
-  assert.throws(() => measured(late(12000), true), /finishes without a median in time/)
+  assert.throws(() => measured(late(limits.route), true), /finishes without a median in time/)
 })
 
 const seeds = change => last(({ validation, comparison }) => change(validation.seeds, comparison))

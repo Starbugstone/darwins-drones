@@ -10,13 +10,13 @@ Open **Bot** and check **Lifetime generations**. A new bot starts with two scree
 
 | Lifetime generations | Maximum screens | Checkpoints at that length | Flight time limit |
 | --- | --- | --- | --- |
-| 0 to 4 | 2 | 1 | 12 seconds |
-| 5 to 9 | 3 | 2 | 18 seconds |
-| 10 to 14 | 4 | 3 | 24 seconds |
-| 15 to 19 | 5 | 4 | 30 seconds |
-| 20 or more | 6 | 5 | 36 seconds |
+| 0 to 4 | 2 | 1 | 18 seconds |
+| 5 to 9 | 3 | 2 | 27 seconds |
+| 10 to 14 | 4 | 3 | 36 seconds |
+| 15 to 19 | 5 | 4 | 45 seconds |
+| 20 or more | 6 | 5 | 54 seconds |
 
-Use **Add screen** (+) or **Remove screen** (−) beside the screen count. A trained bot's simple choice on a phone shows the five lengths as buttons, with a lock on those it hasn't reached. For a **Custom** cave it shows none, because the length is part of what you made. At default zoom, each section fills one screen. Adding a section extends the scrolling cave and adds six seconds to the flight. HP and pilot memory carry across the joins.
+Use **Add screen** (+) or **Remove screen** (−) beside the screen count. A trained bot's simple choice on a phone shows the five lengths as buttons, with a lock on those it hasn't reached. For a **Custom** cave it shows none, because the length is part of what you made. At default zoom, each section fills one screen. Adding a section extends the scrolling cave and adds nine seconds to the flight. HP and pilot memory carry across the joins.
 
 ## Set the training budget
 

@@ -154,7 +154,7 @@ Check both reports for `ok` set to `true` and the same module hashes as the one-
 1. In `routes.json`, expect `practice-routes-v3`. Check ordered gates and checkpoint credit on two, three, and six screens. Record `routes.checkpointsSha256` for the save comparison across visibility settings and resume.
 2. In each main case, check `sparsePilots` for slots 0, 3, 7, 11, and 15. Expect five fresh pilots in generation 1 and one unchanged, three mutated, and one fresh in generation 2.
 3. Check both `routes.continuation.timeRewards` values. A `time` multiplier of −2 must give a positive contribution before and after recovery.
-4. In `route-finish.json`, expect `practice-route-finish-v3`. Check `cases[0].finish` for a two-screen **First flight** finish with 100 HP before 12,000 game ms. Use `source` to distinguish a training track from a champion replay.
+4. In `route-finish.json`, expect `practice-route-finish-v3`. Check `cases[0].finish` for a two-screen **First flight** finish with 100 HP before 18,000 game ms. Use `source` to distinguish a training track from a champion replay.
 
 Compare this finish with `routes.starter.finish`. Both suites use 16 visible pilots, training seed 732, and plan seed 4729. The separate check requires a clean finish on the same trial.
 

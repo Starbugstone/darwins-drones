@@ -204,7 +204,7 @@ The `practice-route-finish-v3` check repeats the two-screen First flight
 case from `--routes` with all 16 pilots visible, practice seed 732 and route
 seed 4729. Few untrained pilots finish cleanly with four jets, and 732 is the
 first seed after 731 that includes one. The standalone run requires a clean
-finish with 100 HP before 12,000 ms. It reports the result in
+finish with 100 HP before 18,000 ms. It reports the result in
 `cases[0].finish`. Compare it with `routes.starter.finish` from the full
 suite. Its one reply repeats the same trial and adds no independent evidence
 of learning.

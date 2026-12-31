@@ -77,9 +77,9 @@ For the same seed, **First flight** covers one third of the **Open chamber** dis
 
 ### Scrolling caves
 
-The [terrain design](../project-brief.md#terrain-and-presentation) gives each section one screen. Generator 4 in `engine/experiment/src/game/route.rs` requires an explicit `route` with `version` 4, a nonzero `seed`, and 2 to 6 `screens`. Each screen adds 64 game units and six seconds to the trial. A checkpoint separates adjacent screens. The finish sits five units before the end.
+The [terrain design](../project-brief.md#terrain-and-presentation) gives each section one screen. Generator 4 in `engine/experiment/src/game/route.rs` requires an explicit `route` with `version` 4, a nonzero `seed`, and 2 to 6 `screens`. Each screen adds 64 game units and nine seconds to the trial. A checkpoint separates adjacent screens. The finish sits five units before the end.
 
-For example, a three-screen route has checkpoints at 64 and 128, a finish at 187, and an 18-second limit. Crossing a screen boundary preserves Pip's remaining health, elapsed time, and [GRU memory](neural-network.md#one-decision).
+For example, a three-screen route has checkpoints at 64 and 128, a finish at 187, and a 27-second limit. Crossing a screen boundary preserves Pip's remaining health, elapsed time, and [GRU memory](neural-network.md#one-decision).
 
 | Style | Window as a fraction of usable height | Midpoint measured from the lower limit |
 | --- | --- | --- |

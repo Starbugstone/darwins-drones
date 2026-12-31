@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
-import { checkProgress, checkSaveRules, checkTraining } from './route.mjs'
+import { checkProgress, checkSaveRules, checkTraining, screenMs } from './route.mjs'
 
 const budget = { population: 256, generations: 10, visible: 0, preset: 'balanced' }
 const studies = [
@@ -90,7 +90,7 @@ export function measure(Practice, style, seed, routes) {
   const config = { ...budget, style }
   if (routes) config.route = { version: 4, screens: 2, seed }
   const label = `${style} seed=${seed}`
-  const limitMs = routes ? 6000 * config.route.screens : 10000
+  const limitMs = routes ? screenMs * config.route.screens : 10000
   const session = new Practice(JSON.stringify(config), seed)
   const training = []
   const hash = createHash('sha256')

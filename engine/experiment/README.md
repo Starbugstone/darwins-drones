@@ -88,10 +88,10 @@ or consuming pilot draws. A fixed route still gets three fresh training
 layouts per generation. To reproduce a cave, keep the style, sections, route,
 and layout seed together.
 
-Each screen adds 64 illustration units and six seconds to one continuous
+Each screen adds 64 illustration units and nine seconds to one continuous
 flight. HP, motion, and memory carry across joins. Each join is a checkpoint.
 The finish sits five units before the end. The example has a checkpoint at
-x = 64, a finish at x = 123, and a 12-second limit. Only a test walks the
+x = 64, a finish at x = 123, and an 18-second limit. Only a test walks the
 centreline of a 24-screen cave. Practice rejects that length.
 
 ## Motion v7
@@ -256,8 +256,8 @@ from 0 to 100.
 | Plan | Slots for `n` visible pilots | Sample arrives | Maximum poses per track |
 | --- | --- | --- | ---: |
 | Single room, one or more | First `n` slots | In the batch containing slot `n − 1` | 100 |
-| Scrolling, one visible | Slot 0 | In the first batch | 181 |
-| Scrolling, two or more | `floor(i × (population − 1) / (n − 1))` for zero-based index `i` | In the generation's final reply | 181 |
+| Scrolling, one visible | Slot 0 | In the first batch | 271 |
+| Scrolling, two or more | `floor(i × (population − 1) / (n − 1))` for zero-based index `i` | In the generation's final reply | 271 |
 
 Scrolling samples pair `sample.pilots[i]` with `sample.tracks[i]` in ascending
 slot order. For example, `{"slot":23,"origin":"mutated"}` describes a copy

@@ -12,7 +12,7 @@ The [training guides](training/README.md) describe the local game. The sections 
 | --- | --- |
 | Pip | Flight, sensing, and contact share one plane. Pip's hitbox is a circle with a radius of 1.25 game units. The [short and long rays](training/neural-network.md#game-inputs-and-outputs-version-2) reach 20 and 60 game units. These units have no conversion to metres. |
 | Single room | Generator v3 uses one camera, one checkpoint, and a 10-second limit. Omit `route` to choose it. The [single-room experiment](training/results.md) ran on it with the earlier motion v2. |
-| Scrolling cave | New levels use [generator v4](training/architecture.md#how-a-plan-becomes-a-cave). Each screen adds 64 game units and six seconds to one continuous flight. A checkpoint marks each join. Two screens give 12 seconds. The clock, HP, and pilot memory carry across joins. |
+| Scrolling cave | New levels use [generator v4](training/architecture.md#how-a-plan-becomes-a-cave). Each screen adds 64 game units and nine seconds to one continuous flight. A checkpoint marks each join. Two screens give 18 seconds. The clock, HP, and pilot memory carry across joins. |
 | Jets | Pip has [four jets](training/pip-reactions.md#read-the-four-jets) that push her up, down, left, and right on the screen, each with its own power. She doesn't turn. All caves use motion v6. |
 | Course choices | The [planner](training/levels.md) offers five paths per custom section. Each bot starts with two screens and gains one more for every five completed lifetime generations, up to six. These local practice settings can change independently of the championship rules. |
 | Rewards | All caves use rewards v6, which no longer score rotation. On generator v4, the [200 base points](training/evolution.md#how-a-cave-contributes-to-the-score) are split equally among intermediate checkpoints. Each first passage in order earns its share, even if the flight later fails. The game sums whole passes across the three training caves before dividing by the total available checkpoints. |
@@ -45,6 +45,8 @@ Use a lightweight custom Rust solver for 2D rigid bodies. The reference drone st
 **30 December 2026.** Four jets replace the two engines. They push Pip up, down, left, and right in fixed screen directions, and each has its own power from zero to full. She no longer turns, so there is no torque or angular drag. Her left jet can still fly her backwards. She leans a little for show. Every bot trained before this change starts again from zero, and [keeps its name and look](training/bot-memory.md#a-bot-from-before-the-four-jets).
 
 Include linear and angular drag, rotational inertia, gradual thrust response, friction, restitution, and support for environmental wind. Let drag and thrust determine speed. Measure collision damage using velocity into the surface, charging once per distinct impact. Tune thresholds, drag coefficients, and engine response against controlled tests.
+
+**31 December 2026.** Each screen of a scrolling cave gives nine seconds instead of six. Without gravity and drag, a careful flight takes longer, and most flights of trained bots on **Fully random** ran out of time. Pip still earns more for a faster finish.
 
 The generator exposes course length, clearance bounds, vertical variation, turn frequency, surface roughness, obstacle density, checkpoint spacing, gravity, wind, and environmental events. Build a seeded centreline with variable corridor widths and surface noise. Check physical feasibility for every eligible chassis before publishing a monthly course.
 

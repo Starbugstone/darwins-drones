@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { checkCourse, inspect } from './check.mjs'
 import {
-  checkBatch, checkLiveTiming, checkPosition, checkProgress, checkSaveRules, checkTraining, expectedPilots,
+  checkBatch, checkLiveTiming, checkPosition, checkProgress, checkSaveRules, checkTraining, expectedPilots, screenMs,
 } from './route.mjs'
 import { play } from './play.mjs'
 import { starterFinish, verifyContinuation } from './routes.mjs'
@@ -12,7 +12,7 @@ const config = { style: 'chamber', route: { version: 4, screens: 6, seed: 4729 }
 function room() {
   const wall = y => Array.from({ length: 97 }, (_, i) => [4 * i, y])
   const checkpoints = [64, 128, 192, 256, 320].map(x => ({ x, window: [12, 27] }))
-  return { length: 384, height: 44, screenWidth: 64, timeLimitMs: 36000, floor: wall(4), roof: wall(38),
+  return { length: 384, height: 44, screenWidth: 64, timeLimitMs: 6 * screenMs, floor: wall(4), roof: wall(38),
     gate: 64, gateWindow: [12, 27], checkpoints, finish: 379, finishWindow: [10, 25] }
 }
 
@@ -128,8 +128,8 @@ test('training needs at least one whole HP per finish across all pilots', () => 
 
 test('starter evidence identifies a measured finish without mistaking timeouts or crashes for one', () => {
   const track = (ms, hp) => [[0, 5, 6, 0, 100, 0, 0, 0, 0], [4000, 65, 20, 0, 100, 40, 0, 0, 60], [ms, 123, 14, 0, hp, 40, 0, 0, 60]]
-  const sample = { gate: 64, finish: 123, timeLimitMs: 12000, pilots: [{ slot: 0 }, { slot: 15 }],
-    tracks: [track(12000, 100), track(9000, 0)] }
+  const sample = { gate: 64, finish: 123, timeLimitMs: 2 * screenMs, pilots: [{ slot: 0 }, { slot: 15 }],
+    tracks: [track(2 * screenMs, 100), track(9000, 0)] }
   const comparison = { seed: 33, latest: { finished: false } }
   const strict = () => starterFinish(sample, comparison, { requireClean: true })
   assert.equal(starterFinish(sample, comparison), null)
@@ -152,7 +152,8 @@ test('starter evidence identifies a measured finish without mistaking timeouts o
 })
 
 test('a live route sample may outlast the legacy time limit but cannot exceed its own', () => {
-  const track = Array.from({ length: 181 }, (_, i) => [200 * i, 8, 5.25, 0, 100, 0, 0, 0, 0])
+  const limit = room().timeLimitMs
+  const track = Array.from({ length: limit / 200 + 1 }, (_, i) => [200 * i, 8, 5.25, 0, 100, 0, 0, 0, 0])
   const sample = { ...room(), generation: 1, tracks: [track], pilots: [{ slot: 0, origin: 'fresh' }] }
   const first = { generation: 0, population: 16, evaluated: 8, done: false }
   const last = { generation: 1, population: 16, evaluated: 0, done: true, comparison: {} }
@@ -163,7 +164,7 @@ test('a live route sample may outlast the legacy time limit but cannot exceed it
   assert.throws(() => inspect([JSON.stringify(first), JSON.stringify({ ...last, sample })], run, { reference }),
     /missing sample for slot 0/)
   track.at(-1)[0]++
-  assert.throws(check, /invalid pose time 36001/)
+  assert.throws(check, RegExp('invalid pose time ' + (limit + 1)))
 })
 
 test('scrolling samples span the population with the expected origin mix', () => {
@@ -306,7 +307,7 @@ test('signed continuation resumes its own checkpoint and matches all replies and
     seed, config: { ...config, population: 16, visible }, visible: [visible, visible], batch,
   })
   const wall = y => Array.from({ length: 33 }, (_, i) => [4 * i, y])
-  const course = { length: 128, height: 44, screenWidth: 64, timeLimitMs: 12000, floor: wall(4), roof: wall(38),
+  const course = { length: 128, height: 44, screenWidth: 64, timeLimitMs: 2 * screenMs, floor: wall(4), roof: wall(38),
     gate: 64, checkpoints: [{ x: 64 }], finish: 123 }
   const frames = [0, 8].map(t => ({ t, x: 8, y: 5.25, a: 0, hp: t ? 0 : 100,
     choices: [0, 0, 0, 0], jets: [0, 0, 0, 0], memory: Array(32).fill(0), rays: Array(22).fill([0, 0]) }))

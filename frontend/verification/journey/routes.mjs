@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { screenMs } from '../parity/route.mjs'
 import { deck, nothingLost, panel, revertDraft, settled } from './deck.mjs'
 
 // Observe the UI's own workers. Sample the inspector's Wasm reply separately
@@ -413,7 +414,7 @@ function checkCourse(course, { route: { screens }, style, sections }) {
   assert.equal(course.length, screens * 64, 'One screen per section')
   assert.equal(course.height, 44)
   assert.equal(course.finish, course.length - 5)
-  assert.equal(course.timeLimitMs, screens * 6000)
+  assert.equal(course.timeLimitMs, screens * screenMs)
   assert.equal(course.checkpoints?.length, screens - 1, 'Expected one checkpoint between sections')
   assert.equal(course.gate, course.checkpoints[0].x)
   assert.deepEqual(course.gateWindow, course.checkpoints[0].window)

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { isDeepStrictEqual } from 'node:util'
 import { sameCheckpoint } from './play.mjs'
-import { checkLiveTiming, checkRoute, checkPosition, checkProgress, checkTraining, current, expectedPilots } from './route.mjs'
+import { checkLiveTiming, checkRoute, checkPosition, checkProgress, checkTraining, current, expectedPilots, screenMs } from './route.mjs'
 
 export function verifyCheckpoints(node, worker, count, label, digest) {
   assert.equal(node.length, count, label + ' Node checkpoint count')
@@ -295,7 +295,7 @@ export function recordReplays(examples, { seed, style }, results) {
 
 function boundary({ generation, population, summary, comparison: c, validation }, first, config, label, changedCourse) {
   tuple([summary.best, summary.median, summary.completion, summary.progress, summary.meanHp], 5)
-  const limit = population * 3 * (config.route ? config.route.screens * 6000 : 10000)
+  const limit = population * 3 * (config.route ? config.route.screens * screenMs : 10000)
   assert(Number.isInteger(summary.simulatedMs) && summary.simulatedMs > 0 && summary.simulatedMs <= limit,
     `${label} simulatedMs must be an integer from 1 to ${limit}, got ${summary.simulatedMs}`)
   // Match Terms::values in score.rs independently of JSON key order.
