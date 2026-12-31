@@ -14,7 +14,7 @@ The monthly challenge, accounts and cloud saves aren't in the game yet. See the 
 
 | Area | Decision |
 | --- | --- |
-| Monthly challenge | The main game. Everyone competes on the same secret level for one calendar month. Replace it each month. |
+| Monthly challenge | The main game. Everyone competes on the same secret level for one calendar month. Every official attempt runs on the server, and players don't see the level until the month ends. Replace it each month. |
 | Flight | Use 2.5D only. Render the world in 3D and constrain flight, collisions, and terrain sensing to a single 2D plane. |
 | Learning | Start with recurrent neural networks. Make the learning process visible, including mistakes and unexpected strategies. |
 | Terrain | Generate varied courses procedurally. Show what each drone detects as it flies. |
@@ -386,7 +386,7 @@ The invitations in **Results**, **Record**, and **Bot** say that accounts aren't
 
 ## Delivery order
 
-The monthly challenge is the goal of this order. Judge each step by how much closer it brings players to entering a bot.
+The monthly challenge is the goal of this order. Judge each step by how much closer it brings players to entering a bot. The challenge [needs a server](monthly-championship.md#the-race-runs-on-the-server-and-the-cave-stays-secret), so the server and accounts come before the first official race.
 
 **[Phase 0](phase-0-results.md)** confirmed scheduled execution for the synthetic workload. Start the [browser comparison](first-experiment.md#phase-01-browser-and-node-comparison) alongside the flight experiment. Repeat parity and performance checks with the real engine before ranked play.
 

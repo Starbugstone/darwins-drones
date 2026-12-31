@@ -2,7 +2,22 @@
 
 This is the main game. Training is how players get ready for it. Other documents also call it the monthly championship. It isn't built yet.
 
-One course per calendar month. Players train against fresh random terrain and submit a frozen pilot and drone. Every official attempt runs on the server. During the month, players can watch their performance without seeing the course.
+One course per calendar month. Players train against fresh random terrain and submit a frozen pilot and drone.
+
+## The race runs on the server, and the cave stays secret
+
+These two rules make the challenge fair. Every design, plan and release must keep them.
+
+1. **Every official attempt runs on the server.** The browser sends the bot's brain and gets a result back. It never flies an official attempt, and a result it calculates itself never counts. So the challenge can't open without a server.
+2. **No player sees the cave until the month ends.** During the month, players get times, HP and gate numbers. The cave's shape, pictures and position data stay on the server, so they can't be found in the page, its files or its network traffic.
+
+| | Where it runs | What the player sees |
+| --- | --- | --- |
+| Training and practice | In the browser, on fresh random caves | Everything |
+| Official attempt, during the month | On the server | The result and a [checkpoint replay](#watching-an-official-attempt) without the cave |
+| Official attempt, after the month ends | Already flown | The full replay, with the cave |
+
+The course's seed is the one thing that never leaves the server, even after the month ends. [What reaches the browser](#what-reaches-the-browser) has the full list.
 
 ## Rules
 
