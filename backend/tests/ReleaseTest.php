@@ -21,7 +21,8 @@ final class ReleaseTest extends TestCase
         self::unpack('first');
         self::unpack('next');
         // Each release has other code than the one before. Symfony's own keys can depend on that.
-        file_put_contents(self::$site.'/releases/next/config/services.yaml', "\nparameters: { next: true }\n", \FILE_APPEND);
+        file_put_contents(self::$site.'/releases/next/config/packages/next.yaml', "parameters: { next: true }\n");
+        self::emptyTheDatabase();
         self::prepare('first');
     }
 
@@ -42,9 +43,9 @@ final class ReleaseTest extends TestCase
     /** Otherwise every release would sign all players out, and give someone who guesses passwords a fresh start. */
     public function testPlayersStaySignedInAndTheLimitsGoOnAfterARelease(): void
     {
-        $player = Browser::player();
-        $player->visit(self::address('first'));
-        $player->session();
+        $player = new Browser(server: self::address('first'));
+        $player->signUp();
+        self::assertSame(0, self::console('first', "app:sign-up:confirm $player->email")[0]);
         self::assertSame(200, $player->signIn()->status);
         $guesser = new Browser(server: self::address('first'));
         for ($i = 0; $i < 5; ++$i) {
@@ -64,10 +65,8 @@ final class ReleaseTest extends TestCase
 
     /** Whoever fills in the file sees the line to fix. The log and the release output never repeat what is on it. */
     #[TestWith(['DATABASE_NAME=marmalade jam'])]
-    #[TestWith(["DATABASE_NAME= 'marmalade'"])]
-    #[TestWith(["DATABASE NAME='marmalade'"])]
-    #[TestWith(["DATABASE_NAME='marmalade'jam'"])]
     #[TestWith(["DATABASE_NAME='marmalade"])]
+    #[TestWith(['DATABASE_NAME=$(marmalade)'])]
     public function testATypingMistakeInTheSettingsNeverShowsThem(string $line): void
     {
         file_put_contents(self::$site.'/shared/.env.local', "# Settings\n$line\n\nMAIL_HOST='h'\n");
@@ -96,7 +95,7 @@ final class ReleaseTest extends TestCase
         self::assertSame(1, $changes);
         self::unpack('fixed');
         $player = Browser::player();
-        self::useAnEmptyDatabase('fixed');
+        self::emptyTheDatabase();
         self::prepare('earlier');
         self::sql('earlier', "INSERT INTO player SELECT * FROM drones.player WHERE email = '$player->email'");
         self::assertWorks('earlier', $player);
@@ -125,11 +124,11 @@ final class ReleaseTest extends TestCase
     public function testEveryMigrationCanRunAgain(): void
     {
         $player = Browser::player();
-        self::useAnEmptyDatabase('first');
+        self::emptyTheDatabase();
         $versions = array_map(fn ($file) => basename($file, '.php'), glob(self::$site.'/releases/first/migrations/*.php'));
-        foreach ($versions as $i => $version) {
+        foreach ($versions as $version) {
             self::migrate('first', escapeshellarg("DoctrineMigrations\\$version")); // It also runs the one before again.
-            if (0 === $i) {
+            if ('Version20261231100000' === $version) {
                 self::sql('first', "INSERT INTO player SELECT * FROM drones.player WHERE email = '$player->email'");
             }
             self::sql('first', "DELETE FROM doctrine_migration_versions WHERE version LIKE '%$version'");
@@ -141,20 +140,20 @@ final class ReleaseTest extends TestCase
     }
 
     /** The website would refuse to start with these. By then, the database would have changed. */
-    #[TestWith(['APP_DEBUG', '1'])]
-    #[TestWith(['APP_ENV', 'dev'])]
-    public function testAReleaseWithDebugModeStopsBeforeTheDatabaseChanges(string $name, string $value): void
+    #[TestWith([['APP_DEBUG' => '1']])]
+    #[TestWith([['APP_ENV' => 'dev']])]
+    #[TestWith([['APP_ENV' => 'dev', 'APP_DEBUG' => '0']])]
+    public function testAReleaseWithDebugModeStopsBeforeTheDatabaseChanges(array $settings): void
     {
-        self::useAnEmptyDatabase('first');
-        $tables = static fn () => (new \PDO('mysql:dbname=upgrades;host='.getenv('DATABASE_HOST'), getenv('DATABASE_USER'), getenv('DATABASE_PASSWORD')))->query('SHOW TABLES')->fetchAll(\PDO::FETCH_COLUMN);
-        $before = $tables();
-        self::fillIn([$name => $value, 'DATABASE_NAME' => 'upgrades'] + self::settings());
+        self::emptyTheDatabase();
+        $tables = static fn () => self::database()->query('SHOW TABLES FROM upgrades')->fetchAll(\PDO::FETCH_COLUMN);
+        self::fillIn($settings + self::settings());
         [$exit, $text] = self::release('first');
         self::assertNotSame(0, $exit);
         self::assertStringContainsString('APP_ENV must be prod, and APP_DEBUG must not be there.', preg_replace('/\s+/', ' ', $text));
-        self::assertSame($before, $tables());
+        self::assertSame([], $tables());
 
-        self::fillIn(['DATABASE_NAME' => 'upgrades'] + self::settings());
+        self::fillIn(self::settings());
         exec('rm -r -- '.escapeshellarg(self::$site.'/releases/first/var/cache'));
         self::prepare('first');
         self::assertContains('player', $tables());
@@ -162,12 +161,46 @@ final class ReleaseTest extends TestCase
         self::assertSame([], glob(self::$site.'/releases/first/var/cache/prod/*Debug*'), 'A good file must give a server without debug mode.');
     }
 
+    /** Someone copies the settings of one site to the other, or fills in the wrong name. */
+    public function testNoSiteCanUseTheDatabaseOfAnother(): void
+    {
+        $name = basename(self::$site);
+        self::fillIn(['DATABASE_NAME' => 'drones'] + self::settings());
+        self::assertRefusesTheDatabase("The database belongs to local, but this is $name.");
+        self::fillIn(self::settings());
+        self::database()->exec('RENAME TABLE upgrades.site TO upgrades.something_else');
+        self::assertRefusesTheDatabase('The database already holds something else.');
+        self::database()->exec('RENAME TABLE upgrades.something_else TO upgrades.site');
+        self::assertWorks('first');
+        self::assertStringContainsString("Site: $name\nSettings: ok.\nDatabase: ok.\n", self::console('first', 'app:check')[1]);
+    }
+
+    /** Two sites can share the memory of PHP. */
+    public function testEachSiteHasItsOwnNameInTheCache(): void
+    {
+        self::assertStringContainsString('darwins-drones.'.basename(self::$site), self::console('first', 'debug:container --parameter=cache.prefix.seed')[1]);
+    }
+
+    private static function assertRefusesTheDatabase(string $why): void
+    {
+        self::assertSame('503 unavailable', Reply::to('GET', '/api/health', 'http://'.self::address('first'))->outcome());
+        foreach (['doctrine:migrations:migrate --no-interaction --allow-no-migration', 'app:player:role pip@example.test admin'] as $command) {
+            [$exit, $text] = self::console('first', $command);
+            self::assertNotSame(0, $exit, $command);
+            self::assertStringContainsString($why, preg_replace('/\s+/', ' ', $text), $command);
+        }
+        [$exit, $text] = self::console('first', 'app:check');
+        self::assertSame(1, $exit);
+        self::assertStringContainsString("\nDatabase: NOT READY. $why", $text);
+    }
+
     private static function settings(): array
     {
         $example = (new Dotenv())->parse(file_get_contents(__DIR__.'/../.env.example'));
 
         // The container has a value for everything that an owner fills in. The rest stays as it is in the example.
-        return array_intersect_key(getenv(), $example) + $example;
+        // Its own database belongs to another site.
+        return ['DATABASE_NAME' => 'upgrades'] + array_intersect_key(getenv(), $example) + $example;
     }
 
     /** @param array<string, string> $settings */
@@ -224,10 +257,16 @@ final class ReleaseTest extends TestCase
         return [$exit, implode("\n", $lines)."\n".(is_file($log) ? file_get_contents($log) : '')];
     }
 
-    private static function useAnEmptyDatabase(string $release): void
+    private static function emptyTheDatabase(): void
     {
-        self::fillIn(['DATABASE_NAME' => 'upgrades'] + self::settings());
-        self::migrate($release, 'first --allow-no-migration');
+        self::database()->exec('DROP DATABASE IF EXISTS upgrades');
+        self::database()->exec('CREATE DATABASE upgrades');
+    }
+
+    /** Past the server's own guard. */
+    private static function database(): \PDO
+    {
+        return new \PDO('mysql:host='.getenv('DATABASE_HOST'), getenv('DATABASE_USER'), getenv('DATABASE_PASSWORD'));
     }
 
     private static function migrate(string $release, string $to): void

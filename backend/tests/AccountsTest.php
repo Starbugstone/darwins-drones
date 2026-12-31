@@ -114,19 +114,17 @@ final class AccountsTest extends TestCase
     public function testTheAnswerTakesAsLongForAnUnknownAddress(): void
     {
         $player = Browser::player();
-        $time = static function (\Closure $send): float {
-            $times = [];
-            for ($i = 0; $i < 3; ++$i) {
-                $browser = new Browser();
+        $wrong = $unknown = \INF;
+        // In turns, because other work on the computer can slow down several requests in a row.
+        for ($i = 0; $i < 5; ++$i) {
+            foreach ([['email' => $player->email], []] as $address) {
+                $stranger = new Browser();
                 $start = hrtime(true);
-                $send($browser);
-                $times[] = (hrtime(true) - $start) / 1e6;
+                $stranger->signIn($address);
+                $took = (hrtime(true) - $start) / 1e6;
+                $address ? $wrong = min($wrong, $took) : $unknown = min($unknown, $took);
             }
-
-            return min($times);
-        };
-        $wrong = $time(static fn (Browser $stranger) => $stranger->signIn(['email' => $player->email]));
-        $unknown = $time(static fn (Browser $stranger) => $stranger->signIn());
+        }
         self::assertGreaterThan(20, $wrong, 'Checking a password must be slow enough to stop guessing.');
         self::assertEqualsWithDelta(1, $unknown / $wrong, 0.4, "$unknown ms for an unknown address, $wrong ms for a known one");
     }
@@ -247,7 +245,7 @@ final class AccountsTest extends TestCase
     public function testASessionEndsTwelveHoursAfterItsLastUse(int $hours, bool $signedIn): void
     {
         $player = Browser::player();
-        $file = __DIR__.'/../var/share/prod/sessions/sess_'.$player->sessionId();
+        $file = __DIR__.'/../var/share/sessions/sess_'.$player->sessionId();
         $aged = preg_replace_callback('/(?<="u";i:)[0-9]+/', static fn (array $last) => $last[0] - 3600 * $hours, file_get_contents($file), count: $times);
         self::assertSame(1, $times);
         file_put_contents($file, $aged);

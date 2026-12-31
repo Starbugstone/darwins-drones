@@ -4,7 +4,7 @@
  * CI moves that branch only after its tests pass, so the host needs no GitHub token, no Node
  * and no project sources. Everything else is the shared controller.
  * Run: php deploy.php /absolute/config.json COMMAND [RELEASE_ID]
- *      php deploy.php /absolute/config.json server [on|off]
+ *      php deploy.php /absolute/config.json server [on|off|check]
  *
  * A release is the game alone until the host's owner runs "server on". After that, it also has the
  * server, if CI ships it. If the server part fails, the earlier release goes back online.
@@ -33,7 +33,7 @@ class ArtifactDeployer extends HostingDeployer
     public function command(string $command, ?string $argument = null): void
     {
         if ($command === 'server') {
-            $this->switchServer($argument);
+            $argument === 'check' ? $this->checkServer() : $this->switchServer($argument);
             return;
         }
         try {
@@ -77,7 +77,7 @@ class ArtifactDeployer extends HostingDeployer
     private function switchServer(?string $to): void
     {
         $switch = $this->config['root'].'/state/server';
-        if (!in_array($to, ['on', 'off', null], true)) throw new RuntimeException('Say server on or server off.');
+        if (!in_array($to, ['on', 'off', null], true)) throw new RuntimeException('Say server on, server off or server check.');
         if ($to !== null) {
             // A release that is being built must not change its kind halfway.
             if (!$lock = $this->lock()) throw new RuntimeException('Another deployment command is running, so the switch stays as it is. Try again in a minute.');
@@ -88,6 +88,30 @@ class ArtifactDeployer extends HostingDeployer
             ? "The server is on. The next release includes it, if CI ships it.\n"
             : "The server is off. The next release is the game alone.\n";
         if ($to !== null) echo "To publish that now, run retry.\n";
+    }
+
+    /** Tries this site's settings with the server that CI ships, whatever the switch says. It releases nothing. */
+    private function checkServer(): void
+    {
+        $root = $this->config['root'];
+        if (!$lock = $this->lock()) throw new RuntimeException('Another deployment command is running. Try again in a minute.');
+        $this->head();
+        if (!$this->serverIsShipped()) throw new RuntimeException("CI doesn't ship the server yet, so there is nothing to check.");
+        $this->requireServerNeeds();
+        $folder = "$root/builds/check-".bin2hex(random_bytes(4));
+        mkdir($folder, 0700);
+        try {
+            $this->run(['git', '-C', $this->config['repository_path'], 'archive', '--format=tar', "--output=$folder/server.tar", "$this->artifact:server"]);
+            $this->run(['tar', '-xf', "$folder/server.tar", '-C', $folder]);
+            if (!symlink("$root/shared/.env.local", "$folder/.env.local")) throw new RuntimeException('Cannot link shared/.env.local.');
+            // The answer is for the person at the terminal, so it doesn't go to the log.
+            $check = proc_open([$this->config['php_bin'], 'bin/console', 'app:check'], [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes, $folder, ['PATH' => (string) getenv('PATH')]);
+            echo stream_get_contents($pipes[1]);
+            if (proc_close($check) !== 0) throw new RuntimeException('The server is not ready yet. Nothing has changed on this site.');
+        } finally {
+            self::removeTree($folder);
+            fclose($lock);
+        }
     }
 
     private function serverIsOn(): bool
@@ -126,6 +150,12 @@ class ArtifactDeployer extends HostingDeployer
         $this->withServer = $this->serverIsOn() && ($this->artifact === '' || $this->serverIsShipped());
         if (!$this->withServer) return;
         $this->step = 'checking what it needs';
+        $this->requireServerNeeds();
+        $this->step = '';
+    }
+
+    private function requireServerNeeds(): void
+    {
         $settings = $this->config['root'].'/shared/.env.local';
         if (!is_file($settings)) throw new RuntimeException('shared/.env.local is missing. See "Set up a new server" in backend/README.md.');
         if ((fileperms($settings) & 0077) !== 0) throw new RuntimeException('Others can read shared/.env.local. Run chmod 600 on it.');
@@ -133,7 +163,6 @@ class ArtifactDeployer extends HostingDeployer
         foreach (['ctype', 'iconv', 'pdo_mysql'] as $name) {
             if (!$this->hasExtension($name)) throw new RuntimeException("PHP has no $name extension.");
         }
-        $this->step = '';
     }
 
     /** The source commit names the release. The artifact commit that carries it is what gets unpacked. */

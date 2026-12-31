@@ -97,7 +97,7 @@ There are two ways on:
 - Fix the cause, then run [`retry`](#maintenance).
 - Publish the game without the server: run `control server off`, then `retry`.
 
-The first artifact with the server adds about 4.3 MB to the branch. After that, a push adds only the files that changed. One changed file of the server adds about 1 KB, and an unchanged server adds nothing.
+The first artifact with the server adds about 4.6 MB to the branch. After that, a push adds only the files that changed. One changed file of the server adds about 1 KB, and an unchanged server adds nothing.
 
 Two tests cover this, and pull requests run both. The first needs Git and PHP 8.3. The second also needs Docker, and reads two old artifacts from GitHub. It gives a server to hosts with each version of the scripts that was ever installed, and checks that they publish the game alone.
 
@@ -267,7 +267,7 @@ The game needs no Node, database, PHP web application or environment file.
 - The [control files from this version](#update-the-controller) or a newer one.
 - Room for five copies of the site, each with about 4,000 files and 35 MB. Three are the releases that it keeps. The other two are the new release and the files that it's copied from.
 
-`control server on`, then `control check`, says what is still missing. It can't check the website's PHP or the database.
+Once CI publishes the server, `control server check` tries the settings, the database and the mail account, and says what is still missing. It releases nothing and works with the host's switch off. It can't check the website's PHP. The first release does that, because `/api/health` must answer.
 
 ## Health check
 
@@ -385,6 +385,7 @@ Set the variables from install step 1 and the `control` function from step 3 aga
 | Pause or resume deployments | `control disable` or `control enable` |
 | Retry a commit that failed | `bash "$project_root/control/run.sh" "$project_php" retry` |
 | Roll back | `control rollback FULL_RELEASE_ID`, with an ID from `control status`. This turns polling off; run `control enable` when ready. |
+| Try the server's settings | `control server check`. It shows no value, and changes nothing on the site. |
 | See or change the server's switch | `control server`, `control server on` or `control server off`. It can't change while another command runs. See [The server beside the game](#the-server-beside-the-game). |
 | Update the controller | [Four steps](#update-the-controller), once for each target |
 | Remove a target | Delete its cron job, switch the document root back to `holding/public`, then delete everything in `$project_root` except `holding/`, and `$project_checkout`. The other target is unaffected. |

@@ -90,6 +90,7 @@ $server = [
         if (getenv('APP_ENV') !== false || getenv('APP_DEBUG') !== false) { fwrite(STDERR, "The settings file must decide\n"); exit(1); }
         // It must find the host's settings by itself. This one stands for a value that nobody may see.
         if (!str_contains(file_get_contents(dirname(__DIR__).'/.env.local'), 'marmalade')) exit(1);
+        if ($argv[1] === 'app:check') echo "Database: ok.\n";
         if (is_file("$shared/fail") && file_get_contents("$shared/fail") === $argv[1]) { fwrite(STDERR, "Stand-in failure\n"); exit(1); }
         CONSOLE,
 ];
@@ -143,12 +144,22 @@ try {
     verify(!is_file("$root/shared/ran") && $asked === ['/release.txt', '/'], 'With the switch off, nothing of the server may run');
     $static = $live();
 
+    // The owner can try the settings before anything is switched on.
+    verify($control('server', 'check') === 'FAILED shared/.env.local is missing. See "Set up a new server" in backend/README.md.', 'The check must say what is missing');
+    $settings = "$root/shared/.env.local";
+    file_put_contents($settings, "DATABASE_NAME='marmalade'\n");
+    chmod($settings, 0600);
+    verify($control('server', 'check') === 'Database: ok.', 'The check must show what the server found');
+    file_put_contents("$root/shared/fail", 'app:check');
+    verify($control('server', 'check') === "Database: ok.\nStand-in failure\nFAILED The server is not ready yet. Nothing has changed on this site.", 'The check must fail with the server');
+    verify(file("$root/shared/ran", FILE_IGNORE_NEW_LINES) === ['app:check', 'app:check'] && $live() === $static && !glob("$root/builds/*") && !is_file("$root/state/server"), 'The check must change nothing and leave nothing behind');
+    foreach (['fail', 'ran', '.env.local'] as $file) unlink("$root/shared/$file");
+
     // On, but not ready. Each poll says so, and the first one after the repair publishes.
     verify(str_starts_with($control('server', 'maybe'), 'FAILED Say server on'), 'Only on and off are switches');
     verify(str_starts_with($control('server', 'on'), 'The server is on.'), 'The switch must say what it does');
     $source = $ship($server);
     $failed($control('poll'), 'checking what it needs: shared/.env.local is missing.', $static);
-    $settings = "$root/shared/.env.local";
     file_put_contents($settings, "DATABASE_NAME='marmalade'\n");
     chmod($settings, 0644);
     $failed($control('poll'), 'checking what it needs: Others can read shared/.env.local.', $static);
@@ -260,6 +271,7 @@ try {
     unlink("$root/shared/sick");
 
     $source = $ship();
+    verify(str_contains($control('server', 'check'), "CI doesn't ship the server yet"), 'Without a server from CI, there is nothing to check');
     verify(str_contains($control('deploy'), "CI doesn't ship it yet"), 'The log must say why there is no server');
     verify(str_starts_with($live(), $source) && $holds() === ['deployment.json', 'public'], 'Without a server from CI, the game must still go out');
     $online = $live();
