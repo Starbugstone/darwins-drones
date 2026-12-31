@@ -343,6 +343,17 @@ her results.
 `checkpoint()` keeps the old ranking until that last reply. The format has no
 field for the exam, and a restored plan that is complete never takes one.
 
+Every course has the exam, [caves made of rooms](#caves-made-of-rooms-v5) too. Its
+16 levels are built once and kept for all 16 pilots.
+
+One optional test measures [what the exam changes](../../docs/training/evolution.md#what-the-exam-changes).
+It trains 16 bots with and without it and flies their champions through 64
+unseen caves. `EXAM_BOTS=2` runs only the first two bots.
+
+```sh
+cargo test --manifest-path engine/experiment/Cargo.toml --locked --release --lib exam::tests::what_the_exam_changes -- --exact --ignored --nocapture
+```
+
 ### Generation results
 
 | Seed domain | Report fields | Flights counted |

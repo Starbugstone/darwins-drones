@@ -287,8 +287,18 @@ mod tests {
             let weights = brain["weights"].as_array().unwrap();
             weights.iter().map(|w| w.as_f64().unwrap() as f32).collect()
         };
-        for (generations, seed) in [(1, 5), (2, 2)] {
-            let mut run = Session::new(&plan(16, generations, json!({})), seed).unwrap();
+        // Screens, then a cave made of rooms, which every pilot of the exam has to find again.
+        for (generations, seed, rooms) in [(1, 5, false), (2, 2, false), (2, 2, true)] {
+            let course = |generations| {
+                let mut plan: Value =
+                    serde_json::from_str(&plan(16, generations, json!({}))).unwrap();
+                if rooms {
+                    plan["style"] = json!("random");
+                    plan["route"] = json!({"version":5, "seed":42, "rooms":2});
+                }
+                plan.to_string()
+            };
+            let mut run = Session::new(&course(generations), seed).unwrap();
             run.enable_lead_events();
             while run.exam.is_none() {
                 run.advance(16);
@@ -319,7 +329,7 @@ mod tests {
             assert!(restored.archive.champions == run.archive.champions);
 
             // The next level compares its champion with her too.
-            let mut next = Session::continue_on(&saved, &plan(16, 1, json!({})), seed + 1).unwrap();
+            let mut next = Session::continue_on(&saved, &course(1), seed + 1).unwrap();
             next.advance(16);
             let brain = read(Session::inspect_champion(&next.checkpoint().unwrap()));
             assert_eq!(brain["reference"]["kind"], "previous");
