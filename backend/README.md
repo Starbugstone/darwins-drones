@@ -18,6 +18,8 @@ You need Docker with Compose. Run these commands from the repository root.
 
 Only this computer can reach the server, and MariaDB publishes no port. Each checkout has its own containers and database. `up` creates random secrets in `backend/.local.env`, which Git ignores, and turns accounts on. Use made-up email addresses.
 
+A local database from before the end of 2026 doesn't say which site it belongs to, so `up` stops at it. Run `backend/bin/local wipe --yes` once, then start again.
+
 ## The gate
 
 Two rules make the challenge fair: official attempts run on the server only, and no player sees the cave until the month ends. [Gate.php](src/Http/Gate.php) enforces both for every route.
@@ -134,7 +136,7 @@ A release checks the file and the database as well before it changes anything. I
 
 **The server refuses a database that belongs to another site.** The first release writes the site's name into the empty database. The name is the site's folder on the host, such as `darwins-drones-preprod`, so nobody has to fill it in, and a copied settings file can't change it. After that, each connection compares the two, for requests and commands alike. The server also refuses a database that holds anything else before the first release.
 
-[SiteDatabase.php](src/Database/SiteDatabase.php) does this, and [ReleaseTest.php](tests/ReleaseTest.php) tries it with a second database. If you move a site's database on purpose, for example to restore a copy, change the name in its table `site` to the new folder's name.
+[SiteDatabase.php](src/Database/SiteDatabase.php) does this, and [ReleaseTest.php](tests/ReleaseTest.php) tries it with a second database. If you move a site's database on purpose, for example to restore a copy, change the name in its table `site` to the new folder's name. If that table is empty, the server refuses the database too, because nobody can tell whose it is.
 
 If you add a setting, give it a line in `.env.example` and a safe default in [.env](.env). [SettingsTest.php](tests/SettingsTest.php) compares both files with what the server reads.
 

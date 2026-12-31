@@ -170,7 +170,14 @@ final class ReleaseTest extends TestCase
         self::fillIn(self::settings());
         self::database()->exec('RENAME TABLE upgrades.site TO upgrades.something_else');
         self::assertRefusesTheDatabase('The database already holds something else.');
+        // Another program can have such a table as well.
+        self::database()->exec('CREATE TABLE upgrades.site (id INT)');
+        self::assertRefusesTheDatabase('The database already holds something else.');
+        self::database()->exec('DROP TABLE upgrades.site');
         self::database()->exec('RENAME TABLE upgrades.something_else TO upgrades.site');
+        self::database()->exec('DELETE FROM upgrades.site');
+        self::assertRefusesTheDatabase("The table site in the database is empty, so nobody can tell which site it belongs to. If it's the one of $name, write that name into the table.");
+        self::database()->exec("INSERT INTO upgrades.site VALUES ('$name')");
         self::assertWorks('first');
         self::assertStringContainsString("Site: $name\nSettings: ok.\nDatabase: ok.\n", self::console('first', 'app:check')[1]);
     }

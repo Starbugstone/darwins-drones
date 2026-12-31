@@ -124,6 +124,26 @@ final class SettingsTest extends TestCase
         self::assertStringNotContainsString('marmalade', $mistake.$later);
     }
 
+    /** Symfony ends a line at a lone \r too. What follows would then count, although it looks like part of the note. */
+    #[TestWith(["# A note\rNAME=marmalade jam\rMAIL_HOST='h'\r", 'has a typing mistake'])]
+    #[TestWith(["# A note\nNAME='marma\rlade'\n", 'has a typing mistake'])]
+    #[TestWith(["# A note\nNAME='marma\0lade'\n", 'holds an invisible character'])]
+    #[TestWith(["# A note\nNAME='marmalade'\f\n", 'holds an invisible character'])]
+    #[TestWith(["# A note\n\vNAME='marmalade'\n", 'holds an invisible character'])]
+    public function testNothingCanHideInALine(string $text, string $hint): void
+    {
+        $file = tempnam(sys_get_temp_dir(), 'settings');
+        file_put_contents($file, $text);
+        $mistake = SettingsFile::mistake($file);
+        file_put_contents($file, "# A note\rNAME='marmalade'\r\rMAIL_HOST='h'\r");
+        $fine = SettingsFile::mistake($file);
+        unlink($file);
+        self::assertStringStartsWith('Line 2 of settings', (string) $mistake);
+        self::assertStringContainsString($hint, $mistake);
+        self::assertStringNotContainsString('marma', $mistake);
+        self::assertNull($fine);
+    }
+
     /** The owner copies passwords from cPanel into the file as they are. */
     #[TestWith(['a b#c$d%e%f(g)&h@i:j/k?l=m+n'])]
     #[TestWith(['"quoted" \\back\\\\slash\\'])]

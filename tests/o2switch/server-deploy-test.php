@@ -20,6 +20,8 @@ class LocalDeployer extends ArtifactDeployer
     public ?Closure $settled = null;
     /** For the first seconds of a check, PHP answers from this older release. */
     public string $stale = '';
+    /** After those first seconds, PHP answers from this one for good. */
+    public string $lingering = '';
     /** Until this second, the new release itself answers with a fault. */
     public float $faulty = 0;
     public float $clock = 0;
@@ -43,6 +45,7 @@ class LocalDeployer extends ArtifactDeployer
         if ($path !== '/api/health') return ['status' => 200, 'body' => file_get_contents($public.($path === '/' ? '/index.html' : $path)), 'release' => ''];
         if (!is_file("$public/index.php")) return ['status' => 404, 'body' => '', 'release' => ''];
         if ($this->stale !== '' && $this->clock < 100) return ['status' => 200, 'body' => '{"status":"ok"}', 'release' => $this->stale];
+        if ($this->lingering !== '') return ['status' => 200, 'body' => '{"status":"ok"}', 'release' => $this->lingering];
         if ($this->clock < $this->faulty) return ['status' => 503, 'body' => '{"error":{}}', 'release' => $release];
         if (is_file("$root/shared/sick")) {
             if (!is_dir("$root/current/var")) mkdir("$root/current/var");
@@ -93,7 +96,11 @@ $server = [
         if (getenv('APP_ENV') !== false || getenv('APP_DEBUG') !== false) { fwrite(STDERR, "The settings file must decide\n"); exit(1); }
         // It must find the host's settings by itself. This one stands for a value that nobody may see.
         if (!str_contains(file_get_contents(dirname(__DIR__).'/.env.local'), 'marmalade')) exit(1);
-        if ($argv[1] === 'app:check') echo "Database: ok.\n";
+        if ($argv[1] === 'app:check') {
+            echo "Database: ok.\n";
+            // Nothing else may run meanwhile, because a release empties the folder that this runs in.
+            if (flock(fopen(dirname($shared).'/deploy.lock', 'c'), LOCK_EX | LOCK_NB)) echo "The check holds no lock.\n";
+        }
         if (is_file("$shared/fail") && file_get_contents("$shared/fail") === $argv[1]) { fwrite(STDERR, "Stand-in failure\n"); exit(1); }
         CONSOLE,
 ];
@@ -154,7 +161,10 @@ try {
     $settings = "$root/shared/.env.local";
     file_put_contents($settings, "DATABASE_NAME='marmalade'\n");
     chmod($settings, 0600);
+    // The host stopped an earlier check halfway.
+    mkdir("$root/builds/check-00000000/server", 0700, true);
     verify($control('server', 'check') === 'Database: ok.', 'The check must show what the server found');
+    verify(!glob("$root/builds/*"), 'The check must clear what an interrupted one left behind');
     file_put_contents("$root/shared/fail", 'app:check');
     verify($control('server', 'check') === "Database: ok.\nStand-in failure\nFAILED The server is not ready yet. Nothing has changed on this site.", 'The check must fail with the server');
     verify(file("$root/shared/ran", FILE_IGNORE_NEW_LINES) === ['app:check', 'app:check'] && $live() === $static && !glob("$root/builds/*") && !is_file("$root/state/server"), 'The check must change nothing and leave nothing behind');
@@ -228,6 +238,11 @@ try {
     verify(str_contains($details, 'No such file: missing.php') && str_contains($details, 'Access denied for user [left out]'), "The details must say what went wrong in the server: $log");
     verify(!str_contains($details, 'marmalade') && !str_contains($details, 'pip@') && !str_contains($details, 'example.test'), 'The details must hold no address');
     verify(!str_contains($details, 'An old line') && strlen($details) < 60_000, 'The details must stay short: '.strlen($details));
+    // The cut can fall inside what has to be left out. The rest of the name would then look like any other word.
+    $rest = "s_marmalade4, O_RDWR) failed\n";
+    file_put_contents("$root/shared/sick", 'open(/sessions/ses'.$rest.str_pad("The last line\n", 32768 - strlen($rest), "Something else\n", STR_PAD_LEFT));
+    $details = file_get_contents($failed($control('retry'), 'answering its first request', $with));
+    verify(str_contains($details, 'The last line') && !str_contains($details, 'marmalade'), 'The details must not start in the middle of a line');
     verify(str_starts_with($control('server', 'off'), 'The server is off.'), 'The way back must work');
     $control('retry');
     verify(str_starts_with($live(), $source) && $holds() === ['deployment.json', 'public'], 'After server off and retry, the same game must be online without the server');
@@ -240,11 +255,12 @@ try {
     // Another command can run at the same time, by cron or by hand.
     $heard = [];
     $with_these = ['meanwhile' => function () use (&$heard, $control) {
-        foreach ([['poll'], ['poll'], ['server', 'off'], ['server', 'on']] as $words) $heard[] = $control(...$words);
+        foreach ([['poll'], ['poll'], ['server', 'off'], ['server', 'on'], ['server', 'check']] as $words) $heard[] = $control(...$words);
     }];
     $said = $control('retry');
     verify(str_starts_with($said, 'Deployed') && $heard[0] === 'Another deployment command holds the lock; skipping.' && $heard[1] === $heard[0], 'A poll during a release must only say that it skips: '.implode(' | ', $heard));
     verify(str_starts_with($heard[2], 'FAILED Another deployment command is running') && $heard[3] === $heard[2] && is_file("$root/state/server"), 'The switch must not change during a release: '.$heard[2]);
+    verify($heard[4] === 'FAILED Another deployment command is running. Try again in a minute.', 'A check must not run during a release: '.$heard[4]);
     // Not even if somebody changes it by hand. The checks before the build belong to one kind of release.
     $control('server', 'off');
     $with_these = ['settled' => fn () => touch("$root/state/server")];
@@ -297,6 +313,11 @@ try {
     $with_these = ['stale' => $gone, 'faulty' => 1000.0];
     $failed($control('retry'), 'answering its first request', $with);
     verify($waited > 100 && $waited < 130, "The wait must end once the new server reports its own fault, not after $waited seconds");
+
+    // The wait has one end, whoever answers. Here, PHP goes from one old release to another.
+    $with_these = ['stale' => $gone, 'lingering' => $with];
+    $failed($control('retry'), 'answering its first request', $with);
+    verify($waited >= 150 && $waited < 160, "The wait must end after two and a half minutes, not after $waited seconds");
 
     // The earlier release can't be put back either.
     $ship($server);

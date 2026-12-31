@@ -22,6 +22,7 @@ final class CheckCommand
 {
     /** What a release and the running server need. */
     private const RIGHTS = ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'CREATE', 'ALTER', 'INDEX', 'REFERENCES', 'DROP'];
+    private const LACKS_RIGHTS = 'The user lacks some rights. In cPanel, tick ALL PRIVILEGES for this user and database.';
 
     public function __construct(
         private readonly Site $site,
@@ -57,25 +58,32 @@ final class CheckCommand
     private function database(): array
     {
         try {
-            // The name in the list of rights can be a pattern, and cPanel writes its underscores as \_.
+            // Some users can also see the rights of others. The name in the list can be a pattern, and cPanel writes
+            // its underscores as \_.
             $missing = array_diff(self::RIGHTS, $this->database->fetchFirstColumn(<<<'SQL'
-                SELECT privilege_type FROM information_schema.schema_privileges WHERE DATABASE() LIKE table_schema
-                UNION SELECT privilege_type FROM information_schema.user_privileges
+                WITH me AS (SELECT CONCAT("'", REGEXP_REPLACE(CURRENT_USER(), '@([^@]*)$', "'@'\\1'")) AS name)
+                SELECT privilege_type FROM information_schema.schema_privileges, me WHERE grantee = me.name AND DATABASE() LIKE table_schema
+                UNION SELECT privilege_type FROM information_schema.user_privileges, me WHERE grantee = me.name
                 SQL));
+            $role = $missing ? $this->database->fetchOne('SELECT CURRENT_ROLE()') : null;
         } catch (WrongDatabase $wrong) {
             return [false, [$wrong->getMessage()]];
         } catch (DriverException $failure) {
             return [false, [match ($failure->getCode()) {
                 1045 => 'It refuses DATABASE_USER or DATABASE_PASSWORD.',
+                1142 => self::LACKS_RIGHTS,
                 1044, 1049 => 'DATABASE_NAME is wrong, or the user has not been added to that database.',
                 2002 => 'No database answers at DATABASE_HOST.',
                 default => "It doesn't work. The error has the number {$failure->getCode()}.",
             }]];
         }
 
-        return $missing
-            ? [false, ['The user lacks some rights. In cPanel, tick ALL PRIVILEGES for this user and database.']]
-            : [true, ['ok.']];
+        return match (true) {
+            !$missing => [true, ['ok.']],
+            // MariaDB lists only what the user got directly. cPanel gives no roles.
+            null !== $role => [true, ['the sign-in works. The user has rights through a role, and this check can\'t see whether they are enough.']],
+            default => [false, [self::LACKS_RIGHTS]],
+        };
     }
 
     /** @return array{bool, list<string>} */
@@ -91,9 +99,14 @@ final class CheckCommand
             $account->start();
             $account->stop();
         } catch (TransportExceptionInterface $failure) {
-            return [false, [$failure->getCode() >= 400
-                ? 'The mail server refuses MAIL_USER or MAIL_PASSWORD.'
-                : 'No mail server with encryption and a valid certificate answers at MAIL_HOST and MAIL_PORT.']];
+            $code = $failure->getCode();
+
+            return [false, [match (true) {
+                535 === $code => 'The mail server refuses MAIL_USER or MAIL_PASSWORD.',
+                MailAccount::OFFERS_NO_SIGN_IN === $code => 'The mail server offers no sign-in, so nobody tried the password. Check MAIL_HOST and MAIL_PORT.',
+                $code >= 400 => "The mail server answers, but it refuses to go on. Its error has the number $code. Some pass, so try again later.",
+                default => 'No mail server with encryption and a valid certificate answers at MAIL_HOST and MAIL_PORT.',
+            }]];
         }
 
         return [true, ['ok. It accepted the sign-in, and no email was sent.']];

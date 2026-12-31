@@ -113,6 +113,8 @@ class ArtifactDeployer extends HostingDeployer
     {
         $root = $this->config['root'];
         if (!$lock = $this->lock()) throw new RuntimeException('Another deployment command is running. Try again in a minute.');
+        // What an interrupted command left behind. A release does the same.
+        foreach (new FilesystemIterator("$root/builds") as $entry) self::removeTree($entry->getPathname());
         $this->head();
         if (!$this->serverIsShipped()) throw new RuntimeException("CI doesn't ship the server yet, so there is nothing to check.");
         $this->requireServerNeeds();
@@ -298,7 +300,10 @@ class ArtifactDeployer extends HostingDeployer
     {
         clearstatcache(true, $log);
         if (!is_file($log) || filesize($log) <= $known) return;
-        $errors = file_get_contents($log, false, null, max($known, filesize($log) - 32768));
+        $from = max($known, filesize($log) - 32768);
+        $errors = file_get_contents($log, false, null, $from);
+        // The cut can go through the middle of something that has to be left out, so that line goes as a whole.
+        if ($from > $known) $errors = (string) strstr($errors, "\n");
         file_put_contents($this->details, "The server's own log:\n".preg_replace(['/(?<!\S)[^\s@]*+@\S*/', '/sess_[A-Za-z0-9,-]+/'], '[left out]', $errors)."\n", FILE_APPEND);
     }
 

@@ -18,6 +18,7 @@ use Doctrine\DBAL\Driver\Middleware\AbstractDriverMiddleware;
 final class SiteDatabase implements Middleware
 {
     private const NO_SUCH_TABLE = 1146;
+    private const NO_SUCH_COLUMN = 1054;
 
     public function __construct(private readonly Site $site)
     {
@@ -46,15 +47,20 @@ final class SiteDatabase implements Middleware
         try {
             $owner = $connection->query('SELECT name FROM site')->fetchOne();
         } catch (Exception $failure) {
-            if (self::NO_SUCH_TABLE !== $failure->getCode()) {
+            // Another program can have a table with this name.
+            $code = $failure->getCode();
+            if (!\in_array($code, [self::NO_SUCH_TABLE, self::NO_SUCH_COLUMN], true)) {
                 throw $failure;
             }
             // Doctrine makes its own table just before the first migration runs.
-            if ($connection->query("SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name <> 'doctrine_migration_versions' LIMIT 1")->fetchOne()) {
+            if (self::NO_SUCH_COLUMN === $code || $connection->query("SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name <> 'doctrine_migration_versions' LIMIT 1")->fetchOne()) {
                 throw new WrongDatabase('The database already holds something else. Give this server an empty one, and check DATABASE_NAME in .env.local.');
             }
 
             return;
+        }
+        if (false === $owner) {
+            throw new WrongDatabase("The table site in the database is empty, so nobody can tell which site it belongs to. If it's the one of $site->name, write that name into the table.");
         }
         if ($owner !== $site->name) {
             throw new WrongDatabase("The database belongs to $owner, but this is $site->name. Check DATABASE_NAME in .env.local.");

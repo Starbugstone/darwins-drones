@@ -18,7 +18,7 @@ final class Site
     public function __construct(#[Autowire('%kernel.project_dir%')] string $project)
     {
         // The deploy controller keeps a release in SITE/releases/ID. Before that, it checks the settings from SITE/builds/ID.
-        $onHost = preg_match('~/([\w-]+)/(?:releases|builds)/[^/]+$~D', $project, $folders);
+        $onHost = preg_match('~/([\w.-]+)/(?:releases|builds)/[^/]+$~D', $project, $folders);
         $this->name = $onHost ? $folders[1] : 'local';
         $this->shared = $onHost ? \dirname($project, 2).'/shared/server' : $project.'/var/share';
     }
