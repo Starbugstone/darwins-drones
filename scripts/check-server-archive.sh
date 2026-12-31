@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# The rule for the server's part of a release. The build job applies it, and the publisher applies
+# it again before unpacking. It reads the archive without running or extracting anything.
+# Usage: check-server-archive.sh SERVER_TAR
+set -euo pipefail
+archive=${1:?Usage: check-server-archive.sh SERVER_TAR}
+[[ -f "$archive" && ! -L "$archive" ]] || { echo 'Expected a regular server.tar.' >&2; exit 1; }
+refuse() { printf 'Unexpected %s in server.tar:\n%s\n' "$1" "$2" >&2; exit 1; }
+
+# Only folders and ordinary files, all with the same mode, owner and time. So no link can get in.
+listing=$(LC_ALL=C TZ=UTC tar --numeric-owner --full-time -tvf "$archive")
+odd=$(grep -vE '^(drwxr-xr-x 0/0 +0|-rw-r--r-- 0/0 +[0-9]+) 1970-01-01 00:00:00 \./[^[:space:]]*$' <<< "$listing" || true)
+[[ -z "$odd" ]] || refuse entry "$odd"
+
+names=$(LC_ALL=C tar -tf "$archive")
+# .env has defaults without secrets. No other hidden file may travel: the host's own settings are in
+# .env.local, and Git on the host would follow the rules in a .gitattributes.
+odd=$(grep -vE '^\./(|\.env|composer\.json|public/|public/(\.htaccess|index\.php)|(bin|config|migrations|src|vendor)/([^.][^/]*(/[^.][^/]*)*/?)?)$' <<< "$names" || true)
+[[ -z "$odd" ]] || refuse name "$odd"
+odd=$(grep -E '^\./vendor/(phpunit|sebastian|bin)/' <<< "$names" || true)
+[[ -z "$odd" ]] || refuse 'development package' "$odd"
+for file in .env bin/console composer.json public/.htaccess public/index.php vendor/autoload_runtime.php; do
+  grep -qxF "./$file" <<< "$names" || refuse contents "$file is missing."
+done
+secrets=$(tar -xOf "$archive" ./.env | grep -E '^[A-Z_]*(SECRET|PASSWORD|USER|HOST|NAME|FROM)=.' | cut -d= -f1 || true)
+[[ -z "$secrets" ]] || refuse 'value for' "$secrets"
+
+# About twice today's 4,100 files and 20 MB. Raise a limit in the pull request that needs it.
+files=$(grep -c '^-' <<< "$listing") bytes=$(awk '/^-/ {sum += $3} END {printf "%d", sum}' <<< "$listing")
+((files <= 8000 && bytes <= 40 * 1024 * 1024)) || refuse size "$files files, $bytes bytes"
