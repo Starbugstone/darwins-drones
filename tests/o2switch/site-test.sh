@@ -402,7 +402,8 @@ if [[ "$target" == preprod ]]; then
   node tests/o2switch/play-preprod.mjs "$base" "$root" "$first" "$prior" "$(current)" "$served_brains" "$new_brains"
   if [[ "$new_brains" == reset ]]; then
     # This game loses trained bots on purpose. The ordinary rehearsal must still refuse it for that.
-    if node tests/o2switch/play-preprod.mjs "$base" "$root" "$first" "$prior" "$(current)" "$served_brains" keep > "$work/keep.log" 2>&1; then
+    # Its pictures are expected, so they go with the rest of this folder.
+    if RUNNER_TEMP="$work" node tests/o2switch/play-preprod.mjs "$base" "$root" "$first" "$prior" "$(current)" "$served_brains" keep > "$work/keep.log" 2>&1; then
       fail 'the ordinary rehearsal accepted a game that loses trained bots'
     fi
     for reason in 'while playing the new release.' 'A trained bot did not carry over'; do

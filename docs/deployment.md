@@ -218,7 +218,7 @@ Every pull request into `develop` and every push to it releases three games in t
 
 One browser profile first visits the new release. A second tab must refuse to start another bot and reopen the first tab’s save on retry. Profile offers no sign-in. The game requests only static assets and the page. After reload, Brain must read the same bot’s saved champion.
 
-Two more profiles then go through the releases side by side. Each player trains two bots in the first playable game and later chooses one. The first player chooses in the game on preprod now, and the second waits for the new release. Without the second player, a game that breaks this choice could reach preprod, and no later game could then be rehearsed.
+Two more profiles then go through the releases side by side, each in a browser of its own. Each player trains two bots in the first playable game and later chooses one. The first player chooses in the game on preprod now, and the second waits for the new release. Without the second player, a game that breaks this choice could reach preprod, and no later game could then be rehearsed.
 
 After each change of release and each reload, the bot's name, ID, generations, scores, checkpoint and look must be exactly as they were left. So must the older bot and the profile. Only the first playable game's older rounding of two scores is allowed for.
 
@@ -291,6 +291,8 @@ Preprod keeps the game it has, so players notice nothing. Every way out is a rer
 | `Stopped`, while playing **the game already on preprod, after a rollback** | Fix the new game. It left a save that the other game can't use, so players would lose progress after a rollback. **Never skip a game for this.** |
 
 The script prints a `Now playing` line for each release. The last three rows assume that a rerun stops in the same place and that the script itself is right.
+
+When it stops, it also prints each open page's address, visible headings and errors, and saves a picture. The run keeps the pictures for a week in its `stopped-play` artifact. `NO ANSWER` means that the page was frozen. Playwright then writes `waiting for locator` and nothing more, as if the control were missing.
 
 If the game already on preprod can't be played, every pull request fails, even one that reverts the new game. A host rollback doesn't help, because the rehearsal starts from the `deploy-preprod` branch. **Skipping a game leaves its saves untested, so the owner must agree each time.**
 

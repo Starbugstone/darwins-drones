@@ -80,6 +80,14 @@ jobs:
         run: |
           game="$RUNNER_TEMP/game"
           bash tests/o2switch/site-test.sh preprod "$game" "$RUNNER_TEMP/server/server.tar"
+      # A picture of every open page, if the play stopped. The log names the player that each one belongs to.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure() && env.PREPROD == 'true'
+        with:
+          name: stopped-play
+          path: ${{ runner.temp }}/stopped-play-*/*.png
+          if-no-files-found: ignore
+          retention-days: 7
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: env.PREPROD == 'true'
         with:
