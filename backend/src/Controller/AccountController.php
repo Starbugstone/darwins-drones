@@ -53,7 +53,8 @@ final class AccountController
         ValidatorInterface $validator,
         SignUps $signUps,
         #[Target('sign_up_visitor')] RateLimiterFactoryInterface $visitors,
-        #[Target('sign_up_address')] RateLimiterFactoryInterface $addresses,
+        #[Target('sign_up_address_hour')] RateLimiterFactoryInterface $hour,
+        #[Target('sign_up_address_day')] RateLimiterFactoryInterface $day,
     ): Response {
         $input = $request->toArray();
         $email = Player::normalizeEmail($input['email'] ?? '');
@@ -66,8 +67,10 @@ final class AccountController
         }
         $lang = $input['lang'] ?? throw new ApiProblem(Problem::InvalidRequest);
         $this->refuseTooMany($visitors, self::visitor($request));
+        // Most mailboxes also get what is sent to pip+anything@example.com.
+        $mailbox = preg_replace('/(?<=.)\+.*@/', '@', $email);
         // An error for the address would tell a stranger that somebody has just tried to sign up with it.
-        $signUps->add($email, $password, $lang, keep: $this->count($addresses, $email)->isAccepted());
+        $signUps->add($email, $password, $lang, keep: $this->count($hour, $mailbox)->isAccepted() && $this->count($day, $mailbox)->isAccepted());
 
         return new JsonResponse(['status' => 'unconfirmed'], 202);
     }

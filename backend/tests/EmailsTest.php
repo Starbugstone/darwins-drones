@@ -24,8 +24,8 @@ final class EmailsTest extends OnAHost
         self::$server = new MailServer([self::PORT => 'ssl']);
         self::start('one');
         file_put_contents(self::$site.'/releases/one/config/packages/test.yaml', <<<'YAML'
-            # So that a test can get to the limit of a day.
-            framework: { rate_limiter: { sign_up_address_hour: { policy: sliding_window, limit: 100, interval: '1 hour' } } }
+            # So that a test can let an hour pass for this limit, but not for the one of a day.
+            framework: { rate_limiter: { sign_up_address_hour: { policy: sliding_window, limit: '%env(int:SIGN_UPS_AN_HOUR)%', interval: '1 hour' } } }
             # Most of the time here would go into passwords. AccountsTest has the real cost.
             security: { password_hashers: { App\Entity\Player: { algorithm: auto, cost: 4 } } }
             YAML);
@@ -40,7 +40,7 @@ final class EmailsTest extends OnAHost
 
     protected static function settings(): array
     {
-        return ['MAIL_HOST' => 'localhost', 'MAIL_PORT' => self::PORT, 'MAIL_USER' => MailServer::USER, 'MAIL_PASSWORD' => self::$server->password, 'SITE_URL' => self::ADDRESS, 'EMAILS_PER_HOUR' => '10000'] + parent::settings();
+        return ['MAIL_HOST' => 'localhost', 'MAIL_PORT' => self::PORT, 'MAIL_USER' => MailServer::USER, 'MAIL_PASSWORD' => self::$server->password, 'SITE_URL' => self::ADDRESS, 'EMAILS_PER_HOUR' => '10000', 'SIGN_UPS_AN_HOUR' => '100'] + parent::settings();
     }
 
     /** No log may hold an address, a link or its token, whatever went wrong. */
@@ -243,17 +243,22 @@ final class EmailsTest extends OnAHost
     public function testAnAddressGetsTenEmailsADay(): void
     {
         $email = self::visitor()->email;
-        for ($i = 0; $i < 12; ++$i) {
-            self::assertSame('202', self::visitor()->signUp(['email' => $email])->outcome());
+        // The first hour keeps three. The others get no email, so they must not use up the day.
+        foreach (['3' => 3, '100' => 10] as $anHour => $kept) {
+            self::fillIn(['SIGN_UPS_AN_HOUR' => (string) $anHour] + self::settings());
+            for ($i = 0; $i < 12; ++$i) {
+                self::assertSame('202', self::visitor()->signUp(['email' => $email])->outcome());
+            }
+            self::assertSame($kept, self::rows('sign_up'));
         }
-        self::assertSame(10, self::rows('sign_up'));
         self::assertSame(10, self::rows('waiting_email'));
     }
 
     /** It said no, so the email hasn't arrived, and it's safe to try again. But not for ever. */
-    #[TestWith(['recipient 550', 0])]
+    #[TestWith(['recipient 451', 0])]
     #[TestWith(['recipient 421', 0])]
     #[TestWith(['content 451', 5])]
+    #[TestWith(['content 550', 5])]
     public function testARefusedEmailIsTriedFiveTimes(string $mode, int $taken): void
     {
         $player = self::visitor();
@@ -270,6 +275,15 @@ final class EmailsTest extends OnAHost
         self::assertCount($before + $taken, self::$server->emails());
     }
 
+    /** The mail server will say the same tomorrow. */
+    public function testAnEmailToAnAddressThatDoesNotExistIsTriedOnce(): void
+    {
+        self::visitor()->signUp();
+        self::$server->behave('recipient 550');
+        self::assertSame("The mail server refused an email. Its error has the number 550.\n", self::work(1));
+        self::assertSame([], self::waiting());
+    }
+
     public function testARefusedEmailArrivesOnceTheServerTakesIt(): void
     {
         [$player, $other] = [self::visitor(), self::visitor()];
@@ -283,6 +297,28 @@ final class EmailsTest extends OnAHost
         self::later(1);
         self::assertSame('', self::work());
         self::assertSame(200, $player->confirmLink(self::link(self::emailsTo($player)[0]))->status);
+    }
+
+    /** Before the mail server has all of it, no email arrives. So this is no repeat, and nobody may lose the email. */
+    #[TestWith(['break at MAIL', 0])]
+    #[TestWith(['break at RCPT', 1])]
+    #[TestWith(['break at DATA', 1])]
+    #[TestWith(['hang at DATA', 1])]
+    public function testAnEmailThatCannotHaveArrivedIsNotLost(string $mode, int $lost): void
+    {
+        $player = self::visitor();
+        $player->signUp();
+        self::$server->behave($mode);
+        $says = $lost ? 'The connection to the mail server broke while it took an email.' : 'No email can leave. The mail server gives no answer, or it refuses the sign-in. app:check says which.';
+        foreach ([1, 5] as $i => $minutes) {
+            self::assertSame("$says\n", self::work(1));
+            self::assertSame([[$lost * ($i + 1), 0]], self::waiting());
+            $lost && self::later($minutes);
+        }
+        self::assertSame([], self::emailsTo($player));
+        self::$server->behave();
+        self::assertSame('', self::work());
+        self::assertCount(1, self::emailsTo($player));
     }
 
     /** Without this, the same player could get the same email every minute. */
@@ -351,14 +387,16 @@ final class EmailsTest extends OnAHost
     #[TestWith([['MAIL_PORT' => '466']])]
     #[TestWith([[], 'no sign-in'])]
     #[TestWith([[], '454'])]
-    public function testEmailsWaitWhileTheMailServerCannotBeUsed(array $settings, string $mode = ''): void
+    #[TestWith([[], 'sender 550', 'The mail server takes none from MAIL_FROM. Its error has the number 550.'])]
+    #[TestWith([[], 'sender 421', 'The mail server takes none from MAIL_FROM. Its error has the number 421.'])]
+    public function testEmailsWaitWhileTheMailServerCannotBeUsed(array $settings, string $mode = '', string $why = 'The mail server gives no answer, or it refuses the sign-in. app:check says which.'): void
     {
         $player = self::visitor();
         $player->signUp();
         self::fillIn($settings + self::settings());
         self::$server->behave($mode);
         for ($i = 0; $i < 7; ++$i) {
-            self::assertSame("No email can leave. The mail server gives no answer, or it refuses the sign-in. app:check says which.\n", self::work(1));
+            self::assertSame("No email can leave. $why\n", self::work(1));
         }
         self::assertSame([[0, 0]], self::waiting(), 'That is not the fault of this email.');
         self::fillIn(self::settings());
@@ -391,6 +429,16 @@ final class EmailsTest extends OnAHost
     {
         exec('rm -r -- '.escapeshellarg(self::$site.'/shared/server/pools')); // The counts so far.
         self::fillIn(['EMAILS_PER_HOUR' => '10'] + self::settings());
+        // Two visitors can sign up ten times with addresses that don't work. That must not stop everybody else.
+        foreach (['recipient 550', 'recipient 451', 'content 451', 'sender 550', 'break at DATA'] as $mode) {
+            for ($i = 0; $i < 2; ++$i) {
+                self::visitor()->signUp();
+            }
+            self::$server->behave($mode);
+            self::work(1);
+        }
+        self::$server->behave();
+        self::sql('DELETE FROM waiting_email');
         $before = \count(self::$server->emails());
         for ($i = 0; $i < 9; ++$i) {
             self::visitor()->signUp();
@@ -415,19 +463,29 @@ final class EmailsTest extends OnAHost
         self::assertSame([[0, 0]], self::waiting());
     }
 
-    /** This is how a host runs until its owner opens accounts. */
+    /** This is how a host runs until its owner opens accounts, or after they have closed them again. */
     public function testNoEmailLeavesWhileAccountsAreClosed(): void
     {
         $player = self::visitor();
         $player->signUp();
+        $old = static function (): void {
+            self::fillIn(self::settings());
+            ($other = self::visitor())->signUp();
+            self::sql("UPDATE sign_up SET created_at = created_at - INTERVAL '24:01' HOUR_MINUTE WHERE email = '$other->email'");
+            self::assertSame(2, self::rows('sign_up'));
+        };
+        $old();
         self::fillIn(['ACCOUNTS_ENABLED' => '0'] + self::settings());
         self::assertSame('', self::work());
         self::assertSame('', self::console('one', 'app:work -v')[1]);
         self::assertSame([[], [[0, 0]]], [self::emailsTo($player), self::waiting()]);
+        self::assertSame(1, self::rows('sign_up'), 'Old sign-ups go all the same.');
+        $old();
         // Even with the mail settings of the example, or with a typing mistake.
         $wrong = ['MAIL_PASSWORD' => 'change-me', 'EMAILS_PER_HOUR' => 'fifty'];
         self::fillIn(['ACCOUNTS_ENABLED' => '0'] + $wrong + self::settings());
         self::assertSame('', self::work());
+        self::assertSame(1, self::rows('sign_up'));
         self::fillIn($wrong + self::settings());
         self::assertSame("MAIL_PASSWORD still has its example value.\nEMAILS_PER_HOUR must be a number, such as 50.\n", self::work(1));
     }
@@ -444,7 +502,7 @@ final class EmailsTest extends OnAHost
         self::assertCount(1, $found);
         $email = $read('message/'.$found[0]['ID']);
         self::assertSame(["Darwin's Drones", '', "Confirmez votre adresse e-mail pour Darwin's Drones"], [$email['From']['Name'], $email['HTML'], $email['Subject']]);
-        self::assertStringContainsString("a été faite avec cette adresse e-mail. Pour la confirmer, ouvrez ce lien et saisissez le mot de passe choisi à l'inscription :", $email['Text']);
+        self::assertStringContainsString("a été faite avec cette adresse e-mail. Pour la confirmer, ouvrez ce lien et saisissez le mot de passe choisi à l'inscription\u{A0}:", $email['Text']);
         self::assertSame(200, $player->confirmLink(self::link(['text' => str_replace("\r\n", "\n", $email['Text'])]))->status);
     }
 
@@ -457,6 +515,9 @@ final class EmailsTest extends OnAHost
                 self::assertLessThan(600, \strlen($letter->getTextBody()));
                 self::assertLessThan(60, mb_strlen($letter->getSubject()));
                 self::assertStringContainsString("\n\nLINK\n\n", $letter->getTextBody());
+                // In French, a space belongs before these, and no line may start with one of them.
+                self::assertSame('fr' === $lang ? 1 : 0, preg_match('/\x{A0}[:?]/u', $letter->getTextBody()));
+                self::assertDoesNotMatchRegularExpression('/ [:;?!]/', $letter->getSubject().$letter->getTextBody());
             }
         }
     }

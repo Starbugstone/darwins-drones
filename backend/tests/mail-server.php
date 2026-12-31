@@ -6,7 +6,10 @@
  *   no sign-in          it offers none
  *   another sign-in     it offers one that Symfony doesn't know
  *   454                 it refuses the sign-in with this number
+ *   sender 550          it refuses emails from this account with this number
  *   recipient 550       it refuses every address with this number
+ *   break at DATA       it closes the connection instead of an answer to this command. MAIL and RCPT work too.
+ *   hang at DATA        it gives this command no answer
  *   content 451         it takes the whole email, then refuses it with this number
  *   hang                it takes the whole email, then says nothing
  *   break               it takes the whole email, then closes the connection
@@ -19,11 +22,17 @@ while (true) {
         continue; // It didn't trust the certificate.
     }
     $mode = is_file("$certificate.mode") ? file_get_contents("$certificate.mode") : '';
-    [$refuses, $code] = preg_match('/^(sign-in|recipient|content) (\d{3})$/', ctype_digit($mode) ? "sign-in $mode" : $mode, $words) ? [$words[1], $words[2]] : ['', ''];
+    [$refuses, $code] = preg_match('/^(sign-in|sender|recipient|content) (\d{3})$/', ctype_digit($mode) ? "sign-in $mode" : $mode, $words) ? [$words[1], $words[2]] : ['', ''];
     'late break' === $mode && sleep(2);
     @fwrite($visitor, "220 mail\r\n");
     while ($line = @fgets($visitor)) {
         [$command, $rest] = explode(' ', trim($line), 2) + [1 => ''];
+        if ("hang at $command" === $mode) {
+            fgets($visitor); // Until the other side gives up.
+        }
+        if (\in_array($mode, ["hang at $command", "break at $command"], true)) {
+            break;
+        }
         @fwrite($visitor, match ($command) {
             'EHLO' => match ($mode) {
                 'no sign-in' => "250 mail\r\n",
@@ -31,7 +40,8 @@ while (true) {
                 default => "250-mail\r\n250 AUTH PLAIN\r\n",
             },
             'AUTH' => 'sign-in' === $refuses || 'another sign-in' === $mode ? "$code $user can't sign in now\r\n" : ($rest === 'PLAIN '.base64_encode("$user\0$user\0$password") ? "235 ok\r\n" : "535 $user has another password\r\n"),
-            'MAIL', 'RSET', 'NOOP' => "250 ok\r\n",
+            'MAIL' => 'sender' === $refuses ? "$code not from $rest\r\n" : "250 ok\r\n",
+            'RSET', 'NOOP' => "250 ok\r\n",
             'RCPT' => 'recipient' === $refuses ? "$code no $rest here\r\n" : "250 ok\r\n",
             'DATA' => "354 go on\r\n",
             'QUIT' => "221 bye\r\n",

@@ -32,7 +32,6 @@ framework:
     lock: flock
     rate_limiter:
         sign_up_visitor: { policy: sliding_window, limit: 5, interval: '1 hour' }
-        sign_up_address: { policy: compound, limiters: [sign_up_address_hour, sign_up_address_day] }
         sign_up_address_hour: { policy: sliding_window, limit: 3, interval: '1 hour' }
         sign_up_address_day: { policy: sliding_window, limit: 10, interval: '1 day' }
         link_visitor: { policy: fixed_window, limit: 25, interval: '1 minute' }

@@ -41,7 +41,7 @@ final class CheckTest extends TestCase
     public function testEverythingWorks(): void
     {
         // The version in compose.yaml. If the host's is another, try that one there.
-        self::assertSame([0, "Site: local\nSettings: ok.\nDatabase: ok. MariaDB 10.11.14, through PHP's driver mysqlnd.\nMail: ok. It accepted the sign-in, and no email was sent.\n  Links in emails lead to http://localhost:8787.\nReady.\n"], self::check(self::$mail));
+        self::assertSame([0, "Site: local\nSettings: ok.\nDatabase: ok. MariaDB 10.11.14, through PHP's driver mysqlnd.\nMail: ok. It accepted the sign-in and the sender, and no email was sent.\n  Links in emails lead to http://localhost:8787.\nReady.\n"], self::check(self::$mail));
     }
 
     public function testMailCanWaitUntilAccountsOpen(): void
@@ -107,6 +107,16 @@ final class CheckTest extends TestCase
         self::assertSame(1, $exit);
         self::assertStringContainsString("Mail: NOT READY. The mail server answers, but it refuses to go on. Its error has the number $code. $advice\n", $text);
         self::assertStringNotContainsString('marmalade', $text);
+    }
+
+    /** Every email would wait without end, and the sign-in alone looks right. */
+    public function testAMailServerThatRefusesTheSenderIsNotReady(): void
+    {
+        self::$server->behave('sender 550');
+        [$exit, $text] = self::check(self::$mail);
+        self::assertSame(1, $exit);
+        self::assertStringContainsString("Mail: NOT READY. The mail server accepts the sign-in, but no email from MAIL_FROM. Its error has the number 550.\n", $text);
+        self::assertSame([], self::$server->emails());
     }
 
     /** A release would work with these rights, so the check must not say that they are missing. */

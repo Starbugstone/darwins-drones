@@ -2,10 +2,10 @@
 
 namespace App\Email;
 
-use App\Account\SignUps;
 use App\Entity\Player;
 use App\Entity\WaitingEmail;
 use App\MailAccount;
+use App\MailConnection;
 use App\Settings;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bridge\Doctrine\Types\UuidType;
@@ -31,10 +31,11 @@ final class Outbox
     private const UNFINISHED_AT_MOST = 2;
     /** Seconds after which a run starts no other email. */
     private const RUN = 30;
+    private const BROKEN = 'The connection to the mail server broke while it took an email.';
+    private const NO_CONNECTION = 'No email can leave. The mail server gives no answer, or it refuses the sign-in. app:check says which.';
 
     public function __construct(
         private readonly EntityManagerInterface $entities,
-        private readonly SignUps $signUps,
         private readonly MailAccount $account,
         private readonly Settings $settings,
         private readonly LinkToken $tokens,
@@ -42,10 +43,9 @@ final class Outbox
     ) {
     }
 
-    /** @return ?string what keeps emails from leaving, or null. It names no address and no setting. */
+    /** @return ?string what keeps emails from leaving, or null. It holds no address, and no value of a setting. */
     public function sendWaiting(): ?string
     {
-        $this->signUps->removeOld();
         $this->change('DELETE App\Entity\WaitingEmail e WHERE e.unfinished >= :most AND e.nextTryAt <= :now', ['most' => self::UNFINISHED_AT_MOST, 'now' => self::in(0)]);
         $emails = $this->entities->createQuery('SELECT e, s FROM App\Entity\WaitingEmail e JOIN e.signUp s WHERE e.kind = :kind AND e.nextTryAt <= :now ORDER BY e.createdAt')
             ->setMaxResults(100)->setParameters(['kind' => WaitingEmail::SIGN_UP, 'now' => self::in(0)])->getResult();
@@ -68,7 +68,7 @@ final class Outbox
             try {
                 $connection->start(); // It does nothing if the connection is still there.
             } catch (TransportExceptionInterface) {
-                return 'No email can leave. The mail server gives no answer, or it refuses the sign-in. app:check says which.';
+                return self::NO_CONNECTION;
             }
             $known = (bool) $this->entities->getRepository(Player::class)->count(['email' => $email->recipient]);
             $letter = $known
@@ -77,21 +77,35 @@ final class Outbox
             if (!$this->claim($email)) {
                 continue; // Another run has it.
             }
-            $limit->consume();
             try {
                 $connection->send($this->address($letter, $email)->from($this->account->sender()));
             } catch (UnusableAddress) {
                 $this->remove($email);
                 continue;
             } catch (TransportExceptionInterface $failure) {
-                if ($failure->getCode() < 400) {
-                    // It may have arrived. The next run connects again.
-                    return 'The connection to the mail server broke while it took an email.';
+                $step = $connection->step();
+                $number = $failure->getCode() >= 400 ? $failure->getCode() : null; // Null if the connection broke.
+                if (null === $step || MailConnection::SENDER === $step) {
+                    // The mail server doesn't know yet for whom this email is, so any other would have failed too.
+                    $this->putBack($email);
+
+                    return $step && $number ? "No email can leave. The mail server takes none from MAIL_FROM. Its error has the number $number." : self::NO_CONNECTION;
                 }
-                $refused = $failure->getCode();
-                $this->tryLater($email);
+                if (MailConnection::END === $step && !$number) {
+                    $limit->consume(); // It may have arrived.
+
+                    return self::BROKEN;
+                }
+                // From 500 on, the answer won't change. If it's about the content, that's the same in every email, so
+                // it's no fault of this player.
+                MailConnection::RECIPIENT === $step && $number >= 500 ? $this->remove($email) : $this->tryLater($email);
+                if (!$number) {
+                    return self::BROKEN;
+                }
+                $refused = $number;
                 continue;
             }
+            $limit->consume(); // Only now. Otherwise a few addresses that don't exist could use up the hour for everybody.
             // The sign-up can never be confirmed, so it goes as well.
             $known ? $this->change('DELETE App\Entity\SignUp s WHERE s.id = :id', ['id' => $email->signUp->id]) : $this->remove($email);
         }
@@ -119,6 +133,13 @@ final class Outbox
         ]);
     }
 
+    /** As if this try had never been. */
+    private function putBack(WaitingEmail $email): void
+    {
+        $this->change('UPDATE App\Entity\WaitingEmail e SET e.unfinished = e.unfinished - 1, e.nextTryAt = :now WHERE e.id = :id', ['id' => $email->id, 'now' => self::in(0)]);
+    }
+
+    /** It certainly hasn't arrived. */
     private function tryLater(WaitingEmail $email): void
     {
         $wait = self::WAIT[$email->refusals] ?? null;

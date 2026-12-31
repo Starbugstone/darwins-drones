@@ -317,11 +317,14 @@ final class AccountsTest extends TestCase
     public function testAnAddressWithTooManySignUpsGetsTheSameAnswer(): void
     {
         $email = (new Browser())->email;
-        $replies = array_map(static fn () => (new Browser())->signUp(['email' => $email]), range(1, 5));
+        // All of these reach the same mailbox.
+        $replies = array_map(static fn (string $tag) => (new Browser())->signUp(['email' => str_replace('@', "$tag@", $email)]), ['', '+0', '+a.b+c', '+1', '']);
         foreach ($replies as $reply) {
             self::assertSame([202, $replies[0]->body, array_keys($replies[0]->headers)], [$reply->status, $reply->body, array_keys($reply->headers)]);
         }
-        self::assertSame(3, (int) self::database()->fetchOne('SELECT COUNT(*) FROM sign_up WHERE email = ?', [$email]));
+        [$name, $host] = explode('@', $email);
+        // Each keeps the address that was typed, because an email has to go there.
+        self::assertEqualsCanonicalizing([$email, "$name+0@$host", "$name+a.b+c@$host"], self::database()->fetchFirstColumn('SELECT email FROM sign_up WHERE email LIKE ?', ["$name%"]));
     }
 
     /** One visitor can have a whole /64 network of IPv6 addresses. */

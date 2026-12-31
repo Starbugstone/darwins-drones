@@ -1,0 +1,65 @@
+<?php
+
+namespace App;
+
+use Symfony\Component\Mailer\Envelope;
+use Symfony\Component\Mailer\Exception\TransportException;
+use Symfony\Component\Mailer\SentMessage;
+use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
+use Symfony\Component\Mime\RawMessage;
+
+/** Symfony's connection to a mail server, which also knows how far the last email got. */
+final class MailConnection extends EsmtpTransport
+{
+    /** The code of the exception if the mail server offers no sign-in. The codes of a mail server have three digits. */
+    public const OFFERS_NO_SIGN_IN = 1;
+
+    /** What the mail server was asked last: MAIL names the sender, RCPT the recipient, and DATA asks for leave to go on. */
+    public const SENDER = 'MAIL';
+    public const RECIPIENT = 'RCPT';
+    public const CONTENT = 'DATA';
+    /** A line with only a dot ends an email. Before that, no mail server delivers it. */
+    public const END = '.';
+
+    private ?string $step = null;
+
+    /** @return ?string one of the above, or null if nothing has been said about this email */
+    public function step(): ?string
+    {
+        return $this->step;
+    }
+
+    /** Symfony would go on without the password, and send emails that way. */
+    public function start(): void
+    {
+        parent::start();
+        if (!isset($this->getCapabilities()['AUTH'])) {
+            $this->stop();
+            throw new TransportException('The mail server offers no sign-in.', self::OFFERS_NO_SIGN_IN);
+        }
+    }
+
+    /** Asks whether the mail server takes emails from this address. It sends none. */
+    public function trySender(string $address): void
+    {
+        $this->executeCommand("MAIL FROM:<$address>\r\n", [250]);
+    }
+
+    public function send(RawMessage $message, ?Envelope $envelope = null): ?SentMessage
+    {
+        $this->step = null;
+
+        return parent::send($message, $envelope);
+    }
+
+    /** Every command goes through here. After a failure, Symfony sends one or two more, which say nothing about the email. */
+    public function executeCommand(string $command, array $codes): string
+    {
+        $word = explode(' ', trim($command), 2)[0];
+        if (\in_array($word, [self::SENDER, self::RECIPIENT, self::CONTENT, self::END], true)) {
+            $this->step = $word;
+        }
+
+        return parent::executeCommand($command, $codes);
+    }
+}

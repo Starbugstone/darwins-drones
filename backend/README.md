@@ -76,7 +76,7 @@ Every error has the form `{"error": {"code", "message"}}`. Choose what to tell t
 **No answer tells whether an email address has an account.** Keep it that way when you change this part.
 
 - A sign-up waits in its own table until its address is confirmed. After a day it can't be confirmed anymore, and `app:work` deletes it. The server never looks up the address when someone signs up, so the answer and the time it takes are the same for every address.
-- After too many sign-ups for one address, the answer stays the same, but the server keeps none. An error would tell that somebody has just tried that address.
+- After too many sign-ups for one address, the answer stays the same, but the server keeps none. An error would tell that somebody has just tried that address. `pip+1@example.com` counts as `pip@example.com`, because both reach the same mailbox.
 - An address can have several sign-ups, because anyone can type someone else's. Each keeps its own password. Confirming one must never let in the person who made another. So a link works only with the password of its own sign-up. Otherwise a stranger could sign up with someone's address, and the owner's click in the email would open the account with the stranger's password.
 - Signing in with an unconfirmed address gives the same answer as a wrong password, and takes as long.
 
@@ -86,7 +86,7 @@ Every error has the form `{"error": {"code", "message"}}`. Choose what to tell t
 | --- | --- |
 | Password | At least 12 characters |
 | Sign-in attempts | 5 a minute for one email address and visitor, 25 a minute for one visitor |
-| Sign-ups | 5 an hour for one visitor. For one email address, 3 an hour and 10 a day are kept. |
+| Sign-ups | 5 an hour for one visitor. For one mailbox, 3 an hour and 10 a day are kept. |
 | Links | 25 tries a minute for one visitor, 5 passwords a minute for one link |
 | Emails | `EMAILS_PER_HOUR` for the whole site, 50 if it isn't set. Sign-ups can use four fifths of them. |
 | Session | Ends when the browser closes, or 12 hours after its last use |
@@ -107,12 +107,12 @@ These parts are missing, so accounts must stay off on a host: the job that sends
 
 ### Emails
 
-**A request only adds an email to the table `waiting_email`. `app:work` sends it.** So a slow mail server holds up no visitor, and the time an answer takes doesn't tell whether an address has an account. The command does nothing while accounts are closed. If something is wrong, it prints one line without an address, a link or a password, whatever the mail server said. `bin/local up` runs it every five seconds. On a host, nothing runs it yet.
+**A request only adds an email to the table `waiting_email`. `app:work` sends it.** So a slow mail server holds up no visitor, and the time an answer takes doesn't tell whether an address has an account. While accounts are closed, the command only deletes old sign-ups. If something is wrong, it prints one line without an address, a link or a password, whatever the mail server said. `bin/local up` runs it every five seconds. On a host, nothing runs it yet.
 
 [Letters.php](src/Email/Letters.php) holds every text, in English and French. They are plain text with one link.
 
 - **The link leads to `#/confirm/TOKEN` in the game.** The token holds the ID of the sign-up, signed with `APP_SECRET`, so nobody can read a working link in the database. It works once, for a day. Opening it changes nothing by itself, because mail scanners open links too.
-- **If the address already has an account, its email says so instead.** The sign-up then goes, because nobody could confirm it. The page can't tell the difference, only the mailbox can.
+- **If the address already has an account, its email says so instead.** The sign-up then goes, because nobody could confirm it. Its text already offers a new password, so accounts can only open once that works. The page can't tell the difference, only the mailbox can.
 - **The site's own address comes from the name of its folder**, as in [target.php](../scripts/o2switch/target.php). Never take the host name of a request, because its sender chooses it. Any other place needs `SITE_URL`.
 - **The last fifth of an hour's emails is for players who have an account**, such as for a new password. Otherwise false sign-ups could keep them out. Nothing uses it yet.
 - **A stranger can use up the ten emails that an address gets in a day.** Its owner then gets no link until the next day. Without that limit, the stranger could fill the mailbox instead.
@@ -121,11 +121,12 @@ No failure repeats an email without end:
 
 | What happened | What the server does |
 | --- | --- |
-| It can't connect, or the mail server refuses the sign-in | Every email waits. That costs none of them a try. |
-| The mail server refuses this email, so it hasn't arrived | It tries again after 1, 5, 30 and 120 minutes, then deletes the email. |
-| The connection or the command stops while the email is on its way, so it may have arrived | It sends the email once more, after ten minutes at the earliest. Never a third time. The `Message-ID` stays the same, so a mailbox can tell. |
+| It can't connect, or the mail server refuses the sign-in or `MAIL_FROM` | Every email waits. That costs none of them a try. |
+| The mail server refuses the recipient for good, with a number from 500 on | It deletes the email. |
+| It refuses this email in another way, or the connection breaks before it has all of it. So the email hasn't arrived. | It tries again after 1, 5, 30 and 120 minutes, then deletes the email. |
+| The connection or the command stops at the end of the email, so it may have arrived | It sends the email once more, after ten minutes at the earliest. Never a third time. The `Message-ID` stays the same, so a mailbox can tell. |
 
-The server notes each try before it sends, so this also holds if the computer is switched off in between.
+The server notes each try before it sends, so this also holds if the computer is switched off in between. Only an email that has arrived, or may have, counts for `EMAILS_PER_HOUR`. Otherwise two visitors could stop every sign-up with addresses that don't exist.
 
 ### The page behind the link
 

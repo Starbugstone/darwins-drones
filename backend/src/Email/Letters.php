@@ -4,7 +4,10 @@ namespace App\Email;
 
 use Symfony\Component\Mime\Email;
 
-/** What players read in their mailbox. The owner approves every text. Plain text only, and nothing in it can tell whether it was opened. */
+/**
+ * What players read in their mailbox. The owner approves every text. Plain text only, and nothing in it can tell whether
+ * it was opened. In French, \u{A0} keeps a colon or a question mark on the line of the word before it.
+ */
 final class Letters
 {
     /** @param string $link It holds the token, so it must never get into a log. */
@@ -13,7 +16,7 @@ final class Letters
         return 'fr' === $lang ? self::letter("Confirmez votre adresse e-mail pour Darwin's Drones", <<<TEXT
             Bonjour,
 
-            Une inscription à Darwin's Drones a été faite avec cette adresse e-mail. Pour la confirmer, ouvrez ce lien et saisissez le mot de passe choisi à l'inscription :
+            Une inscription à Darwin's Drones a été faite avec cette adresse e-mail. Pour la confirmer, ouvrez ce lien et saisissez le mot de passe choisi à l'inscription\u{A0}:
 
             $link
 
@@ -47,11 +50,11 @@ final class Letters
 
             Une inscription à Darwin's Drones a été faite avec cette adresse e-mail. Mais vous avez déjà un compte, et rien n'a changé.
 
-            Si c'était vous, connectez-vous avec votre mot de passe habituel :
+            Si c'était vous, connectez-vous avec votre mot de passe habituel\u{A0}:
 
             $site
 
-            Mot de passe oublié ? Vous pourrez en choisir un nouveau au même endroit.
+            Mot de passe oublié\u{A0}? Vous pourrez en choisir un nouveau au même endroit.
 
             Si ce n'était pas vous, ignorez simplement cet e-mail.
 
