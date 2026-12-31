@@ -6,14 +6,14 @@ See the [project brief](project-brief.md) for gameplay and the [championship rul
 
 ## Local practice and the original plan
 
-The [training guides](training/README.md) describe the local game. The sections below this comparison preserve the original design and starting values. Paragraphs marked 30 December 2026 record later decisions.
+The [training guides](training/README.md) describe the local game. The sections below this comparison preserve the original design and starting values. Paragraphs marked 30 or 31 December 2026 record later decisions.
 
 | Area | Local practice |
 | --- | --- |
-| Pip | Flight, sensing, and contact share one plane. Pip's hitbox is a circle with a radius of 1.25 game units. The [short and long rays](training/neural-network.md#game-inputs-and-outputs-version-2) reach 20 and 60 game units. These units have no conversion to metres. |
+| Pip | Flight, sensing, and contact share one plane. Pip's hitbox is a circle with a radius of 1.25 game units. The [short and long rays](training/neural-network.md#game-inputs-and-outputs-version-3) reach 20 and 60 game units. These units have no conversion to metres. |
 | Single room | Generator v3 uses one camera, one checkpoint, and a 10-second limit. Omit `route` to choose it. The [single-room experiment](training/results.md) ran on it with the earlier motion v2. |
 | Scrolling cave | New levels use [generator v4](training/architecture.md#how-a-plan-becomes-a-cave). Each screen adds 64 game units and nine seconds to one continuous flight. A checkpoint marks each join. Two screens give 18 seconds. The clock, HP, and pilot memory carry across joins. |
-| Jets | Pip has [four jets](training/pip-reactions.md#read-the-four-jets) that push her up, down, left, and right on the screen, each with its own power. She doesn't turn. All caves use motion v6. |
+| Jets | Pip has [four jets](training/pip-reactions.md#read-the-four-jets) that push her up, down, left, and right on the screen, each with its own power. She doesn't turn. She flies as if in space: nothing pulls her down and nothing slows her. All caves use motion v7. |
 | Course choices | The [planner](training/levels.md) offers five paths per custom section. Each bot starts with two screens and gains one more for every five completed lifetime generations, up to six. These local practice settings can change independently of the championship rules. |
 | Rewards | All caves use rewards v6, which no longer score rotation. On generator v4, the [200 base points](training/evolution.md#how-a-cave-contributes-to-the-score) are split equally among intermediate checkpoints. Each first passage in order earns its share, even if the flight later fails. The game sums whole passes across the three training caves before dividing by the total available checkpoints. |
 | Workload and saves | One worker runs training, even with no visible bots. The browser stores [each bot's checkpoint](training/bot-memory.md) locally. Cloud saves and ranked submissions remain planned. |
@@ -43,6 +43,10 @@ Use a lightweight custom Rust solver for 2D rigid bodies. The reference drone st
 | Starting health | 100 HP |
 
 **30 December 2026.** Four jets replace the two engines. They push Pip up, down, left, and right in fixed screen directions, and each has its own power from zero to full. She no longer turns, so there is no torque or angular drag. Her left jet can still fly her backwards. She leans a little for show. Every bot trained before this change starts again from zero, and [keeps its name and look](training/bot-memory.md#a-bot-from-before-the-four-jets).
+
+**31 December 2026.** Pip flies as if in space. The game has no gravity and no drag, so she drifts until a jet or a wall stops her. A jet at a given power gives the same push at any speed, and all four jets are equally strong. Her brain has to steer and brake with all of them. A speed limit, the same in every direction, only makes sure that she can't pass through a wall. The caves, walls, friction, checkpoints, and goals stay as they were. The gravity, drag, and thrust figures around this paragraph belong to the original design. Every bot trained with gravity starts again from zero, and [keeps its name and look](training/bot-memory.md#a-bot-that-learned-to-fly-with-gravity).
+
+**31 December 2026.** Hits cost much more, so that players start on easy and short levels. The cost grows with the square root of her speed into the wall times her whole speed, above a small limit that leaves careful landings free. The [project brief](project-brief.md#flight-and-collision-rules) describes the intended costs, and the [engine guide](../engine/experiment/README.md#motion-v7) gives the numbers.
 
 Include linear and angular drag, rotational inertia, gradual thrust response, friction, restitution, and support for environmental wind. Let drag and thrust determine speed. Measure collision damage using velocity into the surface, charging once per distinct impact. Tune thresholds, drag coefficients, and engine response against controlled tests.
 

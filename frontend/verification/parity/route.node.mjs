@@ -269,14 +269,14 @@ function save(header, marker = 0, format = 4) {
   return Buffer.concat([prefix, json, Buffer.from([marker])])
 }
 
-const scrolling = { generator: 4, rewards: 6, motion: 6 }
-test('every save uses the four-jet motion, including one-room parent saves', () => {
-  const room = { generator: 3, rewards: 6, motion: 6 }
+const scrolling = { generator: 4, rewards: 6, motion: 7 }
+test('every save uses the motion without gravity, including one-room parent saves', () => {
+  const room = { generator: 3, rewards: 6, motion: 7 }
   for (const rules of [scrolling, room]) {
     const check = motion => checkSaveRules(save({ rules: { ...rules, motion } }), rules === scrolling, 'mock')
     check(rules.motion)
     assert.throws(() => check(undefined), /motion version/)
-    for (const old of [2, 3, 5]) assert.throws(() => check(old), /motion version/)
+    for (const old of [2, 3, 5, 6]) assert.throws(() => check(old), /motion version/)
     for (const old of [1, 2, 3]) {
       assert.throws(() => checkSaveRules(save({ rules }, 0, old), rules === scrolling, 'mock'), /save prefix/)
     }

@@ -47,9 +47,9 @@ If the browser allows no saves, or you choose to [play without saving](#play-wit
 
 Accounts aren't open yet. An account will be free, and training never needs one. **Free accounts**, in **Profile**, marks what an account may add as **Planned**. Nothing there is open, and playing as a guest earns nothing towards it. The game has no sign-up form and sends your saves nowhere.
 
-### A bot with a smaller memory
+### A bot that learned to fly with gravity
 
-Pip's short-term memory has grown from 16 values to 32. Her brain has a new shape, so a bot trained with the smaller memory can't fly any more. Every bot starts again from zero. A bigger memory doesn't promise more finishes.
+Pip now flies [as if in space](pip-reactions.md#read-the-four-jets). Nothing pulls her down and nothing slows her, so she has to steer and brake with all four jets. She is also [more fragile](levels.md#check-the-gates-and-wall-contacts), so a hit costs her more. A brain that learned to hold her up against gravity can't fly here. Every bot starts again from zero.
 
 When you open the game, you get a new bot with your old bot's name, look, plan, and pilots per generation. **Start training** is ready. A note says why, and it goes away once the new bot is saved.
 
@@ -59,9 +59,13 @@ When you open the game, you get a new bot with your old bot's name, look, plan, 
 - **If you had several old bots**, the new one takes the name and look of the one you used last. All of them stay on this device.
 - **Old bots keep using a little storage**, and the game has no button to erase them yet. If the new bot shows **Storage full**, free some space on your device, then select **Retry save**. If you see **Storage full** as soon as you select **Start training**, select **Try again** instead, or [play without saving](#play-without-saving).
 
+### A bot with a smaller memory
+
+Pip's short-term memory grew from 16 values to 32 before she lost gravity. A bot trained with the smaller memory also learned to fly with gravity, so you [start again in the same way](#a-bot-that-learned-to-fly-with-gravity).
+
 ### A bot from before the four jets
 
-Pip used to have two boosters instead of four jets. A bot from that time also has the smaller memory, so you [start again in the same way](#a-bot-with-a-smaller-memory).
+Pip used to have two boosters instead of four jets. A bot from that time also [starts again in the same way](#a-bot-that-learned-to-fly-with-gravity).
 
 ### Start fresh with a blank brain
 
@@ -88,7 +92,7 @@ If older bots remain, **Or bring back an older bot** offers them. If your bot ch
 
 | Action | Population and level | History |
 | --- | --- | --- |
-| **Start training** with a new bot | A new ID and a fresh training seed. Every pilot starts with random weights. A bot with [a smaller memory](#a-bot-with-a-smaller-memory) also starts this way. | Both generation counts start at zero. The first complete generation creates the first checkpoint. |
+| **Start training** with a new bot | A new ID and a fresh training seed. Every pilot starts with random weights. A bot that [learned to fly with gravity](#a-bot-that-learned-to-fly-with-gravity) also starts this way. | Both generation counts start at zero. The first complete generation creates the first checkpoint. |
 | **Resume this level** | Restores the checkpoint's population, course, rewards, budget, training seed, and random generator state. Discards draft edits. Keeps the current visible count up to the population size, or zero in **Maximum**. | The unfinished level keeps its summaries. Training starts with the next generation and stops at the original limit. |
 | **Next level** | Uses the latest ranked population as parents, your current settings, and a fresh [training seed](levels.md#fly-the-course). The population size can change. Slot zero keeps the previous winner. | The level count and chart start over. The bot keeps its lifetime count. The previous winner becomes the baseline for [comparison](results.md) on the new level's test caves. |
 
@@ -229,7 +233,7 @@ The engine checks the binary checkpoint separately on resume and continuation. I
 | --- | --- |
 | Single room without `route` | Generator 3 |
 | Scrolling plan with `route` | Generator 4 |
-| Both | Motion 6, rewards 6, input order 2, network layout 3, seed schedule 1, and evolution 1 |
+| Both | Motion 7, rewards 6, input order 3, network layout 3, seed schedule 1, and evolution 1 |
 
 Formats 1 to 3 have [the smaller memory](#a-bot-with-a-smaller-memory), and formats 1 and 2 also come from before the four jets. The game recognizes them by the version number at the start of the save, sets the bot aside, and never sends its brain to the engine. An older game does the opposite: it refuses a version 4 save and leaves it as it is.
 

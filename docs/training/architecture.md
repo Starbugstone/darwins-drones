@@ -36,7 +36,7 @@ Rust advances the game at 120 ticks per game second. The [neural network](neural
 
 New [training courses](levels.md) use generator 4. Each screen adds 64 game units to one continuous cave, 44 units high. The engine places a checkpoint at each join and the finish five units before the end. A two-screen cave has one checkpoint at 64, a finish at 123 and an 18-second limit. Each extra screen adds nine game seconds.
 
-All caves use motion v6. Single rooms keep an older corner rule: rounding can stop a slide when Pip touches the [same slope twice](results.md#why-native-rust-counted-one-more-finish). In scrolling caves, a corner stop requires two faces whose contact normals point against each other, with a negative dot product. Pip stops only if the second correction would push her back into the first face. The correction costs no extra HP.
+All caves use motion v7. Single rooms keep an older corner rule: rounding can stop a slide when Pip touches the [same slope twice](results.md#why-native-rust-counted-one-more-finish). In scrolling caves, a corner stop requires two faces whose contact normals point against each other, with a negative dot product. Pip stops only if the second correction would push her back into the first face. The correction costs no extra HP.
 
 The default **Open chamber** varies the heights of the lit bands. The bot's centre must cross every checkpoint in order from left to right, then the finish, with HP left and before time runs out. Rust calculates the crossing height between game ticks. Both edges count. After a miss, the bot must approach again from the left. Progress tracks the best valid fraction of the distance from launch to finish.
 

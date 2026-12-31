@@ -110,7 +110,7 @@ The separate `frontend/dist/` directory holds the web build. For local play, you
 ## Check saved games
 
 Keep older builds with their saves. Check the [reader](../../engine/experiment/src/checkpoint.rs) against both kinds of `PIPS` v4 save.
-Single rooms omit `route` and use generator 3. Scrolling saves require a valid `route` and generator 4. Both use motion 6 and rewards 6.
+Single rooms omit `route` and use generator 3. Scrolling saves require a valid `route` and generator 4. Both use motion 7 and rewards 6.
 Check that both actions reject corrupt records, unknown formats, and every save in `PIPS` v1 to v3. Those come from before the four jets or from bots with 16 memory values.
 
 - **Resume this level** restores the unfinished level at its last saved generation boundary. It keeps the original generator, plan, seed, ranked population, and random state.
@@ -185,7 +185,7 @@ node frontend/verification/parity/study.mjs --routes > scrolling.jsonl
 test -s scrolling.jsonl
 ```
 
-Check the metadata for generator 3 in `rooms.jsonl` and generator 4, motion 6, and rewards 6 in `scrolling.jsonl`.
+Check the metadata for generator 3 in `rooms.jsonl` and generator 4, motion 7, and rewards 6 in `scrolling.jsonl`.
 Both studies use 256 fresh pilots, ten generations, **Balanced** rewards, and zero visible pilots. The second uses two screens and each population seed as its route seed.
 
 Use `--group training` or `--group unseen` to run one group. In `counts`, check how the study infers finishes. It rounds `completion × trials`. Training assumes three attempts per pilot. Validation and tests report trial counts. The replies omit the eight test seeds.

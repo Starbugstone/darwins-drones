@@ -62,7 +62,7 @@ const t = computed(() => props.lang === 'fr' ? {
   ready: 'Entraînez', suffix: '', nameless: 'Entraînez votre bot', returning: 'Continuer avec', running: 'Entraînement', paused: 'En pause',
   done: 'Entraînement terminé', cancelled: 'Entraînement arrêté', failed: 'Entraînement interrompu',
   compare: 'Comparer les vols', start: 'Démarrer', pause: 'Pause', resume: 'Reprendre', cancel: 'Arrêter', again: 'Nouvel essai', next: 'Niveau suivant', retry: 'Réessayer',
-  grown: ' a maintenant une plus grande mémoire, donc son entraînement repart de zéro. Son nom et son look ne changent pas. L’ancien bot reste sur cet appareil, inchangé.',
+  weightless: ' vole maintenant sans gravité et craint davantage les chocs, donc son entraînement repart de zéro. Son nom et son look ne changent pas. L’ancien bot reste sur cet appareil, inchangé.',
   fresh: ' part de zéro, avec des cerveaux aléatoires.', unnamed: 'Votre bot',
   continue: 'Reprendre ce niveau',
   intro: 'Comparez ensuite les champions dans une grotte inédite.',
@@ -86,7 +86,7 @@ const t = computed(() => props.lang === 'fr' ? {
   ready: 'Teach', suffix: 'to fly', nameless: 'Teach your bot to fly', returning: 'Continue with', running: 'Training', paused: 'Training paused',
   done: 'Training complete', cancelled: 'Training stopped', failed: 'Training interrupted',
   compare: 'Compare flights', start: 'Start training', pause: 'Pause training', resume: 'Resume', cancel: 'Stop', again: 'New run', next: 'Next level', retry: 'Try again',
-  grown: ' has a bigger memory now, so her training starts from zero. Her name and look are the same. The old bot stays on this device, unchanged.',
+  weightless: ' flies without gravity now and is more fragile, so her training starts from zero. Her name and look are the same. The old bot stays on this device, unchanged.',
   fresh: ' starts fresh, with random brains.', unnamed: 'Your bot',
   continue: 'Resume this level',
   intro: 'Then compare the champions in an unseen cave.',
@@ -210,7 +210,7 @@ watch(() => session.phase, async phase => {
   <div ref="root" class="run-controls" :class="{ compact, more }">
     <div class="notices">
     <SaveNotice v-if="!botOpen && !(slot === 'blocked' && (stuck || broken))" :lang @open-bot="emit('openBot')" />
-    <p v-if="before" class="notice" data-tone="info" data-testid="bot-reset"><span><bdi>{{ before.name }}</bdi>{{ t.grown }}</span></p>
+    <p v-if="before" class="notice" data-tone="info" data-testid="bot-reset"><span><bdi>{{ before.name }}</bdi>{{ t.weightless }}</span></p>
     <p v-if="slot !== 'choose' && slot !== 'blocked' && !before && !quiet && !session.active && (session.phase !== 'ready' || nextLevel || session.incompatibleSave)" class="notice" :data-tone="session.incompatibleSave || session.phase === 'failed' ? 'alert' : nextLevel ? 'warning' : 'info'">
       <template v-if="session.incompatibleSave">
         <span role="alert">{{ t.incompatible }} {{ session.guestSlot ? t.keep : t.other }}</span>

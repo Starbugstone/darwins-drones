@@ -40,10 +40,10 @@ node frontend/verification/parity/study.mjs --group training
 
 Each seed starts a fresh population of 256 with balanced unit weights,
 zero visible pilots and ten generations. The default omits `route` to
-fly the single-room protocol from #20 with generator 3, motion 6 and
+fly the single-room protocol from #20 with generator 3, motion 7 and
 rewards 6. The command computes all results from the loaded build. The
 counts quoted below are from motion 2, when Pip turned on two boosters. A
-run with her four jets gives other counts.
+run with her four jets and no gravity gives other counts.
 
 - `unseen` uses Open chamber seeds 1031, 2027, 3041, 4051, 5077, 6089, 7001
   and 8123. Compare `unseen.early` and `unseen.latest` in the pooled record
@@ -62,7 +62,7 @@ SHA-256 `8efe921832e62791ea3a76efedf64877f7e4a3267033b1dd7b7aeee26b0ba529`.
 It reproduced 35/64 finishes in generation one and 48/64 in generation ten.
 Those counts describe single rooms only.
 
-Add `--routes` for a separate two-screen study with generator 4, motion 6
+Add `--routes` for a separate two-screen study with generator 4, motion 7
 and rewards 6. Each session seed also serves as its route seed. The study
 checks the versions in each final save and reports gate counts on both replays.
 
@@ -96,7 +96,7 @@ include the study mocks and require no Wasm.
 
 ## Scrolling routes
 
-Run this suite separately with generator 4, motion 6 and rewards 6. The
+Run this suite separately with generator 4, motion 7 and rewards 6. The
 single-room suites keep their original inputs.
 
 ```sh
@@ -179,7 +179,7 @@ the same plan resumed after generation one. Both time contributions must
 be positive. The receipt records them in `routes.continuation.timeRewards`.
 
 The runner compares each save byte across runtimes. It reads rule versions
-from the bounded JSON header of test saves. Every save uses format 4, motion 6
+from the bounded JSON header of test saves. Every save uses format 4, motion 7
 and rewards 6. Scrolling saves require generator 4, and the two one-room parent
 saves require generator 3. For the signed continuation, it also checks the
 continued flag, generation, preset and exact bits of all eight multipliers.

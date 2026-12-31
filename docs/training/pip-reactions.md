@@ -88,7 +88,7 @@ Pip has four jets on her ring. Each one is named after the way it pushes her, an
 - In **Compare**, the champion with the solid line has whole puffs. The one with the dashed line has puffs in three beads, so you can tell them apart without colour.
 - In **Group**, every pilot has her own puffs. Those of the first pilot are the brightest. With more than 128 visible pilots, only the first pilot and 127 others across the group have puffs. They stay the same for the whole flight.
 
-Her upward jet is the strongest, because it has to beat gravity. Pip leans a little into a sideways push. Neither the lean nor the puffs change the flight.
+All four jets are equally strong. Pip flies as if in space, so she keeps drifting after a puff ends. To slow down, she fires against her own drift: a puff in front of her means that she brakes. Pip leans a little into a sideways push. Neither the lean nor the puffs change the flight.
 
 With **Reduced motion** on or **Animated effects** off, the puffs are smaller and stand still, but they still show which jets are on. To read the power as a number, pause in **Compare** and open **Replay memory** on your bot's **Record** page.
 

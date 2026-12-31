@@ -129,7 +129,7 @@ In a close view, an arrow points to the nearest opening ahead when it is off scr
 
 The bot's centre must cross each lit band from left to right in order, then cross the finish with HP left before time runs out. After a miss, the pilot must return to the left and try again. Only **First flight** accepts crossings at any height.
 
-Select **Follow** for a close view. Use the bot's round body to judge wall contact. The ring, glow and map markers are visual aids. A hard hit costs HP. Sliding onto an obstacle on the same wall costs no extra HP until the bot separates and hits again.
+Select **Follow** for a close view. Use the bot's round body to judge wall contact. The ring, glow and map markers are visual aids. A careful touch costs nothing, but Pip is fragile: a clear hit often costs a third of her health, and flying fast straight into a wall ends the flight. Sliding onto an obstacle on the same wall costs no extra HP until the bot separates and hits again.
 
 ### Check the score
 

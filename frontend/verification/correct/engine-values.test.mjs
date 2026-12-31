@@ -70,7 +70,7 @@ describe('values copied from the engine', () => {
       `Give the checkpoint points from ${score} in frontend/src/setup/labels.ts.`).toBe(String(points))
   })
 
-  it.each([['en', /\boff up to ([\d.]+)/], ['fr', /éteints jusqu’à ([\d,]+)/]])('the %s jet text gives the answer that starts a side jet', (lang, limit) => {
+  it.each([['en', /\boff up to ([\d.]+)/], ['fr', /éteint jusqu’à ([\d,]+)/]])('the %s jet text gives the answer that starts a jet', (lang, limit) => {
     const motion = 'engine/experiment/src/game/motion.rs'
     const slope = engine(motion, /\bchoice: f32\| \(([\d.]+) \* choice - 1\.0\)\.max\(0\.0\)/g)
     expect(Number(copy[lang].about.output.match(limit)?.[1].replace(',', '.')),
