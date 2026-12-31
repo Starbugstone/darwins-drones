@@ -240,6 +240,7 @@ mod tests {
             let mut all: Vec<u32> = level.training.iter().flatten().copied().collect();
             all.extend(level.validation.iter().flatten());
             all.extend(&level.test);
+            all.extend(&level.exam);
             all.push(level.replay);
             assert!(fresh.iter().all(|cave| !all.contains(cave)));
             all.extend(fresh);

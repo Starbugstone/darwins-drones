@@ -277,6 +277,67 @@ mod tests {
         assert_eq!(winner(json!({"finish":0, "damage":3})), (0, 11));
     }
 
+    // Real flights, because only those show how a pilot flew.
+    #[test]
+    fn rewards_for_how_she_flies_pick_the_winner_in_every_kind_of_cave() {
+        let route = json!({"version":5, "seed":42, "rooms":2});
+        for (seed, rooms) in [(2, None), (9, Some(route))] {
+            let mut course: Value = serde_json::from_str(&plan(16, 1, json!({}))).unwrap();
+            if let Some(route) = rooms {
+                course["style"] = json!("random");
+                course["route"] = route;
+            }
+            let plain = course.to_string();
+            course["extras"] = json!({"jumpy":3, "up":-3, "height":2});
+            let mut run = Session::new(&course.to_string(), seed).unwrap();
+            while run.exam.is_none() {
+                run.advance(16);
+            }
+            let before = run.checkpoint().unwrap();
+            let ranked = run.parents.clone();
+            let mut levels = Levels::new();
+            let mut fly = flyer(&run.config, &mut levels);
+            let flights: Vec<_> = (ranked.iter())
+                .map(|pilot| {
+                    let network = pilot.network();
+                    (run.caves.exam)
+                        .map(|cave| fly(&network, cave, &run.config.style, Recording::None))
+                })
+                .collect();
+            let best = |extras| {
+                let total = |trials| Score::for_trials(trials, run.config.weights, extras).total;
+                (1..CANDIDATES).fold(0, |best, rank| {
+                    if total(&flights[rank]) > total(&flights[best]) {
+                        rank
+                    } else {
+                        best
+                    }
+                })
+            };
+            let winner = best(run.config.extras);
+            assert!(winner > 0, "this seed must have a new champion");
+            assert_ne!(winner, best(None));
+            for _ in 0..CANDIDATES {
+                run.advance(1);
+            }
+            assert!(run.parents[0] == ranked[winner]);
+
+            // A reload between the two saves finds the old champion and the complete level.
+            // Both go on, with these rewards or without them.
+            let after = run.checkpoint().unwrap();
+            for (saved, champion) in [(&before, &ranked[0]), (&after, &ranked[winner])] {
+                let mut again = Session::resume(saved).unwrap();
+                again.advance(1);
+                assert!(again.exam.is_none() && again.checkpoint().unwrap() == *saved);
+                assert!(again.config.extras == run.config.extras);
+                for next in [&course.to_string(), &plain] {
+                    let next = Session::continue_on(saved, next, 6).unwrap();
+                    assert!(next.prior.as_ref() == Some(champion));
+                }
+            }
+        }
+    }
+
     #[test]
     fn every_reader_of_a_save_finds_the_winner_and_not_the_best_training_score() {
         let read = |report: Result<String, String>| -> Value {
