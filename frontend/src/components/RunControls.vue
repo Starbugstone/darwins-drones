@@ -139,7 +139,7 @@ const population = computed(() => session.plan?.population ?? props.config.popul
 const measured = computed(() => inProgress(session.snapshot))
 const progress = computed(() => Math.min(total.value, completed.value + measured.value / population.value))
 
-// Next level, Resume this level and Stop can appear right where the player has just tapped. A level that was stopped can be
+// Next level, Resume this level, Stop and Compare can appear right where the player has just tapped. A level that was stopped can be
 // resumed. But a new one replaces the pilots for good, and a resumed one replaces the rewards that were set for the next.
 // The first save fills the bot's slot while it trains. That moves no button. On a phone Next level can be pressed while a save
 // is on its way, so its place counts from the start.
@@ -272,7 +272,7 @@ watch(() => session.phase, async phase => {
         <!-- A press that comes too soon leaves the focus where it was. A key held down presses again and again, whatever button has the focus by then. -->
         <div ref="actions" class="actions" @mousedown="ready() || $event.preventDefault()" @keydown.enter="$event.repeat && $event.preventDefault()">
           <button v-if="interrupted" ref="resume" class="launch" type="button" data-testid="dock-resume" @click="starts($event) && emit('recover')"><Icon name="play" />{{ t.continue }}</button>
-          <button v-if="offerComparison" type="button" :class="interrupted ? 'quiet' : 'launch'" @click="emit('compare')">
+          <button v-if="offerComparison" type="button" :class="interrupted ? 'quiet' : 'launch'" @click="settled() && emit('compare')">
             <Icon name="play" />{{ t.compare }}
           </button>
           <StartFix v-if="!session.active" :lang :nameless :pending-setup :invalid-rewards @name="emit('fixName')" @setup="emit('fixSetup')" @rewards="emit('fixRewards')" />

@@ -987,6 +987,7 @@ async function phonePlayback(page, run) {
     const { x, y, width, height } = el.getBoundingClientRect()
     return [x + width / 2, y + height / 2]
   })
+  await settled(page)
   await page.touchscreen.tap(...finger)
   await delay(150)
   await page.touchscreen.tap(...finger)
@@ -1616,6 +1617,8 @@ async function openReplay(page, run, options = {}) {
   await (options.prompt || !small ? deck : flightOptions)(page)
   const compare = page.getByTestId('compare')
   const trigger = options.prompt ? button(page, run.fr ? 'Comparer les vols' : 'Compare flights') : compare
+  // The button in the dock comes when the level ends, and takes no press for the first half second.
+  if (options.prompt) await settled(page)
   await trigger.press('Enter')
   await page.locator('.strip .legend').waitFor()
   if (!options.prompt || !small) assert.equal(await compare.getAttribute('aria-pressed'), 'true')

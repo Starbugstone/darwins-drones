@@ -563,6 +563,21 @@ it.each([['a phone', true], ['a computer', false]] as const)('never resumes a le
   page.close()
 })
 
+it.each([['a phone', true], ['a computer', false]] as const)('opens no comparison with the second tap on Train when the level is over that fast on %s', async (_, compact) => {
+  const session = selectBot(true)
+  session.phase = 'running'
+  const page = await pressable(compact)
+  page.clock.to(2000)
+  session.phase = 'done'
+  session.snapshot = { generation: 1, comparison: {} } as never
+  await nextTick()
+  for (const time of [2020, 2150, 2499]) await page.press('Compare flights', time)
+  expect(page.button('Compare flights'), 'it is still there').toBeTruthy()
+  await page.press('Compare flights', 2500)
+  expect(page.button('Compare flights')).toBeUndefined()
+  page.close()
+})
+
 it.each(['Stop', 'Resume', 'Pause training'])('takes %s half a second after it was drawn, also on a page that keeps freezing', async name => {
   const session = selectBot(false), pressed = vi.fn()
   for (const way of ['cancel', 'resume', 'pause'] as const) session[way] = pressed
