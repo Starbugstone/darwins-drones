@@ -82,7 +82,7 @@ They can change in any order. The first counts from the merge that changes it. T
 
 With both on, a release goes like this:
 
-1. CI [packages the server](../scripts/build-server.sh) twice from the same commit, without tests and development packages. Both packages must match byte for byte and pass [the rule for their contents](../scripts/check-server-archive.sh). The publisher checks the hash and that rule again.
+1. CI [packages the server](../scripts/build-server.sh) twice from the same commit, without tests and development packages. It gets the engine from the build of the game, and [another test](../tests/o2switch/site-test.sh) compares the two byte for byte. Both packages must match byte for byte and pass [the rule for their contents](../scripts/check-server-archive.sh). The publisher checks the hash and that rule again.
 2. The host checks its PHP and that `shared/.env.local` is there and private.
 3. It copies the server and the game into a new release, and links the settings.
 4. It [changes the database](../backend/README.md#change-the-database), then prepares the cache.
@@ -97,11 +97,11 @@ There are two ways on:
 - Fix the cause, then run [`retry`](#maintenance).
 - Publish the game without the server: run `control server off`, then `retry`.
 
-The first artifact with the server adds about 4.6 MB to the branch. After that, a push adds only the files that changed. One changed file of the server adds about 1 KB, and an unchanged server adds nothing.
+The first artifact with the server adds about 4.6 MB to the branch. After that, a push adds only the files that changed. The engine adds nothing of its own to the branch while it's the same as before. One changed file of the server adds about 1 KB, and an unchanged server adds nothing.
 
 #### The server's job
 
-Cron starts [`run.sh`](../scripts/o2switch/run.sh) every minute. It looks for a new release, and at the same time it starts [the server's own job](../backend/README.md#the-job), which sends emails and deletes what is too old. **Neither can hold up or stop the other:** each has its own lock, log and time limit. The job is stopped after 110 seconds, a release after 15 minutes.
+Cron starts [`run.sh`](../scripts/o2switch/run.sh) every minute. It looks for a new release, and at the same time it starts [the server's own job](../backend/README.md#the-job), which sends emails, deletes what is too old and flies the bots that wait. **Neither can hold up or stop the other:** each has its own lock, log and time limit. The job is stopped after 110 seconds, a release after 15 minutes.
 
 The job runs only if the host's switch is on and the release that is online has passed its checks. It keeps its release until it ends, even if another one goes online meanwhile. It also runs while deployments are paused. `logs/job.log` stays empty unless something is wrong, and holds no address.
 
@@ -193,7 +193,7 @@ Four tests cover this, and pull requests run them all:
 | [server-deploy-test.php](../tests/o2switch/server-deploy-test.php) | Each step of a release can fail, and the earlier one comes back | Git and PHP 8.3 |
 | [job-test.sh](../tests/o2switch/job-test.sh) | The job and a release run together. Neither waits for the other, also if one hangs, fails or finds a full disk. | Bash |
 | [server-release-test.sh](../tests/o2switch/server-release-test.sh) | Hosts with any version of the scripts that was ever installed still publish the game | Docker too, and two old artifacts from GitHub |
-| [server-site-test.sh](../tests/o2switch/server-site-test.sh) | The list above works on a disposable host with Apache, PHP and MariaDB 10.6, the oldest that the server supports. So do [the block that updates the controller](#update-the-controller), word for word, later releases, a rollback and the way back. The job sends each email once meanwhile, through a real Exim. The game loads while the server or its database is away. | The same, and 800 MB for LiteSpeed's image |
+| [server-site-test.sh](../tests/o2switch/server-site-test.sh) | The list above works on a disposable host with Apache, PHP and MariaDB 10.6, the oldest that the server supports. So do [the block that updates the controller](#update-the-controller), word for word, later releases, a rollback and the way back. The job sends each email once meanwhile, through a real Exim. The game loads while the server or its database is away. Bots fly through a made-up cave in the game's own engine, and nothing but the cave's file holds a number of it. | The same, Node, and 800 MB for LiteSpeed's image |
 
 Both switches are on in the last test. Its first server is the one that preprod has, once there is one. So each new migration is tried on the tables that preprod really has, with a player in them, before it can merge. Pull requests also run it with `FIRST_SERVER=own` in front, beside the other one. It then starts with the server of the pull request itself, as every later one will after the merge. It ends with the same site on OpenLiteSpeed. To try another database, put its image in front, such as `HOST_DATABASE=mariadb:11.8`.
 
@@ -204,7 +204,8 @@ bash tests/o2switch/job-test.sh
   set -euo pipefail
   scratch=$(mktemp -d)
   trap 'rm -rf -- "$scratch"' EXIT
-  bash scripts/build-server.sh "$scratch/server"
+  # After engine/web/build.sh, or with the frontend/generated from an artifact of the pull request.
+  bash scripts/build-server.sh "$scratch/server" frontend/generated
   bash tests/o2switch/server-release-test.sh "$scratch/server/server.tar"
   bash tests/o2switch/server-site-test.sh "$scratch/server/server.tar"
 )
@@ -332,7 +333,7 @@ Use Linux with Git, PHP 8.3, Docker and the [game build prerequisites](training/
 )
 ```
 
-If `scripts/server-release.txt` says `on`, the last command also needs the server. Run `bash scripts/build-server.sh "$scratch/server"` before it, and add `"$scratch/server/server.tar"` at its end.
+If `scripts/server-release.txt` says `on`, the last command also needs the server. Run `bash scripts/build-server.sh "$scratch/server" "$scratch/game/one/frontend/generated"` before it, and add `"$scratch/server/server.tar"` at its end.
 
 ## How a release goes live
 
@@ -362,16 +363,17 @@ If the repository becomes private, the host will need a read-only deploy key.
 - Apache-compatible `.htaccess` with `mod_rewrite` and `mod_headers`, and permission to follow the `current` symlink.
 - For each target: a subdomain with its own document root, a valid certificate and one cron job every minute.
 
-The game needs no Node, database, PHP web application or environment file.
+The game itself needs no Node, database, PHP web application or environment file.
 
 [The server](#the-server-beside-the-game) also needs these before the host's switch is turned on:
 
 - PHP 8.3 for the website too, not only on the command line, with the extensions `ctype`, `iconv` and either `pdo_mysql` or `nd_pdo_mysql`. The second is better, because only with that one does [a request stop waiting](../backend/README.md#on-the-host) for a database that hangs.
 - A database of MariaDB 10.6 or newer, and a private settings file for each site. Follow [Set up a new server](../backend/README.md#set-up-a-new-server) and its template, [.env.example](../backend/.env.example). Preparing them doesn't change what the site serves.
 - The [control files from this version](#update-the-controller) or a newer one.
+- Before the monthly challenge opens: Node 24 and `prlimit`. See [Before the first official flight](#before-the-first-official-flight).
 - Room for five copies of the site: about 180 MB, and 27,000 files and folders. One takes 36 MB, with 5,400 of them. Three are the releases that it keeps. The other two are the new release and the files that it's copied from.
 
-`control server check` tries the settings, the database, the mail account and the folders for sessions and limits, sees whether [the job](#the-servers-job) runs, and says what is still missing. It releases nothing and works with the host's switch off. It can't check the website's PHP. The first release does that, because `/api/health` must answer.
+`control server check` tries the settings, the database, the mail account and the folders for sessions and limits, sees whether [the job](#the-servers-job) runs and whether bots can fly, and says what is still missing. It releases nothing and works with the host's switch off. It can't check the website's PHP. The first release does that, because `/api/health` must answer.
 
 ## Health check
 
@@ -562,6 +564,44 @@ control status
 ```
 
 `enabled` must be `true` at the end. Each version of the control files has its own folder with the files from before it, so pasting the block twice keeps the right ones. Files from before the server existed publish the game alone, even if the server is on.
+
+### Before the first official flight
+
+Nobody has run the game's engine on the host yet. This block for the owner tells what the host allows. It only looks, shows no setting, and changes nothing. The challenge stays closed, whatever it says. Open a **Terminal** in cPanel, paste it, press Enter, and send everything that it prints to whoever helps you.
+
+```bash
+project_php=/opt/alt/php83/usr/bin/php
+project_root="$HOME/apps/darwins-drones-preprod"
+echo '== 1. Node'
+ls -d /opt/alt/alt-nodejs*/root/usr/bin/node
+/opt/alt/alt-nodejs24/root/usr/bin/node --version
+echo '== 2. May PHP start programs?'
+"$project_php" -r 'echo "disable_functions: ", ini_get("disable_functions") ?: "none", PHP_EOL; foreach (["proc_open", "proc_terminate", "proc_close"] as $name) echo $name, function_exists($name) ? ": yes" : ": NO", PHP_EOL;'
+echo '== 3. Can PHP set the limits of a flight?'
+"$project_php" -r '$limited = proc_open(["/usr/bin/prlimit", "--cpu=10", "--data=1000000000", "--fsize=0", "--core=1", "/bin/echo", "yes, all of them"], [], $pipes); exit(proc_close($limited) ? 1 : 0);' || echo NO
+/usr/bin/prlimit
+echo '== 4. Where do crash reports go?'
+cat /proc/sys/kernel/core_pattern
+echo '== 5. System and memory'
+uname -sr
+grep -E '^Mem(Total|Available)' /proc/meminfo
+echo '== 6. Who may open the folder of the settings?'
+stat -c '%a' "$project_root/shared"
+echo '== 7. Practice flights, and the rest of the server'
+"$project_php" "$project_root/control/deploy.php" "$project_root/control/config.json" server check
+```
+
+| Part | What it should say |
+| --- | --- |
+| 1 | A line that ends with `alt-nodejs24/root/usr/bin/node`, then a version from 24 on |
+| 2 | Three times `yes` |
+| 3 | `yes, all of them`. Without every limit, the server lets no bot fly. The table below it shows what the host has set. If this says NO, a value under `HARD` is lower than ours: 10 for `CPU`, 1,000,000,000 for `DATA`, 1 for `CORE`. |
+| 4 | Anything. If it begins with a vertical bar, a program gets each crash report, even with a limit of zero. The server's limit of one byte stops that too. |
+| 5 | At least 100,000 kB available. A flight needs about 60 MB. |
+| 6 | `750` or `700`, so that no other account can get in |
+| 7 | A line that starts with `Flights: ok.` It compares three practice flights with the game, digit by digit. |
+
+**A cron job can have other limits than the Terminal.** Then the first test race shows it: no bot flies, and `logs/job.log` says why.
 
 ## Where the files come from
 
