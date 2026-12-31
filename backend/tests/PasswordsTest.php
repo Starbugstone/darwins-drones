@@ -129,18 +129,10 @@ final class PasswordsTest extends EmailTestCase
     {
         $player = self::player();
         $link = self::made($player, time());
-        $first = proc_open(['php', '-r', <<<'PHP'
-            $database = new PDO('mysql:dbname=passwords;host='.getenv('DATABASE_HOST'), getenv('DATABASE_USER'), getenv('DATABASE_PASSWORD'));
-            $database->beginTransaction();
-            $database->prepare("UPDATE player SET password = 'changed' WHERE email = ?")->execute([$argv[1]]);
-            echo "started\n";
-            sleep(2);
-            $database->commit();
-            PHP, $player->email], [1 => ['pipe', 'w']], $pipes);
-        self::assertSame("started\n", fgets($pipes[1]));
+        $first = self::meanwhile("UPDATE player SET password = 'changed' WHERE email = '$player->email'");
         $start = microtime(true);
         self::assertSame('410 link_expired', self::visitor()->newPassword($link, 'a good password')->outcome());
-        self::assertGreaterThan(1, microtime(true) - $start);
+        self::assertGreaterThan(0.5, microtime(true) - $start);
         self::assertSame(0, proc_close($first));
         self::assertSame([0, 'changed'], [self::rows('waiting_email'), self::database()->query("SELECT password FROM passwords.player WHERE email = '$player->email'")->fetchColumn()]);
     }

@@ -153,6 +153,20 @@ forgets() {
   player new-password "${whose[@]}" "$mailbox" || fail 'the link for a new password must work'
   if player sign-in "${whose[0]}" "$old" > /dev/null 2>&1; then fail 'the old password must not work anymore'; fi
 }
+# leaves NAME: this player deletes the account. Nothing on the host may name them afterwards, and no email follows.
+leaves() {
+  local -n gone=$1
+  local sent table column
+  sent=$(emails_to "${gone[0]}")
+  player leave "${gone[@]}" || fail 'a player must be able to delete the account'
+  for table in player.email sign_up.email waiting_email.recipient; do
+    column=${table#*.} table=${table%.*}
+    [[ $(host_sql "$database" -e "SELECT COUNT(*) FROM $table WHERE $column = '${gone[0]}'") == 0 ]] || fail "$table still names a deleted player"
+  done
+  if grep -rlF -e "${gone[0]}" "$root/shared"; then fail 'this file still names a deleted player'; fi
+  cron
+  [[ $(emails_to "${gone[0]}") == "$sent" ]] || fail 'a deleted player must get no email'
+}
 account=() newcomer=() neighbour=() another=() patient=() addresses=()
 
 # Today: the game alone, and both switches off.
@@ -464,6 +478,8 @@ paste_in GOOD
 said "Deployed $(online)"
 newest=$(online)
 healthy 'the release that waited'
+leaves another
+done_with 'a player changes the password, reads everything about the account, and deletes it'
 
 # The game never waits for the server.
 unwell() {
@@ -551,6 +567,7 @@ answers | diff "$work/apache.txt" - || fail 'LiteSpeed answers differently'
 healthy LiteSpeed
 comes_back LiteSpeed
 forgets patient
+leaves patient
 for release in "${older:?No other release with the server is left}" "$newest"; do
   must rollback "$release"
   healthy 'another release on LiteSpeed'

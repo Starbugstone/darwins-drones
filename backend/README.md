@@ -39,7 +39,7 @@ The gate says which fields may be there, not which ones must. Each route checks 
 
 Release 6 has to widen the gate before a pilot can enter or a result can leave:
 
-- Numbers and lists can't pass yet. Give each number a range and each list a longest length.
+- Numbers can't pass yet. Give each one a range. Lists can, each with a longest length.
 - 16 KB is probably too small for a pilot.
 
 ## API
@@ -52,10 +52,13 @@ Release 6 has to widen the gate before a pilot can enter or a result can leave:
 | `POST /api/account/confirmation` | `{token, password}` | Confirms the address and signs in |
 | `POST /api/password-reset` | `{email, lang}` | 202 and `{status: "requested"}`. Sends a link if the address has an account. |
 | `PUT /api/password-reset` | `{token, password, lang}` | `{status: "changed"}`. Signs the player out everywhere, and nobody in. `lang` is for the email that says so. |
+| `PUT /api/account/password` | `{currentPassword, newPassword, lang}` | Changes the password of the signed-in player, and signs out every other browser |
+| `POST /api/account/export` | `{password}` | [Everything that the server keeps](#a-players-own-data) about the signed-in player |
+| `POST /api/account/deletion` | `{password}` | Deletes the signed-in player at once and for good, and signs out |
 | `POST /api/session` | `{email, password}` | Signs in |
 | `DELETE /api/session` | | Signs out this browser |
 
-Whenever someone signs in or out, and for `GET /api/session`, the answer is `{user: {id, email} | null, csrfToken}`. After signing out, `user` is always null. Send the latest `csrfToken` as `X-CSRF-Token` with every request except the first two in the table. It changes when someone signs in or out, so an old tab gets `invalid_csrf` and can't act for another player.
+Whenever someone signs in or out, after a changed password or a deletion, and for `GET /api/session`, the answer is `{user: {id, email} | null, csrfToken}`. After signing out, `user` is always null. Send the latest `csrfToken` as `X-CSRF-Token` with every request except the first two in the table. It changes at each of these, so an old tab gets `invalid_csrf` and can't act for another player.
 
 `X-Release-Id` names the release that answered. The [deploy controller](../docs/deployment.md#where-the-files-come-from) reads it from the health check.
 
@@ -64,14 +67,15 @@ Every error has the form `{"error": {"code", "message"}}`. Choose what to tell t
 | Status | Code |
 | --- | --- |
 | 400 | `invalid_request`, `unexpected_input` |
-| 401 | `invalid_credentials` |
+| 401 | `invalid_credentials`. `not_signed_in`: only a signed-in player can do this. |
 | 403 | `invalid_csrf`, also for a request from another site. `wrong_password` |
 | 404, 405 | `not_found`, `method_not_allowed` |
+| 409 | `last_admin`: the only admin account can't be deleted. |
 | 410 | `link_expired`: the link was already used, is too old or isn't complete. For a new password, also if the password has changed since. |
 | 422 | `invalid_email`, `password_too_short` |
 | 429 | `too_many_attempts`. `Retry-After` says how many seconds to wait. |
 | 500 | `server_error` |
-| 503 | `accounts_disabled`, `unavailable` |
+| 503 | `accounts_disabled`. `unavailable`: the server or its database is away for a moment. Whoever was signed in stays signed in. |
 
 ## Accounts
 
@@ -87,10 +91,11 @@ Every error has the form `{"error": {"code", "message"}}`. Choose what to tell t
 | Password | At least 12 characters |
 | Sign-in attempts | 5 a minute for one email address and visitor, 25 a minute for one visitor |
 | Sign-ups | 5 an hour for one visitor. For one mailbox, 3 an hour and 10 a day are kept. |
-| Requests for a new password | 5 an hour for one visitor. For one address, 3 an hour and 10 a day are kept. |
+| Requests for a new password | 5 an hour for one visitor. Changing the password while signed in counts too, because it also sends an email. For one address, 3 an hour and 10 a day are kept. |
+| A signed-in player's own password | 5 tries a minute for one player, in all browsers together |
 | Links | 25 tries a minute for one visitor, 5 passwords a minute for one link that confirms an address |
 | Emails | `EMAILS_PER_HOUR` for the whole site, 50 if it isn't set. Sign-ups can use four fifths of them. It isn't strict: at 50, almost 80 can leave within some hours. So set at most half of what the host allows. |
-| Session | Ends when the browser closes, or 12 hours after its last use |
+| Session | Ends when the browser closes, or 12 hours after its last use. One visitor can start 300 an hour, because each is a file. |
 
 A visitor is one IPv4 address, or one /64 network of IPv6 addresses. The counts go on after a new release.
 
@@ -104,7 +109,7 @@ php bin/console app:player:role player@example.test admin
 
 **Deleting a player, or changing their role or password, ends all their sessions at once.** A session only says who signed in, and the server reads that player again on every request.
 
-These parts are missing, so accounts must stay off on a host: changing the password while signed in, account deletion and export, and every screen for the player.
+These parts are missing, so accounts must stay off on a host: every screen for the player, and the text about privacy.
 
 ### A forgotten password
 
@@ -114,10 +119,41 @@ These parts are missing, so accounts must stay off on a host: changing the passw
 
 **Nothing in the database can open an account.** No table holds the link. Its token has the player's ID and the time of the request, signed with `APP_SECRET` together with the present address and password. So it ends after an hour, and as soon as one of the two changes. That is also why it works only once, and why a new password ends every other link.
 
-- **After the change, the player gets a second email.** It says what to do if it was somebody else.
+- **After the change, the player gets a second email.** It says what to do if it was somebody else. The same email leaves if a signed-in player changes the password.
 - **Sign-ups can't use up a player's tries, or keep these emails waiting.** They have counts of their own, leave first, and can use the last fifth of an hour's emails.
 - **Only the exact address counts, unlike for sign-ups.** Nothing is sent to `pip+1@example.com` unless it has an account. If it counted as `pip@example.com`, a stranger could use up that player's tries, and no email would arrive.
 - **A stranger who knows the address can still use up its ten requests a day.** Its owner gets those ten links, but no other one until the next day. Without that limit, the stranger could fill the mailbox instead.
+
+### A player's own data
+
+Signed-in players can change their password, read everything that the server keeps about them, and delete it. **Each of these asks for the password again**, because someone else may be sitting at the computer. [OwnData.php](src/Account/OwnData.php) reads and deletes.
+
+**A new password signs out every other browser.** This one gets a new session, in case someone has a copy of its cookie.
+
+**The export is one JSON answer with plain names.** The page saves it as a file, with indents and a clear name. It leaves out the password's hash, which could only help someone to guess the password, and what the server notes for itself, such as how often it tried an email.
+
+**A deletion is at once and can't be undone.** The page has to say so first. No email follows. The address is free again, and a new account with it gets another ID. The bot in the player's browser stays, because the server never had it.
+
+**The only admin can't be deleted.** Only a command on the host makes an admin, so nobody could look after the players anymore. The answer is `last_admin`. Make someone else an admin first, or take the role back with `app:player:role`. If two admins go at the same moment, the second one stays. An admin page that deletes players has to use the same method.
+
+| Where the server keeps something about a player | What it holds | After the deletion |
+| --- | --- | --- |
+| Table `player` | ID, address, password hash, role, when the account began, and when the role last changed | Gone at once |
+| Table `sign_up` | Address, password hash and time of each sign-up that waits for this address, whoever made it | Gone at once |
+| Table `waiting_email` | Address, language, kind and times of each email that hasn't left yet | Gone at once. One that is leaving at that moment still arrives. |
+| Session files | The ID, role and times of the account, and a short checksum of the password hash. No address. | Every browser is signed out at once. A file can stay for up to 13 hours. Its ID then leads to nobody. |
+| Counts of the limits | How often an address, a player or a visitor did something. The names are scrambled with `APP_SECRET`. | Gone after about two days |
+| Locks of the limits | Nothing. [Everyone shares a hundred empty files](src/Http/LimitLocks.php), so none is about a player. | They stay |
+
+**Some places are out of the server's reach.** Name them in the text about privacy, and ask the host how long it keeps each:
+
+- **Backups of the host** hold the database and the session files as they were on that day.
+- **The host's own logs** can name the address of each email that left, and the network address of each visitor.
+- **The mailbox of `MAIL_FROM`** gets the emails that come back. They name the address, so its owner has to empty it by hand.
+
+**A restored backup brings deleted players back**, and the server can't know who they were. Whoever restores one has to tell the players, so that they can delete their account again.
+
+**[OwnDataTest.php](tests/OwnDataTest.php) fails for every new table and column** until the export and the deletion cover it, or until the test says why the export leaves it out. Two lists there name every column: one says where the export shows it, the other why it doesn't. The test also gives one player a value in each column, deletes that player, then searches every column and every file for the ID and the address. A new table that points to `player` can go by itself, with `ON DELETE CASCADE`.
 
 ### Emails
 
@@ -227,7 +263,7 @@ If you add a setting, give it a line in `.env.example` and a safe default in [.e
 
 A release changes the database just before it goes online, and nothing ever changes it back. Every migration therefore keeps three rules:
 
-- **Earlier releases still work.** The host keeps three, and its owner can go back to any of them. Add a table, or a column that has a default or may be empty. Don't rename, remove or tighten anything that one of those three uses. Wait until they are gone. If a new table points to `player`, give it an `ON DELETE` rule, because older code would otherwise fail to delete that player. Older code can also fail on a new value in a column that it reads, such as another role.
+- **Earlier releases still work.** The host keeps three, and its owner can go back to any of them. Add a table, or a column that has a default or may be empty. Don't rename, remove or tighten anything that one of those three uses. Wait until they are gone. If a new table points to `player`, give it an `ON DELETE` rule, because older code would otherwise fail to delete that player. [Everything about a player has to go with them](#a-players-own-data). Older code can also fail on a new value in a column that it reads, such as another role.
 - **It makes one change, and that can run again.** MariaDB can't undo a change to a table. If a release stops before Doctrine notes that a migration ran, the next try runs it again. Use `IF NOT EXISTS` and `IF EXISTS`, so that it skips what is already done. An `INSERT` or `UPDATE` must give the same result the second time.
 - **It never changes after a release.** Each database runs a migration once. A corrected `CREATE TABLE IF NOT EXISTS` would do nothing where the table is already there, and nobody would notice. Add a new migration instead. The [publisher](../scripts/publish-artifact.sh) refuses a changed one. **One that has never worked anywhere is the exception.** It would run first each time and stop all later ones. Delete it, and add it corrected under a new name. It may have stopped halfway on preprod, so the new one has to go on from there.
 
@@ -239,7 +275,7 @@ If a migration fails on the host, `logs/cron.log` names the file with the detail
 
 [public/.htaccess](public/.htaccess) sends only `/api/` to PHP. Apache answers everything else, so the game loads even when PHP or the database is away. The file repeats [the static site's rules](../site/.htaccess), and the tests fail if the two differ.
 
-Errors go to `var/error.log`, outside the public folder. A visitor never sees PHP's own error page, with one exception below. Sessions and the counts of the limits are in the site's `shared/server/`, so they outlive a release. [Site.php](src/Site.php) finds that folder by itself. The server counts time in UTC, whatever the host's clock says.
+Errors go to `var/error.log`, outside the public folder. A visitor never sees PHP's own error page, with one exception below. Sessions, the counts of the limits and their locks are in the site's `shared/server/`, so they outlive a release. [Site.php](src/Site.php) finds that folder by itself. The server counts time in UTC, whatever the host's clock says.
 
 - **The secret cave has a place outside the web folder.** Release 6 can keep it in `shared/challenge/`, beside `.env.local`. Only the site's own account can open `shared/`, no web address leads there, and it's in no release and no Git branch. It must never go into the repository, a release, a log or an answer to a player.
 - **If the host forces `display_errors` on, the server doesn't start.** It switches that off itself, but `php_admin_value` overrules it, and PHP would then show a file path when memory runs out. The release goes back by itself, and its details name the setting.
