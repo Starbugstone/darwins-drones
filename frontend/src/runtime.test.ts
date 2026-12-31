@@ -10,6 +10,7 @@ const requests: TrainingRequest[] = []
 const terminate = vi.fn()
 const init = vi.fn()
 const inspectChampion = vi.fn<(bytes: Uint8Array) => string>()
+const measureChanges = vi.fn<(bytes: Uint8Array) => string>()
 const create = vi.fn()
 const resume = vi.fn<(bytes: Uint8Array) => void>()
 const continueOn = vi.fn()
@@ -44,6 +45,7 @@ vi.mock('../generated/dd_web_bg.wasm?url&inline', () => ({
 vi.mock('../generated/dd_web.js', () => ({
   initSync: (options: unknown) => init(options),
   inspectChampion: (bytes: Uint8Array) => inspectChampion(bytes),
+  measureChanges: (bytes: Uint8Array) => measureChanges(bytes),
   Practice: class {
     constructor(configJson: string, seed: number) {
       create(configJson, seed)
@@ -142,6 +144,15 @@ it.each(['starter', 'breeze', 'chamber', 'gentle', 'random'] as const)(
     session.stop()
   },
 )
+
+it('gives the engine the extra rewards but not the cards that they came from', () => {
+  const plan: Config = { ...defaultConfig(), extras: { near: 1, up: -.4 } }
+  const session = startTraining({ ...plan, cards: ['distance', null, 'rest'] }, 47, onSnapshot, onError)
+  deliver({ ...partial, population: plan.population })
+  expect(create).toHaveBeenCalledOnce()
+  expect(JSON.parse(create.mock.calls[0]![0])).toEqual(plan)
+  session.stop()
+})
 
 it('preserves ordered vertical sections and independent hazard choices in the worker plan', () => {
   const plan: Config = {
@@ -668,6 +679,20 @@ it.each([true, false])('closes after a read-only inspection (valid checkpoint: %
   expect(post).toHaveBeenCalledExactlyOnceWith(valid ? { champion: '{"rank":1}' } : { failure: 'incompatible' })
   expect(self.close).toHaveBeenCalledOnce()
   for (const call of [create, resume, continueOn, advance, setVisible, checkpoint, free]) expect(call).not.toHaveBeenCalled()
+})
+
+it('measures a save in a worker of its own', () => {
+  startTraining(config, 47, onSnapshot, onError).stop()
+  const post = vi.fn()
+  vi.stubGlobal('self', { ...self, onmessage: self.onmessage, postMessage: post, close: vi.fn() })
+  measureChanges.mockReturnValueOnce('{"from":"first"}').mockImplementationOnce(() => { throw 'incompatible Pip checkpoint rules' })
+  for (const reply of [{ changes: '{"from":"first"}' }, { failure: 'incompatible' }]) {
+    self.onmessage?.(new MessageEvent('message', { data: { measure: Uint8Array.of(7) } }))
+    expect(measureChanges).toHaveBeenLastCalledWith(Uint8Array.of(7))
+    expect(post).toHaveBeenLastCalledWith(reply)
+  }
+  expect(self.close).toHaveBeenCalledTimes(2)
+  for (const call of [create, resume, continueOn, advance, inspectChampion]) expect(call).not.toHaveBeenCalled()
 })
 
 it('cannot inspect or advance through a read request sent to an active practice', () => {

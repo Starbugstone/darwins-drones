@@ -1,6 +1,7 @@
 //! Session fixtures use synthetic populations. Recording tests replay individual games.
 
 mod attribution;
+mod extras;
 mod two_screens;
 
 use super::*;

@@ -731,7 +731,7 @@ fn v5_saves_require_generator_4_only_for_routes() {
     for (bytes, own) in [(&room, 3), (&saved, 4)] {
         for generator in [2, 3, 4] {
             for motion in 1..=7 {
-                for rewards in 1..=6 {
+                for rewards in 1..=8 {
                     let changed = edit_header(bytes, |h| {
                         h["rules"]["generator"] = json!(generator);
                         h["rules"]["motion"] = json!(motion);
@@ -927,7 +927,7 @@ fn a_course_from_a_newer_game_is_refused_by_its_rules_before_it_is_read() {
 }
 
 #[test]
-fn header_budget_includes_eight_full_hazard_sections() {
+fn header_budget_includes_eight_full_hazard_sections_and_every_reward() {
     // Exercise the codec bound independently of the game's section limit.
     let mut run = Session::new(&plan("random", 10).to_string(), u32::MAX).unwrap();
     run.advance_with(16, play);
@@ -937,7 +937,9 @@ fn header_budget_includes_eight_full_hazard_sections() {
     header.generation = 100;
     header.generations = 100;
     header.random = u64::MAX;
+    header.rules.rewards = 7;
     header.weights = [(-3.0f64).to_bits(); 8];
+    header.extras = Some([(-3.0f64).to_bits(); 12]);
     header.style = "custom".into();
     let section = serde_json::from_value(json!({
         "shape":"straight","difficulty":"medium","hazard":"thorns"
@@ -945,7 +947,7 @@ fn header_budget_includes_eight_full_hazard_sections() {
     .unwrap();
     header.sections = Some(vec![section; 8]);
     let encoded = serde_json::to_vec(&header).unwrap();
-    assert_eq!(encoded.len(), 1037);
+    assert_eq!(encoded.len(), 1300);
     assert!(encoded.len() <= MAX_HEADER);
     assert_eq!(
         serde_json::from_slice::<Header>(&encoded)
@@ -1167,4 +1169,110 @@ fn rejects_partial_corrupt_and_out_of_range_saves_without_losing_the_last_bounda
     }
     let mut restored = Session::resume(&good).unwrap();
     assert_eq!(restored.advance_with(16, play), run.advance_with(15, play));
+}
+
+fn saved_header(bytes: &[u8]) -> Value {
+    serde_json::from_slice(&bytes[7..records_start(bytes)]).unwrap()
+}
+
+fn routed(generations: usize) -> Value {
+    let mut plan = plan("chamber", generations);
+    plan["route"] = json!({"version":4,"seed":7,"screens":2});
+    plan
+}
+
+/// The same plan with extra rewards and the most time.
+fn with_cards(mut plan: Value) -> Value {
+    plan["extras"] = json!({"near":1, "up":-0.4, "idle":-3, "jumpy":0.1, "dance":3});
+    plan["weights"]["time"] = json!(10);
+    plan
+}
+
+#[test]
+fn only_a_plan_with_newer_rewards_asks_for_a_newer_game() {
+    let mut time = routed(2);
+    time["weights"]["time"] = json!(3);
+    let mut more_time = routed(2);
+    more_time["weights"]["time"] = json!(3.1);
+    let mut extras = routed(2);
+    extras["extras"] = json!({"miss":-0.1});
+    for (plan, rewards) in [(routed(2), 6), (time, 6), (more_time, 7), (extras, 7)] {
+        let mut run = Session::new(&plan.to_string(), 9).unwrap();
+        run.advance(16);
+        let saved = run.checkpoint().unwrap();
+        let header = saved_header(&saved);
+        assert_eq!(header["rules"]["rewards"], rewards, "{plan}");
+        assert_eq!(
+            header.get("extras").is_some(),
+            plan.get("extras").is_some(),
+            "{plan}"
+        );
+        reload(&run);
+        // The number must fit the plan, so no reader can lose a part of it.
+        let swapped = edit_header(&saved, |h| h["rules"]["rewards"] = json!(13 - rewards));
+        reject_all(&swapped, "incompatible Pip checkpoint rules");
+    }
+    let mut run = Session::new(&with_cards(routed(2)).to_string(), 9).unwrap();
+    run.advance(16);
+    let saved = run.checkpoint().unwrap();
+    let lost = edit_header(&saved, |h| {
+        h.as_object_mut().unwrap().remove("extras");
+        h["weights"][4] = json!(1.0f64.to_bits());
+    });
+    reject_all(&lost, "incompatible Pip checkpoint rules");
+    for bad in [json!([1, 2]), json!(null), json!({"near":1})] {
+        let invalid = edit_header(&saved, |h| h["extras"] = bad);
+        reject_all(&invalid, "invalid checkpoint header");
+    }
+    let too_much = edit_header(&saved, |h| h["extras"][2] = json!(3.5f64.to_bits()));
+    reject_all(&too_much, "extra rewards must be in -3..=3");
+}
+
+// If the owner takes the cards back, today's screens train every bot with the
+// eight rewards they know. Nothing that the cards did may stand in the way.
+#[test]
+fn a_bot_trained_with_cards_loads_trains_and_saves_without_them() {
+    let cards = with_cards(routed(3));
+    let mut run = Session::new(&cards.to_string(), 9).unwrap();
+    run.advance(16);
+    run.advance(16);
+
+    // An unfinished level goes on with its own plan and gives the same result.
+    let mut resumed = reload(&run);
+    assert_eq!(resumed.advance(16), run.advance(16));
+    let saved = run.checkpoint().unwrap();
+    assert!(resumed.checkpoint().unwrap() == saved);
+    assert_eq!(saved_header(&saved)["rules"]["rewards"], 7);
+
+    // The next level starts from exactly the same brains as it would from a
+    // save that never knew a card.
+    let never = edit_header(&saved, |h| {
+        h.as_object_mut().unwrap().remove("extras");
+        h["rules"]["rewards"] = json!(6);
+        h["weights"][4] = json!(1.0f64.to_bits());
+    });
+    let plain = routed(2).to_string();
+    let mut levels = [&saved, &never].map(|s| Session::continue_on(s, &plain, 10).unwrap());
+    for _ in 0..2 {
+        let [with, without] = levels.each_mut().map(|level| level.advance(16));
+        assert_eq!(with, without);
+        let [with, without] = levels.each_ref().map(|level| level.checkpoint().unwrap());
+        assert!(with == without);
+        let header = saved_header(&with);
+        assert_eq!(header["rules"]["rewards"], 6);
+        assert!(header.get("extras").is_none());
+        assert!(kept(&with) == Some(run.archive.champions[0].1.clone()));
+    }
+    let [with, _] = levels;
+    let saved = with.checkpoint().unwrap();
+    reload(&with);
+
+    // And cards can come back on a bot that had none for a while.
+    let mut again = Session::continue_on(&saved, &cards.to_string(), 11).unwrap();
+    again.advance(16);
+    assert_eq!(
+        saved_header(&again.checkpoint().unwrap())["rules"]["rewards"],
+        7
+    );
+    reload(&again);
 }

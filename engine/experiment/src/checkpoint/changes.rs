@@ -37,6 +37,7 @@ impl Measured {
     fn of(trial: &Trial) -> Self {
         let habits = trial.habits;
         let [up, down, left, right] = habits.jets;
+        let covered = habits.high + habits.low;
         let (gates, gate_count) = trial
             .gates
             .map_or((usize::from(trial.checkpoint), 1), |g| (g.passed, g.total));
@@ -53,13 +54,13 @@ impl Measured {
             down,
             left,
             right,
-            jumpy: 0.0,
-            middle: None,
-            detour: None,
-            high: None,
-            bobs: 0,
-            missed: 0,
-            back: 0,
+            jumpy: habits.jumpy,
+            middle: habits.aside,
+            detour: habits.detour,
+            high: (covered > 0.0).then(|| habits.high / covered),
+            bobs: habits.hops,
+            missed: habits.missed,
+            back: habits.back,
         }
     }
 }
@@ -97,5 +98,119 @@ impl Session {
             earned: score.earned,
         })
         .map_err(|e| e.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::evolution::CHANGE_COURSES;
+    use serde_json::{json, Value};
+
+    fn plan(generations: usize) -> Value {
+        json!({
+            "population":16, "generations":generations, "visible":0, "style":"gentle",
+            "route":{"version":4,"seed":7,"screens":2}, "preset":"balanced"
+        })
+    }
+
+    fn changes(run: &Session) -> Value {
+        let saved = run.checkpoint().unwrap();
+        let json = Session::measure_changes(&saved).unwrap();
+        assert_eq!(Session::measure_changes(&saved).unwrap(), json);
+        assert!(run.checkpoint().unwrap() == saved);
+        serde_json::from_str(&json).unwrap()
+    }
+
+    fn flights(run: &Session, pilot: &crate::Pilot) -> Value {
+        let mut play = flyer(&run.config);
+        let network = pilot.network();
+        let flown = Caves::fresh(run.caves.seed)
+            .map(|seed| Measured::of(&play(&network, seed, &run.config.style, Recording::None)));
+        // Write and read them like the report, so the numbers round the same way.
+        serde_json::from_str(&serde_json::to_string(flown.as_slice()).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn compares_the_saved_winner_with_the_pilot_that_the_level_started_from() {
+        let mut run = Session::new(&plan(3).to_string(), 5).unwrap();
+        run.advance(16);
+        let first = run.parents[0].clone();
+        let report = changes(&run);
+        assert_eq!(report["from"], "first");
+        assert_eq!(report["before"], report["after"]);
+        run.advance(16);
+        run.advance(16);
+        let report = changes(&run);
+        assert_eq!(report["from"], "first");
+        assert_eq!(report["before"], flights(&run, &first));
+        assert_eq!(report["after"], flights(&run, &run.parents[0]));
+
+        let winner = run.parents[0].clone();
+        let saved = run.checkpoint().unwrap();
+        let mut plan = plan(11);
+        plan["extras"] = json!({"near":1});
+        let mut run = Session::continue_on(&saved, &plan.to_string(), 6).unwrap();
+        // The save drops its first group after ten generations.
+        for generation in 1..=11 {
+            run.advance(16);
+            if matches!(generation, 1 | 9 | 11) {
+                let report = changes(&run);
+                assert_eq!(report["from"], "previous");
+                assert_eq!(report["before"], flights(&run, &winner));
+                assert_eq!(report["after"], flights(&run, &run.parents[0]));
+            }
+        }
+    }
+
+    #[test]
+    fn reports_every_measure_of_a_flight_and_every_reward_of_the_plan() {
+        let mut used = plan(1);
+        used["extras"] = json!({"near":1, "up":-1});
+        for (plan, rewards) in [(plan(1), 8), (used, 20)] {
+            let mut run = Session::new(&plan.to_string(), 5).unwrap();
+            run.advance(16);
+            let report = changes(&run);
+            let after = report["after"].as_array().unwrap();
+            assert_eq!(after.len(), CHANGE_COURSES);
+            let earned = report["earned"].as_object().unwrap();
+            assert_eq!(earned.len(), rewards);
+            let mean = |key: &str| {
+                let sum: f64 = after.iter().map(|f| f[key].as_f64().unwrap()).sum();
+                sum / CHANGE_COURSES as f64
+            };
+            let close = |name: &str, expected: f64| {
+                let points = earned[name].as_f64().unwrap();
+                assert!((points - expected).abs() < 0.01, "{name}: {points}");
+            };
+            close("progress", 500.0 * mean("progress"));
+            close("damage", -0.5 * mean("lost"));
+            close("time", -0.5 * mean("time"));
+            if rewards == 20 {
+                let near: f64 = after
+                    .iter()
+                    .map(|f| (20.0 * f["near"].as_f64().unwrap()).min(150.0))
+                    .sum();
+                close("near", -near / CHANGE_COURSES as f64);
+            }
+        }
+    }
+
+    #[test]
+    fn flies_caves_that_no_other_part_of_the_level_uses() {
+        for seed in [0, 5, u32::MAX] {
+            let fresh = Caves::fresh(seed);
+            let level = Caves::new(seed, 100);
+            let mut all: Vec<u32> = level.training.iter().flatten().copied().collect();
+            all.extend(level.validation.iter().flatten());
+            all.extend(&level.test);
+            all.push(level.replay);
+            assert!(fresh.iter().all(|cave| !all.contains(cave)));
+            all.extend(fresh);
+            let total = all.len();
+            all.sort_unstable();
+            all.dedup();
+            assert_eq!(all.len(), total);
+        }
     }
 }

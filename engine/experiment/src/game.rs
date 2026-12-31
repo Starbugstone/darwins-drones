@@ -452,6 +452,7 @@ fn simulate(
     let mut choices = [0.0; OUTPUTS];
     let mut result = Trial::default();
     let mut passed = 0usize;
+    let mut watch = habits::Watch::default();
     let timeout = cave.timeout_ticks();
     for tick in 0..=timeout {
         let done = result.finished || pip.hp == 0 || tick == timeout;
@@ -463,13 +464,22 @@ fn simulate(
             break;
         }
         if tick % DECISION_TICKS == 0 {
-            choices = network.step(&pip.inputs(cave, passed, choices), &mut state);
+            let inputs = pip.inputs(cave, passed, choices);
+            watch.look(cave, &pip, passed, &inputs[NEAR]);
+            let next = network.step(&inputs, &mut state);
+            watch.choose(choices, next);
+            choices = next;
         }
         let from = [pip.x, pip.y];
         pip.step(cave, choices);
+        let opening = passed;
         result.advance_route(cave, tick + 1, from, &pip, &mut passed);
+        if passed != opening || result.finished {
+            watch.pass(cave, from, &pip, opening);
+        }
         observe(tick + 1, &pip, choices, &result, passed);
     }
     result.gates = cave.gates(passed);
+    result.habits = watch.end(cave, &pip, passed, result.finished, result.progress);
     result
 }

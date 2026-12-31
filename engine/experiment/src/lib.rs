@@ -78,6 +78,9 @@ fn plan_object(bytes: &[u8]) -> Result<Value, String> {
             return Err("sections must be objects with string choices".into());
         }
     }
+    if input.get("extras").is_some_and(Value::is_null) {
+        return Err("extras must be left out if there are none".into());
+    }
     Ok(input)
 }
 
