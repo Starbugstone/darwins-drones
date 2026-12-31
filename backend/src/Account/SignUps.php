@@ -6,6 +6,7 @@ use App\Entity\Player;
 use App\Entity\SignUp;
 use App\Entity\WaitingEmail;
 use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bridge\Doctrine\Types\UuidType;
 use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
 use Symfony\Component\Uid\Uuid;
 
@@ -23,16 +24,18 @@ final class SignUps
      * Never look up the address here, and never send anything. The same work for every address is what keeps the
      * answer, and the time it takes, from telling whether someone has an account. Outbox looks it up later.
      *
-     * @param bool $keep false if this address has had too many. Everything else stays the same.
+     * @param bool $keep false if this address has had too many. The database does the same work then, down to the
+     *                   write to the disk. A rollback would leave that out, and answer sooner.
      */
     public function add(string $email, #[\SensitiveParameter] string $password, string $lang, bool $keep = true): void
     {
         $signUp = new SignUp($email, $this->hashers->getPasswordHasher(Player::class)->hash($password));
-        if ($keep) {
+        $this->entities->wrapInTransaction(function () use ($signUp, $lang, $keep): void {
             $this->entities->persist($signUp);
             $this->entities->persist(new WaitingEmail($signUp, $lang));
             $this->entities->flush();
-        }
+            $keep || $this->entities->createQuery('DELETE FROM App\Entity\SignUp s WHERE s.id = :id')->setParameter('id', $signUp->id, UuidType::NAME)->execute();
+        });
     }
 
     /** Its emails go as well. */

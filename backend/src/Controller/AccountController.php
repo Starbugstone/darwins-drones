@@ -100,8 +100,9 @@ final class AccountController
         }
         try {
             $player = $signUps->confirm($signUp);
-        } catch (UniqueConstraintViolationException) {
-            throw new ApiProblem(Problem::LinkExpired); // Another sign-up for this address was confirmed first.
+        } catch (UniqueConstraintViolationException|\DomainException) {
+            // Another sign-up for this address was confirmed first, or the day ended while the password was checked.
+            throw new ApiProblem(Problem::LinkExpired);
         }
 
         return $security->login($player, 'json_login', 'api');

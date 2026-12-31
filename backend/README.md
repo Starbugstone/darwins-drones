@@ -88,7 +88,7 @@ Every error has the form `{"error": {"code", "message"}}`. Choose what to tell t
 | Sign-in attempts | 5 a minute for one email address and visitor, 25 a minute for one visitor |
 | Sign-ups | 5 an hour for one visitor. For one mailbox, 3 an hour and 10 a day are kept. |
 | Links | 25 tries a minute for one visitor, 5 passwords a minute for one link |
-| Emails | `EMAILS_PER_HOUR` for the whole site, 50 if it isn't set. Sign-ups can use four fifths of them. |
+| Emails | `EMAILS_PER_HOUR` for the whole site, 50 if it isn't set. Sign-ups can use four fifths of them. In some hours a third more can leave, so set at most half of what the host allows. |
 | Session | Ends when the browser closes, or 12 hours after its last use |
 
 A visitor is one IPv4 address, or one /64 network of IPv6 addresses. The counts go on after a new release.
@@ -115,7 +115,8 @@ These parts are missing, so accounts must stay off on a host: the job that sends
 - **If the address already has an account, its email says so instead.** The sign-up then goes, because nobody could confirm it. Its text already offers a new password, so accounts can only open once that works. The page can't tell the difference, only the mailbox can.
 - **The site's own address comes from the name of its folder**, as in [target.php](../scripts/o2switch/target.php). Never take the host name of a request, because its sender chooses it. Any other place needs `SITE_URL`.
 - **The last fifth of an hour's emails is for players who have an account**, such as for a new password. Otherwise false sign-ups could keep them out. Nothing uses it yet.
-- **A stranger can use up the ten emails that an address gets in a day.** Its owner then gets no link until the next day. Without that limit, the stranger could fill the mailbox instead.
+- **A stranger can use up the ten emails that a mailbox gets in a day.** Its owner then gets no link until the next day. Without that limit, the stranger could fill the mailbox instead.
+- **About eight visitors with working addresses can use up an hour's emails for sign-ups.** New players then wait for theirs until the next hour.
 
 No failure repeats an email without end:
 

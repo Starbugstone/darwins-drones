@@ -11,6 +11,7 @@
  *   break at DATA       it closes the connection instead of an answer to this command. MAIL and RCPT work too.
  *   hang at DATA        it gives this command no answer
  *   content 451         it takes the whole email, then refuses it with this number
+ *   slow                it takes the whole email, then thinks for twelve seconds
  *   hang                it takes the whole email, then says nothing
  *   break               it takes the whole email, then closes the connection
  *   late break          the same, but its first word comes after two seconds
@@ -53,6 +54,7 @@ while (true) {
                 $email .= $line;
             }
             file_put_contents("$certificate.box", $email."\0", \FILE_APPEND);
+            'slow' === $mode && sleep(12);
             if ('hang' === $mode) {
                 fgets($visitor); // Until the other side gives up.
             }

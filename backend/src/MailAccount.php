@@ -3,7 +3,6 @@
 namespace App;
 
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\Mailer\Transport\Smtp\Stream\SocketStream;
 use Symfony\Component\Mime\Address;
 
 /** The account that sends the server's emails. Only app:work sends any. app:check just signs in. */
@@ -25,8 +24,7 @@ final class MailAccount
 
     public function connection(): MailConnection
     {
-        // Seconds to wait for each answer.
-        return (new MailConnection($this->host, (int) $this->port, stream: (new SocketStream())->setTimeout(10)))
+        return (new MailConnection($this->host, (int) $this->port))
             ->setRequireTls(true) // Never send the password without encryption.
             ->setUsername($this->user)
             ->setPassword($this->password);

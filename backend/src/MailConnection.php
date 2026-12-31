@@ -6,6 +6,7 @@ use Symfony\Component\Mailer\Envelope;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
+use Symfony\Component\Mailer\Transport\Smtp\Stream\SocketStream;
 use Symfony\Component\Mime\RawMessage;
 
 /** Symfony's connection to a mail server, which also knows how far the last email got. */
@@ -21,7 +22,17 @@ final class MailConnection extends EsmtpTransport
     /** A line with only a dot ends an email. Before that, no mail server delivers it. */
     public const END = '.';
 
+    /** Seconds to wait for each answer. */
+    private const WAIT = 10;
+    /** After the end, the mail server may look for viruses and spam. If this gave up too early, the email would leave twice. */
+    private const WAIT_AT_END = 60;
+
     private ?string $step = null;
+
+    public function __construct(string $host, int $port)
+    {
+        parent::__construct($host, $port, stream: (new SocketStream())->setTimeout(self::WAIT));
+    }
 
     /** @return ?string one of the above, or null if nothing has been said about this email */
     public function step(): ?string
@@ -59,7 +70,16 @@ final class MailConnection extends EsmtpTransport
         if (\in_array($word, [self::SENDER, self::RECIPIENT, self::CONTENT, self::END], true)) {
             $this->step = $word;
         }
-
-        return parent::executeCommand($command, $codes);
+        if (self::END !== $word) {
+            return parent::executeCommand($command, $codes);
+        }
+        // Symfony sets the time only when it connects, and keeps the socket to itself.
+        $socket = (fn () => $this->stream)->call($this->getStream());
+        stream_set_timeout($socket, self::WAIT_AT_END);
+        try {
+            return parent::executeCommand($command, $codes);
+        } finally {
+            stream_set_timeout($socket, self::WAIT);
+        }
     }
 }

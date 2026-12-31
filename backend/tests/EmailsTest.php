@@ -180,6 +180,20 @@ final class EmailsTest extends OnAHost
         self::assertSame([0, []], [self::rows('sign_up'), self::emailsTo($unsent)], 'An email with a link that no longer works must not leave.');
     }
 
+    /** Checking the password takes a moment, and the day can end in it. */
+    public function testALinkThatEndsWhileItIsUsedIsTooOld(): void
+    {
+        $player = self::visitor();
+        $player->signUp();
+        self::work();
+        // At this cost, one check takes longer than the two seconds that are left.
+        $slow = password_hash($player->password, \PASSWORD_BCRYPT, ['cost' => 16]);
+        self::sql("UPDATE sign_up SET password = '$slow', created_at = UTC_TIMESTAMP() - INTERVAL 1 DAY + INTERVAL 2 SECOND");
+        $start = microtime(true);
+        self::assertSame('410 link_expired', $player->confirmLink(self::link(self::emailsTo($player)[0]))->outcome());
+        self::assertGreaterThan(2, microtime(true) - $start, 'Otherwise it was too old from the start, or this computer needs a higher cost.');
+    }
+
     public function testOnlyALinkFromThisServerCounts(): void
     {
         $player = self::visitor();
@@ -254,6 +268,31 @@ final class EmailsTest extends OnAHost
         self::assertSame(10, self::rows('waiting_email'));
     }
 
+    /** An answer that comes sooner would tell that somebody has just tried this address. The disk takes most of that time. */
+    public function testASignUpThatIsNotKeptIsTheSameWork(): void
+    {
+        self::fillIn(['SIGN_UPS_AN_HOUR' => '1'] + self::settings());
+        $database = self::database();
+        $database->exec('USE emails');
+        // This table keeps what a rollback would take back.
+        $database->exec('CREATE TABLE done (what VARCHAR(30)) ENGINE=MyISAM');
+        try {
+            foreach (['INSERT ON sign_up', 'INSERT ON waiting_email', 'DELETE ON sign_up'] as $i => $what) {
+                $database->exec("CREATE TRIGGER done_$i AFTER $what FOR EACH ROW INSERT INTO done VALUES ('$what')");
+            }
+            $email = self::visitor()->email;
+            self::assertSame('202', self::visitor()->signUp(['email' => $email])->outcome());
+            self::assertSame('202', self::visitor()->signUp(['email' => $email])->outcome());
+            self::assertSame(1, self::rows('sign_up'));
+            self::assertSame(['INSERT ON sign_up', 'INSERT ON waiting_email', 'INSERT ON sign_up', 'INSERT ON waiting_email', 'DELETE ON sign_up'], $database->query('SELECT what FROM done')->fetchAll(\PDO::FETCH_COLUMN));
+        } finally {
+            foreach ([0, 1, 2] as $i) {
+                $database->exec("DROP TRIGGER IF EXISTS done_$i");
+            }
+            $database->exec('DROP TABLE done');
+        }
+    }
+
     /** It said no, so the email hasn't arrived, and it's safe to try again. But not for ever. */
     #[TestWith(['recipient 451', 0])]
     #[TestWith(['recipient 421', 0])]
@@ -303,7 +342,6 @@ final class EmailsTest extends OnAHost
     #[TestWith(['break at MAIL', 0])]
     #[TestWith(['break at RCPT', 1])]
     #[TestWith(['break at DATA', 1])]
-    #[TestWith(['hang at DATA', 1])]
     public function testAnEmailThatCannotHaveArrivedIsNotLost(string $mode, int $lost): void
     {
         $player = self::visitor();
@@ -367,10 +405,10 @@ final class EmailsTest extends OnAHost
     {
         [$player, $other] = [self::visitor(), self::visitor()];
         $player->signUp();
-        self::$server->behave('hang');
+        self::$server->behave('hang at DATA');
         $start = microtime(true);
         $job = proc_open(self::job(), [1 => ['pipe', 'w']], $pipes, self::$site.'/releases/one');
-        for ($i = 0; $i < 200 && !self::emailsTo($player); ++$i) {
+        for ($i = 0; $i < 200 && [[0, 1]] !== self::waiting(); ++$i) {
             usleep(50_000);
         }
         $asked = microtime(true);
@@ -380,7 +418,18 @@ final class EmailsTest extends OnAHost
         self::assertSame(1, proc_close($job));
         self::assertSame("The connection to the mail server broke while it took an email.\n", $text);
         self::assertLessThan(20, microtime(true) - $start);
-        self::assertEqualsCanonicalizing([[0, 1], [0, 0]], self::waiting());
+        self::assertEqualsCanonicalizing([[1, 0], [0, 0]], self::waiting());
+    }
+
+    /** It looks for viruses, for example. Giving up after ten seconds would send the email twice. */
+    public function testAMailServerMayThinkAtTheEnd(): void
+    {
+        $player = self::visitor();
+        $player->signUp();
+        self::$server->behave('slow');
+        self::assertSame('', self::work());
+        self::assertSame([], self::waiting());
+        self::assertCount(1, self::emailsTo($player));
     }
 
     #[TestWith([['MAIL_PASSWORD' => 'another one']])]
