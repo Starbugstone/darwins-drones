@@ -392,13 +392,14 @@ The section needs accounts. The bots area also needs bots saved on the server, a
 
 Decided by the owner:
 
-- **An admin can't compete.** The admin can see the cave, so the server refuses every official attempt from an admin account.
+- **An admin can't compete, unless a setting allows it.** The admin can see the cave, so the server normally refuses every official attempt from an admin account. A switch in the site's private settings file can allow it, so that the owner can test the challenge on preprod with one account. It's off by default.
 - **A bot's brain stays private.** The admin sees a bot's look, progress and runs, but never its weights.
 
 Proposed rules for building it:
 
 - **Only the admin gets in.** The server checks the role on every request. No request from a browser can grant it, only a command on the host.
-- **Being an admin ends that month's competition.** An account that was an admin at any time in a month has no place in that month's ranking.
+- **Being an admin ends that month's competition.** While the switch is off, an account that was an admin at any time in a month has no place in that month's ranking. While it's on, an admin's attempts work and rank like any player's, so the whole challenge can be tested.
+- **Keep the switch off in production.** Each site has its own settings file, so preprod can have it on alone. No request can change it, and the admin section shows when it's on.
 - **Keep it apart from the game.** The players' pages contain no admin page, link or data.
 - **The cave stays secret from players until the month ends.** [Admin answers have their own list of fields](monthly-championship.md#what-the-admin-sees). No player's request can receive an admin answer.
 - **Show no secrets.** Nobody can see a password, not even the admin. Show personal data only where managing an account needs it.
