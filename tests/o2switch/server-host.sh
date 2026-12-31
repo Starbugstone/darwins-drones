@@ -187,6 +187,18 @@ CONF
   wait_for_mail
 }
 
+# Exim takes an email first and delivers it a moment later. That can be seconds, because two at once wait for each other
+# at the mailbox. Until then, each one is in its queue.
+mail_arrives() {
+  [[ -e "$work/exim.conf" ]] || return 0 # Nothing has started it yet.
+  for _ in {1..100}; do
+    [[ $(docker exec --user root "$host_web" exim4 -bpc) != 0 ]] || return 0
+    sleep 0.1
+  done
+  echo 'Exim still has emails that it cannot deliver.' >&2
+  return 1
+}
+
 # shellcheck disable=SC2016 # The host's shell expands it.
 stop_exim() { docker exec --user root "$host_web" sh -c 'exim=$(cat /run/exim4/exim.pid); kill "$exim"; while kill -0 "$exim" 2> /dev/null; do sleep 0.1; done'; }
 
