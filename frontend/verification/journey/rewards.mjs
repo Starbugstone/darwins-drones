@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { deck, panel as openPanel } from './deck.mjs'
+import { deck, panel as openPanel, settled } from './deck.mjs'
 import { running } from './workers.mjs'
 
 export const testRewards = run => run.id === 'desktop' || run.id === 'mobile'
@@ -186,6 +186,7 @@ export async function elapsedEditor(page, run) {
       await deck(page)
       await page.getByRole('button', { name, exact: true }).press('Enter')
       await field.and(page.locator(':focus')).waitFor()
+      await settled()
       await invalid('-0.5x')
       await invalid('-3.1', 'paste', 'Enter')
       await slider.press('ArrowRight')

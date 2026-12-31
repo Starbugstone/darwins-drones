@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { compact, deck } from './deck.mjs'
+import { compact, deck, settled } from './deck.mjs'
 import { onWorker } from './workers.mjs'
 
 function viewportClip({ x, y, width, height }, viewport) {
@@ -133,6 +133,7 @@ export async function graphicsMenu(page, { fr, fallback, reducedMotion = fr }) {
     fallback: 'WebGL unavailable. Using 2D graphics.',
   }
   await choice.waitFor()
+  if (small) await settled()
 
   async function read(manual, off = false) {
     const mode = off ? 'off' : manual || fallback ? '2d' : 'webgl2'

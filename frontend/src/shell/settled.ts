@@ -9,6 +9,11 @@ export const settling = 500
 export function useSettled(layout: () => string) {
   let changed = -Infinity
   watch(layout, (_, before) => { if (before) changed = performance.now() }, { flush: 'post' })
-  // The time of the tap itself. A busy phone may hand it over much later.
-  return (event: Event) => event.timeStamp - changed > settling
+  return (event: Event) => {
+    const now = performance.now()
+    // The time of the tap itself counts, because a busy phone may hand it over much later. But never by 2 seconds:
+    // then the browser's two clocks have drifted apart, as Safari's can on a page that stays open.
+    const at = Math.abs(now - event.timeStamp) < 2000 ? Math.min(event.timeStamp, now) : now
+    return at - changed > settling
+  }
 }

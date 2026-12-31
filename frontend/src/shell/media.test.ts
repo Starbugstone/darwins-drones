@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { effectScope, nextTick, shallowRef } from 'vue'
-import { useBarHeight, useMoreInside } from './media'
+import { useMoreInside } from './media'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -14,21 +14,6 @@ function watchSizes() {
   })
   return { change: (part: unknown) => { for (const [call, parts] of seen) if (parts.has(part)) call() }, watched: () => seen.size }
 }
-
-it('tells the styles the real height of the bar, however tall larger text makes it', async () => {
-  const sizes = watchSizes(), setProperty = vi.fn(), scope = effectScope(), bar = { offsetHeight: 213 }
-  vi.stubGlobal('document', { documentElement: { style: { setProperty } } })
-  const found = shallowRef<HTMLElement>()
-  scope.run(() => useBarHeight(found))
-  found.value = bar as HTMLElement
-  await nextTick()
-  expect(setProperty.mock.lastCall).toEqual(['--bar', '213px'])
-  bar.offsetHeight = 350
-  sizes.change(bar)
-  expect(setProperty.mock.lastCall).toEqual(['--bar', '350px'])
-  scope.stop()
-  expect(sizes.watched()).toBe(0)
-})
 
 it('knows when a box has more below than it shows', async () => {
   const sizes = watchSizes(), scope = effectScope(), part = {}, box = shallowRef<HTMLElement>()

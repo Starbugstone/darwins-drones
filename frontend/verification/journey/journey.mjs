@@ -10,7 +10,7 @@ import { memoryCells } from '../../src/brain-data/shape.ts'
 import { makeClip } from '../../src/sound/clips.ts'
 import { emptyBrain, inspectBrain, offsets } from './brain.mjs'
 import {
-  closePanel, compact, controlsFit, deck, flightOptions, focusInView, generation, landing, panel as openPanel, record, resize, revertDraft, rows, settled,
+  closePanel, compact, controlsFit, deck, doubleTaps, flightOptions, focusInView, generation, landing, panel as openPanel, record, resize, revertDraft, rows, settled,
   visibleCount as visible,
 } from './deck.mjs'
 import {
@@ -760,6 +760,7 @@ async function soundControls(page, run, recording) {
   else await mixer.press('Enter')
   const panel = page.locator(run.fr ? '.sheet:visible' : '.preferences:has(.volume)')
   await panel.waitFor()
+  if (run.fr) await settled()
   await silent()
   const paused = await sound()
   const controls = panel.getByRole('slider')
@@ -918,6 +919,7 @@ async function oneScreen(page, run, state) {
   const viewport = page.viewportSize(), seen = (run.oneScreen ??= {})[state] = {}
   const speak = async language => {
     await page.locator('#open-menu').tap()
+    await settled()
     await button(page.locator('.sheet:visible'), language).tap()
     await deck(page)
   }
@@ -973,6 +975,7 @@ async function phoneSheets(page, run) {
     assert.deepEqual(await page.locator('.cave, .strip, .run-controls > *').evaluateAll(parts => parts.filter(part => !part.closest('[inert]')).length), 0,
       'Something under the sheet can still be pressed')
     await completedGenerations(page, completed + 1)
+    await settled()
     await ways[way](sheet)
     await sheet.waitFor({ state: 'hidden' })
     await trigger.and(page.locator(':focus')).waitFor()
@@ -1007,6 +1010,7 @@ async function impatientTaps(page, run, place) {
         const before = await place()
         await page.locator('#open-' + door).tap()
         await page.locator('.sheet:visible').waitFor()
+        await settled()
         const { x, y, width, height } = await page.locator(target).boundingBox()
         // The sheet lies over the lower part of the shade.
         const finger = [x + width / 2, target === '.sheet-shade' ? y + 4 : y + height / 2]
@@ -1042,9 +1046,10 @@ async function phoneMarks(page, run) {
   const box = await slider.boundingBox(), mark = await marks.last().boundingBox()
   await page.touchscreen.tap(mark.x + mark.width / 2, box.y + box.height / 2)
   await key.locator('.now').waitFor()
-  const word = (await key.locator('.now').innerText()).trim()
+  // Without the number in the icon of a checkpoint.
+  const word = await key.locator('.now').evaluate(el => [...el.childNodes].filter(part => part.nodeType === 3).map(part => part.data).join('').trim())
   run.mark = { word, ms: Number(await slider.inputValue()), spoken: await slider.getAttribute('aria-valuetext') }
-  assert(run.mark.ms > 0 && run.mark.spoken.includes(', ' + word.split('\n')[0]), JSON.stringify(run.mark))
+  assert(word && run.mark.ms > 0 && run.mark.spoken.includes(', ' + word), JSON.stringify(run.mark))
   await seek(page, 0)
 }
 
@@ -2212,7 +2217,10 @@ async function train(page, run) {
   const stopped = await stopTrial(page, run, worker, job)
   // The note about one pilot is still there, and the dock has the most buttons it can.
   await controlsFit(page, run, 'stopped level', largeText)
-  if (run.fr) await focusInView(page, run)
+  if (run.fr) {
+    await focusInView(page, run)
+    await doubleTaps(page, run)
+  }
   // Opening Record during live playback would take the cave off screen.
   // Check each observed generation against its actual score row once stopped.
   for (const change of run.visibility) {
@@ -2506,7 +2514,10 @@ async function editors(page, run) {
     return [2, height - 2].every(y => button.contains(document.elementFromPoint(left + width / 2, top + y)))
   })
   await shot(page, run, 'workshop-saved')
-  if (await compact(page)) await page.locator('#open-menu').tap()
+  if (await compact(page)) {
+    await page.locator('#open-menu').tap()
+    await settled()
+  }
   await page.locator('nav a[href="#/profile"], .sheet a[href="#/profile"]').press('Enter')
   await page.getByRole('heading', { name: 'Nova', exact: true }).waitFor()
   await page.locator('input[name=alias]').fill('Orion')
@@ -3241,6 +3252,7 @@ async function deniedStorage(page, run, savedBot) {
     const covering = tab.getByTestId('menu-save-notice')
     assert.equal(await covering.getByRole('alert').innerText(), local.warning)
     await shot(tab, run, 'menu-warning')
+    await settled()
     await button(covering, 'Ouvrir Bot').tap()
     await status.waitFor()
     // Nobody may wait for a training that has crashed under a sheet.

@@ -10,15 +10,16 @@ const props = defineProps<{ open: boolean; title: string; lang: Lang; opener: st
 const emit = defineEmits<{ close: [] }>()
 const titleId = useId()
 const heading = ref<HTMLElement>()
-useSheet(() => props.open, heading, () => props.opener)
+const { guard, settled } = useSheet(() => props.open, heading, () => props.opener)
 const close = computed(() => props.lang === 'fr' ? 'Fermer' : 'Close')
 </script>
 
 <template>
   <template v-if="open">
     <!-- A press on the shade keeps the focus in the sheet, so closing can hand it back. -->
-    <div class="sheet-shade" aria-hidden="true" @mousedown.prevent @click="emit('close')" />
-    <section class="sheet" :class="{ low }" role="dialog" :aria-labelledby="titleId" tabindex="-1" @keydown.esc="idleEscape($event) && emit('close')">
+    <div class="sheet-shade" aria-hidden="true" @mousedown.prevent @click="settled($event) && emit('close')" />
+    <section class="sheet" :class="{ low }" role="dialog" :aria-labelledby="titleId" tabindex="-1"
+      v-bind="guard" @keydown.esc="idleEscape($event) && emit('close')">
       <div class="sheet-head">
         <h2 :id="titleId" ref="heading" tabindex="-1">{{ title }}</h2>
         <button type="button" class="sheet-close" :aria-label="close" :title="close" @click="emit('close')"><Icon name="close" /></button>

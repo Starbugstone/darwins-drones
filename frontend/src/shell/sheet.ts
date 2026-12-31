@@ -1,4 +1,5 @@
 import { nextTick, onScopeDispose, watch, type Ref } from 'vue'
+import { useSettled } from './settled'
 
 // One sheet can lead to the next. Closing the last one returns to what opened the first.
 let opener: HTMLElement | undefined
@@ -7,7 +8,10 @@ let count = 0
 const inSheet = (element: Element | null) => !!element?.closest('.sheet')
 
 /** Moves the focus into a sheet when it opens and back to its button when it closes.
- * `home` is that button's id, for a sheet that opened by its address or for a browser that doesn't focus buttons on tap. */
+ * `home` is that button's id, for a sheet that opened by its address or for a browser that doesn't focus buttons on tap.
+ *
+ * It opens right under the finger, so for a moment it takes no press. Bind `guard` to every sheet, and ask `settled` before
+ * a press outside it closes it. */
 export function useSheet(open: () => boolean, title: Ref<HTMLElement | undefined>, home: () => string) {
   let back = '', counted = false
   // Turning a tablet can take an open sheet away with its layout. It would count as open for good.
@@ -44,4 +48,18 @@ export function useSheet(open: () => boolean, title: Ref<HTMLElement | undefined
       if (target && document.activeElement === target) return
     }
   }, { immediate: true })
+
+  const settled = useSettled(() => 'sheet ' + (open() ? home() : ''))
+  function press(event: Event) {
+    if (settled(event)) return
+    event.preventDefault()
+    event.stopPropagation()
+  }
+  // Only these keys press anything. Escape closes the sheet at once, and a field that already has the focus takes text.
+  function key(event: KeyboardEvent) {
+    if (!open() || event.key !== 'Enter' && event.key !== ' ') return
+    if (event.key === 'Enter' && event.repeat) event.preventDefault()
+    press(event)
+  }
+  return { settled, guard: { onClickCapture: press, onMousedownCapture: press, onKeydownCapture: key } }
 }

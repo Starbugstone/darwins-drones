@@ -9,7 +9,8 @@ import Icon from './Icon.vue'
 import SaveNotice from './SaveNotice.vue'
 import { useGuestView } from '../shell/guestView'
 import StartOver from '../shell/StartOver.vue'
-import { useBarHeight, useMoreInside } from '../shell/media'
+import { useBottomBar } from '../shell/bottomBar'
+import { useMoreInside } from '../shell/media'
 import { useSettled } from '../shell/settled'
 
 const props = defineProps<{
@@ -37,7 +38,7 @@ const resume = ref<HTMLButtonElement>()
 const actions = ref<HTMLElement>()
 const root = ref<HTMLElement>()
 const dock = ref<HTMLElement>()
-useBarHeight(dock)
+useBottomBar(dock)
 // Held sideways, the buttons have a column of their own, which scrolls when it's too short for them.
 const more = useMoreInside(root)
 const heading = ref<HTMLElement>()
@@ -179,8 +180,9 @@ const measured = computed(() => inProgress(session.snapshot))
 const progress = computed(() => Math.min(total.value, completed.value + measured.value / population.value))
 
 // Next level replaces the pilots for good, and Stop ends the level. Either can appear right where the player has just tapped.
+// The first save fills the bot's slot while it trains. That moves no button.
 const settled = useSettled(() => session.active || session.canStart || slot.value === 'blocked'
-  ? [slot.value, session.phase, offered.value, offerComparison.value, interrupted.value].join() : '')
+  ? [session.active || slot.value, session.phase, offered.value, offerComparison.value, interrupted.value].join() : '')
 async function run() {
   if (session.phase === 'running') session.pause()
   else if (session.phase === 'paused') session.resume()

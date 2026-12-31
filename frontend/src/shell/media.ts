@@ -52,13 +52,3 @@ export function useMoreInside(box: Ref<HTMLElement | undefined>) {
   }, { flush: 'post' })
   return more
 }
-
-/** Tells the styles how tall the bar at the bottom of the page is, so that the keyboard focus never stops behind it. */
-export function useBarHeight(bar: Ref<HTMLElement | undefined>) {
-  watch(bar, (element, _, cleanup) => {
-    if (!element || typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(() => document.documentElement.style.setProperty('--bar', element.offsetHeight + 'px'))
-    observer.observe(element)
-    cleanup(() => observer.disconnect())
-  }, { flush: 'post' })
-}

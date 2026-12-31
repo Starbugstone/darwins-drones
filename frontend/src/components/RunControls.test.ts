@@ -489,6 +489,7 @@ it.each([['a phone', true], ['a computer', false]] as const)('never starts Next 
   // An ignored press doesn't move the focus to Next level either.
   const focuses = (timeStamp: number) => {
     const press = { timeStamp, preventDefault: vi.fn() }
+    vi.mocked(performance.now).mockReturnValue(timeStamp)
     page.root.find(item => item.props.class === 'actions')!.props.onMousedown(press)
     return !press.preventDefault.mock.calls.length
   }
@@ -514,6 +515,21 @@ it.each([['a phone', true], ['a computer', false]] as const)('neither stops nor 
   expect(resume).not.toHaveBeenCalled()
   await page.press('Stop', 2600)
   expect(cancel).toHaveBeenCalledTimes(1)
+  page.close()
+})
+
+it('takes Pause right after a new bot is saved for the first time', async () => {
+  const session = selectBot(false), pause = session.pause = vi.fn(), selected = session.memory.selected
+  const memory = (status: 'empty' | 'occupied') => { session.memory = { ...session.memory, guest: { status, choices: [], archived: 0, memoryOnly: false }, selected: status === 'empty' ? undefined : selected } as never }
+  memory('empty')
+  session.phase = 'running'
+  const page = await pressable(true)
+  await page.press('Pause training', 2000)
+  // The save arrives after the first generation. No button has moved.
+  memory('occupied')
+  await nextTick()
+  await page.press('Pause training', 2150)
+  expect(pause).toHaveBeenCalledTimes(2)
   page.close()
 })
 

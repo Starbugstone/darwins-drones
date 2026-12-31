@@ -208,6 +208,8 @@ onBeforeUnmount(() => {
   overflow: hidden;
   background: #070e29;
 }
+/* The drawings reach past the cave, and "hidden" lets the browser scroll them to bring a focused button into view. */
+@supports (overflow: clip) { .dd-stage { overflow: clip; } }
 [role="img"], canvas {
   position: absolute;
   inset: 0;

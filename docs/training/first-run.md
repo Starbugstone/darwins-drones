@@ -45,7 +45,7 @@ On a first visit, Pip waves above the training course and one button, **Teach Pi
 
 **Plan**, **Results**, and **Brain** appear when training starts. When a step in this guide says to open **Bot**, open **Menu** and select **Your bot**.
 
-These details open in a sheet over the cave. Training and the flight go on behind it. To close it, use the cross, tap outside it, press Escape, or go back.
+These details open in a sheet over the cave. Training and the flight go on behind it. To close it, use the cross, tap outside it, press Escape, or go back. For half a second after it opens, a sheet takes no tap, so a double tap on **Plan** can't change your goal or rewards.
 
 A phone follows Pip up close from the start, unless **Reduced motion** is on. **Whole cave** shows the full route.
 

@@ -176,7 +176,7 @@ const panelRoot = ref<HTMLElement>()
 const panelBody = ref<HTMLElement>()
 const botPanel = ref<InstanceType<typeof BotMemory>>()
 const panelTitle = ref<HTMLElement>()
-useSheet(() => compact.value && !!shownPanel.value, panelTitle, () => shownPanel.value === 'bot' ? 'open-menu' : 'open-' + shownPanel.value)
+const { guard, settled } = useSheet(() => compact.value && !!shownPanel.value, panelTitle, () => shownPanel.value === 'bot' ? 'open-menu' : 'open-' + shownPanel.value)
 watch(shownPanel, () => panelBody.value?.scrollTo(0, 0), { flush: 'post' })
 async function openPanel(next: Panel) {
   if (compact.value) return show(next)
@@ -373,9 +373,9 @@ const t = computed(() => props.lang === 'fr' ? {
       <div v-else-if="session.active" class="row facts"><span class="waiting">{{ session.plan?.route && visible > 1 ? t.waitingGroup : t.awaiting }}</span></div>
     </section>
 
-    <div v-if="compact && shownPanel" class="sheet-shade" aria-hidden="true" @mousedown.prevent @click="hide" />
+    <div v-if="compact && shownPanel" class="sheet-shade" aria-hidden="true" @mousedown.prevent @click="settled($event) && hide()" />
     <aside v-show="shownPanel" id="deck-panel" ref="panelRoot" :class="compact ? 'sheet' : 'panel'" :role="compact ? 'dialog' : undefined" :tabindex="compact ? -1 : undefined"
-      :aria-label="compact ? undefined : t.panel" :aria-labelledby="compact ? 'panel-title' : undefined" @keydown.esc="idleEscape($event) && closePanel()">
+      :aria-label="compact ? undefined : t.panel" :aria-labelledby="compact ? 'panel-title' : undefined" v-bind="guard" @keydown.esc="idleEscape($event) && closePanel()">
       <div v-if="compact" class="sheet-head">
         <h2 id="panel-title" ref="panelTitle" tabindex="-1">{{ shownPanel && t.tabs[shownPanel] }}</h2>
         <button type="button" class="sheet-close" :aria-label="t.closePanel" :title="t.closePanel" @click="hide"><Icon name="close" /></button>
@@ -503,6 +503,7 @@ const t = computed(() => props.lang === 'fr' ? {
 }
 .cave { grid-area: cave; container: flight / inline-size; min-width: 0; min-height: 0; background: #071027; }
 .scene { position: relative; isolation: isolate; width: 100%; height: 100%; overflow: hidden; }
+@supports (overflow: clip) { .scene { overflow: clip; } }
 /* The stage is at least 270 px high unless told otherwise. A shorter cave would cut off the floor. */
 .scene > :deep(.dd-stage) { width: 100%; height: 100%; min-height: 0; }
 .preview {
