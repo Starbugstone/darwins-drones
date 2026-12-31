@@ -43,7 +43,7 @@ final class AccountController
         SignUps $signUps,
         #[Target('sign_up_visitor')] RateLimiterFactoryInterface $visitors,
         #[Target('sign_up_address')] RateLimiterFactoryInterface $addresses,
-        #[Autowire('%kernel.secret%')] string $secret,
+        #[Autowire('%kernel.secret%')] #[\SensitiveParameter] string $secret,
     ): Response {
         $input = $request->toArray();
         $email = Player::normalizeEmail($input['email'] ?? '');
@@ -57,13 +57,13 @@ final class AccountController
         // One visitor can have a whole /64 network of IPv6 addresses.
         $visitor = IpUtils::anonymize((string) $request->getClientIp(), 0, 8);
         // The counts are kept in files. Those hold neither the visitor nor the address in plain text.
-        foreach ([[$visitors, $visitor], [$addresses, $email]] as [$limit, $who]) {
-            $count = $limit->create(hash_hmac('sha256', $who, $secret))->consume();
-            if (!$count->isAccepted()) {
-                throw new ApiProblem(Problem::TooManyAttempts, max(1, $count->getRetryAfter()->getTimestamp() - time()));
-            }
+        $count = static fn (RateLimiterFactoryInterface $limit, string $who) => $limit->create(hash_hmac('sha256', $who, $secret))->consume();
+        $visits = $count($visitors, $visitor);
+        if (!$visits->isAccepted()) {
+            throw new ApiProblem(Problem::TooManyAttempts, max(1, $visits->getRetryAfter()->getTimestamp() - time()));
         }
-        $signUps->add($email, $password);
+        // An error for the address would tell a stranger that somebody has just tried to sign up with it.
+        $signUps->add($email, $password, keep: $count($addresses, $email)->isAccepted());
 
         return new JsonResponse(['status' => 'unconfirmed'], 202);
     }

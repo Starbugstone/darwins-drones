@@ -31,8 +31,6 @@ return [
     'api_sign_in sends user.email: [^\\s<>"@]{1,178}@[^\\s<>"@]{1,178}',
     'api_sign_in sends csrfToken: [0-9a-f]{1,32}\\.[A-Za-z0-9_-]{43}\\.[A-Za-z0-9_-]{40,80}',
     'api_sign_out sends user',
-    'api_sign_out sends user.id: [0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}',
-    'api_sign_out sends user.email: [^\\s<>"@]{1,178}@[^\\s<>"@]{1,178}',
     'api_sign_out sends csrfToken: [0-9a-f]{1,32}\\.[A-Za-z0-9_-]{43}\\.[A-Za-z0-9_-]{40,80}',
     'api_sign_up accepts email: [^\\x00]{0,1024}',
     'api_sign_up accepts password: [^\\x00]{0,1024}',

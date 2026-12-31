@@ -33,7 +33,7 @@ final class JsonAuthentication implements AccessDeniedHandlerInterface, Authenti
             $this->hashers->getPasswordHasher(Player::class)->hash($request->toArray()['password']);
         }
         if ($exception instanceof TooManyLoginAttemptsAuthenticationException) {
-            throw new ApiProblem(Problem::TooManyAttempts, 60 * $exception->getMessageData()['%count%']);
+            throw new ApiProblem(Problem::TooManyAttempts, max(1, 60 * $exception->getMessageData()['%count%']));
         }
 
         return new JsonResponse(Problem::InvalidCredentials->body(), Problem::InvalidCredentials->status());
@@ -66,7 +66,7 @@ final class JsonAuthentication implements AccessDeniedHandlerInterface, Authenti
         $event->setResponse($this->session->response(null));
     }
 
-    /** Only admin routes need a role. To everybody else, they look like an address that doesn't exist. */
+    /** Only admin routes need a role. Everybody else gets the answer of an address that doesn't exist. */
     private static function notFound(): Response
     {
         return new JsonResponse(Problem::NotFound->body(), Problem::NotFound->status());

@@ -11,13 +11,17 @@ framework:
         Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException: { log_level: info }
     validation: { email_validation_mode: html5 }
     csrf_protection: true
+    # Without a name of its own, each release would start all the limits below from zero.
+    cache: { prefix_seed: darwins-drones }
     session:
         # The prefix makes browsers refuse this cookie from any other host, and without HTTPS.
         name: __Host-dd_session
         handler_id: session.handler.native_file
-        # APP_SHARE_DIR, which outlives a release. So do the counts of the limits below.
-        save_path: '%kernel.share_dir%/sessions'
+        # In seconds. AccountGuard checks it, because PHP deletes an old session only now and then.
+        # Sessions and the counts of the limits are kept in APP_SHARE_DIR, which outlives a release.
         gc_maxlifetime: 43200
+        gc_probability: 1
+        gc_divisor: 100
         cookie_path: /
         cookie_httponly: true
         cookie_samesite: strict
@@ -27,3 +31,5 @@ framework:
     rate_limiter:
         sign_up_visitor: { policy: sliding_window, limit: 5, interval: '1 hour' }
         sign_up_address: { policy: sliding_window, limit: 3, interval: '1 hour' }
+        sign_in_visitor: { policy: fixed_window, limit: 25, interval: '1 minute' }
+        sign_in_address: { policy: fixed_window, limit: 5, interval: '1 minute' }

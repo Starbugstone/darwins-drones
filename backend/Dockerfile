@@ -13,8 +13,6 @@ FROM $PHP
 RUN docker-php-ext-install pdo_mysql && if command -v a2enmod; then a2enmod headers rewrite; fi
 COPY docker/php.ini /usr/local/etc/php/conf.d/server.ini
 COPY docker/apache.conf /etc/apache2/sites-available/000-default.conf
-# A real release shares this folder with the ones before and after it.
-ENV APP_SHARE_DIR=/app/var/share
 WORKDIR /app
 COPY --from=vendor /app/vendor vendor
 COPY . .

@@ -20,15 +20,19 @@ class SignUp
     #[ORM\Id, ORM\Column(type: UuidType::NAME)]
     public readonly Uuid $id;
 
+    #[ORM\Column(length: 180)]
+    public readonly string $email;
+
     #[ORM\Column]
     public readonly \DateTimeImmutable $createdAt;
 
     public function __construct(
-        #[ORM\Column(length: 180)] public readonly string $email,
+        string $email,
         /** Already hashed. */
         #[ORM\Column] public readonly string $password,
     ) {
         $this->id = Uuid::v4();
+        $this->email = Player::normalizeEmail($email);
         $this->createdAt = new \DateTimeImmutable();
     }
 }

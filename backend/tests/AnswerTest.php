@@ -58,8 +58,8 @@ final class AnswerTest extends TestCase
         foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(__DIR__.'/../public', \FilesystemIterator::SKIP_DOTS)) as $file) {
             $files[] = $file->getFilename();
         }
-        // The image adds a page and a release ID. compose.test.yaml adds the last two.
-        self::assertEqualsCanonicalizing(['.htaccess', 'index.php', 'index.html', 'release.txt', 'leaks.php', 'admin-route.php'], $files);
+        // The image adds a page and a release ID. compose.test.yaml adds the last three.
+        self::assertEqualsCanonicalizing(['.htaccess', 'index.php', 'index.html', 'release.txt', 'leaks.php', 'admin-route.php', 'visitor.php'], $files);
     }
 
     public function testNoCodePrintsOrLeavesByItself(): void

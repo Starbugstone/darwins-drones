@@ -12,8 +12,7 @@ security:
                 username_path: email
                 password_path: password
                 failure_handler: App\Http\JsonAuthentication
-            # For one address and visitor. A visitor gets five times as many over all addresses.
-            login_throttling: { max_attempts: 5, interval: '1 minute' }
+            login_throttling: { limiter: app.sign_in_limit }
             logout: { path: api_sign_out }
             entry_point: App\Http\JsonAuthentication
             access_denied_handler: App\Http\JsonAuthentication

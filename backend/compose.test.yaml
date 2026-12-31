@@ -8,6 +8,7 @@ services:
     volumes:
       - ./tests/leaks.php:/app/public/leaks.php:ro
       - ./tests/admin-route.php:/app/public/admin-route.php:ro
+      - ./tests/visitor.php:/app/public/visitor.php:ro
   # The same server with PHP as its own process, behind another Apache.
   fpm:
     extends: { file: compose.yaml, service: api }

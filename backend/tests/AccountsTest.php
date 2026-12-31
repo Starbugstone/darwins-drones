@@ -2,20 +2,23 @@
 
 namespace App\Tests;
 
-use App\Http\AccountGuard;
+use App\Account\Role;
+use App\Account\SignUps;
+use App\Entity\Player;
+use App\Entity\SignUp;
 use App\Http\ApiProblem;
+use App\Http\JsonAuthentication;
 use App\Http\PlayerFields;
 use App\Http\Problem;
 use App\Http\SessionView;
 use App\Kernel;
-use App\Settings;
 use Doctrine\DBAL\Connection;
+use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\AbstractLogger;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpKernel\Event\RequestEvent;
-use Symfony\Component\HttpKernel\HttpKernelInterface;
+use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactory;
+use Symfony\Component\Security\Core\Exception\TooManyLoginAttemptsAuthenticationException;
 use Symfony\Component\Security\Csrf\CsrfTokenManager;
 
 final class AccountsTest extends TestCase
@@ -38,20 +41,31 @@ final class AccountsTest extends TestCase
     {
         $player = Browser::player();
         self::assertSame('player', self::database()->fetchOne('SELECT role FROM player WHERE email = ?', [$player->email]));
-        $visit = static fn (Browser $browser) => $browser->send('GET', '/admin-route.php')->outcome();
-        self::assertSame('404 not_found', $visit(new Browser()));
-        self::assertSame('404 not_found', $visit($player));
+        $changed = static fn () => self::database()->fetchOne('SELECT TIMESTAMPDIFF(SECOND, role_changed_at, UTC_TIMESTAMP()) FROM player WHERE email = ?', [$player->email]);
+        self::assertNull($changed());
+        $visit = static fn (Browser $browser, string $method = 'GET') => $browser->send($method, '/admin-route.php/api/admin/test')->outcome();
+        foreach (['GET', 'POST', 'DELETE'] as $method) {
+            self::assertSame('404 not_found', $visit(new Browser(), $method));
+            self::assertSame('404 not_found', $visit($player, $method));
+        }
 
         self::assertSame(0, Browser::command('app:player:role', $player->email, 'admin')[0]);
-        $player->session();
         self::assertSame('404 not_found', $visit($player), 'A session from before has no new rights.');
+        self::assertEqualsWithDelta(0, $changed(), 60);
         $player->signIn();
         // The admin gets through to the route. The gate still keeps its answer back, because no list has it.
         self::assertSame('500 server_error', $visit($player));
 
+        self::database()->executeStatement('UPDATE player SET role_changed_at = role_changed_at - INTERVAL 1 DAY WHERE email = ?', [$player->email]);
+        self::assertSame(0, Browser::command('app:player:role', $player->email, 'admin')[0]);
+        self::assertGreaterThan(80_000, $changed(), 'Nothing has changed, so the date stays.');
         self::assertSame(0, Browser::command('app:player:role', $player->email, 'player')[0]);
-        $player->session();
         self::assertSame('404 not_found', $visit($player), 'The rights end at once.');
+        self::assertEqualsWithDelta(0, $changed(), 60);
+
+        $admin = new Player(new SignUp($player->email, ''));
+        $admin->setRole(Role::Admin);
+        self::assertSame(['ROLE_PLAYER', 'ROLE_ADMIN'], $admin->getRoles(), 'A setting may let an admin compete.');
 
         self::assertNotSame(0, Browser::command('app:player:role', $player->email, 'owner')[0]);
         self::assertSame(1, Browser::command('app:player:role', (new Browser())->email, 'admin')[0]);
@@ -131,9 +145,31 @@ final class AccountsTest extends TestCase
 
         $player = Browser::player();
         $player->signUp();
-        [$exit, $text] = Browser::confirm($player->email);
+        [$exit, $text] = Browser::confirm(strtoupper($player->email));
         self::assertSame(1, $exit);
         self::assertStringContainsString('already has an account', $text);
+        self::assertSame($player->email, (new SignUp(' '.strtoupper($player->email), ''))->email, 'The database would take capitals for another address.');
+    }
+
+    /** It may still be in the table, because old ones only go when the next one arrives. */
+    public function testAnOldSignUpCanNoLongerBeConfirmed(): void
+    {
+        $old = (new \ReflectionClass(SignUp::class))->newInstanceWithoutConstructor();
+        (new \ReflectionProperty($old, 'createdAt'))->setValue($old, new \DateTimeImmutable('-25 hours'));
+        $this->expectException(\DomainException::class);
+        (new SignUps($this->createStub(EntityManagerInterface::class), new PasswordHasherFactory([])))->confirm($old);
+    }
+
+    /** The tests' own server has the clock of a host in France. A month of the challenge ends at midnight UTC. */
+    public function testEveryTimeIsKeptInUtc(): void
+    {
+        self::assertSame('Europe/Paris', \ini_get('date.timezone'));
+        $player = Browser::player();
+        (new Browser())->signUp(['email' => $player->email]);
+        foreach (['sign_up' => 'the web server', 'player' => 'a command'] as $table => $writer) {
+            $age = self::database()->fetchOne("SELECT TIMESTAMPDIFF(SECOND, created_at, UTC_TIMESTAMP()) FROM $table WHERE email = ?", [$player->email]);
+            self::assertEqualsWithDelta(0, $age, 60, $writer);
+        }
     }
 
     public function testPasswordsAreHashedAndOldSignUpsGo(): void
@@ -190,6 +226,34 @@ final class AccountsTest extends TestCase
         self::assertNotNull($browser->session()->data['user']);
     }
 
+    /** Someone may have put the old one there, or have seen it. */
+    public function testSigningInAndOutEndTheSessionBefore(): void
+    {
+        $user = static fn (string $id) => Reply::to('GET', '/api/session', sent: ["Cookie: __Host-dd_session=$id"])->data['user'];
+        $browser = Browser::player();
+        $signedIn = $browser->sessionId();
+        self::assertSame($browser->email, $user($signedIn)['email']);
+        $browser->signOut();
+        self::assertNull($user($signedIn));
+
+        $before = $browser->sessionId();
+        $browser->signIn();
+        self::assertNotSame($before, $browser->sessionId());
+        self::assertNull($user($before));
+    }
+
+    #[TestWith([11, true])]
+    #[TestWith([13, false])]
+    public function testASessionEndsTwelveHoursAfterItsLastUse(int $hours, bool $signedIn): void
+    {
+        $player = Browser::player();
+        $file = __DIR__.'/../var/share/prod/sessions/sess_'.$player->sessionId();
+        $aged = preg_replace_callback('/(?<="u";i:)[0-9]+/', static fn (array $last) => $last[0] - 3600 * $hours, file_get_contents($file), count: $times);
+        self::assertSame(1, $times);
+        file_put_contents($file, $aged);
+        self::assertSame($signedIn, null !== $player->session()->data['user']);
+    }
+
     public function testEveryRequestNeedsTheSessionsTokenAndThisSitesPage(): void
     {
         $player = Browser::player();
@@ -197,8 +261,13 @@ final class AccountsTest extends TestCase
         foreach (GateTest::routes() as $name => [$route, $method, $address]) {
             $body = PlayerFields::ACCEPTED[$route] && 'GET' !== $method ? $player->credentials() : null;
             // The owner's other sites share the main domain, so their requests carry the strict cookie.
-            foreach (['http://other.localhost', 'https://localhost.example.test', 'http://localhost:81', 'null'] as $origin) {
+            foreach (['http://other.localhost', 'https://localhost.example.test', 'http://localhost:81', 'localhost', 'null'] as $origin) {
                 self::assertSame('403 invalid_csrf', $player->send($method, $address, $body, ["Origin: $origin"])->outcome(), "$name from $origin");
+            }
+            foreach (['cross-site', 'same-site'] as $from) {
+                $reply = $player->send($method, $address, $body, ["Sec-Fetch-Site: $from"]);
+                self::assertSame('403 invalid_csrf', $reply->outcome(), "$name, $from");
+                self::assertArrayNotHasKey('set-cookie', $reply->headers, 'A new session would sign the player out.');
             }
             if (!\in_array($route, ['api_health', 'api_session'], true)) {
                 foreach (['', 'wrong', (new Browser())->token] as $player->token) {
@@ -208,7 +277,19 @@ final class AccountsTest extends TestCase
             }
         }
         self::assertNotNull($player->session()->data['user']);
-        self::assertSame(200, $player->send('DELETE', '/api/session', null, ['Origin: http://localhost'])->status, 'This page may.');
+        self::assertSame(200, $player->send('GET', '/api/session', null, ['Sec-Fetch-Site: none'])->status, 'The address typed by hand.');
+        self::assertSame(200, $player->send('DELETE', '/api/session', null, ['Origin: http://localhost', 'Sec-Fetch-Site: same-origin'])->status, 'This page may.');
+    }
+
+    /** Someone on the same network can change a page that comes over HTTP. */
+    #[TestWith(['https://localhost', 'https://localhost', 200])]
+    #[TestWith(['https://localhost', 'http://localhost', 403])]
+    #[TestWith(['http://localhost', 'http://localhost', 200])]
+    #[TestWith(['http://localhost', 'https://localhost', 200])]
+    public function testAnHttpPageCannotUseTheHttpsSite(string $server, string $page, int $status): void
+    {
+        $request = Request::create("$server/api/health", server: ['HTTP_ORIGIN' => $page]);
+        self::assertSame($status, (new Kernel('prod', false))->handle($request)->getStatusCode());
     }
 
     /** Sent at the same moment, because a limit that only counts one after another is no limit. */
@@ -233,9 +314,47 @@ final class AccountsTest extends TestCase
         $replies = Reply::together(array_map(static fn (Browser $visitor) => $visitor->request('POST', '/api/account', $visitor->credentials()), $visitors));
         self::assertEquals(['202' => 5, '429 too_many_attempts' => 4], array_count_values(array_map(static fn (Reply $reply) => $reply->outcome(), $replies)));
 
+    }
+
+    /** An error would tell a stranger that somebody has just tried to sign up with this address. */
+    public function testAnAddressWithTooManySignUpsGetsTheSameAnswer(): void
+    {
         $email = (new Browser())->email;
-        $outcomes = array_map(static fn () => (new Browser())->signUp(['email' => $email])->outcome(), range(1, 4));
-        self::assertSame(['202', '202', '202', '429 too_many_attempts'], $outcomes);
+        $replies = array_map(static fn () => (new Browser())->signUp(['email' => $email]), range(1, 5));
+        foreach ($replies as $reply) {
+            self::assertSame([202, $replies[0]->body, array_keys($replies[0]->headers)], [$reply->status, $reply->body, array_keys($reply->headers)]);
+        }
+        self::assertSame(3, (int) self::database()->fetchOne('SELECT COUNT(*) FROM sign_up WHERE email = ?', [$email]));
+    }
+
+    /** One visitor can have a whole /64 network of IPv6 addresses. */
+    public function testAnIpv6NetworkCountsAsOneVisitor(): void
+    {
+        $email = Browser::player()->email;
+        $network = '2001:db8:'.dechex(random_int(1, 65535)).':'.dechex(random_int(1, 65535));
+        $from = static function (string $visitor, string $address, array $changes = []): string {
+            $browser = new Browser();
+
+            return $browser->send('POST', "/visitor.php$address", $changes + $browser->credentials(), ["X-Test-Visitor: $visitor"])->outcome();
+        };
+        for ($i = 1; $i <= 5; ++$i) {
+            self::assertSame('202', $from("$network:$i::1", '/api/account'));
+            self::assertSame('401 invalid_credentials', $from("$network:$i::1", '/api/session', ['email' => $email]));
+        }
+        self::assertSame('429 too_many_attempts', $from("$network:ffff::1", '/api/account'));
+        self::assertSame('429 too_many_attempts', $from("$network:ffff::1", '/api/session', ['email' => $email]));
+        self::assertSame('202', $from('2001:db8:0:0:1::1', '/api/account'), 'Another network.');
+    }
+
+    public function testALimitAlwaysSaysToWait(): void
+    {
+        $hashers = new PasswordHasherFactory([]);
+        try {
+            (new JsonAuthentication(new SessionView(new CsrfTokenManager()), $hashers))->onAuthenticationFailure(new Request(), new TooManyLoginAttemptsAuthenticationException(0));
+            self::fail('A limit is an error.');
+        } catch (ApiProblem $limit) {
+            self::assertSame([Problem::TooManyAttempts, 1], [$limit->problem, $limit->retryAfter]);
+        }
     }
 
     /** The server trusts no proxy, so a visitor can't pretend to be someone else to get around a limit. */
@@ -294,6 +413,7 @@ final class AccountsTest extends TestCase
     #[TestWith(['APP_SECRET', 'change-me'])]
     #[TestWith(['APP_SECRET', 'short'])]
     #[TestWith(['DATABASE_PASSWORD', ''])]
+    #[TestWith(['APP_SECRET', 'a                               '])]
     public function testAServerWithoutASettingItNeedsAnswersNothing(string $name, string $value): void
     {
         $this->expectErrorLog();
@@ -307,37 +427,9 @@ final class AccountsTest extends TestCase
         }
     }
 
-    public function testTheLogNamesTheSettingThatKeepsTheServerClosed(): void
-    {
-        $gate = static function (string $mail): string {
-            $settings = new Settings(true, ['APP_SECRET' => str_repeat('a', 32)], ['MAIL_PASSWORD' => $mail]);
-            $log = new class extends AbstractLogger {
-                public string $text = '';
-
-                public function log($level, string|\Stringable $message, array $context = []): void
-                {
-                    $this->text .= $message.' '.json_encode($context);
-                }
-            };
-            $guard = new AccountGuard($settings, new SessionView(new CsrfTokenManager()), $log);
-            try {
-                $guard->requireReadyServer(new RequestEvent(new Kernel('prod', false), Request::create('/api/session'), HttpKernelInterface::MAIN_REQUEST));
-            } catch (ApiProblem $problem) {
-                return $problem->problem->value.' '.$log->text;
-            }
-
-            return 'open';
-        };
-        self::assertSame('open', $gate('anything'));
-        $refused = $gate('change-me');
-        self::assertStringStartsWith('unavailable ', $refused);
-        self::assertStringContainsString('MAIL_PASSWORD still has its example value.', $refused);
-        self::assertStringNotContainsString('change-me', $refused);
-    }
-
     public function testALostDatabaseIsReportedAsTemporary(): void
     {
-        $browser = new Browser(server: 'offline');
+        $browser = new Browser(server: 'offline:80');
         self::assertSame('503 unavailable', $browser->signUp()->outcome());
         self::assertSame('503 unavailable', $browser->signIn()->outcome());
     }
@@ -350,6 +442,9 @@ final class AccountsTest extends TestCase
         foreach ($files as $file) {
             [$up] = explode('function down(', explode('function up(', file_get_contents($file))[1]);
             self::assertSame(1, substr_count($up, 'addSql('), basename($file));
+            require_once $file;
+            $migration = (new \ReflectionClass('DoctrineMigrations\\'.basename($file, '.php')))->newInstanceWithoutConstructor();
+            self::assertFalse($migration->isTransactional(), basename($file).' promises what MariaDB can\'t do.');
         }
     }
 

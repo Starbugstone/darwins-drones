@@ -64,11 +64,34 @@ final class SettingsTest extends TestCase
     public function testAFaultNamesTheSettingAndNeverItsValue(): void
     {
         $secret = bin2hex(random_bytes(16));
-        self::assertSame([], (new Settings(true, ['APP_SECRET' => $secret] + self::DATABASE, self::MAIL))->faults());
+        $always = ['APP_SECRET' => $secret] + self::DATABASE;
+        self::assertSame([], (new Settings(false, '1', $always, self::MAIL))->faults());
         self::assertSame(
-            ['DATABASE_NAME is missing.', 'APP_SECRET is too short. Use at least 32 characters.', 'MAIL_PORT is missing.'],
-            (new Settings(true, ['DATABASE_NAME' => ' '] + self::DATABASE + ['APP_SECRET' => substr($secret, 1)], ['MAIL_PORT' => ''] + self::MAIL))->faults(),
+            ['APP_SECRET needs at least 32 characters and no spaces.', 'DATABASE_NAME is missing.', 'MAIL_FROM must be an email address.', 'MAIL_PORT must be a number, such as 465.'],
+            (new Settings(false, '1', ['APP_SECRET' => substr($secret, 1), 'DATABASE_NAME' => ' '] + $always, ['MAIL_FROM' => 'pip', 'MAIL_PORT' => 'smtp'] + self::MAIL))->faults(),
         );
+        self::assertSame(['APP_SECRET needs at least 32 characters and no spaces.'], (new Settings(false, '0', ['APP_SECRET' => str_pad('a', 32)] + $always, []))->faults());
+        self::assertSame(['APP_ENV must be prod, and APP_DEBUG must not be there.'], (new Settings(true, '0', $always, []))->faults());
+    }
+
+    /** Anything else is a mistake, and guessing what it means could open accounts or keep them shut without a word. */
+    #[TestWith(['true'])]
+    #[TestWith(['yes'])]
+    #[TestWith(['2'])]
+    #[TestWith(['-1'])]
+    #[TestWith(['O'])]
+    #[TestWith([''])]
+    public function testOnlyZeroAndOneSayWhetherAccountsAreOpen(string $value): void
+    {
+        $settings = new Settings(false, $value, ['APP_SECRET' => bin2hex(random_bytes(16))] + self::DATABASE, self::MAIL);
+        self::assertFalse($settings->accountsEnabled);
+        self::assertSame(['ACCOUNTS_ENABLED must be 0 or 1.'], $settings->faults());
+    }
+
+    /** One in a note would hide a missing quote from the message that names its line. */
+    public function testTheNotesInTheExampleHoldNoSingleQuote(): void
+    {
+        self::assertDoesNotMatchRegularExpression("/^#.*'/m", file_get_contents(__DIR__.'/../.env.example'));
     }
 
     /** The owner copies passwords from cPanel into the file as they are. */

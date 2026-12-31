@@ -31,6 +31,10 @@ final class ConfirmSignUpCommand
         }
         try {
             $this->signUps->confirm($waiting[0]);
+        } catch (\DomainException $tooOld) {
+            $io->error($tooOld->getMessage());
+
+            return Command::FAILURE;
         } catch (UniqueConstraintViolationException) {
             $io->error('This address already has an account.');
 

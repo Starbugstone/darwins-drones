@@ -26,6 +26,10 @@ class Player implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column(length: 20, options: ['default' => 'player'])]
     private Role $role = Role::Player;
 
+    /** An admin can see the cave, so the races have to know whether someone was one during the month. */
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $roleChangedAt = null;
+
     #[ORM\Column]
     private \DateTimeImmutable $createdAt;
 
@@ -59,13 +63,17 @@ class Player implements UserInterface, PasswordAuthenticatedUserInterface
 
     public function getRoles(): array
     {
-        return ['ROLE_'.strtoupper($this->role->value)];
+        // An admin is a player with more rights.
+        return Role::Admin === $this->role ? ['ROLE_PLAYER', 'ROLE_ADMIN'] : ['ROLE_PLAYER'];
     }
 
     /** Only app:player:role may call this, on the host. No request can change a role. */
     public function setRole(Role $role): void
     {
-        $this->role = $role;
+        if ($role !== $this->role) {
+            $this->role = $role;
+            $this->roleChangedAt = new \DateTimeImmutable();
+        }
     }
 
     #[\Deprecated]

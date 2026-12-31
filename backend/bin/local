@@ -35,7 +35,7 @@ case "${1:-}" in
     ;;
   confirm)
     [[ -f "$secrets" ]] || { echo 'Start the server first, with bin/local up.' >&2; exit 1; }
-    compose exec -T -u www-data api php bin/console app:sign-up:confirm "${2:?Give the email address of a sign-up}"
+    compose exec -T -u www-data api php bin/console app:sign-up:confirm -- "${2:?Give the email address of a sign-up}"
     ;;
   stop)
     present || { echo 'Nothing to stop.'; exit; }
@@ -76,11 +76,15 @@ case "${1:-}" in
     run php bin/console doctrine:migrations:migrate first --no-interaction
     run php bin/console doctrine:migrations:migrate --no-interaction
     run php bin/console doctrine:schema:validate
-    # Each test uses its own players and network addresses, so the classes can share the server.
-    run php vendor/bin/phpunit --testsuite accounts "$@" & accounts=$!
     failed=0
-    run php vendor/bin/phpunit --testsuite others "$@" || failed=1
-    wait "$accounts" || failed=1
+    if (($#)); then
+      run php vendor/bin/phpunit "$@" || failed=1
+    else
+      # Each test uses its own players and network addresses, so the classes can share the server.
+      run php vendor/bin/phpunit --testsuite accounts & accounts=$!
+      run php vendor/bin/phpunit --testsuite others || failed=1
+      wait "$accounts" || failed=1
+    fi
     if ((failed)); then run sh -c 'cat var/error.log || true' | tail -n 40 >&2; exit 1; fi
     # The rest belongs to the full test.
     (( $# == 0 )) || exit 0
@@ -88,12 +92,9 @@ case "${1:-}" in
     # The visitor only got a plain error. The cause must be in the private log.
     logged 'Connection refused'
     # A server that can't even start shows an empty error, whatever the host's PHP settings are.
-    for fault in 'printf "APP_SECRET=a b c\n" > .env.local' 'mv vendor/autoload_runtime.php vendor/gone.php'; do
-      compose exec -T offline sh -c "$fault"
-      shown=$(run curl --silent --write-out '%{http_code}%header{x-powered-by}' http://offline/api/health)
-      [[ "$shown" == 500 ]] || { echo "After '$fault', a visitor saw: $shown" >&2; exit 1; }
-    done
-    logged 'FormatException'
+    compose exec -T offline mv vendor/autoload_runtime.php vendor/gone.php
+    shown=$(run curl --silent --write-out '%{http_code}%header{x-powered-by}' http://offline/api/health)
+    [[ "$shown" == 500 ]] || { echo "Without a file that the server needs, a visitor saw: $shown" >&2; exit 1; }
     logged 'Failed opening required'
     ;;
   *)

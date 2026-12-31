@@ -10,16 +10,23 @@ final class Browser
     public string $token = '';
     private \CurlHandle $curl;
 
-    public function __construct(?string $network = null, string $server = 'localhost')
+    public function __construct(?string $network = null, string $server = 'localhost:80')
     {
         $this->email = 'pilot-'.bin2hex(random_bytes(8)).'@example.test';
         $this->password = bin2hex(random_bytes(12));
         $this->curl = curl_init();
         // Every address in 127.0.0.0/8 is this computer, so each visitor can have one.
-        curl_setopt_array($this->curl, [\CURLOPT_COOKIEFILE => ''] + ('localhost' === $server
+        curl_setopt_array($this->curl, [\CURLOPT_COOKIEFILE => ''] + (str_starts_with($server, 'localhost:')
             ? [\CURLOPT_INTERFACE => $network ?? self::network()]
-            : [\CURLOPT_CONNECT_TO => ["localhost:80:$server:80"]]));
+            : []));
+        $this->visit($server);
         $this->session();
+    }
+
+    /** The site's address stays the same, so the cookies do too. Only the server behind it changes. */
+    public function visit(string $server): void
+    {
+        curl_setopt($this->curl, \CURLOPT_CONNECT_TO, ["localhost:80:$server"]);
     }
 
     public static function network(): string
@@ -50,6 +57,20 @@ final class Browser
         exec('php bin/console '.implode(' ', array_map(escapeshellarg(...), $words)).' 2>&1', $output, $exit);
 
         return [$exit, implode("\n", $output)];
+    }
+
+    /** What the browser sends as its session cookie. */
+    public function sessionId(): string
+    {
+        // Seven columns: site, subdomains, path, secure, expiry, name and value.
+        foreach (curl_getinfo($this->curl, \CURLINFO_COOKIELIST) as $cookie) {
+            $columns = explode("\t", $cookie);
+            if ('__Host-dd_session' === $columns[5]) {
+                return $columns[6];
+            }
+        }
+
+        throw new \RuntimeException('This browser has no session.');
     }
 
     /** The same player on another device. */

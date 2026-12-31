@@ -21,6 +21,7 @@ final class Version20261231100000 extends AbstractMigration
                 email VARCHAR(180) NOT NULL,
                 password VARCHAR(255) NOT NULL,
                 role VARCHAR(20) DEFAULT 'player' NOT NULL,
+                role_changed_at DATETIME DEFAULT NULL,
                 created_at DATETIME NOT NULL,
                 UNIQUE INDEX UNIQ_98197A65E7927C74 (email),
                 PRIMARY KEY (id)

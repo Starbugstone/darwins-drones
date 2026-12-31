@@ -20,7 +20,7 @@ Only this computer can reach the server, and MariaDB publishes no port. Each che
 
 ## The gate
 
-Two rules make the challenge fair: official attempts run on the server only, and nobody sees the cave until the month ends. [Gate.php](src/Http/Gate.php) enforces both for every route.
+Two rules make the challenge fair: official attempts run on the server only, and no player sees the cave until the month ends. [Gate.php](src/Http/Gate.php) enforces both for every route.
 
 - **In:** a request may hold only the fields that [PlayerFields.php](src/Http/PlayerFields.php) lists for its route, and values in the path count too. A flight result is on no list, so the server refuses it with `unexpected_input` before any other code runs. A GET request may not have a body. Any other request must say that it sends JSON, even without a body, and may hold at most 16 KB. The route then reads only what was checked.
 - **Out:** an answer may hold only the listed fields, each with a value that fits its pattern. The gate builds a new answer from those fields. If anything else is in the original, the visitor gets `server_error` and the server's log names the route.
@@ -51,7 +51,7 @@ Release 6 has to widen the gate before a pilot can enter or a result can leave:
 | `POST /api/session` | `{email, password}` | Signs in |
 | `DELETE /api/session` | | Signs out this browser |
 
-The three session answers are `{user: {id, email} | null, csrfToken}`. Send the latest `csrfToken` as `X-CSRF-Token` with every request except the first two in the table. It changes when someone signs in or out, so an old tab gets `invalid_csrf` and can't act for another player.
+The three session answers are `{user: {id, email} | null, csrfToken}`. After signing out, `user` is always null. Send the latest `csrfToken` as `X-CSRF-Token` with every request except the first two in the table. It changes when someone signs in or out, so an old tab gets `invalid_csrf` and can't act for another player.
 
 `X-Release-Id` names the release that answered. The [deploy controller](../docs/deployment.md#where-the-files-come-from) reads it from the health check.
 
@@ -60,7 +60,7 @@ Every error has the form `{"error": {"code", "message"}}`. Choose what to tell t
 | Status | Code |
 | --- | --- |
 | 400 | `invalid_request`, `unexpected_input` |
-| 401, 403 | `invalid_credentials`, `invalid_csrf` |
+| 401, 403 | `invalid_credentials`, `invalid_csrf`. The second also stands for a request from another site. |
 | 404, 405 | `not_found`, `method_not_allowed` |
 | 422 | `invalid_email`, `password_too_short` |
 | 429 | `too_many_attempts`. `Retry-After` says how many seconds to wait. |
@@ -71,7 +71,8 @@ Every error has the form `{"error": {"code", "message"}}`. Choose what to tell t
 
 **No answer tells whether an email address has an account.** Keep it that way when you change this part.
 
-- A sign-up waits in its own table until its address is confirmed, and is deleted after a day. The server never looks up the address when someone signs up, so the answer and the time it takes are the same for every address.
+- A sign-up waits in its own table until its address is confirmed. After a day it can't be confirmed anymore, and the next sign-up deletes it. The server never looks up the address when someone signs up, so the answer and the time it takes are the same for every address.
+- After too many sign-ups for one address, the answer stays the same, but the server keeps none. An error would tell that somebody has just tried that address.
 - An address can have several sign-ups, because anyone can type someone else's. Each keeps its own password. Confirming one must never let in the person who made another.
 - Signing in with an unconfirmed address gives the same answer as a wrong password, and takes as long.
 
@@ -81,18 +82,18 @@ There is no confirmation email yet. For a local test, `bin/local confirm` stands
 | --- | --- |
 | Password | At least 12 characters |
 | Sign-in attempts | 5 a minute for one email address and visitor, 25 a minute for one visitor |
-| Sign-ups | 5 an hour for one visitor, 3 an hour for one email address |
+| Sign-ups | 5 an hour for one visitor. For one email address, 3 an hour are kept. |
 | Session | Ends when the browser closes, or 12 hours after its last use |
 
-A visitor is one IPv4 address, or one /64 network of IPv6 addresses.
+A visitor is one IPv4 address, or one /64 network of IPv6 addresses. The counts go on after a new release.
 
-**An account is either a player or an admin.** Everyone starts as a player. Only a command on the host makes someone an admin, or takes it back. No request can.
+**Everyone starts as a player, and an admin is a player with more rights.** Only a command on the host makes someone an admin, or takes it back. No request can.
 
 ```sh
 php bin/console app:player:role player@example.test admin
 ```
 
-[security.yaml](config/packages/security.yaml) lets only admins reach an address below `/api/admin/`. To everybody else, it looks missing. There is no admin route yet.
+[security.yaml](config/packages/security.yaml) lets only admins reach an address below `/api/admin/`. Everybody else gets `not_found`, as for an address that doesn't exist. That doesn't hide the route, because a missing token or a wrong method still gets its own error. There is no admin route yet.
 
 **Deleting a player, or changing their role or password, ends all their sessions at once.** A session only says who signed in, and the server reads that player again on every request.
 
@@ -103,20 +104,29 @@ These parts are missing, so accounts must stay off on a host: the confirmation e
 It comes in a later release. These parts are ready for it:
 
 - **Routes** go below `/api/admin/`, so the role is checked before their code runs.
-- **Fields** get a second list, `AdminFields.php`, with its own approved file. An admin may see the cave's shape and positions during the month, so the gate must choose that list for admin routes only. `PlayerFields.php` never gets such a field. The seed and a bot's weights are on neither list.
-- **Entries:** an admin can't compete, because an admin can see the cave. Refuse an official attempt from any account whose role isn't player.
+- **Fields** get a second list, `AdminFields.php`, with its own approved file. An admin may see the cave's shape and positions during the month, so the gate may choose that list only if the path is below `/api/admin/`, as for the role check, and the account is an admin. The route's name isn't enough. Outside that path, an admin gets a player's answers. `PlayerFields.php` never gets such a field. The seed and a bot's weights are on neither list, and a test should prove it.
+- **Entries:** refuse every official attempt from an admin, who can see the cave, and from an account whose role changed during that month. `player.role_changed_at` holds the last change. An admin also has `ROLE_PLAYER`, so that role alone isn't enough to enter.
+- **A setting lets an admin compete**, so that the owner can test the challenge on preprod with one account. It comes with the races, for example as `ADMIN_CAN_COMPETE`: only 0 or 1, and 0 if it's missing. With 1, an admin's attempts work and rank like any player's. No request can change it.
 - **Blocking** a player needs a new column. Return no role for a blocked player, and refuse the sign-in. The changed role then ends the sessions.
 
 ## Set up a new server
 
-[.env.example](.env.example) lists every setting, with what it is and where to find it. It is the only place to look.
+You need the site's cPanel account and a database with its own user. Set up preprod first, then do the same for production. Each site gets its own file, database, user and secret. The file says where to find each value.
 
-1. Copy it to `shared/.env.local` in the site's private folder, beside `releases/`. Preprod and production each need their own copy, database and secret.
-2. Run `chmod 600 shared/.env.local`.
-3. Replace every value that contains `change-me`. Keep the single quotes, and paste passwords as they are.
-4. Leave `ACCOUNTS_ENABLED` at 0.
+1. On GitHub, open [.env.example](.env.example) and select **Copy raw file**. The host has no copy of it.
+2. In cPanel, open **File Manager**, then **Settings**, and turn on **Show Hidden Files (dotfiles)**. Without that, you can't see a file whose name starts with a dot.
+3. In your home folder, open `apps/darwins-drones-preprod/shared/`. For production, it's `apps/darwins-drones-production/shared/`. Don't use a folder named `public`, because visitors can read that.
+4. Select **+ File** and name it `.env.local`. Select the new file, then **Edit**, paste what you copied, and fill it in.
+5. Save it. Then select **Permissions** and leave only **Read** and **Write** for **User** ticked. The number must be 600.
 
-A release checks the file before it touches the database. If a value is missing or still an example, the release stops, names the setting, and leaves the old one running. The running server checks the file too. Until it's right, every request gets `unavailable`, the health check included. Neither ever repeats a value.
+To see that it's right, look through the file once more:
+
+- No `change-me` is left, except in the notes and the mail settings.
+- Each value still has a single quote before and after it. Numbers need none.
+- The database and its user end in the name of this site, not the other one.
+- `ACCOUNTS_ENABLED` is 0.
+
+Nothing reads the file yet, because no release has the server in it. The first one that does will check the file before it touches the database. If a value is missing, wrong or still an example, that release stops and the old one keeps running. Its log then names the setting, or the line with a typing mistake, and never repeats a value. The running server checks the file too. Until it's right, every request gets an error, the health check included.
 
 If you add a setting, give it a line in `.env.example` and a safe default in [.env](.env). [SettingsTest.php](tests/SettingsTest.php) compares both files with what the server reads.
 
@@ -124,7 +134,7 @@ If you add a setting, give it a line in `.env.example` and a safe default in [.e
 
 [public/.htaccess](public/.htaccess) sends only `/api/` to PHP. Apache answers everything else, so the game loads even when PHP or the database is away. The file repeats [the static site's rules](../site/.htaccess), and the tests fail if the two differ.
 
-Errors go to `var/error.log`, outside the public folder. A visitor never sees PHP's own error page, with one exception below. Sessions and the counts of the limits are in `shared/server`, so they outlive a release.
+Errors go to `var/error.log`, outside the public folder. A visitor never sees PHP's own error page, with one exception below. Sessions and the counts of the limits are in `shared/server`, so they outlive a release. The server counts time in UTC, whatever the host's clock says.
 
 MariaDB can't undo a change to a table. Each migration therefore makes only one, so a failed release leaves nothing half done. The previous release must also work with the changed tables, because a rollback doesn't change them back.
 
