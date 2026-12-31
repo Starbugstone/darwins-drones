@@ -239,7 +239,8 @@ async function tour({ page, site, step, steps, engines }) {
   assert.equal(new Set(engines).size, 5, 'A worker was used twice')
   assert(engines.every(url => url.startsWith('blob:' + site.base + '/')), 'A worker came from elsewhere: ' + engines)
   // The page starts no more of them once it has to save by itself.
-  assert.equal(saveWorkers(page.context()), 3, 'Each level must store its save in a worker')
+  // Each level saves its one generation, and once more after its final exam.
+  assert.equal(saveWorkers(page.context()), 6, 'Each level must store both its saves in a worker')
   return bot
 }
 
