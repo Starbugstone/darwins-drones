@@ -50,13 +50,14 @@ it.each(rules)('takes the first press on a page that has just opened, by %s rule
   expect(settled()).toBe(false)
 })
 
-it.each(rules)('counts again when other buttons come after a moment without any, by %s rule', async (_, rule) => {
-  // A tap on Train, then a slow storage that says whether the level may start, then Pause. Or Stop, the last save, and Resume this level.
-  for (const check of [100, 300, 420, 499, 800, 5000]) {
+it.each(rules)('counts again when buttons come after a moment without any, by %s rule', async (_, rule) => {
+  // A tap on Train, then a slow storage that says whether the level may start, then Pause. Or Stop, the last save, and Resume
+  // this level. Or Try again, which fails again and is back.
+  for (const next of ['running', 'done']) for (const check of [100, 300, 420, 499, 800, 5000]) {
     const { settled, change } = buttons('done', rule), start = performance.now()
     await change('')
     clock.to(start + check)
-    await change('running')
+    await change(next)
     for (const gap of [0, 100, settling - 1]) {
       clock.to(start + check + gap)
       expect(settled(), check + ' + ' + gap).toBe(false)
@@ -67,16 +68,72 @@ it.each(rules)('counts again when other buttons come after a moment without any,
   }
 })
 
-it.each(rules)('doesn’t count again when the same buttons come back, by %s rule', async (_, rule) => {
-  const { settled, change } = buttons('next', rule)
-  // A new name is being saved. That moment itself still counts from the press.
-  await change('')
-  clock.to(1300)
-  await change('next')
-  clock.to(1000 + settling - 1)
+it.each(rules)('counts from when the page has drawn the buttons, by %s rule', async (_, rule) => {
+  const { settled, change } = buttons('done', rule)
+  clock.drawing(false)
+  await change('running')
+  // The page has the buttons, and is still busy with the level that starts.
+  clock.pass(450)
   expect(settled()).toBe(false)
-  clock.to(1000 + settling)
+  // This frame draws them. They're in sight once it's done.
+  clock.frame()
+  clock.pass(450)
+  expect(settled()).toBe(false)
+  clock.frame()
+  clock.pass(settling - 1)
+  expect(settled()).toBe(false)
+  clock.pass(1)
   expect(settled()).toBe(true)
+})
+
+it.each(rules)('starts over when other buttons come before the page has drawn the last ones, by %s rule', async (_, rule) => {
+  const { settled, change } = buttons('done', rule)
+  clock.drawing(false)
+  await change('running')
+  clock.frame()
+  clock.pass(1800)
+  await change('paused')
+  // This frame belongs to the new ones, and the wait for a page that draws nothing starts over too.
+  clock.frame()
+  clock.pass(700)
+  expect(settled()).toBe(false)
+  clock.frame()
+  clock.pass(settling - 1)
+  expect(settled()).toBe(false)
+  clock.pass(1)
+  expect(settled()).toBe(true)
+})
+
+it.each(rules)('takes a press in the background, where the page draws nothing, by %s rule', async (_, rule) => {
+  const { settled, change } = buttons('running', rule)
+  clock.drawing(false)
+  await change('done')
+  clock.pass(1999)
+  expect(settled()).toBe(false)
+  clock.pass(1 + settling)
+  expect(settled()).toBe(true)
+  // The frames that waited come when the player is back. They hold nothing up.
+  clock.drawing(true)
+  clock.pass(0)
+  expect(settled()).toBe(true)
+  // Back sooner, the player sees the buttons only then.
+  clock.drawing(false)
+  await change('next')
+  clock.pass(200)
+  clock.drawing(true)
+  clock.pass(settling - 1)
+  expect(settled()).toBe(false)
+  clock.pass(1)
+  expect(settled()).toBe(true)
+})
+
+it.each(rules)('leaves nothing behind when its page goes, by %s rule', async (_, rule) => {
+  const { change } = buttons('done', rule), drop = vi.fn()
+  await change('running')
+  vi.stubGlobal('cancelAnimationFrame', drop)
+  scope.stop()
+  expect(vi.getTimerCount()).toBe(0)
+  expect(drop).toHaveBeenCalled()
 })
 
 /** A page that freezes at these times, counted from the moment its buttons change. `to` lets it run until then. The timers
@@ -84,18 +141,22 @@ it.each(rules)('doesn’t count again when the same buttons come back, by %s rul
 async function page(freezes: [start: number, length: number][], rule = useSurelySettled) {
   const timers = new Map<number, { at: number; run: () => void }>()
   let time = 0, count = 0
-  vi.stubGlobal('setTimeout', (run: () => void, ms: number) => timers.set(++count, { at: time + ms, run }) && count)
-  vi.stubGlobal('clearTimeout', (id: number) => timers.delete(id))
+  const after = (run: () => void, ms: number) => timers.set(++count, { at: time + ms, run }) && count, drop = (id: number) => timers.delete(id)
+  vi.stubGlobal('setTimeout', after)
+  vi.stubGlobal('clearTimeout', drop)
+  vi.stubGlobal('requestAnimationFrame', (run: () => void) => after(run, 16))
+  vi.stubGlobal('cancelAnimationFrame', drop)
   vi.spyOn(performance, 'now').mockImplementation(() => 1000 + time)
   const { settled, change } = buttons('compare,next', rule)
   await change('next')
   const awake = (at: number) => freezes.reduce((at, [start, length]) => at > start && at < start + length ? start + length : at, at)
+  /** The one that is due first. */
+  const next = () => [...timers].map(([id, { at, run }]) => ({ id, at: Math.max(time, awake(at)), run })).sort((a, b) => a.at - b.at)[0]
   return { settled, to(end: number, timersFirst = true) {
-    for (const [id, { at, run }] of timers) {
-      if (awake(at) > end || awake(at) === end && !timersFirst) continue
-      timers.delete(id)
-      time = Math.max(time, awake(at))
-      run()
+    for (let due = next(); due && (due.at < end || due.at === end && timersFirst); due = next()) {
+      timers.delete(due.id)
+      time = due.at
+      due.run()
     }
     time = end
   } }
@@ -111,8 +172,8 @@ it.each(starts)('takes no tap made in the first half second that waited behind a
     const { settled, to } = await page([[start, length]])
     to(start + length + late, timersFirst)
     expect(settled(), length + ' ms, ' + words(late, timersFirst)).toBe(false)
-    // The next one is meant.
-    to(start + length + late + settling)
+    // The next one is meant. If the freeze held the buttons up, they needed two frames after it.
+    to(start + length + late + settling + 50)
     expect(settled(), length + ' ms').toBe(true)
   }
 })
@@ -145,29 +206,32 @@ async function wait(busy: number, free: number, timersFirst = true, rule = useSu
   }
 }
 
-// The first rule counted at most 100 ms of each freeze. This one needs no longer once a picture takes a sixth of a second, and
-// less from 0.3 s on. Below that, a tap can still be on its way when the first rule already took it.
+/** The first moment from then on at which such a page can answer at all. */
+const answers = (busy: number, free: number, at: number) => at % (busy + free) < busy ? at - at % (busy + free) + busy : at
+/** When it has drawn the buttons, in two frames. */
+const drawn = (busy: number, free: number) => answers(busy, free, answers(busy, free, 16) + 16)
+
+// A slow page needs a while to draw the buttons, and then a tap can still be on its way.
 it.each([
-  [60, 5, 515, 520], [110, 5, 685, 1030], [140, 20, 785, 1100], [170, 5, 1045, 1045], [200, 5, 1225, 1225], [250, 5, 1525, 1525],
-  [300, 5, 1825, 1520], [400, 5, 2425, 1615], [600, 20, 3085, 2460], [900, 5, 5425, 3615], [900, 50, 4705, 2830],
-])('takes a press soon on a slow page: %i ms busy, %i ms free, once after %i ms, now after %i', async (busy, free, _before, now) => {
+  [60, 5, 125, 650], [110, 5, 225, 1260], [140, 20, 156, 1260], [170, 5, 345, 1395], [200, 5, 405, 1635], [250, 5, 505, 1780],
+  [300, 5, 605, 1825], [400, 5, 805, 2425], [600, 20, 616, 2460], [900, 5, 1805, 4520], [900, 50, 916, 2830],
+])('takes a press soon on a slow page: %i ms busy, %i ms free, drawn after %i ms, taken after %i', async (busy, free, shown, taken) => {
+  expect(drawn(busy, free)).toBe(shown)
   // Before or after the overdue timer makes no difference.
-  for (const timersFirst of [true, false]) expect(await wait(busy, free, timersFirst)).toBeLessThanOrEqual(now)
+  for (const timersFirst of [true, false]) expect(await wait(busy, free, timersFirst)).toBeLessThanOrEqual(taken)
 })
 
-it('never holds a press back for longer than half a second by the plain rule', async () => {
+it('never holds a press back for longer than half a second once the buttons are drawn, by the plain rule', async () => {
   for (const [busy, free] of [[60, 5], [140, 20], [250, 5], [600, 20], [900, 50]] as const) for (const timersFirst of [true, false]) {
-    // The first moment from then on at which the page can answer at all.
-    const step = busy + free, end = settling % step <= busy ? settling - settling % step + busy : settling
-    expect(await wait(busy, free, timersFirst, useSettled)).toBe(end)
+    expect(await wait(busy, free, timersFirst, useSettled)).toBe(answers(busy, free, drawn(busy, free) + settling))
   }
 })
 
 it('always takes a press in the end, with the slow timers of a hidden tab or after a night in a pocket', async () => {
-  expect(await wait(995, 5)).toBeLessThanOrEqual(4000)
+  expect(await wait(995, 5)).toBeLessThanOrEqual(5000)
   expect(await wait(59_995, 5)).toBeLessThanOrEqual(240_000)
   const { settled, to } = await page([[30, 3e7]])
-  to(30 + 3e7 + 400)
+  to(30 + 3e7 + settling + 50)
   expect(settled()).toBe(true)
 })
 
@@ -175,8 +239,9 @@ it('starts again when the page freezes before it can show the new buttons', asyn
   const { settled, change } = buttons('pause,stop')
   await change('next')
   clock.freeze(2600)
+  // The timer that comes next is 25 ms away.
   clock.next()
-  for (const gap of [100, 200, 49]) {
+  for (const gap of [100, 200, settling - 326]) {
     clock.pass(gap)
     expect(settled()).toBe(false)
   }

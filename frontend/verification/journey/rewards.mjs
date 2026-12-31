@@ -186,7 +186,7 @@ export async function elapsedEditor(page, run) {
       await deck(page)
       await page.getByRole('button', { name, exact: true }).press('Enter')
       await field.and(page.locator(':focus')).waitFor()
-      await settled()
+      await settled(page)
       await invalid('-0.5x')
       await invalid('-3.1', 'paste', 'Enter')
       await slider.press('ArrowRight')

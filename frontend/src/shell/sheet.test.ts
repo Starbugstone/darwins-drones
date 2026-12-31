@@ -235,7 +235,7 @@ it.each([150, 250, 400])('takes no tap that was meant for a button under the she
   close()
 })
 
-it('keeps a goal safe from a tap that waited behind a freeze, and holds no key back for longer than half a second', async () => {
+it('keeps a goal safe from a tap that waited behind a freeze, and holds no key back for longer than half a second once it’s drawn', async () => {
   const { clock, opens, press, close } = guarded()
   page.covered = [[243, 680, 348, 724]]
   await opens([64, 702])
@@ -243,8 +243,14 @@ it('keeps a goal safe from a tap that waited behind a freeze, and holds no key b
   clock.next()
   expect(press([64, 702])).toBe('stopped')
   expect(press([295, 702])).toBe('stopped')
-  expect(press()).toBe('taken')
+  expect(press()).toBe('stopped')
   expect(press([180, 400])).toBe('taken')
+  clock.pass(settling - 75)
+  // Another freeze can hold a tap up again, but no key.
+  clock.freeze(150)
+  expect(press([64, 702])).toBe('stopped')
+  expect(press()).toBe('taken')
+  clock.next()
   clock.pass(350)
   expect(press([64, 702])).toBe('taken')
   close()
