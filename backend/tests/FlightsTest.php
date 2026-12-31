@@ -182,12 +182,14 @@ final class FlightsTest extends TestCase
         self::assertSame(['waiting', 1], $this->state($id));
     }
 
-    /** Otherwise the next minute's job could fly a second one beside it, without end. */
-    public function testTheSystemEndsAFlightWhosePhpIsGone(): void
+    /** Otherwise the next minute's job could fly a second one beside it, without end. One that only waits uses no computing time. */
+    #[TestWith(['never'])]
+    #[TestWith(['sleep 60000'])]
+    public function testTheSystemEndsAFlightWhosePhpIsGone(string $brain): void
     {
-        $code = 'require "vendor/autoload.php"; (new App\Challenge\Engine(new App\Site($argv[1]), getcwd(), "", 1))->fly(Symfony\Component\Uid\Uuid::fromString($argv[2]), "never");';
-        $php = proc_open(['php', '-r', $code, "$this->folder/releases/one", (string) $this->race->id], [], $pipes, \dirname(__DIR__));
-        for ($i = 0; $i < 500 && !$this->flown('never'); ++$i) {
+        $code = 'require "vendor/autoload.php"; (new App\Challenge\Engine(new App\Site($argv[1]), getcwd(), "", 1))->fly(Symfony\Component\Uid\Uuid::fromString($argv[2]), $argv[3]);';
+        $php = proc_open(['php', '-r', $code, "$this->folder/releases/one", (string) $this->race->id, $brain], [], $pipes, \dirname(__DIR__));
+        for ($i = 0; $i < 500 && !$this->flown(); ++$i) {
             usleep(10_000);
         }
         proc_terminate($php, 9);
@@ -196,7 +198,7 @@ final class FlightsTest extends TestCase
         exec("flock --nonblock $lock true", result_code: $flies);
         self::assertSame(1, $flies, 'It still flies, and keeps the next one waiting.');
         exec("flock --timeout 5 $lock true", result_code: $flies);
-        self::assertSame(0, $flies, 'It has used up its computing time.');
+        self::assertSame(0, $flies, 'Its time is up.');
     }
 
     /** Then nothing counts, and the log says what to look at. It never quotes Node, which might quote the cave. */

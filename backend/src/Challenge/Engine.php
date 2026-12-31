@@ -19,6 +19,8 @@ final class Engine
 {
     /** Where o2switch has it. See docs/phase-0.md. NODE_BIN is for other hosts. */
     private const NODE = '/opt/alt/alt-nodejs24/root/usr/bin/node';
+    /** It ends a flight by the clock, and goes on counting if something kills PHP. The host's job runs under it too. */
+    private const GUARD = '/usr/bin/timeout';
     /** It sets the limits and then becomes Node. If it can't set one, it ends, so nothing ever starts without them. */
     private const LIMITER = '/usr/bin/prlimit';
     /** Of computing time, and the same again by the clock. A flight needs a fifth of one. */
@@ -96,8 +98,8 @@ final class Engine
         if (!self::mayStartPrograms()) {
             return [];
         }
-        // One at a time, also if the owner starts app:check meanwhile. Node inherits this lock. So it stays until the
-        // flight is over, even if something kills PHP before that.
+        // One at a time, also if the owner starts app:check meanwhile. The guard inherits this lock. So it stays until
+        // the flight is over, even if something kills PHP before that.
         is_dir($this->site->shared) || @mkdir($this->site->shared, 0700, true);
         if (!$lock = @fopen("{$this->site->shared}/flight", 'c')) {
             throw new CantFly("The server can't write in its shared folder.");
@@ -139,7 +141,7 @@ final class Engine
             }
             $said .= $reads ? fread($pipes[1], 65_536) : '';
         }
-        proc_terminate($process, 9);
+        proc_terminate($process); // The guard passes this on to Node. It wouldn't get the chance to pass on a KILL.
         proc_close($process);
 
         return \array_slice(explode("\n", $said), 0, -1);
@@ -148,8 +150,12 @@ final class Engine
     /** @return list<string> */
     private function limits(): array
     {
-        // A limit of zero doesn't stop a system that hands its crash reports to a program. One byte does.
-        return [self::LIMITER, "--cpu=$this->seconds", '--data='.self::BYTES, '--fsize=0', '--core=1'];
+        return [
+            // PHP's own clock comes first. In the foreground, the guard and Node stay with the job. So whatever ends all of that ends them.
+            self::GUARD, '--foreground', '--signal=KILL', (string) ($this->seconds + 1),
+            // A limit of zero doesn't stop a system that hands its crash reports to a program. One byte does.
+            self::LIMITER, "--cpu=$this->seconds", '--data='.self::BYTES, '--fsize=0', '--core=1',
+        ];
     }
 
     private function node(): string
