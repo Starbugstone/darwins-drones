@@ -207,6 +207,64 @@ final class OwnDataTest extends EmailTestCase
         self::assertNotSame($id, $player->session()->data['user']['id']);
     }
 
+    /** For someone who can't sign in, or while accounts are closed. */
+    public function testTheOwnerReadsAndDeletesForAPlayer(): void
+    {
+        $other = self::player();
+        $player = self::withSomethingEverywhere();
+        self::sql("UPDATE player SET role = 'player' WHERE email = '$player->email'");
+        $player->signIn();
+        $export = $player->export()->data;
+        $others = self::about($player, false);
+        $everyone = self::everything();
+        self::fillIn(['ACCOUNTS_ENABLED' => '0'] + self::settings());
+
+        [$exit, $said] = self::owner(' '.strtoupper($player->email), '');
+        self::assertSame([0, true], [$exit, str_ends_with($said, "press Enter: Nothing was deleted.\n")], $said);
+        $shown = json_decode(substr($said, $from = strpos($said, '{'), strrpos($said, '}') + 1 - $from), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertSame(['exportedAt' => $shown['exportedAt']] + $export, $shown, 'The same as on the account page.');
+        self::assertStringEndsWith("This is not the same address. Nothing was deleted.\n", self::owner($player->email, $other->email)[1]);
+        self::assertSame($everyone, self::everything());
+
+        [$exit, $said] = self::owner($player->email, $player->email);
+        self::assertSame([0, true], [$exit, str_contains($said, 'press Enter: The account is deleted')], $said);
+        self::assertSame($others, self::everything());
+        self::assertSame([], self::filesWith($player->email));
+        self::assertSame([1, "Type the email address of the account: No account has this address. A sign-up that nobody confirmed goes by itself after a day.\n"], self::owner($player->email, $player->email));
+        self::fillIn(self::settings());
+        self::assertSame([null, $other->email], [$player->session()->data['user'], $other->session()->data['user']['email'] ?? null]);
+    }
+
+    /** The owner may read for long before the second answer. */
+    public function testWhatChangesWhileTheOwnerReadsCounts(): void
+    {
+        self::database()->exec("UPDATE own_data.player SET role = 'player'");
+        $player = self::player();
+        [$exit, $said] = self::owner($player->email, $player->email, static function () use ($player): void {
+            self::sql("UPDATE player SET role = 'admin' WHERE email = '$player->email'");
+            // Many hosts end a connection that does nothing for a while.
+            $waiting = self::database()->query("SELECT id FROM information_schema.processlist WHERE db = 'own_data'")->fetchAll(\PDO::FETCH_COLUMN);
+            self::assertNotSame([], $waiting);
+            array_map(static fn (string $connection) => self::database()->exec("KILL $connection"), $waiting);
+        });
+        self::assertSame([1, true], [$exit, str_contains($said, 'This is the only admin, so nothing was deleted.')], $said);
+        self::sql("UPDATE player SET role = 'player' WHERE email = '$player->email'");
+        self::assertStringEndsWith("The account is already gone.\n", self::owner($player->email, $player->email, static fn () => self::sql("DELETE FROM player WHERE email = '$player->email'"))[1]);
+    }
+
+    /** Symfony would log a command that fails with all its words. tearDown() looks for an address in the log. */
+    public function testAFailedCommandAboutAPlayerLogsNoAddress(): void
+    {
+        self::fillIn(['DATABASE_HOST' => '127.0.0.1'] + self::settings());
+        self::assertSame([1, "Type the email address of the account: The database gives no answer, or not the right one. app:check says more. Then run this again to see whether the account is still there.\n"], self::owner('pip@example.test', ''));
+        foreach (['admin', 'pilot'] as $role) {
+            // Many hosts write PHP's log into a file, also for the Terminal.
+            exec('cd '.escapeshellarg(self::$site.'/releases/one')." && env -i PATH=\"\$PATH\" php -d error_log=var/error.log bin/console app:player:role pip@example.test $role 2>&1", $said, $exit);
+            self::assertNotSame(0, $exit);
+        }
+        self::assertStringContainsString('Connection refused', implode("\n", $said), 'The Terminal still shows it.');
+    }
+
     /** The emails have no index for the address, so a careless DELETE waits for those of everyone else, or the other way round. */
     public function testADeletionDoesNotTouchTheEmailsOfOthers(): void
     {
@@ -322,6 +380,30 @@ final class OwnDataTest extends EmailTestCase
     private static function user(string $cookie): ?array
     {
         return Reply::to('GET', '/api/session', 'http://'.self::address('one'), ["Cookie: __Host-dd_session=$cookie"])->data['user'];
+    }
+
+    /**
+     * The owner's command, and what it says.
+     *
+     * @param ?\Closure(): void $meanwhile before the second answer
+     *
+     * @return array{int, string}
+     */
+    private static function owner(string $address, string $again, ?\Closure $meanwhile = null): array
+    {
+        $command = proc_open(['env', '-i', 'PATH='.getenv('PATH'), 'php', 'bin/console', 'app:player:data'], [['pipe', 'r'], ['pipe', 'w'], ['redirect', 1]], $pipes, self::$site.'/releases/one');
+        fwrite($pipes[0], "$address\n");
+        $said = '';
+        while (!str_ends_with($said, 'press Enter: ') && !feof($pipes[1])) {
+            $said .= fread($pipes[1], 8192);
+        }
+        if (!feof($pipes[1])) {
+            $meanwhile && $meanwhile();
+            fwrite($pipes[0], "$again\n");
+        }
+        $said .= stream_get_contents($pipes[1]);
+
+        return [proc_close($command), $said];
     }
 
     /** A signed-in player with a row in every table, and a value in every column. */

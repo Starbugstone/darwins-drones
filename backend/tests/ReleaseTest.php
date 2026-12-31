@@ -182,7 +182,8 @@ final class ReleaseTest extends OnAHost
         foreach (['doctrine:migrations:migrate --no-interaction --allow-no-migration', 'app:player:role pip@example.test admin'] as $command) {
             [$exit, $text] = self::console('first', $command);
             self::assertNotSame(0, $exit, $command);
-            self::assertStringContainsString($why, preg_replace('/\s+/', ' ', $text), $command);
+            // Symfony wraps an error at the width of the Terminal, also inside a word.
+            self::assertStringContainsString(preg_replace('/\s+/', '', $why), preg_replace('/\s+/', '', $text), $command);
         }
         [$exit, $text] = self::console('first', 'app:check');
         self::assertSame(1, $exit);

@@ -15,7 +15,7 @@ You can do steps 1 to 7 now, on any day. Keep to the order.
 - **Decide and ask:** [1. Fill the gaps](#1-fill-the-gaps-in-the-text-about-privacy), [2. Ask the host](#2-ask-the-host), [3. Have the text checked](#3-have-the-text-checked)
 - **Prepare preprod:** [4. Mail settings](#4-fill-in-the-mail-settings), [5. The domain's records](#5-look-at-the-domains-email-records), [6. Proxy](#6-find-out-whether-a-proxy-hides-your-visitors), [7. Requests](#7-see-whether-the-host-lets-every-request-through)
 - **Open preprod:** [8. Open](#8-open-accounts-on-preprod), [9. Try everything](#9-try-everything-yourself), [10. Watch](#10-watch-it-for-a-while)
-- **Later:** [Production](#production), [If something goes wrong](#if-something-goes-wrong)
+- **Later:** [Answer someone who can't do it alone](#answer-someone-who-cant-do-it-alone), [Production](#production), [If something goes wrong](#if-something-goes-wrong)
 
 **Never send a password or the settings file to anyone**, and put neither on GitHub.
 
@@ -169,7 +169,7 @@ If you see something else, ask the host to let `PUT` and `DELETE` through for th
 
 **If not, change the line back to 0 first.** With a wrong setting, the server refuses every request, and no new version of the game can reach preprod. The game that is online goes on working. Then do what the check says, and tell whoever helps you, because a new version that failed meanwhile isn't tried again by itself.
 
-**Way back:** change it to `ACCOUNTS_ENABLED=0` again. That also counts at once. Nobody can sign in then, and no email leaves. The accounts stay, and work again when you open them. Until then, players can't delete their account alone, so read the emails at the contact address.
+**Way back:** change it to `ACCOUNTS_ENABLED=0` again. That also counts at once. Nobody can sign in then, and no email leaves. The accounts stay, and work again when you open them. Until then, players can't delete their account alone, so read the emails at the contact address and [answer them](#answer-someone-who-cant-do-it-alone).
 
 ### 9. Try everything yourself
 
@@ -203,6 +203,26 @@ Do this every day in the first week, then once a week:
 
 You need no admin account yet. The section for the admin isn't built.
 
+## Answer someone who can't do it alone
+
+While accounts are open, players read and delete their data themselves. For someone who can't sign in, or while accounts are closed, you can do both.
+
+1. **Make sure that it's really them.** Anyone can write an email in someone else's name. So write a new email to the address of the account, and ask whether they want this. Don't use "Reply". Go on only when the answer comes from there. If they can't read that mailbox anymore, do nothing, and ask whoever helps you.
+2. In a new Terminal, first paste [the block for preprod](#prepare-preprod), then this:
+
+   ```bash
+   (cd "$project_root/current" && "$project_php" bin/console app:player:data)
+   ```
+3. Type the address when it asks for it. You then see everything that the player would get on the account page. Nothing has changed yet.
+4. **If they want to read it,** copy what stands between the first `{` and the last `}` into your answer, and press Enter.
+5. **If they want it deleted,** type the same address once more. This can't be undone.
+
+**It worked if** the last line says `Nothing was deleted.` after a copy, or begins with `The account is deleted` after a deletion. If it says anything else, the line says why, and what to do.
+
+After a deletion, tell the player, because the server sends no email about it. Then delete their emails to you within the time that the text about privacy gives.
+
+**Way back:** there is none after a deletion. The player can sign up again.
+
 ## Production
 
 **This can't start yet.** Production shows only the holding page, and gets neither the game nor the server. Someone has to build that release first, and it needs your approval. Wait with it until preprod has worked well for some weeks.
@@ -225,5 +245,5 @@ The ways back are the same. Preprod and production don't affect each other, exce
 | Emails don't arrive | If it's one address that asked for several emails today, [it may have reached its limit](#9-try-everything-yourself). Otherwise paste [the block for preprod](#prepare-preprod) in a Terminal, then run `control server check` and `tail "$project_root/logs/job.log"`. Both usually say why, without an address or a password. If the mail server refuses everything, ask the host whether it has blocked the mailbox. |
 | Someone may have seen the settings file or the players' data | Close accounts as in step 8. Delete nothing. Tell whoever helps you at once. You may have only 72 hours to report it, so ask the person who checks the text now whom you would have to tell. |
 | The host puts an older copy of the database back | Players who had deleted their account are back. Passwords that were changed since then are the old ones again, and newer accounts are gone. Say all of this on the site, so that players can delete their account again, choose a new password or sign up once more. |
-| Someone can't sign in and wants their account deleted | Ask them to choose a new password, sign in and delete it themselves. If they can't read that mailbox anymore, someone else could be writing to you. Delete nothing, and ask whoever helps you. |
-| Accounts are closed, and someone wants to see or delete their data | You can't do that with a click yet. Ask whoever helps you. |
+| Someone can't sign in and wants to see or delete their data | Ask them to choose a new password first, and to do it themselves. If that doesn't work, [do it for them](#answer-someone-who-cant-do-it-alone). |
+| Accounts are closed, and someone wants to see or delete their data | [Do it for them](#answer-someone-who-cant-do-it-alone). |

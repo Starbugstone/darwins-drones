@@ -136,6 +136,8 @@ Signed-in players can change their password, read everything that the server kee
 
 **The only admin can't be deleted.** Only a command on the host makes an admin, so nobody could look after the players anymore. The answer is `last_admin`. Make someone else an admin first, or take the role back with `app:player:role`. If two admins go at the same moment, the second one stays. An admin page that deletes players has to use the same method.
 
+**The owner can read and delete for someone who can't sign in, or while accounts are closed**, with `php bin/console app:player:data` in the release's folder. It shows the export, and deletes the account only after the address was typed a second time. It asks for the address, because the Terminal keeps the words of a command in its history. [The owner's list](../docs/opening-accounts.md#answer-someone-who-cant-do-it-alone) has the steps. [AddressListener.php](src/Command/AddressListener.php) keeps the address out of the log if a command about a player fails.
+
 | Where the server keeps something about a player | What it holds | After the deletion |
 | --- | --- | --- |
 | Table `player` | ID, address, password hash, role, when the account began, and when the role last changed | Gone at once |
