@@ -22,6 +22,7 @@ import {
   observePuffs, observeScenery, sceneClip, surfaceState,
 } from './graphics.mjs'
 import { backToBrain, learnPage, visitLesson } from './learn.mjs'
+import { roomOnEveryPage } from './room.mjs'
 import { checkElapsedReward, checkRewardFields, clipboardOptions, elapsedEditor, testRewards } from './rewards.mjs'
 import {
   checkChoices, checkFinishCount, checkLength, checkPausedReplay, checkPlan, checkRecordings, chooseLength, countOf, customChoices,
@@ -3727,6 +3728,7 @@ async function scenario(id, fr, fallback) {
       await context.close()
       run.preferences = { initialStorage: await openProfile() }
       await checkDisplayPreferences(page, url, run.preferences)
+      run.room = await roomOnEveryPage(page)
     }
     assert.deepEqual(run.remoteAttempts, { http: 0, https: 0, ws: 0, wss: 0 })
     run.finished = true
