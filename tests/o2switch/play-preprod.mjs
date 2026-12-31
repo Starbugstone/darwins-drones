@@ -2,8 +2,10 @@
 // release IDs. The single-URL check also runs against the ordinary game build.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { readdirSync, readFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { insist, panel, record, settled } from '../../frontend/verification/journey/deck.mjs'
 import { chooseLegacy } from '../../frontend/verification/journey/guest.mjs'
 import { observeSaves, onWorker } from '../../frontend/verification/journey/workers.mjs'
@@ -36,12 +38,14 @@ const route = [
 ]
 let playing = ''
 let failed = ''
+let reason
+let described
 let waiting = []
-const browser = await chromium.launch()
+const players = new Map()
 try {
   if (root) nowPlaying('the new release, in an empty browser')
-  await profile('Empty browser', smoke)
-  console.log('Chromium ' + browser.version() + ' passed credits, fonts, lazy training and bot recovery.')
+  const version = await profile('Empty browser', smoke)
+  console.log('Chromium ' + version + ' passed credits, fonts, lazy training and bot recovery.')
   if (root) {
     await Promise.all([
       profile('First player, who uses the game already on preprod', (page, actions) => upgrade(page, actions, prior)),
@@ -54,8 +58,6 @@ try {
 } catch (error) {
   console.error('Stopped: ' + failed + (playing && ', while playing ' + playing) + '.')
   throw error
-} finally {
-  await browser.close()
 }
 
 function nowPlaying(label) {
@@ -63,7 +65,10 @@ function nowPlaying(label) {
   console.log('Now playing: ' + label + '.')
 }
 
+// Each player has a browser of their own. All pages of one browser share its graphics process, and a page that opens or
+// closes a 3D picture waits for it. One player's Workshop could freeze the other player's page.
 async function profile(name, check) {
+  const browser = await chromium.launch()
   const context = await browser.newContext({ locale: 'en-US', serviceWorkers: 'block' })
   context.setDefaultTimeout(90_000)
   const errors = []
@@ -106,6 +111,7 @@ async function profile(name, check) {
     assert.deepEqual(workerRequests, expected.filter(worker => worker !== inline), 'Unexpected training worker fetch')
     assert.deepEqual(workers, expected, 'Unexpected worker start')
   }
+  players.set(name, { context, errors })
   const page = await context.newPage()
   async function train(deck, name, previous) {
     if (!previous) {
@@ -170,12 +176,37 @@ async function profile(name, check) {
   try {
     await check(page, { train, launch, inspect })
     checkRequests()
+    return browser.version()
   } catch (error) {
+    // Both players can stop during the report. The log keeps the first name and the error that belongs to it.
     failed ||= name
-    throw error
+    reason ??= error
+    await (described ??= describe().catch(problem => console.error('No report: ' + problem.message)))
+    throw reason
   } finally {
-    await context.close()
+    players.delete(name)
+    await browser.close()
   }
+}
+
+// What both players see when one of them stops. A frozen page never answers, and Playwright's own message
+// is then the same as for a control that is missing.
+async function describe() {
+  const folder = mkdtempSync(join(process.env.RUNNER_TEMP || tmpdir(), 'stopped-play-'))
+  const answer = (request, seconds) => Promise.race([
+    request.catch(error => error.message.split('\n')[0]),
+    new Promise(resolve => setTimeout(resolve, seconds * 1000, 'NO ANSWER in ' + seconds + ' seconds')),
+  ])
+  const pages = [...players].flatMap(([name, { context, errors }]) => context.pages().map(page => ({ name, errors, page })))
+  await Promise.all(pages.map(async ({ name, errors, page }, i) => {
+    const picture = join(folder, i + 1 + '.png')
+    const [headings, saved] = await Promise.all([
+      answer(page.evaluate(() => [...document.querySelectorAll('h1, h2, [role=alert]')]
+        .filter(part => part.checkVisibility()).map(part => part.innerText.trim()).filter(Boolean).join(' | ') || 'no heading'), 10),
+      answer(page.screenshot({ path: picture }).then(() => picture), 20),
+    ])
+    console.error([name + ' is at ' + page.url(), 'Visible: ' + headings, 'Errors: ' + (errors.join(' | ') || 'none'), 'Picture: ' + saved].join('\n  '))
+  }))
 }
 
 async function smoke(page, { train, inspect }) {
