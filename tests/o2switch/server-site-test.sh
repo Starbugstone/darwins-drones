@@ -2,7 +2,7 @@
 # The server from CI to a visitor, on a host that exists only for this test: the real publisher, installer
 # and controller, then Apache with PHP, and MariaDB, and at the end LiteSpeed. The first part follows the owner's list in
 # docs/deployment.md, step by step. The rest is what can go wrong afterwards.
-# Both switches are on here only. Nothing leaves this computer.
+# Both switches are on here. Nothing leaves this computer.
 # Usage: server-site-test.sh SERVER_TAR     (from scripts/build-server.sh)
 # Needs Git, PHP and Docker. It reads preprod's present artifact and an old commit from origin.
 set -euo pipefail

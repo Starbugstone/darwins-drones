@@ -26,7 +26,7 @@ After CI passes, [`publish-artifact.sh`](../scripts/publish-artifact.sh) commits
 deploy-<target> branch
 ├── public/         target-specific static files described below
 ├── installer/      the files in scripts/o2switch/
-├── server/         only on preprod, and only once the server is switched on
+├── server/         only on preprod. The host ignores it until its owner turns it on
 └── source.json     the source branch and commit
 ```
 
@@ -55,7 +55,7 @@ Every push to `develop` that passes [CI](../.github/workflows/ci.yml) publishes 
 GitHub merges a pull request into `develop` only when its `hosting` and `game` checks have passed on top of the latest `develop`. Nobody can bypass that rule, so the full [game checks](../.github/workflows/game-checks.yml) have always run on the files that get published. Keep both job names: without a check of that name, nothing can merge until the rule changes. [ci-reach.test.mjs](../frontend/verification/correct/ci-reach.test.mjs) checks them.
 
 1. **Build twice.** The [build script](../scripts/build-preprod.sh) makes two clean copies of the commit, each with its own crates, packages, npm cache and output. It uses Rust 1.85.0, wasm-bindgen 0.2.100, Node 24.19.0 and the locked dependencies. The two web archives must match byte for byte. No build runs with write access or on the host.
-2. **Check the archive.** The [archive rule](../scripts/check-web-archive.sh) allows one page of up to 640 KiB and one script of up to 4 MiB, each with a fixed path, mode, owner and time. Anything else stops the release, such as a link, hidden file, source map or separate worker. So does any marker of the local account client. The game may explain future accounts, but the opt-in local account build and its server must stay out of preprod.
+2. **Check the archive.** The [archive rule](../scripts/check-web-archive.sh) allows one page of up to 640 KiB and one script of up to 4 MiB, each with a fixed path, mode, owner and time. Anything else stops the release, such as a link, hidden file, source map or separate worker. So does any marker of the local account client. The game may explain future accounts, but the opt-in local account build must stay out of preprod.
 3. **Rehearse the release.** The [disposable deployment](../tests/o2switch/site-test.sh) runs the real publisher and controller, and compares every file that Apache serves with the second build. It then [plays the game and follows two saved bots](#rehearsing-the-upgrade-and-rollback) through an upgrade and a rollback.
 4. **Hand over.** The build job gives the publish job the archive's SHA-256 and the artifact that the rehearsal started from. The [publisher](../scripts/publish-artifact.sh) refuses any other archive, applies the archive rule again before it unpacks anything, and stops if `deploy-preprod` has moved since the rehearsal. Pull requests test the [raw tar transfer](https://github.com/actions/upload-artifact/tree/v7.0.2#permission-loss) by downloading the same run's archive and comparing it byte for byte.
 
@@ -186,7 +186,7 @@ Three tests cover this, and pull requests run them all:
 | [server-release-test.sh](../tests/o2switch/server-release-test.sh) | Hosts with any version of the scripts that was ever installed still publish the game | Docker too, and two old artifacts from GitHub |
 | [server-site-test.sh](../tests/o2switch/server-site-test.sh) | The list above works on a disposable host with Apache, PHP and MariaDB 10.6, the oldest that the server supports. So do later releases, a rollback and the way back. The game loads while the server or its database is away. | The same, and 800 MB for LiteSpeed's image |
 
-Both switches are on in the last test only. Its first server is the one that preprod has, once there is one. So each new migration is tried on the tables that preprod really has, with a player in them, before it can merge. It ends with the same site on OpenLiteSpeed. To try another database, put its image in front, such as `HOST_DATABASE=mariadb:11.8`.
+Both switches are on in the last test. Its first server is the one that preprod has, once there is one. So each new migration is tried on the tables that preprod really has, with a player in them, before it can merge. It ends with the same site on OpenLiteSpeed. To try another database, put its image in front, such as `HOST_DATABASE=mariadb:11.8`.
 
 ```bash
 php tests/o2switch/server-deploy-test.php
@@ -359,7 +359,7 @@ The game needs no Node, database, PHP web application or environment file.
 - The [control files from this version](#update-the-controller) or a newer one.
 - Room for five copies of the site: about 180 MB, and 27,000 files and folders. One takes 36 MB, with 5,400 of them. Three are the releases that it keeps. The other two are the new release and the files that it's copied from.
 
-Once CI publishes the server, `control server check` tries the settings, the database and the mail account, and says what is still missing. It releases nothing and works with the host's switch off. It can't check the website's PHP. The first release does that, because `/api/health` must answer.
+`control server check` tries the settings, the database and the mail account, and says what is still missing. It releases nothing and works with the host's switch off. It can't check the website's PHP. The first release does that, because `/api/health` must answer.
 
 ## Health check
 
@@ -393,7 +393,7 @@ Rolling back the files leaves browser saves in place. It leaves the server's dat
 
 **Revert the pull request.** This is the usual way, and it needs nobody on the host. Revert it on `develop` like any other change. CI builds the earlier game again, rehearses saves from the current game to it and publishes it. It works for a game of any age, including one that has left the host. If its rehearsal fails, see [If the rehearsal fails](#if-the-rehearsal-fails). When the cause is a save that the earlier game can't use, fix the current game instead. That always happens after [a brain reset](#resetting-every-brain).
 
-**Go back on the host.** This is the quickest way, but only the three latest games are there. Each was rehearsed only with the one before it, so go back one release at a time. Revert the pull request afterwards, or the next release will contain the fault again.
+**Go back on the host.** This is the quickest way, but only the three latest releases are there. A change to the server alone also counts as one, even while the host ignores it, so several of the three can hold the same game. Each was rehearsed only with the one before it, so go back one release at a time. Revert the pull request afterwards, or the next release will contain the fault again.
 
 Run each step separately in the same terminal. If any command prints `skipping`, it did nothing even if it exited with status 0. Wait for the lock to be released and retry that command before continuing.
 

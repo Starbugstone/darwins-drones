@@ -2,7 +2,7 @@
 
 Every official attempt at the [monthly challenge](../docs/monthly-championship.md) will run on this server. So far it has a health check, accounts, and a gate that every request and answer passes. It uses Symfony 7.4, PHP 8.3 and MariaDB 10.6 or newer.
 
-**It isn't part of the published site.** Preprod serves static files. CI can publish this folder beside the game, but [both switches for that](../docs/deployment.md#the-server-beside-the-game) are off. The game never calls the server, and accounts are off unless a host turns them on.
+**It isn't part of the public site yet.** CI sends this folder to preprod's host beside the game, and the host ignores it until [its owner turns it on there](../docs/deployment.md#the-server-beside-the-game). The game never calls the server, and accounts are off unless a host turns them on.
 
 ## Run it
 
