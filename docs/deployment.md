@@ -292,7 +292,7 @@ Preprod keeps the game it has, so players notice nothing. Every way out is a rer
 
 The script prints a `Now playing` line for each release. The last three rows assume that a rerun stops in the same place and that the script itself is right.
 
-When it stops, it also prints each open page's address, visible headings and errors, and saves a picture. The run keeps the pictures for a week in its `stopped-play` artifact. `NO ANSWER` means that the page was frozen. Playwright then writes `waiting for locator` and nothing more, as if the control were missing.
+When it stops, it also prints each open page's address, visible headings and errors, and saves a picture. The run keeps the pictures for a week in its `stopped-play` artifact. `NO ANSWER` means that the page was probably frozen. A player whose whole browser died gets no lines. For a frozen page, Playwright writes `waiting for locator` and nothing more, as if the control were missing.
 
 If the game already on preprod can't be played, every pull request fails, even one that reverts the new game. A host rollback doesn't help, because the rehearsal starts from the `deploy-preprod` branch. **Skipping a game leaves its saves untested, so the owner must agree each time.**
 

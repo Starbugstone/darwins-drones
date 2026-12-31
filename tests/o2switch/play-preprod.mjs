@@ -38,6 +38,7 @@ const route = [
 ]
 let playing = ''
 let failed = ''
+let reason
 let described
 let waiting = []
 const players = new Map()
@@ -177,9 +178,11 @@ async function profile(name, check) {
     checkRequests()
     return browser.version()
   } catch (error) {
+    // Both players can stop during the report. The log keeps the first name and the error that belongs to it.
     failed ||= name
-    await (described ??= describe())
-    throw error
+    reason ??= error
+    await (described ??= describe().catch(problem => console.error('No report: ' + problem.message)))
+    throw reason
   } finally {
     players.delete(name)
     await browser.close()
