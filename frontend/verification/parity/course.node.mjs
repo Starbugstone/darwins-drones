@@ -5,8 +5,8 @@ import './frozen.node.mjs'
 import './route.node.mjs'
 import './study.node.mjs'
 import './ticks.node.mjs'
-import { chamberRanges, checkCourse, inspect, sameTrace, verifyCheckpoints } from './check.mjs'
-import { play } from './play.mjs'
+import { chamberRanges, checkCourse, checkExam, inspect, sameTrace, verifyCheckpoints } from './check.mjs'
+import { examPilots, play } from './play.mjs'
 import { screenMs } from './route.mjs'
 
 function outline(step, gate = 50, length = 96) {
@@ -170,6 +170,37 @@ test('recovery checks saved and final bytes across runtimes without printing the
   assert.equal(digest.digest('hex'), createHash('sha256').update(bytes).digest('hex'))
   assert.throws(() => play(Session, [run, { ...run, seed: 204 }], { compareSaves: true }),
     /checkpoint differs at byte 1/)
+})
+
+test('the exam adds one reply per pilot before the final saves, and only its last one has a result', () => {
+  class Session {
+    calls = 0
+    advance() { return String(++this.calls) }
+    checkpoint() { return Uint8Array.of(this.calls) }
+    setVisible() {}
+    free() {}
+  }
+  const run = { config: { population: 16, generations: 2 }, seed: 1, visible: [0, 0], batch: 16 }
+  const { traces: [trace], checkpoints } = play(Session, [run], { exam: true, compareSaves: true })
+  assert.equal(trace.length, 2 + examPilots)
+  assert.deepEqual(checkpoints, [Uint8Array.of(2 + examPilots)])
+
+  const replies = Array.from({ length: examPilots }, (_, i) => ({
+    generation: 2, evaluated: 0, population: 16, done: true, exam: { pilots: examPilots, caves: 16, flown: i + 1 },
+  }))
+  const last = replies.at(-1)
+  last.exam.finishes = 13
+  const check = (at, change) => {
+    const changed = structuredClone(replies)
+    change?.(changed.at(at))
+    return checkExam(changed.map(reply => JSON.stringify(reply)), run, 'test')
+  }
+  assert.deepEqual(check(), { finishes: 13, newChampion: false })
+  assert.deepEqual(check(-1, reply => { reply.comparison = {} }), { finishes: 13, newChampion: true })
+  assert.throws(() => check(3, reply => { reply.exam.flown++ }), /exam progress 4/)
+  assert.throws(() => check(3, reply => { reply.summary = {} }), /exam reply 4/)
+  assert.throws(() => check(3, reply => { reply.comparison = {} }), /early exam result/)
+  assert.throws(() => check(-1, reply => { reply.exam.finishes = 17 }), /exam finishes 17/)
 })
 
 test('early and latest choices and jets start at zero and stay within the game range', () => {

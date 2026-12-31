@@ -246,7 +246,11 @@ fn same_output_and_next_population_across_two_validation_boundaries() {
             assert!(full.checkpoint().unwrap() == split.checkpoint().unwrap());
         }
     }
-    assert_eq!(split.advance(16), full.advance(0));
+    // Only the run that never stopped has the final exam ahead of it.
+    for _ in 0..16 {
+        full.advance_with(16, play);
+    }
+    assert_eq!(split.advance(16), full.advance(16));
 }
 
 #[test]

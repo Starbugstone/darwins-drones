@@ -74,6 +74,53 @@ it.each([
 })
 
 it.each([
+  ['en', 'Final exam: her 16 best pilots fly 16 new caves', 'Final exam · 16 pilots', 'Paused · Final exam', 'Final exam: 13 of 16 caves finished'],
+  ['fr', 'Examen final\u00a0: ses 16 meilleurs pilotes volent dans 16 nouvelles grottes', 'Examen final · 16 pilotes', 'En pause · Examen final', 'Examen final\u00a0: 13 grottes réussies sur 16'],
+] as const)('says in one line that the final exam runs and how it went in %s', async (lang, running, brief, halted, result) => {
+  const session = selectBot(true)
+  const text = (html: string, id: string, tag = 'p') => html.match(new RegExp(`<${tag}[^>]*data-testid="${id}".*?</${tag}>`, 's'))?.[0].replace(/<!--.*?-->|<[^>]*>/gs, '')
+  // A screen reader hears the start and the result, at both sizes.
+  const said = (html: string) => {
+    expect(html).toMatch(/<span[^>]*role="status"[^>]*data-testid="exam-said"/)
+    return text(html, 'exam-said', 'span')
+  }
+  session.phase = 'running'
+  session.snapshot = { generation: 9, evaluated: 8, population: 16, done: false }
+  expect(said(await render(lang))).toBe('')
+  const exam = { pilots: 16, caves: 16, flown: 4 }
+  session.phase = 'running'
+  session.snapshot = { generation: 10, evaluated: 0, population: 16, done: true, exam }
+  const wide = await render(lang), narrow = await small(lang)
+  expect(text(wide, 'exam')).toBe(running)
+  expect(text(narrow, 'exam')).toBe(brief)
+  expect([said(wide), said(narrow)]).toEqual([running, running])
+  for (const html of [wide, narrow]) {
+    expect(html).toMatch(/<progress[^>]*value="4"[^>]*max="16"/)
+    expect(html).not.toContain('data-testid="dock-generation"')
+    expect(html).not.toContain('data-testid="exam-result"')
+  }
+  session.phase = 'paused'
+  expect(text(await small(lang), 'exam')).toBe(halted)
+
+  // Stopped early, it has no result.
+  session.phase = 'done'
+  const stopped = await render(lang)
+  expect(said(stopped)).toBe('')
+  for (const id of ['exam', 'exam-result']) expect(stopped).not.toContain(`data-testid="${id}"`)
+  session.snapshot = { ...session.snapshot, exam: { ...exam, flown: 16, finishes: 13 } }
+  expect(text(await render(lang), 'exam-result')).toBe(result)
+  expect(await render(lang)).not.toContain('data-testid="exam"')
+  // A phone has the result under Results, so the dock keeps its height when training ends.
+  const phone = await small(lang)
+  for (const id of ['exam', 'exam-result']) expect(phone).not.toContain(`data-testid="${id}"`)
+  expect([said(await render(lang)), said(phone)]).toEqual([result, result])
+
+  // After a reload nothing has just ended.
+  session.phase = 'ready'
+  expect(said(await render(lang))).toBe('')
+})
+
+it.each([
   ['en', 'Next level', 'pilots keep what they’ve learned', 'Next level continues from them with your current settings', 'first saved generation replaces the current pilots for good',
     'Resuming continues this level from the last complete generation', 'you can’t get the current pilots back', 'Resume this level', 'in this tab only'],
   ['fr', 'Niveau suivant', 'garde ses acquis', 'le niveau suivant part de ses pilotes entraînés, avec vos réglages actuels', 'première génération sauvegardée remplace définitivement les pilotes actuels',
@@ -140,11 +187,11 @@ it.each([
   })
 
 it.each([
-  ['en', 'latest generation is lost. Resuming continues this level from the last one that was kept', 'latest generation is lost. Next level continues from the last one that was kept',
-    'keep what they’ve learned', 'last complete generation', 'The latest generation isn’t saved', 'you’ll lose it'],
-  ['fr', 'a perdu sa dernière génération. La reprise continue ce niveau après la dernière qui a été gardée', 'a perdu sa dernière génération. Le niveau suivant part de la dernière qui a été gardée',
-    'garde ses acquis', 'dernière génération terminée', 'La dernière génération n’est pas sauvegardée', 'vous la perdrez'],
-] as const)('says that the latest generation is lost when training stops before the game could keep it in %s',
+  ['en', 'latest champion is lost. Resuming continues this level from the last one that was kept', 'latest champion is lost. Next level continues from the last one that was kept',
+    'keep what they’ve learned', 'last complete generation', 'The latest champion isn’t saved', 'you’ll lose it'],
+  ['fr', 'a perdu sa dernière championne. La reprise continue ce niveau après la dernière qui a été gardée', 'a perdu sa dernière championne. Le niveau suivant part de la dernière qui a été gardée',
+    'garde ses acquis', 'dernière génération terminée', 'La dernière championne n’est pas sauvegardée', 'vous la perdrez'],
+] as const)('says that the latest champion is lost when training stops before the game could keep it in %s',
   async (lang, resuming, onward, learned, complete, unsaved, risk) => {
     for (const [done, words] of [[false, resuming], [true, onward]] as const) {
       const session = selectBot(done)
@@ -348,8 +395,8 @@ it.each([
 })
 
 it.each([
-  ['en', 'Saving failed', 'Storage full', 'Another tab changed this bot', 'The latest generation isn’t saved', 'This browser doesn’t allow saves', 'If you close or reload this tab, you’ll lose it'],
-  ['fr', 'La sauvegarde a échoué', 'Stockage saturé', 'Un autre onglet a modifié ce bot', 'La dernière génération n’est pas sauvegardée', 'Ce navigateur ne permet pas la sauvegarde', 'Si vous fermez ou actualisez cet onglet, vous l'],
+  ['en', 'Saving failed', 'Storage full', 'Another tab changed this bot', 'The latest champion isn’t saved', 'This browser doesn’t allow saves', 'If you close or reload this tab, you’ll lose it'],
+  ['fr', 'La sauvegarde a échoué', 'Stockage saturé', 'Un autre onglet a modifié ce bot', 'La dernière championne n’est pas sauvegardée', 'Ce navigateur ne permet pas la sauvegarde', 'Si vous fermez ou actualisez cet onglet, vous l'],
 ] as const)('warns about unsaved progress during a run, while the bot panel is out of sight, in %s', async (lang, tab, quota, conflict, missed, memoryOnly, risk) => {
   const session = selectBot(false)
   const saved = session.memory

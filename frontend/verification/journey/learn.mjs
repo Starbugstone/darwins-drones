@@ -84,6 +84,11 @@ export async function learnPage(page, run, bot, job, kind) {
   for (let i = 0; i < 5; i++) await activate(part(page, 'learn-next'), fr)
   assert.equal(await round.innerText() === first, job.rounds === 1)
 
+  // The game showed this count when the level ended.
+  const exam = part(page, 'learn-exam'), [finishes] = job.exam.match(/\d+/)
+  assert.equal((await exam.locator('b').innerText()).match(/\d+/)[0], finishes, 'Another result of the final exam than in the game')
+  assert.equal(await exam.locator('.done').count(), Number(finishes))
+
   const brains = lesson.locator('#learn-6')
   const words = { first: fr ? 'Premier cerveau' : 'First brain', previous: fr ? 'Championne du dernier niveau' : 'Champion of the last level' }
   const named = await brains.innerText()

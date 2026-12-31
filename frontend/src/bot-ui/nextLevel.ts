@@ -8,8 +8,8 @@ const words = {
     // The bot's name comes first in these four.
     onward: '’s pilots keep what they’ve learned. Next level continues from them with your current settings.',
     resuming: '’s pilots keep what they’ve learned. Resuming continues this level from the last complete generation.',
-    onwardMissed: '’s latest generation is lost. Next level continues from the last one that was kept, with your current settings.',
-    resumingMissed: '’s latest generation is lost. Resuming continues this level from the last one that was kept.',
+    onwardMissed: '’s latest champion is lost. Next level continues from the last one that was kept, with your current settings.',
+    resumingMissed: '’s latest champion is lost. Resuming continues this level from the last one that was kept.',
     overwrite: 'The first saved generation replaces the current pilots for good.',
     lost: 'Once a new level saves, you can’t get the current pilots back.',
     retrySave: 'The first generation replaces this tab’s population. The game may retry saving automatically. The first successful save of the new level replaces this bot’s stored population, if any. History keeps saved results only.',
@@ -20,8 +20,8 @@ const words = {
   fr: {
     onward: ' garde ses acquis : le niveau suivant part de ses pilotes entraînés, avec vos réglages actuels.',
     resuming: ' garde ses acquis. La reprise continue ce niveau après la dernière génération terminée.',
-    onwardMissed: ' a perdu sa dernière génération. Le niveau suivant part de la dernière qui a été gardée, avec vos réglages actuels.',
-    resumingMissed: ' a perdu sa dernière génération. La reprise continue ce niveau après la dernière qui a été gardée.',
+    onwardMissed: ' a perdu sa dernière championne. Le niveau suivant part de la dernière qui a été gardée, avec vos réglages actuels.',
+    resumingMissed: ' a perdu sa dernière championne. La reprise continue ce niveau après la dernière qui a été gardée.',
     overwrite: 'La première génération sauvegardée remplace définitivement les pilotes actuels.',
     lost: 'Dès la première sauvegarde du nouveau niveau, les pilotes actuels seront perdus.',
     retrySave: 'La première génération remplace la population de cet onglet. Le jeu peut réessayer la sauvegarde automatiquement. La première sauvegarde du nouveau niveau remplace la population enregistrée de ce bot, s’il en a une. L’historique ne garde que les résultats enregistrés.',

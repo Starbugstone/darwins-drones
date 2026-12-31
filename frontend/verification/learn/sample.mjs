@@ -18,7 +18,16 @@ while (history.length < plan.generations) {
   history.push(reply)
   tests.push(Math.round(reply.comparison.latestStats.completion * testCaves))
 }
-const { frames } = history.at(-1).comparison.latest.tape
+// The best pilots of the last generation then take the final exam, one per reply. Its winner is the champion.
+let { comparison, exam } = history.at(-1)
+while (exam.flown < exam.pilots) {
+  const reply = JSON.parse(practice.advance(1))
+  exam = reply.exam
+  comparison = reply.comparison ?? comparison
+}
+history.at(-1).exam = exam
+tests[tests.length - 1] = Math.round(comparison.latestStats.completion * testCaves)
+const { frames } = comparison.latest.tape
 const save = practice.checkpoint()
 practice.free()
 
@@ -29,7 +38,7 @@ const end = ({ finished, progress, hp, ms }) => ({ finished, progress, hp, ms })
 console.log({
   seed, finished: lesson.rounds.map(round => round.finished), tests, same, share: same / weights.length,
   first: end(earlier.flight), latest: end(lesson.flight),
-  crowds: [lesson.first, lesson.current].map(({ tracks }) => tracks.filter(track => track.finished).length),
+  exam, crowds: [lesson.first, lesson.current].map(({ tracks }) => tracks.filter(track => track.finished).length),
 })
 
 if (process.argv.includes('--write')) {

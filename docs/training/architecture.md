@@ -70,7 +70,7 @@ The distance that Pip covers in a slide earns nothing until the next gate. That'
 
 Every pilot tries the same three training caves in a generation. At the default population, **Generation 1 training** covers 256 pilots × 3 caves, or 768 attempts. To count finishes, the interface multiplies the population's completion rate by the attempt count and rounds to the nearest integer. After all attempts end, the engine ranks pilots by training score for [evolution](evolution.md). The top pilot becomes the first champion.
 
-**Champion comparison** reports each champion's results on eight fixed test caves for this level. **Compare** plays one separate cave. Every tenth generation, the engine also tests the starting population and saved champions on three new validation caves. Only training scores affect selection.
+**Champion comparison** reports each champion's results on eight fixed test caves for this level. **Compare** plays one separate cave. Every tenth generation, the engine also tests the starting population and saved champions on three new validation caves. Only training scores affect selection. After the last generation, the 16 best pilots take a [final exam](evolution.md#the-final-exam) in 16 other caves, which picks the champion.
 
 If you repeatedly use the same test results to choose settings or pick a champion, those caves have influenced your decision. They can no longer give you an independent check of that choice. The [results guide](results.md) explains how to read the counts.
 
@@ -81,8 +81,9 @@ If you repeatedly use the same test results to choose settings or pick a champio
 | **Group** recording of one pilot, on a scrolling course | With the first batch of up to eight pilots, before the generation is ranked | Cleared |
 | **Group** recording of two or more, on a scrolling course | At the end of the generation, because it includes the last pilot | Cleared |
 | Score, finish rate, and score breakdown | At the end of every generation | Restored from the save |
-| Champion comparison and replay | At the end of every generation that starts with group graphics on, and always at the end of the level | Cleared |
-| Validation | Every tenth generation | Restored from the save |
+| Champion comparison and replay | At the end of every generation that starts with group graphics on, always at the end of the level, and again if the final exam changes the champion | Cleared |
+| Validation | Every tenth generation, and again if the final exam changes the champion | Restored from the save |
+| Final exam | After the last generation | The count stays in the save |
 
 Starting or resuming a level, or starting over with another bot, clears the recordings and the comparison just as a reload does. **Next level** also starts new scores and validation, and keeps the [previous level's saved results](bot-memory.md#which-population-starts-a-level).
 

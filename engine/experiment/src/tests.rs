@@ -94,6 +94,7 @@ struct Fixture {
     validation: Vec<u32>,
     replays: Vec<u32>,
     test: Vec<u32>,
+    exam: Vec<u32>,
 }
 
 impl Fixture {
@@ -129,6 +130,11 @@ impl Fixture {
                     let mut trial = outcome(success && index < 2);
                     trial.ms += index as u32;
                     trial
+                }
+                5 => {
+                    assert!(!record);
+                    self.exam.push(seed);
+                    outcome(success)
                 }
                 _ => panic!("unexpected local cave range"),
             };
@@ -584,7 +590,22 @@ fn one_boundary_per_call_and_a_worse_latest_result_stays_visible() {
     assert_eq!(fixture.replays, [run.caves.replay; 2]);
     assert_eq!(fixture.test, run.caves.test.repeat(2));
     assert!(fixture.recorded.is_empty());
-    assert_eq!(run.advance(u32::MAX), run.advance(0));
+    // The final exam: one pilot per call. Here all do equally well, so the champion stays.
+    assert_eq!(last["exam"], json!({"pilots":16, "caves":16, "flown":0}));
+    let ranked = run.parents.clone();
+    for flown in 1..=16 {
+        let reply = fixture.advance(&mut run, u32::MAX, true);
+        assert_eq!(reply["exam"]["flown"], flown);
+        assert!(reply.get("comparison").is_none());
+    }
+    assert_eq!(fixture.exam, run.caves.exam.repeat(16));
+    assert_eq!(fixture.test.len(), 16);
+    assert!(run.parents == ranked);
+    let spent = json!({"generation":2,"evaluated":0,"population":16,"done":true});
+    for count in [u32::MAX, 0] {
+        let reply: Value = serde_json::from_str(&run.advance(count)).unwrap();
+        assert_eq!(reply, spent);
+    }
 }
 
 #[test]

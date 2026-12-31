@@ -119,6 +119,97 @@ it('preserves the latest comparison across progress events without retaining tap
   expect(session.sample).toBeUndefined()
 })
 
+const exam = { pilots: 16, caves: 16, flown: 0 }
+const validation = { seeds: [1, 2, 3] as [number, number, number], initial: stats, champions: [{ generation: 10, stats }] }
+/** Plays one level up to its final exam, with the save that the worker sends. */
+async function trained() {
+  const session = useSession()
+  await session.start(defaultConfig())
+  const save = (byte: number, update: Partial<Snapshot>) => {
+    start.mock.lastCall![4]!.onCheckpoint(Uint8Array.of(byte), { ...partial, ...update })
+    send(update)
+  }
+  save(1, { generation: 10, evaluated: 0, done: true, summary, comparison, validation, exam })
+  return { session, save }
+}
+
+it('keeps the level going through its exam, then saves the winner and her results', async () => {
+  const { session, save } = await trained()
+  expect(session.phase).toBe('running')
+  expect(session.memory.selected?.done).toBe(true)
+  expect(session.history).toEqual([{ ...partial, generation: 10, evaluated: 0, done: true, summary, validation }])
+  send({ generation: 10, evaluated: 0, done: true, exam: { ...exam, flown: 15 } })
+  expect(session.phase).toBe('running')
+  expect(session.snapshot).toMatchObject({ summary, comparison, exam: { flown: 15 } })
+
+  const passed = { ...exam, flown: 16, finishes: 13 }
+  const better = { ...validation, champions: [{ generation: 10, stats: { ...stats, completion: 1 } }] }
+  const newer = { ...comparison, seed: 2 }
+  const read = session.brainCheckpoint
+  save(2, { generation: 10, evaluated: 0, done: true, comparison: newer, validation: better, exam: passed })
+  expect(session.phase).toBe('done')
+  expect(session.brainCheckpoint).not.toBe(read)
+  expect(session.snapshot?.comparison).toBe(newer)
+  expect(session.replayGeneration).toBe(10)
+  expect(session.checkpointMissed).toBe(false)
+  // One entry for the generation, with both of its results.
+  expect(session.history).toEqual([
+    { ...partial, generation: 10, evaluated: 0, done: true, summary, validation: better, exam: passed },
+  ])
+  expect(session.memory.selected).toMatchObject({ generation: 10, total: 10, done: true, history: session.history })
+  await session.start(defaultConfig())
+  expect(start.mock.lastCall![4]!.from).toMatchObject({ mode: 'continue', bytes: Uint8Array.of(2) })
+})
+
+it('keeps the earlier flight and validation when the champion of the last generation wins the exam', async () => {
+  const { session, save } = await trained()
+  const read = session.brainCheckpoint
+  save(2, { generation: 10, evaluated: 0, done: true, exam: { ...exam, flown: 16, finishes: 9 } })
+  // Brain and How Pip learns keep the copy they may be showing.
+  expect(session.brainCheckpoint).toBe(read)
+  expect(session.phase).toBe('done')
+  expect(session.snapshot).toMatchObject({ summary, comparison })
+  expect(session.history).toMatchObject([{ generation: 10, validation, exam: { finishes: 9 } }])
+})
+
+it('says so if the save after the exam is missing, although the generation is saved', async () => {
+  const { session, save } = await trained()
+  const passed = { ...exam, flown: 16, finishes: 13 }
+  send({ generation: 10, evaluated: 0, done: true, comparison: { ...comparison, seed: 2 }, exam: passed })
+  expect(session).toMatchObject({ phase: 'done', checkpointMissed: true })
+  expect(session.memory.selected?.history[0]).not.toHaveProperty('exam')
+
+  // If the old champion wins, that save already has the right one.
+  await trained()
+  send({ generation: 10, evaluated: 0, done: true, exam: passed })
+  expect(session).toMatchObject({ phase: 'done', checkpointMissed: false })
+
+  // The save after the exam also holds a generation that was missing.
+  await session.start(defaultConfig())
+  send({ generation: 10, evaluated: 0, done: true, summary, comparison, exam })
+  expect(session.checkpointMissed).toBe(true)
+  save(3, { generation: 10, evaluated: 0, done: true, exam: passed })
+  expect(session.checkpointMissed).toBe(false)
+})
+
+it.each(['stop', 'error', 'pause and stop'])('completes the level without the rest of the exam after a %s', async how => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const { session } = await trained()
+  send({ generation: 10, evaluated: 0, done: true, exam: { ...exam, flown: 3 } })
+  if (how === 'error') start.mock.lastCall![3]('Worker lost')
+  else {
+    if (how !== 'stop') session.pause()
+    session.cancel()
+  }
+  expect(session).toMatchObject({ phase: 'done', error: '', checkpointMissed: false })
+  expect(warn).toHaveBeenCalledTimes(how === 'error' ? 1 : 0)
+  expect(session.history[0]).not.toHaveProperty('exam')
+  expect(session.memory.selected?.done).toBe(true)
+  await session.start(defaultConfig())
+  expect(start.mock.lastCall![4]!.from).toMatchObject({ mode: 'continue', bytes: Uint8Array.of(1) })
+  warn.mockRestore()
+})
+
 it('propagates pace at startup and during practice, independently of visible count except in Maximum', () => {
   const session = useSession()
   expect(session.pace).toBe('balanced')
@@ -295,7 +386,7 @@ it('distinguishes a single training flight from the earlier champion comparison 
     }))
     expect(report).toContain(lang === 'fr' ? 'Enregistrement antérieur' : 'Earlier recording')
     expect(report.replace(/<!--.*?-->/g, '')).toContain(lang === 'fr' ? 'Mémoire en rediffusion · Gén. 1' : 'Replay memory · Gen 1')
-    expect(report).toContain(lang === 'fr' ? 'dernier champion · Génération 3' : 'latest champion · Generation 3')
+    expect(report).toContain(lang === 'fr' ? 'meilleur score d’entraînement · Génération 3' : 'best training score · Generation 3')
   }
 })
 
@@ -568,6 +659,21 @@ it('identifies the training winners, same-pilot replay and inherited champion in
     expect(continued).not.toContain(same)
     expect(continued).not.toContain(lang === 'en' ? 'First champion' : 'Premier champion')
   }
+})
+
+it.each(['en', 'fr'] as const)('says who chose the champion of a level with a single generation in %s', async lang => {
+  const only = { generation: 1, evaluated: 0, population: 256, done: true, summary }
+  const render = (snapshot: Snapshot) => renderToString(h(Activity, { snapshot, history: [snapshot], lang, timeMs: 0, reduced: true }))
+  const training = lang === 'en' ? 'the first champion was the pilot with the highest training score' : 'désigné d’après le meilleur score d’entraînement'
+  const final = lang === 'en' ? 'The first champion won the final exam' : 'Le premier champion a remporté l’examen final'
+  for (const early of [only, { ...only, exam }]) {
+    expect(await render(early)).toContain(training)
+    expect(await render(early)).not.toContain(final)
+  }
+  const passed = { ...exam, flown: 16, finishes: 4 }
+  expect(await render({ ...only, exam: passed })).toContain(final)
+  expect(await render({ ...only, exam: passed })).not.toContain(training)
+  expect(await render({ ...only, generation: 2, exam: passed })).not.toContain(final)
 })
 
 it('shows recorded checkpoint counts and never guesses a partial one', async () => {

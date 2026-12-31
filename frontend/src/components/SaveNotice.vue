@@ -11,14 +11,14 @@ const session = useSession()
 const unsaved = computed(() => unsavedReason(session))
 const t = computed(() => props.lang === 'fr' ? {
   tab: 'La sauvegarde a échoué. La progression reste dans cet onglet uniquement.', quota: 'Stockage saturé. La progression reste dans cet onglet uniquement.',
-  conflict: 'Un autre onglet a modifié ce bot. Votre progression reste dans cet onglet uniquement.', missed: 'La dernière génération n’est pas sauvegardée.',
+  conflict: 'Un autre onglet a modifié ce bot. Votre progression reste dans cet onglet uniquement.', missed: 'La dernière championne n’est pas sauvegardée.',
   memoryOnly: 'Ce navigateur ne permet pas la sauvegarde. Votre bot reste dans cet onglet uniquement.',
   unverified: 'Ce navigateur ne peut pas sauvegarder de bots depuis cette page. Votre bot reste dans cet onglet uniquement.',
   tabOnly: 'Vous jouez sans sauvegarder. Votre bot reste dans cet onglet uniquement.',
   risk: 'Si vous fermez ou actualisez cet onglet, vous la perdrez.', riskBot: 'Si vous fermez ou actualisez cet onglet, vous le perdrez.', openBot: 'Ouvrir Bot',
 } : {
   tab: 'Saving failed. Your progress stays in this tab only.', quota: 'Storage full. Your progress stays in this tab only.',
-  conflict: 'Another tab changed this bot. Your progress stays in this tab only.', missed: 'The latest generation isn’t saved.',
+  conflict: 'Another tab changed this bot. Your progress stays in this tab only.', missed: 'The latest champion isn’t saved.',
   memoryOnly: 'This browser doesn’t allow saves. Your bot stays in this tab only.',
   unverified: 'This browser can’t save bots from this page. Your bot stays in this tab only.',
   tabOnly: 'You’re playing without saving. Your bot stays in this tab only.',

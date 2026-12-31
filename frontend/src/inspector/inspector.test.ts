@@ -462,8 +462,22 @@ for (const lang of ['en', 'fr'] as const) {
     expect(await chart(false)).toContain(text.noLooks)
   })
 
+  it(`never says that a training score put the winner of the final exam first in ${lang}`, async () => {
+    const state = ready() as Extract<InspectionState, { status: 'ready' }>
+    const { generation, population } = state.champion
+    const show = (exam?: object) => render({ ...state, bot: { ...state.bot, history: [{ ...state.bot.history[0]!, generation, exam }] as typeof state.bot.history } }, lang)
+    for (const exam of [undefined, { pilots: 16, caves: 16, flown: 3 }]) expect(await show(exam)).toContain(text.rankFact(population))
+    const html = await show({ pilots: 16, caves: 16, flown: 16, finishes: 13 })
+    expect(html).toContain(text.examFact(population))
+    expect(html).toContain(text.examNote(16, 16))
+    expect(html).not.toContain(text.rankFact(population))
+  })
+
   it(`keeps showing the champion while a newer one waits in ${lang}`, async () => {
     expect(await render(ready({ newer: 'waiting' }), lang)).toContain(text.refresh)
+    const examined = ready({ newer: 'waiting' }) as Extract<InspectionState, { status: 'ready' }>
+    expect(await render(examined, lang)).not.toContain(text.examined)
+    expect(await render({ ...examined, bot: { ...examined.bot, total: 5 } }, lang)).toContain(text.examined)
     expect(await render(ready({ newer: 'loading' }), lang)).toMatch(new RegExp(`aria-disabled="true"[^>]*>\\s*${text.refreshing}`))
     const failed = await render(ready({ newer: 'failed' }), lang)
     expect(failed).toContain(text.newerFailed)

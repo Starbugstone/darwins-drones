@@ -11,7 +11,7 @@ export async function observeSaves(context) {
       constructor(url, options) {
         if (options?.name === 'save') {
           // A test that breaks this page's storage breaks it for the worker too. The page then saves itself.
-          if (window.journeySaveFault) url = 'data:text/javascript,onmessage=()=>postMessage(false)'
+          if (window.journeySaveFault && !window.journeyRoom) url = 'data:text/javascript,onmessage=()=>postMessage(false)'
           window.journeySaving(String(url))
         }
         super(url, options)

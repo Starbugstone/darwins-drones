@@ -12,7 +12,7 @@ New to neural networks? Select **How Pip learns** beside the title. [That page](
 
 Training continues while you read. **Back to training** stays at the bottom with the current generation.
 
-The page shows one pilot, the **Saved champion**. The label shortens to **Champion** unless the game has confirmed that this browser holds her save. She had the best training score across her generation's three caves. The pilots in **Group** can be different ones.
+The page shows one pilot, the **Saved champion**. The label shortens to **Champion** unless the game has confirmed that this browser holds her save. She had the best training score across her generation's three caves, or won the level's [final exam](evolution.md#the-final-exam). The pilots in **Group** can be different ones.
 
 ## Find your way around
 
@@ -78,7 +78,7 @@ The finish count at the top of the page can use a different reference from **Com
 | **test caves finished**, on eight caves | **This level's first champion** | **Previous level's champion** |
 | **validation caves finished**, on three caves | **This level's first champion** | **This level's first champion** |
 
-The top of the page shows test caves while this tab holds that comparison. Otherwise it shows validation, if this generation has one. With neither, you see only **Best training score**.
+The top of the page shows test caves while this tab holds that comparison. Otherwise it shows validation, if this generation has one. With neither, you see only **Best score in this generation**.
 
 Reloading the page, or starting or resuming a level, clears the test comparison. The count at the top can then change from eight caves to three, and its reference can change too. Neither change means that the champion flies differently.
 
@@ -113,7 +113,7 @@ Reloading the page, starting or resuming a level, or starting over with another 
 
 | Result | Caves | What it tells you |
 | --- | --- | --- |
-| **Best training score** | Three new caves each generation | How this pilot ranked. This score chooses the parents. |
+| **Best score in this generation** | Three new caves each generation | How the best pilot in training did. This score chooses the parents. After a final exam, the champion can be another pilot. |
 | **Finishes on 8 test caves** | The same eight for both champions, kept out of training | How two champions compare on caves they never trained on |
 | **Finishes on 3 validation caves** | Three fresh caves every tenth generation | How this champion, the level's first champion, and the starting population compare |
 

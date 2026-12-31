@@ -104,7 +104,8 @@ export function runExample(module) {
 
 Initialise the module once per worker. Pass unsigned 32-bit integers for
 seeds and counts. The example returns a final summary and comparison without
-a live sample. For longer runs, reuse the instance until `done`, then free it
+a live sample. For longer runs, reuse the instance until `done`, and for the
+[final exam](../experiment/README.md#final-exam) if you want it. Then free it
 once. Free it on failure or cancellation too.
 
 | Call | Result |
@@ -347,8 +348,9 @@ each reply before requesting another batch. A `{ visible: count }` request
 changes visibility without advancing or sending a reply.
 
 A normal reply contains `{ snapshot }`. With `memory` enabled, the worker also
-transfers `checkpoint` at each completed generation. Check every snapshot for
-`sample`.
+transfers `checkpoint` at each completed generation and at the end of the
+[final exam](../experiment/README.md#final-exam). Check every snapshot for
+`sample`. The worker closes after the exam, not at `done`.
 
 In **Group**, set **Visible pilots** to zero to turn off group graphics.
 Generations that start at zero visibility skip live tracks and intermediate

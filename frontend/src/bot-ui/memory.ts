@@ -67,8 +67,9 @@ export function newBotId() {
     b => b.toString(16).padStart(2, '0')).join('')
 }
 
-export function compact({ comparison: _pair, sample: _tracks, ...summary }: Snapshot): Snapshot {
-  return summary
+export function compact({ comparison: _pair, sample: _tracks, exam, ...summary }: Snapshot): Snapshot {
+  // Only a finished exam is a result.
+  return exam?.finishes === undefined ? summary : { ...summary, exam }
 }
 
 export function plainConfig(config: Config): Config {
@@ -470,14 +471,15 @@ export function createMemory(storage: Storage, show: (view: MemoryView) => void)
     // after a checkpoint or an edit, just like a durable revision.
     if (memoryOnly) meta.revision++
     const entry = selected ?? register(meta, list || memoryOnly ? 'tab' : 'saved')
-    const nextGeneration = meta.total > entry.meta.total
+    // A generation and the final exam both change the history. A new name or look doesn't.
+    const trained = meta.history !== entry.meta.history
     selected = entry
     entry.meta = meta
     entry.bytes = bytes
     if (entry.writing) publish()
     else if (entry.status === 'tab') {
       publish()
-      if (nextGeneration) void retrySave()
+      if (trained) void retrySave()
     } else void flush(entry)
   }
 

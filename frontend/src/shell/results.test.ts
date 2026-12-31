@@ -66,6 +66,21 @@ it.each([
   expect(plain(share(lang, 0)(1))).toBe(whole)
 })
 
+it('keeps the result of the final exam, also when the comparison is gone after a reload', async () => {
+  const exam = { pilots: 16, caves: 16, flown: 16, finishes: 13 }
+  for (const [lang, title, luck] of [['en', 'Final exam', 'best of 16 pilots'], ['fr', 'Examen final', 'meilleur de 16 pilotes']] as const) {
+    const show = async (changes: Partial<Snapshot>) => {
+      const snapshot = { ...generation(384, 256), done: true, ...changes }
+      return plain(await render(ResultsPanel, { snapshot, history: [snapshot], lang, inherited: false, earlierReplay: false, replayGeneration: 0 }))
+    }
+    const panel = await show({ exam })
+    expect(panel).toMatch(new RegExp(`<h3[^>]*>${title} <b data-testid="exam-record"[^>]*>13 / 16</b>`))
+    expect(panel).toContain(luck)
+    // An exam without an end has no result, and neither has a level from before the exams.
+    for (const changes of [{}, { exam: { pilots: 16, caves: 16, flown: 3 } }]) expect(await show(changes)).not.toContain(title)
+  }
+})
+
 it('shows the rate alone when a save doesn’t say how many pilots flew', async () => {
   const old = { ...generation(1, 256), population: 0 }
   const panel = await render(ResultsPanel, { snapshot: old, history: [old], lang: 'en', inherited: false, earlierReplay: false, replayGeneration: 0 })

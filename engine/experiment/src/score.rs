@@ -164,7 +164,7 @@ pub(super) struct Outcomes {
     times: Vec<u32>,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Stats {
     trials: usize,

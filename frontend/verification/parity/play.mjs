@@ -7,7 +7,10 @@ export function sameCheckpoint(expected, actual, label) {
   if (offset >= 0) throw Error(label + ' checkpoint differs at byte ' + offset)
 }
 
-export function play(Practice, runs, { checkpointAt, compareSaves } = {}) {
+// After the last generation each reply of the final exam is one pilot.
+export const examPilots = 16
+
+export function play(Practice, runs, { checkpointAt, compareSaves, exam } = {}) {
   const sessions = []
   const traces = runs.map(() => [])
   const checkpoints = []
@@ -53,6 +56,11 @@ export function play(Practice, runs, { checkpointAt, compareSaves } = {}) {
         } finally {
           branch.free()
         }
+      })
+    }
+    if (exam) {
+      sessions.forEach((session, i) => {
+        for (let pilot = 0; pilot < examPilots; pilot++) traces[i].push(session.advance(runs[i].batch))
       })
     }
     if (compareSaves) {

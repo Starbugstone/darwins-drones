@@ -86,7 +86,7 @@ const samples = computed(() => {
         </p>
       </div>
       <div class="start-info">
-        <p>{{ text.starting(start.population) }} {{ text.selection }}</p>
+        <p>{{ text.starting(start.population) }} {{ snapshot?.generation === 1 && snapshot.exam?.finishes !== undefined ? text.examined : text.selection }}</p>
         <details v-if="origin" class="origin">
           <summary>{{ origin.title }}</summary>
           <p>{{ origin.detail }}</p>

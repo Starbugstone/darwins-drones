@@ -213,6 +213,8 @@ section:nth-of-type(even) { background: var(--deck); }
   section { gap: 1.4rem; padding: 3.4rem 1.5rem 3.6rem; }
   .learn :deep(.two) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.6rem; }
   .words { grid-template-columns: 1fr 1fr; column-gap: 2rem; }
+  /* Without a neighbour, the last word takes the whole row. */
+  .words > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
 @media (forced-colors: active) {
   .learn :deep(.go) { border-width: 1px; }

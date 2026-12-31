@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import { sameTrace } from './check.mjs'
-import { sameCheckpoint } from './play.mjs'
+import { checkExam, sameTrace } from './check.mjs'
+import { examPilots, sameCheckpoint } from './play.mjs'
 
 // Two rooms are the first cave, four turn back and go down, six are the longest.
 // No drawn cave has spikes. The engine's own tests cover them.
@@ -55,12 +55,18 @@ export async function verifyRooms(compare, plan) {
   for (const rooms of lengths) {
     const label = `rooms=${rooms}`
     const run = plan({ ...vertical(rooms), seed, generations: 2 }, 8, [5])
-    const control = await compare(label, [run], { compareSaves: true })
-    const resumed = await compare(label + ' resume', [run], { checkpointAt: 1, compareSaves: true })
+    // The final exam flies far more than these two generations. One course is enough for it.
+    const exam = rooms === lengths[0]
+    const control = await compare(label, [run], { compareSaves: true, exam })
+    const resumed = await compare(label + ' resume', [run], { checkpointAt: 1, compareSaves: true, exam })
     sameTrace(control.traces[0], resumed.traces[0], label + ' resume')
     sameCheckpoint(control.checkpoints[0], resumed.checkpoints[1], label + ' resumed final')
     checkRules(control.checkpoints[0], label)
-    cases.push({ ...checkReplies(control.traces[0], run, label), saveBytes: control.sizes })
+    const examined = exam ? control.traces[0].splice(-examPilots) : []
+    cases.push({
+      ...checkReplies(control.traces[0], run, label), saveBytes: control.sizes,
+      ...(exam && { exam: checkExam(examined, run, label) }),
+    })
   }
 
   // The way that the game suggests: an easier course first, then its rooms.

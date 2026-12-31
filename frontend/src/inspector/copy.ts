@@ -12,7 +12,7 @@ const en = {
   title: 'Neural network',
   champion: 'Saved champion', generation: (n: number, of: number) => `Generation ${n} of ${of}`,
   lifetime: (n: number) => `${n} lifetime generation${n === 1 ? '' : 's'}`, rank: (n: number) => `First of ${n} pilots`,
-  winner: 'This pilot had the best training score once the whole generation had flown. The pilots in Group view can be different ones.',
+  winner: 'This pilot had the best training score once the whole generation had flown, or won the level’s final exam. The pilots in Group view can be different ones.',
 
   empty: 'No champion saved yet', emptyIdle: 'Start training. The first complete generation keeps its best pilot, and you can explore its network here.',
   emptyTraining: 'The first one appears here once this generation finishes.',
@@ -26,6 +26,7 @@ const en = {
   retry: 'Try again',
   moved: 'The save changed while this champion was being read', movedNote: 'A newer generation is ready.', read: 'Read the newer champion',
   newer: (next: string, now: string) => `A newer champion is ready, from lifetime generation ${next}. You’re still viewing the one from ${now}.`,
+  examined: 'The final exam picked another champion. You’re still viewing the one from before it.',
   newerFailed: 'The newer champion couldn’t be read. You can try again.',
   refresh: 'View the newer champion', refreshing: 'Reading…',
 
@@ -166,7 +167,7 @@ const en = {
   bar: (low: string, high: string, n: string, share: string) => `${low} to ${high}: ${n} (${share})`, startRange: 'Start range', chart: 'Distribution',
 
   results: 'How this champion flew', resultsNote: 'The weights show how Pip decides. Only flights show how well she does.', scoreCaveat: 'Each generation flies three new training caves, so scores from two generations don’t measure improvement.', testCaveat: (n: string) => `Both champions fly the same test caves, which stay out of training. ${n} caves are still a small sample.`,
-  best: 'Best training score', median: 'Median training score', scoreNote: (n: string) => `Three training caves, ${n} pilots`,
+  best: 'Best score in this generation', median: 'Median score in this generation', scoreNote: (n: string) => `Three training caves, ${n} pilots`,
   tests: (n: number) => `Finishes on ${n} test caves`, validation: (n: number) => `Finishes on ${n} validation caves`,
   pilots: { here: 'This champion', first: 'This level’s first champion', previous: 'Previous level’s champion', starting: 'Starting population' },
   finishedOf: { tests: 'test caves finished', validation: 'validation caves finished' }, versus: (who: string, n: string, of: string) => `${who}: ${n} / ${of} on the same caves`,
@@ -179,6 +180,7 @@ const en = {
     course: 'Course', network: 'Network', sigma: 'Mutation strength',
   },
   rankFact: (n: number) => `1 of ${n}, by training score over three caves`, rankNote: 'If scores tie, the engine keeps the pilot that comes first in its order.',
+  examFact: (n: number) => `1 of ${n}, winner of the final exam`, examNote: (pilots: number, caves: number) => `The ${pilots} pilots with the best training scores flew ${caves} more caves. If scores tie, the engine keeps the one who did better in training.`,
   saveFact: (revision: number, date: string) => `Revision ${revision}, ${date}`,
   storage: { browser: 'Saved in this browser', unverified: 'Check this save in the Bot panel', saving: 'Being saved now', tab: 'In this tab only, not saved', replaced: 'Replaced by a newer champion, still shown here' },
   scrolling: (n: number) => `Scrolling cave, ${n} screens`, rooms: (n: number) => `Vertical cave, ${n} rooms`, room: 'Single room',
@@ -202,7 +204,7 @@ const fr: typeof en = {
   title: 'Réseau de neurones',
   champion: 'Champion enregistré', generation: (n, of) => `Génération ${n} sur ${of}`,
   lifetime: n => `${n} génération${n === 1 ? '' : 's'} au total`, rank: n => `Premier sur ${n} pilotes`,
-  winner: 'Ce pilote a obtenu le meilleur score d’entraînement une fois tous les vols de la génération terminés. La vue Groupe peut montrer d’autres pilotes.',
+  winner: 'Ce pilote a obtenu le meilleur score d’entraînement une fois tous les vols de la génération terminés, ou a remporté l’examen final du niveau. La vue Groupe peut montrer d’autres pilotes.',
 
   empty: 'Aucun champion enregistré', emptyIdle: 'Lancez l’entraînement. La première génération complète garde son meilleur pilote, dont vous pourrez explorer le réseau ici.',
   emptyTraining: 'Le premier apparaîtra ici à la fin de cette génération.',
@@ -216,6 +218,7 @@ const fr: typeof en = {
   retry: 'Réessayer',
   moved: 'La sauvegarde a changé pendant la lecture de ce champion', movedNote: 'Une génération plus récente est prête.', read: 'Lire le nouveau champion',
   newer: (next, now) => `Un champion plus récent est prêt, issu de la génération ${next} au total. Vous consultez toujours celui de la génération ${now}.`,
+  examined: 'L’examen final a désigné un autre champion. Vous consultez toujours celui d’avant l’examen.',
   newerFailed: 'Le nouveau champion n’a pas pu être lu. Vous pouvez réessayer.',
   refresh: 'Voir le nouveau champion', refreshing: 'Lecture…',
 
@@ -356,7 +359,7 @@ const fr: typeof en = {
   bar: (low, high, n, share) => `De ${low} à ${high} : ${n} (${share})`, startRange: 'Intervalle de départ', chart: 'Répartition',
 
   results: 'Les vols de ce champion', resultsNote: 'Les poids montrent comment Pip décide. Seuls les vols montrent ses résultats.', scoreCaveat: 'Chaque génération vole dans trois nouvelles grottes d’entraînement. Les scores de deux générations ne mesurent donc pas un progrès.', testCaveat: n => `Les deux champions volent dans les mêmes grottes de test, exclues de l’entraînement. ${n} grottes restent un petit échantillon.`,
-  best: 'Meilleur score d’entraînement', median: 'Score d’entraînement médian', scoreNote: n => `Trois grottes d’entraînement, ${n} pilotes`,
+  best: 'Meilleur score de cette génération', median: 'Score médian de cette génération', scoreNote: n => `Trois grottes d’entraînement, ${n} pilotes`,
   tests: n => `Arrivées sur ${n} grottes de test`, validation: n => `Arrivées sur ${n} grottes de validation`,
   pilots: { here: 'Ce champion', first: 'Premier champion du niveau', previous: 'Champion du niveau précédent', starting: 'Population de départ' },
   finishedOf: { tests: 'grottes de test terminées', validation: 'grottes de validation terminées' }, versus: (who, n, of) => `${who} : ${n} / ${of} dans les mêmes grottes`,
@@ -369,6 +372,7 @@ const fr: typeof en = {
     course: 'Parcours', network: 'Réseau', sigma: 'Force de mutation',
   },
   rankFact: n => `1er sur ${n}, selon le score d’entraînement sur trois grottes`, rankNote: 'En cas d’égalité, le moteur garde le pilote qui vient en premier dans son ordre.',
+  examFact: n => `1er sur ${n}, vainqueur de l’examen final`, examNote: (pilots, caves) => `Les ${pilots} pilotes avec les meilleurs scores d’entraînement ont volé dans ${caves} grottes de plus. En cas d’égalité, le moteur garde celui qui a fait mieux à l’entraînement.`,
   saveFact: (revision, date) => `Révision ${revision}, ${date}`,
   storage: { browser: 'Enregistrée dans ce navigateur', unverified: 'À vérifier dans le panneau Bot', saving: 'Enregistrement en cours', tab: 'Dans cet onglet uniquement, non enregistrée', replaced: 'Remplacée par celle d’un champion plus récent, toujours affichée ici' },
   scrolling: n => `Grotte défilante, ${n} écrans`, rooms: n => `Grotte verticale, ${n} salles`, room: 'Salle unique',

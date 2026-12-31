@@ -28,6 +28,8 @@ async function trained(page, rooms, rounds) {
       dock?.dataset.phase === 'done' && dock.dataset.generation === String(rounds)
   }, { rooms, rounds }, { timeout: 60_000 })
   await saved(page)
+  // The final exam flies through rooms too, and Results keeps its count.
+  assert.match(await page.getByTestId('exam-record').textContent(), /^\d+ \/ 16$/)
 }
 
 const describes = (page, text) => page.waitForFunction(text =>

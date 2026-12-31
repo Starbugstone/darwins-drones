@@ -266,6 +266,13 @@ async function sameChoices(page, run, cards = !run.choices) {
   return sheet
 }
 
+// Results keeps the count of the final exam, also when its panel is closed.
+async function examRecord(page) {
+  const record = await page.getByTestId('exam-record').textContent()
+  assert.match(record, /^\d+ \/ 16$/)
+  return record
+}
+
 // Seeds have separate roles. Their values can coincide by chance.
 async function trainingReport(page, fr, job) {
   const completed = await generation(page)
@@ -275,6 +282,7 @@ async function trainingReport(page, fr, job) {
     const level = page.locator('.results-panel .level')
     assert.equal(await level.getByRole('heading').innerText(), fr ? 'Ce niveau' : 'This level')
     assert.equal(await level.getByTestId('run-seed').getAttribute('data-seed'), String(job.trainingSeed))
+    if (job.examined) job.exam = await examRecord(page)
     assert.deepEqual(await level.locator('dl').evaluate(namedFields), {
       [fr ? 'Générations terminées' : 'Generations complete']: completed + ' / ' + job.rounds,
       [fr ? 'Graine (entraînement)' : 'Seed (training)']: String(job.trainingSeed),
@@ -287,7 +295,12 @@ async function trainingReport(page, fr, job) {
   const seed = report.getByTestId('run-seed')
   assert(await seed.isVisible())
   assert.equal(await seed.getAttribute('data-seed'), String(job.trainingSeed))
-  assert.equal((await report.locator('p').innerText()).split('\n')[0], completed + '/' + job.rounds + ' ' + line)
+  assert.equal((await report.locator('p').first().innerText()).split('\n')[0], completed + '/' + job.rounds + ' ' + line)
+  if (job.examined) {
+    job.exam = await report.getByTestId('exam-result').innerText()
+    assert.match(job.exam, fr ? /^Examen final\u00a0: \d+ grottes? réussies? sur 16$/ : /^Final exam: \d+ of 16 caves finished$/)
+    assert.equal(parseInt(await examRecord(page), 10), Number(job.exam.match(/\d+/)[0]))
+  }
   job.result = await report.innerText()
 }
 
@@ -306,6 +319,7 @@ async function finished(page, run, job, conflict = false) {
     assert.equal(savedSeed(await bot(page, 'origin').innerText(), run.fr), job.trainingSeed)
   } else {
     await page.getByRole('heading', { name: run.fr ? 'Entraînement terminé' : 'Training complete', exact: true }).waitFor()
+    job.examined = true
     await trainingReport(page, run.fr, job)
   }
   assert.equal((await history(page)).length, job.rounds)
@@ -1661,8 +1675,9 @@ async function inspectReplay(page, { fr }, { inherited = false, earlier = false,
       ?? [...label.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.data).join('').trim()))
   const recorded = Number(recent.match(/(\d+)$/)?.[1])
   assert(recorded > 0 && (earlier ? recorded < completed : recorded === completed), recent + ' vs ' + completed)
+  // The last generation has a second recording if the final exam changed its champion.
   const tape = await page.evaluate(generation =>
-    window.journeyRoute.comparisons.find(record => record.generation === generation), recorded)
+    window.journeyRoute.comparisons.findLast(record => record.generation === generation), recorded)
   assert(tape, 'Missing worker recording for generation ' + recorded)
   const cave = fr ? 'Même grotte inédite #' + tape.seed + ' (graine de la grotte)'
     : 'Same unseen cave #' + tape.seed + ' (cave seed)'
@@ -2888,6 +2903,10 @@ async function finalOutcomes(page, run) {
   return { scores: await history(page), ...replay, description: replay.description.replace(/ Screen \d\/\d\.$/, '') }
 }
 
+// The recordings of the last generation: its champion, then the winner of the final exam if she is another pilot.
+const lastRecordings = (page, generation) => page.evaluate(generation =>
+  window.journeyRoute.comparisons.filter(record => record.generation === generation), generation)
+
 async function loadedBot(page, expected) {
   assert.deepEqual(await checkpoint(page), expected)
   await replacementNotice(page, false, expected.scores.length === expected.rounds)
@@ -2895,6 +2914,9 @@ async function loadedBot(page, expected) {
   // Saved scores survive a reload or selection. Replay tapes are session-only.
   assert(await page.getByTestId('compare').isDisabled())
   assert.equal(await page.getByTestId('training-performance').count(), 0)
+  // The result of the final exam comes from the save. An unfinished level has none.
+  if (expected.scores.length === expected.rounds) await examRecord(page)
+  else assert.equal(await page.getByTestId('exam-record').count(), 0)
   await record(page, async () => {
     assert.equal(await page.locator('table.comparison').count(), 0)
     assert.equal(await page.locator('.activity .readings').count(), 0)
@@ -2974,6 +2996,8 @@ async function recover(page, run, first) {
     assert.deepEqual(scores.slice(0, priorScores.length), priorScores)
     assert.equal(await bot(restored, 'resume').count(), 0)
     run.recoveredOutcomes = await finalOutcomes(restored, run)
+    run.recoveredRecordings = await lastRecordings(restored, rounds)
+    assert([1, 2].includes(run.recoveredRecordings.length))
     await timeline(restored).press('End')
     const completed = rounds - priorScores.length
     run.resumedDetails = await runDetails(restored, run, {
@@ -2997,7 +3021,12 @@ async function recover(page, run, first) {
   await finished(page, run, job, true)
   await graphicsOff(page, run)
   run.controlOutcomes = await finalOutcomes(page, run)
-  assert.deepEqual(run.controlOutcomes, run.recoveredOutcomes)
+  // This tab can't save the last generation, so it stops before the final exam. Up to there both tabs must agree in full.
+  const [champion, ...examined] = run.recoveredRecordings
+  assert.deepEqual(await lastRecordings(page, rounds), [champion])
+  assert.deepEqual(run.controlOutcomes.scores, run.recoveredOutcomes.scores)
+  // The recovered tab shows another pilot only if she won the exam.
+  if (!examined.length) assert.deepEqual(run.controlOutcomes, run.recoveredOutcomes)
   // Only discard the stale test copy after comparing it with the saved one.
   const leave = dialog => {
     if (dialog.type() === 'beforeunload') return dialog.accept()
@@ -3074,9 +3103,10 @@ async function retryCheckpoint(page, run, first) {
   await page.evaluate(failBotOperation, 'full')
   const { job } = await start(page, run, 16, 1)
   await finished(page, run, job)
+  // The level saves before its final exam and after it. Neither save finds room, so the warning has to stay.
+  await page.waitForFunction(() => window.journeyStorageFault?.refused.includes('after the exam'))
   const notice = page.getByTestId('save-notice')
-  await notice.waitFor()
-  assert.equal(await notice.getAttribute('data-reason'), 'quota')
+  await notice.and(page.locator('[data-reason=quota]')).waitFor()
   assert.match(await notice.getByRole('alert').innerText(), /Storage full.*close or reload.*lose it/)
   await button(notice, 'Open Bot').press('Enter')
   await notice.waitFor({ state: 'hidden' })
@@ -3085,6 +3115,7 @@ async function retryCheckpoint(page, run, first) {
   await retry.waitFor()
   run.saveFault = await page.evaluate(() => window.journeyStorageFault)
   assert.equal(run.saveFault.error, 'QuotaExceededError')
+  assert.deepEqual([...new Set(run.saveFault.refused)], ['before the exam', 'after the exam'])
   assert(await retry.isEnabled() && await bot(page, 'unsaved').isVisible())
   assert.equal(await bot(page, 'unsaved').getAttribute('role'), 'alert')
   assert.equal(await bot(page, 'status').getAttribute('data-state'), 'tab')

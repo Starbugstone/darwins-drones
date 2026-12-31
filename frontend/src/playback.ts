@@ -57,9 +57,12 @@ export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref
     },
   })
   const replayGeneration = computed(() => pinned.value?.generation ?? session.replayGeneration)
-  const earlierReplay = computed(() => replayGeneration.value < (session.snapshot?.generation ?? 0))
-  const pendingReplayGeneration = computed(() => pinned.value && session.replayGeneration > pinned.value.generation
-    ? session.replayGeneration : undefined)
+  // The final exam can record a newer pair of the same generation, so compare the pairs themselves.
+  const pendingReplayGeneration = computed(() => {
+    const newest = session.snapshot?.comparison
+    return pinned.value && newest && newest !== pinned.value.pair ? session.replayGeneration : undefined
+  })
+  const earlierReplay = computed(() => replayGeneration.value < (session.snapshot?.generation ?? 0) || !!pendingReplayGeneration.value)
   // Activity reads commands and memory from the displayed pair, while its
   // progress, training scores and validation continue to follow the worker.
   const activitySnapshot = computed(() => {
@@ -70,7 +73,7 @@ export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref
 
   function loadLatestComparison() {
     const pair = session.snapshot?.comparison
-    if (!pair || session.replayGeneration <= (pinned.value?.generation ?? 0)) return
+    if (!pair || pair === pinned.value?.pair) return
     pinned.value = { pair, generation: session.replayGeneration }
     timeMs.value = 0
   }

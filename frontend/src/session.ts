@@ -1,7 +1,7 @@
 import { computed, ref, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
 import { startTraining, type TrainingMemory, type TrainingSession } from './runtime'
-import { defaultConfig, defaultVisible, type Config, type Pace, type Snapshot } from './types'
+import { defaultConfig, defaultVisible, examAhead, type Config, type Pace, type Snapshot } from './types'
 import * as storage from './bot-store'
 import { botName, compact, createMemory, newBotId, plainConfig, screensFor, type MemoryView } from './bot-ui/memory'
 import { namedLook, sameAppearance } from './bot-ui/look'
@@ -187,6 +187,11 @@ export const useSession = defineStore('session', () => {
     if (update.summary && update.generation > (history.value.at(-1)?.generation ?? 0)) {
       history.value = [...history.value, compact(update)]
     }
+    const last = history.value.at(-1)
+    if (update.exam?.finishes !== undefined && last?.generation === update.generation) {
+      const { exam, validation = last.validation } = update
+      history.value = [...history.value.slice(0, -1), { ...last, exam, validation }]
+    }
   }
 
   function receive(update: Snapshot) {
@@ -201,8 +206,11 @@ export const useSession = defineStore('session', () => {
       summary: update.summary ?? snapshot.value?.summary,
       comparison: update.comparison ?? snapshot.value?.comparison,
     }
-    if (update.done) finish('done')
+    if (update.done && !examAhead(update)) finish('done')
   }
+
+  /** The level is complete, but its final exam isn't. Without the exam, the champion of the last generation stays. */
+  const examining = computed(() => active.value && !!snapshot.value?.done)
 
   async function start(settings: Config, mode: 'continue' | 'resume' = 'continue') {
     if (active.value || !canStart.value) return
@@ -232,15 +240,20 @@ export const useSession = defineStore('session', () => {
       const levelSeed = recovery?.seed ?? newSeed(prior?.seed)
       seed.value = levelSeed
       let checkpoint = recovery?.generation ?? 0
+      let examSaved = false
       const memoryOptions: TrainingMemory = {
         from: prior && { mode, bytes: prior.bytes, generation: recovery?.generation ?? 0 },
         onCheckpoint(bytes, update) {
-          if (token !== revision || !plan.value || !update.summary || update.generation <= checkpoint) return
+          const examined = update.exam?.finishes !== undefined
+          if (token !== revision || !plan.value || !(examined || update.summary && update.generation > checkpoint)) return
+          // Without a new champion the exam changes no pilot. Keep the same copy, so that no page takes it for a newer one.
+          const same = examined && !update.comparison && update.generation === checkpoint ? library.current()?.bytes : undefined
           checkpoint = update.generation
+          examSaved = examined
           rememberSummary(update)
-          brain.record(bytes, update.comparison)
+          if (!same) brain.record(bytes, update.comparison ?? (examined ? snapshot.value?.comparison : undefined))
           library.write({
-            id, name: label, look: look.value, bytes, seed: levelSeed, config: plan.value,
+            id, name: label, look: look.value, bytes: same ?? bytes, seed: levelSeed, config: plan.value,
             generation: update.generation, total: origin.value + update.generation,
             done: update.done, history: history.value, size: bytes.byteLength,
             revision: memory.value.selected?.revision ?? 0, updated: Date.now(),
@@ -251,10 +264,16 @@ export const useSession = defineStore('session', () => {
         update => {
           if (token !== revision) return
           if (update.summary) checkpointMissed.value = checkpoint !== update.generation
+          // The save from before the exam still has the right champion unless another pilot won.
+          else if (update.exam?.finishes !== undefined) checkpointMissed.value = !examSaved && (checkpointMissed.value || !!update.comparison)
           receive(update)
         },
         message => {
           if (token !== revision) return
+          if (examining.value) {
+            console.warn('The final exam stopped. The champion of the last generation stays. ' + message)
+            return finish('done')
+          }
           finish('failed', message)
           if (prior && incompatibleSave.value) {
             plan.value = undefined
@@ -300,7 +319,7 @@ export const useSession = defineStore('session', () => {
   }
 
   function cancel() {
-    if (active.value) finish('cancelled')
+    if (active.value) finish(examining.value ? 'done' : 'cancelled')
   }
 
   return {

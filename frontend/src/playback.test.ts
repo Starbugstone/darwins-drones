@@ -544,6 +544,21 @@ it('holds both pilots, commands and time through a pause, a seek and the final u
   expect(view.playing.value).toBe(false)
 })
 
+it('offers the replay of an exam winner beside the one from the same generation', async () => {
+  const { view, first, send } = setup()
+  const winner = pair(800, 90)
+  expect(view.earlierReplay.value).toBe(false)
+  send(2, winner, true)
+  await nextTick()
+  expect(view.comparison.value).toBe(first)
+  expect(view.earlierReplay.value).toBe(true)
+  expect(view.pendingReplayGeneration.value).toBe(2)
+  view.loadLatestComparison()
+  expect(view.comparison.value).toBe(winner)
+  expect(view.earlierReplay.value).toBe(false)
+  expect(view.pendingReplayGeneration.value).toBeUndefined()
+})
+
 it('plays the selected tape to its own end at quarter speed and returns to live data in group view', async () => {
   const { view, first, session, send, tick, queued } = setup()
   view.speed.value = .25

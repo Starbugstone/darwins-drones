@@ -19,6 +19,9 @@ type Ready = Readonly<{
 }>
 export type InspectionState = Ready | { status: 'idle' | 'loading' | 'unavailable' | 'changed' | 'incompatible' | 'error' }
 
+/** The final exam can pick another champion from the generation that was already saved. */
+const examined = ({ history }: BotMeta) => history.at(-1)?.exam?.finishes !== undefined
+
 export function useBrainInspection(open: () => boolean) {
   const session = useSession()
   const active = ref(false)
@@ -114,7 +117,7 @@ export function useBrainInspection(open: () => boolean) {
         state.value = updated
           ? Object.freeze({ ...current, bot: updated, storage: storage() })
           : { status: 'error' }
-      } else if (bot.total > current.bot.total) {
+      } else if (bot.total > current.bot.total || bot.total === current.bot.total && examined(bot) && !examined(current.bot)) {
         const progress = changed || !inTab ? 'waiting' : current.newer?.state ?? 'waiting'
         newer(current, bot, progress)
       } else clear('changed')

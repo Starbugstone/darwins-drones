@@ -8,6 +8,7 @@ use crate::score::Score;
 pub(super) const COURSES: usize = 3;
 pub(super) const VALIDATE_EVERY: usize = 10;
 pub(super) const TEST_COURSES: usize = 8;
+pub(super) const EXAM_COURSES: usize = 16;
 
 // SplitMix64. Never share draws between the course schedule and reproduction.
 pub(super) struct Random(pub(super) u64);
@@ -17,7 +18,7 @@ impl Random {
         Self(u64::from(seed))
     }
 
-    fn next(&mut self) -> u32 {
+    pub fn next(&mut self) -> u32 {
         self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
         let mut x = self.0;
         x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
@@ -41,6 +42,7 @@ pub(super) struct Caves {
     pub validation: Vec<[u32; COURSES]>,
     pub replay: u32,
     pub test: [u32; TEST_COURSES],
+    pub exam: [u32; EXAM_COURSES],
 }
 
 impl Caves {
@@ -70,6 +72,7 @@ impl Caves {
                 .collect(),
             replay: stream(3)(0),
             test: std::array::from_fn(stream(4)),
+            exam: std::array::from_fn(stream(5)),
         }
     }
 }
@@ -190,19 +193,21 @@ mod tests {
             assert_eq!(full.validation[..1], short.validation);
             assert_eq!(full.replay, short.replay);
             assert_eq!(full.test, short.test);
+            assert_eq!(full.exam, short.exam);
             let mut used = BTreeSet::new();
             for (tag, seeds) in [
                 (1, full.training.as_flattened()),
                 (2, full.validation.as_flattened()),
                 (3, std::slice::from_ref(&full.replay)),
                 (4, full.test.as_slice()),
+                (5, full.exam.as_slice()),
             ] {
                 for &s in seeds {
                     assert_eq!(s >> 28, tag);
                     assert!(used.insert(s));
                 }
             }
-            assert_eq!(used.len(), 339);
+            assert_eq!(used.len(), 355);
         }
         assert_ne!(Caves::new(0, 1).training, Caves::new(1, 1).training);
     }

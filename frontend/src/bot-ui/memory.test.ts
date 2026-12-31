@@ -655,6 +655,30 @@ it('keeps a different draft and the original local checkpoint when a retry finis
   expect(saves.get(id)).toMatchObject({ revision: 1, bytes: Uint8Array.of(21) })
 })
 
+it.each([true, false])('tries a failed save again when the final exam ends (new champion: %s)', async changed => {
+  saves.set('a', record('a', 8))
+  const session = useSession()
+  await session.chooseBot()
+  vi.mocked(saveBot).mockRejectedValueOnce(new DOMException('Full', 'QuotaExceededError'))
+  session.start(config)
+  const exam = { pilots: 16, caves: 16, flown: 0 }
+  const send = (update: Snapshot, marker?: number) => {
+    const [, , receive, , memory] = start.mock.lastCall!
+    if (marker) memory!.onCheckpoint(Uint8Array.of(marker), update)
+    receive(update)
+  }
+  const last = { ...step(config.generations, true), exam }
+  send(last, 11)
+  await vi.waitFor(() => expect(session.memory.issue).toBe('quota'))
+  const { summary: _, ...progress } = last
+  send({ ...progress, exam: { ...exam, flown: 3 } })
+  expect(saveBot).toHaveBeenCalledOnce()
+  const comparison = changed ? {} as Snapshot['comparison'] : undefined
+  send({ ...progress, comparison, exam: { ...exam, flown: 16, finishes: 9 } }, 12)
+  await vi.waitFor(() => expect(session.memory.status).toBe('saved'))
+  expect(saves.get('a')).toMatchObject({ done: true, bytes: Uint8Array.of(changed ? 12 : 11), history: [{ exam: { finishes: 9 } }] })
+})
+
 it('recovers the latest queued save and edits once, even if a retry is pressed twice', async () => {
   saves.set('a', record('a', 8))
   const session = useSession()

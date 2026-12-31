@@ -121,8 +121,9 @@ export async function olderFormat(page, id) {
 // One failure, on the actual read or write. In particular, do not consume
 // the quota fault on the admission transaction before the worker starts.
 // `fillBotStorage` below covers that one.
-// A later level's save that finds no room tries again without the first brain. For 'full', every such
-// write therefore fails until the page sets journeyRoom.
+// A later level's save that finds no room tries again without the first brain, and a level saves again
+// after its final exam. For 'full', every write therefore fails, in the page and in its save worker,
+// until the page sets journeyRoom.
 export function failBotOperation(fault) {
   if (location.protocol !== 'file:' || window !== window.top) return
   const full = fault === 'full', mode = full ? 'readwrite' : fault
@@ -135,10 +136,14 @@ export function failBotOperation(fault) {
     const target = writing ? this.name === 'bots' :
       this.name === 'checkpoints' && Array.isArray(key) && key.length === 1 && key[0] === 'guest-slot'
     if (target && tx.db.name === 'darwins-drones-bots' && tx.mode === mode && !(full && window.journeyRoom)) {
-      if (!full) IDBObjectStore.prototype[method] = original
-      window.journeySaveFault = false
+      if (!full) {
+        IDBObjectStore.prototype[method] = original
+        window.journeySaveFault = false
+      }
       const error = writing ? 'QuotaExceededError' : 'InvalidStateError'
-      window.journeyStorageFault = { mode, store: this.name, method, error }
+      const refused = window.journeyStorageFault?.refused ?? []
+      if (full) refused.push(key.history.at(-1).exam ? 'after the exam' : 'before the exam')
+      window.journeyStorageFault = { mode, store: this.name, method, error, ...(full && { refused }) }
       throw new DOMException('Offline journey storage test', error)
     }
     return original.call(this, key, ...rest)

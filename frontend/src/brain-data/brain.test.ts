@@ -315,6 +315,39 @@ it('leaves the older champion marked as replaced when the newer metadata cannot 
   session.cancel()
 })
 
+it.each([true, false])('keeps the open champion and offers the winner of the final exam (new champion: %s)', async changed => {
+  const { session, open, state, refresh } = mount()
+  await session.chooseBot('')
+  session.start({ ...config, generations: 1 })
+  open.value = true
+  const exam = { pilots: 16, caves: 16, flown: 0 }
+  const last = { ...snapshot(1), done: true, exam }
+  deliver(workers[0], { snapshot: last, checkpoint: Uint8Array.of(7) })
+  await nextTick()
+  const first = { ...champion(), generations: 1, seed: session.seed }
+  deliver(workers[1], { champion: JSON.stringify(first) })
+  expect(state.value).toMatchObject({ status: 'ready', bot: { total: 1 } })
+
+  const { summary: _, ...progress } = last
+  for (let flown = 1; flown < 16; flown++) deliver(workers[0], { snapshot: { ...progress, exam: { ...exam, flown } } })
+  const winner = changed ? comparison : undefined
+  deliver(workers[0], { snapshot: { ...progress, comparison: winner, exam: { ...exam, flown: 16, finishes: 13 } }, checkpoint: Uint8Array.of(8) })
+  await nextTick()
+  expect(session.phase).toBe('done')
+  expect(state.value).toMatchObject({ status: 'ready', champion: first })
+  if (!changed) {
+    // The same champion passed it. Her page stays as it is, with the result.
+    expect(state.value).not.toHaveProperty('newer')
+    expect(state.value).toMatchObject({ bot: { history: [{ exam: { finishes: 13 } }] } })
+    return
+  }
+  expect(state.value).toMatchObject({ storage: 'replaced', newer: { generation: 1, total: 1, state: 'waiting' } })
+  refresh()
+  deliver(workers[2], { champion: JSON.stringify({ ...first, sigma: Math.fround(.03) }) })
+  expect(state.value).toMatchObject({ status: 'ready', champion: { sigma: Math.fround(.03) }, bot: { total: 1 } })
+  expect(state.value).not.toHaveProperty('newer')
+})
+
 function run(ms: number) {
   const frames = [0, ms].map(t => ({
     t, x: 2, y: 1, a: 0, hp: t ? 0 : 100, memory: Array(memoryCells).fill(0),

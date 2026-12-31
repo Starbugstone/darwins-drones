@@ -15,7 +15,7 @@ export function useLesson() {
   const state = shallowRef<LessonState>({ status: 'loading' })
   const open = ref(true)
   /** The bot and save on the page. */
-  let shown: { id: string, key: symbol } | undefined
+  let shown: { id: string, key: symbol, exam?: number } | undefined
   let pending: AbortController | undefined
 
   const showSample = (reason: Reason) => {
@@ -32,7 +32,9 @@ export function useLesson() {
     if (session.memory.status === 'loading' || (!bot && guest.status === 'checking')) return void (state.value = { status: 'loading' })
     if (!bot) return showSample(guest.status === 'blocked' || session.memory.status === 'failed' ? 'unread' : 'new')
     if (!key) return showSample('unread')
-    if (state.value.status === 'own' && shown?.id === bot.id && shown.key === key) return
+    // An exam that the same champion wins changes her results but not her save.
+    const exam = bot.history.at(-1)?.exam?.finishes
+    if (state.value.status === 'own' && shown?.id === bot.id && shown.key === key && shown.exam === exam) return
     if (shown?.id !== bot.id) state.value = { status: 'loading' }
     const request = pending = new AbortController()
     const { history } = bot
@@ -42,7 +44,7 @@ export function useLesson() {
       if (result.status !== 'ready' || !result.replay) return showSample('unread')
       // Her drawings show one screen after another. Shafts and U-turns don't fit in them yet.
       if ('level' in result.replay.current) return showSample('rooms')
-      shown = { id: bot.id, key }
+      shown = { id: bot.id, key, exam }
       state.value = { status: 'own', lesson: makeLesson(result.champion, result.replay, history) }
     }, true)
   }

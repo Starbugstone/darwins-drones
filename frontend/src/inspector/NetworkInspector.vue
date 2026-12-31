@@ -63,7 +63,7 @@ const message = computed(() => {
     <div role="status" data-testid="network-status" :data-state="state.status">
       <div v-if="ready?.newer" class="newer">
         <p>
-          {{ text.newer(fmt.whole(ready.newer.total), fmt.whole(ready.bot.total)) }}
+          {{ ready.newer.total === ready.bot.total ? text.examined : text.newer(fmt.whole(ready.newer.total), fmt.whole(ready.bot.total)) }}
           <template v-if="ready.newer.state === 'failed'">{{ text.newerFailed }}</template>
         </p>
         <!-- Stays focusable while it reads, so keyboard focus is not lost. -->
