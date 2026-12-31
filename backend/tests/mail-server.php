@@ -10,6 +10,7 @@
  *   content 451         it takes the whole email, then refuses it with this number
  *   hang                it takes the whole email, then says nothing
  *   break               it takes the whole email, then closes the connection
+ *   late break          the same, but its first word comes after two seconds
  */
 [, $address, $certificate, $user, $password] = $argv;
 $server = stream_socket_server($address, context: stream_context_create(['ssl' => ['local_cert' => $certificate]]));
@@ -19,6 +20,7 @@ while (true) {
     }
     $mode = is_file("$certificate.mode") ? file_get_contents("$certificate.mode") : '';
     [$refuses, $code] = preg_match('/^(sign-in|recipient|content) (\d{3})$/', ctype_digit($mode) ? "sign-in $mode" : $mode, $words) ? [$words[1], $words[2]] : ['', ''];
+    'late break' === $mode && sleep(2);
     @fwrite($visitor, "220 mail\r\n");
     while ($line = @fgets($visitor)) {
         [$command, $rest] = explode(' ', trim($line), 2) + [1 => ''];
@@ -44,7 +46,7 @@ while (true) {
             if ('hang' === $mode) {
                 fgets($visitor); // Until the other side gives up.
             }
-            if (\in_array($mode, ['hang', 'break'], true)) {
+            if (\in_array($mode, ['hang', 'break', 'late break'], true)) {
                 break;
             }
             @fwrite($visitor, 'content' === $refuses ? "$code not this one: ".trim(explode("\r\n\r\n", $email)[1])."\r\n" : "250 ok\r\n");

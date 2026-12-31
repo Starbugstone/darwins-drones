@@ -373,10 +373,16 @@ final class EmailsTest extends OnAHost
         for ($i = 0; $i < 6; ++$i) {
             ($players[] = self::visitor())->signUp();
         }
-        $jobs = array_map(static fn () => proc_open(self::job(), [1 => ['file', '/dev/null', 'w']], $pipes, self::$site.'/releases/one'), range(1, 4));
-        self::assertSame([0, 0, 0, 0], array_map(proc_close(...), $jobs));
+        self::assertSame([0, 0, 0, 0], self::workAtOnce(4));
         self::assertSame(array_fill(0, 6, 1), array_map(static fn (Browser $player) => \count(self::emailsTo($player)), $players));
         self::assertSame([], self::waiting());
+
+        // Both know of this email before either gets to send it. The first can't tell whether it arrived.
+        ($player = self::visitor())->signUp();
+        self::$server->behave('late break');
+        self::assertEqualsCanonicalizing([1, 0], self::workAtOnce(2));
+        self::assertCount(1, self::emailsTo($player));
+        self::assertSame([[0, 1]], self::waiting());
     }
 
     /** Otherwise false sign-ups could use up the hour, and no player could get a new password. */
@@ -484,6 +490,12 @@ final class EmailsTest extends OnAHost
         self::assertSame($expected, proc_close($job), $text);
 
         return $text;
+    }
+
+    /** @return list<int> the exit codes */
+    private static function workAtOnce(int $jobs): array
+    {
+        return array_map(proc_close(...), array_map(static fn () => proc_open(self::job(), [1 => ['file', '/dev/null', 'w']], $pipes, self::$site.'/releases/one'), range(1, $jobs)));
     }
 
     /** @return list<array{id: string, subject: string, head: string, text: string}> */
