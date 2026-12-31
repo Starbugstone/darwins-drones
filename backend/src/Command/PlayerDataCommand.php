@@ -66,9 +66,15 @@ final class PlayerDataCommand
             return [false, 'No account has this address. If you copied it, type it by hand, because it can hold a space that nobody sees. A sign-up that nobody confirmed goes by itself after a day.'];
         }
         [$email, $shown] = [$player->getUserIdentifier(), $player->getId()];
+        $data = $this->data->export($player);
+        // Nobody can read a brain, and one fills the whole Terminal.
+        foreach ($data['attempts'] as &$attempt) {
+            $attempt['brain'] = null === $attempt['brain'] ? null : 'Left out here. The download on the account page has it.';
+        }
         $output->writeln([
-            json_encode($this->data->export($player), \JSON_PRETTY_PRINT | \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_THROW_ON_ERROR),
+            json_encode($data, \JSON_PRETTY_PRINT | \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_THROW_ON_ERROR),
             '',
+            ...array_filter(array_column($data['attempts'], 'brain')) ? ["The brains of the player's bots are left out. Only the player can download them, on the account page."] : [],
             "The number for this player is {$this->number($player)}. Ask the player for it, as the list in docs/opening-accounts.md says.",
             "To delete this account for good, type this: delete $email",
         ], OutputInterface::OUTPUT_RAW);

@@ -1,0 +1,447 @@
+<?php
+
+namespace App\Tests;
+
+use App\Account\Role;
+use App\Challenge\Attempts;
+use App\Challenge\Outcome;
+use App\Challenge\Refusal;
+use App\Challenge\Result;
+use App\Entity\Attempt;
+use App\Entity\Player;
+use App\Entity\Race;
+use App\Entity\SignUp;
+use App\Kernel;
+use App\Settings;
+use App\Site;
+use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\Uid\Uuid;
+
+/** The rules of the monthly challenge, with made-up results. Nothing flies here, and no request leads here yet. */
+final class ChallengeTest extends TestCase
+{
+    /** Neither text nor empty, like a real one. */
+    private const FLIGHT = "flight\0\xff'";
+
+    private EntityManagerInterface $entities;
+    private Attempts $attempts;
+    private Race $race;
+    private Player $player;
+    /** @var list<string> the attempts in the order in which they were sent */
+    private array $sent = [];
+
+    protected function setUp(): void
+    {
+        date_default_timezone_set('UTC'); // As on the host. The container has the time of Paris.
+        $kernel = new Kernel('prod', false);
+        $kernel->boot();
+        $this->entities = $kernel->getContainer()->get('doctrine')->getManager();
+        $this->attempts = $this->attempts();
+        $this->race = $this->race('2031-05-01', '2031-06-01');
+        $this->player = $this->player();
+    }
+
+    /** Only this class has races in this database. */
+    protected function tearDown(): void
+    {
+        $this->entities->getConnection()->executeStatement('DELETE FROM race');
+    }
+
+    public function testFiveTriesADayAndFiveMoreFromMidnightOn(): void
+    {
+        $this->fly(self::failed(0), '2031-05-09 23:59:59', answer: true);
+        for ($i = 0; $i < 4; ++$i) {
+            $this->fly(self::failed(0), '2031-05-10 00:00:00');
+        }
+        $this->fly(self::failed(0), '2031-05-10 23:59:58', drone: 'another');
+        self::assertSame(Refusal::NoTriesLeft, $this->send('2031-05-10 23:59:59'));
+        self::assertSame(Refusal::NoTriesLeft, $this->send('2031-05-10 23:59:59', drone: 'another'));
+        self::assertInstanceOf(Attempt::class, $this->send('2031-05-10 12:00:00', player: $this->player()), 'Each player has five.');
+        self::assertInstanceOf(Attempt::class, $this->send('2031-05-11 00:00:00'));
+        self::assertCount(7, $this->rows(), 'A refused one leaves nothing.');
+    }
+
+    /** A second request at the same moment has just used the fifth try, and isn't finished yet. */
+    public function testTwoAtTheSameMomentCantBothBeTheFifth(): void
+    {
+        for ($i = 0; $i < 4; ++$i) {
+            $this->fly(self::failed(0), answer: 0 === $i ? true : null);
+        }
+        $id = bin2hex($this->player->getId()->toBinary());
+        $other = proc_open(['php', '-r', <<<'PHP'
+            $database = new PDO('mysql:host='.getenv('DATABASE_HOST').';dbname='.getenv('DATABASE_NAME'), getenv('DATABASE_USER'), getenv('DATABASE_PASSWORD'));
+            $database->beginTransaction();
+            $database->query("SELECT id FROM player WHERE id = 0x$argv[1] FOR UPDATE")->fetchAll();
+            $database->exec("INSERT INTO attempt (id, race_id, player_id, sent_at, drone, fingerprint, state) SELECT UNHEX(MD5(RAND())), race_id, player_id, sent_at, drone, 'fifth', 'not_saved' FROM attempt WHERE player_id = 0x$argv[1] LIMIT 1");
+            echo "started\n";
+            sleep(1);
+            $database->commit();
+            PHP, $id], [1 => ['pipe', 'w']], $pipes);
+        self::assertSame("started\n", fgets($pipes[1]));
+        self::assertSame(Refusal::NoTriesLeft, $this->send());
+        self::assertSame(0, proc_close($other));
+        self::assertCount(5, $this->rows());
+    }
+
+    /** Its flight would be the same, so it costs no try. The server still knows it after the brain is gone. */
+    public function testTheSameBrainFliesOnlyOnceInARace(): void
+    {
+        $brain = random_bytes(100);
+        $this->fly(self::finished(3000), brain: $brain, answer: true);
+        self::assertSame([$brain, hash('sha256', "pip\0$brain")], [$this->rows()[0]['brain'], $this->rows()[0]['fingerprint']]);
+        $this->fly(self::finished(2000), answer: true);
+        self::assertNull($this->rows()[0]['brain']);
+        self::assertSame(Refusal::SameBrain, $this->send(brain: $brain));
+        self::assertSame(Refusal::SameBrain, $this->send('2031-05-30', brain: $brain));
+        self::assertCount(2, $this->rows());
+        $this->fly(self::finished(3000), brain: $brain, drone: 'another');
+        self::assertInstanceOf(Attempt::class, $this->send(brain: $brain, player: $this->player()), 'Another player can have the same one.');
+        $this->race('2031-06-01', '2031-07-01');
+        self::assertInstanceOf(Attempt::class, $this->send('2031-06-01', brain: $brain));
+    }
+
+    public function testTheNextTryWaitsForTheResultAndForTheAnswer(): void
+    {
+        $attempt = $this->send();
+        self::assertSame(Refusal::StillFlying, $this->send());
+        $this->attempts->record($attempt->id, self::failed(1), self::FLIGHT, self::at('2031-05-10'));
+        self::assertSame(Refusal::AnswerFirst, $this->send());
+        self::assertSame(Refusal::AnswerFirst, $this->send('2031-05-11'), 'The question waits for days.');
+        self::assertTrue($this->attempts->answer($this->player, $attempt->id, false, self::at('2031-05-11')));
+        self::assertInstanceOf(Attempt::class, $this->send('2031-05-11'));
+    }
+
+    public function testNobodyCanEnterWhileTheChallengeIsClosed(): void
+    {
+        foreach (['2031-04-30 23:59:59', '2031-06-01 00:00:00'] as $closed) {
+            self::assertSame(Refusal::Closed, $this->send($closed));
+        }
+        self::assertInstanceOf(Attempt::class, $this->send('2031-05-01 00:00:00'));
+        $last = $this->player();
+        $this->fly(self::failed(0), '2031-05-31 23:59:59', player: $last);
+        $id = $this->send(player: $asked = $this->player())->id;
+        $this->attempts->record($id, self::failed(0), self::FLIGHT, self::at('2031-05-10'));
+
+        // The switch, then that of the accounts. Without a line in the settings, the default counts.
+        foreach ([['1', '0'], ['0', '1'], ['0', '0'], ['1', '2']] as [$accounts, $challenge]) {
+            $this->attempts = $this->attempts($accounts, $challenge);
+            self::assertSame(Refusal::Closed, $this->send(player: $last));
+            self::assertFalse($this->attempts->answer($asked, $id, true, self::at('2031-05-10')));
+        }
+        $this->attempts = new Attempts($this->entities, new Settings('prod', false, '1', [], ['SITE_URL' => ''], new Site('/app')));
+        self::assertSame(Refusal::Closed, $this->send(player: $last));
+        $this->attempts = $this->attempts();
+        self::assertTrue($this->attempts->answer($asked, $id, true, self::at('2031-05-10')), 'The question is still there.');
+    }
+
+    /** Nobody should open two at once. If it happens, everyone still enters the same one. */
+    public function testOfTwoOpenRacesTheLaterOneCounts(): void
+    {
+        $later = $this->race('2031-05-09', '2031-05-20');
+        self::assertSame($later->id, $this->send()->race->id);
+        self::assertSame($this->race->id, $this->send('2031-05-20')->race->id);
+    }
+
+    /**
+     * An admin can see the cave, and remembers it after losing the role. What counts is the database at that moment. The
+     * request has read the player earlier, and here it never does so again.
+     */
+    public function testWhoWasAnAdminDuringTheRaceCantEnter(): void
+    {
+        $changed = fn (string $when) => $this->entities->createQuery('UPDATE App\Entity\Player p SET p.roleChangedAt = :when WHERE p.id = :id')->setParameter('id', $this->player->getId(), 'uuid')->setParameter('when', self::at($when))->execute();
+        $role = fn (Role $new) => $this->entities->getConnection()->executeStatement('UPDATE player SET role = ? WHERE id = ?', [$new->value, $this->player->getId()->toBinary()]);
+        $role(Role::Admin);
+        $changed('2031-04-01');
+        self::assertSame(Refusal::Admin, $this->send());
+        $role(Role::Player);
+        foreach (['2031-05-09' => false, '2031-05-01 00:00:00' => false, '2031-04-30 23:59:59' => true] as $when => $enters) {
+            $changed($when);
+            self::assertSame($enters, Refusal::Admin !== $this->send(), $when);
+        }
+    }
+
+    public function testABrainOfANewKindWaitsForTheNextRace(): void
+    {
+        self::assertSame(Refusal::OtherBrainKind, $this->send(kind: 'new'));
+        $this->race('2031-06-01', '2031-07-01', 'new');
+        self::assertSame(Refusal::OtherBrainKind, $this->send('2031-06-01'));
+        self::assertInstanceOf(Attempt::class, $this->send('2031-06-01', kind: 'new'));
+    }
+
+    /** So the player is told, costs nothing, and can send another one. Otherwise it would look like a flight without an end. */
+    public function testABrainThatTheEngineRefusesBlocksNobodyAndCostsNoTry(): void
+    {
+        for ($i = 0; $i < 6; ++$i) {
+            $id = $this->send(brain: $brain = random_bytes(100))->id;
+            $this->attempts->couldNotFly($id);
+        }
+        self::assertSame(array_fill(0, 6, ['could_not_fly', null]), $this->said());
+        self::assertSame(array_fill(0, 6, null), array_column($this->rows(), 'brain'));
+        self::assertSame(Refusal::SameBrain, $this->send(brain: $brain), 'The engine would refuse it again.');
+        $refused = $this->rows();
+        $this->attempts->record($id, self::finished(1), self::FLIGHT, self::at('2031-05-10'));
+        self::assertSame($refused, $this->rows());
+
+        for ($i = 0; $i < 5; ++$i) {
+            $flown = $this->fly(self::failed(1), answer: 0 === $i ? true : null);
+        }
+        self::assertSame(Refusal::NoTriesLeft, $this->send());
+        $this->attempts->couldNotFly($flown);
+        self::assertSame(['not_saved', 'just_as_far'], $this->said()[10], 'It has flown.');
+        $id = $this->send('2031-05-11')->id;
+        $this->entities->getConnection()->executeStatement('DELETE FROM player WHERE id = ?', [$this->player->getId()->toBinary()]);
+        $this->attempts->couldNotFly($id);
+        self::assertSame([], $this->rows());
+    }
+
+    /** @return iterable<string, array{Result, Result, string, string}> the better one, the other one, and what the player hears after each if the other was saved */
+    public static function pairs(): iterable
+    {
+        yield 'a faster finish' => [self::finished(3000, 1), self::finished(3001, 100), 'better', 'worse'];
+        yield 'as fast, with more health' => [self::finished(3000, 51), self::finished(3000, 50), 'better', 'worse'];
+        yield 'any finish and a failed flight' => [self::finished(9000, 1), self::failed(9, 999_999, 100), 'better', 'worse'];
+        yield 'one more gate' => [self::failed(3, 0, 0), self::failed(2, 999_999, 100), 'better', 'worse'];
+        yield 'further along the way' => [self::failed(2, 1_234_568, 0), self::failed(2, 1_234_567, 100), 'further', 'not_as_far'];
+        yield 'further before the first gate' => [self::failed(0, 1), self::failed(0, 0), 'further', 'not_as_far'];
+        yield 'just as far, with more health' => [self::failed(2, 5, 1), self::failed(2, 5, 0), 'just_as_far', 'just_as_far'];
+    }
+
+    #[DataProvider('pairs')]
+    public function testOnlyABetterRunAsks(Result $better, Result $other, string $says, string $saysOther): void
+    {
+        $this->fly($other, answer: true);
+        $this->fly($better);
+        self::assertSame([['saved', 'first'], ['asks', $says]], $this->said());
+
+        $this->player = $this->player();
+        $this->fly($better, answer: true);
+        $this->fly($other);
+        self::assertSame([['saved', 'first'], ['not_saved', $saysOther]], $this->said());
+    }
+
+    /** Then the one that was sent first is ahead. */
+    #[TestWith([true, 'equal'])]
+    #[TestWith([false, 'just_as_far'])]
+    public function testARunThatIsExactlyAsGoodDoesntAsk(bool $finished, string $says): void
+    {
+        $result = $finished ? self::finished(3000) : self::failed(2, 1_234_567);
+        $this->fly($result, answer: true);
+        $this->fly($result);
+        self::assertSame([['saved', 'first'], ['not_saved', $says]], $this->said());
+    }
+
+    /** The word is about the run that was saved at that time. Later ones must not add to what the player knows. */
+    public function testTheSavedRunChangesOnlyIfThePlayerSaysSo(): void
+    {
+        [$first, $worse, $declined, $better] = [self::failed(2, 500), self::failed(2, 400), self::failed(2, 600), self::failed(2, 550)];
+        $id = $this->fly($first, answer: true);
+        $this->fly($worse);
+        $this->fly($declined, answer: false);
+        self::assertSame([['saved', 'first'], ['not_saved', 'not_as_far'], ['not_saved', 'further']], $this->said());
+        self::assertSame(['brain', null, null], array_map(static fn (array $row) => null === $row['brain'] ? null : 'brain', $this->rows()));
+        self::assertSame([self::FLIGHT, null, null], array_column($this->rows(), 'recording'));
+
+        $last = $this->fly($better);
+        self::assertSame([['saved', 'first'], ['asks', 'further']], [$this->said()[0], $this->said()[3]]);
+        self::assertSame(self::FLIGHT, $this->rows()[3]['recording'], 'The player may still want to keep it.');
+        self::assertFalse($this->attempts->answer($this->player(), $last, true, self::at('2031-05-10')), "It's someone else's.");
+        self::assertTrue($this->attempts->answer($this->player, $last, true, self::at('2031-05-10')));
+        $after = $this->rows();
+        self::assertSame([['not_saved', 'first'], ['not_saved', 'not_as_far'], ['not_saved', 'further'], ['saved', 'further']], $this->said());
+        self::assertSame([null, null, null, self::FLIGHT], array_column($after, 'recording'));
+        self::assertSame([true, true, true, false], array_map(static fn (array $row) => null === $row['brain'], $after));
+        self::assertSame([500, 400, 600, 550], array_column($after, 'reached'), 'The results stay.');
+
+        // Nothing of this may happen twice.
+        foreach ([$id, $last] as $answered) {
+            foreach ([true, false] as $save) {
+                self::assertFalse($this->attempts->answer($this->player, $answered, $save, self::at('2031-05-10')));
+            }
+            $this->attempts->record($answered, self::finished(1), 'other', self::at('2031-05-10'));
+        }
+        self::assertSame($after, $this->rows());
+    }
+
+    public function testAtTheEndTheBetterRunCountsWithoutAnAnswer(): void
+    {
+        $this->fly(self::failed(1), answer: true);
+        $asks = $this->fly(self::failed(2), '2031-05-31 23:59:00');
+        $flying = $this->send('2031-05-31 23:59:59', player: $late = $this->player());
+        $this->fly(self::failed(5), player: $slow = $this->player(), answer: true);
+        $worse = $this->send('2031-05-31 23:59:59', player: $slow);
+
+        $this->attempts->answerForTheAbsent(self::at('2031-05-31 23:59:59'));
+        self::assertSame([['saved', 'first'], ['asks', 'better']], $this->said());
+        $end = self::at('2031-06-01 00:00:00');
+        self::assertFalse($this->attempts->answer($this->player, $asks, false, $end), 'Too late.');
+        self::assertSame([['saved', 'first'], ['asks', 'better']], $this->said());
+        $this->attempts->answerForTheAbsent($end);
+        self::assertSame([['not_saved', 'first'], ['saved', 'better']], $this->said());
+        self::assertSame([null, self::FLIGHT], array_column($this->rows(), 'recording'));
+
+        // These were sent in time, and fly after the end.
+        $this->attempts->record($flying->id, self::failed(0), self::FLIGHT, $end);
+        $this->attempts->record($worse->id, self::failed(4), self::FLIGHT, $end);
+        self::assertSame([['saved', 'first']], $this->said($late));
+        self::assertSame([['saved', 'first'], ['not_saved', 'worse']], $this->said($slow));
+    }
+
+    public function testOneMonthAfterTheRaceOnlySavedRunsStay(): void
+    {
+        $this->fly(self::failed(1), answer: true);
+        $this->fly(self::failed(0));
+        $this->send();
+        $this->race('2031-06-01', '2031-06-30');
+        $this->fly(self::failed(1), '2031-06-10', player: $next = $this->player(), answer: false);
+        $this->attempts->removeOld(self::at('2031-06-30 23:59:59'));
+        self::assertCount(3, $this->rows());
+        $this->attempts->removeOld(self::at('2031-07-01 00:00:00'));
+        self::assertSame([['saved', 'first']], $this->said());
+        self::assertCount(1, $this->rows($next));
+        $this->attempts->removeOld(self::at('2031-07-30 00:00:00'));
+        self::assertSame([], $this->rows($next));
+        self::assertCount(1, $this->rows());
+    }
+
+    /** The emails come after it, and one month can leave thousands. */
+    public function testOneRunOfTheJobSettlesAndDeletesOnlySoMany(): void
+    {
+        for ($i = 0; $i < 3; ++$i) {
+            $this->fly(self::failed(1), player: $players[] = $this->player());
+        }
+        $this->attempts = $this->attempts(atOnce: 2);
+        $states = function () use ($players): array {
+            $states = array_merge(...array_map(fn (Player $player) => array_column($this->rows($player), 'state'), $players));
+            sort($states);
+
+            return $states;
+        };
+        $this->attempts->answerForTheAbsent(self::at('2031-06-01'));
+        self::assertSame(['asks', 'saved', 'saved'], $states());
+        $this->attempts->answerForTheAbsent(self::at('2031-06-01'));
+        self::assertSame(['saved', 'saved', 'saved'], $states());
+        $this->entities->getConnection()->executeStatement("UPDATE attempt SET state = 'not_saved'");
+        $this->attempts->removeOld(self::at('2031-07-01'));
+        self::assertSame(['not_saved'], $states());
+        $this->attempts->removeOld(self::at('2031-07-01'));
+        self::assertSame([], $states());
+    }
+
+    /** For example in another window. The request has read the player before that. */
+    public function testWhoHasJustDeletedTheAccountCantSend(): void
+    {
+        $this->entities->getConnection()->executeStatement('DELETE FROM player WHERE id = ?', [$this->player->getId()->toBinary()]);
+        self::assertSame(Refusal::NoAccount, $this->send());
+    }
+
+    /** A flight that ends after its player has left must not stop the others. */
+    public function testAResultForADeletedPlayerIsDropped(): void
+    {
+        $attempt = $this->send();
+        $this->entities->getConnection()->executeStatement('DELETE FROM player WHERE id = ?', [$this->player->getId()->toBinary()]);
+        self::assertSame([], $this->rows());
+        $this->attempts->record($attempt->id, self::failed(1), self::FLIGHT, self::at('2031-05-10'));
+        self::assertSame([], $this->rows());
+    }
+
+    /** Each time tells a little about the cave. So those of the gates are coarse, and a failed flight says only where it ended. */
+    public function testThePlayerSeesRoundTimesAndNoDistance(): void
+    {
+        self::assertSame(
+            ['outcome' => 'finished', 'time' => 26.1, 'hp' => 82, 'gates' => [['time' => 8.3, 'hp' => 100], ['time' => 17.9, 'hp' => 82], ['time' => 26.0, 'hp' => 82]]],
+            (new Result(Outcome::Finished, 82, [[8392, 100], [17992, 82], [26092, 82]], ms: 26_100))->forPlayer(),
+        );
+        self::assertSame(26.09, self::finished(26_092)->forPlayer()['time']);
+        self::assertSame(
+            ['outcome' => 'timeout', 'time' => null, 'hp' => 40, 'gates' => [['time' => 0.0, 'hp' => 100]]],
+            (new Result(Outcome::Timeout, 40, [[92, 100]], reached: 1_234_567))->forPlayer(),
+        );
+    }
+
+    #[TestWith([Outcome::Finished, null, 5])]
+    #[TestWith([Outcome::Finished, 5, 5])]
+    #[TestWith([Outcome::Timeout, 5, null])]
+    #[TestWith([Outcome::Destroyed, null, null])]
+    public function testAResultIsEitherAFinishWithATimeOrAFailureWithADistance(Outcome $outcome, ?int $ms, ?int $reached): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        new Result($outcome, 0, [], $ms, $reached);
+    }
+
+    private static function finished(int $ms, int $hp = 100): Result
+    {
+        return new Result(Outcome::Finished, $hp, [[100, 100]], ms: $ms);
+    }
+
+    private static function failed(int $gates, int $reached = 0, int $hp = 0): Result
+    {
+        return new Result(0 === $hp ? Outcome::Destroyed : Outcome::Timeout, $hp, $gates ? array_map(static fn (int $gate) => [$gate * 100, 100], range(1, $gates)) : [], reached: $reached);
+    }
+
+    private static function at(string $time): \DateTimeImmutable
+    {
+        return new \DateTimeImmutable($time);
+    }
+
+    private function attempts(string $accounts = '1', string $challenge = '1', int $atOnce = 1000): Attempts
+    {
+        return new Attempts($this->entities, new Settings('prod', false, $accounts, [], ['SITE_URL' => ''], new Site('/app'), $challenge), $atOnce);
+    }
+
+    private function race(string $opens, string $closes, string $kind = 'usual'): Race
+    {
+        $this->entities->persist($race = new Race(self::at($opens), self::at($closes), $kind));
+        $this->entities->flush();
+
+        return $race;
+    }
+
+    private function player(): Player
+    {
+        $this->entities->persist($player = new Player(new SignUp('racer-'.bin2hex(random_bytes(8)).'@example.test', 'none')));
+        $this->entities->flush();
+
+        return $player;
+    }
+
+    private function send(string $when = '2031-05-10', ?string $brain = null, string $drone = 'pip', string $kind = 'usual', ?Player $player = null): Attempt|Refusal
+    {
+        $attempt = $this->attempts->send($player ?? $this->player, $kind, $brain ?? random_bytes(100), $drone, self::at($when));
+        if ($attempt instanceof Attempt) {
+            $this->sent[] = $attempt->id->toBinary();
+        }
+
+        return $attempt;
+    }
+
+    /** Sends a brain and records how it flew. Without an answer, a question stays open. */
+    private function fly(Result $result, string $when = '2031-05-10', ?string $brain = null, string $drone = 'pip', ?Player $player = null, ?bool $answer = null): Uuid
+    {
+        $attempt = $this->send($when, $brain, $drone, player: $player);
+        self::assertInstanceOf(Attempt::class, $attempt, $attempt instanceof Refusal ? $attempt->name : '');
+        $this->attempts->record($attempt->id, $result, self::FLIGHT, self::at($when));
+        if (null !== $answer) {
+            self::assertTrue($this->attempts->answer($player ?? $this->player, $attempt->id, $answer, self::at($when)));
+        }
+
+        return $attempt->id;
+    }
+
+    /** @return list<array<string, mixed>> what the database holds about the player's attempts, in the order of $sent */
+    private function rows(?Player $player = null): array
+    {
+        $rows = $this->entities->getConnection()->fetchAllAssociative('SELECT * FROM attempt WHERE player_id = ?', [($player ?? $this->player)->getId()->toBinary()]);
+        usort($rows, fn (array $a, array $b) => array_search($a['id'], $this->sent, true) <=> array_search($b['id'], $this->sent, true));
+
+        return $rows;
+    }
+
+    /** @return list<array{string, ?string}> */
+    private function said(?Player $player = null): array
+    {
+        return array_map(static fn (array $row) => [$row['state'], $row['verdict']], $this->rows($player));
+    }
+}

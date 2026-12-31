@@ -6,6 +6,10 @@
          failOnWarning="true"
          failOnRisky="true"
          colors="true">
+    <php>
+        <!-- As in public/index.php. The container has 17, like some hosts. -->
+        <ini name="serialize_precision" value="-1"/>
+    </php>
     <testsuites>
         <!-- bin/local test runs these at the same time. A new test class joins the last one by itself. -->
         <testsuite name="accounts">

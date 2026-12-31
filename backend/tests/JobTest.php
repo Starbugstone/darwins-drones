@@ -118,6 +118,28 @@ final class JobTest extends OnAHost
         self::assertFileDoesNotExist("$sessions/sess_old");
     }
 
+    /** The rules are in ChallengeTest. This is about the job: it also has to run while the challenge is closed. */
+    #[TestWith(['0'])]
+    #[TestWith(['1'])]
+    public function testARaceEndsAlsoForThoseWhoArentThere(string $accounts): void
+    {
+        self::fillIn(['ACCOUNTS_ENABLED' => $accounts] + self::settings());
+        $database = self::database();
+        $database->exec('USE upgrades');
+        $database->exec('DELETE FROM race');
+        $database->exec("INSERT IGNORE INTO player (id, email, password, created_at) VALUES (REPEAT('p', 16), 'racer@example.test', 'none', UTC_TIMESTAMP())");
+        foreach (['over' => '- INTERVAL 1 MINUTE', 'open' => '+ INTERVAL 1 HOUR', 'long over' => '- INTERVAL 32 DAY'] as $race => $closes) {
+            $database->exec("INSERT INTO race VALUES (RPAD('$race', 16, ' '), '2026-12-01', UTC_TIMESTAMP() $closes, 'usual')");
+            foreach (['asks', 'not_saved'] as $state) {
+                $database->exec("INSERT INTO attempt (id, race_id, player_id, sent_at, drone, fingerprint, state) VALUES (UNHEX(MD5(RAND())), RPAD('$race', 16, ' '), REPEAT('p', 16), '2026-12-02', 'pip', '$state', '$state')");
+            }
+        }
+        $states = static fn (): array => $database->query('SELECT TRIM(race_id), GROUP_CONCAT(state ORDER BY state) FROM attempt GROUP BY race_id ORDER BY race_id')->fetchAll(\PDO::FETCH_KEY_PAIR);
+        self::assertSame(['long over' => 'asks,not_saved', 'open' => 'asks,not_saved', 'over' => 'asks,not_saved'], $states());
+        self::assertSame([0, ''], self::console('one', 'app:work'));
+        self::assertSame(['long over' => 'saved', 'open' => 'asks,not_saved', 'over' => 'not_saved,saved'], $states());
+    }
+
     /** Otherwise the log would say that the disk is full, although it isn't. */
     public function testJobsThatStartAtTheSameMomentCanAllNoteIt(): void
     {

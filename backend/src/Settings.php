@@ -18,6 +18,8 @@ final class Settings
     ];
 
     public readonly bool $accountsEnabled;
+    /** Entries for the monthly challenge need an account too. */
+    public readonly bool $challengeEnabled;
     /** Where the links in emails lead. Never take the host name of a request for that: its sender chooses it. */
     public readonly string $address;
 
@@ -46,8 +48,10 @@ final class Settings
             'SITE_URL' => '%env(SITE_URL)%',
         ])] #[\SensitiveParameter] private readonly array $withAccounts,
         Site $site,
+        #[Autowire(env: 'CHALLENGE_ENABLED')] private readonly string $challenge = '0',
     ) {
         $this->accountsEnabled = '1' === $accounts;
+        $this->challengeEnabled = $this->accountsEnabled && '1' === $challenge;
         // The folder decides, if it's a known one. A line copied from the other site can't send players there.
         $this->address = $site->address ?? $withAccounts['SITE_URL'];
     }
@@ -59,8 +63,10 @@ final class Settings
         if ('prod' !== $this->environment || $this->debug) {
             $faults[] = 'APP_ENV must be prod, and APP_DEBUG must not be there.';
         }
-        if (!\in_array($this->accounts, ['0', '1'], true)) {
-            $faults[] = 'ACCOUNTS_ENABLED must be 0 or 1.';
+        foreach (['ACCOUNTS_ENABLED' => $this->accounts, 'CHALLENGE_ENABLED' => $this->challenge] as $name => $value) {
+            if (!\in_array($value, ['0', '1'], true)) {
+                $faults[] = "$name must be 0 or 1.";
+            }
         }
 
         return [...$faults, ...self::check($this->always), ...($this->accountsEnabled ? $this->mailFaults() : [])];
