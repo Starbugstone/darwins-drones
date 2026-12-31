@@ -25,7 +25,7 @@ const t = computed(() => props.lang === 'fr' ? {
       <span v-if="broken" class="line"><b><bdi>{{ broken.name }}</bdi> #{{ broken.id.slice(-6) }}</b> · {{ t.keepWhy }}</span>
       <span v-else class="line">{{ t.intro }} <bdi>{{ current.name }}</bdi>.</span>
     </template>
-    <button type="button" :disabled="off" :data-testid="'start-over-' + place" aria-haspopup="dialog" @click="ask">
+    <button :id="'start-over-' + place" type="button" :disabled="off" :data-testid="'start-over-' + place" aria-haspopup="dialog" @click="ask">
       {{ broken ? t.keepOpen : t.open }}</button>
     <span v-if="why && place !== 'dock'" class="line">{{ why }}</span>
   </span>

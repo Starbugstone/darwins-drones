@@ -476,8 +476,8 @@ it('clears the shared crash burst in Follow and keeps both names on a short stag
   const comparison = sharedWallCrash()
   const contact = { ...emptyPose(), index: 1, x: 126.75, y: 19, ended: true }
   drawScene.mockImplementation((camera: Camera) => camera.focus(contact, true))
-  const labels: number[] = []
-  vi.spyOn(ctx, 'fillText').mockImplementation(() => { labels.push(ctx.translate.mock.lastCall![1]) })
+  const labels: [number, number][] = []
+  vi.spyOn(ctx, 'fillText').mockImplementation(() => { labels.push(ctx.translate.mock.lastCall!.slice(0, 2) as [number, number]) })
   for (const height of [489, 352, 489]) {
     labels.length = 0
     stage.render({ ...props, comparison, timeMs: 7200 }, 848, height, 1, true, true, names)
@@ -485,12 +485,22 @@ it('clears the shared crash burst in Follow and keeps both names on a short stag
     const y = view.y(contact.y), radius = flightRadius(view)
     expect(view.x(contact.x) + radius).toBeCloseTo(view.x(128))
     expect(labels).toHaveLength(2)
-    // The dashed name is drawn first, below the solid one.
-    const gap = height === 489 ? 3.2 * radius + 2 : radius
-    expect(labels[0]! - 11).toBeGreaterThan(y + gap)
-    expect(labels[1]! + 11).toBeLessThan(y - gap)
-    expect(labels[0]! + 11).toBeLessThan(height)
-    expect(labels[1]! - 11).toBeGreaterThan(60)
+    // Both plates are 80 by 22. Neither touches the star, the other name or the edges.
+    const [[dashedX, dashedY], [solidX, solidY]] = labels as [[number, number], [number, number]]
+    for (const [at, down] of labels) {
+      const dx = Math.max(0, Math.abs(at - view.x(contact.x)) - 40), dy = Math.max(0, Math.abs(down - y) - 11)
+      expect(Math.hypot(dx, dy)).toBeGreaterThan(3.2 * radius + 2)
+      expect(at - 40).toBeGreaterThan(0)
+      expect(at + 40).toBeLessThan(848)
+      expect(down - 11).toBeGreaterThan(60)
+      expect(down + 11).toBeLessThan(height)
+    }
+    expect(Math.abs(dashedX - solidX) > 80 || Math.abs(dashedY - solidY) > 22).toBe(true)
+    // With room above, the dashed name is below the solid one.
+    if (height === 489) {
+      expect(dashedY).toBeGreaterThan(y)
+      expect(solidY).toBeLessThan(y)
+    }
   }
   stage.dispose()
 })

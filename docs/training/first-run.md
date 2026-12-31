@@ -7,7 +7,7 @@ That last step matters most. The [monthly challenge](../monthly-championship.md)
 ## Open the local game
 
 If you need the game, [build it from `develop`](build.md#choose-the-source) and [make a permanent copy](build.md#keep-a-permanent-copy) before you play.
-Open that copy in your browser. Look for **Training**, your bot's name, and **Profile** in the header. A new bot is called **Pip**. The Darwin's Drones logo also leads to **Training**. On a small screen, only its picture shows.
+Open that copy in your browser. Look for **Training**, your bot's name, and **Profile** in the header. A new bot is called **Pip**. The Darwin's Drones logo also leads to **Training**. On a [small screen](#find-everything-on-a-phone), only its picture shows.
 
 You can also play the [preprod game](../../README.md#play-in-your-browser) online. First [check which version it is](README.md#which-version-you-are-playing), because its screens can differ from this guide.
 
@@ -15,7 +15,7 @@ Return to the same file in the same browser profile. Moving or renaming the file
 
 If **Replay** shows **Scripted replay · Mock data**, you're in the separate `presentation-preview` gallery. Open the game file to train.
 
-The game starts in French if your browser's language is French, and in English otherwise. Choose **EN** for English or **FR** for [French controls](#french-controls). On a phone, the language is in **Display settings**. Open the same menu for **Larger text**, **Reduced motion**, or [**Show health bar**](pip-reactions.md#hide-the-health-display).
+The game starts in French if your browser's language is French, and in English otherwise. Choose **EN** for English or **FR** for [French controls](#french-controls). Open **Display settings** beside it for **Larger text**, **Reduced motion**, or [**Show health bar**](pip-reactions.md#hide-the-health-display). On a phone, all of these are in **Menu**.
 
 The game saves your language and display choices in this browser without an account. Automatic changes to graphics and motion leave your saved choices intact. If storage is unavailable, your changes still work in this tab. If the game asks you to try again or [play without saving](bot-memory.md#play-without-saving), read what you would lose first.
 
@@ -23,12 +23,33 @@ You can clear **Reduced motion** even when your device requests it. The game tur
 
 ## Find the three panels
 
-The cave and its timeline show recorded flights. The bar at the bottom controls training.
+The cave and its timeline show recorded flights. The bar at the bottom controls training. On a computer, that bar also opens three panels beside the cave: your bot's name, **Plan**, and **Results**. This guide calls the panel behind your bot's name **Bot**.
 
-- On a computer, that bar opens three panels beside the cave: your bot's name, **Plan**, and **Results**.
-- On a phone, **Plan**, **Results**, and **Bot** are tabs under the cave. This guide calls the panel behind your bot's name **Bot** on both.
+Select your bot's name in the header for its own pages: **Workshop**, **Brain**, and **Record**. Training continues while you read them. **Back to training** stays at the bottom of the window. In a wide **Workshop**, it's at the top left instead, clear of Pip and her buttons.
 
-Select your bot's name in the header for its own pages: **Brain**, **Record**, and **Workshop**. Training continues while you read them. **Back to training** stays at the bottom of the window. In a wide **Workshop**, it's at the top left instead, clear of Pip and her buttons.
+### Find everything on a phone
+
+A phone shows the cave, the timeline, and what you can do next. The rest is one tap away. A small window on a computer looks the same.
+
+On a first visit, Pip waves above the training course and one button, **Teach Pip to fly**. It starts training at once. To look at the plan first, select **Change** beside the course.
+
+| Where to tap | What you find there |
+| --- | --- |
+| **Plan** | The course, rewards, and budget, and **Training pace** |
+| **Results** | Finish rates with their counts, **Run details**, and the way to **Record** |
+| **Brain** | Your bot's network |
+| **Flight options**, the sliders beside the timeline | **Group** and **Compare**, the camera, **Playback speed**, **Visible pilots**, **Trails**, **Sensors**, **Animated effects**, and which recording you are watching |
+| The speaker at the top | Sound on or off |
+| **Menu** at the top | Your bot's name and save, **Profile**, the language, the display settings, and the five volumes |
+| Your bot's name at the top | **Workshop**, with **Brain** and **Record** beside it |
+
+**Plan**, **Results**, and **Brain** appear when training starts. When a step in this guide says to open **Bot**, open **Menu** and select **Your bot**.
+
+These details open in a sheet over the cave. Training and the flight go on behind it. To close it, use the cross, tap outside it, press Escape, or go back.
+
+A phone follows Pip up close from the start, unless **Reduced motion** is on. **Whole cave** shows the full route.
+
+In **Compare**, the two results are under the timeline. A narrow screen calls the pilots by the short names in the cave, such as **First** and **Latest**. If a small arrow shows above the buttons, there is more under them. Scroll to see it.
 
 ## Start in Open chamber
 
@@ -39,10 +60,10 @@ These steps are for a new bot. Open **Training**, then **Bot**. If you see **New
 1. Under **New bot**, enter `Nova` in **Bot name**. Check that **Lifetime generations** reads 0.
 2. Open **Plan** and find **Training course**. Choose **Open chamber**, marked **Start here**. Leave the length at two screens.
 3. Choose **Balanced** under **Reward preset**. Select **Default · 256 × 10** for a [training budget](levels.md#set-the-training-budget) of 256 pilots per generation and ten generations.
-4. In **Group**, set **Visible pilots** to 12. Choose **Eco** under **Pace** in the bottom bar to give yourself time to pause. On smaller screens, find **Training pace** in **Plan**.
-5. Select **Start training**. At the end of generation 1, look for **Recorded flight · Gen 1** and **12 fresh**. The recording shows 12 pilots on the first of three training caves.
+4. In **Group**, set **Visible pilots** to 12. Choose **Eco** under **Pace** in the bottom bar to give yourself time to pause. On a phone, both are in **Plan** until the first flight.
+5. Select **Start training**, or **Teach Nova to fly** on a phone. At the end of generation 1, look for **Recorded flight · Gen 1** and **12 fresh**. The recording shows 12 pilots on the first of three training caves.
 6. If you see **Includes this bot’s first-ever pilot**, set **Visible pilots** to 1 to watch that pilot alone. If **Reduced motion** paused the recording, select **Play flight**. **Show latest group** skips to the newest recording.
-7. If the run has ended, skip to [Run details](#check-training-speed). Otherwise, select **Pause training**. Look for **Training paused** beside Nova's name. **Pause playback** stops only the replay.
+7. If the run has ended, skip to [Run details](#check-training-speed). Otherwise, select **Pause training**. Look for **Training paused** beside Nova's name, or for **Paused** on a phone. **Pause playback** stops only the replay.
 8. Set **Visible pilots** to 0. When you see **Group graphics off**, select **Resume** to continue the paused run. All 256 pilots still train. The next comparison may wait until the run ends.
 
 You can show 0 to 256 pilots without changing the training budget. A larger [group](architecture.md#why-the-visible-count-can-change-during-training) may take another generation to appear. With 12 recorded and displayed from generation 2 onward, expect **1 unchanged**, **10 mutated**, and **1 fresh**.
@@ -51,12 +72,12 @@ The portrait in the corner shows how the first pilot's flight is going. Sound is
 
 ### If you already have a bot
 
-You train [one bot](bot-memory.md#one-bot-without-an-account) without an account, so a saved bot has no **Start training** button. Choose what to do with its trained pilots.
+You train [one bot](bot-memory.md#one-bot-without-an-account) without an account, so a saved bot has no button to start from scratch. Choose what to do with its trained pilots.
 
 | What you want | What to do |
 | --- | --- |
 | Finish the level you stopped | Select **Resume this level**. It keeps the saved plan and pilots, and drops any plan changes you haven't trained with. |
-| Train these pilots on a new plan | Read the warning above **Next level**, then select it. The new level's first successful save replaces the bot's saved pilots. You can't get them back. |
+| Train these pilots on a new plan | Read the warning beside **Next level**, then select it. The new level's first successful save replaces the bot's saved pilots. You can't get them back. |
 | Follow this guide from the start and keep your bot | Open the game in a separate browser profile. Bots there are stored apart from yours. |
 
 **Next level** uses your trained pilots as parents from its first generation. Expect other labels and higher counts than this guide shows. [Continue with Nova](#continue-with-nova) covers that level.
@@ -73,9 +94,9 @@ You train [one bot](bot-memory.md#one-bot-without-an-account) without an account
 1. In **Results**, select **Open the full record**. Under **Generation 1 training**, open **Fresh start · 0 prior generations**. All 256 pilots started with random weights. **Finishes / attempts** counts 768 attempts across three shared caves, even with group graphics off.
 2. Return to **Training** and choose **Compare flights**. In **Results**, under **Same unseen cave**, find **First champion · Gen 1** and **Latest champion · Gen 10**. The first champion scored highest among all 256 starting pilots. It can differ from the first pilot in **Group**.
 3. Set **Playback speed** to **0.5×**. If playback is paused, select **Play flight**. If it has ended, select **Replay flight**. Check the frame rate during playback.
-4. With **Trails** on, follow the dashed line for the first champion and the solid line for the latest. The cave scrolls one section per screen. If the champions drift apart, select the map button, **Full course**, to see both in a fixed view.
+4. With **Trails** on, follow the dashed line for the first champion and the solid line for the latest. The cave scrolls one section per screen. If the champions drift apart, select the map button, **Whole cave**, to see both in a fixed view.
 5. Select **Follow** for a close view of the latest champion. The inset shows both positions. **Screen 2/2** locates the latest champion on the second screen, even if it missed the checkpoint.
-6. Turn on **Sensors** to see the latest champion's rays. Both pilots now appear at their recorded positions without smoothing. Move the **Playback position** slider to pause. Use the left and right arrow keys to step by 0.1 seconds.
+6. Turn on **Sensors** to see the latest champion's rays. Both pilots now appear at their recorded positions without smoothing. Move the **Playback position** slider to pause, or tap one of [its marks](pip-reactions.md#read-the-marks-on-the-timeline) to go there. Use the left and right arrow keys to step by 0.1 seconds.
 7. Select Nova's name in the header, then **Record**. Open **Replay memory**. It shows the moment where you left the flight. Check each champion's timestamp, her four jets, and **HP**. The cross shows the power of **Up**, **Down**, **Left**, and **Right** at that moment. 0% means that the jet is off. Each row shows the last recorded frame at or before the slider time. A pilot that stops early keeps its final readings. The replay ends with the latest champion, so the first one may still be flying.
 8. Return to **Training**. In **Results**, under **Checkpoints passed**, look for **0 / 1** or **1 / 1**. Nova's centre must cross both lit bands from left to right, checkpoint 01 first. A dash under **Finish time** means the pilot did not finish.
 
@@ -119,7 +140,7 @@ An invalid value such as `-0.55` blocks a new run. Select **Fix reward values be
 
 ## Explore Nova's network
 
-1. Select Nova's name in the header. **Brain** opens on the champion of the last saved generation.
+1. Select Nova's name in the header, then **Brain**. It opens on the champion of the last saved generation.
 2. Select a unit on the map to see the weights beside it. On a phone, use the arrows above the map to move one layer at a time.
 3. Select **Compare winners** to see how far each value differs from the first champion's. [Read one change](network-inspector.md#read-a-change-between-champions) under **Matrix**.
 4. Select **Short-term memory** to replay the 32 values from a recorded flight. The recording lasts until you reload the page, start or resume a level, or start over with another bot. A newer save also replaces or clears it.
@@ -130,11 +151,11 @@ The weights can't show whether Nova flies better. [Explore Pip's brain](network-
 ## Continue with Nova
 
 1. In **Bot**, check Nova's ID and look for 10 under **Lifetime generations**. Wait for **Saved here**. If saving fails, keep the tab open. Choose **Retry save** if available or [check the save status](bot-memory.md#when-a-save-becomes-recoverable).
-2. Select Nova's name in the header, then **Workshop**. Choose **Beret** under **Accessory**. If you changed the look, select **Apply look** or **Save look**, whichever appears.
+2. Select Nova's name in the header to open the **Workshop**. Choose **Beret** under **Accessory**. If you changed the look, select **Apply look** or **Save look**, whichever appears.
 3. Below it, the page says that Nova isn't wearing the look yet. Select **Put this look on Nova**. Look for **Look worn by Nova**. In **Training**, **Use workshop look** in **Bot** does the same. Nova keeps the same name and ID.
 4. In **Plan**, keep **Open chamber** selected. Nova has [unlocked up to four screens](levels.md#choose-the-length). Select **Add screen** (+) once to try three screens with two checkpoints.
 5. In **Group**, set **Visible pilots** to 1. To train without group graphics, choose **Maximum** under **Training pace**. This sets the count to 0.
-6. Read the notice above **Next level**. Nova's pilots keep what they've learned, and the next level [breeds from them](evolution.md). Its first saved generation replaces them for good. For a [stopped level](bot-memory.md#how-to-return-to-a-level), **Resume this level** in the bottom bar continues the saved plan instead.
+6. Read the notice above **Next level**, or below it on a phone. Nova's pilots keep what they've learned, and the next level [breeds from them](evolution.md). Its first saved generation replaces them for good. For a [stopped level](bot-memory.md#how-to-return-to-a-level), **Resume this level** in the bottom bar continues the saved plan instead.
 7. Select **Next level**. Check for 10 under **Generations inherited**. With one visible pilot, **1 unchanged** and **First pilot inherited from the previous level** identify Nova's saved winner. With graphics off, open **Continued from this bot’s trained population** after generation 1.
 8. On the **Record** page, open **Score breakdown** and check **Flight time**. Expect a positive contribution if you kept `-0.5` and a penalty if you restored **Balanced**.
 
@@ -168,6 +189,7 @@ Use these labels when you select **FR**.
 | **Visible pilots**, **Training pace**, **Pace**, **Eco** | **Pilotes visibles**, **Rythme d’entraînement**, **Rythme**, **Éco** |
 | **1 unchanged**, **10 mutated**, **1 fresh** | **1 inchangé**, **10 mutés**, **1 nouveau** |
 | **Start training**, **Pause training**, **Resume** | **Démarrer**, **Pause**, **Reprendre** |
+| **Teach Pip to fly**, **Change** | **Entraînez Pip**, **Modifier** |
 | **Stop**, **Training stopped** | **Arrêter**, **Entraînement arrêté** |
 | **Saved here**, **Resume this level** | **Enregistré ici**, **Reprendre ce niveau** |
 | **Check save**, **Retry save** | **Sauvegarde à vérifier**, **Réessayer la sauvegarde** |
@@ -196,7 +218,8 @@ Use these labels when you select **FR**.
 | **Marks in this flight** (for screen readers) | **Repères de ce vol** |
 | **Play flight**, **Pause playback**, **Replay flight** | **Lire le vol**, **Suspendre la lecture**, **Revoir le vol** |
 | **Show latest group** | **Voir le dernier groupe** |
-| **Full course**, **Follow**, **Sensors** | **Parcours complet**, **Suivre**, **Capteurs** |
+| **Whole cave**, **Follow**, **Sensors** | **Toute la grotte**, **Suivre**, **Capteurs** |
+| **Flight options**, **One screen at a time** | **Options du vol**, **Un écran à la fois** |
 | **Replay memory**, **Score breakdown** | **Mémoire en rediffusion**, **Détail du score** |
 | **Tune rewards**, **Elapsed time**, **Flight time** | **Régler les récompenses**, **Temps écoulé**, **Durée du vol** |
 | **New best progress**, **First pass of each checkpoint**, **Finish** | **Record de progression**, **Premier passage à chaque point de contrôle**, **Arrivée** |

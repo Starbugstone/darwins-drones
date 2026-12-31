@@ -19,7 +19,9 @@ When a flight plays to its end, Pip holds her final expression for just over hal
 
 ## Read the marks on the timeline
 
-The marks show what happened to the pilot in the portrait, and when. The key below the timeline names the ones in this flight.
+Pip's face moves along the timeline with her flight. The marks show what happened to the pilot in the portrait, and when. The key below the timeline names the ones in this flight.
+
+Tap or click a mark to go to that exact moment. Its name in the key is underlined while you are there. The left and right arrow keys move by 0.1 seconds and stop at each mark on the way.
 
 | Mark | Name in the key | What it means |
 | --- | --- | --- |
@@ -53,8 +55,8 @@ To see a penalty become a reward, [reverse a multiplier](first-run.md#try-a-nega
 Browsers keep a page silent until you use it. The first sound comes after your first click, tap, or key press. Until then, the waves on the **Sound** button are dimmed.
 
 1. Open **Training** and select **Play flight** if the replay is paused.
-2. Open **Sound settings** under the cave to set the five volumes. The replay goes quiet while this panel is open.
-3. Select **Sound** to mute everything. Select it again to turn the sound back on.
+2. Open **Sound settings** under the cave to set the five volumes. On a phone, they're in **Menu**. The replay goes quiet while you set them.
+3. Select **Sound** to mute everything. On a phone, it's the speaker at the top. Select it again to turn the sound back on.
 
 **Sound** in the **Workshop** is the same switch, so turning it off in one place turns it off in the other. Other tabs with the game follow your choice and your volumes too. When you turn the sound on, each of them stays quiet until you click, tap, or press a key there.
 
@@ -68,13 +70,13 @@ Browsers keep a page silent until you use it. The first sound comes after your f
 
 The browser remembers your choice and your volumes if it allows saves. If you turned off **Workshop sound** in an earlier version, sound is off in the whole game until you turn it on.
 
-Flight sound stops when you pause, leave **Training**, switch to another window or tab, open **Display settings**, or scroll the replay out of view. Moving the slider plays nothing. In **Compare**, Pip still chirps happily at progress and checkpoints, although they earn no points there.
+Flight sound stops when you pause, leave **Training**, switch to another window or tab, open **Display settings** or **Menu**, or scroll the replay out of view. Moving the slider plays nothing. In **Compare**, Pip still chirps happily at progress and checkpoints, although they earn no points there.
 
 | Message | What to do |
 | --- | --- |
 | **Sound interrupted** | Your browser or device stopped the audio. Click, tap, or press a key to bring it back. Sounds you missed don't play late. |
 | **Sound unavailable** | Select **Sound** to try again. |
-| **Pip’s voice is at 0%** | Her voice is all there is to hear in the **Workshop**. Raise it in **Training**, under **Sound settings**. |
+| **Pip’s voice is at 0%** | Her voice is all there is to hear in the **Workshop**. Raise it in **Training**, under **Sound settings**, or in **Menu** on a phone. |
 
 The replay works without sound.
 
@@ -108,11 +110,11 @@ With **Reduced motion** on or **Animated effects** off, the sparks disappear and
 
 ## Turn the moving effects off
 
-Select the sparkle button, **Animated effects**, on the cave. The scenery, sparks, and drifting smoke stop, and the flight plays on. Select it again to turn them back on. The button is hidden while **Reduced motion** is on, because the effects are already off.
+Select the sparkle button, **Animated effects**, on the cave. On a phone, clear **Animated effects** in **Flight options** instead. The scenery, sparks, and drifting smoke stop, and the flight plays on. Select it again to turn them back on. The switch is hidden while **Reduced motion** is on, because the effects are already off.
 
 ## Hide the health display
 
-Open **Display settings** and clear **Show health bar**. The heart, HP number, and meter disappear from the portrait together. The setting is separate from animated effects, and it never changes a flight or a score. In **Compare**, **Results** still shows each champion's final HP.
+Open **Display settings**, or **Menu** on a phone, and clear **Show health bar**. The heart, HP number, and meter disappear from the portrait together. The setting is separate from animated effects, and it never changes a flight or a score. In **Compare**, **Results** still shows each champion's final HP.
 
 ## Follow Pip without sound, colour, or motion
 

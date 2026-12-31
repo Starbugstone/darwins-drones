@@ -169,7 +169,7 @@ node frontend/verification/journey/journey.mjs \
 
 Check `journey/report.json` for English desktop, French touch emulation, desktop without WebGL, and saved bots.
 Compare the fresh and inherited groups. Check that the resumed level matches the uninterrupted scores and champion comparison.
-Compare the scrolling, **Full course**, and **Follow** captures at the same replay time. Inspect the narrow English and French views for overlapping labels. Confirm that each browser closed without errors.
+Compare the scrolling, **Whole cave**, and **Follow** captures at the same replay time. Inspect the narrow English and French views for overlapping labels. Confirm that each browser closed without errors.
 
 For the [PR #23 playback checks](architecture.md#how-to-hold-a-frame), see `frontend/src/playback.test.ts` in the frontend test suite. To check by hand, enable **Follow** in **Group** and press End on the slider while training continues. Wait for **Show latest group**. Turn **Reduced motion** on and off. Check that the group generation, time and **Follow** stay the same. Replay the group to its natural end and check that the newer group starts.
 

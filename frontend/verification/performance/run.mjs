@@ -6,7 +6,7 @@ import { cpus } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
-import { closePanel, panel } from '../journey/deck.mjs'
+import { closePanel, deck, panel, visibleCount } from '../journey/deck.mjs'
 import { observeSaves, onWorker } from '../journey/workers.mjs'
 import { cadence, motion, round } from './metrics.mjs'
 
@@ -153,14 +153,14 @@ async function train(page) {
   const action = page.getByTestId('training-action')
   const pilotsInput = page.getByRole('spinbutton', { name: /Pilots per generation/ })
   const rounds = page.getByRole('spinbutton', { name: /Generations/ })
-  const count = page.locator('#visible-count')
   const route = page.getByTestId('route-length').locator('strong')
   const status = page.getByTestId('bot-status')
   await action.waitFor()
   await panel(page, 'plan')
   assert(await page.getByRole('radio', { name: 'Open chamber', exact: true }).isChecked())
   assert.equal(await pilotsInput.inputValue(), '256')
-  assert.equal(await count.inputValue(), '12')
+  assert.equal(await (await visibleCount(page)).inputValue(), '12')
+  await panel(page, 'plan')
   assert.equal(await route.innerText(), '2 screens')
   assert.equal(await page.getByRole('combobox', { name: mobile ? 'Training pace' : 'Pace', exact: true }).inputValue(), report.pace)
 
@@ -168,11 +168,15 @@ async function train(page) {
     await panel(page, 'plan')
     await pilotsInput.fill(String(size))
     await rounds.fill(String(length))
-    await count.fill(String(shown))
     await rounds.press('Tab')
     assert.equal(await pilotsInput.inputValue(), String(size))
     assert.equal(await rounds.inputValue(), String(length))
+    // On a phone this moves to the flight options once there is a flight.
+    const count = await visibleCount(page)
+    await count.fill(String(shown))
+    await count.press('Tab')
     assert.equal(await count.inputValue(), String(shown))
+    await panel(page, 'plan')
   }
 
   async function run() {
@@ -180,15 +184,18 @@ async function train(page) {
     await page.locator('.report h1').filter({ hasText: /Training (complete|interrupted)/ }).waitFor({ timeout: 300_000 })
     const result = await page.locator('.report').innerText()
     assert(result.includes('Training complete'), result)
-    return result
   }
+  // In the dock of a large screen, and in a phone's Results.
+  const seed = async () => Number(await page.getByTestId('run-seed').getAttribute('data-seed'))
 
   if (screens > 2) {
     // Unlock longer plans through the same bot's lifetime progress.
     report.unlock = { screens: 2, population: 16, generations: (screens - 2) * 5, visible: 0 }
     await configure(report.unlock.population, report.unlock.generations, report.unlock.visible)
+    await deck(page)
     await action.focus()
-    report.unlock.seed = Number((await run()).match(/Seed (\d+)/)?.[1])
+    await run()
+    report.unlock.seed = await seed()
     await page.locator('[data-testid=bot-status][data-state=saved]').waitFor({ state: 'attached' })
     await panel(page, 'plan')
     for (let size = 2; size < screens; size++) await page.getByTestId('route-add').click()
@@ -203,7 +210,7 @@ async function train(page) {
   if (!visible) assert.equal(await page.locator('.dark-view strong').innerText(), 'Group graphics off')
   onWorker(page, () => report.workers++)
   await action.evaluate(arm, { generations, visible })
-  const result = await run()
+  await run()
   const sample = await page.evaluate(() => window.measurement())
   report.elapsedMs = round(sample.elapsedMs)
   report.generationMs = sample.generationMs.map(round)
@@ -230,7 +237,7 @@ async function train(page) {
   report.pilots = Number(details['Pilots evaluated'].replaceAll(',', ''))
   report.pilotsPerSecond = round(report.pilots * 1000 / sample.elapsedMs)
   report.completed = Number(details['Completed generations'])
-  report.seed = Number(result.match(/Seed (\d+)/)?.[1])
+  report.seed = await seed()
   report.checkpointBytes = checkpoint ? Number(checkpoint.replace(/,| bytes/g, '')) : null
   await page.locator('[data-testid=bot-status]:not([data-state=saving])').waitFor({ state: 'attached' })
   report.saveState = await status.getAttribute('data-state')

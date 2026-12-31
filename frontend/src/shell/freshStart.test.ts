@@ -1,6 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createSSRApp, h, nextTick, ssrContextKey, type Component, type SetupContext } from 'vue'
+import { createSSRApp, h, nextTick, ref, ssrContextKey, type Component, type SetupContext } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import type { BotMeta } from '../bot-store'
 import BotMemory from '../components/BotMemory.vue'
@@ -42,7 +42,7 @@ useBrowserTemplate(ReleaseBot, new URL('./ReleaseBot.vue', import.meta.url))
 useBrowserTemplate(StartOver, new URL('./StartOver.vue', import.meta.url))
 
 // Only what the dialog asks of the page: where the focus is, and its main part.
-const main = new Item('main'), page = { activeElement: undefined as Item | undefined, getElementById: () => main }
+const main = new Item('main'), page = { activeElement: undefined as Item | undefined, getElementById: (_: string): Item | undefined => main }
 
 beforeEach(() => {
   setActivePinia(createPinia())
@@ -108,8 +108,9 @@ function open(lang: Lang = 'en') {
   main.focus.mockClear()
   page.activeElement = undefined
   vi.stubGlobal('document', page)
-  const root = new Item(), released = vi.fn()
-  const app = renderer.createApp({ render: () => [h(StartOver, { place: 'dock', lang }), h(ReleaseBot, { lang, onReleased: released })] })
+  const root = new Item(), released = vi.fn(), layout = ref(0)
+  page.getElementById = id => id === 'content' ? main : root.find(item => item.props.id === id)
+  const app = renderer.createApp({ render: () => [h(StartOver, { key: layout.value, place: 'dock', lang }), h(ReleaseBot, { lang, onReleased: released })] })
   app.provide(ssrContextKey, {})
   app.mount(root)
   const by = (id: string) => root.find(item => item.props['data-testid'] === id)
@@ -119,7 +120,9 @@ function open(lang: Lang = 'en') {
     return item
   }
   return {
-    root, released, by, unmount: () => app.unmount(),
+    root, released, by, focusable, unmount: () => app.unmount(),
+    /** Another layout builds the buttons again, for example when a tablet is turned. */
+    async turn() { layout.value++; await nextTick() },
     async press(id: string) {
       const button = focusable(by(id)!)
       button.props.onClick({ currentTarget: button })
@@ -163,6 +166,19 @@ it.each(languages)('names the bot, what goes and what stays before a brain is er
   expect(released).toHaveBeenCalledOnce()
   // The name field takes the focus, not the button that has just gone.
   expect(opener.focus).toHaveBeenCalledOnce()
+  unmount()
+})
+
+it('returns to the button that asked, also after the page has built it again', async () => {
+  occupy()
+  const { by, press, turn, focusable, unmount } = open()
+  const opener = await press('start-over-dock')
+  await turn()
+  const again = focusable(by('start-over-dock')!)
+  expect(again).not.toBe(opener)
+  await press('release-cancel')
+  expect(page.activeElement).toBe(again)
+  expect(main.focus).not.toHaveBeenCalled()
   unmount()
 })
 

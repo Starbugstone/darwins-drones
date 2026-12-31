@@ -18,12 +18,12 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 /** Opens the app on one page, without visiting any other, and tries to close the tab from there. */
-async function open(path: string, pinia = createPinia(), language = 'en') {
+async function open(path: string, pinia = createPinia(), language = 'en', small = false) {
   const window = new EventTarget()
   vi.stubGlobal('window', window)
   vi.stubGlobal('document', { documentElement: { toggleAttribute() {} } })
   vi.stubGlobal('navigator', { language })
-  vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: false }))
+  vi.stubGlobal('matchMedia', (query: string) => Object.assign(new EventTarget(), { matches: small && !query.includes('reduced-motion') }))
   let warned: boolean | undefined
   const page = {
     render() {
@@ -82,10 +82,31 @@ it.each(['/workshop', '/profile', '/bot', '/training'])('warns before closing %s
   expect((await open(path, pinia)).warned).toBe(true)
 })
 
-it.each(['en', 'fr'])('names the link behind the logo, whose words a phone hides, for a browser in %s', async language => {
+it.each([['en', 'Training'], ['fr', 'Entraînement']])('names the link behind the logo, whose words a phone hides, for a browser in %s', async (language, training) => {
   storage()
-  const { html } = await open('/workshop', createPinia(), language)
-  const brand = html.match(/<a\b[^>]*\bclass="[^"]*\bbrand\b[^"]*"[^>]*>/)?.[0]
-  expect(brand).toContain('aria-label="Darwin’s Drones"')
-  expect(brand).toContain('href="/training')
+  for (const small of [false, true]) {
+    const { html } = await open('/workshop', createPinia(), language, small)
+    const brand = html.match(/<a\b[^>]*\bclass="[^"]*\bbrand\b[^"]*"[^>]*>/)?.[0]
+    // A phone has no other link to Training, so this one says where it goes.
+    expect(brand).toContain(`aria-label="Darwin’s Drones${small ? ' · ' + training : ''}"`)
+    expect(brand).toContain('href="/training')
+    // Pip's name leads to her Workshop on both.
+    expect(html.match(/<a\b[^>]*\bbot-link\b[^>]*>/)?.[0]).toContain('href="/workshop"')
+  }
+})
+
+it('keeps everything a phone moved into its menu one tap away', async () => {
+  storage()
+  const closed = (await open('/training', createPinia(), 'en', true)).html
+  const button = closed.match(/<button\b[^>]*id="open-menu"[^>]*>/)?.[0]
+  expect(button).toContain('aria-haspopup="dialog"')
+  expect(closed.includes('role="dialog"')).toBe(false)
+  // The sheet has an address of its own, so a reload keeps it open and Back closes it.
+  const { html } = await open('/training?panel=menu', createPinia(), 'en', true)
+  for (const part of ['role="dialog"', 'data-testid="menu-bot"', 'href="/profile"', 'Français', 'Larger text', 'data-testid="use-2d"', 'data-testid="show-health"', 'Credits']) {
+    expect(html.includes(part), part).toBe(true)
+  }
+  expect(html.match(/type="range"/g)).toHaveLength(5)
+  // A large screen shows the same things in its top bar instead.
+  expect((await open('/training?panel=menu', createPinia(), 'en')).html.includes('role="dialog"')).toBe(false)
 })

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Sample } from '../types'
 import { sceneryKey } from './cavern'
 import { gateCue } from './gates'
+import { flightRadius } from './hitbox'
 import { crowdOpacity } from './markers'
 import { insetFit, overview } from './overview'
 import { emptyPose, fitCave, makeCamera, sectionCount } from './replay'
@@ -105,13 +106,47 @@ describe('section camera', () => {
     }
   })
 
-  it('keeps the finish indicator clear of Pip at the right edge on a phone', () => {
-    const camera = makeCamera(fitCave(320, 270, { ...route(2), finishWindow: [8, 14] }))
-    const pilot = pose(122, 32)
-    camera.focus(pose(122, 34), true)
-    const cue = gateCue(camera, pilot, 'fr')!
-    expect(cue.label).toBe('Arrivée')
-    expect(cue.left + cue.width).toBeLessThan(camera.view.x(pilot.x - 1.25))
+  it('keeps the finish indicator clear of Pip all the way to the end of the cave', () => {
+    const seen = { follow: 0, section: 0, left: 0 }
+    for (const [width, height, follow] of [[280, 270, true], [320, 270, true], [360, 480, true], [968, 557, true], [1280, 270, false]] as const) {
+      const camera = makeCamera(fitCave(width, height, { ...route(2), finishWindow: [8, 14] }))
+      for (const y of [16, 20, 26, 32]) for (let x = 66; x <= 126.75; x += .25) {
+        const pilot = pose(x, y)
+        camera.focus(pose(x, y + 2), follow)
+        const cue = gateCue(camera, pilot, 'fr')
+        if (!cue) continue
+        expect(cue.label).toBe('Arrivée')
+        const { view } = camera, radius = flightRadius(view), at = view.x(x)
+        const beside = cue.left > at + radius || cue.left + cue.width < at - radius
+        const above = Math.abs(view.y(y) - cue.y) > radius + 14
+        expect(beside || above, `${width}x${height} at ${x}, ${y}`).toBe(true)
+        expect(cue.left).toBeGreaterThanOrEqual(10)
+        expect(cue.left + cue.width).toBeLessThanOrEqual(width - 10)
+        seen[follow ? 'follow' : 'section']++
+        if (cue.left + cue.width < at) seen.left++
+      }
+    }
+    expect(seen.follow).toBeGreaterThan(0)
+    expect(seen.section).toBeGreaterThan(0)
+    // Without close-up the last screen stops at the wall, so the plate has to move over.
+    expect(seen.left).toBeGreaterThan(0)
+  })
+
+  it('shows all of Pip with room around her in close-up, from one end wall to the other', () => {
+    for (const [width, height] of [[280, 270], [320, 333], [360, 528], [390, 600], [740, 241], [968, 557], [1920, 900]] as const) {
+      for (const n of [2, 6]) {
+        const camera = makeCamera(fitCave(width, height, route(n)))
+        for (let x = 1.25; x <= n * 64 - 1.25; x += .5) {
+          camera.focus(pose(x), true)
+          const { view } = camera, radius = flightRadius(view), at = view.x(x)
+          const room = Math.min(at - radius, width - at - radius)
+          expect(room, `${width}x${height}, ${n} sections, x ${x}`).toBeGreaterThanOrEqual(40)
+          // She leaves the middle only near the ends, and the view stops there.
+          expect(view.x(0)).toBeLessThanOrEqual(Math.max(56, width * .16) + .001)
+          expect(view.x(n * 64)).toBeGreaterThanOrEqual(width - Math.max(56, width * .16) - .001)
+        }
+      }
+    }
   })
 
   it('outlines only the current screen in either language, including after a backward seek', () => {

@@ -733,7 +733,7 @@ it('keeps the viewed run and camera across fresh stages in both graphics modes',
     expect(after).toBe(before)
     expect(await stage(false)).toBe(before)
     expect(after).toContain(`aria-pressed="${follow}" aria-label="Follow Pip"`)
-    expect(after).toContain(`aria-pressed="${!follow}" aria-label="Full course"`)
+    expect(after).toContain(`aria-pressed="${!follow}" aria-label="Whole cave"`)
     expect(after).toContain('aria-pressed="false" aria-label="Animated effects"')
   }
   screen.value = false

@@ -23,7 +23,7 @@ The bot keeps its ID, levels, and progress. **Name** in the **Workshop** belongs
 
 ### Change its look
 
-To change the look, select your bot's name in the header, then **Workshop**. Choose **Apply look** or **Save look** after your edits. The workshop keeps this look in your profile. It then tells you that your bot isn't wearing it yet. Select **Put this look on**, followed by your bot's name, to make the bot wear it. The button is under the one that saved the look, and at the top of the page. A new bot needs a valid name first, so **Fix the bot’s name** takes the button's place until it has one. **Use workshop look** in the **Bot** panel does the same.
+To change the look, select your bot's name in the header to open the **Workshop**. Choose **Apply look** or **Save look** after your edits. The workshop keeps this look in your profile. It then tells you that your bot isn't wearing it yet. Select **Put this look on**, followed by your bot's name, to make the bot wear it. The button is under the one that saved the look, and at the top of the page. A new bot needs a valid name first, so **Fix the bot’s name** takes the button's place until it has one. **Use workshop look** in the **Bot** panel does the same.
 
 Copying a look keeps the bot's name and ID. A new bot saves its look with its first checkpoint. Later workshop edits affect the bot only when you copy the look again.
 
@@ -73,7 +73,7 @@ To train from nothing again, erase your bot and start a new one. Erasing is perm
 The new bot starts with random brains, the default look and the default plan. You can't switch to an older bot until you erase the active one.
 
 1. Stop training and wait for **Saved here**. If you play without saving, there's nothing to wait for.
-2. Select **Start with a blank brain…**. You'll find it beside the title of the **Brain** page, in the **Bot** panel, and in the notice above **Next level**. Small phones, and phones held sideways, leave it out of the notice.
+2. Select **Start with a blank brain…**. You'll find it beside the title of the **Brain** page, in the **Bot** panel, and in the notice above **Next level**. On a phone, open **Bot** from **Menu**. The notice leaves this choice out there.
 3. Check the name, ID and lifetime generations in the message.
 4. Select **Erase and start fresh**, or **Cancel** to keep the bot.
 5. The **Bot** panel opens on the new bot's name. Type one, or select **Reuse the name**, followed by the old bot's name.
@@ -94,7 +94,7 @@ If older bots remain, **Or bring back an older bot** offers them. If your bot ch
 
 **Resume this level** and **Next level** use the latest checkpoint in this tab, even if the browser has yet to save it. After a reload, only the last successful save is available.
 
-The notice above **Next level** says which case applies, with your bot's name. Small phones, and phones held sideways, leave that out and keep the warning about what a new level replaces. Each level trains the same line of pilots further, but nothing guarantees a better flight. Every generation flies three new caves, and new reward settings can lead the pilots elsewhere. [Compare champions on the same test caves](first-run.md#check-for-improvement-on-fresh-caves) to see whether training helped.
+The notice above **Next level** says which case applies, with your bot's name. A phone keeps only the warning about what a new level replaces, below the button. If a save failed or a generation was lost, the notice stays above it. Each level trains the same line of pilots further, but nothing guarantees a better flight. Every generation flies three new caves, and new reward settings can lead the pilots elsewhere. [Compare champions on the same test caves](first-run.md#check-for-improvement-on-fresh-caves) to see whether training helped.
 
 You can choose **Next level** after stopping an unfinished level. The first checkpoint of the new level replaces the previous population in this tab. The first successful write, including an automatic retry, replaces the stored population. If another tab changed the save, training stops here and [only a reload](#what-to-do-if-a-save-fails) opens the saved version.
 

@@ -9,7 +9,9 @@ import { pathToFileURL } from 'node:url'
 import { memoryCells } from '../../src/brain-data/shape.ts'
 import { makeClip } from '../../src/sound/clips.ts'
 import { emptyBrain, inspectBrain, offsets } from './brain.mjs'
-import { closePanel, controlsFit, generation, landing, panel as openPanel, record, revertDraft, rows } from './deck.mjs'
+import {
+  closePanel, compact, controlsFit, deck, flightOptions, generation, landing, panel as openPanel, record, resize, revertDraft, rows, visibleCount as visible,
+} from './deck.mjs'
 import {
   captureBot, chooseLegacy, denyBotStorage, failBotOperation, fillBotStorage, fingerprint, legacyLibrary, olderFormat, refuseBotOpen, release,
   stallBotStorage,
@@ -58,7 +60,18 @@ await mkdir(out)
 
 const action = page => page.getByTestId('training-action')
 const timeline = page => page.locator('.timeline input[type=range]')
-const visible = page => page.locator('#visible-count')
+const play = page => page.locator('.timeline > button').first()
+async function shown(page) {
+  const count = await (await visible(page)).inputValue()
+  await deck(page)
+  return count
+}
+async function show(page, n) {
+  const count = await visible(page)
+  await count.fill(String(n))
+  assert.equal(await count.inputValue(), String(n))
+  await deck(page)
+}
 const population = page => page.getByRole('spinbutton', { name: /Pilots per generation|Pilotes par génération/, includeHidden: true })
 const generations = page => page.getByRole('spinbutton', { name: /Generations|Générations/, includeHidden: true })
 const button = (page, name) => page.getByRole('button', { name, exact: true })
@@ -103,7 +116,7 @@ async function setBudget(page, pilots, rounds) {
 async function typePopulation(page, run) {
   await openPanel(page, 'plan')
   const field = population(page)
-  const count = visible(page)
+  const count = await visible(page)
   const label = run.fr ? 'Vérifier le budget d’entraînement' : 'Review training budget'
   const fix = page.getByTestId('fix-setup').and(button(page, label))
   await field.fill('5')
@@ -131,17 +144,21 @@ async function typePopulation(page, run) {
   await field.fill('256')
   await field.press('Enter')
   assert.equal(await count.getAttribute('max'), '256')
+  await deck(page)
 }
 
 async function start(page, run, pilots, rounds, { resume = false, screens = 2 } = {}) {
   if (resume) await openPanel(page, 'bot')
   else await setBudget(page, pilots, rounds)
+  if (run.id !== 'memory') await deck(page)
   const trigger = !resume ? action(page) : run.id === 'memory' ? bot(page, 'resume') : page.getByTestId('dock-resume')
   await trigger.waitFor()
   assert(await trigger.isEnabled())
   const prior = Number(await bot(page, 'total').locator('b').textContent())
   const mode = resume ? 'resume' : prior ? 'continue' : 'new'
-  const label = resume ? resumeLabel(run.fr) : prior ? nextLabel(run.fr) : run.fr ? 'Démarrer' : 'Start training'
+  // The first button on a phone says what it does, with the bot's name.
+  const first = async () => await compact(page) ? 'Entraînez ' + await bot(page, 'name').inputValue() : run.fr ? 'Démarrer' : 'Start training'
+  const label = resume ? resumeLabel(run.fr) : prior ? nextLabel(run.fr) : await first()
   assert(await trigger.and(button(page, label)).isVisible(), 'Expected ' + label)
   const previous = prior ? savedSeed(await bot(page, 'origin').innerText(), run.fr) : null
   const fromGeneration = resume ? await generation(page) : 0
@@ -174,6 +191,19 @@ async function start(page, run, pilots, rounds, { resume = false, screens = 2 } 
 // Seeds have separate roles. Their values can coincide by chance.
 async function trainingReport(page, fr, job) {
   const completed = await generation(page)
+  if (await compact(page)) {
+    // A phone keeps these under Results.
+    await openPanel(page, 'results')
+    const level = page.locator('.results-panel .level')
+    assert.equal(await level.getByRole('heading').innerText(), fr ? 'Ce niveau' : 'This level')
+    assert.equal(await level.getByTestId('run-seed').getAttribute('data-seed'), String(job.trainingSeed))
+    assert.deepEqual(await level.locator('dl').evaluate(namedFields), {
+      [fr ? 'Générations terminées' : 'Generations complete']: completed + ' / ' + job.rounds,
+      [fr ? 'Graine (entraînement)' : 'Seed (training)']: String(job.trainingSeed),
+    })
+    job.result = await level.innerText()
+    return deck(page)
+  }
   const line = (fr ? 'générations terminées' : 'generations complete') + ' · ' + trainingLabel(fr, job.trainingSeed)
   const report = page.locator('.run-controls .report')
   const seed = report.getByTestId('run-seed')
@@ -204,7 +234,7 @@ async function finished(page, run, job, conflict = false) {
   assert.equal(await population(page).inputValue(), String(job.pilots))
   assert.equal(await generations(page).inputValue(), String(job.rounds))
   assert.equal(await population(page).isDisabled(), conflict)
-  job.recordings = checkRecordings(await page.evaluate(() => window.journeyRoute), await visible(page).inputValue() !== '0')
+  job.recordings = checkRecordings(await page.evaluate(() => window.journeyRoute), await shown(page) !== '0')
 }
 
 async function finishTrial(page, run, pilots, rounds, options) {
@@ -215,7 +245,8 @@ async function finishTrial(page, run, pilots, rounds, options) {
 }
 
 async function replacementNotice(page, fr, complete = true) {
-  const next = action(page)
+  await deck(page)
+  const next = action(page), small = await compact(page)
   const notice = page.getByTestId('next-level-notice')
   assert(await next.and(button(page, nextLabel(fr))).isVisible())
   assert(await notice.isVisible(), 'Missing warning before replacing a saved level')
@@ -225,17 +256,25 @@ async function replacementNotice(page, fr, complete = true) {
   assert.match(text, fr ? /remplac/i : /replac/i)
   assert.match(text, fr ? /génération/i : /generation/i)
   const warning = complete
-    ? fr ? 'La première génération sauvegardée remplace définitivement les pilotes actuels.' : 'The first saved generation replaces the current pilots for good.'
+    ? small ? fr ? 'Au niveau suivant, la première génération sauvegardée remplace définitivement les pilotes actuels.' : 'At the next level, the first saved generation replaces the current pilots for good.'
+      : fr ? 'La première génération sauvegardée remplace définitivement les pilotes actuels.' : 'The first saved generation replaces the current pilots for good.'
     : fr ? 'Dès la première sauvegarde du nouveau niveau, les pilotes actuels seront perdus.' : 'Once a new level saves, you can’t get the current pilots back.'
   assert(text.includes(warning))
-  // What the bot keeps comes first, by name. Small phones, and phones held sideways, leave it out.
-  const learned = notice.locator('.more')
-  const { width, height } = page.viewportSize()
-  const large = await page.evaluate(() => document.documentElement.hasAttribute('data-large'))
-  const room = width < 544 ? height > (large ? 832 : 704) : height > 528
-  assert.equal(await learned.isVisible(), room)
+  const loud = await notice.locator('strong').count()
+  if (small) {
+    // After a finished level this only explains the button above it. Everything else is a warning over the dock.
+    assert.equal(await notice.evaluate(el => !!el.closest('.dock')), complete)
+    assert.equal(loud, Number(!complete), complete ? 'A finished level ends with a warning' : 'The warning about an unfinished level is quiet')
+    if (complete) {
+      const [above, below] = await Promise.all([next.boundingBox(), notice.boundingBox()])
+      assert(below.y >= above.y + above.height && below.y - above.y - above.height < 24, 'The explanation is away from its button')
+    }
+    return text
+  }
+  // What the bot keeps comes first, by name.
+  assert.equal(loud, 1)
   const { name } = await selectedBot(page)
-  if (room) assert((await learned.innerText()).startsWith(name + (fr ? ' garde ses acquis' : '’s pilots keep what they’ve learned.')))
+  assert(text.startsWith(name + (fr ? ' garde ses acquis' : '’s pilots keep what they’ve learned.')), text)
   return text
 }
 
@@ -252,6 +291,12 @@ async function stoppedChoices(page, fr) {
 
 async function stopTrial(page, run, worker, job) {
   const controls = page.locator('.run-controls')
+  await deck(page)
+  if (await compact(page)) {
+    // Beside Pause, a thumb could stop the training by mistake. A phone asks for a pause first.
+    assert.equal(await page.getByTestId('training-stop').count(), 0)
+    await action(page).tap()
+  }
   await Promise.all([worker.waitForEvent('close'), button(controls, run.fr ? 'Arrêter' : 'Stop').click()])
   const heading = controls.getByRole('heading', { name: run.fr ? 'Entraînement arrêté' : 'Training stopped', exact: true })
   await heading.waitFor()
@@ -271,6 +316,7 @@ async function stopTrial(page, run, worker, job) {
 }
 
 async function pause(page, run, comparing = false) {
+  await deck(page)
   await action(page).evaluate(observePause)
   await action(page).press('Space')
   await action(page).and(button(page, run.fr ? 'Reprendre' : 'Resume')).waitFor()
@@ -282,7 +328,7 @@ async function pause(page, run, comparing = false) {
   assert.equal(await progress.evaluate(p => p.value), paused)
   if (position !== null) {
     assert.equal(await timeline(page).inputValue(), position)
-    assert.equal(await page.locator('.timeline button').isDisabled(), !comparing)
+    assert.equal(await play(page).isDisabled(), !comparing)
   }
   return { paused, positionMs: position === null ? null : Number(position) }
 }
@@ -312,7 +358,7 @@ function framing(frame, fr, screens, view) {
   assert.equal(wall.type, '2d')
   if (view === 'full') {
     assert(description.endsWith(fr ? 'Vue d’ensemble fixe.' : 'Fixed full view.'))
-    assert.equal(wall.scale, 1, 'Full course still uses a scrolling strip')
+    assert.equal(wall.scale, 1, 'Whole cave still uses a scrolling strip')
     assert.equal(wall.left, 0)
     assert.equal(wall.bitmapX, 0)
   } else if (view === 'follow') {
@@ -320,7 +366,7 @@ function framing(frame, fr, screens, view) {
     assert(wall.scale > 4, 'Follow did not enlarge the cave')
   } else {
     assert.match(description, fr ? /une section par écran/ : /one section per screen/)
-    if (fr) assert(description.includes('Activez Parcours complet pour une vue fixe.'))
+    if (fr) assert(description.includes('Activez Toute la grotte pour une vue fixe.'))
     assert.equal(wall.scale, 2, 'The viewport should show half the two-section wall strip')
     const offset = -2 * wall.bitmapX / wall.width - wall.left / wall.viewportWidth
     assert(offset >= -0.003 && offset <= screens - 1 + 0.003, 'Camera outside the route')
@@ -331,6 +377,7 @@ function framing(frame, fr, screens, view) {
 
 async function scene(page, run, name, view = 'scroll', manual = false) {
   assert.equal(name.endsWith('-full'), view === 'full', 'Only a fixed full-course scene can be labeled full')
+  await deck(page)
   const clip = await sceneClip(page)
   const image = stageImage(page)
   const description = await image.getAttribute('aria-label')
@@ -353,6 +400,7 @@ async function scene(page, run, name, view = 'scroll', manual = false) {
 }
 
 async function seek(page, ms) {
+  await deck(page)
   await timeline(page).fill(String(ms))
   assert.equal(Number(await timeline(page).inputValue()), ms)
 }
@@ -546,7 +594,8 @@ function observeSound(attacks) {
 
 const soundLog = page => page.evaluate(() => window.journeySound)
 const silence = page => page.waitForFunction(() => window.journeySound.active === 0)
-const flightSound = (page, run) => page.locator('.strip').getByRole('button', { name: run.fr ? 'Son' : 'Sound', exact: true })
+// A phone has one Sound button for every page, in the top bar.
+const flightSound = (page, run) => page.locator(run.fr ? '.masthead' : '.strip').getByRole('button', { name: run.fr ? 'Son' : 'Sound', exact: true })
 // A button that waits for the first gesture already looks on.
 async function soundShows(control, state) {
   await control.and(control.page().locator(`[data-speaker=${state}]`)).waitFor()
@@ -599,7 +648,7 @@ async function soundRemembered(page, run) {
   const press = control => run.fr ? control.tap() : control.press('Space')
   const gesture = () => run.fr ? page.locator('.hub h1, .dock h1').first().tap() : page.keyboard.press('Tab')
   // Turned off beside the flight, before the reload that brought the page here.
-  await page.locator('a[href="#/workshop"]').press('Enter')
+  await page.locator('.hub nav a[href="#/workshop"]').press('Enter')
   await workshop.waitFor()
   await soundStaysOff(page, run, 'in the Workshop', workshop)
   await soundShows(workshop, 'off')
@@ -631,19 +680,52 @@ async function soundRemembered(page, run) {
   await firstSound(page, flight, gesture)
 }
 
+async function playbackSpeed(page, rate) {
+  if (!await compact(page)) return page.locator('.timeline select').selectOption(rate)
+  await flightOptions(page)
+  const choice = page.locator(`.sheet [data-speed="${rate}"]`)
+  await choice.tap()
+  assert.equal(await choice.getAttribute('aria-pressed'), 'true')
+  await deck(page)
+}
+
+const following = page => page.evaluate(() => /Close-up|rapprochée/.test(document.querySelector('.dd-stage [role=img]').getAttribute('aria-label')))
+
+/** Follows the pilot, or shows one section per screen again. A large screen has a switch in the cave. */
+async function follow(page, on, key = 'Enter') {
+  assert.equal(await following(page), !on)
+  if (await compact(page)) {
+    await flightOptions(page)
+    const view = page.locator(`.sheet [data-view=${on ? 'close' : 'screen'}]`)
+    await view.tap()
+    assert.equal(await view.getAttribute('aria-pressed'), 'true')
+    await deck(page)
+  } else {
+    const { name } = await selectedBot(page)
+    const toggle = page.locator('.camera').getByRole('button', { name: new RegExp('^(Follow|Suivre) ' + name + '$') })
+    await toggle.press(key)
+    assert.equal(await toggle.getAttribute('aria-pressed'), String(on))
+  }
+  assert.equal(await following(page), on)
+}
+
+async function showGroup(page, run) {
+  await flightOptions(page)
+  await button(page, run.fr ? 'Groupe' : 'Group').click()
+  await deck(page)
+}
+
 async function soundControls(page, run, recording) {
   const { event, ms: endingMs } = recording.ending
   const speaker = flightSound(page, run)
-  const mixer = button(page, run.fr ? 'Réglages du son' : 'Sound settings')
-  const follow = button(page, run.fr ? 'Suivre Pip' : 'Follow Pip')
-  const speed = page.locator('.timeline select')
+  const mixer = button(page, run.fr ? 'Menu' : 'Sound settings')
   const sound = () => soundLog(page)
   const silent = () => silence(page)
   const press = () => run.fr ? speaker.tap() : speaker.press('Space')
   await soundShows(speaker, 'on')
   await seek(page, 0)
   await silent()
-  await speed.selectOption('0.25')
+  await playbackSpeed(page, '0.25')
   await press()
   await soundShows(speaker, 'off')
   const { starts } = await sound()
@@ -653,14 +735,14 @@ async function soundControls(page, run, recording) {
   assert.equal((await sound()).starts, starts, 'A flight played its sound although sound was off')
   await press()
   await soundShows(speaker, 'on')
-  await follow.press('Enter')
+  await follow(page, true)
   assert.equal((await sound()).starts, starts, 'Enabling sound while paused started a recording')
   await playFromTimeline(page, run)
   await page.waitForFunction(() => window.journeySound.loops === 2)
   run.sound = { following: await sound() }
   if (run.fr) await mixer.tap()
   else await mixer.press('Enter')
-  const panel = page.locator('.preferences.volume')
+  const panel = page.locator(run.fr ? '.sheet:visible' : '.preferences:has(.volume)')
   await panel.waitFor()
   await silent()
   const paused = await sound()
@@ -696,17 +778,22 @@ async function soundControls(page, run, recording) {
   }
   // The replay stops with the lead. Wait for the outcome itself, even
   // when a simultaneous hit plays a gasp first.
-  const from = await approach(endingMs)
   const voice = { finish: 'proud', loss: 'sad', timeout: 'tired' }[event.kind]
-  await page.waitForFunction(({ from, voice }) => window.journeySound.heard.slice(from).includes(voice), { from, voice })
-  const portraits = await page.locator('.flight-portrait canvas').evaluate(async canvas => {
+  // The expression is short. Watch from inside the page, so a slow machine doesn't look too late.
+  const watched = page.locator('.flight-portrait canvas').evaluate(async (canvas, voice) => {
+    const { heard } = window.journeySound, start = heard.length
+    while (!heard.slice(start).includes(voice)) await new Promise(requestAnimationFrame)
     const poses = new Set()
     for (let i = 0; i < 6; i++) {
       poses.add(canvas.toDataURL())
       await new Promise(resolve => setTimeout(resolve, 65))
     }
     return poses.size
-  })
+  }, voice)
+  // Report a failure on the way there first.
+  watched.catch(() => {})
+  const from = await approach(endingMs)
+  const portraits = await watched
   assert.equal(portraits > 1, !run.fr, 'Ending motion disagrees with reduced motion')
   run.sound.endingPoses = portraits
   await silent()
@@ -721,16 +808,16 @@ async function soundControls(page, run, recording) {
   await silent()
   await speaker.press('Space')
   await soundShows(speaker, 'off')
-  await follow.press('Enter')
-  await speed.selectOption('1')
+  await follow(page, false)
+  await playbackSpeed(page, '1')
   run.sound.muted = await sound()
   assert.equal(run.sound.muted.contexts, 1, 'Sound opened a second audio device')
 }
 
 async function playFromTimeline(page, run) {
-  const play = page.locator('.timeline > button')
-  if (run.fr) await play.tap()
-  else await play.press('Enter')
+  await deck(page)
+  if (run.fr) await play(page).tap()
+  else await play(page).press('Enter')
   assert(await page.locator('.scene').evaluate(el => {
     const box = el.getBoundingClientRect()
     return box.bottom > 0 && box.top < innerHeight
@@ -740,7 +827,7 @@ async function playFromTimeline(page, run) {
 // Do this before visiting Record or seeking. Playwright can scroll a tap
 // target into view, so check the controls before either touch as well.
 async function phonePlayback(page, run) {
-  const compare = page.getByTestId('compare')
+  const compare = button(page, 'Comparer les vols')
   const before = await page.evaluate(() => scrollY)
   assert(await compare.evaluate(el => {
     const box = el.getBoundingClientRect()
@@ -748,11 +835,14 @@ async function phonePlayback(page, run) {
   }), 'Compare is out of reach')
   await soundStaysOff(page, run, 'before Compare')
   await compare.tap()
-  assert.equal(await compare.getAttribute('aria-pressed'), 'true')
+  await page.locator('.strip .legend').waitFor()
+  assert.equal(await compare.count(), 0)
+  // Next level takes the place of the button that was tapped. A second tap or key must not start it.
+  await play(page).and(page.locator(':focus')).waitFor()
   await soundStaysOff(page, run, 'with Compare')
   assert.equal(await timeline(page).inputValue(), '0', 'Reduced motion started the comparison')
   const controls = async () => page.evaluate(() => {
-    const buttons = [...document.querySelectorAll('.camera button, .timeline > button, .strip .sound button')]
+    const buttons = [...document.querySelectorAll('.masthead button, .camera button, .timeline > button, .actions button, .door')]
     return {
       scroll: scrollY,
       buttons: buttons.map(button => {
@@ -771,44 +861,149 @@ async function phonePlayback(page, run) {
   run.phonePlayback = { before, ready, playing }
   for (const state of [ready, playing]) {
     assert.equal(state.scroll, before, 'Compare or Play scrolled the page')
-    assert.equal(state.buttons.length, 5, 'Expected map, follow, play, sound and mixer')
+    assert.equal(state.buttons.length, 9, 'Expected sound, menu, map, play, options, Next level and three doors')
     assert(state.buttons.every(item => item.visible), 'Covered flight controls: ' + JSON.stringify(state.buttons))
   }
   await timeline(page).press('Home')
+}
+
+// The phone in the player's hand. All it takes to watch, train and go on is on one screen, in both
+// languages. The menu changes the language, so this also proves that the choice reaches every page part.
+async function oneScreen(page, run, state) {
+  if (!run.fr) return
+  await deck(page)
+  const viewport = page.viewportSize(), seen = (run.oneScreen ??= {})[state] = {}
+  const speak = async language => {
+    await page.locator('#open-menu').tap()
+    await button(page.locator('.sheet:visible'), language).tap()
+    await deck(page)
+  }
+  try {
+    await resize(page, { width: 360, height: 740 })
+    for (const [lang, language] of [['fr', 'Français'], ['en', 'English']]) {
+      if (lang === 'en') await speak(language)
+      seen[lang] = await page.evaluate(async () => {
+        await document.fonts.ready
+        await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
+        const { scrollWidth, scrollHeight } = document.documentElement
+        const hidden = [...document.querySelectorAll('.masthead :is(a, button), .camera button, .timeline > button, .dock :is(a, button)')].filter(el => {
+          const { left, right, top, bottom } = el.getBoundingClientRect()
+          return left < 0 || right > innerWidth || top < 0 || bottom > innerHeight ||
+            !el.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2))
+        }).map(el => el.getAttribute('aria-label') ?? el.innerText)
+        return { lang: document.documentElement.lang, width: scrollWidth, height: scrollHeight, cave: Math.round(document.querySelector('.cave').offsetHeight), hidden }
+      })
+      await shot(page, run, 'phone-' + state + '-' + lang)
+    }
+    await speak('Français')
+  } finally {
+    await resize(page, viewport)
+  }
+  for (const [lang, screen] of Object.entries(seen)) {
+    const at = state + ' in ' + lang + ': ' + JSON.stringify(screen)
+    assert.equal(screen.lang, lang, at)
+    assert(screen.width <= 360 && screen.height <= 740, 'The phone screen scrolls, ' + at)
+    assert(screen.cave >= 270, 'Too little cave, ' + at)
+    assert.deepEqual(screen.hidden, [], at)
+  }
+}
+
+// Details lie over the cave. Behind them the training and the flight go on, and every way out of
+// a sheet, also the phone's Back button, leads to the same screen and the same button.
+async function phoneSheets(page, run) {
+  if (!run.fr) return
+  run.sheets = []
+  await deck(page)
+  const place = () => page.evaluate(() => ({ hash: location.hash, back: history.state?.back ?? null, scroll: scrollY }))
+  const ways = {
+    back: () => page.goBack(), escape: () => page.keyboard.press('Escape'),
+    cross: sheet => button(sheet, /^Fermer/).tap(), shade: () => page.locator('.sheet-shade').tap({ position: { x: 180, y: 4 } }),
+  }
+  for (const [door, title, way] of [
+    ['plan', 'Plan', 'back'], ['plan', 'Plan', 'shade'], ['results', 'Résultats', 'cross'], ['flight', 'Options du vol', 'shade'], ['menu', 'Menu', 'escape'],
+  ]) {
+    const trigger = page.locator('#open-' + door), before = await place(), completed = await generation(page)
+    await trigger.tap()
+    const sheet = page.getByRole('dialog', { name: title, exact: true })
+    await sheet.getByRole('heading', { name: title, exact: true, level: 2 }).and(page.locator(':focus')).waitFor()
+    assert.equal((await place()).hash, '#/?panel=' + door)
+    assert.deepEqual(await page.locator('.cave, .strip, .run-controls > *').evaluateAll(parts => parts.filter(part => !part.closest('[inert]')).length), 0,
+      'Something under the sheet can still be pressed')
+    await completedGenerations(page, completed + 1)
+    await ways[way](sheet)
+    await sheet.waitFor({ state: 'hidden' })
+    await trigger.and(page.locator(':focus')).waitFor()
+    assert.deepEqual(await place(), before, 'Closing ' + title + ' left something behind')
+    run.sheets.push({ door, way, completed, after: await generation(page) })
+  }
+  // The flight goes on too, so the player sees at once what an option does.
+  await seek(page, 0)
+  await playbackSpeed(page, '0.25')
+  await playFromTimeline(page, run)
+  await flightOptions(page)
+  const from = Number(await timeline(page).inputValue())
+  await page.waitForFunction(ms => document.querySelector('.timeline input').valueAsNumber > ms, from)
+  await playbackSpeed(page, '1')
+}
+
+// The words under the timeline explain its marks. A tap on a mark goes there and lights up its word.
+async function phoneMarks(page, run) {
+  if (!run.fr || run.mark) return
+  await deck(page)
+  assert.equal(await page.locator('.timeline .face').count(), 1, 'Pip is not on the timeline')
+  const marks = page.locator('.timeline .marks svg'), slider = timeline(page), key = page.getByTestId('flight-key')
+  // The first flight can run out of time with nothing to mark. A later one is checked then.
+  if (!await marks.count()) return
+  await seek(page, 0)
+  assert.equal(await key.locator('.now').count(), 0)
+  const box = await slider.boundingBox(), mark = await marks.last().boundingBox()
+  await page.touchscreen.tap(mark.x + mark.width / 2, box.y + box.height / 2)
+  await key.locator('.now').waitFor()
+  const word = (await key.locator('.now').innerText()).trim()
+  run.mark = { word, ms: Number(await slider.inputValue()), spoken: await slider.getAttribute('aria-valuetext') }
+  assert(run.mark.ms > 0 && run.mark.spoken.includes(', ' + word.split('\n')[0]), JSON.stringify(run.mark))
+  await seek(page, 0)
 }
 
 // Reuse a paused group and a scrubbed comparison. No extra training or timer.
 async function compactLabels(page, run, replay) {
   if (run.fallback) return
   const viewport = page.viewportSize()
-  const labels = replay
-    ? ['.strip .legend > span', '[data-testid=results] h2', '[data-testid=results] h3']
-    : ['label[for=visible-count]', '[data-testid=group-count]', '[data-testid=group-origins]', '[data-testid=route-current]']
-  const selectors = ['.scene-label', '.camera button', '.run-controls .actions button', '.report', ...labels]
+  const clipped = selectors => page.evaluate(selectors => selectors.filter(selector => {
+    const nodes = [...document.querySelectorAll(selector)]
+    return !nodes.length || nodes.some(el => {
+      const box = el.getBoundingClientRect()
+      const stage = el.closest('.scene')?.getBoundingClientRect()
+      return !box.width || !box.height || box.left < 0 || box.right > 320 ||
+        el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1 ||
+        (stage && (box.left < stage.left || box.right > stage.right || box.top < stage.top || box.bottom > stage.bottom))
+    })
+  }), selectors)
+  const found = {}
   try {
-    await page.setViewportSize({ width: 320, height: viewport.height })
-    await openPanel(page, replay ? 'results' : 'plan')
-    // The skewed tab backgrounds extend past each button. Check the
-    // actual label boxes against both the viewport and their buttons.
-    selectors.push('#tab-plan > span', '#tab-results > span', '#tab-bot > span')
-    selectors.push('.masthead nav a:first-child > span', '.masthead .profile-link > span')
+    await resize(page, { width: 320, height: viewport.height })
+    await page.locator('.masthead.compact').waitFor()
+    await deck(page)
     await sceneClip(page)
-    const clipped = await page.evaluate(selectors => selectors.filter(selector => {
-      const nodes = [...document.querySelectorAll(selector)]
-      return !nodes.length || nodes.some(el => {
-        const box = el.getBoundingClientRect()
-        const stage = el.closest('.scene')?.getBoundingClientRect()
-        const tab = el.closest('[role=tab], .masthead nav a')?.getBoundingClientRect()
-        return !box.width || !box.height || box.left < 0 || box.right > 320 ||
-          el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1 ||
-          (tab && (box.left < tab.left || box.right > tab.right || box.top < tab.top || box.bottom > tab.bottom)) ||
-          (stage && (box.left < stage.left || box.right > stage.right || box.top < stage.top || box.bottom > stage.bottom))
-      })
-    }), selectors)
+    found.cave = await clipped([
+      '.masthead .bot-link > :last-child', '.scene-label', '.camera button', '.run-controls .actions button', '.report', '.door',
+      // A flight without marks has no words under it.
+      ...await page.getByTestId('flight-key').count() ? ['.strip .key li:not(.visually-hidden)'] : [],
+      ...replay ? ['.strip .legend > span'] : [],
+    ])
     await shot(page, run, replay ? 'compact-comparison' : 'compact-training')
-    assert.deepEqual(clipped, [], 'Missing or clipped labels at 320 CSS pixels')
+    const sheets = replay ? { results: ['#deck-panel .sheet-head h2', '[data-testid=results] h2', '[data-testid=results] h3'] }
+      : { plan: ['#deck-panel .sheet-head h2', '[data-testid=route-current]'], flight: ['.sheet.low .sheet-head h2', 'label[for=visible-count]', '[data-testid=group-count]', '[data-testid=group-origins]', '.options .choice button'] }
+    for (const [name, selectors] of Object.entries(sheets)) {
+      if (name === 'flight') await flightOptions(page)
+      else await openPanel(page, name)
+      found[name] = await clipped(selectors)
+      await shot(page, run, 'compact-' + name)
+    }
+    await deck(page)
+    assert.deepEqual(Object.values(found).flat(), [], 'Missing or clipped labels at 320 CSS pixels')
   } finally {
-    await page.setViewportSize(viewport)
+    await resize(page, viewport)
   }
 }
 
@@ -847,20 +1042,31 @@ async function checkCourses(page, run) {
   assert.equal(await radio(page, run.fr ? 'Premier vol' : 'First flight').inputValue(), 'starter')
   assert.equal(await radio(page, run.fr ? 'Virage large' : 'Wide bend').inputValue(), 'breeze')
   const tabs = page.locator('#deck-panel [role=tab]')
-  assert.deepEqual(await tabs.allTextContents(), ['Plan', run.fr ? 'Résultats' : 'Results', 'Bot'])
-  await page.locator('#tab-plan').press('ArrowRight')
-  await page.locator('#tab-results[aria-selected=true]:focus-visible').waitFor()
-  await page.locator('#tab-results').press('ArrowLeft')
-  await page.locator('#tab-plan[aria-selected=true]:focus-visible').waitFor()
+  if (run.fr) {
+    // A phone opens one sheet at a time, with its own title and no tabs.
+    assert.equal(await tabs.count(), 0)
+    assert(await page.getByRole('dialog', { name: 'Plan', exact: true }).isVisible())
+  } else {
+    assert.deepEqual(await tabs.allTextContents(), ['Plan', 'Results', 'Bot'])
+    await page.locator('#tab-plan').press('ArrowRight')
+    await page.locator('#tab-results[aria-selected=true]:focus-visible').waitFor()
+    await page.locator('#tab-results').press('ArrowLeft')
+    await page.locator('#tab-plan[aria-selected=true]:focus-visible').waitFor()
+  }
   await closePanel(page)
   await openPanel(page, 'plan')
   const label = run.fr ? 'Pilotes visibles' : 'Visible pilots'
-  assert(await visible(page).and(page.getByRole('spinbutton', { name: label, exact: true })).isVisible())
+  const count = await visible(page)
+  assert(await count.and(page.getByRole('spinbutton', { name: label, exact: true })).isVisible())
   assert.equal(await page.locator('label[for="visible-count"]').innerText(), label)
   assert.equal(await page.locator('.visible-bots input[type=range]').getAttribute('aria-label'), label)
-  assert.equal(await visible(page).inputValue(), '12')
+  assert.equal(await count.inputValue(), '12')
   assert.equal(await population(page).inputValue(), '256')
-  assert(await page.getByTestId('compare').isDisabled())
+  if (run.fr) {
+    // Before the first flight there is one thing to do. The rest waits until there is something to show.
+    assert.equal(await page.locator('.dock button').count(), 2)
+    assert.equal(await page.locator('.strip button, .door').count(), 0)
+  } else assert(await page.getByTestId('compare').isDisabled())
   await checkLength(page, 0, 2)
 }
 
@@ -889,13 +1095,15 @@ async function customCave(page, run) {
 async function graphicsOff(page, run) {
   await page.locator('.dark-view').getByText(run.fr ? 'Affichage du groupe désactivé' : 'Group graphics off', { exact: true }).waitFor()
   assert.equal(await page.locator('.scene').count(), 0)
-  assert.equal(await visible(page).inputValue(), '0')
+  assert.equal(await (await visible(page)).inputValue(), '0')
   await noGroup(page)
 }
 
 async function noGroup(page) {
+  await flightOptions(page)
   assert.equal(await page.getByTestId('group-count').count(), 0)
   assert.equal(await page.getByTestId('group-origins').count(), 0)
+  await deck(page)
 }
 
 function originCaption(fr, generation, origins) {
@@ -926,6 +1134,7 @@ async function groupEvidence(page, run, name, n) {
   const job = run.jobs.at(-1)
   const label = page.getByTestId('group-origins')
   const group = page.getByTestId('group-count')
+  await flightOptions(page)
   await label.waitFor()
   await group.waitFor()
   const generation = Number(await label.getAttribute('data-generation'))
@@ -954,11 +1163,13 @@ async function groupEvidence(page, run, name, n) {
   assert(description.startsWith(groupDescription(fr, generation, n)), description)
   job.groups ??= {}
   job.groups[name] = { generation, count, caption, shown }
+  await deck(page)
   return generation
 }
 
 async function fullCourse(page, run, prefix) {
-  const map = button(page, run.fr ? 'Parcours complet' : 'Full course')
+  await deck(page)
+  const map = button(page.locator('.camera'), run.fr ? 'Toute la grotte' : 'Whole cave')
   const original = await stageImage(page).getAttribute('aria-label')
   const position = await timeline(page).inputValue()
   assert.equal(await map.getAttribute('aria-pressed'), 'false')
@@ -975,31 +1186,27 @@ async function fullCourse(page, run, prefix) {
 
 async function camera(page, run, prefix, scroll) {
   const { fr } = run
-  const { name } = await selectedBot(page)
-  const follow = button(page, (fr ? 'Suivre ' : 'Follow ') + name)
   const effects = button(page, fr ? 'Effets animés' : 'Animated effects')
   assert.match(scroll.description, fr ? /^Entraînement, génération / : /^Training, generation /)
-  assert.equal(await follow.getAttribute('aria-pressed'), 'false')
   if (fr) {
-    assert.equal(await effects.count(), 0, 'Animated effects exposed with reduced motion')
-    await follow.tap()
+    await flightOptions(page)
+    assert.equal(await page.getByRole('checkbox', { name: 'Effets animés' }).count(), 0, 'Animated effects exposed with reduced motion')
+    assert.equal(await page.locator('.sheet [data-view][aria-pressed=true]').getAttribute('data-view'), 'screen')
   } else {
     assert.equal(await effects.getAttribute('aria-pressed'), 'true')
     await effects.press('Space')
     assert.equal(await effects.getAttribute('aria-pressed'), 'false')
     await effects.press('Space')
     assert.equal(await effects.getAttribute('aria-pressed'), 'true')
-    await follow.press('Enter')
   }
   // The actual scenery must zoom and return, even if a button also changes pixels.
-  assert.equal(await follow.getAttribute('aria-pressed'), 'true')
+  await follow(page, true)
   await scene(page, run, prefix + '-follow', 'follow')
   const close = run.scenes[prefix + '-follow']
   assert.equal(close.positionMs, scroll.positionMs)
   const scales = frame => frame.canvases.map(c => c.scale)
   assert(close.canvases[1].scale > scroll.canvases[1].scale)
-  await follow.press('Space')
-  assert.equal(await follow.getAttribute('aria-pressed'), 'false')
+  await follow(page, false, 'Space')
   await scene(page, run, prefix + '-restored')
   const restored = run.scenes[prefix + '-restored']
   assert.equal(restored.positionMs, scroll.positionMs)
@@ -1050,8 +1257,10 @@ async function finishRates(page, fr) {
     }
   })
   const { finishes, attempts } = checkFinishCount(read, fr)
-  assert(read.dockCount.endsWith(' · ' + read.count), 'The dock hides the flights behind its rate: ' + read.dockCount)
   checkRate(read.rate, finishes, attempts)
+  // A phone's calm screen has no numbers. Its Results sheet has the rate with its attempts.
+  if (await compact(page)) return rateEvidence(read)
+  assert(read.dockCount.endsWith(' · ' + read.count), 'The dock hides the flights behind its rate: ' + read.dockCount)
   checkRate(read.tab, finishes, attempts, 0)
   assert.equal(read.dock, read.tab)
   return rateEvidence(read)
@@ -1180,13 +1389,17 @@ function expectedChampions(fr, inherited, earlier, recorded) {
 }
 
 async function openReplay(page, run, options = {}) {
+  const small = await compact(page)
+  await (options.prompt || !small ? deck : flightOptions)(page)
   const compare = page.getByTestId('compare')
   const trigger = options.prompt ? button(page, run.fr ? 'Comparer les vols' : 'Compare flights') : compare
   await trigger.press('Enter')
-  assert.equal(await compare.getAttribute('aria-pressed'), 'true')
+  await page.locator('.strip .legend').waitFor()
+  if (!options.prompt || !small) assert.equal(await compare.getAttribute('aria-pressed'), 'true')
   if (options.prompt) {
-    await compare.and(page.locator(':focus-visible')).waitFor()
-    assert(await compare.evaluate(el => {
+    const target = small ? play(page) : compare
+    await target.and(page.locator(':focus-visible')).waitFor()
+    assert(await target.evaluate(el => {
       const box = el.getBoundingClientRect()
       return box.top >= 0 && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth &&
         parseFloat(getComputedStyle(el).outlineWidth) > 0 && document.documentElement.scrollWidth <= innerWidth
@@ -1208,7 +1421,9 @@ async function inspectReplay(page, { fr }, { inherited = false, earlier = false,
   const legend = page.locator('.strip .legend')
   const completed = await generation(page)
   const [baseline, recent] = await legend.locator('.early, .latest').evaluateAll(labels =>
-    labels.map(label => [...label.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.data).join('').trim()))
+    // A small screen may show a shorter name. The full one is still there for screen readers.
+    labels.map(label => label.querySelector('.name')?.textContent
+      ?? [...label.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.data).join('').trim()))
   const recorded = Number(recent.match(/(\d+)$/)?.[1])
   assert(recorded > 0 && (earlier ? recorded < completed : recorded === completed), recent + ' vs ' + completed)
   const tape = await page.evaluate(generation =>
@@ -1296,6 +1511,7 @@ async function shorterDraft(page, tape, screens) {
   assert.equal(await selectedLength(page), screens)
   assert.equal(tape.latest.length, screens * 64)
   await seek(page, 0)
+  await openPanel(page, 'results')
   const display = () => Promise.all([
     stageImage(page).getAttribute('aria-label'), page.locator('.scene-label').innerText(),
     timeline(page).getAttribute('max'), page.getByTestId('results').innerText(),
@@ -1340,15 +1556,11 @@ async function scrollReplay(page, run, prefix, tape) {
 }
 
 async function largeText(page, fr, enabled) {
-  const settings = button(page, fr ? 'Affichage' : 'Display settings')
-  await settings.scrollIntoViewIfNeeded()
-  await settings.press('Enter')
-  const toggle = page.getByRole('checkbox', { name: fr ? 'Agrandir le texte' : 'Larger text' })
-  await toggle.press('Space')
-  assert.equal(await toggle.isChecked(), enabled)
+  const { large, close } = await graphicsMenu(page, { fr })
+  await large.press('Space')
+  assert.equal(await large.isChecked(), enabled)
   assert.equal(await page.locator('html[data-large]').count(), Number(enabled))
-  await page.keyboard.press('Escape')
-  await settings.and(page.locator(':focus-visible')).waitFor()
+  await close()
 }
 
 // Exercise the preference on the preview before any training worker exists.
@@ -1356,7 +1568,7 @@ async function previewGraphics(page, run) {
   const viewport = page.viewportSize()
   try {
     if (run.fr) {
-      await page.setViewportSize({ width: 320, height: viewport.height })
+      await resize(page, { width: 320, height: viewport.height })
       await largeText(page, true, true)
     }
     const menu = await graphicsMenu(page, run)
@@ -1381,34 +1593,32 @@ async function previewGraphics(page, run) {
     if (run.fr) await largeText(page, true, false)
     assert.equal(run.workerStarts, 0)
   } finally {
-    if (run.fr) await page.setViewportSize(viewport)
+    if (run.fr) await resize(page, viewport)
   }
 }
 
-// Narrow screens drop the words beside the mark. Some leave out the link as
-// well, but one that stays on screen must keep its name and still work.
+// Narrow screens drop the words beside the mark. It's their only link to Training, so it says that too.
 async function logo(page, run) {
   const viewport = page.viewportSize()
   const brand = page.locator('.masthead .brand')
-  const named = page.getByRole('link', { name: 'Darwin’s Drones', exact: true })
+  const named = page.getByRole('link', { name: 'Darwin’s Drones · ' + (run.fr ? 'Entraînement' : 'Training'), exact: true })
   run.logo = []
   try {
     for (const large of [false, true]) {
       if (large) await largeText(page, run.fr, true)
       for (const width of [320, 390, 430]) {
-        await page.setViewportSize({ width, height: viewport.height })
-        const visible = await brand.isVisible()
-        run.logo.push({ width, large, visible })
-        assert.equal(await named.count(), Number(visible), 'The logo link has no name at ' + width + ' px')
-        if (visible) assert(await brand.locator('span').isHidden(), 'Expected the mark alone at ' + width + ' px')
+        await resize(page, { width, height: viewport.height })
+        await page.locator('.masthead.compact').waitFor()
+        run.logo.push({ width, large, visible: await brand.isVisible() })
+        assert(await named.and(brand).isVisible(), 'The logo link has no name at ' + width + ' px')
+        assert(await brand.locator('> span').isHidden(), 'Expected the mark alone at ' + width + ' px')
       }
     }
-    for (const large of [false, true]) assert(run.logo.some(state => state.large === large && state.visible), 'No logo link was checked')
     await named.press('Enter')
     await action(page).waitFor()
   } finally {
     if (await page.locator('html[data-large]').count()) await largeText(page, run.fr, false)
-    await page.setViewportSize(viewport)
+    await resize(page, viewport)
   }
 }
 
@@ -1492,6 +1702,8 @@ async function chamber(page, run) {
   assert.equal(run.firstScenery.length, 2)
   assert.deepEqual(run.firstScenery[1], run.firstScenery[0], 'The first flight painted its cave at two sizes')
   run.completedNotice = await replacementNotice(page, run.fr)
+  await oneScreen(page, run, 'finished')
+  await phoneMarks(page, run)
   assert.equal(initial.recordings.firstGroup.generation, 1)
   assert.equal(initial.recordings.firstGroup.trackCount, 12)
   run.initialBot = await selectedBot(page)
@@ -1529,7 +1741,7 @@ async function chamber(page, run) {
   assert.equal(await groupEvidence(page, run, 'inherited', 12), 1)
   await shot(page.locator('.strip'), run, 'inherited-group')
   for (const n of [3, 2, 1, 12]) {
-    await visible(page).fill(String(n))
+    await show(page, n)
     assert.equal(await groupEvidence(page, run, 'subset-' + n, n), 1)
   }
 
@@ -1577,9 +1789,9 @@ async function switchGraphics(page, run, worker, pinned, latest) {
   const { fr } = run
   await saved(page)
   const selected = await selectedBot(page)
-  const follow = button(page, (fr ? 'Suivre ' : 'Follow ') + selected.name)
   const effects = button(page, fr ? 'Effets animés' : 'Animated effects')
-  await follow.press('Enter')
+  const small = await compact(page)
+  await follow(page, true)
   if (!fr) await effects.press('Space')
   const scores = await history(page)
   const job = run.jobs.at(-1)
@@ -1604,7 +1816,7 @@ async function switchGraphics(page, run, worker, pinned, latest) {
     }, latest)
     const state = {
       checkpoint, workerStarts: run.workerStarts, progress: await page.getByRole('progressbar').evaluate(el => el.value),
-      pace: await page.locator('.pace-control select').inputValue(), speed: await page.locator('.timeline select').inputValue(),
+      pace: await page.locator('.pace-control select').inputValue(), speed: small ? undefined : await page.locator('.timeline select').inputValue(),
       camera: await layers.nth(1).evaluate(el => el.style.transform), description: frame.description,
     }
     run.graphics.stages.push({ phase, settings, surface, colours, state })
@@ -1614,11 +1826,15 @@ async function switchGraphics(page, run, worker, pinned, latest) {
     assert.equal(checkpoint.population, job.pilots)
     assert(checkpoint.bytes > 0)
     assert.equal(frame.positionMs, position)
-    assert.equal(await follow.getAttribute('aria-pressed'), 'true')
+    assert(await following(page))
     if (fr) assert.equal(await effects.count(), 0)
     else assert.equal(await effects.getAttribute('aria-pressed'), 'false')
+    await openPanel(page, 'results')
     assert.equal(await page.getByTestId('results').innerText(), pinned.comparison)
+    await flightOptions(page)
+    if (small) assert.equal(await page.locator('.sheet [data-speed][aria-pressed=true]').getAttribute('data-speed'), '1')
     assert.equal(await page.getByTestId('load-latest-replay').getAttribute('data-generation'), String(latest))
+    await deck(page)
     assert.equal(await population(page).inputValue(), String(job.pilots))
     assert.equal(await bot(page, 'total').locator('b').textContent(), String(latest))
     assert.equal(await bot(page, 'status').getAttribute('data-state'), 'saved')
@@ -1627,7 +1843,7 @@ async function switchGraphics(page, run, worker, pinned, latest) {
     assert(await action(page).and(button(page, fr ? 'Reprendre' : 'Resume')).isVisible())
     assert(running(page).length === 1 && running(page)[0] === worker, 'Paused training worker was replaced')
   }
-  await follow.press('Enter')
+  await follow(page, false)
   if (!fr) await effects.press('Space')
 }
 
@@ -1644,10 +1860,14 @@ async function pinReplay(page, run, worker) {
   const values = await cards.allTextContents()
   // The keyboard target can stay mounted after loading, without a generation.
   const load = page.locator('[data-testid="load-latest-replay"][data-generation]')
+  await flightOptions(page)
   assert.equal(await load.count(), 0)
+  await deck(page)
   await action(page).press('Enter')
+  await flightOptions(page)
   await load.waitFor()
   const paused = await pause(page, run, true)
+  await flightOptions(page)
   const offered = await load.getAttribute('data-generation')
   const label = (fr ? 'Charger la dernière rediffusion · Gén. ' : 'Load latest replay · Gen ') + offered
   assert(await load.and(button(page, label)).isVisible())
@@ -1659,6 +1879,7 @@ async function pinReplay(page, run, worker) {
   const readings = await replayReadings(page, run, pinned.tape, position)
   await shot(page.locator('.strip'), run, 'pinned')
   await switchGraphics(page, run, worker, pinned, latest)
+  await flightOptions(page)
   if (fr) await load.tap()
   else await load.press('Enter')
   assert.equal(await timeline(page).inputValue(), '0')
@@ -1670,8 +1891,8 @@ async function pinReplay(page, run, worker) {
   const updated = await inspectReplay(page, run)
   assert.equal(updated.recorded, latest)
   run.pinned = { position, recorded: pinned.recorded, title: pinned.titles[1], readings, latest, label, rates: pinned.rates }
-  await button(page, fr ? 'Groupe' : 'Group').click()
-  assert.equal(await visible(page).inputValue(), '12')
+  await showGroup(page, run)
+  assert.equal(await shown(page), '12')
   return paused
 }
 
@@ -1681,7 +1902,7 @@ async function pausedPhoneBar(page, run, completed) {
   const viewport = page.viewportSize()
   await largeText(page, true, true)
   try {
-    await page.setViewportSize({ width: 320, height: 640 })
+    await resize(page, { width: 320, height: 640 })
     const layout = await page.getByTestId('back-to-training').evaluate(async bar => {
       await document.fonts.ready
       const bounds = bar.getBoundingClientRect()
@@ -1704,7 +1925,7 @@ async function pausedPhoneBar(page, run, completed) {
     assert(await progress.evaluate(el => el.offsetWidth) > 5, 'Too little progress to check')
     await forcedBars(page, run, 'back', [[progress, el => el.parentElement.clientWidth * parseFloat(el.style.width) / 100]])
   } finally {
-    await page.setViewportSize(viewport)
+    await resize(page, viewport)
     await largeText(page, true, false)
   }
 }
@@ -1726,7 +1947,8 @@ async function earlierReplay(page, run, pilots) {
   checkPausedReplay(run.earlier)
   const deferred = run.fr ? 'Sans affichage en direct, la prochaine comparaison peut attendre la fin du niveau.'
     : 'With live graphics off, the next comparison may wait until the level ends.'
-  assert(await page.locator('.strip .legend').getByText(deferred, { exact: true }).isVisible())
+  await flightOptions(page)
+  assert(await page.locator('.strip .legend, .sheet .about').getByText(deferred, { exact: true }).isVisible())
   await record(page, async () => {
     run.validation = await validationEvidence(page, run.fr, pilots, run.earlier.completed)
     await shot(page.locator('.activity .validation'), run, 'validation')
@@ -1737,8 +1959,9 @@ async function earlierReplay(page, run, pilots) {
   await seek(page, farthest.ms)
   await scene(page, run, 'last-recorded-scene')
   checkScroll(run.scenes['last-recorded-scene'], farthest.x, latest.screenWidth)
+  await openPanel(page, 'results')
   await shot(page.getByTestId('results'), run, 'last-recorded')
-  await button(page, run.fr ? 'Groupe' : 'Group').click()
+  await showGroup(page, run)
   await graphicsOff(page, run)
   await action(page).press('Enter')
 }
@@ -1765,15 +1988,15 @@ function observeGroupLayout(button) {
 }
 
 async function train(page, run) {
-  const count = visible(page)
   const progress = page.getByRole('progressbar')
   const slider = timeline(page)
   const group = page.getByTestId('group-count')
   const status = page.locator('.scene-label')
   const pilots = 128
-  assert.equal(await count.inputValue(), '12')
+  assert.equal(await shown(page), '12')
   assert.equal(await population(page).inputValue(), '256')
-  assert(await page.getByTestId('compare').isDisabled())
+  await oneScreen(page, run, 'first')
+  if (!run.fr) assert(await page.getByTestId('compare').isDisabled())
   await customCave(page, run)
   const multiplier = run.fr ? -0.5 : -0.7
   if (testRewards(run)) {
@@ -1782,18 +2005,19 @@ async function train(page, run) {
     await editor.apply(run.fr ? '-0,5' : '-0.7', run.fr ? 'paste' : 'type', 'Enter')
     await editor.close()
   }
-  await count.fill('0')
+  await show(page, 0)
   const { worker, job } = await start(page, run, pilots, 100)
   checkChoices(job.plan, run.custom)
   await page.waitForFunction(() => document.querySelector('progress')?.value > 0)
   const change = async n => {
-    await count.fill(String(n))
-    assert.equal(await count.inputValue(), String(n))
+    await show(page, n)
     assert.equal(await population(page).inputValue(), String(pilots))
     assert(await population(page).isDisabled())
     if (n) {
-      const shown = run.fr ? 'visibles sur' : 'shown of'
-      await group.filter({ hasText: new RegExp('^' + n + ' ' + shown + ' ' + pilots + ' ') }).waitFor()
+      const words = run.fr ? 'visibles sur' : 'shown of'
+      await flightOptions(page)
+      await group.filter({ hasText: new RegExp('^' + n + ' ' + words + ' ' + pilots + ' ') }).waitFor()
+      await deck(page)
       await status.filter({ hasText: run.fr ? /Vol enregistré/ : /Recorded flight/ }).waitFor()
       await page.locator('.dd-stage canvas:visible').first().waitFor()
     } else await graphicsOff(page, run)
@@ -1812,7 +2036,8 @@ async function train(page, run) {
   await seek(page, 0)
   const prior = await groupEvidence(page, run, 'live', 12)
   assert(prior > 1, 'The first generation started with graphics off')
-  const latest = page.locator('.strip').getByRole('button', {
+  await flightOptions(page)
+  const latest = page.locator('.strip, .sheet').getByRole('button', {
     name: run.fr ? /Voir le dernier groupe/ : /Show latest group/,
   })
   if (run.id === 'desktop') await latest.evaluate(observeGroupLayout)
@@ -1822,6 +2047,7 @@ async function train(page, run) {
   assert.equal(await slider.inputValue(), '0')
   // Hold the chosen group at the start while the worker offers another.
   // On desktop the strip reserves room for the longer button label.
+  await flightOptions(page)
   await latest.waitFor()
   if (run.id === 'desktop') {
     run.groupLayout = await page.evaluate(() => window.journeyGroupLayout)
@@ -1837,6 +2063,7 @@ async function train(page, run) {
     assert.deepEqual(offered.play, loaded.play, 'A newer group resized or moved Play')
   }
   assert.equal(await page.getByTestId('group-origins').getAttribute('data-generation'), String(selected))
+  await deck(page)
   assert.equal(await slider.inputValue(), '0')
   const duration = Number(await slider.getAttribute('max'))
   // Natural playback can switch recordings at the finish. Check the stage
@@ -1846,7 +2073,8 @@ async function train(page, run) {
     const frame = run.scenes[name]
     const expected = groupDescription(run.fr, selected, 12)
     assert(frame.description.startsWith(expected), `${name} expected "${expected}" but saw "${frame.description}"`)
-    frame.generation = Number(await page.getByTestId('group-origins').getAttribute('data-generation'))
+    // The label in the cave names the same recording on every screen.
+    frame.generation = Number((await status.innerText()).match(/(\d+)\s*$/)?.[1])
     assert.equal(frame.generation, selected, `${name} switched from generation ${selected} to ${frame.generation} during capture`)
     return hash
   }
@@ -1863,13 +2091,16 @@ async function train(page, run) {
   assert(await progress.isVisible())
   await page.getByRole('banner').scrollIntoViewIfNeeded()
   await shot(page, run, 'training')
+  await oneScreen(page, run, 'training')
+  await phoneSheets(page, run)
   await slider.press('Home')
-  await page.locator('.timeline button').press('Space')
+  await play(page).press('Space')
   await page.waitForFunction(() => document.querySelector('.timeline input')?.valueAsNumber > 0)
 
   run.pause = await pause(page, run)
   assert.notEqual(run.pause.positionMs, null)
   await forcedBars(page, run, 'dock', [[progress, el => el.clientWidth * el.value / el.max + 2]])
+  await oneScreen(page, run, 'paused')
   await compactLabels(page, run, false)
   await controlsFit(page, run, 'paused group', largeText)
   const previous = await pinReplay(page, run, worker)
@@ -1882,6 +2113,7 @@ async function train(page, run) {
   await change(1)
   await seek(page, Math.min(350, Math.round(Number(await slider.getAttribute('max')) / 2)))
   await groupEvidence(page, run, 'single', 1)
+  const count = await visible(page)
   assert(await page.locator('#single-pilot').isVisible())
   assert.equal(await count.getAttribute('aria-describedby'), 'single-pilot')
   await scene(page, run, 'single')
@@ -1907,7 +2139,15 @@ async function train(page, run) {
 
   // Rebuild every choice from the saved plan in a fresh document. Resume
   // briefly to check the actual seed and picks, then stop via the UI.
+  if (run.fr) await openPanel(page, 'plan')
   await page.reload()
+  if (run.fr) {
+    // The address holds the open sheet. Closing it stays in the game.
+    await page.getByRole('dialog', { name: 'Plan', exact: true }).waitFor()
+    await deck(page)
+    assert.equal(new URL(page.url()).hash, '#/')
+    await oneScreen(page, run, 'unfinished')
+  }
   assert.deepEqual(await checkpoint(page, run.fr), stopped, 'Reload changed a stopped level')
   await stoppedChoices(page, run.fr)
   await soundStaysOff(page, run, 'after a reload')
@@ -2035,8 +2275,10 @@ async function replayRate(page, run, duration) {
   const fps = panel.locator('.details dl > div')
     .filter({ has: page.getByText(labels.fps, { exact: true }) }).locator('dd')
   assert.equal(await fps.innerText(), labels.waiting)
-  await page.locator('.timeline select').selectOption('0.25')
+  await playbackSpeed(page, '0.25')
+  await deck(page)
   await button(page, run.fr ? 'Revoir le vol' : 'Replay flight').press('Enter')
+  await openPanel(page, 'results')
   await page.waitForFunction(end => {
     const t = document.querySelector('.timeline input').valueAsNumber
     return t > 0 && t < end
@@ -2081,40 +2323,61 @@ async function compare(page, run) {
   await seek(page, Math.round(duration * 0.55))
   const later = await scene(page, run, 'compare-middle')
   assert.notEqual(first, later, 'Comparison scene did not move')
-  const trails = button(page, fr ? 'Tracés' : 'Trails')
-  const sensors = button(page, fr ? 'Capteurs' : 'Sensors')
-  await trails.click()
-  assert.equal(await trails.getAttribute('aria-pressed'), 'false')
+  // A switch beside the timeline, or a tick in the flight options.
+  const toggle = async (name, on) => {
+    await flightOptions(page)
+    const control = fr ? page.getByRole('checkbox', { name, exact: true }) : button(page, name)
+    if (fr) await control.tap()
+    else await control.click()
+    assert.equal(fr ? await control.isChecked() : await control.getAttribute('aria-pressed') === 'true', on)
+    await deck(page)
+  }
+  const trails = fr ? 'Tracés' : 'Trails'
+  await toggle(trails, false)
   assert.notEqual(await scene(page, run, 'compare-no-trails'), later, 'Trails had no visible effect')
-  await trails.click()
-  if (fr) await sensors.tap()
-  else await sensors.click()
-  assert.equal(await sensors.getAttribute('aria-pressed'), 'true')
+  await toggle(trails, true)
+  await toggle(fr ? 'Capteurs' : 'Sensors', true)
   assert.notEqual(await scene(page, run, 'compare-sensors'), later, 'Sensors had no visible effect')
   await shot(page, run, 'comparison')
+  await phoneMarks(page, run)
+  assert(!run.fr || run.mark, 'No flight had a mark to tap')
+  await oneScreen(page, run, 'comparison')
+  await openPanel(page, 'results')
   await shot(results, run, 'results')
   await forcedResults(page, run)
+  await deck(page)
   await slider.press('End')
   assert.equal(Number(await slider.inputValue()), duration)
   run.readings = await replayReadings(page, run, current.tape)
   await replayRate(page, run, duration)
+  await openPanel(page, 'results')
   assert.equal(await results.innerText(), run.results)
-  await button(page, fr ? 'Groupe' : 'Group').click()
+  await showGroup(page, run)
   await graphicsOff(page, run)
 }
 
 async function trainingPage(page) {
   const back = page.getByTestId('back-to-training')
   if (await back.isVisible()) await back.press('Enter')
-  else await page.locator('.masthead nav a:is([href="#/"], [href^="#/?panel="])').press('Enter')
+  else if (await compact(page)) {
+    await deck(page)
+    await page.locator('.masthead .brand').press('Enter')
+  } else await page.locator('.masthead nav a:is([href="#/"], [href^="#/?panel="])').press('Enter')
   await action(page).waitFor()
 }
 
 async function brainPage(page, run, name) {
-  const link = page.locator('.masthead nav a[href="#/bot"]')
+  const link = page.locator('.masthead nav a[href="#/workshop"]')
   assert((await link.innerText()).includes(name))
-  if (run.fr) await link.tap()
-  else await link.press('Enter')
+  await deck(page)
+  // Beside the cave a phone has a door to the Brain. Everywhere else Pip's name leads to the Workshop, one tab away.
+  const door = page.locator('#open-brain')
+  if (await door.count()) await door.tap()
+  else {
+    if (run.fr) await link.tap()
+    else await link.press('Enter')
+    await page.locator('.hub nav a[href="#/bot"]').press('Enter')
+  }
   await page.getByTestId('network-status').waitFor({ state: 'attached' })
   assert.equal(await page.locator('.hub h1').innerText(), name)
   assert.deepEqual(await page.locator('.hub nav a').allTextContents(), run.fr
@@ -2126,7 +2389,7 @@ async function editors(page, run) {
   const job = run.jobs.at(-1)
   await brainPage(page, run, selected.name)
   await inspectBrain(page, run, selected, job)
-  await page.locator('a[href="#/workshop"]').press('Enter')
+  await page.locator('.hub nav a[href="#/workshop"]').press('Enter')
   await workshopLayout(page, run, shot)
   // Display settings must name what draws Pip here, not the cave that just closed.
   const menu = await graphicsMenu(page, run)
@@ -2150,7 +2413,8 @@ async function editors(page, run) {
     return [2, height - 2].every(y => button.contains(document.elementFromPoint(left + width / 2, top + y)))
   })
   await shot(page, run, 'workshop-saved')
-  await page.locator('nav a[href="#/profile"]').press('Enter')
+  if (await compact(page)) await page.locator('#open-menu').tap()
+  await page.locator('nav a[href="#/profile"], .sheet a[href="#/profile"]').press('Enter')
   await page.getByRole('heading', { name: 'Nova', exact: true }).waitFor()
   await page.locator('input[name=alias]').fill('Orion')
   await page.locator('[data-action=save-profile]').click()
@@ -2162,15 +2426,15 @@ async function editors(page, run) {
   await saved(page)
   assert.deepEqual(await selectedBot(page), selected)
   const palette = run.fr ? 'Lagon' : 'Lagoon'
-  const portrait = bot(page, 'portrait')
-  assert((await portrait.getAttribute('aria-label')).startsWith(selected.name + ', ' + palette + ','))
   const art = bot(page, 'current').getByRole('img', { name: selected.name + ', ' + palette + ',' })
   assert(await art.locator('svg').isVisible())
-  assert.equal(await art.getAttribute('aria-label'), await portrait.getAttribute('aria-label'))
-  await openPanel(page, 'results')
+  // The dock beside a large cave shows the same portrait.
+  if (!run.fr) assert.equal(await art.getAttribute('aria-label'), await bot(page, 'portrait').getAttribute('aria-label'))
+  await flightOptions(page)
   const compare = page.getByTestId('compare')
   await compare.click()
   assert.equal(await compare.getAttribute('aria-pressed'), 'true')
+  await openPanel(page, 'results')
   assert.equal(await page.getByTestId('results').innerText(), run.results)
   run.look = await recordingDescription(page, run.fr, run.randomReplay.seed, run.titles)
 }
@@ -2195,10 +2459,17 @@ async function invitation(page, run) {
     assert.equal(await invite.locator('input, form, a:not([href="#/profile"])').count(), 0)
   }
   await openPanel(page, 'bot')
-  assert(await line.isVisible())
-  checkOffer(await line.innerText())
-  assert.equal(await line.locator('input, form, a:not([href="#/profile"])').count(), 0)
-  await line.locator('a[href="#/profile"]').press('Enter')
+  if (await compact(page)) {
+    // The calm screen leaves this to the two sheets. Their link closes the sheet on the way.
+    assert.equal(await line.count(), 0)
+    await page.locator('[data-testid=account-invite][data-place=bots] a[href="#/profile"]').tap()
+    await page.locator('.sheet:visible').waitFor({ state: 'detached' })
+  } else {
+    assert(await line.isVisible())
+    checkOffer(await line.innerText())
+    assert.equal(await line.locator('input, form, a:not([href="#/profile"])').count(), 0)
+    await line.locator('a[href="#/profile"]').press('Enter')
+  }
   const benefits = page.getByTestId('account-benefits')
   await benefits.waitFor()
   assert.equal(await benefits.locator('form, input, a[href^="http"], a[href^="mailto:"]').count(), 0)
@@ -2286,7 +2557,7 @@ async function credits(page, run) {
   const text = footer.locator('pre').first()
   run.creditsFocus = []
   try {
-    await page.setViewportSize({ width: 320, height: viewport.height })
+    await resize(page, { width: 320, height: viewport.height })
     await largeText(page, run.fr, true)
     assert(await first.isHidden())
     await toggle.press('Enter')
@@ -2321,7 +2592,7 @@ async function credits(page, run) {
     if (await page.locator('html[data-large]').count()) {
       await largeText(page, run.fr, false).catch(error => report.errors.push(run.id + ' ' + error.stack))
     }
-    await page.setViewportSize(viewport)
+    await resize(page, viewport)
   }
 }
 
@@ -2352,7 +2623,7 @@ async function checkpoint(page, fr = false) {
     id, name, total, inherited, trainingSeed, scores,
     style: await course(page), screens: await selectedLength(page), planSeed: await planSeed(page),
     pilots: Number(await population(page).inputValue()), rounds: Number(await generations(page).inputValue()),
-    visible: Number(await visible(page).inputValue()),
+    visible: Number(await shown(page)),
   }
 }
 
@@ -2400,7 +2671,7 @@ async function recover(page, run, first) {
   const editor = await elapsedEditor(page, run)
   await editor.apply('-0.5')
   await editor.close()
-  await visible(page).fill('0')
+  await show(page, 0)
   // The stale guest worker must stop on its first conflict. Pause just
   // before the final generation so it can still produce its own final tape.
   await page.locator('.pace-control select').selectOption('eco')
@@ -2436,7 +2707,7 @@ async function recover(page, run, first) {
     await savedRewards.record('Reload', -0.5)
     await savedRewards.restore()
     await savedRewards.close()
-    await visible(restored).fill('1')
+    await show(restored, 1)
     const resumed = await finishTrial(restored, run, pilots, rounds, { resume: true, screens: job.plan.route.screens })
     assert.deepEqual(resumed.plan, job.plan, 'Recovery used the draft instead of the interrupted route')
     checkElapsedReward(resumed, -0.5)
@@ -2587,7 +2858,7 @@ async function releaseWhileTraining(page, run, first, second, archive) {
     await openPanel(stale, 'plan')
     await radio(stale, 'First flight').check()
     await chooseLength(stale, 2)
-    await visible(stale).fill('0')
+    await show(stale, 0)
     await stale.locator('.pace-control select').selectOption('eco')
     const { worker, job } = await start(stale, run, 64, 8)
     await completedGenerations(stale, 1)
@@ -2631,6 +2902,7 @@ async function fixName(page, run) {
   const title = await page.getByTestId('dock').locator('h1').innerText()
   assert(!title.includes('Pip'), 'The dock names a bot that has no name')
   const fix = page.getByTestId('fix-name').and(button(page, run.fr ? 'Corriger le nom du bot' : 'Fix the bot’s name'))
+  await deck(page)
   if (run.fr) await fix.tap()
   else await fix.press('Enter')
   await field.and(page.locator(':focus')).waitFor()
@@ -2798,7 +3070,7 @@ async function fullStorage(page, run, old, kept) {
     await ready()
     local.status = await bot(tab, 'status').innerText()
     assert.match(local.status, /because storage is full/)
-    await visible(tab).fill('0')
+    await show(tab, 0)
     const { job } = await start(tab, local, 16, 1)
     await finished(tab, local, job)
     await openPanel(tab, 'bot')
@@ -2843,7 +3115,7 @@ async function deniedStorage(page, run, savedBot) {
     assert.equal(await status.getAttribute('data-state'), 'tab')
     assert.equal(await bot(tab, 'current').count(), 0)
     await bot(tab, 'name').fill('Brume')
-    await visible(tab).fill('0')
+    await show(tab, 0)
     const { job } = await start(tab, local, 16, 1)
     await finished(tab, local, job)
     await openPanel(tab, 'bot')
@@ -2901,12 +3173,14 @@ async function refusedStorage(page, run, savedBot) {
         const offered = async () => {
           await play.waitFor()
           assert(await retry.isEnabled())
+          await openPanel(tab, 'bot')
           assert(await tab.getByTestId('guest-retry').isVisible() && await tab.getByTestId('guest-tab-only').isVisible())
           assert.equal(await action(tab).count(), 0, 'An unread save permitted training')
           assert.equal(await notice.count(), 0)
           const text = await tab.getByTestId('dock').innerText()
           assert.match(text, fr ? /Aucune sauvegarde n’a changé.*perdrez ce bot si vous fermez ou actualisez cet onglet/s
             : /No save was changed.*lose that bot if you close or reload this tab/s)
+          await deck(tab)
           return text
         }
         local.offer = await offered()
@@ -2936,7 +3210,7 @@ async function refusedStorage(page, run, savedBot) {
         return window.journeyOpens
       })
       assert(opens > 0)
-      await visible(tab).fill('0')
+      await show(tab, 0)
       const { job } = await start(tab, local, 16, 1)
       await finished(tab, local, job)
       await openPanel(tab, 'bot')
@@ -2945,7 +3219,7 @@ async function refusedStorage(page, run, savedBot) {
       assert.equal(await bot(tab, 'status').getAttribute('data-state'), 'tab')
       assert.equal(await bot(tab, 'retry-save').count(), 0)
       assert(await bot(tab, 'unsaved').isVisible())
-      // The desktop panel covers the same warning, so only the phone repeats it above the dock.
+      // The panel beside a large cave gives the same warning. Under a phone's sheet the dock keeps its own.
       if (fr) assert.equal(await notice.getAttribute('data-reason'), reason)
       else assert.equal(await notice.count(), 0)
       assert.equal(local.workerStarts, 1)
@@ -3045,7 +3319,7 @@ async function journey(page, run) {
   await fullyRandom(page, run.fr).check()
   assert.equal(await page.locator('.planner').count(), 0)
   assert.equal(await page.getByTestId('route-choice').count(), 0)
-  await visible(page).fill('0')
+  await show(page, 0)
   await chooseLength(page, 4)
   // A step is 20 px or more. The outlines of the empty ones add a few columns.
   await forcedBars(page, run, 'plan', [[page.getByTestId('route-length').locator('.meter'),

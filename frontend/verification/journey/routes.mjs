@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { panel, revertDraft } from './deck.mjs'
+import { deck, panel, revertDraft } from './deck.mjs'
 
 // Observe the UI's own workers. Sample the inspector's Wasm reply separately
 // so it can never replace the training job or end up in the saved report.
@@ -266,6 +266,7 @@ export async function repeatSeed(page, fr) {
   await control(page, 'section').nth(0).click()
   const first = await offers(page)
   const invalid = await pendingSeed(page, '0', fr)
+  await deck(page)
   await page.getByTestId('fix-setup').press('Enter')
   await input.and(page.locator(':focus')).waitFor()
   await revertDraft(page, input, seed)

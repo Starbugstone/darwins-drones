@@ -3,12 +3,20 @@ import { computed, nextTick, onBeforeUnmount, ref, watch, watchEffect } from 'vu
 import { useRoute, useRouter } from 'vue-router'
 import { PopoverRoot, PopoverTrigger, PopoverContent, PopoverClose, PopoverPortal } from 'reka-ui'
 import Icon from './components/Icon.vue'
+import Sheet from './components/Sheet.vue'
+import SoundButton from './components/SoundButton.vue'
+import SoundLevels from './components/SoundLevels.vue'
+import SoundNote from './components/SoundNote.vue'
+import DisplaySettings from './shell/DisplaySettings.vue'
 import Portrait from './shell/Portrait.vue'
 import ReleaseBot from './shell/ReleaseBot.vue'
 import { useGuestView } from './shell/guestView'
 import { creditsHash } from './shell/credits'
 import { naming } from './shell/freshStart'
-import { trainingLink } from './shell/panel'
+import { lifetimeWords } from './shell/lifetime'
+import { useCompact } from './shell/media'
+import { trainingLink, usePanel } from './shell/panel'
+import { saveLabel } from './shell/saveLabel'
 import Notices from './notices/Notices.vue'
 import { useDisplayPreferences } from './displayPreferences'
 import { useSession } from './session'
@@ -24,6 +32,10 @@ const motion = matchMedia('(prefers-reduced-motion: reduce)')
 const browserLang = /^fr(?:-|$)/i.test(navigator.language) ? 'fr' : 'en'
 const { lang, large, reduced, use2d, health, syncMotion } = useDisplayPreferences(browserLang, motion.matches)
 const displayOpen = ref(false)
+// Small screens get a short top bar. Its menu is a sheet, which every page can open.
+const compact = useCompact()
+const { menu, open: sheetOpen, show, hide } = usePanel(compact)
+const saved = computed(() => saveLabel(session, guest.status, lang.value))
 const main = ref<HTMLElement>()
 const notices = ref<InstanceType<typeof Notices>>()
 const destinations = ['training', 'bot', 'record', 'workshop', 'profile'] as const
@@ -40,30 +52,23 @@ void session.chooseBot()
 useTabWarning(session)
 const t = computed(() => lang.value === 'fr' ? {
   skip: 'Aller au contenu', nav: 'Navigation principale', training: 'Entraînement', workshop: 'Atelier', bot: 'Cerveau du bot', record: 'Bilan du bot', credits: 'Crédits et licences',
-  profile: 'Profil', settings: 'Affichage', language: 'Langue', large: 'Agrandir le texte', reduced: 'Réduire les animations', health: 'Afficher la barre de vie',
-  use2d: 'Utiliser le rendu 2D', graphicsHint: 'À essayer si la lecture est saccadée.',
-  webgl: 'WebGL 2 actif.', canvas: 'Rendu 2D actif.', fallback: 'WebGL indisponible. Rendu 2D actif.', off: 'Aucune scène active.',
+  profile: 'Profil', settings: 'Affichage', language: 'Langue',
   close: 'Fermer', pick: 'Choisir un bot', running: 'En cours', paused: 'En pause',
+  menu: 'Menu', yours: 'Votre bot', fresh: 'Nouveau bot', levels: 'Volumes du son',
 } : {
   skip: 'Skip to content', nav: 'Main navigation', training: 'Training', workshop: 'Workshop', bot: 'Bot brain', record: 'Bot record', credits: 'Credits and licenses',
-  profile: 'Profile', settings: 'Display settings', language: 'Language', large: 'Larger text', reduced: 'Reduced motion', health: 'Show health bar',
-  use2d: 'Use 2D graphics', graphicsHint: 'Try this if playback stutters.',
-  webgl: 'WebGL 2 active.', canvas: '2D graphics active.', fallback: 'WebGL unavailable. Using 2D graphics.', off: 'No active scene.',
+  profile: 'Profile', settings: 'Display settings', language: 'Language',
   close: 'Close', pick: 'Choose a bot', running: 'In progress', paused: 'Paused',
+  menu: 'Menu', yours: 'Your bot', fresh: 'New bot', levels: 'Sound levels',
 })
-
-const graphicsStatus = computed(() => {
-  if (!renderer.value) return t.value.off
-  if (renderer.value === 'webgl2') return t.value.webgl
-  // While 3D starts, a flat picture is on show and nothing has failed.
-  return use2d.value || renderer.value === 'starting' ? t.value.canvas : t.value.fallback
-})
+const away = computed(() => session.active && pageKey.value !== 'training')
 
 function motionChanged() { syncMotion(motion.matches) }
 motion.addEventListener('change', motionChanged)
 // Also runs when the link is pressed again on the page it leads to.
 const stopCredits = router.afterEach(async to => {
-  if (to.hash !== creditsHash) return
+  // Opening the menu over the credits keeps their address.
+  if (to.hash !== creditsHash || to.query.panel) return
   await nextTick()
   notices.value?.show()
 })
@@ -93,68 +98,84 @@ watch(pageKey, async (_, previous) => {
 
 <template>
   <a class="skip" href="#content" @click.prevent="main?.focus()">{{ t.skip }}</a>
-  <header class="masthead">
+  <header class="masthead" :class="{ compact, above: sheetOpen }">
     <!-- Small screens show only the mark, so the link carries the name itself. -->
-    <RouterLink class="brand" :to="trainingLink" aria-label="Darwin’s Drones">
+    <RouterLink class="brand" :to="trainingLink" :aria-label="compact ? 'Darwin’s Drones · ' + t.training : 'Darwin’s Drones'"
+      :aria-describedby="compact && away ? 'brand-state' : undefined" :aria-current="compact && pageKey === 'training' ? 'page' : undefined">
       <img :src="mark" width="56" height="42" alt="">
       <span>Darwin’s <strong>Drones</strong></span>
+      <small v-if="compact && away" id="brand-state" class="nav-state" :data-phase="session.phase"><span>{{ session.phase === 'paused' ? t.paused : t.running }}</span></small>
     </RouterLink>
     <nav :aria-label="t.nav">
-      <RouterLink :to="trainingLink" :class="{ on: pageKey === 'training' }" :aria-current="pageKey === 'training' ? 'page' : undefined">
+      <RouterLink v-if="!compact" :to="trainingLink" :class="{ on: pageKey === 'training' }" :aria-current="pageKey === 'training' ? 'page' : undefined">
         <Icon name="training" /><span>{{ t.training }}</span>
-        <small v-if="session.active && pageKey !== 'training'" class="nav-state" :data-phase="session.phase"><span>{{ session.phase === 'paused' ? t.paused : t.running }}</span></small>
+        <small v-if="away" class="nav-state" :data-phase="session.phase"><span>{{ session.phase === 'paused' ? t.paused : t.running }}</span></small>
       </RouterLink>
-      <RouterLink :to="{ name: 'bot' }" class="bot-link" :class="{ on: pageKey === 'hub' }" :aria-current="pageKey === 'hub' ? 'page' : undefined">
+      <!-- Pip's name leads to her Workshop. Brain and Record are the next tabs there. -->
+      <RouterLink :to="{ name: 'workshop' }" class="bot-link" :class="{ on: pageKey === 'hub' }" :aria-current="pageKey === 'hub' ? 'page' : undefined">
         <span v-if="guest.status === 'choose'" class="pick">{{ t.pick }}</span>
         <template v-else><Portrait :look="session.look" /><bdi>{{ session.name || 'Bot' }}</bdi></template>
       </RouterLink>
-      <RouterLink :to="{ name: 'profile' }" class="profile-link" :class="{ on: pageKey === 'profile' }" :aria-label="t.profile" :aria-current="pageKey === 'profile' ? 'page' : undefined">
+      <RouterLink v-if="!compact" :to="{ name: 'profile' }" class="profile-link" :class="{ on: pageKey === 'profile' }" :aria-label="t.profile" :aria-current="pageKey === 'profile' ? 'page' : undefined">
         <Icon name="profile" /><span>{{ t.profile }}</span>
       </RouterLink>
     </nav>
-    <div class="tools">
+    <div v-if="compact" class="tools">
+      <SoundButton class="round" :lang />
+      <button id="open-menu" type="button" class="round" :aria-label="t.menu" :title="t.menu" :aria-expanded="menu" aria-haspopup="dialog"
+        @click="menu ? hide() : show('menu')"><Icon name="menu" /></button>
+    </div>
+    <div v-else class="tools">
       <div class="languages wide" role="group" :aria-label="t.language">
         <button v-for="locale in (['en', 'fr'] as const)" :key="locale" :lang="locale"
           :aria-label="locale === 'en' ? 'English' : 'Français'" :aria-pressed="lang === locale"
           @click="lang = locale">{{ locale.toUpperCase() }}</button>
       </div>
-        <PopoverRoot v-model:open="displayOpen">
-          <PopoverTrigger class="display-button" :aria-label="t.settings" :title="t.settings"><Icon name="settings" /></PopoverTrigger>
-          <PopoverPortal>
-            <PopoverContent class="preferences" align="end" :side-offset="10" :collision-padding="12" :aria-label="t.settings">
-              <div class="u-flex u-items-center u-justify-between">
-                <strong>{{ t.settings }}</strong>
-                <PopoverClose :aria-label="t.close" class="display-button"><Icon name="close" /></PopoverClose>
-              </div>
-              <div class="languages narrow" role="group" :aria-label="t.language">
-                <button v-for="locale in (['en', 'fr'] as const)" :key="locale" :lang="locale" :aria-pressed="lang === locale"
-                  @click="lang = locale">{{ locale === 'en' ? 'English' : 'Français' }}</button>
-              </div>
-              <label><input v-model="large" type="checkbox">{{ t.large }}</label>
-              <label><input v-model="reduced" type="checkbox">{{ t.reduced }}</label>
-              <label><input v-model="health" type="checkbox" data-testid="show-health">{{ t.health }}</label>
-              <label>
-                <input v-model="use2d" type="checkbox" data-testid="use-2d" aria-describedby="graphics-hint graphics-status">
-                {{ t.use2d }}
-              </label>
-              <div class="graphics-info">
-                <p id="graphics-hint">{{ t.graphicsHint }}</p>
-                <p id="graphics-status" role="status" data-testid="graphics-status" :data-renderer="renderer ?? 'off'">{{ graphicsStatus }}</p>
-              </div>
-              <PopoverClose as-child><RouterLink :to="{ name: 'profile', hash: creditsHash }">{{ t.credits }}</RouterLink></PopoverClose>
-            </PopoverContent>
-          </PopoverPortal>
-        </PopoverRoot>
+      <PopoverRoot v-model:open="displayOpen">
+        <PopoverTrigger class="display-button" :aria-label="t.settings" :title="t.settings"><Icon name="settings" /></PopoverTrigger>
+        <PopoverPortal>
+          <PopoverContent class="preferences" align="end" :side-offset="10" :collision-padding="12" :aria-label="t.settings">
+            <div class="u-flex u-items-center u-justify-between">
+              <strong>{{ t.settings }}</strong>
+              <PopoverClose :aria-label="t.close" class="display-button"><Icon name="close" /></PopoverClose>
+            </div>
+            <DisplaySettings v-model:large="large" v-model:reduced="reduced" v-model:health="health" v-model:use2d="use2d" :lang :renderer />
+            <PopoverClose as-child><RouterLink :to="{ name: 'profile', hash: creditsHash }">{{ t.credits }}</RouterLink></PopoverClose>
+          </PopoverContent>
+        </PopoverPortal>
+      </PopoverRoot>
     </div>
   </header>
-  <main id="content" ref="main" :class="{ shell: pageKey !== 'training' }" tabindex="-1">
+  <!-- The flight says this under its own slider, and the Workshop beside its own button. -->
+  <SoundNote v-if="compact && !['training', 'workshop'].includes(String(route.name))" :lang />
+  <main id="content" ref="main" :class="{ shell: pageKey !== 'training' }" tabindex="-1" :inert="menu">
     <RouterView v-slot="{ Component }">
       <KeepAlive>
         <component :is="Component" :key="pageKey" :lang :reduced :large
-          v-bind="route.name === 'training' ? { use2d, health, displayOpen, onRenderer: showTraining } : pageKey === 'hub' ? { use2d, onRenderer: showHub } : {}" />
+          v-bind="route.name === 'training' ? { use2d, health, displayOpen: displayOpen || menu, onRenderer: showTraining } : pageKey === 'hub' ? { use2d, onRenderer: showHub } : {}" />
       </KeepAlive>
     </RouterView>
   </main>
+  <Sheet :open="menu" :title="t.menu" :lang opener="open-menu" @close="hide">
+    <div class="menu">
+      <RouterLink replace :to="{ name: 'training', query: { panel: 'bot' } }" class="door" data-testid="menu-bot">
+        <Portrait :look="session.look" />
+        <span><strong>{{ guest.status === 'choose' ? t.pick : t.yours }}</strong>
+          <small v-if="guest.status !== 'choose'"><bdi>{{ session.name || 'Bot' }}</bdi> · {{ session.memory.selected ? session.memory.selected.total + ' ' + lifetimeWords(session.memory.selected.total, lang, true) : t.fresh }}</small>
+          <small :class="{ warn: saved.alert }">{{ saved.text }}</small></span>
+      </RouterLink>
+      <RouterLink replace :to="{ name: 'profile' }" class="door"><Icon name="profile" /><span><strong>{{ t.profile }}</strong></span></RouterLink>
+      <h3>{{ t.settings }}</h3>
+      <div class="languages narrow" role="group" :aria-label="t.language">
+        <button v-for="locale in (['en', 'fr'] as const)" :key="locale" :lang="locale" :aria-pressed="lang === locale"
+          @click="lang = locale">{{ locale === 'en' ? 'English' : 'Français' }}</button>
+      </div>
+      <DisplaySettings v-model:large="large" v-model:reduced="reduced" v-model:health="health" v-model:use2d="use2d" :lang :renderer />
+      <h3>{{ t.levels }}</h3>
+      <SoundLevels :lang />
+      <RouterLink replace :to="{ name: 'profile', hash: creditsHash }" class="more">{{ t.credits }}</RouterLink>
+    </div>
+  </Sheet>
   <ReleaseBot :lang @released="nameNewBot" />
-  <Notices v-if="pageKey !== 'training'" ref="notices" :lang />
+  <Notices v-if="pageKey !== 'training'" ref="notices" :lang :inert="menu" />
 </template>

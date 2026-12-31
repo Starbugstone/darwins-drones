@@ -4,11 +4,11 @@ These guides describe the game in the same commit of this repository. The [prepr
 
 Training prepares your bot for the [monthly challenge](../monthly-championship.md), one secret cave a month where bots compete for the fastest finish. The challenge isn't open yet.
 
-[Train your first bot](first-run.md) in a two-screen **Open chamber**. If you need the local game file, [build the offline game](build.md) first. New to the screen? [Find the three panels](first-run.md#find-the-three-panels).
+[Train your first bot](first-run.md) in a two-screen **Open chamber**. If you need the local game file, [build the offline game](build.md) first. New to the screen? [Find the three panels](first-run.md#find-the-three-panels), or [find everything on a phone](first-run.md#find-everything-on-a-phone).
 
 ## Which version you are playing
 
-Look at the links at the top of the page.
+Look at the links at the top of the page. A phone shows only your bot's name there. The other links are in **Menu**.
 
 | Links beside the logo | In French | What you have |
 | --- | --- | --- |
@@ -41,17 +41,17 @@ These steps also work after a rollback, because each release keeps its own marke
 
 | To do this | Follow these steps | In French |
 | --- | --- | --- |
-| [Open the network](network-inspector.md#open-the-network) | Complete a generation, then select your bot's name at the top. **Brain** opens first. | **Cerveau** |
+| [Open the network](network-inspector.md#open-the-network) | Complete a generation, then select your bot's name at the top and choose **Brain**. | **Cerveau** |
 | [See what changed](network-inspector.md#read-a-change-between-champions) | In **Brain**, select **Compare winners**, then **Matrix**. Select a square and read **Chosen difference**. | **Comparer les vainqueurs**, **Matrice**, **Écart choisi** |
 | [See which jets are on](pip-reactions.md#read-the-four-jets) | Watch the puffs around Pip in the replay. For the power as a number, open **Replay memory** on **Record**. | **Mémoire en rediffusion** |
-| [Read the timeline](pip-reactions.md#read-the-marks-on-the-timeline) | Look at the marks along **Playback position**. The key below names them. | **Point franchi**, **Arrivée**, **Choc**, **Zéro PV** |
-| [Hide the health display](pip-reactions.md#hide-the-health-display) | Open **Display settings** and clear **Show health bar**. | **Affichage**, **Afficher la barre de vie** |
+| [Read the timeline](pip-reactions.md#read-the-marks-on-the-timeline) | Look at the marks along **Playback position**. The key below names them. Select a mark to go there. | **Point franchi**, **Arrivée**, **Choc**, **Zéro PV** |
+| [Hide the health display](pip-reactions.md#hide-the-health-display) | Open **Display settings**, or **Menu** on a phone, and clear **Show health bar**. | **Affichage**, **Menu**, **Afficher la barre de vie** |
 
 A new bot has no earlier champion to compare until generation 2. **Brain** leaves a reading blank if the flight didn't record it.
 
 ## Look at Pip in the Workshop
 
-Select your bot's name at the top, then **Workshop** (**Atelier**). Pip stands there in 3D and wears the look you're editing.
+Select your bot's name at the top. **Workshop** (**Atelier**) opens first. Pip stands there in 3D and wears the look you're editing.
 
 | To do this | Follow these steps | In French |
 | --- | --- | --- |

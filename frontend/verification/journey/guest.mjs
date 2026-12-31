@@ -197,7 +197,10 @@ export async function release(page, run, bot, place = 'panel') {
   const before = await fingerprint(page, bot.id)
   assert(before, 'Expected a committed save before release')
   if (place === 'panel') await panel(page, 'bot')
-  if (place === 'brain') await page.locator('.masthead nav a[href="#/bot"]').press('Enter')
+  if (place === 'brain') {
+    await page.locator('.masthead nav a[href="#/workshop"]').press('Enter')
+    await page.locator('.hub nav a[href="#/bot"]').press('Enter')
+  }
   const erase = page.getByTestId('start-over-' + place)
     .and(page.getByRole('button', { name: run.fr ? 'Repartir avec un cerveau vierge…' : 'Start with a blank brain…', exact: true }))
   await erase.waitFor()
@@ -211,7 +214,7 @@ export async function release(page, run, bot, place = 'panel') {
   if (['desktop', 'mobile'].includes(run.id)) await dialogFits(page, run)
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'hidden' })
-  assert(await erase.and(page.locator(':focus')).isVisible())
+  await erase.and(page.locator(':focus')).waitFor()
   assert.deepEqual(await fingerprint(page, bot.id), before, 'Cancel changed the save')
   await erase.press('Enter')
   const confirm = dialog.getByTestId('release-confirm')

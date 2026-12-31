@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { resize } from './deck.mjs'
 import { filled, forcedBars } from './graphics.mjs'
 import { running } from './workers.mjs'
 import { blocks, layout, memoryCells, parameterCount } from '../../src/brain-data/shape.ts'
@@ -152,7 +153,7 @@ async function drawn(page, expected, step) {
 // The stages sit closest together just before the map turns to run down the page. Their names must
 // still read as separate words, in both text sizes.
 async function checkHeadings(page, height) {
-  await page.setViewportSize({ width: 860, height })
+  await resize(page, { width: 860, height })
   await page.locator('.map:not(.tall)').waitFor()
   const seen = {}
   for (const size of ['normal', 'large']) {
@@ -202,7 +203,7 @@ async function checkMap(page, { fr }) {
     assert.equal((await reach(name, expected, key + ' to ' + name)).focused, name)
   }
   try {
-    await page.setViewportSize(narrow)
+    await resize(page, narrow)
     await page.locator('.map.tall').waitFor()
     await heading(page, 'memory').press('Enter')
     await drawn(page, memory, 'opening Memory')
@@ -224,11 +225,11 @@ async function checkMap(page, { fr }) {
     await unit(page, 'input-0').waitFor({ state: 'attached' })
     seen.push(await drawn(page, layers, 'going back to the whole network'))
 
-    await page.setViewportSize({ width: 1440, height: viewport.height })
+    await resize(page, { width: 1440, height: viewport.height })
     await page.locator('.map:not(.tall)').waitFor()
     await heading(page, 'memory').press('Enter')
     const input = await hover('input-0', layers, true)
-    await page.setViewportSize(narrow)
+    await resize(page, narrow)
     await unit(page, 'input-0').waitFor({ state: 'detached' })
     const reflowed = await drawn(page, memory, 'narrowing the window over an input')
     assert.notEqual(reflowed.tip, input, 'The map still names a unit it no longer draws')
@@ -239,7 +240,7 @@ async function checkMap(page, { fr }) {
     await unit(page, 'input-0').waitFor({ state: 'attached' })
     seen.push({ headings: await checkHeadings(page, viewport.height) })
   } finally {
-    await page.setViewportSize(viewport)
+    await resize(page, viewport)
   }
   await page.locator(fr ? '.map.tall' : '.map:not(.tall)').waitFor()
   return seen

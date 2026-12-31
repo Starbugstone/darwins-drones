@@ -20,6 +20,9 @@ import FlightPortrait from './components/FlightPortrait.vue'
 import ReplayTimeline from './components/ReplayTimeline.vue'
 import SoundControls from './components/SoundControls.vue'
 import SoundNote from './components/SoundNote.vue'
+import SaveNotice from './components/SaveNotice.vue'
+import Sheet from './components/Sheet.vue'
+import FlightOptions from './components/FlightOptions.vue'
 import RunControls from './components/RunControls.vue'
 import BotMemory from './components/BotMemory.vue'
 import VisibleBots from './components/VisibleBots.vue'
@@ -37,8 +40,11 @@ import { panels, usePanel, type Panel } from './shell/panel'
 import { idleEscape } from './shell/escape'
 import { naming } from './shell/freshStart'
 import { lifetimeWords } from './shell/lifetime'
-import { useMedia } from './shell/media'
+import { useCompact, useMedia, useMoreBelow } from './shell/media'
 import { useReplay } from './shell/replay'
+import { useSheet } from './shell/sheet'
+import { replayTags, sectionCount } from './stage/replay'
+import { copy } from './activity/copy'
 import AccountInvite from './shell/AccountInvite.vue'
 import { useGuestView } from './shell/guestView'
 import { saveLabel } from './shell/saveLabel'
@@ -80,10 +86,12 @@ onDeactivated(() => {
   refreshVisibility()
 })
 
+// Phones, upright tablets and short windows get one calm screen. It starts beside Pip, and the details open over it.
+const compact = useCompact(), more = useMoreBelow()
 const {
   comparing, comparison, sample, pending, latest, timeMs, secondaryTimeMs, duration, playing, speed, fps, toggle, seek, frozen, held,
   replayGeneration, earlierReplay, activitySnapshot, pendingReplayGeneration, loadLatestComparison, camera, timeline, endingAge,
-} = usePlayback(session, visible, toRef(props, 'reduced'), onScreen)
+} = usePlayback(session, visible, toRef(props, 'reduced'), onScreen, compact.value)
 useReplay().link({
   snapshot: activitySnapshot, timeMs: computed(() => comparison.value ? timeMs.value : 0), earlierReplay, generation: replayGeneration,
 })
@@ -142,33 +150,42 @@ const lastGeneration = computed(() => session.plan?.generations ?? config.value.
 const champions = computed(() => replayLabels(
   props.lang, replayGeneration.value, session.origin > 0, earlierReplay.value, !!pendingReplayGeneration.value,
 ))
-// The panel is a drawer on wide screens and a tab strip under the cave on phones.
-const { panel, show } = usePanel()
-const drawer = useMedia('(min-width: 60.01rem) and (min-height: 33.01rem)')
+// Where the full names don't fit, the results carry the names that the cave shows beside the two pilots.
+const tags = computed(() => replayTags({
+  inherited: session.origin > 0, earlierReplay: earlierReplay.value, replayGeneration: replayGeneration.value,
+}, copy[props.lang]))
+// The panel stands beside the cave on a large screen and opens as a sheet over it on a small one.
+const { panel, open: covered, show, hide } = usePanel(compact)
 // Nothing can train until the player picks a bot or the saves can be read.
 const guest = useGuestView()
 const choosing = computed(() => guest.status === 'choose' || guest.status === 'blocked')
 const unopened = computed(() => choosing.value && !session.memory.selected)
-const shownPanel = computed<Panel | undefined>(() => panel.value ?? (choosing.value ? 'bot' : drawer.value ? undefined
-  : session.memory.selected ? 'results' : 'plan'))
+const shownPanel = computed<Panel | undefined>(() => panels.find(name => name === panel.value) ?? (choosing.value && !compact.value ? 'bot' : undefined))
 // Once a bot is chosen or read, the panel that asked for it closes. Continue on the main button.
 watch(() => guest.status, async (status, before) => {
   if (status !== 'occupied' || (before !== 'choose' && (before !== 'blocked' || panel.value))) return
+  // The sheet asked for the choice. Its answer is on the main button.
+  if (before === 'choose' && compact.value && panel.value === 'bot') await hide()
   await nextTick()
   controls.value?.focus()
 })
+// The news and the way on are on the calm screen. A closed panel stays where it is.
+watch(() => session.phase, phase => { if (phase === 'failed' && compact.value && shownPanel.value) void hide() })
 const paceInDock = useMedia('(min-width: 78rem) and (min-height: 33.01rem)')
 const panelRoot = ref<HTMLElement>()
 const panelBody = ref<HTMLElement>()
 const botPanel = ref<InstanceType<typeof BotMemory>>()
-watch(shownPanel, () => { if (drawer.value) panelBody.value?.scrollTo(0, 0) }, { flush: 'post' })
+const panelTitle = ref<HTMLElement>()
+useSheet(() => compact.value && !!shownPanel.value, panelTitle, () => shownPanel.value === 'bot' ? 'open-menu' : 'open-' + shownPanel.value)
+watch(shownPanel, () => panelBody.value?.scrollTo(0, 0), { flush: 'post' })
 async function openPanel(next: Panel) {
-  if (drawer.value && panel.value === next) return closePanel()
+  if (compact.value) return show(next)
+  if (panel.value === next) return closePanel()
   await show(next)
   await nextTick()
-  if (drawer.value) panelRoot.value?.querySelector<HTMLElement>('[role=tab][aria-selected=true]')?.focus()
+  panelRoot.value?.querySelector<HTMLElement>('[role=tab][aria-selected=true]')?.focus()
 }
-// The panel has the details and the retry. On phones it starts below the fold.
+// The panel has the details and the retry.
 async function openBot() {
   await show('bot')
   await nextTick()
@@ -184,8 +201,9 @@ async function nameBot() {
 // The Brain page can erase the bot too. Training may open for the first time after that.
 watch(() => naming.value && open.value, asked => { if (asked) void nameBot() }, { immediate: true })
 async function closePanel() {
+  if (compact.value) return hide()
   const closed = shownPanel.value
-  await show()
+  await hide()
   await nextTick()
   document.getElementById('open-' + closed)?.focus()
 }
@@ -206,11 +224,14 @@ const lastFinishes = computed(() => finishes.value.at(-1))
 const spark = computed(() => finishes.value.map(({ rate }, i, all) =>
   (all.length > 1 ? 60 * i / (all.length - 1) : 30) + ',' + (22 - 20 * rate)).join(' '))
 const percent = computed(() => share(props.lang, 0))
+// A small screen has no room for these beside the slider, so the flight options say them.
+const sections = computed(() => sectionCount(comparison.value?.latest.tape ?? sample.value))
 const planned = computed(() => session.active && session.plan ? session.plan : config.value)
 const planText = computed(() => {
   const words = labels[props.lang], plan = planned.value
   return {
     course: words.styles[plan.style].name + (plan.route ? ' · ' + plan.route.screens + ' ' + words.plan.screens : ''),
+    goal: words.presets[plan.preset].name + (isEdited(plan) ? ' (' + words.modified.toLowerCase() + ')' : ''),
     rules: words.presets[plan.preset].name + (isEdited(plan) ? ' (' + words.modified.toLowerCase() + ')' : '') + ' · ' + plan.population + ' × ' + plan.generations,
   }
 })
@@ -220,12 +241,17 @@ const outcome = (run: Run) => {
   return run.finished ? w.finished + ' ' + clock.value.format(run.ms / 1000) + ' s' : (run.hp <= 0 ? w.lost : w.unfinished) + ' ' + percent.value(run.progress) // Only a finish reaches 1, so only a finish reads 100%.
 }
 const compareButton = ref<HTMLButtonElement>()
+const stripRoot = ref<HTMLElement>()
 async function openComparison() {
   comparing.value = true
   await nextTick()
-  compareButton.value?.focus()
+  // The button that led here is gone. On a small screen the focus moves to Play, never to Next level, which replaces the pilots.
+  ;(compareButton.value ?? stripRoot.value?.querySelector<HTMLElement>('.timeline button'))?.focus({ preventScroll: true })
 }
 const t = computed(() => props.lang === 'fr' ? {
+  options: 'Options du vol', change: 'Modifier', brain: 'Cerveau', level: 'Ce niveau',
+  time: 'Temps', generations: 'Générations terminées', evaluated: 'Pilotes évalués', seed: 'Graine', training: 'entraînement',
+  unscored: 'Ce vol traverse une grotte inédite et ne rapporte aucun point.',
   cave: 'Grotte', strip: 'Vol enregistré', panel: 'Panneaux', closePanel: 'Fermer le panneau',
   tabs: { plan: 'Plan', results: 'Résultats', bot: 'Bot' }, fresh: 'Nouveau bot', pick: 'Choisir un bot', unread: 'Bot non ouvert', none: 'Pas encore de résultat',
   finishRate: 'Arrivées', locked: 'Plan en cours. Vous pourrez le modifier après l’arrêt.',
@@ -245,6 +271,9 @@ const t = computed(() => props.lang === 'fr' ? {
   reactions: 'Le portrait suit le premier pilote du groupe. Les signes + et − indiquent si l’événement rapporte ou coûte des points selon les réglages de ce vol. En comparaison, le portrait suit le champion en trait plein, sans attribution de points.',
   guide: 'Chaque génération explore trois nouvelles grottes. Les meilleurs pilotes et leurs variantes rejoignent la génération suivante. Tous participent, même hors écran. Les vols de test ne comptent pas dans la sélection.',
 } : {
+  options: 'Flight options', change: 'Change', brain: 'Brain', level: 'This level',
+  time: 'Time', generations: 'Generations complete', evaluated: 'Pilots evaluated', seed: 'Seed', training: 'training',
+  unscored: 'This flight crosses an unseen cave and earns no points.',
   cave: 'Cave', strip: 'Recorded flight', panel: 'Panels', closePanel: 'Close panel',
   tabs: { plan: 'Plan', results: 'Results', bot: 'Bot' }, fresh: 'New bot', pick: 'Choose a bot', unread: 'Bot not opened', none: 'No results yet',
   finishRate: 'Finishes', locked: 'This plan is running. You can edit it after you stop.',
@@ -267,10 +296,10 @@ const t = computed(() => props.lang === 'fr' ? {
 </script>
 
 <template>
-  <div class="flightdeck" :data-panel="shownPanel">
-    <section class="cave flight" :aria-label="t.cave">
+  <div class="flightdeck" :class="{ compact, 'goes-on': compact && more }" :data-panel="shownPanel">
+    <section class="cave flight" :aria-label="t.cave" :inert="covered">
       <div v-if="comparison || (visible && (sample || session.active || !session.plan))" ref="scene" class="scene">
-        <Stage v-if="onScreen" :key="use2d ? '2d' : 'auto'" :use2d @renderer="emit('renderer', $event)"
+        <Stage v-if="onScreen" :key="use2d ? '2d' : 'auto'" :use2d :compact @renderer="emit('renderer', $event)"
           v-model:camera="camera" :comparison :sample :visible="sample ? shown : visible"
           :time-ms :secondary-time-ms :lang :reduced :show-rays :show-trail :look :performance="lead" :inherited="session.origin > 0"
           :earlier-replay :replay-generation="replayGeneration" :pinned="!!pendingReplayGeneration" />
@@ -290,14 +319,31 @@ const t = computed(() => props.lang === 'fr' ? {
       </div>
     </section>
 
-    <section class="strip" :aria-label="t.strip">
+    <section v-if="compact" ref="stripRoot" class="strip" :aria-label="t.strip" :inert="covered">
+      <div v-if="duration || session.active || session.plan || !visible" class="row controls">
+        <ReplayTimeline v-if="duration" v-model:speed="speed" compact :time="timeMs" :duration :playing :frozen :lang :look :format="formatTime"
+          :events="(comparison?.latest.tape ?? sample)?.leadEvents" @toggle="toggle" @seek="seek">
+          <button id="open-flight" type="button" class="options-button" :aria-label="t.options" :title="t.options" aria-haspopup="dialog" @click="show('flight')"><Icon name="settings" /></button>
+        </ReplayTimeline>
+        <div v-else class="timeline waits">
+          <span class="waiting">{{ session.active ? session.plan?.route && visible > 1 ? t.waitingGroup : t.awaiting : '' }}</span>
+          <button id="open-flight" type="button" class="options-button" :aria-label="t.options" :title="t.options" aria-haspopup="dialog" @click="show('flight')"><Icon name="settings" /></button>
+        </div>
+      </div>
+      <SoundNote :lang />
+      <div v-if="comparison" class="row facts legend">
+        <span class="early"><span class="pilot-line" aria-hidden="true" /><span class="name">{{ champions.early }}</span><span class="tag" aria-hidden="true">{{ tags.early }}</span> <b>{{ outcome(comparison.early) }}</b><template v-if="stillFlying(lang, comparison)"><span class="visually-hidden">, </span><small>{{ stillFlying(lang, comparison) }}</small></template></span>
+        <span class="latest"><span class="pilot-line" aria-hidden="true" /><span class="name">{{ champions.latest }}</span><span class="tag" aria-hidden="true">{{ tags.latest }}</span> <b>{{ outcome(comparison.latest) }}</b></span>
+      </div>
+    </section>
+    <section v-else class="strip" :aria-label="t.strip">
       <div class="row controls">
         <div class="switcher" role="group" :aria-label="t.views">
           <button :aria-pressed="!comparing" @click="comparing = false">{{ t.group }}</button>
           <button ref="compareButton" :aria-pressed="comparing" :disabled="!session.snapshot?.comparison" data-testid="compare"
             :class="{ available: !comparing && session.snapshot?.comparison }" @click="comparing = true">{{ t.compare }}</button>
         </div>
-        <ReplayTimeline v-if="duration" v-model:speed="speed" :time="timeMs" :duration :playing :frozen :lang :format="formatTime"
+        <ReplayTimeline v-if="duration" v-model:speed="speed" :look :time="timeMs" :duration :playing :frozen :lang :format="formatTime"
           :events="(comparison?.latest.tape ?? sample)?.leadEvents" @toggle="toggle" @seek="seek" />
         <div v-else-if="session.active" class="timeline waits" />
         <div class="tools">
@@ -327,36 +373,57 @@ const t = computed(() => props.lang === 'fr' ? {
       <div v-else-if="session.active" class="row facts"><span class="waiting">{{ session.plan?.route && visible > 1 ? t.waitingGroup : t.awaiting }}</span></div>
     </section>
 
-    <aside v-show="shownPanel" id="deck-panel" ref="panelRoot" class="panel" :aria-label="t.panel" @keydown.esc="drawer && idleEscape($event) && closePanel()">
-      <div class="panel-head">
+    <div v-if="compact && shownPanel" class="sheet-shade" aria-hidden="true" @mousedown.prevent @click="hide" />
+    <aside v-show="shownPanel" id="deck-panel" ref="panelRoot" :class="compact ? 'sheet' : 'panel'" :role="compact ? 'dialog' : undefined" :tabindex="compact ? -1 : undefined"
+      :aria-label="compact ? undefined : t.panel" :aria-labelledby="compact ? 'panel-title' : undefined" @keydown.esc="idleEscape($event) && closePanel()">
+      <div v-if="compact" class="sheet-head">
+        <h2 id="panel-title" ref="panelTitle" tabindex="-1">{{ shownPanel && t.tabs[shownPanel] }}</h2>
+        <button type="button" class="sheet-close" :aria-label="t.closePanel" :title="t.closePanel" @click="hide"><Icon name="close" /></button>
+      </div>
+      <div v-else class="panel-head">
         <div class="tabs" role="tablist" :aria-label="t.panel" @keydown.right.prevent="moveTab(1)" @keydown.left.prevent="moveTab(-1)">
           <button v-for="name in panels" :id="'tab-' + name" :key="name" type="button" role="tab" :aria-selected="shownPanel === name"
             :aria-controls="'panel-' + name" :tabindex="shownPanel === name ? 0 : -1" @click="show(name)">
             <span>{{ t.tabs[name] }}<em v-if="name === 'results' && lastFinishes">{{ percent(lastFinishes.rate) }}</em></span>
           </button>
         </div>
-        <button v-if="drawer && (panel || !choosing)" type="button" class="close" :aria-label="t.closePanel" :title="t.closePanel" @click="closePanel"><Icon name="close" /></button>
+        <button v-if="panel || !choosing" type="button" class="close" :aria-label="t.closePanel" :title="t.closePanel" @click="closePanel"><Icon name="close" /></button>
       </div>
-      <div ref="panelBody" class="panel-body">
+      <!-- The calm screen under the sheet can't tell anyone while it's covered. -->
+      <SaveNotice v-if="compact && covered && shownPanel !== 'bot'" :lang data-testid="sheet-save-notice" @open-bot="openBot" />
+      <div ref="panelBody" :class="compact ? 'sheet-body' : 'panel-body'">
         <!-- Hidden, never unmounted: these own drafts and start blockers. -->
-        <div v-show="shownPanel === 'plan'" id="panel-plan" role="tabpanel" aria-labelledby="tab-plan">
+        <div v-show="shownPanel === 'plan'" id="panel-plan" :role="compact ? undefined : 'tabpanel'" :aria-labelledby="compact ? undefined : 'tab-plan'">
           <p v-if="session.active" class="locked">{{ t.locked }}</p>
           <Setup v-if="!session.active || session.plan?.route" :key="session.draftKey" ref="setup"
             v-model="config" :lang :max-screens="session.maxScreens"
             :disabled="choosing || session.active || ['loading', 'failed'].includes(session.memory.status)" />
           <PaceControl v-if="!paceInDock" class="pace-row" :lang :pace="session.pace" @change="session.setPace" />
+          <!-- The flight options hold this, but a small screen has no button for them before the first flight. -->
+          <VisibleBots v-if="compact && !duration && !session.active && !session.plan && panel !== 'flight'" class="pace-row" :model-value="visible"
+            :population="config.population" :lang @update:model-value="session.setVisible" />
           <details class="guide"><summary>{{ t.how }}</summary><p>{{ t.gates }}</p><p>{{ t.reactions }}</p><p>{{ t.guide }}</p></details>
         </div>
-        <div v-show="shownPanel === 'results'" id="panel-results" role="tabpanel" aria-labelledby="tab-results">
+        <div v-show="shownPanel === 'results'" id="panel-results" :role="compact ? undefined : 'tabpanel'" :aria-labelledby="compact ? undefined : 'tab-results'">
           <ResultsPanel :snapshot="activitySnapshot" :history="session.history" :lang :inherited="session.origin > 0"
             :earlier-replay :replay-generation="replayGeneration">
             <Results v-if="comparison" :comparison :generation="replayGeneration" :inherited="session.origin > 0"
               :earlier-replay :pinned="!!pendingReplayGeneration" :lang />
             <template #next><AccountInvite place="results" :lang /></template>
-            <template #after><PerformanceReadout :fps :lang /></template>
+            <template #after>
+              <section v-if="compact && session.plan" class="level">
+                <h3>{{ t.level }}</h3>
+                <dl>
+                  <div><dt>{{ t.generations }}</dt><dd>{{ session.snapshot?.generation ?? 0 }} / {{ session.plan.generations }}</dd></div>
+                  <div v-if="session.active"><dt>{{ t.evaluated }}</dt><dd>{{ inProgress(session.snapshot) }} / {{ session.plan.population }}</dd></div>
+                  <div><dt>{{ t.seed }} ({{ t.training }})</dt><dd data-testid="run-seed" :data-seed="session.seed">{{ session.seed }}</dd></div>
+                </dl>
+              </section>
+              <PerformanceReadout :fps :lang />
+            </template>
           </ResultsPanel>
         </div>
-        <div v-show="shownPanel === 'bot'" id="panel-bot" role="tabpanel" aria-labelledby="tab-bot">
+        <div v-show="shownPanel === 'bot'" id="panel-bot" :role="compact ? undefined : 'tabpanel'" :aria-labelledby="compact ? undefined : 'tab-bot'">
           <BotMemory ref="botPanel" :lang @resume="recover" @tab-only="controls?.focus()">
             <button v-if="savedLook" type="button" class="apply-look" data-testid="bot-look"
               :disabled="!session.available" :aria-disabled="matchesWorkshop" @click="applyWorkshop">
@@ -367,9 +434,30 @@ const t = computed(() => props.lang === 'fr' ? {
       </div>
     </aside>
 
-    <RunControls ref="controls" :config="plan" :lang :comparing @compare="openComparison" @recover="recover"
+    <Sheet v-if="compact" low :open="panel === 'flight'" :title="t.options" :lang opener="open-flight" @close="hide">
+      <SaveNotice :lang data-testid="sheet-save-notice" class="edge" @open-bot="openBot" />
+      <FlightOptions v-model:comparing="comparing" v-model:camera="camera" v-model:speed="speed" v-model:trails="showTrail" v-model:rays="showRays"
+        :visible @update:visible="session.setVisible" :lang :reduced :name="look.name || 'Pip'" :sections :population="config.population" :comparable="!!session.snapshot?.comparison">
+        <template #newest>
+          <LatestReplay v-if="comparison" :lang :generation="pendingReplayGeneration" @load="loadLatestComparison" />
+          <LatestReplay v-else-if="sample" group :lang :generation="pending ? session.sample?.generation : undefined" @load="latest" />
+        </template>
+        <template v-if="duration" #about>
+          <span>{{ t.time }} · <b>{{ formatTime(timeMs) }} / {{ formatTime(duration) }} s</b></span>
+          <template v-if="comparison"><span>{{ t.unscored }}</span><span v-if="!visible && session.active">{{ t.deferred }}</span></template>
+          <template v-else-if="sample">
+            <span data-testid="group-count">{{ shown }} {{ t.show }} {{ measuredPopulation }} · {{ measuredPopulation - shown }} {{ t.hidden }}</span>
+            <span v-if="origins" data-testid="group-origins" :data-generation="sample.generation">{{ origins }}</span>
+            <span v-if="note" :class="{ hint: shown < visible }">{{ note }}</span>
+          </template>
+          <span>{{ t.reactions }}</span>
+        </template>
+      </FlightOptions>
+    </Sheet>
+
+    <RunControls ref="controls" :config="plan" :lang :comparing :compact :inert="covered" @compare="openComparison" @recover="recover"
       @fix-name="nameBot" :pending-setup="setup?.pendingSetup" @fix-setup="fix('setup')"
-      :invalid-rewards="setup?.invalidRewards" @fix-rewards="fix('rewards')" :bot-open="drawer && shownPanel === 'bot'" @open-bot="openBot">
+      :invalid-rewards="setup?.invalidRewards" @fix-rewards="fix('rewards')" :bot-open="!compact && shownPanel === 'bot'" @open-bot="openBot">
       <button id="open-bot" type="button" class="opener badge" :aria-expanded="shownPanel === 'bot'" aria-controls="deck-panel" @click="openPanel('bot')">
         <span v-if="unopened"><strong>{{ guest.status === 'choose' ? t.pick : t.unread }}</strong></span>
         <template v-else>
@@ -389,7 +477,18 @@ const t = computed(() => props.lang === 'fr' ? {
         <span v-if="lastFinishes" class="rate"><b>{{ percent(lastFinishes.rate) }}</b>
           <svg v-if="finishes.length > 1" viewBox="0 0 60 24" aria-hidden="true"><path d="M0 22H60" /><polyline :points="spark" /></svg></span>
       </button>
-      <template #after><AccountInvite v-if="shownPanel !== 'results' && session.phase === 'done'" place="dock" :lang /></template>
+      <template #plan>
+        <button id="open-plan" type="button" class="first-plan" aria-haspopup="dialog" @click="openPanel('plan')">
+          <Icon name="cave" /><span><strong>{{ planText.course }}</strong><small>{{ planText.goal }}</small></span><em>{{ t.change }}</em>
+        </button>
+      </template>
+      <!-- A clear entry to the monthly challenge fits here later, as a row of its own above these three. -->
+      <template #doors>
+        <button id="open-plan" type="button" class="door" aria-haspopup="dialog" @click="openPanel('plan')"><Icon name="cave" />{{ t.tabs.plan }}</button>
+        <button id="open-results" type="button" class="door" aria-haspopup="dialog" @click="openPanel('results')"><Icon name="results" />{{ t.tabs.results }}</button>
+        <RouterLink id="open-brain" class="door" :to="{ name: 'bot' }"><Icon name="brain" />{{ t.brain }}</RouterLink>
+      </template>
+      <template v-if="!compact" #after><AccountInvite v-if="shownPanel !== 'results' && session.phase === 'done'" place="dock" :lang /></template>
       <template #pace><PaceControl v-if="paceInDock" compact :lang :pace="session.pace" @change="session.setPace" /></template>
     </RunControls>
   </div>
@@ -550,63 +649,90 @@ const t = computed(() => props.lang === 'fr' ? {
 }
 /* A finger needs a taller replay button, so the two lines leave room for it from the start. */
 @media (min-width: 60.01rem) and (min-height: 33.01rem) and (any-pointer: coarse) { .facts { grid-template-rows: repeat(2, minmax(1.375rem, auto)); } }
-/* Phones, and any window too short for a dock: one page, with the panel's tabs under the cave. */
-@media (max-width: 60rem), (max-height: 33rem) {
-  .flightdeck { height: auto; min-height: calc(100dvh - var(--mast)); }
-  .panel { width: auto; display: block !important; }
-  .panel-head { position: sticky; top: 0; z-index: 4; padding: .4rem 1rem 0; background: var(--deck); }
-  .tabs button { flex: 1; padding-inline: .3rem; }
-  .panel-body { overflow: visible; padding: 1.1rem 1rem 1.5rem; }
-  /* Keyboard focus stops clear of the fixed tabs. style.css does the same for the dock. */
-  .panel-body :deep(:is(a, button, input, select, summary)) { scroll-margin-top: 4.5rem; }
-  .row { padding-inline: 1rem; }
-  .facts { gap: .15rem 1rem; }
+
+/* Phones, upright tablets and short windows. One screen: the cave takes all the height that the rest leaves. */
+.flightdeck.compact {
+  height: auto; min-height: calc(100dvh - var(--mast));
+  grid-template: 'cave' minmax(216px, 1fr) 'strip' auto 'notice' auto 'dock' auto / minmax(0, 1fr);
 }
-@media (max-width: 60rem) {
-  .controls { flex-wrap: wrap; }
-  .timeline { order: -1; flex: 1 1 100%; }
-  /* The line under the slider is part of its height here. Its name differs from --line, the page's border colour. */
-  .waits { --key-line: 1.45rem; height: calc(3rem + var(--key-line)); }
-  @container flight (max-width: 17.5rem) { .waits { --key-line: 2.75rem; } }
-  .tools { flex: 1; justify-content: space-between; }
+.compact .row { padding-inline: .75rem; }
+.compact .controls { display: block; --pad: .3rem; }
+/* The height of the timeline with its key, so the first recording moves nothing. */
+.compact .waits { display: flex; align-items: center; justify-content: space-between; gap: .75rem; height: 4.3rem; }
+@container flight (max-width: 17.5rem) { .compact .waits { height: 5.75rem; } }
+.compact .facts { display: grid; gap: .1rem; padding-bottom: .5rem; }
+.tag { display: none; }
+/* Too narrow for the full names. Beside the note they need more, so it takes no line from the cave. */
+@container flight (max-width: 20.5rem) {
+  .compact .tag { display: inline; }
+  .compact .name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
-/* Held upright, the action stays under the thumb. Warnings come right after the cave, where the fixed dock never covers them. */
-@media (max-width: 60rem) and (min-height: 33.01rem), (max-width: 33.99rem) {
-  .flightdeck { grid-template: 'cave' clamp(17rem, 68vw, 46dvh) 'notice' auto 'strip' auto 'panel' 1fr 'dock' auto / minmax(0, 1fr); }
+@container flight (max-width: 28rem) {
+  .compact .legend:has(small) .tag { display: inline; }
+  .compact .legend:has(small) .name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .compact .legend:has(small) .pilot-line { width: 1.2rem; }
 }
-/* The dock takes half of a very short screen, so the warning goes first and the cave ends above the buttons.
-   The cave's least height is in pixels: Larger text must not push the camera buttons under the dock. */
+.compact .options-button { width: 2.75rem; height: 2.75rem; min-height: 0; padding: 0; font-size: 1rem; }
+.sheet > :deep(.notice), .edge { flex: none; }
+.edge { margin: 0 0 .8rem; border-radius: .5rem; }
+.first-plan {
+  display: flex; align-items: center; gap: .7rem; width: 100%; min-height: 3.1rem; padding: .3rem .8rem; border: 1px solid var(--edge); border-radius: .6rem;
+  background: #0a1730; text-align: left; line-height: 1.3;
+}
+.first-plan:hover, .door:hover { background: #1a2f51; }
+.first-plan svg { font-size: 1.15rem; color: var(--cyan); }
+.first-plan span { flex: 1; display: grid; min-width: 0; font-weight: 800; font-size: .94rem; overflow-wrap: anywhere; }
+.first-plan strong { font-weight: 800; }
+.first-plan small { color: var(--muted); font-size: .82rem; font-weight: 600; }
+.first-plan em { color: var(--cyan); font-style: normal; font-weight: 800; font-size: .88rem; }
+.door {
+  flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: .4rem; min-width: min-content; min-height: 3.1rem; padding: .3rem .35rem;
+  border: 1px solid var(--edge); border-radius: .55rem; background: none; color: var(--muted); font-weight: 800; font-size: .86rem; line-height: 1.15; text-decoration: none;
+}
+.door:hover { color: white; }
+.door svg { color: var(--cyan); }
+.level h3 { margin-top: 0; }
+.level dl { margin: 0; font-size: .86rem; }
+.level dl > div { display: flex; justify-content: space-between; gap: 1rem; padding-block: .25rem; }
+.level dd { margin: 0; font-weight: 800; font-variant-numeric: tabular-nums; }
+.sheet :deep(.results) { padding: 0; border: 0; background: none; }
+/* Side by side on every phone, and one above the other once larger text no longer fits. */
+.sheet :deep(.results .columns) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.4rem), 1fr)); gap: 1.1rem; }
+.sheet :deep(.performance) { grid-template-columns: minmax(0, 1fr); border-color: var(--edge); }
+@media (max-width: 22rem) { .door { font-size: .8rem; } .door svg { display: none; } }
+:root[data-large] .door svg { display: none; }
+@media (forced-colors: active) { :is(.door, .first-plan) svg { color: inherit; } }
+/* The dock takes half of a very short screen, so a warning goes first and the cave ends above the buttons.
+   The cave's least height is in pixels: Larger text must not push the camera button under the dock. */
 @media (max-width: 33.99rem) and (max-height: 40rem) {
-  .flightdeck { grid-template: 'notice' auto 'cave' clamp(216px, 68vw, 17rem) 'strip' auto 'panel' 1fr 'dock' auto / minmax(0, 1fr); }
+  .flightdeck.compact { grid-template: 'notice' auto 'cave' minmax(216px, 1fr) 'strip' auto 'dock' auto / minmax(0, 1fr); }
 }
 /* Larger text makes the warning and the dock taller, so taller phones need the same order. */
 @media (max-width: 33.99rem) and (max-height: 52rem) {
-  :root[data-large] .flightdeck { grid-template: 'notice' auto 'cave' clamp(216px, 68vw, 17rem) 'strip' auto 'panel' 1fr 'dock' auto / minmax(0, 1fr); }
+  :root[data-large] .flightdeck.compact { grid-template: 'notice' auto 'cave' minmax(216px, 1fr) 'strip' auto 'dock' auto / minmax(0, 1fr); }
 }
-/* Held sideways, the cave and its timeline fill the screen beside the warning and the buttons. The rest scrolls. */
+/* Held sideways, the cave and its timeline fill the screen beside the warning and the buttons. */
 @media (min-width: 34rem) and (max-height: 33rem) {
-  .flightdeck {
-    --timeline: 52px;
-    grid-template: 'cave run' calc(100dvh - var(--mast) - var(--timeline)) 'strip run' auto 'panel run' 1fr / minmax(0, 1fr) clamp(15rem, 32vw, 18rem);
+  .flightdeck.compact {
+    grid-template: 'cave run' minmax(min(216px, 100dvh - var(--mast) - 52px), 1fr) 'strip run' auto / minmax(0, 1fr) clamp(15rem, 32vw, 18rem);
   }
-  /* The timeline keeps this height with Larger text, so the cave stays tall enough to keep Pip above the mini-map. */
-  .controls { --pad: 4px; }
-  .waits { height: calc(min(3rem, 44px) + var(--key-line, 0px)); }
+  /* The slider keeps this height with Larger text, so the cave stays tall enough to keep Pip above the mini-map. */
+  .compact .controls { --pad: 4px; padding-bottom: 0; }
+  .compact .waits { height: calc(min(3rem, 44px) + 1.3rem); }
+  .compact .options-button { height: min(2.75rem, 44px); }
+  .door { min-height: min(2.75rem, 44px); padding-inline: .2rem; font-size: .8rem; }
+  .compact .legend { display: flex; gap: .1rem 1rem; padding-block: .15rem .3rem; }
+  /* Side by side on one line, so they cost the cave as little as possible. */
+  @container flight (max-width: 48rem) {
+    .compact .tag { display: inline; }
+    .compact .name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .compact .pilot-line { width: 1.2rem; }
+  }
+  /* Here the buttons are beside the page, so the arrow stands at the window's lower edge. */
+  .compact.goes-on .strip::after {
+    content: ''; position: sticky; bottom: .6rem; display: block; width: .6rem; height: .6rem; margin: -.6rem 1.8rem 0 auto;
+    border: solid var(--cyan); border-width: 0 3px 3px 0; transform: rotate(45deg); pointer-events: none;
+  }
+  .door svg { display: none; }
 }
-/* Too narrow for the mini-map and three full buttons side by side. */
-@container flight (max-width: 279px) {
-  .scene :deep(.camera) { gap: 3px; }
-  .scene :deep(.camera button) { min-width: 40px; }
-}
-@media (max-width: 30rem) {
-  .controls { gap: .5rem .4rem; }
-  .switcher button { padding-inline: .35rem; }
-  .tools { gap: .3rem; }
-  .controls:has(.visible-bots) .tools { display: contents; }
-  .controls:has(.visible-bots) :deep(.sound) { margin-left: auto; }
-  .controls :deep(.visible-bots) { order: 1; flex: 1 1 100%; justify-content: flex-start; }
-  .strip .toggle, .strip :deep(.sound button) { min-width: 2.5rem; padding-inline: .4rem; }
-  .controls { column-gap: .3rem; }
-}
-@container flight (max-width: 20rem) { .controls { padding-inline: .6rem; } }
 </style>

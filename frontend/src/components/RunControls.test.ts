@@ -36,6 +36,12 @@ function render(lang: Lang, pendingSetup?: 'seed' | 'budget', invalidRewards = f
   return renderToString(h(RunControls, { lang, config: useSession().config, comparing: false, pendingSetup, invalidRewards }))
 }
 
+/** The same component as a small screen shows it. */
+function small(lang: Lang) {
+  return renderToString(h(RunControls, { lang, config: useSession().config, comparing: false, compact: true },
+    { default: () => 'openers', plan: () => 'the plan', doors: () => 'the doors' }))
+}
+
 function nextLevelNotice(html: string, state = 'saved') {
   const notice = html.match(/<span[^>]*data-testid="next-level-notice".*?<\/p>/s)?.[0]
   const id = notice?.match(/ id="([^"]+)"/)?.[1]
@@ -284,7 +290,7 @@ it('leads from the dock to the name field and says what a name needs', async () 
 function onPhone(html: string) {
   const styles = readFileSync(new URL('RunControls.vue', import.meta.url), 'utf8').split('<style scoped>')[1]!
   const hidden = [...styles.matchAll(/\.([\w-]+)\s*\{[^}]*display:\s*none/g)].map(match => match[1]!)
-  expect(hidden).toContain('openers')
+  expect(hidden).toContain('hint')
   const open: boolean[] = []
   let text = ''
   for (const [, close, tag, attributes, words] of html.replace(/<!--.*?-->/gs, '').matchAll(/<(\/?)([\w-]+)([^>]*)>|([^<]+)/g)) {
@@ -305,7 +311,7 @@ it.each([
   ['fr', 'Un nouveau niveau remplacera la sauvegarde après une génération. Vous pouvez aussi reprendre ce niveau.', 'première génération sauvegardée remplace définitivement les pilotes actuels',
     'Pour continuer ce niveau, choisissez « Reprendre ce niveau ».', 'première sauvegarde du nouveau niveau remplace', 'La sauvegarde reste intacte'],
 ] as const)('keeps every replacement warning on a phone in %s', async (lang, interrupted, overwrite, recover, retry, tab) => {
-  const phone = async () => onPhone(await render(lang))
+  const phone = async () => onPhone(await small(lang))
   const session = selectBot(false)
   for (const phase of ['ready', 'cancelled'] as const) {
     session.phase = phase
@@ -331,7 +337,7 @@ it.each([
 ] as const)('warns about unsaved progress during a run, while the bot panel is out of sight, in %s', async (lang, tab, quota, conflict, missed, memoryOnly, risk) => {
   const session = selectBot(false)
   const saved = session.memory
-  const phone = async () => onPhone(await render(lang))
+  const phone = async () => onPhone(await small(lang))
   for (const phase of ['running', 'paused', 'done'] as const) {
     session.phase = phase
     session.memory = saved
@@ -366,12 +372,12 @@ it.each([
   const html = await render(lang)
   expect(html).toContain('data-testid="dock-retry"')
   expect(html).not.toContain('save-notice')
-  const refused = onPhone(html)
+  const refused = onPhone(await small(lang))
   for (const words of [title, why, latest]) expect(refused).toContain(words)
   expect(refused).not.toMatch(unchanged)
   for (const issue of [undefined, 'quota'] as const) {
     session.memory = { ...session.memory, status: 'tab', issue, unsaved: ['a'], guest }
-    const unsaved = onPhone(await render(lang))
+    const unsaved = onPhone(await small(lang))
     for (const words of [title, why, kept, risk]) expect(unsaved).toContain(words)
     expect(unsaved).not.toContain(latest)
   }
@@ -380,8 +386,68 @@ it.each([
 it.each(['en', 'fr'] as const)('says what a reload loses after another tab changed the bot in %s', async lang => {
   const session = selectBot(false)
   session.memory = { ...session.memory, status: 'tab', issue: 'conflict', unsaved: ['a'], guest: { status: 'blocked', choices: [], archived: 0, memoryOnly: false } }
-  const html = onPhone(await render(lang))
+  const html = onPhone(await small(lang))
   // The other tab may have erased the bot, so nothing promises a saved version.
   expect(html).toContain(lang === 'fr' ? 'a modifié ou effacé ce bot. Rechargez la page pour voir ce qui est enregistré maintenant' : 'changed or erased this bot. Reload the page to see what’s saved now')
   expect(html).toContain(lang === 'fr' ? 'progression non enregistrée de cet onglet sera perdue' : 'unsaved progress will be lost')
+})
+
+it.each([
+  ['en', 'At the next level, the first saved generation replaces the current pilots for good.', 'Next level'],
+  ['fr', 'Au niveau suivant, la première génération sauvegardée remplace définitivement les pilotes actuels.', 'Niveau suivant'],
+] as const)('explains Next level quietly beside its button on a phone, and warns out loud as soon as something is at stake, in %s', async (lang, words, next) => {
+  const session = selectBot(true)
+  const saved = session.memory
+  const parts = async () => {
+    const html = await small(lang), dock = html.indexOf('data-testid="dock"')
+    const id = html.match(/<(\w+) id="([^"]+)"[^>]*data-testid="next-level-notice"/)
+    expect(html).toContain(`aria-describedby="${id?.[2]}"`)
+    return { above: html.slice(0, dock), dock: html.slice(dock) }
+  }
+  for (const phase of ['ready', 'done', 'cancelled'] as const) {
+    session.phase = phase
+    const { above, dock } = await parts()
+    expect(above).not.toMatch(/next-level-notice|<strong|data-tone/)
+    // Straight after the buttons, before the doors.
+    expect(dock.replace(/<!--.*?-->/gs, '')).toMatch(new RegExp(next + '</button></div><p[^>]*>' + words))
+  }
+  const loud: [string, () => void][] = [
+    ['an unfinished level', () => { selectBot(false) }],
+    ['a failed run', () => { session.phase = 'failed' }],
+    ['a lost generation', () => { session.checkpointMissed = true }],
+    ['a full disk', () => { session.memory = { ...saved, status: 'tab', issue: 'quota', unsaved: ['a'] } }],
+    ['another tab', () => { session.memory = { ...saved, status: 'tab', issue: 'conflict', unsaved: ['a'] } }],
+    ['a save on its way', () => { session.memory = { ...saved, status: 'saving', unsaved: ['a'] } }],
+  ]
+  for (const [name, arrange] of loud) {
+    session.memory = saved
+    session.phase = 'done'
+    session.checkpointMissed = false
+    arrange()
+    const { above, dock } = await parts()
+    expect(above, name).toMatch(/next-level-notice.*<strong/s)
+    expect(dock, name).not.toContain('next-level-notice')
+  }
+})
+
+it.each([['en', 'Teach Pip to fly'], ['fr', 'Entraînez Pip']] as const)('gives a phone one thing to do at a time in %s', async (lang, teach) => {
+  const session = useSession()
+  session.memory = { ...session.memory, status: 'local', guest: { status: 'empty', choices: [], archived: 0, memoryOnly: false } }
+  const buttons = (html: string) => [...html.matchAll(/<button.*?<\/button>/gs)].map(([button]) => button.replace(/<[^>]*>/g, '').trim().replace(/\s+/g, ' '))
+  const first = await small(lang)
+  expect(buttons(first)).toEqual([teach])
+  expect(first).toContain('the plan')
+  expect(first).not.toMatch(/openers|the doors/)
+  session.phase = 'running'
+  const running = await small(lang)
+  expect(running).toContain('the doors')
+  expect(running).not.toContain('the plan')
+  // A thumb beside Pause can't end the training.
+  expect(running).not.toContain('data-testid="training-stop"')
+  expect(buttons(running)).toHaveLength(1)
+  session.phase = 'paused'
+  expect(await small(lang)).toContain('data-testid="training-stop"')
+  // A large screen shows both all the time.
+  session.phase = 'running'
+  expect(await render(lang)).toContain('data-testid="training-stop"')
 })

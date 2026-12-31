@@ -14,8 +14,8 @@ Workshop changes how Pip looks. Profile holds a guest nickname that can be remem
 
 ## How to get to it (user POV)
 
-- Choose the bot's name in the header, then the `Workshop` tab, or open `#/workshop`.
-- Choose `Profile` in the header, or open `#/profile`.
+- Choose the bot's name in the header, which opens `Workshop`, or open `#/workshop`.
+- Choose `Profile` in the header, or in `Menu` on a phone, or open `#/profile`.
 - Choose `Put this look on` in `Workshop`, or `Use workshop look` in the `Bot` panel.
 - After a saved generation, follow the link to the future account in `Results`, the `Bot` panel or the dock.
 

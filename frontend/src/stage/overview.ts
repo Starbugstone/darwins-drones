@@ -91,8 +91,10 @@ export function overview(course: Tape | Sample, camera: Camera) {
     ctx.lineWidth = 1
     const upper = Math.max(camera.top * k, header + 4 - dy)
     const lower = Math.min((camera.top + base.height) * k, h - 4 - dy)
-    ctx.fillRect(camera.left * k, upper, base.width * k, lower - upper)
-    ctx.strokeRect(camera.left * k, upper, base.width * k, lower - upper)
+    // The close view can look a little past either end of the cave.
+    const from = Math.max(0, camera.left * k), to = Math.min(camera.left + base.width, base.worldWidth * camera.zoom) * k
+    ctx.fillRect(from, upper, to - from, lower - upper)
+    ctx.strokeRect(from, upper, to - from, lower - upper)
     for (let i = n - 1; i >= 0; i--) {
       const pose = poses[i]!
       if (pose.index < 0) continue

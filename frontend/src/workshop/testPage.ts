@@ -16,6 +16,9 @@ export class Item extends EventTarget {
   scrollIntoView = vi.fn()
   focus = vi.fn()
   constructor(readonly tag = 'div', public text = '') { super() }
+  /** Taken off the page, with everything in it. */
+  removed = false
+  get isConnected(): boolean { return !this.removed && (this.parent?.isConnected ?? true) }
   matches() { return true }
   getRootNode() { return this }
   closest(selector: string): Item | null {
@@ -32,6 +35,8 @@ export class Item extends EventTarget {
       if (found) return found
     }
   }
+  get id(): string | undefined { return this.props.id }
+  get options() { return this.children }
   get content(): string { return this.text + this.children.map(child => child.content).join('') }
 }
 
@@ -40,11 +45,13 @@ export const renderer = createRenderer<Item, Item>({
   insert(item, parent, anchor) {
     item.parent?.children.splice(item.parent.children.indexOf(item), 1)
     item.parent = parent
+    item.removed = false
     parent.children.splice(anchor ? parent.children.indexOf(anchor) : parent.children.length, 0, item)
   },
   remove(item) {
     item.parent?.children.splice(item.parent.children.indexOf(item), 1)
     item.parent = undefined
+    item.removed = true
   },
   patchProp(item, key, _, value) { item.props[key] = value },
   setText(item, text) { item.text = text },

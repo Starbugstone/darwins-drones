@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { panel as openPanel } from './deck.mjs'
+import { deck, panel as openPanel } from './deck.mjs'
 import { running } from './workers.mjs'
 
 export const testRewards = run => run.id === 'desktop' || run.id === 'mobile'
@@ -183,6 +183,7 @@ export async function elapsedEditor(page, run) {
       await invalid('-0,,5')
       await toggle.press('Enter')
       const name = fr ? 'Corriger les récompenses avant de démarrer' : 'Fix reward values before starting'
+      await deck(page)
       await page.getByRole('button', { name, exact: true }).press('Enter')
       await field.and(page.locator(':focus')).waitFor()
       await invalid('-0.5x')

@@ -4,6 +4,7 @@ import { createSSRApp, nextTick, ssrContextKey, type SetupContext } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { renderToString } from 'vue/server-renderer'
 import App from './App.vue'
+import DisplaySettings from './shell/DisplaySettings.vue'
 import type { StageRenderer } from './stage/stage'
 import { useBrowserTemplate } from './workshop/browserTemplate'
 import { Item, renderer } from './workshop/testPage'
@@ -17,23 +18,26 @@ vi.mock('reka-ui', async () => {
 
 vi.mock('./shell/ReleaseBot.vue', () => ({ default: { render: () => null } }))
 useBrowserTemplate(App, new URL('./App.vue', import.meta.url))
+useBrowserTemplate(DisplaySettings, new URL('./shell/DisplaySettings.vue', import.meta.url))
 
 afterEach(() => vi.unstubAllGlobals())
 
 it.each([
   ['en', 'Use 2D graphics', 'Try this if playback stutters.', 'No active scene.', 'Show health bar'],
   ['fr', 'Utiliser le rendu 2D', 'À essayer si la lecture est saccadée.', 'Aucune scène active.', 'Afficher la barre de vie'],
-])('offers 2D before training without turning it on for reduced motion in %s', async (language, label, hint, status, health) => {
+].flatMap(words => [[...words, false], [...words, true]] as [string, string, string, string, string, boolean][]))(
+  'offers 2D before training without turning it on for reduced motion in %s (small screen: %6$s)', async (language, label, hint, status, health, small) => {
   vi.stubGlobal('document', { documentElement: { toggleAttribute() {} } })
   vi.stubGlobal('navigator', { language })
-  vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: true }))
+  vi.stubGlobal('matchMedia', (query: string) => Object.assign(new EventTarget(), { matches: small || query.includes('reduced-motion') }))
   const router = createRouter({
     history: createMemoryHistory(),
     routes: ['training', 'bot', 'record', 'workshop', 'profile'].map(name => ({
       path: name === 'training' ? '/' : '/' + name, name, component: { render: () => null },
     })),
   })
-  await router.push('/workshop')
+  // A small screen has the same settings in its menu.
+  await router.push(small ? '/workshop?panel=menu' : '/workshop')
   const html = await renderToString(createSSRApp(App).use(createPinia()).use(router))
   const control = html.match(/<label>\s*<input[^>]*data-testid="use-2d"[^>]*>[^<]*<\/label>/)?.[0]
   expect(control).toContain(label)

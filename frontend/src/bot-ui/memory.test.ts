@@ -487,7 +487,7 @@ it.each(['resume', 'continue'] as const)('protects a scrolling save rejected by 
   for (const lang of ['en', 'fr'] as const) {
     const report = await renderToString(h(RunControls, { config, lang, comparing: false }))
     expect(report).toContain(lang === 'fr' ? 'Elle reste intacte' : 'It remains unchanged')
-    expect(report).toContain(lang === 'fr' ? 'Choisissez un autre bot ou créez-en un' : 'Choose another bot or start a new one')
+    expect(report).toContain(lang === 'fr' ? 'Ouvrez « Bot » pour en choisir un autre ou en créer un' : 'Open Bot to choose another or start a new one')
     expect(report).not.toMatch(/WebAssembly|Pip checkpoint/)
     const panel = await renderToString(h(BotMemory, { lang }))
     expect(panel).not.toContain('data-testid="bot-resume"')

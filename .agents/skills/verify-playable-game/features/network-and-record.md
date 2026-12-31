@@ -13,7 +13,7 @@
 ## How to get to it (user POV)
 
 - Open `Results` and choose `Open the full record`, or the `Record` tab on the bot's page.
-- Choose the bot's name in the header, or `Brain` in the `Bot` panel.
+- Choose the bot's name in the header and then `Brain`, or `Brain` in the `Bot` panel. On a phone `Brain` is also below the cave.
 - On `Brain`, choose `Learned weights`, `Compare winners` or `Short-term memory`.
 - Choose a square under `Every weight`, or move between them with the `Column` and `Row` buttons, the arrow keys, `Home`, `End`, `Page Up` and `Page Down`.
 - On a phone, choose `Inputs` or `Memory` above the map in `Short-term memory`.
