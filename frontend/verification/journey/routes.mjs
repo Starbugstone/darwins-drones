@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { screenMs } from '../parity/route.mjs'
 import { deck, nothingLost, panel, revertDraft, settled } from './deck.mjs'
 
 // Observe the UI's own workers. Sample the inspector's Wasm reply separately
@@ -27,12 +28,18 @@ export function observeRoutes(offsets) {
       }),
     }))
   }
-  // The moment when the watched pilot's jets were strongest. Her last sample has no puffs.
+  // The moment when the watched pilot's jets were strongest, and the strongest one when a jet worked
+  // while another rested. Her last sample has no puffs. A puff takes 0.3 s to clear, so a jet rests
+  // once it has been off for half a second. Until then it fades, and the picture may show either.
   function jets(samples) {
     const total = ({ powers }) => powers.reduce((sum, power) => sum + power, 0)
-    const { ms, powers } = samples.slice(0, -1).reduce((best, next) => total(next) > total(best) ? next : best, samples[0])
+    const flying = samples.slice(0, -1).map(({ ms, powers }) => ({ ms, powers, sides: powers.map((power, jet) =>
+      power >= 0.01 ? 'works'
+        : samples.every(other => other.ms > ms || other.ms < ms - 500 || other.powers[jet] < 0.004) ? 'rests' : 'fades') }))
+    const strongest = moments => moments.reduce((best, next) => total(next) > total(best) ? next : best, moments[0])
     return {
-      ms, powers, idle: !total(samples[0]),
+      ...strongest(flying), mixed: strongest(flying.filter(({ sides }) => sides.includes('works') && sides.includes('rests'))),
+      idle: !total(samples[0]),
       complete: samples.every(({ powers }) => powers.length === 4 && powers.every(power => power >= 0 && power <= 1)),
     }
   }
@@ -413,7 +420,7 @@ function checkCourse(course, { route: { screens }, style, sections }) {
   assert.equal(course.length, screens * 64, 'One screen per section')
   assert.equal(course.height, 44)
   assert.equal(course.finish, course.length - 5)
-  assert.equal(course.timeLimitMs, screens * 6000)
+  assert.equal(course.timeLimitMs, screens * screenMs)
   assert.equal(course.checkpoints?.length, screens - 1, 'Expected one checkpoint between sections')
   assert.equal(course.gate, course.checkpoints[0].x)
   assert.deepEqual(course.gateWindow, course.checkpoints[0].window)

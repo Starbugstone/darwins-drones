@@ -148,7 +148,8 @@ function assessment(comparison, side, settings) {
   const run = comparison[side]
   const { tape, ...end } = run
   const { frames, ...course } = tape
-  checkRoute(course, settings, 'replay')
+  // This release gave six seconds per screen.
+  checkRoute(course, settings, 'replay', 6000)
   checkProgress(run, 'replay')
   const last = frames.at(-1)
   const tick = Math.round(run.ms * 120 / 1000)

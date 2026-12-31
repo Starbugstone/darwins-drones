@@ -103,7 +103,8 @@ export function createMixer(context: BaseAudioContext, levels: Levels) {
     if (levels.cave && !live.cave) start('cave', 'air')
     if (!levels.engine || thrust < 0) return release('engine')
     const motor = live.engine ?? start('engine', 'motor')
-    const power = .45 + .55 * thrust
+    // A weak push only whispers, and jets at rest are silent.
+    const power = (.45 + .55 * thrust) * Math.min(1, thrust / .25)
     const rate = .62 + .64 * thrust + .12 * speed
     if (Math.abs(motor.strength - power) > .01) {
       motor.strength = power

@@ -109,9 +109,9 @@ The separate `frontend/dist/` directory holds the web build. For local play, you
 
 ## Check saved games
 
-Keep older builds with their saves. Check the [reader](../../engine/experiment/src/checkpoint.rs) against both kinds of `PIPS` v4 save.
-Single rooms omit `route` and use generator 3. Scrolling saves require a valid `route` and generator 4. Both use motion 6 and rewards 6.
-Check that both actions reject corrupt records, unknown formats, and every save in `PIPS` v1 to v3. Those come from before the four jets or from bots with 16 memory values.
+Keep older builds with their saves. Check the [reader](../../engine/experiment/src/checkpoint.rs) against both kinds of `PIPS` v5 save.
+Single rooms omit `route` and use generator 3. Scrolling saves require a valid `route` and generator 4. Both use motion 7 and rewards 6.
+Check that both actions reject corrupt records, unknown formats, and every save in `PIPS` v1 to v4. Versions 1 to 3 come from before the four jets or from bots with 16 memory values. Version 4 comes from bots that learned to fly with gravity, and has no copy of the first brain.
 
 - **Resume this level** restores the unfinished level at its last saved generation boundary. It keeps the original generator, plan, seed, ranked population, and random state.
 - **Next level** starts a new generator 4 level with a fresh training seed. The [saved population](bot-memory.md#which-saves-are-compatible) supplies the parents. Slot zero keeps the previous champion.
@@ -154,7 +154,7 @@ Check both reports for `ok` set to `true` and the same module hashes as the one-
 1. In `routes.json`, expect `practice-routes-v3`. Check ordered gates and checkpoint credit on two, three, and six screens. Record `routes.checkpointsSha256` for the save comparison across visibility settings and resume.
 2. In each main case, check `sparsePilots` for slots 0, 3, 7, 11, and 15. Expect five fresh pilots in generation 1 and one unchanged, three mutated, and one fresh in generation 2.
 3. Check both `routes.continuation.timeRewards` values. A `time` multiplier of −2 must give a positive contribution before and after recovery.
-4. In `route-finish.json`, expect `practice-route-finish-v3`. Check `cases[0].finish` for a two-screen **First flight** finish with 100 HP before 12,000 game ms. Use `source` to distinguish a training track from a champion replay.
+4. In `route-finish.json`, expect `practice-route-finish-v3`. Check `cases[0].finish` for a two-screen **First flight** finish with 100 HP before 18,000 game ms. Use `source` to distinguish a training track from a champion replay.
 
 Compare this finish with `routes.starter.finish`. Both suites use 16 visible pilots, training seed 732, and plan seed 4729. The separate check requires a clean finish on the same trial.
 
@@ -185,7 +185,7 @@ node frontend/verification/parity/study.mjs --routes > scrolling.jsonl
 test -s scrolling.jsonl
 ```
 
-Check the metadata for generator 3 in `rooms.jsonl` and generator 4, motion 6, and rewards 6 in `scrolling.jsonl`.
+Check the metadata for generator 3 in `rooms.jsonl` and generator 4, motion 7, and rewards 6 in `scrolling.jsonl`.
 Both studies use 256 fresh pilots, ten generations, **Balanced** rewards, and zero visible pilots. The second uses two screens and each population seed as its route seed.
 
 Use `--group training` or `--group unseen` to run one group. In `counts`, check how the study infers finishes. It rounds `completion × trials`. Training assumes three attempts per pilot. Validation and tests report trial counts. The replies omit the eight test seeds.

@@ -40,10 +40,10 @@ node frontend/verification/parity/study.mjs --group training
 
 Each seed starts a fresh population of 256 with balanced unit weights,
 zero visible pilots and ten generations. The default omits `route` to
-fly the single-room protocol from #20 with generator 3, motion 6 and
+fly the single-room protocol from #20 with generator 3, motion 7 and
 rewards 6. The command computes all results from the loaded build. The
 counts quoted below are from motion 2, when Pip turned on two boosters. A
-run with her four jets gives other counts.
+run with her four jets and no gravity gives other counts.
 
 - `unseen` uses Open chamber seeds 1031, 2027, 3041, 4051, 5077, 6089, 7001
   and 8123. Compare `unseen.early` and `unseen.latest` in the pooled record
@@ -62,7 +62,7 @@ SHA-256 `8efe921832e62791ea3a76efedf64877f7e4a3267033b1dd7b7aeee26b0ba529`.
 It reproduced 35/64 finishes in generation one and 48/64 in generation ten.
 Those counts describe single rooms only.
 
-Add `--routes` for a separate two-screen study with generator 4, motion 6
+Add `--routes` for a separate two-screen study with generator 4, motion 7
 and rewards 6. Each session seed also serves as its route seed. The study
 checks the versions in each final save and reports gate counts on both replays.
 
@@ -96,7 +96,7 @@ include the study mocks and require no Wasm.
 
 ## Scrolling routes
 
-Run this suite separately with generator 4, motion 6 and rewards 6. The
+Run this suite separately with generator 4, motion 7 and rewards 6. The
 single-room suites keep their original inputs.
 
 ```sh
@@ -126,7 +126,7 @@ After breeding, those slots show one unchanged pilot, three mutated pilots
 and one fresh pilot. The engine labels each slot with the same rule it uses
 for reproduction. One-room samples keep the first slots and omit `pilots`.
 
-Each screen adds 64 units and 6,000 ms. Checkpoints sit at the screen joins,
+Each screen adds 64 units and 9,000 ms. Checkpoints sit at the screen joins,
 and the finish is five units before the end. Each scrolling replay reports
 integer `passedCheckpoints` and `checkpointCount`. The latter must match the
 recorded course. The `checkpoint` flag is true exactly when the pilot passed
@@ -144,7 +144,7 @@ how passes split across caves. A zero multiplier requires zero points.
 
 The runner checks reward terms, hazards and recorded choices. Replays
 use 15 frames per second plus the terminal pose. Live tracks take every
-first, second or third frame and keep the last tick, up to 181 poses.
+first, second or third frame and keep the last tick, up to 271 poses.
 The runner checks the 1.25-unit radius against
 the end walls and nearest wall segments at each recorded pose, allowing
 0.0001 unit for rounding. This cannot identify contact ticks between poses.
@@ -179,7 +179,7 @@ the same plan resumed after generation one. Both time contributions must
 be positive. The receipt records them in `routes.continuation.timeRewards`.
 
 The runner compares each save byte across runtimes. It reads rule versions
-from the bounded JSON header of test saves. Every save uses format 4, motion 6
+from the bounded JSON header of test saves. Every save uses format 5, motion 7
 and rewards 6. Scrolling saves require generator 4, and the two one-room parent
 saves require generator 3. For the signed continuation, it also checks the
 continued flag, generation, preset and exact bits of all eight multipliers.
@@ -202,9 +202,9 @@ node frontend/verification/parity/run.mjs --route-finish
 
 The `practice-route-finish-v3` check repeats the two-screen First flight
 case from `--routes` with all 16 pilots visible, practice seed 732 and route
-seed 4729. Few untrained pilots finish cleanly with four jets, and 732 is the
-first seed after 731 that includes one. The standalone run requires a clean
-finish with 100 HP before 12,000 ms. It reports the result in
+seed 4729. Not every group of 16 untrained pilots has a clean finish, and
+seed 732 does. The standalone run requires a clean
+finish with 100 HP before 18,000 ms. It reports the result in
 `cases[0].finish`. Compare it with `routes.starter.finish` from the full
 suite. Its one reply repeats the same trial and adds no independent evidence
 of learning.

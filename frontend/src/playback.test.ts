@@ -746,7 +746,7 @@ it('keeps the viewed run and camera across fresh stages in both graphics modes',
 
 it('says that an earlier champion flies on only when her flight outlasts the replay', () => {
   const flights = (early: number, latest: number) => ({ early: { ms: early }, latest: { ms: latest } })
-  expect(stillFlying('en', flights(4000, 3999))).toBe('still flying at the end')
-  expect(stillFlying('fr', flights(12_000, 4000))).toBe('encore en vol à la fin')
+  expect(stillFlying('en', flights(4000, 3999))).toBe('the replay is shorter')
+  expect(stillFlying('fr', flights(12_000, 4000))).toBe('rediffusion plus courte')
   for (const lang of ['en', 'fr'] as const) for (const early of [4000, 900]) expect(stillFlying(lang, flights(early, 4000))).toBeUndefined()
 })

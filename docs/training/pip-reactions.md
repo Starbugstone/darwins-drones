@@ -11,7 +11,7 @@ If you named your bot Nova, the portrait shows Nova with the look you gave her.
 | **Group** | The first pilot in the recorded group | Shown |
 | **Compare** | The champion drawn with the solid line | Never shown. Test flights earn no points. |
 
-The replay ends with this pilot's flight. Anyone still flying stops where they are, so they look neither crashed nor finished. In **Compare**, the line under the timeline still gives both results. If the first champion was still flying, it adds **still flying at the end**.
+The replay ends with this pilot's flight. Anyone still flying stops where they are, so they look neither crashed nor finished. In **Compare**, the line under the timeline still gives both results. If the first champion flew on after the replay, it adds **the replay is shorter**.
 
 The portrait, the flight, and the sound share one clock. Pause or move **Playback position** and the portrait shows the expression for that moment.
 
@@ -65,7 +65,7 @@ Browsers keep a page silent until you use it. The first sound comes after your f
 | **Pip's voice** | Short chirps for her reactions, also in the **Workshop** |
 | **Impacts** | A soft bonk at a wall |
 | **Checkpoints and finish** | A chime |
-| **Engine in Follow view** | A motor hum while **Follow** is on. It gets louder with the power of the four jets. |
+| **Engine in Follow view** | A motor hum while **Follow** is on. It gets louder with the power of the four jets, and it is silent while they all rest. |
 | **Cave ambience** | Quiet moving air |
 
 The browser remembers your choice and your volumes if it allows saves. If you turned off **Workshop sound** in an earlier version, sound is off in the whole game until you turn it on.
@@ -88,7 +88,7 @@ Pip has four jets on her ring. Each one is named after the way it pushes her, an
 - In **Compare**, the champion with the solid line has whole puffs. The one with the dashed line has puffs in three beads, so you can tell them apart without colour.
 - In **Group**, every pilot has her own puffs. Those of the first pilot are the brightest. With more than 128 visible pilots, only the first pilot and 127 others across the group have puffs. They stay the same for the whole flight.
 
-Her upward jet is the strongest, because it has to beat gravity. Pip leans a little into a sideways push. Neither the lean nor the puffs change the flight.
+All four jets are equally strong. Pip flies as if in space, so she keeps drifting after a puff ends. To slow down, she fires against her own drift: a puff in front of her means that she brakes. Pip leans a little into a sideways push. Neither the lean nor the puffs change the flight.
 
 With **Reduced motion** on or **Animated effects** off, the puffs are smaller and stand still, but they still show which jets are on. To read the power as a number, pause in **Compare** and open **Replay memory** on your bot's **Record** page.
 

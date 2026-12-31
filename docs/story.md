@@ -34,7 +34,7 @@ Because it all starts from random numbers, no two trainings give the same Pip. O
 
 ### 1. First flight
 
-The first Pips drop to the floor or fly straight into the roof. After a few generations, one reaches the end of the cave. Darwin replays that flight more often than he needs to.
+The first Pips drift into the walls or fly straight into the roof. After a few generations, one reaches the end of the cave. Darwin replays that flight more often than he needs to.
 
 ### 2. Water
 

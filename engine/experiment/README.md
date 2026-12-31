@@ -88,13 +88,13 @@ or consuming pilot draws. A fixed route still gets three fresh training
 layouts per generation. To reproduce a cave, keep the style, sections, route,
 and layout seed together.
 
-Each screen adds 64 illustration units and six seconds to one continuous
+Each screen adds 64 illustration units and nine seconds to one continuous
 flight. HP, motion, and memory carry across joins. Each join is a checkpoint.
 The finish sits five units before the end. The example has a checkpoint at
-x = 64, a finish at x = 123, and a 12-second limit. Only a test walks the
+x = 64, a finish at x = 123, and an 18-second limit. Only a test walks the
 centreline of a 24-screen cave. Practice rejects that length.
 
-## Motion v6
+## Motion v7
 
 Cave distances use illustration units with no defined SI scale.
 [Pip's motion](src/game/motion.rs) updates 120 times per game second.
@@ -106,23 +106,25 @@ directions are fixed to the screen. Pip never turns.
 
 | Rule, per tick | Value |
 | --- | ---: |
-| Full up jet | 0.020 |
-| Full down jet | 0.010 |
-| Full left or right jet | 0.012 |
-| Gravity | 0.008 |
-| Drag, as a share of her speed | 0.022 |
+| Push of each jet at full power | 0.004 |
 | Build-up, as a share of the way to the asked power | 0.1 |
+| Speed limit, the same in every direction | 1.0 |
 
-`powers` turns each choice into the power the jet is asked for. Up uses its
-whole range, so she hovers at 40% up. Down, left and right rest until a choice
-passes one half, then grow to full power at one: `max(0, 2 × choice - 1)`.
+Pip flies as if in space. Nothing pulls her down and nothing slows her, so she
+keeps drifting until a jet or a wall stops her. The four jets are equally
+strong, and a jet at a given power gives the same push at any speed. Stopping
+takes an opposite push as long as the first.
+
+`powers` turns each choice into the power the jet is asked for. Every jet rests
+until its choice passes one half, then grows to full power at one:
+`max(0, 2 × choice - 1)`.
 The [tuning record](../../docs/training/evolution.md#how-the-four-jets-were-tuned)
 gives the reasons and measurements. Opposite side jets at equal power cancel
 exactly.
 
-A compile-time check proves that no tick can carry her centre through a wall,
-even with every jet at full power. A change to these constants that breaks the
-proof doesn't build.
+The speed limit is only a safety net. A compile-time check proves that no tick
+can carry her centre through a wall, whatever the jets do. A change to these
+constants that breaks the proof doesn't build.
 
 `a` holds a lean of at most 0.35 radians for the replay. It follows the side
 jets smoothly and grows counterclockwise, so a push to the right leans her
@@ -130,19 +132,39 @@ clockwise and gives a negative value. The lean never affects flight, look lines
 or contact.
 
 The game tracks contact separately for the floor, roof, and each end wall.
-A hard bump costs HP only when contact starts. Sliding onto another spike
-on the same surface costs no extra HP until Pip separates and hits it again.
-Damage leaves handling unchanged.
+A hit costs HP when contact starts. While Pip already touches a surface, a new
+blow into it costs HP only if her speed into it is above 0.045. A jet adds at
+most 0.004 per tick, so resting and slow scrapes stay free, but sliding along
+the floor into a spike costs as much as flying into it. If two faces stop her in
+the same tick, only the harder blow counts. Damage leaves handling unchanged.
+
+Pip is fragile. The cost depends on her speed into the wall and on her whole
+speed, so flying fast into a slope hurts even at a flat angle:
+
+```text
+blow = sqrt(speed into the wall × whole speed)
+HP lost = 450 × (blow - 0.045), never below zero
+```
+
+| HP lost at a speed of | 0.1 | 0.2 | 0.3 | 0.5 |
+| --- | ---: | ---: | ---: | ---: |
+| Straight into the wall | 25 | 70 | all | all |
+| At 30° from the wall | 12 | 43 | 75 | all |
+| At 10° from the wall | 0 | 17 | 36 | 74 |
+
+A slow touch and a careful landing cost nothing. Until motion 6, only the speed
+into the wall counted, at 330 HP per unit. A hit at 10° and 0.5 then cost 14 HP.
 
 Single rooms keep an older corner rule. Rounding on a second contact with the
 same slope can stop Pip's slide there. Scrolling caves require opposing contact
 normals (`dot < 0`) for a corner stop. Pip stops only if correcting the second
 contact would send her back into the first face. Touching the same slope twice
-cannot trigger that stop. The corner correction costs no extra HP in either.
+cannot trigger that stop. In both, the second face costs only the HP by which
+its blow is harder than the first.
 
 Each pilot starts every [trial](src/game.rs) with 100 HP, zero previous
 choices, and zeroed [GRU memory](../neural/README.md). Every four ticks
-the pilot reads [31 inputs](../../docs/training/neural-network.md#game-inputs-and-outputs-version-2)
+the pilot reads [31 inputs](../../docs/training/neural-network.md#game-inputs-and-outputs-version-3)
 and chooses for all four jets. Inputs 24 and 25 give the offset to the active
 opening's centre.
 
@@ -237,8 +259,8 @@ from 0 to 100.
 | Plan | Slots for `n` visible pilots | Sample arrives | Maximum poses per track |
 | --- | --- | --- | ---: |
 | Single room, one or more | First `n` slots | In the batch containing slot `n − 1` | 100 |
-| Scrolling, one visible | Slot 0 | In the first batch | 181 |
-| Scrolling, two or more | `floor(i × (population − 1) / (n − 1))` for zero-based index `i` | In the generation's final reply | 181 |
+| Scrolling, one visible | Slot 0 | In the first batch | 271 |
+| Scrolling, two or more | `floor(i × (population − 1) / (n − 1))` for zero-based index `i` | In the generation's final reply | 271 |
 
 Scrolling samples pair `sample.pilots[i]` with `sample.tracks[i]` in ascending
 slot order. For example, `{"slot":23,"origin":"mutated"}` describes a copy
@@ -330,22 +352,27 @@ If you expand a saved population from 16 to 1,024 pilots, the game cycles
 through the 16 saved ranks to fill 51 unchanged slots. The 35 repeats limit
 variety in the first generation of the new plan.
 
-Both loaders check the whole [PIPS v4 container](src/checkpoint.rs).
-Every save uses motion 6 and rewards 6. The saved plan determines the
+Both loaders check the whole [PIPS v5 container](src/checkpoint.rs).
+Every save uses motion 7 and rewards 6. The saved plan determines the
 generator: 3 for a single room without `route`, 4 for a scrolling cave with a
 valid `route`. Resume keeps the saved rules. A continuation can use the same
 parents in a new single room or switch to a scrolling plan.
 
-Both loaders require `dd-experiment@0.1.0`, version 2 of the input order,
+Both loaders require `dd-experiment@0.1.0`, version 3 of the input order,
 version 3 of the network layout, and version 1 of the seed schedule and
 evolution. The layout has dimensions `[31, 24, 32, 12, 4]` and 6,688
 parameters.
 
 Saves from before the four jets use container 1 or 2. Bots with 16 memory
-values use container 3. Both loaders and the champion inspection stop at that
-number, for example with `unsupported Pip checkpoint version 3, expected 4`.
-An older game refuses a container 4 save in the same way. A container 4 save
-with any other rule number fails with `incompatible Pip checkpoint rules`. Earlier games and drafts used 1 to 5 for motion and rewards.
+values use container 3. Container 4 has no copy of the bot's first champion,
+and its bots learned to fly with gravity.
+Both loaders and the champion inspection stop at that number, for example with
+`unsupported Pip checkpoint version 4, expected 5`.
+An older game refuses a container 5 save in the same way. A container 5 save
+with any other rule number fails with `incompatible Pip checkpoint rules`.
+The rule numbers count before the course is read, so a save with a course
+from a newer game gets the same answer. Earlier games and drafts used 1 to 6
+for motion and 1 to 5 for rewards.
 Invalid headers, lengths, checksums, or pilot values also cause errors.
 Keep rejected bytes for a compatible build or restore a known good save.
 
@@ -357,6 +384,16 @@ stores its initial group while validation remains, then only the prior
 winner. So the usual save holds two groups: after generations 1 to 9 of a
 continued ten-generation plan it takes 13.7 MB with 256 pilots, or 54.8 MB
 with 1,024. With one group, the same populations take 6.9 MB and 27.4 MB.
+
+A continued save can end with the bot's very first champion, the winner of
+generation 1 in its first level. This end takes 26,764 bytes: a 4-byte mark,
+one pilot record and a checksum that also covers the save before it. The save
+before it is complete, so a full browser can cut the end off and still store
+the training. `continue_on` carries the copy to every later level. A bot that
+lost its copy never gets another one. A first level needs no copy, because its
+older champions start with the same pilot. The mark reads as NaN, which no
+record can hold. The copy never changes training.
+
 Saves omit frames, working memory, partial trials, and score history.
 
 ## Verification
@@ -425,8 +462,8 @@ If nobody finishes, report progress and failure locations and leave finish time 
 This section describes the recorded studies, which also belong to the two
 boosters. To repeat them, check out the revisions in the
 [results](../../docs/training/results.md) first. The same commands in this
-version fly the four jets with 32 memory values, 6,688 weights, motion 6 and
-rewards 6. Feedforward then writes protocol 4 and attribution writes `"4.0"`.
+version fly without gravity, with 32 memory values, 6,688 weights, motion 7 and
+rewards 6. Feedforward then writes protocol 5 and attribution writes `"5.0"`.
 Never compare those logs with the recorded ones.
 
 Run each command separately from `engine/experiment/` with cached dependencies.

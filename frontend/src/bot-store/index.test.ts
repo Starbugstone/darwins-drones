@@ -1,5 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { defaultConfig } from '../types'
+import { parameterCount } from '../brain-data/shape'
+import { firstBrainMark } from './firstBrain'
 import { storage, seedLegacy } from './storage.fixture'
 import { listBots, loadBot, saveBot, type BotSave } from './index'
 
@@ -183,6 +185,34 @@ it('leaves old records listed and intact, refusing to load or overwrite them', a
   await expect(saveBot({ ...legacy, bytes })).rejects.toMatchObject({ name: 'DataError' })
   expect(db.bots.get('a')).toEqual(legacy)
   expect(db.checkpoints.get('a')).toEqual(bytes)
+})
+
+it('leaves out only the copy of the first brain when the browser is full, and puts it back once there is room', async () => {
+  const { db } = storage()
+  const copy = new Uint8Array(4 + 4 * (1 + parameterCount) + 4).fill(7)
+  copy.set(firstBrainMark)
+  const training = Uint8Array.of(80, 73, 80, 83, 5, 1, 2, 3)
+  const bytes = Uint8Array.of(...training, ...copy)
+  const first = await saveBot({ ...bot(), bytes })
+  expect(await loadBot('a')).toEqual({ ...first, bytes })
+
+  // This browser has room for the training alone.
+  db.room = training.length
+  const second = await saveBot({ ...first, total: 2, generation: 2 })
+  expect(second).toMatchObject({ revision: 2, generation: 2, size: training.length, bytes: training })
+  expect(await loadBot('a')).toEqual(second)
+
+  db.room = Infinity
+  const third = await saveBot({ ...second, bytes, total: 3, generation: 3 })
+  expect(third.bytes).toEqual(bytes)
+  expect(await loadBot('a')).toEqual(third)
+
+  // With no room at all, the last save stays and the player hears about it.
+  db.room = 1
+  await expect(saveBot({ ...third, total: 4 })).rejects.toMatchObject({ name: 'QuotaExceededError' })
+  // A save without the copy has nothing to leave out, even if it's long enough.
+  await expect(saveBot({ ...third, total: 4, bytes: new Uint8Array(bytes.length) })).rejects.toMatchObject({ name: 'QuotaExceededError' })
+  expect(await loadBot('a')).toEqual(third)
 })
 
 it('distinguishes missing data, failed commits and unavailable verification or storage', async () => {

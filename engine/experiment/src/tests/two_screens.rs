@@ -9,8 +9,8 @@
 //! checks the copy against sealed rows, character for character.
 //!
 //! The plan and its recorded result belong to the game in which Pip turned on
-//! two boosters. The code below now flies her four jets, so a new study needs
-//! a new plan and new seeds. To repeat this one, check out its own revision.
+//! two boosters. The code below now flies her four jets without gravity, so a
+//! new study needs a new plan and new seeds. To repeat this one, check out its own revision.
 //!
 //! # Declared in advance
 //! The sealed plan is PROTOCOL.md, version 1.0. `PLAN` holds its SHA-256. It
@@ -656,8 +656,8 @@ fn train(
             // jets, so a run under its name stops here.
             let versions = match (study.name, study.scrolling) {
                 ("twoScreens", _) => [4, 3, 3],
-                (_, true) => [4, 6, 6],
-                (_, false) => [3, 6, 6],
+                (_, true) => [4, 7, 6],
+                (_, false) => [3, 7, 6],
             };
             let rules = ["generator", "motion", "rewards"].into_iter();
             for (rule, version) in rules.zip(versions) {

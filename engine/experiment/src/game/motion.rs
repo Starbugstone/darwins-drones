@@ -5,35 +5,39 @@ use super::{Cave, Jets, Pip, RADIUS};
 
 // Each jet's power moves this share of the way to its target every tick.
 const RESPONSE: f32 = 0.1;
-const UP: f32 = 0.02;
-const DOWN: f32 = 0.01;
-const SIDE: f32 = 0.012;
-const FALL: f32 = 0.008;
-const DRAG: f32 = 0.022;
+// Pip flies as if in space. Nothing pulls her down and nothing slows her, so
+// she keeps drifting until a jet or a wall stops her. All four jets are equally
+// strong. A jet at a given power gives the same push at any speed.
+const PUSH: f32 = 0.004;
+// A safety net, the same in every direction. Good flights rarely reach it.
+pub(super) const TOP_SPEED: f32 = 1.0;
 // Pip leans at most this far, more slowly than her jets build up.
 const LEAN: f32 = 0.35;
 const LEAN_RESPONSE: f32 = 0.06;
+// A blow this weak costs nothing. Beyond it, each unit costs this many HP.
 const SOFT_LANDING: f32 = 0.045;
+const HARM: f32 = 450.0;
+// Pressing against a wall must never count as a blow, even with two jets.
+const _: () = assert!(PUSH * 2.0 < SOFT_LANDING);
 const FRICTION: f32 = 0.35;
 
-// Whatever the jets do, drag keeps every step from rest shorter than the
-// radius, so the centre can't cross a facet. Compare squares of the fastest
-// climb or fall with the fastest sideways step.
-const _: () = {
-    let climb = UP - FALL;
-    let sink = DOWN + FALL;
-    let steepest = if climb > sink { climb } else { sink };
-    let limit = RADIUS * DRAG;
-    assert!(steepest * steepest + SIDE * SIDE < limit * limit);
-};
+// Whatever the jets do, a step stays shorter than the radius, so the centre
+// can't cross a facet. The spare hundredth is far more than rounding needs.
+const _: () = assert!(TOP_SPEED * 1.01 < RADIUS);
 
-/// The power that the network's four choices ask of the jets. Up uses its whole range, because it has to
-/// hold Pip against gravity. The others stay off until a choice passes one half
-/// and reach full power at one. A new brain answers near one half everywhere,
-/// so without this gap all four jets would burn against each other all the time.
-pub(super) fn powers([up, down, left, right]: Jets) -> Jets {
-    let above_half = |choice: f32| (2.0 * choice - 1.0).max(0.0);
-    [up, above_half(down), above_half(left), above_half(right)]
+/// The power that the network's four choices ask of the jets. A jet stays off
+/// until its choice passes one half and reaches full power at one. A new brain
+/// answers near one half everywhere, so without this gap all four jets would
+/// burn against each other all the time.
+pub(super) fn powers(choices: Jets) -> Jets {
+    choices.map(|choice: f32| (2.0 * choice - 1.0).max(0.0))
+}
+
+/// How hard a wall strikes Pip: midway, as a geometric mean, between her speed
+/// into it and her whole speed. Straight on, that is simply her speed. At an
+/// angle, flying faster hurts more, and brushing along a wall stays harmless.
+fn blow(into: f32, slide: f32) -> f32 {
+    (into * (into * into + slide * slide).sqrt()).sqrt()
 }
 
 impl Pip {
@@ -43,20 +47,23 @@ impl Pip {
         let left = RADIUS - self.x;
         let end = cave.length() - RADIUS;
         let right = self.x - end;
-        self.bump(0, (left >= 0.0).then_some([1.0, 0.0, left]));
-        self.bump(1, (right >= 0.0).then_some([-1.0, 0.0, right]));
+        let first = self.bump(0, (left >= 0.0).then_some([1.0, 0.0, left]));
+        let last = self.bump(1, (right >= 0.0).then_some([-1.0, 0.0, right]));
         for (edge, wall) in [(2, &cave.floor), (3, &cave.roof)] {
             let hit = cave.touch(wall, self.x, self.y);
-            self.bump(edge, hit);
+            let paid = self.bump(edge, hit);
             let Some([nx, ny, _]) = hit else { continue };
             // The other face of a corner can also be the room's end.
-            if self.x < RADIUS {
-                self.clear_corner(nx, ny, [1.0, 0.0, RADIUS - self.x], scrolling);
+            let (second, paid) = if self.x < RADIUS {
+                ([1.0, 0.0, RADIUS - self.x], first.max(paid))
             } else if self.x > end {
-                self.clear_corner(nx, ny, [-1.0, 0.0, self.x - end], scrolling);
+                ([-1.0, 0.0, self.x - end], last.max(paid))
             } else if let Some(second) = cave.touch(wall, self.x, self.y) {
-                self.clear_corner(nx, ny, second, scrolling);
-            }
+                (second, paid)
+            } else {
+                continue;
+            };
+            self.clear_corner(nx, ny, second, paid, scrolling);
         }
     }
 
@@ -65,53 +72,73 @@ impl Pip {
             *jet += (power - *jet) * RESPONSE;
         }
         let [up, down, left, right] = self.jets;
-        // Every push stays screen-relative. Equal side jets cancel exactly.
-        self.dx += SIDE * (right - left) - DRAG * self.dx;
-        self.dy += UP * up - DOWN * down - FALL - DRAG * self.dy;
+        // Every push stays screen-relative. Equal opposite jets cancel exactly.
+        self.dx += PUSH * (right - left);
+        self.dy += PUSH * (up - down);
+        let speed = (self.dx * self.dx + self.dy * self.dy).sqrt();
+        if speed > TOP_SPEED {
+            self.dx *= TOP_SPEED / speed;
+            self.dy *= TOP_SPEED / speed;
+        }
         self.x += self.dx;
         self.y += self.dy;
         // Clockwise is negative, so a push to the right leans her that way.
         self.a += (LEAN * (left - right) - self.a) * LEAN_RESPONSE;
     }
 
-    pub(super) fn bump(&mut self, edge: usize, hit: Option<[f32; 3]>) {
+    /// Take the HP for one blow and return its price. A corner strikes twice in
+    /// one tick. `paid` is the first price, so only the harder blow counts.
+    fn strike(&mut self, into: f32, slide: f32, paid: u8) -> u8 {
+        let cost = (blow(into, slide) - SOFT_LANDING).max(0.0) * HARM;
+        let cost = cost.round() as u8;
+        self.hp = self.hp.saturating_sub(cost.saturating_sub(paid));
+        cost
+    }
+
+    /// Stop Pip at a wall and return the HP that the blow cost.
+    pub(super) fn bump(&mut self, edge: usize, hit: Option<[f32; 3]>) -> u8 {
         let was_touching = self.touching[edge];
         self.touching[edge] = hit.is_some();
-        let Some([nx, ny, depth]) = hit else { return };
+        let Some([nx, ny, depth]) = hit else { return 0 };
         self.x += nx * depth;
         self.y += ny * depth;
         let into = -(self.dx * nx + self.dy * ny);
         if into <= 0.0 {
-            return;
+            return 0;
         }
-        let excess = (into - SOFT_LANDING).max(0.0);
-        if !was_touching {
-            let cost = (excess * 330.0).round() as u8;
-            self.hp = self.hp.saturating_sub(cost);
-        }
+        let slide = self.dx * ny - self.dy * nx;
+        // Resting on a wall or scraping along it stays free. A hard blow costs
+        // the same whether she already touched that wall or not.
+        let cost = if !was_touching || into > SOFT_LANDING {
+            self.strike(into, slide, 0)
+        } else {
+            0
+        };
 
         // Friction can stop a weak shove on the ledge, while a grazing
         // scrape keeps most of its slide. Undo only the part of this
         // tick's travel lost to friction after contact.
-        let slide = self.dx * ny - self.dy * nx;
         let grip = FRICTION * into;
         let lost = slide.clamp(-grip, grip);
         let correction = lost * (depth / into).min(1.0);
         self.x -= ny * correction;
         self.y += nx * correction;
-        let bounce = excess * 0.2;
+        let bounce = (into - SOFT_LANDING).max(0.0) * 0.2;
         self.dx = ny * (slide - lost) + nx * bounce;
         self.dy = -nx * (slide - lost) + ny * bounce;
+        cost
     }
 
     // Where two steep faces meet, pushing straight out of the second can
     // put the bubble back inside the first. Slide along the first face to
-    // clear both, without a second bounce or damage charge.
+    // clear both, without a second bounce. A hard blow into the second face
+    // costs only what goes beyond the price already paid for the first.
     fn clear_corner(
         &mut self,
         first_x: f32,
         first_y: f32,
         [nx, ny, depth]: [f32; 3],
+        paid: u8,
         scrolling: bool,
     ) {
         let dot = first_x * nx + first_y * ny;
@@ -124,6 +151,9 @@ impl Pip {
             self.y += ny * depth;
         }
         let into = -(self.dx * nx + self.dy * ny);
+        if into > SOFT_LANDING {
+            self.strike(into, self.dx * ny - self.dy * nx, paid);
+        }
         if into > 0.0 {
             self.dx += nx * into;
             self.dy += ny * into;
