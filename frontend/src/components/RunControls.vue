@@ -144,6 +144,13 @@ const measured = computed(() => inProgress(session.snapshot))
 /** Under way while the level is active, and a result once it has ended. */
 const exam = computed(() => session.snapshot?.exam)
 const colon = computed(() => props.lang === 'fr' ? '\u00a0: ' : ': ')
+/** Said once when the exam starts and once when it has a result. */
+const said = computed(() => {
+  const it = exam.value, w = t.value
+  if (!it || session.phase !== 'done' && !session.active) return ''
+  if (session.active) return w.exam + colon.value + w.examines(it.pilots, it.caves)
+  return it.finishes === undefined ? '' : w.exam + colon.value + w.passed(it.finishes, it.caves)
+})
 const progress = computed(() => session.active && exam.value ? { value: exam.value.flown, max: exam.value.pilots, 'aria-label': t.value.exam }
   : { value: Math.min(total.value, completed.value + measured.value / population.value), max: total.value, 'aria-label': t.value.complete })
 
@@ -263,13 +270,14 @@ watch(() => session.phase, async phase => {
               {{ session.memory.selected ? t.returning : t.ready }} <bdi>{{ session.name }}</bdi>
               {{ session.memory.selected ? '' : t.suffix }}
             </template>
-            <template v-else-if="session.active">{{ t[session.phase] }} · <bdi>{{ session.name }}</bdi><template v-if="compact && exam">. {{ t.exam + colon + t.examines(exam.pilots, exam.caves) }}</template></template>
+            <template v-else-if="session.active">{{ t[session.phase] }} · <bdi>{{ session.name }}</bdi></template>
             <template v-else>{{ t[session.phase] }}</template>
           </h1>
+          <span class="unseen" role="status" data-testid="exam-said">{{ said }}</span>
           <slot v-if="compact && first" name="plan" />
           <p v-if="session.active && !session.snapshot">{{ t.loading }}</p>
           <p v-else-if="session.active && exam" class="count" data-testid="exam">
-            <!-- A small screen has no room for the sentence. Its hidden title says it. -->
+            <!-- A small screen has no room for the sentence. A screen reader still says it. -->
             <template v-if="compact"><b>{{ session.phase === 'paused' ? t.halted + ' · ' + t.exam : t.exam + ' · ' + exam.pilots + ' ' + t.candidates }}</b><progress v-bind="progress" /></template>
             <span v-else><b>{{ t.exam + colon }}</b>{{ t.examines(exam.pilots, exam.caves) }}</span>
           </p>

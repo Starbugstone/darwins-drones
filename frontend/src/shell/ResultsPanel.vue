@@ -13,16 +13,19 @@ const fmt = computed(() => formats(props.lang))
 const t = computed(() => props.lang === 'fr' ? {
   empty: 'Aucun résultat pour l’instant', start: 'Terminez une génération pour voir la courbe des arrivées.',
   rate: 'Arrivées à l’entraînement', flights: 'vols', rateNote: 'Part des vols qui atteignent l’arrivée. Les grottes changent à chaque génération.',
+  exam: 'Examen final', examNote: (pilots: number) => `Grottes que le champion a réussies. Il est le meilleur de ${pilots} pilotes dans ces grottes précises, donc il fait en général moins bien ailleurs.`,
   tests: 'Grottes de test', reloaded: 'Le comparatif s’efface au rechargement. Un nouvel entraînement peut en produire un autre.',
   why: 'D’où viennent ses points', full: 'Ouvrir le bilan complet',
 } : {
   empty: 'No results yet', start: 'Complete one generation to see the finish curve.',
   rate: 'Finishes in training', flights: 'flights', rateNote: 'Share of flights that reach the finish. Every generation flies new caves.',
+  exam: 'Final exam', examNote: (pilots: number) => `Caves that the champion finished. She is the best of ${pilots} pilots in exactly these caves, so she usually does less well elsewhere.`,
   tests: 'Test caves', reloaded: 'Reloading clears the comparison. More training can record a new one.',
   why: 'Where its points came from', full: 'Open the full record',
 })
 const scores = computed(() => completedScores(props.history, props.snapshot))
 const last = computed(() => scores.value.at(-1))
+const exam = computed(() => props.snapshot?.exam)
 const line = computed(() => {
   const all = scores.value
   const span = Math.max(1, all.length - 1)
@@ -66,6 +69,10 @@ const terms = computed(() => {
           <p>{{ text.heldOut(tests[0].stats.trials) }}</p>
         </template>
         <p v-else>{{ t.reloaded }}</p>
+      </section>
+      <section v-if="exam?.finishes !== undefined">
+        <h3>{{ t.exam }} <b data-testid="exam-record">{{ exam.finishes }} / {{ exam.caves }}</b></h3>
+        <p>{{ t.examNote(exam.pilots) }}</p>
       </section>
       <section>
         <h3>{{ t.rate }} <b data-testid="finish-rate">{{ fmt.share(last.summary.completion) }}</b></h3>

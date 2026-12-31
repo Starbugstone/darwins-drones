@@ -19,18 +19,22 @@ const props = defineProps<{
 const text = computed(() => copy[props.lang])
 const fmt = computed(() => formats(props.lang))
 
-const summary = computed(() => props.bot.history.find(entry => entry.generation === props.champion.generation)?.summary)
+const result = computed(() => props.bot.history.find(entry => entry.generation === props.champion.generation))
+const summary = computed(() => result.value?.summary)
 
 const facts = computed(() => {
   const { bot, champion } = props
   const t = text.value
   const f = fmt.value
+  const exam = result.value?.exam
+  const rank = exam?.finishes === undefined ? { value: t.rankFact(champion.population), note: t.rankNote }
+    : { value: t.examFact(champion.population), note: t.examNote(exam.pilots, exam.caves) }
   return [
     { label: t.facts.bot, value: bot.name, note: bot.id, code: true },
     { label: t.facts.save, value: t.saveFact(bot.revision, f.date(bot.updated)), note: t.storage[props.storage] },
     { label: t.facts.level, value: t.generation(champion.generation, champion.generations) },
     { label: t.facts.total, value: f.whole(bot.total) },
-    { label: t.facts.rank, value: t.rankFact(champion.population), note: t.rankNote },
+    { label: t.facts.rank, ...rank },
     { label: t.facts.course, value: champion.generator === 4 ? t.scrolling(champion.screens) : t.room },
     { label: t.facts.seed, value: String(champion.seed) },
     { label: t.facts.network, value: t.networkFact },

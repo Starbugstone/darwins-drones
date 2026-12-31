@@ -264,6 +264,13 @@ async function sameChoices(page, run, cards = !run.choices) {
   return sheet
 }
 
+// Results keeps the count of the final exam, also when its panel is closed.
+async function examRecord(page) {
+  const record = await page.getByTestId('exam-record').textContent()
+  assert.match(record, /^\d+ \/ 16$/)
+  return record
+}
+
 // Seeds have separate roles. Their values can coincide by chance.
 async function trainingReport(page, fr, job) {
   const completed = await generation(page)
@@ -273,14 +280,8 @@ async function trainingReport(page, fr, job) {
     const level = page.locator('.results-panel .level')
     assert.equal(await level.getByRole('heading').innerText(), fr ? 'Ce niveau' : 'This level')
     assert.equal(await level.getByTestId('run-seed').getAttribute('data-seed'), String(job.trainingSeed))
-    const fields = await level.locator('dl').evaluate(namedFields)
-    if (job.examined) {
-      const exam = fr ? 'Examen final, grottes réussies' : 'Final exam, caves finished'
-      assert.match(fields[exam], /^\d+ \/ 16$/)
-      job.exam = fields[exam]
-      delete fields[exam]
-    }
-    assert.deepEqual(fields, {
+    if (job.examined) job.exam = await examRecord(page)
+    assert.deepEqual(await level.locator('dl').evaluate(namedFields), {
       [fr ? 'Générations terminées' : 'Generations complete']: completed + ' / ' + job.rounds,
       [fr ? 'Graine (entraînement)' : 'Seed (training)']: String(job.trainingSeed),
     })
@@ -296,6 +297,7 @@ async function trainingReport(page, fr, job) {
   if (job.examined) {
     job.exam = await report.getByTestId('exam-result').innerText()
     assert.match(job.exam, fr ? /^Examen final\u00a0: \d+ grottes? réussies? sur 16$/ : /^Final exam: \d+ of 16 caves finished$/)
+    assert.equal(parseInt(await examRecord(page), 10), Number(job.exam.match(/\d+/)[0]))
   }
   job.result = await report.innerText()
 }
@@ -2910,6 +2912,9 @@ async function loadedBot(page, expected) {
   // Saved scores survive a reload or selection. Replay tapes are session-only.
   assert(await page.getByTestId('compare').isDisabled())
   assert.equal(await page.getByTestId('training-performance').count(), 0)
+  // The result of the final exam comes from the save. An unfinished level has none.
+  if (expected.scores.length === expected.rounds) await examRecord(page)
+  else assert.equal(await page.getByTestId('exam-record').count(), 0)
   await record(page, async () => {
     assert.equal(await page.locator('table.comparison').count(), 0)
     assert.equal(await page.locator('.activity .readings').count(), 0)

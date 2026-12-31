@@ -52,7 +52,7 @@ export const copy = {
     finishes: 'Arrivées / essais',
     starting: (population: number) => `Population de départ de cette session · ${population} pilotes × 3 grottes d’entraînement.`,
     selection: 'Une fois tous les essais terminés, le premier champion a été désigné d’après le meilleur score d’entraînement.',
-    examined: 'Le premier champion a remporté l’examen final entre les 16 pilotes au meilleur score d’entraînement.',
+    examined: 'Le premier champion a remporté l’examen final parmi les 16 pilotes au meilleur score d’entraînement.',
     fresh: {
       title: 'Premier niveau · 0 génération héritée',
       detail: 'Chaque pilote a démarré avec des poids aléatoires. Aucun modèle préentraîné n’a été chargé.',

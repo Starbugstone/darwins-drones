@@ -28,7 +28,7 @@ struct Replay<'a> {
     /// Pilots of generation 1, by slot. Omitted after `continue_on`, because the save no longer has them.
     #[serde(skip_serializing_if = "Option::is_none")]
     first: Option<Sample>,
-    /// Pilots of the saved generation on a cave they trained in, from the best score to the lowest.
+    /// Pilots of the saved generation on a cave they trained in, the champion first.
     current: Sample,
 }
 

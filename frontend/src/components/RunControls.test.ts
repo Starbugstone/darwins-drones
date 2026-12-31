@@ -78,15 +78,22 @@ it.each([
   ['fr', 'Examen final\u00a0: ses 16 meilleurs pilotes volent dans 16 nouvelles grottes', 'Examen final · 16 pilotes', 'En pause · Examen final', 'Examen final\u00a0: 13 grottes réussies sur 16'],
 ] as const)('says in one line that the final exam runs and how it went in %s', async (lang, running, brief, halted, result) => {
   const session = selectBot(true)
-  const text = (html: string, id: string) => html.match(new RegExp(`<p[^>]*data-testid="${id}".*?</p>`, 's'))?.[0].replace(/<!--.*?-->|<[^>]*>/gs, '')
+  const text = (html: string, id: string, tag = 'p') => html.match(new RegExp(`<${tag}[^>]*data-testid="${id}".*?</${tag}>`, 's'))?.[0].replace(/<!--.*?-->|<[^>]*>/gs, '')
+  // A screen reader hears the start and the result, at both sizes.
+  const said = (html: string) => {
+    expect(html).toMatch(/<span[^>]*role="status"[^>]*data-testid="exam-said"/)
+    return text(html, 'exam-said', 'span')
+  }
+  session.phase = 'running'
+  session.snapshot = { generation: 9, evaluated: 8, population: 16, done: false }
+  expect(said(await render(lang))).toBe('')
   const exam = { pilots: 16, caves: 16, flown: 4 }
   session.phase = 'running'
   session.snapshot = { generation: 10, evaluated: 0, population: 16, done: true, exam }
   const wide = await render(lang), narrow = await small(lang)
   expect(text(wide, 'exam')).toBe(running)
   expect(text(narrow, 'exam')).toBe(brief)
-  // The hidden title has the whole sentence.
-  expect(narrow.match(/<h1.*?<\/h1>/s)?.[0].replace(/<!--.*?-->|<[^>]*>/gs, '')).toContain(running)
+  expect([said(wide), said(narrow)]).toEqual([running, running])
   for (const html of [wide, narrow]) {
     expect(html).toMatch(/<progress[^>]*value="4"[^>]*max="16"/)
     expect(html).not.toContain('data-testid="dock-generation"')
@@ -97,12 +104,20 @@ it.each([
 
   // Stopped early, it has no result.
   session.phase = 'done'
-  expect(await render(lang)).not.toContain('data-testid="exam')
+  const stopped = await render(lang)
+  expect(said(stopped)).toBe('')
+  for (const id of ['exam', 'exam-result']) expect(stopped).not.toContain(`data-testid="${id}"`)
   session.snapshot = { ...session.snapshot, exam: { ...exam, flown: 16, finishes: 13 } }
   expect(text(await render(lang), 'exam-result')).toBe(result)
   expect(await render(lang)).not.toContain('data-testid="exam"')
   // A phone has the result under Results, so the dock keeps its height when training ends.
-  expect(await small(lang)).not.toContain('data-testid="exam')
+  const phone = await small(lang)
+  for (const id of ['exam', 'exam-result']) expect(phone).not.toContain(`data-testid="${id}"`)
+  expect([said(await render(lang)), said(phone)]).toEqual([result, result])
+
+  // After a reload nothing has just ended.
+  session.phase = 'ready'
+  expect(said(await render(lang))).toBe('')
 })
 
 it.each([
