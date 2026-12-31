@@ -95,7 +95,7 @@ A bot keeps a copy of its very first brain, the champion of generation 1 in its 
 - **The copy is small.** It adds about 27 KB to a save of several megabytes.
 - **It doesn't train.** The copy never changes how a bot flies or learns.
 - **The training comes first.** If the browser has no room for the whole save, the game leaves out the copy and tries once more. This helps only when a few kilobytes are missing. If that save fails too, you see **Storage full** as before.
-- **A lost copy can't come back.** After a reload, the page then compares today's brain with the champion of the last level.
+- **A lost copy can't come back.** After a reload or the next level, the page then compares today's brain with the champion of the last level.
 
 ## Which population starts a level
 

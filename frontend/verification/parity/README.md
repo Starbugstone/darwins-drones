@@ -144,7 +144,7 @@ how passes split across caves. A zero multiplier requires zero points.
 
 The runner checks reward terms, hazards and recorded choices. Replays
 use 15 frames per second plus the terminal pose. Live tracks take every
-first, second or third frame and keep the last tick, up to 181 poses.
+first, second or third frame and keep the last tick, up to 271 poses.
 The runner checks the 1.25-unit radius against
 the end walls and nearest wall segments at each recorded pose, allowing
 0.0001 unit for rounding. This cannot identify contact ticks between poses.
