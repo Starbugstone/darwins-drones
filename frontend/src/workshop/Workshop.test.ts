@@ -109,7 +109,7 @@ async function open(options: { access?: Access; reduced?: boolean; use2d?: boole
   const page = reactive({ here: true })
   const access = shallowRef(options.access ?? noAccounts)
   const shop = shallowRef<InstanceType<typeof Workshop>>(), lives: (boolean | undefined)[] = []
-  const names = ['scene', 'portrait', 'controls', 'rewards', 'nameNote', 'wearing', 'wear'] as const
+  const names = ['scene', 'portrait', 'controls', 'rewards', 'nameNote', 'save', 'wearing', 'wear'] as const
   const places = Object.fromEntries(['view', ...names].map(name => [name, new Item()])) as Record<keyof WorkshopPlaces, Item>
   places.view.children = names.map(name => places[name])
   let context!: WorkshopContext
@@ -278,6 +278,56 @@ it('puts the bot’s line and button in the editor, and shows the button after a
   props.lang = 'fr'
   await nextTick()
   expect(places.nameNote.content).toBe('Ce nom est pour votre profil. Il ne renomme pas votre bot.')
+})
+
+it.each([false, true])('never leaves the page moving under the next press after a save (reduced motion: %s)', async reduced => {
+  const { context, places } = await open({ reduced })
+  context.store.saveLook(nova)
+  await nextTick()
+  expect(places.wear.find(item => item.tag === 'button')!.scrollIntoView)
+    .toHaveBeenCalledExactlyOnceWith({ block: 'nearest', behavior: 'instant' })
+})
+
+it('takes no second tap on “Save look” for a press on the button that the jump brought there', async () => {
+  const { context, places } = await open(), animate = vi.fn()
+  Object.assign(places.wear.find(item => item.tag === 'button')!, { animate })
+  const press = (place: Item, timeStamp: number, x: number, y: number, detail = 1) => {
+    const event = Object.defineProperties(new Event('click'), Object.fromEntries(
+      Object.entries({ timeStamp, clientX: x, clientY: y, detail }).map(([key, value]) => [key, { value }])))
+    const kept = vi.spyOn(event, 'stopPropagation')
+    place.dispatchEvent(event)
+    return !kept.mock.calls.length
+  }
+  const wear = (...event: [number, number, number, number?]) => press(places.wear, ...event)
+  expect(wear(900, 200, 600), 'before any save').toBe(true)
+  press(places.save, 1000, 200, 600)
+  expect(wear(1150, 200, 600)).toBe(false)
+  expect(wear(1499, 230, 640), 'a finger that moved a little').toBe(false)
+  expect(animate, 'the button blinks').toHaveBeenCalledTimes(2)
+  expect(wear(1150, 200, 720), 'the button, elsewhere').toBe(true)
+  expect(wear(1500, 200, 600), 'half a second later').toBe(true)
+  // Enter on the button. A key has no place, and neither does the save it follows.
+  press(places.save, 2000, 0, 0, 0)
+  expect(wear(2100, 0, 0, 0)).toBe(true)
+  expect(animate).toHaveBeenCalledTimes(2)
+
+  // The page froze during the save. The player tapped again after 900 ms, and the button was there only after 1.2 seconds.
+  const now = vi.spyOn(performance, 'now').mockReturnValue(4200)
+  press(places.save, 3000, 200, 600)
+  context.store.saveLook(nova)
+  await nextTick()
+  now.mockReturnValue(4210)
+  expect(wear(3900, 200, 600), 'tapped before the button came').toBe(false)
+  now.mockReturnValue(4700)
+  expect(wear(4700, 200, 600), 'half a second after it came').toBe(true)
+  now.mockRestore()
+
+  // Zoomed in, the save pans the view under a finger that hasn't moved.
+  vi.stubGlobal('visualViewport', { scale: 2, offsetLeft: 0, offsetTop: 200 })
+  press(places.save, 8000, 100, 500)
+  vi.stubGlobal('visualViewport', { scale: 2, offsetLeft: 0, offsetTop: 350 })
+  expect(wear(8200, 100, 650), 'the same place on the glass').toBe(false)
+  expect(wear(8200, 100, 500), 'the same place on the page only').toBe(true)
 })
 
 it('says nothing about her bot while a locked reward is on trial', async () => {

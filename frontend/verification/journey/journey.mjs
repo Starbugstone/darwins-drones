@@ -2636,7 +2636,7 @@ async function editors(page, run) {
     const [bar, button] = await Promise.all([page.getByTestId('back-to-training').boundingBox(), save.boundingBox()])
     assert(bar.x + bar.width <= button.x, 'Back to training can cover the button that applies a look')
   }
-  await save.click()
+  await stillAfterSave(page, run, save)
   assert.equal(await page.getByTestId('preview-name').innerText(), 'Nova')
   // Saving a look doesn't dress the bot. The page says so and brings the button that does on screen.
   await page.locator('.dw-feedback').filter({ hasText: selected.name + (run.fr ? ' ne le porte pas encore.' : ' isn’t wearing it yet.') }).waitFor()
@@ -3494,6 +3494,24 @@ async function refusedStorage(page, run, savedBot) {
   assert.deepEqual(await fingerprint(page, savedBot.id), before, 'Playing without storage changed the saved bot')
 }
 
+// A save brings the button that dresses the bot on screen. If the page still moved after that, the button would leave a
+// quick press, and the click would be lost. The window on a computer is low enough here that the page has to scroll.
+async function stillAfterSave(page, run, save) {
+  const size = page.viewportSize()
+  if (!run.fr) await page.setViewportSize({ width: 1280, height: 720 })
+  const places = page.evaluate(() => new Promise(done => {
+    document.querySelector('[data-action=save-look]').addEventListener('click', () => {
+      const places = [scrollY], note = () => places.push(scrollY)
+      setTimeout(() => { note(); setTimeout(() => { note(); done(places) }, 1000) })
+    }, { capture: true, once: true })
+  }))
+  await save.click()
+  const [before, saved, later] = run.scrollAfterSave = await places
+  if (!run.fr) assert(saved !== before || later !== saved, 'This window no longer scrolls after a save, so it checks nothing')
+  assert.equal(later, saved, 'The page still moves after a save, away from a quick press')
+  await page.setViewportSize(size)
+}
+
 // Asks to close the tab the way a player would. Only a page at risk answers.
 async function leave(tab, really) {
   const [dialog] = await Promise.all([tab.waitForEvent('dialog'), tab.close({ runBeforeUnload: true })])
@@ -3519,6 +3537,8 @@ async function leaveWorkshop(page, run, savedBot) {
         await tab.locator('input[name=palette][value=' + palette + ']').check()
         await tab.locator('[data-action=save-look]').click()
         await wear.waitFor()
+        // A press this soon in the same place would be the second half of a double tap on "Save look".
+        await tab.waitForTimeout(500)
       }
       await pick()
       assert.equal(await tab.getByTestId('dock').count(), 0, 'Training was opened first')
