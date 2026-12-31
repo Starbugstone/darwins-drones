@@ -415,9 +415,11 @@ async function stopTrial(page, run, worker, job) {
   return state
 }
 
-async function pause(page, run, comparing = false) {
+async function pause(page, run, comparing = false, after = 0) {
   await deck(page)
   await settled(page)
+  // On a quick computer a whole generation fits in the wait above, so count them after it.
+  await completedGenerations(page, after)
   await action(page).evaluate(observePause)
   await action(page).press('Space')
   await action(page).and(button(page, run.fr ? 'Reprendre' : 'Resume')).waitFor()
@@ -2926,9 +2928,8 @@ async function recover(page, run, first) {
   // The stale guest worker must stop on its first conflict. Pause just
   // before the final generation so it can still produce its own final tape.
   await page.locator('.pace-control select').selectOption('eco')
-  const { worker, job } = await start(page, run, pilots, rounds, { screens: 3 })
-  await completedGenerations(page, rounds - 1)
-  await pause(page, run)
+  const { job } = await start(page, run, pilots, rounds, { screens: 3 })
+  await pause(page, run, false, rounds - 1)
   await graphicsOff(page, run)
   const partial = await checkpoint(page)
   run.partial = partial
@@ -2984,9 +2985,11 @@ async function recover(page, run, first) {
     await restored.close()
   }
 
-  // This now-stale tab must finish without overwriting the recovered save.
+  // This now-stale tab must finish without overwriting the recovered save. Its level must still wait here. Its worker may
+  // be gone: one that was flying the last pilots at the pause has sent their results, which the tab holds, and closed.
   await page.bringToFront()
-  assert(page.workers().includes(worker))
+  assert.equal(await page.getByTestId('dock').getAttribute('data-phase'), 'paused')
+  assert.equal(await generation(page), rounds - 1)
   await settled(page)
   await action(page).press('Enter')
   await finished(page, run, job, true)
@@ -3536,6 +3539,14 @@ async function leave(tab, really) {
   await Promise.all([tab.waitForEvent('close'), dialog.accept()])
 }
 
+// Runs in the page, which then draws as it does in a browser without WebGL.
+function refuseWebGL() {
+  const { getContext } = HTMLCanvasElement.prototype
+  HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
+    return kind === 'webgl2' ? null : getContext.call(this, kind, ...rest)
+  }
+}
+
 // The Workshop has its own address and can put a look on the bot. Its tab must
 // warn about a write that is waiting or failed, without a visit to Training.
 async function leaveWorkshop(page, run, savedBot) {
@@ -3546,6 +3557,9 @@ async function leaveWorkshop(page, run, savedBot) {
   ]) {
     const tab = await page.context().newPage()
     try {
+      // This is about the warning, so Pip stays flat. Without a graphics chip her 3D stage blocks a tab for seconds, then
+      // for most of every frame, and a click can wait longer than its limit. The desktop and phone journeys show her in 3D.
+      await tab.addInitScript(refuseWebGL)
       await tab.goto(url + '#/workshop')
       // A reload drops the look: the player hasn't chosen to keep a profile here.
       const wear = tab.getByTestId(button).and(tab.locator(':enabled'))
