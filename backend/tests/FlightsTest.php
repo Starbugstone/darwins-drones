@@ -152,6 +152,14 @@ final class FlightsTest extends TestCase
         self::assertSame(['waiting', 0], $this->state($ids[0]), 'However often that happens.');
     }
 
+    /** The engine refuses any other size. Then no crash would ever count, and one bot could hold up its race for good. */
+    public function testTheHarmlessBrainIsAsLongAsTheOneThatBrokeOff(): void
+    {
+        $id = $this->send('throw', 700, $this->race(opens: '2031-04-01', size: 700));
+        self::assertSame(["The flight of the entry $id broke off. It gets another turn."], $this->fly());
+        self::assertSame(['waiting', 1], $this->state($id));
+    }
+
     /** What the player sees tells nothing about how long she flew. A crash that takes long would tell where a wall is. */
     #[TestWith(['finish', 1])]
     #[TestWith(['refuse', 1])]
@@ -252,6 +260,15 @@ final class FlightsTest extends TestCase
         self::assertSame(['cave.json'], array_values(array_map(basename(...), array_filter(glob("{$this->site->races}/{$this->race->id}/*cave*"), filesize(...)))));
     }
 
+    /** Its lock is there. Without that, two flights could be in the air. */
+    public function testWithoutItsSharedFolderNoBotFlies(): void
+    {
+        $id = $this->send('finish');
+        mkdir($this->site->shared, 0500);
+        self::assertSame(["No bot can fly in the race {$this->race->id}, so its entries wait. The server can't write in its shared folder."], $this->fly());
+        self::assertSame([['waiting', 0], 0], [$this->state($id), $this->flown()]);
+    }
+
     #[TestWith(['/no/node', 'There is no Node at NODE_BIN.'])]
     #[TestWith(['/bin/true', "Node is there, but it can't start within its limits. It has to be Node 24."])]
     public function testWithoutNodeNoBotFlies(string $node, string $why): void
@@ -287,14 +304,15 @@ final class FlightsTest extends TestCase
         return $attempt->id;
     }
 
-    private function race(bool $breaks = false, string $opens = '2031-05-01'): Race
+    /** @param ?int $size of its brains in bytes. Any will do without it. */
+    private function race(bool $breaks = false, string $opens = '2031-05-01', ?int $size = null): Race
     {
         $opens = new \DateTimeImmutable($opens);
         $this->entities->persist($race = new Race($opens, $opens->modify('+1 month'), 'usual'));
         $this->entities->flush();
         mkdir($folder = "{$this->site->races}/$race->id", 0700, true);
         exec('cp '.__DIR__."/engine/dd_web* $folder");
-        file_put_contents("$folder/cave.json", json_encode(['breaks' => $breaks, 'walls' => $this->secret]));
+        file_put_contents("$folder/cave.json", json_encode(['breaks' => $breaks, 'size' => $size, 'walls' => $this->secret]));
 
         return $race;
     }
