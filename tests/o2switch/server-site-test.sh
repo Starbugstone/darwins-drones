@@ -4,6 +4,8 @@
 # owner's lists in docs/deployment.md, step by step. The rest is what can go wrong afterwards.
 # Both switches are on here. Nothing leaves this computer.
 # Usage: server-site-test.sh SERVER_TAR     (from scripts/build-server.sh)
+# It starts with the server that preprod has at that moment. After a merge, that is another one, so what passes today can
+# fail then. With FIRST_SERVER=own in front, it starts with SERVER_TAR instead, as it will after the merge.
 # Needs Git, PHP and Docker. It reads preprod's present artifact and two old commits from origin.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -33,6 +35,7 @@ mkdir "$work/installed"
 git -C "$real" archive "$installed:scripts/o2switch" | tar -xf - -C "$work/installed"
 git -C "$real" fetch -q --no-tags --depth=1 --no-filter origin refs/heads/deploy-preprod
 preprod_server=$(git -C "$real" rev-parse --verify --quiet FETCH_HEAD:server || true)
+[[ "${FIRST_SERVER:-preprod}" != own ]] || preprod_server=''
 export GIT_ALLOW_PROTOCOL=file
 
 # CI's side.
@@ -75,6 +78,7 @@ control() { on_host "$php_of_host" "$root/control/deploy.php" "$root/control/con
 cron() {
   on_host bash "$root/control/run.sh" "$php_of_host" poll > "$work/cron.txt" 2>&1 || { tail -n 20 "$root"/logs/*.log; fail "the cron job failed: $(cat "$work/cron.txt")"; }
   [[ ! -s "$work/cron.txt" ]] || fail "cron would mail this to the owner: $(cat "$work/cron.txt")"
+  mail_arrives || fail 'an email did not arrive'
 }
 said() { tr -s '[:space:]' ' ' < "$work/said.txt" | grep -qF -- "$1" || { cat "$work/said.txt"; fail "expected it to say: $1"; }; }
 must() { control "$@" || { cat "$work/said.txt"; tail -n 40 "$root"/logs/*.log; fail "$* failed"; }; }
@@ -131,7 +135,7 @@ healthy() {
 player() { on_host sh -c 'cd "$1" && shift && exec php -d display_errors=stderr "$@"' _ "$root/current" "$PWD/tests/o2switch/player.php" "$1" "$host_address" "${@:2}"; }
 comes_back() { player sign-in "${account[@]}" || fail "$1: the player can't sign in"; }
 mailbox="$work/mail.pem.box"
-emails_to() { grep -ac "^To: $1" "$mailbox" || true; }
+emails_to() { mail_arrives; grep -ac "^To: $1" "$mailbox" || true; }
 # sign_up NAME: the array NAME gets the address and the password.
 sign_up() {
   local -n them=$1
@@ -205,7 +209,7 @@ if [[ -n "$preprod_server" ]]; then
   git -C "$origin" update-ref refs/heads/deploy-preprod "$(git -C "$origin" commit-tree "$tree" -p deploy-preprod -m 'The server that preprod has')"
   echo 'The first release has the server that preprod has now.'
 else
-  echo "Preprod has no server yet, so this commit's own is also the first one."
+  echo "This commit's own server is also the first one."
 fi
 must retry
 [[ "$(tail -n 1 "$work/said.txt")" == "Deployed $(online)" ]] || fail 'its last line must say that it is online'
@@ -231,6 +235,8 @@ fill_in "$settings" MAIL_HOST localhost
 fill_in "$settings" MAIL_PASSWORD "$mail_password"
 sign_up account
 on_host env -C "$root/current" php bin/console app:work > /dev/null 2>&1 || true # The oldest server has no such command.
+rm -f "$root/shared/server/job" # Any other server notes that it ran. Here only the control files count, and these don't start it.
+mail_arrives || fail 'an email did not arrive'
 player confirm "${account[@]}" "$mailbox" || fail 'nobody could confirm the address'
 fill_in "$settings" ACCOUNTS_ENABLED 0
 
