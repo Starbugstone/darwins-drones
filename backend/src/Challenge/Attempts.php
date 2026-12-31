@@ -81,15 +81,15 @@ final class Attempts
             if (!$this->is($id, State::Waiting)) {
                 return;
             }
-            $saved = $this->ofPlayer('NEW App\Challenge\Result(a.outcome, a.hp, a.gates, a.ticks, a.reached)', $attempt['race'], $attempt['player'], State::Saved)[0] ?? null;
+            $saved = $this->ofPlayer('NEW App\Challenge\Result(a.outcome, a.hp, a.gates, a.ms, a.reached)', $attempt['race'], $attempt['player'], State::Saved)[0] ?? null;
             $this->entities->createQuery(<<<'DQL'
                 UPDATE App\Entity\Attempt a
-                SET a.state = :state, a.outcome = :outcome, a.hp = :hp, a.gates = :gates, a.ticks = :ticks, a.reached = :reached, a.verdict = :verdict, a.recording = :recording
+                SET a.state = :state, a.outcome = :outcome, a.hp = :hp, a.gates = :gates, a.ms = :ms, a.reached = :reached, a.verdict = :verdict, a.recording = :recording
                 WHERE a.id = :id
                 DQL)
                 ->setParameter('id', $id, UuidType::NAME)->setParameter('state', State::Asks)->setParameter('verdict', Verdict::of($result, $saved))
                 ->setParameter('outcome', $result->outcome)->setParameter('hp', $result->hp)->setParameter('gates', $result->gates, 'json')
-                ->setParameter('ticks', $result->ticks)->setParameter('reached', $result->reached)->setParameter('recording', $recording, 'blob')->execute();
+                ->setParameter('ms', $result->ms)->setParameter('reached', $result->reached)->setParameter('recording', $recording, 'blob')->execute();
             if (null !== $saved && $result->compareTo($saved) <= 0) {
                 $this->drop($id);
             } elseif ($attempt['closesAt'] <= $now) {

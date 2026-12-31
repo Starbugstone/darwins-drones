@@ -50,7 +50,7 @@ final class OwnData
     /** @return list<array<string, mixed>> the server's own notes about each attempt are left out, because they tell something about the cave */
     private function attempts(Player $player): array
     {
-        $attempts = $this->entities->createQuery('SELECT r.opensAt, a.sentAt, a.drone, a.brain, a.fingerprint, a.state, a.outcome, a.hp, a.gates, a.ticks, a.reached, a.verdict FROM App\Entity\Attempt a JOIN a.race r WHERE a.player = :player ORDER BY a.sentAt')
+        $attempts = $this->entities->createQuery('SELECT r.opensAt, a.sentAt, a.drone, a.brain, a.fingerprint, a.state, a.outcome, a.hp, a.gates, a.ms, a.reached, a.verdict FROM App\Entity\Attempt a JOIN a.race r WHERE a.player = :player ORDER BY a.sentAt')
             ->setParameter('player', $player->getId(), UuidType::NAME)->toIterable();
         $shown = [];
         foreach ($attempts as $attempt) {
@@ -63,7 +63,7 @@ final class OwnData
                 'state' => $attempt['state']->value,
                 // Nothing yet if it hasn't flown.
                 ...null === $attempt['outcome'] ? [] : [
-                    ...(new Result($attempt['outcome'], $attempt['hp'], $attempt['gates'], $attempt['ticks'], $attempt['reached']))->forPlayer(),
+                    ...(new Result($attempt['outcome'], $attempt['hp'], $attempt['gates'], $attempt['ms'], $attempt['reached']))->forPlayer(),
                     'verdict' => $attempt['verdict']->value,
                 ],
             ];

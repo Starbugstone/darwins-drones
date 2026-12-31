@@ -249,7 +249,7 @@ It comes in a later release. These parts are ready for it:
 | Column of `attempt` | Why it stays here |
 | --- | --- |
 | `reached` | How far a failed flight got after its last gate, along the way through the cave. A player who learns it can measure the cave. They only hear [further, not as far or just as far](../docs/monthly-championship.md#two-failed-flights). |
-| `ticks`, `gates` | The exact times. The player gets tenths of a second for a gate, and hundredths for the finish. |
+| `ms`, `gates` | The exact times. The player gets tenths of a second for a gate, and hundredths for the finish. |
 | `recording` | The whole flight, so also the cave |
 
 - **`reached` is a whole number,** in ten-thousandths of a unit. The engine calculates with fractions, and PHP and the database can each write one with another last digit. The same distance would then look further. The engine rounds once, and everything after that is exact.

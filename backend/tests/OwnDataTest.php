@@ -38,7 +38,7 @@ final class OwnDataTest extends EmailTestCase
     private const EXPORTED_DIFFERENTLY = [
         'attempt.race_id' => 'attempts.raceOpensAt',
         'attempt.brain' => 'attempts.brain',
-        'attempt.ticks' => 'attempts.time',
+        'attempt.ms' => 'attempts.time',
         'attempt.gates' => 'attempts.gates',
     ];
     /** And this one says why the export leaves it out. */
@@ -549,12 +549,12 @@ final class OwnDataTest extends EmailTestCase
         // No request can send a brain yet. A finish has a time, a failed flight has a distance, and one hasn't flown yet.
         self::database()->exec("INSERT INTO own_data.race SELECT UNHEX(REPLACE(UUID(), '-', '')), '2027-01-01', '2027-02-01', 'usual' WHERE NOT EXISTS (SELECT 1 FROM own_data.race)");
         foreach ([
-            ['2027-01-10 03:04:05', 'saved', "'finished', 82, '[[1007,100],[2159,82]]', 3132, NULL, 'first', 'the flight'"],
-            ['2027-01-11 03:04:05', 'not_saved', "'destroyed', 0, '[[11,91]]', NULL, 7654321, 'worse', NULL"],
+            ['2027-01-10 03:04:05', 'saved', "'finished', 82, '[[8392,100],[17992,82]]', 26100, NULL, 'first', 'the flight'"],
+            ['2027-01-11 03:04:05', 'not_saved', "'destroyed', 0, '[[92,91]]', NULL, 7654321, 'worse', NULL"],
             ['2027-01-12 03:04:05', 'waiting', 'NULL, NULL, NULL, NULL, NULL, NULL, NULL'],
         ] as [$sent, $state, $flight]) {
             $brain = random_bytes(self::BRAIN_BYTES);
-            self::sql("INSERT INTO attempt (id, race_id, player_id, sent_at, drone, fingerprint, state, brain, outcome, hp, gates, ticks, reached, verdict, recording) SELECT UNHEX(REPLACE(UUID(), '-', '')), race.id, player.id, '$sent', 'pip', '".hash('sha256', "pip\0$brain")."', '$state', ".('not_saved' === $state ? 'NULL' : '0x'.bin2hex($brain)).", $flight FROM race, player WHERE email = '$player->email'");
+            self::sql("INSERT INTO attempt (id, race_id, player_id, sent_at, drone, fingerprint, state, brain, outcome, hp, gates, ms, reached, verdict, recording) SELECT UNHEX(REPLACE(UUID(), '-', '')), race.id, player.id, '$sent', 'pip', '".hash('sha256', "pip\0$brain")."', '$state', ".('not_saved' === $state ? 'NULL' : '0x'.bin2hex($brain)).", $flight FROM race, player WHERE email = '$player->email'");
         }
 
         return $player;

@@ -43,7 +43,7 @@ class Attempt
     public readonly ?array $gates;
 
     #[ORM\Column(nullable: true)]
-    public readonly ?int $ticks;
+    public readonly ?int $ms;
 
     /** No player may ever learn this, not even roughly. */
     #[ORM\Column(nullable: true)]
@@ -67,6 +67,6 @@ class Attempt
         $this->id = Uuid::v4();
         $this->fingerprint = hash('sha256', "$drone\0$brain");
         $this->state = State::Waiting;
-        $this->outcome = $this->hp = $this->gates = $this->ticks = $this->reached = $this->verdict = $this->recording = null;
+        $this->outcome = $this->hp = $this->gates = $this->ms = $this->reached = $this->verdict = $this->recording = null;
     }
 }

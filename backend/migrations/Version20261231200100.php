@@ -26,7 +26,7 @@ final class Version20261231200100 extends AbstractMigration
                 outcome VARCHAR(20) DEFAULT NULL,
                 hp SMALLINT DEFAULT NULL,
                 gates JSON DEFAULT NULL,
-                ticks INT DEFAULT NULL,
+                ms INT DEFAULT NULL,
                 reached INT DEFAULT NULL,
                 verdict VARCHAR(20) DEFAULT NULL,
                 brain MEDIUMBLOB DEFAULT NULL,

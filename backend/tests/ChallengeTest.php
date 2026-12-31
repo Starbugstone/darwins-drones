@@ -295,12 +295,12 @@ final class ChallengeTest extends TestCase
     {
         self::assertSame(
             ['outcome' => 'finished', 'time' => 26.1, 'hp' => 82, 'gates' => [['time' => 8.3, 'hp' => 100], ['time' => 17.9, 'hp' => 82], ['time' => 26.0, 'hp' => 82]]],
-            (new Result(Outcome::Finished, 82, [[1007, 100], [2159, 82], [3131, 82]], ticks: 3132))->forPlayer(),
+            (new Result(Outcome::Finished, 82, [[8392, 100], [17992, 82], [26092, 82]], ms: 26_100))->forPlayer(),
         );
-        self::assertSame(26.09, self::finished(3131)->forPlayer()['time']);
+        self::assertSame(26.09, self::finished(26_092)->forPlayer()['time']);
         self::assertSame(
             ['outcome' => 'timeout', 'time' => null, 'hp' => 40, 'gates' => [['time' => 0.0, 'hp' => 100]]],
-            (new Result(Outcome::Timeout, 40, [[11, 100]], reached: 1_234_567))->forPlayer(),
+            (new Result(Outcome::Timeout, 40, [[92, 100]], reached: 1_234_567))->forPlayer(),
         );
     }
 
@@ -308,15 +308,15 @@ final class ChallengeTest extends TestCase
     #[TestWith([Outcome::Finished, 5, 5])]
     #[TestWith([Outcome::Timeout, 5, null])]
     #[TestWith([Outcome::Destroyed, null, null])]
-    public function testAResultIsEitherAFinishWithATimeOrAFailureWithADistance(Outcome $outcome, ?int $ticks, ?int $reached): void
+    public function testAResultIsEitherAFinishWithATimeOrAFailureWithADistance(Outcome $outcome, ?int $ms, ?int $reached): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        new Result($outcome, 0, [], $ticks, $reached);
+        new Result($outcome, 0, [], $ms, $reached);
     }
 
-    private static function finished(int $ticks, int $hp = 100): Result
+    private static function finished(int $ms, int $hp = 100): Result
     {
-        return new Result(Outcome::Finished, $hp, [[100, 100]], ticks: $ticks);
+        return new Result(Outcome::Finished, $hp, [[100, 100]], ms: $ms);
     }
 
     private static function failed(int $gates, int $reached = 0, int $hp = 0): Result

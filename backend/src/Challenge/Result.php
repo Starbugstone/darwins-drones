@@ -5,16 +5,13 @@ namespace App\Challenge;
 /** How an official flight went, and the order of two of them. The server flew it. A browser never sends one. */
 final readonly class Result
 {
-    /** The engine's. engine-values.test.mjs compares the two. */
-    private const TICKS_PER_SECOND = 120;
-
     public function __construct(
         public Outcome $outcome,
         public int $hp,
-        /** @var list<array{int, int}> the tick and the HP at each gate that she passed in order */
+        /** @var list<array{int, int}> the milliseconds and the HP at each gate that she passed in order */
         public array $gates,
-        /** The tick of the finish. A failed flight has none, because its end would tell how far away a wall is. */
-        public ?int $ticks = null,
+        /** The milliseconds until the finish. A failed flight has none, because its end would tell how far away a wall is. */
+        public ?int $ms = null,
         /**
          * For a failed flight, the furthest point that she reached on the way to the next gate, measured along the
          * middle of the cave. In whole ten-thousandths of a unit, because a fraction can come back from the database
@@ -22,7 +19,7 @@ final readonly class Result
          */
         public ?int $reached = null,
     ) {
-        if ((Outcome::Finished === $outcome) !== (null !== $ticks) || (null === $ticks) === (null === $reached)) {
+        if ((Outcome::Finished === $outcome) !== (null !== $ms) || (null === $ms) === (null === $reached)) {
             throw new \InvalidArgumentException('A finish has a time, and a failed flight has a distance.');
         }
     }
@@ -42,23 +39,18 @@ final readonly class Result
     {
         return [
             'outcome' => $this->outcome->value,
-            'time' => null === $this->ticks ? null : self::seconds($this->ticks, 100),
+            'time' => null === $this->ms ? null : intdiv($this->ms, 10) / 100.0,
             'hp' => $this->hp,
             // Coarser than the finish, because each of these times tells something about the cave.
-            'gates' => array_map(static fn (array $gate): array => ['time' => self::seconds($gate[0], 10), 'hp' => $gate[1]], $this->gates),
+            'gates' => array_map(static fn (array $gate): array => ['time' => intdiv($gate[0], 100) / 10.0, 'hp' => $gate[1]], $this->gates),
         ];
     }
 
     /** @return list<int> compared from the left */
     private function rank(): array
     {
-        return null !== $this->ticks
-            ? [1, -$this->ticks, 0, $this->hp]
+        return null !== $this->ms
+            ? [1, -$this->ms, 0, $this->hp]
             : [0, \count($this->gates), $this->reached, $this->hp];
-    }
-
-    private static function seconds(int $ticks, int $parts): float
-    {
-        return intdiv($ticks * $parts, self::TICKS_PER_SECOND) / $parts;
     }
 }
