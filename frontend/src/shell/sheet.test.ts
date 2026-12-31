@@ -150,6 +150,22 @@ it('takes no press for a moment after it opens, or after another panel takes its
   close()
 })
 
+it('takes a press at once when a larger window puts the panel beside the cave', async () => {
+  const { open, clock, settled, guard, event, opens, press, close } = guarded()
+  await opens()
+  clock.pass(2000)
+  // It's no sheet any more, so nothing has come under the finger.
+  open.value = false
+  await nextTick()
+  clock.pass(100)
+  expect(press()).toBe('taken')
+  expect(settled(event() as never)).toBe(true)
+  const held = Object.assign(event(), { key: 'Enter', repeat: true })
+  guard.onKeydownCapture(held as never)
+  expect(held.preventDefault).not.toHaveBeenCalled()
+  close()
+})
+
 it('knows the second tap of a double tap by its place, and takes one that was meant', async () => {
   const { panel, clock, opens, press, close } = guarded()
   await opens([326, 28])

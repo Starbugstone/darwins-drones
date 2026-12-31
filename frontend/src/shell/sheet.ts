@@ -67,7 +67,8 @@ export function useSheet(open: () => boolean, title: Ref<HTMLElement | undefined
   watch(sheet, () => { opened = last }, { flush: 'post' })
   function settled(event: Event) {
     const place = placeOf(event)
-    return still() || !!place && !!opened && Math.hypot(place[0] - opened[0], place[1] - opened[1]) > near
+    // A window that grows puts the panel beside the cave, where it covers nothing.
+    return !open() || still() || !!place && !!opened && Math.hypot(place[0] - opened[0], place[1] - opened[1]) > near
   }
   function press(event: Event) {
     if (settled(event)) return
