@@ -282,6 +282,10 @@ jobs:
       - name: Publish that package to disposable hosts with today's and older scripts
         run: bash tests/o2switch/server-release-test.sh "$RUNNER_TEMP/server/server.tar"
 
+      # Both switches are on in this test only.
+      - name: Install that package on a disposable host with Apache, PHP and MariaDB, and try what can go wrong
+        run: bash tests/o2switch/server-site-test.sh "$RUNNER_TEMP/server/server.tar"
+
   # The one result to require for a merge. GitHub counts a skipped required check as passed, so this always runs.
   game:
     if: always()

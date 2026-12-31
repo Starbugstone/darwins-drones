@@ -13,6 +13,7 @@ class SiteDeployer extends ArtifactDeployer
     {
         parent::__construct($config);
         $this->config['url'] = $url; // The test Apache has no certificate; config validation requires https.
+        $this->config['php_bin'] = PHP_BINARY; // The installer may have run beside the test host, which has its own.
     }
 
     protected function run(array $command, bool $capture = false, ?string $cwd = null): string
@@ -20,6 +21,9 @@ class SiteDeployer extends ArtifactDeployer
         if (array_slice($command, 3) === ['remote', 'get-url', 'origin']) return 'https://github.com/Starbugstone/darwins-drones.git';
         return parent::run($command, $capture, $cwd);
     }
+
+    /** The real host can answer from an older release for two minutes. The one in server-host.sh does for two seconds. */
+    protected function healthPause(int $seconds): void { sleep(1); }
 }
 
 umask(0027); // deploy.php's own entry point sets this.

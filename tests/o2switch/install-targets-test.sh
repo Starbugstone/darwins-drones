@@ -7,6 +7,9 @@ trap 'rm -rf -- "$fixture"' EXIT
 export HOME="$fixture"
 php_bin=$(command -v php)
 fail() { echo "FAIL: $*" >&2; exit 1; }
+# The owner compares this ID before installing these files.
+id=$(git rev-parse HEAD:scripts/o2switch)
+grep -qF "$id" docs/deployment.md || fail "docs/deployment.md must name the ID of today's control files, $id"
 for target in preprod production; do
   root="$HOME/apps/darwins-drones-$target"
   if bash scripts/o2switch/install.sh "$target" "$php_bin" >/dev/null 2>&1; then fail 'a missing checkout must be refused'; fi

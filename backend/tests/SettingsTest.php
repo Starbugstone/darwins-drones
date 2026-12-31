@@ -102,6 +102,7 @@ final class SettingsTest extends TestCase
     #[TestWith(["NAME ='marmalade'"])]
     #[TestWith(["THE NAME='marmalade'"])]
     #[TestWith(["NAME='marmalade'jam'"])]
+    #[TestWith(["NAME='marmalade'\u{A0}"])]
     #[TestWith(["NAME='marmalade"])]
     #[TestWith(["NAME=marmalade'"])]
     #[TestWith(['marmalade'])]
@@ -122,6 +123,10 @@ final class SettingsTest extends TestCase
         self::assertStringContainsString($hint, $mistake);
         self::assertStringStartsWith('Line 5 of settings', $later);
         self::assertStringNotContainsString('marmalade', $mistake.$later);
+        if ('two single quotes' === $hint) {
+            // Whoever has done that already needs another idea, for example after pasting from a web page.
+            self::assertStringEndsWith("The value itself can't hold a single quote. If a password has one, choose another password. If the line looks right, type it again.", $mistake);
+        }
     }
 
     /** Symfony ends a line at a lone \r too. What follows would then count, although it looks like part of the note. */
