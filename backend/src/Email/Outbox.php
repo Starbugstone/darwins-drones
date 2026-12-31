@@ -6,6 +6,8 @@ use App\Account\NewPasswords;
 use App\Database\Deadlock;
 use App\Entity\Player;
 use App\Entity\WaitingEmail;
+use App\Http\LimitCounts;
+use App\Http\NotCounted;
 use App\MailAccount;
 use App\MailConnection;
 use App\Settings;
@@ -39,7 +41,7 @@ final class Outbox
     /** After so many, the mail server may be taking none at all. This run tries no other, so that the others don't wait longer because of it. */
     private const REFUSED_IN_A_ROW = 5;
     private const BROKEN = 'The connection to the mail server broke while it took an email.';
-    private const NO_CONNECTION = 'No email can leave. The mail server gives no answer, or it refuses the sign-in. app:check says which.';
+    private const NO_CONNECTION = 'No email can leave. The mail server gives no answer, or it refuses the sign-in. "control server check" says which.';
 
     public function __construct(
         private readonly EntityManagerInterface $entities,
@@ -48,6 +50,7 @@ final class Outbox
         private readonly LinkToken $tokens,
         private readonly NewPasswords $newPasswords,
         #[Target('emails')] private readonly RateLimiterFactoryInterface $limit,
+        private readonly LimitCounts $counts,
     ) {
     }
 
@@ -61,6 +64,9 @@ final class Outbox
         $emails = [...$this->due(WaitingEmail::FOR_PLAYERS), ...$this->due([WaitingEmail::SIGN_UP])];
         if (!$emails) {
             return null;
+        }
+        if (!$this->counts->work()) {
+            throw new NotCounted(); // An email counts only after it was sent. That would be too late to find out.
         }
         $connection = $this->account->connection();
         $limit = $this->limit->create();
@@ -136,9 +142,11 @@ final class Outbox
                 continue;
             }
             [$taken, $inARow[$whose]] = [true, 0];
-            $limit->consume(); // Only now. Otherwise a few addresses that don't exist could use up the hour for everybody.
             // The sign-up can never be confirmed, so it goes as well.
             $player && $email->signUp ? $this->change('DELETE App\Entity\SignUp s WHERE s.id = :id', ['id' => $email->signUp->id]) : $this->remove($email);
+            // Only now. Otherwise a few addresses that don't exist could use up the hour for everybody. If it can't count
+            // anymore, the run ends here, and nobody gets this email twice.
+            $limit->consume();
         }
         $connection->stop();
 

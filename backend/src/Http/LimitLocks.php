@@ -3,6 +3,7 @@
 namespace App\Http;
 
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\Lock\Exception\ExceptionInterface;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\SharedLockInterface;
 use Symfony\Component\Lock\Store\FlockStore;
@@ -16,13 +17,25 @@ final class LimitLocks extends LockFactory
 {
     private const FILES = 100;
 
-    public function __construct(#[Autowire('%kernel.share_dir%/locks')] string $folder)
+    /** Without the parent's, which would need the folder for every request. So the health check would fail over it. */
+    public function __construct(#[Autowire('%kernel.share_dir%/locks')] private readonly string $folder)
     {
-        parent::__construct(new FlockStore($folder));
+    }
+
+    /** Takes a lock and gives it back, as a request does. If another request has it at the moment, it works too. */
+    public function work(): bool
+    {
+        try {
+            $this->createLock('app:check')->acquire();
+
+            return true;
+        } catch (ExceptionInterface) {
+            return false;
+        }
     }
 
     public function createLock(string $resource, ?float $ttl = 300.0, bool $autoRelease = true): SharedLockInterface
     {
-        return parent::createLock((string) (crc32($resource) % self::FILES), $ttl, $autoRelease);
+        return (new LockFactory(new FlockStore($this->folder)))->createLock((string) (crc32($resource) % self::FILES), $ttl, $autoRelease);
     }
 }

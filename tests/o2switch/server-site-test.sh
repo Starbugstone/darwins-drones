@@ -81,6 +81,8 @@ cron() {
   mail_arrives || fail 'an email did not arrive'
 }
 said() { tr -s '[:space:]' ' ' < "$work/said.txt" | grep -qF -- "$1" || { cat "$work/said.txt"; fail "expected it to say: $1"; }; }
+# asks WHAT: waits until a command that runs in the meantime has asked for it.
+asks() { local i; for ((i = 0; i < 300; i++)); do ! grep -qF -- "$1" "$work/said.txt" || return 0; sleep .1; done; return 1; }
 must() { control "$@" || { cat "$work/said.txt"; tail -n 40 "$root"/logs/*.log; fail "$* failed"; }; }
 refuses() {
   local why=$1
@@ -573,6 +575,20 @@ for release in "${older:?No other release with the server is left}" "$newest"; d
   healthy 'another release on LiteSpeed'
   comes_back 'another release on LiteSpeed'
 done
+# The owner deletes a player while accounts are closed, with the two blocks from docs/opening-accounts.md, word for word.
+owners_block() { awk -v title="$1" '$0 == title { found = 1 } found && /^ *```$/ && inside { exit } inside { sub(/^   /, ""); print } found && /^ *```bash$/ { inside = 1 }' docs/opening-accounts.md; }
+fill_in "$settings" ACCOUNTS_ENABLED 0
+{
+  owners_block '## Prepare preprod'
+  owners_block "## Answer someone who can't do it alone"
+  echo "${newcomer[0]}"
+  asks 'To keep it, press Enter' # What comes before the question doesn't count.
+  echo "delete ${newcomer[0]}"
+} | on_host bash > "$work/said.txt" 2>&1 || { cat "$work/said.txt"; fail 'the owner must be able to delete a player'; }
+said '"waitingEmails": []'
+said 'The account is deleted'
+[[ $(host_sql "$database" -e "SELECT COUNT(*) FROM player WHERE email = '${newcomer[0]}'") == 0 ]] || fail 'the player must be gone'
+: > "$work/said.txt" # It showed the owner the address.
 docker pause "$host_db" > /dev/null
 [[ "$(status /)" == 200 && "$(status /api/health)" == 503 ]] || fail 'LiteSpeed must serve the game while the database hangs'
 docker unpause "$host_db" > /dev/null
