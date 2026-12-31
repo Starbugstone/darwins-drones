@@ -6,6 +6,7 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
+import { observeSaves, onWorker } from '../../../../frontend/verification/journey/workers.mjs'
 
 const { chromium } = createRequire(process.env.PLAYWRIGHT_ROOT + '/package.json')('playwright')
 const [address, offline, out] = process.argv.slice(2)
@@ -49,10 +50,11 @@ await context.addInitScript(() => {
     return url
   }
 })
+await observeSaves(context)
 const page = await context.newPage()
 let workers = 0
 let opened = 0
-page.on('worker', () => { workers++ })
+onWorker(page, () => { workers++ })
 page.on('load', () => { opened++ })
 const button = name => page.getByRole('button', { name, exact: true })
 const bot = part => page.getByTestId('bot-' + part)

@@ -205,6 +205,20 @@ Once your bot is open in the tab, the game no longer offers this choice. If a la
 
 The game asks the browser to warn you before you close or reload the tab if your bot has a pending write or an unsaved copy. It does this on every page, including **Workshop**. It also asks if training is running or paused and the worker missed the latest checkpoint. Once training stops, that generation is already lost, so the tab closes without a question. Browsers can close a tab without showing the warning, especially on mobile. Closing the tab loses any progress held only there.
 
+## How the game stores a save
+
+A save at 1,024 pilots takes [about 55 MB](evolution.md#does-a-larger-memory-help). Copying it, computing its checksum and handing it to the browser used to freeze the page for a moment after each generation. A short worker, `frontend/src/bot-store/save.worker.ts`, now does that work:
+
+1. The page starts one worker for each save and sends it the bot's details.
+2. The worker asks for the population in parts of 4 MB. The page keeps its own copy, which the next level needs.
+3. The worker computes the checksum and writes the save in one IndexedDB transaction. That transaction also checks that no other tab has changed or erased the bot.
+4. The worker answers once the browser has committed the save. Only then does the game show **Saved here**.
+5. After its first save, the page looks for the save itself. A browser could give the worker a storage of its own, and a save there would be lost.
+
+A worker can only report that a save is stored. If it can't start, reports a failure, crashes, or stays silent for 15 seconds, the page stops it and stores the save itself. The page's own result is the one you see. If the worker had already stored that same save, the page recognizes it and leaves it as it is. Once the page has stored a save that its worker didn't, it saves without a worker until you reload.
+
+If you close the tab during a save, the browser keeps either the whole new save or the whole one before it.
+
 ## Which saves are compatible
 
 The game stores bot details and checkpoint bytes separately in version 2 of its IndexedDB database. A digest links the bytes to the bot ID, revision, update time, size, plan, seed, progress, and history. The digest excludes the name, look, and visible count in the bot details. Version 1 entries lack the digest. They stay in the browser but can't load or accept new writes.
@@ -223,7 +237,7 @@ A save can pass the browser checks and still fail the engine checks, for example
 
 If you see **This save is incompatible with this version’s game rules**, you can still read the bot's saved history. The game blocks training, renaming, and appearance changes for that bot. In **Bot**, select **Keep inactive and start over…** to set it aside. You can then start a new bot or bring back an older one. The rejected save stays intact.
 
-The storage unit tests simulate failed commits, mismatched records, and conflicting writes. They use a test double for IndexedDB. They do not measure how much space a browser will allow or how long it will retain a save.
+The storage unit tests simulate failed commits, mismatched records, and conflicting writes. They use a test double for IndexedDB. They also run the save worker's code and break it at each step: before it starts, halfway, after the commit, and after another tab erased the bot. They do not measure how much space a browser will allow or how long it will retain a save.
 
 ### What happened to an older save
 

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { filled, forcedBars } from './graphics.mjs'
+import { running } from './workers.mjs'
 import { blocks, layout, memoryCells, parameterCount } from '../../src/brain-data/shape.ts'
 
 // Zero-based. Work out each cell from the start of its block, independently of the
@@ -23,7 +24,7 @@ export async function emptyBrain(page, fr) {
   for (const part of ['identity', 'matrix', 'cell', 'recording', 'now', 'sample']) {
     assert.equal(await network(page, part).count(), 0, 'Stale network ' + part)
   }
-  assert.equal(page.workers().length, 0)
+  assert.equal(running(page).length, 0)
 }
 
 // What a number on screen says, as the Float32 the save holds.

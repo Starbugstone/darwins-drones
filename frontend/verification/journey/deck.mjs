@@ -81,6 +81,8 @@ export async function generation(page) {
 const windows = [[1366, 768], [961, 700], [1280, 500], [1180, 510], [1093, 510], [844, 390], [360, 640], [320, 568]]
 // Windows where the panel opens beside the cave. At 961 px that leaves the strip at its narrowest.
 const besidePanel = windows.slice(0, 2)
+// Here the note about a first champion who flies on has just enough room, then too little.
+const besideComparison = [[1280, 720], [1024, 768]]
 
 // Runs in the page. Lists each control that overlaps another, leaves its bar or, in a pinned dock, is off screen.
 // With larger text a wide, low window scrolls down to its dock, so that one may start below the screen.
@@ -118,6 +120,54 @@ async function crowded() {
   }
 }
 
+// Runs in the page. Under the timeline, a flight names up to three kinds of mark, and before the first flight an empty
+// line holds the timeline's place. The buttons must sit equally low with that line, with no marks and with up to three
+// kinds, or they would move from one flight to the next.
+function buttonTops(words) {
+  const strip = document.querySelector('.strip'), timeline = strip.querySelector('.timeline:not(.waits)'), real = timeline.querySelector('.key')
+  // The copies need the attribute that scopes each component's styles.
+  const make = (tag, className, like, namespace = 'http://www.w3.org/1999/xhtml') => {
+    const el = document.createElementNS(namespace, tag)
+    el.setAttribute([...like.attributes].find(({ name }) => name.startsWith('data-v-')).name, '')
+    if (className) el.className = className
+    return el
+  }
+  const top = () => strip.querySelector('.tools').getBoundingClientRect().top - strip.getBoundingClientRect().top
+  const line = make('div', 'timeline waits', strip), key = make('ul', 'key', timeline), tops = []
+  timeline.before(line)
+  timeline.style.display = 'none'
+  tops.push(top())
+  line.remove()
+  timeline.style.display = ''
+  if (real) real.style.display = 'none'
+  tops.push(top())
+  timeline.append(key)
+  for (const word of words) {
+    const kind = make('li', '', timeline), mark = make('svg', '', timeline, 'http://www.w3.org/2000/svg')
+    Object.assign(mark.style, { width: '1em', height: '1em' })
+    kind.append(mark, word)
+    key.append(kind)
+    tops.push(top())
+  }
+  key.remove()
+  if (real) real.style.display = ''
+  return tops
+}
+
+// Runs in the page. Gives the cave's height without the note about a first champion who flies on, then with it.
+function caveHeights(note) {
+  const early = document.querySelector('.legend .early'), shown = early.querySelector('small'), place = document.createComment('')
+  const height = () => document.querySelector('.cave').getBoundingClientRect().height
+  shown?.replaceWith(place)
+  const heights = [height()], copy = early.appendChild(document.createElement('small'))
+  copy.setAttribute([...document.querySelector('.strip').attributes].find(({ name }) => name.startsWith('data-v-')).name, '')
+  copy.textContent = note
+  heights.push(height())
+  copy.remove()
+  place.replaceWith(...shown ? [shown] : [])
+  return heights
+}
+
 // Tab goes through the strip as it looks: along each row, then down to the next one.
 async function tabOrder(page) {
   const stops = [], problems = []
@@ -144,13 +194,18 @@ async function tabOrder(page) {
 export async function controlsFit(page, run, state, largeText) {
   if (run.fallback) return
   const viewport = page.viewportSize(), started = performance.now(), problems = []
-  let checked = 0
+  let checked = 0, timelines = 0, panels = 0
   async function check([width, height], extra) {
     await page.setViewportSize({ width, height })
     const found = await page.evaluate(crowded)
     const place = width + 'x' + height + extra + ': '
     assert(found.strip >= 10 && found.dock >= 2, place + 'too few controls to check, ' + JSON.stringify(found))
     problems.push(...found.problems.map(problem => place + problem))
+    if (await page.locator('.timeline:not(.waits)').count()) {
+      const tops = await page.evaluate(buttonTops, run.fr ? ['Point franchi', 'Choc', 'Zéro PV'] : ['Checkpoint', 'Impact', 'Out of HP'])
+      if (Math.max(...tops) - Math.min(...tops) > .6) problems.push(place + 'the timeline moves the buttons: ' + tops)
+      timelines++
+    }
     checked++
     return place
   }
@@ -165,19 +220,29 @@ export async function controlsFit(page, run, state, largeText) {
       }
       await page.setViewportSize(viewport)
       // A phone has no button that opens the panel, so only the English journey does this.
-      if (state === 'paused group' && await openers(page).count() && !await page.locator('#deck-panel').isVisible()) {
-        await panel(page, 'results')
-        for (const size of besidePanel) await check(size, text + ' beside the panel')
+      const beside = { 'paused group': besidePanel, comparison: besideComparison }[state]
+      if (beside && await openers(page).count()) {
+        const open = await page.locator('#deck-panel').isVisible()
+        if (!open) await panel(page, 'results')
+        for (const size of beside) {
+          const place = await check(size, text + ' beside the panel')
+          if (state !== 'comparison') continue
+          const [without, noted] = await page.evaluate(caveHeights, 'still flying at the end')
+          if (Math.abs(without - noted) > .6) problems.push(place + 'the note takes ' + (without - noted) + ' px from the cave')
+        }
         await page.setViewportSize(viewport)
-        await closePanel(page)
+        if (!open) await closePanel(page)
+        panels++
       }
     }
   } finally {
     await page.setViewportSize(viewport)
     if (await page.locator('html[data-large]').count()) await largeText(page, run.fr, false)
   }
-  ;(run.controlsFit ??= {})[state] = { windows: checked, ms: Math.round(performance.now() - started), problems }
+  ;(run.controlsFit ??= {})[state] = { windows: checked, timelines, ms: Math.round(performance.now() - started), problems }
   assert.deepEqual(problems, [], 'Crowded controls in the ' + state)
+  if (state === 'comparison') assert.equal(timelines, checked, 'A comparison without a timeline to check')
+  if (!run.fr && state !== 'stopped level') assert.equal(panels, 2, 'No window with an open panel in the ' + state)
 }
 
 // Runs in the page while the erase dialog is open. Its buttons must be on screen before anything scrolls,

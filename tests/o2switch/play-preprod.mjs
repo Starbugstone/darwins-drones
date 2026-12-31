@@ -6,6 +6,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { panel, record } from '../../frontend/verification/journey/deck.mjs'
 import { chooseLegacy } from '../../frontend/verification/journey/guest.mjs'
+import { observeSaves, onWorker } from '../../frontend/verification/journey/workers.mjs'
 
 const { chromium } = createRequire(process.env.PLAYWRIGHT_ROOT + '/package.json')('playwright')
 const [base, root, first, prior, candidate, servedBrains, newBrains] = process.argv.slice(2)
@@ -72,8 +73,9 @@ async function profile(name, check) {
   // The first playable game asks for a worker file. Later games start the worker from their own script.
   const inline = 'Worker from the script'
   const source = worker => worker.url().startsWith('blob:' + base + '/') ? inline : worker.url()
+  await observeSaves(context)
   context.on('page', tab => {
-    tab.on('worker', worker => workers.push(source(worker)))
+    onWorker(tab, worker => workers.push(source(worker)))
     tab.on('pageerror', error => errors.push(error.message))
   })
   context.on('requestfailed', request => errors.push('Failed to load ' + request.url()))
@@ -98,6 +100,7 @@ async function profile(name, check) {
 
   // Count starts even if the worker has already stopped. One worker, and one
   // request if it has its own file, per click across the whole profile, including reloads and other tabs.
+  // The short workers that store a save don't count.
   function checkRequests() {
     assert.deepEqual(errors, [])
     assert.deepEqual(workerRequests, expected.filter(worker => worker !== inline), 'Unexpected training worker fetch')

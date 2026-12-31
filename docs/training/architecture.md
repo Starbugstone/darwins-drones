@@ -13,15 +13,16 @@ flowchart TD
 	V --> R["Rank all pilots"]
 	H --> R
 	R -->|Summary| C["Vue charts"]
-	R -->|Checkpoint| B["Save in this tab"]
-	B --> D["IndexedDB"]
+	R -->|Checkpoint| B["Copy in this tab"]
+	B --> S["Save worker"]
+	S --> D["IndexedDB"]
 ```
 
 *Figure 1. Every pilot flies all three caves. With a visible group, Vue gets selected first-cave tracks and a champion comparison each generation. With zero visible throughout, it gets no group tracks and only the final comparison.*
 
 ## What the worker computes
 
-The [offline build](build.md) includes the JavaScript worker and the Rust engine compiled to WebAssembly, or Wasm. Starting training, resuming a saved level, or starting the next level creates one worker for the session. The **Brain** page starts its own short-lived worker to [read a saved champion](network-inspector.md#where-the-numbers-come-from).
+The [offline build](build.md) includes the JavaScript worker and the Rust engine compiled to WebAssembly, or Wasm. Starting training, resuming a saved level, or starting the next level creates one worker for the session. The **Brain** page starts its own short-lived worker to [read a saved champion](network-inspector.md#where-the-numbers-come-from). Another short worker [stores each save](bot-memory.md#how-the-game-stores-a-save), so that a large population doesn't freeze the page.
 
 Vue sends the plan and waits for each reply before requesting more work. The worker calls `Practice.advance` for up to eight pilots at a time. A batch ends early if the generation ends.
 

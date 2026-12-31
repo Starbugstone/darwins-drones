@@ -1,5 +1,7 @@
 import { incompatible, read, transaction } from './database'
-import { assertGuestWrite, createGuestAccess, markOccupied } from './guest'
+import { createGuestAccess } from './guest'
+import { saveInWorker } from './saver'
+import { checksum, writeBot, type StoredMeta } from './write'
 import type { Config, Snapshot, Stats } from '../types'
 
 type Look = { name: string; palette: string; expression: string; accessory: string }
@@ -22,9 +24,6 @@ export interface BotMeta {
 export interface BotSave extends BotMeta {
   bytes: Uint8Array
 }
-
-// Version 1 entries remain in place, but have no integrity check.
-type StoredMeta = BotMeta & { integrity?: string }
 
 type HistoryEntry = Snapshot & {
   validation?: { seeds: number[]; initial: Stats; champions: { generation: number; stats: Stats }[] }
@@ -50,21 +49,6 @@ function publicMeta({ integrity: _, ...meta }: StoredMeta): BotMeta {
   return meta
 }
 
-// Detect accidental mismatches between stores. Name, look and visibility are editable.
-async function checksum(meta: BotMeta, bytes: Uint8Array): Promise<string> {
-  if (!globalThis.crypto?.subtle) throw new Error('Local bot checkpoint verification unavailable.')
-  const { id, revision, updated, total, seed, generation, done, size, history } = meta
-  const { visible: _, ...plan } = meta.config
-  const header = new TextEncoder().encode(JSON.stringify({
-    id, revision, updated, total, seed, generation, done, size, history, plan,
-  }))
-  const input = new Uint8Array(header.length + bytes.length)
-  input.set(header)
-  input.set(bytes, header.length)
-  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', input))
-  return 'v2:' + Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('')
-}
-
 export async function listBots(): Promise<BotMeta[]> {
   const bots: StoredMeta[] = await transaction(['bots'], 'readonly', tx => read(tx.objectStore('bots').getAll()))
   return bots.map(publicMeta).sort((a, b) => b.updated - a.updated)
@@ -84,51 +68,38 @@ export async function loadBot(id: string): Promise<BotSave | undefined> {
   return { ...publicMeta(meta), bytes }
 }
 
+// Set when the page stored a save that its worker didn't. From then on, this page saves without one.
+let withoutWorker = false
+// Some browsers may give an inline worker a storage of its own. Trust its word once the page has found a save it made.
+let shared = false
+
+async function found({ id, revision, updated }: BotMeta) {
+  const saved: StoredMeta | undefined = await transaction(['bots'], 'readonly', tx => read(tx.objectStore('bots').get(id)))
+    .catch(() => undefined)
+  return saved?.revision === revision && saved.updated === updated
+}
+
+/** The caller must leave the bytes unchanged until this settles. */
 export async function saveBot(bot: BotSave): Promise<BotSave> {
   const name = bot.name.trim().normalize('NFC')
   if (!name || [...name].length > 24 || /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u.test(bot.name)) {
     throw new DOMException('Invalid bot name.', 'DataError')
   }
-  // Snapshot before opening storage. Copy only the supplied view, even for a subarray.
-  const bytes = new Uint8Array(bot.bytes)
   const { id, look, revision, total, config, seed, generation, done } = bot
   const history = bot.history.map(compactHistory)
   const meta: BotMeta = structuredClone({
     id, name, look, revision: revision + 1, updated: Date.now(), total, config, seed, generation, done,
-    size: bytes.byteLength, history,
+    size: bot.bytes.byteLength, history,
   })
-  // Web Crypto can yield beyond the active lifetime of an IndexedDB transaction.
-  const integrity = await checksum(meta, bytes)
+  const worker = withoutWorker ? undefined : saveInWorker(meta, bot.bytes)
+  if (worker && await worker && (shared ||= await found(meta))) return { ...meta, bytes: bot.bytes }
 
-  return transaction(['bots', 'checkpoints', 'levels'], 'readwrite', async tx => {
-    // IndexedDB serializes overlapping writers across tabs. Read and write in the same transaction.
-    const bots = tx.objectStore('bots')
-    const previous: StoredMeta | undefined = await read(bots.get(id))
-    // Revision zero may only create a new bot, even after an unavailable list.
-    if (previous ? !revision || previous.revision !== revision : revision !== 0) {
-      throw new DOMException('Bot save conflict. Reload the latest checkpoint.', 'ConflictError')
-    }
-    if (previous && (previous.id !== id || !/^v2:[0-9a-f]{64}$/.test(previous.integrity ?? ''))) {
-      throw incompatible()
-    }
-    const activate = await assertGuestWrite(tx, id, !!previous)
-    try {
-      if (activate) markOccupied(tx, id)
-      // Total minus generation is constant throughout a level, even on resume.
-      if (previous && (previous.seed !== seed || previous.total - previous.generation !== total - generation)) {
-        tx.objectStore('levels').add(previous)
-      }
-      bots.put({ ...meta, integrity })
-      const checkpoints = tx.objectStore('checkpoints')
-      if (previous) checkpoints.put(bytes, id)
-      else checkpoints.add(bytes, id)
-    } catch (error) {
-      // Synchronous exceptions do not automatically roll back earlier queued writes.
-      tx.abort()
-      throw error
-    }
-    return { ...meta, bytes }
-  })
+  // The worker is stopped, but may have stored this save already. writeBot then leaves it as it is.
+  // Copy only the supplied view, even for a subarray.
+  const bytes = new Uint8Array(bot.bytes)
+  await writeBot(meta, bytes)
+  if (worker) withoutWorker = true
+  return { ...meta, bytes }
 }
 
 // A separate library can implement list, load and save without a guest slot.

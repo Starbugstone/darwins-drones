@@ -510,6 +510,11 @@ const t = computed(() => props.lang === 'fr' ? {
   .newest { grid-area: 1 / 2 / span 2; }
   .waiting { grid-area: 1 / 1 / span 2; }
   .deferred { grid-column: 1 / -1; }
+  /* Too narrow to add "still flying at the end" to every result. The note gets its own line, kept free without it. */
+  @container flight (max-width: 53rem) {
+    .early small { flex: 1 0 100%; line-height: .875rem; }
+    .early:not(:has(small)) { padding-bottom: .875rem; }
+  }
 }
 /* A short window has its buttons beside the cave instead of a panel, and the same controls to fit in the strip. */
 @media (min-width: 60.01rem) {
@@ -560,9 +565,9 @@ const t = computed(() => props.lang === 'fr' ? {
 @media (max-width: 60rem) {
   .controls { flex-wrap: wrap; }
   .timeline { order: -1; flex: 1 1 100%; }
-  /* The line under the slider is part of its height here. */
-  .waits { --line: 1.45rem; height: calc(3rem + var(--line)); }
-  @container flight (max-width: 17.5rem) { .waits { --line: 2.75rem; } }
+  /* The line under the slider is part of its height here. Its name differs from --line, the page's border colour. */
+  .waits { --key-line: 1.45rem; height: calc(3rem + var(--key-line)); }
+  @container flight (max-width: 17.5rem) { .waits { --key-line: 2.75rem; } }
   .tools { flex: 1; justify-content: space-between; }
 }
 /* Held upright, the action stays under the thumb. Warnings come right after the cave, where the fixed dock never covers them. */
@@ -586,7 +591,7 @@ const t = computed(() => props.lang === 'fr' ? {
   }
   /* The timeline keeps this height with Larger text, so the cave stays tall enough to keep Pip above the mini-map. */
   .controls { --pad: 4px; }
-  .waits { height: calc(min(3rem, 44px) + var(--line, 0px)); }
+  .waits { height: calc(min(3rem, 44px) + var(--key-line, 0px)); }
 }
 /* Too narrow for the mini-map and three full buttons side by side. */
 @container flight (max-width: 279px) {

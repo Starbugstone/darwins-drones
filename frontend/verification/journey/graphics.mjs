@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { onWorker } from './workers.mjs'
 
 function viewportClip({ x, y, width, height }, viewport) {
   const left = Math.floor(x), top = Math.floor(y)
@@ -194,7 +195,7 @@ export async function checkDisplayPreferences(page, url, evidence) {
   const key = 'darwins-drones.display.v1'
   evidence.workerStarts = 0
   async function open(tab, deny) {
-    tab.on('worker', () => { evidence.workerStarts++ })
+    onWorker(tab, () => { evidence.workerStarts++ })
     await tab.addInitScript(observeDisplayStorage, { key, deny })
     await tab.goto(url)
     await tab.locator('[data-testid=bot-status][data-state=local]').waitFor({ state: 'attached' })

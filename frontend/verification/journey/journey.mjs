@@ -23,6 +23,7 @@ import {
   checkChoices, checkFinishCount, checkLength, checkPausedReplay, checkPlan, checkRecordings, chooseLength, countOf, customChoices,
   observePause, observeRoutes, pendingSeed, planSeed, rateEvidence, repeatSeed, selectedLength, undoReroll,
 } from './routes.mjs'
+import { observeSaves, onWorker, running, saveWorkers } from './workers.mjs'
 import { workshopLayout } from './workshop.mjs'
 
 const [file, out, flag, ...extra] = process.argv.slice(2)
@@ -1236,7 +1237,7 @@ async function inspectReplay(page, { fr }, { inherited = false, earlier = false,
   // The replay ends with the latest champion. Say so beside a first one who flies on.
   const [first, last] = tape.outcomes
   assert.deepEqual(await legend.locator('small').allTextContents(), first.ms > last.ms
-    ? [fr ? 'vole encore quand la rediffusion s’arrête' : 'still flying when the replay ends'] : [])
+    ? [fr ? 'encore en vol à la fin' : 'still flying at the end'] : [])
   const tests = page.locator('.results-panel .versus')
   for (const [i, side] of ['early', 'latest'].entries()) {
     const stats = tests.locator('.' + side)
@@ -1624,7 +1625,7 @@ async function switchGraphics(page, run, worker, pinned, latest) {
     assert.deepEqual(await selectedBot(page), selected)
     assert.deepEqual(await history(page), scores)
     assert(await action(page).and(button(page, fr ? 'Reprendre' : 'Resume')).isVisible())
-    assert(page.workers().length === 1 && page.workers()[0] === worker, 'Paused training worker was replaced')
+    assert(running(page).length === 1 && running(page)[0] === worker, 'Paused training worker was replaced')
   }
   await follow.press('Enter')
   if (!fr) await effects.press('Space')
@@ -2357,7 +2358,8 @@ async function checkpoint(page, fr = false) {
 
 async function finalOutcomes(page, run) {
   const replay = await openReplay(page, run, { inherited: true })
-  return { scores: await history(page), ...replay }
+  // The replay is already playing. Leave out the section it has reached, or two tabs would differ by chance.
+  return { scores: await history(page), ...replay, description: replay.description.replace(/ Screen \d\/\d\.$/, '') }
 }
 
 async function loadedBot(page, expected) {
@@ -2525,7 +2527,7 @@ async function retryList(page, run, first) {
     assert.equal(run.listFault.error, 'InvalidStateError')
     assert(await retry.isEnabled() && await reader.getByTestId('dock-retry').isVisible())
     assert.equal(await action(reader).count(), 0, 'Unknown guest slot permitted training')
-    assert.equal(reader.workers().length, 0)
+    assert.equal(running(reader).length, 0)
     await retry.press('Enter')
     await saved(reader)
     assert.equal(await retry.count(), 0)
@@ -2728,7 +2730,7 @@ async function smallerMemory(page, run, old) {
     assert.equal(await note.innerText(),
       old.name + ' has a bigger memory now, so her training starts from zero. Her name and look are the same. The old bot stays on this device, unchanged.', visit)
     assert.equal(await page.getByRole('alert').count(), 0, 'An old bot reads like an error')
-    assert.equal(page.workers().length, 0)
+    assert.equal(running(page).length, 0)
     await openPanel(page, 'bot')
     assert.equal(await bot(page, 'memory').getAttribute('data-slot'), 'empty')
     assert.equal(await bot(page, 'current').or(bot(page, 'chooser')).count(), 0)
@@ -2762,7 +2764,7 @@ async function smallerMemory(page, run, old) {
 async function fullStorage(page, run, old, kept) {
   const tab = await page.context().newPage()
   const local = run.fullStorage = { jobs: [], workerStarts: 0 }
-  tab.on('worker', () => { local.workerStarts++ })
+  onWorker(tab, () => { local.workerStarts++ })
   try {
     await tab.addInitScript(fillBotStorage)
     await tab.goto(url)
@@ -2824,7 +2826,7 @@ async function deniedStorage(page, run, savedBot) {
   assert(before)
   const tab = await page.context().newPage()
   const local = run.tabOnly = { fr: true, jobs: [], workerStarts: 0 }
-  tab.on('worker', () => { local.workerStarts++ })
+  onWorker(tab, () => { local.workerStarts++ })
   try {
     await tab.addInitScript(denyBotStorage)
     await tab.goto(url)
@@ -2888,7 +2890,7 @@ async function refusedStorage(page, run, savedBot) {
     const tab = await page.context().newPage()
     const local = { fr, by, error, jobs: [], workerStarts: 0 }
     run.refused.push(local)
-    tab.on('worker', () => { local.workerStarts++ })
+    onWorker(tab, () => { local.workerStarts++ })
     try {
       await tab.addInitScript(refuseBotOpen, { by, error })
       await tab.goto(url)
@@ -3018,7 +3020,7 @@ async function leaveWorkshop(page, run, savedBot) {
 async function journey(page, run) {
   if (run.id !== 'memory') {
     run.workerStarts = 0
-    page.on('worker', () => { run.workerStarts++ })
+    onWorker(page, () => { run.workerStarts++ })
   }
   await page.goto(url)
   await action(page).waitFor()
@@ -3026,7 +3028,7 @@ async function journey(page, run) {
   if (run.id === 'desktop' || run.fr) await shot(page, run, 'landing')
   assert.equal(await page.locator('html').getAttribute('lang'), run.fr ? 'fr' : 'en')
   assert.equal(await page.locator('html[data-reduced]').count(), Number(run.fr))
-  assert.equal(page.workers().length, 0)
+  assert.equal(running(page).length, 0)
   await firstSound(page, flightSound(page, run), () => page.keyboard.press('Tab'))
   assert(await page.locator('.skip:focus-visible').isVisible())
   await page.keyboard.press('Enter')
@@ -3076,6 +3078,9 @@ async function journey(page, run) {
   if (!run.fallback) await refusedStorage(page, run, next)
   await soundRemembered(page, run)
   assert.equal(run.workerStarts, run.jobs.length + run.inspections.length, 'Unexpected worker launch')
+  // A page that had to save by itself starts no more save workers, so this also proves that they work here.
+  run.saveWorkers = saveWorkers(page.context())
+  assert(run.saveWorkers >= run.jobs.length, 'The game saves on the page instead of in a worker')
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Horizontal overflow')
 }
 
@@ -3117,6 +3122,7 @@ async function scenario(id, fr, fallback) {
       blocked(target)
       return route.abort()
     })
+    await observeSaves(context)
     await context.addInitScript(observeRenderer)
     await context.addInitScript(observeScenery)
     await context.addInitScript(observePuffs)

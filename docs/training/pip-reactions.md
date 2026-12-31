@@ -11,7 +11,7 @@ If you named your bot Nova, the portrait shows Nova with the look you gave her.
 | **Group** | The first pilot in the recorded group | Shown |
 | **Compare** | The champion drawn with the solid line | Never shown. Test flights earn no points. |
 
-The replay ends with this pilot's flight. Anyone still flying stops where they are, so they look neither crashed nor finished. In **Compare**, the line under the timeline still gives both results. If the first champion was still flying, it adds **still flying when the replay ends**.
+The replay ends with this pilot's flight. Anyone still flying stops where they are, so they look neither crashed nor finished. In **Compare**, the line under the timeline still gives both results. If the first champion was still flying, it adds **still flying at the end**.
 
 The portrait, the flight, and the sound share one clock. Pause or move **Playback position** and the portrait shows the expression for that moment.
 

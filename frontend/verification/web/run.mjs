@@ -7,6 +7,7 @@ import { createRequire } from 'node:module'
 import { isAbsolute, join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { panel } from '../journey/deck.mjs'
+import { observeSaves, onWorker, saveWorkers } from '../journey/workers.mjs'
 import { checkAdvanced, checkRefused, checkRestored } from './checks.mjs'
 
 const [dist, ...extra] = process.argv.slice(2)
@@ -70,7 +71,8 @@ async function play(files, age, run) {
     if (!/^(?:data|blob):/.test(request.url()) && new URL(request.url()).origin !== site.base) problems.push('Left the site: ' + request.url())
   })
   const engines = []
-  context.on('page', page => page.on('worker', worker => engines.push(worker.url())))
+  await observeSaves(context)
+  context.on('page', page => onWorker(page, worker => engines.push(worker.url())))
   const steps = {}
   let seen = 0
   // Run one part of the visit and keep the requests it made.
@@ -232,6 +234,8 @@ async function tour({ page, site, step, steps, engines }) {
   assert.equal(engines.length, 5, 'Each level and inspection must start one worker: ' + engines)
   assert.equal(new Set(engines).size, 5, 'A worker was used twice')
   assert(engines.every(url => url.startsWith('blob:' + site.base + '/')), 'A worker came from elsewhere: ' + engines)
+  // The page starts no more of them once it has to save by itself.
+  assert.equal(saveWorkers(page.context()), 3, 'Each level must store its save in a worker')
   return bot
 }
 
