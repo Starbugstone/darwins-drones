@@ -861,10 +861,11 @@ async function playFromTimeline(page, run) {
 async function tapIntoFreeze(page, [x, y], freeze) {
   const client = await page.context().newCDPSession(page)
   await page.evaluate(freeze => {
-    const { actions, clicks } = window.frozen = { actions: document.querySelector('.actions'), clicks: [] }
+    const clicks = [], actions = document.querySelector('.actions'), heard = new AbortController()
+    window.frozen = { clicks, heard }
     addEventListener('click', event => {
       clicks.push({ late: Math.round(performance.now() - event.timeStamp), on: event.target.closest('button')?.innerText })
-    }, { capture: true })
+    }, { capture: true, signal: heard.signal })
     const observer = new MutationObserver(() => {
       observer.disconnect()
       const from = performance.now()
@@ -879,7 +880,12 @@ async function tapIntoFreeze(page, [x, y], freeze) {
   }
   await page.waitForFunction(() => window.frozen.clicks.length === 2)
   await client.detach()
-  return page.evaluate(() => window.frozen.clicks[1])
+  return page.evaluate(() => {
+    const { clicks, heard } = window.frozen
+    heard.abort()
+    delete window.frozen
+    return clicks[1]
+  })
 }
 
 // Do this before visiting Record or seeking. Playwright can scroll a tap

@@ -147,6 +147,21 @@ it('stays where the player scrolled when they come back from another tab or wind
   expect(scrollIntoView).toHaveBeenCalledOnce()
 })
 
+it('knows a control that it reaches again after the browser took the focus without a word', () => {
+  const control = page.activeElement
+  scrollTo(40)
+  // Turned off while it has the focus, it loses it. Some browsers don't report that.
+  page.activeElement = { matches: () => false }
+  sizes!()
+  page.activeElement = control
+  page.dispatchEvent(new Event('focusin'))
+  // The browser brings it into view, and the page changes before it says so.
+  scroll = place + 257 - 568
+  place += 30
+  scrollTo(scroll + 1)
+  expect(scrollIntoView).toHaveBeenCalledOnce()
+})
+
 it('never moves another page, where Training goes on without its bar', () => {
   setProperty.mockClear()
   // Taken out of the document, it has no size and stands nowhere.

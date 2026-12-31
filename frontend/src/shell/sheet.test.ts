@@ -25,9 +25,15 @@ const page = {
   body, activeElement: body as Part, buttons: {} as Record<string, Part>, main: undefined as Part | undefined,
   getElementById: (id: string) => page.buttons[id] ?? null,
   querySelector: (selector: string) => selector.startsWith('.dock .actions') ? page.main ?? null : null,
+  /** The buttons of the calm screen, as [left, top, right, bottom]. */
+  covered: [] as number[][],
+  querySelectorAll: (selector: string) => {
+    expect(selector).toBe('.dock :is(a, button), #open-flight')
+    return page.covered.map(([left, top, right, bottom]) => ({ getBoundingClientRect: () => ({ left, top, right, bottom }) }))
+  },
 }
 beforeEach(() => {
-  Object.assign(page, { activeElement: body, buttons: { 'open-plan': new Part('Plan'), 'open-menu': new Part('Menu') }, main: new Part('Start training') })
+  Object.assign(page, { covered: [], activeElement: body, buttons: { 'open-plan': new Part('Plan'), 'open-menu': new Part('Menu') }, main: new Part('Start training') })
   vi.stubGlobal('document', page)
 })
 afterEach(() => vi.unstubAllGlobals())
@@ -101,8 +107,8 @@ it('leaves the focus with whatever the player pressed to close the sheet', async
 })
 
 /** A sheet that opens at 1000 ms, and what it does with a press. */
-function guarded() {
-  const open = ref(false), panel = ref('open-plan'), scope = effectScope(), clock = useClock()
+function guarded(mounted = false) {
+  const open = ref(mounted), panel = ref('open-plan'), scope = effectScope(), clock = useClock()
   const { guard, settled } = scope.run(() => useSheet(() => open.value, shallowRef(), () => panel.value))!
   type Place = [x: number, y: number]
   const event = (place?: Place) => ({ detail: place ? 1 : 0, clientX: place?.[0] ?? 0, clientY: place?.[1] ?? 0, preventDefault: vi.fn(), stopPropagation: vi.fn() })
@@ -110,7 +116,7 @@ function guarded() {
     open, panel, clock, settled, guard, event,
     /** What opens the sheet. A key or a link has no place. */
     async opens(place?: Place, way = 'click') {
-      browser.dispatchEvent(Object.assign(new Event(way), way === 'click' ? { detail: place ? 1 : 0, clientX: place?.[0], clientY: place?.[1] } : {}))
+      browser.dispatchEvent(Object.assign(new Event(way), way === 'click' ? { detail: place ? 1 : 0, clientX: place?.[0] ?? 0, clientY: place?.[1] ?? 0 } : {}))
       open.value = true
       await nextTick()
     },
@@ -136,7 +142,7 @@ it('takes no press for a moment after it opens, or after another panel takes its
   expect(held.preventDefault).not.toHaveBeenCalled()
   open.value = true
   await nextTick()
-  const after = [100, settling, settling + 1].map(gap => {
+  const after = [100, settling - 1, settling].map(gap => {
     clock.to(1100 + gap)
     return [press(), settled(event() as never)]
   })
@@ -193,6 +199,50 @@ it.each([['a key', 'click'], ['Back or Forward', 'popstate']])('takes no tap at 
   await opens(undefined, way)
   clock.pass(120)
   expect(press([300, 600])).toBe('stopped')
+  close()
+})
+
+it.each([150, 250, 400])('takes no tap that was meant for a button under the sheet, %i ms after it opened', async gap => {
+  const { clock, opens, press, close } = guarded()
+  // Plan, and then Brain two doors further. A goal of the plan lies there now.
+  page.covered = [[12, 680, 117, 724], [243, 680, 348, 724], [0, 0, 0, 0]]
+  await opens([64, 702])
+  clock.pass(gap)
+  expect(press([295, 702])).toBe('stopped')
+  expect(press([244, 681])).toBe('stopped')
+  // Between those buttons, a goal is all that anyone can mean.
+  expect(press([180, 702])).toBe('taken')
+  expect(press([295, 300])).toBe('taken')
+  clock.pass(settling - gap)
+  expect(press([295, 702])).toBe('taken')
+  close()
+})
+
+it('measures the way between two taps on the glass, also on a page that is zoomed in', async () => {
+  const { clock, opens, press, close } = guarded()
+  const view = (scale: number, offsetLeft = 0, offsetTop = 0) => vi.stubGlobal('visualViewport', { scale, offsetLeft, offsetTop })
+  view(3, 100, 200)
+  await opens([130, 230])
+  clock.pass(120)
+  // 40 px of the page are 120 px for the finger. 20 px are 60.
+  expect(press([170, 230])).toBe('taken')
+  expect(press([150, 230])).toBe('stopped')
+  // The player moved the zoomed page. The same place on the glass is another one on the page.
+  view(3, 180, 200)
+  expect(press([210, 230])).toBe('stopped')
+  close()
+})
+
+it('counts the half second for a sheet that is open as soon as its page appears', async () => {
+  // Your bot in the menu of another page. Training opens for the first time, with the sheet under the finger.
+  browser.dispatchEvent(Object.assign(new Event('click'), { detail: 1, clientX: 180, clientY: 140 }))
+  const { clock, press, close } = guarded(true)
+  await nextTick()
+  clock.pass(120)
+  expect(press([180, 140])).toBe('stopped')
+  expect(press([180, 400])).toBe('taken')
+  clock.pass(settling)
+  expect(press([180, 140])).toBe('taken')
   close()
 })
 

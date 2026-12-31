@@ -39,7 +39,7 @@ async function openPlan() {
   return { press, pressed, closed, part }
 }
 
-it.each([120, 200, 220, 300, settling])('gives nothing in a sheet the second tap on its button, %i ms later', async gap => {
+it.each([120, 200, 220, 300, settling - 1])('gives nothing in a sheet the second tap on its button, %i ms later', async gap => {
   const { press, pressed, closed } = await openPlan()
   for (const name of ['goal', 'sheet-close']) for (const type of ['mousedown', 'click']) expect(press(name, type, 1000 + gap).defaultPrevented).toBe(true)
   press('sheet-shade', 'click', 1000 + gap)
@@ -49,7 +49,7 @@ it.each([120, 200, 220, 300, settling])('gives nothing in a sheet the second tap
 })
 
 it('takes every press after that moment, but no key that is held down', async () => {
-  const { press, pressed, closed } = await openPlan(), later = 1001 + settling
+  const { press, pressed, closed } = await openPlan(), later = 1000 + settling
   for (const type of ['mousedown', 'click']) expect(press('goal', type, later).defaultPrevented).toBe(false)
   expect(pressed).toHaveBeenCalledTimes(2)
   expect(press('goal', 'keydown', later, { key: 'Enter' }).defaultPrevented).toBe(false)

@@ -167,14 +167,20 @@ it('keeps the menu open when its button is tapped twice, and closes it with a la
   let sheet!: ReturnType<typeof usePanel>
   const app = renderer.createApp({ setup() { sheet = usePanel(ref(true)); return () => null } }).use(router), clock = useClock()
   app.mount(new Item())
-  await sheet.toggleMenu()
+  // The browser takes a moment for its steps too.
+  const toggle = async () => {
+    const done = sheet.toggleMenu()
+    await vi.advanceTimersByTimeAsync(10)
+    await done
+  }
+  await toggle()
   for (const gap of [120, 180]) {
     clock.pass(gap)
-    await sheet.toggleMenu()
+    await toggle()
     expect(entries()).toEqual(['/', '/?panel=menu'])
   }
   clock.pass(201)
-  await sheet.toggleMenu()
+  await toggle()
   expect(entries()).toEqual(['/'])
   app.unmount()
   clock.restore()

@@ -133,8 +133,9 @@ watch(pageKey, async (_, previous) => {
     </nav>
     <div v-if="compact" class="tools">
       <SoundButton class="round" :lang />
+      <!-- A press on it keeps the focus in the open menu, so closing can hand it back. -->
       <button id="open-menu" type="button" class="round" :aria-label="t.menu" :title="t.menu" :aria-expanded="menu" aria-haspopup="dialog"
-        @click="toggleMenu"><Icon name="menu" /></button>
+        @mousedown="menu && $event.preventDefault()" @click="toggleMenu"><Icon name="menu" /></button>
     </div>
     <div v-else class="tools">
       <div class="languages wide" role="group" :aria-label="t.language">

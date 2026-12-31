@@ -27,6 +27,8 @@ export function useBottomBar(bar: Ref<HTMLElement | undefined>) {
     const check = () => {
       // Training stays alive behind the other pages, and its bar leaves the document. Nothing can be behind it then.
       if (!element.offsetHeight) return
+      // A control that is turned off loses the focus, and some browsers don't report that.
+      leave()
       if (told !== element.offsetHeight) page.style.setProperty('--bar', (told = element.offsetHeight) + 'px')
       const control = document.activeElement
       // The bar can't cover its own buttons, which have no margin.

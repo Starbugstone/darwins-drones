@@ -9,12 +9,20 @@ let count = 0
 // What someone means to press right after opening a sheet is further away.
 const near = 64
 type Place = readonly [number, number]
-/** Where a finger or a mouse pressed. A key or a screen reader can press without a place. */
-const placeOf = (event: Event): Place | undefined => {
+/** Where a finger or a mouse pressed, on the page and on the glass. The two differ on a page that is zoomed in.
+ * A key or a screen reader can press without a place. */
+function placeOf(event: Event): { page: Place; glass: Place } | undefined {
   const { detail, clientX, clientY } = event as MouseEvent
-  return detail ? [clientX, clientY] : undefined
+  if (!detail) return
+  const { scale = 1, offsetLeft = 0, offsetTop = 0 } = globalThis.visualViewport ?? {}
+  return { page: [clientX, clientY], glass: [(clientX - offsetLeft) * scale, (clientY - offsetTop) * scale] }
 }
-let last: Place | undefined
+/** Whether a button of the calm screen lies there, under the sheet. A quick tap was most likely meant for it. */
+const covers = ([x, y]: Place) => [...document.querySelectorAll('.dock :is(a, button), #open-flight')].some(button => {
+  const { left, top, right, bottom } = button.getBoundingClientRect()
+  return x >= left && x < right && y >= top && y < bottom
+})
+let last: ReturnType<typeof placeOf>
 // Before the press opens anything. Back and Forward open a sheet without a press.
 if (typeof window !== 'undefined') for (const way of ['click', 'popstate']) window.addEventListener(way, event => { last = placeOf(event) }, true)
 
@@ -23,8 +31,9 @@ const inSheet = (element: Element | null) => !!element?.closest('.sheet')
 /** Moves the focus into a sheet when it opens and back to its button when it closes.
  * `home` is that button's id, for a sheet that opened by its address or for a browser that doesn't focus buttons on tap.
  *
- * It opens right under the finger, so for a moment it takes no second press in the place of the one that opened it. Without
- * both places it takes none at all. Bind `guard` to every sheet, and ask `settled` before a press outside it closes it. */
+ * It opens right under the finger, so for a moment it takes no second press in the place of the one that opened it, and
+ * none that lands on a button it has just covered. Without both places it takes none at all. Bind `guard` to every sheet,
+ * and ask `settled` before a press outside it closes it. */
 export function useSheet(open: () => boolean, title: Ref<HTMLElement | undefined>, home: () => string) {
   let back = '', counted = false
   // Turning a tablet can take an open sheet away with its layout. It would count as open for good.
@@ -62,13 +71,15 @@ export function useSheet(open: () => boolean, title: Ref<HTMLElement | undefined
     }
   }, { immediate: true })
 
-  const sheet = () => 'sheet ' + (open() ? home() : ''), still = useSettled(sheet)
-  let opened: Place | undefined
+  const sheet = () => 'sheet ' + (open() ? home() : ''), still = useSettled(sheet, open())
+  let opened = last
   watch(sheet, () => { opened = last }, { flush: 'post' })
   function settled(event: Event) {
-    const place = placeOf(event)
     // A window that grows puts the panel beside the cave, where it covers nothing.
-    return !open() || still() || !!place && !!opened && Math.hypot(place[0] - opened[0], place[1] - opened[1]) > near
+    if (!open() || still()) return true
+    const place = placeOf(event)
+    if (!place || !opened) return false
+    return Math.hypot(place.glass[0] - opened.glass[0], place.glass[1] - opened.glass[1]) > near && !covers(place.page)
   }
   function press(event: Event) {
     if (settled(event)) return
