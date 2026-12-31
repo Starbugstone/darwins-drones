@@ -130,6 +130,19 @@ it('closes a sheet with Escape while the focus is in the top bar above it', asyn
   page.close()
 })
 
+it('keeps the focus in the open menu when its button is pressed again', async () => {
+  const page = await open('small'), button = () => page.by('id', 'open-menu')!
+  const stays = () => {
+    const press = new Event('mousedown', { cancelable: true })
+    button().props.onMousedown(press)
+    return press.defaultPrevented
+  }
+  expect(stays()).toBe(false)
+  await page.router.push('/?panel=menu')
+  expect(stays()).toBe(true)
+  page.close()
+})
+
 it.each(['menu', 'plan'])('closes %s with the logo without a step that Back would undo', async name => {
   const page = await open('small')
   await page.router.push('/?panel=' + name)

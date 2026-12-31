@@ -1,5 +1,6 @@
 import { computed, ref, watch, type Ref } from 'vue'
 import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
+import { useSettled } from './settled'
 
 export const panels = ['plan', 'results', 'bot'] as const
 export type Panel = typeof panels[number]
@@ -65,10 +66,11 @@ export function usePanel(compact: Ref<boolean>) {
   function clearFor(news: () => boolean) {
     watch(news, now => { if (now && compact.value && panel.value) void hide() })
   }
-  return {
-    panel, clearFor,
-    menu: computed(() => compact.value && asked.value === 'menu'),
-    open: computed(() => compact.value && !!asked.value),
-    show, hide,
+  const menu = computed(() => compact.value && asked.value === 'menu'), settled = useSettled(() => 'menu ' + menu.value)
+  /** Its button stays in reach beside the sheet. The second tap of a double tap would close it again. */
+  async function toggleMenu() {
+    if (!menu.value) await show('menu')
+    else if (settled()) await hide()
   }
+  return { panel, clearFor, menu, open: computed(() => compact.value && !!asked.value), show, hide, toggleMenu }
 }

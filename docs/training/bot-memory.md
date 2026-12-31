@@ -112,7 +112,7 @@ A generation counts toward this limit when the tab receives its checkpoint. A su
 
 ## How to return to a level
 
-**Pause training** keeps the session in the tab. **Resume** continues it. Pausing creates no checkpoint. **Stop** ends the run and discards any unfinished generation. When these buttons change places, the new ones wait half a second before they take a press. A double tap on **Pause training** can't stop a level, and one on **Compare flights** can't start the next. If you stop a new bot before its first checkpoint, **New run** starts over with random brains.
+**Pause training** keeps the session in the tab. **Resume** continues it. Pausing creates no checkpoint. **Stop** ends the run and discards any unfinished generation. When these buttons change places, the new ones wait half a second before they take a press. A double tap on **Pause training** can't stop a level, and one on **Compare flights** can't start the next. On a slow device, the buttons that start or resume a level can wait a little longer, because they replace your pilots or your plan. If you press one too early, it blinks. Press it again. If you stop a new bot before its first checkpoint, **New run** starts over with random brains.
 
 To leave and return to an unfinished level, check the save before closing the tab.
 

@@ -11,7 +11,7 @@ import { useGuestView } from '../shell/guestView'
 import StartOver from '../shell/StartOver.vue'
 import { useBottomBar } from '../shell/bottomBar'
 import { useMoreInside } from '../shell/media'
-import { useSettled } from '../shell/settled'
+import { useSettled, useSurelySettled } from '../shell/settled'
 
 const props = defineProps<{
   config: Config
@@ -179,11 +179,20 @@ const population = computed(() => session.plan?.population ?? props.config.popul
 const measured = computed(() => inProgress(session.snapshot))
 const progress = computed(() => Math.min(total.value, completed.value + measured.value / population.value))
 
-// Next level replaces the pilots for good, and Stop ends the level. Either can appear right where the player has just tapped.
+// Next level, Resume this level and Stop can appear right where the player has just tapped. A level that was stopped can be
+// resumed. But a new one replaces the pilots for good, and a resumed one replaces the rewards that were set for the next.
 // The first save fills the bot's slot while it trains. That moves no button.
-const settled = useSettled(() => session.active || session.canStart || slot.value === 'blocked'
-  ? [session.active || slot.value, session.phase, offered.value, offerComparison.value, interrupted.value].join() : '')
-async function run() {
+const layout = () => session.active || session.canStart || slot.value === 'blocked'
+  ? [session.active || slot.value, session.phase, offered.value, offerComparison.value, interrupted.value].join() : ''
+const settled = useSettled(layout), sure = useSurelySettled(layout), ready = () => session.active ? settled() : sure()
+/** Whether a press may start a level. After one that came too early the button blinks, so the player knows to press again. */
+function starts(event: Event) {
+  const now = sure()
+  if (!now) (event.currentTarget as HTMLElement).animate({ opacity: [.4, 1] }, 300)
+  return now
+}
+async function run(event: Event) {
+  if (session.active ? !settled() : !starts(event)) return
   if (session.phase === 'running') session.pause()
   else if (session.phase === 'paused') session.resume()
   else if (!blocked.value) {
@@ -262,7 +271,7 @@ watch(() => session.phase, async phase => {
           <p>{{ held.why }}</p>
         </div>
         <div v-if="!broken" class="actions">
-          <button v-if="offered" type="button" class="quiet" data-testid="dock-tab-only" @click="settled($event) && playInTab()">{{ t.tabOnly }}</button>
+          <button v-if="offered" type="button" class="quiet" data-testid="dock-tab-only" @click="settled() && playInTab()">{{ t.tabOnly }}</button>
           <button ref="again" type="button" class="launch" data-testid="dock-retry" @click="reopen"><Icon name="restart" />{{ stuck ? t.reload : t.retry }}</button>
         </div>
         <div v-else-if="compact" class="actions"><button type="button" class="launch" data-testid="dock-bot" @click="emit('openBot')">{{ t.openBot }}</button></div>
@@ -293,8 +302,8 @@ watch(() => session.phase, async phase => {
         <slot name="pace" />
         <div class="deed">
         <!-- A press that comes too soon leaves the focus where it was. A key held down presses again and again, whatever button has the focus by then. -->
-        <div ref="actions" class="actions" @mousedown="settled($event) || $event.preventDefault()" @keydown.enter="$event.repeat && $event.preventDefault()">
-          <button v-if="interrupted" ref="resume" class="launch" type="button" data-testid="dock-resume" @click="settled($event) && emit('recover')"><Icon name="play" />{{ t.continue }}</button>
+        <div ref="actions" class="actions" @mousedown="ready() || $event.preventDefault()" @keydown.enter="$event.repeat && $event.preventDefault()">
+          <button v-if="interrupted" ref="resume" class="launch" type="button" data-testid="dock-resume" @click="starts($event) && emit('recover')"><Icon name="play" />{{ t.continue }}</button>
           <button v-if="offerComparison" type="button" :class="interrupted ? 'quiet' : 'launch'" @click="emit('compare')">
             <Icon name="play" />{{ t.compare }}
           </button>
@@ -307,10 +316,10 @@ watch(() => session.phase, async phase => {
             {{ t.fixRewards }}
           </button>
           <!-- Beside Pause on a small screen, a thumb could stop the training by mistake. -->
-          <button v-if="session.active && (!compact || session.phase === 'paused')" class="quiet" type="button" data-testid="training-stop" @click="settled($event) && cancel()">{{ t.cancel }}</button>
+          <button v-if="session.active && (!compact || session.phase === 'paused')" class="quiet" type="button" data-testid="training-stop" @click="settled() && cancel()">{{ t.cancel }}</button>
           <button ref="primary" type="button" :class="offerComparison || interrupted ? 'quiet' : session.phase === 'running' ? 'hold' : 'launch'" data-testid="training-action"
             :data-state="session.memory.status" :aria-describedby="nextLevel ? noticeId : undefined"
-            :disabled="!session.active && blocked" @click="settled($event) && run()">
+            :disabled="!session.active && blocked" @click="run">
             <Icon :name="action === 'pause' ? 'pause' : action === 'again' || action === 'retry' ? 'restart' : 'play'" />
             <span v-if="compact && action === 'start' && !nameless">{{ t.ready }} <bdi>{{ session.name }}</bdi> {{ t.suffix }}</span><template v-else>{{ t[action] }}</template>
           </button>

@@ -1,19 +1,58 @@
-import { watch } from 'vue'
+import { onScopeDispose, watch } from 'vue'
 
 /** Long enough for the second tap of a double tap, or for a finger that was already on its way. */
 export const settling = 500
+/** A page that needs longer than this to answer is frozen, and presses wait behind the freeze. */
+const freeze = 100
+/** A press that waited can still be on its way for this long after the freeze. */
+const late = 300
+/** On a page that froze at once, the new buttons must have been in sight for this long. */
+const seen = 350
+/** How often the page shows that it answers. */
+const beat = 25
 
-/** Whether a press came after the buttons had stood still for a moment. Otherwise a second tap could press the
- * button that has just taken the first one's place. `layout` names what stands there. It's empty while nothing
- * can be pressed, because the first buttons of all took nobody's place. */
-export function useSettled(layout: () => string) {
-  let changed = -Infinity
-  watch(layout, (_, before) => { if (before) changed = performance.now() }, { flush: 'post' })
-  return (event: Event) => {
-    const now = performance.now()
-    // The time of the tap itself counts, because a busy phone may hand it over much later. But never by 2 seconds:
-    // then the browser's two clocks have drifted apart, as Safari's can on a page that stays open.
-    const at = Math.abs(now - event.timeStamp) < 2000 ? Math.min(event.timeStamp, now) : now
-    return at - changed > settling
+/** Whether the buttons have stood still for half a second. Otherwise a second tap could press the button that has just
+ * taken the first one's place. `layout` names what stands there. It's empty while nothing can be pressed, because the
+ * first buttons of all took nobody's place. With `now`, they stand there from the start and may already have come under
+ * a finger.
+ *
+ * It never holds a press back for longer. So a quick tap that waited behind a freeze can count, and this is only for what
+ * the player can undo. */
+export function useSettled(layout: () => string, now = false) {
+  let since = now ? performance.now() : -Infinity
+  watch(layout, (_, before) => { if (before) since = performance.now() }, { flush: 'post' })
+  return () => performance.now() - since >= settling
+}
+
+/** The same for a press that can't be undone. It must have been made after the half second, however long it waited behind
+ * a freeze. On a slow page the buttons need longer, and a press that comes too early is lost.
+ *
+ * A timer keeps watch, because a press can't tell how long it has waited. Its own time would, but in Safari that clock can
+ * drift far from the page's on a page that stays open. */
+export function useSurelySettled(layout: () => string, now = false) {
+  let ripe = 0, wake = 0, last = 0, timer: ReturnType<typeof setTimeout> | undefined
+  /** Any press made after the last turn was made late enough, and no older one can still come. */
+  const ready = () => last >= ripe && last > wake
+  function start() {
+    last = performance.now()
+    ripe = last + settling
+    clearTimeout(timer)
+    timer = setTimeout(() => {
+      ripe = Math.max(ripe, performance.now() + seen)
+      turn()
+    }, beat)
   }
+  function turn() {
+    const time = performance.now(), frozen = time - last > freeze, done = ready()
+    // Presses made too early can wait behind this freeze. Later freezes hold nothing up, or a slow page would never be done.
+    if (frozen && last < ripe) wake = time + late
+    last = time
+    // A press can also come right after the freeze that held it up on its way.
+    timer = done || !frozen && ready() ? undefined : setTimeout(turn, beat)
+  }
+  if (now) start()
+  watch(layout, (_, before) => { if (before) start() }, { flush: 'post' })
+  onScopeDispose(() => clearTimeout(timer))
+  // On a slow page the press can come before a turn that is overdue. It decides as that turn would.
+  return () => timer === undefined || ready() && performance.now() - last > beat
 }

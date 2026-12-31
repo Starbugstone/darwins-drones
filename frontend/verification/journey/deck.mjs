@@ -14,9 +14,9 @@ const sheet = page => page.locator('.sheet:visible')
 // The button that opened each sheet. The bot's is in the menu, so its sheet leads back to the menu's button.
 const doors = { plan: '#open-plan', results: '#open-results', bot: '#open-menu', menu: '#open-menu', flight: '#open-flight' }
 
-/** The training buttons take no press for half a second after others have come in their place, and a sheet takes none
- * for half a second after it opens, so that a player's second tap starts and changes nothing. A script can be as quick
- * as that tap, so it waits here first. */
+/** The training buttons take no press for half a second after others have come in their place. For as long, a new sheet takes
+ * no key, no tap close to the one that opened it and none over a button that it covers. So a player's second tap starts
+ * and changes nothing. A script can be as quick as that tap, so it waits here first. */
 export const settled = () => new Promise(done => setTimeout(done, 600))
 
 /** Closes the sheet over the cave, if there is one. Escape works from the first moment. */
@@ -356,10 +356,11 @@ export async function doubleTaps(page, run) {
     }
     return before
   }
-  const finger = async door => {
-    const { x, y, width, height } = await page.locator(doors[door]).boundingBox()
+  const middle = async selector => {
+    const { x, y, width, height } = await page.locator(selector).boundingBox()
     return [x + width / 2, y + height / 2]
   }
+  const finger = door => middle(doors[door])
   // What a press there would reach, once the sheet is open.
   const reached = point => page.evaluate(([x, y]) => {
     const part = document.elementFromPoint(x, y).closest('.sheet-shade, .sheet label:has(input), .sheet :is(button, input, select, a)')
@@ -412,6 +413,42 @@ export async function doubleTaps(page, run) {
         assert.equal(new URL(page.url()).hash, '#/?panel=' + door, 'The second tap left the sheet: ' + at)
         await deck(page)
       }
+    }
+    // Plan, then quickly another button. That tap was meant for the button, not for the goal that has just covered it.
+    await resize(page, { width: size[0], height: size[1] })
+    await panel(page, 'plan')
+    const covered = await reached(await middle('#open-brain'))
+    assert(covered?.goal >= 0, 'No goal lies over Brain, so this proves nothing: ' + JSON.stringify(covered))
+    await goals.nth(covered.goal ? 0 : 1).tap()
+    await edit(run.fr ? '1,7' : '1.7')
+    const plan = await choices()
+    await deck(page)
+    for (const other of ['#open-brain', doors.results, doors.flight]) for (const gap of [150, 250]) {
+      const [first, second] = [await finger('plan'), await middle(other)]
+      await page.touchscreen.tap(...first)
+      await wait(gap)
+      await page.touchscreen.tap(...second)
+      await wait(300)
+      taps.push({ door: 'plan', other, gap, ...await reached(second) })
+      const at = JSON.stringify(taps.at(-1))
+      assert.deepEqual(await choices(), plan, 'A quick tap on a covered button changed the plan: ' + at)
+      assert.equal(new URL(page.url()).hash, '#/?panel=plan', at)
+      await deck(page)
+    }
+    // A quick tap in another place is meant, and one on Menu itself doesn't close it again.
+    await resize(page, { width: 360, height: 740 })
+    const menu = await finger('menu')
+    await page.touchscreen.tap(...menu)
+    const { x, y, width, height } = await page.getByTestId('menu-bot').boundingBox()
+    await deck(page)
+    for (const [second, opens] of [[menu, 'menu'], [[x + width / 2, y + height / 2], 'bot']]) {
+      await page.touchscreen.tap(...menu)
+      await wait(150)
+      await page.touchscreen.tap(...second)
+      await wait(300)
+      assert.equal(new URL(page.url()).hash, '#/?panel=' + opens, 'Menu and a second tap after 150 ms')
+      assert(await page.locator('.sheet:visible').count(), 'The second tap closed ' + opens)
+      await deck(page)
     }
   } finally {
     await resize(page, { width: size[0], height: size[1] })

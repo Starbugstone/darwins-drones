@@ -38,7 +38,7 @@ const displayOpen = ref(false)
 const compact = useCompact()
 // The other layout has no such popover, so it couldn't say that it closed. The flight would stay silent.
 watch(compact, () => { displayOpen.value = false })
-const { menu, open: sheetOpen, show, hide } = usePanel(compact)
+const { menu, open: sheetOpen, show, hide, toggleMenu } = usePanel(compact)
 const saved = computed(() => saveLabel(session, guest.status, lang.value))
 const main = ref<HTMLElement>()
 const notices = ref<InstanceType<typeof Notices>>()
@@ -133,8 +133,9 @@ watch(pageKey, async (_, previous) => {
     </nav>
     <div v-if="compact" class="tools">
       <SoundButton class="round" :lang />
+      <!-- A press on it keeps the focus in the open menu, so closing can hand it back. -->
       <button id="open-menu" type="button" class="round" :aria-label="t.menu" :title="t.menu" :aria-expanded="menu" aria-haspopup="dialog"
-        @click="menu ? hide() : show('menu')"><Icon name="menu" /></button>
+        @mousedown="menu && $event.preventDefault()" @click="toggleMenu"><Icon name="menu" /></button>
     </div>
     <div v-else class="tools">
       <div class="languages wide" role="group" :aria-label="t.language">

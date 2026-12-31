@@ -5,6 +5,7 @@ import { h, nextTick, ref, ssrContextKey } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { startTraining } from '../runtime'
 import { useSession } from '../session'
+import { useClock } from '../shell/testClock'
 import { defaultConfig, type Lang } from '../types'
 import { useBrowserTemplate } from '../workshop/browserTemplate'
 import { Item, renderer } from '../workshop/testPage'
@@ -456,7 +457,7 @@ it.each([['en', 'Teach Pip to fly'], ['fr', 'Entraînez Pip']] as const)('gives 
 async function pressable(compact: boolean) {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   vi.stubGlobal('document', { activeElement: undefined, body: undefined })
-  const clock = vi.spyOn(performance, 'now').mockReturnValue(1000), comparing = ref(false), recover = vi.fn(), root = new Item()
+  const clock = useClock(), comparing = ref(false), recover = vi.fn(), blinks = vi.fn(), root = new Item()
   const app = renderer.createApp({ render: () => h(RunControls, {
     lang: 'en', config: defaultConfig(), comparing: comparing.value, compact, onCompare: () => { comparing.value = true }, onRecover: recover,
   }) })
@@ -465,17 +466,17 @@ async function pressable(compact: boolean) {
   await nextTick()
   const button = (name: string) => root.find(item => item.tag === 'button' && item.content.trim() === name)
   return {
-    root, recover, button,
+    root, recover, button, clock, blinks,
     async press(name: string, time: number) {
-      clock.mockReturnValue(time)
+      clock.to(time)
       const target = button(name)
       expect(target, name).toBeTruthy()
       expect(target!.props.disabled, name + ' looks off').toBeFalsy()
-      target!.props.onClick({ timeStamp: time })
+      target!.props.onClick({ currentTarget: { animate: () => blinks(name) } })
       await nextTick()
       await nextTick()
     },
-    close() { app.unmount(); clock.mockRestore(); vi.unstubAllGlobals() },
+    close() { app.unmount(); clock.restore(); vi.unstubAllGlobals() },
   }
 }
 
@@ -486,19 +487,26 @@ it.each([['a phone', true], ['a computer', false]] as const)('never starts Next 
   const page = await pressable(compact)
   await page.press('Compare flights', 2000)
   expect(page.button('Compare flights')).toBeUndefined()
+  // A slow phone can freeze right then, and hand over the second tap long after it was made.
+  page.clock.freeze(2600)
+  await page.press('Next level', performance.now())
+  expect(start).not.toHaveBeenCalled()
   // An ignored press doesn't move the focus to Next level either.
-  const focuses = (timeStamp: number) => {
-    const press = { timeStamp, preventDefault: vi.fn() }
-    vi.mocked(performance.now).mockReturnValue(timeStamp)
+  const focuses = () => {
+    const press = { preventDefault: vi.fn() }
     page.root.find(item => item.props.class === 'actions')!.props.onMousedown(press)
     return !press.preventDefault.mock.calls.length
   }
-  expect([2150, 2600].map(focuses)).toEqual([false, true])
   // Next level now stands where the finger is.
-  for (const time of [2150, 2300, 2450]) await page.press('Next level', time)
+  for (const time of [4700, 4850, 4950]) await page.press('Next level', time)
+  expect(focuses()).toBe(false)
   expect(start).not.toHaveBeenCalled()
-  await page.press('Next level', 2600)
+  // It says so each time.
+  expect(page.blinks.mock.calls).toEqual(Array(4).fill(['Next level']))
+  await page.press('Next level', 5050)
+  expect(focuses()).toBe(true)
   expect(start).toHaveBeenCalledTimes(1)
+  expect(page.blinks).toHaveBeenCalledTimes(4)
   page.close()
 })
 
@@ -515,6 +523,41 @@ it.each([['a phone', true], ['a computer', false]] as const)('neither stops nor 
   expect(resume).not.toHaveBeenCalled()
   await page.press('Stop', 2600)
   expect(cancel).toHaveBeenCalledTimes(1)
+  expect(page.blinks).not.toHaveBeenCalled()
+  page.close()
+})
+
+it.each([['a phone', true], ['a computer', false]] as const)('never resumes a level with the second tap on Compare flights on %s', async (_, compact) => {
+  // The level that was stopped would bring back its own rewards, in place of those set for the next one.
+  const session = selectBot(false)
+  session.phase = 'cancelled'
+  session.snapshot = { generation: 4, comparison: {} } as never
+  const page = await pressable(compact)
+  await page.press('Compare flights', 2000)
+  expect(page.button('Compare flights')).toBeUndefined()
+  page.clock.freeze(600)
+  await page.press('Resume this level', performance.now())
+  await page.press('Resume this level', performance.now() + 150)
+  expect(page.recover).not.toHaveBeenCalled()
+  expect(page.blinks.mock.calls).toEqual(Array(2).fill(['Resume this level']))
+  await page.press('Resume this level', performance.now() + 500)
+  expect(page.recover).toHaveBeenCalledTimes(1)
+  page.close()
+})
+
+it.each(['Stop', 'Resume', 'Pause training'])('takes %s after half a second, also on a page that keeps freezing', async name => {
+  const session = selectBot(false), pressed = vi.fn()
+  for (const way of ['cancel', 'resume', 'pause'] as const) session[way] = pressed
+  session.phase = 'done'
+  const page = await pressable(false)
+  session.phase = name === 'Pause training' ? 'running' : 'paused'
+  await nextTick()
+  // One freeze right at the change, and one just before the press.
+  page.clock.freeze(300)
+  page.clock.pass(50)
+  page.clock.freeze(200)
+  await page.press(name, performance.now())
+  expect(pressed).toHaveBeenCalledTimes(1)
   page.close()
 })
 

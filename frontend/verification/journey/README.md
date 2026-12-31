@@ -35,9 +35,9 @@ The phone run also checks the calm screen itself.
 | `phoneSheets` | Plan, Results, the flight options and Menu open while training goes on, and a generation completes behind each one. Nothing under a sheet can be pressed. Back, Escape, the cross and a tap outside it each close a sheet, return the focus to its button and leave the address as it was. | `sheets` |
 | `impatientTaps` | With the processor slowed six times, a second tap 30 to 180 ms after the first closes the sheet once. It never leaves the game, and the training goes on. | `impatientTaps` |
 | `focusInView` | With larger text, at 360 by 740, 360 by 640, 320 by 568 and 800 by 600 px, Tab never stops behind the buttons at the bottom, also when the text changes its size after the focus has arrived. The picture stays in its place in the cave. | `focusInView` |
-| `doubleTaps` | A second tap 120 to 300 ms after **Plan** lands on a goal, one after the flight options on the cross, and one after **Results** on a link to **Profile**. The goal, a reward set by hand and the sheet stay as they are. | `doubleTaps` |
+| `doubleTaps` | A second tap 120 to 300 ms after **Plan** lands on a goal, one after the flight options on the cross, and one after **Results** on a link to **Profile**. A tap on **Brain**, **Results** or the flight options 150 or 250 ms after **Plan** lands on the sheet that has just covered them. The goal, a reward set by hand and the sheet stay as they are. A second tap on **Menu** leaves it open, and a quick tap on **Your bot** counts. | `doubleTaps` |
 | `phoneMarks` | A tap on a mark goes to its exact time, lights up its word and says it to a screen reader. | `mark` |
-| `phonePlayback` | Play and the camera button leave the page in place, and the controls stay within reach. A second tap 150 ms after **Compare flights** lands on **Next level** and starts nothing. | `phonePlayback` |
+| `phonePlayback` | Play and the camera button leave the page in place, and the controls stay within reach. A second tap 150 ms after **Compare flights** lands on **Next level** and starts nothing, also when the page froze for 2.6 seconds in between. | `phonePlayback` |
 | `stopTrial` | A second tap 150 ms after **Pause** lands on **Stop** and leaves the level paused. | |
 
 A reload with Plan open must show Plan again. Closing it must then stay in the game.
