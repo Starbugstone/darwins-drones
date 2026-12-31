@@ -211,7 +211,7 @@ async function train(page) {
     await choice(page)
     action = page.getByTestId('choice-train')
   }
-  await settled()
+  await settled(page)
   await action.focus()
   const stage = page.locator('.scene')
   if (!visible) assert.equal(await page.locator('.dark-view strong').innerText(), 'Group graphics off')
