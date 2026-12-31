@@ -4,7 +4,7 @@ The repository contains the Rust game engine, its shared Wasm build and a Vue ga
 
 ## What the game is about
 
-The main game is the [monthly challenge](docs/monthly-championship.md): players' bots compete for the fastest finish in one secret cave a month. Training prepares for it. Every plan, screen and guide should lead there, and nothing may show it as open before it is. The [story](docs/story.md) gives a reason to fly. It adds no resources, collecting or survival rules.
+The main game is the [monthly challenge](docs/monthly-championship.md): players' bots compete for the fastest finish in one secret cave a month. Training prepares for it. Every plan, screen and guide should lead there, and nothing may show it as open before it is. Official attempts [run on the server only, and the cave stays hidden until the month ends](docs/monthly-championship.md#the-race-runs-on-the-server-and-the-cave-stays-secret). The [story](docs/story.md) gives a reason to fly. It adds no resources, collecting or survival rules.
 
 ## First development tasks
 
