@@ -68,8 +68,8 @@ describe('browser runs', () => {
   const page = () => join(folder, 'index.html')
   const parityModes = commands.filter(words => words[1] === parity).map(words => words.slice(2))
   const runs = [
-    ...['desktop', 'mobile', 'memory'].map(mode => [journey, mode, () => [page(), join(folder, mode), '--only=' + mode]]),
-    [journey, 'all', () => [page(), join(folder, 'all'), '--memory'], [stock, stock, fallback, stock]],
+    ...['desktop', 'mobile', 'memory', 'vertical'].map(mode => [journey, mode, () => [page(), join(folder, mode), '--only=' + mode]]),
+    [journey, 'all', () => [page(), join(folder, 'all'), '--memory'], [stock, stock, fallback, stock, stock]],
     [performance, 'default', () => [page()]],
     [performance, 'phone', () => [page(), '--mobile']],
     ...['workshop', 'profile', 'replay'].map(mode =>

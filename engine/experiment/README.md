@@ -131,7 +131,9 @@ gap is ever narrower than 3.5 units, and Pip is 2.5 wide.
 
 Easy rooms lead her into each new direction. Their ways back and down slope, and
 where a wall turns towards her it follows an arc, so no joint bends by more than
-5 degrees. That keeps a slide free of damage. A cavern has no such arcs, and the
+5 degrees. A slide then costs almost nothing at a calm speed. At 0.1 units per
+tick it's nearly always free. At 0.2 the median loss was 7 HP on the way up and 3
+on the way down, and at 0.3 it was 24 and 54. A cavern has no such arcs, and the
 wall with a spike may keep a sharper corner. Medium and hard shafts, hooks,
 zigzags and halls have square corners and upright walls.
 

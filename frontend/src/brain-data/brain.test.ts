@@ -52,7 +52,7 @@ function reference(kind: 'first' | 'previous') {
   return { kind, weights, sigma }
 }
 
-it('preserves all widened Float32 values and immutable layout data for both supported generators', () => {
+it('preserves all widened Float32 values and immutable layout data for every supported generator', () => {
   const expected = champion()
   expected.weights[1] = -0
   const json = JSON.stringify(expected).replace(',0,', ',-0.0,')
@@ -66,6 +66,13 @@ it('preserves all widened Float32 values and immutable layout data for both supp
   }
   const bot = { ...save(), seed: 0, config: { ...config, route: undefined }, total: 8 }
   expect(parseChampion(JSON.stringify(legacy), bot)?.generator).toBe(3)
+
+  const rooms = { ...save(), config: { ...config, route: { version: 5 as const, seed: 39, rooms: 3 } } }
+  const flown = { ...champion(), generator: 5, screens: 3 }
+  expect(parseChampion(JSON.stringify(flown), rooms)?.screens).toBe(3)
+  for (const other of [{ generator: 4 }, { screens: 2 }, { routeSeed: 38 }]) {
+    expect(parseChampion(JSON.stringify({ ...flown, ...other }), rooms)).toBeUndefined()
+  }
 })
 
 it('requires the correct comparison winner and rejects partial or invalid parameters', () => {

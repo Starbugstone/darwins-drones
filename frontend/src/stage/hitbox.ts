@@ -1,9 +1,11 @@
-import type { FlightEvent, Frame, Tape } from '../types'
+import type { Course, FlightEvent, Frame, LevelView } from '../types'
 import { clamp, frameIndex, readPose, type Pose, type View } from './replay'
+import { clearRoomPath, clearRoomPose, roomMask } from './roomGeometry'
 
 // The round reference chassis in engine/experiment/src/game/cave.rs.
 export const radius = 1.25
-type Outline = Pick<Tape, 'floor' | 'roof' | 'length'>
+type Corridor = Pick<Course, 'floor' | 'roof' | 'length'>
+export type Outline = Corridor | { level: LevelView }
 
 export function flightRadius(view: View) {
   return Math.abs(view.x(radius) - view.x(0))
@@ -12,6 +14,7 @@ export function flightRadius(view: View) {
 // Cache the actual contour in game coordinates. Joining the two ends of
 // the polylines also clips the markers at the vertical ends of the room.
 export function caveMask(course: Outline) {
+  if ('level' in course) return roomMask(course.level)
   const path = new Path2D()
   for (const [x, y] of course.roof) path.lineTo(x!, y!)
   for (let i = course.floor.length - 1; i >= 0; i--) {
@@ -58,6 +61,7 @@ function clears(edge: number[][], x: number, y: number, side: number, limit: num
 }
 
 function fits(course: Outline, x: number, y: number, measured = false) {
+  if ('level' in course) return clearRoomPose(course.level, x, y, radius)
   const limit = measured && x >= 256 ? lateClearance2 : clearance2
   return x >= radius && x <= course.length - radius && clears(course.floor, x, y, 1, limit) &&
     clears(course.roof, x, y, -1, limit)
@@ -85,6 +89,11 @@ function clearPath(edge: number[][], side: number, from: Pose, x: number, y: num
     if ((u - f * dx) ** 2 + (v - f * dy) ** 2 < clearance2) return false
   }
   return true
+}
+
+function fitsBetween(course: Outline, from: Pose, x: number, y: number) {
+  if ('level' in course) return clearRoomPath(course.level, [from.x, from.y], [x, y], radius)
+  return clearPath(course.floor, 1, from, x, y) && clearPath(course.roof, -1, from, x, y)
 }
 
 // Use corrected contacts as extra position samples. The sensor index and
@@ -122,8 +131,7 @@ export function readFlightPose(out: Pose, track: Frame[] | number[][], ms: numbe
     ;[out.x, out.y, out.angle] = hit.pose
   }
   if (!smooth || !recorded || from === ms || end - start > 200) return
-  if (!fits(course, out.x, out.y, true) || !fits(course, x, y, true) ||
-      !clearPath(course.floor, 1, out, x, y) || !clearPath(course.roof, -1, out, x, y)) return
+  if (!fits(course, out.x, out.y, true) || !fits(course, x, y, true) || !fitsBetween(course, out, x, y)) return
   const f = (ms - from) / (to - from)
   out.x += (x - out.x) * f
   out.y += (y - out.y) * f

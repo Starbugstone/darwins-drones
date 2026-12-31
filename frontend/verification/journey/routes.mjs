@@ -43,8 +43,9 @@ export function observeRoutes(offsets) {
       complete: samples.every(({ powers }) => powers.length === 4 && powers.every(power => power >= 0 && power <= 1)),
     }
   }
-  const course = ({ length, height, screenWidth, timeLimitMs, gate, gateWindow, checkpoints, finish, finishWindow, hazards }) =>
-    ({ length, height, screenWidth, timeLimitMs, gate, gateWindow, checkpoints, finish, finishWindow, hazards })
+  const course = ({ length, height, screenWidth, timeLimitMs, gate, gateWindow, checkpoints, finish, finishWindow, hazards, level }) =>
+    ({ length, height, screenWidth, timeLimitMs, gate, gateWindow, checkpoints, finish, finishWindow, hazards,
+      ...level && { rooms: level.rooms.map(room => room.kind) } })
   Worker.prototype.postMessage = function (request, ...rest) {
     if (request?.inspect instanceof Uint8Array) {
       const checkpointBytes = request.inspect.byteLength

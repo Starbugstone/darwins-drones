@@ -4,11 +4,11 @@ import { h, nextTick, ref, ssrContextKey } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import Setup from '../components/Setup.vue'
 import { useClock } from '../shell/testClock'
-import { defaultConfig, type Config, type Lang } from '../types'
+import { defaultConfig, type Config, type Lang, type RoutePlan } from '../types'
 import { useBrowserTemplate } from '../workshop/browserTemplate'
 import { Item, renderer } from '../workshop/testPage'
 import { applyPreset, changedBy, isEdited, presets, terms } from './config'
-import { chooseLength, nextUnlock, styles, validCourse } from './course'
+import { chooseCourse, chooseLength, courses, nextUnlock, validCourse } from './course'
 import CoursePlanner from './CoursePlanner.vue'
 import { labels } from './labels'
 import PlanControls from './PlanControls.vue'
@@ -30,7 +30,7 @@ async function both(start: Config, limit?: number) {
     // As Training connects them.
     h('div', { id: 'cards' }, setup.value && h(SimpleChoice, {
       config: setup.value.course, lang: 'en', name: 'Pip', limit,
-      onPlace: setup.value.selectStyle, onGoal: setup.value.selectPreset, onLength: setup.value.selectLength,
+      onPlace: setup.value.selectCourse, onGoal: setup.value.selectPreset, onLength: setup.value.selectLength,
     })),
   ] })
   app.provide(ssrContextKey, {})
@@ -76,6 +76,7 @@ it('holds the same plan in the cards and in the full plan, whichever the player 
     expect(page.chosen('plan', '-preset')).toEqual([preset])
     expect(page.config.value.weights).toEqual(applyPreset(defaultConfig(), preset).weights)
   }
+  await page.press('cards', '-place', 'random')
   await page.press('cards', '-length', 3)
   // A card sets what it says and nothing else.
   expect(page.config.value).toEqual({ ...applyPreset(defaultConfig(), 'precision'), population: 64, generations: 7, style: 'random', route: { version: 4, seed, screens: 3 } })
@@ -83,6 +84,9 @@ it('holds the same plan in the cards and in the full plan, whichever the player 
     await page.press('plan', '-style', place)
     expect(page.chosen('cards', '-place')).toEqual([place])
   }
+  // Vertical caves have their own length. The others still have theirs.
+  expect(page.chosen('cards', '-length')).toEqual([2])
+  await page.press('plan', '-style', 'random')
   await page.press('plan', '-preset', 'safety')
   expect(page.chosen('cards', '-goal')).toEqual(['safety'])
   expect(page.chosen('cards', '-length')).toEqual([3])
@@ -132,6 +136,43 @@ it('never cuts a cave that the player made: it asks for no length, and brings it
   page.close()
 })
 
+it('counts rooms and screens apart, and starts vertical caves at two rooms', async () => {
+  const page = await both({ ...defaultConfig(), style: 'gentle', route: { version: 4, seed: 4242, screens: 5 } }, 6)
+  await page.press('cards', '-place', 'vertical')
+  expect(page.config.value).toMatchObject({ style: 'random', route: { version: 5, seed: 4242, rooms: 2 } })
+  expect(page.config.value.route).not.toHaveProperty('screens')
+  expect(page.chosen('cards', '-length')).toEqual([2])
+  await page.press('cards', '-length', 3)
+  expect(page.config.value.route).toEqual({ version: 5, seed: 4242, rooms: 3 })
+  expect(page.chosen('cards', '-place')).toEqual(['vertical'])
+  // Each comes back at its own length, whichever of the two the player presses.
+  await page.press('plan', '-style', 'chamber')
+  expect(page.config.value).toMatchObject({ style: 'chamber', route: { version: 4, seed: 4242, screens: 5 } })
+  await page.press('plan', '-style', 'vertical')
+  expect(page.config.value.route).toEqual({ version: 5, seed: 4242, rooms: 3 })
+  await page.press('plan', '-style', 'custom')
+  expect(page.config.value.sections).toHaveLength(5)
+  const own = page.config.value
+  await page.press('cards', '-place', 'vertical')
+  await page.press('plan', '-style', 'custom')
+  expect(page.config.value).toEqual(own)
+  page.close()
+})
+
+it('adds, removes and draws rooms again from the full plan', async () => {
+  const page = await both(chooseCourse({ ...defaultConfig(), route: { version: 4, seed: 4242, screens: 2 } }, 'vertical'), 4)
+  const click = async (id: string) => { page.by('data-testid', id)!.props.onClick(); await nextTick(); await nextTick() }
+  await click('route-add')
+  expect(page.config.value.route).toEqual({ version: 5, seed: 4242, rooms: 3 })
+  await click('route-reroll')
+  expect(page.config.value.route).toMatchObject({ version: 5, rooms: 3 })
+  expect(page.config.value.route!.seed).not.toBe(4242)
+  await click('route-undo')
+  await click('route-remove')
+  expect(page.config.value.route).toEqual({ version: 5, seed: 4242, rooms: 2 })
+  page.close()
+})
+
 it('makes no cave longer than this bot may fly', async () => {
   const page = await both({ ...defaultConfig(), route: { version: 4, seed: 4242, screens: 2 } }, 3), before = page.config.value
   page.setup().selectLength(4)
@@ -139,7 +180,7 @@ it('makes no cave longer than this bot may fly', async () => {
   expect(page.config.value).toBe(before)
   page.setup().selectLength(3)
   await nextTick()
-  expect(page.config.value.route!.screens).toBe(3)
+  expect(page.config.value.route).toEqual({ version: 4, seed: 4242, screens: 3 })
   page.close()
 })
 
@@ -229,7 +270,7 @@ it.each([
   expect(html.match(/<legend/g)).toHaveLength(2)
   for (const [group, line] of [['place', 'choice-elsewhere'], ['goal', 'choice-own']] as const) {
     const cards = [...html.matchAll(new RegExp(`<input[^>]*-${group}"[^>]*>`, 'g'))], text = html.match(new RegExp(`<p id="([^"]+)" class="own" data-testid="${line}"`))!
-    expect(cards).toHaveLength(4)
+    expect(cards).toHaveLength(group === 'place' ? 5 : 4)
     expect(text.index!).toBeLessThan(cards[0].index!)
     for (const [card] of cards) expect(card.match(/aria-describedby="([^"]+)"/)![1].split(' ')).toContain(text[1])
   }
@@ -240,7 +281,7 @@ it.each([
   expect(plain).not.toMatch(/choice-elsewhere|choice-own|class="own"/)
   expect(plain.match(/<input[^>]*-goal"[^>]*aria-describedby/g)).toHaveLength(1)
   // A new bot always flies the shortest cave.
-  expect(words(await render(lang, { ...config, ...{ route: { ...config.route!, screens: 2 } } }))).not.toMatch(/length|longueur/)
+  expect(words(await render(lang, { ...config, route: { ...config.route as RoutePlan, screens: 2 } }))).not.toMatch(/length|longueur/)
 })
 
 it('says that a goal also replaces a reward that the player hasn’t finished', async () => {
@@ -259,13 +300,16 @@ it.each([
 ] as const)('tells only a new player where to start, and names the first flight as the full plan does, in %s', async (lang, first, again) => {
   const about = (html: string) => [...html.matchAll(/<small[^>]*>([^<]*)/g)].slice(0, 2).map(match => match[1])
   expect(about(await render(lang, defaultConfig()))).toEqual(first)
+  // Nothing is locked, but nobody should start with the hardest one.
+  const last = (html: string) => [...html.matchAll(/<small[^>]*>([^<]*)/g)].at(-1)![1]
+  expect([last(await render(lang, defaultConfig())), last(await render(lang, defaultConfig(), 2))]).toEqual(lang === 'en' ? ['Hard, for later', 'Shafts and U-turns'] : ['Difficile, pour plus tard', 'Puits et demi-tours'])
   expect(about(await render(lang, defaultConfig(), 2))).toEqual(again)
   expect(await renderToString(h(Setup, { modelValue: defaultConfig(), lang, disabled: false }))).toContain(first[0])
 })
 
 it.each([
   ['en', 'Practice gets Pip ready for brand-new caves.', 'Practice gets your bot ready for brand-new caves.', ', locked'],
-  ['fr', 'L’entraînement prépare Pip à des grottes inédites.', 'L’entraînement prépare votre bot à des grottes inédites.', ', verrouillé'],
+  ['fr', 'L’entraînement prépare Pip à des grottes inédites.', 'L’entraînement prépare votre bot à des grottes inédites.', ', verrouillés'],
 ] as const)('asks a new player two questions and a returning one three in %s', async (lang, why, nameless, locked) => {
   const first = await render(lang, defaultConfig())
   expect(first.match(/<legend/g)).toHaveLength(2)
@@ -280,6 +324,13 @@ it.each([
   expect(words(again)).toContain(nextUnlock(3) + (lang === 'fr' ? ' générations.' : ' generations.'))
   // With everything open there is nothing left to unlock.
   expect(words(await render(lang, defaultConfig(), 6))).not.toMatch(/opens at|s’ouvre à/)
+  // Vertical caves count rooms, and say what a third one adds.
+  const vertical = words(await render(lang, chooseCourse(defaultConfig(), 'vertical'), 3)), classic = words(again)
+  for (const text of lang === 'en' ? ['How many rooms?', 'Add one room at a time. From 3 on, the path also turns back. The next length'] : ['Combien de salles\u00a0?', 'Ajoutez une salle à la fois. Dès 3, le chemin revient en arrière. La longueur suivante']) {
+    expect(vertical.replaceAll('\u00a0', ' ')).toContain(text.replaceAll('\u00a0', ' '))
+    expect(classic).not.toContain(text.split('.')[0])
+  }
+  expect(await render(lang, chooseCourse(defaultConfig(), 'vertical'), 3)).toContain(lang === 'en' ? 'aria-label="4 rooms, locked"' : 'aria-label="4 salles, verrouillées"')
 })
 
 it('says exactly which rewards each goal changes', () => {
@@ -322,13 +373,13 @@ it('names the source of each reward in the full plan in both languages', async (
 })
 
 it('makes every length a valid plan and keeps the rest of it', () => {
-  for (const style of styles) for (const screens of [2, 4, 6]) {
+  for (const course of courses) for (const length of [2, 4, 6]) {
     // Its length is part of a custom cave.
-    if (style === 'custom') continue
-    const start = { ...defaultConfig(), style }
-    const next = chooseLength(start, screens)
-    expect(next.route!.screens).toBe(screens)
-    expect(next.route!.seed).toBe(start.route!.seed)
+    if (course === 'custom') continue
+    const start = chooseCourse(defaultConfig(), course)
+    const { seed } = start.route!
+    const next = chooseLength(start, length)
+    expect(next).toEqual({ ...start, route: course === 'vertical' ? { version: 5, seed, rooms: length } : { version: 4, seed, screens: length } })
     expect(validCourse(next)).toBe(true)
   }
   // A single-room save from before scrolling caves has no length.

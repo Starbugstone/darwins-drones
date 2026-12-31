@@ -183,7 +183,7 @@ const en = {
   examFact: (n: number) => `1 of ${n}, winner of the final exam`, examNote: (pilots: number, caves: number) => `The ${pilots} pilots with the best training scores flew ${caves} more caves. If scores tie, the engine keeps the one who did better in training.`,
   saveFact: (revision: number, date: string) => `Revision ${revision}, ${date}`,
   storage: { browser: 'Saved in this browser', unverified: 'Check this save in the Bot panel', saving: 'Being saved now', tab: 'In this tab only, not saved', replaced: 'Replaced by a newer champion, still shown here' },
-  scrolling: (n: number) => `Scrolling cave, ${n} screens`, room: 'Single room',
+  scrolling: (n: number) => `Scrolling cave, ${n} screens`, rooms: (n: number) => `Vertical cave, ${n} rooms`, room: 'Single room',
   networkFact: `Layout ${layout}, ${weightCount('en')} Float32 values`, sigmaNote: 'About the standard deviation of each change in a mutated copy of this pilot',
 
   glossary: 'Words used here',
@@ -375,7 +375,7 @@ const fr: typeof en = {
   examFact: n => `1er sur ${n}, vainqueur de l’examen final`, examNote: (pilots, caves) => `Les ${pilots} pilotes avec les meilleurs scores d’entraînement ont volé dans ${caves} grottes de plus. En cas d’égalité, le moteur garde celui qui a fait mieux à l’entraînement.`,
   saveFact: (revision, date) => `Révision ${revision}, ${date}`,
   storage: { browser: 'Enregistrée dans ce navigateur', unverified: 'À vérifier dans le panneau Bot', saving: 'Enregistrement en cours', tab: 'Dans cet onglet uniquement, non enregistrée', replaced: 'Remplacée par celle d’un champion plus récent, toujours affichée ici' },
-  scrolling: n => `Grotte défilante, ${n} écrans`, room: 'Salle unique',
+  scrolling: n => `Grotte défilante, ${n} écrans`, rooms: n => `Grotte verticale, ${n} salles`, room: 'Salle unique',
   networkFact: `Disposition ${layout}, ${weightCount('fr')} valeurs Float32`, sigmaNote: 'Environ l’écart type de chaque changement dans une copie mutée de ce pilote',
 
   glossary: 'Vocabulaire',

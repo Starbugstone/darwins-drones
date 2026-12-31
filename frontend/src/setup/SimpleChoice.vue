@@ -4,7 +4,7 @@ import Icon from '../components/Icon.vue'
 import MarkIcon from '../components/MarkIcon.vue'
 import type { Config, Lang } from '../types'
 import { isEdited, presets } from './config'
-import { maxScreens, minScreens, nextUnlock } from './course'
+import { courseOf, maxScreens, minScreens, nextUnlock, routeLength } from './course'
 import { labels } from './labels'
 import { places, type Place } from './places'
 import { blink, useSettled } from '../shell/settled'
@@ -15,16 +15,18 @@ const props = defineProps<{
   config: Config; lang: Lang; name: string; disabled?: boolean
   /** A reward that the player typed can't be used. It isn't in the plan yet, but a card replaces it too. */
   unfinished?: boolean
-  /** The most screens this bot may fly. Without it, the bot is new and always flies the shortest cave. */
+  /** The most screens or rooms this bot may fly. Without it, the bot is new and always flies the shortest cave. */
   limit?: number
 }>()
-const emit = defineEmits<{ place: [style: Place]; goal: [preset: Config['preset']]; length: [screens: number] }>()
+const emit = defineEmits<{ place: [place: Place]; goal: [preset: Config['preset']]; length: [length: number] }>()
 const id = useId()
 const copy = computed(() => labels[props.lang])
 const own = computed(() => props.unfinished || isEdited(props.config))
-const elsewhere = computed(() => !(props.config.style in places))
+const course = computed(() => courseOf(props.config))
+const elsewhere = computed(() => !(course.value in places))
+const vertical = computed(() => course.value === 'vertical')
 // The length of a cave made by hand is part of the work. Fewer screens would cut it.
-const handmade = computed(() => props.config.style === 'custom')
+const handmade = computed(() => course.value === 'custom')
 const lengths = Array.from({ length: maxScreens - minScreens + 1 }, (_, i) => minScreens + i)
 // A card can take such a line away, and another card moves up under the finger. Keys don't press a place.
 const still = useSettled(() => 'choice ' + [own.value, elsewhere.value, handmade.value])
@@ -34,16 +36,18 @@ function press(event: MouseEvent) {
   blink((event.target as Element | null)?.closest('.card'))
 }
 // Only a new player still has to start somewhere.
-const about = computed(() => ({ ...copy.value.choice.places, starter: copy.value.intro.starter, ...!props.limit && { chamber: copy.value.intro.chamber } }))
+const about = computed(() => ({ ...copy.value.choice.places, starter: copy.value.intro.starter, ...!props.limit && { chamber: copy.value.intro.chamber, vertical: copy.value.intro.vertical } }))
 const t = computed(() => props.lang === 'fr' ? {
   why: ['L’entraînement prépare', 'à des grottes inédites.'], someone: 'votre bot',
-  where: 'Où ?', goal: 'Qu’est-ce qui compte le plus ?', long: 'Combien d’écrans ?', screens: 'écrans', locked: 'verrouillé',
+  where: 'Où ?', goal: 'Qu’est-ce qui compte le plus ?', long: 'Combien d’écrans ?', screens: ['écrans', 'verrouillés'],
+  tall: 'Combien de salles ?', rooms: ['salles', 'verrouillées'], back: 'Ajoutez une salle à la fois. Dès 3, le chemin revient en arrière.',
   more: 'La longueur suivante s’ouvre à', generations: 'générations.',
   elsewhere: 'Grotte choisie dans le plan complet :', there: 'Sa longueur s’y règle aussi.', replace: 'Une carte la remplace.',
   own: 'Vous avez réglé vos propres récompenses. Une carte les remplace.',
 } : {
   why: ['Practice gets', 'ready for brand-new caves.'], someone: 'your bot',
-  where: 'Where?', goal: 'What matters most?', long: 'How many screens long?', screens: 'screens', locked: 'locked',
+  where: 'Where?', goal: 'What matters most?', long: 'How many screens long?', screens: ['screens', 'locked'],
+  tall: 'How many rooms?', rooms: ['rooms', 'locked'], back: 'Add one room at a time. From 3 on, the path also turns back.',
   more: 'The next length opens at', generations: 'generations.',
   elsewhere: 'Cave from the full plan:', there: 'Change its length there too.', replace: 'A card replaces it.',
   own: 'You set your own rewards. A card replaces them.',
@@ -56,27 +60,27 @@ const t = computed(() => props.lang === 'fr' ? {
     <fieldset :disabled>
       <!-- For a returning player the title of the sheet is this question. -->
       <legend :class="{ unseen: limit }">{{ t.where }}</legend>
-      <p v-if="elsewhere" :id="id + '-elsewhere'" class="own" data-testid="choice-elsewhere" data-pinned>{{ t.elsewhere }} <b>{{ copy.styles[config.style].name }}</b>. {{ handmade && limit ? t.there + ' ' + t.replace : t.replace }}</p>
+      <p v-if="elsewhere" :id="id + '-elsewhere'" class="own" data-testid="choice-elsewhere" data-pinned>{{ t.elsewhere }} <b>{{ copy.styles[course].name }}</b>. {{ handmade && limit ? t.there + ' ' + t.replace : t.replace }}</p>
       <div class="cards">
         <label v-for="(picture, place) in places" :key="place" class="card place">
-          <input type="radio" :name="id + '-place'" :value="place" :checked="config.style === place"
+          <input type="radio" :name="id + '-place'" :value="place" :checked="course === place"
             :aria-label="copy.styles[place].name" :aria-describedby="id + '-' + place + (elsewhere ? ' ' + id + '-elsewhere' : '')" @change="emit('place', place)">
           <img :src="picture" alt="" width="420" height="200">
           <span>{{ copy.styles[place].name }}<small :id="id + '-' + place">{{ about[place] }}</small></span>
-          <Icon v-if="config.style === place" class="picked" name="check" />
+          <Icon v-if="course === place" class="picked" name="check" />
         </label>
       </div>
     </fieldset>
     <fieldset v-if="limit && config.route && !handmade" :disabled>
-      <legend>{{ t.long }}</legend>
+      <legend>{{ vertical ? t.tall : t.long }}</legend>
       <div class="lengths">
         <label v-for="n in lengths" :key="n" class="card length">
-          <input type="radio" :name="id + '-length'" :value="n" :checked="config.route.screens === n" :disabled="n > limit"
-            :aria-label="n + ' ' + t.screens + (n > limit ? ', ' + t.locked : '')" @change="emit('length', n)">
+          <input type="radio" :name="id + '-length'" :value="n" :checked="routeLength(config.route) === n" :disabled="n > limit"
+            :aria-label="n + ' ' + (vertical ? t.rooms : t.screens).slice(0, n > limit ? 2 : 1).join(', ')" @change="emit('length', n)">
           <span><Icon v-if="n > limit" name="lock" />{{ n }}</span>
         </label>
       </div>
-      <p v-if="limit < maxScreens">{{ t.more }} {{ nextUnlock(limit) }} {{ t.generations }}</p>
+      <p v-if="vertical || limit < maxScreens">{{ vertical ? t.back : '' }} <template v-if="limit < maxScreens">{{ t.more }} {{ nextUnlock(limit) }} {{ t.generations }}</template></p>
     </fieldset>
     <fieldset :disabled>
       <legend>{{ t.goal }}</legend>
@@ -138,7 +142,13 @@ img { display: block; width: 100%; height: 3.7rem; object-fit: cover; object-pos
   .goals { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .45rem; }
   .goal { flex-direction: column; justify-content: center; gap: .25rem; min-height: 3.8rem; padding: .3rem .15rem; font-size: .79rem; line-height: 1.15; text-align: center; }
 }
-@container (min-width: 36rem) { .cards { grid-template-columns: repeat(4, minmax(0, 1fr)); } .again img { height: 3.7rem; } }
+/* The fifth cave has a row of its own, with its picture beside its name. */
+@container (max-width: 35.99rem) {
+  .place:last-child { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; column-gap: .5rem; }
+  .place:last-child img { contain: size; height: 100%; min-height: 3.4rem; }
+  .place:last-child .picked { right: calc(50% + .6rem); }
+}
+@container (min-width: 36rem) { .cards { grid-template-columns: repeat(5, minmax(0, 1fr)); } .goals { grid-template-columns: repeat(4, minmax(0, 1fr)); } .again img { height: 3.7rem; } }
 @media (max-height: 33rem) { img, .again img { height: 2rem; } }
 @media (forced-colors: active) {
   .card:has(:checked) { border-color: Highlight; outline: 2px solid Highlight; outline-offset: -4px; }

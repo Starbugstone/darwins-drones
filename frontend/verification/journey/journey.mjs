@@ -28,16 +28,17 @@ import {
   checkChoices, checkFinishCount, checkLength, checkPausedReplay, checkPlan, checkRecordings, chooseLength, countOf, customChoices,
   observePause, observeRoutes, pendingSeed, planSeed, planStaysWhole, rateEvidence, repeatSeed, selectedLength, undoReroll,
 } from './routes.mjs'
+import { verticalCaves } from './vertical.mjs'
 import { observeSaves, onWorker, running, saveWorkers } from './workers.mjs'
 import { workshopLayout } from './workshop.mjs'
 
 const [file, out, flag, ...extra] = process.argv.slice(2)
 const { PLAYWRIGHT_ROOT, CHROME_BIN, BUILD_REVISION } = process.env
-const scenarios = ['desktop', 'mobile', 'fallback']
-const only = flag?.match(/^--only=(desktop|mobile|fallback|memory)$/)?.[1]
+const scenarios = ['desktop', 'mobile', 'fallback', 'vertical']
+const only = flag?.match(/^--only=(desktop|mobile|fallback|memory|vertical)$/)?.[1]
 assert(isAbsolute(file ?? '') && /\.html?$/i.test(file) && isAbsolute(out ?? '') &&
   !extra.length && (flag === undefined || flag === '--memory' || only),
-  'Usage: node journey.mjs /absolute/index.html /absolute/new-directory [--memory | --only=desktop|mobile|fallback|memory]')
+  'Usage: node journey.mjs /absolute/index.html /absolute/new-directory [--memory | --only=desktop|mobile|fallback|memory|vertical]')
 assert(isAbsolute(PLAYWRIGHT_ROOT ?? ''), 'Set PLAYWRIGHT_ROOT to the directory containing node_modules')
 const require = createRequire(import.meta.url)
 const pkg = join(PLAYWRIGHT_ROOT, 'node_modules/playwright')
@@ -57,6 +58,7 @@ const report = {
   learnSha256: digest(await readFile(new URL('./learn.mjs', import.meta.url))),
   rewardsSha256: digest(await readFile(new URL('./rewards.mjs', import.meta.url))),
   routesSha256: digest(await readFile(new URL('./routes.mjs', import.meta.url))),
+  verticalSha256: digest(await readFile(new URL('./vertical.mjs', import.meta.url))),
   workshopSha256: digest(await readFile(new URL('./workshop.mjs', import.meta.url))),
   node: process.version, playwright: require(join(pkg, 'package.json')).version, runs: [], errors: [],
 }
@@ -234,7 +236,7 @@ async function sameChoices(page, run, cards = !run.choices) {
   const seen = { place: await checked(sheet, 'place'), goal: await checked(sheet, 'goal'), length: await checked(sheet, 'length') }
   const [style, preset, modified] = [await checked(plan, 'style'), await checked(plan, 'preset'), await plan.locator('.origin[data-by=player]').count()]
   // A cave or rewards that only the full plan has leave their question without an answer, and the sheet says so.
-  const elsewhere = !['starter', 'chamber', 'gentle', 'random'].includes(style[0])
+  const elsewhere = !['starter', 'chamber', 'gentle', 'random', 'vertical'].includes(style[0])
   // The length of a custom cave is part of its sections, so only the full plan changes it.
   const length = style[0] === 'custom' ? [] : [String(await selectedLength(page))]
   assert.deepEqual(seen, { place: elsewhere ? [] : style, goal: modified ? [] : preset, length }, 'The choice differs from the full plan')
@@ -3769,7 +3771,10 @@ async function scenario(id, fr, fallback) {
         local: localStorage.length, session: sessionStorage.length, databases: dbs.length,
       }))
     })
-    await journey(page, run)
+    if (id === 'vertical') {
+      await page.goto(url)
+      await verticalCaves(page, run, name => shot(page, run, name))
+    } else await journey(page, run)
     if (id === 'desktop') {
       await context.close()
       run.preferences = { initialStorage: await openProfile() }

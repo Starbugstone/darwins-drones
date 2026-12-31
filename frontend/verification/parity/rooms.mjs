@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { checkExam, sameTrace } from './check.mjs'
 import { examPilots, sameCheckpoint } from './play.mjs'
 
-// Two rooms are the first cave, four bring every rule but spikes, six all of them.
+// Two rooms are the first cave, four turn back and go down, six are the longest.
+// No drawn cave has spikes. The engine's own tests cover them.
 const lengths = [2, 4, 6]
 const seed = 731
 const vertical = rooms => ({ style: 'random', route: { version: 5, seed: 4729, rooms } })

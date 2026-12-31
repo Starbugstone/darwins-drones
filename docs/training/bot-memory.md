@@ -119,7 +119,7 @@ History keeps the previous level's saved results. You cannot restore its pilots 
 
 For example, a bot with 12 lifetime generations and two in this level inherited 10. Resuming keeps that number. Continuing starts the next level with 12 inherited generations.
 
-Each bot starts with two screens. Every five completed generations unlock one more screen for future [training courses](levels.md), up to six at 20 generations. The game checks your bot's limit again when you start a new level. Unlocking a screen leaves the active course unchanged. These limits apply to local practice only.
+Each bot starts with two screens. Every five completed generations unlock one more screen for future [training courses](levels.md), up to six at 20 generations. In [vertical caves](levels.md#climb-through-vertical-caves), it unlocks one more room. The game checks your bot's limit again when you start a new level. Unlocking a screen leaves the active course unchanged. These limits apply to local practice only.
 
 A generation counts toward this limit when the tab receives its checkpoint. A summary alone cannot unlock a screen. Each level allows 16 to 1,024 pilots and 1 to 100 generations.
 

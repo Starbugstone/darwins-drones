@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, useId, watch } from 'vue'
-import { defaultConfig, type Config, type Lang, type RoutePlan } from '../types'
+import { defaultConfig, type Config, type Lang, type RoomPlan, type RoutePlan } from '../types'
 import {
   applyPreset, budgets, changedBy, displayMultiplier, editMultiplier, effect, isEdited, multiplier, presets,
   stepMultiplier, terms, toggleSign, warnings, type Term,
 } from '../setup/config'
 import CoursePlanner from '../setup/CoursePlanner.vue'
-import { chooseCourse, chooseLength, normalizePlan, screenLimit, styles, validCourse } from '../setup/course'
+import {
+  chooseCourse, chooseLength, courseOf, courses, makeRoute, minScreens, normalizePlan, routeLength, screenLimit, validCourse, type CourseName,
+} from '../setup/course'
 import { labels } from '../setup/labels'
 import { useRewardDrafts } from '../setup/rewardDrafts'
 import { parseBudget, preserveRows, useSetupDrafts, vValidity, type BudgetKey } from '../setup/setupDrafts'
@@ -28,32 +30,40 @@ const limit = computed(() => screenLimit(props.maxScreens))
 // During a session the player sees the saved plan exactly as it was loaded.
 const course = computed(() => {
   const config = props.modelValue
-  if (props.disabled || (config.route && config.route.screens <= limit.value)) return config
+  if (props.disabled || (config.route && routeLength(config.route) <= limit.value)) return config
   return normalizePlan(config, limit.value)
 })
+const picked = computed(() => courseOf(props.modelValue))
 const draft = shallowRef<Config>()
 watch(() => course.value.route?.seed, () => { draft.value = undefined })
 
-function selectStyle(style: Config['style']) {
-  if (course.value.style === 'custom') draft.value = course.value
-  const { route } = course.value, own = draft.value
+// Screens and rooms are counted apart, so neither choice changes the other's length.
+const lengths = { 4: minScreens, 5: minScreens }
+
+function selectCourse(name: CourseName) {
+  const config = course.value, { route } = config
+  if (config.style === 'custom') draft.value = config
+  if (!route) return update(chooseCourse(config, name))
+  lengths[route.version] = routeLength(route)
+  const version = name === 'vertical' ? 5 : 4
+  const own = name === 'custom' && draft.value?.route?.version === 4 ? draft.value.route : undefined
   // Another cave can have been made shorter since. The player's own one comes back whole.
-  const back = style === 'custom' && route && own?.route && own.route.screens > route.screens ? { ...course.value, route: { ...route, screens: own.route.screens } } : course.value
-  update(chooseCourse(back, style, own?.sections, own?.route?.picks))
+  const length = Math.min(limit.value, Math.max(lengths[version], own?.screens ?? 0))
+  update(chooseCourse({ ...config, route: makeRoute(version, route.seed, length) }, name, draft.value?.sections, own?.picks))
 }
 
 function selectLength(screens: number) {
   update(chooseLength(course.value, screens))
 }
 
-function changeRoute(route: RoutePlan, sections?: Config['sections']) {
+function changeRoute(route: RoutePlan | RoomPlan, sections?: Config['sections']) {
   const next = { ...course.value, route }
   if (sections) next.sections = sections
   update(next)
 }
 
 function update(config: Config) {
-  if (!props.disabled && config.route && config.route.screens <= limit.value && validCourse(config)) {
+  if (!props.disabled && config.route && routeLength(config.route) <= limit.value && validCourse(config)) {
     emit('update:modelValue', config)
   }
 }
@@ -126,7 +136,7 @@ function focusInvalidReward() {
 defineExpose({
   invalidRewards, focusInvalidReward, clearRewardDrafts, pendingSetup, focusPendingSetup, clearSetupDrafts,
   // The simple choice shows this plan and changes it in these three ways, so the two can't differ.
-  course, selectStyle, selectPreset, selectLength,
+  course, selectCourse, selectPreset, selectLength,
 })
 
 function changeReward(key: Term, raw: string, commit: boolean) {
@@ -182,24 +192,24 @@ function selectPreset(preset: Config['preset']) {
     <fieldset :aria-describedby="id + '-course-hint'">
       <legend>{{ copy.style }}</legend>
       <div class="options courses">
-        <label v-for="style in styles" :key="style">
+        <label v-for="name in courses" :key="name">
           <input
-            type="radio" :name="id + '-style'" :value="style" :checked="modelValue.style === style"
-            :aria-label="copy.styles[style].name"
-            :aria-describedby="style in copy.intro ? id + '-' + style : undefined"
-            @change="selectStyle(style)"
+            type="radio" :name="id + '-style'" :value="name" :checked="picked === name"
+            :aria-label="copy.styles[name].name"
+            :aria-describedby="name in copy.intro ? id + '-' + name : undefined"
+            @change="selectCourse(name)"
           />
           <span>
-            {{ copy.styles[style].name }}
-            <span v-if="style === 'chamber' || style === 'starter'" :id="id + '-' + style" class="intro">
-              {{ copy.intro[style] }}
+            {{ copy.styles[name].name }}
+            <span v-if="name === 'chamber' || name === 'starter' || name === 'vertical'" :id="id + '-' + name" class="intro">
+              {{ copy.intro[name] }}
             </span>
           </span>
         </label>
       </div>
       <p :id="id + '-course-hint'" aria-live="polite">
-        {{ modelValue.style === 'starter' ? copy.gates.fullHeight : copy.gates.bands }}
-        <span class="course-hint">{{ copy.styles[modelValue.style].hint }}</span>
+        {{ picked === 'starter' ? copy.gates.fullHeight : picked === 'vertical' ? copy.gates.arrows : copy.gates.bands }}
+        <span class="course-hint">{{ copy.styles[picked].hint }}</span>
       </p>
       <p v-if="restored && disabled && course.route" role="status" class="course-hint">
         {{ copy.plan.restored }} {{ course.route.seed }}.

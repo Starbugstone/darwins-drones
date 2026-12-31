@@ -1,18 +1,27 @@
-import type { Comparison, Run, Stats, Tape } from '../types'
+import { validLevelView } from '../rooms'
+import type { Comparison, Geometry, Run, Stats } from '../types'
 import { memoryCells } from './shape'
 
-/** The time limit of the longest course, six screens. The engine records 15 frames a second. */
+/** The start, then 15 frames a second. */
+const framesIn = (ms: number) => ms / 1000 * 15 + 1
+
+/** The time limit of the longest course made of screens, which has six. */
 export const longestMs = 54_000
-export const longestFrames = longestMs / 1000 * 15 + 1
+export const longestFrames = framesIn(longestMs)
 
 function between(n: number, min: number, max: number) {
   return Number.isFinite(n) && n >= min && n <= max
 }
 
-function stats(value: Stats) {
+/** The longest flight in a cave. Only a cave made of rooms brings its own time limit. */
+function limit(cave: Geometry) {
+  return 'level' in cave ? cave.level.timeLimitMs : longestMs
+}
+
+function stats(value: Stats, maxMs: number) {
   return value?.trials === 8 && between(value.completion, 0, 1) && between(value.progress, 0, 1) &&
     between(value.meanHp, 0, 100) &&
-    (value.completion ? value.medianMs !== null && between(value.medianMs, 1, longestMs) : value.medianMs === null)
+    (value.completion ? value.medianMs !== null && between(value.medianMs, 1, maxMs) : value.medianMs === null)
 }
 
 function tuple(values: number[], length: number, min: number, max: number) {
@@ -24,20 +33,23 @@ function point(pair: number[]) {
 }
 
 // Check the recorded data shape only. The game owns course geometry and scoring.
-function course(tape: Tape) {
+export function validGeometry(cave: Geometry) {
+  if ('level' in cave) return validLevelView(cave.level)
   const opening = (pair?: number[]) => pair === undefined || point(pair)
-  return [tape.length, tape.height, tape.gate, tape.finish].every(Number.isFinite) &&
-    [tape.roof, tape.floor].every(edge => Array.isArray(edge) && edge.length >= 2 && edge.every(point)) &&
-    opening(tape.gateWindow) && opening(tape.finishWindow) &&
-    (tape.checkpoints === undefined || (Array.isArray(tape.checkpoints) &&
-      tape.checkpoints.every(gate => Number.isFinite(gate?.x) && opening(gate.window))))
+  return [cave.length, cave.height, cave.gate, cave.finish].every(Number.isFinite) &&
+    [cave.roof, cave.floor].every(edge => Array.isArray(edge) && edge.length >= 2 && edge.every(point)) &&
+    opening(cave.gateWindow) && opening(cave.finishWindow) &&
+    (cave.checkpoints === undefined || (Array.isArray(cave.checkpoints) &&
+      cave.checkpoints.every(gate => Number.isFinite(gate?.x) && opening(gate.window))))
 }
 
 function recorded(run: Run) {
   const frames = run?.tape?.frames
-  if (!Array.isArray(frames) || !frames.length || frames.length > longestFrames || !course(run.tape) ||
+  if (!Array.isArray(frames) || !frames.length || !validGeometry(run.tape)) return false
+  const maxMs = limit(run.tape)
+  if (frames.length > framesIn(maxMs) ||
       typeof run.finished !== 'boolean' || typeof run.checkpoint !== 'boolean' ||
-      !between(run.progress, 0, 1) || !between(run.hp, 0, 100) || !between(run.ms, 1, longestMs) ||
+      !between(run.progress, 0, 1) || !between(run.hp, 0, 100) || !between(run.ms, 1, maxMs) ||
       frames[0]?.t !== 0 || frames.at(-1)?.t !== run.ms || frames.at(-1)?.hp !== run.hp) return false
   return frames.every((frame, i) => frame && Number.isInteger(frame.t) && (!i || frame.t > frames[i - 1]?.t) &&
     [frame.x, frame.y, frame.a].every(Number.isFinite) && between(frame.hp, 0, 100) &&
@@ -47,7 +59,7 @@ function recorded(run: Run) {
 
 /** One pilot's recorded flight, and her results in the eight test caves. */
 export function validFlown(run: Run, results: Stats) {
-  return stats(results) && recorded(run)
+  return recorded(run) && stats(results, limit(run.tape))
 }
 
 // A damaged or absent replay does not prevent reading the winning pilot's weights.

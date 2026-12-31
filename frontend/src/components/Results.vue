@@ -38,7 +38,8 @@ const percent = computed(() => share(props.lang))
 const seconds = (ms: number | null) => ms == null ? '—' : number(ms / 1000, 2) + ' s'
 // Without a count, a missed flag gives an exact result only on a single-checkpoint course.
 function checkpoints({ checkpoint, passedCheckpoints, checkpointCount, tape }: Run) {
-  const total = tape.checkpoints?.length ?? checkpointCount ?? 1
+  // In rooms every gate counts but the last, which is the finish.
+  const total = 'level' in tape ? tape.level.gates.length - 1 : tape.checkpoints?.length ?? checkpointCount ?? 1
   const passed = passedCheckpoints ?? (checkpoint ? total : total === 1 ? 0 : undefined)
   return passed === undefined ? '—' : number(passed) + ' / ' + number(total)
 }

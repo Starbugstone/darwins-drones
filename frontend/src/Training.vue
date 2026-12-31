@@ -37,6 +37,7 @@ import ResultsPanel from './shell/ResultsPanel.vue'
 import { completedScores, share } from './activity/measurements'
 import { labels } from './setup/labels'
 import { isEdited } from './setup/config'
+import { courseOf, routeLength } from './setup/course'
 import { places, type Place } from './setup/places'
 import { panels, usePanel, type Panel } from './shell/panel'
 import { idleEscape } from './shell/escape'
@@ -255,12 +256,12 @@ const percent = computed(() => share(props.lang, 0))
 const sections = computed(() => sectionCount(comparison.value?.latest.tape ?? sample.value))
 const planned = computed(() => session.active && session.plan ? session.plan : config.value)
 const planText = computed(() => {
-  const words = labels[props.lang], plan = planned.value
+  const words = labels[props.lang], plan = planned.value, course = courseOf(plan)
   return {
-    place: words.styles[plan.style].name,
-    course: words.styles[plan.style].name + (plan.route ? ' · ' + plan.route.screens + ' ' + words.plan.screens : ''),
+    place: words.styles[course].name,
+    course: words.styles[course].name + (plan.route ? ' · ' + routeLength(plan.route) + ' ' + (course === 'vertical' ? words.plan.rooms : words.plan).screens : ''),
     goal: isEdited(plan) ? words.own : words.goals[plan.preset],
-    picture: places[plan.style as Place] as string | undefined,
+    picture: places[course as Place] as string | undefined,
     rules: words.presets[plan.preset].name + (isEdited(plan) ? ' (' + words.modified.toLowerCase() + ')' : '') + ' · ' + plan.population + ' × ' + plan.generations,
   }
 })
@@ -486,7 +487,7 @@ const t = computed(() => props.lang === 'fr' ? {
     </Sheet>
 
     <ChoiceSheet v-if="compact && setup" :open="asking" :config="setup.course" :lang :disabled="controls?.starting || choosing || ['loading', 'failed'].includes(session.memory.status)"
-      :pending-setup="setup.pendingSetup" :invalid-rewards="setup.invalidRewards" @place="setup.selectStyle" @goal="setup.selectPreset" @length="setup.selectLength"
+      :pending-setup="setup.pendingSetup" :invalid-rewards="setup.invalidRewards" @place="setup.selectCourse" @goal="setup.selectPreset" @length="setup.selectLength"
       @close="hide" @train="train" @plan="show('plan')" @open-bot="openBot" @fix-name="nameBot" @fix-setup="fix('setup')" @fix-rewards="fix('rewards')" />
 
     <RunControls ref="controls" :config="plan" :lang :comparing :compact :inert="covered" @compare="openComparison" @choose="show('choose')" @recover="recover"

@@ -26,9 +26,10 @@ Preconditions: the baseline.
 - **Train while the host refuses.** Run `"$G" web "$RUN" requests`. After the page and its script, the server answers 429 to everything. Training, `Next level` and `Brain` still work, and each starts its own worker. Each level's save goes through a short worker too. A reload fails until the server answers again, then the saved bot returns and trains.
 - **Pause, resume and stop.** Run `"$G" offline "$RUN" desktop`. `Pause training` freezes the count, `Resume` continues the same worker and `Stop` offers both `Next level` and `Resume this level`.
 - **Plan a cave.** The same drive builds a `Custom` cave from five options per section and checks that the worker flies that plan. `memory` goes up to six screens.
+- **Fly a vertical cave.** Run `"$G" offline "$RUN" vertical`. It picks two rooms in the full plan of a desktop, then three in the simple choice of a phone. Every recording holds the rooms of that length, and a reload keeps the course.
 - **Tune rewards.** The same drive types and pastes `-0.5` and `-0,5` and blocks invalid values. `mobile` does it in French.
 - **Hide the group.** The same drive changes `Visible pilots` to 0 during training. `Group graphics off` appears and generations keep completing.
-- **Proof.** Look at `desktop-training.png`, `desktop-custom.png`, `desktop-graphics-off.png` and `mobile-pasted-reward.png`.
+- **Proof.** Look at `desktop-training.png`, `desktop-custom.png`, `desktop-graphics-off.png` and `mobile-pasted-reward.png`. For vertical caves, look at `vertical-group.png`, `vertical-whole-cave.png` and `vertical-phone.png`.
 
 ## Gotchas
 

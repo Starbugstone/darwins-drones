@@ -1,31 +1,45 @@
-import type { Lang, Tape, Sample } from '../types'
+import type { Lang, LevelView, Tape, Sample } from '../types'
 import { amber, cyan, clamp, sectionCount, type Camera, type Pose, type View } from './replay'
 
 // Fit the measured contour rather than the padded stage. A tall mobile
 // stage can otherwise put the low end of a gate outside the inset.
 export function insetFit(course: Tape | Sample, base: View) {
-  const w = Math.round(clamp(base.width * .27, 105, 228))
-  const header = base.route ? (w < 144 ? 27 : 18) : 0
-  const h = base.route ? Math.round(clamp(w * .3, 28 + header, 58)) : Math.round(w * .47)
-  const left = base.x(0), right = base.x(course.length)
+  const w = base.inset?.w ?? Math.round(clamp(base.width * .27, 105, 228))
+  const header = base.inset?.header ?? (base.route ? (w < 144 ? 27 : 18) : 0)
+  const h = base.inset?.h ?? (base.route ? Math.round(clamp(w * .3, 28 + header, 58)) : Math.round(w * .47))
+  const left = base.x(0), right = base.x('level' in course ? course.level.size[0] : course.length)
   let top = Infinity, bottom = -Infinity
-  for (const p of course.roof) top = Math.min(top, base.y(p[1]!))
-  for (const p of course.floor) bottom = Math.max(bottom, base.y(p[1]!))
+  if ('level' in course) {
+    top = base.y(course.level.size[1])
+    bottom = base.y(0)
+  } else {
+    for (const p of course.roof) top = Math.min(top, base.y(p[1]!))
+    for (const p of course.floor) bottom = Math.max(bottom, base.y(p[1]!))
+  }
   const scale = Math.min((w - 16) / (right - left), (h - header - 12) / (bottom - top))
   const dx = (w - (right + left) * scale) / 2
   const dy = (h + header - (bottom + top) * scale) / 2
   return { w, h, dx, dy, scale, header }
 }
 
+// Rooms own disjoint horizontal intervals, even when the path doubles
+// back inside one. The launch and finish bays belong to the end rooms.
+export function roomAt(level: LevelView, x: number) {
+  const i = level.rooms.findIndex(room => x < room.x1)
+  return i < 0 ? level.rooms.length - 1 : i
+}
+
 // The locator reports position, not credit for a checkpoint. Include every
 // displayed pilot even when its large sprite is outside the camera window.
 export function overview(course: Tape | Sample, camera: Camera) {
   const { base } = camera
+  const rooms = 'level' in course
+  const level = rooms ? course.level : undefined
   const pad = base.width < 540 ? 9 : 15
   const { w, h, dx, dy, scale, header } = insetFit(course, base)
   const count = sectionCount(course)
   const labels = Array.from({ length: count }, (_, i) => ({
-    en: `Screen ${i + 1}/${count}`, fr: `Écran ${i + 1}/${count}`,
+    en: `${level ? 'Room' : 'Screen'} ${i + 1}/${count}`, fr: `${level ? 'Salle' : 'Écran'} ${i + 1}/${count}`,
   }))
   const compact = w < 144
   const step = Math.min(20, (w - (compact ? 16 : 86)) / count)
@@ -48,12 +62,20 @@ export function overview(course: Tape | Sample, camera: Camera) {
   }
   ink.translate(dx, dy)
   ink.beginPath()
-  for (const p of course.roof) ink.lineTo(base.x(p[0]!) * scale, base.y(p[1]!) * scale)
-  for (let i = course.floor.length - 1; i >= 0; i--) {
-    const p = course.floor[i]!
-    ink.lineTo(base.x(p[0]!) * scale, base.y(p[1]!) * scale)
+  if (rooms) {
+    for (const ring of course.level.rings) {
+      ink.moveTo(base.x(ring[0][0]) * scale, base.y(ring[0][1]) * scale)
+      for (let i = 1; i < ring.length; i++) ink.lineTo(base.x(ring[i][0]) * scale, base.y(ring[i][1]) * scale)
+      ink.closePath()
+    }
+  } else {
+    for (const p of course.roof) ink.lineTo(base.x(p[0]!) * scale, base.y(p[1]!) * scale)
+    for (let i = course.floor.length - 1; i >= 0; i--) {
+      const p = course.floor[i]!
+      ink.lineTo(base.x(p[0]!) * scale, base.y(p[1]!) * scale)
+    }
+    ink.closePath()
   }
-  ink.closePath()
   ink.fillStyle = '#133e60'
   ink.fill()
   ink.strokeStyle = '#608fb2'
@@ -61,7 +83,8 @@ export function overview(course: Tape | Sample, camera: Camera) {
   ink.clip()
   for (const g of base.gates) {
     ink.fillStyle = g.finish ? amber : '#63eaff'
-    ink.fillRect(g.x * scale - 1, g.top * scale, 2, (g.bottom - g.top) * scale)
+    if (g.halfWidth) ink.fillRect((g.x - g.halfWidth) * scale, g.top * scale - 1, 2 * g.halfWidth * scale, 2)
+    else ink.fillRect(g.x * scale - 1, g.top * scale, 2, (g.bottom - g.top) * scale)
   }
 
   return (ctx: CanvasRenderingContext2D, poses: Pose[], n: number, comparison: boolean, lang: Lang) => {
@@ -70,7 +93,8 @@ export function overview(course: Tape | Sample, camera: Camera) {
     ctx.translate(pad, base.height - h - pad)
     ctx.drawImage(plate, 0, 0, w, h)
     if (base.route && poses[0]!.index >= 0) {
-      const section = clamp(Math.floor(poses[0]!.x / course.screenWidth!), 0, count - 1)
+      const x = poses[0]!.x
+      const section = rooms ? roomAt(course.level, x) : clamp(Math.floor(x / course.screenWidth!), 0, count - 1)
       label = labels[section]![lang]
       ctx.font = '800 12px Manrope, sans-serif'
       ctx.fillStyle = '#f0faff'

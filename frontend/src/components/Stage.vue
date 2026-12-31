@@ -28,6 +28,7 @@ const effectsLabel = computed(() => fr.value ? 'Effets animés' : 'Animated effe
 const mapLabel = computed(() => fr.value ? 'Toute la grotte' : 'Whole cave')
 const course = computed(() => props.sample ?? props.comparison?.latest.tape)
 const sections = computed(() => sectionCount(course.value))
+const roomLevel = computed(() => course.value && 'level' in course.value ? course.value.level : undefined)
 const fullView = computed(() => sections.value > 1 && camera.value.full && !follow.value)
 const tags = computed(() => replayTags(props, copy[props.lang]))
 
@@ -44,27 +45,42 @@ watch(sections, () => { if (camera.value.full && !props.compact) setCamera({ ful
 
 const framing = computed(() => {
   const n = sections.value
+  const rooms = !!roomLevel.value
   let text = ''
-  if (n > 1) text = fr.value ? ` Parcours de ${n} sections.` : ` Course of ${n} sections.`
+  if (rooms) text = fr.value ? ` Parcours de ${n} salles.` : ` Course of ${n} rooms.`
+  else if (n > 1) text = fr.value ? ` Parcours de ${n} sections.` : ` Course of ${n} sections.`
   if (fullView.value) return text + (fr.value ? ' Vue d’ensemble fixe.' : ' Fixed full view.')
   if (follow.value) text += fr.value
     ? ' Vue rapprochée avec le parcours complet en médaillon.'
     : ' Close-up with the full course shown in the inset.'
+  else if (rooms) text += fr.value
+    ? ' La caméra suit le vol horizontalement et verticalement. Le médaillon indique la salle et les positions des pilotes.'
+    : ' The camera tracks the flight horizontally and vertically. The inset shows the current room and pilot positions.'
   else if (n > 1) text += fr.value
     ? ' Défilement à raison d’une section par écran. Le médaillon indique la section actuelle et les positions des pilotes.'
     : ' The cave scrolls one section per screen. The inset shows the current section and pilot positions.'
-  if (n > 1 && props.reduced) text += fr.value
+  if (sections.value > 1 && props.reduced) text += fr.value
     ? ' Activez Toute la grotte pour une vue fixe.'
     : ' Turn on Whole cave for a fixed view.'
-  if (n > 1 && locator.value) text += ' ' + locator.value
+  if (sections.value > 1 && locator.value) text += ' ' + locator.value
   return text
 })
 
+function roomDescription(count: number) {
+  const fr = props.lang === 'fr'
+  const gates = count === 1 ? fr ? 'le point de contrôle lumineux' : 'the illuminated checkpoint'
+    : fr ? `les ${count} points de contrôle lumineux dans l’ordre` : `the ${count} illuminated checkpoints in order`
+  return fr
+    ? ` Dans le sens des flèches, le centre du personnage doit franchir ${gates}, puis l’arrivée à damier.`
+    : ` Following the arrows, the character’s centre must cross ${gates}, then the checkered finish.`
+}
+
 const description = computed(() => {
-  const tape = course.value
+  const tape = course.value && !('level' in course.value) ? course.value : undefined
+  const level = roomLevel.value
   const windowed = tape?.gateWindow || tape?.finishWindow || tape?.checkpoints?.some(g => g.window)
   const count = tape?.checkpoints?.length ?? 1
-  const gates = fr.value
+  const gates = level ? roomDescription(level.gates.length - 1) : fr.value
     ? (count > 1
       ? ` Le centre du personnage doit franchir de gauche à droite les ${count} points de contrôle lumineux dans l’ordre, puis l’arrivée à damier.`
       : ' Le centre du personnage doit traverser vers la droite la zone lumineuse du point de contrôle 01, puis celle de l’arrivée à damier.')

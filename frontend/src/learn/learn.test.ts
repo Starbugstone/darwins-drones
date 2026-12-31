@@ -2,11 +2,12 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRenderer, createSSRApp, h, KeepAlive, nextTick, ref, type Component } from 'vue'
 import { renderToString } from 'vue/server-renderer'
+import drawn from '../../../engine/experiment/src/game/rooms/drawn.json'
 import type { Champion } from '../brain-data/champion'
 import { parseReplay, type Replay } from '../brain-data/replay'
 import type { InspectionResult } from '../brain-data/source'
 import { useSession } from '../session'
-import { defaultConfig, type Run, type Snapshot } from '../types'
+import { defaultConfig, type LevelView, type Run, type Sample, type Snapshot } from '../types'
 import { flightOfThought, powers } from './brain'
 import { copy } from './copy'
 import data from './sample.json'
@@ -123,6 +124,21 @@ describe('a saved bot', () => {
     expect(read({ first: undefined, firstChampion: { ...firstChampion, stats: undefined } }, veteran)).toBeUndefined()
     expect(read({ first: undefined, firstChampion }, champion('previous'))).toBeUndefined()
     expect(read({ firstChampion })).toBeUndefined()
+  })
+
+  it('accepts a replay in a cave made of rooms, up to the time that cave allows', () => {
+    const level = drawn[2]!
+    const inRooms = (ms: number, extra: object = {}) => {
+      const { comparison, first, current, ...rest } = replay()
+      const fly = (each: Run) => ({ ...each, finished: false, ms, tape: { level: { ...level, ...extra }, frames: each.tape.frames.map(frame => ({ ...frame, t: Math.min(frame.t, 1) * ms })) } })
+      const crowd = ({ tracks, generation }: Sample) => ({ level: { ...level, ...extra }, tracks, generation })
+      return parseReplay(JSON.stringify({
+        ...rest, first: crowd(first!), current: crowd(current), comparison: { ...comparison, early: fly(comparison.early), latest: fly(comparison.latest) },
+      }), champion('first'))
+    }
+    expect(inRooms(level.timeLimitMs)).toBeDefined()
+    expect(inRooms(level.timeLimitMs + 1)).toBeUndefined()
+    expect(inRooms(5000, { gates: [] })).toBeUndefined()
   })
 
   it('counts only flights that ended at the finish', () => {
@@ -255,6 +271,15 @@ describe('the page', () => {
     expect(status).toBe('own')
     expect(html).toContain('Nova')
     expect(html).toContain(copy.en.brains.say.first)
+  })
+  it.each(['en', 'fr'] as const)('says why it can’t draw a level in vertical caves yet, in %s', async lang => {
+    const flown = replay()
+    const { status, html } = await page(lang, save({
+      status: 'ready', champion: champion('first'),
+      replay: { ...flown, current: { generation: 4, level: drawn[0] as unknown as LevelView, tracks: flown.current.tracks } },
+    }))
+    expect(status).toBe('sample')
+    expect(html).toContain(copy[lang].sample.rooms)
   })
   it.each(['incompatible', 'error', 'changed'] as const)('still teaches when the save is %s', async result => {
     const { status, html } = await page('en', save({ status: result }))

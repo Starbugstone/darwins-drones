@@ -5,7 +5,7 @@ import { makeLesson, type Lesson } from './lesson'
 import { sample } from './sample'
 
 /** Why the page shows Sample Pip. */
-export type Reason = 'new' | 'choose' | 'unread'
+export type Reason = 'new' | 'choose' | 'unread' | 'rooms'
 export type LessonState = { status: 'loading' } | { status: 'own', lesson: Lesson } | { status: 'sample', lesson: Lesson, reason: Reason }
 
 /** The player's own bot, or Sample Pip. The examples stay the same during a visit, even while training goes on. */
@@ -42,6 +42,8 @@ export function useLesson() {
       if (pending !== request) return
       pending = undefined
       if (result.status !== 'ready' || !result.replay) return showSample('unread')
+      // Her drawings show one screen after another. Shafts and U-turns don't fit in them yet.
+      if ('level' in result.replay.current) return showSample('rooms')
       shown = { id: bot.id, key, exam }
       state.value = { status: 'own', lesson: makeLesson(result.champion, result.replay, history) }
     }, true)

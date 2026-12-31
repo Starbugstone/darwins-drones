@@ -1,6 +1,6 @@
 import type { Comparison, Run, Sample, Stats } from '../types'
 import type { Champion } from './champion'
-import { validComparison, validFlown } from './comparison'
+import { validComparison, validFlown, validGeometry } from './comparison'
 import { dimensions } from './shape'
 
 /** A saved champion flown again on its own caves. It follows from the save alone, so it survives a reload. */
@@ -19,8 +19,7 @@ export interface Replay {
 }
 
 function group(sample: Sample | undefined, generation: number) {
-  return sample?.generation === generation && [sample.length, sample.height, sample.finish].every(Number.isFinite) &&
-    Array.isArray(sample.roof) && Array.isArray(sample.floor) && !!sample.tracks?.length &&
+  return sample?.generation === generation && validGeometry(sample) && !!sample.tracks?.length &&
     sample.tracks.every(track => track.length > 0 && track.every(pose => pose.every(Number.isFinite)))
 }
 

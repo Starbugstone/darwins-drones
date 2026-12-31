@@ -57,8 +57,8 @@ Between levels, **Plan** and **Next level** ask the same questions. Each answer 
 
 | Question | What an answer sets |
 | --- | --- |
-| **Where?**, or **Where next?** for a trained bot | The [training course](levels.md): **First flight**, **Open chamber**, **Gentle turns**, or **Fully random** |
-| **How many screens long?**, for a trained bot | The [length](levels.md#choose-the-length). A lock marks each length that needs more generations. For a **Custom** cave this question is missing, because fewer screens would cut what you made. Change its length in the full plan. |
+| **Where?**, or **Where next?** for a trained bot | The [training course](levels.md): **First flight**, **Open chamber**, **Gentle turns**, **Fully random**, or [**Vertical caves**](levels.md#climb-through-vertical-caves) |
+| **How many screens long?**, or **How many rooms?** in vertical caves, for a trained bot | The [length](levels.md#choose-the-length). A lock marks each length that needs more generations. For a **Custom** cave this question is missing, because fewer screens would cut what you made. Change its length in the full plan. |
 | **What matters most?** | The [reward preset](evolution.md#what-a-reward-preset-changes). The line below the goals says what it changed. |
 
 **Full plan: every setting** opens the rest: **Wide bend**, **Custom**, the budget, the seed, each reward, and **Training pace**. The arrow at the top leads back. If you picked a cave or rewards that have no card, no card is marked. A line above the cards says what they would replace, and it stays in sight while you scroll past them.

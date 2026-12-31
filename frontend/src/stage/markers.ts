@@ -108,6 +108,16 @@ export function labelX(camera: Camera, x: number, y: number, half = 40) {
   const scale = gateScale(view.width, zoom > 1) * zoom
   const pad = half + 4
   const origin = clamp(x, pad, view.width - pad)
+  // Gates in a hook aren't sorted by x. A horizontal gate can also be
+  // wider than its number. Try another label slot if either is occupied.
+  if (view.level) {
+    for (const [i, g] of view.gates.entries()) {
+      const b = view.badges[i]
+      if (b.opacity && Math.abs(b.y - y) < 33 && Math.abs(b.x - origin) < pad + 22) return
+      if (y >= g.top - 13 && y <= g.bottom + 13 && Math.abs(g.x - origin) < pad + g.halfWidth! + 23 * scale) return
+    }
+    return origin
+  }
   let best: number | undefined, distance = Infinity
   for (let sign = -1; sign <= 1; sign += 2) {
     let at = origin
@@ -160,7 +170,8 @@ function place(t: Tag, other: Tag, camera: Camera, side: number, lift: number, c
   const { width, height } = view
   if (!t.present || t.cx < 0 || t.cy < 0 || t.cx > width || t.cy > height) return
   const radius = Math.max(view.size * .68 + 6, flightRadius(view) + 12 + lift, clearance)
-  const inset = clamp(width * .27, 105, 228)
+  const inset = view.inset?.w ?? clamp(width * .27, 105, 228)
+  const insetHeight = view.inset?.h ?? inset * .47
   for (const [dx, dy] of slots) {
     const y = t.cy + side * (dy * radius + Math.sign(dy) * 11)
     if (y < 15 || y > height - 15) continue
@@ -170,7 +181,7 @@ function place(t: Tag, other: Tag, camera: Camera, side: number, lift: number, c
     if (cue && right > cue.left - 4 && left < cue.left + cue.width + 4 && Math.abs(y - cue.y) < 29) continue
     if (left < 220 && y < 72) continue
     if (width <= 540 ? right > width - 168 && y > height - 69 : right > width - 190 && y < 82) continue
-    if ((zoom > 1 || camera.scrolling) && left < inset + 18 && y > height - inset * .47 - 30) continue
+    if ((zoom > 1 || camera.scrolling) && left < inset + 18 && y > height - insetHeight - 30) continue
     if (other.visible && Math.abs(x - other.x) < t.half + other.half + 4 && Math.abs(y - other.y) < 26) continue
     if (coversPilot(t, x, y, t.half, radius - 1) || coversPilot(other, x, y, t.half, radius - 1)) continue
     t.x = x
