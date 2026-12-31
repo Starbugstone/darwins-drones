@@ -378,6 +378,28 @@ The Workshop shows these rewards as locked, and nothing can grant one yet. The r
 
 The invitations in **Results**, **Record**, and **Bot** say that accounts aren't open and mark each benefit **Planned**. They promise no transfer of existing saves. When a level ends, the bottom bar can show a shorter line. It says the same about accounts, names no benefit, and links to **Profile**.
 
+## Admin section (approved backlog)
+
+**Decided on 31 December 2026.** The person who runs the game needs their own section on the server. It isn't built yet.
+
+| Area | The admin can |
+| --- | --- |
+| Players | Find and view accounts, and manage them. For example, block or unblock an account, end its sessions, replace a name on the board, or delete the account. |
+| Players' bots | View the bots that the server holds for a player, with their progress and entries, and manage them. For example, take an entry out of the results or remove a bot. |
+| Real challenge map | See the month's real cave, and how far each entry got in it, at any time during the month |
+
+The section needs accounts, and the last two areas also need official entries. A guest's bots exist only in that player's browser, so the admin can't see them.
+
+Rules for building it:
+
+- **Only the admin gets in.** The server checks the role on every request. No request from a browser can grant it, only a command on the host.
+- **Keep it apart from the game.** The players' pages contain no admin page, link or data.
+- **The cave stays secret from players.** [Admin answers have their own list of fields](monthly-championship.md#what-the-admin-sees). A player's request can never receive one.
+- **Show no secrets.** Nobody can see a password, not even the admin. Show personal data only where managing an account needs it.
+- **Record every change.** Keep who did what and when. Ask before anything that can't be undone.
+
+Still to decide: whether an admin may also compete. An admin knows the cave, so the suggestion is that their own entries never count in the ranking.
+
 ## Garage capacity (approved backlog)
 
 - Limit each account's fictional garage to five occupied slots at launch. Guests have one bot and no extra slots.

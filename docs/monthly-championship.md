@@ -76,6 +76,10 @@ Apply this boundary to shared results, exports, and replays as well as the main 
 
 Practice flights always allow full visualisation. After the month closes, unlock each player's full official replays. Only include opted-in public runs in a championship replay of up to 20 leading drones. The client never receives, displays, or uses official seeds, even after the month closes. Replay access does not expose neural weights or enable official courses in training.
 
+### What the admin sees
+
+The [admin section](project-brief.md#admin-section-approved-backlog) is the only exception to this boundary. During the month, the admin can watch each entry's progress on the real cave. These answers need the admin role, and have their own list of approved fields. No player's page, export or request can use that list. The seed stays on the server for the admin as well.
+
 ## Acceptance checks
 
 - Before opening entries, compare the number of playable sections in the monthly course with the maximum across all training plans and bot experience levels. Check that the monthly course is substantially longer. Compare the turns and clearances with the hardest training layouts and check that the route remains passable.
@@ -86,6 +90,7 @@ Practice flights always allow full visualisation. After the month closes, unlock
 - The server refuses an entry from a guest or an account without a verified email. It denies a reward when it can't verify the result, whatever the client reports.
 - The sixth submission in a UTC day is refused even when the player switches chassis. The next UTC day restores the allowance.
 - A month rollover archives the best standings, opens the new course, and releases only the appropriate replays. Training saves and pilots survive the change.
+- A player's account, a guest and a blocked admin are refused every admin page and answer. No player's response contains a field from the admin's list.
 - A player who declines public replay sharing is absent from the championship replay. Active-month responses contain only the published summary fields.
 
 [Return to the project brief](project-brief.md)
