@@ -249,7 +249,7 @@ JSON string for a clean finish, damaging contacts, and a timeout. The runner
 compares every completed tick through termination and checks the score terms.
 It reports the first differing tick or score field. The raw JSON must keep
 the [v2 SHA-256 digest](../../frontend/verification/parity/ticks.mjs)
-`7ad4c82de5c7b540fc1b4176b5880f3b9b4fde3299ad2a7226ffe168a76c4c90`.
+`7cad83af1e4c4494126e2f753545d4d61b270ea2f5f5da80fe85c13643c792ab`.
 Champion replays still use sampled frames.
 
 With `--recovery`, the runner compares 12 checkpoints byte for byte between
