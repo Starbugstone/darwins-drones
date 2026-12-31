@@ -264,7 +264,8 @@ export const useSession = defineStore('session', () => {
         update => {
           if (token !== revision) return
           if (update.summary) checkpointMissed.value = checkpoint !== update.generation
-          else if (update.exam?.finishes !== undefined) checkpointMissed.value = !examSaved
+          // The save from before the exam still has the right champion unless another pilot won.
+          else if (update.exam?.finishes !== undefined) checkpointMissed.value = !examSaved && (checkpointMissed.value || !!update.comparison)
           receive(update)
         },
         message => {

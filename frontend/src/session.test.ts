@@ -179,7 +179,12 @@ it('says so if the save after the exam is missing, although the generation is sa
   expect(session).toMatchObject({ phase: 'done', checkpointMissed: true })
   expect(session.memory.selected?.history[0]).not.toHaveProperty('exam')
 
-  // The other way round, the save after the exam holds that generation too.
+  // If the old champion wins, that save already has the right one.
+  await trained()
+  send({ generation: 10, evaluated: 0, done: true, exam: passed })
+  expect(session).toMatchObject({ phase: 'done', checkpointMissed: false })
+
+  // The save after the exam also holds a generation that was missing.
   await session.start(defaultConfig())
   send({ generation: 10, evaluated: 0, done: true, summary, comparison, exam })
   expect(session.checkpointMissed).toBe(true)
