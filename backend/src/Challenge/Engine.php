@@ -21,6 +21,8 @@ final class Engine
     private const NODE = '/opt/alt/alt-nodejs24/root/usr/bin/node';
     /** It ends a flight by the clock, and goes on counting if something kills PHP. The host's job runs under it too. */
     private const GUARD = '/usr/bin/timeout';
+    /** Closes every file and connection of PHP and of its job, and then becomes what comes next. PHP can't close them for a program that it starts. */
+    private const ALONE = ['/bin/bash', '-c', 'set -e; for file in /proc/self/fd/*; do n=${file##*/}; ((n < 3)) || exec {n}>&-; done; exec -c "$@"', 'bash'];
     /** It sets the limits and then becomes Node. If it can't set one, it ends, so nothing ever starts without them. */
     private const LIMITER = '/usr/bin/prlimit';
     /** Of computing time, and the same again by the clock. A flight needs a fifth of one. */
@@ -98,8 +100,8 @@ final class Engine
         if (!self::mayStartPrograms()) {
             return [];
         }
-        // One at a time, also if the owner starts app:check meanwhile. The guard inherits this lock. So it stays until
-        // the flight is over, even if something kills PHP before that.
+        // One at a time, also if the owner starts app:check meanwhile. The guard inherits this lock, but Node doesn't. So
+        // it stays until the flight is over, even if something kills PHP before that, and no bot can keep it.
         is_dir($this->site->shared) || @mkdir($this->site->shared, 0700, true);
         if (!$lock = @fopen("{$this->site->shared}/flight", 'c')) {
             throw new CantFly("The server can't write in its shared folder.");
@@ -152,7 +154,7 @@ final class Engine
     {
         return [
             // PHP's own clock comes first. In the foreground, the guard and Node stay with the job. So whatever ends all of that ends them.
-            self::GUARD, '--foreground', '--signal=KILL', (string) ($this->seconds + 1),
+            self::GUARD, '--foreground', '--signal=KILL', (string) ($this->seconds + 1), ...self::ALONE,
             // A limit of zero doesn't stop a system that hands its crash reports to a program. One byte does.
             self::LIMITER, "--cpu=$this->seconds", '--data='.self::BYTES, '--fsize=0', '--core=1',
         ];

@@ -132,6 +132,15 @@ final class Attempts
         });
     }
 
+    /**
+     * Before each flight. The database can hang up on a connection that waits for too long. Then the result of a good
+     * flight would be lost, and three of those cost the try. The next question connects again by itself.
+     */
+    public function hangUp(): void
+    {
+        $this->entities->getConnection()->close();
+    }
+
     /** That start wasn't the brain's fault, so it doesn't count. */
     public function putBack(Uuid $id): void
     {

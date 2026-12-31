@@ -1,9 +1,12 @@
 // Stands in for the game's engine in the server's tests, where a brain is only text. Its first word says what happens.
 // Each flight leaves an empty folder beside the cave, because it can't write a file.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync, readlinkSync, writeFileSync } from 'node:fs'
 
 export const initSync = () => {}
 export const practiceFixtures = () => 'practice'
+
+/** What this Node has open. One is the list itself, which is gone by the time that this asks about it. */
+const open = () => readdirSync('/proc/self/fd').map(number => { try { return readlinkSync(`/proc/self/fd/${number}`) } catch { return '' } })
 
 const finish = (ms, recording = 'a flight') => ({
   summary: JSON.stringify({ outcome: 'finished', hp: 90, gates: [[92, 100], [3000, 90]], ms }),
@@ -36,7 +39,7 @@ export class OfficialCave {
       case 'sleep': Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, number); break
       case 'write': writeFileSync(`cave-${process.pid}`, this.text); break
       case 'length': return finish(brain.length)
-      case 'look': return finish(1, JSON.stringify({ arguments: readFileSync('/proc/self/cmdline', 'utf8').split('\0').slice(0, -1), environment: process.env, limits: readFileSync('/proc/self/limits', 'utf8') }))
+      case 'look': return finish(1, JSON.stringify({ arguments: readFileSync('/proc/self/cmdline', 'utf8').split('\0').slice(0, -1), environment: process.env, open: open(), limits: readFileSync('/proc/self/limits', 'utf8') }))
       case 'dump': process.kill(process.pid, 'SIGSEGV'); break
     }
     return finish(Number(number) || 1)

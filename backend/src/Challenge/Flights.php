@@ -86,6 +86,7 @@ final class Flights
     /** @throws CantFly */
     private function fly(Uuid $race, #[\SensitiveParameter] string $brain): Flight|NoFlight
     {
+        $this->attempts->hangUp();
         $began = hrtime(true);
         $flight = $this->engine->fly($race, $brain);
         usleep(1_000_000 - intdiv(hrtime(true) - $began, 1000) % 1_000_000);

@@ -63,6 +63,15 @@ final class FlightsTest extends TestCase
         self::assertSame(3, $this->flown(), 'Each one flies once.');
     }
 
+    /** Otherwise three of those would cost a good bot its try. */
+    public function testTheDatabaseMayHangUpDuringAFlight(): void
+    {
+        $id = $this->send('sleep 1500');
+        $this->entities->getConnection()->executeStatement('SET SESSION wait_timeout = 1');
+        self::assertSame([], $this->fly(new Engine($this->site, \dirname(__DIR__))));
+        self::assertSame(['asks', 1], $this->state($id));
+    }
+
     /** Node must not tell anything through these either. Each limit is the system's own, so it counts even if PHP is gone. */
     public function testNodeStartsWithItsLimitsAndWithoutAnySetting(): void
     {
@@ -71,6 +80,7 @@ final class FlightsTest extends TestCase
         $saw = json_decode($this->row($id)['recording'], true);
         self::assertSame(['/opt/alt/alt-nodejs24/root/usr/bin/node', '--max-old-space-size=64', '--wasm-max-mem-pages=1024', \dirname(__DIR__).'/bin/fly.mjs'], $saw['arguments']);
         self::assertSame([], $saw['environment']);
+        self::assertSame([], preg_grep('~^(pipe:|anon_inode:|/dev/null$|$)~', $saw['open'], \PREG_GREP_INVERT), 'No lock, no connection to the database, and no file of the job.');
         foreach (['Max cpu time' => 10, 'Max data size' => 1_000_000_000, 'Max file size' => 0, 'Max core file size' => 1] as $limit => $value) {
             self::assertMatchesRegularExpression("/^$limit +$value +$value /m", $saw['limits']);
         }
