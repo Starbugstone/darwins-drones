@@ -64,7 +64,7 @@ Proposed details:
 
 The top 10 comes from the saved runs. Proposed: each bot appears with its look and its name on the board. During the month, the same limits apply to these bots as to the player's own: gate numbers, times and HP, never a position or a distance.
 
-Still to decide: whether the top 10 needs each player's consent, as the earlier replay rule did. The suggestion is to show everyone in the top 10 under the name they chose for the board, never an email address, and to say so before the first attempt.
+**Whoever competes accepts that their flight is shown to others.** There is no separate choice for it. The game says so before a player's first attempt. Others see the name that the player chose for the board, never an email address.
 
 ## Watching an official attempt
 
@@ -75,7 +75,7 @@ The player should be able to tell where they gained time, when they lost health,
 Show the player's customised drone in a straight illuminated lane. Put their saved run in a second lane as a translucent ghost. The player can also show the [top 10](#the-top-10) on the same line. Draw evenly spaced gates labelled by checkpoint number. The distance between gates on screen is always the same, regardless of the cave's shape or length.
 
 1. **Start.** Display the drone, pilot, monthly theme, and attempts remaining. Use a short countdown. Label the animation "Checkpoint replay" so players know how it relates to the simulation.
-2. **Race.** Animate both markers between successive checkpoint times. Crossing a gate triggers a pulse and reveals elapsed time, HP, and the time difference against the saved run at that gate. Use words and signed numbers as well as colour. The gap between gates is illustrative.
+2. **Race.** Animate the markers between successive checkpoint times. Crossing a gate triggers a pulse and reveals elapsed time, HP, and the time difference against the saved run at that gate. Use words and signed numbers as well as colour. The gap between gates is illustrative.
 3. **Damage.** Show an impact effect at the next reported gate if HP dropped since the previous one. Show the total loss for that interval. Do not depict the actual collision angle, time, or location.
 4. **Finish.** Show the official time, HP, the difference from the saved run, and the rank this run would have if saved. Highlight the interval with the largest time gain or loss. Keep the result available immediately through **Skip to result**.
 5. **Incomplete flight.** Stop at the last confirmed gate and mark the following interval as unfinished. Show the cause and final HP. For a failure before gate one, keep the marker at launch. Never interpolate a finish or estimate the crash location.
@@ -119,11 +119,12 @@ The [admin section](project-brief.md#admin-section-approved-backlog) is the only
 - The player can skip, replay, or use reduced motion without changing a result or consuming attempts.
 - The server refuses an entry from a guest or an account without a verified email. It denies a reward when it can't verify the result, whatever the client reports.
 - The sixth submission in a UTC day is refused even when the player switches chassis. The next UTC day restores the allowance.
-- A month rollover archives the best standings, opens the new course, and releases only the appropriate replays. Training saves and pilots survive the change.
+- A month rollover archives the final standings, opens the new course, and releases only the appropriate replays. Training saves and pilots survive the change.
 - A player's account, a guest and a blocked admin are refused every admin page and answer. An admin account is refused every official attempt. During the month, no player's response contains a field reserved for the admin.
 - Once the month has closed, a player without an entry can open its real cave. Before that, the same request is refused.
 - After a better attempt, the saved run changes only once the player agrees, or when the month ends without an answer. A worse attempt never changes it. A repeated answer, or one given after the month ends, changes nothing.
 - A saved run replays exactly as it flew, also after the game has been updated.
+- Before a player's first attempt, the game says that others can see their flight.
 - The top 10 shows the same bots in the same order as the ranking. During the month it contains only published summary fields.
 - Active-month responses to players contain only the published summary fields.
 
