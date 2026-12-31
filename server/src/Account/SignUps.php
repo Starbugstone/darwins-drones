@@ -2,6 +2,7 @@
 
 namespace App\Account;
 
+use App\Database\Deadlock;
 use App\Entity\Player;
 use App\Entity\SignUp;
 use App\Entity\WaitingEmail;
@@ -38,11 +39,16 @@ final class SignUps
         });
     }
 
-    /** Its emails go as well. */
+    /**
+     * Its emails go as well. One by one, because a DELETE for a range of times also locks what lies beside it. It would
+     * wait for visitors who sign up at that moment, and they for it.
+     */
     public function removeOld(): void
     {
-        $this->entities->createQuery('DELETE FROM App\Entity\SignUp s WHERE s.createdAt < :oldest')
-            ->execute(['oldest' => self::oldest()]);
+        $old = $this->entities->createQuery('SELECT s.id FROM App\Entity\SignUp s WHERE s.createdAt < :oldest')->execute(['oldest' => self::oldest()]);
+        foreach ($old as ['id' => $id]) {
+            Deadlock::retry(fn () => $this->entities->createQuery('DELETE FROM App\Entity\SignUp s WHERE s.id = :id')->setParameter('id', $id, UuidType::NAME)->execute());
+        }
     }
 
     /** Null if it was confirmed, or if it's too old. An old one may still be there, because only app:work removes it. */
