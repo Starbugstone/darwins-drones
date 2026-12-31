@@ -1,6 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createSSRApp, h, type Component } from 'vue'
+import { createRenderer, createSSRApp, h, KeepAlive, nextTick, ref, type Component } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import type { Champion } from '../brain-data/champion'
 import { parseReplay, type Replay } from '../brain-data/replay'
@@ -16,6 +16,7 @@ import Brains from './Brains.vue'
 import Evolution from './Evolution.vue'
 import Learn from './Learn.vue'
 import Rich from './Rich'
+import { useLesson } from './useLesson'
 
 vi.mock('../runtime', () => ({ startTraining: vi.fn() }))
 vi.mock('../bot-store', () => ({ listBots: vi.fn(), loadBot: vi.fn(), saveBot: vi.fn() }))
@@ -106,7 +107,7 @@ describe('a saved bot', () => {
     app.use(createPinia())
     return renderToString(app)
   }
-  const plain = (html: string) => html.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ')
+  const plain = (html: string) => html.replace(/<[^>]+>/g, '').replace(/[ \n]+/g, ' ')
 
   it('never calls the champion of the last level her first brain', async () => {
     const lesson = makeLesson(champion('previous'), replay({ first: undefined }), history)
@@ -121,7 +122,41 @@ describe('a saved bot', () => {
     const html = plain(await show(Brains, { lesson: makeLesson(champion('first'), replay(), history) }))
     expect(html).toContain('She ran out of time after 99% of the way.')
     expect(html).toContain('A later brain isn’t always better.')
+  })
+
+  // A brain that shares its first `count` numbers with the earlier champion.
+  const sharing = (count: number) => Array.from(sample.weights, (value, i) => i < count ? value : value + .25)
+  async function compare(kind: 'first' | 'previous', count: number, lang = 'en') {
+    const lesson = makeLesson(champion(kind, sharing(count)), replay(kind === 'first' ? {} : { first: undefined }), history)
+    return plain(await show(Brains, { lesson, lang }))
+  }
+
+  it.each(['first', 'previous'] as const)('invents no change when the %s champion won again', async kind => {
+    const html = await compare(kind, sample.weights.length)
     expect(html).toContain('100% the same')
+    expect(html).toContain(copy.en.brains.twin[kind])
+    for (const text of [copy.en.brains.one, copy.en.brains.less, copy.en.brains.careful, copy.en.brains.family[kind]]) expect(html).not.toContain(text)
+  })
+
+  it('names one family however few numbers are left, and never rounds to all or none', async () => {
+    for (const [count, share] of [[6687, '99%'], [3898, '58%'], [49, '0.7%'], [3, '0.04%']] as const) {
+      const html = await compare('first', count)
+      expect(html).toContain(share + ' the same')
+      expect(html).toContain(copy.en.brains.family.first)
+      expect(html).not.toContain(copy.en.brains.other)
+    }
+    for (const count of [0, 1]) {
+      const html = await compare('first', count)
+      expect(html).toContain(copy.en.brains.other)
+      expect(html).not.toContain(copy.en.brains.family.first)
+    }
+    expect(await compare('first', 49, 'fr')).toContain('0,7\u00a0% identiques')
+  })
+
+  it('counts one Pip and one flight in the singular', () => {
+    const { evolution } = copy.en
+    expect([evolution.keep[0]('1'), evolution.add[0]('1'), evolution.bar(1, '1')]).toEqual(['The best Pip stays', 'A new Pip joins', 'Generation 1: 1 flight'])
+    expect([copy.fr.evolution.keep[0]('1'), copy.fr.evolution.bar(1, '0')]).toEqual(['La meilleure reste', 'Génération 1\u00a0: 0 vol'])
   })
 
   it('has nothing to compare after the first generation of a new bot', async () => {
@@ -167,6 +202,71 @@ describe('the page', () => {
     const { status, html } = await page('en', save({ status: result }))
     expect(status).toBe('sample')
     expect(html).toContain(copy.en.sample.unread)
+  })
+})
+
+describe('during a visit', () => {
+  type Meta = NonNullable<ReturnType<typeof useSession>['memory']['selected']>
+  const bot = (id: string) => ({ id, name: id, seed: 8, total: 4, revision: 1, updated: 1, done: false, config: defaultConfig(), generation: 4, history, size: 1 }) as Meta
+  const renderer = createRenderer<object, object>({
+    createElement: () => ({}), createText: () => ({}), createComment: () => ({}), insert() {}, remove() {}, patchProp() {},
+    setText() {}, setElementText() {}, parentNode: () => null, nextSibling: () => null,
+  })
+  /** Opens the page, with a save that the test can replace. */
+  function visit(first?: string) {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const session = useSession(), away = ref(false), key = ref(Symbol())
+    let state!: ReturnType<typeof useLesson>
+    const reads: ((result: InspectionResult) => void)[] = []
+    Object.defineProperty(session, 'brainCheckpoint', { get: () => session.memory.selected && key.value })
+    session.inspectChampion = (_, receive) => { reads.push(receive) }
+    const save = (id: string) => {
+      key.value = Symbol()
+      session.memory = { selected: bot(id), id, bots: [bot(id)], status: 'saved', unsaved: [] }
+      return nextTick()
+    }
+    if (first) void save(first)
+    const pageOf = { setup() { state = useLesson(); return () => h('div') } }
+    const app = renderer.createApp(() => h(KeepAlive, null, { default: () => away.value ? h('aside') : h(pageOf) }))
+    app.use(pinia).mount({})
+    const go = (out: boolean) => { away.value = out; return nextTick() }
+    const ready = () => reads.at(-1)!({ status: 'ready', champion: champion('first'), replay: replay() })
+    return { state, reads, save, ready, leaveAndReturn: async () => { await go(true); await go(false) } }
+  }
+
+  it('keeps the same examples while training saves, and shows the newest champion on the next visit', async () => {
+    const page = visit('a')
+    page.ready()
+    const { value } = page.state
+    expect(value.status).toBe('own')
+    await page.save('a')
+    expect([page.state.value, page.reads.length]).toEqual([value, 1])
+    await page.leaveAndReturn()
+    expect(page.reads.length).toBe(2)
+    expect(page.state.value).toBe(value)
+    page.ready()
+    expect(page.state.value).not.toBe(value)
+  })
+
+  it('leaves Sample Pip in place when a new player’s first save arrives', async () => {
+    const page = visit()
+    const { value } = page.state
+    expect(value).toMatchObject({ status: 'sample', reason: 'new' })
+    await page.save('a')
+    expect(page.state.value).toBe(value)
+    await page.leaveAndReturn()
+    page.ready()
+    expect(page.state.value.status).toBe('own')
+  })
+
+  it('follows a change to another bot at once', async () => {
+    const page = visit('a')
+    page.ready()
+    await page.save('b')
+    expect(page.state.value.status).toBe('loading')
+    page.ready()
+    expect(page.state.value.status).toBe('own')
   })
 })
 

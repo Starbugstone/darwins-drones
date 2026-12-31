@@ -3,6 +3,25 @@ import assert from 'node:assert/strict'
 const part = (page, id) => page.getByTestId(id)
 const activate = (control, fr) => fr ? control.tap() : control.press('Enter')
 
+// Every picture must hold more than its background. A canvas that misses its size stays empty.
+async function painted(page, flights) {
+  await page.waitForFunction(flights => {
+    const all = [...document.querySelectorAll('.learn canvas')]
+    return document.querySelectorAll('#learn-6 figure canvas:not(.map)').length === flights && all.every(canvas => {
+      const { width, height } = canvas
+      return width && height && canvas.getContext('2d').getImageData(0, 0, width, height).data.some(Boolean)
+    })
+  }, flights).catch(() => assert.fail(`How Pip learns has an empty picture, or not ${flights} flights to compare`))
+}
+
+// A short visit. The page stays alive between two of them, so the second one must bring its pictures up to date.
+export async function visitLesson(page, run, flights) {
+  await activate(part(page, 'open-learn'), run.fr)
+  await page.locator('.learn[data-status=own]').waitFor()
+  await painted(page, flights)
+  await backToBrain(page, run)
+}
+
 // A player opens How Pip learns from the Brain page and uses each of its controls once.
 // `kind` says which earlier champion the save holds. The page must name that one correctly.
 export async function learnPage(page, run, bot, job, kind) {
@@ -12,6 +31,7 @@ export async function learnPage(page, run, bot, job, kind) {
   await lesson.waitFor()
   assert.equal(await part(page, 'learn-who').locator('bdi').innerText(), bot.name)
   assert.equal(await page.evaluate(() => location.hash), '#/learn')
+  await painted(page, 2)
 
   // The first button leads to the first chapter, for the eye and for the keyboard.
   await activate(lesson.locator('header button'), fr)

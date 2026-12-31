@@ -97,10 +97,10 @@ const pictures = computed(() => {
 </template>
 
 <style scoped>
-.steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: .3rem; padding: 0; list-style: none; }
-.steps button { width: 100%; min-height: 2.75rem; padding: .2rem 0; border: 0; border-bottom: 4px solid #29406a; background: none; color: var(--muted); font-weight: 800; font-size: .84rem; }
+.steps { display: grid; grid-template-columns: repeat(5, minmax(0, auto)); gap: .2rem; padding: 0; list-style: none; }
+.steps button { width: 100%; min-height: 2.75rem; padding: .2rem 0; border: 0; border-bottom: 4px solid #29406a; background: none; color: var(--muted); font-weight: 800; font-size: min(.84rem, 3.6cqi); }
 .steps [aria-current] { border-color: var(--cyan); color: white; }
-.crowd { display: grid; grid-template-columns: repeat(var(--columns), 1fr); gap: 3px; }
+.crowd { display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); gap: 3px; }
 .crowd i { aspect-ratio: 1; border-radius: 50%; background: #4a78ad; transition: background .4s, opacity .4s, scale .4s; }
 .crowd .top { background: var(--gold); }
 .crowd .kid { background: var(--cyan); }

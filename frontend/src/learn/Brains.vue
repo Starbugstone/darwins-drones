@@ -1,16 +1,14 @@
 <script setup lang="ts">
-import { computed, inject, onBeforeUnmount, onDeactivated, ref, watch, type Ref } from 'vue'
+import { computed, onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
 import { blocks } from '../brain-data/shape'
 import { lookAngle, lookCount } from '../inspector/layout'
-import { useCanvas } from '../inspector/useCanvas'
 import type { Lang } from '../types'
+import BrainFlight from './BrainFlight.vue'
 import { copy } from './copy'
-import { drawCave, face, ink, line, wornLook } from './drawing'
-import type { Flight, Lesson, Point } from './lesson'
+import type { Flight, Lesson } from './lesson'
 import Rich from './Rich'
 
 const props = defineProps<{ lang: Lang, lesson: Lesson, reduced: boolean }>()
-const look = inject(wornLook)!
 const t = computed(() => copy[props.lang].brains)
 const percent = computed(() => new Intl.NumberFormat(props.lang, { style: 'percent' }))
 const earlier = computed(() => props.lesson.earlier)
@@ -48,31 +46,7 @@ onDeactivated(stop)
 onBeforeUnmount(stop)
 watch(() => [props.lesson, props.reduced], stop)
 
-const canvases = [ref<HTMLCanvasElement>(), ref<HTMLCanvasElement>()]
-const set = (side: number) => (element: unknown) => { canvases[side]!.value = element as HTMLCanvasElement | undefined }
-const tall = (width: number) => {
-  const { cave } = props.lesson.flight
-  return Math.max(110, Math.min(200, width * cave.height / cave.length))
-}
 const flights = computed(() => earlier.value ? [earlier.value.flight, props.lesson.flight] : [props.lesson.flight])
-canvases.forEach((canvas, side) => useFlight(canvas, () => flights.value[side], side))
-function useFlight(canvas: Ref<HTMLCanvasElement | undefined>, get: () => Flight | undefined, side: number) {
-  useCanvas(canvas, tall, () => [get(), clock.value, look.value], (context, width) => {
-    const flight = get()
-    if (!flight) return
-    const { X, Y } = drawCave(context, flight.cave, width, tall(width))
-    const flown = flight.path.filter(([ms]) => ms <= clock.value)
-    const [, x, y] = flown.at(-1)!
-    // Dashes tell the two apart without colour.
-    const old = side === 0 && !!earlier.value
-    context.strokeStyle = old ? ink.rose : ink.cyan
-    context.lineWidth = 2.5
-    if (old) context.setLineDash([6, 6])
-    line(context, flown.map(([, x, y]): Point => [x, y]), X, Y)
-    context.setLineDash([])
-    face(context, look.value, flown.length < flight.path.length ? 'focus' : flight.finished ? 'proud' : 'tired', X(x), Y(y), 28)
-  })
-}
 
 type View = 'before' | 'today' | 'change'
 const view = ref<View>('today')
@@ -99,7 +73,12 @@ const same = computed(() => {
   const { weights } = props.lesson
   let count = 0
   for (let i = 0; i < weights.length; i++) if (weights[i] === earlier.value?.weights[i]) count++
-  return { count, share: count / weights.length }
+  const share = count / weights.length
+  // Rounding would turn "nearly all" into all of them, and a few into none.
+  const text = new Intl.NumberFormat(props.lang, { style: 'percent', ...(share < .01 ? { maximumSignificantDigits: 1 } : {}) })
+    .format(count < weights.length ? Math.min(.99, share) : 1)
+  // Every random number is one of millions, so unrelated brains share none, or one by chance.
+  return { count, text, all: count === weights.length, related: count > 2 }
 })
 /** The beam weight of the first layer that moved most. */
 const moved = computed(() => {
@@ -108,6 +87,7 @@ const moved = computed(() => {
   let best = w
   const gap = (i: number) => Math.abs(props.lesson.weights[i]! - earlier.value!.weights[i]!)
   for (let row = 0; row < rows; row++) for (let col = 0; col < lookCount; col++) if (gap(w + row * cols + col) > gap(best)) best = w + row * cols + col
+  if (!gap(best)) return
   const before = earlier.value.weights[best]!
   const now = props.lesson.weights[best]!
   const angle = (lookAngle((best - w) % cols)! + 360) % 360
@@ -125,7 +105,7 @@ const exact = (value: number) => value.toLocaleString(props.lang, { minimumFract
   <div class="two">
     <figure v-for="(flight, side) in flights" :key="side">
       <h3 :class="earlier && !side ? 'old' : 'now'">{{ earlier && !side ? t.before[earlier.kind] : t.today(lesson.generation) }}</h3>
-      <div><canvas :ref="set(side)" role="img" :aria-label="ending(flight)" /></div>
+      <BrainFlight :flight :clock :old="!!earlier && !side" :label="ending(flight)" />
       <p><strong>{{ ending(flight) }}</strong></p>
     </figure>
     <p v-if="!earlier">{{ t.onlyNote }}</p>
@@ -145,15 +125,20 @@ const exact = (value: number) => value.toLocaleString(props.lang, { minimumFract
       <canvas ref="map" class="map" :width="columns" :height="rows" role="img" :aria-label="t.map" />
       <ul class="keys"><li v-for="(key, i) in view === 'change' ? t.moved : t.value" :key="key"><i v-if="i < 2" :style="{ '--c': i ? 'var(--rose)' : 'var(--cyan)' }" />{{ key }}</li></ul>
     </figure>
-    <div v-if="earlier && moved">
-      <p class="fact" data-testid="learn-same">{{ t.same(percent.format(same.share)) }}</p>
-      <p>{{ t.shared[earlier.kind](same.count.toLocaleString(lang)) }} {{ same.share > .05 ? t.family[earlier.kind] : t.other }}</p>
-      <p v-if="same.share > .05" class="soft">{{ t.gone }}</p>
-      <h3>{{ t.one }}</h3>
-      <p>{{ t.beam(t.beams[moved.beam]!) }}</p>
-      <p class="number"><b class="old">{{ t.then }}</b><span :style="{ '--v': moved.at(moved.before), '--c': 'var(--rose)' }" aria-hidden="true" /><b>{{ exact(moved.before) }}</b></p>
-      <p class="number"><b class="now">{{ t.now }}</b><span :style="{ '--v': moved.at(moved.now), '--c': 'var(--cyan)' }" aria-hidden="true" /><b>{{ exact(moved.now) }}</b></p>
-      <p>{{ effect }} {{ t.careful }}</p>
+    <div v-if="earlier">
+      <p class="fact" data-testid="learn-same">{{ t.same(same.text) }}</p>
+      <p v-if="same.all">{{ t.twin[earlier.kind] }}</p>
+      <template v-else>
+        <p>{{ t.shared[earlier.kind](same.count.toLocaleString(lang)) }} {{ same.related ? t.family[earlier.kind] : t.other }}</p>
+        <p v-if="same.related" class="soft">{{ t.gone }}</p>
+      </template>
+      <template v-if="moved">
+        <h3>{{ t.one }}</h3>
+        <p>{{ t.beam(t.beams[moved.beam]!) }}</p>
+        <p class="number"><b class="old">{{ t.then }}</b><span :style="{ '--v': moved.at(moved.before), '--c': 'var(--rose)' }" aria-hidden="true" /><b>{{ exact(moved.before) }}</b></p>
+        <p class="number"><b class="now">{{ t.now }}</b><span :style="{ '--v': moved.at(moved.now), '--c': 'var(--cyan)' }" aria-hidden="true" /><b>{{ exact(moved.now) }}</b></p>
+        <p>{{ effect }} {{ t.careful }}</p>
+      </template>
     </div>
   </div>
 </template>

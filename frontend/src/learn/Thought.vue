@@ -5,7 +5,7 @@ import { lookAngle, lookCount, lookRange } from '../inspector/layout'
 import { useCanvas } from '../inspector/useCanvas'
 import type { Lang } from '../types'
 import { powers, type Thought } from './brain'
-import { copy, jetNames, jets } from './copy'
+import { copy, jetPowers, jets } from './copy'
 import { drawCave, face, ink, poseAt, textSize, wornLook } from './drawing'
 import type { Lesson } from './lesson'
 import Rich from './Rich'
@@ -50,7 +50,7 @@ const now = computed(() => near.value + ' ' + t.value.strongest(jets[props.lang]
 // While the flight plays, the row's text would change 15 times a second. Keep the last one to read.
 const told = ref('')
 watch([row, () => props.lang, () => playing.value ? undefined : thought.value], () => {
-  const list = power.value.map((value, i) => jetNames[props.lang][i]!.toLowerCase() + ' ' + percent.value.format(value)).join(', ')
+  const list = jetPowers[props.lang](power.value.map(value => percent.value.format(value)))
   told.value = [t.value.senses(near.value.replaceAll('**', '')), t.value.mixes, t.value.remembers, t.value.decides, t.value.blows(list)][row.value]!
 }, { immediate: true })
 

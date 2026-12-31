@@ -21,7 +21,7 @@ import {
   artwork, checkBar, checkDisplayPreferences, checkSceneClip, filled, forcedBars, forcedColors, graphicsMenu, observeRenderer,
   observePuffs, observeScenery, sceneClip, surfaceState,
 } from './graphics.mjs'
-import { backToBrain, learnPage } from './learn.mjs'
+import { backToBrain, learnPage, visitLesson } from './learn.mjs'
 import { checkElapsedReward, checkRewardFields, clipboardOptions, elapsedEditor, testRewards } from './rewards.mjs'
 import {
   checkChoices, checkFinishCount, checkLength, checkPausedReplay, checkPlan, checkRecordings, chooseLength, countOf, customChoices,
@@ -1952,6 +1952,8 @@ async function chamber(page, run) {
   if (!run.fallback) {
     await brainPage(page, run, run.initialBot.name)
     await inspectBrain(page, run, run.initialBot, initial)
+    // One brain so far. The visit after the next levels compares two.
+    await visitLesson(page, run, 1)
     await trainingPage(page)
   }
 
@@ -1993,6 +1995,14 @@ async function chamber(page, run) {
     await editor.invalid('--0.5', 'type')
     await editor.close()
     checkRewardFields(run)
+  }
+
+  if (!run.fallback) {
+    await brainPage(page, run, run.initialBot.name)
+    await page.getByTestId('network-identity').waitFor()
+    run.lessonWorkers++
+    await visitLesson(page, run, 2)
+    await trainingPage(page)
   }
 
   // Start the editable course with an independent identity and a clean history.

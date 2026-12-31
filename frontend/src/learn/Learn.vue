@@ -198,7 +198,7 @@ section > :deep(p) { max-width: 70rem; padding-right: max(0px, calc(100% - 62ch)
 .learn :deep(.keys .ring) { border: 2px solid var(--c); background: none; }
 .learn :deep(.kind) { justify-self: start; padding: .1rem .55rem; border: 1px dashed #6f8bb4; border-radius: .4rem; color: var(--muted); font-size: .82rem; }
 .learn :deep(.seg) { display: flex; overflow: hidden; border: 1px solid #405578; border-radius: .65rem; }
-.learn :deep(.seg button) { flex: 1; min-height: 2.9rem; padding: .2rem .3rem; border: 0; background: #0f2242; font-weight: 800; font-size: .9rem; line-height: 1.2; }
+.learn :deep(.seg button) { flex: 1 1 auto; min-height: 2.9rem; padding: .2rem; border: 0; background: #0f2242; font-weight: 800; font-size: min(.9rem, 4.2cqi); line-height: 1.2; }
 .learn :deep(.seg button + button) { border-left: 1px solid #405578; }
 .learn :deep(.seg button:focus-visible) { outline-offset: -4px; }
 .learn :deep(.seg [aria-pressed=true]) { background: #1c4a72; box-shadow: inset 0 -3px var(--cyan); }
@@ -213,9 +213,7 @@ section > :deep(p) { max-width: 70rem; padding-right: max(0px, calc(100% - 62ch)
   nav ol { grid-template-columns: repeat(4, 1fr); gap: 0 1.5rem; }
   nav li { display: grid; }
   section { gap: 1.4rem; padding: 3.4rem 1.5rem 3.6rem; }
-  /* The site gives every button and link its parent's colour. Gold needs dark text. */
-.learn :deep(.go) { color: #2a1703; }
-.learn :deep(.two) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.6rem; }
+  .learn :deep(.two) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.6rem; }
   .words { grid-template-columns: 1fr 1fr; column-gap: 2rem; }
 }
 @media (forced-colors: active) {

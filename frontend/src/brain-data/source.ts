@@ -52,14 +52,17 @@ export function createBrainSource(current: () => BotSave | undefined) {
     flight = undefined
   }
 
-  /** `again` also flies the champion once more, for a page that needs more than this tab recorded. */
+  /**
+   * `again` also flies the champion once more, for a page that needs more than this tab recorded.
+   * That page shows one saved moment, so a newer save of the same bot doesn't cancel the read.
+   */
   function inspect(signal: AbortSignal, receive: (result: InspectionResult) => void, again = false) {
     const bot = current()
     if (!bot) return receive({ status: 'unavailable' })
     readChampion(bot, signal, result => {
       const selected = current()
-      if (!selected || selected.bytes !== bot.bytes || selected.id !== bot.id ||
-          selected.total !== bot.total || selected.seed !== bot.seed || selected.generation !== bot.generation) {
+      if (!selected || selected.id !== bot.id || !again && (selected.bytes !== bot.bytes ||
+          selected.total !== bot.total || selected.seed !== bot.seed || selected.generation !== bot.generation)) {
         return receive({ status: 'changed' })
       }
       if (result.status !== 'ready') return receive(result)

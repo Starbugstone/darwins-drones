@@ -5,6 +5,12 @@ import type { Lang } from '../types'
 
 export const jets = { en: ['up', 'down', 'left', 'right'], fr: ['du haut', 'du bas', 'de gauche', 'de droite'] } as const
 
+/** The powers of the four jets, in a sentence. */
+export const jetPowers = {
+  en: ([up, down, left, right]: string[]) => `${up} up, ${down} down, ${left} left and ${right} right`,
+  fr: ([up, down, left, right]: string[]) => `${up} en haut, ${down} en bas, ${left} à gauche et ${right} à droite`,
+} as const
+
 /** Names for a list or a label. The words above fit into a sentence. */
 export const jetNames = { en: ['Up', 'Down', 'Left', 'Right'], fr: ['Haut', 'Bas', 'Gauche', 'Droite'] } as const
 
@@ -98,9 +104,9 @@ const en = {
     dots: (n: string) => `${n} dots, one for each Pip`, steps: ['Fly', 'Score', 'Keep', 'Copy', 'Add'], stepsName: 'Steps of a generation',
     fly: ['Everybody flies', (n: string) => `${n} Pips fly the same three new caves. Each Pip has her own numbers.`] as [string, (n: string) => string],
     score: ['Everybody gets points', 'With the balanced rewards, the finish gives the most points. Distance and checkpoints give points too. Bumps and lost time cost points. In the picture, a brighter dot has a better score.'],
-    keep: [(k: string) => `The best ${k} stay`, 'Their brains go into the next generation without any change. The other Pips make room for new ones.'] as [(k: string) => string, string],
+    keep: [(k: string) => k === '1' ? 'The best Pip stays' : `The best ${k} stay`, 'The game doesn’t change a brain that stays. The other Pips make room for new ones.'] as [(k: string) => string, string],
     copy: [(k: string) => `The game makes ${k} changed copies`, 'If a Pip has a better score, the game is more likely to copy her. In each copy, about 1 number in 10 changes a little at random. Most changes don’t help, but a few do.'] as [(k: string) => string, string],
-    add: [(k: string) => `${k} new Pips join`, 'They start with random numbers. Most of them don’t get far, but sometimes one brings something new.'] as [(k: string) => string, string],
+    add: [(k: string) => k === '1' ? 'A new Pip joins' : `${k} new Pips join`, 'A new Pip starts with random numbers. Most new Pips don’t get far, but sometimes one brings something new.'] as [(k: string) => string, string],
     state: (now: number, all: number, done: string, total: string) => `Generation ${now} of ${all}. ${done} of ${total} flights reached the finish.`,
     next: 'Next step', nextRound: 'Next generation', again: 'Start again',
     mine: 'Your bot’s training', theirs: 'Sample Pip’s training',
@@ -109,11 +115,11 @@ const en = {
     ranked: (g: number) => `**Generation ${g}.** These 12 Pips go from the best score to the lowest.`,
     reached: (k: number) => k === 0 ? 'None of the 12 reached the finish here.' : k === 1 ? 'One of the 12 reached the finish here.' : `${k} of the 12 reached the finish here.`,
     borrowed: 'Your save no longer holds your bot’s first generation, so this picture shows Sample Pip’s.',
-    bars: (total: string) => `Flights that reached the finish, out of ${total}`, bar: (g: number, done: string) => `Generation ${g}: ${done} flights`,
+    bars: (total: string) => `Flights that reached the finish, out of ${total}`, bar: (g: number, done: string) => `Generation ${g}: ${done} ${done === '1' ? 'flight' : 'flights'}`,
     barsNote: 'The number under each bar is the generation. The bars don’t rise every time. Each generation gets three new caves, and some caves are harder.',
     details: (n: string, flights: string, keep: string, copies: string) => [
       `${n} Pips fly 3 caves each. That makes ${flights} flights in each generation.`,
-      `The best ${keep} stay as they are. ${copies} are changed copies. ${keep} are new and have random numbers.`,
+      `Pips that stay: ${keep}. Changed copies: ${copies}. New Pips with random numbers: ${keep}.`,
       'To choose a parent, the game draws 5 Pips at random and takes the best one.',
       'In a copy, each number has a 10% chance of a small random change. That makes about 669 changes.',
       'Your reward settings decide which Pip scores best. They don’t change a brain directly.',
@@ -141,7 +147,11 @@ const en = {
       first: 'Two random brains would never match like that. Today’s Pip is a descendant of that first champion. The game copied her and changed her a little, again and again.',
       previous: 'Two random brains would never match like that. Both Pips belong to the same family.',
     },
-    gone: 'This share can also fall to 0%. Then another family of Pips has taken over.', other: 'Another family of Pips has taken over since then.',
+    gone: 'Each new copy changes a few more numbers, so this share gets smaller. It falls to almost 0% when another family of Pips takes over.', other: 'Another family of Pips has probably taken over since then.',
+    twin: {
+      first: 'This is still the same brain. The game never changes the best Pips, and your first champion won again. Train more generations, then come back to see what changed.',
+      previous: 'This is still the same brain. The game never changes the best Pips, and the champion of the last level won again. Train more generations, then come back to see what changed.',
+    },
     one: 'One number, close up', beam: (where: string) => `This number sets how much one neuron listens to the beam that points ${where}.`,
     beams: ['right', 'up and right', 'up', 'up and left', 'left', 'down and left', 'down', 'down and right'], then: 'Before',
     more: 'Today’s brain listens to that beam more.', less: 'Today’s brain listens to that beam less.', flip: 'The number crossed zero, so the beam now has the opposite effect.',
@@ -274,9 +284,9 @@ const fr: typeof en = {
     dots: n => `${n} points, un pour chaque Pip`, steps: ['Voler', 'Noter', 'Garder', 'Copier', 'Ajouter'], stepsName: 'Étapes d’une génération',
     fly: ['Tout le monde vole', n => `${n} Pip volent dans les trois mêmes grottes inédites. Chaque Pip a ses propres nombres.`],
     score: ['Tout le monde reçoit des points', 'Avec les récompenses équilibrées, l’arrivée rapporte le plus de points. La distance et les points de contrôle rapportent aussi des points. Les chocs et le temps perdu en coûtent. Dans l’image, un point plus clair a un meilleur score.'],
-    keep: [k => `Les meilleures restent : ${k}`, 'Leurs cerveaux passent à la génération suivante sans aucun changement. Les autres Pip laissent la place à de nouvelles.'],
-    copy: [k => `Le jeu crée des copies modifiées : ${k}`, 'Si une Pip a un meilleur score, le jeu a plus de chances de la copier. Dans chaque copie, environ 1 nombre sur 10 change un peu au hasard. La plupart des changements n’aident pas, mais quelques-uns aident.'],
-    add: [k => `De nouvelles Pip arrivent : ${k}`, 'Elles commencent avec des nombres au hasard. La plupart ne vont pas loin, mais l’une d’elles apporte parfois quelque chose de nouveau.'],
+    keep: [k => k === '1' ? 'La meilleure reste' : `Les ${k} meilleures restent`, 'Le jeu ne change pas un cerveau qui reste. Les autres Pip laissent la place à de nouvelles.'],
+    copy: [k => `Le jeu crée ${k} copies modifiées`, 'Si une Pip a un meilleur score, le jeu a plus de chances de la copier. Dans chaque copie, environ 1 nombre sur 10 change un peu au hasard. La plupart des changements n’aident pas, mais quelques-uns aident.'],
+    add: [k => k === '1' ? 'Une nouvelle Pip arrive' : `${k} nouvelles Pip arrivent`, 'Une nouvelle Pip commence avec des nombres au hasard. La plupart ne vont pas loin, mais l’une d’elles apporte parfois quelque chose de nouveau.'],
     state: (now, all, done, total) => `Génération ${now} sur ${all}. Vols arrivés au bout : ${done} sur ${total}.`,
     next: 'Étape suivante', nextRound: 'Génération suivante', again: 'Recommencer',
     mine: 'L’entraînement de votre bot', theirs: 'L’entraînement de Pip témoin',
@@ -285,7 +295,7 @@ const fr: typeof en = {
     ranked: g => `**Génération ${g}.** Ces 12 Pip vont du meilleur score au plus bas.`,
     reached: k => k === 0 ? 'Aucune des 12 n’atteint l’arrivée ici.' : k === 1 ? 'Une des 12 atteint l’arrivée ici.' : `${k} des 12 atteignent l’arrivée ici.`,
     borrowed: 'Votre sauvegarde ne contient plus la première génération de votre bot. Cette image montre donc celle de Pip témoin.',
-    bars: total => `Vols qui ont atteint l’arrivée, sur ${total}`, bar: (g, done) => `Génération ${g} : ${done} vols`,
+    bars: total => `Vols qui ont atteint l’arrivée, sur ${total}`, bar: (g, done) => `Génération ${g} : ${done} ${['0', '1'].includes(done) ? 'vol' : 'vols'}`,
     barsNote: 'Le nombre sous chaque barre est la génération. Les barres ne montent pas à chaque fois. Chaque génération reçoit trois nouvelles grottes, et certaines sont plus difficiles.',
     details: (n, flights, keep, copies) => [
       `${n} Pip volent dans 3 grottes chacune. Cela fait ${flights} vols par génération.`,
@@ -317,7 +327,11 @@ const fr: typeof en = {
       first: 'Deux cerveaux au hasard ne se ressembleraient jamais autant. La Pip d’aujourd’hui descend de cette première championne. Le jeu l’a copiée et un peu changée, encore et encore.',
       previous: 'Deux cerveaux au hasard ne se ressembleraient jamais autant. Les deux Pip sont de la même famille.',
     },
-    gone: 'Cette part peut aussi tomber à 0 %. Cela veut dire qu’une autre famille de Pip a pris la place.', other: 'Une autre famille de Pip a pris la place depuis.',
+    gone: 'Chaque nouvelle copie change encore quelques nombres, donc cette part diminue. Elle tombe presque à 0 % quand une autre famille de Pip prend la place.', other: 'Une autre famille de Pip a probablement pris la place depuis.',
+    twin: {
+      first: 'C’est encore le même cerveau. Le jeu ne change jamais les meilleures Pip, et votre première championne a encore gagné. Entraînez d’autres générations, puis revenez voir ce qui a changé.',
+      previous: 'C’est encore le même cerveau. Le jeu ne change jamais les meilleures Pip, et la championne du dernier niveau a encore gagné. Entraînez d’autres générations, puis revenez voir ce qui a changé.',
+    },
     one: 'Un nombre, vu de près', beam: where => `Ce nombre règle à quel point un neurone écoute le rayon qui pointe ${where}.`,
     beams: ['vers la droite', 'en haut à droite', 'vers le haut', 'en haut à gauche', 'vers la gauche', 'en bas à gauche', 'vers le bas', 'en bas à droite'], then: 'Avant',
     more: 'Le cerveau d’aujourd’hui écoute davantage ce rayon.', less: 'Le cerveau d’aujourd’hui écoute moins ce rayon.', flip: 'Le nombre a franchi zéro, donc le rayon a maintenant l’effet inverse.',

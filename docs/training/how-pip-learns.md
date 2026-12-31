@@ -37,13 +37,15 @@ After one complete generation, the examples come from your bot's save. The game 
 
 A save keeps only one earlier champion. After **Next level**, that is the champion of the last level, so the page doesn't call it her first brain. The save can't rebuild the first generation of an earlier level either.
 
-If you train while the page is open, the examples stay the same. Leave the page and come back to see the newest champion.
+If you train while the page is open, the examples stay the same. This also holds for a new player who starts with Sample Pip. Leave the page and come back to see the newest champion.
 
 If the game can't read the save, the page says so and uses Sample Pip.
 
 ## What the comparison can tell you
 
-The page counts the numbers that are exactly the same in both champions. A share far above zero shows that they belong to one family. A share of 0% shows that another family took over. It doesn't show which changes made a pilot better.
+The page counts the numbers that are exactly the same in both champions. Unrelated brains share none of them, or one by chance, so even a small share shows that both belong to one family. Each changed copy lowers the share, which can fall under 1% in a long level. A share of 0% means that another family has probably taken over.
+
+The best pilots stay unchanged, so the same brain can win again. The page then says so instead of looking for a change. The comparison never shows which changes made a pilot better.
 
 A later champion can reach the finish in fewer test caves. The page says so when that happens.
 

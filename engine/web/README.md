@@ -159,7 +159,7 @@ row-major matrix of `rows` by `cols`, `u` as a square matrix of width
 | Field | Meaning |
 | --- | --- |
 | `generation` | The completed generation of the save |
-| `comparison` | The same comparison that training reported for this generation. The champion is `latest`. |
+| `comparison` | The same comparison that training reported for this generation. The champion is `latest`. It leaves out the optional [lead events](#optional-lead-events). |
 | `inputs` | The 31 inputs of the champion at each decision in `comparison.latest`, 30 per second |
 | `current` | A [sample](../experiment/README.md#live-samples) of 12 pilots, from the best score to the lowest |
 | `first` | A sample of 12 pilots of generation 1. A continued level omits it, because the save no longer holds their parents. |

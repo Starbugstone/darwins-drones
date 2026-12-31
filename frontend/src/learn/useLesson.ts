@@ -23,7 +23,7 @@ export function useLesson() {
     state.value = { status: 'sample', lesson: sample, reason }
   }
 
-  function read(tries = 3) {
+  function read() {
     pending?.abort()
     pending = undefined
     const bot = session.memory.selected
@@ -39,16 +39,20 @@ export function useLesson() {
     session.inspectChampion(request.signal, result => {
       if (pending !== request) return
       pending = undefined
-      // Training can save the next generation while the worker reads this one.
-      if (result.status === 'changed' && tries > 1) return read(tries - 1)
       if (result.status !== 'ready' || !result.replay) return showSample('unread')
       shown = { id: bot.id, key }
       state.value = { status: 'own', lesson: makeLesson(result.champion, result.replay, history) }
     }, true)
   }
 
-  watch([open, () => session.memory.selected?.id, () => session.memory.status === 'loading', () => guest.status], () => {
-    if (open.value) read()
+  /** A new player's first save, or a newer save of the same bot, waits for the next visit. */
+  function keeps() {
+    const { value } = state
+    return value.status === 'own' ? shown?.id === session.memory.selected?.id : value.status === 'sample' && value.reason === 'new'
+  }
+
+  watch([open, () => session.memory.selected?.id, () => session.memory.status === 'loading', () => guest.status], (_, [before]) => {
+    if (open.value && (!before || !keeps())) read()
   }, { immediate: true })
   onActivated(() => { open.value = true })
   onDeactivated(() => {

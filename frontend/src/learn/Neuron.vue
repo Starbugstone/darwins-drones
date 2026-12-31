@@ -67,7 +67,7 @@ svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: #4a3d80; }
 .gauge i { width: 100%; height: calc(var(--out) * 100%); background: var(--amber); }
 .right .gauge i { background: var(--plus); }
 label { display: grid; grid-template-columns: 1fr auto; gap: 0 .6rem; font-weight: 800; }
-label input { grid-column: 1 / -1; width: 100%; height: 2.75rem; }
+label input { grid-column: 1 / -1; width: 100%; margin: 0; height: 2.75rem; }
 output { color: var(--cyan); font-variant-numeric: tabular-nums; }
 .box .soft { min-height: 4.5em; font-variant-numeric: tabular-nums; }
 .win { padding: .75rem .95rem; border-radius: .7rem; background: #0d3b36; color: #d5fff0; font-weight: 700; }
