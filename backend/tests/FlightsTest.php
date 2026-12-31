@@ -6,6 +6,7 @@ use App\Challenge\Attempts;
 use App\Challenge\CantFly;
 use App\Challenge\Engine;
 use App\Challenge\Flights;
+use App\Challenge\Tries;
 use App\Entity\Attempt;
 use App\Entity\Player;
 use App\Entity\Race;
@@ -42,7 +43,7 @@ final class FlightsTest extends TestCase
         $this->entities = $kernel->getContainer()->get('doctrine')->getManager();
         $this->folder = sys_get_temp_dir().'/flights-'.bin2hex(random_bytes(6));
         $this->site = new Site("$this->folder/releases/one");
-        $this->attempts = new Attempts($this->entities, new Settings('prod', false, '1', [], ['SITE_URL' => ''], $this->site, '1'));
+        $this->attempts = new Attempts($this->entities, new Settings('prod', false, '1', [], ['SITE_URL' => ''], $this->site, '1'), new Tries($this->entities, 'a secret'));
         $this->secret = bin2hex(random_bytes(16));
         $this->race = $this->race();
     }
@@ -50,6 +51,7 @@ final class FlightsTest extends TestCase
     protected function tearDown(): void
     {
         $this->entities->getConnection()->executeStatement('DELETE FROM race');
+        $this->entities->getConnection()->executeStatement('DELETE FROM tries_of_a_day');
         exec('chmod -R u+rwX '.escapeshellarg($this->folder).' && rm -r '.escapeshellarg($this->folder));
     }
 

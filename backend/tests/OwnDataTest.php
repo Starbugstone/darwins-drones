@@ -10,8 +10,11 @@ final class OwnDataTest extends EmailTestCase
 {
     protected const DATABASE = 'own_data';
     protected const WEB_PORT = 8400;
-    /** These hold nothing about players: the site's name, the changes to the database that have run, and when a race is open. */
-    private const NOT_ABOUT_PLAYERS = ['site', 'doctrine_migration_versions', 'race'];
+    /**
+     * These hold nothing about players: the site's name, the changes to the database that have run, when a race is open,
+     * and how many tries somebody has used. ChallengeTest shows that the last one names nobody, and goes after two days.
+     */
+    private const NOT_ABOUT_PLAYERS = ['site', 'doctrine_migration_versions', 'race', 'tries_of_a_day'];
     /** Every column is in one of these three lists. This one says where the export shows it. */
     private const EXPORTED = [
         'player.id' => 'account.id',

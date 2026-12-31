@@ -23,8 +23,6 @@ use Symfony\Component\Uid\Uuid;
  */
 final class Attempts
 {
-    /** In a race, from midnight to midnight UTC. */
-    private const A_DAY = 5;
     /** A flight that has broken off so often gets no other turn. */
     public const STARTS = 3;
     /** What one run of the job may settle or delete. The rest waits for the next minute, so that emails always leave. */
@@ -33,11 +31,12 @@ final class Attempts
     public function __construct(
         private readonly EntityManagerInterface $entities,
         private readonly Settings $settings,
+        private readonly Tries $tries,
         private readonly int $atOnce = self::AT_ONCE,
     ) {
     }
 
-    /** Keeps the brain until it has flown. This counts as one of the player's tries. */
+    /** Keeps the brain until it has flown. This uses one of the player's tries. */
     public function send(Player $player, string $brainKind, string $brain, string $drone, \DateTimeImmutable $now = new \DateTimeImmutable()): Attempt|Refusal
     {
         $race = $this->openRace($now);
@@ -47,16 +46,16 @@ final class Attempts
 
         return $this->locked($player->getId(), function (Role $role, ?\DateTimeImmutable $roleChangedAt) use ($race, $player, $brainKind, $now, $drone, $brain): Attempt|Refusal {
             $attempt = new Attempt($race, $player, $now, $drone, $brain);
-            $earlier = $this->ofPlayer('a.fingerprint, a.state, a.sentAt', $race->id, $player->getId(), ...State::cases());
+            $earlier = $this->ofPlayer('a.fingerprint, a.state', $race->id, $player->getId(), ...State::cases());
             $states = array_column($earlier, 'state');
-            $today = array_filter($earlier, static fn (array $one): bool => State::CouldNotFly !== $one['state'] && $one['sentAt']->format('Y-m-d') === $now->format('Y-m-d'));
             $refusal = match (true) {
                 Role::Admin === $role, null !== $roleChangedAt && $roleChangedAt >= $race->opensAt => Refusal::Admin,
                 $brainKind !== $race->brainKind => Refusal::OtherBrainKind,
                 \in_array($attempt->fingerprint, array_column($earlier, 'fingerprint'), true) => Refusal::SameBrain,
                 \in_array(State::Waiting, $states, true) => Refusal::StillFlying,
                 \in_array(State::Asks, $states, true) => Refusal::AnswerFirst,
-                \count($today) >= self::A_DAY => Refusal::NoTriesLeft,
+                // Last, because it uses one.
+                !$this->tries->take($race->id, $player->getUserIdentifier(), $now) => Refusal::NoTriesLeft,
                 default => null,
             };
             if (null === $refusal) {
@@ -150,7 +149,10 @@ final class Attempts
     /** The engine doesn't take this brain. Without this, it would fly forever, and the player could send no other one. */
     public function couldNotFly(Uuid $id): void
     {
-        $this->whileItWaits($id, fn () => $this->drop($id, State::CouldNotFly));
+        $this->whileItWaits($id, function (array $attempt) use ($id): void {
+            $this->drop($id, State::CouldNotFly);
+            $this->tries->giveBack($attempt['race'], $attempt['email'], $attempt['sentAt']);
+        });
     }
 
     /** It has broken off too often. See State::Crashed. */
@@ -216,10 +218,10 @@ final class Attempts
             : null;
     }
 
-    /** @return array{player: Uuid, race: Uuid, closesAt: \DateTimeImmutable}|null null if there is none, or not anymore */
+    /** @return array{player: Uuid, email: string, race: Uuid, closesAt: \DateTimeImmutable, sentAt: \DateTimeImmutable}|null null if there is none, or not anymore */
     private function find(Uuid $id): ?array
     {
-        return $this->entities->createQuery('SELECT p.id AS player, r.id AS race, r.closesAt FROM App\Entity\Attempt a JOIN a.race r JOIN a.player p WHERE a.id = :id')
+        return $this->entities->createQuery('SELECT p.id AS player, p.email, r.id AS race, r.closesAt, a.sentAt FROM App\Entity\Attempt a JOIN a.race r JOIN a.player p WHERE a.id = :id')
             ->setParameter('id', $id, UuidType::NAME)->getOneOrNullResult();
     }
 
@@ -232,7 +234,7 @@ final class Attempts
     /**
      * @template T
      *
-     * @param \Closure(): T $change
+     * @param \Closure(array{race: Uuid, email: string, sentAt: \DateTimeImmutable}): T $change
      *
      * @return T|null null if it's gone, or doesn't wait anymore
      */
@@ -240,7 +242,7 @@ final class Attempts
     {
         $attempt = $this->find($id);
 
-        return $attempt ? $this->locked($attempt['player'], fn (): mixed => $this->is($id, State::Waiting) ? $change() : null) : null;
+        return $attempt ? $this->locked($attempt['player'], fn (): mixed => $this->is($id, State::Waiting) ? $change($attempt) : null) : null;
     }
 
     private function count(Uuid $id, int $starts): void

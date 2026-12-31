@@ -147,6 +147,7 @@ Signed-in players can change their password, read everything that the server kee
 | Table `attempt` | Each entry in a monthly race: the brain with its drone and a fingerprint of both, the time, the result, and the recording of the flight. [Most of it goes earlier.](#what-stays-and-for-how-long) | Gone at once |
 | Session files | The ID, role and times of the account, and a short checksum of the password hash. No address. | Every browser is signed out at once. A file can stay for about 13 hours. Its ID then leads to nobody. |
 | Counts of the limits | How often an address, a player or a visitor did something. The names are scrambled with `APP_SECRET`. | Gone after about two days |
+| Table `tries_of_a_day` | How many tries of the monthly challenge a mailbox has used on one day. The mailbox is scrambled with `APP_SECRET`. | Gone at the end of the next day. [It has to stay that long.](#the-tries-of-a-day) |
 | Locks of the limits | Nothing. [Everyone shares a hundred empty files](src/Http/LimitLocks.php), so none is about a player. | They stay |
 
 **Some places are out of the server's reach.** [The text about privacy](../docs/privacy-draft.md) names them, and [the owner asks the host](../docs/opening-accounts.md#2-ask-the-host) how long it keeps each:
@@ -239,13 +240,22 @@ It comes in a later release. These parts are ready for it:
 
 [Attempts.php](src/Challenge/Attempts.php) holds every rule about entries, and [Result.php](src/Challenge/Result.php) the order of two flights.
 
-1. **`send()` takes a brain, or says why not.** The reasons are, in this order: no race is open, the account has just been deleted, the player is or was an admin during this race, the brain is of a kind that this race doesn't know, it has flown before, another one still flies, a question is open, or the five tries of the day are used. A refused brain costs no try.
+1. **`send()` takes a brain, or says why not.** The reasons are, in this order: no race is open, the account has just been deleted, the player is or was an admin during this race, the brain is of a kind that this race doesn't know, it has flown before, another one still flies, a question is open, or [the five tries of the day](#the-tries-of-a-day) are used. A refused brain costs no try.
 2. **`record()` takes the result.** It compares the flight with the saved run, and keeps the word that the player will read. A better run becomes a question. The same result twice changes nothing, so a job that was stopped can simply try again. Without a result, `couldNotFly()` or `crashed()` ends the attempt. See [below](#how-a-bot-flies).
 3. **`answer()` saves the new run or keeps the old one.** Once the race is over, it changes nothing. The job then saves the better run.
 
 **Each change locks the player's row first.** So two requests at the same moment can't both be the fifth try, and nobody gets two saved runs. Do the same for every new change to `attempt`. Only `removeOld()` doesn't need it. It deletes single attempts of a race that ended a month ago, and nobody can answer for those anymore. It leaves open questions alone until `answerForTheAbsent()` has settled them.
 
 **One run of the job settles at most 1,000 questions and deletes at most 1,000 attempts.** The rest waits for the next minute, because the emails leave only after that.
+
+### The tries of a day
+
+[Tries.php](src/Challenge/Tries.php) counts them, from midnight to midnight UTC.
+
+- **They count for the mailbox, not for the account.** Otherwise someone could delete the account and sign up again, or sign up as `pip+1@example.com`, for five more tries each time. So two people who share a mailbox also share its five tries, and the page has to say so. This holds for the count only. Signing in never treats the two addresses as one.
+- **A try is used in the same step that keeps the attempt.** So two accounts of one mailbox can't both send the fifth.
+- **If the engine refuses a brain, its try comes back.** After five such brains on one day, the mailbox can send nothing more until the next. The game never sends one. Without a limit, someone could fill the queue and their own data with them.
+- **The table `tries_of_a_day` names nobody.** Its key is the race, the day and the mailbox, scrambled together with `APP_SECRET`. The row stays when the account goes. The job deletes it at the end of the next day.
 
 ### How a bot flies
 

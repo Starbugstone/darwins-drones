@@ -7,6 +7,7 @@ use App\Challenge\Attempts;
 use App\Challenge\Outcome;
 use App\Challenge\Refusal;
 use App\Challenge\Result;
+use App\Challenge\Tries;
 use App\Entity\Attempt;
 use App\Entity\Player;
 use App\Entity\Race;
@@ -48,6 +49,7 @@ final class ChallengeTest extends TestCase
     protected function tearDown(): void
     {
         $this->entities->getConnection()->executeStatement('DELETE FROM race');
+        $this->entities->getConnection()->executeStatement('DELETE FROM tries_of_a_day');
     }
 
     public function testFiveTriesADayAndFiveMoreFromMidnightOn(): void
@@ -64,26 +66,67 @@ final class ChallengeTest extends TestCase
         self::assertCount(7, $this->rows(), 'A refused one leaves nothing.');
     }
 
-    /** A second request at the same moment has just used the fifth try, and isn't finished yet. */
-    public function testTwoAtTheSameMomentCantBothBeTheFifth(): void
+    /** A second request at the same moment has just sent a bot, and isn't finished yet. */
+    public function testTwoAtTheSameMomentCantBothFly(): void
+    {
+        $this->fly(self::failed(0), answer: true);
+        $other = $this->meanwhile(
+            "SELECT id FROM player WHERE id = 0x{$this->hex()} FOR UPDATE",
+            "INSERT INTO attempt (id, race_id, player_id, sent_at, drone, fingerprint, state) SELECT UNHEX(MD5(RAND())), race_id, player_id, sent_at, drone, 'other', 'waiting' FROM attempt WHERE player_id = 0x{$this->hex()} LIMIT 1",
+        );
+        self::assertSame(Refusal::StillFlying, $this->send());
+        self::assertSame(0, proc_close($other));
+        self::assertCount(2, $this->rows());
+    }
+
+    /** Most mailboxes also get what is sent to pip+anything, so one person could have any number of accounts. */
+    public function testTheTriesCountForTheMailbox(): void
+    {
+        $pip = 'pip-'.bin2hex(random_bytes(8));
+        $players = array_map($this->player(...), ["$pip@example.test", "$pip+1@example.test", "$pip+another@example.test"]);
+        for ($i = 0; $i < 4; ++$i) {
+            $this->fly(self::failed(0), player: $players[$i % 2], answer: $i < 2 ? true : null);
+        }
+        $this->entities->getConnection()->executeStatement('DELETE FROM player WHERE id = ?', [$players[1]->getId()->toBinary()]);
+        $players[1] = $this->player("$pip+1@example.test");
+        $this->fly(self::failed(0), player: $players[1], answer: true);
+        foreach ($players as $player) {
+            self::assertSame(Refusal::NoTriesLeft, $this->send(player: $player), 'Neither a new account nor another name for the mailbox brings new tries.');
+        }
+        self::assertInstanceOf(Attempt::class, $this->send(player: $this->player("$pip-1@example.test")), 'This is another mailbox.');
+        self::assertInstanceOf(Attempt::class, $this->send('2031-05-11', player: $players[2]));
+        $this->race('2031-05-10', '2031-06-01');
+        self::assertInstanceOf(Attempt::class, $this->send(player: $players[0]), 'Another race has tries of its own.');
+    }
+
+    /** The other account has just used the fifth try of their mailbox, and isn't finished yet. */
+    public function testTwoAccountsCantBothSendTheFifth(): void
     {
         for ($i = 0; $i < 4; ++$i) {
             $this->fly(self::failed(0), answer: 0 === $i ? true : null);
         }
-        $id = bin2hex($this->player->getId()->toBinary());
-        $other = proc_open(['php', '-r', <<<'PHP'
-            $database = new PDO('mysql:host='.getenv('DATABASE_HOST').';dbname='.getenv('DATABASE_NAME'), getenv('DATABASE_USER'), getenv('DATABASE_PASSWORD'));
-            $database->beginTransaction();
-            $database->query("SELECT id FROM player WHERE id = 0x$argv[1] FOR UPDATE")->fetchAll();
-            $database->exec("INSERT INTO attempt (id, race_id, player_id, sent_at, drone, fingerprint, state) SELECT UNHEX(MD5(RAND())), race_id, player_id, sent_at, drone, 'fifth', 'not_saved' FROM attempt WHERE player_id = 0x$argv[1] LIMIT 1");
-            echo "started\n";
-            sleep(1);
-            $database->commit();
-            PHP, $id], [1 => ['pipe', 'w']], $pipes);
-        self::assertSame("started\n", fgets($pipes[1]));
+        $other = $this->meanwhile('UPDATE tries_of_a_day SET used = used + 1');
         self::assertSame(Refusal::NoTriesLeft, $this->send());
         self::assertSame(0, proc_close($other));
-        self::assertCount(5, $this->rows());
+        self::assertSame([['used' => 5, 'refused' => 0]], $this->tries());
+        self::assertCount(4, $this->rows());
+    }
+
+    /** It stays after the account is gone, so it may not say whose it was. */
+    public function testTheCountOfTriesNamesNobodyAndGoesAfterTwoDays(): void
+    {
+        $this->fly(self::failed(0), '2031-05-10 00:00:00', answer: true);
+        $this->fly(self::failed(0), '2031-05-11 23:59:59');
+        $counts = array_column($this->entities->getConnection()->fetchAllAssociative('SELECT whose FROM tries_of_a_day'), 'whose');
+        self::assertCount(2, array_unique($counts), 'Not even two days of the same player look alike.');
+        self::assertSame($counts, preg_grep('/^[0-9a-f]{64}$/D', $counts));
+        $words = ["{$this->race->id} 2031-05-10 {$this->player->getUserIdentifier()}", $this->player->getUserIdentifier()];
+        self::assertSame([], array_intersect($counts, array_map(static fn (string $word) => hash('sha256', $word), $words)), 'Nobody can try out addresses without the secret.');
+
+        foreach (['2031-05-11 23:59:59' => 2, '2031-05-12 00:00:00' => 1, '2031-05-12 23:59:59' => 1, '2031-05-13 00:00:00' => 0] as $now => $left) {
+            $this->triesOfADay()->removeOld(self::at($now));
+            self::assertCount($left, $this->tries(), $now);
+        }
     }
 
     /** Its flight would be the same, so it costs no try. The server still knows it after the brain is gone. */
@@ -131,7 +174,7 @@ final class ChallengeTest extends TestCase
             self::assertSame(Refusal::Closed, $this->send(player: $last));
             self::assertFalse($this->attempts->answer($asked, $id, true, self::at('2031-05-10')));
         }
-        $this->attempts = new Attempts($this->entities, new Settings('prod', false, '1', [], ['SITE_URL' => ''], new Site('/app')));
+        $this->attempts = new Attempts($this->entities, new Settings('prod', false, '1', [], ['SITE_URL' => ''], new Site('/app')), $this->triesOfADay());
         self::assertSame(Refusal::Closed, $this->send(player: $last));
         $this->attempts = $this->attempts();
         self::assertTrue($this->attempts->answer($asked, $id, true, self::at('2031-05-10')), 'The question is still there.');
@@ -171,18 +214,19 @@ final class ChallengeTest extends TestCase
         self::assertInstanceOf(Attempt::class, $this->send('2031-06-01', kind: 'new'));
     }
 
-    /** So the player is told, costs nothing, and can send another one. Otherwise it would look like a flight without an end. */
+    /** So the player is told, and can send another one. Otherwise it would look like a flight without an end. */
     public function testABrainThatTheEngineRefusesBlocksNobodyAndCostsNoTry(): void
     {
-        for ($i = 0; $i < 6; ++$i) {
+        for ($i = 0; $i < 4; ++$i) {
             $id = $this->send(brain: $brain = random_bytes(100))->id;
             $this->attempts->couldNotFly($id);
         }
-        self::assertSame(array_fill(0, 6, ['could_not_fly', null]), $this->said());
-        self::assertSame(array_fill(0, 6, null), array_column($this->rows(), 'brain'));
+        self::assertSame(array_fill(0, 4, ['could_not_fly', null]), $this->said());
+        self::assertSame(array_fill(0, 4, null), array_column($this->rows(), 'brain'));
         self::assertSame(Refusal::SameBrain, $this->send(brain: $brain), 'The engine would refuse it again.');
         $refused = $this->rows();
         $this->attempts->record($id, self::finished(1), self::FLIGHT, self::at('2031-05-10'));
+        $this->attempts->couldNotFly($id);
         self::assertSame($refused, $this->rows());
 
         for ($i = 0; $i < 5; ++$i) {
@@ -190,11 +234,26 @@ final class ChallengeTest extends TestCase
         }
         self::assertSame(Refusal::NoTriesLeft, $this->send());
         $this->attempts->couldNotFly($flown);
-        self::assertSame(['not_saved', 'just_as_far'], $this->said()[10], 'It has flown.');
+        self::assertSame(['not_saved', 'just_as_far'], $this->said()[8], 'It has flown.');
+        self::assertSame([['used' => 5, 'refused' => 4]], $this->tries());
         $id = $this->send('2031-05-11')->id;
         $this->entities->getConnection()->executeStatement('DELETE FROM player WHERE id = ?', [$this->player->getId()->toBinary()]);
         $this->attempts->couldNotFly($id);
         self::assertSame([], $this->rows());
+    }
+
+    /** They cost nothing, but each takes a turn in the queue and a line in the player's data. The export holds only so many. */
+    public function testFiveRefusedBrainsADayAreEnough(): void
+    {
+        for ($i = 0; $i < 4; ++$i) {
+            $this->attempts->couldNotFly($this->send()->id);
+        }
+        $last = $this->send('2031-05-10 23:59:59')->id;
+        self::assertInstanceOf(Attempt::class, $this->send('2031-05-11', player: $other = $this->player()));
+        $this->attempts->couldNotFly($last); // By now, it's the next day.
+        self::assertSame(Refusal::NoTriesLeft, $this->send('2031-05-10 23:59:59'));
+        self::assertInstanceOf(Attempt::class, $this->send('2031-05-11'));
+        self::assertSame([['used' => 0, 'refused' => 5], ['used' => 1, 'refused' => 0], ['used' => 1, 'refused' => 0]], $this->tries());
     }
 
     public function testAFlightThatAlwaysBreaksOffCostsATry(): void
@@ -456,7 +515,45 @@ final class ChallengeTest extends TestCase
 
     private function attempts(string $accounts = '1', string $challenge = '1', int $atOnce = 1000): Attempts
     {
-        return new Attempts($this->entities, new Settings('prod', false, $accounts, [], ['SITE_URL' => ''], new Site('/app'), $challenge), $atOnce);
+        return new Attempts($this->entities, new Settings('prod', false, $accounts, [], ['SITE_URL' => ''], new Site('/app'), $challenge), $this->triesOfADay(), $atOnce);
+    }
+
+    private function triesOfADay(): Tries
+    {
+        return new Tries($this->entities, 'a secret');
+    }
+
+    /** @return list<array{used: int, refused: int}> */
+    private function tries(): array
+    {
+        return $this->entities->getConnection()->fetchAllAssociative('SELECT used, refused FROM tries_of_a_day ORDER BY day, used');
+    }
+
+    private function hex(): string
+    {
+        return bin2hex($this->player->getId()->toBinary());
+    }
+
+    /**
+     * Another request at the same moment. It has done this, and needs one more second to finish.
+     *
+     * @return resource
+     */
+    private function meanwhile(string ...$statements)
+    {
+        $process = proc_open(['php', '-r', <<<'PHP'
+            $database = new PDO('mysql:host='.getenv('DATABASE_HOST').';dbname='.getenv('DATABASE_NAME'), getenv('DATABASE_USER'), getenv('DATABASE_PASSWORD'));
+            $database->beginTransaction();
+            foreach (array_slice($argv, 1) as $statement) {
+                $database->query($statement)->fetchAll();
+            }
+            echo "started\n";
+            sleep(1);
+            $database->commit();
+            PHP, ...$statements], [1 => ['pipe', 'w']], $pipes);
+        self::assertSame("started\n", fgets($pipes[1]));
+
+        return $process;
     }
 
     private function race(string $opens, string $closes, string $kind = 'usual'): Race
@@ -467,9 +564,9 @@ final class ChallengeTest extends TestCase
         return $race;
     }
 
-    private function player(): Player
+    private function player(?string $email = null): Player
     {
-        $this->entities->persist($player = new Player(new SignUp('racer-'.bin2hex(random_bytes(8)).'@example.test', 'none')));
+        $this->entities->persist($player = new Player(new SignUp($email ?? 'racer-'.bin2hex(random_bytes(8)).'@example.test', 'none')));
         $this->entities->flush();
 
         return $player;
