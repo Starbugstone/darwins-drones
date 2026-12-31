@@ -409,7 +409,7 @@ it('only accepts a single-room config for an exact resume', () => {
   for (const from of [undefined, { mode: 'continue' as const, generation: 0, bytes: Uint8Array.of(9) }]) {
     startTraining(legacy, 47, onSnapshot, onError, { from, onCheckpoint })
     deliver()
-    expect(onError).toHaveBeenLastCalledWith('A new level requires a scrolling route')
+    expect(onError).toHaveBeenLastCalledWith('A new level requires a route')
   }
   expect(onError).toHaveBeenCalledTimes(2)
   expect(init).not.toHaveBeenCalled()

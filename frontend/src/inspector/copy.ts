@@ -181,7 +181,7 @@ const en = {
   rankFact: (n: number) => `1 of ${n}, by training score over three caves`, rankNote: 'If scores tie, the engine keeps the pilot that comes first in its order.',
   saveFact: (revision: number, date: string) => `Revision ${revision}, ${date}`,
   storage: { browser: 'Saved in this browser', unverified: 'Check this save in the Bot panel', saving: 'Being saved now', tab: 'In this tab only, not saved', replaced: 'Replaced by a newer champion, still shown here' },
-  scrolling: (n: number) => `Scrolling cave, ${n} screens`, room: 'Single room',
+  scrolling: (n: number) => `Scrolling cave, ${n} screens`, rooms: (n: number) => `Vertical cave, ${n} rooms`, room: 'Single room',
   networkFact: `Layout ${layout}, ${weightCount('en')} Float32 values`, sigmaNote: 'About the standard deviation of each change in a mutated copy of this pilot',
 
   glossary: 'Words used here',
@@ -371,7 +371,7 @@ const fr: typeof en = {
   rankFact: n => `1er sur ${n}, selon le score d’entraînement sur trois grottes`, rankNote: 'En cas d’égalité, le moteur garde le pilote qui vient en premier dans son ordre.',
   saveFact: (revision, date) => `Révision ${revision}, ${date}`,
   storage: { browser: 'Enregistrée dans ce navigateur', unverified: 'À vérifier dans le panneau Bot', saving: 'Enregistrement en cours', tab: 'Dans cet onglet uniquement, non enregistrée', replaced: 'Remplacée par celle d’un champion plus récent, toujours affichée ici' },
-  scrolling: n => `Grotte défilante, ${n} écrans`, room: 'Salle unique',
+  scrolling: n => `Grotte défilante, ${n} écrans`, rooms: n => `Grotte verticale, ${n} salles`, room: 'Salle unique',
   networkFact: `Disposition ${layout}, ${weightCount('fr')} valeurs Float32`, sigmaNote: 'Environ l’écart type de chaque changement dans une copie mutée de ce pilote',
 
   glossary: 'Vocabulaire',

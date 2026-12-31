@@ -3,9 +3,9 @@ import { renderToString } from 'vue/server-renderer'
 import { expect, it } from 'vitest'
 import Setup from '../components/Setup.vue'
 import PlanControls from './PlanControls.vue'
-import { defaultConfig, type Config, type Lang } from '../types'
+import { defaultConfig, type Config, type Lang, type RoutePlan } from '../types'
 import { applyPreset, editMultiplier } from './config'
-import { arrange, chooseCourse, initialSections, sectionChoices, shapes, styles } from './course'
+import { arrange, chooseCourse, courses, initialSections, sectionChoices, shapes } from './course'
 import { labels } from './labels'
 
 const render = (lang: Lang, modelValue: Config, maxScreens?: number, disabled = false) =>
@@ -22,8 +22,8 @@ for (const lang of ['en', 'fr'] as const) {
     const html = await render(lang, initial)
     const radios = courseRadios(html)
     const names = lang === 'en'
-      ? ['Open chamber', 'First flight', 'Wide bend', 'Gentle turns', 'Fully random', 'Custom']
-      : ['Salle ouverte', 'Premier vol', 'Virage large', 'Virages doux', 'Tout aléatoire', 'Sur mesure']
+      ? ['Open chamber', 'First flight', 'Wide bend', 'Gentle turns', 'Fully random', 'Vertical caves', 'Custom']
+      : ['Salle ouverte', 'Premier vol', 'Virage large', 'Virages doux', 'Tout aléatoire', 'Grottes verticales', 'Sur mesure']
     expect(radios.map(tag => tag.match(/aria-label="([^"]+)"/)?.[1])).toEqual(names)
     expect(radios.filter(tag => tag.includes(' checked'))).toEqual([radios[0]])
     expect(radios[0]).toContain('value="chamber"')
@@ -66,16 +66,18 @@ for (const lang of ['en', 'fr'] as const) {
   })
 
   it(`explains the correct gate openings for each course in ${lang}`, async () => {
-    const { gates, styles: courses } = labels[lang]
-    for (const style of styles) {
+    const { gates, styles } = labels[lang]
+    for (const style of courses) {
       const config = chooseCourse(defaultConfig(), style, initialSections())
       const html = await render(lang, config)
       const checked = courseRadios(html).filter(tag => tag.includes(' checked'))
       expect(checked).toHaveLength(1)
       expect(checked[0]).toContain(`value="${style}"`)
-      expect(html).toContain(courses[style].hint)
+      expect(html).toContain(styles[style].hint)
       expect(html.includes(gates.fullHeight)).toBe(style === 'starter')
-      expect(html.includes(gates.bands)).toBe(style !== 'starter')
+      expect(html.includes(gates.arrows)).toBe(style === 'vertical')
+      expect(html.includes(gates.bands)).toBe(style !== 'starter' && style !== 'vertical')
+      expect(html).toContain('2 ' + (style === 'vertical' ? labels[lang].plan.rooms : labels[lang].plan).screens)
       expect(html.includes('class="planner"')).toBe(style === 'custom')
       expect(html).toContain('data-testid="route-seed"')
       expect(html).toContain(lang === 'en'
@@ -84,8 +86,8 @@ for (const lang of ['en', 'fr'] as const) {
       expect(html).toContain('data-testid="route-length"')
       expect(html).toContain('data-testid="route-reroll"')
     }
-    expect(courses.starter.hint).toContain(courses.chamber.name)
-    expect(courses.starter.hint).toContain(lang === 'en'
+    expect(styles.starter.hint).toContain(styles.chamber.name)
+    expect(styles.starter.hint).toContain(lang === 'en'
       ? 'Some untrained pilots finish here.'
       : 'Certains pilotes terminent ce parcours sans entraînement.')
   })
@@ -184,7 +186,7 @@ for (const lang of ['en', 'fr'] as const) {
     const config = chooseCourse(defaultConfig(), 'custom', undefined, [0, 4])
     const target = sectionChoices(config.route!.seed, 0)[1]
     config.sections![1] = target
-    const result = arrange(config.sections!, 1, 'left', config.route)!
+    const result = arrange(config.sections!, 1, 'left', config.route as RoutePlan)!
     const moved = chooseCourse(config, 'custom', result.sections, result.picks)
     const html = await render(lang, moved)
     expect(current(html)).toContain(plan.edited + ' ' + plan.original + ' 5 ' + plan.shapes[target.shape])

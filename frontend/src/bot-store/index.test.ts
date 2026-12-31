@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { defaultConfig } from '../types'
+import { defaultConfig, type RoutePlan } from '../types'
 import { parameterCount } from '../brain-data/shape'
 import { firstBrainMark } from './firstBrain'
 import { storage, seedLegacy } from './storage.fixture'
@@ -155,7 +155,7 @@ it('archives the original single-room rules and binds the new route and choices 
   expect(await loadBot(input.id)).toStrictEqual(next)
   const stored = db.bots.get(input.id)!
   for (const change of [{ seed: 90 }, { screens: 3 }, { picks: [0, 4] }]) {
-    stored.config.route = { ...next.config.route!, ...change }
+    stored.config.route = { ...next.config.route as RoutePlan, ...change }
     await expect(loadBot(input.id)).rejects.toMatchObject({ name: 'DataError' })
   }
 })

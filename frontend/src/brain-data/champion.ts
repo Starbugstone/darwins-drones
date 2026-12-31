@@ -1,4 +1,5 @@
 import type { BotMeta } from '../bot-store'
+import { routeLength } from '../setup/course'
 import { blocks, dimensions, layout, parameterCount, type Block } from './shape'
 
 export type Champion = Readonly<{
@@ -8,8 +9,9 @@ export type Champion = Readonly<{
   continued: boolean
   population: number
   rank: 1
-  generator: 3 | 4
+  generator: 3 | 4 | 5
   routeSeed: number | null
+  /** Generator 5 counts rooms. */
   screens: number
   layout: typeof layout
   inputOrder: 3
@@ -59,9 +61,9 @@ function matchesBot(data: Champion, { seed, generation, total, config, done }: B
     data.continued === (total > generation) && data.rank === 1 &&
     (route === undefined
       ? data.generator === 3 && data.routeSeed === null && data.screens === 1
-      : route?.version === 4 && data.generator === 4 &&
+      : (route?.version === 4 || route?.version === 5) && data.generator === route.version &&
         integer(route.seed, 1, 0xffff_ffff) && data.routeSeed === route.seed &&
-        integer(route.screens, 2, 6) && data.screens === route.screens)
+        integer(routeLength(route), 2, 6) && data.screens === routeLength(route))
 }
 
 // Rust checks the PIPS bytes. Independently check the worker contract and

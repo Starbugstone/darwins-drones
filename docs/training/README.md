@@ -90,6 +90,7 @@ The [replay cave](first-run.md#compare-the-test-flights) is separate from the ei
 - [Choose a training pace](architecture.md#what-sets-the-pace) and [check training speed and playback frame rate](first-run.md#check-training-speed).
 - [Turn a time penalty into a reward](first-run.md#try-a-negative-reward-multiplier).
 - Choose [**Fully random** for the whole cave](levels.md#let-the-game-choose-the-whole-cave) or [**Custom** for five paths per section](levels.md#design-a-cave-section-by-section).
+- Send a bot that already flies well into [**Vertical caves**](levels.md#climb-through-vertical-caves), with shafts and U-turns.
 - [Unlock longer caves for a bot](levels.md#choose-the-length). New levels span two to six screens. [Older single-room saves](bot-memory.md#which-saves-are-compatible) keep their original format on resume.
 - [Check how much each checkpoint earns](levels.md#check-the-score).
 - [Tell a better score from better flying](first-run.md#check-for-improvement-on-fresh-caves).

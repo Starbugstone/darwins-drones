@@ -1,6 +1,9 @@
-import type { Config, CourseSection, RoutePlan } from '../types'
+import type { Config, CourseSection, RoomPlan, RoutePlan } from '../types'
 
 export const styles = ['chamber', 'starter', 'breeze', 'gentle', 'random', 'custom'] as const
+/** The courses as the player chooses them. Vertical caves fly in the random style, on a route made of rooms. */
+export const courses = ['chamber', 'starter', 'breeze', 'gentle', 'random', 'vertical', 'custom'] as const
+export type CourseName = typeof courses[number]
 export const shapes = ['straight', 'rise', 'dip', 'arch', 'slalom', 'chimney', 'drop', 'random'] as const
 export const difficulties = ['easy', 'medium', 'hard', 'random'] as const
 export const hazards = ['none', 'ice', 'magma', 'thorns', 'random'] as const
@@ -9,11 +12,24 @@ export const minScreens = 2
 export const maxScreens = 6
 const cardCount = 5
 
+export function courseOf({ style, route }: Pick<Config, 'style' | 'route'>): CourseName {
+  return route?.version === 5 ? 'vertical' : style
+}
+
+/** How many screens or rooms long. */
+export function routeLength(route: RoutePlan | RoomPlan) {
+  return route.version === 5 ? route.rooms : route.screens
+}
+
+export function makeRoute(version: 4 | 5, seed: number, length: number): RoutePlan | RoomPlan {
+  return version === 5 ? { version, seed, rooms: length } : { version, seed, screens: length }
+}
+
 export function screenLimit(limit: number) {
   return Number.isInteger(limit) ? Math.min(maxScreens, Math.max(minScreens, limit)) : minScreens
 }
 
-/** Every five lifetime generations unlock one more screen. */
+/** Every five lifetime generations unlock one more screen or room. */
 export function nextUnlock(limit: number) {
   return (limit - minScreens + 1) * 5
 }
@@ -84,7 +100,12 @@ export function validSections(sections: unknown, limit = maxSections): sections 
 export function validCourse({ style, sections, route }: Config): boolean {
   if (!styles.includes(style)) return false
   if (route === undefined) return style === 'custom' ? validSections(sections) : sections === undefined
-  if (!route || typeof route !== 'object' || Array.isArray(route) || route.version !== 4) return false
+  if (!route || typeof route !== 'object' || Array.isArray(route)) return false
+  if (route.version === 5) {
+    return style === 'random' && sections === undefined && validSeed(route.seed) && route.rooms === screenLimit(route.rooms) &&
+      Object.keys(route).every(key => ['version', 'seed', 'rooms'].includes(key))
+  }
+  if (route.version !== 4) return false
   if (Object.keys(route).some(key => !['version', 'seed', 'screens', 'picks'].includes(key))) return false
   const { seed, screens, picks } = route
   if (!validSeed(seed) || screens !== screenLimit(screens)) return false
@@ -97,38 +118,44 @@ export function validCourse({ style, sections, route }: Config): boolean {
   return true
 }
 
-export function chooseCourse(config: Config, style: Config['style'], draft?: CourseSection[], picks?: number[]): Config {
-  const next = { ...config, style }
+/** Another course with the same seed, budget and rewards. Rooms and screens each have their own length, so `length`
+ * says how long the new course is when the plan can't. */
+export function chooseCourse(config: Config, course: CourseName, draft?: CourseSection[], picks?: number[], length = minScreens): Config {
+  const vertical = course === 'vertical'
+  const next = { ...config, style: vertical ? 'random' as const : course }
   delete next.sections
-  if (!config.route) {
-    if (style === 'custom') next.sections = (draft ?? initialSections()).map(section => ({ ...section }))
+  if (!config.route && !vertical) {
+    if (course === 'custom') next.sections = (draft ?? initialSections()).map(section => ({ ...section }))
     return next
   }
-  const { seed, screens } = config.route
-  next.route = { version: 4, seed, screens }
-  if (style === 'custom') {
-    const choices = Array.from({ length: screens }, (_, i) => picks?.[i] ?? 0)
-    next.route.picks = choices
+  const version = vertical ? 5 : 4
+  const seed = config.route?.seed ?? newSeed()
+  const long = config.route?.version === version ? routeLength(config.route) : length
+  const route = makeRoute(version, seed, long)
+  next.route = route
+  if (course === 'custom' && route.version === 4) {
+    const choices = Array.from({ length: long }, (_, i) => picks?.[i] ?? 0)
+    route.picks = choices
     next.sections = choices.map((pick, i) => draft?.[i] ? { ...draft[i] } : sectionChoices(seed, i)[pick])
   }
   return next
 }
 
-/** The same plan over another number of screens. The length of a custom one is part of its sections, so only the planner changes it. */
-export function chooseLength(config: Config, screens: number): Config {
-  if (!config.route || config.style === 'custom') return config
-  return { ...config, route: { ...config.route, screens } }
+/** The same plan over another number of screens or rooms. The length of a custom one is part of its sections, so only the planner changes it. */
+export function chooseLength(config: Config, length: number): Config {
+  const { route } = config
+  if (!route || courseOf(config) === 'custom') return config
+  return { ...config, route: makeRoute(route.version, route.seed, length) }
 }
 
 // Only for new training plans. Saved levels, including legacy checkpoints,
 // keep their exact configuration on resume.
 export function normalizePlan(config: Config, maxScreens: number): Config {
-  const seed = config.route?.seed ?? newSeed()
-  const requested = config.route?.screens ?? config.sections?.length ?? minScreens
-  const screens = Math.min(screenLimit(maxScreens), screenLimit(requested))
-  const route: RoutePlan = { version: 4, seed, screens }
-  const next = { ...config, weights: { ...config.weights }, route }
-  return chooseCourse(next, config.style, config.sections, config.route?.picks)
+  const course = courseOf(config), { route } = config
+  const requested = route ? routeLength(route) : config.sections?.length ?? minScreens
+  const length = Math.min(screenLimit(maxScreens), screenLimit(requested))
+  const next = { ...config, weights: { ...config.weights }, route: makeRoute(course === 'vertical' ? 5 : 4, route?.seed ?? newSeed(), length) }
+  return chooseCourse(next, course, config.sections, route?.picks)
 }
 
 export type Action = 'left' | 'right' | 'add' | 'remove'

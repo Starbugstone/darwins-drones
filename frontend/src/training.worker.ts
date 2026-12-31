@@ -43,8 +43,8 @@ function start({ configJson, seed, memory }: TrainingStart) {
       !Number.isInteger(generations) || generations < 1 || generations > 100) {
     throw new Error('Invalid training budget')
   }
-  if (memory?.mode !== 'resume' && config.route?.version !== 4) {
-    throw new Error('A new level requires a scrolling route')
+  if (memory?.mode !== 'resume' && !config.route) {
+    throw new Error('A new level requires a route')
   }
 
   initEngine()

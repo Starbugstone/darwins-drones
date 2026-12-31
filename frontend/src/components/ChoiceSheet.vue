@@ -16,7 +16,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   close: []; train: []; plan: []; openBot: []; fixName: []; fixSetup: []; fixRewards: []
-  place: [style: Place]; goal: [preset: Config['preset']]; length: [screens: number]
+  place: [place: Place]; goal: [preset: Config['preset']]; length: [length: number]
 }>()
 const session = useSession()
 const noticeId = useId()
