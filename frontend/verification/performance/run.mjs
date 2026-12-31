@@ -6,7 +6,7 @@ import { cpus } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
-import { closePanel, deck, panel, settled, visibleCount } from '../journey/deck.mjs'
+import { choice, closePanel, compact, deck, panel, settled, visibleCount } from '../journey/deck.mjs'
 import { observeSaves, onWorker } from '../journey/workers.mjs'
 import { cadence, motion, round } from './metrics.mjs'
 
@@ -111,7 +111,8 @@ function arm(button, { visible, generations }) {
     marker = window.markerFrame
     frame = requestAnimationFrame(tick)
   }
-  const dock = button.closest('[data-testid=dock]')
+  // On a phone, Train is in a sheet over the dock.
+  const dock = document.querySelector('[data-testid=dock]')
   let running = false
   const scores = new MutationObserver(() => {
     const count = Number(dock.dataset.generation)
@@ -150,7 +151,7 @@ function arm(button, { visible, generations }) {
 
 async function train(page) {
   await page.goto(pathToFileURL(file).href)
-  const action = page.getByTestId('training-action')
+  let action = page.getByTestId('training-action')
   const pilotsInput = page.getByRole('spinbutton', { name: /Pilots per generation/ })
   const rounds = page.getByRole('spinbutton', { name: /Generations/ })
   const route = page.getByTestId('route-length').locator('strong')
@@ -205,6 +206,11 @@ async function train(page) {
   report.planSeed = Number(await page.getByTestId('route-seed').inputValue())
   assert(Number.isInteger(report.planSeed) && report.planSeed > 0)
   await closePanel(page)
+  if (screens > 2 && await compact(page)) {
+    // A phone asks where to go next. The button that starts the level is under the answers.
+    await choice(page)
+    action = page.getByTestId('choice-train')
+  }
   await settled()
   await action.focus()
   const stage = page.locator('.scene')

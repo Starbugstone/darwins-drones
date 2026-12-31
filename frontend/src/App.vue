@@ -38,7 +38,7 @@ const displayOpen = ref(false)
 const compact = useCompact()
 // The other layout has no such popover, so it couldn't say that it closed. The flight would stay silent.
 watch(compact, () => { displayOpen.value = false })
-const { menu, open: sheetOpen, show, hide, toggleMenu } = usePanel(compact)
+const { menu, open: sheetOpen, show, hide, clear, toggleMenu } = usePanel(compact)
 const saved = computed(() => saveLabel(session, guest.status, lang.value))
 const main = ref<HTMLElement>()
 const notices = ref<InstanceType<typeof Notices>>()
@@ -65,11 +65,11 @@ const t = computed(() => lang.value === 'fr' ? {
   close: 'Close', pick: 'Choose a bot', running: 'In progress', paused: 'Paused',
   menu: 'Menu', yours: 'Your bot', fresh: 'New bot', levels: 'Sound levels',
 })
-// On the page that the logo leads to, it closes the sheet the way it was opened. A new step would let Back open it again.
+// On the page that the logo leads to, it closes every sheet the way it was opened. A new step would let Back open them again.
 function toCave(event: MouseEvent) {
   if (!sheetOpen.value || route.name !== 'training' || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
   event.preventDefault()
-  void hide()
+  void clear()
 }
 const away = computed(() => session.active && pageKey.value !== 'training')
 

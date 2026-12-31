@@ -143,9 +143,9 @@ it('keeps the focus in the open menu when its button is pressed again', async ()
   page.close()
 })
 
-it.each(['menu', 'plan'])('closes %s with the logo without a step that Back would undo', async name => {
+it.each([['menu'], ['plan'], ['choose', 'plan']])('closes %s %s with the logo without a step that Back would undo', async (...names) => {
   const page = await open('small')
-  await page.router.push('/?panel=' + name)
+  for (const name of names) await page.router.push('/?panel=' + name)
   const logo = () => {
     const link = page.root.find(item => item.tag === 'a' && String(item.props.class).includes('brand'))!, event = tap()
     link.props.onClickCapture(event)
@@ -153,6 +153,8 @@ it.each(['menu', 'plan'])('closes %s with the logo without a step that Back woul
   }
   logo()
   logo()
+  await vi.waitFor(() => expect(page.entries()).toEqual(['/']), { timeout: 4000, interval: 5 })
+  // No step too many follows.
   await page.settle()
   expect(page.router.currentRoute.value.fullPath).toBe('/')
   expect(page.entries()).toEqual(['/'])

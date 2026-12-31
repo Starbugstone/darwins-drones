@@ -2,11 +2,11 @@
 import { computed, nextTick, ref, shallowRef, useId, watch } from 'vue'
 import { defaultConfig, type Config, type Lang, type RoutePlan } from '../types'
 import {
-  applyPreset, budgets, displayMultiplier, editMultiplier, effect, isEdited, multiplier, presets,
+  applyPreset, budgets, changedBy, displayMultiplier, editMultiplier, effect, isEdited, multiplier, presets,
   stepMultiplier, terms, toggleSign, warnings, type Term,
 } from '../setup/config'
 import CoursePlanner from '../setup/CoursePlanner.vue'
-import { chooseCourse, normalizePlan, screenLimit, styles, validCourse } from '../setup/course'
+import { chooseCourse, chooseLength, normalizePlan, screenLimit, styles, validCourse } from '../setup/course'
 import { labels } from '../setup/labels'
 import { useRewardDrafts } from '../setup/rewardDrafts'
 import { parseBudget, preserveRows, useSetupDrafts, vValidity, type BudgetKey } from '../setup/setupDrafts'
@@ -36,7 +36,14 @@ watch(() => course.value.route?.seed, () => { draft.value = undefined })
 
 function selectStyle(style: Config['style']) {
   if (course.value.style === 'custom') draft.value = course.value
-  update(chooseCourse(course.value, style, draft.value?.sections, draft.value?.route?.picks))
+  const { route } = course.value, own = draft.value
+  // Another cave can have been made shorter since. The player's own one comes back whole.
+  const back = style === 'custom' && route && own?.route && own.route.screens > route.screens ? { ...course.value, route: { ...route, screens: own.route.screens } } : course.value
+  update(chooseCourse(back, style, own?.sections, own?.route?.picks))
+}
+
+function selectLength(screens: number) {
+  update(chooseLength(course.value, screens))
 }
 
 function changeRoute(route: RoutePlan, sections?: Config['sections']) {
@@ -116,7 +123,11 @@ function focusInvalidReward() {
   rewardsPanel.value.querySelector<HTMLInputElement>('input[aria-invalid="true"]')?.focus()
 }
 
-defineExpose({ invalidRewards, focusInvalidReward, clearRewardDrafts, pendingSetup, focusPendingSetup, clearSetupDrafts })
+defineExpose({
+  invalidRewards, focusInvalidReward, clearRewardDrafts, pendingSetup, focusPendingSetup, clearSetupDrafts,
+  // The simple choice shows this plan and changes it in these three ways, so the two can't differ.
+  course, selectStyle, selectPreset, selectLength,
+})
 
 function changeReward(key: Term, raw: string, commit: boolean) {
   if (props.disabled) return
@@ -128,6 +139,12 @@ function changeReward(key: Term, raw: string, commit: boolean) {
 function editReward(event: Event, key: Term) {
   const input = event.currentTarget as HTMLInputElement
   changeReward(key, input.value, input.type === 'range' || event.type !== 'input')
+}
+
+/** Says which goal set a reward, or that the player did. */
+function origin(key: Term) {
+  const by = changedBy(course.value, key), { changed, quotes, goals } = copy.value
+  return by === 'goal' ? changed.goal + ' ' + quotes.join(goals[course.value.preset]) : by && changed.player
 }
 
 function rewardText(key: Term) {
@@ -199,9 +216,10 @@ function selectPreset(preset: Config['preset']) {
         <label v-for="preset in presets" :key="preset">
           <input
             type="radio" :name="id + '-preset'" :value="preset" :checked="modelValue.preset === preset"
+            :aria-label="copy.presets[preset].name" :aria-describedby="id + '-goal-' + preset"
             @change="selectPreset(preset)"
           />
-          {{ copy.presets[preset].name }}
+          <span>{{ copy.presets[preset].name }} <span :id="id + '-goal-' + preset" class="intro">{{ copy.goals[preset] }}</span></span>
         </label>
       </div>
       <p>{{ edited ? copy.replace : copy.presets[modelValue.preset].hint }}</p>
@@ -210,7 +228,7 @@ function selectPreset(preset: Config['preset']) {
     <!-- Multipliers, not points. The sign comes from the engine's own direction for each term. -->
     <ul class="scale" :aria-label="copy.preset">
       <li v-for="key in terms" :key="key" :data-effect="effect(key, course.weights[key])">
-        <span>{{ copy.terms[key] }}</span>
+        <span>{{ copy.terms[key] }} <small v-if="origin(key)" class="origin" :data-by="changedBy(course, key)">{{ origin(key) }}</small></span>
         <i aria-hidden="true"><b :style="{ '--m': Math.abs(course.weights[key]) / 3 }" /></i>
         <span class="effect">{{ copy[effect(key, course.weights[key])] }}<template v-if="course.weights[key]"> ×{{ displayMultiplier(Math.abs(course.weights[key]), lang) }}</template></span>
       </li>
@@ -298,7 +316,10 @@ fieldset, legend, p {
   min-inline-size: 0;
 }
 
+/* The one container for every width asked about in here. When each part was a container of its own, Chromium could leave
+ * everything in a part without a size after another cave type was picked. */
 .setup {
+  container-type: inline-size;
   --accent: #6de8ff;
   --notice: #ffce75;
   --muted: #b6c8d9;
@@ -342,7 +363,6 @@ p { color: var(--muted); font-size: .8125rem; margin-block-start: .4rem; }
   font-size: .8125rem;
 }
 
-.courses { container-type: inline-size; }
 .courses label > span { min-inline-size: 0; text-wrap: balance; }
 .intro { display: block; font-size: .75rem; color: var(--notice); }
 .course-hint { color: #f0f7ff; }
@@ -381,7 +401,7 @@ button:disabled, input:disabled:not([type="radio"]), .options label:has(:disable
 
 details { padding-block-start: 0; }
 summary { color: var(--accent); }
-.term { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .2rem .75rem; container-type: inline-size; }
+.term { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .2rem .75rem; }
 .term, details > button { margin-block-start: .75rem; }
 .term span { text-align: center; color: var(--muted); font-size: .8125rem; }
 .term input[type="range"] { block-size: 2.25rem; }

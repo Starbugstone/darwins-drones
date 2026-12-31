@@ -14,7 +14,9 @@ export class Item extends EventTarget {
   classList = { toggle: (name: string, on: boolean) => { this.classes[on ? 'add' : 'delete'](name) } }
   setPointerCapture = vi.fn()
   scrollIntoView = vi.fn()
+  scrollTo = vi.fn()
   focus = vi.fn()
+  setCustomValidity = vi.fn()
   constructor(readonly tag = 'div', public text = '') { super() }
   /** Taken off the page, with everything in it. */
   removed = false

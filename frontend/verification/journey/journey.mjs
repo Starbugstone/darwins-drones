@@ -10,7 +10,7 @@ import { memoryCells } from '../../src/brain-data/shape.ts'
 import { makeClip } from '../../src/sound/clips.ts'
 import { emptyBrain, inspectBrain, offsets } from './brain.mjs'
 import {
-  closePanel, compact, controlsFit, deck, doubleTaps, flightOptions, focusInView, generation, landing, panel as openPanel, record, resize, revertDraft, rows, settled,
+  cardsInView, choice, closePanel, compact, controlsFit, deck, doubleTaps, flightOptions, focusInView, generation, insist, landing, nothingLost, panel as openPanel, record, resize, revertDraft, ripe, rows, settled,
   visibleCount as visible,
 } from './deck.mjs'
 import {
@@ -24,7 +24,7 @@ import {
 import { checkElapsedReward, checkRewardFields, clipboardOptions, elapsedEditor, testRewards } from './rewards.mjs'
 import {
   checkChoices, checkFinishCount, checkLength, checkPausedReplay, checkPlan, checkRecordings, chooseLength, countOf, customChoices,
-  observePause, observeRoutes, pendingSeed, planSeed, rateEvidence, repeatSeed, selectedLength, undoReroll,
+  observePause, observeRoutes, pendingSeed, planSeed, planStaysWhole, rateEvidence, repeatSeed, selectedLength, undoReroll,
 } from './routes.mjs'
 import { observeSaves, onWorker, running, saveWorkers } from './workers.mjs'
 import { workshopLayout } from './workshop.mjs'
@@ -152,23 +152,50 @@ async function start(page, run, pilots, rounds, { resume = false, screens = 2 } 
   if (resume) await openPanel(page, 'bot')
   else await setBudget(page, pilots, rounds)
   if (run.id !== 'memory') await deck(page)
-  const trigger = !resume ? action(page) : run.id === 'memory' ? bot(page, 'resume') : page.getByTestId('dock-resume')
+  let trigger = !resume ? action(page) : run.id === 'memory' ? bot(page, 'resume') : page.getByTestId('dock-resume')
   await trigger.waitFor()
   assert(await trigger.isEnabled())
   const prior = Number(await bot(page, 'total').locator('b').textContent())
   const mode = resume ? 'resume' : prior ? 'continue' : 'new'
   // The first button on a phone says what it does, with the bot's name.
   const first = async () => await compact(page) ? 'Entraînez ' + await bot(page, 'name').inputValue() : run.fr ? 'Démarrer' : 'Start training'
-  const label = resume ? resumeLabel(run.fr) : prior ? nextLabel(run.fr) : await first()
+  let label = resume ? resumeLabel(run.fr) : prior ? nextLabel(run.fr) : await first()
   assert(await trigger.and(button(page, label)).isVisible(), 'Expected ' + label)
   const previous = prior ? savedSeed(await bot(page, 'origin').innerText(), run.fr) : null
   const fromGeneration = resume ? await generation(page) : 0
   await settled()
+  const asks = mode === 'continue' && await compact(page)
+  // How often a slow page made a button blink instead.
+  let again = 0
+  if (asks) {
+    // A phone asks where to go next. The button that starts the level is under the answers.
+    const next = trigger
+    again += await insist(next, () => next.press('Enter'), () => page.locator('#open-full-plan').isVisible())
+    await sameChoices(page, run)
+    trigger = page.getByTestId('choice-train')
+    label = run.fr ? 'Entraîner' : 'Train'
+    assert(await trigger.and(button(page, label)).isEnabled(), 'Expected ' + label)
+    await settled()
+    await ripe(trigger)
+  }
   const started = performance.now()
-  const [worker] = await Promise.all([page.waitForEvent('worker'), trigger.press('Enter')])
+  let worker
+  page.once('worker', thread => { worker = thread })
+  const extra = await insist(trigger, () => asks ? doubleTap(page, trigger) : trigger.press('Enter'), () => worker)
+  again += extra
+  if (asks) {
+    assert.equal(extra, 0, 'The first tap on Train did nothing')
+    await page.locator('.sheet:visible').waitFor({ state: 'hidden' })
+    assert.equal(new URL(page.url()).hash, '#/', 'Train left a sheet behind')
+    // A level of one round can be over by now. A second tap that counted would have paused or stopped it, or opened the
+    // comparison that comes up at its end.
+    const phase = await page.getByTestId('dock').getAttribute('data-phase')
+    assert(phase === 'running' || phase === 'done' && rounds === 1, 'The second tap on Train did something else: ' + phase)
+    assert.equal(await page.locator('.strip .legend').count(), 0, 'The second tap on Train opened the comparison')
+  }
   const protocol = new URL(worker.url()).protocol
   assert(['blob:', 'data:'].includes(protocol), 'Expected the embedded training worker')
-  const job = { pilots, rounds, prior, mode, resume, fromGeneration, protocol, launchedMs: elapsed(started) }
+  const job = { pilots, rounds, prior, mode, resume, fromGeneration, protocol, again, launchedMs: elapsed(started) }
   run.jobs.push(job)
   worker.once('close', () => { job.closedMs = elapsed(started) })
   job.style = await course(page)
@@ -188,6 +215,50 @@ async function start(page, run, pilots, rounds, { resume = false, screens = 2 } 
   assert.equal(await planSeed(page), job.plan.route.seed)
   assert.equal(await selectedLength(page), screens)
   return { worker, job }
+}
+
+async function doubleTap(page, target) {
+  const { x, y, width, height } = await target.boundingBox(), finger = [x + width / 2, y + height / 2]
+  await page.touchscreen.tap(...finger)
+  await delay(150)
+  await page.touchscreen.tap(...finger)
+}
+
+// The simple choice and the full plan show one and the same plan, whatever was changed before in either.
+async function sameChoices(page, run, cards = !run.choices) {
+  const sheet = await choice(page), plan = page.locator('.setup')
+  const checked = (root, name) => root.locator(`input[name$="-${name}"]`).evaluateAll(all => all.filter(input => input.checked).map(input => input.value))
+  const seen = { place: await checked(sheet, 'place'), goal: await checked(sheet, 'goal'), length: await checked(sheet, 'length') }
+  const [style, preset, modified] = [await checked(plan, 'style'), await checked(plan, 'preset'), await plan.locator('.origin[data-by=player]').count()]
+  // A cave or rewards that only the full plan has leave their question without an answer, and the sheet says so.
+  const elsewhere = !['starter', 'chamber', 'gentle', 'random'].includes(style[0])
+  // The length of a custom cave is part of its sections, so only the full plan changes it.
+  const length = style[0] === 'custom' ? [] : [String(await selectedLength(page))]
+  assert.deepEqual(seen, { place: elsewhere ? [] : style, goal: modified ? [] : preset, length }, 'The choice differs from the full plan')
+  assert.equal(await sheet.getByTestId('choice-elsewhere').count(), Number(elsewhere))
+  const own = await sheet.getByTestId('choice-own').allInnerTexts()
+  assert.deepEqual(own.map(text => text.includes(run.fr ? 'vos propres récompenses' : 'your own rewards')), modified ? [true] : [])
+  // What a card would replace is in sight for as long as any part of that card is.
+  seen.unwarned = await sheet.evaluate(sheet => {
+    const box = sheet.classList.contains('whole') ? sheet : sheet.querySelector('.sheet-body'), found = []
+    const { top } = box.getBoundingClientRect(), bottom = () => Math.min(box.getBoundingClientRect().bottom, box === sheet ? innerHeight : sheet.querySelector('.sheet-foot').getBoundingClientRect().top)
+    for (const [line, cards] of [['choice-elsewhere', '.place'], ['choice-own', '.goal']]) {
+      const text = sheet.querySelector(`[data-testid=${line}]`)
+      if (text) for (let y = 0; y <= box.scrollHeight - box.clientHeight; y += 8) {
+        box.scrollTop = y
+        const at = text.getBoundingClientRect(), over = document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2)
+        if (at.top >= top - 1 && at.bottom <= bottom() + 1 && text.contains(over)) continue
+        const open = [...sheet.querySelectorAll(cards)].map(card => card.getBoundingClientRect()).some(card => Math.min(card.bottom, bottom()) - Math.max(card.top, at.bottom, top) > 2)
+        if (open) found.push([line, y])
+      }
+    }
+    box.scrollTop = 0
+    return found
+  })
+  assert.deepEqual(seen.unwarned, [], 'A card can be tapped while what it replaces is out of sight')
+  if (cards) await cardsInView(page, run)
+  ;(run.choices ??= []).push(seen)
+  return sheet
 }
 
 // Seeds have separate roles. Their values can coincide by chance.
@@ -249,32 +320,43 @@ async function finishTrial(page, run, pilots, rounds, options) {
 async function replacementNotice(page, fr, complete = true) {
   await deck(page)
   const next = action(page), small = await compact(page)
-  const notice = page.getByTestId('next-level-notice')
   assert(await next.and(button(page, nextLabel(fr))).isVisible())
-  assert(await notice.isVisible(), 'Missing warning before replacing a saved level')
-  const id = await notice.getAttribute('id')
-  assert(id && (await next.getAttribute('aria-describedby'))?.split(/\s+/).includes(id))
-  const text = await notice.innerText()
-  assert.match(text, fr ? /remplac/i : /replac/i)
-  assert.match(text, fr ? /génération/i : /generation/i)
   const warning = complete
-    ? small ? fr ? 'Au niveau suivant, la première génération sauvegardée remplace définitivement les pilotes actuels.' : 'At the next level, the first saved generation replaces the current pilots for good.'
-      : fr ? 'La première génération sauvegardée remplace définitivement les pilotes actuels.' : 'The first saved generation replaces the current pilots for good.'
+    ? fr ? 'La première génération sauvegardée remplace définitivement les pilotes actuels.' : 'The first saved generation replaces the current pilots for good.'
     : fr ? 'Dès la première sauvegarde du nouveau niveau, les pilotes actuels seront perdus.' : 'Once a new level saves, you can’t get the current pilots back.'
-  assert(text.includes(warning))
-  const loud = await notice.locator('strong').count()
-  if (small) {
-    // After a finished level this only explains the button above it. Everything else is a warning over the dock.
-    assert.equal(await notice.evaluate(el => !!el.closest('.dock')), complete)
-    assert.equal(loud, Number(!complete), complete ? 'A finished level ends with a warning' : 'The warning about an unfinished level is quiet')
-    if (complete) {
-      const [above, below] = await Promise.all([next.boundingBox(), notice.boundingBox()])
-      assert(below.y >= above.y + above.height && below.y - above.y - above.height < 24, 'The explanation is away from its button')
-    }
+  // An unfinished level has the warning in both places on a phone, one of them behind the other.
+  const over = page.locator('.run-controls').getByTestId('next-level-notice')
+  async function read(trigger, notice) {
+    assert(await notice.isVisible(), 'Missing warning before replacing a saved level')
+    const id = await notice.getAttribute('id')
+    assert(id && (await trigger.getAttribute('aria-describedby'))?.split(/\s+/).includes(id))
+    const text = await notice.innerText()
+    assert.match(text, fr ? /remplac/i : /replac/i)
+    assert.match(text, fr ? /génération/i : /generation/i)
+    assert(text.includes(warning))
+    assert.equal(await notice.locator('strong').count(), 1, 'The warning is as quiet as the words around it')
     return text
   }
+  if (small) {
+    // An unfinished level says so on the calm screen too, over the buttons. After a finished one, the only button that
+    // replaces it is in the choice, and that's where the warning is.
+    if (complete) assert.equal(await over.count(), 0)
+    else {
+      await read(next, over)
+      assert.equal(await over.evaluate(el => !!el.closest('.dock')), false)
+    }
+    assert.equal(await next.getAttribute('aria-haspopup'), 'dialog')
+    await next.tap()
+    const sheet = await choice(page), train = sheet.getByTestId('choice-train'), notice = sheet.getByTestId('next-level-notice')
+    const text = await read(train, notice)
+    const [above, below] = await Promise.all([notice.boundingBox(), train.boundingBox()])
+    assert(below.y >= above.y + above.height && below.y - above.y - above.height < 24, 'The warning is away from Train')
+    await deck(page)
+    await next.and(page.locator(':focus')).waitFor()
+    return text
+  }
+  const text = await read(next, over)
   // What the bot keeps comes first, by name.
-  assert.equal(loud, 1)
   const { name } = await selectedBot(page)
   assert(text.startsWith(name + (fr ? ' garde ses acquis' : '’s pilots keep what they’ve learned.')), text)
   return text
@@ -359,6 +441,7 @@ async function shot(target, run, name, options = {}) {
   }
   await writeFile(join(out, image), png)
   run.shots[image] = digest(png)
+  if (name !== 'failed') await nothingLost(target.page?.() ?? target, run, image)
   return run.shots[image]
 }
 
@@ -911,6 +994,11 @@ async function phonePlayback(page, run) {
   assert.equal(await compare.count(), 0)
   assert(await under(action(page), finger) && await action(page).isEnabled(), 'Next level is not under the finger, so this proves nothing')
   await settled()
+  const calm = async at => {
+    assert.equal(await page.locator('.sheet:visible').count(), 0, at + ' opened the choice for the next level')
+    assert.equal(new URL(page.url()).hash, '#/', at)
+  }
+  await calm('The second tap on Compare')
   assert.equal(await dock.getAttribute('data-phase'), phase, 'The second tap on Compare started a level')
   assert.equal(run.workerStarts, started)
   await showGroup(page, run)
@@ -920,6 +1008,7 @@ async function phonePlayback(page, run) {
   await page.locator('.strip .legend').waitFor()
   assert(run.frozenTap.late > 2000 && run.frozenTap.on === await action(page).innerText(), 'The second tap did not wait for Next level: ' + JSON.stringify(run.frozenTap))
   await settled()
+  await calm('A tap that waited behind a freeze')
   assert.equal(await dock.getAttribute('data-phase'), phase, 'A tap that waited behind a freeze started a level')
   assert.equal(run.workerStarts, started)
   await play(page).and(page.locator(':focus')).waitFor()
@@ -1173,7 +1262,7 @@ async function checkCourses(page, run) {
   if (run.fr) {
     // A phone opens one sheet at a time, with its own title and no tabs.
     assert.equal(await tabs.count(), 0)
-    assert(await page.getByRole('dialog', { name: 'Plan', exact: true }).isVisible())
+    assert(await page.getByRole('dialog', { name: 'Plan complet', exact: true }).isVisible())
   } else {
     assert.deepEqual(await tabs.allTextContents(), ['Plan', 'Results', 'Bot'])
     await page.locator('#tab-plan').press('ArrowRight')
@@ -2284,7 +2373,7 @@ async function train(page, run) {
   await page.reload()
   if (run.fr) {
     // The address holds the open sheet. Closing it stays in the game.
-    await page.getByRole('dialog', { name: 'Plan', exact: true }).waitFor()
+    await page.getByRole('dialog', { name: 'Plan complet', exact: true }).waitFor()
     await deck(page)
     assert.equal(new URL(page.url()).hash, '#/')
     await oneScreen(page, run, 'unfinished')
@@ -3481,6 +3570,13 @@ async function journey(page, run) {
   if (!run.fallback) await typePopulation(page, run)
   await chamber(page, run)
   await train(page, run)
+  await planStaysWhole(page, run, 4)
+  if (run.fr) {
+    // The line about this cave takes the most room from the cards that would replace it.
+    await deck(page)
+    await sameChoices(page, run, true)
+    assert.deepEqual(run.choices.at(-1).place, [])
+  }
   await openPanel(page, 'plan')
   await fullyRandom(page, run.fr).check()
   assert.equal(await page.locator('.planner').count(), 0)

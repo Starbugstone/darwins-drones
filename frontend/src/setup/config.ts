@@ -26,6 +26,13 @@ export function isEdited(config: Config): boolean {
   return terms.some(key => config.weights[key] !== weights[key])
 }
 
+/** Who gave a reward its value, if it isn't the usual one: the goal that the player picked, or the player. */
+export function changedBy({ preset, weights }: Config, key: Term): 'goal' | 'player' | undefined {
+  const goal = { ...balanced, ...adjustments[preset] }[key]
+  if (weights[key] !== goal) return 'player'
+  if (goal !== balanced[key]) return 'goal'
+}
+
 export const budgets = {
   population: { min: 16, max: 1024, step: 1 },
   generations: { min: 1, max: 100, step: 1 },

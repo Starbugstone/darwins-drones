@@ -161,12 +161,14 @@ Each multiplier ranges from −3 to 3. Zero disables a term. A negative multipli
 
 `applyPreset` in `frontend/src/setup/config.ts` resets all multipliers to 1 before it applies the changes below. **Edited** marks a preset when any multiplier differs. Choosing another preset replaces your edits.
 
-| Preset | Changes |
-| --- | --- |
-| `balanced` | None |
-| `speed` | `time` = 2, `progress` = 1.5 |
-| `safety` | `health` = 2, `damage` = 2, `loss` = 1.5 |
-| `precision` | `checkpoint` = 2 |
+| Preset | Goal on the card | Changes |
+| --- | --- | --- |
+| `balanced` | **Reach the flag** | None |
+| `speed` | **Be fast** | `time` = 2, `progress` = 1.5 |
+| `safety` | **Stay safe** | `health` = 2, `damage` = 2, `loss` = 1.5 |
+| `precision` | **Pass every gate** | `checkpoint` = 2 |
+
+On a phone, the [simple choice](first-run.md#choose-a-cave-and-a-goal-on-a-phone) offers the same four presets as goals, and the line below them says what changed. The plan names who changed a multiplier: **set by “Be fast”** or **changed by you**. If you changed one, no goal is marked, and choosing a goal replaces your edits.
 
 Rust checks the preset name and uses the supplied multipliers. Each omitted multiplier defaults to 1. Passing the name `speed` alone leaves every term at its balanced value.
 

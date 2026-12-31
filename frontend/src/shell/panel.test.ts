@@ -4,7 +4,7 @@ import { createRouter } from 'vue-router'
 import { renderToString } from 'vue/server-renderer'
 import { browserHistory } from './browserHistory'
 import { Item, renderer } from '../workshop/testPage'
-import { trainingLink, usePanel } from './panel'
+import { goingBack, trainingLink, usePanel } from './panel'
 import { useClock } from './testClock'
 
 afterEach(() => vi.useRealTimers())
@@ -142,7 +142,101 @@ it('closes the sheet even if the browser drops the step back', async () => {
   expect(entries()).toEqual(['/'])
 })
 
-it.each(['plan', 'results', 'bot', 'flight', 'menu'] as const)('makes room for news on the calm screen while %s is open', async name => {
+it('opens the full plan over the simple choice, and closing it leads back to the choice', async () => {
+  const { sheet, entries, back, router } = await setup(true)
+  await router.push('/workshop')
+  await router.push('/')
+  await sheet.show('choose')
+  expect(sheet.overChoice.value).toBe(false)
+  await sheet.show('plan')
+  expect(sheet.overChoice.value).toBe(true)
+  expect(entries()).toEqual(['/', '/workshop', '/', '/?panel=choose', '/?panel=plan'])
+  // The phone's Back, and then the arrow in the sheet.
+  await back()
+  expect(sheet.panel.value).toBe('choose')
+  await sheet.show('plan')
+  await Promise.all([sheet.hide(), sheet.hide()])
+  await late()
+  expect(entries()).toEqual(['/', '/workshop', '/', '/?panel=choose'])
+  expect(sheet.overChoice.value).toBe(false)
+  await sheet.hide()
+  expect(entries()).toEqual(['/', '/workshop', '/'])
+})
+
+it('goes from the choice to the sheet that a fix needs, and back to the choice', async () => {
+  const { sheet, entries } = await setup(true)
+  await sheet.show('choose')
+  await sheet.show('bot')
+  expect(sheet.overChoice.value).toBe(true)
+  // A sheet that this one leads to takes its place, so the choice stays one step away.
+  await sheet.show('results')
+  expect(entries()).toEqual(['/', '/?panel=choose', '/?panel=results'])
+  await sheet.hide()
+  expect(entries()).toEqual(['/', '/?panel=choose'])
+})
+
+it('returns to the choice even if the browser drops the step back', async () => {
+  vi.useFakeTimers()
+  const { sheet, router, history } = await setup(true)
+  await sheet.show('choose')
+  await sheet.show('plan')
+  history.go = () => {}
+  const closed = sheet.hide()
+  await vi.advanceTimersByTimeAsync(1000)
+  await closed
+  expect(router.currentRoute.value.fullPath).toBe('/?panel=choose')
+})
+
+it('closes the choice too when news on the calm screen needs its room', async () => {
+  const crashed = ref(false), { sheet, entries } = await setup(true)
+  sheet.clearFor(() => crashed.value)
+  await sheet.show('choose')
+  await sheet.show('plan')
+  crashed.value = true
+  await vi.waitFor(() => expect(entries()).toEqual(['/']))
+})
+
+it('closes every sheet for the logo, whatever lies over what, also while one is on its way', async () => {
+  const { sheet, entries, router } = await setup(true)
+  await router.push('/workshop')
+  await router.push('/')
+  for (const others of [[], ['plan'], ['bot', 'results']] as const) {
+    await sheet.show('choose')
+    for (const name of others) await sheet.show(name)
+    await Promise.all([sheet.clear(), sheet.clear()])
+    await late()
+    expect(entries()).toEqual(['/', '/workshop', '/'])
+  }
+  await sheet.show('choose')
+  await sheet.show('plan')
+  // The arrow of the full plan is already leading back to the choice.
+  await Promise.all([sheet.hide(), sheet.clear()])
+  await late()
+  expect(entries()).toEqual(['/', '/workshop', '/'])
+})
+
+it('shows the plan beside the cave where a small screen has the simple choice', async () => {
+  // A tablet that is turned, or a link from a phone.
+  const { sheet } = await setup(false, '/?panel=choose')
+  expect(sheet.panel.value).toBe('plan')
+  expect(trainingLink.value.query).toEqual({ panel: 'plan' })
+  await setup(false)
+  expect(trainingLink.value.query).toEqual({})
+})
+
+it('knows a step back that the game takes from one that the player takes', async () => {
+  const { sheet, back, router } = await setup(true)
+  const steps: boolean[] = []
+  router.afterEach(() => { steps.push(goingBack()) })
+  await sheet.show('plan')
+  await sheet.hide()
+  await sheet.show('plan')
+  await back()
+  expect(steps).toEqual([false, true, false, false])
+  expect(goingBack()).toBe(false)
+})
+
+it.each(['choose', 'plan', 'results', 'bot', 'flight', 'menu'] as const)('makes room for news on the calm screen while %s is open', async name => {
   const crashed = ref(false), small = await setup(true)
   small.sheet.clearFor(() => crashed.value)
   await small.sheet.show(name)
