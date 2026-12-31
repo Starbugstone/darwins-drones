@@ -12,7 +12,7 @@ export type Champion = Readonly<{
   routeSeed: number | null
   screens: number
   layout: typeof layout
-  inputOrder: 2
+  inputOrder: 3
   dimensions: typeof dimensions
   parameters: number
   sigma: number
@@ -38,7 +38,7 @@ function validPilot({ sigma, weights }: Pick<Champion, 'weights' | 'sigma'>) {
 }
 
 function matchesLayout(data: Champion) {
-  return data.layout === layout && data.inputOrder === 2 && data.parameters === parameterCount &&
+  return data.layout === layout && data.inputOrder === 3 && data.parameters === parameterCount &&
     Array.isArray(data.dimensions) && data.dimensions.length === dimensions.length &&
     dimensions.every((n, i) => data.dimensions[i] === n) &&
     Array.isArray(data.blocks) && data.blocks.length === blocks.length &&

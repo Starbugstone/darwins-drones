@@ -52,8 +52,8 @@ it('thinks as the engine does, with the notes carried through the whole flight',
   expect(Math.ceil(sample.flight.ms * 30 / 1000)).toBe(thoughts.length)
 })
 
-it('asks the up jet for its answer and starts the other jets above one half', () => {
-  expect(powers([.3, .5, .75, .2])).toEqual([.3, 0, .5, 0])
+it('starts every jet above one half', () => {
+  expect(powers([.75, .5, 1, .2])).toEqual([.5, 0, 1, 0])
 })
 
 const run = (changes: Partial<Run> = {}): Run => ({
