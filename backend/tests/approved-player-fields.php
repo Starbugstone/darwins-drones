@@ -1,0 +1,38 @@
+<?php
+
+/*
+ * Every field that a player or visitor may send or get, with the pattern that its text must match. A line without a
+ * pattern is a set of fields. GateTest fails for a field or a pattern that isn't here.
+ *
+ * Add or change a line only after you have checked it against the two rules of the monthly challenge,
+ * and name it in the pull request. The field's name doesn't matter. What counts is what a
+ * player could claim or learn with it.
+ *
+ *  1. Official attempts run on the server only. So nothing that comes in may say how a flight went:
+ *     no time, HP, gate, finish, distance or replay.
+ *  2. The cave stays secret until the month ends. So nothing that goes out may help to rebuild it:
+ *     no shape, size, position, distance, direction or picture. A later route that shows a finished
+ *     month has to check that the month is over. The seed never goes out, not even then.
+ *
+ * docs/monthly-championship.md#what-reaches-the-browser has the full list.
+ */
+return [
+    'api_health accepts check: [a-f0-9]{1,64}',
+    'api_health sends status: ok',
+    // Accounts. The email address and the ID are the signed-in player's own.
+    'api_session sends user',
+    'api_session sends user.id: [0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}',
+    'api_session sends user.email: [^\\s<>"@]{1,178}@[^\\s<>"@]{1,178}',
+    'api_session sends csrfToken: [0-9a-f]{1,32}\\.[A-Za-z0-9_-]{43}\\.[A-Za-z0-9_-]{40,80}',
+    'api_sign_in accepts email: [^\\x00]{0,1024}',
+    'api_sign_in accepts password: [^\\x00]{0,1024}',
+    'api_sign_in sends user',
+    'api_sign_in sends user.id: [0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}',
+    'api_sign_in sends user.email: [^\\s<>"@]{1,178}@[^\\s<>"@]{1,178}',
+    'api_sign_in sends csrfToken: [0-9a-f]{1,32}\\.[A-Za-z0-9_-]{43}\\.[A-Za-z0-9_-]{40,80}',
+    'api_sign_out sends user',
+    'api_sign_out sends csrfToken: [0-9a-f]{1,32}\\.[A-Za-z0-9_-]{43}\\.[A-Za-z0-9_-]{40,80}',
+    'api_sign_up accepts email: [^\\x00]{0,1024}',
+    'api_sign_up accepts password: [^\\x00]{0,1024}',
+    'api_sign_up sends status: unconfirmed',
+];

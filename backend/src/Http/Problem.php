@@ -9,17 +9,27 @@ enum Problem: string
     case UnexpectedInput = 'unexpected_input';
     case NotFound = 'not_found';
     case MethodNotAllowed = 'method_not_allowed';
+    case InvalidCredentials = 'invalid_credentials';
+    case InvalidCsrf = 'invalid_csrf';
+    case InvalidEmail = 'invalid_email';
+    case PasswordTooShort = 'password_too_short';
+    case TooManyAttempts = 'too_many_attempts';
     case ServerError = 'server_error';
+    case AccountsDisabled = 'accounts_disabled';
     case Unavailable = 'unavailable';
 
     public function status(): int
     {
         return match ($this) {
             self::InvalidRequest, self::UnexpectedInput => 400,
+            self::InvalidCredentials => 401,
+            self::InvalidCsrf => 403,
             self::NotFound => 404,
             self::MethodNotAllowed => 405,
+            self::InvalidEmail, self::PasswordTooShort => 422,
+            self::TooManyAttempts => 429,
             self::ServerError => 500,
-            self::Unavailable => 503,
+            self::AccountsDisabled, self::Unavailable => 503,
         };
     }
 
@@ -31,7 +41,13 @@ enum Problem: string
             self::UnexpectedInput => 'This request holds something that the server does not accept.',
             self::NotFound => 'There is nothing at this address.',
             self::MethodNotAllowed => 'This address does not support that method.',
+            self::InvalidCredentials => 'That email and password do not match.',
+            self::InvalidCsrf => 'Your session changed. Check who is signed in, then try again.',
+            self::InvalidEmail => 'Enter a valid email address.',
+            self::PasswordTooShort => 'Use at least 12 characters.',
+            self::TooManyAttempts => 'Too many attempts. Wait a while, then try again.',
             self::ServerError => 'Something went wrong. Your progress on this device is safe.',
+            self::AccountsDisabled => 'Accounts are not open yet.',
             self::Unavailable => 'The server is unavailable. Your progress on this device is safe. Try again later.',
         }]];
     }
