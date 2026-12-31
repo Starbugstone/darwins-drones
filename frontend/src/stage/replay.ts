@@ -1,4 +1,4 @@
-import type { Comparison, Frame, Sample, Tape } from '../types'
+import type { Comparison, Course, Frame, Geometry, LevelView, Sample, Tape } from '../types'
 
 export interface Look {
   name: string
@@ -101,7 +101,7 @@ export function gateScale(width: number, close: boolean) {
 
 // All views use the same measured apertures. Convert from y-up only
 // here, without rounding the endpoints or padding a small target for art.
-function opening(course: Tape | Sample, at: number, range: [number, number] | undefined,
+function opening(course: Course, at: number, range: [number, number] | undefined,
   finish: boolean, x: (n: number) => number, y: (n: number) => number) {
   const roof = y(wallAt(course.roof, at)), floor = y(wallAt(course.floor, at))
   return {
@@ -110,13 +110,26 @@ function opening(course: Tape | Sample, at: number, range: [number, number] | un
     bottom: range ? y(range[0]) : floor,
   }
 }
-export type Opening = ReturnType<typeof opening>
+export type Opening = ReturnType<typeof opening> & { halfWidth?: number }
+
+// For horizontal as well as vertical windows, keep the full measured
+// rectangle for off-screen tests and label clearance. The art uses dir.
+function roomOpening(gate: LevelView['gates'][number], finish: boolean,
+  x: (n: number) => number, y: (n: number) => number): Opening {
+  const { a, b, span } = gate
+  return {
+    x: (x(a[0]) + x(b[0])) / 2, halfWidth: Math.abs(x(b[0]) - x(a[0])) / 2,
+    top: Math.min(y(a[1]), y(b[1])), bottom: Math.max(y(a[1]), y(b[1])),
+    roof: Math.min(y(span[0][1]), y(span[1][1])), floor: Math.max(y(span[0][1]), y(span[1][1])), finish,
+  }
+}
 
 export function startX(course: Tape | Sample) {
   return ('tracks' in course ? course.tracks[0]?.[0]?.[1] : course.frames[0]?.x) ?? 0
 }
 
 export function sectionCount(course?: Tape | Sample) {
+  if (course && 'level' in course) return course.level.rooms.length
   return course?.screenWidth ? Math.max(1, Math.ceil(course.length / course.screenWidth)) : 1
 }
 
@@ -170,7 +183,7 @@ export function crestRadius(width: number, zoom: number, spacing: number) {
   return Math.min(20 * gateScale(width, zoom > 1) * Math.max(1, zoom), spacing * .44)
 }
 
-function roomFit(width: number, height: number, tape: Tape | Sample) {
+function roomFit(width: number, height: number, tape: Course & (Tape | Sample)) {
   let low = Infinity, high = -Infinity
   for (const edge of [tape.floor, tape.roof]) {
     for (const p of edge) {
@@ -200,38 +213,72 @@ function roomFit(width: number, height: number, tape: Tape | Sample) {
 
 // The portrait and route inset each reach 73px in from their edge.
 const hudMargin = 80
+// Units across one screen of a cave made of rooms, as on a scrolling course.
+const roomScreen = 64
 
-function routeFit(width: number, height: number, tape: Tape | Sample) {
+// How much closer the close view is, where there is room for it.
+const preferredZoom = (width: number) => width < 500 ? 2.45 : 2.2
+
+// In close-up Pip keeps this far from the edge of the screen, with her jets, even against the end of the cave.
+const clearOf = (width: number) => Math.max(56, width * .16)
+
+function routeFit(width: number, height: number, tape: Geometry) {
   // Neither later terrain extremes nor the number of sections may change
   // the scale of a screen. Allow a vertical crop on shallow displays.
-  const scale = width / tape.screenWidth!
-  const plane = tape.height * scale
+  const level = 'level' in tape ? tape.level : undefined
+  const [length, tall] = level ? level.size : [(tape as Course).length, (tape as Course).height]
+  const scale = width / (level ? roomScreen : (tape as Course).screenWidth!)
+  const plane = tall * scale
+  // The rock around the rooms goes on past both ends, so the close view can
+  // look at it there instead of stopping with Pip against its edge.
+  const left = level ? clearOf(width) / preferredZoom(width) : 0
   // Give the scrolling walls room to travel past a low floor or a high
   // ceiling. This extra backing must not shrink the fixed view of the whole cave.
   const mapHeight = Math.max(height, plane + 2 * Math.max(64, height * .18))
   const worldHeight = Math.max(mapHeight, plane + 2 * hudMargin)
-  return { left: 0, bottom: (worldHeight + plane) / 2, scale, worldWidth: tape.length * scale, worldHeight, mapHeight }
+  return { left, bottom: (worldHeight + plane) / 2, scale, worldWidth: length * scale + 2 * left, worldHeight, mapHeight }
+}
+
+// A vertical route needs more height than the long, low section strip.
+// Share its footprint with cues and labels so they leave the map clear.
+function roomInset(width: number, height: number, level: LevelView) {
+  const w = Math.round(clamp(width * .27, 105, 228))
+  const header = w < 144 ? 27 : 18
+  const h = Math.round(clamp((w - 16) * level.size[1] / level.size[0] + header + 12,
+    header + 28, Math.min(140, height * .25)))
+  return { w, h, header, pad: width < 540 ? 9 : 15 }
 }
 
 export function fitCave(width: number, height: number, tape: Tape | Sample) {
-  const route = sectionCount(tape) > 1
+  const rooms = 'level' in tape
+  const level = rooms ? tape.level : undefined
+  const route = rooms || sectionCount(tape) > 1
   const { left, bottom, scale, worldWidth, worldHeight, mapHeight } = route
     ? routeFit(width, height, tape)
     : roomFit(width, height, tape)
   const x = (n: number) => left + n * scale
   const y = (n: number) => bottom - n * scale
-  const checkpoints = tape.checkpoints ?? [{ x: tape.gate, window: tape.gateWindow }]
-  const gates = checkpoints.map(g => opening(tape, g.x, g.window, false, x, y))
-  gates.push(opening(tape, tape.finish, tape.finishWindow, true, x, y))
+  const gates: Opening[] = []
+  if (rooms) {
+    for (const [i, gate] of tape.level.gates.entries()) gates.push(roomOpening(gate, i === tape.level.gates.length - 1, x, y))
+  } else {
+    const checkpoints = tape.checkpoints ?? [{ x: tape.gate, window: tape.gateWindow }]
+    for (const g of checkpoints) gates.push(opening(tape, g.x, g.window, false, x, y))
+    gates.push(opening(tape, tape.finish, tape.finishWindow, true, x, y))
+  }
   let spacing = Infinity
-  for (let i = 1; i < gates.length; i++) spacing = Math.min(spacing, gates[i]!.x - gates[i - 1]!.x)
+  for (let i = 1; i < gates.length; i++) {
+    const a = gates[i - 1], b = gates[i]
+    spacing = Math.min(spacing, level ? Math.hypot(b.x - a.x, (b.top + b.bottom - a.top - a.bottom) / 2) : b.x - a.x)
+  }
   const badges = gates.map(g => {
-    const badge = { x: 0, y: 0, opacity: 1 }
-    placeBadge(badge, g, spacing, width, height, 1, route)
+    const badge = { x: 0, y: 0, opacity: 0 }
+    if (!level) placeBadge(badge, g, spacing, width, height, 1, route)
     return badge
   })
   return {
-    x, y, gates, badges, spacing, width, height, worldWidth, worldHeight, mapHeight, route,
+    x, y, gates, badges, spacing, width, height, worldWidth, worldHeight, mapHeight, route, level,
+    inset: level && roomInset(width, height, level),
     size: clamp(Math.min(width, height * 2) * .06, 34, 64),
   }
 }
@@ -286,15 +333,15 @@ function pan(offset: number, span: number, screen = span) {
 }
 
 export function makeCamera(base: View) {
-  const { width, height, worldWidth, worldHeight, route } = base
+  const { width, height, worldWidth, worldHeight, route, level } = base
   const radius = base.x(1.25) - base.x(0)
-  const preferred = width < 500 ? 2.45 : 2.2
+  const preferred = preferredZoom(width)
   const closeUp = route ? clamp((height / 2 - hudMargin) / radius, 1, preferred) : preferred
   // Limit only the trailing camera offset. Leave room for the scene title,
   // pointer and inset when a fast climb or descent outruns the average.
   const maxLag = Math.max(0, (height / 2 - 82) / closeUp - radius) / (base.x(1) - base.x(0))
-  // In close-up Pip keeps this far from the edge of the screen, with her jets, even against the end of the cave.
-  const clear = Math.max(56, width * .16)
+  // The rock past the ends of the rooms already holds this distance.
+  const clear = level ? 0 : clearOf(width)
   let zoom = 1, left = 0, top = 0
   const view: View = {
     ...base,
@@ -314,7 +361,14 @@ export function makeCamera(base: View) {
       return route ? clamp(average, y - maxLag, y + maxLag) : average
     },
     focus(target?: Pose, follow = !route, full = false) {
-      if (route && full) {
+      if (level && full) {
+        // Fit both extremes of a shaft, with room for the portrait above
+        // and for the compact camera controls below. Use the same scale on x and y.
+        const below = width <= 540 ? 54 : 14
+        zoom = Math.min((width - 32) / (base.x(level.size[0]) - base.x(0)), (height - hudMargin - below) / (base.y(0) - base.y(level.size[1])))
+        left = (worldWidth * zoom - width) / 2
+        top = (worldHeight * zoom - height - hudMargin + below) / 2
+      } else if (route && full) {
         const margin = Math.min(width * .09, 42)
         zoom = Math.min((width - 2 * margin) / worldWidth, Math.max(height * .5, height - 108) / base.mapHeight)
         left = (worldWidth * zoom - width) / 2
@@ -322,16 +376,19 @@ export function makeCamera(base: View) {
       } else if (route) {
         const active = target && target.index >= 0
         zoom = follow && active ? closeUp : 1
-        const px = active ? base.x(target.x) : 0
-        const py = active ? base.y(target.y) : worldHeight / 2
+        const px = active ? base.x(target.x) : level ? base.x(level.start[0]) : 0
+        const py = active ? base.y(target.y) : level ? base.y(level.start[1]) : worldHeight / 2
+        // Passages double back within one room. Keep as much sight behind Pip
+        // as ahead, so the camera never swings when she turns around.
+        const ahead = level ? .5 : follow ? .44 : .36
         left = follow && active
-          ? pan(px * zoom - width * .44 + clear, worldWidth * zoom - width + 2 * clear, width) - clear
-          : pan(px * zoom - width * .36, worldWidth * zoom - width, width)
+          ? pan(px * zoom - width * ahead + clear, worldWidth * zoom - width + 2 * clear, width) - clear
+          : pan(px * zoom - width * ahead, worldWidth * zoom - width, width)
         // Let Pip move within the central band before tracking a climb.
         // The soft limits depend on one viewport, never the route length.
         const offset = (py - worldHeight / 2) * zoom
         const room = Math.max(0, height / 2 - hudMargin - radius * zoom)
-        const band = Math.min(height * .34, room)
+        const band = Math.min(height * (level ? .1 : .34), room)
         // Blend both sides even when the band is shorter than the easing
         // distance, so crossing the midline never jumps on a shallow stage.
         const ease = height * .08
@@ -357,7 +414,8 @@ export function makeCamera(base: View) {
         g.bottom = source.bottom * zoom - top
         g.roof = source.roof * zoom - top
         g.floor = source.floor * zoom - top
-        placeBadge(view.badges[i]!, g, view.spacing, width, height, zoom, route, pilotY)
+        if (level) g.halfWidth = source.halfWidth! * zoom
+        else placeBadge(view.badges[i]!, g, view.spacing, width, height, zoom, route, pilotY)
       }
     },
   }

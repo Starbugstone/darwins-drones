@@ -2,6 +2,7 @@ import { bodyAt, cueMs, puffMs, restingPuffOpacity, type Damage, type Hit } from
 import type { SignedEvent } from './flightTimeline'
 import { surpriseMs, type PipPerformance } from './reaction'
 import { clamp, emptyPose, frameIndex, type Pose, type View } from './replay'
+import { clearRoomPose } from './roomGeometry'
 
 type Context = CanvasRenderingContext2D
 type Performance = PipPerformance & { event?: Pick<SignedEvent, 't' | 'impact'> }
@@ -41,9 +42,14 @@ type Ends = readonly [left: number, right: number]
 
 // Scrolling artwork stops exactly at the end walls, and so does the camera.
 // A mark on such a wall has to open into the cave, or half of it is cut off.
-// Floors and roofs have rock to spill over, as does a cave in one view.
+// Floors and roofs have rock to spill over, as do a cave in one view and
+// every wall of a cave made of rooms.
 function endWalls(view: View, { course }: Damage): Ends {
-  return view.route ? [view.x(0), view.x(course.length)] : [-Infinity, Infinity]
+  return view.route && !('level' in course) ? [view.x(0), view.x(course.length)] : [-Infinity, Infinity]
+}
+
+function visible(view: View, x: number, y: number, margin: number) {
+  return x > -margin && x < view.width + margin && y > -margin && y < view.height + margin
 }
 
 // Marks go all the way round a pilot in the open. Beside an end wall they
@@ -95,8 +101,7 @@ function grooves(ctx: Context, view: View, hits: Hit[], last: number, scale: num
   ctx.beginPath()
   for (let i = 0; i <= last; i++) {
     const hit = hits[i]!
-    const x = view.x(hit.x)
-    if (!hit.grooves || x < -80 || x > view.width + 80) continue
+    if (!hit.grooves || !visible(view, view.x(hit.x), view.y(hit.y), 80)) continue
     any = true
     for (let j = 0; j < hit.grooves.length; j++) {
       const line = hit.grooves[j]!
@@ -242,6 +247,19 @@ function cloud(ctx: Context, x: number, y: number, r: number, weary: boolean) {
   ctx.fill()
 }
 
+// The still smoke cue: how far beside and above the pilot, and how big.
+const wisps = [[1.05, .95, .42], [1.4, 1.6, .56]] as const
+
+// It trails to the left unless rock there would hide it.
+function wispSide(view: View, damage: Damage, lead: Pose, scale: number, count: number) {
+  const { course } = damage
+  if (!('level' in course)) return view.x(lead.x) - scale * 2 < endWalls(view, damage)[0] ? 1 : -1
+  const unit = scale / (view.x(1) - view.x(0))
+  const open = (side: number) => wisps.every(([along, above, r], i) => i >= count ||
+    clearRoomPose(course.level, lead.x + side * along * unit, lead.y + above * unit, r * unit))
+  return !open(-1) && open(1) ? 1 : -1
+}
+
 const emitted = emptyPose()
 
 // Each puff leaves from where the pilot really was, so the smoke hangs in
@@ -280,10 +298,6 @@ interface Flight { damage: Damage, last: number, clock: number, delay: number }
  * settled poof keep the same meaning. */
 export function damageEffects(flights: Flight[] = []) {
   let count = 0, time = 0, secondary = 0, moving = false, hurt = false
-
-  function visible(view: View, x: number, y: number, margin: number) {
-    return x > -margin && x < view.width + margin && y > -margin && y < view.height + margin
-  }
 
   return {
     /** Reuse one entry per displayed pilot, and let go of the recordings
@@ -364,11 +378,12 @@ export function damageEffects(flights: Flight[] = []) {
         if (!moving) {
           if (!i && time < end && hits[last]!.hp <= 60) {
             const x = view.x(lead.x), y = view.y(lead.y), weary = hits[last]!.hp <= 30
-            // Trail to the right beside the left end wall, which would hide it.
-            const side = x - scale * 2 < endWalls(view, damage)[0] ? 1 : -1
+            const count = weary ? 2 : 1
+            const side = wispSide(view, damage, lead, scale, count)
             ctx.globalAlpha = .7
-            cloud(ctx, x + side * scale * 1.05, y - scale * .95, scale * .42, weary)
-            if (weary) cloud(ctx, x + side * scale * 1.4, y - scale * 1.6, scale * .56, weary)
+            for (const [along, above, r] of wisps.slice(0, count)) {
+              cloud(ctx, x + side * scale * along, y - scale * above, scale * r, weary)
+            }
           }
           continue
         }

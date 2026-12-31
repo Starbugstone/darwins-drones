@@ -170,7 +170,11 @@ export function paintPreview(ctx: Context, w: number, h: number, scenery: Scener
 }
 
 export function makeVista(ctx: Context, camera: Camera, scenery: Scenery, seed: number, density: number) {
-  const { width: w, height: h, worldWidth, worldHeight, route } = camera.base
+  const { width: w, height: h, worldWidth, route, level } = camera.base
+  // The rock can rise for many screens. Keep the distant scenery close to
+  // display resolution and map the vertical pan into its shorter travel.
+  const worldHeight = level ? Math.min(h * 1.6, camera.base.worldHeight) : camera.base.worldHeight
+  const rise = worldHeight / camera.base.worldHeight
   const s = h / 500
   const screens = Math.max(1, Math.round(worldWidth / w))
   const extent = ({ drift, rise }: Depth) => [
@@ -290,7 +294,7 @@ export function makeVista(ctx: Context, camera: Camera, scenery: Scenery, seed: 
       const { section, join: at } = view
       ctx.drawImage(picture(section, zoom, at === undefined ? undefined : section + 1), 0, 0, w, h)
       if (at !== undefined) join(picture(section + 1, zoom, section), at)
-    } else compose(ctx, (left + w / 2) / zoom, (top + h / 2) / zoom, zoom, sway.x, sway.y, seconds)
+    } else compose(ctx, (left + w / 2) / zoom, (top + h / 2) / zoom * rise, zoom, sway.x, sway.y, seconds)
     ctx.restore()
   }
 }

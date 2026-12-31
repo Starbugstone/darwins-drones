@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { Sample } from '../types'
+import type { Course, Sample } from '../types'
 import { sceneryKey } from './cavern'
 import { gateCue } from './gates'
 import { flightRadius } from './hitbox'
@@ -8,7 +8,7 @@ import { insetFit, overview } from './overview'
 import { emptyPose, fitCave, makeCamera, sectionCount } from './replay'
 import { scrollingWalls, stripStart } from './scroll'
 
-function route(screens: number): Sample {
+function route(screens: number): Course & Sample {
   const length = screens * 64
   const checkpoints = Array.from({ length: screens - 1 }, (_, i) => ({
     x: (i + 1) * 64, window: [12 + i, 20 + i] as [number, number],

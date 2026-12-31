@@ -87,7 +87,7 @@ export interface Frame {
   jets?: Jets
 }
 
-interface Course {
+export interface Course {
   /** Total width of the cave, including every screen. */
   length: number
   height: number
@@ -108,6 +108,34 @@ interface Course {
   hazards?: Hazard[]
 }
 
+/** Game units, positive y up. */
+export type Point = [x: number, y: number]
+
+export interface LevelView {
+  layout: 5
+  size: Point
+  start: Point
+  timeLimitMs: number
+  /** Outer boundary followed by solid islands. Rings omit the repeated closing point. */
+  rings: Point[][]
+  rooms: Array<{
+    kind: 'hall' | 'passage' | 'shaft-up' | 'shaft-down' | 'hook-up' | 'hook-down' | 'zigzag' | 'cavern'
+    difficulty: 'easy' | 'medium' | 'hard'
+    hazard: 'none' | Hazard['kind']
+    x0: number
+    y0: number
+    x1: number
+    y1: number
+    gates: [from: number, toExclusive: number]
+  }>
+  /** In flight order, finish last. a..b admits the centre, span covers the whole opening. */
+  gates: Array<{ a: Point, b: Point, span: [Point, Point], dir: Point, room: number, turn: boolean }>
+  hazards: Array<{ kind: Hazard['kind'], shape: [Point, Point, Point], room: number }>
+}
+
+/** Narrow with `'level' in recording`. */
+export type Geometry = Course | { level: LevelView }
+
 /** Observations in elapsed game ms, independent of configured reward signs.
  * Ties are retained, with the terminal event last. Progress marks each new
  * tenth of valid distance. Missing annotations on older recordings mean
@@ -121,7 +149,7 @@ export interface FlightEvent {
   pose?: [x: number, y: number, a: number]
 }
 
-export interface Sample extends Course {
+export type Sample = Geometry & {
   /** First layout of this one-based generation. Points are [tMs, x, y, a, hp, up, down, left, right].
    * The last four are the power each jet applied, as whole numbers from 0 to 100. Older
    * recordings end at hp. */
@@ -133,7 +161,7 @@ export interface Sample extends Course {
   pilots?: { slot: number, origin: 'unchanged' | 'mutated' | 'fresh' }[]
 }
 
-export interface Tape extends Course {
+export type Tape = Geometry & {
   frames: Frame[]
   /** Scrolling comparison lead (latest) only. */
   leadEvents?: FlightEvent[]
@@ -143,7 +171,7 @@ export interface Run {
   finished: boolean
   /** All intermediate gates passed in order, even if the finish was missed. */
   checkpoint: boolean
-  /** Scrolling courses only. Checkpoints passed in order, out of checkpointCount. */
+  /** Scrolling courses only. All intermediate gates, including turns, excluding the finish. */
   passedCheckpoints?: number
   checkpointCount?: number
   /** Best valid fraction of the full distance from launch to finish. */

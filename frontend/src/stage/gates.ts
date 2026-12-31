@@ -1,42 +1,44 @@
-import type { Lang, Sample, Tape } from '../types'
+import type { Course, Lang } from '../types'
 import { flightRadius } from './hitbox'
 import { amber, clamp, crestRadius, cyan, gateScale, type Camera, type Opening, type Pose, type View } from './replay'
 
 type Context = CanvasRenderingContext2D
 
-// A recording has no per-frame checkpoint credit. Point only to the nearest
-// opening physically ahead of the selected pilot, including on reverse seeks.
-export function gateCue(camera: Camera, lead: Pose, lang: Lang) {
+// Rooms carry an ordered gate cursor from the lead's events. Earlier
+// courses point only to the nearest opening physically ahead.
+export function gateCue(camera: Camera, lead: Pose, lang: Lang, next = -1) {
   if (!camera.scrolling || lead.index < 0) return
   const { view } = camera
   const x = view.x(lead.x)
-  const index = view.gates.findIndex(g => g.x > x)
+  const index = view.level ? next : view.gates.findIndex(g => g.x > x)
   const gate = view.gates[index]
   if (!gate) return
-  const right = gate.x >= view.width
+  const half = gate.halfWidth ?? 0
+  const horizontal = gate.x - half >= view.width ? 1 : gate.x + half <= 0 ? -1 : 0
   const vertical = gate.bottom <= 0 ? -1 : gate.top >= view.height ? 1 : 0
-  // Only Follow points beyond the right edge. One section can still be
-  // taller than the viewport, hiding an opening already in horizontal range.
-  if (right ? camera.zoom <= 1 : !vertical) return
+  if (!horizontal && !vertical) return
+  if (!view.level && horizontal && camera.zoom <= 1) return
   const fr = lang === 'fr'
   const numeral = String(index + 1).padStart(2, '0')
   const target = gate.finish ? (fr ? 'Arrivée' : 'Finish') : (fr ? 'Point de contrôle ' : 'Checkpoint ') + numeral
-  const direction = fr
-    ? ['en haut', 'à droite', 'en bas'][1 + vertical] + (right && vertical ? ' à droite' : '')
-    : ['above', 'to the right', 'below'][1 + vertical] + (right && vertical ? ' and to the right' : '')
+  const side = horizontal < 0 ? (fr ? 'à gauche' : 'to the left') : (fr ? 'à droite' : 'to the right')
+  const upDown = vertical < 0 ? (fr ? 'en haut' : 'above') : (fr ? 'en bas' : 'below')
+  const direction = !vertical ? side : !horizontal ? upDown : upDown + (fr ? ' ' : ' and ') + side
   const compact = !gate.finish && view.width <= 540
   const width = compact ? 56 : gate.finish ? 88 : fr ? 184 : 144
   // Allow for the 28px plate even when it shifts left over the inset.
-  const y = view.height / 2 + vertical * clamp(view.height / 2 - 90, 0, view.height * .18)
-  let left = view.width - width - 10
+  const clearanceY = view.inset ? Math.max(90, view.inset.h + view.inset.pad + 18) : 90
+  const y = view.height / 2 + vertical * clamp(view.height / 2 - clearanceY, 0, view.height * .18)
+  const right = view.width - width - 10
+  let left = horizontal < 0 ? 10 : view.level && !horizontal ? clamp(gate.x - width / 2, 10, right) : right
   // Near the far end of the course the camera stops panning before Pip does.
   const clearance = flightRadius(view) + 16
-  if (x + clearance > left && Math.abs(view.y(lead.y) - y) < clearance + 14) {
-    left = Math.max(10, x - clearance - width)
+  if (x + clearance > left && x - clearance < left + width && Math.abs(view.y(lead.y) - y) < clearance + 14) {
+    left = view.level && x < view.width / 2 ? Math.min(right, x + clearance) : Math.max(10, x - clearance - width)
   }
   return {
     label: compact ? numeral : target, description: target + (fr ? ' hors champ ' : ' off screen ') + direction + '.',
-    color: gate.finish ? amber : cyan, angle: Math.atan2(vertical, right ? 1 : 0),
+    color: gate.finish ? amber : cyan, angle: Math.atan2(vertical, horizontal),
     left, y, width,
   }
 }
@@ -80,7 +82,7 @@ function panel(ctx: Context, color: string | CanvasGradient, ...coords: number[]
   ctx.fill()
 }
 
-function medallion(finish: boolean, number: number) {
+export function medallion(finish: boolean, number: number) {
   const image = document.createElement('canvas')
   image.width = 204
   image.height = 120
@@ -122,27 +124,30 @@ function medallion(finish: boolean, number: number) {
 
 // The glow, refracted arcs and racing marks all live inside a texture
 // exactly as tall as the measured interval. There is no beam to the banks.
-function aperture(course: Sample | Tape, view: View, g: Opening, scale: number) {
-  const { finish } = g
-  const height = g.bottom - g.top
+function aperture(course: Course, view: View, g: Opening, scale: number) {
+  return gateBand(g.finish, g.bottom - g.top, scale, ctx => {
+    // Keep decorative ends off sloping rock without moving the crossing.
+    const above = Math.min(2, (g.top - g.roof) / 2)
+    const below = Math.min(2, (g.floor - g.bottom) / 2)
+    ctx.beginPath()
+    for (const p of course.roof) ctx.lineTo(view.x(p[0]!) - g.x, view.y(p[1]!) - g.top + above)
+    for (let i = course.floor.length - 1; i >= 0; i--) {
+      const p = course.floor[i]!
+      ctx.lineTo(view.x(p[0]!) - g.x, view.y(p[1]!) - g.top - below)
+    }
+    ctx.clip()
+  })
+}
+
+export function gateBand(finish: boolean, height: number, scale: number, clip?: (ctx: Context) => void) {
   const color = finish ? amber : cyan
   const image = document.createElement('canvas')
   image.width = 168
   image.height = Math.max(1, Math.min(4096, Math.ceil(height * 3)))
   const ctx = image.getContext('2d')!
   const gap = height / scale
-  // Keep the decorative ends of each arc off sloping rock. Leave daylight
-  // at either edge without moving the measured crossing at the centre.
-  const above = Math.min(2, (g.top - g.roof) / 2)
-  const below = Math.min(2, (g.floor - g.bottom) / 2)
   ctx.setTransform(3 / scale, 0, 0, image.height / height, 84, 0)
-  ctx.beginPath()
-  for (const p of course.roof) ctx.lineTo(view.x(p[0]!) - g.x, view.y(p[1]!) - g.top + above)
-  for (let i = course.floor.length - 1; i >= 0; i--) {
-    const p = course.floor[i]!
-    ctx.lineTo(view.x(p[0]!) - g.x, view.y(p[1]!) - g.top - below)
-  }
-  ctx.clip()
+  clip?.(ctx)
   ctx.setTransform(3, 0, 0, image.height / gap, 84, 0)
 
   const veil = ctx.createLinearGradient(-28, 0, 28, 0)
@@ -204,7 +209,7 @@ function aperture(course: Sample | Tape, view: View, g: Opening, scale: number) 
   return image
 }
 
-export function makeGate(course: Sample | Tape, view: View, index: number) {
+export function makeGate(course: Course, view: View, index: number) {
   const gate = view.gates[index]!
   const badge = medallion(gate.finish, index + 1)
   function band(close: boolean) {
