@@ -2,6 +2,7 @@
 
 namespace App\Email;
 
+use App\Account\NewPasswords;
 use App\Database\Deadlock;
 use App\Entity\Player;
 use App\Entity\WaitingEmail;
@@ -35,7 +36,7 @@ final class Outbox
     private const UNFINISHED_AT_MOST = 2;
     /** Seconds after which a run starts no other email. */
     private const RUN = 30;
-    /** After so many, the mail server may be taking none at all. The run ends, so that the others don't wait longer because of it. */
+    /** After so many, the mail server may be taking none at all. This run tries no other, so that the others don't wait longer because of it. */
     private const REFUSED_IN_A_ROW = 5;
     private const BROKEN = 'The connection to the mail server broke while it took an email.';
     private const NO_CONNECTION = 'No email can leave. The mail server gives no answer, or it refuses the sign-in. app:check says which.';
@@ -45,6 +46,7 @@ final class Outbox
         private readonly MailAccount $account,
         private readonly Settings $settings,
         private readonly LinkToken $tokens,
+        private readonly NewPasswords $newPasswords,
         #[Target('emails')] private readonly RateLimiterFactoryInterface $limit,
     ) {
     }
@@ -55,11 +57,8 @@ final class Outbox
         // One by one, for the same reason as in SignUps::removeOld().
         array_map($this->remove(...), $this->entities->createQuery('SELECT e FROM App\Entity\WaitingEmail e WHERE e.unfinished >= :most AND e.nextTryAt <= :now')
             ->setParameters(['most' => self::UNFINISHED_AT_MOST, 'now' => self::in(0)])->getResult());
-        // The new ones come first. Otherwise a few addresses at which the connection breaks would hold up everybody.
-        // Among those with as many tries, the one that has been due for longest. So one that was put back can't stand in
-        // front of the same others again.
-        $emails = $this->entities->createQuery('SELECT e, s, e.refusals + e.unfinished AS HIDDEN tries FROM App\Entity\WaitingEmail e JOIN e.signUp s WHERE e.kind = :kind AND e.unfinished < :most AND e.nextTryAt <= :now ORDER BY tries, e.nextTryAt')
-            ->setMaxResults(100)->setParameters(['kind' => WaitingEmail::SIGN_UP, 'most' => self::UNFINISHED_AT_MOST, 'now' => self::in(0)])->getResult();
+        // Players come first, so that no number of sign-ups can keep them waiting.
+        $emails = [...$this->due(WaitingEmail::FOR_PLAYERS), ...$this->due([WaitingEmail::SIGN_UP])];
         if (!$emails) {
             return null;
         }
@@ -68,25 +67,30 @@ final class Outbox
         $end = time() + self::RUN;
         $refused = $senderFault = null;
         $taken = false; // whether the mail server has taken any recipient in this run
-        $inARow = 0;
+        $inARow = ['players' => 0, 'sign-ups' => 0]; // Neither may end the turn of the other.
         foreach ($emails as $email) {
             if (time() >= $end) {
                 break;
             }
-            // The last fifth is for players who already have an account. Many false sign-ups must not use it up.
+            $whose = $email->signUp ? 'sign-ups' : 'players';
+            if ($inARow[$whose] >= self::REFUSED_IN_A_ROW) {
+                continue;
+            }
+            // The last fifth is for players. Many false sign-ups must not use it up.
             $rest = $limit->consume(0);
-            if ($rest->getRemainingTokens() <= intdiv($rest->getLimit(), 5)) {
-                return 'The site has sent as many emails for sign-ups as it may in an hour. The others wait. See EMAILS_PER_HOUR.';
+            if ($rest->getRemainingTokens() <= ($email->signUp ? intdiv($rest->getLimit(), 5) : 0)) {
+                return 'The site has sent as many emails'.($email->signUp ? ' for sign-ups' : '').' as it may in an hour. The others wait. See EMAILS_PER_HOUR.';
             }
             try {
                 $connection->start(); // It does nothing if the connection is still there.
             } catch (TransportExceptionInterface) {
                 return self::NO_CONNECTION;
             }
-            $known = (bool) $this->entities->getRepository(Player::class)->count(['email' => $email->recipient]);
-            $letter = $known
-                ? Letters::known($email->lang, $this->settings->address.'/')
-                : Letters::confirm($email->lang, $this->settings->address.'/#/confirm/'.$this->tokens->make(LinkToken::CONFIRM, $email->signUp->id));
+            $player = $this->entities->getRepository(Player::class)->findOneBy(['email' => $email->recipient]);
+            if (!$letter = $this->letter($email, $player)) {
+                $this->remove($email);
+                continue;
+            }
             if (!$this->claim($email)) {
                 continue; // Another run has it.
             }
@@ -116,7 +120,7 @@ final class Outbox
                 }
                 $refused = $number;
                 if (MailConnection::RECIPIENT !== $step) {
-                    [$taken, $inARow] = [true, 0];
+                    [$taken, $inARow[$whose]] = [true, 0];
                     $this->tryLater($email);
                     continue;
                 }
@@ -129,23 +133,49 @@ final class Outbox
                     return self::BROKEN;
                 }
                 $senderFault && !$taken ? $this->putBack($email, self::UNTIL_UNFINISHED) : $this->tryLater($email);
-                if (self::REFUSED_IN_A_ROW === ++$inARow) {
-                    break;
-                }
+                ++$inARow[$whose];
                 continue;
             }
-            [$taken, $inARow] = [true, 0];
+            [$taken, $inARow[$whose]] = [true, 0];
             $limit->consume(); // Only now. Otherwise a few addresses that don't exist could use up the hour for everybody.
             // The sign-up can never be confirmed, so it goes as well.
-            $known ? $this->change('DELETE App\Entity\SignUp s WHERE s.id = :id', ['id' => $email->signUp->id]) : $this->remove($email);
+            $player && $email->signUp ? $this->change('DELETE App\Entity\SignUp s WHERE s.id = :id', ['id' => $email->signUp->id]) : $this->remove($email);
         }
         $connection->stop();
 
         return match (true) {
             $senderFault && !$taken => self::noSender($senderFault),
-            self::REFUSED_IN_A_ROW === $inARow => "The mail server refused $inARow emails in a row, so this run ended. Its last error has the number $refused.",
+            max($inARow) >= self::REFUSED_IN_A_ROW => 'The mail server refused '.self::REFUSED_IN_A_ROW." emails in a row, so the others wait. Its last error has the number $refused.",
             null !== $refused => "The mail server refused an email. Its error has the number $refused.",
             default => null,
+        };
+    }
+
+    /**
+     * @param list<string> $kinds
+     *
+     * @return list<WaitingEmail>
+     */
+    private function due(array $kinds): array
+    {
+        // The new ones come first. Otherwise a few addresses at which the connection breaks would hold up everybody.
+        // Among those with as many tries, the one that has been due for longest. So one that was put back can't stand in
+        // front of the same others again.
+        return $this->entities->createQuery('SELECT e, s, e.refusals + e.unfinished AS HIDDEN tries FROM App\Entity\WaitingEmail e LEFT JOIN e.signUp s WHERE e.kind IN (:kinds) AND e.unfinished < :most AND e.nextTryAt <= :now ORDER BY tries, e.nextTryAt')
+            ->setMaxResults(100)->setParameters(['kinds' => $kinds, 'most' => self::UNFINISHED_AT_MOST, 'now' => self::in(0)])->getResult();
+    }
+
+    /** @return ?Email null if there is nothing to say, because the player is gone */
+    private function letter(WaitingEmail $email, ?Player $player): ?Email
+    {
+        $site = $this->settings->address.'/';
+
+        return match ($email->kind) {
+            WaitingEmail::SIGN_UP => $player
+                ? Letters::known($email->lang, $site)
+                : Letters::confirm($email->lang, "$site#/confirm/".$this->tokens->make(LinkToken::CONFIRM, $email->signUp->id)),
+            WaitingEmail::NEW_PASSWORD => $player ? Letters::newPassword($email->lang, "$site#/new-password/".$this->newPasswords->token($player, $email->createdAt)) : null,
+            WaitingEmail::PASSWORD_CHANGED => $player ? Letters::passwordChanged($email->lang, $site) : null,
         };
     }
 

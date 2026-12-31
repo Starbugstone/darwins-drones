@@ -50,6 +50,8 @@ Release 6 has to widen the gate before a pilot can enter or a result can leave:
 | `GET /api/session` | | Who is signed in |
 | `POST /api/account` | `{email, password, lang}` | 202 and `{status: "unconfirmed"}`. Sends an email and signs nobody in. `lang` is `en` or `fr`. |
 | `POST /api/account/confirmation` | `{token, password}` | Confirms the address and signs in |
+| `POST /api/password-reset` | `{email, lang}` | 202 and `{status: "requested"}`. Sends a link if the address has an account. |
+| `PUT /api/password-reset` | `{token, password, lang}` | `{status: "changed"}`. Signs the player out everywhere, and nobody in. `lang` is for the email that says so. |
 | `POST /api/session` | `{email, password}` | Signs in |
 | `DELETE /api/session` | | Signs out this browser |
 
@@ -65,7 +67,7 @@ Every error has the form `{"error": {"code", "message"}}`. Choose what to tell t
 | 401 | `invalid_credentials` |
 | 403 | `invalid_csrf`, also for a request from another site. `wrong_password` |
 | 404, 405 | `not_found`, `method_not_allowed` |
-| 410 | `link_expired`: the link was already used, is too old or isn't complete |
+| 410 | `link_expired`: the link was already used, is too old or isn't complete. For a new password, also if the password has changed since. |
 | 422 | `invalid_email`, `password_too_short` |
 | 429 | `too_many_attempts`. `Retry-After` says how many seconds to wait. |
 | 500 | `server_error` |
@@ -85,7 +87,8 @@ Every error has the form `{"error": {"code", "message"}}`. Choose what to tell t
 | Password | At least 12 characters |
 | Sign-in attempts | 5 a minute for one email address and visitor, 25 a minute for one visitor |
 | Sign-ups | 5 an hour for one visitor. For one mailbox, 3 an hour and 10 a day are kept. |
-| Links | 25 tries a minute for one visitor, 5 passwords a minute for one link |
+| Requests for a new password | 5 an hour for one visitor. For one address, 3 an hour and 10 a day are kept. |
+| Links | 25 tries a minute for one visitor, 5 passwords a minute for one link that confirms an address |
 | Emails | `EMAILS_PER_HOUR` for the whole site, 50 if it isn't set. Sign-ups can use four fifths of them. It isn't strict: at 50, almost 80 can leave within some hours. So set at most half of what the host allows. |
 | Session | Ends when the browser closes, or 12 hours after its last use |
 
@@ -101,7 +104,18 @@ php bin/console app:player:role player@example.test admin
 
 **Deleting a player, or changing their role or password, ends all their sessions at once.** A session only says who signed in, and the server reads that player again on every request.
 
-These parts are missing, so accounts must stay off on a host: a forgotten password, changing it, account deletion and export, and every screen for the player.
+These parts are missing, so accounts must stay off on a host: changing the password while signed in, account deletion and export, and every screen for the player.
+
+### A forgotten password
+
+**The answer is the same for every address**, as for a sign-up. The request only adds an email to the table. `app:work` looks up the address, and deletes the request within about a minute if it has no account.
+
+**Nothing in the database can open an account.** No table holds the link. Its token has the player's ID and the time of the request, signed with `APP_SECRET` together with the present password. So it ends after an hour, and as soon as the password changes. That is also why it works only once, and why a new password ends every other link.
+
+- **After the change, the player gets a second email.** It says what to do if it was somebody else.
+- **Sign-ups can't use up a player's tries, or keep these emails waiting.** They have counts of their own, leave first, and can use the last fifth of an hour's emails.
+- **Only the exact address counts, unlike for sign-ups.** Nothing is sent to `pip+1@example.com` unless it has an account. If it counted as `pip@example.com`, a stranger could use up that player's tries, and no email would arrive.
+- **A stranger who knows the address can still use up its ten requests a day.** Its owner gets those ten links, but no other one until the next day. Without that limit, the stranger could fill the mailbox instead.
 
 ### Emails
 
@@ -109,10 +123,10 @@ These parts are missing, so accounts must stay off on a host: a forgotten passwo
 
 [Letters.php](src/Email/Letters.php) holds every text, in English and French. They are plain text with one link.
 
-- **The link leads to `#/confirm/TOKEN` in the game.** The token holds the ID of the sign-up, signed with `APP_SECRET`, so nobody can read a working link in the database. It works once, for a day. Opening it changes nothing by itself, because mail scanners open links too.
-- **If the address already has an account, its email says so instead.** The sign-up then goes, because nobody could confirm it. Its text already offers a new password, so accounts can only open once that works. The page can't tell the difference, only the mailbox can.
+- **The link leads to `#/confirm/TOKEN` or `#/new-password/TOKEN` in the game.** The first token holds the ID of the sign-up, signed with `APP_SECRET`, so nobody can read a working link in the database. It works once, for a day. The second is [described above](#a-forgotten-password). Opening it changes nothing by itself, because mail scanners open links too.
+- **If the address already has an account, its email says so instead.** The sign-up then goes, because nobody could confirm it. It also says that a new password is one click away. The page can't tell the difference, only the mailbox can.
 - **The site's own address comes from the name of its folder**, as in [target.php](../scripts/o2switch/target.php). Never take the host name of a request, because its sender chooses it. Any other place needs `SITE_URL`.
-- **The last fifth of an hour's emails is for players who have an account**, such as for a new password. Otherwise false sign-ups could keep them out. Nothing uses it yet.
+- **The last fifth of an hour's emails is for players who have an account**, such as for a new password. Otherwise false sign-ups could keep them out.
 - **A stranger can use up the ten emails that a mailbox gets in a day.** Its owner then gets no link until the next day. Without that limit, the stranger could fill the mailbox instead.
 - **About eight visitors can use up an hour's emails for sign-ups.** New players then wait for theirs until the next hour. The addresses often needn't even work, because many mail servers take an email first and send it back later.
 
@@ -121,13 +135,13 @@ No failure repeats an email without end:
 | What happened | What the server does |
 | --- | --- |
 | It can't connect, or the mail server refuses the sign-in or `MAIL_FROM` | Every email waits, and keeps its place. |
-| The mail server refuses this email, or the connection breaks before it has all of it. So the email hasn't arrived. | It tries again after 1, 5, 30 and 120 minutes, then every two hours. The email goes with its sign-up, after a day. |
-| It refuses five recipients in a row | The run ends. The others keep their place until the next one, a minute later. |
+| The mail server refuses this email, or the connection breaks before it has all of it. So the email hasn't arrived. | It tries again after 1, 5, 30 and 120 minutes, then every two hours. The email goes with its sign-up, after a day. A link for a new password goes after an hour, because it would no longer work. |
+| It refuses five recipients in a row | The others keep their place until the next run, a minute later. Players and sign-ups each have their own five. |
 | The connection or the command stops at the end of the email, so it may have arrived | It sends the email once more, after ten minutes at the earliest. Never a third time. The `Message-ID` stays the same, so a mailbox can tell. |
 
 **A refusal never deletes an email, whatever its number.** It can mean that the address is wrong, but also that the host has stopped the whole mail account. Nobody would get the lost emails back.
 
-**A few false sign-ups can't stop the others.** An email that was refused comes after all that weren't, and among equals the one that has waited longest comes first. So each false address takes one of the five places in a run once, before anyone who signed up after it. Many mail servers look at the sender only once they know a recipient. If one refuses an email, the server therefore asks it about `MAIL_FROM` too. If it refuses that as well and has taken nothing in this run, the email waits for ten minutes and keeps its place.
+**A few false sign-ups can't stop the others.** Players come before sign-ups. In each group, an email that was refused comes after all that weren't, and among equals the one that has waited longest comes first. So each false address takes one of the five places in a run once, before anyone who signed up after it. Many mail servers look at the sender only once they know a recipient. If one refuses an email, the server therefore asks it about `MAIL_FROM` too. If it refuses that as well and has taken nothing in this run, the email waits for ten minutes and keeps its place.
 
 The server notes each try before it sends, so this also holds if the computer is switched off in between. Only an email that has arrived, or may have, counts for `EMAILS_PER_HOUR`. Otherwise two visitors could stop every sign-up with addresses that don't exist.
 
@@ -136,7 +150,7 @@ The server notes each try before it sends, so this also holds if the computer is
 `app:work` runs every minute, one run at a time. This is what it does, in this order:
 
 1. It notes that it runs, in `shared/server/job`. `app:check` reads that note and says whether the job runs. If the note can't be written, the disk may be full. The limits couldn't count then, so no email leaves.
-2. It deletes sign-ups that are older than a day, and once an hour the counts and sessions that have ended, and files that a stopped run has left behind. All of these are about players or visitors, so they go while accounts are closed too.
+2. It deletes sign-ups that are older than a day, and emails about passwords that are no longer of use. Once an hour, it also deletes the counts and sessions that have ended, and files that a stopped run has left behind. All of these are about players or visitors, so they go while accounts are closed too.
 3. If accounts are open, it sends the emails.
 
 No answer of the database may take longer than ten seconds. The host stops a run after 110 seconds, so two runs never have the same email. `app:check` also warns about emails that wait for more than an hour.

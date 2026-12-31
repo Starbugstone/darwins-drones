@@ -7,53 +7,11 @@ use App\Email\LinkToken;
 use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Uid\Uuid;
 
-/** Everything between a sign-up and a confirmed address. app:work runs by hand here, so that nothing leaves by itself. */
-final class EmailsTest extends OnAHost
+/** Everything between a sign-up and a confirmed address. */
+final class EmailsTest extends EmailTestCase
 {
     protected const DATABASE = 'emails';
     protected const WEB_PORT = 8200;
-    /** The only one on which Symfony encrypts from the start. CheckTest needs it too, so both are in one test suite. */
-    private const PORT = 465;
-    private const ADDRESS = 'https://drones.example.test';
-    private static MailServer $server;
-    /** What a job on a host would write into its log. */
-    private static string $said = '';
-
-    public static function setUpBeforeClass(): void
-    {
-        self::$server = new MailServer([self::PORT => 'ssl']);
-        self::start('one');
-        file_put_contents(self::$site.'/releases/one/config/packages/test.yaml', <<<'YAML'
-            # So that a test can let an hour pass for this limit, but not for the one of a day.
-            framework: { rate_limiter: { sign_up_address_hour: { policy: sliding_window, limit: '%env(int:SIGN_UPS_AN_HOUR)%', interval: '1 hour' } } }
-            # Most of the time here would go into passwords. AccountsTest has the real cost.
-            security: { password_hashers: { App\Entity\Player: { algorithm: auto, cost: 4 } } }
-            YAML);
-        self::prepare('one');
-    }
-
-    public static function tearDownAfterClass(): void
-    {
-        self::$server->stop();
-        parent::tearDownAfterClass();
-    }
-
-    protected static function settings(): array
-    {
-        return ['MAIL_HOST' => 'localhost', 'MAIL_PORT' => self::PORT, 'MAIL_USER' => MailServer::USER, 'MAIL_PASSWORD' => self::$server->password, 'SITE_URL' => self::ADDRESS, 'EMAILS_PER_HOUR' => '10000', 'SIGN_UPS_AN_HOUR' => '100'] + parent::settings();
-    }
-
-    /** No log may hold an address, a link or its token, whatever went wrong. */
-    protected function tearDown(): void
-    {
-        $log = self::$site.'/releases/one/var/error.log';
-        $written = self::$said.(is_file($log) ? file_get_contents($log) : '');
-        self::assertDoesNotMatchRegularExpression('~@|/confirm|[A-Za-z0-9_-]{43}|marmalade~', $written);
-        self::$server->behave();
-        self::fillIn(self::settings());
-        self::database()->exec('DELETE FROM emails.sign_up');
-        self::database()->exec('DELETE FROM emails.waiting_email');
-    }
 
     #[TestWith(['en', "Confirm your email address for Darwin's Drones"])]
     #[TestWith(['fr', "Confirmez votre adresse e-mail pour Darwin's Drones"])]
@@ -330,12 +288,12 @@ final class EmailsTest extends OnAHost
             self::sql('UPDATE waiting_email SET created_at = created_at - INTERVAL 1 SECOND, next_try_at = next_try_at - INTERVAL 1 SECOND');
         }
         self::$server->behave('recipient 550');
-        self::assertSame("The mail server refused 5 emails in a row, so this run ended. Its last error has the number 550.\n", self::work(1));
+        self::assertSame("The mail server refused 5 emails in a row, so the others wait. Its last error has the number 550.\n", self::work(1));
         self::assertSame([[1, 0], [1, 0], [1, 0], [1, 0], [1, 0], [0, 0], [0, 0]], self::waiting());
 
         self::sql('UPDATE waiting_email SET next_try_at = next_try_at - INTERVAL 1 MINUTE');
         self::$server->behave('only '.$players[6]->email);
-        self::assertSame("The mail server refused 5 emails in a row, so this run ended. Its last error has the number 550.\n", self::work(1));
+        self::assertSame("The mail server refused 5 emails in a row, so the others wait. Its last error has the number 550.\n", self::work(1));
         self::assertCount(1, self::emailsTo($players[6]));
 
         self::$server->behave();
@@ -666,7 +624,7 @@ final class EmailsTest extends OnAHost
     /** bin/local up has a real mail server, which reads an email as strictly as others do. */
     public function testAnotherMailServerReadsTheSame(): void
     {
-        self::fillIn(array_intersect_key(parent::settings(), ['MAIL_HOST' => 0, 'MAIL_PORT' => 0, 'MAIL_USER' => 0, 'MAIL_PASSWORD' => 0]) + self::settings());
+        self::fillIn(array_intersect_key(getenv(), ['MAIL_HOST' => 0, 'MAIL_PORT' => 0, 'MAIL_USER' => 0, 'MAIL_PASSWORD' => 0]) + self::settings());
         $player = self::visitor();
         $player->signUp(['lang' => 'fr']);
         self::assertSame('', self::work());
@@ -683,7 +641,7 @@ final class EmailsTest extends OnAHost
     public function testEveryTextIsShortAndPlain(): void
     {
         foreach (['en', 'fr'] as $lang) {
-            foreach ([Letters::confirm($lang, 'LINK'), Letters::known($lang, 'LINK')] as $letter) {
+            foreach ([Letters::confirm($lang, 'LINK'), Letters::known($lang, 'LINK'), Letters::newPassword($lang, 'LINK'), Letters::passwordChanged($lang, 'LINK')] as $letter) {
                 self::assertNull($letter->getHtmlBody());
                 self::assertLessThan(600, \strlen($letter->getTextBody()));
                 self::assertLessThan(60, mb_strlen($letter->getSubject()));
@@ -693,38 +651,6 @@ final class EmailsTest extends OnAHost
                 self::assertDoesNotMatchRegularExpression('/ [:;?!]/', $letter->getSubject().$letter->getTextBody());
             }
         }
-    }
-
-    private static function visitor(): Browser
-    {
-        return new Browser(server: self::address('one'));
-    }
-
-    /** Signed up, confirmed and signed in. */
-    private static function player(): Browser
-    {
-        $player = self::visitor();
-        $player->signUp();
-        self::work();
-        self::assertSame(200, $player->confirmLink(self::link(self::emailsTo($player)[0]))->status);
-
-        return $player;
-    }
-
-    /** @return list<string> */
-    private static function job(): array
-    {
-        return ['env', '-i', 'PATH='.getenv('PATH'), 'SSL_CERT_FILE='.self::$server->certificate, 'php', 'bin/console', 'app:work'];
-    }
-
-    /** Runs the job once. */
-    private static function work(int $expected = 0): string
-    {
-        $job = proc_open(self::job(), [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes, self::$site.'/releases/one');
-        self::$said .= $text = stream_get_contents($pipes[1]);
-        self::assertSame($expected, proc_close($job), $text);
-
-        return $text;
     }
 
     /** @return list<string> what each of them says. One without a fault says nothing. */
@@ -738,35 +664,6 @@ final class EmailsTest extends OnAHost
 
             return $text;
         }, $started);
-    }
-
-    /** @return list<array{id: string, subject: string, head: string, text: string}> */
-    private static function emailsTo(Browser $player): array
-    {
-        $found = [];
-        foreach (self::$server->emails() as $email) {
-            [$head, $body] = explode("\n\n", $email, 2);
-            if (str_contains($head, "\nTo: $player->email\n")) {
-                preg_match('/^Message-ID: (.+)$/m', $head, $id);
-                $found[] = ['id' => $id[1], 'subject' => iconv_mime_decode_headers($head, 0, 'UTF-8')['Subject'], 'head' => "\n$head\n", 'text' => quoted_printable_decode($body)];
-            }
-        }
-
-        return $found;
-    }
-
-    /** @param array{text: string} $email */
-    private static function link(array $email): string
-    {
-        self::assertSame(1, preg_match('~/#/confirm/(\S+)\n~', $email['text'], $link));
-
-        return $link[1];
-    }
-
-    /** @return list<array{int, int}> how often each waiting email was refused, and how many tries had no known end */
-    private static function waiting(): array
-    {
-        return self::database()->query('SELECT refusals, unfinished FROM emails.waiting_email ORDER BY created_at')->fetchAll(\PDO::FETCH_NUM);
     }
 
     /** @param string $change such as DELETE ON waiting_email */
@@ -787,24 +684,5 @@ final class EmailsTest extends OnAHost
             $database->exec("DROP TRIGGER IF EXISTS emails.$name");
             $database->exec("DROP TABLE emails.$name");
         }
-    }
-
-    private static function later(int $minutes): void
-    {
-        self::sql("UPDATE waiting_email SET next_try_at = next_try_at - INTERVAL $minutes * 60 - 20 SECOND");
-        self::assertSame('', self::work(), "Not before $minutes minutes have passed.");
-        self::sql('UPDATE waiting_email SET next_try_at = next_try_at - INTERVAL 20 SECOND');
-    }
-
-    private static function rows(string $table): int
-    {
-        return (int) self::database()->query("SELECT COUNT(*) FROM emails.$table")->fetchColumn();
-    }
-
-    private static function sql(string $statement): void
-    {
-        $database = self::database();
-        $database->exec('USE emails');
-        self::assertGreaterThan(0, $database->exec($statement));
     }
 }

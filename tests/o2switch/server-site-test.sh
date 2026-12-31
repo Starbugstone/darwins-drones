@@ -139,6 +139,16 @@ sign_up() {
   [[ ${#them[@]} == 2 ]] || fail 'nobody could sign up'
   addresses+=(-e "${them[0]}")
 }
+# forgets NAME: this player gets a new password by email, and the array NAME too.
+forgets() {
+  local -n whose=$1
+  local old=${whose[1]}
+  player ask "${whose[@]}" || fail 'nobody could ask for a new password'
+  cron
+  whose[1]=$(random)
+  player new-password "${whose[@]}" "$mailbox" || fail 'the link for a new password must work'
+  if player sign-in "${whose[0]}" "$old" > /dev/null 2>&1; then fail 'the old password must not work anymore'; fi
+}
 account=() newcomer=() neighbour=() another=() patient=() addresses=()
 
 # Today: the game alone, and both switches off.
@@ -307,6 +317,10 @@ host_sql "$database" -e 'UPDATE waiting_email SET next_try_at = next_try_at - IN
 cron
 [[ $(emails_to "${newcomer[0]}")$(emails_to "${neighbour[0]}") == 11 ]] || fail 'the job must send both emails'
 player confirm "${newcomer[@]}" "$mailbox" || fail 'the link in the email must work'
+forgets newcomer
+cron
+grep -aq "^Subject: Your Darwin's Drones password has changed" "$mailbox" || fail 'the player must hear about the new password'
+done_with 'a player confirms the address, forgets the password and gets a new one, through a real Exim'
 while [[ ! -e "$work/enough" ]]; do on_host bash "$root/control/run.sh" "$php_of_host" job; done > "$work/jobs.txt" 2>&1 & jobs=$!
 
 mkdir "$work/server"
@@ -367,7 +381,7 @@ touch "$work/enough"
 wait "$jobs"
 [[ ! -s "$work/jobs.txt" ]] || fail "cron would mail this to the owner: $(cat "$work/jobs.txt")"
 [[ ! -s "$root/logs/job.log" ]] || { cat "$root/logs/job.log"; fail 'no job may fail because of a release'; }
-for who in "${newcomer[0]}" "${neighbour[0]}" "${another[0]}"; do [[ $(emails_to "$who") == 1 ]] || fail 'each player must get one email'; done
+[[ $(emails_to "${newcomer[0]}")$(emails_to "${neighbour[0]}")$(emails_to "${another[0]}") == 311 ]] || fail 'each player must get each email once'
 done_with 'the job runs during releases, a failed one and two rollbacks, and sends each email once'
 
 # The Terminal closes while a release is being built. Nothing tries that one again by itself.
@@ -530,6 +544,7 @@ grep -qi '^server: LiteSpeed' <(get --head "$(host_base)/") || fail 'this is not
 answers | diff "$work/apache.txt" - || fail 'LiteSpeed answers differently'
 healthy LiteSpeed
 comes_back LiteSpeed
+forgets patient
 for release in "${older:?No other release with the server is left}" "$newest"; do
   must rollback "$release"
   healthy 'another release on LiteSpeed'
