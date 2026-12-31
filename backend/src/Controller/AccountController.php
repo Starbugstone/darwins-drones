@@ -8,11 +8,11 @@ use App\Entity\Player;
 use App\Http\ApiProblem;
 use App\Http\Problem;
 use App\Http\SessionView;
+use App\Http\Visitor;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\DependencyInjection\Attribute\Target;
-use Symfony\Component\HttpFoundation\IpUtils;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -66,9 +66,8 @@ final class AccountController
             throw new ApiProblem(Problem::PasswordTooShort);
         }
         $lang = $input['lang'] ?? throw new ApiProblem(Problem::InvalidRequest);
-        $this->refuseTooMany($visitors, self::visitor($request));
-        // Most mailboxes also get what is sent to pip+anything@example.com.
-        $mailbox = preg_replace('/(?<=.)\+.*@/', '@', $email);
+        $this->refuseTooMany($visitors, Visitor::of($request));
+        $mailbox = self::mailbox($email);
         // An error for the address would tell a stranger that somebody has just tried to sign up with it.
         $signUps->add($email, $password, $lang, keep: $this->count($hour, $mailbox)->isAccepted() && $this->count($day, $mailbox)->isAccepted());
 
@@ -91,7 +90,7 @@ final class AccountController
         #[Target('link_password')] RateLimiterFactoryInterface $guesses,
     ): Response {
         $input = $request->toArray();
-        $this->refuseTooMany($visitors, self::visitor($request));
+        $this->refuseTooMany($visitors, Visitor::of($request));
         $id = $tokens->read(LinkToken::CONFIRM, $input['token'] ?? '');
         $signUp = ($id ? $signUps->find($id) : null) ?? throw new ApiProblem(Problem::LinkExpired);
         $this->refuseTooMany($guesses, $id->toRfc4122());
@@ -120,10 +119,15 @@ final class AccountController
         return true;
     }
 
-    /** One visitor can have a whole /64 network of IPv6 addresses. */
-    private static function visitor(Request $request): string
+    /**
+     * Only for counting. Most mailboxes also get what is sent to pip+anything@example.com, and Gmail has two names and
+     * ignores dots.
+     */
+    private static function mailbox(string $email): string
     {
-        return IpUtils::anonymize((string) $request->getClientIp(), 0, 8);
+        [$name, $host] = explode('@', preg_replace('/(?<=.)\+.*@/', '@', $email));
+
+        return \in_array($host, ['gmail.com', 'googlemail.com'], true) ? str_replace('.', '', $name).'@gmail.com' : "$name@$host";
     }
 
     /** The counts are kept in files. Those hold neither the visitor nor the address in plain text. */

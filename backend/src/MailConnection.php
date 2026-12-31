@@ -50,10 +50,16 @@ final class MailConnection extends EsmtpTransport
         }
     }
 
-    /** Asks whether the mail server takes emails from this address. It sends none. */
+    /**
+     * Asks whether the mail server takes emails from this address, and sends none. Many mail servers look at the sender
+     * only once they know a recipient. This address is the one recipient that has to exist.
+     */
     public function trySender(string $address): void
     {
+        $this->start(); // It does nothing if the connection is still there.
         $this->executeCommand("MAIL FROM:<$address>\r\n", [250]);
+        $this->executeCommand("RCPT TO:<$address>\r\n", [250, 251, 252]);
+        $this->executeCommand("RSET\r\n", [250]);
     }
 
     public function send(RawMessage $message, ?Envelope $envelope = null): ?SentMessage

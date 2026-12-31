@@ -27,7 +27,7 @@ final class ReleaseTest extends OnAHost
     {
         $player = new Browser(server: self::address('first'));
         $player->signUp();
-        self::assertSame(0, self::console('first', "app:sign-up:confirm $player->email")[0]);
+        self::assertSame(200, $player->confirm(self::DATABASE)->status);
         self::assertSame(200, $player->signIn()->status);
         $guesser = new Browser(server: self::address('first'));
         for ($i = 0; $i < 5; ++$i) {
@@ -92,7 +92,7 @@ final class ReleaseTest extends OnAHost
         self::prepare('fixed');
         $newcomer = new Browser(server: self::address('fixed'));
         self::assertSame('202', $newcomer->signUp()->outcome());
-        self::assertSame(0, self::console('fixed', "app:sign-up:confirm $newcomer->email")[0]);
+        self::assertSame(200, $newcomer->confirm(self::DATABASE)->status);
         self::assertWorks('fixed', $player, $newcomer);
 
         // Going back on the host only changes the files. After a reverted pull request, the older code also runs these steps.

@@ -99,7 +99,7 @@ final class EmailsTest extends OnAHost
         $stranger->email = $owner->email;
         $stranger->signUp();
         // The owner tries the stranger's link first, because the right one ends all others. The database only keeps seconds.
-        self::sql('UPDATE waiting_email SET created_at = created_at - INTERVAL 1 SECOND');
+        self::sql('UPDATE waiting_email SET next_try_at = next_try_at - INTERVAL 1 SECOND');
         $owner->signUp();
         self::work();
         $emails = self::emailsTo($owner);
@@ -293,34 +293,74 @@ final class EmailsTest extends OnAHost
         }
     }
 
-    /** It said no, so the email hasn't arrived, and it's safe to try again. But not for ever. */
+    /**
+     * It said no, so the email hasn't arrived, and it's safe to try again. No number proves that the address is wrong, so
+     * the email only goes with its sign-up.
+     */
     #[TestWith(['recipient 451', 0])]
     #[TestWith(['recipient 421', 0])]
-    #[TestWith(['content 451', 5])]
-    #[TestWith(['content 550', 5])]
-    public function testARefusedEmailIsTriedFiveTimes(string $mode, int $taken): void
+    #[TestWith(['recipient 550', 0])]
+    #[TestWith(['content 451', 7])]
+    #[TestWith(['content 550', 7])]
+    public function testARefusedEmailIsTriedForADay(string $mode, int $taken): void
     {
-        $player = self::visitor();
-        $player->signUp();
+        self::visitor()->signUp();
         self::$server->behave($mode);
         $before = \count(self::$server->emails());
-        foreach ([1, 5, 30, 120] as $i => $minutes) {
+        foreach ([1, 5, 30, 120, 120, 120, 120] as $i => $minutes) {
             self::assertSame('The mail server refused an email. Its error has the number '.substr($mode, -3).".\n", self::work(1));
             self::assertSame([[$i + 1, 0]], self::waiting());
             self::later($minutes);
         }
-        self::work(1);
-        self::assertSame([], self::waiting());
         self::assertCount($before + $taken, self::$server->emails());
+        self::sql("UPDATE sign_up SET created_at = created_at - INTERVAL '24:01' HOUR_MINUTE");
+        self::assertSame('', self::work());
+        self::assertSame([], self::waiting());
     }
 
-    /** The mail server will say the same tomorrow. */
-    public function testAnEmailToAnAddressThatDoesNotExistIsTriedOnce(): void
+    /**
+     * For example, the host has stopped this mail account. A run ends after five refusals, so the others wait no longer
+     * than they must. If the five have false addresses, everybody else comes before them from then on.
+     */
+    public function testAMailServerThatRefusesEverybodyCostsNobodyTheEmail(): void
     {
-        self::visitor()->signUp();
+        $players = [];
+        for ($i = 0; $i < 7; ++$i) {
+            ($players[] = self::visitor())->signUp();
+            self::sql('UPDATE waiting_email SET created_at = created_at - INTERVAL 1 SECOND, next_try_at = next_try_at - INTERVAL 1 SECOND');
+        }
         self::$server->behave('recipient 550');
+        self::assertSame("The mail server refused 5 emails in a row, so this run ended. Its last error has the number 550.\n", self::work(1));
+        self::assertSame([[1, 0], [1, 0], [1, 0], [1, 0], [1, 0], [0, 0], [0, 0]], self::waiting());
+
+        self::sql('UPDATE waiting_email SET next_try_at = next_try_at - INTERVAL 1 MINUTE');
+        self::$server->behave('only '.$players[6]->email);
+        self::assertSame("The mail server refused 5 emails in a row, so this run ended. Its last error has the number 550.\n", self::work(1));
+        self::assertCount(1, self::emailsTo($players[6]));
+
+        self::$server->behave();
+        self::sql('UPDATE waiting_email SET next_try_at = next_try_at - INTERVAL 5 MINUTE');
+        self::assertSame('', self::work());
+        self::assertSame(array_fill(0, 7, 1), array_map(static fn (Browser $player) => \count(self::emailsTo($player)), $players));
+    }
+
+    /** The mail server also refuses the one mailbox that has to exist, but it takes emails for others. */
+    public function testOneRefusedEmailHoldsUpNoOther(): void
+    {
+        [$player, $other] = [self::visitor(), self::visitor()];
+        $player->signUp();
+        self::sql('UPDATE waiting_email SET created_at = created_at - INTERVAL 1 SECOND, next_try_at = next_try_at - INTERVAL 1 SECOND');
+        $other->signUp();
+        self::$server->behave("not $player->email");
         self::assertSame("The mail server refused an email. Its error has the number 550.\n", self::work(1));
-        self::assertSame([], self::waiting());
+        self::assertCount(1, self::emailsTo($other));
+        self::later(10);
+        self::assertSame("No email can leave. The mail server takes none from MAIL_FROM. Its error has the number 550.\n", self::work(1));
+        // It waits again, or it would be the first in every run.
+        self::assertSame([[0, 0]], self::waiting());
+        ($next = self::visitor())->signUp();
+        self::assertSame('', self::work());
+        self::assertCount(1, self::emailsTo($next));
     }
 
     public function testARefusedEmailArrivesOnceTheServerTakesIt(): void
@@ -342,6 +382,7 @@ final class EmailsTest extends OnAHost
     #[TestWith(['break at MAIL', 0])]
     #[TestWith(['break at RCPT', 1])]
     #[TestWith(['break at DATA', 1])]
+    #[TestWith(['recipient ?', 1])]
     public function testAnEmailThatCannotHaveArrivedIsNotLost(string $mode, int $lost): void
     {
         $player = self::visitor();
@@ -357,6 +398,32 @@ final class EmailsTest extends OnAHost
         self::$server->behave();
         self::assertSame('', self::work());
         self::assertCount(1, self::emailsTo($player));
+    }
+
+    /** Each break ends a run. So a few addresses at which the connection breaks could hold up all new players. */
+    #[TestWith(['refusals'])]
+    #[TestWith(['unfinished'])]
+    public function testNewEmailsComeBeforeThoseThatFailed(string $failed): void
+    {
+        self::visitor()->signUp();
+        self::sql("UPDATE waiting_email SET $failed = 1, created_at = created_at - INTERVAL 1 MINUTE");
+        self::visitor()->signUp();
+        self::$server->behave('break at RCPT');
+        self::work(1);
+        self::assertSame(['refusals' => [1, 0], 'unfinished' => [0, 1]][$failed], self::waiting()[0], 'The old one was not tried.');
+        self::assertSame([1, 0], self::waiting()[1]);
+    }
+
+    /** One that was put back is older, but not due for as long. Otherwise a few of them could stand in front for good. */
+    public function testTheEmailThatIsDueForLongestComesFirst(): void
+    {
+        self::visitor()->signUp();
+        self::sql('UPDATE waiting_email SET created_at = created_at - INTERVAL 1 HOUR');
+        self::visitor()->signUp();
+        self::sql('UPDATE waiting_email SET next_try_at = next_try_at - INTERVAL 1 MINUTE WHERE created_at > UTC_TIMESTAMP() - INTERVAL 30 MINUTE');
+        self::$server->behave('break at RCPT');
+        self::work(1);
+        self::assertSame([[0, 0], [1, 0]], self::waiting());
     }
 
     /** Without this, the same player could get the same email every minute. */
@@ -437,6 +504,8 @@ final class EmailsTest extends OnAHost
     #[TestWith([[], 'no sign-in'])]
     #[TestWith([[], '454'])]
     #[TestWith([[], 'sender 550', 'The mail server takes none from MAIL_FROM. Its error has the number 550.'])]
+    #[TestWith([[], 'late sender 550', 'The mail server takes none from MAIL_FROM. Its error has the number 550.'])]
+    #[TestWith([[], 'late sender 451', 'The mail server takes none from MAIL_FROM. Its error has the number 451.'])]
     #[TestWith([[], 'sender 421', 'The mail server takes none from MAIL_FROM. Its error has the number 421.'])]
     public function testEmailsWaitWhileTheMailServerCannotBeUsed(array $settings, string $mode = '', string $why = 'The mail server gives no answer, or it refuses the sign-in. app:check says which.'): void
     {
@@ -446,6 +515,8 @@ final class EmailsTest extends OnAHost
         self::$server->behave($mode);
         for ($i = 0; $i < 7; ++$i) {
             self::assertSame("No email can leave. $why\n", self::work(1));
+            // At the recipient, the number could also mean this address. So the others must get their turn.
+            str_starts_with($mode, 'late') && self::later(10);
         }
         self::assertSame([[0, 0]], self::waiting(), 'That is not the fault of this email.');
         self::fillIn(self::settings());
@@ -461,16 +532,69 @@ final class EmailsTest extends OnAHost
         for ($i = 0; $i < 6; ++$i) {
             ($players[] = self::visitor())->signUp();
         }
-        self::assertSame([0, 0, 0, 0], self::workAtOnce(4));
+        self::assertSame(['', '', '', ''], self::workAtOnce(4));
         self::assertSame(array_fill(0, 6, 1), array_map(static fn (Browser $player) => \count(self::emailsTo($player)), $players));
         self::assertSame([], self::waiting());
 
         // Both know of this email before either gets to send it. The first can't tell whether it arrived.
         ($player = self::visitor())->signUp();
         self::$server->behave('late break');
-        self::assertEqualsCanonicalizing([1, 0], self::workAtOnce(2));
+        self::assertEqualsCanonicalizing(["The connection to the mail server broke while it took an email.\n", ''], self::workAtOnce(2));
         self::assertCount(1, self::emailsTo($player));
         self::assertSame([[0, 1]], self::waiting());
+    }
+
+    /** A visitor's sign-up isn't finished yet when the job looks. Neither may wait for the other. */
+    #[TestWith(['0'])]
+    #[TestWith(['1'])]
+    public function testASignUpAndTheJobDoNotHoldUpEachOther(string $accounts): void
+    {
+        ($old = self::visitor())->signUp();
+        self::sql("UPDATE sign_up SET created_at = created_at - INTERVAL 25 HOUR WHERE email = '$old->email'");
+        self::fillIn(['ACCOUNTS_ENABLED' => $accounts] + self::settings());
+        $visitor = self::database();
+        $visitor->exec('USE emails');
+        $visitor->beginTransaction();
+        $visitor->exec("INSERT INTO sign_up (id, email, password, created_at) VALUES (UNHEX(MD5('x')), 'pip@example.test', '', UTC_TIMESTAMP())");
+        $visitor->exec("INSERT INTO waiting_email (id, kind, recipient, lang, sign_up_id, created_at, next_try_at) VALUES (UNHEX(MD5('x')), 'sign_up', 'pip@example.test', 'en', UNHEX(MD5('x')), UTC_TIMESTAMP(), UTC_TIMESTAMP())");
+        self::assertSame('', self::work());
+        $visitor->commit();
+        self::assertSame(1, self::rows('sign_up'), 'Only the old one is gone.');
+    }
+
+    /**
+     * Two changes that wait for each other can't be arranged here, so a trigger says what the database would say. After
+     * an email has left, it must not be sent again because of that.
+     */
+    public function testADeadlockRepeatsNoEmailAndEndsNoJob(): void
+    {
+        ($player = self::visitor())->signUp();
+        self::deadlocks('DELETE ON waiting_email', times: 2);
+        self::deadlocks('UPDATE ON waiting_email', times: 1);
+        try {
+            self::assertSame('', self::work());
+        } finally {
+            self::noDeadlocks();
+        }
+        self::assertSame([], self::waiting());
+        self::assertCount(1, self::emailsTo($player));
+    }
+
+    /** It undoes everything, so the visitor can try again. */
+    public function testAfterADeadlockAVisitorCanTryAgain(): void
+    {
+        $player = self::visitor();
+        try {
+            self::deadlocks('INSERT ON waiting_email', times: 1);
+            self::assertSame(['503 unavailable', 0, '202', 1], [$player->signUp()->outcome(), self::rows('sign_up'), $player->signUp()->outcome(), self::rows('sign_up')]);
+            self::work();
+            $link = self::link(self::emailsTo($player)[0]);
+            self::deadlocks('DELETE ON sign_up', times: 1);
+            self::assertSame(['503 unavailable', '200'], [$player->confirmLink($link)->outcome(), $player->confirmLink($link)->outcome()]);
+        } finally {
+            self::noDeadlocks();
+        }
+        self::assertSame($player->email, $player->session()->data['user']['email'] ?? null);
     }
 
     /** Otherwise false sign-ups could use up the hour, and no player could get a new password. */
@@ -603,10 +727,17 @@ final class EmailsTest extends OnAHost
         return $text;
     }
 
-    /** @return list<int> the exit codes */
+    /** @return list<string> what each of them says. One without a fault says nothing. */
     private static function workAtOnce(int $jobs): array
     {
-        return array_map(proc_close(...), array_map(static fn () => proc_open(self::job(), [1 => ['file', '/dev/null', 'w']], $pipes, self::$site.'/releases/one'), range(1, $jobs)));
+        $started = array_map(static fn () => [proc_open(self::job(), [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes, self::$site.'/releases/one'), $pipes[1]], range(1, $jobs));
+
+        return array_map(static function (array $job): string {
+            self::$said .= $text = stream_get_contents($job[1]);
+            self::assertSame('' === $text ? 0 : 1, proc_close($job[0]), $text);
+
+            return $text;
+        }, $started);
     }
 
     /** @return list<array{id: string, subject: string, head: string, text: string}> */
@@ -636,6 +767,26 @@ final class EmailsTest extends OnAHost
     private static function waiting(): array
     {
         return self::database()->query('SELECT refusals, unfinished FROM emails.waiting_email ORDER BY created_at')->fetchAll(\PDO::FETCH_NUM);
+    }
+
+    /** @param string $change such as DELETE ON waiting_email */
+    private static function deadlocks(string $change, int $times): void
+    {
+        $name = 'deadlock_'.md5($change);
+        $database = self::database();
+        $database->exec('USE emails');
+        // This table keeps the count when the change is undone.
+        $database->exec("CREATE TABLE $name (what INT) ENGINE=MyISAM");
+        $database->exec("CREATE TRIGGER $name BEFORE $change FOR EACH ROW IF (SELECT COUNT(*) FROM $name) < $times THEN INSERT INTO $name VALUES (1); SIGNAL SQLSTATE '40001' SET MYSQL_ERRNO = 1213; END IF");
+    }
+
+    private static function noDeadlocks(): void
+    {
+        $database = self::database();
+        foreach ($database->query("SELECT table_name FROM information_schema.tables WHERE table_schema = 'emails' AND table_name LIKE 'deadlock\_%'")->fetchAll(\PDO::FETCH_COLUMN) as $name) {
+            $database->exec("DROP TRIGGER IF EXISTS emails.$name");
+            $database->exec("DROP TABLE emails.$name");
+        }
     }
 
     private static function later(int $minutes): void

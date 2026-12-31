@@ -42,6 +42,7 @@ jobs:
           php tests/o2switch/deploy-test.php
           php tests/o2switch/server-deploy-test.php
           php tests/o2switch/health-test.php
+          bash tests/o2switch/job-test.sh
       - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6
         if: env.PREPROD == 'true'
         with:

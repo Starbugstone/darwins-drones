@@ -1,0 +1,195 @@
+<?php
+
+namespace App\Tests;
+
+use PHPUnit\Framework\Attributes\TestWith;
+
+/** What app:work does besides sending, and how the owner sees whether it runs. EmailsTest has the emails. */
+final class JobTest extends OnAHost
+{
+    /** ReleaseTest's. Both are in one test suite, so they run one after the other. */
+    protected const DATABASE = 'upgrades';
+
+    public static function setUpBeforeClass(): void
+    {
+        self::start('one');
+        self::prepare('one');
+    }
+
+    protected function setUp(): void
+    {
+        self::fillIn(self::settings());
+        exec('rm -rf '.escapeshellarg(self::shared()));
+        self::database()->exec('DELETE FROM upgrades.sign_up');
+        self::database()->exec('DELETE FROM upgrades.waiting_email');
+    }
+
+    /** Until the owner has installed the control files that start it, everything else goes on. */
+    public function testTheOwnerSeesWhetherTheHostStartsTheJob(): void
+    {
+        $closed = ['ACCOUNTS_ENABLED' => '0'] + self::settings();
+        $open = self::settings();
+        $check = static function (array $settings): array {
+            self::fillIn($settings);
+            [$exit, $text] = self::console('one', 'app:check');
+
+            return [$exit, strstr($text, "\nJob: ")];
+        };
+        $missing = 'not there yet. It sends the emails, and it comes with newer control files. See "Update the controller" in docs/deployment.md.';
+        self::assertSame([0, "\nJob: $missing\n  Nothing needs it until accounts open.\nReady."], $check($closed));
+        self::assertSame([1, "\nJob: NOT READY. $missing\nNot ready. Do what it says above, then check again."], $check($open));
+
+        self::assertSame([0, ''], self::console('one', 'app:work'));
+        self::assertSame([0, "\nJob: ok. It ran less than five minutes ago.\nReady."], $check($closed));
+        self::assertSame([0, "\nJob: ok. It ran less than five minutes ago.\nReady."], $check($open));
+
+        file_put_contents(self::shared().'/job', gmmktime(23, 58, 0, 12, 30, 2026));
+        $stopped = 'stopped. It last ran on 2026-12-30 at 23:58 UTC, but it should run every minute.';
+        [$exit, $text] = $check($closed);
+        self::assertSame(0, $exit);
+        self::assertStringStartsWith("\nJob: $stopped", $text);
+        self::assertStringEndsWith("\n  Nothing needs it until accounts open.\nReady.", $text);
+        [$exit, $text] = $check($open);
+        self::assertSame(1, $exit);
+        self::assertStringStartsWith("\nJob: NOT READY. $stopped", $text);
+    }
+
+    public function testTheOwnerSeesThatEmailsDoNotLeave(): void
+    {
+        self::console('one', 'app:work');
+        foreach (['0:59', '1:01', '25:00'] as $age) {
+            self::database()->exec("INSERT INTO upgrades.waiting_email (id, kind, recipient, lang, created_at, next_try_at) VALUES (UNHEX(MD5('$age')), 'later', 'pip@example.test', 'en', UTC_TIMESTAMP() - INTERVAL '$age' HOUR_MINUTE, UTC_TIMESTAMP())");
+        }
+        [$exit, $text] = self::console('one', 'app:check');
+        self::assertSame(0, $exit);
+        self::assertStringEndsWith("\n  WARNING: Emails that wait for more than an hour: 2. The last line of logs/job.log says why.\nReady, but ask about the warning first.", $text);
+        self::assertStringNotContainsString('pip@', $text);
+        // A wrong address is refused for a day. One or two of them are no reason to worry, but many can mean the site.
+        self::database()->exec('UPDATE upgrades.waiting_email SET refusals = 1');
+        $says = 'Emails that the mail server has refused for more than an hour: %d. A few can have a wrong address. If it refuses all of them, ask the mail provider.';
+        self::assertStringEndsWith("\n  ".\sprintf($says, 2)."\nReady.", self::console('one', 'app:check')[1]);
+        self::database()->exec("INSERT INTO upgrades.waiting_email (id, kind, recipient, lang, created_at, next_try_at, refusals) SELECT UNHEX(MD5(seq)), 'later', 'pip@example.test', 'en', UTC_TIMESTAMP() - INTERVAL 2 HOUR, UTC_TIMESTAMP(), 1 FROM upgrades.seq_1_to_3");
+        self::assertStringEndsWith("\n  WARNING: ".\sprintf($says, 5)."\nReady, but ask about the warning first.", self::console('one', 'app:check')[1]);
+    }
+
+    /** All of it is about players or visitors. So it goes even if the owner closes accounts again. */
+    #[TestWith(['0'])]
+    #[TestWith(['1'])]
+    public function testWhatIsTooOldGoes(string $accounts): void
+    {
+        $visitor = new Browser(server: self::address('one'));
+        $visitor->signUp();
+        self::assertSame('401 invalid_credentials', $visitor->signIn()->outcome());
+        self::fillIn(['ACCOUNTS_ENABLED' => $accounts, 'MAIL_PORT' => '466'] + self::settings());
+        $counts = static fn (): array => array_filter(explode("\n", shell_exec('find '.escapeshellarg(self::shared().'/pools').' -type f')));
+        $sessions = self::shared().'/sessions';
+        $all = $counts();
+        self::assertGreaterThan(2, \count($all));
+        self::assertCount(1, glob("$sessions/*"));
+        // The first line of such a file is the time at which it ends.
+        file_put_contents($all[0], preg_replace('/^\d+/', (string) (time() - 60), file_get_contents($all[0])));
+        foreach (['sess_old' => 12 * 3600 + 60, 'sess_new' => 12 * 3600 - 60] as $name => $age) {
+            touch("$sessions/$name", time() - $age);
+        }
+        self::database()->exec('UPDATE upgrades.sign_up SET created_at = created_at - INTERVAL 25 HOUR');
+        // A run that was stopped halfway leaves the first. The owner may just be answering the question of the second.
+        foreach (['job.0123abcd', 'visits'] as $name) {
+            touch(self::shared()."/$name", time() - 3540);
+        }
+
+        self::console('one', 'app:work');
+        self::assertSame([true, true], [is_file(self::shared().'/job.0123abcd'), is_file(self::shared().'/visits')]);
+        self::assertEqualsCanonicalizing(\array_slice($all, 1), $counts());
+        self::assertSame([false, true], [is_file("$sessions/sess_old"), is_file("$sessions/sess_new")]);
+        self::assertCount(2, glob("$sessions/*"), 'The visitor is still there.');
+        self::assertSame(0, self::emails());
+
+        // It looks at every file, so once an hour is enough.
+        touch("$sessions/sess_old", time() - 13 * 3600);
+        self::console('one', 'app:work');
+        self::assertFileExists("$sessions/sess_old");
+        touch(self::shared().'/cleaned', time() - 3601);
+        foreach (['job.0123abcd', 'visits'] as $name) {
+            touch(self::shared()."/$name", time() - 3660);
+        }
+        self::console('one', 'app:work');
+        self::assertSame([false, false], [is_file(self::shared().'/job.0123abcd'), is_file(self::shared().'/visits')]);
+        self::assertFileDoesNotExist("$sessions/sess_old");
+    }
+
+    /** Otherwise the log would say that the disk is full, although it isn't. */
+    public function testJobsThatStartAtTheSameMomentCanAllNoteIt(): void
+    {
+        $job = 'require "vendor/autoload.php"; $job = new App\Job(new App\Site(getcwd()));
+            for ($i = 1; $i <= 200; ++$i) { while (microtime(true) < $argv[1] + $i * 0.004) {} $job->begins() || print("failed "); }';
+        $jobs = array_map(static function () use ($job, &$start): array {
+            return [proc_open(['php', '-r', $job, (string) $start ??= microtime(true) + 0.5], [1 => ['pipe', 'w']], $pipes, self::$site.'/releases/one'), $pipes[1]];
+        }, range(1, 4));
+        foreach ($jobs as [$process, $says]) {
+            self::assertSame(['', 0], [stream_get_contents($says), proc_close($process)]);
+        }
+        self::assertEqualsWithDelta(time(), (int) file_get_contents(self::shared().'/job'), 5);
+        self::assertSame([], glob(self::shared().'/job.*'));
+    }
+
+    /** The limits couldn't count then, so nothing may leave. The game doesn't notice, and neither does a release. */
+    public function testAFullDiskStopsOnlyTheJob(): void
+    {
+        $visitor = new Browser(server: self::address('one'));
+        $visitor->signUp();
+        exec('rm -rf /small/* && cp -R '.escapeshellarg(self::shared()).'/. /small && rm -r '.escapeshellarg(self::shared()));
+        symlink('/small', self::shared());
+        try {
+            exec('head -c 2M /dev/zero > /small/everything 2> /dev/null');
+            $before = "The server can't write in its shared folder. The disk may be full. No email leaves until it can.";
+            self::assertSame([1, $before], self::console('one', 'app:work'));
+            self::assertSame(200, Reply::to('GET', '/api/health', 'http://'.self::address('one'))->status);
+            self::assertStringContainsString("\nJob: NOT READY. ", self::console('one', 'app:check')[1]);
+            self::assertSame([], glob('/small/job.*'), 'It would leave one more file every minute.');
+            unlink('/small/everything');
+            self::assertSame(1, self::emails());
+            self::assertSame([0, ''], self::console('one', 'app:work'));
+            self::assertSame(0, self::emails());
+        } finally {
+            exec('rm -rf /small/*');
+        }
+    }
+
+    /** The log would otherwise name the database and its user every minute. */
+    public function testWithoutItsDatabaseTheJobSaysOneLine(): void
+    {
+        foreach ([['DATABASE_HOST' => '127.0.0.1'], ['DATABASE_PASSWORD' => 'marmalade'], ['DATABASE_NAME' => 'drones']] as $wrong) {
+            foreach (['0', '1'] as $accounts) {
+                self::fillIn($wrong + ['ACCOUNTS_ENABLED' => $accounts] + self::settings());
+                self::assertSame([1, 'The database gives no answer, or not the right one. app:check says more.'], self::console('one', 'app:work'));
+            }
+        }
+    }
+
+    /** The host stops the job in the end, but the next ones have to wait until then. */
+    public function testALockedTableHoldsTheJobForTenSeconds(): void
+    {
+        $other = self::database();
+        $other->exec('SET SESSION wait_timeout = 20'); // Then the lock goes, so a job without a limit fails here.
+        $other->exec('LOCK TABLES upgrades.sign_up WRITE');
+        $start = microtime(true);
+        self::assertSame([1, 'The database gives no answer, or not the right one. app:check says more.'], self::console('one', 'app:work'));
+        self::assertEqualsWithDelta(12, microtime(true) - $start, 3);
+    }
+
+    protected static function settings(): array
+    {
+        return ['SITE_URL' => 'https://drones.example.test'] + parent::settings();
+    }
+
+    /** That wait. They go with their sign-up. */
+    private static function emails(): int
+    {
+        return self::database()->query('SELECT COUNT(*) FROM upgrades.waiting_email')->fetchColumn();
+    }
+
+    private static function shared(): string
+    {
+        return self::$site.'/shared/server';
+    }
+}
