@@ -86,6 +86,41 @@ fn averages_over_the_caves_after_the_limit_of_each_flight() {
     assert!((earned + (20.0 + 150.0) / 3.0).abs() < 0.001, "{earned}");
 }
 
+#[test]
+fn a_generation_ranks_its_pilots_by_the_extra_rewards() {
+    // Every flight goes equally well. Only the time near a wall depends on the pilot.
+    let near = |network: &Network| {
+        let [first, ..] = network.step(&[0.5; dd_neural::INPUTS], &mut dd_neural::State::default());
+        first * 5.0
+    };
+    let ranked = |course: &Value, multiplier: f64| {
+        let mut plan = config(2, 0);
+        for (name, value) in course.as_object().unwrap() {
+            plan[name] = value.clone();
+        }
+        plan["extras"] = json!({ "near": multiplier });
+        let mut run = Session::new(&plan.to_string(), 11).unwrap();
+        run.advance_with(16, |network, _, _, _| flown(|h| h.near = near(network)));
+        assert_eq!(run.generation, 1);
+        let pilots = run.parents.iter().map(|pilot| near(&pilot.network()));
+        pilots.collect::<Vec<f32>>()
+    };
+    for course in [
+        json!({}),
+        json!({"style":"gentle", "route":{"version":4, "seed":7, "screens":2}}),
+        json!({"style":"random", "route":{"version":5, "seed":7, "rooms":2}}),
+    ] {
+        let calm = ranked(&course, 1.0);
+        assert!(calm[0] < calm[15]);
+        assert!(calm.is_sorted());
+        let mut close = ranked(&course, -1.0);
+        close.reverse();
+        assert_eq!(close, calm);
+        // Without the reward they all tie, and nobody changes places.
+        assert!(!ranked(&course, 0.0).is_sorted());
+    }
+}
+
 /// The update and the save of one generation of real flights.
 fn first_generation(extras: Option<Value>) -> [Vec<u8>; 2] {
     let mut plan = config(2, 1);

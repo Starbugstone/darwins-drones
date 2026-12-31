@@ -28,7 +28,7 @@ flowchart TD
 
 *Figure 1. Rank all 256 pilots by mean score on three fresh caves. Keep the top 13 unchanged, mutate 230 copies of tournament winners and add 13 fresh pilots. Validation and comparison never affect rank. After the last generation, the [final exam](#the-final-exam) can change who comes first.*
 
-`Caves::new` draws three fresh practice seeds per generation. All pilots in that generation face the same three caves. Separate random streams keep reproduction independent of the cave schedule. The five sets of seeds for training, validation, replay, comparison statistics, and the final exam cannot overlap within a session.
+`Caves::new` draws three fresh practice seeds per generation. All pilots in that generation face the same three caves. Separate random streams keep reproduction independent of the cave schedule. The six sets of seeds for training, validation, replay, comparison statistics, the final exam, and the [comparison before and after a training](../../engine/experiment/README.md#extra-rewards-v7) cannot overlap within a session.
 
 `Session` in `engine/experiment/src/lib.rs` ranks the population once every pilot has completed all three trials. The highest mean score wins. A stable sort keeps the earlier slot first when the full `f64` totals tie. Two scores that look equal after rounding can still rank differently. A pilot cannot become a parent during its own generation.
 

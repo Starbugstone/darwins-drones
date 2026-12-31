@@ -68,6 +68,7 @@ impl Measured {
 #[derive(Serialize)]
 struct Changes {
     /// The winner of the previous level, or the first champion of a bot in its first one.
+    /// `none` after the first generation of a new bot, when both lists show the same one.
     from: &'static str,
     before: Vec<Measured>,
     after: Vec<Measured>,
@@ -80,8 +81,7 @@ impl Session {
     /// this level and the bot as saved. Entry `i` of both lists is the same cave.
     pub fn measure_changes(bytes: &[u8]) -> Result<String, String> {
         let saved = Checkpoint::read(bytes)?;
-        // After one generation a new bot's winner is all there is.
-        let (from, before) = saved.earlier().unwrap_or(("first", saved.ranked));
+        let (from, before) = saved.earlier().unwrap_or(("none", saved.ranked));
         let mut levels = Levels::new();
         let mut play = flyer(&saved.config, &mut levels);
         let caves = Caves::fresh(saved.header.seed);
@@ -105,6 +105,7 @@ impl Session {
 mod tests {
     use super::*;
     use crate::evolution::CHANGE_COURSES;
+    use crate::game::{Gates, Habits};
     use serde_json::{json, Value};
 
     fn plan(generations: usize) -> Value {
@@ -150,7 +151,7 @@ mod tests {
         train(&mut run);
         let first = run.parents[0].clone();
         let report = changes(&run);
-        assert_eq!(report["from"], "first");
+        assert_eq!(report["from"], "none");
         assert_eq!(report["before"], report["after"]);
         train(&mut run);
         train(&mut run);
@@ -174,6 +175,50 @@ mod tests {
                 assert_eq!(report["before"], flights(&run, &winner));
                 assert_eq!(report["after"], flights(&run, &run.parents[0]));
             }
+        }
+    }
+
+    #[test]
+    fn reports_each_measure_under_its_own_name() {
+        let mut trial = Trial {
+            finished: true,
+            progress: 0.75,
+            hp: 60,
+            ms: 2500,
+            gates: Some(Gates {
+                passed: 3,
+                total: 4,
+            }),
+            habits: Habits {
+                jets: [1.5, 2.5, 3.5, 4.5],
+                near: 5.5,
+                idle: 6.5,
+                jumpy: 7.5,
+                hops: 8,
+                missed: 9,
+                back: 10,
+                beyond: 11.0,
+                aside: Some(12.5),
+                centred: 13.5,
+                detour: Some(14.5),
+                high: 0.125,
+                low: 0.375,
+                pace: 15.5,
+            },
+            ..Default::default()
+        };
+        let expected = json!({
+            "finished":true, "progress":0.75, "gates":3, "gateCount":4, "lost":40, "time":2.5,
+            "near":5.5, "still":6.5, "up":1.5, "down":2.5, "left":3.5, "right":4.5, "jumpy":7.5,
+            "middle":12.5, "detour":14.5, "high":0.25, "bobs":8, "missed":9, "back":10
+        });
+        assert_eq!(json!(Measured::of(&trial)), expected);
+
+        // A flight that ends at once has nothing to measure for these three.
+        trial.habits = Habits::default();
+        let report = json!(Measured::of(&trial));
+        for name in ["middle", "detour", "high"] {
+            assert!(report[name].is_null());
         }
     }
 

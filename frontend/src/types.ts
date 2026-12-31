@@ -233,8 +233,9 @@ export interface Measured {
   /** Gates passed in order, out of gateCount. */
   gates: number
   gateCount: number
-  /** Gates and finish lines she flew past, and those she then went back for. */
+  /** Gates and finish that lie behind her at the end, and that she never passed. */
   missed: number
+  /** Gates she first flew past and then passed after all. */
   back: number
   /** Mean distance from the middle of the gates she crossed, in body widths. */
   middle: number | null
@@ -262,8 +263,10 @@ export interface Measured {
 /** The bot from before this training and the bot after it, in the same 16 fresh caves.
  * Entry i of both lists is the same cave. */
 export interface Changes {
-  /** Before: the winner of the previous level, or this bot's first champion if there was none. */
-  from: 'previous' | 'first'
+  /** Before: the winner of the previous level, or this bot's first champion if there was none.
+   * 'none' means that a new bot has flown one generation, so there is nothing to compare yet.
+   * Both lists then show the same bot. */
+  from: 'previous' | 'first' | 'none'
   before: Measured[]
   after: Measured[]
   /** Mean points per flight in `after` for each reward. Extra rewards appear only if the plan uses them. */

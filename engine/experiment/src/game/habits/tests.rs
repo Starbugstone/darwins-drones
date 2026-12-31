@@ -1,4 +1,5 @@
-use super::super::{fixtures::finish_pilot, trial_route, PlanRoute, Recording, Route};
+use super::super::fixtures::{finish_pilot, recount};
+use super::super::{trial_route, PlanRoute, Recording, Route};
 use super::*;
 use serde_json::json;
 
@@ -153,19 +154,55 @@ fn follows_a_missed_opening_until_she_comes_back() {
     let way = cave.finish - cave.start;
     close((lost.high + lost.low) * way, 0.0);
 
-    points.extend([[gate + 4.0, middle], [gate - 1.0, middle]]);
+    // However often she flies past the same gate, it's one gate.
+    for _ in 0..5 {
+        points.extend([[gate - 1.0, above], [gate + 1.0, above]]);
+    }
+    let (circling, passed) = follow(&cave, &points);
+    assert_eq!((passed, circling.missed, circling.back), (0, 1, 0));
+
+    points.push([gate - 1.0, middle]);
     let (returned, passed) = follow(&cave, &points);
     assert_eq!(
         (passed, returned.missed, returned.back, returned.beyond),
-        (0, 1, 1, 0.0)
+        (0, 0, 0, 0.0)
     );
     points.extend([[gate + 1.0, middle], [gate + 5.0, middle]]);
     let (repaired, passed) = follow(&cave, &points);
     assert_eq!(
         (passed, repaired.missed, repaired.back, repaired.beyond),
-        (1, 1, 1, 0.0)
+        (1, 0, 1, 0.0)
     );
     close(repaired.aside.unwrap(), 0.0);
+}
+
+#[test]
+fn counts_every_opening_behind_her_that_she_never_passed() {
+    let cave = Cave::scrolling(42, "gentle", None, &plan(6));
+    let openings = cave.gate_count() + 1;
+    let at = |opening: usize, beyond: f32| {
+        let (x, window) = cave.target(opening);
+        let [low, high] = window.unwrap();
+        [x + beyond, (low + high) * 0.5]
+    };
+    // Above the first gate, and on past the next ones without it.
+    let [_, high] = cave.target(0usize).1.unwrap();
+    let mut points = vec![[cave.start, high + 0.5]];
+    for missed in 1..openings {
+        points.push([cave.target(missed - 1).0 + 1.0, high + 0.5]);
+        let (lost, passed) = follow(&cave, &points);
+        assert_eq!((passed, lost.missed, lost.back), (0, missed as u32, 0));
+    }
+    // Back to the start, and then through all of them.
+    let mut home = points.clone();
+    home.push([cave.start, high + 0.5]);
+    assert_eq!(follow(&cave, &home).0.missed, 0);
+    for i in 0..openings - 1 {
+        home.extend([at(i, -1.0), at(i, 1.0)]);
+        let (found, passed) = follow(&cave, &home);
+        assert_eq!((passed, found.missed), (i + 1, 0));
+        assert_eq!(found.back, i as u32 + 1);
+    }
 }
 
 #[test]
@@ -219,6 +256,15 @@ fn spreads_habits_over_the_flight_time_of_longer_courses() {
     for (screens, pace) in [(2, 1.0), (3, 2.0 / 3.0), (4, 0.5), (6, 1.0 / 3.0)] {
         let cave = Cave::scrolling(42, "gentle", None, &plan(screens));
         close(follow(&cave, &[[12.0, 20.0], [13.0, 20.0]]).0.pace, pace);
+    }
+}
+
+#[test]
+fn a_real_flight_counts_what_the_pilot_saw_and_chose() {
+    let route = plan(2);
+    let network = finish_pilot();
+    for seed in [2, 10] {
+        recount(|record| trial_route(&network, seed, "gentle", record, None, &route));
     }
 }
 

@@ -591,6 +591,12 @@ it('compares before and after from a copy of the save, and drops an answer for a
   expect(receive).toHaveBeenLastCalledWith({ status: 'ready', changes: changes() })
   expect(worker.terminate).toHaveBeenCalledOnce()
 
+  // A new bot after one generation: the answer says that there is nothing to compare yet.
+  const alone: Changes = { ...changes(), from: 'none', before: changes().after }
+  source.measureChanges(new AbortController().signal, receive)
+  deliver(workers.at(-1)!, { changes: JSON.stringify(alone) })
+  expect(receive).toHaveBeenLastCalledWith({ status: 'ready', changes: alone })
+
   source.measureChanges(new AbortController().signal, receive)
   bot = save(8)
   deliver(workers.at(-1)!, { changes: JSON.stringify(changes()) })

@@ -34,10 +34,11 @@ pub(crate) struct Habits {
     pub jumpy: f32,
     /// Times she rose and fell again.
     pub hops: u32,
-    /// Openings she flew past, and those she then returned to.
+    /// Openings that lie behind her at the end, and that she never passed.
     pub missed: u32,
+    /// Openings she first flew past and then passed after all.
     pub back: u32,
-    /// How far beyond a missed opening the flight ended.
+    /// How far beyond the first of the missed openings the flight ended.
     pub beyond: f32,
     /// Mean distance from the middle of the openings she crossed, in body widths.
     pub aside: Option<f32>,
@@ -60,9 +61,9 @@ pub(super) trait Layout {
     fn time_ticks(&self) -> u32;
     /// How far this place lies behind an opening. Negative in front of it.
     fn beyond(&self, opening: usize, at: [f32; 2]) -> f32;
-    /// Whether a step to the far side leads past this opening. A cave that turns back can
-    /// also reach that side somewhere else.
-    fn went_past(&self, opening: usize, from: [f32; 2], to: [f32; 2]) -> bool;
+    /// Whether a step leads from the near side of an opening to its far side, through it or
+    /// past it. A cave that turns back can also reach that side somewhere else.
+    fn crosses(&self, opening: usize, from: [f32; 2], to: [f32; 2]) -> bool;
     /// How far from its middle a step crosses this opening, and half its width.
     /// Nothing for one as high as the cave.
     fn aside(&self, opening: usize, from: [f32; 2], to: [f32; 2]) -> Option<[f32; 2]>;
@@ -87,9 +88,8 @@ impl Layout for Cave {
         at[0] - self.target(opening).0
     }
 
-    // Every way to the far side leads past it.
-    fn went_past(&self, _: usize, _: [f32; 2], _: [f32; 2]) -> bool {
-        true
+    fn crosses(&self, opening: usize, from: [f32; 2], to: [f32; 2]) -> bool {
+        self.beyond(opening, from) < 0.0 && self.beyond(opening, to) >= 0.0
     }
 
     fn aside(&self, opening: usize, from: [f32; 2], to: [f32; 2]) -> Option<[f32; 2]> {
@@ -115,7 +115,8 @@ pub(super) struct Watch {
     // The highest point since she last rose, or the lowest since she last fell.
     turn: f32,
     rising: bool,
-    missing: bool,
+    // She has been beyond all openings before this one without passing them first.
+    flown_past: usize,
     crossed: u32,
     aside: f32,
 }
@@ -149,7 +150,8 @@ impl Watch {
 
     /// `from` and `pip` lie on either side of this opening.
     pub fn pass(&mut self, cave: &impl Layout, from: [f32; 2], pip: &Pip, opening: usize) {
-        self.missing = false;
+        self.seen.missed = 0;
+        self.seen.back += u32::from(opening < self.flown_past);
         let Some([away, half]) = cave.aside(opening, from, [pip.x, pip.y]) else {
             return;
         };
@@ -186,15 +188,18 @@ impl Watch {
             self.turn = pip.y;
         }
 
-        if cave.beyond(opening, at) < 0.0 {
-            self.seen.back += u32::from(self.missing);
-            self.missing = false;
-        } else if !self.missing && cave.went_past(opening, from, at) {
-            self.seen.missed += 1;
-            self.missing = true;
+        // Openings come one after the other, so those behind her are the next few.
+        let mut next = opening + self.seen.missed as usize;
+        while next > opening && cave.crosses(next - 1, at, from) {
+            next -= 1;
         }
+        while next < cave.openings() && cave.crosses(next, from, at) {
+            next += 1;
+            self.flown_past = self.flown_past.max(next);
+        }
+        self.seen.missed = (next - opening) as u32;
         // The way beyond a missed opening is no way ahead.
-        if !self.missing && along > self.furthest {
+        if self.seen.missed == 0 && along > self.furthest {
             let ahead = along - self.furthest;
             self.furthest = along;
             if cave.upper(opening, at, near) {
@@ -217,8 +222,8 @@ impl Watch {
         // Beyond the finish line there is no opening left to miss.
         if !trial.finished {
             self.follow(cave, pip, opening, along, &[]);
-            if self.missing {
-                self.seen.beyond = cave.beyond(opening, [pip.x, pip.y]);
+            if self.seen.missed > 0 {
+                self.seen.beyond = cave.beyond(opening, [pip.x, pip.y]).max(0.0);
             }
         }
         let way = cave.way();

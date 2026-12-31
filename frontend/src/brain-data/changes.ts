@@ -24,7 +24,7 @@ const isFlights = (value: unknown) => Array.isArray(value) && value.length === c
 /** Nothing if the engine's reply isn't what this page expects. */
 export function parseChanges(json: string): Changes | undefined {
   const value: unknown = JSON.parse(json)
-  if (!isObject(value) || !['previous', 'first'].includes(String(value.from)) ||
+  if (!isObject(value) || !['previous', 'first', 'none'].includes(String(value.from)) ||
       !isFlights(value.before) || !isFlights(value.after) ||
       !isObject(value.earned) || !Object.values(value.earned).every(Number.isFinite)) return
   return value as unknown as Changes

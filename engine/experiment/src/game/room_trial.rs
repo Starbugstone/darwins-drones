@@ -74,7 +74,7 @@ impl Layout for Level {
     }
 
     // The way can lie on the far side long before it reaches the opening.
-    fn went_past(&self, opening: usize, from: [f32; 2], to: [f32; 2]) -> bool {
+    fn crosses(&self, opening: usize, from: [f32; 2], to: [f32; 2]) -> bool {
         let gate = &self.gates[opening];
         gate.within(from, to, gate.span)
     }

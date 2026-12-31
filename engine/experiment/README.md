@@ -283,6 +283,10 @@ course multiplies them by `2 / screens`, because its flights last longer. In
 general that is 18 seconds divided by the time limit of the cave. The limit
 applies to each cave, before the mean over the three caves.
 
+On **First flight**, checkpoints and the finish are as high as the cave. Nobody
+can miss them, and they have no middle to aim for, so `miss` and `centre` are
+always 0 there.
+
 Caves made of rooms count all twelve as well:
 
 - **Openings** work in the direction of each gate. She misses one if she flies
@@ -302,11 +306,13 @@ winner of the previous plan, or a new bot's first champion, and the saved
 champion through the same 16 caves. No other part of the plan flies these
 caves. The JSON gives one measured flight per cave for each of the two, and
 the mean points per reward for the saved champion. It never changes the save.
+After the first generation of a new bot there is nothing to compare yet. Then
+`from` is `none`, and both lists hold the same flights.
 
 ## Seed schedule and evolution v1
 
 The [seed schedule](src/evolution.rs) uses separate SplitMix64 streams for
-reproduction and four cave sets. Each cave seed carries its domain in the
+reproduction and six cave sets. Each cave seed carries its domain in the
 top four bits. Within a domain, collisions advance to the next unused value.
 
 The three shared training caves per generation determine rank. Only the

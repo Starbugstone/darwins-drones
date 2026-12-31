@@ -1,4 +1,5 @@
 use super::*;
+use crate::game::fixtures::{finish_pilot, recount};
 
 const FAR: [f32; 16] = [1.0; 16];
 /// The page uses this for the points of the extra rewards, and says "about".
@@ -71,9 +72,16 @@ fn an_opening_is_passed_missed_and_found_again_in_every_direction() {
         let (lost, now) = follow(&level, i, &path);
         assert_eq!((now, lost.missed, lost.back, lost.aside), (i, 1, 0, None));
         close(lost.beyond, 3.0);
-        path.extend([0.25, -0.25].map(|b| at(gate, outside, 0.0, b)));
+        for _ in 0..3 {
+            path.extend([0.25, -0.25, 0.25].map(|b| at(gate, outside, 0.0, b)));
+        }
+        assert_eq!(follow(&level, i, &path).0.missed, 1);
+        path.extend([at(gate, outside, 0.0, -0.25), at(gate, window, 0.0, -0.25)]);
+        let (near, _) = follow(&level, i, &path);
+        assert_eq!((near.missed, near.back, near.beyond), (0, 0, 0.0));
+        path.push(at(gate, window, 0.0, 0.25));
         let (found, _) = follow(&level, i, &path);
-        assert_eq!((found.missed, found.back, found.beyond), (1, 1, 0.0));
+        assert_eq!((found.missed, found.back), (0, 1));
         seen.push(gate.dir);
 
         // The same side of the cave, but nowhere near this opening.
@@ -105,6 +113,18 @@ fn the_free_space_around_her_decides_what_is_high() {
         assert_eq!(level.upper(0, [0.0, y], &FAR), y > middle);
         assert_eq!(level.upper(0, [0.0, y], &[]), y > middle);
     }
+}
+
+#[test]
+fn a_real_flight_counts_what_the_pilot_saw_and_chose() {
+    // This pilot flies straight ahead, and bumps along the walls of an easy passage.
+    let mut route = custom(&["passage", "hall"]);
+    route["plan"][0]["difficulty"] = json!("easy");
+    route["plan"][0]["stamp"] = json!(3);
+    let plan = PlanRoute::read_rooms(route).unwrap();
+    let level = Level::build("custom", &plan, PRACTICE);
+    let network = finish_pilot();
+    recount(|record| play_level(&network, &level, record));
 }
 
 #[test]
