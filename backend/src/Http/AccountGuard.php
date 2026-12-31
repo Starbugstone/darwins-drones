@@ -4,6 +4,7 @@ namespace App\Http;
 
 use App\Settings;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
@@ -15,6 +16,7 @@ final class AccountGuard
         private readonly Settings $settings,
         private readonly SessionView $session,
         private readonly LoggerInterface $logger,
+        #[Autowire('%app.session_lifetime%')] private readonly int $sessionLifetime,
     ) {
     }
 
@@ -57,7 +59,7 @@ final class AccountGuard
         if ($request->hasPreviousSession()) {
             $session = $request->getSession();
             $session->start();
-            if (time() - $session->getMetadataBag()->getLastUsed() > (int) \ini_get('session.gc_maxlifetime')) {
+            if (time() - $session->getMetadataBag()->getLastUsed() > $this->sessionLifetime) {
                 $session->invalidate();
             }
         }

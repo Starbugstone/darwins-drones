@@ -82,7 +82,8 @@ if previous=$(remote_head "$deploy_branch"); then
       now=$(git ls-tree --format='%(objectname)' "$tree" "$path")
       [[ -z "$now" || "$now" == "$blob" ]] || echo "$path"
     done | sort -u)
-  [[ -z "$changed" ]] || { printf 'Preprod may have run these already. Put them back, and add a new migration instead:\n%s\n' "$changed" >&2; exit 1; }
+  [[ -z "$changed" ]] || { printf 'Preprod may have run these already:\n%s\n' "$changed" >&2
+    echo 'Put them back, and add a new migration instead. But if one has never worked anywhere, delete it and add it corrected under a new name.' >&2; exit 1; }
   [[ "$(git rev-parse "$previous^{tree}")" != "$tree" ]] || { echo "$sha is already published."; exit 0; }
   if [[ "$source_branch" == develop ]]; then
     # The host keeps three releases. Don't spend one on a push that players can't see.

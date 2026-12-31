@@ -2,7 +2,7 @@
 services:
   db:
     volumes: !override
-      - ./tests/upgrades.sql:/docker-entrypoint-initdb.d/upgrades.sql:ro
+      - ./tests/databases.sql:/docker-entrypoint-initdb.d/databases.sql:ro
     tmpfs: [/var/lib/mysql]
   api:
     ports: !reset []
