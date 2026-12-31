@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { firstBrainMark } from '../../src/bot-store/firstBrain.ts'
 import { oldestThatFlies } from '../../src/bot-store/guest.ts'
+import { longestFrames, longestMs } from '../../src/brain-data/comparison.ts'
 import { dimensions, layout } from '../../src/brain-data/shape.ts'
 import { copy } from '../../src/inspector/copy.ts'
 import { labels } from '../../src/setup/labels.ts'
@@ -62,6 +63,14 @@ describe('values copied from the engine', () => {
     const rows = [...read('docs/training/levels.md').matchAll(/^\| \d[^|]*\| (\d) \| \d \| (\d+) seconds \|$/gm)]
     expect(rows.map(([, screens, limit]) => [Number(screens), Number(limit)]),
       `Give ${seconds} seconds per screen in the table of docs/training/levels.md.`).toEqual([2, 3, 4, 5, 6].map(n => [n, n * seconds]))
+  })
+
+  it('frontend/src/brain-data/comparison.ts accepts the longest flight of the engine', () => {
+    const route = 'engine/experiment/src/game/route.rs', game = 'engine/experiment/src/game.rs'
+    const seconds = engine(route, /\bconst SECONDS_PER_SCREEN: u32 = (\d+);/g) * engine(route, /\bconst MAX_SCREENS: usize = (\d+);/g)
+    const frames = engine(game, /\bconst FRAME_TICKS: u32 = TICKS_PER_SECOND \/ (\d+);/g)
+    expect([longestMs, longestFrames], `Give the longest flight from ${route}, or the page refuses it as damaged.`)
+      .toEqual([seconds * 1000, seconds * frames + 1])
   })
 
   it('frontend/src/bot-store/firstBrain.ts finds the first brain that the engine wrote', () => {

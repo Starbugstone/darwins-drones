@@ -1,6 +1,10 @@
 import type { Comparison, Run, Stats, Tape } from '../types'
 import { memoryCells } from './shape'
 
+/** The time limit of the longest course, six screens. The engine records 15 frames a second. */
+export const longestMs = 54_000
+export const longestFrames = longestMs / 1000 * 15 + 1
+
 function between(n: number, min: number, max: number) {
   return Number.isFinite(n) && n >= min && n <= max
 }
@@ -8,7 +12,7 @@ function between(n: number, min: number, max: number) {
 function stats(value: Stats) {
   return value?.trials === 8 && between(value.completion, 0, 1) && between(value.progress, 0, 1) &&
     between(value.meanHp, 0, 100) &&
-    (value.completion ? value.medianMs !== null && between(value.medianMs, 1, 36_000) : value.medianMs === null)
+    (value.completion ? value.medianMs !== null && between(value.medianMs, 1, longestMs) : value.medianMs === null)
 }
 
 function tuple(values: number[], length: number, min: number, max: number) {
@@ -31,9 +35,9 @@ function course(tape: Tape) {
 
 function recorded(run: Run) {
   const frames = run?.tape?.frames
-  if (!Array.isArray(frames) || !frames.length || frames.length > 541 || !course(run.tape) ||
+  if (!Array.isArray(frames) || !frames.length || frames.length > longestFrames || !course(run.tape) ||
       typeof run.finished !== 'boolean' || typeof run.checkpoint !== 'boolean' ||
-      !between(run.progress, 0, 1) || !between(run.hp, 0, 100) || !between(run.ms, 1, 36_000) ||
+      !between(run.progress, 0, 1) || !between(run.hp, 0, 100) || !between(run.ms, 1, longestMs) ||
       frames[0]?.t !== 0 || frames.at(-1)?.t !== run.ms || frames.at(-1)?.hp !== run.hp) return false
   return frames.every((frame, i) => frame && Number.isInteger(frame.t) && (!i || frame.t > frames[i - 1]?.t) &&
     [frame.x, frame.y, frame.a].every(Number.isFinite) && between(frame.hp, 0, 100) &&

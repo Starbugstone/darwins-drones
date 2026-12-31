@@ -54,7 +54,7 @@ A later champion can reach the finish in fewer test caves. The page says so when
 Sample Pip is a bot that the project trained on practice seeds. Train her again if a change to the engine changes how pilots fly or learn. [Build the Wasm module](../../engine/web/README.md) first. Then run this command from the repository root with Node 24:
 
 ```sh
-node frontend/verification/learn/sample.mjs 2 --write
+node frontend/verification/learn/sample.mjs 21 --write
 ```
 
 The command writes `frontend/src/learn/sample.json`. Leave out `--write` to see the results without changing the file. Never use a seed of the monthly challenge.

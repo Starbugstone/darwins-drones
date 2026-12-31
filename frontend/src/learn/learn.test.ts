@@ -46,7 +46,7 @@ describe('text', () => {
 
 it('thinks as the engine does, with the notes carried through the whole flight', () => {
   const thoughts = flightOfThought(sample.weights, sample.inputs)
-  // The engine recorded this answer after the last of the 98 decisions. The sample rounds the inputs.
+  // The engine recorded this answer after the last decision of the flight. The sample rounds the inputs.
   thoughts.at(-1)!.answers.forEach((answer, i) => expect(answer).toBeCloseTo(data.lastAnswers[i]!, 3))
   // One decision takes 1/30 of a second.
   expect(Math.ceil(sample.flight.ms * 30 / 1000)).toBe(thoughts.length)
@@ -59,7 +59,7 @@ it('starts every jet above one half', () => {
 const run = (changes: Partial<Run> = {}): Run => ({
   finished: true, checkpoint: true, progress: 1, hp: 100, ms: 3258, ...changes,
   tape: {
-    length: 128, height: 44, gate: 64, finish: 120, finishWindow: [10, 20], checkpoints: [{ x: 64, window: [10, 20] }], timeLimitMs: 12_000,
+    length: 128, height: 44, gate: 64, finish: 120, finishWindow: [10, 20], checkpoints: [{ x: 64, window: [10, 20] }], timeLimitMs: 18_000,
     roof: [[0, 40], [128, 40]], floor: [[0, 4], [128, 4]],
     frames: [0, changes.ms ?? 3258].map(t => ({
       t, x: t / 40, y: 20, a: 0, hp: changes.hp ?? 100, memory: new Array(32).fill(0), choices: [0, 0, 0, 0], jets: [0, 0, 0, 0],
@@ -70,10 +70,10 @@ const run = (changes: Partial<Run> = {}): Run => ({
 const stats = (completion: number) => ({ trials: 8, completion, progress: .9, meanHp: 80, medianMs: completion ? 3000 : null })
 function replay(changes: Partial<Replay> = {}): Replay {
   const { frames: _, ...course } = run().tape
-  const crowd = (generation: number) => ({ ...course, generation, tracks: [[[0, 1, 9, 0, 100], [4000, 120, 15, 0, 60]], [[0, 1, 9, 0, 100], [12_000, 40, 15, 0, 60]], [[0, 1, 9, 0, 100], [900, 40, 15, 0, 0]]] })
+  const crowd = (generation: number) => ({ ...course, generation, tracks: [[[0, 1, 9, 0, 100], [4000, 120, 15, 0, 60]], [[0, 1, 9, 0, 100], [18_000, 40, 15, 0, 60]], [[0, 1, 9, 0, 100], [900, 40, 15, 0, 0]]] })
   return {
     generation: 4, inputs: sample.inputs, first: crowd(1), current: crowd(4), ...changes,
-    comparison: { seed: 1, early: run({ finished: false, progress: .996, ms: 12_000 }), latest: run(), earlyStats: stats(1), latestStats: stats(.75) },
+    comparison: { seed: 1, early: run({ finished: false, progress: .996, ms: 18_000 }), latest: run(), earlyStats: stats(1), latestStats: stats(.75) },
   }
 }
 const champion = (kind?: 'first' | 'previous', earlier = sample.weights) => ({
@@ -143,7 +143,7 @@ describe('a saved bot', () => {
 
   it('explains a flight that went past a checkpoint or the finish', async () => {
     const past = (passedCheckpoints: number, x: number) => {
-      const early = run({ finished: false, checkpoint: passedCheckpoints === 1, passedCheckpoints, progress: .46, ms: 12_000 })
+      const early = run({ finished: false, checkpoint: passedCheckpoints === 1, passedCheckpoints, progress: .46, ms: 18_000 })
       early.tape.frames.at(-1)!.x = x
       return ends(early)
     }
