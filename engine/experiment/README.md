@@ -279,8 +279,20 @@ all 0 is the same as a plan without them: the same scores, updates and saves.
 | `dance` | +100 per hop, which rises and falls by at least one unit, +600 at most |
 
 Amounts per second, change or hop are those of a two-screen course. A longer
-course multiplies them by `2 / screens`, because its flights last longer. The
-limit applies to each cave, before the mean over the three caves.
+course multiplies them by `2 / screens`, because its flights last longer. In
+general that is 18 seconds divided by the time limit of the cave. The limit
+applies to each cave, before the mean over the three caves.
+
+Caves made of rooms count all twelve as well:
+
+- **Openings** work in the direction of each gate. She misses one if she flies
+  past it through the same doorway or bend. In a bend and in an easy room the
+  gate is as wide as the way, so nobody can miss it.
+- **The upper half** is where she has less free space above her than below. If
+  she sees neither end, the middle of the room decides. In a shaft, this pays
+  for its upper part.
+- **A detour** compares her way with the route through the rooms.
+- **A room takes about 11 seconds**, so the factor is about `18 / (11 × rooms)`.
 
 The points live in [`score.rs`](src/score.rs). The page repeats them in
 `frontend/src/setup/extras.ts`, and a frontend test compares the two.

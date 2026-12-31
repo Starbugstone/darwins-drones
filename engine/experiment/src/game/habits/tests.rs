@@ -1,4 +1,4 @@
-use super::super::{fixtures::finish_pilot, route::Route, trial_route, Recording, Trial};
+use super::super::{fixtures::finish_pilot, trial_route, PlanRoute, Recording, Route};
 use super::*;
 use serde_json::json;
 
@@ -6,7 +6,9 @@ const FAR: [f32; 16] = [1.0; 16];
 const NONE: Jets = [0.0; 4];
 
 fn plan(screens: usize) -> Route {
-    serde_json::from_value(json!({"version":4, "seed":7, "screens":screens})).unwrap()
+    let route = json!({"version":4, "seed":7, "screens":screens});
+    let route: PlanRoute = serde_json::from_value(route).unwrap();
+    route.as_screens().unwrap().clone()
 }
 
 fn cave() -> Cave {
@@ -24,7 +26,7 @@ fn follow(cave: &Cave, points: &[[f32; 2]]) -> (Habits, usize) {
     let mut trial = Trial::default();
     let mut passed = 0;
     [pip.x, pip.y] = points[0];
-    watch.look(cave, &pip, passed, &FAR);
+    watch.look(cave, &pip, passed, pip.x, &FAR);
     for (i, &[x, y]) in points.iter().enumerate().skip(1) {
         let from = [pip.x, pip.y];
         [pip.x, pip.y] = [x, y];
@@ -36,9 +38,9 @@ fn follow(cave: &Cave, points: &[[f32; 2]]) -> (Habits, usize) {
         if trial.finished {
             break;
         }
-        watch.look(cave, &pip, passed, &FAR);
+        watch.look(cave, &pip, passed, pip.x, &FAR);
     }
-    let habits = watch.end(cave, &pip, passed, trial.finished, trial.progress);
+    let habits = watch.end(cave, &pip, passed, pip.x, &trial);
     (habits, passed)
 }
 
@@ -58,9 +60,9 @@ fn adds_up_seconds_near_a_wall_without_moving_and_per_jet() {
             pip.x += 0.041;
         }
         let near = if i < 15 { &touching } else { &clear };
-        watch.look(&cave, &pip, 0, near);
+        watch.look(&cave, &pip, 0, pip.x, near);
     }
-    let habits = watch.end(&cave, &pip, 0, false, 0.0);
+    let habits = watch.end(&cave, &pip, 0, pip.x, &Trial::default());
     close(habits.idle, 1.0);
     close(habits.near, 0.5);
     for (seconds, power) in habits.jets.into_iter().zip(pip.jets) {

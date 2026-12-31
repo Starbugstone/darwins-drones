@@ -135,7 +135,8 @@ mod tests {
     }
 
     fn flights(run: &Session, pilot: &crate::Pilot) -> Value {
-        let mut play = flyer(&run.config);
+        let mut levels = Levels::new();
+        let mut play = flyer(&run.config, &mut levels);
         let network = pilot.network();
         let flown = Caves::fresh(run.caves.seed)
             .map(|seed| Measured::of(&play(&network, seed, &run.config.style, Recording::None)));
@@ -173,6 +174,28 @@ mod tests {
                 assert_eq!(report["before"], flights(&run, &winner));
                 assert_eq!(report["after"], flights(&run, &run.parents[0]));
             }
+        }
+    }
+
+    #[test]
+    fn measures_flights_through_rooms_as_well() {
+        let mut plan = plan(2);
+        plan["style"] = json!("random");
+        plan["route"] = json!({"version":5,"seed":7,"rooms":2});
+        let mut run = Session::new(&plan.to_string(), 5).unwrap();
+        train(&mut run);
+        let first = run.parents[0].clone();
+        train(&mut run);
+        let report = changes(&run);
+        assert_eq!(report["before"], flights(&run, &first));
+        assert_eq!(report["after"], flights(&run, &run.parents[0]));
+        for flight in report["after"].as_array().unwrap() {
+            let sum: f64 = ["up", "down", "left", "right"]
+                .iter()
+                .map(|&jet| flight[jet].as_f64().unwrap())
+                .sum();
+            assert!(sum > 0.0 && flight["time"].as_f64().unwrap() > 0.0);
+            assert!(flight["gateCount"].as_u64().unwrap() >= 1);
         }
     }
 

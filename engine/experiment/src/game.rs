@@ -465,7 +465,7 @@ fn simulate(
         }
         if tick % DECISION_TICKS == 0 {
             let inputs = pip.inputs(cave, passed, choices);
-            watch.look(cave, &pip, passed, &inputs[NEAR]);
+            watch.look(cave, &pip, passed, pip.x, &inputs[NEAR]);
             let next = network.step(&inputs, &mut state);
             watch.choose(choices, next);
             choices = next;
@@ -480,6 +480,6 @@ fn simulate(
         observe(tick + 1, &pip, choices, &result, passed);
     }
     result.gates = cave.gates(passed);
-    result.habits = watch.end(cave, &pip, passed, result.finished, result.progress);
+    result.habits = watch.end(cave, &pip, passed, pip.x, &result);
     result
 }

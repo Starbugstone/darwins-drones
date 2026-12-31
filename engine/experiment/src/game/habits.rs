@@ -3,7 +3,7 @@
 //! A pilot chooses 30 times a second, and that is often enough to see a habit.
 //! Only the passing of a gate or finish needs its exact tick.
 
-use super::{motion::powers, Cave, Jets, Pip, DECISION_TICKS, RADIUS, TICKS_PER_SECOND};
+use super::{motion::powers, Cave, Jets, Pip, Trial, DECISION_TICKS, RADIUS, TICKS_PER_SECOND};
 
 /// Seconds from one look to the next.
 const LOOK: f32 = DECISION_TICKS as f32 / TICKS_PER_SECOND as f32;
@@ -52,6 +52,58 @@ pub(crate) struct Habits {
     pub pace: f32,
 }
 
+/// What a flight is measured against. An opening is a gate or the finish, numbered in order.
+pub(super) trait Layout {
+    /// Length from the launch to the finish.
+    fn way(&self) -> f32;
+    fn openings(&self) -> usize;
+    fn time_ticks(&self) -> u32;
+    /// How far this place lies behind an opening. Negative in front of it.
+    fn beyond(&self, opening: usize, at: [f32; 2]) -> f32;
+    /// Whether a step to the far side leads past this opening. A cave that turns back can
+    /// also reach that side somewhere else.
+    fn went_past(&self, opening: usize, from: [f32; 2], to: [f32; 2]) -> bool;
+    /// How far from its middle a step crosses this opening, and half its width.
+    /// Nothing for one as high as the cave.
+    fn aside(&self, opening: usize, from: [f32; 2], to: [f32; 2]) -> Option<[f32; 2]>;
+    /// Whether this place is in the upper half. `near` holds her near look lines.
+    fn upper(&self, opening: usize, at: [f32; 2], near: &[f32]) -> bool;
+}
+
+impl Layout for Cave {
+    fn way(&self) -> f32 {
+        self.finish - self.start
+    }
+
+    fn openings(&self) -> usize {
+        self.gate_count() + 1
+    }
+
+    fn time_ticks(&self) -> u32 {
+        self.timeout_ticks()
+    }
+
+    fn beyond(&self, opening: usize, at: [f32; 2]) -> f32 {
+        at[0] - self.target(opening).0
+    }
+
+    // Every way to the far side leads past it.
+    fn went_past(&self, _: usize, _: [f32; 2], _: [f32; 2]) -> bool {
+        true
+    }
+
+    fn aside(&self, opening: usize, from: [f32; 2], to: [f32; 2]) -> Option<[f32; 2]> {
+        let (x, window) = self.target(opening);
+        let [low, high] = window?;
+        let y = from[1] + (to[1] - from[1]) * (x - from[0]) / (to[0] - from[0]);
+        Some([(y - (low + high) * 0.5).abs(), (high - low) * 0.5])
+    }
+
+    fn upper(&self, _: usize, [x, y]: [f32; 2], _: &[f32]) -> bool {
+        y > self.middle(x)
+    }
+}
+
 /// Follows one flight. `look` runs before each decision, `pass` right after a
 /// tick that crossed an opening, and `end` once.
 #[derive(Default)]
@@ -69,8 +121,16 @@ pub(super) struct Watch {
 }
 
 impl Watch {
-    pub fn look(&mut self, cave: &Cave, pip: &Pip, passed: usize, near: &[f32]) {
-        let step = self.follow(cave, pip, passed);
+    /// `along` is her place on the way from the launch to the finish.
+    pub fn look(
+        &mut self,
+        cave: &impl Layout,
+        pip: &Pip,
+        opening: usize,
+        along: f32,
+        near: &[f32],
+    ) {
+        let step = self.follow(cave, pip, opening, along, near);
         if step.is_some_and(|s| s < STILL) {
             self.seen.idle += LOOK;
         }
@@ -87,26 +147,34 @@ impl Watch {
         self.seen.jumpy += change.map(|(a, b)| (b - a).abs()).sum::<f32>();
     }
 
-    /// `from` and `pip` lie on either side of the opening number `passed`.
-    pub fn pass(&mut self, cave: &Cave, from: [f32; 2], pip: &Pip, passed: usize) {
+    /// `from` and `pip` lie on either side of this opening.
+    pub fn pass(&mut self, cave: &impl Layout, from: [f32; 2], pip: &Pip, opening: usize) {
         self.missing = false;
-        let (x, window) = cave.target(passed);
-        let Some([low, high]) = window else { return };
-        let y = from[1] + (pip.y - from[1]) * (x - from[0]) / (pip.x - from[0]);
-        let away = (y - (low + high) * 0.5).abs();
+        let Some([away, half]) = cave.aside(opening, from, [pip.x, pip.y]) else {
+            return;
+        };
         self.crossed += 1;
         self.aside += away / (2.0 * RADIUS);
-        self.seen.centred += (1.0 - away / ((high - low) * 0.5)).max(0.0);
+        self.seen.centred += (1.0 - away / half).max(0.0);
     }
 
     /// Follow her place and return the length of her last step.
-    fn follow(&mut self, cave: &Cave, pip: &Pip, passed: usize) -> Option<f32> {
-        let Some([x, y]) = self.last.replace([pip.x, pip.y]) else {
-            self.furthest = pip.x;
+    fn follow(
+        &mut self,
+        cave: &impl Layout,
+        pip: &Pip,
+        opening: usize,
+        along: f32,
+        near: &[f32],
+    ) -> Option<f32> {
+        let at = [pip.x, pip.y];
+        let Some(from) = self.last.replace(at) else {
+            self.furthest = along;
             self.turn = pip.y;
             return None;
         };
-        let step = ((pip.x - x) * (pip.x - x) + (pip.y - y) * (pip.y - y)).sqrt();
+        let [dx, dy] = [at[0] - from[0], at[1] - from[1]];
+        let step = (dx * dx + dy * dy).sqrt();
         self.path += step;
 
         let swing = pip.y - self.turn;
@@ -118,19 +186,18 @@ impl Watch {
             self.turn = pip.y;
         }
 
-        let target = cave.target(passed).0;
-        if pip.x >= target {
-            // The way beyond a missed opening is no way ahead.
-            self.seen.missed += u32::from(!self.missing);
+        if cave.beyond(opening, at) < 0.0 {
+            self.seen.back += u32::from(self.missing);
+            self.missing = false;
+        } else if !self.missing && cave.went_past(opening, from, at) {
+            self.seen.missed += 1;
             self.missing = true;
-            return Some(step);
         }
-        self.seen.back += u32::from(self.missing);
-        self.missing = false;
-        if pip.x > self.furthest {
-            let ahead = pip.x - self.furthest;
-            self.furthest = pip.x;
-            if pip.y > cave.middle(pip.x) {
+        // The way beyond a missed opening is no way ahead.
+        if !self.missing && along > self.furthest {
+            let ahead = along - self.furthest;
+            self.furthest = along;
+            if cave.upper(opening, at, near) {
                 self.seen.high += ahead;
             } else {
                 self.seen.low += ahead;
@@ -141,25 +208,27 @@ impl Watch {
 
     pub fn end(
         mut self,
-        cave: &Cave,
+        cave: &impl Layout,
         pip: &Pip,
-        passed: usize,
-        finished: bool,
-        progress: f32,
+        opening: usize,
+        along: f32,
+        trial: &Trial,
     ) -> Habits {
         // Beyond the finish line there is no opening left to miss.
-        if !finished {
-            self.follow(cave, pip, passed);
-            self.seen.beyond = (pip.x - cave.target(passed).0).max(0.0);
+        if !trial.finished {
+            self.follow(cave, pip, opening, along, &[]);
+            if self.missing {
+                self.seen.beyond = cave.beyond(opening, [pip.x, pip.y]);
+            }
         }
-        let way = cave.finish - cave.start;
-        let ahead = progress * way;
+        let way = cave.way();
+        let ahead = trial.progress * way;
         self.seen.high /= way;
         self.seen.low /= way;
-        self.seen.centred /= (cave.gate_count() + 1) as f32;
+        self.seen.centred /= cave.openings() as f32;
         self.seen.aside = (self.crossed > 0).then(|| self.aside / self.crossed as f32);
         self.seen.detour = (ahead > 0.0).then(|| (self.path - ahead).max(0.0) / ahead.max(SHORT));
-        self.seen.pace = USUAL_SECONDS * TICKS_PER_SECOND as f32 / cave.timeout_ticks() as f32;
+        self.seen.pace = USUAL_SECONDS * TICKS_PER_SECOND as f32 / cave.time_ticks() as f32;
         self.seen
     }
 }

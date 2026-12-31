@@ -253,7 +253,8 @@ export interface Measured {
   right: number
   /** Changes of power. One jet from off to full counts as 1. */
   jumpy: number
-  /** Share of the way that she covered in the upper half of the cave. Waiting there adds nothing. */
+  /** Share of the way that she covered in the upper half of the cave. Waiting there adds nothing.
+   * In a cave made of rooms, the free space around her decides which half it is. */
   high: number | null
   bobs: number
 }

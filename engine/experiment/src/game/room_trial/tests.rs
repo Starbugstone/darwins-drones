@@ -8,6 +8,7 @@ use crate::score::{Score, Terms};
 use crate::Session;
 
 mod autopilot;
+mod habits;
 mod progress;
 
 const PRACTICE: u32 = 0x5000_002a;

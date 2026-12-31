@@ -10,7 +10,7 @@ interface Points {
 }
 
 /** The points that the engine gives for each extra reward. Points per second, change or hop are
- * those of a course with two screens. A longer course spreads them: times 2, divided by its screens. */
+ * those of a course with two screens. Multiply them by `spread` for any other course. */
 export const extraPoints: Record<Extra, Points> = {
   miss: { points: -150, per: 'flight' },
   centre: { points: 150, per: 'flight' },
@@ -25,4 +25,14 @@ export const extraPoints: Record<Extra, Points> = {
   /** Below zero, the lower half pays as much instead. */
   height: { points: 150, per: 'flight' },
   dance: { points: 100, per: 'hop', limit: 600 },
+}
+
+/** Seconds that a flight may take. A cave made of rooms has its own time, within a tenth of this. */
+const seconds = { usual: 18, single: 10, screen: 9, room: 11 }
+
+/** Longer flights spread the points per second, change or hop, so a whole flight weighs the same.
+ * For a cave made of rooms, say "about". */
+export function spread(route?: { screens?: number, rooms?: number }): number {
+  if (route?.rooms) return seconds.usual / (seconds.room * route.rooms)
+  return seconds.usual / (route?.screens ? seconds.screen * route.screens : seconds.single)
 }

@@ -4,7 +4,7 @@ import { oldestThatFlies } from '../../src/bot-store/guest.ts'
 import { longestFrames, longestMs } from '../../src/brain-data/comparison.ts'
 import { dimensions, layout } from '../../src/brain-data/shape.ts'
 import { copy } from '../../src/inspector/copy.ts'
-import { extraPoints } from '../../src/setup/extras.ts'
+import { extraPoints, spread } from '../../src/setup/extras.ts'
 import { labels } from '../../src/setup/labels.ts'
 import { flightRadius } from '../../src/stage/hitbox.ts'
 import { makeCamera } from '../../src/stage/replay.ts'
@@ -102,6 +102,18 @@ describe('values copied from the engine', () => {
     }
     const shown = Object.fromEntries(Object.entries(extraPoints).map(([key, { per: _, ...value }]) => [key, value]))
     expect(shown, `Give the points from ${score}, or the page promises other ones.`).toEqual(expected)
+  })
+
+  it('frontend/src/setup/extras.ts spreads the points over the flight time of the engine', () => {
+    const game = 'engine/experiment/src/game'
+    const usual = engine(`${game}/habits.rs`, /\bconst USUAL_SECONDS: f32 = (\d+)\.0;/g)
+    const single = engine(`${game}.rs`, /\bconst TIMEOUT_TICKS: u32 = (\d+) \* TICKS_PER_SECOND;/g)
+    const screen = engine(`${game}/route.rs`, /\bconst SECONDS_PER_SCREEN: u32 = (\d+);/g)
+    // An engine test compares this one with the caves it draws.
+    const room = engine(`${game}/room_trial/tests/habits.rs`, /\bconst SECONDS_PER_ROOM: f32 = (\d+)\.0;/g)
+    expect([undefined, { screens: 2 }, { screens: 6 }, { rooms: 2 }, { rooms: 6 }].map(spread),
+      `Give the flight times from ${game}, or the page promises other points.`)
+      .toEqual([single, 2 * screen, 6 * screen, 2 * room, 6 * room].map(seconds => usual / seconds))
   })
 
   it.each([['en', /\boff up to ([\d.]+)/], ['fr', /éteint jusqu’à ([\d,]+)/]])('the %s jet text gives the answer that starts a jet', (lang, limit) => {
