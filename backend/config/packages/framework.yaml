@@ -9,3 +9,21 @@ framework:
         Symfony\Component\HttpKernel\Exception\BadRequestHttpException: { log_level: info }
         Symfony\Component\HttpKernel\Exception\NotFoundHttpException: { log_level: info }
         Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException: { log_level: info }
+    validation: { email_validation_mode: html5 }
+    csrf_protection: true
+    session:
+        # The prefix makes browsers refuse this cookie from any other host, and without HTTPS.
+        name: __Host-dd_session
+        handler_id: session.handler.native_file
+        # APP_SHARE_DIR, which outlives a release. So do the counts of the limits below.
+        save_path: '%kernel.share_dir%/sessions'
+        gc_maxlifetime: 43200
+        cookie_path: /
+        cookie_httponly: true
+        cookie_samesite: strict
+        cookie_secure: true
+    # Without locks, requests at the same moment would count as one.
+    lock: flock
+    rate_limiter:
+        sign_up_visitor: { policy: sliding_window, limit: 5, interval: '1 hour' }
+        sign_up_address: { policy: sliding_window, limit: 3, interval: '1 hour' }

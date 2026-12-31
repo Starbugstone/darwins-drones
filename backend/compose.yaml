@@ -15,8 +15,18 @@ services:
   api:
     build: .
     environment:
+      ACCOUNTS_ENABLED: '1'
       APP_SECRET: ${APP_SECRET:?}
-      DATABASE_URL: mysql://drones:${DB_PASSWORD}@db/drones
+      DATABASE_HOST: db
+      DATABASE_NAME: drones
+      DATABASE_USER: drones
+      DATABASE_PASSWORD: ${DB_PASSWORD:?}
+      # Nothing sends mail yet. These only have to be filled in.
+      MAIL_FROM: server@example.test
+      MAIL_HOST: mail.example.test
+      MAIL_PORT: 465
+      MAIL_USER: server@example.test
+      MAIL_PASSWORD: ${DB_PASSWORD:?}
     ports: ['127.0.0.1:${SERVER_PORT:-8787}:80']
     depends_on:
       db: { condition: service_healthy }

@@ -5,12 +5,14 @@ services:
     tmpfs: [/var/lib/mysql]
   api:
     ports: !reset []
-    volumes: ['./tests/leaks.php:/app/public/leaks.php:ro']
+    volumes:
+      - ./tests/leaks.php:/app/public/leaks.php:ro
+      - ./tests/admin-route.php:/app/public/admin-route.php:ro
   # The same server with a database it can't reach.
   offline:
     extends: { file: compose.yaml, service: api }
     ports: !reset []
     depends_on: !reset {}
     environment:
-      DATABASE_URL: mysql://drones:unused@127.0.0.1:1/drones
+      DATABASE_HOST: 127.0.0.1
 volumes: !reset {}

@@ -1,0 +1,106 @@
+<?php
+
+namespace App\Tests;
+
+use App\Settings;
+use PHPUnit\Framework\Attributes\TestWith;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\Dotenv\Dotenv;
+
+final class SettingsTest extends TestCase
+{
+    /** Read by Symfony before it builds the server, so they aren't in the compiled one. */
+    private const EARLY = ['APP_ENV', 'APP_SHARE_DIR'];
+    private const DATABASE = ['DATABASE_HOST' => 'localhost', 'DATABASE_NAME' => 'n', 'DATABASE_USER' => 'u', 'DATABASE_PASSWORD' => 'p'];
+    private const MAIL = ['MAIL_FROM' => 'a@example.test', 'MAIL_HOST' => 'h', 'MAIL_PORT' => '465', 'MAIL_USER' => 'u', 'MAIL_PASSWORD' => 'p'];
+
+    public function testTheExampleListsExactlyTheSettingsThatTheServerReads(): void
+    {
+        $compiled = '';
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(__DIR__.'/../var/cache/prod', \FilesystemIterator::SKIP_DOTS)) as $file) {
+            $compiled .= 'php' === $file->getExtension() ? file_get_contents($file->getPathname()) : '';
+        }
+        preg_match_all("/getEnv\\('(?:\\w+:)*:?(\\w+)'\\)/", $compiled, $found);
+        // Symfony's own options for a server behind a proxy. This one leaves them out.
+        $read = array_filter(array_unique($found[1]), static fn (string $name) => !str_starts_with($name, 'SYMFONY_'));
+        self::assertContains('DATABASE_PASSWORD', $read);
+
+        $names = array_keys(self::example());
+        self::assertEqualsCanonicalizing([...$read, ...self::EARLY], $names, 'Compare .env.example with the settings in config/ and src/.');
+        self::assertEqualsCanonicalizing($names, array_keys((new Dotenv())->parse(file_get_contents(__DIR__.'/../.env'))), 'Give each setting a safe default in .env.');
+    }
+
+    /** The test above only sees what Symfony hands to the server. */
+    public function testTheCodeReadsNoSettingByItself(): void
+    {
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(__DIR__.'/../src', \FilesystemIterator::SKIP_DOTS)) as $file) {
+            self::assertDoesNotMatchRegularExpression('/\bgetenv\(|\$_(?:ENV|SERVER)\b/i', file_get_contents($file->getPathname()), $file->getFilename());
+        }
+    }
+
+    public function testEveryExampleValueThatMustChangeIsRefusedByName(): void
+    {
+        $example = self::example();
+        $must = array_keys(array_filter($example, static fn (string $value) => str_contains($value, 'change-me')));
+        self::assertSame(['APP_SECRET', 'DATABASE_NAME', 'DATABASE_USER', 'DATABASE_PASSWORD', 'MAIL_FROM', 'MAIL_HOST', 'MAIL_USER', 'MAIL_PASSWORD'], $must);
+        self::assertSame('0', $example['ACCOUNTS_ENABLED']);
+
+        // Accounts are off in the example, so its mail settings can wait.
+        [$exit, $text] = self::migrate($example);
+        self::assertSame(1, $exit);
+        self::assertSame(['APP_SECRET', 'DATABASE_NAME', 'DATABASE_USER', 'DATABASE_PASSWORD'], self::named($text));
+        [$exit, $text] = self::migrate(['ACCOUNTS_ENABLED' => '1'] + $example);
+        self::assertSame(1, $exit);
+        self::assertSame($must, self::named($text));
+        self::assertStringNotContainsString('change-me', $text);
+    }
+
+    public function testAReleaseWithGoodSettingsCanStart(): void
+    {
+        self::assertSame(0, self::migrate([])[0]);
+        self::assertSame(0, self::migrate(['ACCOUNTS_ENABLED' => '0', 'MAIL_HOST' => '', 'MAIL_PASSWORD' => ''])[0], 'Closed accounts need no mail.');
+    }
+
+    public function testAFaultNamesTheSettingAndNeverItsValue(): void
+    {
+        $secret = bin2hex(random_bytes(16));
+        self::assertSame([], (new Settings(true, ['APP_SECRET' => $secret] + self::DATABASE, self::MAIL))->faults());
+        self::assertSame(
+            ['DATABASE_NAME is missing.', 'APP_SECRET is too short. Use at least 32 characters.', 'MAIL_PORT is missing.'],
+            (new Settings(true, ['DATABASE_NAME' => ' '] + self::DATABASE + ['APP_SECRET' => substr($secret, 1)], ['MAIL_PORT' => ''] + self::MAIL))->faults(),
+        );
+    }
+
+    /** The owner copies passwords from cPanel into the file as they are. */
+    #[TestWith(['a b#c$d%e%f(g)&h@i:j/k?l=m+n'])]
+    #[TestWith(['"quoted" \\back\\\\slash\\'])]
+    #[TestWith(['${HOME}$(id)`id`;|<>{}[]~^*!,.'])]
+    public function testAPasswordNeedsNoEncoding(string $password): void
+    {
+        self::assertSame($password, (new Dotenv())->parse("DATABASE_PASSWORD='$password'\n")['DATABASE_PASSWORD']);
+    }
+
+    /** @return array<string, string> */
+    private static function example(): array
+    {
+        return (new Dotenv())->parse(file_get_contents(__DIR__.'/../.env.example'));
+    }
+
+    /** Runs the first command of a release, as the deploy controller does. @return array{int, string} */
+    private static function migrate(array $settings): array
+    {
+        unset($settings['APP_SHARE_DIR']); // It starts at a real release.
+        $process = proc_open(['php', 'bin/console', 'doctrine:migrations:migrate', '--no-interaction', '--allow-no-migration'], [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes, __DIR__.'/..', $settings + getenv());
+        $text = stream_get_contents($pipes[1]);
+
+        return [proc_close($process), $text];
+    }
+
+    /** @return list<string> */
+    private static function named(string $text): array
+    {
+        preg_match_all('/([A-Z_]+) still has its example value\./', $text, $found);
+
+        return array_values(array_unique($found[1])); // The console logs the message and also shows it.
+    }
+}

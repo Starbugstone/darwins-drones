@@ -1,0 +1,113 @@
+<?php
+
+namespace App\Tests;
+
+/** One browser profile with its own cookies and its own network address. It talks to the running server. */
+final class Browser
+{
+    public string $email;
+    public string $password;
+    public string $token = '';
+    private \CurlHandle $curl;
+
+    public function __construct(?string $network = null, string $server = 'localhost')
+    {
+        $this->email = 'pilot-'.bin2hex(random_bytes(8)).'@example.test';
+        $this->password = bin2hex(random_bytes(12));
+        $this->curl = curl_init();
+        // Every address in 127.0.0.0/8 is this computer, so each visitor can have one.
+        curl_setopt_array($this->curl, [\CURLOPT_COOKIEFILE => ''] + ('localhost' === $server
+            ? [\CURLOPT_INTERFACE => $network ?? self::network()]
+            : [\CURLOPT_CONNECT_TO => ["localhost:80:$server:80"]]));
+        $this->session();
+    }
+
+    public static function network(): string
+    {
+        return \sprintf('127.%d.%d.%d', random_int(1, 254), random_int(1, 254), random_int(1, 254));
+    }
+
+    /** Signed up, confirmed and signed in. */
+    public static function player(): self
+    {
+        $browser = new self();
+        $browser->signUp();
+        self::confirm($browser->email);
+        $browser->signIn();
+
+        return $browser;
+    }
+
+    /** @return array{int, string} the exit code and what the command says */
+    public static function confirm(string $email): array
+    {
+        return self::command('app:sign-up:confirm', $email);
+    }
+
+    /** @return array{int, string} the exit code and what the command says */
+    public static function command(string ...$words): array
+    {
+        exec('php bin/console '.implode(' ', array_map(escapeshellarg(...), $words)).' 2>&1', $output, $exit);
+
+        return [$exit, implode("\n", $output)];
+    }
+
+    /** The same player on another device. */
+    public function secondDevice(): self
+    {
+        $device = new self();
+        [$device->email, $device->password] = [$this->email, $this->password];
+        $device->signIn();
+
+        return $device;
+    }
+
+    public function credentials(): array
+    {
+        return ['email' => $this->email, 'password' => $this->password];
+    }
+
+    public function signUp(array $changes = []): Reply
+    {
+        return $this->send('POST', '/api/account', $changes + $this->credentials());
+    }
+
+    public function signIn(array $changes = []): Reply
+    {
+        return $this->remember($this->send('POST', '/api/session', $changes + $this->credentials()));
+    }
+
+    public function signOut(): Reply
+    {
+        return $this->remember($this->send('DELETE', '/api/session'));
+    }
+
+    public function session(): Reply
+    {
+        return $this->remember($this->send('GET', '/api/session'));
+    }
+
+    /** @param list<string> $headers */
+    public function send(string $method, string $address, ?array $body = null, array $headers = []): Reply
+    {
+        return Reply::from(...$this->request($method, $address, $body, $headers));
+    }
+
+    /** @return array{\CurlHandle, array<int, mixed>} */
+    public function request(string $method, string $address, ?array $body = null, array $headers = []): array
+    {
+        return [$this->curl, [
+            \CURLOPT_URL => 'http://localhost'.$address,
+            \CURLOPT_CUSTOMREQUEST => $method,
+            \CURLOPT_POSTFIELDS => null === $body ? '' : json_encode($body),
+            \CURLOPT_HTTPHEADER => ['X-CSRF-Token: '.$this->token, 'Content-Type: application/json', ...$headers],
+        ]];
+    }
+
+    private function remember(Reply $reply): Reply
+    {
+        $this->token = $reply->data['csrfToken'] ?? $this->token;
+
+        return $reply;
+    }
+}

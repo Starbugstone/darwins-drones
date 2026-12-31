@@ -3,8 +3,10 @@
 !composer.*
 !config
 !docker
+!migrations
 !phpunit.xml.dist
 !public
 !src
 !tests
 !.env
+!.env.example

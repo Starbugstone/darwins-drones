@@ -5,6 +5,7 @@ namespace App\Tests;
 use App\Http\ApiProblem;
 use App\Http\Fields;
 use App\Http\Gate;
+use App\Http\PlayerFields;
 use App\Http\Problem;
 use App\Kernel;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -25,6 +26,7 @@ use Symfony\Component\HttpKernel\EventListener\RouterListener;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\Routing\RouteCollection;
+use Symfony\Component\Yaml\Yaml;
 
 /**
  * Keeps two promises of docs/monthly-championship.md for every route, including those of later
@@ -58,22 +60,22 @@ final class GateTest extends TestCase
     {
         $routes = array_keys(self::routeCollection()->all());
         self::assertNotEmpty($routes);
-        self::assertEqualsCanonicalizing($routes, array_keys(Fields::ACCEPTED), 'List each route in Fields::ACCEPTED.');
-        self::assertEqualsCanonicalizing($routes, array_keys(Fields::SENT), 'List each route in Fields::SENT.');
+        self::assertEqualsCanonicalizing($routes, array_keys(PlayerFields::ACCEPTED), 'List each route in PlayerFields::ACCEPTED.');
+        self::assertEqualsCanonicalizing($routes, array_keys(PlayerFields::SENT), 'List each route in PlayerFields::SENT.');
     }
 
     /** The other tests try a few names and values. A person has to judge the rest. */
     public function testEveryFieldIsApproved(): void
     {
         $fields = [];
-        foreach (['accepts' => Fields::ACCEPTED, 'sends' => Fields::SENT] as $way => $routes) {
+        foreach (['accepts' => PlayerFields::ACCEPTED, 'sends' => PlayerFields::SENT] as $way => $routes) {
             foreach ($routes as $route => $listed) {
                 foreach (self::inside($listed, null) as $field) {
                     $fields[] = "$route $way ".self::path($field);
                 }
             }
         }
-        self::assertEqualsCanonicalizing(require __DIR__.'/approved-fields.php', $fields, 'Read tests/approved-fields.php before you add a field.');
+        self::assertEqualsCanonicalizing(require __DIR__.'/approved-player-fields.php', $fields, 'Read tests/approved-player-fields.php before you add a field.');
     }
 
     /** The server flies every official attempt itself, so a result from a browser is never read. */
@@ -84,7 +86,7 @@ final class GateTest extends TestCase
         foreach (self::RESULTS as $result) {
             foreach ([$result, ...array_map(static fn ($field) => [$field => $result[$field]], array_keys($result))] as $part) {
                 // By itself, and hidden in each field that the route does accept.
-                array_push($results, $part, ...self::inside(Fields::ACCEPTED[$name], $part));
+                array_push($results, $part, ...self::inside(PlayerFields::ACCEPTED[$name], $part));
             }
         }
         foreach ($results as $result) {
@@ -162,8 +164,8 @@ final class GateTest extends TestCase
                 $answers = [
                     [$field => $value],
                     ['error' => ['code' => 'not_found', $field => $value]],
-                    ...self::inside(Fields::SENT[$name], [$field => $value]),
-                    ...self::inside(Fields::SENT[$name], $value),
+                    ...self::inside(PlayerFields::SENT[$name], [$field => $value]),
+                    ...self::inside(PlayerFields::SENT[$name], $value),
                 ];
                 foreach ($answers as $answer) {
                     foreach ([200, 404, 500] as $status) {
@@ -218,6 +220,24 @@ final class GateTest extends TestCase
         self::assertSame([], $log);
     }
 
+    public function testOnlyTheSessionCookieLeaves(): void
+    {
+        $name = Yaml::parseFile(__DIR__.'/../config/packages/framework.yaml', Yaml::PARSE_CONSTANT)['framework']['session']['name'];
+        $answer = new JsonResponse(['status' => 'ok']);
+        $answer->headers->setCookie(new Cookie($name, 'kept'));
+        $answer->headers->setCookie(new Cookie('seed', 'a1b2'));
+        $cookies = self::send($answer, 'api_health')[0]->headers->getCookies();
+        self::assertSame(['kept'], array_map(static fn (Cookie $cookie) => $cookie->getValue(), $cookies));
+    }
+
+    public function testOnlyALimitSaysHowLongToWaitAndOnlyInSeconds(): void
+    {
+        $header = static fn (Problem $problem, string $wait) => self::send(new JsonResponse($problem->body(), $problem->status(), ['Retry-After' => $wait]), 'api_health')[0]->headers->get('Retry-After');
+        self::assertSame('60', $header(Problem::TooManyAttempts, '60'));
+        self::assertNull($header(Problem::TooManyAttempts, 'a1b2'));
+        self::assertNull($header(Problem::Unavailable, '60'));
+    }
+
     public function testAnAnswerWithoutFieldsStaysAnObject(): void
     {
         [$sent] = self::send(JsonResponse::fromJsonString('{}'), 'api_health');
@@ -229,6 +249,9 @@ final class GateTest extends TestCase
     #[TestWith(['{"seed":"a1b2"}', 500])]
     public function testHeadIsCheckedLikeGet(string $body, int $status): void
     {
+        if (500 === $status) {
+            $this->expectErrorLog();
+        }
         $kernel = self::kernel();
         $request = Request::create('/api/health', 'HEAD');
         $request->attributes->set('_route', 'api_health');

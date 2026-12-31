@@ -1,0 +1,22 @@
+security:
+    password_hashers:
+        App\Entity\Player: auto
+    providers:
+        players:
+            entity: { class: App\Entity\Player }
+    firewalls:
+        api:
+            lazy: true
+            json_login:
+                check_path: api_sign_in
+                username_path: email
+                password_path: password
+                failure_handler: App\Http\JsonAuthentication
+            # For one address and visitor. A visitor gets five times as many over all addresses.
+            login_throttling: { max_attempts: 5, interval: '1 minute' }
+            logout: { path: api_sign_out }
+            entry_point: App\Http\JsonAuthentication
+            access_denied_handler: App\Http\JsonAuthentication
+    access_control:
+        # Every admin route goes below this address. There is none yet.
+        - { path: '^/api/admin(?:/|$)', roles: ROLE_ADMIN }

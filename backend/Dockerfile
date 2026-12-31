@@ -10,6 +10,8 @@ FROM php:8.3.38-apache@sha256:358bdcd2649e07dd0a5f77e0e2790d55665685c313c138e9d3
 RUN docker-php-ext-install pdo_mysql && a2enmod headers rewrite
 COPY docker/php.ini /usr/local/etc/php/conf.d/server.ini
 COPY docker/apache.conf /etc/apache2/sites-available/000-default.conf
+# A real release shares this folder with the ones before and after it.
+ENV APP_SHARE_DIR=/app/var/share
 WORKDIR /app
 COPY --from=vendor /app/vendor vendor
 COPY . .

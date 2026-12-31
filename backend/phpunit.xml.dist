@@ -6,13 +6,14 @@
          failOnWarning="true"
          failOnRisky="true"
          colors="true">
-    <php>
-        <!-- Some tests cause an error on purpose. -->
-        <ini name="error_log" value="/dev/null"/>
-    </php>
     <testsuites>
-        <testsuite name="api">
+        <!-- bin/local test runs both at the same time. A new test class joins the second one by itself. -->
+        <testsuite name="accounts">
+            <file>tests/AccountsTest.php</file>
+        </testsuite>
+        <testsuite name="others">
             <directory>tests</directory>
+            <exclude>tests/AccountsTest.php</exclude>
         </testsuite>
     </testsuites>
 </phpunit>

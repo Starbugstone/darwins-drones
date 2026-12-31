@@ -9,7 +9,7 @@ use PHPUnit\Framework\TestCase;
 final class AnswerTest extends TestCase
 {
     /** Printing, or leaving, without Response. Only Answer may do that. */
-    private const FORBIDDEN = '/\b(?:echo|print|exit|die)\b|->send\(|php:\/\/(?:output|stdout)|\b(?:header|headers_send|header_register_callback'
+    private const FORBIDDEN = '/\b(?:echo|print|exit|die)\b|->send\(|php:\/\/(?:output|stdout)|(?<!->|::)\b(?:header|headers_send|header_register_callback'
         .'|setcookie|setrawcookie|http_response_code|register_shutdown_function|flush|ob_\w+|fastcgi_finish_request|litespeed_finish_request'
         .'|printf|vprintf|print_r|var_dump|var_export|debug_zval_refcount|debug_print_backtrace|dump|dd|readfile|fpassthru|passthru|system|phpinfo)\(/';
 

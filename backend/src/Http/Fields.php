@@ -3,31 +3,14 @@
 namespace App\Http;
 
 /**
- * Every field the server accepts and sends, by route. Gate refuses anything else.
+ * Compares fields with a list of what may pass. PlayerFields has the list.
  *
- * Two rules of the monthly challenge live here. See docs/monthly-championship.md.
- *  - Official attempts run on the server only. Never accept a flight result, such as a time,
- *    HP, gates or a finish.
- *  - The cave stays secret. Never send its seed, shape or positions.
- * So a new field also needs a line in tests/approved-fields.php.
- *
- * A field is a pattern that its whole text must match, or a list of further fields. Numbers can't
- * pass yet. The first release that needs one has to say here which values it may have.
+ * A field is a pattern that its whole text must match, or a set of further fields. Numbers and
+ * lists can't pass yet. The first release that needs one has to say here which values it may have.
  * Any field may be missing or null. A route that can't do without one has to check that itself.
  */
 final class Fields
 {
-    /** Read from the address of a GET request, and from the JSON body of any other. Values in the path count too. */
-    public const ACCEPTED = [
-        // The deploy controller sends a new value each time, so that no cache answers instead.
-        'api_health' => ['check' => '[a-f0-9]{1,64}'],
-    ];
-
-    /** Errors have one form for every route. See Problem. */
-    public const SENT = [
-        'api_health' => ['status' => 'ok'],
-    ];
-
     /**
      * What doesn't fit the list, or null.
      *
