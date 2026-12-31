@@ -367,6 +367,8 @@ An older game refuses a container 4 save in the same way. A container 4 save
 with any other rule number fails with `incompatible Pip checkpoint rules`. That is what happens
 to a bot that learned to fly with gravity, under motion 6. Earlier games and
 drafts used 1 to 6 for motion and 1 to 5 for rewards.
+The rule numbers count before the course is read, so a save with a course
+from a newer game gets the same answer.
 Invalid headers, lengths, checksums, or pilot values also cause errors.
 Keep rejected bytes for a compatible build or restore a known good save.
 

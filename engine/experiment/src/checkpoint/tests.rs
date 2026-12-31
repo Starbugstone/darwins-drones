@@ -846,6 +846,47 @@ fn all_readers_reject_incompatible_versions_rules_and_same_length_layouts() {
 }
 
 #[test]
+fn a_course_from_a_newer_game_is_refused_by_its_rules_before_it_is_read() {
+    let mut config = plan("random", 10);
+    config["route"] = json!({"version":4,"seed":7,"screens":2});
+    let mut run = Session::new(&config.to_string(), 9).unwrap();
+    run.advance_with(16, play);
+    let saved = run.checkpoint().unwrap();
+    // The page shows its clear message only for an error that starts like this.
+    let refused = |bytes: &[u8], start: &str| {
+        reject_all(bytes, start);
+        assert!(Session::resume(bytes).err().unwrap().starts_with(start));
+    };
+    let unreadable = [
+        json!({"version":5,"seed":7,"rooms":3}),
+        json!({"version":5,"seed":7,"rooms":2,"plan":[{"kind":"shaft-up"}]}),
+        json!({"version":4,"seed":7,"screens":2,"picks":"new"}),
+        json!("new"),
+    ];
+    for route in unreadable {
+        let newer = edit_header(&saved, |h| {
+            h["rules"]["generator"] = json!(5);
+            h["route"] = route.clone();
+        });
+        refused(&newer, "incompatible Pip checkpoint rules");
+        let other = edit_header(&saved, |h| {
+            h["build"] = json!("dd-experiment@0.2.0");
+            h["route"] = route.clone();
+        });
+        refused(&other, "incompatible Pip checkpoint build");
+        // With the rules of this game, such a route is only damage.
+        let damaged = edit_header(&saved, |h| h["route"] = route);
+        refused(&damaged, "invalid checkpoint header");
+    }
+    let extended = edit_header(&saved, |h| h["rules"]["wind"] = json!(1));
+    refused(&extended, "incompatible Pip checkpoint rules");
+    let extra = edit_header(&saved, |h| h["wind"] = json!(1));
+    refused(&extra, "invalid checkpoint header");
+    let positional = edit_header(&saved, |h| h["rules"] = json!([6, 2, 4]));
+    refused(&positional, "invalid checkpoint header");
+}
+
+#[test]
 fn header_budget_includes_eight_full_hazard_sections() {
     // Exercise the codec bound independently of the game's section limit.
     let mut run = Session::new(&plan("random", 10).to_string(), u32::MAX).unwrap();

@@ -3,6 +3,7 @@
 
 use dd_neural::Network;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::{
     game::{CourseSection, Route},
@@ -45,6 +46,10 @@ fn rules_for(route: Option<&Route>) -> Rules {
         },
     }
 }
+
+// Every generator that `rules_for` can name.
+const GENERATORS: [u8; 2] = [3, 4];
+const INCOMPATIBLE_RULES: &str = "incompatible Pip checkpoint rules, input order or pilot layout";
 
 #[derive(Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -95,21 +100,35 @@ struct Header {
 }
 
 impl Header {
+    // Compare the build and the rules before reading anything else. A newer game
+    // can save a course that this one has no fields for, and the page explains
+    // such a save only if it is called incompatible.
     fn parse(metadata: &[u8]) -> Result<Self, String> {
-        if !plan_object(metadata)?["rules"].is_object() {
-            return Err("rules must be an object".into());
-        }
-        serde_json::from_slice(metadata).map_err(|e| e.to_string())
-    }
-
-    fn config(&self) -> Result<Config, String> {
-        if self.build != GAME_BUILD {
+        let invalid = |e: String| format!("invalid checkpoint header: {e}");
+        let raw: Value = serde_json::from_slice(metadata).map_err(|e| invalid(e.to_string()))?;
+        if raw["build"].as_str().is_some_and(|b| b != GAME_BUILD) {
             return Err(format!(
                 "incompatible Pip checkpoint build, expected {GAME_BUILD}"
             ));
         }
+        if !raw["rules"].is_object() {
+            return Err(invalid("rules must be an object".into()));
+        }
+        let known = Rules::deserialize(&raw["rules"]).is_ok_and(|rules| {
+            GENERATORS
+                .into_iter()
+                .any(|generator| rules == Rules { generator, ..RULES })
+        });
+        if !known {
+            return Err(INCOMPATIBLE_RULES.into());
+        }
+        plan_object(metadata).map_err(invalid)?;
+        serde_json::from_slice(metadata).map_err(|e| invalid(e.to_string()))
+    }
+
+    fn config(&self) -> Result<Config, String> {
         if self.rules != rules_for(self.route.as_ref()) {
-            return Err("incompatible Pip checkpoint rules, input order or pilot layout".into());
+            return Err(INCOMPATIBLE_RULES.into());
         }
         Config {
             population: self.population,
@@ -200,8 +219,7 @@ impl<'a> Checkpoint<'a> {
         let (metadata, rest) = rest
             .split_at_checked(len)
             .ok_or("truncated checkpoint header")?;
-        let header =
-            Header::parse(metadata).map_err(|e| format!("invalid checkpoint header: {e}"))?;
+        let header = Header::parse(metadata)?;
         let config = header.config()?;
         if !(1..=config.generations).contains(&header.generation) {
             return Err("checkpoint generation out of range".into());
