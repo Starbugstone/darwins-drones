@@ -212,13 +212,13 @@ While accounts are open, players read and delete their data themselves. For some
    ```bash
    (cd "$project_root/current" && "$project_php" bin/console app:player:data)
    ```
-2. **Look at the address.** If it holds anything other than letters, digits and `.` `_` `-` `+` `@`, stop, and ask whoever helps you. The Terminal can take some characters for a command. Otherwise, type the address when it asks for it. You then see everything that the player would get on the account page, and below it a number of six digits. Note the number, then press Enter twice. Nothing has changed yet.
+2. **Look at the address.** If it holds anything other than letters, digits and `.` `_` `-` `+` `@`, stop, and ask whoever helps you. The Terminal can take some characters for a command. Otherwise, type the address when it asks for it. You then see everything that the player would get on the account page, except the brains of the bots that they sent to a race. Below it is a number of six digits. Note the number, then press Enter twice. Nothing has changed yet.
 3. **Make sure that it's really them.** Anyone can write an email in someone else's name, even one that looks like an answer to yours. So write a new email to the address of the account, and never use "Reply". Ask them to answer with "yes" and the number if they want this. Tell the number to nobody else.
    - **Go on only if they say yes and wrote the right number themselves.** Many mail programs put a copy of your own email below the answer. The number in that copy doesn't count.
    - **If they say no, do nothing.** Someone else asked in their name, so don't answer that person either.
    - If they can't read that mailbox anymore, do nothing, and ask whoever helps you.
 4. Do steps 1 and 2 again, but stop when you see the number. It's still the same.
-5. **If they want to read it,** copy everything from the first `{` to the last `}` into another new email to the address of the account. Don't use "Reply" here either, because it could go to someone else. Then press Enter.
+5. **If they want to read it,** copy everything from the first `{` to the last `}` into another new email to the address of the account. Don't use "Reply" here either, because it could go to someone else. Then press Enter. If they also want the brains of their bots, only the download on the account page has those. Someone who can't sign in needs a new password first. If accounts are closed, ask whoever helps you.
 6. **If they want it deleted,** type `delete` and the address, such as `delete pip@example.com`. This can't be undone.
 7. It asks for the next address. Press Enter to stop.
 

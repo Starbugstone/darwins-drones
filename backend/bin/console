@@ -7,6 +7,7 @@ use Symfony\Bundle\FrameworkBundle\Console\Application;
 
 // The same as in public/index.php.
 ini_set('zend.exception_ignore_args', '1');
+ini_set('serialize_precision', '-1');
 date_default_timezone_set('UTC');
 
 require_once dirname(__DIR__).'/src/SettingsFile.php';

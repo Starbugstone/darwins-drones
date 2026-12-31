@@ -4,10 +4,14 @@ namespace App;
 
 use App\Account\NewPasswords;
 use App\Account\SignUps;
+use App\Challenge\Attempts;
 use Symfony\Component\Cache\PruneableInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
-/** Deletes what nobody needs anymore. All of it is about players or visitors, so it goes while accounts are closed too. */
+/**
+ * Deletes what nobody needs anymore, and settles the questions of a race that is over. All of it is about players or
+ * visitors, so it happens while accounts are closed too.
+ */
 final class Cleanup
 {
     private const EVERY = 3600;
@@ -15,6 +19,7 @@ final class Cleanup
     public function __construct(
         private readonly SignUps $signUps,
         private readonly NewPasswords $newPasswords,
+        private readonly Attempts $attempts,
         private readonly Site $site,
         #[Autowire(service: 'cache.rate_limiter')] private readonly PruneableInterface $limits,
         #[Autowire('%app.session_lifetime%')] private readonly int $sessionLifetime,
@@ -25,6 +30,8 @@ final class Cleanup
     {
         $this->signUps->removeOld();
         $this->newPasswords->removeUseless();
+        $this->attempts->answerForTheAbsent();
+        $this->attempts->removeOld();
         // The rest looks at every file.
         $done = "{$this->site->shared}/cleaned";
         if (@filemtime($done) > time() - self::EVERY) {

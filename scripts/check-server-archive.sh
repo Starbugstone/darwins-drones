@@ -25,7 +25,7 @@ for file in .env bin/console composer.json public/.htaccess public/index.php ven
   grep -qxF "./$file" <<< "$names" || refuse contents "$file is missing."
 done
 # These are the only settings with a default. The line itself can hold a secret, so show just its name.
-odd=$(tar -xOf "$archive" ./.env | grep -vE '^(#.*|[A-Z_]+=|APP_ENV=prod|ACCOUNTS_ENABLED=0|EMAILS_PER_HOUR=50)?$' | sed -E 's/^([A-Za-z0-9_]+)=.*/\1/; t; s/.*/(a line without a name)/' || true)
+odd=$(tar -xOf "$archive" ./.env | grep -vE '^(#.*|[A-Z_]+=|APP_ENV=prod|ACCOUNTS_ENABLED=0|CHALLENGE_ENABLED=0|EMAILS_PER_HOUR=50)?$' | sed -E 's/^([A-Za-z0-9_]+)=.*/\1/; t; s/.*/(a line without a name)/' || true)
 [[ -z "$odd" ]] || refuse 'value in .env' "$odd"
 
 # About twice today's 4,100 files and 20 MB. Raise a limit in the pull request that needs it.

@@ -45,7 +45,7 @@ final class SettingsTest extends TestCase
         $example = self::example();
         $must = array_keys(array_filter($example, static fn (string $value) => str_contains($value, 'change-me')));
         self::assertSame(['APP_SECRET', 'DATABASE_NAME', 'DATABASE_USER', 'DATABASE_PASSWORD', 'MAIL_FROM', 'MAIL_HOST', 'MAIL_USER', 'MAIL_PASSWORD'], $must);
-        self::assertSame('0', $example['ACCOUNTS_ENABLED']);
+        self::assertSame(['0', '0'], [$example['ACCOUNTS_ENABLED'], $example['CHALLENGE_ENABLED']]);
 
         // Accounts are off in the example, so its mail settings can wait.
         [$exit, $text] = self::migrate($example);
@@ -110,11 +110,15 @@ final class SettingsTest extends TestCase
     #[TestWith(['-1'])]
     #[TestWith(['O'])]
     #[TestWith([''])]
-    public function testOnlyZeroAndOneSayWhetherAccountsAreOpen(string $value): void
+    public function testOnlyZeroAndOneSayWhatIsOpen(string $value): void
     {
-        $settings = new Settings('prod', false, $value, ['APP_SECRET' => bin2hex(random_bytes(16))] + self::DATABASE, self::MAIL, new Site('/app'));
-        self::assertFalse($settings->accountsEnabled);
+        $always = ['APP_SECRET' => bin2hex(random_bytes(16))] + self::DATABASE;
+        $settings = new Settings('prod', false, $value, $always, self::MAIL, new Site('/app'), '1');
+        self::assertSame([false, false], [$settings->accountsEnabled, $settings->challengeEnabled]);
         self::assertSame(['ACCOUNTS_ENABLED must be 0 or 1.'], $settings->faults());
+        $settings = new Settings('prod', false, '1', $always, self::MAIL, new Site('/app'), $value);
+        self::assertSame([true, false], [$settings->accountsEnabled, $settings->challengeEnabled]);
+        self::assertSame(['CHALLENGE_ENABLED must be 0 or 1.'], $settings->faults());
     }
 
     public function testTheFilesOfThisRepositoryHoldNoTypingMistake(): void

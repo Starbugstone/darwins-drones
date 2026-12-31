@@ -402,6 +402,7 @@ final class AccountsTest extends TestCase
     {
         foreach (['.env', '.env.example'] as $file) {
             self::assertStringContainsString("\nACCOUNTS_ENABLED=0\n", file_get_contents(__DIR__.'/../'.$file), $file);
+            self::assertStringContainsString("\nCHALLENGE_ENABLED=0\n", file_get_contents(__DIR__.'/../'.$file), $file);
         }
         self::with(['ACCOUNTS_ENABLED' => '0'], static function (): void {
             foreach ([...GateTest::routes(), 'missing' => ['', 'GET', '/api/missing']] as $name => [$route, $method, $address]) {
