@@ -82,7 +82,7 @@ In **Compare**, the baseline is **First champion · Gen 1** for a new bot or **P
 
 Pip's portrait reacts to events in the flight you are watching. [Read her reactions and set the sound](pip-reactions.md).
 
-The [replay cave](first-run.md#compare-the-test-flights) is separate from the eight test caves. Replays never affect selection.
+The [replay cave](first-run.md#compare-the-test-flights) is separate from the eight test caves. Replays never affect selection. At the end of a level, a [final exam](evolution.md#the-final-exam) in 16 more caves picks the champion.
 
 ## Plan your next run
 

@@ -106,7 +106,7 @@ You train [one bot](bot-memory.md#one-bot-without-an-account) without an account
 ## Compare the test flights
 
 1. In **Results**, select **Open the full record**. Under **Generation 1 training**, open **Fresh start · 0 prior generations**. All 256 pilots started with random weights. **Finishes / attempts** counts 768 attempts across three shared caves, even with group graphics off.
-2. Return to **Training** and choose **Compare flights**. In **Results**, under **Same unseen cave**, find **First champion · Gen 1** and **Latest champion · Gen 10**. The first champion scored highest among all 256 starting pilots. It can differ from the first pilot in **Group**.
+2. Return to **Training** and choose **Compare flights**. In **Results**, under **Same unseen cave**, find **First champion · Gen 1** and **Latest champion · Gen 10**. The first champion scored highest among all 256 starting pilots. The latest one won the [final exam](evolution.md#the-final-exam) that ends each level. It can differ from the first pilot in **Group**.
 3. Set **Playback speed** to **0.5×**. If playback is paused, select **Play flight**. If it has ended, select **Replay flight**. Check the frame rate during playback.
 4. With **Trails** on, follow the dashed line for the first champion and the solid line for the latest. The cave scrolls one section per screen. If the champions drift apart, select the map button, **Whole cave**, to see both in a fixed view.
 5. Select **Follow** for a close view of the latest champion. The inset shows both positions. **Screen 2/2** locates the latest champion on the second screen, even if it missed the checkpoint.
@@ -120,7 +120,7 @@ When the game switches to 2D automatically, the box stays clear and the status r
 
 ## Check for improvement on fresh caves
 
-1. Open Nova's **Record** page. Under **Training scores**, open **Results by generation**. Compare **Best** and **Median** in generations 1 and 10. **Score breakdown** shows the latest champion's rewards and penalties across three training caves.
+1. Open Nova's **Record** page. Under **Training scores**, open **Results by generation**. Compare **Best** and **Median** in generations 1 and 10. **Score breakdown** shows the rewards and penalties behind the best training score, across three training caves.
 2. In **Champion comparison**, compare **First** and **Latest** on the same eight test caves. These exclude the replay cave. **Mean progress** and **Mean HP left** include failures. Read **Finish rate** alongside **Median finish time**, which counts only finishes.
 3. Under **Latest validation · Generation 10**, compare **Mean progress** on three fresh caves. **Starting population** covers 768 attempts. **First champion · Gen 1** and **Champion · Gen 10** each cover three.
 
@@ -137,7 +137,7 @@ Always read a finish rate with its count. For one finish in 768 flights, the bot
 
 **Results** shows the eight-cave comparison under **Test caves**. Reloading the page, starting or resuming a level, or starting over with another bot clears it. More training can record a new one.
 
-Tests and validation do not affect pilot selection. If neither champion finishes, compare **Mean progress**. [Results can vary between runs](results.md).
+These tests and validation do not affect pilot selection. If neither champion finishes, compare **Mean progress**. [Results can vary between runs](results.md).
 
 ## Try a negative reward multiplier
 

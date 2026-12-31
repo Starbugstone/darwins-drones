@@ -44,7 +44,7 @@ A flight that runs out of time ends without a mark. If a short timeline has no r
 
 A **+** marks an event that earns points under that flight's reward settings. A **−** marks an event that costs points. Changing the settings for your next level leaves the current recording's signs alone.
 
-The sign gives the direction only. The game doesn't show the points for a single event. **Score breakdown**, on your bot's **Record** page, shows [the points](evolution.md#how-a-cave-contributes-to-the-score) for the latest champion, averaged over three training caves. She may not be the pilot you are watching. If you set a multiplier to zero, its events have no sign.
+The sign gives the direction only. The game doesn't show the points for a single event. **Score breakdown**, on your bot's **Record** page, shows [the points](evolution.md#how-a-cave-contributes-to-the-score) behind the best training score, averaged over three training caves. That pilot may not be the one you are watching. If you set a multiplier to zero, its events have no sign.
 
 In **Compare**, Pip looks happy at progress and checkpoints, proud at the finish, sad after damage or at zero HP, and tired when time runs out. These expressions describe the flight, not a score.
 

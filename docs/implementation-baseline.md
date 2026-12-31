@@ -89,6 +89,7 @@ Use Float32 values. Feed the 32 inputs through a 24-unit dense layer, a gated re
 | Fresh random pilots | 5% per generation |
 | Training | Three fresh random courses per generation, shared by every pilot in that generation |
 | Validation | Every ten generations on separate courses, excluded from parent selection |
+| Final exam | After the last generation, the 16 best pilots fly 16 fresh courses. The player's own rewards pick the champion. Added on 31 December 2026. |
 
 Retain at least one elite and introduce at least one fresh pilot at the smallest population. Benchmark the mutation schedule and record the rounding policy. Aggregate results only after every pilot has finished its assigned trials.
 

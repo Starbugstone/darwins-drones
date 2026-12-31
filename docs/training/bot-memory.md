@@ -149,7 +149,7 @@ The game uses separate `localStorage` keys for the profile, display choices, sou
 | --- | --- |
 | Current checkpoint | The full ranked population with each pilot's weights and mutation strength. The checkpoint includes the level plan, training seed, generation, whether the level inherited parents and the random generator state for [evolution](evolution.md). Scrolling plans also keep the route seed, length and any custom choices and edits. |
 | Bot details | ID, name, look, revision, update time, checkpoint size, plan, seed, level and lifetime generation counts, completion status, and current level history. |
-| Generation history | Generation number, evaluated count, population size, completion status, training flight time, and summaries of scores, rewards, completion, progress, and health. Every tenth generation also stores validation seeds and statistics for the starting population and each tested champion. |
+| Generation history | Generation number, evaluated count, population size, completion status, training flight time, and summaries of scores, rewards, completion, progress, and health. Every tenth generation also stores validation seeds and statistics for the starting population and each tested champion. The last one also stores how many caves the winner of the [final exam](evolution.md#the-final-exam) finished. |
 | Earlier levels | The previous level's last saved details and summaries, without a restorable population. |
 
 With 256 pilots, the weights alone take 6,848,512 bytes at 6,688 four-byte weights per pilot. Compact summaries let the chart grow without storing another population for every generation. The tab keeps checkpoint bytes for your active bot only. It knows older bots by their details alone.

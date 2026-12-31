@@ -220,7 +220,8 @@ The [seed schedule](src/evolution.rs) uses separate SplitMix64 streams for
 reproduction and four cave sets. Each cave seed carries its domain in the
 top four bits. Within a domain, collisions advance to the next unused value.
 
-Only the three shared training caves per generation determine rank. The
+The three shared training caves per generation determine rank. Only the
+[final exam](#final-exam) can change it afterwards. The
 session ranks pilots by mean score after all trials, breaking ties by earlier
 slot. Each new generation keeps the top 5% and adds 5% fresh pilots. Both
 counts round to nearest, halves up, with at least one each. At 256 pilots,
@@ -239,7 +240,8 @@ draw. All normal draws, including `Z`, use the Box-Muller method.
 and stops at the first generation boundary. Every reply includes `population`,
 completed `generation` count, `evaluated` pilots in the current generation,
 and `done`. At a boundary, `evaluated` resets to zero. A zero count or a call
-after completion returns only these fields.
+after completion returns only these fields. The reply that sets `done` comes
+before the [final exam](#final-exam).
 
 `set_visible(count: u32)` caps the request at the population. Slot 0 fixes
 the count for that generation. Zero skips live tracks and intermediate
@@ -280,6 +282,24 @@ Their slots are `0, 23, 46, 69, 92, 115, 139, 162, 185, 208, 231, 255`.
 Single-room samples omit `pilots`. The same settings show only unchanged
 pilots because the first 13 slots keep the previous leaders.
 
+### Final exam
+
+The reply that ends the last generation is `done` and carries
+`exam: { pilots: 16, caves: 16, flown: 0 }`. Its champion can be saved, so
+a caller may stop there. Each further `advance` with a count above zero flies
+one of the 16 best pilots through all 16 exam caves and adds one to `flown`,
+starting with the champion. These replies have no `summary`.
+
+The last one also has `finishes`, the winner's finished caves. The
+best [score](src/score.rs) over the 16 caves wins, with the plan's own weights.
+A tie keeps the earlier rank. If the winner isn't the champion of the last
+generation, she moves to the front of the ranking and this reply has a new
+`comparison`. In a generation that has one, `validation` comes again too, with
+her results.
+
+`checkpoint()` keeps the old ranking until that last reply. The format has no
+field for the exam, and a restored plan that is complete never takes one.
+
 ### Generation results
 
 | Seed domain | Report fields | Flights counted |
@@ -288,6 +308,7 @@ pilots because the first 13 slots keep the previous leaders.
 | 2. Validation | `validation.seeds`, `validation.initial`, and `validation.champions` every tenth generation | Three fresh caves shared by all frozen pilots. `initial` pools `3 × population` flights. Each champion flies three. |
 | 3. Replay | `comparison.seed`, `comparison.early`, and `comparison.latest` | One shared fixed cave, excluded from test statistics. |
 | 4. Test | `comparison.earlyStats` and `comparison.latestStats` | Eight other fixed caves per champion. |
+| 5. Exam | `exam.finishes` | 16 fresh caves for each of the 16 best pilots, after the last generation. |
 
 `summary.best` and `summary.median` describe pilot scores. `summary.terms`
 gives the winner's signed contributions. `summary.simulatedMs` sums the rounded

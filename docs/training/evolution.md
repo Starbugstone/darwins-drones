@@ -15,7 +15,7 @@ The [network](neural-network.md#one-decision) draws no random numbers during a t
 ```mermaid
 flowchart TD
 	accTitle: How one generation of 256 pilots produces the next
-	accDescr: All 256 pilots try the same three fresh caves. Eight reward multipliers affect the mean training score. Rank determines the 13 elites and tournament winners for 230 copies. Another 13 pilots start fresh. Separate evaluation results never feed back into selection.
+	accDescr: All 256 pilots try the same three fresh caves. Eight reward multipliers affect the mean training score. Rank determines the 13 elites and tournament winners for 230 copies. Another 13 pilots start fresh. Validation and comparison never feed back into selection.
 	P["256 pilots"] -->|3 shared caves each| T["768 trials"]
 	T -->|8 reward multipliers| S["Mean score per pilot"]
 	S --> R["Rank all 256 pilots"]
@@ -26,15 +26,44 @@ flowchart TD
 	F -->|Next generation| P
 ```
 
-*Figure 1. Rank all 256 pilots by mean score on three fresh caves. Keep the top 13 unchanged, mutate 230 copies of tournament winners and add 13 fresh pilots. Validation and comparison never affect rank.*
+*Figure 1. Rank all 256 pilots by mean score on three fresh caves. Keep the top 13 unchanged, mutate 230 copies of tournament winners and add 13 fresh pilots. Validation and comparison never affect rank. After the last generation, the [final exam](#the-final-exam) can change who comes first.*
 
-`Caves::new` draws three fresh practice seeds per generation. All pilots in that generation face the same three caves. Separate random streams keep reproduction independent of the cave schedule. The four sets of seeds for training, validation, replay, and comparison statistics cannot overlap within a session.
+`Caves::new` draws three fresh practice seeds per generation. All pilots in that generation face the same three caves. Separate random streams keep reproduction independent of the cave schedule. The five sets of seeds for training, validation, replay, comparison statistics, and the final exam cannot overlap within a session.
 
 `Session` in `engine/experiment/src/lib.rs` ranks the population once every pilot has completed all three trials. The highest mean score wins. A stable sort keeps the earlier slot first when the full `f64` totals tie. Two scores that look equal after rounding can still rank differently. A pilot cannot become a parent during its own generation.
 
 The player influences selection through the course plan and the seven [reward multipliers](#what-a-reward-preset-changes) on the page. The game measures progress, crossings, health, and time during each trial. The score uses those outcomes after the trial. A pilot never receives its score as an input.
 
-Validation, replay, and the eight held-out test caves measure frozen pilots. None contributes points, changes a parent, or stops training early. The plan ends after its chosen generation count unless the player stops it.
+Validation, replay, and the eight held-out test caves measure frozen pilots. None contributes points, changes a parent, or stops training early. The plan ends after its chosen generation count and the final exam, unless the player stops it.
+
+## The final exam
+
+Three caves decide each generation, and that leaves much to luck. A pilot can come first because she took a risk that happened to pay off. So after the last generation, its 16 best pilots all fly 16 new caves of the same course. The one with the best score becomes the champion. A tie keeps the pilot who ranked higher in training. The champion of the last generation always takes part.
+
+- **The player's rewards decide here too.** The exam uses the same [score](#how-a-cave-contributes-to-the-score) as training. A player who wants an unhurt Pip gets the pilot who did that best in 16 caves.
+- **The winner moves to the front of the saved ranking.** She is the champion in **Compare** and **Brain**, and the first pilot of the next level. Everyone she passes drops one place.
+- **An unfinished exam loses nothing.** The game saves the last generation before the exam starts. If the player stops it, closes the page, or the exam fails, the champion of the last generation stays. The level is complete either way, so a reload doesn't start the exam again.
+- **The seeds are practice seeds of their own.** The exam never uses a cave from training, validation, or the comparison.
+
+The dock shows a short line during the exam. Afterwards it says how many of the 16 caves the champion finished. A phone shows that count under **Results**. Read it with care. It belongs to the best of 16 pilots in exactly these caves, so it is usually higher than her finish rate elsewhere. The [test caves](#what-the-results-measure) stay the fair comparison with generation 1.
+
+The exam is `engine/experiment/src/exam.rs`. It flies 256 trials, a third of what a generation of 256 pilots flies.
+
+### What the exam changes
+
+Seven bots trained through **Open chamber**, **Gentle turns**, and **Fully random** in that order, with 256 pilots and two screens. The session seeds were 1031, 2027, 3041, 4051, 5077, 6089, and 7001. The last three columns show how often a level's champion finished 64 caves that nobody trained on or saw in an exam. Each average comes with its standard error over the seven bots.
+
+| Course, in order | Generations | Never an exam | Exam after this level only | Exam after every level |
+| --- | ---: | ---: | ---: | ---: |
+| **Open chamber** | 10 | 71% ± 6 | 93% ± 2 | 93% ± 2 |
+| **Gentle turns** | 10 | 59% ± 6 | 81% ± 7 | 95% ± 2 |
+| **Fully random** | 20 | 34% ± 5 | 41% ± 6 | 49% ± 7 |
+
+- **It chooses better, and that lasts.** On the first two courses, an exam after every level helped 13 of 14 times and changed nothing once. On **Fully random** it helped five of seven bots, and two did worse.
+- **It can't create skill.** On **Fully random** the best of the 16 pilots finished about half of the unseen caves. Only more training can go beyond that.
+- **The count in the exam is too kind.** The winners finished 96%, 99%, and 64% of their exam caves with an exam after every level.
+- **Speed and Safety gain as much.** With **Speed**, a level's exam lifted its champion from 68% to 90% on **Open chamber** and from 65% to 90% on **Gentle turns**. With **Safety**, from 67% to 83% and from 63% to 87%.
+- **Score or finishes first?** With these three presets, the player's score and "most finishes first" always picked the same pilot. The score also respects other wishes. If only damage counts, Pip learns to stay where she is, and that pilot stays the champion.
 
 ## What pace and visibility change
 
@@ -229,11 +258,11 @@ A saved champion carries its weights to the next course. That carryover alone ca
 
 ## What the results measure
 
-The pilot with the highest mean training score becomes the generation's champion. `engine/experiment/src/evaluation.rs` keeps each pilot's weights fixed during evaluation. It measures game outcomes independently of the player's score multipliers.
+The pilot with the highest mean training score becomes the generation's champion. After the last generation, the [final exam](#the-final-exam) picks the champion, and she then flies the comparison and the last validation again. `engine/experiment/src/evaluation.rs` keeps each pilot's weights fixed during evaluation. It measures game outcomes independently of the player's score multipliers.
 
 | Result | Pilots and caves | Meaning |
 | --- | --- | --- |
-| `summary` after every generation | All pilots on the three shared training caves | `best` and `median` describe pilot scores. `terms` breaks down the winner's mean score. Completion, progress, and remaining health cover the whole population. |
+| `summary` after every generation | All pilots on the three shared training caves | `best` and `median` describe pilot scores. `terms` breaks down the best mean score. After the final exam, the champion can be another pilot. Completion, progress, and remaining health cover the whole population. |
 | `validation` every tenth generation | All initial pilots and the champions of generation 1 and every tenth generation so far, on three new shared caves | `initial` pools the initial population. Each entry in `champions` reports one frozen pilot on the same batch. |
 | `comparison.early` and `comparison.latest` | The baseline champion and the champion of the recorded generation on one fixed held-out cave | The two recordings show what happened in that cave. |
 | `comparison.earlyStats` and `comparison.latestStats` | The same two champions on eight other fixed held-out caves | Both pilots face the same test across generations. The replay cave contributes no trials to these statistics. |
