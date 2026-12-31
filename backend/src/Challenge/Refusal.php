@@ -7,6 +7,8 @@ enum Refusal
 {
     /** No race is open, or the whole challenge is closed. */
     case Closed;
+    /** The player has just deleted it, in another window or on another device. */
+    case NoAccount;
     /** Admins can see the cave. */
     case Admin;
     /** The game got a new kind of brain after this race began. This one can fly in the next. */

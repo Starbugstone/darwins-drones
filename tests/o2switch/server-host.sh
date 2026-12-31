@@ -66,6 +66,7 @@ date.timezone = Europe/Paris
 display_errors = 1
 log_errors = 0
 expose_php = 1
+serialize_precision = 17
 realpath_cache_ttl = 2
 pdo_mysql.default_socket = /run/mysqld/mysqld.sock
 openssl.cafile = $work/mail.pem

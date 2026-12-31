@@ -12,4 +12,6 @@ enum State: string
     /** The player's only entry in the ranking. */
     case Saved = 'saved';
     case NotSaved = 'not_saved';
+    /** The engine took it for no brain, although the server had let it in. There is no result, and it costs no try. */
+    case CouldNotFly = 'could_not_fly';
 }

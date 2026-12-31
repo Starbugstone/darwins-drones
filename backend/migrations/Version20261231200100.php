@@ -32,6 +32,8 @@ final class Version20261231200100 extends AbstractMigration
                 brain MEDIUMBLOB DEFAULT NULL,
                 recording MEDIUMBLOB DEFAULT NULL,
                 INDEX IDX_18EC026699E6F5DF (player_id),
+                INDEX attempt_state (state),
+                INDEX attempt_race_state (race_id, state),
                 UNIQUE INDEX attempt_same_brain (race_id, player_id, fingerprint),
                 CONSTRAINT FK_18EC02666E59D40D FOREIGN KEY (race_id) REFERENCES race (id) ON DELETE CASCADE,
                 CONSTRAINT FK_18EC026699E6F5DF FOREIGN KEY (player_id) REFERENCES player (id) ON DELETE CASCADE,

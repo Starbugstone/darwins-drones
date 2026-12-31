@@ -137,7 +137,7 @@ Signed-in players can change their password, read everything that the server kee
 
 **The only admin can't be deleted.** Only a command on the host makes an admin, so nobody could look after the players anymore. The answer is `last_admin`. Make someone else an admin first, or take the role back with `app:player:role`. If two admins go at the same moment, the second one stays. An admin page that deletes players has to use the same method.
 
-**The owner can read and delete for someone who can't sign in, or while accounts are closed**, with `php bin/console app:player:data` in the release's folder. It shows the export, and deletes the account only if the owner then types `delete` and the address. It asks for the address, because the Terminal keeps the words of a command in its history. It also shows a number that belongs to this account. The owner sends it to the account's address and asks for it back, because a stranger can write in the player's name. [The owner's list](../docs/opening-accounts.md#answer-someone-who-cant-do-it-alone) has the steps. [AddressListener.php](src/Command/AddressListener.php) keeps the address out of the log if a command about a player fails or is misspelled.
+**The owner can read and delete for someone who can't sign in, or while accounts are closed**, with `php bin/console app:player:data` in the release's folder. It shows the export without the brains, which nobody can read, and deletes the account only if the owner then types `delete` and the address. It asks for the address, because the Terminal keeps the words of a command in its history. It also shows a number that belongs to this account. The owner sends it to the account's address and asks for it back, because a stranger can write in the player's name. [The owner's list](../docs/opening-accounts.md#answer-someone-who-cant-do-it-alone) has the steps. [AddressListener.php](src/Command/AddressListener.php) keeps the address out of the log if a command about a player fails or is misspelled.
 
 | Where the server keeps something about a player | What it holds | After the deletion |
 | --- | --- | --- |
@@ -238,11 +238,13 @@ It comes in a later release. These parts are ready for it:
 
 [Attempts.php](src/Challenge/Attempts.php) holds every rule about entries, and [Result.php](src/Challenge/Result.php) the order of two flights.
 
-1. **`send()` takes a brain, or says why not.** The reasons are, in this order: no race is open, the player is or was an admin during this race, the brain is of a kind that this race doesn't know, it has flown before, another one still flies, a question is open, or the five tries of the day are used. A refused brain costs no try.
-2. **`record()` takes the result.** It compares the flight with the saved run, and keeps the word that the player will read. A better run becomes a question. The same result twice changes nothing, so a job that was stopped can simply try again.
+1. **`send()` takes a brain, or says why not.** The reasons are, in this order: no race is open, the account has just been deleted, the player is or was an admin during this race, the brain is of a kind that this race doesn't know, it has flown before, another one still flies, a question is open, or the five tries of the day are used. A refused brain costs no try.
+2. **`record()` takes the result.** It compares the flight with the saved run, and keeps the word that the player will read. A better run becomes a question. The same result twice changes nothing, so a job that was stopped can simply try again. If the engine takes the brain for none, `couldNotFly()` says so instead. That costs no try, and the player can send another one.
 3. **`answer()` saves the new run or keeps the old one.** Once the race is over, it changes nothing. The job then saves the better run.
 
-**Each change locks the player's row first.** So two requests at the same moment can't both be the fifth try, and nobody gets two saved runs. Do the same for every new change to `attempt`.
+**Each change locks the player's row first.** So two requests at the same moment can't both be the fifth try, and nobody gets two saved runs. Do the same for every new change to `attempt`. Only `removeOld()` doesn't need it. It deletes single attempts of a race that ended a month ago, and nobody can answer for those anymore.
+
+**One run of the job settles at most 1,000 questions and deletes at most 1,000 attempts.** The rest waits for the next minute, because the emails leave only after that.
 
 ### What the server knows and the player doesn't
 
@@ -260,9 +262,10 @@ It comes in a later release. These parts are ready for it:
 
 | | Brain and recording | Result and fingerprint |
 | --- | --- | --- |
-| Not flown yet, or a question is open | Stay | Stay |
+| A question is open | Stay. When the race ends, the better run is saved. | Stay |
+| Not flown yet | Stays, but not for good. If it never flies, it goes one month after the race. | The same |
 | The saved run | Stay with the account | Stay with the account |
-| Any other attempt | Gone as soon as it isn't the better run, or the player chose the other one | Gone one month after the race |
+| Any other attempt | Gone as soon as it isn't the better run, the player chose the other one, or it can't fly | Gone one month after the race |
 
 The fingerprint tells whether the player has sent the same brain before. It's in the export, with the brain and what the player sees of each attempt.
 

@@ -15,6 +15,9 @@ use Symfony\Component\Uid\Uuid;
  * The brain and the recording are large. Name the columns that you need instead of loading whole attempts.
  */
 #[ORM\Entity]
+// The job looks every minute for those that wait, and for those that are too old.
+#[ORM\Index(name: 'attempt_state', columns: ['state'])]
+#[ORM\Index(name: 'attempt_race_state', columns: ['race_id', 'state'])]
 #[ORM\UniqueConstraint(name: 'attempt_same_brain', columns: ['race_id', 'player_id', 'fingerprint'])]
 class Attempt
 {

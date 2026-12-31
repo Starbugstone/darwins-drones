@@ -198,7 +198,7 @@ final class OwnDataTest extends EmailTestCase
         $player = self::withSomethingEverywhere();
         $export = $player->export();
         self::assertSame(200, $export->status, $export->body);
-        [$saved, $failed, $waiting] = $export->data['attempts'];
+        [$saved, $failed, $waiting, $refused] = $export->data['attempts'];
         self::assertSame(self::BRAIN_BYTES, \strlen($brain = base64_decode($saved['brain'], true)));
         self::assertSame([
             'raceOpensAt' => '2027-01-01T00:00:00Z', 'sentAt' => '2027-01-10T03:04:05Z', 'drone' => 'pip', 'brain' => base64_encode($brain), 'fingerprint' => hash('sha256', "pip\0$brain"), 'state' => 'saved',
@@ -206,6 +206,7 @@ final class OwnDataTest extends EmailTestCase
         ], $saved);
         self::assertSame(['not_saved', null, 'destroyed', null, 0, [['time' => 0, 'hp' => 91]], 'worse'], [$failed['state'], $failed['brain'], $failed['outcome'], $failed['time'], $failed['hp'], $failed['gates'], $failed['verdict']]);
         self::assertSame(['raceOpensAt', 'sentAt', 'drone', 'brain', 'fingerprint', 'state'], array_keys($waiting));
+        self::assertSame(['could_not_fly', null], [$refused['state'], $refused['brain']]);
         self::assertStringNotContainsString('7654321', $export->body);
     }
 
@@ -261,10 +262,18 @@ final class OwnDataTest extends EmailTestCase
         [$exit, $said] = self::owner(' '.strtoupper($player->email), '');
         self::assertSame([0, true], [$exit, str_ends_with($said, "To keep it, press Enter: Nothing was deleted.\n$asks")], $said);
         $shown = json_decode(substr($said, $from = strpos($said, '{'), strrpos($said, '}') + 1 - $from), true, flags: \JSON_THROW_ON_ERROR);
-        self::assertSame(['exportedAt' => $shown['exportedAt']] + $export, $shown, 'The same as on the account page.');
+        self::assertStringContainsString('"time": 8.3,', $said, 'Not 8.3000000000000007, as some hosts would write it.');
+        // Nobody can read a brain, so the owner doesn't get them either.
+        $brains = array_filter(array_column($export['attempts'], 'brain'));
+        self::assertCount(2, $brains);
+        self::assertStringNotContainsString(substr($brains[0], 0, 100), $said);
+        self::assertStringContainsString("\nThe brains of the player's bots are left out.", $said);
+        $export['attempts'] = array_map(static fn (array $attempt) => ['brain' => null === $attempt['brain'] ? null : 'Left out here. The download on the account page has it.'] + $attempt, $export['attempts']);
+        self::assertEquals(['exportedAt' => $shown['exportedAt']] + $export, $shown, 'Otherwise the same as on the account page.');
         $number = static fn (string $said): string => preg_match('/\nThe number for this player is ([1-9]\d{5})\. /', $said, $found) ? $found[1] : self::fail($said);
         self::assertSame($number($said), $number(self::owner($player->email)[1]), 'The answer can come days later.');
-        self::assertNotSame($number($said), $number(self::owner($other->email)[1]));
+        self::assertNotSame($number($said), $number($theirs = self::owner($other->email)[1]));
+        self::assertStringNotContainsString('left out', $theirs, 'This player never sent one.');
         foreach ([$player->email, "delete $other->email", 'delete', 'yes'] as $wrong) {
             self::assertStringEndsWith("To keep it, press Enter: This is not what it asked for. Nothing was deleted.\n$asks", self::owner($player->email, $wrong)[1]);
         }
@@ -546,15 +555,16 @@ final class OwnDataTest extends EmailTestCase
         self::sql("UPDATE sign_up SET created_at = '2027-01-04 03:04:05' WHERE email = '$player->email'");
         self::sql("UPDATE waiting_email SET created_at = '2027-01-05 03:04:05' + INTERVAL FIND_IN_SET(kind, 'new_password,password_changed,sign_up') DAY WHERE recipient = '$player->email'");
 
-        // No request can send a brain yet. A finish has a time, a failed flight has a distance, and one hasn't flown yet.
+        // No request can send a brain yet. A finish has a time, a failed flight has a distance, one hasn't flown yet, and one never will.
         self::database()->exec("INSERT INTO own_data.race SELECT UNHEX(REPLACE(UUID(), '-', '')), '2027-01-01', '2027-02-01', 'usual' WHERE NOT EXISTS (SELECT 1 FROM own_data.race)");
         foreach ([
             ['2027-01-10 03:04:05', 'saved', "'finished', 82, '[[8392,100],[17992,82]]', 26100, NULL, 'first', 'the flight'"],
             ['2027-01-11 03:04:05', 'not_saved', "'destroyed', 0, '[[92,91]]', NULL, 7654321, 'worse', NULL"],
             ['2027-01-12 03:04:05', 'waiting', 'NULL, NULL, NULL, NULL, NULL, NULL, NULL'],
+            ['2027-01-13 03:04:05', 'could_not_fly', 'NULL, NULL, NULL, NULL, NULL, NULL, NULL'],
         ] as [$sent, $state, $flight]) {
             $brain = random_bytes(self::BRAIN_BYTES);
-            self::sql("INSERT INTO attempt (id, race_id, player_id, sent_at, drone, fingerprint, state, brain, outcome, hp, gates, ms, reached, verdict, recording) SELECT UNHEX(REPLACE(UUID(), '-', '')), race.id, player.id, '$sent', 'pip', '".hash('sha256', "pip\0$brain")."', '$state', ".('not_saved' === $state ? 'NULL' : '0x'.bin2hex($brain)).", $flight FROM race, player WHERE email = '$player->email'");
+            self::sql("INSERT INTO attempt (id, race_id, player_id, sent_at, drone, fingerprint, state, brain, outcome, hp, gates, ms, reached, verdict, recording) SELECT UNHEX(REPLACE(UUID(), '-', '')), race.id, player.id, '$sent', 'pip', '".hash('sha256', "pip\0$brain")."', '$state', ".(\in_array($state, ['not_saved', 'could_not_fly'], true) ? 'NULL' : '0x'.bin2hex($brain)).", $flight FROM race, player WHERE email = '$player->email'");
         }
 
         return $player;

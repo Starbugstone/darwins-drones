@@ -24,10 +24,13 @@ final class Attempts
 {
     /** In a race, from midnight to midnight UTC. */
     private const A_DAY = 5;
+    /** What one run of the job may settle or delete. The rest waits for the next minute, so that emails always leave. */
+    private const AT_ONCE = 1000;
 
     public function __construct(
         private readonly EntityManagerInterface $entities,
         private readonly Settings $settings,
+        private readonly int $atOnce = self::AT_ONCE,
     ) {
     }
 
@@ -38,20 +41,15 @@ final class Attempts
         if (null === $race) {
             return Refusal::Closed;
         }
-        $changed = $player->getRoleChangedAt();
-        if (Role::Admin === $player->getRole() || (null !== $changed && $changed >= $race->opensAt)) {
-            return Refusal::Admin;
-        }
-        if ($brainKind !== $race->brainKind) {
-            return Refusal::OtherBrainKind;
-        }
 
-        return $this->locked($player->getId(), function () use ($race, $player, $now, $drone, $brain): Attempt|Refusal {
+        return $this->locked($player->getId(), function (Role $role, ?\DateTimeImmutable $roleChangedAt) use ($race, $player, $brainKind, $now, $drone, $brain): Attempt|Refusal {
             $attempt = new Attempt($race, $player, $now, $drone, $brain);
             $earlier = $this->ofPlayer('a.fingerprint, a.state, a.sentAt', $race->id, $player->getId(), ...State::cases());
             $states = array_column($earlier, 'state');
-            $today = array_filter($earlier, static fn (array $one): bool => $one['sentAt']->format('Y-m-d') === $now->format('Y-m-d'));
+            $today = array_filter($earlier, static fn (array $one): bool => State::CouldNotFly !== $one['state'] && $one['sentAt']->format('Y-m-d') === $now->format('Y-m-d'));
             $refusal = match (true) {
+                Role::Admin === $role, null !== $roleChangedAt && $roleChangedAt >= $race->opensAt => Refusal::Admin,
+                $brainKind !== $race->brainKind => Refusal::OtherBrainKind,
                 \in_array($attempt->fingerprint, array_column($earlier, 'fingerprint'), true) => Refusal::SameBrain,
                 \in_array(State::Waiting, $states, true) => Refusal::StillFlying,
                 \in_array(State::Asks, $states, true) => Refusal::AnswerFirst,
@@ -63,7 +61,7 @@ final class Attempts
             }
 
             return $refusal ?? $attempt;
-        });
+        }) ?? Refusal::NoAccount;
     }
 
     /**
@@ -98,6 +96,18 @@ final class Attempts
         });
     }
 
+    /** The engine doesn't take this brain. Without this, it would fly forever, and the player could send no other one. */
+    public function couldNotFly(Uuid $id): void
+    {
+        if ($attempt = $this->find($id)) {
+            $this->locked($attempt['player'], function () use ($id): void {
+                if ($this->is($id, State::Waiting)) {
+                    $this->drop($id, State::CouldNotFly);
+                }
+            });
+        }
+    }
+
     /**
      * Which run the player wants to keep.
      *
@@ -117,14 +127,14 @@ final class Attempts
             $save ? $this->save($id, $attempt['race'], $attempt['player']) : $this->drop($id);
 
             return true;
-        });
+        }) ?? false;
     }
 
     /** If a race ends without an answer, the better run counts. So nobody loses a result by closing the page. */
     public function answerForTheAbsent(\DateTimeImmutable $now = new \DateTimeImmutable()): void
     {
         $open = $this->entities->createQuery('SELECT a.id, r.id AS race, p.id AS player FROM App\Entity\Attempt a JOIN a.race r JOIN a.player p WHERE a.state = :asks AND r.closesAt <= :now')
-            ->execute(['asks' => State::Asks, 'now' => $now]);
+            ->setMaxResults($this->atOnce)->execute(['asks' => State::Asks, 'now' => $now]);
         foreach ($open as ['id' => $id, 'race' => $race, 'player' => $player]) {
             $this->locked($player, function () use ($id, $race, $player): void {
                 if ($this->is($id, State::Asks)) {
@@ -138,7 +148,7 @@ final class Attempts
     public function removeOld(\DateTimeImmutable $now = new \DateTimeImmutable()): void
     {
         $old = $this->entities->createQuery("SELECT a.id FROM App\Entity\Attempt a JOIN a.race r WHERE a.state <> :saved AND DATE_ADD(r.closesAt, 1, 'MONTH') <= :now")
-            ->execute(['saved' => State::Saved, 'now' => $now]);
+            ->setMaxResults($this->atOnce)->execute(['saved' => State::Saved, 'now' => $now]);
         foreach ($old as ['id' => $id]) {
             Deadlock::retry(fn () => $this->entities->createQuery('DELETE FROM App\Entity\Attempt a WHERE a.id = :id')->setParameter('id', $id, UuidType::NAME)->execute());
         }
@@ -181,27 +191,27 @@ final class Attempts
     }
 
     /** The result and the fingerprint stay for a while. See removeOld(). */
-    private function drop(Uuid $id): void
+    private function drop(Uuid $id, State $state = State::NotSaved): void
     {
-        $this->entities->createQuery('UPDATE App\Entity\Attempt a SET a.state = :not_saved, a.brain = NULL, a.recording = NULL WHERE a.id = :id')
-            ->setParameter('id', $id, UuidType::NAME)->setParameter('not_saved', State::NotSaved)->execute();
+        $this->entities->createQuery('UPDATE App\Entity\Attempt a SET a.state = :state, a.brain = NULL, a.recording = NULL WHERE a.id = :id')
+            ->setParameter('id', $id, UuidType::NAME)->setParameter('state', $state)->execute();
     }
 
     /**
      * @template T
      *
-     * @param \Closure(): T $change
+     * @param \Closure(Role, ?\DateTimeImmutable): T $change gets the player's role, and when it last changed
      *
-     * @return T
+     * @return T|null null if the account is gone
      */
     private function locked(Uuid $player, \Closure $change): mixed
     {
         return $this->entities->wrapInTransaction(function () use ($player, $change): mixed {
             // This has to be the first statement. The database shows the next ones what it holds at that moment.
-            $this->entities->createQuery('SELECT p.id FROM App\Entity\Player p WHERE p.id = :id')->setParameter('id', $player, UuidType::NAME)
-                ->setLockMode(LockMode::PESSIMISTIC_WRITE)->getResult(Query::HYDRATE_SCALAR);
+            $found = $this->entities->createQuery('SELECT p.role, p.roleChangedAt FROM App\Entity\Player p WHERE p.id = :id')->setParameter('id', $player, UuidType::NAME)
+                ->setLockMode(LockMode::PESSIMISTIC_WRITE)->getOneOrNullResult(Query::HYDRATE_ARRAY);
 
-            return $change();
+            return $found ? $change($found['role'], $found['roleChangedAt']) : null;
         });
     }
 }
