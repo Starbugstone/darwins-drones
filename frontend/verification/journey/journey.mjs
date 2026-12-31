@@ -187,7 +187,9 @@ async function start(page, run, pilots, rounds, { resume = false, screens = 2 } 
     assert.equal(extra, 0, 'The first tap on Train did nothing')
     await page.locator('.sheet:visible').waitFor({ state: 'hidden' })
     assert.equal(new URL(page.url()).hash, '#/', 'Train left a sheet behind')
-    assert.equal(await page.getByTestId('dock').getAttribute('data-phase'), 'running', 'The second tap on Train did something else')
+    // The smallest levels can be over by now. A second tap that counted would have paused or stopped the level instead.
+    const phase = await page.getByTestId('dock').getAttribute('data-phase')
+    assert(['running', 'done'].includes(phase), 'The second tap on Train did something else: ' + phase)
   }
   const protocol = new URL(worker.url()).protocol
   assert(['blob:', 'data:'].includes(protocol), 'Expected the embedded training worker')
