@@ -6,9 +6,9 @@ Train Pip to fly through cartoon caves. You choose the course and rewards. The p
 
 ## The monthly challenge
 
-This is what you train for. Each month brings one secret cave, longer and harder than any training cave. You enter your best bot, up to five times a day, and the fastest finish wins. You never see the cave during the month, so memorising a route can't help. Your bot has to fly well anywhere.
+This is what you train for. Each month brings one secret cave, longer and harder than any training cave. You enter your best bot, up to five times a day, and the fastest finish wins. Every entry flies on the game's server, never in your browser. The cave stays hidden until the month ends, so memorising a route can't help. Your bot has to fly well anywhere.
 
-After each try, you watch your bot race your previous best from gate to gate, with its time and HP at each one. The [rules](docs/monthly-championship.md) are decided.
+After each try, you watch your bot advance along a straight line from gate to gate, next to your previous best, with its time and HP at each gate. The line shows how far it got, never the real map. Once the month is over, you can watch your real flights through the cave. The [rules](docs/monthly-championship.md) are decided.
 
 **It isn't open yet.** It needs accounts and a server that flies every entry. What you can play today is the preparation: choose caves and rewards, train, and test your bot on caves it has never seen.
 
