@@ -163,6 +163,9 @@ final class Outbox
 
             return 0;
         } catch (TransportExceptionInterface $failure) {
+            // The question is still open there, and many mail servers would refuse the next email because of it.
+            $connection->stop();
+
             return self::number($failure) ?? throw $failure;
         }
     }

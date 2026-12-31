@@ -139,7 +139,7 @@ sign_up() {
   [[ ${#them[@]} == 2 ]] || fail 'nobody could sign up'
   addresses+=(-e "${them[0]}")
 }
-account=() newcomer=() another=() patient=() addresses=()
+account=() newcomer=() neighbour=() another=() patient=() addresses=()
 
 # Today: the game alone, and both switches off.
 switch_in_repository off
@@ -294,17 +294,18 @@ said 'Mail: ok.'
 said ' Ready.'
 comes_back 'the new control files'
 sign_up newcomer
+sign_up neighbour
 # A typing mistake that shows only when an email names its recipient.
 fill_in "$settings" MAIL_FROM sever@example.test
 refuses 'The mail server accepts the sign-in, but no email from MAIL_FROM. Its error has the number 550.' server check
 cron
 grep -q 'Z No email can leave. The mail server takes none from MAIL_FROM. Its error has the number 550.$' "$root/logs/job.log" || { cat "$root/logs/job.log"; fail 'the log must name the setting'; }
-[[ $(emails_to "${newcomer[0]}") == 0 && $(host_sql "$database" -e 'SELECT COUNT(*) FROM waiting_email') == 1 ]] || fail 'the email must wait for the right sender'
+[[ $(emails_to "${newcomer[0]}")$(emails_to "${neighbour[0]}") == 00 && $(host_sql "$database" -e 'SELECT COUNT(*) FROM waiting_email WHERE refusals = 0') == 2 ]] || fail 'both emails must wait for the right sender'
 fill_in "$settings" MAIL_FROM server@example.test
 rm "$root/logs/job.log"
 host_sql "$database" -e 'UPDATE waiting_email SET next_try_at = next_try_at - INTERVAL 10 MINUTE'
 cron
-[[ $(emails_to "${newcomer[0]}") == 1 ]] || fail 'the job must send the email'
+[[ $(emails_to "${newcomer[0]}")$(emails_to "${neighbour[0]}") == 11 ]] || fail 'the job must send both emails'
 player confirm "${newcomer[@]}" "$mailbox" || fail 'the link in the email must work'
 while [[ ! -e "$work/enough" ]]; do on_host bash "$root/control/run.sh" "$php_of_host" job; done > "$work/jobs.txt" 2>&1 & jobs=$!
 
@@ -330,6 +331,7 @@ grep -q no_such_table "$(details)" || fail 'the details must name the cause'
 healthy 'after a failed change'
 paste_in PROBLEM # Everything else is well, but the newest release isn't online.
 said '"status": "failed"'
+said 'The server part failed while changing the database' # It tries once more, so the owner sees why.
 comes_back 'after a failed change'
 sign_up another
 for _ in {1..50}; do [[ $(emails_to "${another[0]}") == 0 ]] || break; sleep 0.2; done
@@ -337,7 +339,14 @@ player confirm "${another[@]}" "$mailbox" || fail 'the job must go on after a fa
 rm "$work/server/migrations/Version20991231000000.php"
 migration 20991231000001 'CREATE TABLE IF NOT EXISTS later (id INT PRIMARY KEY)' 'ALTER TABLE player ADD COLUMN IF NOT EXISTS later INT DEFAULT NULL'
 ship 'Corrected under a new name' "$work/changed.tar"
-paste_in GOOD # The owner can update the control files while a release waits.
+# The disk is almost full, so there is room for the control files, but not for this release. Here, no file gets larger
+# than a megabyte. Then the owner makes room and pastes the block again.
+with_a_full_disk="trap '' XFSZ; ulimit -f 1000"$'\n'$(guide 1)
+paste_in PROBLEM "$with_a_full_disk"
+said 'Command failed: git' # Unpacking is what failed.
+[[ "$(online)" == "$second" ]] || fail 'on a full disk, the earlier release must stay online'
+healthy 'on a full disk'
+paste_in GOOD
 said "Deployed $(online)"
 healthy 'the corrected release'
 comes_back 'the corrected release'
@@ -358,7 +367,7 @@ touch "$work/enough"
 wait "$jobs"
 [[ ! -s "$work/jobs.txt" ]] || fail "cron would mail this to the owner: $(cat "$work/jobs.txt")"
 [[ ! -s "$root/logs/job.log" ]] || { cat "$root/logs/job.log"; fail 'no job may fail because of a release'; }
-for who in "${newcomer[0]}" "${another[0]}"; do [[ $(emails_to "$who") == 1 ]] || fail 'each player must get one email'; done
+for who in "${newcomer[0]}" "${neighbour[0]}" "${another[0]}"; do [[ $(emails_to "$who") == 1 ]] || fail 'each player must get one email'; done
 done_with 'the job runs during releases, a failed one and two rollbacks, and sends each email once'
 
 # The Terminal closes while a release is being built. Nothing tries that one again by itself.
@@ -429,9 +438,14 @@ visitors 'No proxy of the host hides your visitors. There is nothing to change.'
 healthy 'behind a proxy'
 done_with 'the owner finds a proxy, and the two lines tell the visitors apart'
 
-# The game never waits for the server.
-must retry
+# The owner can also update the control files while a release waits.
+ship 'The block publishes this one' "$archive"
+paste_in GOOD
+said "Deployed $(online)"
 newest=$(online)
+healthy 'the release that waited'
+
+# The game never waits for the server.
 unwell() {
   local seconds=$SECONDS answer
   same_game "$1"
@@ -493,8 +507,10 @@ alone 'the way back'
 same_game 'the way back'
 paste_in GOOD # As on production, which has no server.
 sed -i 's/"status": "success"/"status": "failed"/' "$state"
-paste_in PROBLEM
-sed -i 's/"status": "failed"/"status": "success"/' "$state"
+before=$(online)
+paste_in PROBLEM "$with_a_full_disk"
+said '"status": "failed"'
+[[ "$(online)" == "$before" ]] || fail 'the game must stay online without the server too'
 must server on
 must retry
 healthy 'on again'

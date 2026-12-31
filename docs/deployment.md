@@ -500,7 +500,7 @@ If a push changes nothing, look at the CI run first, then `control status` and `
 
 The host runs its own copy of the control files, and a deployment never replaces it. After a change in `scripts/o2switch` reaches the target's `deploy-` branch, update that copy. The site stays up, and nothing breaks if you wait.
 
-Open **Terminal** in cPanel and paste this whole block. For production, change its first line. It's safe to paste it again:
+Open **Terminal** in cPanel and paste this whole block. For production, change its first line. It's safe to paste it again. Don't paste this while a rollback is meant to stay, because it turns updates back on:
 
 ```bash
 target=preprod      # or: target=production
@@ -521,7 +521,7 @@ elif git -C "$project_checkout" archive "$files" | tar -xf - -C "$new" &&
   { [ -d "$kept" ] || { mkdir -p "$kept.new" && cp -p "$project_root"/control/*.{php,sh} "$kept.new" && mv "$kept.new" "$kept"; }; } &&
   bash "$new/install.sh" "$target" "$project_php"; then
   ask status > /dev/null
-  if [[ "$said" == *'"status": "building"'* ]]; then ask retry; else ask deploy; fi
+  if [[ "$said" == *'"status": "success"'* ]]; then ask deploy; else ask retry; fi
   ask status > /dev/null
   release=$said
   if [ -e "$project_root/state/server" ]; then
@@ -539,12 +539,12 @@ ask status
 echo "$result"
 ```
 
-If the newest release isn't online yet, the block publishes it first. That can take three minutes. **If the Terminal closes before the end, paste the block again.** Until then, no new version reaches the site. The last line is the result:
+If the newest release isn't online yet, the block publishes it first, even if that failed before. That can take three minutes. **If the Terminal closes before the end, paste the block again.** Until then, no new version reaches the site. The last line is the result:
 
 | Result | Meaning |
 | --- | --- |
 | **GOOD** | The update is done. If the server is on, its job runs too. A line with **WARNING** above it has nothing to do with this update, but settle it before accounts open. |
-| **PROBLEM** | The lines above it say what is wrong. The site goes on as before. |
+| **PROBLEM** | The lines above it say what is wrong. If it's only the mail settings, the update itself is done. The site goes on as before. |
 | **STOP** | The branch holds other control files than this guide, so nothing was installed. Wait until CI has published this version, then paste the block again. If it still says STOP after an hour, ask for a newer block. |
 
 Above the result, `enabled` must be `true`. The value of `files` is the ID of this version's control files, which covers every one of them. In a clone of this repository, `git rev-parse COMMIT:scripts/o2switch` prints it for any commit.

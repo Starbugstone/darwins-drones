@@ -2,7 +2,8 @@
 
 /**
  * A mail server for MailServer.php. It accepts one password, answers one connection at a time, and adds every email to
- * the file CERTIFICATE.box. The file CERTIFICATE.mode can make it misbehave:
+ * the file CERTIFICATE.box. As Exim does, it refuses a second MAIL until the first one has its email or a RSET.
+ * The file CERTIFICATE.mode can make it misbehave:
  *   no sign-in          it offers none
  *   another sign-in     it offers one that Symfony doesn't know
  *   454                 it refuses the sign-in with this number
@@ -31,12 +32,18 @@ while (true) {
     [$refuses, $code] = preg_match('/^(sign-in|sender|late sender|recipient|content) (\d{3})$/', ctype_digit($mode) ? "sign-in $mode" : $mode, $words) ? [$words[1], $words[2]] : ['', ''];
     'late break' === $mode && sleep(2);
     @fwrite($visitor, "220 mail\r\n");
+    $own = null; // The sender's own address, as RCPT would name it.
     while ($line = @fgets($visitor)) {
         [$command, $rest] = explode(' ', trim($line), 2) + [1 => ''];
         if ("hang at $command" === $mode) {
             fgets($visitor); // Until the other side gives up.
         }
-        'MAIL' === $command && $own = str_replace('FROM', 'TO', $rest);
+        $second = 'MAIL' === $command && null !== $own;
+        $own = match ($command) {
+            'MAIL' => $own ?? ('sender' === $refuses ? null : str_replace('FROM', 'TO', $rest)),
+            'RSET', 'DATA' => null,
+            default => $own,
+        };
         if (\in_array($mode, ["hang at $command", "break at $command"], true) || 'recipient ?' === $mode && 'RCPT' === $command && $own === $rest) {
             break;
         }
@@ -47,7 +54,11 @@ while (true) {
                 default => "250-mail\r\n250 AUTH PLAIN\r\n",
             },
             'AUTH' => 'sign-in' === $refuses || 'another sign-in' === $mode ? "$code $user can't sign in now\r\n" : ($rest === 'PLAIN '.base64_encode("$user\0$user\0$password") ? "235 ok\r\n" : "535 $user has another password\r\n"),
-            'MAIL' => 'sender' === $refuses ? "$code not from $rest\r\n" : "250 ok\r\n",
+            'MAIL' => match (true) {
+                $second => "503 there is a sender already\r\n",
+                'sender' === $refuses => "$code not from $rest\r\n",
+                default => "250 ok\r\n",
+            },
             'RSET', 'NOOP' => "250 ok\r\n",
             'RCPT' => match (true) {
                 'late sender' === $refuses, 'recipient' === $refuses && $own !== $rest => "$code no $rest here\r\n",

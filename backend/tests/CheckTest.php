@@ -119,7 +119,7 @@ final class CheckTest extends TestCase
         self::$server->behave($mode);
         [$exit, $text] = self::check(self::$mail);
         self::assertSame(1, $exit);
-        self::assertStringContainsString("Mail: NOT READY. The mail server accepts the sign-in, but no email from MAIL_FROM. Its error has the number 550. MAIL_FROM has to be a mailbox that exists.\n", $text);
+        self::assertStringContainsString("Mail: NOT READY. The mail server accepts the sign-in, but no email from MAIL_FROM. Its error has the number 550. MAIL_FROM has to be a mailbox that exists and isn't full.\n", $text);
         self::assertSame([], self::$server->emails());
     }
 
