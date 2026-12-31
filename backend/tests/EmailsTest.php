@@ -478,16 +478,69 @@ final class EmailsTest extends OnAHost
         for ($i = 0; $i < 6; ++$i) {
             ($players[] = self::visitor())->signUp();
         }
-        self::assertSame([0, 0, 0, 0], self::workAtOnce(4));
+        self::assertSame(['', '', '', ''], self::workAtOnce(4));
         self::assertSame(array_fill(0, 6, 1), array_map(static fn (Browser $player) => \count(self::emailsTo($player)), $players));
         self::assertSame([], self::waiting());
 
         // Both know of this email before either gets to send it. The first can't tell whether it arrived.
         ($player = self::visitor())->signUp();
         self::$server->behave('late break');
-        self::assertEqualsCanonicalizing([1, 0], self::workAtOnce(2));
+        self::assertEqualsCanonicalizing(["The connection to the mail server broke while it took an email.\n", ''], self::workAtOnce(2));
         self::assertCount(1, self::emailsTo($player));
         self::assertSame([[0, 1]], self::waiting());
+    }
+
+    /** A visitor's sign-up isn't finished yet when the job looks. Neither may wait for the other. */
+    #[TestWith(['0'])]
+    #[TestWith(['1'])]
+    public function testASignUpAndTheJobDoNotHoldUpEachOther(string $accounts): void
+    {
+        ($old = self::visitor())->signUp();
+        self::sql("UPDATE sign_up SET created_at = created_at - INTERVAL 25 HOUR WHERE email = '$old->email'");
+        self::fillIn(['ACCOUNTS_ENABLED' => $accounts] + self::settings());
+        $visitor = self::database();
+        $visitor->exec('USE emails');
+        $visitor->beginTransaction();
+        $visitor->exec("INSERT INTO sign_up (id, email, password, created_at) VALUES (UNHEX(MD5('x')), 'pip@example.test', '', UTC_TIMESTAMP())");
+        $visitor->exec("INSERT INTO waiting_email (id, kind, recipient, lang, sign_up_id, created_at, next_try_at) VALUES (UNHEX(MD5('x')), 'sign_up', 'pip@example.test', 'en', UNHEX(MD5('x')), UTC_TIMESTAMP(), UTC_TIMESTAMP())");
+        self::assertSame('', self::work());
+        $visitor->commit();
+        self::assertSame(1, self::rows('sign_up'), 'Only the old one is gone.');
+    }
+
+    /**
+     * Two changes that wait for each other can't be arranged here, so a trigger says what the database would say. After
+     * an email has left, it must not be sent again because of that.
+     */
+    public function testADeadlockRepeatsNoEmailAndEndsNoJob(): void
+    {
+        ($player = self::visitor())->signUp();
+        self::deadlocks('DELETE ON waiting_email', times: 2);
+        self::deadlocks('UPDATE ON waiting_email', times: 1);
+        try {
+            self::assertSame('', self::work());
+        } finally {
+            self::noDeadlocks();
+        }
+        self::assertSame([], self::waiting());
+        self::assertCount(1, self::emailsTo($player));
+    }
+
+    /** It undoes everything, so the visitor can try again. */
+    public function testAfterADeadlockAVisitorCanTryAgain(): void
+    {
+        $player = self::visitor();
+        try {
+            self::deadlocks('INSERT ON waiting_email', times: 1);
+            self::assertSame(['503 unavailable', 0, '202', 1], [$player->signUp()->outcome(), self::rows('sign_up'), $player->signUp()->outcome(), self::rows('sign_up')]);
+            self::work();
+            $link = self::link(self::emailsTo($player)[0]);
+            self::deadlocks('DELETE ON sign_up', times: 1);
+            self::assertSame(['503 unavailable', '200'], [$player->confirmLink($link)->outcome(), $player->confirmLink($link)->outcome()]);
+        } finally {
+            self::noDeadlocks();
+        }
+        self::assertSame($player->email, $player->session()->data['user']['email'] ?? null);
     }
 
     /** Otherwise false sign-ups could use up the hour, and no player could get a new password. */
@@ -620,10 +673,17 @@ final class EmailsTest extends OnAHost
         return $text;
     }
 
-    /** @return list<int> the exit codes */
+    /** @return list<string> what each of them says. One without a fault says nothing. */
     private static function workAtOnce(int $jobs): array
     {
-        return array_map(proc_close(...), array_map(static fn () => proc_open(self::job(), [1 => ['file', '/dev/null', 'w']], $pipes, self::$site.'/releases/one'), range(1, $jobs)));
+        $started = array_map(static fn () => [proc_open(self::job(), [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes, self::$site.'/releases/one'), $pipes[1]], range(1, $jobs));
+
+        return array_map(static function (array $job): string {
+            self::$said .= $text = stream_get_contents($job[1]);
+            self::assertSame('' === $text ? 0 : 1, proc_close($job[0]), $text);
+
+            return $text;
+        }, $started);
     }
 
     /** @return list<array{id: string, subject: string, head: string, text: string}> */
@@ -653,6 +713,26 @@ final class EmailsTest extends OnAHost
     private static function waiting(): array
     {
         return self::database()->query('SELECT refusals, unfinished FROM emails.waiting_email ORDER BY created_at')->fetchAll(\PDO::FETCH_NUM);
+    }
+
+    /** @param string $change such as DELETE ON waiting_email */
+    private static function deadlocks(string $change, int $times): void
+    {
+        $name = 'deadlock_'.md5($change);
+        $database = self::database();
+        $database->exec('USE emails');
+        // This table keeps the count when the change is undone.
+        $database->exec("CREATE TABLE $name (what INT) ENGINE=MyISAM");
+        $database->exec("CREATE TRIGGER $name BEFORE $change FOR EACH ROW IF (SELECT COUNT(*) FROM $name) < $times THEN INSERT INTO $name VALUES (1); SIGNAL SQLSTATE '40001' SET MYSQL_ERRNO = 1213; END IF");
+    }
+
+    private static function noDeadlocks(): void
+    {
+        $database = self::database();
+        foreach ($database->query("SELECT table_name FROM information_schema.tables WHERE table_schema = 'emails' AND table_name LIKE 'deadlock\_%'")->fetchAll(\PDO::FETCH_COLUMN) as $name) {
+            $database->exec("DROP TRIGGER IF EXISTS emails.$name");
+            $database->exec("DROP TABLE emails.$name");
+        }
     }
 
     private static function later(int $minutes): void

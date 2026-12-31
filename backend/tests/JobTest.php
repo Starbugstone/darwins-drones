@@ -102,6 +102,21 @@ final class JobTest extends OnAHost
         self::assertFileDoesNotExist("$sessions/sess_old");
     }
 
+    /** Otherwise the log would say that the disk is full, although it isn't. */
+    public function testJobsThatStartAtTheSameMomentCanAllNoteIt(): void
+    {
+        $job = 'require "vendor/autoload.php"; $job = new App\Job(new App\Site(getcwd()));
+            for ($i = 1; $i <= 200; ++$i) { while (microtime(true) < $argv[1] + $i * 0.004) {} $job->begins() || print("failed "); }';
+        $jobs = array_map(static function () use ($job, &$start): array {
+            return [proc_open(['php', '-r', $job, (string) $start ??= microtime(true) + 0.5], [1 => ['pipe', 'w']], $pipes, self::$site.'/releases/one'), $pipes[1]];
+        }, range(1, 4));
+        foreach ($jobs as [$process, $says]) {
+            self::assertSame(['', 0], [stream_get_contents($says), proc_close($process)]);
+        }
+        self::assertEqualsWithDelta(time(), (int) file_get_contents(self::shared().'/job'), 5);
+        self::assertSame([], glob(self::shared().'/job.*'));
+    }
+
     /** The limits couldn't count then, so nothing may leave. The game doesn't notice, and neither does a release. */
     public function testAFullDiskStopsOnlyTheJob(): void
     {
@@ -115,6 +130,7 @@ final class JobTest extends OnAHost
             self::assertSame([1, $before], self::console('one', 'app:work'));
             self::assertSame(200, Reply::to('GET', '/api/health', 'http://'.self::address('one'))->status);
             self::assertStringContainsString("\nJob: NOT READY. ", self::console('one', 'app:check')[1]);
+            self::assertSame([], glob('/small/job.*'), 'It would leave one more file every minute.');
             unlink('/small/everything');
             self::assertSame(1, self::emails());
             self::assertSame([0, ''], self::console('one', 'app:work'));

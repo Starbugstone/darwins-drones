@@ -16,8 +16,15 @@ final class Job
     public function begins(): bool
     {
         is_dir($this->site->shared) || @mkdir($this->site->shared, 0700, true);
+        // On a full disk, the note from before must stay. And each job needs its own file for this, because another one
+        // can start at the same moment.
+        $new = "$this->note.".bin2hex(random_bytes(4));
+        if (false !== @file_put_contents($new, time()) && @rename($new, $this->note)) {
+            return true;
+        }
+        @unlink($new);
 
-        return false !== @file_put_contents("$this->note.new", time()) && @rename("$this->note.new", $this->note);
+        return false;
     }
 
     public function lastRun(): ?int

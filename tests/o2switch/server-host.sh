@@ -142,7 +142,8 @@ stop_host() {
 }
 
 # A mail server at localhost, with a certificate that the host trusts. It keeps every email in $work/mail.pem.box.
-# start_exim USER PASSWORD: Exim, as most hosts with cPanel have it. It knows the addresses USER and pilot-…@example.test.
+# start_exim starts Exim, as most hosts with cPanel have it. It takes the address and the secret of the one account.
+# Exim knows that address and all pilot-…@example.test.
 start_exim() {
   mail_certificate
   # The rules in "recipient" are in the order of Exim's own example. A sender it doesn't know fails there, after the sign-in.
@@ -189,7 +190,8 @@ CONF
 # shellcheck disable=SC2016 # The host's shell expands it.
 stop_exim() { docker exec --user root "$host_web" sh -c 'exim=$(cat /run/exim4/exim.pid); kill "$exim"; while kill -0 "$exim" 2> /dev/null; do sleep 0.1; done'; }
 
-# start_mail USER PASSWORD: one that can misbehave, as $work/mail.pem.mode says. See backend/tests/mail-server.php.
+# start_mail takes the same two, and starts one that can misbehave, as $work/mail.pem.mode says. See
+# backend/tests/mail-server.php.
 start_mail() {
   mail_certificate
   : > "$work/mail.pem.mode"

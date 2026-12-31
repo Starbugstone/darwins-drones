@@ -2,6 +2,7 @@
 
 namespace App\Email;
 
+use App\Database\Deadlock;
 use App\Entity\Player;
 use App\Entity\WaitingEmail;
 use App\MailAccount;
@@ -46,10 +47,12 @@ final class Outbox
     /** @return ?string what keeps emails from leaving, or null. It holds no address, and no value of a setting. */
     public function sendWaiting(): ?string
     {
-        $this->change('DELETE App\Entity\WaitingEmail e WHERE e.unfinished >= :most AND e.nextTryAt <= :now', ['most' => self::UNFINISHED_AT_MOST, 'now' => self::in(0)]);
+        // One by one, for the same reason as in SignUps::removeOld().
+        array_map($this->remove(...), $this->entities->createQuery('SELECT e FROM App\Entity\WaitingEmail e WHERE e.unfinished >= :most AND e.nextTryAt <= :now')
+            ->setParameters(['most' => self::UNFINISHED_AT_MOST, 'now' => self::in(0)])->getResult());
         // The new ones come first. Otherwise a few addresses at which the connection breaks would hold up everybody.
-        $emails = $this->entities->createQuery('SELECT e, s, e.refusals + e.unfinished AS HIDDEN tries FROM App\Entity\WaitingEmail e JOIN e.signUp s WHERE e.kind = :kind AND e.nextTryAt <= :now ORDER BY tries, e.createdAt')
-            ->setMaxResults(100)->setParameters(['kind' => WaitingEmail::SIGN_UP, 'now' => self::in(0)])->getResult();
+        $emails = $this->entities->createQuery('SELECT e, s, e.refusals + e.unfinished AS HIDDEN tries FROM App\Entity\WaitingEmail e JOIN e.signUp s WHERE e.kind = :kind AND e.unfinished < :most AND e.nextTryAt <= :now ORDER BY tries, e.createdAt')
+            ->setMaxResults(100)->setParameters(['kind' => WaitingEmail::SIGN_UP, 'most' => self::UNFINISHED_AT_MOST, 'now' => self::in(0)])->getResult();
         if (!$emails) {
             return null;
         }
@@ -176,7 +179,11 @@ final class Outbox
         $this->change('DELETE App\Entity\WaitingEmail e WHERE e.id = :id', ['id' => $email->id]);
     }
 
-    /** @param array<string, mixed> $values */
+    /**
+     * If this failed after an email has left, the player would get it twice. So a deadlock must not stop it.
+     *
+     * @param array<string, mixed> $values
+     */
     private function change(string $statement, array $values): int
     {
         $query = $this->entities->createQuery($statement);
@@ -184,7 +191,7 @@ final class Outbox
             $query->setParameter($name, $value, 'id' === $name ? UuidType::NAME : null);
         }
 
-        return $query->execute();
+        return Deadlock::retry($query->execute(...));
     }
 
     private static function in(int $minutes): \DateTimeImmutable
