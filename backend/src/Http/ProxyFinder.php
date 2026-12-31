@@ -61,22 +61,42 @@ final class ProxyFinder
     }
 
     /**
-     * One visit comes from a phone, the next from a computer in another network.
+     * One visit comes from a phone, the next from a computer in another network. Two are needed, because a phone can use
+     * a proxy of its own, for example to save data. The owner must never trust that one.
      *
      * @param list<array{visitor: string, taken: string, connection: string, named: list<string>, usable: bool}> $visits
-     *
-     * @return ?bool null if only another visit can tell
      */
-    public static function found(array $visits): ?bool
+    public static function answer(array $visits): ProxyAnswer
     {
+        $devices = [];
         foreach ($visits as $visit) {
-            // A phone sends none of these headers itself, so something on the way has added them. If they name the
-            // address that the server uses, the host or the settings already take care of it.
-            if ($visit['named'] && !\in_array($visit['taken'], $visit['named'], true) || IpUtils::isPrivateIp($visit['taken'])) {
-                return true;
-            }
+            // Behind a proxy, only the header tells two visitors apart.
+            $devices[$visit['named'] ? implode(' ', $visit['named']) : $visit['visitor']] = $visit;
+        }
+        if (\count($devices) < 2) {
+            return $visits ? ProxyAnswer::OneDevice : ProxyAnswer::NoVisit;
+        }
+        $hidden = array_filter($devices, self::isHidden(...));
+        // The host's own would stand before both.
+        if (\count($hidden) < \count($devices)) {
+            return ProxyAnswer::None;
         }
 
-        return \count(array_unique(array_column($visits, 'visitor'))) > 1 ? false : null;
+        return match (true) {
+            \count(array_unique(array_column($hidden, 'connection'))) > 1 => ProxyAnswer::Several,
+            \in_array(false, array_column($hidden, 'usable'), true) => ProxyAnswer::Unusable,
+            default => ProxyAnswer::Found,
+        };
+    }
+
+    /**
+     * Neither a phone nor a computer sends these headers itself, so something on the way has added them. If they name the
+     * address that the server uses, the host or the settings already take care of it.
+     *
+     * @param array{taken: string, named: list<string>} $visit
+     */
+    private static function isHidden(array $visit): bool
+    {
+        return $visit['named'] && !\in_array($visit['taken'], $visit['named'], true) || IpUtils::isPrivateIp($visit['taken']);
     }
 }

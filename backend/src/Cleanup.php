@@ -28,7 +28,12 @@ final class Cleanup
             return;
         }
         touch($done);
-        @unlink("{$this->site->shared}/visits"); // If ProxyFinder was stopped halfway.
+        // What Job or ProxyFinder leaves behind if it's stopped halfway. The owner may just be answering a question of the latter.
+        foreach ([...glob("{$this->site->shared}/job.*"), "{$this->site->shared}/visits"] as $left) {
+            if (@filemtime($left) < time() - self::EVERY) {
+                @unlink($left);
+            }
+        }
         $this->limits->prune();
         foreach (glob("{$this->site->shared}/sessions/sess_*") as $session) {
             // PHP may have deleted it in between, or a player may have used it.

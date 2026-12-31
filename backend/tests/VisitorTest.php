@@ -18,8 +18,9 @@ final class VisitorTest extends TestCase
     private const PHONE = '9.9.9.9';
     private const COMPUTER = '2001:4860:4860::8888';
     private const PROXY = '8.8.8.8';
-    private const NONE = "No proxy hides your visitors. There is nothing to change.\n";
+    private const NONE = "No proxy of the host hides your visitors. There is nothing to change.\n";
     private const TRUST = "The host has a proxy, so the server would take all your visitors for one. Add these two lines to shared/.env.local, then run this again:\nSYMFONY_TRUSTED_PROXIES='%s'\nSYMFONY_TRUSTED_HEADERS='x-forwarded-for'\nIf it then says the same, ask whoever helps you before accounts open.\n";
+    private const SAME = "Both visits came from the same address. Either the phone still used the Wi-Fi, or a proxy hides your visitors. Run this again without Wi-Fi on the phone. If it says the same, ask whoever helps you before accounts open.\n";
     private const SECOND = "That visit has arrived. 3. Now open the same address on this computer.\n";
 
     /** @return iterable<string, array{0: int, 1: string, 2: list<array<string, string>>, 3?: array<string, string>}> */
@@ -27,15 +28,20 @@ final class VisitorTest extends TestCase
     {
         $through = static fn (string $visitor, string $proxy = self::PROXY) => ['REMOTE_ADDR' => $proxy, 'HTTP_X_FORWARDED_FOR' => $visitor];
         yield 'no proxy' => [0, self::SECOND.self::NONE, [['REMOTE_ADDR' => self::PHONE], ['REMOTE_ADDR' => self::COMPUTER]]];
-        yield 'a proxy' => [1, \sprintf(self::TRUST, self::PROXY), [$through(self::PHONE)]];
-        yield 'a proxy on the same computer' => [1, \sprintf(self::TRUST, '127.0.0.1'), [$through(self::PHONE, '127.0.0.1')]];
+        yield 'a proxy' => [1, self::SECOND.\sprintf(self::TRUST, self::PROXY), [$through(self::PHONE), $through(self::COMPUTER)]];
+        yield 'a proxy on the same computer' => [1, self::SECOND.\sprintf(self::TRUST, '127.0.0.1'), [$through(self::PHONE, '127.0.0.1'), $through(self::COMPUTER, '127.0.0.1')]];
+        // Some phones send everything through a proxy of their own, for example to save data. Nobody may trust that one.
+        yield 'a proxy of the phone' => [0, self::SECOND.self::NONE, [$through(self::PHONE), ['REMOTE_ADDR' => self::COMPUTER]]];
+        yield 'a proxy of the computer' => [0, self::SECOND.self::NONE, [['REMOTE_ADDR' => self::PHONE], $through(self::COMPUTER)]];
+        yield 'two proxies' => [1, self::SECOND."Each visit came through a proxy, but not through the same one. Change nothing, and ask whoever helps you before accounts open.\n", [$through(self::PHONE), $through(self::COMPUTER, '8.8.4.4')]];
+        yield 'one device twice behind a proxy' => [1, self::SECOND.self::SAME, [$through(self::PHONE), $through(self::PHONE)]];
         $trusted = ['SYMFONY_TRUSTED_PROXIES' => self::PROXY, 'SYMFONY_TRUSTED_HEADERS' => 'x-forwarded-for'];
         yield 'a proxy, with the two lines' => [0, self::SECOND.self::NONE, [$through(self::PHONE), $through(self::COMPUTER)], $trusted];
-        yield 'the wrong proxy in the two lines' => [1, \sprintf(self::TRUST, '8.8.4.4'), [$through(self::PHONE, '8.8.4.4')], $trusted];
+        yield 'the wrong proxy in the two lines' => [1, self::SECOND.\sprintf(self::TRUST, '8.8.4.4'), [$through(self::PHONE, '8.8.4.4'), $through(self::COMPUTER, '8.8.4.4')], $trusted];
         // Apache can put the visitor's address in place before PHP starts. The header is still there.
         yield 'a proxy that the host takes care of' => [0, self::SECOND.self::NONE, [$through(self::PHONE, self::PHONE), $through(self::COMPUTER, self::COMPUTER)]];
-        yield 'a proxy with another header' => [1, "The host has a proxy, so the server would take all your visitors for one. Ask whoever helps you before accounts open.\n", [['REMOTE_ADDR' => self::PROXY, 'HTTP_CF_CONNECTING_IP' => self::PHONE]]];
-        yield 'a proxy that says nothing, or a phone in the Wi-Fi' => [1, self::SECOND.'Both visits came from the same address. Either the phone still used the Wi-Fi, or a proxy hides your visitors. Run this again without Wi-Fi on the phone. If it says the same, ask whoever helps you before accounts open.'."\n", [['REMOTE_ADDR' => self::PROXY], ['REMOTE_ADDR' => self::PROXY]]];
+        yield 'a proxy with another header' => [1, self::SECOND."The host has a proxy, so the server would take all your visitors for one. Ask whoever helps you before accounts open.\n", [['REMOTE_ADDR' => self::PROXY, 'HTTP_CF_CONNECTING_IP' => self::PHONE], ['REMOTE_ADDR' => self::PROXY, 'HTTP_CF_CONNECTING_IP' => self::COMPUTER]]];
+        yield 'a proxy that says nothing, or a phone in the Wi-Fi' => [1, self::SECOND.self::SAME, [['REMOTE_ADDR' => self::PROXY], ['REMOTE_ADDR' => self::PROXY]]];
     }
 
     /** @param list<array<string, string>> $visits */
