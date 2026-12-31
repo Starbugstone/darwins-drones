@@ -17,6 +17,8 @@ These two rules make the challenge fair. Every design, plan and release must kee
 | Official attempt, during the month | On the server | The result and a [checkpoint replay](#watching-an-official-attempt) without the cave |
 | Official attempt, after the month ends | Already flown | The full replay of their own flights, with the cave |
 
+Instead of the map, the player gets a schematic: a straight line with evenly spaced gates, where Pip moves from gate to gate and shows how far she got. It gives away no turn, height or distance. This is the [checkpoint replay](#watching-an-official-attempt).
+
 The course's seed never leaves the server, even after the month ends. [What reaches the browser](#what-reaches-the-browser) has the full list.
 
 ## Rules
