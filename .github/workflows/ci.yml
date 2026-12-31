@@ -1,6 +1,6 @@
 # The gate for hosting: a push to develop or main that passes every job in "needs" below is
 # published to deploy-preprod or deploy-production, which o2switch polls. Preprod gets the game
-# built from that commit, and later the server too. Production keeps the holding page.
+# built from that commit, and the server beside it. Production keeps the holding page.
 # It holds no hosting credentials. See docs/deployment.md.
 name: CI
 on:
@@ -62,7 +62,7 @@ jobs:
           # The publish job accepts only this archive, and only on top of this artifact.
           echo "sha256=$(sha256sum < "$game/web.tar" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
           echo "rehearsed=$(cat "$game/served.txt")" >> "$GITHUB_OUTPUT"
-      # The server stays out of preprod until the owner agrees. See docs/deployment.md.
+      # The host ignores the server until its owner turns it on there. See docs/deployment.md.
       - name: Package this commit's server twice, if scripts/server-release.txt says on
         id: server
         if: env.PREPROD == 'true'
