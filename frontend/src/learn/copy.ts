@@ -135,7 +135,7 @@ const en = {
       'Your reward settings decide which Pip scores best. They don’t change a brain directly.',
       'The exam gives points in the same way as the training. If two Pips have the same score, the one who did better in training wins.',
       'The winner is the best of 16 Pips in exactly these caves. In other caves, she usually reaches the finish less often.',
-      'We compared seven bots with and without the exam, in 64 new caves each. In Open chamber, they finished 93% of the caves instead of 71%. In Fully random, they finished 49% instead of 34%, but two of the seven bots got worse.',
+      'In our tests, the exam often found a better champion, but not for every bot. Even a result from 16 caves can be partly luck.',
     ],
   },
 
@@ -332,7 +332,7 @@ const fr: typeof en = {
       'Vos réglages de récompenses décident quelle Pip a le meilleur score. Ils ne changent pas directement un cerveau.',
       'L’examen donne des points de la même façon que l’entraînement. Si deux Pip ont le même score, celle qui a fait mieux à l’entraînement gagne.',
       'La gagnante est la meilleure de 16 Pip dans ces grottes précises. Dans d’autres grottes, elle atteint en général l’arrivée moins souvent.',
-      'Nous avons comparé sept bots avec et sans l’examen, dans 64 grottes inédites chacun. Sur « Salle ouverte », ils ont réussi 93 % des grottes au lieu de 71 %. Sur « Tout aléatoire », ils en ont réussi 49 % au lieu de 34 %, mais deux des sept bots ont fait moins bien.',
+      'Dans nos tests, l’examen a souvent trouvé une meilleure championne, mais pas pour chaque bot. Même un résultat dans 16 grottes peut venir en partie de la chance.',
     ],
   },
 
