@@ -239,8 +239,10 @@ done_with 'a new server works with the control files of 31 December, and the che
 guide() { awk -v number="$1" '/^#/ && !inside { found = $0 == "### Update the controller" } found && $0 == "```bash" { inside = ++count == number; next } $0 == "```" { inside = 0 } inside' docs/deployment.md; }
 # paste EXPECTED_WORD [LINES]
 paste_in() {
-  on_host env PS1= bash --norc -i <<< "${2:-$(guide 1)}" > "$work/said.txt" 2>&1 || true
-  grep -q "^$1: " "$work/said.txt" || { cat "$work/said.txt"; tail -n 20 "$root"/logs/*.log; fail "the owner's block must end with $1"; }
+  # One stream, because Docker mixes up two.
+  on_host sh -c 'PS1= exec bash --norc -i 2>&1' <<< "${2:-$(guide 1)}" > "$work/said.txt" || true
+  # The shell itself says "exit" after that.
+  [[ $(grep -vx exit "$work/said.txt" | tail -n 1) == "$1: "* ]] || { cat "$work/said.txt"; tail -n 20 "$root"/logs/*.log; fail "the owner's block must end with $1"; }
   [[ $(grep -cE '^(GOOD|PROBLEM|STOP): ' "$work/said.txt") == 1 ]] || { cat "$work/said.txt"; fail 'the block must have one result'; }
   said '"enabled": true'
 }
@@ -250,15 +252,31 @@ same_files() { # FOLDER WHY
 }
 paste_in STOP "$(guide 1 | sed 's/^files=.*/files=0000/')"
 same_files "$work/installed" 'other files than expected must not be installed'
-# A visitor plays all the time, and a deployment that cron has just started holds the lock.
+# A visitor plays all the time.
 while status / && echo; do sleep 0.2; done > "$work/visits.txt" & visitor=$!
-flock "$root/deploy.lock" sleep 4 & sleep 0.5
+# As on a full disk, some files are copied and some are not. Without all of them there would be no way back.
+ln -s nowhere "$root/control/x.sh"
+paste_in PROBLEM
+same_files "$work/installed" 'without a copy of the old files, no new ones may be installed'
+rm "$root/control/x.sh"
+# A deployment that cron has just started holds the lock. It ends well, so nobody may start it again.
+state="$root/state/state.json"
+cp -p "$state" "$work/state.json"
+sed -i 's/"status": "success"/"status": "building"/' "$state"
+grep -q '"building"' "$state" || fail 'the state has another form now'
+flock "$root/deploy.lock" sh -c "sleep 4; cp '$work/state.json' '$state'" & sleep 0.5
 paste_in GOOD
 said 'holds the lock; skipping.'
+[[ "$(online)" == "$second" ]] || fail 'the block must wait for a release that runs, not repeat it'
 said 'Job: ok. It ran less than five minutes ago.'
 same_files scripts/o2switch 'the block must install the new files'
 paste_in GOOD
 same_files scripts/o2switch 'the block must be safe to paste twice'
+# The installer stops at its last file. Everything else is well.
+mkdir "$root/control/run.sh.next"
+paste_in PROBLEM
+said 'cannot overwrite non-directory'
+rm -r "$root/control/run.sh.next"
 on_host env PS1= bash --norc -i <<< "$(guide 1 | sed '/^control()/q')"$'\n'"$(guide 2)" > "$work/said.txt" 2>&1
 said '"enabled": true'
 same_files "$work/installed" 'the way back must bring the old files back'
@@ -284,6 +302,7 @@ grep -q 'Z No email can leave. The mail server takes none from MAIL_FROM. Its er
 [[ $(emails_to "${newcomer[0]}") == 0 && $(host_sql "$database" -e 'SELECT COUNT(*) FROM waiting_email') == 1 ]] || fail 'the email must wait for the right sender'
 fill_in "$settings" MAIL_FROM server@example.test
 rm "$root/logs/job.log"
+host_sql "$database" -e 'UPDATE waiting_email SET next_try_at = next_try_at - INTERVAL 10 MINUTE'
 cron
 [[ $(emails_to "${newcomer[0]}") == 1 ]] || fail 'the job must send the email'
 player confirm "${newcomer[@]}" "$mailbox" || fail 'the link in the email must work'
@@ -309,6 +328,8 @@ refuses 'The server part failed while changing the database: bin/console doctrin
 grep -q no_such_table "$(details)" || fail 'the details must name the cause'
 [[ "$(online)" == "$second" ]] || fail 'the earlier release must stay online'
 healthy 'after a failed change'
+paste_in PROBLEM # Everything else is well, but the newest release isn't online.
+said '"status": "failed"'
 comes_back 'after a failed change'
 sign_up another
 for _ in {1..50}; do [[ $(emails_to "${another[0]}") == 0 ]] || break; sleep 0.2; done
@@ -340,8 +361,22 @@ wait "$jobs"
 for who in "${newcomer[0]}" "${another[0]}"; do [[ $(emails_to "$who") == 1 ]] || fail 'each player must get one email'; done
 done_with 'the job runs during releases, a failed one and two rollbacks, and sends each email once'
 
+# The Terminal closes while a release is being built. Nothing tries that one again by itself.
+# Until now, the oldest server is online, and it knows neither emails nor the job.
+before=$(online)
+# shellcheck disable=SC2016 # The host's shell expands these.
+on_host sh -c 'echo $$ > "$1" && shift && exec "$@"' _ "$work/pid.txt" "$php_of_host" "$root/control/deploy.php" "$root/control/config.json" retry > /dev/null 2>&1 & closed=$!
+for _ in {1..100}; do ! grep -q '"building"' "$state" || break; sleep 0.05; done
+on_host sh -c "kill -9 -$(cat "$work/pid.txt")"
+wait "$closed" || true
+grep -q '"building"' "$state" || fail 'this came too late to stop the release'
+paste_in GOOD
+said "Deployed $(online)"
+[[ "$(online)" != "$before" ]] || fail 'the block must repeat a release that was cut off'
+healthy 'after a release was cut off'
+done_with 'the owner pastes the block again after a release was cut off'
+
 # The mail server takes an email, and its answer never ends. Cron starts a release and this job together.
-must retry # The oldest server is online, and it knows neither emails nor the job.
 stop_exim
 start_mail server@example.test "$mail_password"
 before=$(online)
@@ -387,10 +422,10 @@ visitors() {
   wait "$search" || true
   said "$words"
 }
-visitors 'The host has a proxy' 9.9.9.9
+visitors 'The host has a proxy' 9.9.9.9 8.8.8.8
 grep -E "^SYMFONY_TRUSTED_(PROXIES|HEADERS)='.+'$" "$work/said.txt" > "$work/proxy.txt" || fail 'it must name the lines to add'
 cat "$work/proxy.txt" >> "$settings"
-visitors 'No proxy hides your visitors. There is nothing to change.' 9.9.9.9 8.8.8.8
+visitors 'No proxy of the host hides your visitors. There is nothing to change.' 9.9.9.9 8.8.8.8
 healthy 'behind a proxy'
 done_with 'the owner finds a proxy, and the two lines tell the visitors apart'
 
@@ -457,6 +492,9 @@ must retry
 alone 'the way back'
 same_game 'the way back'
 paste_in GOOD # As on production, which has no server.
+sed -i 's/"status": "success"/"status": "failed"/' "$state"
+paste_in PROBLEM
+sed -i 's/"status": "failed"/"status": "success"/' "$state"
 must server on
 must retry
 healthy 'on again'

@@ -510,34 +510,44 @@ project_root="$HOME/apps/darwins-drones-$target"
 project_checkout="$HOME/repositories/darwins-drones-$target"
 kept="$project_root/control/before-$files"
 control() { "$project_php" "$project_root/control/deploy.php" "$project_root/control/config.json" "$@"; }
-while control disable | grep skipping; do sleep 5; done
-git -C "$project_checkout" pull --ff-only
-if [ "$(git -C "$project_checkout" rev-parse HEAD:installer)" = "$files" ]; then
-  [ -s "$kept/run.sh" ] || { mkdir -p "$kept" && cp -p "$project_root"/control/*.{php,sh} "$kept"; }
-  bash "$project_checkout/installer/install.sh" "$target" "$project_php"
-  while said=$(control deploy); echo "$said"; [[ "$said" == *skipping* ]]; do sleep 5; done
+ask() { while said=$(control "$@" 2>&1); [[ "$said" == *"Another deployment"* ]]; do echo "$said"; sleep 5; done; echo "$said"; }
+result="PROBLEM: copy the lines above"
+new=$(mktemp -d)
+ask disable
+git -C "$project_checkout" fetch --quiet origin "deploy-$target"
+if [ "$(git -C "$project_checkout" rev-parse FETCH_HEAD:installer)" != "$files" ]; then
+  result="STOP: other files than expected"
+elif git -C "$project_checkout" archive "$files" | tar -xf - -C "$new" &&
+  { [ -d "$kept" ] || { mkdir -p "$kept.new" && cp -p "$project_root"/control/*.{php,sh} "$kept.new" && mv "$kept.new" "$kept"; }; } &&
+  bash "$new/install.sh" "$target" "$project_php"; then
+  ask status > /dev/null
+  if [[ "$said" == *'"status": "building"'* ]]; then ask retry; else ask deploy; fi
+  ask status > /dev/null
+  release=$said
   if [ -e "$project_root/state/server" ]; then
     bash "$project_root/control/run.sh" "$project_php" job
-    said=$(control server check); echo "$said"; [[ "$said" == *"Job: ok"*Ready* ]]
+    ask server check
+    [[ "$said" == *"Job: ok"*Ready* ]]
   else
-    control check
-  fi && echo "GOOD: you can leave" || echo "PROBLEM: copy the lines above"
-else
-  echo "STOP: other files than expected"
+    ask check
+    [[ "$said" == *"Git access works"* ]]
+  fi && [[ "$release" == *'"status": "success"'* ]] && result="GOOD: the update is done"
 fi
-while control enable | grep skipping; do sleep 5; done
-control status
+rm -r "$new"
+ask enable
+ask status
+echo "$result"
 ```
 
-If the newest release isn't online yet, the block publishes it first. That can take three minutes.
+If the newest release isn't online yet, the block publishes it first. That can take three minutes. **If the Terminal closes before the end, paste the block again.** Until then, no new version reaches the site. The last line is the result:
 
 | Result | Meaning |
 | --- | --- |
-| **GOOD** | Done. If the server is on, its job runs too. |
+| **GOOD** | The update is done. If the server is on, its job runs too. A line with **WARNING** above it has nothing to do with this update, but settle it before accounts open. |
 | **PROBLEM** | The lines above it say what is wrong. The site goes on as before. |
-| **STOP** | The branch holds other control files than this guide, so nothing was installed. Wait until CI has published this version, then paste the block again. |
+| **STOP** | The branch holds other control files than this guide, so nothing was installed. Wait until CI has published this version, then paste the block again. If it still says STOP after an hour, ask for a newer block. |
 
-At the end, `enabled` must be `true`. The value of `files` is the ID of this version's control files, which covers every one of them. In a clone of this repository, `git rev-parse COMMIT:scripts/o2switch` prints it for any commit.
+Above the result, `enabled` must be `true`. The value of `files` is the ID of this version's control files, which covers every one of them. In a clone of this repository, `git rev-parse COMMIT:scripts/o2switch` prints it for any commit.
 
 To undo it, put the old files back. In a new terminal, run the lines of the block from `target=` to `control()` again. The `rm` line pauses polling without the new controller, which may be the part that is broken:
 
