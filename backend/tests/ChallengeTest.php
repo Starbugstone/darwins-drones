@@ -330,6 +330,23 @@ final class ChallengeTest extends TestCase
         self::assertSame([], $states());
     }
 
+    /** After a month without the job, the same run settles questions and deletes old tries. */
+    public function testALateJobDeletesNoBetterRunThatStillWaitsForItsAnswer(): void
+    {
+        foreach ($players = [$this->player(), $this->player()] as $player) {
+            $this->fly(self::failed(1), player: $player, answer: true);
+            $this->fly(self::failed(2), player: $player);
+        }
+        $this->attempts = $this->attempts(atOnce: 1);
+        for ($run = 0; $run < 4; ++$run) {
+            $this->attempts->answerForTheAbsent(self::at('2031-08-01'));
+            $this->attempts->removeOld(self::at('2031-08-01'));
+        }
+        foreach ($players as $player) {
+            self::assertSame([['saved', 'better']], $this->said($player));
+        }
+    }
+
     /** For example in another window. The request has read the player before that. */
     public function testWhoHasJustDeletedTheAccountCantSend(): void
     {

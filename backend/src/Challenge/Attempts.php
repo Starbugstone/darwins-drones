@@ -144,11 +144,14 @@ final class Attempts
         }
     }
 
-    /** One month after a race, only its saved runs stay. They go one by one, for the same reason as in SignUps::removeOld(). */
+    /**
+     * One month after a race, only its saved runs stay. The others go one by one, for the same reason as in SignUps::removeOld().
+     * A question that is still open waits for answerForTheAbsent(), because it can hold the player's best run.
+     */
     public function removeOld(\DateTimeImmutable $now = new \DateTimeImmutable()): void
     {
-        $old = $this->entities->createQuery("SELECT a.id FROM App\Entity\Attempt a JOIN a.race r WHERE a.state <> :saved AND DATE_ADD(r.closesAt, 1, 'MONTH') <= :now")
-            ->setMaxResults($this->atOnce)->execute(['saved' => State::Saved, 'now' => $now]);
+        $old = $this->entities->createQuery("SELECT a.id FROM App\Entity\Attempt a JOIN a.race r WHERE a.state NOT IN (:kept) AND DATE_ADD(r.closesAt, 1, 'MONTH') <= :now")
+            ->setMaxResults($this->atOnce)->execute(['kept' => [State::Saved, State::Asks], 'now' => $now]);
         foreach ($old as ['id' => $id]) {
             Deadlock::retry(fn () => $this->entities->createQuery('DELETE FROM App\Entity\Attempt a WHERE a.id = :id')->setParameter('id', $id, UuidType::NAME)->execute());
         }

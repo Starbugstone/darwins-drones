@@ -53,7 +53,7 @@ Decided on 31 December 2026:
 - **The same bot sent twice costs no try.** The flight would be the same, so the game says so. The server keeps a fingerprint of each brain with its drone for this, also after it has deleted the brain.
 - **An open question comes before the next try.** It waits for the player's next visit.
 - **A new kind of brain waits for the next race.** The month's engine is frozen, so it can't fly a brain with other inputs or another size. The game says so. On preprod, the test race can end early and another one start.
-- **The run that isn't kept loses its brain and its recording at once.** For a worse run, that's as soon as it has flown. Its time and gates stay in the player's own list of attempts.
+- **The run that isn't kept loses its recording at once.** For a worse run, that's as soon as it has flown. Its time and gates stay in the player's own list of attempts.
 - **Attempts that weren't saved go one month after the race.** By then, only their results and fingerprints are left.
 - **A deleted account takes its results along.** The others keep their announced places, and the gap says "deleted account".
 
@@ -61,6 +61,7 @@ Proposed details:
 
 - The server keeps the frozen pilot, the drone and the recorded flight, with the engine and course it used. So the replay stays exact even after a game update.
 - The server decides what is better, and only offers a run that it flew itself.
+- The run that isn't kept loses its brain together with its recording. The fingerprint stays, as above.
 - If the month ends before the player answers, the better run counts. So nobody loses a result by closing the page.
 - Only one attempt of a player flies at a time.
 - If the server can't fly a brain at all, that costs no try, and the game says so. The player can send another one.

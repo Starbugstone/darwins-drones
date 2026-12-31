@@ -242,7 +242,7 @@ It comes in a later release. These parts are ready for it:
 2. **`record()` takes the result.** It compares the flight with the saved run, and keeps the word that the player will read. A better run becomes a question. The same result twice changes nothing, so a job that was stopped can simply try again. If the engine takes the brain for none, `couldNotFly()` says so instead. That costs no try, and the player can send another one.
 3. **`answer()` saves the new run or keeps the old one.** Once the race is over, it changes nothing. The job then saves the better run.
 
-**Each change locks the player's row first.** So two requests at the same moment can't both be the fifth try, and nobody gets two saved runs. Do the same for every new change to `attempt`. Only `removeOld()` doesn't need it. It deletes single attempts of a race that ended a month ago, and nobody can answer for those anymore.
+**Each change locks the player's row first.** So two requests at the same moment can't both be the fifth try, and nobody gets two saved runs. Do the same for every new change to `attempt`. Only `removeOld()` doesn't need it. It deletes single attempts of a race that ended a month ago, and nobody can answer for those anymore. It leaves open questions alone until `answerForTheAbsent()` has settled them.
 
 **One run of the job settles at most 1,000 questions and deletes at most 1,000 attempts.** The rest waits for the next minute, because the emails leave only after that.
 
