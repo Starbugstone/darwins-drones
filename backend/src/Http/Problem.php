@@ -20,6 +20,7 @@ enum Problem: string
     case WrongPassword = 'wrong_password';
     case ServerError = 'server_error';
     case AccountsDisabled = 'accounts_disabled';
+    case ChallengeClosed = 'challenge_closed';
     case Unavailable = 'unavailable';
 
     public function status(): int
@@ -35,7 +36,7 @@ enum Problem: string
             self::InvalidEmail, self::PasswordTooShort => 422,
             self::TooManyAttempts => 429,
             self::ServerError => 500,
-            self::AccountsDisabled, self::Unavailable => 503,
+            self::AccountsDisabled, self::ChallengeClosed, self::Unavailable => 503,
         };
     }
 
@@ -58,6 +59,7 @@ enum Problem: string
             self::WrongPassword => 'That is not the right password.',
             self::ServerError => 'Something went wrong. Your progress on this device is safe.',
             self::AccountsDisabled => 'Accounts are not open yet.',
+            self::ChallengeClosed => 'The monthly challenge is not open yet.',
             self::Unavailable => 'The server is unavailable. Your progress on this device is safe. Try again later.',
         }]];
     }

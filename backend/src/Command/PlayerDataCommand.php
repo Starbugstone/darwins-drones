@@ -69,7 +69,9 @@ final class PlayerDataCommand
         $data = $this->data->export($player);
         // Nobody can read a brain, and one fills the whole Terminal.
         foreach ($data['attempts'] as &$attempt) {
-            $attempt['brain'] = null === $attempt['brain'] ? null : 'Left out here. The download on the account page has it.';
+            if (isset($attempt['brain'])) {
+                $attempt['brain'] = 'Left out here. The download on the account page has it.';
+            }
         }
         $output->writeln([
             json_encode($data, \JSON_PRETTY_PRINT | \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_THROW_ON_ERROR),

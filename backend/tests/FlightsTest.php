@@ -6,6 +6,7 @@ use App\Challenge\Attempts;
 use App\Challenge\CantFly;
 use App\Challenge\Engine;
 use App\Challenge\Flights;
+use App\Challenge\Races;
 use App\Challenge\Tries;
 use App\Entity\Attempt;
 use App\Entity\Player;
@@ -43,7 +44,8 @@ final class FlightsTest extends TestCase
         $this->entities = $kernel->getContainer()->get('doctrine')->getManager();
         $this->folder = sys_get_temp_dir().'/flights-'.bin2hex(random_bytes(6));
         $this->site = new Site("$this->folder/releases/one");
-        $this->attempts = new Attempts($this->entities, new Settings('prod', false, '1', [], ['SITE_URL' => ''], $this->site, '1'), new Tries($this->entities, 'a secret'));
+        $settings = new Settings('prod', false, '1', [], ['SITE_URL' => ''], $this->site, '1');
+        $this->attempts = new Attempts($this->entities, $settings, new Races($this->entities, $settings), new Tries($this->entities, 'a secret'));
         $this->secret = bin2hex(random_bytes(16));
         $this->race = $this->race();
     }
@@ -186,6 +188,34 @@ final class FlightsTest extends TestCase
         $took = microtime(true) - $began;
         self::assertGreaterThanOrEqual($seconds, $took);
         self::assertLessThan($seconds + .5, $took);
+    }
+
+    /** The minute is chosen before the flight, so a longer one shows no later. */
+    #[TestWith(['12:00:00', '12:00:01', '12:01'])]
+    #[TestWith(['12:00:34', '12:00:35', '12:01'])]
+    #[TestWith(['12:00:34', '12:00:56', '12:01'])]
+    #[TestWith(['12:00:58', '12:00:59', '12:02'])]
+    #[TestWith(['12:00:58', '12:01:00', '12:02'])]
+    #[TestWith(['12:00:58', '12:01:20', '12:02'])]
+    #[TestWith(['12:00:35', '12:00:36', '12:02'])]
+    #[TestWith(['12:00:34', '12:01:00', '12:02'])]
+    #[TestWith(['12:00:00', '12:07:30', '12:08'])]
+    public function testAResultShowsFromTheNextFullMinuteOn(string $began, string $ended, string $shown): void
+    {
+        self::assertEquals(new \DateTimeImmutable("2031-05-10 $shown"), Flights::shownAt(strtotime("2031-05-10 $began"), strtotime("2031-05-10 $ended")));
+    }
+
+    #[TestWith(['finish'])]
+    #[TestWith(['refuse'])]
+    public function testThePlayerNoticesNothingBeforeThatMinute(string $brain): void
+    {
+        $id = $this->send($brain);
+        $before = time();
+        $this->fly();
+        $shown = strtotime($this->row($id)['shown_at']);
+        self::assertSame(0, $shown % 60);
+        self::assertGreaterThan(time(), $shown);
+        self::assertLessThanOrEqual($before + 86, $shown);
     }
 
     /** The next minute has its own emails first. */

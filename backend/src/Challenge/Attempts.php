@@ -6,7 +6,6 @@ use App\Account\Role;
 use App\Database\Deadlock;
 use App\Entity\Attempt;
 use App\Entity\Player;
-use App\Entity\Race;
 use App\Settings;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\LockMode;
@@ -31,6 +30,7 @@ final class Attempts
     public function __construct(
         private readonly EntityManagerInterface $entities,
         private readonly Settings $settings,
+        private readonly Races $races,
         private readonly Tries $tries,
         private readonly int $atOnce = self::AT_ONCE,
     ) {
@@ -39,15 +39,15 @@ final class Attempts
     /** Keeps the brain until it has flown. This uses one of the player's tries. */
     public function send(Player $player, string $brainKind, string $brain, string $drone, \DateTimeImmutable $now = new \DateTimeImmutable()): Attempt|Refusal
     {
-        $race = $this->openRace($now);
+        $race = $this->races->open($now);
         if (null === $race) {
             return Refusal::Closed;
         }
 
         return $this->locked($player->getId(), function (Role $role, ?\DateTimeImmutable $roleChangedAt) use ($race, $player, $brainKind, $now, $drone, $brain): Attempt|Refusal {
             $attempt = new Attempt($race, $player, $now, $drone, $brain);
-            $earlier = $this->ofPlayer('a.fingerprint, a.state', $race->id, $player->getId(), ...State::cases());
-            $states = array_column($earlier, 'state');
+            $earlier = $this->ofPlayer('a.fingerprint, a.state, a.shownAt', $race->id, $player->getId(), ...State::cases());
+            $states = array_map(static fn (array $one): State => $one['state']->seen($one['shownAt'], $now), $earlier);
             $refusal = match (true) {
                 !$this->settings->adminCanCompete && (Role::Admin === $role || $roleChangedAt >= $race->opensAt) => Refusal::Admin,
                 $brainKind !== $race->brainKind => Refusal::OtherBrainKind,
@@ -69,31 +69,30 @@ final class Attempts
     /**
      * How the attempt flew. Only the server may say so. The same attempt again changes nothing.
      *
-     * @param string $recording the whole flight, for the replay. It shows the cave.
+     * @param string             $recording the whole flight, for the replay. It shows the cave.
+     * @param \DateTimeImmutable $shownAt   see State::seen()
      */
-    public function record(Uuid $id, Result $result, #[\SensitiveParameter] string $recording, \DateTimeImmutable $now = new \DateTimeImmutable()): void
+    public function record(Uuid $id, Result $result, #[\SensitiveParameter] string $recording, \DateTimeImmutable $shownAt): void
     {
         $attempt = $this->find($id);
         if (null === $attempt) {
             return; // The player has deleted the account.
         }
-        $this->locked($attempt['player'], function () use ($id, $attempt, $result, $recording, $now): void {
+        $this->locked($attempt['player'], function () use ($id, $attempt, $result, $recording, $shownAt): void {
             if (!$this->is($id, State::Waiting)) {
                 return;
             }
             $saved = $this->ofPlayer('NEW App\Challenge\Result(a.outcome, a.hp, a.gates, a.ms, a.reached)', $attempt['race'], $attempt['player'], State::Saved)[0] ?? null;
             $this->entities->createQuery(<<<'DQL'
                 UPDATE App\Entity\Attempt a
-                SET a.state = :state, a.outcome = :outcome, a.hp = :hp, a.gates = :gates, a.ms = :ms, a.reached = :reached, a.verdict = :verdict, a.recording = :recording
+                SET a.state = :state, a.outcome = :outcome, a.hp = :hp, a.gates = :gates, a.ms = :ms, a.reached = :reached, a.verdict = :verdict, a.recording = :recording, a.shownAt = :shownAt
                 WHERE a.id = :id
                 DQL)
                 ->setParameter('id', $id, UuidType::NAME)->setParameter('state', State::Asks)->setParameter('verdict', Verdict::of($result, $saved))
                 ->setParameter('outcome', $result->outcome)->setParameter('hp', $result->hp)->setParameter('gates', $result->gates, 'json')
-                ->setParameter('ms', $result->ms)->setParameter('reached', $result->reached)->setParameter('recording', $recording, 'blob')->execute();
+                ->setParameter('ms', $result->ms)->setParameter('reached', $result->reached)->setParameter('recording', $recording, 'blob')->setParameter('shownAt', $shownAt)->execute();
             if (null !== $saved && $result->compareTo($saved) <= 0) {
                 $this->drop($id);
-            } elseif ($attempt['closesAt'] <= $now) {
-                $this->save($id, $attempt['race'], $attempt['player']); // It was sent in time, and nobody can answer anymore.
             }
         });
     }
@@ -147,24 +146,24 @@ final class Attempts
     }
 
     /** The engine doesn't take this brain. Without this, it would fly forever, and the player could send no other one. */
-    public function couldNotFly(Uuid $id): void
+    public function couldNotFly(Uuid $id, \DateTimeImmutable $shownAt): void
     {
-        $this->whileItWaits($id, function (array $attempt) use ($id): void {
-            $this->drop($id, State::CouldNotFly);
+        $this->whileItWaits($id, function (array $attempt) use ($id, $shownAt): void {
+            $this->end($id, State::CouldNotFly, $shownAt);
             $this->tries->giveBack($attempt['race'], $attempt['email'], $attempt['sentAt']);
         });
     }
 
     /** It has broken off too often. See State::Crashed. */
-    public function crashed(Uuid $id): void
+    public function crashed(Uuid $id, \DateTimeImmutable $shownAt): void
     {
-        $this->whileItWaits($id, fn () => $this->drop($id, State::Crashed));
+        $this->whileItWaits($id, fn () => $this->end($id, State::Crashed, $shownAt));
     }
 
     /**
      * Which run the player wants to keep.
      *
-     * @return bool false if there was nothing to answer: it was answered before, or the race is over
+     * @return bool false if there was nothing to answer: it was answered before, its minute hasn't come, or the race is over
      */
     public function answer(Player $player, Uuid $id, bool $save, \DateTimeImmutable $now = new \DateTimeImmutable()): bool
     {
@@ -173,8 +172,8 @@ final class Attempts
             return false;
         }
 
-        return $this->locked($attempt['player'], function () use ($id, $attempt, $save): bool {
-            if (!$this->is($id, State::Asks)) {
+        return $this->locked($attempt['player'], function () use ($id, $attempt, $save, $now): bool {
+            if (!$this->is($id, State::Asks, $now)) {
                 return false;
             }
             $save ? $this->save($id, $attempt['race'], $attempt['player']) : $this->drop($id);
@@ -183,10 +182,13 @@ final class Attempts
         }) ?? false;
     }
 
-    /** If a race ends without an answer, the better run counts. So nobody loses a result by closing the page. */
+    /**
+     * If a race ends without an answer, the better run counts. So nobody loses a result by closing the page. This waits for
+     * the minute of the result too, because the saved run would change before the player may notice.
+     */
     public function answerForTheAbsent(\DateTimeImmutable $now = new \DateTimeImmutable()): void
     {
-        $open = $this->entities->createQuery('SELECT a.id, r.id AS race, p.id AS player FROM App\Entity\Attempt a JOIN a.race r JOIN a.player p WHERE a.state = :asks AND r.closesAt <= :now')
+        $open = $this->entities->createQuery('SELECT a.id, r.id AS race, p.id AS player FROM App\Entity\Attempt a JOIN a.race r JOIN a.player p WHERE a.state = :asks AND r.closesAt <= :now AND (a.shownAt IS NULL OR a.shownAt <= :now)')
             ->setMaxResults($this->atOnce)->execute(['asks' => State::Asks, 'now' => $now]);
         foreach ($open as ['id' => $id, 'race' => $race, 'player' => $player]) {
             $this->locked($player, function () use ($id, $race, $player): void {
@@ -210,14 +212,6 @@ final class Attempts
         }
     }
 
-    private function openRace(\DateTimeImmutable $now): ?Race
-    {
-        return $this->settings->challengeEnabled
-            ? $this->entities->createQuery('SELECT r FROM App\Entity\Race r WHERE r.opensAt <= :now AND r.closesAt > :now ORDER BY r.opensAt DESC')
-                ->setMaxResults(1)->setParameter('now', $now)->getOneOrNullResult()
-            : null;
-    }
-
     /** @return array{player: Uuid, email: string, race: Uuid, closesAt: \DateTimeImmutable, sentAt: \DateTimeImmutable}|null null if there is none, or not anymore */
     private function find(Uuid $id): ?array
     {
@@ -225,10 +219,12 @@ final class Attempts
             ->setParameter('id', $id, UuidType::NAME)->getOneOrNullResult();
     }
 
-    private function is(Uuid $id, State $state): bool
+    /** @param ?\DateTimeImmutable $now for a player's request, which may only know what the player sees */
+    private function is(Uuid $id, State $state, ?\DateTimeImmutable $now = null): bool
     {
-        return [] !== $this->entities->createQuery('SELECT a.id FROM App\Entity\Attempt a WHERE a.id = :id AND a.state = :state')
-            ->setParameter('id', $id, UuidType::NAME)->setParameter('state', $state)->getResult();
+        $found = $this->entities->createQuery('SELECT a.state, a.shownAt FROM App\Entity\Attempt a WHERE a.id = :id')->setParameter('id', $id, UuidType::NAME)->getOneOrNullResult();
+
+        return null !== $found && $state === ($now ? $found['state']->seen($found['shownAt'], $now) : $found['state']);
     }
 
     /**
@@ -267,10 +263,17 @@ final class Attempts
     }
 
     /** The result and the fingerprint stay for a while. See removeOld(). */
-    private function drop(Uuid $id, State $state = State::NotSaved): void
+    private function drop(Uuid $id): void
     {
         $this->entities->createQuery('UPDATE App\Entity\Attempt a SET a.state = :state, a.brain = NULL, a.recording = NULL WHERE a.id = :id')
-            ->setParameter('id', $id, UuidType::NAME)->setParameter('state', $state)->execute();
+            ->setParameter('id', $id, UuidType::NAME)->setParameter('state', State::NotSaved)->execute();
+    }
+
+    /** Without a result. */
+    private function end(Uuid $id, State $state, \DateTimeImmutable $shownAt): void
+    {
+        $this->entities->createQuery('UPDATE App\Entity\Attempt a SET a.state = :state, a.brain = NULL, a.shownAt = :shownAt WHERE a.id = :id')
+            ->setParameter('id', $id, UuidType::NAME)->setParameter('state', $state)->setParameter('shownAt', $shownAt)->execute();
     }
 
     /**

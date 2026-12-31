@@ -49,6 +49,17 @@ final class Tries
         );
     }
 
+    /** @param bool $hidden whether the player may not know yet that the last brain was refused, so that its try has come back */
+    public function left(Uuid $race, string $email, \DateTimeImmutable $now, bool $hidden = false): int
+    {
+        $row = $this->entities->createQuery('SELECT t.used, t.refused FROM App\Entity\TriesOfADay t WHERE t.whose = :whose')
+            ->setParameter('whose', $this->whose($race, $email, $now))->getOneOrNullResult() ?? ['used' => 0, 'refused' => 0];
+        // A refused one from before midnight isn't in today's row.
+        $hidden = $hidden && 0 < $row['refused'] ? 1 : 0;
+
+        return $row['refused'] - $hidden < self::REFUSED_A_DAY ? self::A_DAY - $row['used'] - $hidden : 0;
+    }
+
     public function removeOld(\DateTimeImmutable $now): void
     {
         // One by one, for the same reason as in SignUps::removeOld().

@@ -14,6 +14,8 @@ final class Flights
 {
     /** Seconds after the job began. No flight starts later, so the job is over before the next minute. */
     private const UNTIL = 35;
+    /** Seconds that one turn can take: a flight, a harmless brain, and what is missing to a full second after each. */
+    private const LONGEST_TURN = 25;
 
     /** @var array<string, bool> whether a harmless brain got through the cave of this race. It flies once per run. */
     private array $harmless = [];
@@ -54,6 +56,8 @@ final class Flights
      */
     private function turn(Uuid $id, Uuid $race, int $starts, int $size): ?string
     {
+        $began = time();
+        $shownAt = static fn (): \DateTimeImmutable => self::shownAt($began, time());
         // With all its starts used up and no verdict, something has stopped the whole job each time.
         if ($starts < Attempts::STARTS) {
             if (null === $brain = $this->attempts->start($id)) {
@@ -62,12 +66,12 @@ final class Flights
             ++$starts;
             $flight = $this->fly($race, $brain);
             if ($flight instanceof Flight) {
-                $this->attempts->record($id, $flight->result, $flight->recording);
+                $this->attempts->record($id, $flight->result, $flight->recording, $shownAt());
 
                 return null;
             }
             if (NoFlight::Refused === $flight) {
-                $this->attempts->couldNotFly($id);
+                $this->attempts->couldNotFly($id, $shownAt());
 
                 return null;
             }
@@ -80,9 +84,19 @@ final class Flights
         if ($starts < Attempts::STARTS) {
             return "The flight of the entry $id broke off. It gets another turn.";
         }
-        $this->attempts->crashed($id);
+        $this->attempts->crashed($id, $shownAt());
 
         return "The flight of the entry $id broke off $starts times, so this try is used up.";
+    }
+
+    /**
+     * The full minute from which on the player may see how a turn went. It comes from the start of the turn. If two flights
+     * begin just before a full minute, the longer one would otherwise show a minute later. Only a turn that took far too
+     * long, for example because the owner ran app:check meanwhile, shows in the next minute after its end.
+     */
+    public static function shownAt(int $began, int $ended): \DateTimeImmutable
+    {
+        return new \DateTimeImmutable('@'.(intdiv(max($began + self::LONGEST_TURN, $ended), 60) + 1) * 60);
     }
 
     /** @throws CantFly */

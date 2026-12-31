@@ -136,6 +136,12 @@ final class Browser
         return $this->remember($this->send('POST', '/api/account/deletion', ['password' => $password ?? $this->password]));
     }
 
+    /** How the monthly challenge stands for this player. */
+    public function challenge(): Reply
+    {
+        return $this->send('GET', '/api/challenge');
+    }
+
     public function signIn(array $changes = []): Reply
     {
         return $this->remember($this->send('POST', '/api/session', $changes + $this->credentials()));

@@ -20,8 +20,9 @@ final class PlayerFields
     private const TOKEN = '[0-9a-f]{1,32}\\.[A-Za-z0-9_-]{43}\\.[A-Za-z0-9_-]{40,80}';
     /** From a link in an email. One that a mail program has cut short must get in too, so that the player hears about the link. */
     private const LINK = '[A-Za-z0-9_-]{0,64}';
+    private const ID = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
     /** The signed-in player's own ID and address, never anyone else's. */
-    private const PLAYER = ['id' => '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', 'email' => '[^\\s<>"@]{1,178}@[^\\s<>"@]{1,178}'];
+    private const PLAYER = ['id' => self::ID, 'email' => '[^\\s<>"@]{1,178}@[^\\s<>"@]{1,178}'];
     private const SESSION = ['user' => self::PLAYER, 'csrfToken' => self::TOKEN];
     /** The user is null. */
     private const SIGNED_OUT = ['user' => [], 'csrfToken' => self::TOKEN];
@@ -34,12 +35,26 @@ final class PlayerFields
      * flight ended, or how far it got after its last gate: both would tell where the walls are.
      */
     private const FLIGHT = [
+        'state' => 'waiting|asks|saved|not_saved|could_not_fly|crashed',
         'outcome' => 'finished|timeout|destroyed',
         'time' => Fields::NUMBER.'[0-9]{1,3}(?:\\.[0-9]{1,2})?',
         'hp' => self::HP,
         'gates' => [100 => ['time' => Fields::NUMBER.'[0-9]{1,3}(?:\\.[0-9])?', 'hp' => self::HP]],
         'verdict' => 'first|better|equal|worse|further|just_as_far|not_as_far',
     ];
+
+    private const RACE = [
+        'state' => 'open|last_flights|over',
+        'opensAt' => self::WHEN,
+        'closesAt' => self::WHEN,
+        // Such as "motion 7, inputs 3, network 3". The game compares it with its own.
+        'brainKind' => '[a-z]{1,12} [0-9]{1,3}(?:, [a-z]{1,12} [0-9]{1,3}){0,3}',
+        'latest' => self::ATTEMPT,
+        'saved' => self::ATTEMPT,
+    ];
+    private const ATTEMPT = ['id' => self::ID, 'sentAt' => self::WHEN, 'drone' => '[a-z]{1,20}'] + self::FLIGHT;
+    /** The player's own attempts. Never add anything about the queue. See View. */
+    private const CHALLENGE = ['race' => self::RACE, 'lastRace' => self::RACE, 'triesLeft' => Fields::NUMBER.'[0-5]'];
 
     /** Read from the address of a GET request, and from the JSON body of any other. Values in the path count too. */
     public const ACCEPTED = [
@@ -55,6 +70,7 @@ final class PlayerFields
         'api_change_password' => ['currentPassword' => self::TEXT, 'newPassword' => self::TEXT, 'lang' => self::LANG],
         'api_export_account' => ['password' => self::TEXT],
         'api_delete_account' => ['password' => self::TEXT],
+        'api_challenge' => [],
     ];
 
     /** Errors have one form for every route. See Problem. */
@@ -81,9 +97,9 @@ final class PlayerFields
                 // The player's own, as bytes in Base64.
                 'brain' => '[A-Za-z0-9+/]{1000,60000}={0,2}',
                 'fingerprint' => '[0-9a-f]{64}',
-                'state' => 'waiting|asks|saved|not_saved|could_not_fly|crashed',
             ] + self::FLIGHT],
         ],
         'api_delete_account' => self::SIGNED_OUT,
+        'api_challenge' => self::CHALLENGE,
     ];
 }
