@@ -69,3 +69,47 @@ impl Practice {
         Session::continue_on(bytes, config_json, seed).map(Self)
     }
 }
+
+/// Take only the champion's brain out of a save, for the monthly challenge.
+#[wasm_bindgen(js_name = championBrain)]
+pub fn champion_brain(bytes: &[u8]) -> Result<Vec<u8>, String> {
+    Session::champion_brain(bytes)
+}
+
+/// Name the kind of brain that this engine flies. A race takes one kind only.
+#[wasm_bindgen(js_name = brainKind)]
+pub fn brain_kind() -> String {
+    Session::brain_kind()
+}
+
+/// The cave of a monthly challenge. Only the server ever has one.
+#[wasm_bindgen]
+pub struct OfficialCave(dd_experiment::OfficialCave);
+
+#[wasm_bindgen]
+impl OfficialCave {
+    #[wasm_bindgen(constructor)]
+    pub fn new(file: &[u8]) -> Result<Self, String> {
+        dd_experiment::OfficialCave::read(file).map(Self)
+    }
+
+    pub fn fly(&self, brain: &[u8]) -> Result<OfficialFlight, String> {
+        self.0.fly(brain).map(OfficialFlight)
+    }
+}
+
+#[wasm_bindgen]
+pub struct OfficialFlight(dd_experiment::OfficialFlight);
+
+#[wasm_bindgen]
+impl OfficialFlight {
+    #[wasm_bindgen(getter)]
+    pub fn summary(&self) -> String {
+        self.0.summary.clone()
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn recording(&self) -> Vec<u8> {
+        self.0.recording.clone()
+    }
+}

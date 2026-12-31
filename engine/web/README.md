@@ -120,6 +120,13 @@ once. Free it on failure or cancellation too.
 | `inspectChampion(bytes)` | JSON for the first ranked pilot of the saved generation and any earlier comparison winner. This module function creates no session. |
 | `measureChanges(bytes)` | JSON that compares the saved champion with the bot from before this plan in [16 fresh caves](../experiment/README.md#extra-rewards-v7). This module function creates no session. |
 | `replayChampion(bytes)` | JSON with the saved champion's test flight, what she sensed, and pilots of her generation. This module function creates no session. |
+| `championBrain(bytes)` | The saved champion's weights, 26,752 bytes. This module function creates no session. |
+| `brainKind()` | The name of the kind of brain that this module flies. |
+| `new OfficialCave(file)` | A cave for [official flights](../experiment/README.md#official-flights), from the bytes of its file. Only the server will use it. Free it after the last flight. |
+| `cave.fly(brain)` | A flight with `summary`, a JSON string, and `recording`, a `Uint8Array`. Read both, then free it. |
+
+If `cave.fly` throws a string, the brain can't fly, whatever the cave is like.
+Anything else that it throws is a crash.
 
 Construction, saving, loading and inspection throw the session's error string on
 failure. All readers accept compatible [v5 saves](../experiment/README.md#local-saves)
