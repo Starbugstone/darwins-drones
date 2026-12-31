@@ -8,8 +8,11 @@ use super::{events, FlightEvent, Gates, Jets, Network, Pip, Recording, State, Tr
 use super::{DECISION_TICKS, FRAME_TICKS, INPUTS, NEAR, OUTPUTS};
 use serde_json::{json, Value};
 
+mod official;
 #[cfg(test)]
 mod tests;
+
+pub use official::{OfficialCave, OfficialFlight};
 
 impl Gate {
     fn centre(&self) -> [f32; 2] {

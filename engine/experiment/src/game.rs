@@ -47,6 +47,7 @@ use dd_neural::{Network, State, INPUTS, OUTPUTS};
 pub(crate) use events::FlightEvent;
 pub(crate) use habits::Habits;
 pub(crate) use room_trial::play_level;
+pub use room_trial::{OfficialCave, OfficialFlight};
 pub(crate) use rooms::{valid_plan, Level, LevelView, RoomPlan};
 #[cfg(test)]
 pub(crate) use route::Route;
