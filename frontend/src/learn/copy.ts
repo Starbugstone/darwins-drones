@@ -320,8 +320,8 @@ const fr: typeof en = {
     exam: {
       title: 'L’examen final',
       text: 'Un bon score dans trois grottes peut venir de la chance. Le jeu teste donc encore les meilleures Pip à la fin d’un niveau. Les 16 meilleures Pip de la dernière génération volent toutes dans les 16 mêmes grottes inédites. Celle qui a le meilleur score devient la championne.',
-      mine: (done, all) => `Votre championne a atteint l’arrivée dans **${done} grottes sur ${all}** à l’examen.`,
-      theirs: (done, all) => `Pip témoin a gagné son examen. Elle a atteint l’arrivée dans **${done} grottes sur ${all}**.`,
+      mine: (done, all) => `Votre championne a atteint l’arrivée dans **${done} ${done < 2 ? 'grotte' : 'grottes'} sur ${all}** à l’examen.`,
+      theirs: (done, all) => `Pip témoin a gagné son examen. Elle a atteint l’arrivée dans **${done} ${done < 2 ? 'grotte' : 'grottes'} sur ${all}**.`,
       ahead: g => `Votre bot passe cet examen après la génération ${g}.`, none: 'Votre sauvegarde n’a pas de résultat d’examen pour ce niveau.',
     },
     details: (n, flights, keep, copies) => [

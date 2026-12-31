@@ -55,6 +55,7 @@ it.each(['en', 'fr'] as const)('tells in %s how the final exam went, and never m
   const passed = await show(4, { flown: 16, finishes: 13 })
   expect(passed).toContain(words.mine(13, 16))
   expect(passed.match(/✓/g)).toHaveLength(13)
+  expect(await show(4, { flown: 16, finishes: 1 })).toContain(lang === 'fr' ? '**1 grotte sur 16**' : '**1 of 16**')
   // Generation 4 was the last one. The level stopped before the exam or inside it, or it comes from an older game.
   for (const exam of [undefined, { flown: 3 }]) expect(await show(4, exam)).toContain(words.none)
   expect(await show(10)).toContain(words.ahead(10))
