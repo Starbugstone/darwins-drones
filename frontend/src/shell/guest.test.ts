@@ -292,7 +292,7 @@ it.each(languages)('sets a save the engine rejects aside from the same place in 
   const panel = await render(BotMemory, lang)
   expect(panel).toContain('data-kind="keep"')
   expect(panel).not.toMatch(/Erase|Effacer|bot-resume/)
-  expect(await dock(lang)).toContain(lang === 'fr' ? 'créer un nouveau bot dans l’onglet Bot' : 'start a new bot from the Bot tab')
+  expect(await dock(lang)).toContain(lang === 'fr' ? 'Ouvrez « Bot » pour la garder et créer un nouveau bot' : 'Open Bot to keep it and start a new one')
 })
 
 it.each(languages)('asks for a reload when another tab took over the bot in %s', async lang => {

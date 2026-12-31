@@ -15,8 +15,8 @@ A player can switch language, enlarge text, reduce motion, stop the scenery, use
 
 ## How to get to it (user POV)
 
-- Choose `EN` or `FR` in the header. On a phone the languages are in `Display settings`. The first visit follows the browser's language.
-- Open `Display settings`, the sliders button in the header.
+- Choose `EN` or `FR` in the header. On a phone they are in `Menu`. The first visit follows the browser's language.
+- Open `Display settings`, the sliders button in the header. On a phone the same settings, the volumes, `Profile` and the credits are in `Menu`.
 - Choose `Animated effects` on the cave.
 - Choose `Sound` below the cave, and `Sound settings` beside it.
 - Open `Credits and licenses` at the bottom of any page except `Training`. The link in `Display settings` opens them there.

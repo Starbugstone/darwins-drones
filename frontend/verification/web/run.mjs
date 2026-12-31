@@ -6,7 +6,7 @@ import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { isAbsolute, join } from 'node:path'
 import { gzipSync } from 'node:zlib'
-import { panel } from '../journey/deck.mjs'
+import { panel, settled } from '../journey/deck.mjs'
 import { observeSaves, onWorker, saveWorkers } from '../journey/workers.mjs'
 import { checkAdvanced, checkRefused, checkRestored } from './checks.mjs'
 
@@ -133,6 +133,7 @@ async function train(page) {
 // Every training run starts a new worker. Give its result: trained or error.
 async function nextLevel(page) {
   const total = Number(await page.getByTestId('bot-total').locator('b').textContent()) + 1
+  await settled()
   await page.getByRole('button', { name: 'Next level', exact: true }).click()
   const dock = page.getByTestId('dock'), failed = dock.and(page.locator('[data-phase=failed]'))
   await page.getByTestId('bot-total').locator('b', { hasText: new RegExp(`^${total}$`) }).or(failed).waitFor({ state: 'attached' })

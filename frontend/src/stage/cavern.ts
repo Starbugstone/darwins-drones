@@ -7,6 +7,8 @@ import { makeVista, paintPreview } from './vista'
 import { hash, moods, sceneryFor } from './vista/biomes'
 import { css } from './vista/brush'
 import { wallPainter } from './walls'
+import { endWalls } from './walls/end'
+import { minerals } from './walls/paint'
 
 type Context = CanvasRenderingContext2D
 type Course = Tape | Sample
@@ -141,6 +143,7 @@ export function paintCavern(vista: Context, walls: Context, w: number, h: number
   const scenery = sceneryFor(hazards, seed)
   const base = fitCave(w, h, course)
   const camera = makeCamera(base)
+  const ink = minerals(scenery)
   let scroll: (() => void) | undefined
   if (base.route) {
     let paint: ReturnType<typeof wallPainter> | undefined
@@ -187,6 +190,7 @@ export function paintCavern(vista: Context, walls: Context, w: number, h: number
     const { left, top, zoom } = camera
     if (scroll) scroll()
     else layer(walls.canvas, zoom, left, top)
+    if (scroll && follow && !full) endWalls(ctx, camera.view, course!, ink, seed)
     for (const drawGate of gates) drawGate(ctx, camera.view, zoom)
     const dx = target.index < 0 || base.route ? 0 : (base.x(target.x) - w / 2) * .035
     const dy = target.index < 0 || base.route ? 0 : (base.y(target.y) - h / 2) * .035

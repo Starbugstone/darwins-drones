@@ -207,7 +207,7 @@ function routeFit(width: number, height: number, tape: Tape | Sample) {
   const scale = width / tape.screenWidth!
   const plane = tape.height * scale
   // Give the scrolling walls room to travel past a low floor or a high
-  // ceiling. This extra backing must not shrink the fixed Full course view.
+  // ceiling. This extra backing must not shrink the fixed view of the whole cave.
   const mapHeight = Math.max(height, plane + 2 * Math.max(64, height * .18))
   const worldHeight = Math.max(mapHeight, plane + 2 * hudMargin)
   return { left: 0, bottom: (worldHeight + plane) / 2, scale, worldWidth: tape.length * scale, worldHeight, mapHeight }
@@ -293,6 +293,8 @@ export function makeCamera(base: View) {
   // Limit only the trailing camera offset. Leave room for the scene title,
   // pointer and inset when a fast climb or descent outruns the average.
   const maxLag = Math.max(0, (height / 2 - 82) / closeUp - radius) / (base.x(1) - base.x(0))
+  // In close-up Pip keeps this far from the edge of the screen, with her jets, even against the end of the cave.
+  const clear = Math.max(56, width * .16)
   let zoom = 1, left = 0, top = 0
   const view: View = {
     ...base,
@@ -322,7 +324,9 @@ export function makeCamera(base: View) {
         zoom = follow && active ? closeUp : 1
         const px = active ? base.x(target.x) : 0
         const py = active ? base.y(target.y) : worldHeight / 2
-        left = pan(px * zoom - width * (follow ? .44 : .36), worldWidth * zoom - width, width)
+        left = follow && active
+          ? pan(px * zoom - width * .44 + clear, worldWidth * zoom - width + 2 * clear, width) - clear
+          : pan(px * zoom - width * .36, worldWidth * zoom - width, width)
         // Let Pip move within the central band before tracking a climb.
         // The soft limits depend on one viewport, never the route length.
         const offset = (py - worldHeight / 2) * zoom

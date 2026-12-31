@@ -13,9 +13,9 @@ A player picks a cave, rewards and a budget, then watches generations of pilots 
 ## How to get to it (user POV)
 
 - Open the game, or choose `Training` or the logo in the header.
-- Choose `Start training` in the dock below the cave. With a saved bot the button reads `Next level`.
+- Choose `Start training` in the dock below the cave. On a phone it reads `Teach Pip to fly`, with the bot's name. With a saved bot the button reads `Next level`.
 - Open `Plan` to change the course, rewards, `Pilots per generation` and `Generations`. It is locked while pilots train.
-- Change `Visible pilots` beside the playback controls. `Training pace` is in the dock on a wide screen and in `Plan` on a narrower one.
+- Change `Visible pilots` beside the playback controls. On a phone it is in `Flight options`, and in `Plan` until the first flight. `Training pace` is in the dock on a wide screen and in `Plan` on a narrower one.
 - Watch the generation count in the dock, and open `Results` for the finishes and where the points came from.
 
 ## Driving it with game-verify

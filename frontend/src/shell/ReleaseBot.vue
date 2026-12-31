@@ -66,9 +66,11 @@ async function release() {
 function restoreFocus(event: Event) {
   event.preventDefault()
   if (released.value) return
-  opener?.focus()
+  // Turning a tablet meanwhile builds that button again.
+  const button = opener && !opener.isConnected ? document.getElementById(opener.id) : opener
+  button?.focus()
   // If the bot changed meanwhile, that button can be gone or off.
-  if (document.activeElement !== opener) document.getElementById('content')?.focus({ preventScroll: true })
+  if (!button || document.activeElement !== button) document.getElementById('content')?.focus({ preventScroll: true })
 }
 const t = computed(() => props.lang === 'fr' ? {
   title: 'Repartir de zéro avec un cerveau vierge ?', about: 'Vous allez effacer',

@@ -10,9 +10,9 @@ import type { PipPerformance } from '../stage/reaction'
 import { describeReplay, replayTags, sectionCount, visibleCount, type StageProps } from '../stage/replay'
 import { createStage, type StageRenderer } from '../stage/stage'
 
-const props = defineProps<StageProps & { pinned?: boolean; use2d?: boolean; performance?: PipPerformance }>()
+const props = defineProps<StageProps & { pinned?: boolean; use2d?: boolean; performance?: PipPerformance; compact?: boolean }>()
 const emit = defineEmits<{ renderer: [mode?: StageRenderer] }>()
-const camera = defineModel<ReturnType<typeof defaultCamera>>('camera', { default: defaultCamera })
+const camera = defineModel<ReturnType<typeof defaultCamera>>('camera', { default: () => defaultCamera() })
 const host = ref<HTMLDivElement>()
 const background = ref<HTMLCanvasElement>()
 const foreground = ref<HTMLCanvasElement>()
@@ -25,17 +25,22 @@ const fr = computed(() => props.lang === 'fr')
 const followLabel = computed(() => fr.value ? `Suivre ${name.value}` : `Follow ${name.value}`)
 const followHint = computed(() => fr.value ? `Suivre ${name.value} en gros plan` : `Follow ${name.value} in close-up`)
 const effectsLabel = computed(() => fr.value ? 'Effets animés' : 'Animated effects')
-const mapLabel = computed(() => fr.value ? 'Parcours complet' : 'Full course')
+const mapLabel = computed(() => fr.value ? 'Toute la grotte' : 'Whole cave')
 const course = computed(() => props.sample ?? props.comparison?.latest.tape)
 const sections = computed(() => sectionCount(course.value))
 const fullView = computed(() => sections.value > 1 && camera.value.full && !follow.value)
 const tags = computed(() => replayTags(props, copy[props.lang]))
 
+// Small screens have one camera button. The flight options offer the other views.
+const whole = computed(() => !follow.value && (camera.value.full || sections.value === 1))
+function toggleWhole() {
+  setCamera(whole.value ? { full: false, follow: !props.reduced } : { full: true, follow: false })
+}
 function setCamera(changes: Partial<typeof camera.value>) {
   camera.value = { ...camera.value, ...changes }
 }
 
-watch(sections, () => { if (camera.value.full) setCamera({ full: false }) })
+watch(sections, () => { if (camera.value.full && !props.compact) setCamera({ full: false }) })
 
 const framing = computed(() => {
   const n = sections.value
@@ -49,8 +54,8 @@ const framing = computed(() => {
     ? ' Défilement à raison d’une section par écran. Le médaillon indique la section actuelle et les positions des pilotes.'
     : ' The cave scrolls one section per screen. The inset shows the current section and pilot positions.'
   if (n > 1 && props.reduced) text += fr.value
-    ? ' Activez Parcours complet pour une vue fixe.'
-    : ' Turn on Full course for a fixed view.'
+    ? ' Activez Toute la grotte pour une vue fixe.'
+    : ' Turn on Whole cave for a fixed view.'
   if (n > 1 && locator.value) text += ' ' + locator.value
   return text
 })
@@ -160,7 +165,13 @@ onBeforeUnmount(() => {
       <canvas ref="overlay" aria-hidden="true" />
       <canvas ref="surface" aria-hidden="true" />
     </div>
-    <div v-if="course" class="camera" role="group" :aria-label="fr ? 'Caméra' : 'Camera'">
+    <div v-if="course && compact" class="camera single">
+      <button type="button" :aria-pressed="whole" data-testid="whole-cave" @click="toggleWhole">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5l7-2 6 3 7-2v15l-7 2-6-3-7 2zM9 3v15m6-12v15" /></svg>
+        <span>{{ mapLabel }}</span>
+      </button>
+    </div>
+    <div v-else-if="course" class="camera" role="group" :aria-label="fr ? 'Caméra' : 'Camera'">
       <button v-if="sections > 1" type="button" :aria-pressed="fullView" :aria-label="mapLabel" :title="mapLabel"
         @click="setCamera({ full: !fullView, follow: false })">
         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -197,6 +208,8 @@ onBeforeUnmount(() => {
   overflow: hidden;
   background: #070e29;
 }
+/* The drawings reach past the cave, and "hidden" lets the browser scroll them to bring a focused button into view. */
+@supports (overflow: clip) { .dd-stage { overflow: clip; } }
 [role="img"], canvas {
   position: absolute;
   inset: 0;
@@ -247,6 +260,7 @@ svg {
   .camera { top: auto; right: 9px; bottom: 9px; gap: .24rem; }
   button { font-size: .75rem; min-width: 2.25rem; min-height: 2.25rem; padding: .33rem .45rem; }
 }
+.single button { min-height: 2.75rem; padding-inline: .8rem; }
 @container (max-width: 320px) {
   .camera:has(button:nth-child(3)) span { display: none; }
 }

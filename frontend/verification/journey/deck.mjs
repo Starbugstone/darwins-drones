@@ -1,8 +1,70 @@
 import assert from 'node:assert/strict'
 
-// The phone has persistent tabs. The desktop dock opens one panel at a time.
+// A large screen opens one panel at a time beside the cave. A phone, or any small window, shows one
+// calm screen instead. Its details lie over the cave in sheets, and nothing under a sheet can be pressed.
 const openers = page => page.locator('.opener[aria-controls="deck-panel"]:visible')
+export const compact = page => page.locator('.masthead.compact').isVisible()
+/** Changes the window, then waits for the layout that goes with it. */
+export async function resize(page, size) {
+  await page.setViewportSize(size)
+  const small = size.width <= 960 || size.height <= 528
+  await page.locator(`.masthead${small ? '.compact' : ':not(.compact)'}`).waitFor()
+}
+const sheet = page => page.locator('.sheet:visible')
+// The button that opened each sheet. The bot's is in the menu, so its sheet leads back to the menu's button.
+const doors = { plan: '#open-plan', results: '#open-results', bot: '#open-menu', menu: '#open-menu', flight: '#open-flight' }
+
+/** The training buttons take no press for half a second after others have come in their place, and a sheet takes none
+ * for half a second after it opens, so that a player's second tap starts and changes nothing. A script can be as quick
+ * as that tap, so it waits here first. */
+export const settled = () => new Promise(done => setTimeout(done, 600))
+
+/** Closes the sheet over the cave, if there is one. Escape works from the first moment. */
+export async function deck(page) {
+  if (!await sheet(page).count()) return
+  await sheet(page).locator('.sheet-close').press('Escape')
+  await sheet(page).waitFor({ state: 'hidden' })
+}
+
+async function openSheet(page, name) {
+  await deck(page)
+  await page.locator(doors[name] + ':visible').press('Enter')
+  if (name === 'bot') {
+    await settled()
+    await page.getByTestId('menu-bot').press('Enter')
+  }
+  await sheet(page).waitFor()
+  await settled()
+}
+
+/** What a large screen shows under and in the cave: camera, speed, paths, recordings and visible pilots. */
+export async function flightOptions(page) {
+  if (await compact(page) && !await page.locator('.sheet [data-view=close]').isVisible()) await openSheet(page, 'flight')
+}
+
+/** The number of visible pilots. On a phone it's in the flight options, and in the plan until there is a flight. */
+export async function visibleCount(page) {
+  const count = page.locator('#visible-count')
+  if (await compact(page) && !await count.isVisible()) {
+    if (await page.locator('#open-flight').isVisible()) await flightOptions(page)
+    else await panel(page, 'plan')
+  }
+  return count
+}
+
 export async function panel(page, name) {
+  const small = await compact(page), body = page.locator('#panel-' + name)
+  if (small) {
+    if (!await body.isVisible()) {
+      // A phone offers no results before the first flight, but an address can still ask for them.
+      if (name === 'results' && !await page.locator(doors.results).isVisible()) {
+        await deck(page)
+        await page.evaluate(() => { location.hash = '#/?panel=results' })
+        await settled()
+      } else await openSheet(page, name)
+    }
+    return body.waitFor()
+  }
   const tab = page.locator('#tab-' + name)
   if (await tab.isVisible()) {
     if (await tab.getAttribute('aria-selected') !== 'true') await tab.press('Enter')
@@ -10,14 +72,14 @@ export async function panel(page, name) {
     await openers(page).nth(['bot', 'plan', 'results'].indexOf(name)).press('Enter')
   }
   await tab.and(page.locator('[aria-selected=true]')).waitFor()
-  await page.locator('#panel-' + name + '[role=tabpanel]').waitFor()
+  await body.and(page.locator('[role=tabpanel]')).waitFor()
 }
 
-export async function closePanel(page, from = page.locator('#deck-panel [role=tab][aria-selected=true]')) {
-  if (!await openers(page).count()) return
+export async function closePanel(page, from = page.locator('#deck-panel [role=tab][aria-selected=true], .sheet:visible .sheet-close')) {
+  const small = await compact(page), name = new URLSearchParams(new URL(page.url()).hash.split('?')[1]).get('panel')
   await from.press('Escape')
   await page.locator('#deck-panel').waitFor({ state: 'hidden' })
-  await openers(page).and(page.locator(':focus')).waitFor()
+  await (small ? page.locator(doors[name]) : openers(page)).and(page.locator(':focus')).waitFor()
 }
 
 export async function revertDraft(page, field, original) {
@@ -57,7 +119,7 @@ export async function landing(page) {
 export const rows = page => page.locator('.activity .history tbody tr')
 
 // Read the same score rows and playback samples the player sees.
-// Browser Back restores the Results panel and paused comparison.
+// Browser Back restores the Results panel and paused comparison. A phone then shows the cave again.
 export async function record(page, read) {
   await panel(page, 'results')
   await page.locator('.results-panel a[href="#/bot/record"]').press('Enter')
@@ -65,6 +127,7 @@ export async function record(page, read) {
   const result = await read()
   await page.goBack()
   await page.locator('#panel-results').waitFor()
+  await deck(page)
   return result
 }
 
@@ -78,17 +141,18 @@ export async function generation(page) {
 
 // The desktop journey is in English and the phone's is in French, so together they cover every size in
 // both languages. The three short, wide windows are like a laptop at 125% zoom.
-const windows = [[1366, 768], [961, 700], [1280, 500], [1180, 510], [1093, 510], [844, 390], [360, 640], [320, 568]]
+const windows = [[1366, 768], [961, 700], [1280, 500], [1180, 510], [1093, 510], [844, 390], [740, 360], [360, 740], [360, 640], [320, 568]]
 // Windows where the panel opens beside the cave. At 961 px that leaves the strip at its narrowest.
 const besidePanel = windows.slice(0, 2)
-// Here the note about a first champion who flies on has just enough room, then too little.
-const besideComparison = [[1280, 720], [1024, 768]]
+// Here the note about a first champion who flies on has just enough room, then too little. By then the first champion is
+// the previous one, and her shorter name leaves the note enough room at 1024 px.
+const besideComparison = [[1280, 720], [961, 700]]
 
 // Runs in the page. Lists each control that overlaps another, leaves its bar or, in a pinned dock, is off screen.
 // With larger text a wide, low window scrolls down to its dock, so that one may start below the screen.
 async function crowded() {
-  await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
   scrollTo({ top: 0, behavior: 'instant' })
+  for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame)
   const inside = (box, edge) => box.left >= edge.left - .5 && box.right <= edge.right + .5
     && box.top >= edge.top - .5 && box.bottom <= edge.bottom + .5
   const find = (bar, selector) => {
@@ -105,17 +169,22 @@ async function crowded() {
     return { controls, problems }
   }
   const strip = find('.strip', '.switcher button, .timeline > *, .visible-bots > *, .tools > button, .sound button, .facts > span, .newest > span, .facts button, .sound-note')
-  const dock = find('.dock', '.opener, .report, .pace-control, .actions button')
+  const dock = find('.dock', '.opener, .report, .pace-control, .actions button, .beside, .door')
+  const top = find('.masthead', '.brand, .bot-link, button')
   const pinned = !matchMedia('(min-width: 60.01rem) and (min-height: 33.01rem)').matches
   // innerWidth also counts a scrollbar, which could hide an overflow as wide as itself.
-  const { clientWidth, scrollWidth } = document.documentElement
+  const { clientWidth, scrollWidth, clientHeight, scrollHeight } = document.documentElement
+  // Held sideways, a phone has the buttons in a column of their own, which can scroll too.
+  const small = document.querySelector('.masthead').matches('.compact'), column = document.querySelector('.run-controls')
   const screen = { left: 0, top: 0, right: clientWidth, bottom: innerHeight }
   return {
-    strip: strip.controls.length, dock: dock.controls.length,
+    strip: strip.controls.length, dock: dock.controls.length, small,
     problems: [
-      ...strip.problems, ...dock.problems,
+      ...strip.problems, ...dock.problems, ...top.problems,
       ...dock.controls.filter(({ button, box }) => pinned && button && !inside(box, screen)).map(({ name }) => name + ' is off screen'),
       ...scrollWidth > clientWidth ? ['The page is too wide'] : [],
+      ...small && scrollHeight - clientHeight > 2 && !document.querySelector('.goes-on') ? ['The page goes on for ' + (scrollHeight - clientHeight) + ' px, and no arrow says so'] : [],
+      ...small && column.scrollHeight - column.clientHeight > 2 && !column.matches('.more') ? ['The buttons go on for ' + (column.scrollHeight - column.clientHeight) + ' px, and no arrow says so'] : [],
     ],
   }
 }
@@ -132,7 +201,9 @@ function buttonTops(words) {
     if (className) el.className = className
     return el
   }
-  const top = () => strip.querySelector('.tools').getBoundingClientRect().top - strip.getBoundingClientRect().top
+  // On a small screen the timeline's own buttons and the dock lie right above and below that row, so its height must not change.
+  const tools = strip.querySelector('.tools'), row = strip.querySelector('.controls')
+  const top = () => (tools ? tools.getBoundingClientRect().top : row.getBoundingClientRect().bottom) - strip.getBoundingClientRect().top
   const line = make('div', 'timeline waits', strip), key = make('ul', 'key', timeline), tops = []
   timeline.before(line)
   timeline.style.display = 'none'
@@ -168,9 +239,38 @@ function caveHeights(note) {
   return heights
 }
 
+// Runs in the page. A small screen may be too short for both results of a comparison. Then an arrow has to say that the
+// page goes on. Gives how many results are out of sight, without the note and with it, and whether the arrow shows.
+async function resultsInView(note) {
+  const early = document.querySelector('.legend .early'), shown = early.querySelector('small'), place = document.createComment('')
+  const settle = async () => { for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame) }
+  const seen = el => {
+    const { left, top, width, height } = el.getBoundingClientRect()
+    return [top + 2, top + height - 2].every(y => {
+      const hit = document.elementFromPoint(left + width / 2, y)
+      // Two lines can be so close that the empty edge of one line's letters reaches over the other. That covers nothing.
+      return el.contains(hit) || hit?.matches('.legend b') && y < hit.getBoundingClientRect().top
+    })
+  }
+  const look = async () => {
+    scrollTo(0, 0)
+    await settle()
+    return { hidden: [...document.querySelectorAll('.legend b')].filter(el => !seen(el)).length, arrow: !!document.querySelector('.flightdeck.goes-on') }
+  }
+  shown?.replaceWith(place)
+  const found = [await look()], copy = early.appendChild(document.createElement('small'))
+  copy.setAttribute([...early.attributes].find(({ name }) => name.startsWith('data-v-')).name, '')
+  copy.textContent = note
+  found.push(await look())
+  copy.remove()
+  place.replaceWith(...shown ? [shown] : [])
+  return found
+}
+
 // Tab goes through the strip as it looks: along each row, then down to the next one.
-async function tabOrder(page) {
+async function tabOrder(page, least) {
   const stops = [], problems = []
+  await deck(page)
   await page.locator('.cave button').last().focus()
   for (let i = 0; i < 40; i++) {
     await page.keyboard.press('Tab')
@@ -187,61 +287,212 @@ async function tabOrder(page) {
     if (last && (above || !below && stop.left < last.left)) problems.push('Tab goes back from ' + last.name + ' to ' + stop.name)
     stops.push(stop)
   }
-  assert(stops.length >= 5, 'Too few controls with Tab: ' + JSON.stringify(stops))
+  assert(stops.length >= least, 'Too few controls with Tab: ' + JSON.stringify(stops))
   return problems
+}
+
+// Runs in the page. Where the focus is, and whether all of it is above the buttons.
+async function focusPlace() {
+  for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame)
+  const el = document.activeElement, box = el.getBoundingClientRect(), bar = document.querySelector('.dock').getBoundingClientRect()
+  return {
+    name: (el.getAttribute('aria-label') || el.innerText).trim().slice(0, 30), dock: !!el.closest('.dock'),
+    seen: box.top >= -.5 && box.bottom <= bar.top + .5, top: box.top, bottom: box.bottom, bar: bar.top, scroll: scrollY,
+    margin: getComputedStyle(el).scrollMarginBottom, above: document.querySelector('.cave').getBoundingClientRect().top + scrollY,
+    // The browser can scroll a box that only hides what stands out of it. That would push the picture out of the cave.
+    pushed: [...document.querySelectorAll('main *')]
+      .filter(part => (part.scrollTop || part.scrollLeft) && (part.closest('.cave') || /hidden/.test(getComputedStyle(part).overflow)))
+      .map(part => part.className + ' by ' + part.scrollLeft + ', ' + part.scrollTop),
+  }
+}
+
+// The bar at the bottom of a phone grows with larger text and more buttons. Tab must never stop behind it, and the bar
+// must never grow over the focus.
+export async function focusInView(page, run) {
+  const viewport = page.viewportSize(), hidden = []
+  let checked = 0
+  const larger = on => page.evaluate(on => document.documentElement.toggleAttribute('data-large', on), on)
+  await deck(page)
+  try {
+    await larger(true)
+    for (const [width, height] of [[360, 740], [360, 640], [320, 568], [800, 600]]) {
+      await resize(page, { width, height })
+      await page.locator('#open-menu').focus()
+      for (let i = 0; i < 20; i++) {
+        await page.keyboard.press('Tab')
+        const stop = await page.evaluate(focusPlace)
+        if (stop.dock) break
+        checked++
+        if (!stop.seen || stop.pushed.length) hidden.push({ width, height, ...stop })
+        for (const on of [false, true]) {
+          await larger(on)
+          const after = await page.evaluate(focusPlace)
+          if (!after.seen || after.pushed.length) hidden.push({ width, height, after: on ? 'larger text' : 'normal text', ...after })
+        }
+      }
+    }
+  } finally {
+    await larger(false)
+    await resize(page, viewport)
+  }
+  run.focusInView = { checked, hidden }
+  assert.deepEqual(hidden, [], 'The keyboard focus stops behind the buttons, or moves the picture in the cave')
+  assert(checked >= 12, 'Too few stops above the buttons: ' + checked)
+}
+
+// Plan, Results and the flight options open right under the finger. The second tap of a double tap must press nothing there.
+export async function doubleTaps(page, run) {
+  const viewport = page.viewportSize(), wait = ms => new Promise(done => setTimeout(done, ms)), taps = run.doubleTaps = []
+  const goals = page.locator('.sheet:visible label:has(input[name$="-preset"])')
+  const reward = page.locator('.setup details').getByRole('spinbutton', { name: run.fr ? 'Temps écoulé' : 'Elapsed time', exact: true })
+  const choices = () => page.locator('.sheet:visible').evaluate(sheet => [...sheet.querySelectorAll('input, select, [aria-pressed]')]
+    .map(part => part.getAttribute('aria-pressed') ?? (/radio|checkbox/.test(part.type) ? part.checked : part.value)))
+  async function edit(text) {
+    if (!await reward.isVisible()) await page.locator('.setup details summary').press('Enter')
+    const before = await reward.inputValue()
+    if (text) {
+      await reward.fill(text)
+      await reward.press('Tab')
+    }
+    return before
+  }
+  const finger = async door => {
+    const { x, y, width, height } = await page.locator(doors[door]).boundingBox()
+    return [x + width / 2, y + height / 2]
+  }
+  // What a press there would reach, once the sheet is open.
+  const reached = point => page.evaluate(([x, y]) => {
+    const part = document.elementFromPoint(x, y).closest('.sheet-shade, .sheet label:has(input), .sheet :is(button, input, select, a)')
+    const goals = [...document.querySelectorAll('.sheet label:has(input[name$="-preset"])')]
+    return part && { goal: goals.indexOf(part), link: part.localName === 'a', name: part.className === 'sheet-shade' ? 'outside the sheet' : part.innerText || part.getAttribute('aria-label') || part.type }
+  }, point)
+  // What a sheet holds depends on the level. This finds the height of the window that puts one of these under the button.
+  async function aim(door, [width, height], parts) {
+    for (let i = 0; i < 4; i++) {
+      await deck(page)
+      await resize(page, { width, height })
+      const point = await finger(door)
+      await panel(page, door)
+      const target = await reached(point), { y, height: tall } = await parts.first().boundingBox()
+      if (target?.goal >= 0 || target?.link) return { target, size: [width, height] }
+      height = Math.round(height + y + tall / 2 - point[1])
+    }
+    assert.fail(`Nothing to press under ${door}, up to a height of ${height}`)
+  }
+  await panel(page, 'plan')
+  const original = await choices(), courses = page.locator('.sheet:visible input[name$="-style"]'), sections = page.locator('.sheet:visible [data-testid="route-section"]')
+  const course = await courses.evaluateAll(all => all.findIndex(style => style.checked))
+  const section = await sections.evaluateAll(all => all.findIndex(part => part.ariaPressed === 'true'))
+  // The course that the game starts with. The parts of a custom one push the goals far below the button.
+  await page.locator('.sheet:visible input[value="chamber"]').check()
+  const results = await aim('results', [430, 932], page.locator('.sheet:visible a'))
+  const { target, size } = await aim('plan', [360, 740], goals)
+  // A tap on the goal that is already chosen changes nothing, so another one is chosen first. Then a reward is set by hand.
+  const chosen = await goals.evaluateAll(all => all.findIndex(goal => goal.control.checked))
+  const before = await edit()
+  await goals.nth(target.goal ? 0 : 1).tap()
+  await edit(run.fr ? '1,7' : '1.7')
+  try {
+    for (const [door, [width, height]] of [['plan', size], ['flight', [360, 740]], ['results', results.size]]) {
+      await resize(page, { width, height })
+      if (door === 'flight') await flightOptions(page)
+      else await panel(page, door)
+      const ours = await choices()
+      await deck(page)
+      const point = await finger(door)
+      for (const gap of [120, 200, 300]) {
+        await page.touchscreen.tap(...point)
+        await wait(gap)
+        await page.touchscreen.tap(...point)
+        await wait(300)
+        taps.push({ door, gap, size: [width, height], ...await page.locator('.sheet:visible').count() ? await reached(point) : { closed: true } })
+        const at = JSON.stringify(taps.at(-1))
+        assert(taps.at(-1).name, 'The second tap closed the sheet, or had nothing under it: ' + at)
+        assert.deepEqual(await choices(), ours, 'The second tap changed something: ' + at)
+        assert.equal(new URL(page.url()).hash, '#/?panel=' + door, 'The second tap left the sheet: ' + at)
+        await deck(page)
+      }
+    }
+  } finally {
+    await resize(page, { width: size[0], height: size[1] })
+    await panel(page, 'plan')
+    await goals.nth(chosen).tap()
+    await edit(before)
+    await courses.nth(course).check()
+    // The planner opens on its first section again.
+    if (section >= 0) await sections.nth(section).tap()
+    const restored = await choices()
+    await deck(page)
+    await resize(page, viewport)
+    assert.deepEqual(restored, original, 'The plan is not as it was before the double taps')
+  }
 }
 
 export async function controlsFit(page, run, state, largeText) {
   if (run.fallback) return
+  await deck(page)
   const viewport = page.viewportSize(), started = performance.now(), problems = []
-  let checked = 0, timelines = 0, panels = 0
+  let checked = 0, timelines = 0, panels = 0, results = 0
   async function check([width, height], extra) {
-    await page.setViewportSize({ width, height })
+    await resize(page, { width, height })
     const found = await page.evaluate(crowded)
     const place = width + 'x' + height + extra + ': '
-    assert(found.strip >= 10 && found.dock >= 2, place + 'too few controls to check, ' + JSON.stringify(found))
+    // A small window shows Play, the slider and the options. Everything else is in a sheet.
+    assert(found.strip >= (found.small ? 3 : 10) && found.dock >= 2, place + 'too few controls to check, ' + JSON.stringify(found))
     problems.push(...found.problems.map(problem => place + problem))
     if (await page.locator('.timeline:not(.waits)').count()) {
       const tops = await page.evaluate(buttonTops, run.fr ? ['Point franchi', 'Choc', 'Zéro PV'] : ['Checkpoint', 'Impact', 'Out of HP'])
       if (Math.max(...tops) - Math.min(...tops) > .6) problems.push(place + 'the timeline moves the buttons: ' + tops)
       timelines++
     }
+    if (found.small && await page.locator('.legend').count()) {
+      for (const { hidden, arrow } of await page.evaluate(resultsInView, run.fr ? 'encore en vol à la fin' : 'still flying at the end')) {
+        if (hidden && !arrow) problems.push(place + hidden + ' results are out of sight, and no arrow says so')
+        if (hidden && !extra && width >= 360) problems.push(place + hidden + ' results are out of sight at the normal text size')
+      }
+      results++
+    }
     checked++
-    return place
+    return { place, small: found.small }
   }
   try {
     for (const large of [false, true]) {
       const text = large ? ' with larger text' : ''
       if (large) await largeText(page, run.fr, true)
       for (const size of windows) {
-        const place = await check(size, text)
-        // In these windows the timeline has its own row.
-        if (!large && size[0] < 1000) problems.push(...(await tabOrder(page)).map(problem => place + problem))
+        const { place, small } = await check(size, text)
+        // In these windows the timeline has its own row. On a small one Tab must reach every control that is on.
+        // Play is off while the training waits.
+        const least = small ? await page.locator('.controls :is(button, input):enabled:visible').count() : 5
+        if (!large && size[0] < 1000) problems.push(...(await tabOrder(page, Math.max(2, least))).map(problem => place + problem))
       }
-      await page.setViewportSize(viewport)
+      await resize(page, viewport)
       // A phone has no button that opens the panel, so only the English journey does this.
       const beside = { 'paused group': besidePanel, comparison: besideComparison }[state]
       if (beside && await openers(page).count()) {
         const open = await page.locator('#deck-panel').isVisible()
         if (!open) await panel(page, 'results')
         for (const size of beside) {
-          const place = await check(size, text + ' beside the panel')
+          const { place } = await check(size, text + ' beside the panel')
           if (state !== 'comparison') continue
           const [without, noted] = await page.evaluate(caveHeights, 'still flying at the end')
           if (Math.abs(without - noted) > .6) problems.push(place + 'the note takes ' + (without - noted) + ' px from the cave')
         }
-        await page.setViewportSize(viewport)
+        await resize(page, viewport)
         if (!open) await closePanel(page)
         panels++
       }
     }
   } finally {
-    await page.setViewportSize(viewport)
+    await resize(page, viewport)
     if (await page.locator('html[data-large]').count()) await largeText(page, run.fr, false)
   }
-  ;(run.controlsFit ??= {})[state] = { windows: checked, timelines, ms: Math.round(performance.now() - started), problems }
+  ;(run.controlsFit ??= {})[state] = { windows: checked, timelines, results, ms: Math.round(performance.now() - started), problems }
   assert.deepEqual(problems, [], 'Crowded controls in the ' + state)
-  if (state === 'comparison') assert.equal(timelines, checked, 'A comparison without a timeline to check')
+  if (state === 'comparison') {
+    assert.equal(timelines, checked, 'A comparison without a timeline to check')
+    assert(results >= 10, 'A comparison on a small screen without results to check')
+  }
   if (!run.fr && state !== 'stopped level') assert.equal(panels, 2, 'No window with an open panel in the ' + state)
 }
 
@@ -274,14 +525,14 @@ export async function dialogFits(page, run) {
     for (const large of [false, true]) {
       await largeText(large)
       for (const [width, height] of [[1093, 510], [844, 390], [360, 640]]) {
-        await page.setViewportSize({ width, height })
+        await resize(page, { width, height })
         const place = width + 'x' + height + (large ? ' with larger text: ' : ': ')
         problems.push(...(await page.evaluate(dialogProblems)).map(problem => place + problem))
       }
     }
   } finally {
     await largeText(false)
-    await page.setViewportSize(viewport)
+    await resize(page, viewport)
   }
   run.dialogFits = { windows: 6, ms: Math.round(performance.now() - started), problems }
   assert.deepEqual(problems, [], 'The erase dialog does not fit')

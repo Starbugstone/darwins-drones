@@ -20,8 +20,9 @@ export function visibleSample(recording: Sample | undefined, visible: number): S
   return { ...course, tracks: indices.map(i => tracks[i]), pilots: indices.map(i => pilots[i]) }
 }
 
-export function defaultCamera() {
-  return { follow: false, full: false, effects: true }
+/** `close` starts beside Pip, where a small screen shows her best. */
+export function defaultCamera(close = false) {
+  return { follow: close, full: false, effects: true }
 }
 
 /** Whether anyone flies beside the lead. One flight in both roles is drawn once. */
@@ -29,9 +30,10 @@ function accompanied(sample?: Sample, pair?: Comparison) {
   return pair ? !sameRecording(pair) : !!sample && sample.tracks.length > 1
 }
 
-export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref<number>, reduced: Ref<boolean>, onScreen: Ref<boolean>) {
+export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref<number>, reduced: Ref<boolean>, onScreen: Ref<boolean>,
+  close = false) {
   // Only these preferences outlive the stage when its canvases are unmounted.
-  const camera = ref(defaultCamera())
+  const camera = ref(defaultCamera(close && !reduced.value))
   const recording = shallowRef<Sample>()
   const sample = computed(() => visibleSample(recording.value, visible.value))
   const timeMs = ref(0)

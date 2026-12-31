@@ -119,7 +119,7 @@ The three seeds have different roles.
 
 ### Check the gates and wall contacts
 
-Select the map button, **Full course** or **Parcours complet**, to see the entire route. Each join has a dashed checkpoint. The finish has a chequered band.
+Select the map button, **Whole cave** or **Toute la grotte**, to see the entire route. Each join has a dashed checkpoint. The finish has a chequered band.
 
 Return to the scrolling view. The inset tracks the first group pilot or the champion with the solid trail in [the selected comparison](first-run.md#compare-while-training-continues). **Screen 2/3** or **Écran 2/3** means the pilot reached the second screen. Check **Checkpoints passed** separately. A pilot can miss the gate.
 

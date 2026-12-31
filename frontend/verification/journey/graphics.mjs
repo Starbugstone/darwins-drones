@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { compact, deck, settled } from './deck.mjs'
 import { onWorker } from './workers.mjs'
 
 function viewportClip({ x, y, width, height }, viewport) {
@@ -111,10 +112,13 @@ export function observeRenderer() {
 }
 
 export async function graphicsMenu(page, { fr, fallback, reducedMotion = fr }) {
-  const trigger = page.getByRole('button', { name: fr ? 'Affichage' : 'Display settings', exact: true })
+  // A phone has the same settings in its menu, with the language, the volumes and the links.
+  const small = await compact(page)
+  if (small) await deck(page)
+  const trigger = page.getByRole('button', { name: small ? 'Menu' : fr ? 'Affichage' : 'Display settings', exact: true })
   await trigger.scrollIntoViewIfNeeded()
   await trigger.press('Enter')
-  const panel = page.locator('.preferences')
+  const panel = page.locator(small ? '.sheet:visible' : '.preferences')
   const checkbox = name => panel.getByRole('checkbox', { name, exact: true })
   const choice = checkbox(fr ? 'Utiliser le rendu 2D' : 'Use 2D graphics').and(page.getByTestId('use-2d'))
   const large = checkbox(fr ? 'Agrandir le texte' : 'Larger text')
@@ -129,6 +133,7 @@ export async function graphicsMenu(page, { fr, fallback, reducedMotion = fr }) {
     fallback: 'WebGL unavailable. Using 2D graphics.',
   }
   await choice.waitFor()
+  if (small) await settled()
 
   async function read(manual, off = false) {
     const mode = off ? 'off' : manual || fallback ? '2d' : 'webgl2'
@@ -145,7 +150,7 @@ export async function graphicsMenu(page, { fr, fallback, reducedMotion = fr }) {
     async tabToChoice() {
       await panel.getByRole('button', { name: fr ? 'Fermer' : 'Close', exact: true }).press('Tab')
       const focused = choice.and(page.locator(':focus-visible'))
-      const count = await panel.locator('button:visible, input:visible').count()
+      const count = await panel.locator('button:visible, input:visible, a:visible').count()
       for (let i = 1; i < count && !await focused.isVisible(); i++) await page.keyboard.press('Tab')
       assert(await focused.isVisible(), 'The renderer control is missing from keyboard navigation')
       assert(await focused.evaluate(el => {

@@ -90,7 +90,6 @@ a { color: inherit; }
 .masthead nav .bot-link { --portrait: 2.3rem; flex: 0 1 auto; min-width: calc(var(--portrait) + 2 * var(--pad) + 2.25rem); }
 .nav-state { font-size: .75rem; color: var(--amber); }
 .tools { display: flex; flex: none; align-items: center; gap: .6rem; }
-.languages.narrow { display: none; }
 .languages,
 .display-button {
   border-radius: .75rem;
@@ -136,12 +135,6 @@ a { color: inherit; }
 .graphics-info [role=status] { margin-top: .25rem; color: var(--cyan); }
 
 .preferences > a { display: block; padding: .8rem 0 .2rem; color: var(--cyan); font-weight: 800; }
-@media (max-width: 47rem) {
-  .languages.wide { display: none; }
-  .languages.narrow { display: flex; margin-top: .75rem; }
-  .languages.narrow button { flex: 1; min-height: 2.75rem; }
-  .display-button { min-height: 2.75rem; min-width: 2.75rem; }
-}
 /* These sizes count in the player's own text size, so Larger text moves them too. Media queries ignore it. */
 @container masthead (max-width: 59.99rem) { .brand span { display: none; } }
 @container masthead (max-width: 49.99rem) {
@@ -151,30 +144,85 @@ a { color: inherit; }
   .nav-state[data-phase=running] { background: var(--plus); }
   .nav-state span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
-/* On a phone, and with Larger text on a small tablet, each label goes under its icon. One line can’t hold them all beside a readable name. */
-@container masthead (max-width: 29.99rem) {
-  .masthead nav a { --pad: .25rem; flex: 1 0 auto; flex-direction: column; gap: .1rem; font-size: .72rem; line-height: 1.25; }
-  .masthead nav .bot-link { --portrait: 1.7rem; flex: 1 1 auto; min-width: 2.75rem; }
-  .masthead nav a::before { inset: .2rem .1rem; transform: skewX(-8deg); }
-  .masthead nav a > svg { width: 1.35rem; height: 1.35rem; margin-block: .175rem; }
-  .masthead nav a > :is(span:not(.portrait), bdi) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-  .masthead nav .pick { white-space: normal; text-align: center; }
-  .nav-state { position: absolute; top: .4rem; left: calc(50% + .75rem); }
+@media (max-height: 33rem) { :root { --mast: 2.9rem; } }
+/* Small screens keep the way home, Pip, her sound and one menu. */
+.masthead.compact { align-items: center; gap: .5rem; padding-inline: .75rem; }
+.compact .brand { position: relative; height: 100%; min-width: 2.75rem; justify-content: center; }
+.masthead.compact nav { height: 100%; }
+.masthead.compact .bot-link { --portrait: 2.3rem; --pad: .7rem; min-width: calc(var(--portrait) + 3.2rem); padding-left: .45rem; color: white; }
+.masthead.compact .bot-link::before { inset: .3rem .1rem; background: #12233f; }
+.masthead.compact .bot-link.on::before { background: #1a3259; }
+.compact .tools { gap: .5rem; }
+@container masthead (max-width: 17.5rem) { .masthead.compact nav, .compact .tools { margin-left: -.15rem; } .compact .tools { gap: .35rem; } }
+.compact .nav-state { position: absolute; top: .5rem; right: -.1rem; width: .6rem; height: .6rem; border-radius: 50%; background: var(--amber); }
+.compact .nav-state[data-phase=running] { background: var(--plus); }
+.compact .nav-state span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.round {
+  display: grid; place-items: center; flex: none; width: 2.75rem; height: 2.75rem; padding: 0; border: 1px solid #405578; border-radius: .75rem;
+  background: #101f3e; color: var(--muted);
 }
-/* The logo leads to Training, like the first tab. It makes room for that tab's label. */
-@container masthead (max-width: 17.49rem) { .brand { display: none; } }
+.round:hover, .round[aria-expanded=true] { color: white; background: #224265; }
+.round[aria-pressed=true] { color: var(--cyan); }
+.round span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 @media (max-height: 33rem) {
-  :root { --mast: 2.9rem; }
-  @container masthead (max-width: 29.99rem) {
-    .masthead nav .bot-link { --portrait: 1.4rem; }
-    .masthead nav a { padding-bottom: .25rem; }
-    .masthead nav a > svg { margin-block: .025rem; }
-  }
+  .round { width: 2.6rem; height: 2.6rem; }
+  .masthead.compact .bot-link { --portrait: 1.9rem; }
+  .masthead.compact .bot-link::before { inset-block: .15rem; }
 }
+
+/* Details open over the calm screen, from below or from the side of a screen held sideways. The top bar stays usable. */
+.sheet-shade { position: fixed; z-index: 8; inset: var(--mast) 0 0; background: #04091a99; touch-action: none; }
+.sheet {
+  position: fixed; z-index: 9; inset: auto 0 0; display: flex; flex-direction: column; width: min(100%, 40rem); margin-inline: auto;
+  max-height: calc(100dvh - var(--mast) - .7rem); border-top: 1px solid #527498; border-radius: 1.1rem 1.1rem 0 0;
+  background: var(--deck); box-shadow: 0 -12px 34px #04091acc; animation: sheet-up .2s ease-out;
+}
+.sheet:focus { outline: 0; box-shadow: 0 -12px 34px #04091acc; }
+@keyframes sheet-up { from { transform: translateY(2.5rem); opacity: 0; } }
+/* Keeps the flight in view, for choices that change the picture. */
+.sheet.low { max-height: min(calc(100dvh - var(--mast) - .7rem), 60dvh); }
+.sheet-head { display: flex; flex: none; align-items: center; gap: .6rem; padding: .6rem .6rem .3rem 1rem; }
+.sheet-head h2 { flex: 1; min-width: 0; margin: 0; font: italic 900 1.4rem/1.15 var(--display); overflow-wrap: anywhere; }
+.sheet-head h2:focus { outline: 0; box-shadow: none; }
+.sheet-close { display: grid; place-items: center; flex: none; width: 2.75rem; height: 2.75rem; padding: 0; border: 0; border-radius: .6rem; background: none; color: var(--muted); }
+.sheet-close:hover { color: white; background: #1a2f51; }
+.sheet-body {
+  flex: 0 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: .3rem 1rem calc(1.2rem + env(safe-area-inset-bottom)); scrollbar-color: #3a5480 transparent;
+}
+/* A warning inside a sheet's scrolling part. */
+.sheet .sheet-body > .edge { margin: 0 0 .8rem; border-radius: .5rem; }
+.sheet h3 { margin: 1.1rem 0 .5rem; font: italic 900 1.12rem/1.2 var(--display); }
+/* The page under a sheet stays where it is. */
+:root:has(.sheet-shade) { overflow: hidden; }
+.masthead.above { position: sticky; z-index: 10; top: 0; }
+@media (min-width: 34rem) and (max-height: 33rem) {
+  .sheet, .sheet.low {
+    inset: var(--mast) 0 0 auto; width: min(27rem, 60vw); max-height: none; border-top: 0; border-left: 1px solid #527498; border-radius: 1.1rem 0 0;
+  }
+  @keyframes sheet-up { from { transform: translateX(2.5rem); opacity: 0; } }
+}
+
+.menu .door {
+  --portrait: 2.6rem; display: flex; align-items: center; gap: .8rem; min-height: 3.25rem; margin-bottom: .5rem; padding: .4rem .8rem;
+  border: 1px solid var(--edge); border-radius: .6rem; background: #0a1730; text-decoration: none;
+}
+.menu .door:hover { background: #1a2f51; }
+.menu .door > svg { width: 1.5rem; height: 1.5rem; margin-inline: .55rem; color: var(--cyan); }
+.menu .door > span:not(.portrait) { min-width: 0; overflow-wrap: anywhere; line-height: 1.35; }
+.menu strong { font-weight: 800; }
+.menu small { display: block; color: var(--muted); font-size: .82rem; }
+.menu small.warn { color: var(--amber); }
+.menu > label { display: flex; align-items: center; gap: .62rem; min-height: 2.9rem; cursor: pointer; }
+.menu > label input { width: 1.25rem; height: 1.25rem; margin: 0; flex: none; }
+.menu .languages { margin-bottom: .3rem; }
+.menu .languages button { flex: 1; min-height: 2.75rem; }
+.menu .more { display: block; padding: 1.1rem 0 .3rem; color: var(--cyan); font-weight: 800; }
+
 /* Keyboard focus must not stop behind a bar fixed to the bottom. The bar itself stays out: scrolling can't move it. */
 :where(.hub) :is(a, button, input, select, summary, [tabindex]):not(.training-bar) { scroll-margin-bottom: 5rem; }
-@media (max-width: 60rem) and (min-height: 33.01rem), (max-width: 33.99rem) { :where(#deck-panel, .strip) :is(a, button, input, select, summary, [tabindex]) { scroll-margin-bottom: 14rem; } }
+@media (max-width: 60rem) and (min-height: 33.01rem), (max-width: 33.99rem) { :where(.cave, .strip, .notices) :is(a, button, input, select, summary, [tabindex]) { scroll-margin-bottom: calc(var(--bar, 14rem) + .5rem); } }
 @media (forced-colors: active) {
+  .sheet { border: 1px solid CanvasText; }
   .languages [aria-pressed=true], button[aria-pressed=true], nav .on { text-decoration: underline; }
 }
 :root[data-reduced] *, :root[data-reduced] *::before, :root[data-reduced] *::after {

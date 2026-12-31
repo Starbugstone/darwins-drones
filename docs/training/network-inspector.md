@@ -5,7 +5,7 @@ Open the **Brain** page to read the network of your bot's saved champion. You se
 ## Open the network
 
 1. Complete at least one generation. Until then the page reads **No champion saved yet**.
-2. Select your bot's name in the header. **Brain** opens first.
+2. Select your bot's name in the header, then **Brain**. On a phone, **Brain** is also under the cave.
 3. Check the line under **Neural network**. It gives the bot's name and ID, the generation, and **First of 256 pilots** for a default population.
 
 Training continues while you read. **Back to training** stays at the bottom with the current generation.

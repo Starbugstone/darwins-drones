@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { resize } from './deck.mjs'
 
 // The desktop journey is in English and the phone's is in French, so together
 // they cover every size in both languages. `stage` is the width in CSS pixels
@@ -104,7 +105,7 @@ export async function workshopLayout(page, run, shot) {
   if (!fallback) await page.getByTestId('view-front').waitFor()
   run.workshop = []
   for (const { name, width, height, stage, beside } of sizes) {
-    await page.setViewportSize({ width, height })
+    await resize(page, { width, height })
     const at = `${name} ${width}x${height}`
     const layout = await page.evaluate(sweep)
     run.workshop.push({ name, width, height, ...layout })
@@ -133,5 +134,5 @@ export async function workshopLayout(page, run, shot) {
     await shot(page, run, 'workshop-' + name)
     if (name === 'small-phone') await previewLabel(page, at)
   }
-  await page.setViewportSize(viewport)
+  await resize(page, viewport)
 }
