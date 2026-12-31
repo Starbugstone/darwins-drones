@@ -184,12 +184,17 @@ final class CheckCommand
             $lines[] = 'Nothing needs it until accounts open.';
         }
         try {
-            $late = $this->database->fetchOne('SELECT COUNT(*) FROM waiting_email WHERE created_at < UTC_TIMESTAMP() - INTERVAL 1 HOUR');
+            $waiting = fn (string $refusals): int => (int) $this->database->fetchOne("SELECT COUNT(*) FROM waiting_email WHERE created_at < UTC_TIMESTAMP() - INTERVAL 1 HOUR AND refusals $refusals");
+            [$late, $refused] = [$waiting('= 0'), $waiting('> 0')];
         } catch (DatabaseFailure|WrongDatabase) {
-            $late = 0; // Either it's said above, or this is before the first release, and there is no such table.
+            $late = $refused = 0; // Either it's said above, or this is before the first release, and there is no such table.
         }
         if ($late) {
             $lines[] = self::WARNING."Emails that wait for more than an hour: $late. The last line of logs/job.log says why.";
+        }
+        if ($refused) {
+            // Some visitors mistype their address, and that is no reason to worry.
+            $lines[] = ($refused < 5 ? '' : self::WARNING)."Emails that the mail server has refused for more than an hour: $refused. A few can have a wrong address. If it refuses all of them, ask the mail provider.";
         }
 
         return [$runs || !$this->settings->accountsEnabled, $lines];

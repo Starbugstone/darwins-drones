@@ -99,7 +99,7 @@ final class EmailsTest extends OnAHost
         $stranger->email = $owner->email;
         $stranger->signUp();
         // The owner tries the stranger's link first, because the right one ends all others. The database only keeps seconds.
-        self::sql('UPDATE waiting_email SET created_at = created_at - INTERVAL 1 SECOND');
+        self::sql('UPDATE waiting_email SET next_try_at = next_try_at - INTERVAL 1 SECOND');
         $owner->signUp();
         self::work();
         $emails = self::emailsTo($owner);
@@ -293,34 +293,74 @@ final class EmailsTest extends OnAHost
         }
     }
 
-    /** It said no, so the email hasn't arrived, and it's safe to try again. But not for ever. */
+    /**
+     * It said no, so the email hasn't arrived, and it's safe to try again. No number proves that the address is wrong, so
+     * the email only goes with its sign-up.
+     */
     #[TestWith(['recipient 451', 0])]
     #[TestWith(['recipient 421', 0])]
-    #[TestWith(['content 451', 5])]
-    #[TestWith(['content 550', 5])]
-    public function testARefusedEmailIsTriedFiveTimes(string $mode, int $taken): void
+    #[TestWith(['recipient 550', 0])]
+    #[TestWith(['content 451', 7])]
+    #[TestWith(['content 550', 7])]
+    public function testARefusedEmailIsTriedForADay(string $mode, int $taken): void
     {
-        $player = self::visitor();
-        $player->signUp();
+        self::visitor()->signUp();
         self::$server->behave($mode);
         $before = \count(self::$server->emails());
-        foreach ([1, 5, 30, 120] as $i => $minutes) {
+        foreach ([1, 5, 30, 120, 120, 120, 120] as $i => $minutes) {
             self::assertSame('The mail server refused an email. Its error has the number '.substr($mode, -3).".\n", self::work(1));
             self::assertSame([[$i + 1, 0]], self::waiting());
             self::later($minutes);
         }
-        self::work(1);
-        self::assertSame([], self::waiting());
         self::assertCount($before + $taken, self::$server->emails());
+        self::sql("UPDATE sign_up SET created_at = created_at - INTERVAL '24:01' HOUR_MINUTE");
+        self::assertSame('', self::work());
+        self::assertSame([], self::waiting());
     }
 
-    /** The mail server will say the same tomorrow. */
-    public function testAnEmailToAnAddressThatDoesNotExistIsTriedOnce(): void
+    /**
+     * For example, the host has stopped this mail account. A run ends after five refusals, so the others wait no longer
+     * than they must. If the five have false addresses, everybody else comes before them from then on.
+     */
+    public function testAMailServerThatRefusesEverybodyCostsNobodyTheEmail(): void
     {
-        self::visitor()->signUp();
+        $players = [];
+        for ($i = 0; $i < 7; ++$i) {
+            ($players[] = self::visitor())->signUp();
+            self::sql('UPDATE waiting_email SET created_at = created_at - INTERVAL 1 SECOND, next_try_at = next_try_at - INTERVAL 1 SECOND');
+        }
         self::$server->behave('recipient 550');
+        self::assertSame("The mail server refused 5 emails in a row, so this run ended. Its last error has the number 550.\n", self::work(1));
+        self::assertSame([[1, 0], [1, 0], [1, 0], [1, 0], [1, 0], [0, 0], [0, 0]], self::waiting());
+
+        self::sql('UPDATE waiting_email SET next_try_at = next_try_at - INTERVAL 1 MINUTE');
+        self::$server->behave('only '.$players[6]->email);
+        self::assertSame("The mail server refused 5 emails in a row, so this run ended. Its last error has the number 550.\n", self::work(1));
+        self::assertCount(1, self::emailsTo($players[6]));
+
+        self::$server->behave();
+        self::sql('UPDATE waiting_email SET next_try_at = next_try_at - INTERVAL 5 MINUTE');
+        self::assertSame('', self::work());
+        self::assertSame(array_fill(0, 7, 1), array_map(static fn (Browser $player) => \count(self::emailsTo($player)), $players));
+    }
+
+    /** The mail server also refuses the one mailbox that has to exist, but it takes emails for others. */
+    public function testOneRefusedEmailHoldsUpNoOther(): void
+    {
+        [$player, $other] = [self::visitor(), self::visitor()];
+        $player->signUp();
+        self::sql('UPDATE waiting_email SET created_at = created_at - INTERVAL 1 SECOND, next_try_at = next_try_at - INTERVAL 1 SECOND');
+        $other->signUp();
+        self::$server->behave("not $player->email");
         self::assertSame("The mail server refused an email. Its error has the number 550.\n", self::work(1));
-        self::assertSame([], self::waiting());
+        self::assertCount(1, self::emailsTo($other));
+        self::later(10);
+        self::assertSame("No email can leave. The mail server takes none from MAIL_FROM. Its error has the number 550.\n", self::work(1));
+        // It waits again, or it would be the first in every run.
+        self::assertSame([[0, 0]], self::waiting());
+        ($next = self::visitor())->signUp();
+        self::assertSame('', self::work());
+        self::assertCount(1, self::emailsTo($next));
     }
 
     public function testARefusedEmailArrivesOnceTheServerTakesIt(): void
@@ -372,6 +412,18 @@ final class EmailsTest extends OnAHost
         self::work(1);
         self::assertSame(['refusals' => [1, 0], 'unfinished' => [0, 1]][$failed], self::waiting()[0], 'The old one was not tried.');
         self::assertSame([1, 0], self::waiting()[1]);
+    }
+
+    /** One that was put back is older, but not due for as long. Otherwise a few of them could stand in front for good. */
+    public function testTheEmailThatIsDueForLongestComesFirst(): void
+    {
+        self::visitor()->signUp();
+        self::sql('UPDATE waiting_email SET created_at = created_at - INTERVAL 1 HOUR');
+        self::visitor()->signUp();
+        self::sql('UPDATE waiting_email SET next_try_at = next_try_at - INTERVAL 1 MINUTE WHERE created_at > UTC_TIMESTAMP() - INTERVAL 30 MINUTE');
+        self::$server->behave('break at RCPT');
+        self::work(1);
+        self::assertSame([[0, 0], [1, 0]], self::waiting());
     }
 
     /** Without this, the same player could get the same email every minute. */
@@ -463,6 +515,8 @@ final class EmailsTest extends OnAHost
         self::$server->behave($mode);
         for ($i = 0; $i < 7; ++$i) {
             self::assertSame("No email can leave. $why\n", self::work(1));
+            // At the recipient, the number could also mean this address. So the others must get their turn.
+            str_starts_with($mode, 'late') && self::later(10);
         }
         self::assertSame([[0, 0]], self::waiting(), 'That is not the fault of this email.');
         self::fillIn(self::settings());

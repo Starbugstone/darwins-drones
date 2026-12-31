@@ -24,7 +24,10 @@ use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
  */
 final class Outbox
 {
-    /** Minutes until the next try after each refusal. After one more, the server gives up. */
+    /**
+     * Minutes until the next try after each refusal. The last one repeats. No refusal deletes an email, because none
+     * proves that the address is wrong: the host may have stopped this account. The email goes with its sign-up.
+     */
     private const WAIT = [1, 5, 30, 120];
     /** Minutes. It has to be longer than a run can take. */
     private const UNTIL_UNFINISHED = 10;
@@ -32,6 +35,8 @@ final class Outbox
     private const UNFINISHED_AT_MOST = 2;
     /** Seconds after which a run starts no other email. */
     private const RUN = 30;
+    /** After so many, the mail server may be taking none at all. The run ends, so that the others don't wait longer because of it. */
+    private const REFUSED_IN_A_ROW = 5;
     private const BROKEN = 'The connection to the mail server broke while it took an email.';
     private const NO_CONNECTION = 'No email can leave. The mail server gives no answer, or it refuses the sign-in. app:check says which.';
 
@@ -51,7 +56,9 @@ final class Outbox
         array_map($this->remove(...), $this->entities->createQuery('SELECT e FROM App\Entity\WaitingEmail e WHERE e.unfinished >= :most AND e.nextTryAt <= :now')
             ->setParameters(['most' => self::UNFINISHED_AT_MOST, 'now' => self::in(0)])->getResult());
         // The new ones come first. Otherwise a few addresses at which the connection breaks would hold up everybody.
-        $emails = $this->entities->createQuery('SELECT e, s, e.refusals + e.unfinished AS HIDDEN tries FROM App\Entity\WaitingEmail e JOIN e.signUp s WHERE e.kind = :kind AND e.unfinished < :most AND e.nextTryAt <= :now ORDER BY tries, e.createdAt')
+        // Among those with as many tries, the one that has been due for longest. So one that was put back can't stand in
+        // front of the same others again.
+        $emails = $this->entities->createQuery('SELECT e, s, e.refusals + e.unfinished AS HIDDEN tries FROM App\Entity\WaitingEmail e JOIN e.signUp s WHERE e.kind = :kind AND e.unfinished < :most AND e.nextTryAt <= :now ORDER BY tries, e.nextTryAt')
             ->setMaxResults(100)->setParameters(['kind' => WaitingEmail::SIGN_UP, 'most' => self::UNFINISHED_AT_MOST, 'now' => self::in(0)])->getResult();
         if (!$emails) {
             return null;
@@ -59,7 +66,9 @@ final class Outbox
         $connection = $this->account->connection();
         $limit = $this->limit->create();
         $end = time() + self::RUN;
-        $refused = null;
+        $refused = $senderFault = null;
+        $taken = false; // whether the mail server has taken any recipient in this run
+        $inARow = 0;
         foreach ($emails as $email) {
             if (time() >= $end) {
                 break;
@@ -95,44 +104,67 @@ final class Outbox
 
                     return $step && $number ? self::noSender($number) : self::NO_CONNECTION;
                 }
-                if (MailConnection::RECIPIENT === $step && $number) {
-                    // Maybe it means the sender. Then every other email would be refused too, and none may be deleted.
-                    try {
-                        $connection->trySender($this->account->sender()->getAddress());
-                    } catch (TransportExceptionInterface $failure) {
-                        $other = self::number($failure);
-                        $other ? $this->putBack($email) : $this->tryLater($email);
-
-                        return $other ? self::noSender($other) : self::BROKEN;
-                    }
-                }
                 if (MailConnection::END === $step && !$number) {
                     $limit->consume(); // It may have arrived.
 
                     return self::BROKEN;
                 }
-                // From 500 on, the answer won't change. If it's about the content, that's the same in every email, so
-                // it's no fault of this player.
-                MailConnection::RECIPIENT === $step && $number >= 500 ? $this->remove($email) : $this->tryLater($email);
                 if (!$number) {
+                    $this->tryLater($email);
+
                     return self::BROKEN;
                 }
                 $refused = $number;
+                if (MailConnection::RECIPIENT !== $step) {
+                    [$taken, $inARow] = [true, 0];
+                    $this->tryLater($email);
+                    continue;
+                }
+                // Maybe it means the sender. Then it's no fault of this email.
+                try {
+                    $senderFault ??= $this->senderFault($connection);
+                } catch (TransportExceptionInterface) {
+                    $this->tryLater($email);
+
+                    return self::BROKEN;
+                }
+                $senderFault && !$taken ? $this->putBack($email, self::UNTIL_UNFINISHED) : $this->tryLater($email);
+                if (self::REFUSED_IN_A_ROW === ++$inARow) {
+                    break;
+                }
                 continue;
             }
+            [$taken, $inARow] = [true, 0];
             $limit->consume(); // Only now. Otherwise a few addresses that don't exist could use up the hour for everybody.
             // The sign-up can never be confirmed, so it goes as well.
             $known ? $this->change('DELETE App\Entity\SignUp s WHERE s.id = :id', ['id' => $email->signUp->id]) : $this->remove($email);
         }
         $connection->stop();
 
-        return null === $refused ? null : "The mail server refused an email. Its error has the number $refused.";
+        return match (true) {
+            $senderFault && !$taken => self::noSender($senderFault),
+            self::REFUSED_IN_A_ROW === $inARow => "The mail server refused $inARow emails in a row, so this run ended. Its last error has the number $refused.",
+            null !== $refused => "The mail server refused an email. Its error has the number $refused.",
+            default => null,
+        };
     }
 
     /** @return ?int the mail server's own number, or null if the connection broke */
     private static function number(TransportExceptionInterface $failure): ?int
     {
         return $failure->getCode() >= 400 ? $failure->getCode() : null;
+    }
+
+    /** @return int the number of the error if the mail server takes no email from and to MAIL_FROM, or 0 if it does */
+    private function senderFault(MailConnection $connection): int
+    {
+        try {
+            $connection->trySender($this->account->sender()->getAddress());
+
+            return 0;
+        } catch (TransportExceptionInterface $failure) {
+            return self::number($failure) ?? throw $failure;
+        }
     }
 
     private static function noSender(int $number): string
@@ -159,18 +191,17 @@ final class Outbox
         ]);
     }
 
-    /** As if this try had never been. */
-    private function putBack(WaitingEmail $email): void
+    /** As if this try had never been. It needs minutes to wait if others may leave although this one can't. */
+    private function putBack(WaitingEmail $email, int $wait = 0): void
     {
-        $this->change('UPDATE App\Entity\WaitingEmail e SET e.unfinished = e.unfinished - 1, e.nextTryAt = :now WHERE e.id = :id', ['id' => $email->id, 'now' => self::in(0)]);
+        $this->change('UPDATE App\Entity\WaitingEmail e SET e.unfinished = e.unfinished - 1, e.nextTryAt = :next WHERE e.id = :id', ['id' => $email->id, 'next' => self::in($wait)]);
     }
 
     /** It certainly hasn't arrived. */
     private function tryLater(WaitingEmail $email): void
     {
-        $wait = self::WAIT[$email->refusals] ?? null;
-        null === $wait ? $this->remove($email) : $this->change('UPDATE App\Entity\WaitingEmail e SET e.unfinished = e.unfinished - 1, e.refusals = e.refusals + 1, e.nextTryAt = :later WHERE e.id = :id', [
-            'id' => $email->id, 'later' => self::in($wait),
+        $this->change('UPDATE App\Entity\WaitingEmail e SET e.unfinished = e.unfinished - 1, e.refusals = e.refusals + 1, e.nextTryAt = :later WHERE e.id = :id', [
+            'id' => $email->id, 'later' => self::in(self::WAIT[min($email->refusals, \count(self::WAIT) - 1)]),
         ]);
     }
 

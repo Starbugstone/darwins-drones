@@ -120,10 +120,14 @@ No failure repeats an email without end:
 
 | What happened | What the server does |
 | --- | --- |
-| It can't connect, or the mail server refuses the sign-in or `MAIL_FROM` | Every email waits. That costs none of them a try. |
-| The mail server refuses the recipient for good, with a number from 500 on | It deletes the email, but only if the mail server takes emails from `MAIL_FROM`. Many look at the sender only once they know a recipient. |
-| It refuses this email in another way, or the connection breaks before it has all of it. So the email hasn't arrived. | It tries again after 1, 5, 30 and 120 minutes, then deletes the email. |
+| It can't connect, or the mail server refuses the sign-in or `MAIL_FROM` | Every email waits, and keeps its place. |
+| The mail server refuses this email, or the connection breaks before it has all of it. So the email hasn't arrived. | It tries again after 1, 5, 30 and 120 minutes, then every two hours. The email goes with its sign-up, after a day. |
+| It refuses five recipients in a row | The run ends. The others keep their place until the next one, a minute later. |
 | The connection or the command stops at the end of the email, so it may have arrived | It sends the email once more, after ten minutes at the earliest. Never a third time. The `Message-ID` stays the same, so a mailbox can tell. |
+
+**A refusal never deletes an email, whatever its number.** It can mean that the address is wrong, but also that the host has stopped the whole mail account. Nobody would get the lost emails back.
+
+**A few false sign-ups can't stop the others.** An email that was refused comes after all that weren't, and among equals the one that has waited longest comes first. So each false address takes one of the five places in a run once, before anyone who signed up after it. Many mail servers look at the sender only once they know a recipient. If one refuses an email, the server therefore asks it about `MAIL_FROM` too. If it refuses that as well and has taken nothing in this run, the email waits for ten minutes and keeps its place.
 
 The server notes each try before it sends, so this also holds if the computer is switched off in between. Only an email that has arrived, or may have, counts for `EMAILS_PER_HOUR`. Otherwise two visitors could stop every sign-up with addresses that don't exist.
 
@@ -132,7 +136,7 @@ The server notes each try before it sends, so this also holds if the computer is
 `app:work` runs every minute, one run at a time. This is what it does, in this order:
 
 1. It notes that it runs, in `shared/server/job`. `app:check` reads that note and says whether the job runs. If the note can't be written, the disk may be full. The limits couldn't count then, so no email leaves.
-2. It deletes sign-ups that are older than a day, and once an hour the counts and sessions that have ended. All of these are about players or visitors, so they go while accounts are closed too.
+2. It deletes sign-ups that are older than a day, and once an hour the counts and sessions that have ended, and files that a stopped run has left behind. All of these are about players or visitors, so they go while accounts are closed too.
 3. If accounts are open, it sends the emails.
 
 No answer of the database may take longer than ten seconds. The host stops a run after 110 seconds, so two runs never have the same email. `app:check` also warns about emails that wait for more than an hour.
@@ -216,4 +220,4 @@ Errors go to `var/error.log`, outside the public folder. A visitor never sees PH
 - **LiteSpeed gives the same answers as Apache** in the rehearsal, also after a release, after a rollback and while the database hangs. That uses the free OpenLiteSpeed, which ignores the `Header` lines of `.htaccess`, so it can't show them. The gate also holds with PHP-FPM and CGI.
 - **Two sites can share PHP's memory.** Preprod and production keep separate names in APCu, and so does each release. That was tried by hand, with both sites in one Apache.
 - **Keep the logs private.** None of them holds a password, a player's email address or a link from an email. But after a failed connection, `var/error.log` and the file with a release's details in `logs/` can name the database, its user and its host. `var/error.log` can also name a player's session, and whoever has that name can use the session.
-- **The server trusts no proxy.** It takes a visitor's address from the connection, so nobody can forge one. If the host passes requests on through a proxy, all visitors would share one address and its limits. **Find that out before accounts open**, with [`control server visitor`](../docs/deployment.md#maintenance). It asks for a visit from a phone without Wi-Fi and one from a computer. If there is a proxy, it prints the two lines to add to the settings file.
+- **The server trusts no proxy.** It takes a visitor's address from the connection, so nobody can forge one. If the host passes requests on through a proxy, all visitors would share one address and its limits. **Find that out before accounts open**, with [`control server visitor`](../docs/deployment.md#maintenance). It asks for a visit from a phone without Wi-Fi and one from a computer. Some phones use a proxy of their own, for example to save data, and nobody may trust that one. So only a proxy that both visits came through is the host's. Then it prints the two lines to add to the settings file.

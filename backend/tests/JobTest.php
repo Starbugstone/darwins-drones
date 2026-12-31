@@ -64,6 +64,12 @@ final class JobTest extends OnAHost
         self::assertSame(0, $exit);
         self::assertStringEndsWith("\n  WARNING: Emails that wait for more than an hour: 2. The last line of logs/job.log says why.\nReady, but ask about the warning first.", $text);
         self::assertStringNotContainsString('pip@', $text);
+        // A wrong address is refused for a day. One or two of them are no reason to worry, but many can mean the site.
+        self::database()->exec('UPDATE upgrades.waiting_email SET refusals = 1');
+        $says = 'Emails that the mail server has refused for more than an hour: %d. A few can have a wrong address. If it refuses all of them, ask the mail provider.';
+        self::assertStringEndsWith("\n  ".\sprintf($says, 2)."\nReady.", self::console('one', 'app:check')[1]);
+        self::database()->exec("INSERT INTO upgrades.waiting_email (id, kind, recipient, lang, created_at, next_try_at, refusals) SELECT UNHEX(MD5(seq)), 'later', 'pip@example.test', 'en', UTC_TIMESTAMP() - INTERVAL 2 HOUR, UTC_TIMESTAMP(), 1 FROM upgrades.seq_1_to_3");
+        self::assertStringEndsWith("\n  WARNING: ".\sprintf($says, 5)."\nReady, but ask about the warning first.", self::console('one', 'app:check')[1]);
     }
 
     /** All of it is about players or visitors. So it goes even if the owner closes accounts again. */
@@ -86,8 +92,13 @@ final class JobTest extends OnAHost
             touch("$sessions/$name", time() - $age);
         }
         self::database()->exec('UPDATE upgrades.sign_up SET created_at = created_at - INTERVAL 25 HOUR');
+        // A run that was stopped halfway leaves the first. The owner may just be answering the question of the second.
+        foreach (['job.0123abcd', 'visits'] as $name) {
+            touch(self::shared()."/$name", time() - 3540);
+        }
 
         self::console('one', 'app:work');
+        self::assertSame([true, true], [is_file(self::shared().'/job.0123abcd'), is_file(self::shared().'/visits')]);
         self::assertEqualsCanonicalizing(\array_slice($all, 1), $counts());
         self::assertSame([false, true], [is_file("$sessions/sess_old"), is_file("$sessions/sess_new")]);
         self::assertCount(2, glob("$sessions/*"), 'The visitor is still there.');
@@ -98,7 +109,11 @@ final class JobTest extends OnAHost
         self::console('one', 'app:work');
         self::assertFileExists("$sessions/sess_old");
         touch(self::shared().'/cleaned', time() - 3601);
+        foreach (['job.0123abcd', 'visits'] as $name) {
+            touch(self::shared()."/$name", time() - 3660);
+        }
         self::console('one', 'app:work');
+        self::assertSame([false, false], [is_file(self::shared().'/job.0123abcd'), is_file(self::shared().'/visits')]);
         self::assertFileDoesNotExist("$sessions/sess_old");
     }
 

@@ -9,6 +9,8 @@
  *   sender 550          it refuses emails from this account with this number
  *   late sender 550     the same, but it says so only at the recipient, as Exim does
  *   recipient 550       it refuses every address but the sender's own with this number
+ *   only a@b.test       it refuses every address but this one and the sender's own with 550
+ *   not a@b.test        it refuses only this address and the sender's own, with 550
  *   recipient ?         it refuses every address with 550, and closes the connection if it's asked for the sender's own
  *   break at DATA       it closes the connection instead of an answer to this command. MAIL and RCPT work too.
  *   hang at DATA        it gives this command no answer
@@ -49,7 +51,9 @@ while (true) {
             'RSET', 'NOOP' => "250 ok\r\n",
             'RCPT' => match (true) {
                 'late sender' === $refuses, 'recipient' === $refuses && $own !== $rest => "$code no $rest here\r\n",
-                'recipient ?' === $mode => "550 no $rest here\r\n",
+                'recipient ?' === $mode,
+                str_starts_with($mode, 'only ') && !\in_array($rest, [$own, 'TO:<'.substr($mode, 5).'>'], true),
+                str_starts_with($mode, 'not ') && \in_array($rest, [$own, 'TO:<'.substr($mode, 4).'>'], true) => "550 no $rest here\r\n",
                 default => "250 ok\r\n",
             },
             'DATA' => "354 go on\r\n",
