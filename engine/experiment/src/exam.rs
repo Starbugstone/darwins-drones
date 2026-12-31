@@ -90,8 +90,10 @@ impl Exam {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::evolution::{Caves, Random};
+    use crate::game::Recording;
     use crate::score::Outcomes;
-    use crate::Session;
+    use crate::{flyer, Session};
     use dd_neural::{Network, State, INPUTS};
     use serde_json::{json, Value};
 
@@ -287,6 +289,7 @@ mod tests {
         };
         for (generations, seed) in [(1, 5), (2, 2)] {
             let mut run = Session::new(&plan(16, generations, json!({})), seed).unwrap();
+            run.enable_lead_events();
             while run.exam.is_none() {
                 run.advance(16);
             }
@@ -297,8 +300,11 @@ mod tests {
             }
             let winner = run.parents[0].clone();
             assert!(winner != top, "this seed must have a new champion");
-            let shown = last["comparison"].take();
-            assert!(shown.is_object());
+            let mut shown = last["comparison"].take();
+            // The game marks impacts on her flight. The replay of a save has no marks.
+            let tape = shown["latest"]["tape"].as_object_mut().unwrap();
+            let events = tape.remove("leadEvents").unwrap();
+            assert!(!events.as_array().unwrap().is_empty());
             // The only generation there was has one champion, in both roles.
             assert_eq!(shown["early"] == shown["latest"], generations == 1);
 
@@ -346,5 +352,61 @@ mod tests {
         }
         assert_eq!(new[1]["stats"], json!(outcomes.stats()));
         assert!(run.archive.champions.last().unwrap().1 == run.parents[0]);
+    }
+
+    /// Prints the table of "What the exam changes" in docs/training/evolution.md.
+    #[test]
+    #[ignore = "sixteen bots, each trained twice for forty generations"]
+    fn what_the_exam_changes() {
+        const SEEDS: [u32; 16] = [
+            11003, 12011, 13007, 14009, 15013, 16001, 17011, 18013, 19001, 20011, 21001, 22003,
+            23003, 24001, 25013, 26003,
+        ];
+        let bots = std::env::var("EXAM_BOTS").map_or(SEEDS.len(), |n| n.parse().unwrap());
+        println!("bot\tcourse\tterrain\tnever\tthis level only\tevery level");
+        for &bot in &SEEDS[..bots] {
+            let mut saves = [None, None];
+            for (level, (style, generations)) in
+                (0..).zip([("chamber", 10), ("gentle", 10), ("random", 20)])
+            {
+                // Each bot and level has a terrain and 64 caves of its own, apart from every other seed.
+                let mut random = Random((u64::from(bot) << 8) | level);
+                let terrain = random.next().max(1);
+                let unseen = [(); 8].map(|()| Caves::new(random.next(), 1).test);
+                let plan = json!({
+                    "population":256, "generations":generations, "visible":0, "style":style,
+                    "preset":"balanced", "route":{"version":4, "seed":terrain, "screens":2}
+                })
+                .to_string();
+                let finishes = |run: &Session| {
+                    let (network, mut fly) = (run.parents[0].network(), flyer(&run.config));
+                    let mut fly = |seed| fly(&network, seed, style, Recording::None).finished;
+                    unseen.as_flattened().iter().filter(|&&s| fly(s)).count()
+                };
+                let seed = bot + 100_000 * level as u32;
+                let [(never, once), (_, every)] = [false, true].map(|examined| {
+                    let save = &mut saves[usize::from(examined)];
+                    let mut run = match save.as_deref() {
+                        Some(bytes) => Session::continue_on(bytes, &plan, seed),
+                        None => Session::new(&plan, seed),
+                    }
+                    .unwrap();
+                    while run.exam.is_none() {
+                        run.advance(256);
+                    }
+                    let (before, old) = (finishes(&run), run.checkpoint().unwrap());
+                    while run.exam.is_some() {
+                        run.advance(1);
+                    }
+                    *save = Some(if examined {
+                        run.checkpoint().unwrap()
+                    } else {
+                        old
+                    });
+                    (before, finishes(&run))
+                });
+                println!("{bot}\t{style}\t{terrain}\t{never}\t{once}\t{every}");
+            }
+        }
     }
 }
