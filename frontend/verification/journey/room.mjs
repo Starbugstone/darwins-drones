@@ -5,7 +5,7 @@ import { resize } from './deck.mjs'
 // From the smallest phone to a 4K screen. A layout can break above the width where everybody tests.
 const widths = [320, 768, 1024, 1440, 1920, 2560, 3840]
 const router = readFileSync(new URL('../../src/main.ts', import.meta.url), 'utf8')
-const paths = [...router.matchAll(/\bpath: *(['"`])(.*?)\1/g)].map(([, , path]) => path)
+const paths = [...router.matchAll(/\bpath\s*:\s*(['"`])(.*?)\1/g)].map(([, , path]) => path)
 const routes = paths.filter(path => !path.includes(':'))
 
 /** Finds text that wraps over several lines in a narrow column with empty room beside it. The narrow box can be the text or
@@ -24,7 +24,7 @@ function measure() {
   }
   const available = el => {
     let most = room(el)
-    for (let box = el; box.tagName !== 'MAIN' && alone(box); box = box.parentElement) most = Math.max(most, room(box.parentElement))
+    for (let box = el; box !== document.documentElement && alone(box); box = box.parentElement) most = Math.max(most, room(box.parentElement))
     return most
   }
   const texts = [...document.querySelectorAll('main :is(p, li, dd, figcaption, label, h1, h2, h3)')]
@@ -58,7 +58,7 @@ export async function roomToRead(page) {
 
 /** A new player opens every page of the router in both languages. */
 export async function roomOnEveryPage(page) {
-  assert.equal(paths.length, router.match(/\bpath:/g)?.length, 'Write each path of the router as plain text, so this check can open its page')
+  assert.equal(paths.length, router.match(/\bpath\s*:/g)?.length, 'Write each path of the router as plain text, so this check can open its page')
   assert.deepEqual(paths.filter(path => path.includes(':')), ['/:pathMatch(.*)*'], 'Give this check an example of each path with a parameter')
   const measured = {}
   for (const lang of ['en', 'fr']) {
@@ -68,6 +68,7 @@ export async function roomOnEveryPage(page) {
       await page.evaluate(route => { location.hash = '#' + route }, route)
       if (route === '/learn') await page.locator('.learn[data-status=sample]').waitFor()
       measured[lang + ' ' + route] = await roomToRead(page)
+      assert.equal(await page.evaluate(() => location.hash), '#' + route, 'This address shows another page, so its own was never measured')
     }
   }
   return measured
