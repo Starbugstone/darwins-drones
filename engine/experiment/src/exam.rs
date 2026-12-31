@@ -276,24 +276,51 @@ mod tests {
     }
 
     #[test]
-    fn the_replay_shows_the_new_champion_even_after_a_single_generation() {
+    fn every_reader_of_a_save_finds_the_winner_and_not_the_best_training_score() {
+        let read = |report: Result<String, String>| -> Value {
+            serde_json::from_str(&report.unwrap()).unwrap()
+        };
+        // The JSON reader of this test can be off in the last digit of an f64, but not of the f32.
+        let found = |brain: &Value| -> Vec<f32> {
+            let weights = brain["weights"].as_array().unwrap();
+            weights.iter().map(|w| w.as_f64().unwrap() as f32).collect()
+        };
         for (generations, seed) in [(1, 5), (2, 2)] {
             let mut run = Session::new(&plan(16, generations, json!({})), seed).unwrap();
-            for _ in 1..generations + CANDIDATES {
+            while run.exam.is_none() {
                 run.advance(16);
             }
-            let mut last: Value = serde_json::from_str(&run.advance(16)).unwrap();
-            assert!(run.exam.is_none());
+            let top = run.parents[0].clone();
+            let mut last = Value::Null;
+            while run.exam.is_some() {
+                last = serde_json::from_str(&run.advance(16)).unwrap();
+            }
+            let winner = run.parents[0].clone();
+            assert!(winner != top, "this seed must have a new champion");
             let shown = last["comparison"].take();
-            assert!(shown.is_object(), "this seed must have a new champion");
+            assert!(shown.is_object());
             // The only generation there was has one champion, in both roles.
             assert_eq!(shown["early"] == shown["latest"], generations == 1);
+
+            // Brain, the replay with its test results, and a resumed training.
             let saved = run.checkpoint().unwrap();
-            let report: Value =
-                serde_json::from_str(&Session::replay_champion(&saved).unwrap()).unwrap();
-            assert_eq!(report["comparison"], shown);
+            let brain = read(Session::inspect_champion(&saved));
+            assert!(found(&brain) == winner.weights);
+            assert_eq!(brain["rank"], 1);
+            assert_eq!(read(Session::replay_champion(&saved))["comparison"], shown);
             let restored = Session::resume(&saved).unwrap();
+            assert!(restored.parents[0] == winner);
             assert!(restored.archive.champions == run.archive.champions);
+
+            // The next level compares its champion with her too.
+            let mut next = Session::continue_on(&saved, &plan(16, 1, json!({})), seed + 1).unwrap();
+            next.advance(16);
+            let brain = read(Session::inspect_champion(&next.checkpoint().unwrap()));
+            assert_eq!(brain["reference"]["kind"], "previous");
+            assert!(found(&brain["reference"]) == winner.weights);
+            let first = &run.archive.champions[0].1;
+            assert_eq!(*first == winner, generations == 1);
+            assert!(found(&brain["first"]) == first.weights);
         }
     }
 
