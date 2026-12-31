@@ -73,7 +73,7 @@ Every error has the form `{"error": {"code", "message"}}`. Choose what to tell t
 
 - A sign-up waits in its own table until its address is confirmed. After a day it can't be confirmed anymore, and the next sign-up deletes it. The server never looks up the address when someone signs up, so the answer and the time it takes are the same for every address.
 - After too many sign-ups for one address, the answer stays the same, but the server keeps none. An error would tell that somebody has just tried that address.
-- An address can have several sign-ups, because anyone can type someone else's. Each keeps its own password. Confirming one must never let in the person who made another.
+- An address can have several sign-ups, because anyone can type someone else's. Each keeps its own password. Confirming one must never let in the person who made another. So the confirmation page has to ask for the password of that sign-up first. Otherwise a stranger could sign up with someone's address, and the owner's click in the email would open the account with the stranger's password.
 - Signing in with an unconfirmed address gives the same answer as a wrong password, and takes as long.
 
 There is no confirmation email yet. For a local test, `bin/local confirm` stands in for it. It uses `app:sign-up:confirm`, which is for tests only.
@@ -106,7 +106,7 @@ It comes in a later release. These parts are ready for it:
 - **Routes** go below `/api/admin/`, so the role is checked before their code runs.
 - **Fields** get a second list, `AdminFields.php`, with its own approved file. An admin may see the cave's shape and positions during the month, so the gate may choose that list only if the path is below `/api/admin/`, as for the role check, and the account is an admin. The route's name isn't enough. Outside that path, an admin gets a player's answers. `PlayerFields.php` never gets such a field. The seed and a bot's weights are on neither list, and a test should prove it.
 - **Entries:** refuse every official attempt from an admin, who can see the cave, and from an account whose role changed during that month. `player.role_changed_at` holds the last change. An admin also has `ROLE_PLAYER`, so that role alone isn't enough to enter.
-- **A setting lets an admin compete**, so that the owner can test the challenge on preprod with one account. It comes with the races, for example as `ADMIN_CAN_COMPETE`: only 0 or 1, and 0 if it's missing. With 1, an admin's attempts work and rank like any player's. No request can change it.
+- **A setting lets an admin compete**, so that the owner can test the challenge on preprod with one account. It comes with the races, for example as `ADMIN_CAN_COMPETE`: only 0 or 1, and 0 if it's missing. With 1, both refusals above are lifted for an admin, also in the month in which the account became one. The attempts work and rank like any player's. No request can change it.
 - **Blocking** a player needs a new column. Return no role for a blocked player, and refuse the sign-in. The changed role then ends the sessions.
 
 ## Set up a new server
@@ -122,7 +122,7 @@ You need the site's cPanel account and a database with its own user. Set up prep
 To see that it's right, look through the file once more:
 
 - No `change-me` is left, except in the notes and the mail settings.
-- Each value still has a single quote before and after it. Numbers need none.
+- Each value still has a single quote before and after it. Numbers and the two settings at the end need none.
 - The database and its user end in the name of this site, not the other one.
 - `ACCOUNTS_ENABLED` is 0.
 
