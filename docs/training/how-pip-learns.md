@@ -1,0 +1,60 @@
+# See how Pip learns
+
+**How Pip learns** (**Comment Pip apprend**) is a page in the game. It explains how a small neural network flies Pip and how evolution trains it. Players don't need to know anything about AI to read it. The [Brain page](network-inspector.md) has the full details.
+
+## Open the page
+
+1. Select your bot's name at the top, then **Brain**.
+2. Select **How Pip learns** beside the title.
+
+**How pilots learn**, under the training screen, also links to it. The page works before you train a bot, and it works offline.
+
+## What each chapter shows
+
+| Chapter | What you can do there |
+| --- | --- |
+| **Is it a real brain?** | Compare Pip's 6,688 numbers with a large language AI. |
+| **One thought, step by step** | Play a test flight and follow each decision from the sensors to the jets. |
+| **Be a neuron** | Set two weights by hand until a practice neuron gives three right answers. |
+| **What she keeps and what she forgets** | Wipe her memory in the middle of a flight and see what she would do. |
+| **How she gets better** | Go through a generation in five steps, for each generation of the level. |
+| **Her first brain and today's** | Fly two champions in the same cave and compare all their numbers. |
+| **Two ways an AI can learn** | Compare evolution with backpropagation. |
+| **True or false?** | Answer six questions. |
+
+**Show me the numbers** opens the exact values behind a chapter.
+
+## Where the examples come from
+
+After one complete generation, the examples come from your bot's save. The game flies the saved champion again in her own test caves. The save holds everything that this needs, so the page still works after a reload. It never changes the bot, its training or its save.
+
+| Your bot | The earlier brain in chapter 6 | The first pilots in chapter 5 |
+| --- | --- | --- |
+| No complete generation yet | None. **Sample Pip** gives the other examples. | Sample Pip's |
+| First level, generation 1 | None. The page asks for one more generation. | Your bot's |
+| First level, generation 2 or later | Your bot's first champion | Your bot's |
+| A later level | The champion of the last level | Sample Pip's |
+
+A save keeps only one earlier champion. After **Next level**, that is the champion of the last level, so the page doesn't call it her first brain. The save can't rebuild the first generation of an earlier level either.
+
+If you train while the page is open, the examples stay the same. Leave the page and come back to see the newest champion.
+
+If the game can't read the save, the page says so and uses Sample Pip.
+
+## What the comparison can tell you
+
+The page counts the numbers that are exactly the same in both champions. A share far above zero shows that they belong to one family. A share of 0% shows that another family took over. It doesn't show which changes made a pilot better.
+
+A later champion can reach the finish in fewer test caves. The page says so when that happens.
+
+## Update Sample Pip
+
+Sample Pip is a bot that the project trained on practice seeds. Train her again if a change to the engine changes how pilots fly or learn. [Build the Wasm module](../../engine/web/README.md) first. Then run this command from the repository root with Node 24:
+
+```sh
+node frontend/verification/learn/sample.mjs 2 --write
+```
+
+The command writes `frontend/src/learn/sample.json`. Leave out `--write` to see the results without changing the file. Never use a seed of the monthly challenge.
+
+The text is in `frontend/src/learn/copy.ts`, in English and French. Keep one idea in each sentence and one name for each thing. The tests check that both languages have the same entries and that no sentence is too long.

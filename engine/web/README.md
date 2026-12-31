@@ -117,6 +117,7 @@ once. Free it on failure or cancellation too.
 | `Practice.resume(bytes)` | A new instance at the saved boundary. A completed plan stays complete. |
 | `Practice.continueOn(bytes, configJson, seed)` | A new plan at generation zero with the saved ranks as parents and the previous winner as the early pilot. |
 | `inspectChampion(bytes)` | JSON for the first ranked pilot of the saved generation and any earlier comparison winner. This module function creates no session. |
+| `replayChampion(bytes)` | JSON with the saved champion's test flight, what she sensed, and pilots of her generation. This module function creates no session. |
 
 Construction, saving, loading and inspection throw the session's error string on
 failure. All readers accept compatible [v4 saves](../experiment/README.md#local-saves)
@@ -150,6 +151,18 @@ recovers all 6,688 parameters exactly. Each entry in `blocks` names a
 layer or gate. Its zero-based offsets count parameters. Read `w` as a
 row-major matrix of `rows` by `cols`, `u` as a square matrix of width
 `rows` when present, and `b` as `rows` biases.
+
+### Fly a saved champion again
+
+`JSON.parse(replayChampion(bytes))` repeats the flights that training recorded for the saved generation. It needs only the save, and it changes nothing. The [How Pip learns](../../docs/training/how-pip-learns.md) page uses it.
+
+| Field | Meaning |
+| --- | --- |
+| `generation` | The completed generation of the save |
+| `comparison` | The same comparison that training reported for this generation. The champion is `latest`. |
+| `inputs` | The 31 inputs of the champion at each decision in `comparison.latest`, 30 per second |
+| `current` | A [sample](../experiment/README.md#live-samples) of 12 pilots, from the best score to the lowest |
+| `first` | A sample of 12 pilots of generation 1. A continued level omits it, because the save no longer holds their parents. |
 
 ### Scrolling samples
 
@@ -362,7 +375,9 @@ Training keeps its own worker, which never handles this request.
 | Direction | Message | Meaning |
 | --- | --- | --- |
 | Input | `{ inspect: Uint8Array }` | The full checkpoint of the selected bot |
+| Input | `{ inspect: Uint8Array, replay: true }` | The same, and [the flights](#fly-a-saved-champion-again) too |
 | Response | `{ champion: string }` | The [report](#inspect-a-saved-champion) from `inspectChampion(bytes)` |
+| Response | `{ champion: string, replay: string }` | The report and the result of `replayChampion(bytes)` |
 | Response | `{ failure: 'incompatible' }` | The engine rejected the checkpoint. |
 | Response | `{ failure: 'error' }` | Anything else failed, such as loading the engine. |
 

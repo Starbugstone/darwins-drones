@@ -1,0 +1,98 @@
+// What the page shows, from the player's own save or from Sample Pip. The sample's script
+// runs this file in Node, so import only types here.
+import type { Champion } from '../brain-data/champion'
+import type { Replay } from '../brain-data/replay'
+import type { Run, Sample, Snapshot, Tape } from '../types'
+
+export type Point = [x: number, y: number]
+
+export interface Cave {
+  length: number
+  height: number
+  roof: Point[]
+  floor: Point[]
+  /** Checkpoints in order, then the finish. No window means the full height. */
+  gates: { x: number, window?: Point }[]
+}
+
+export interface Flight {
+  cave: Cave
+  /** One pose every 1/15 of a second, and the last one. */
+  path: [ms: number, x: number, y: number][]
+  finished: boolean
+  progress: number
+  hp: number
+  ms: number
+}
+
+export interface Crowd {
+  generation: number
+  cave: Cave
+  tracks: { path: Point[], finished: boolean }[]
+}
+
+export interface Lesson {
+  generation: number
+  generations: number
+  population: number
+  /** All 6,688 numbers of today's champion. */
+  weights: ArrayLike<number>
+  flight: Flight
+  /** Finishes in the eight test caves. */
+  tests: number
+  /** What today's champion sensed at each of its decisions, 30 per second. */
+  inputs: number[][]
+  /** The winner it is compared with. Generation 1 of a new bot has none. */
+  earlier?: { kind: 'first' | 'previous', weights: ArrayLike<number>, flight: Flight, tests: number }
+  first?: Crowd
+  current: Crowd
+  /** Training flights that reached the finish, by generation of this level. */
+  rounds: { generation: number, finished: number }[]
+}
+
+export const testCaves = 8
+/** Every pilot flies three training caves in a generation. */
+export const trainingCaves = 3
+
+function cave(course: Tape | Sample): Cave {
+  const gates = course.checkpoints ?? [{ x: course.gate, window: course.gateWindow }]
+  return {
+    length: course.length, height: course.height,
+    roof: course.roof as Point[], floor: course.floor as Point[],
+    gates: [...gates, { x: course.finish, window: course.finishWindow }],
+  }
+}
+
+function flight({ tape, finished, progress, hp, ms }: Run): Flight {
+  return { cave: cave(tape), path: tape.frames.map(({ t, x, y }) => [t, x, y]), finished, progress, hp, ms }
+}
+
+function crowd(sample: Sample): Crowd {
+  // A flight ends at the finish, at zero HP or when the time is up. A single room gives ten seconds.
+  const limit = sample.timeLimitMs ?? 10_000
+  return {
+    generation: sample.generation, cave: cave(sample),
+    tracks: sample.tracks.map(track => {
+      const [ms, , , , hp] = track.at(-1)!
+      return { path: track.map(([, x, y]) => [x!, y!]), finished: hp! > 0 && ms! < limit }
+    }),
+  }
+}
+
+export function makeLesson(champion: Champion, replay: Replay, history: Snapshot[]): Lesson {
+  const { comparison, inputs, first, current } = replay
+  const { generation, generations, population, weights, reference } = champion
+  const tests = (completion: number) => Math.round(completion * testCaves)
+  return {
+    generation, generations, population, weights, inputs,
+    flight: flight(comparison.latest), tests: tests(comparison.latestStats.completion),
+    earlier: reference && {
+      kind: reference.kind, weights: reference.weights,
+      flight: flight(comparison.early), tests: tests(comparison.earlyStats.completion),
+    },
+    first: first && crowd(first), current: crowd(current),
+    rounds: history.filter(({ summary }) => summary).map(({ generation, summary }) => ({
+      generation, finished: Math.round(summary!.completion * population * trainingCaves),
+    })),
+  }
+}

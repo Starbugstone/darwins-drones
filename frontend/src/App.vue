@@ -42,7 +42,7 @@ const { menu, open: sheetOpen, show, hide, clear, toggleMenu } = usePanel(compac
 const saved = computed(() => saveLabel(session, guest.status, lang.value))
 const main = ref<HTMLElement>()
 const notices = ref<InstanceType<typeof Notices>>()
-const destinations = ['training', 'bot', 'record', 'workshop', 'profile'] as const
+const destinations = ['training', 'bot', 'record', 'workshop', 'profile', 'learn'] as const
 // The three bot pages share one kept-alive hub, so switching tabs keeps its state.
 const pageKey = computed(() => ['bot', 'record', 'workshop'].includes(String(route.name)) ? 'hub' : String(route.name))
 // Each page reports its own scene. A page that was put away can still report after the next one opens.
@@ -56,12 +56,12 @@ void session.chooseBot()
 useTabWarning(session)
 const t = computed(() => lang.value === 'fr' ? {
   skip: 'Aller au contenu', nav: 'Navigation principale', training: 'Entraînement', workshop: 'Atelier', bot: 'Cerveau du bot', record: 'Bilan du bot', credits: 'Crédits et licences',
-  profile: 'Profil', settings: 'Affichage', language: 'Langue',
+  profile: 'Profil', learn: 'Comment Pip apprend', settings: 'Affichage', language: 'Langue',
   close: 'Fermer', pick: 'Choisir un bot', running: 'En cours', paused: 'En pause',
   menu: 'Menu', yours: 'Votre bot', fresh: 'Nouveau bot', levels: 'Volumes du son',
 } : {
   skip: 'Skip to content', nav: 'Main navigation', training: 'Training', workshop: 'Workshop', bot: 'Bot brain', record: 'Bot record', credits: 'Credits and licenses',
-  profile: 'Profile', settings: 'Display settings', language: 'Language',
+  profile: 'Profile', learn: 'How Pip learns', settings: 'Display settings', language: 'Language',
   close: 'Close', pick: 'Choose a bot', running: 'In progress', paused: 'Paused',
   menu: 'Menu', yours: 'Your bot', fresh: 'New bot', levels: 'Sound levels',
 })
@@ -160,7 +160,7 @@ watch(pageKey, async (_, previous) => {
   </header>
   <!-- The flight says this under its own slider, and the Workshop beside its own button. -->
   <SoundNote v-if="compact && !['training', 'workshop'].includes(String(route.name))" :lang />
-  <main id="content" ref="main" :class="{ shell: pageKey !== 'training' }" tabindex="-1" :inert="menu">
+  <main id="content" ref="main" :class="{ shell: !['training', 'learn'].includes(pageKey) }" tabindex="-1" :inert="menu">
     <RouterView v-slot="{ Component }">
       <KeepAlive>
         <component :is="Component" :key="pageKey" :lang :reduced :large

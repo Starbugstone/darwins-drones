@@ -345,6 +345,7 @@ impl Session {
 }
 
 mod inspection;
+mod replay;
 
 #[cfg(test)]
 mod tests;
