@@ -262,7 +262,7 @@ watch(() => session.phase, async phase => {
           <p>{{ held.why }}</p>
         </div>
         <div v-if="!broken" class="actions">
-          <button v-if="offered" type="button" class="quiet" data-testid="dock-tab-only" @click="settled($event) && playInTab()">{{ t.tabOnly }}</button>
+          <button v-if="offered" type="button" class="quiet" data-testid="dock-tab-only" @click="settled() && playInTab()">{{ t.tabOnly }}</button>
           <button ref="again" type="button" class="launch" data-testid="dock-retry" @click="reopen"><Icon name="restart" />{{ stuck ? t.reload : t.retry }}</button>
         </div>
         <div v-else-if="compact" class="actions"><button type="button" class="launch" data-testid="dock-bot" @click="emit('openBot')">{{ t.openBot }}</button></div>
@@ -293,8 +293,8 @@ watch(() => session.phase, async phase => {
         <slot name="pace" />
         <div class="deed">
         <!-- A press that comes too soon leaves the focus where it was. A key held down presses again and again, whatever button has the focus by then. -->
-        <div ref="actions" class="actions" @mousedown="settled($event) || $event.preventDefault()" @keydown.enter="$event.repeat && $event.preventDefault()">
-          <button v-if="interrupted" ref="resume" class="launch" type="button" data-testid="dock-resume" @click="settled($event) && emit('recover')"><Icon name="play" />{{ t.continue }}</button>
+        <div ref="actions" class="actions" @mousedown="settled() || $event.preventDefault()" @keydown.enter="$event.repeat && $event.preventDefault()">
+          <button v-if="interrupted" ref="resume" class="launch" type="button" data-testid="dock-resume" @click="settled() && emit('recover')"><Icon name="play" />{{ t.continue }}</button>
           <button v-if="offerComparison" type="button" :class="interrupted ? 'quiet' : 'launch'" @click="emit('compare')">
             <Icon name="play" />{{ t.compare }}
           </button>
@@ -307,10 +307,10 @@ watch(() => session.phase, async phase => {
             {{ t.fixRewards }}
           </button>
           <!-- Beside Pause on a small screen, a thumb could stop the training by mistake. -->
-          <button v-if="session.active && (!compact || session.phase === 'paused')" class="quiet" type="button" data-testid="training-stop" @click="settled($event) && cancel()">{{ t.cancel }}</button>
+          <button v-if="session.active && (!compact || session.phase === 'paused')" class="quiet" type="button" data-testid="training-stop" @click="settled() && cancel()">{{ t.cancel }}</button>
           <button ref="primary" type="button" :class="offerComparison || interrupted ? 'quiet' : session.phase === 'running' ? 'hold' : 'launch'" data-testid="training-action"
             :data-state="session.memory.status" :aria-describedby="nextLevel ? noticeId : undefined"
-            :disabled="!session.active && blocked" @click="settled($event) && run()">
+            :disabled="!session.active && blocked" @click="settled() && run()">
             <Icon :name="action === 'pause' ? 'pause' : action === 'again' || action === 'retry' ? 'restart' : 'play'" />
             <span v-if="compact && action === 'start' && !nameless">{{ t.ready }} <bdi>{{ session.name }}</bdi> {{ t.suffix }}</span><template v-else>{{ t[action] }}</template>
           </button>

@@ -413,6 +413,21 @@ export async function doubleTaps(page, run) {
         await deck(page)
       }
     }
+    // A quick tap in another place is meant, and one on Menu itself doesn't close it again.
+    await resize(page, { width: 360, height: 740 })
+    const menu = await finger('menu')
+    await page.touchscreen.tap(...menu)
+    const { x, y, width, height } = await page.getByTestId('menu-bot').boundingBox()
+    await deck(page)
+    for (const [second, opens] of [[menu, 'menu'], [[x + width / 2, y + height / 2], 'bot']]) {
+      await page.touchscreen.tap(...menu)
+      await wait(150)
+      await page.touchscreen.tap(...second)
+      await wait(300)
+      assert.equal(new URL(page.url()).hash, '#/?panel=' + opens, 'Menu and a second tap after 150 ms')
+      assert(await page.locator('.sheet:visible').count(), 'The second tap closed ' + opens)
+      await deck(page)
+    }
   } finally {
     await resize(page, { width: size[0], height: size[1] })
     await panel(page, 'plan')

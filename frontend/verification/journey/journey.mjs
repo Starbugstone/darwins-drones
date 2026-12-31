@@ -857,6 +857,31 @@ async function playFromTimeline(page, run) {
   }), 'Play left the cave off screen')
 }
 
+// Taps twice, 150 ms apart. The page freezes as soon as the first tap has changed the buttons, so the second one has to wait.
+async function tapIntoFreeze(page, [x, y], freeze) {
+  const client = await page.context().newCDPSession(page)
+  await page.evaluate(freeze => {
+    const { actions, clicks } = window.frozen = { actions: document.querySelector('.actions'), clicks: [] }
+    addEventListener('click', event => {
+      clicks.push({ late: Math.round(performance.now() - event.timeStamp), on: event.target.closest('button')?.innerText })
+    }, { capture: true })
+    const observer = new MutationObserver(() => {
+      observer.disconnect()
+      const from = performance.now()
+      while (performance.now() - from < freeze);
+    })
+    observer.observe(actions, { childList: true })
+  }, freeze)
+  for (const wait of [0, 150]) {
+    await delay(wait)
+    // Without waiting for the page, which can't answer.
+    for (const type of ['touchStart', 'touchEnd']) client.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] }).catch(() => {})
+  }
+  await page.waitForFunction(() => window.frozen.clicks.length === 2)
+  await client.detach()
+  return page.evaluate(() => window.frozen.clicks[1])
+}
+
 // Do this before visiting Record or seeking. Playwright can scroll a tap
 // target into view, so check the controls before either touch as well.
 async function phonePlayback(page, run) {
@@ -881,6 +906,15 @@ async function phonePlayback(page, run) {
   assert(await under(action(page), finger) && await action(page).isEnabled(), 'Next level is not under the finger, so this proves nothing')
   await settled()
   assert.equal(await dock.getAttribute('data-phase'), phase, 'The second tap on Compare started a level')
+  assert.equal(run.workerStarts, started)
+  await showGroup(page, run)
+  await deck(page)
+  await settled()
+  run.frozenTap = await tapIntoFreeze(page, finger, 2600)
+  await page.locator('.strip .legend').waitFor()
+  assert(run.frozenTap.late > 2000 && run.frozenTap.on === await action(page).innerText(), 'The second tap did not wait for Next level: ' + JSON.stringify(run.frozenTap))
+  await settled()
+  assert.equal(await dock.getAttribute('data-phase'), phase, 'A tap that waited behind a freeze started a level')
   assert.equal(run.workerStarts, started)
   await play(page).and(page.locator(':focus')).waitFor()
   await soundStaysOff(page, run, 'with Compare')

@@ -1,83 +1,84 @@
-import { expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it } from 'vitest'
 import { effectScope, nextTick, ref } from 'vue'
 import { settling, useSettled } from './settled'
+import { useClock } from './testClock'
 
-/** A tap that the page gets at once, or `late`. */
-function at(timeStamp: number, late = 0) {
-  vi.mocked(performance.now).mockReturnValue(timeStamp + late)
-  return { timeStamp } as Event
+let clock: ReturnType<typeof useClock>, scope: ReturnType<typeof effectScope>
+beforeEach(() => {
+  clock = useClock()
+  scope = effectScope()
+})
+afterEach(() => {
+  scope.stop()
+  clock.restore()
+})
+
+/** Buttons that can change places, and whether a press would count now. */
+function buttons(first: string) {
+  const layout = ref(first), settled = scope.run(() => useSettled(() => layout.value))!
+  const change = async (next: string) => {
+    layout.value = next
+    await nextTick()
+  }
+  return { settled, change }
 }
 
 it('takes no press for a moment after other buttons have come', async () => {
-  const layout = ref('compare,next'), scope = effectScope()
-  const now = vi.spyOn(performance, 'now').mockReturnValue(1000)
-  const settled = scope.run(() => useSettled(() => layout.value))!
-  expect(settled(at(1000))).toBe(true)
-  layout.value = 'next'
-  await nextTick()
+  const { settled, change } = buttons('compare,next')
+  expect(settled()).toBe(true)
+  await change('next')
   // A double tap takes 150 to 300 ms. On a busy phone the second one can even have come before the page changed.
-  for (const time of [990, 1150, 1300, 1000 + settling]) expect(settled(at(time)), String(time)).toBe(false)
-  expect(settled(at(1001 + settling))).toBe(true)
-  scope.stop()
-  now.mockRestore()
+  for (const gap of [0, 150, 300, settling]) {
+    clock.to(1000 + gap)
+    expect(settled(), String(gap)).toBe(false)
+  }
+  clock.to(1001 + settling)
+  expect(settled()).toBe(true)
 })
 
 it('takes the first press on a page that has just opened', async () => {
-  const layout = ref(''), scope = effectScope()
-  const now = vi.spyOn(performance, 'now').mockReturnValue(1000)
-  const settled = scope.run(() => useSettled(() => layout.value))!
+  const { settled, change } = buttons('')
   // Nothing could be pressed until the saves were read.
-  layout.value = 'resume,next'
-  await nextTick()
-  expect(settled(at(1001))).toBe(true)
+  await change('resume,next')
+  expect(settled()).toBe(true)
   // After a press the buttons can be off for a moment. That moment counts from the press.
-  layout.value = ''
-  await nextTick()
-  layout.value = 'pause'
-  await nextTick()
-  expect(settled(at(1200))).toBe(false)
-  scope.stop()
-  now.mockRestore()
+  await change('')
+  await change('pause')
+  clock.to(1200)
+  expect(settled()).toBe(false)
 })
 
-it('goes by the time of the tap when a busy phone hands it over late', async () => {
-  const layout = ref('compare,next'), scope = effectScope(), now = vi.spyOn(performance, 'now').mockReturnValue(1000)
-  const settled = scope.run(() => useSettled(() => layout.value))!
-  layout.value = 'next'
-  await nextTick()
-  expect(settled(at(1150, 700))).toBe(false)
-  expect(settled(at(1150, 1900))).toBe(false)
-  expect(settled(at(1600, 700))).toBe(true)
-  scope.stop()
-  now.mockRestore()
-})
-
-it.each([['behind', -90_000], ['ahead', 90_000]])('still takes a press when the clock of the taps has drifted far %s', async (_, drift) => {
-  // Safari on a page that stayed open. Pause must not stop working there, nor a double tap start to count.
-  const layout = ref('pause'), scope = effectScope(), now = vi.spyOn(performance, 'now').mockReturnValue(100_000)
-  const settled = scope.run(() => useSettled(() => layout.value))!
-  layout.value = 'resume,stop'
-  await nextTick()
-  const tap = (time: number) => {
-    now.mockReturnValue(time)
-    return settled({ timeStamp: time + drift } as Event)
+it.each([700, 1400, 2600, 60_000])('takes no tap that waited behind a freeze of %i ms', async freeze => {
+  // The first tap changes the buttons, the page freezes, and the second tap comes when it can answer again.
+  for (const [at, timerFirst] of [[0, false], [0, true], [300, false], [300, true]] as const) {
+    const { settled, change } = buttons('compare,next')
+    await change('next')
+    clock.pass(at)
+    clock.freeze(freeze)
+    if (timerFirst) clock.pass(50)
+    expect(settled(), at + ' ms after the change').toBe(false)
+    // The next one is meant.
+    clock.pass(settling)
+    expect(settled()).toBe(true)
   }
-  expect([100_150, 100_300, 100_501].map(tap)).toEqual([false, false, true])
-  scope.stop()
-  now.mockRestore()
 })
 
-it('waits a moment longer at most when the two clocks differ a little', async () => {
-  const layout = ref('pause'), scope = effectScope(), now = vi.spyOn(performance, 'now').mockReturnValue(100_000)
-  const settled = scope.run(() => useSettled(() => layout.value))!
-  layout.value = 'resume,stop'
-  await nextTick()
-  for (const drift of [-1900, 1900]) {
-    now.mockReturnValue(100_150)
-    expect(settled({ timeStamp: 100_150 + drift } as Event)).toBe(false)
-    now.mockReturnValue(100_000 + settling + 1901)
-    expect(settled({ timeStamp: 100_000 + settling + 1901 + drift } as Event)).toBe(true)
+it('takes no tap that waited behind three freezes in a row', async () => {
+  const { settled, change } = buttons('compare,next')
+  await change('next')
+  clock.pass(150)
+  for (let i = 0; i < 3; i++) {
+    clock.freeze(2000)
+    expect(settled()).toBe(false)
   }
-  scope.stop()
-  now.mockRestore()
+})
+
+it('still takes a press on a page that never runs smoothly', async () => {
+  const { settled, change } = buttons('pause')
+  await change('resume,stop')
+  for (let i = 0; i < 6; i++) {
+    clock.freeze(400)
+    clock.pass(50)
+  }
+  expect(settled()).toBe(true)
 })

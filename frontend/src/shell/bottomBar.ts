@@ -9,20 +9,27 @@ export function useBottomBar(bar: Ref<HTMLElement | undefined>) {
   watch(bar, (element, _, cleanup) => {
     if (!element || typeof ResizeObserver === 'undefined') return
     const page = document.documentElement
-    let told = 0, kept = false, moving = -Infinity, layout: number[] = []
+    let told = 0, kept = false, moving = -Infinity, layout: number[] = [], last: Element | null = null
     // What the browser went by when it brought the control into view. The bar may be taller by then than the styles know.
     // A phone's address bar changes innerHeight while the player scrolls, but not clientHeight.
     const measure = (control: Element) => [control.getBoundingClientRect().bottom + scrollY, told, page.clientHeight]
     const arrive = () => {
+      // Back from another tab or window, the browser reports the same control again and leaves the page where it was.
+      if (document.activeElement === last) return
+      last = document.activeElement
       kept = true
-      layout = measure(document.activeElement!)
+      layout = measure(last!)
     }
+    // When only the window loses the focus, the control stays the active one.
+    const leave = () => { if (document.activeElement !== last) last = null }
     // A finger moves the page until it leaves, and the page can roll on after that.
     const move = (event: Event) => { moving = (event as TouchEvent).touches?.length ? Infinity : performance.now() }
     const check = () => {
+      // Training stays alive behind the other pages, and its bar leaves the document. Nothing can be behind it then.
+      if (!element.offsetHeight) return
       if (told !== element.offsetHeight) page.style.setProperty('--bar', (told = element.offsetHeight) + 'px')
       const control = document.activeElement
-      // Only the controls that the bar can cover have the margin.
+      // The bar can't cover its own buttons, which have no margin.
       if (!control?.matches(':focus-visible') || getComputedStyle(control).scrollMarginBottom === '0px') return
       const now = measure(control), { top, bottom } = control.getBoundingClientRect()
       const seen = top >= 0 && bottom <= element.getBoundingClientRect().top + .5
@@ -38,12 +45,14 @@ export function useBottomBar(bar: Ref<HTMLElement | undefined>) {
     observer.observe(element)
     observer.observe(document.body)
     document.addEventListener('focusin', arrive)
+    document.addEventListener('focusout', leave)
     addEventListener('scroll', check, { passive: true })
     for (const way of moves) addEventListener(way, move, { passive: true })
     addEventListener('resize', check)
     cleanup(() => {
       observer.disconnect()
       document.removeEventListener('focusin', arrive)
+      document.removeEventListener('focusout', leave)
       removeEventListener('scroll', check)
       for (const way of moves) removeEventListener(way, move)
       removeEventListener('resize', check)

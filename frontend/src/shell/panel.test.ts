@@ -3,7 +3,9 @@ import { createSSRApp, nextTick, ref } from 'vue'
 import { createRouter } from 'vue-router'
 import { renderToString } from 'vue/server-renderer'
 import { browserHistory } from './browserHistory'
+import { Item, renderer } from '../workshop/testPage'
 import { trainingLink, usePanel } from './panel'
+import { useClock } from './testClock'
 
 afterEach(() => vi.useRealTimers())
 
@@ -158,4 +160,22 @@ it('leaves a panel beside the cave open, and a sheet on another page', async () 
     await late()
     expect(router.currentRoute.value.fullPath).toBe(path)
   }
+})
+
+it('keeps the menu open when its button is tapped twice, and closes it with a later tap', async () => {
+  const { router, entries } = await setup(true)
+  let sheet!: ReturnType<typeof usePanel>
+  const app = renderer.createApp({ setup() { sheet = usePanel(ref(true)); return () => null } }).use(router), clock = useClock()
+  app.mount(new Item())
+  await sheet.toggleMenu()
+  for (const gap of [120, 180]) {
+    clock.pass(gap)
+    await sheet.toggleMenu()
+    expect(entries()).toEqual(['/', '/?panel=menu'])
+  }
+  clock.pass(201)
+  await sheet.toggleMenu()
+  expect(entries()).toEqual(['/'])
+  app.unmount()
+  clock.restore()
 })

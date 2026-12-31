@@ -5,7 +5,7 @@ import { useBottomBar } from './bottomBar'
 // A phone 568 px high. The page scrolls behind a bar at its lower edge.
 const setProperty = vi.fn(), scrollIntoView = vi.fn()
 let bar: { offsetHeight: number }, place: number, scroll: number, margin: string, visible: boolean
-let page: EventTarget, root: { style: object; clientHeight: number }, sizes: (() => void) | undefined, scope: ReturnType<typeof effectScope>
+let page: EventTarget & { activeElement: object }, root: { style: object; clientHeight: number }, sizes: (() => void) | undefined, scope: ReturnType<typeof effectScope>
 
 function scrollTo(y: number) {
   scroll = y
@@ -48,6 +48,14 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+/** Leaves the control and reaches another one, or the same one again. */
+function tab(to = page.activeElement) {
+  page.activeElement = page
+  page.dispatchEvent(new Event('focusout'))
+  page.activeElement = to
+  page.dispatchEvent(new Event('focusin'))
+}
+
 function grow(by: number) {
   bar.offsetHeight += by
   margin = parseFloat(margin) + by + 'px'
@@ -67,8 +75,8 @@ it.each([
   ['a line appears above it', () => { place += 30; sizes!() }],
   ['the window gets shorter', () => { root.clientHeight -= 60; dispatchEvent(new Event('resize')) }],
   // The browser scrolls when the focus arrives and reports it later. The page can change in between.
-  ['the page changes before the browser reports its own scroll', () => { page.dispatchEvent(new Event('focusin')); place += 30; scrollTo(scroll + 1) }],
-  ['the bar has grown just before the focus arrives', () => { bar.offsetHeight += 40; page.dispatchEvent(new Event('focusin')); scrollTo(scroll + 1) }],
+  ['the page changes before the browser reports its own scroll', () => { tab(); place += 30; scrollTo(scroll + 1) }],
+  ['the bar has grown just before the focus arrives', () => { bar.offsetHeight += 40; tab(); scrollTo(scroll + 1) }],
 ])('brings the focused control back above the bar when %s', (_, change) => {
   change()
   expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' })
@@ -88,7 +96,7 @@ it('keeps the next control in view after the player had scrolled the last one aw
   scrollTo(40)
   // Tab goes on to a control further down.
   place += 60
-  page.dispatchEvent(new Event('focusin'))
+  tab({ ...page.activeElement })
   scrollTo(place + 257 - 568)
   grow(40)
   expect(scrollIntoView).toHaveBeenCalledOnce()
@@ -124,4 +132,29 @@ it('stays still for a tap, which shows no focus, and where no bar covers the pag
   bar.offsetHeight += 40
   sizes!()
   expect(scrollIntoView).not.toHaveBeenCalled()
+})
+
+it('stays where the player scrolled when they come back from another tab or window', () => {
+  scrollTo(40)
+  // The control stays the active one all the time.
+  page.dispatchEvent(new Event('focusout'))
+  page.dispatchEvent(new Event('focusin'))
+  grow(40)
+  expect(scrollIntoView).not.toHaveBeenCalled()
+  // Really left and reached again, it counts as a new one.
+  tab()
+  grow(40)
+  expect(scrollIntoView).toHaveBeenCalledOnce()
+})
+
+it('never moves another page, where Training goes on without its bar', () => {
+  setProperty.mockClear()
+  // Taken out of the document, it has no size and stands nowhere.
+  Object.assign(bar, { offsetHeight: 0, getBoundingClientRect: () => ({ top: 0 }) })
+  tab()
+  place += 300
+  sizes!()
+  scrollTo(scroll + 1)
+  expect(scrollIntoView).not.toHaveBeenCalled()
+  expect(setProperty).not.toHaveBeenCalled()
 })

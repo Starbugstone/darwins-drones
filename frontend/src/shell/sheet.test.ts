@@ -3,6 +3,14 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { effectScope, nextTick, ref, shallowRef } from 'vue'
 import { settling } from './settled'
 import { useSheet } from './sheet'
+import { useClock } from './testClock'
+
+// The sheets listen to the page from the moment they are loaded.
+const browser = vi.hoisted(() => {
+  const target = new EventTarget()
+  vi.stubGlobal('window', target)
+  return target
+})
 
 /** Just enough of an element for the focus. A hidden one doesn't take it, as in a browser. */
 class Part {
@@ -92,33 +100,84 @@ it('leaves the focus with whatever the player pressed to close the sheet', async
   plan.scope.stop()
 })
 
-it('takes no press for a moment after it opens, or after another panel takes its place', async () => {
-  // On a computer the panel beside the cave uses the same helper and is never a sheet.
-  const open = ref(false), panel = ref('open-plan'), scope = effectScope(), now = vi.spyOn(performance, 'now').mockReturnValue(1000)
+/** A sheet that opens at 1000 ms, and what it does with a press. */
+function guarded() {
+  const open = ref(false), panel = ref('open-plan'), scope = effectScope(), clock = useClock()
   const { guard, settled } = scope.run(() => useSheet(() => open.value, shallowRef(), () => panel.value))!
-  const press = (timeStamp: number) => {
-    const event = { timeStamp, preventDefault: vi.fn(), stopPropagation: vi.fn() }
-    now.mockReturnValue(timeStamp)
-    guard.onClickCapture(event as never)
-    return event.preventDefault.mock.calls.length + event.stopPropagation.mock.calls.length ? 'stopped' : 'taken'
+  type Place = [x: number, y: number]
+  const event = (place?: Place) => ({ detail: place ? 1 : 0, clientX: place?.[0] ?? 0, clientY: place?.[1] ?? 0, preventDefault: vi.fn(), stopPropagation: vi.fn() })
+  return {
+    open, panel, clock, settled, guard, event,
+    /** What opens the sheet. A key or a link has no place. */
+    async opens(place?: Place, way = 'click') {
+      browser.dispatchEvent(Object.assign(new Event(way), way === 'click' ? { detail: place ? 1 : 0, clientX: place?.[0], clientY: place?.[1] } : {}))
+      open.value = true
+      await nextTick()
+    },
+    press(place?: Place) {
+      const press = event(place)
+      if (place) browser.dispatchEvent(Object.assign(new Event('click'), { detail: 1, clientX: place[0], clientY: place[1] }))
+      guard.onClickCapture(press as never)
+      return press.preventDefault.mock.calls.length && press.stopPropagation.mock.calls.length ? 'stopped' : 'taken'
+    },
+    close() { scope.stop(); clock.restore() },
   }
+}
+
+it('takes no press for a moment after it opens, or after another panel takes its place', async () => {
+  const { open, panel, clock, settled, guard, event, press, close } = guarded()
+  // On a computer the panel beside the cave uses the same helper and is never a sheet.
   panel.value = 'open-results'
   await nextTick()
-  expect(press(1100)).toBe('taken')
-  const held = { key: 'Enter', repeat: true, timeStamp: 1100, preventDefault: vi.fn(), stopPropagation: vi.fn() }
+  clock.to(1100)
+  expect(press()).toBe('taken')
+  const held = Object.assign(event(), { key: 'Enter', repeat: true })
   guard.onKeydownCapture(held as never)
   expect(held.preventDefault).not.toHaveBeenCalled()
-  now.mockReturnValue(1000)
   open.value = true
   await nextTick()
-  expect([press(1100), press(1000 + settling), press(1001 + settling)]).toEqual(['stopped', 'stopped', 'taken'])
-  expect(settled({ timeStamp: 1100 } as Event)).toBe(false)
-  now.mockReturnValue(3000)
+  const after = [100, settling, settling + 1].map(gap => {
+    clock.to(1100 + gap)
+    return [press(), settled(event() as never)]
+  })
+  expect(after).toEqual([['stopped', false], ['stopped', false], ['taken', true]])
   panel.value = 'open-menu'
   await nextTick()
-  expect([press(3100), press(3001 + settling)]).toEqual(['stopped', 'taken'])
-  scope.stop()
-  now.mockRestore()
+  clock.pass(100)
+  expect(press()).toBe('stopped')
+  clock.pass(settling)
+  expect(press()).toBe('taken')
+  close()
+})
+
+it('knows the second tap of a double tap by its place, and takes one that was meant', async () => {
+  const { panel, clock, opens, press, close } = guarded()
+  await opens([326, 28])
+  clock.pass(120)
+  // A finger moves a little between two taps, and the browser can shift a tap onto the closest button.
+  for (const place of [[326, 28], [326, 75], [290, 60], [326, 91]] as const) expect(press([...place]), String(place)).toBe('stopped')
+  // The closest thing that players meant to press was 72 px away.
+  expect(press([326, 100])).toBe('taken')
+  // Menu, then Your bot. The sheet that it opens goes by the place of that tap.
+  expect(press([180, 140])).toBe('taken')
+  panel.value = 'open-bot'
+  await nextTick()
+  clock.pass(120)
+  expect(press([180, 140])).toBe('stopped')
+  expect(press([326, 100])).toBe('taken')
+  // A key, or a screen reader, presses without a place.
+  expect(press()).toBe('stopped')
+  close()
+})
+
+it.each([['a key', 'click'], ['Back or Forward', 'popstate']])('takes no tap at all for a moment when %s opened it', async (_, way) => {
+  const { clock, opens, press, close } = guarded()
+  // The last tap before it had nothing to do with the sheet.
+  browser.dispatchEvent(Object.assign(new Event('click'), { detail: 1, clientX: 20, clientY: 20 }))
+  await opens(undefined, way)
+  clock.pass(120)
+  expect(press([300, 600])).toBe('stopped')
+  close()
 })
 
 // Plan, Results and Bot have a sheet of their own beside the shared one, and a new one could forget this.

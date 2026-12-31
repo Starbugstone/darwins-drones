@@ -5,13 +5,26 @@ import { useSettled } from './settled'
 let opener: HTMLElement | undefined
 let count = 0
 
+// A finger that taps twice moves less than 48 px, and the browser can shift a tap by 16 px onto the closest button.
+// What someone means to press right after opening a sheet is further away.
+const near = 64
+type Place = readonly [number, number]
+/** Where a finger or a mouse pressed. A key or a screen reader can press without a place. */
+const placeOf = (event: Event): Place | undefined => {
+  const { detail, clientX, clientY } = event as MouseEvent
+  return detail ? [clientX, clientY] : undefined
+}
+let last: Place | undefined
+// Before the press opens anything. Back and Forward open a sheet without a press.
+if (typeof window !== 'undefined') for (const way of ['click', 'popstate']) window.addEventListener(way, event => { last = placeOf(event) }, true)
+
 const inSheet = (element: Element | null) => !!element?.closest('.sheet')
 
 /** Moves the focus into a sheet when it opens and back to its button when it closes.
  * `home` is that button's id, for a sheet that opened by its address or for a browser that doesn't focus buttons on tap.
  *
- * It opens right under the finger, so for a moment it takes no press. Bind `guard` to every sheet, and ask `settled` before
- * a press outside it closes it. */
+ * It opens right under the finger, so for a moment it takes no second press in the place of the one that opened it. Without
+ * both places it takes none at all. Bind `guard` to every sheet, and ask `settled` before a press outside it closes it. */
 export function useSheet(open: () => boolean, title: Ref<HTMLElement | undefined>, home: () => string) {
   let back = '', counted = false
   // Turning a tablet can take an open sheet away with its layout. It would count as open for good.
@@ -49,7 +62,13 @@ export function useSheet(open: () => boolean, title: Ref<HTMLElement | undefined
     }
   }, { immediate: true })
 
-  const settled = useSettled(() => 'sheet ' + (open() ? home() : ''))
+  const sheet = () => 'sheet ' + (open() ? home() : ''), still = useSettled(sheet)
+  let opened: Place | undefined
+  watch(sheet, () => { opened = last }, { flush: 'post' })
+  function settled(event: Event) {
+    const place = placeOf(event)
+    return still() || !!place && !!opened && Math.hypot(place[0] - opened[0], place[1] - opened[1]) > near
+  }
   function press(event: Event) {
     if (settled(event)) return
     event.preventDefault()

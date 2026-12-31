@@ -1,18 +1,20 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { h, nextTick, ref, ssrContextKey } from 'vue'
 import { settling } from '../shell/settled'
+import { useClock } from '../shell/testClock'
 import { useBrowserTemplate } from '../workshop/browserTemplate'
 import { Item, renderer } from '../workshop/testPage'
 import Sheet from './Sheet.vue'
 
 useBrowserTemplate(Sheet, new URL('./Sheet.vue', import.meta.url))
+let clock: ReturnType<typeof useClock>
 beforeEach(() => {
   vi.stubGlobal('document', { body: {}, activeElement: null, getElementById: () => null, querySelector: () => null })
-  vi.spyOn(performance, 'now').mockReturnValue(1000)
+  clock = useClock()
 })
 afterEach(() => {
   vi.unstubAllGlobals()
-  vi.restoreAllMocks()
+  clock.restore()
 })
 
 /** Taps on Plan. The sheet opens at 1000 ms. */
@@ -28,8 +30,7 @@ async function openPlan() {
   /** Like a browser: down through the sheet first, then the part itself, then up again. */
   function press(name: string, type: string, at: number, key: Partial<KeyboardEvent> = {}) {
     const event = Object.assign(new Event(type, { cancelable: true }), { key: '', isComposing: false, ...key })
-    Object.defineProperty(event, 'timeStamp', { value: at })
-    vi.mocked(performance.now).mockReturnValue(at)
+    clock.to(at)
     const stop = vi.spyOn(event, 'stopPropagation'), on = 'on' + type[0]!.toUpperCase() + type.slice(1), target = part(name)
     const sheet = name === 'sheet-shade' ? undefined : root.find(item => item.props.role === 'dialog')
     for (const act of [sheet?.props[on + 'Capture'], target.props[on], sheet?.props[on]]) if (!stop.mock.calls.length) act?.(event)
