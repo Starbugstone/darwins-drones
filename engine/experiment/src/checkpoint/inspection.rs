@@ -71,11 +71,20 @@ struct Champion {
     weights: Vec<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     reference: Option<Reference>,
+    /// The bot's very first champion. Only a later level reports it, if the save has it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    first: Option<First>,
 }
 
 #[derive(Serialize)]
 struct Reference {
     kind: &'static str,
+    sigma: f64,
+    weights: Vec<f64>,
+}
+
+#[derive(Serialize)]
+struct First {
     sigma: f64,
     weights: Vec<f64>,
 }
@@ -108,12 +117,13 @@ fn reference(header: &Header, archive: &[u8]) -> Option<Reference> {
 
 impl Session {
     /// Validate the whole checkpoint and return JSON for the current winner
-    /// and the earlier comparison winner, if present. No session is rebuilt.
+    /// and the earlier comparison winners, if present. No session is rebuilt.
     pub fn inspect_champion(bytes: &[u8]) -> Result<String, String> {
         let Checkpoint {
             header,
             ranked,
             archive,
+            kept_first,
             ..
         } = Checkpoint::read(bytes)?;
         // A validated population contains at least 16 complete records.
@@ -137,6 +147,10 @@ impl Session {
             sigma,
             weights,
             reference: reference(&header, archive),
+            first: kept_first.map(|record| {
+                let (sigma, weights) = parameters(record);
+                First { sigma, weights }
+            }),
         })
         .map_err(|error| error.to_string())
     }

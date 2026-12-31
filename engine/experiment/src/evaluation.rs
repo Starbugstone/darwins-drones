@@ -128,6 +128,22 @@ impl<'a> Comparison<'a> {
     }
 }
 
+/// Another pilot's flight and test results in the same caves as a comparison.
+#[derive(Serialize)]
+pub(super) struct Flown<'a> {
+    run: Run<'a>,
+    stats: &'a Stats,
+}
+
+impl<'a> Flown<'a> {
+    pub fn new(assessment: &'a Assessment) -> Self {
+        Self {
+            run: assessment.run(false),
+            stats: &assessment.stats,
+        }
+    }
+}
+
 #[derive(Serialize)]
 struct ChampionStats {
     generation: usize,

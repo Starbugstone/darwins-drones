@@ -10,13 +10,13 @@ Open **Bot** and check **Lifetime generations**. A new bot starts with two scree
 
 | Lifetime generations | Maximum screens | Checkpoints at that length | Flight time limit |
 | --- | --- | --- | --- |
-| 0 to 4 | 2 | 1 | 12 seconds |
-| 5 to 9 | 3 | 2 | 18 seconds |
-| 10 to 14 | 4 | 3 | 24 seconds |
-| 15 to 19 | 5 | 4 | 30 seconds |
-| 20 or more | 6 | 5 | 36 seconds |
+| 0 to 4 | 2 | 1 | 18 seconds |
+| 5 to 9 | 3 | 2 | 27 seconds |
+| 10 to 14 | 4 | 3 | 36 seconds |
+| 15 to 19 | 5 | 4 | 45 seconds |
+| 20 or more | 6 | 5 | 54 seconds |
 
-Use **Add screen** (+) or **Remove screen** (−) beside the screen count. A trained bot's simple choice on a phone shows the five lengths as buttons, with a lock on those it hasn't reached. For a **Custom** cave it shows none, because the length is part of what you made. At default zoom, each section fills one screen. Adding a section extends the scrolling cave and adds six seconds to the flight. HP and pilot memory carry across the joins.
+Use **Add screen** (+) or **Remove screen** (−) beside the screen count. A trained bot's simple choice on a phone shows the five lengths as buttons, with a lock on those it hasn't reached. For a **Custom** cave it shows none, because the length is part of what you made. At default zoom, each section fills one screen. Adding a section extends the scrolling cave and adds nine seconds to the flight. HP and pilot memory carry across the joins.
 
 ## Set the training budget
 
@@ -129,7 +129,7 @@ In a close view, an arrow points to the nearest opening ahead when it is off scr
 
 The bot's centre must cross each lit band from left to right in order, then cross the finish with HP left before time runs out. After a miss, the pilot must return to the left and try again. Only **First flight** accepts crossings at any height.
 
-Select **Follow** for a close view. Use the bot's round body to judge wall contact. The ring, glow and map markers are visual aids. A hard hit costs HP. Sliding onto an obstacle on the same wall costs no extra HP until the bot separates and hits again.
+Select **Follow** for a close view. Use the bot's round body to judge wall contact. The ring, glow and map markers are visual aids. A careful touch costs nothing, but Pip is fragile: a clear hit often costs a third of her health, and flying fast straight into a wall ends the flight. Resting on a wall or scraping along it slowly is free, but sliding into something hard costs as much as flying into it.
 
 ### Check the score
 

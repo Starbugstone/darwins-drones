@@ -20,18 +20,18 @@ const HEAD_BIASES: [usize; OUTPUTS] = {
 };
 
 pub(crate) fn finish_weights() -> [f32; PARAM_COUNT] {
-    // One active memory value holds the height of the current opening. It asks
-    // for more lift below that height, and less while Pip already climbs. The
-    // right jet burns steadily.
+    // One active memory value holds the height of the current opening, less
+    // Pip's own climb. Above zero it burns the up jet and below zero the down
+    // jet, so she brakes before she gets there. The right jet burns steadily.
     let mut weights = [0.0; PARAM_COUNT];
-    weights[TARGET.start + 1] = 2.0;
-    weights[MOTION.start + 1] = -1.5;
+    weights[TARGET.start + 1] = 4.0;
+    weights[MOTION.start + 1] = -3.0;
     weights[CANDIDATE] = 1.0;
     weights[DECODER] = 1.0;
-    weights[HEAD] = 1.5;
-    let [up, _, _, right] = HEAD_BIASES;
-    weights[up] = -0.4;
-    weights[right] = 0.6;
+    weights[HEAD] = 2.0;
+    weights[HEAD + Network::LAYOUT.decoded] = -2.0;
+    let [.., right] = HEAD_BIASES;
+    weights[right] = 0.5;
     weights
 }
 
@@ -42,9 +42,10 @@ pub(super) fn finish_pilot() -> Network {
 pub(crate) fn impact_weights() -> [f32; PARAM_COUNT] {
     let mut weights = [0.0; PARAM_COUNT];
     let [up, _, left, _] = HEAD_BIASES;
-    // Both burn hard and steadily, up into the roof and back into the wall.
-    weights[up] = 3.0;
-    weights[left] = 3.0;
+    // Both burn steadily, back into the wall and then up into the roof. Any
+    // harder and the first hit would already end the flight.
+    weights[up] = 0.875;
+    weights[left] = 0.375;
     weights
 }
 
@@ -54,11 +55,9 @@ pub(super) fn impact_pilot() -> Network {
 
 pub(super) fn timeout_pilot() -> Network {
     // Constant candidate, half retained per decision and no link to any jet.
-    // The up jet stays too weak to lift her.
+    // Every choice stays at one half, so no jet ever burns.
     let mut weights = [0.0; PARAM_COUNT];
     weights[CANDIDATE_BIAS] = 1.0;
-    let [up, ..] = HEAD_BIASES;
-    weights[up] = -3.0;
     Network::from_slice(&weights).unwrap()
 }
 

@@ -169,6 +169,21 @@ it.each(jetNames.map((name, jet) => ({ name, jet })))('blows opposite to the pus
   }
 })
 
+it('shows the weakest push that a group can record as a small, faint puff', () => {
+  for (const make of [group, frames]) {
+    for (const moving of [true, false]) {
+      const [weak, clear] = [1, 20].map(power => {
+        const { cones } = draw(make(steady(only(3, power))), 500, { moving })
+        expect(cones).toHaveLength(1)
+        return cones[0]!
+      })
+      expect(weak!.alpha).toBeGreaterThan(.25)
+      expect(weak!.alpha).toBeLessThan(.5 * clear!.alpha)
+      expect(weak!.w).toBeLessThan(.7 * clear!.w)
+    }
+  }
+})
+
 it('draws nothing at zero, before the flight and from its last sample', () => {
   for (const make of [group, frames]) {
     for (const moving of [true, false]) {

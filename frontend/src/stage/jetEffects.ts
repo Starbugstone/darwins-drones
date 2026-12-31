@@ -122,16 +122,17 @@ function noise(k: number, jet: number) {
   return ((n ^ (n >>> 16)) >>> 0) / 4294967296
 }
 
-// Most pushes in a real flight are between a third and three quarters of full
-// power, so those have to read at a glance. A fifth, half and full power are
-// about 1, 1.7 and 2.7 times her radius long.
+// Without gravity most pushes in a real flight are below a third of full power,
+// so those have to read at a glance. A tenth, a fifth, half and full power are
+// about .8, 1, 1.7 and 2.7 times her radius long.
 const puffLength = (power: number) => .6 + 2.1 * power
 const puffWidth = (power: number) => .42 + .89 * power ** .9
 const puffLight = (power: number) => .72 + .28 * power ** .5
 // The others in a group stay calmer than the pilot in front.
 const distantLight = (power: number) => .4 + .5 * power
-// A brain can't quite switch a jet off. Less than this counts as off.
-const idle = .015
+// Nothing slows Pip, so a jet at 1% moves her by her own width in three seconds.
+// She has to show it. Only the fading rest of a jet that went off counts as off.
+const idle = .005
 /** Small views keep the puffs of the followed pilots large enough to see. */
 const puffScale = (radius: number) => Math.max(radius, 9.5)
 /** Room beside the ring for a puff of up to half power. */
@@ -244,7 +245,7 @@ export function jetEffects() {
             length *= 1 + .05 * Math.sin(beat) + .04 * Math.sin(beat * 2.3)
             width *= 1 + .05 * Math.sin(beat * 1.6)
           }
-          const light = opacity * clamp(power / .04, 0, 1)
+          const light = opacity * clamp(.2 + power / .05, 0, 1)
           if (role !== 'other') {
             ctx.globalAlpha = light * power ** .5
             cone(role, true, jet, x, y, radius, length, width)

@@ -120,10 +120,11 @@ once. Free it on failure or cancellation too.
 | `replayChampion(bytes)` | JSON with the saved champion's test flight, what she sensed, and pilots of her generation. This module function creates no session. |
 
 Construction, saving, loading and inspection throw the session's error string on
-failure. All readers accept compatible [v4 saves](../experiment/README.md#local-saves)
+failure. All readers accept compatible [v5 saves](../experiment/README.md#local-saves)
 for single rooms (generator 3) and scrolling caves (generator 4). Both use
-motion 6 and rewards 6. They reject every earlier save: those from before the
-four jets, and those of bots with 16 memory values.
+motion 7 and rewards 6. They reject every earlier save: those from before the
+four jets, those of bots with 16 memory values, and those of bots that
+learned to fly with gravity.
 Keep the last complete save until the next write succeeds.
 
 ### Inspect a saved champion
@@ -141,6 +142,9 @@ The optional `reference` holds the earlier winner's `kind`, `weights` and
 `sigma`. A fresh level omits it at generation 1 and reports that first
 winner as `first` from generation 2 onward. A continued level always
 reports the previous level's saved winner as `previous`, even at generation 1.
+Its optional `first` holds the `weights` and `sigma` of the bot's very first
+champion. The report omits `first` in a first level, and when the save
+[lost its copy](../experiment/README.md#local-saves).
 Differences between winners cannot establish ancestry or how either pilot
 will perform on a new course.
 
@@ -161,6 +165,7 @@ row-major matrix of `rows` by `cols`, `u` as a square matrix of width
 | `generation` | The completed generation of the save |
 | `comparison` | The same comparison that training reported for this generation. The champion is `latest`. It leaves out the optional [lead events](#optional-lead-events). |
 | `inputs` | The 31 inputs of the champion at each decision in `comparison.latest`, 30 per second |
+| `firstChampion` | The bot's very first champion in the same caves: `run` is her flight, and `stats` her results in the eight test caves. Present only when the inspection reports `first`. |
 | `current` | A [sample](../experiment/README.md#live-samples) of 12 pilots, from the best score to the lowest |
 | `first` | A sample of 12 pilots of generation 1. A continued level omits it, because the save no longer holds their parents. |
 
@@ -229,7 +234,7 @@ Run from the repository root after building the module.
 
 ### Single-room checks
 
-`practice-parity-v4` uses generator 3, motion 6, and rewards 6. Run each
+`practice-parity-v4` uses generator 3, motion 7, and rewards 6. Run each
 command separately. The `--ticks` flag adds three fixed cases to the default
 suite. The `--courses` flag selects five more course configurations.
 
@@ -244,7 +249,7 @@ JSON string for a clean finish, damaging contacts, and a timeout. The runner
 compares every completed tick through termination and checks the score terms.
 It reports the first differing tick or score field. The raw JSON must keep
 the [v2 SHA-256 digest](../../frontend/verification/parity/ticks.mjs)
-`7ad4c82de5c7b540fc1b4176b5880f3b9b4fde3299ad2a7226ffe168a76c4c90`.
+`7cad83af1e4c4494126e2f753545d4d61b270ea2f5f5da80fe85c13643c792ab`.
 Champion replays still use sampled frames.
 
 With `--recovery`, the runner compares 12 checkpoints byte for byte between
@@ -264,7 +269,7 @@ single rooms. These checks excluded native Rust.
 
 ### Scrolling checks
 
-Run the scrolling suite separately with generator 4, motion 6, and rewards 6.
+Run the scrolling suite separately with generator 4, motion 7, and rewards 6.
 
 ```sh
 node --test frontend/verification/parity/route.node.mjs

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { current } from '../parity/route.mjs'
 import { dialogFits, panel } from './deck.mjs'
 import { running } from './workers.mjs'
 
@@ -79,7 +80,7 @@ export async function legacyLibrary(page, released = null) {
 // after the first four bytes, so put back the number that game wrote. The rest is this game's own,
 // with the checksum that belongs to the changed bytes. A real old save passes its check too.
 export async function olderFormat(page, id) {
-  await page.evaluate(async id => {
+  await page.evaluate(async ({ id, format }) => {
     if (location.protocol !== 'file:' || window !== window.top) throw Error('Expected the offline guest profile')
     const read = request => new Promise((resolve, reject) => {
       request.onsuccess = () => resolve(request.result)
@@ -101,7 +102,7 @@ export async function olderFormat(page, id) {
       const [meta, bytes] = await Promise.all([
         read(saves.objectStore('bots').get(id)), read(saves.objectStore('checkpoints').get(id)),
       ])
-      if (bytes?.[4] !== 4 || meta.integrity !== await checksum(meta, bytes)) throw Error('Expected a save of this game')
+      if (bytes?.[4] !== format || meta.integrity !== await checksum(meta, bytes)) throw Error('Expected a save of this game')
       bytes[4] = 3
       const integrity = await checksum(meta, bytes)
       await new Promise((resolve, reject) => {
@@ -114,14 +115,17 @@ export async function olderFormat(page, id) {
     } finally {
       db.close()
     }
-  }, id)
+  }, { id, format: current.save })
 }
 
 // One failure, on the actual read or write. In particular, do not consume
 // the quota fault on the admission transaction before the worker starts.
 // `fillBotStorage` below covers that one.
-export function failBotOperation(mode) {
+// A later level's save that finds no room tries again without the first brain. For 'full', every such
+// write therefore fails until the page sets journeyRoom.
+export function failBotOperation(fault) {
   if (location.protocol !== 'file:' || window !== window.top) return
+  const full = fault === 'full', mode = full ? 'readwrite' : fault
   const writing = mode === 'readwrite'
   window.journeySaveFault = writing
   const method = writing ? 'put' : 'get'
@@ -130,8 +134,8 @@ export function failBotOperation(mode) {
     const tx = this.transaction
     const target = writing ? this.name === 'bots' :
       this.name === 'checkpoints' && Array.isArray(key) && key.length === 1 && key[0] === 'guest-slot'
-    if (target && tx.db.name === 'darwins-drones-bots' && tx.mode === mode) {
-      IDBObjectStore.prototype[method] = original
+    if (target && tx.db.name === 'darwins-drones-bots' && tx.mode === mode && !(full && window.journeyRoom)) {
+      if (!full) IDBObjectStore.prototype[method] = original
       window.journeySaveFault = false
       const error = writing ? 'QuotaExceededError' : 'InvalidStateError'
       window.journeyStorageFault = { mode, store: this.name, method, error }

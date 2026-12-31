@@ -99,7 +99,7 @@ function expression(event: SignedEvent | undefined, age: number, test: boolean):
 const jets = [0, 0, 0, 0]
 
 // The hum follows the power of all four jets together. The square root keeps
-// a hover audible without making all four at once any louder than full.
+// one jet audible without making all four at once any louder than full.
 // Recordings from before the jets keep their sound: the two boosters in a
 // comparison, and travel speed in a group, which recorded no power at all.
 function engineLevel(track: Track, index: number, ms: number) {

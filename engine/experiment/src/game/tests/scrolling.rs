@@ -85,7 +85,7 @@ fn adding_a_screen_preserves_every_previous_knot_and_aperture() {
         for n in 2..=6 {
             let cave = draw(PIP, n);
             assert_eq!(cave.length(), 64.0 * n as f32);
-            assert_eq!(cave.timeout_ticks(), n as u32 * 720);
+            assert_eq!(cave.timeout_ticks(), n as u32 * 1080);
             assert_eq!(cave.gate_count(), n - 1);
             assert_eq!(cave.start, full.start);
             assert_eq!(cave.floor, full.floor[..=cave.spans]);
@@ -109,7 +109,7 @@ fn adding_a_screen_preserves_every_previous_knot_and_aperture() {
         }
         let report = json!(full.course());
         assert_eq!(report["screenWidth"], 64);
-        assert_eq!(report["timeLimitMs"], 36_000);
+        assert_eq!(report["timeLimitMs"], 54_000);
         assert_eq!(report["checkpoints"].as_array().unwrap().len(), 5);
         assert_eq!(report["gate"], report["checkpoints"][0]["x"]);
         assert_eq!(
@@ -381,7 +381,7 @@ fn slides_and_late_or_lethal_finishes_cannot_earn_extra_progress() {
     pip.touching[2] = false;
     pip.x = cave.finish;
     pip.y = cave.finish_window.unwrap()[0];
-    for (tick, hp, finish) in [(4320, 100, false), (4319, 0, false), (4319, 1, true)] {
+    for (tick, hp, finish) in [(6480, 100, false), (6479, 0, false), (6479, 1, true)] {
         let mut run = Trial {
             checkpoint: true,
             ..Default::default()
@@ -397,7 +397,7 @@ fn slides_and_late_or_lethal_finishes_cannot_earn_extra_progress() {
 #[test]
 fn gentle_contact_costs_less_and_crossing_a_seam_preserves_hp_and_motion() {
     let cave = Cave::scrolling(PIP, "starter", None, &plan(6, false));
-    for (down, hp) in [(0.02, 100), (0.2, 48)] {
+    for (down, hp) in [(0.02, 88), (0.2, 6)] {
         let mut pip = Pip::new(&cave);
         pip.x = 320.0 - 0.05;
         pip.y = cave.floor[80] + RADIUS + 0.01;
@@ -448,8 +448,8 @@ fn recording_is_observational_and_live_samples_end_exactly_with_bounded_gaps() {
         assert_eq!(last["t"], replay.ms);
         assert_eq!(last["hp"], replay.hp);
         if style == "random" {
-            assert_eq!(replay.ms, 36_000);
-            assert_eq!(frames.len(), 541);
+            assert_eq!(replay.ms, 54_000);
+            assert_eq!(frames.len(), 811);
             let cave = Cave::scrolling(PIP, style, None, &route);
             let markers = tape["hazards"].as_array().unwrap();
             assert_eq!(markers.len(), cave.hazards.iter().flatten().count());
@@ -482,7 +482,7 @@ fn recording_is_observational_and_live_samples_end_exactly_with_bounded_gaps() {
         let tracks = fields.remove("tracks").unwrap();
         assert_eq!(sample, tape);
         let track = tracks[0].as_array().unwrap();
-        assert!(track.len() <= 181);
+        assert!(track.len() <= 271);
         assert_eq!(track[0][0], 0.0);
         for pair in track.windows(2) {
             let dt = pair[1][0].as_f64().unwrap() - pair[0][0].as_f64().unwrap();
@@ -630,7 +630,7 @@ fn lead_events_capture_the_resolved_wall_pose_between_frames() {
     let mut pip = Pip::new(&cave);
     pip.x = cave.length() - RADIUS - 0.01;
     pip.y = cave.middle(pip.x);
-    pip.dx = 0.294;
+    pip.dx = 0.2;
     pip.a = -0.2;
     let from = [pip.x, pip.y];
     pip.step(&cave, OFF);
@@ -646,7 +646,7 @@ fn lead_events_capture_the_resolved_wall_pose_between_frames() {
     assert_eq!(
         json!(events),
         json!([{
-            "t": 7258, "kind": "impact", "hp": 20, "pose": pose
+            "t": 7258, "kind": "impact", "hp": 30, "pose": pose
         }])
     );
     // Direct JSON must keep the same widened coordinates as the live poses.
@@ -734,8 +734,8 @@ fn lead_events_keep_last_tick_damage_separate_from_the_ending() {
         assert_eq!(
             &events[events.len() - 2..],
             &[
-                json!({"t":36000, "kind":"impact", "hp":hp}),
-                json!({"t":36000, "kind":terminal}),
+                json!({"t":54000, "kind":"impact", "hp":hp}),
+                json!({"t":54000, "kind":terminal}),
             ]
         );
     }
@@ -749,7 +749,7 @@ fn synthetic_long_outline_and_gate_walk_are_outside_the_practice_contract() {
     assert!(!valid_route("gentle", None, &route));
     let cave = Cave::scrolling(u32::from_be_bytes(*b"Test"), "gentle", None, &route);
     assert_eq!(cave.length(), 1536.0);
-    assert_eq!(cave.timeout_ticks(), 144 * TICKS_PER_SECOND);
+    assert_eq!(cave.timeout_ticks(), 216 * TICKS_PER_SECOND);
     assert_eq!(cave.gate_count(), 23);
     check_clearance(&cave);
     let mut pip = Pip::new(&cave);

@@ -1011,5 +1011,5 @@ fn live_tracks_match_comparison_through_timeout_and_lethal_impact() {
 fn live_tracks_match_comparison_through_the_finish() {
     let winner = check_recordings(&finish_weights(), *b"Pip!", "gentle");
     assert!(winner.finished && winner.checkpoint);
-    assert_eq!(winner.ms, 4700); // Between the regular 4667 and 4733 ms frames.
+    assert_eq!(winner.ms, 3458); // Between the regular 3400 and 3467 ms frames.
 }

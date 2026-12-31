@@ -36,6 +36,8 @@ export interface Crowd {
 export interface Lesson {
   generation: number
   generations: number
+  /** Whether the bot trained in another level before this one. */
+  later: boolean
   population: number
   /** All 6,688 numbers of today's champion. */
   weights: ArrayLike<number>
@@ -44,7 +46,7 @@ export interface Lesson {
   tests: number
   /** What today's champion sensed at each of its decisions, 30 per second. */
   inputs: number[][]
-  /** The winner it is compared with. Generation 1 of a new bot has none. */
+  /** The bot's very first champion, or the one of the last level if the save has no other. Generation 1 of a new bot has none. */
   earlier?: { kind: 'first' | 'previous', weights: ArrayLike<number>, flight: Flight, tests: number }
   first?: Crowd
   current: Crowd
@@ -88,15 +90,17 @@ function crowd(sample: Sample): Crowd {
 }
 
 export function makeLesson(champion: Champion, replay: Replay, history: Snapshot[]): Lesson {
-  const { comparison, inputs, first, current } = replay
-  const { generation, generations, population, weights, reference } = champion
+  const { comparison, inputs, first, firstChampion, current } = replay
+  const { generation, generations, continued, population, weights, reference } = champion
   const tests = (completion: number) => Math.round(completion * testCaves)
+  const earlier = champion.first && firstChampion
+    ? { kind: 'first' as const, weights: champion.first.weights, ...firstChampion }
+    : reference && { ...reference, run: comparison.early, stats: comparison.earlyStats }
   return {
-    generation, generations, population, weights, inputs,
+    generation, generations, later: continued, population, weights, inputs,
     flight: flight(comparison.latest), tests: tests(comparison.latestStats.completion),
-    earlier: reference && {
-      kind: reference.kind, weights: reference.weights,
-      flight: flight(comparison.early), tests: tests(comparison.earlyStats.completion),
+    earlier: earlier && {
+      kind: earlier.kind, weights: earlier.weights, flight: flight(earlier.run), tests: tests(earlier.stats.completion),
     },
     first: first && crowd(first), current: crowd(current),
     rounds: history.filter(({ summary }) => summary).map(({ generation, summary }) => ({

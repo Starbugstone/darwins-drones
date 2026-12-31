@@ -1,6 +1,6 @@
 # dd-neural
 
-`Network` is the game's fixed `GameV3` preset. Each step reads 31 inputs, updates 32 memory values, and returns four values between 0 and 1, one for each of Pip's jets. The [network guide](../../docs/training/neural-network.md#game-inputs-and-outputs-version-2) defines the order and meaning of both.
+`Network` is the game's fixed `GameV3` preset. Each step reads 31 inputs, updates 32 memory values, and returns four values between 0 and 1, one for each of Pip's jets. The [network guide](../../docs/training/neural-network.md#game-inputs-and-outputs-version-3) defines the order and meaning of both.
 
 Version 2 had 16 memory values. Version 1 also had 32 inputs and two outputs, for Pip's two boosters. The crate never converts the weights of either.
 

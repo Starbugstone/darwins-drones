@@ -1,4 +1,4 @@
-//! Pip's practice game uses motion v6 with dd-neural layout 3.
+//! Pip's practice game uses motion v7 with dd-neural layout 3.
 //! One trial owns its cave, inputs, memory and clock. All distances are
 //! in illustration units.
 //!
@@ -10,10 +10,10 @@
 //! The checkpoint and finish are curtains that only test the centre as it
 //! crosses rightward. Starter alone accepts the full height of the cave.
 //!
-//! Input order (v2), sampled before choosing the next power of each jet:
+//! Input order (v3), sampled before choosing the next power of each jet:
 //! 0..16: from the right, every 22.5° CCW, fraction of 20 visible.
 //! 16..22: -37.5° to +37.5° in steps of 15°, fraction of 60 visible.
-//! 22..24: x step / 0.5, y step / 0.3.
+//! 22..24: x and y step, each as step / (|step| + 0.1).
 //! 24..26: offset to the current opening's middle / (60, 22).
 //! 26..31: previous up, down, left and right choices, HP / 100. Signed
 //! readings clamp to ±1. Steps, choices and memory start at zero, HP at 100.
@@ -49,8 +49,10 @@ const TICKS_PER_SECOND: u32 = 120;
 const DECISION_TICKS: u32 = TICKS_PER_SECOND / 30;
 const FRAME_TICKS: u32 = TICKS_PER_SECOND / 15;
 const TIMEOUT_TICKS: u32 = 10 * TICKS_PER_SECOND;
-const X_STEP: f32 = 0.5;
-const Y_STEP: f32 = 0.3;
+// A step this long reads as one half. Without gravity and drag Pip has to brake
+// against her own speed, so slow drifting must already read clearly. Faster
+// steps come closer and closer to one, so no speed is ever off the scale.
+const HALF_READING: f32 = 0.1;
 
 /// One choice or power from 0 to 1 per jet: up, down, left, right.
 type Jets = [f32; OUTPUTS];
@@ -207,10 +209,7 @@ impl Pip {
         }
         let (target, window) = cave.target(passed);
         let centre = window.map_or_else(|| cave.middle(target), |[low, high]| (low + high) * 0.5);
-        values[MOTION].copy_from_slice(&[
-            (self.dx / X_STEP).clamp(-1.0, 1.0),
-            (self.dy / Y_STEP).clamp(-1.0, 1.0),
-        ]);
+        values[MOTION].copy_from_slice(&[speed_reading(self.dx), speed_reading(self.dy)]);
         values[TARGET].copy_from_slice(&[
             ((target - self.x) / 60.0).clamp(-1.0, 1.0),
             ((centre - self.y) / 22.0).clamp(-1.0, 1.0),
@@ -286,6 +285,10 @@ impl Cave {
                 .collect(),
         }
     }
+}
+
+fn speed_reading(step: f32) -> f32 {
+    step / (step.abs() + HALF_READING)
 }
 
 // Round in f64 so that a reader who widens the same power gets the same number.

@@ -277,7 +277,7 @@ function ready(extra: { reference?: 'first' | 'previous', comparison?: Compariso
     },
     champion: {
       seed: 9, generation, generations: 8, continued: extra.reference === 'previous', population: 128, rank: 1, generator: 4, routeSeed: 3, screens: 2,
-      layout, inputOrder: 2, dimensions, parameters: parameterCount, sigma: 0.12, blocks, weights,
+      layout, inputOrder: 3, dimensions, parameters: parameterCount, sigma: 0.12, blocks, weights,
       reference: extra.reference && { kind: extra.reference, weights: weights.map(value => value / 2), sigma: 0.12 },
     },
   } as unknown as InspectionState

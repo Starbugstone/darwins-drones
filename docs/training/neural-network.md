@@ -34,7 +34,7 @@ One trial spans the whole cave, even on a [scrolling route](evolution.md#scrolli
 
 Two trials can share an immutable `Network` if each has its own `State`. The network copies its weights into one heap allocation at construction. Each call to `step` uses fixed-size arrays. Calling `State::reset` clears the 32 values alone. It leaves Pip's position, health, jet powers and previous choices in the game.
 
-## Game inputs and outputs, version 2
+## Game inputs and outputs, version 3
 
 `Pip::inputs` in `engine/experiment/src/game.rs` supplies 31 inputs every four ticks, or 30 times per game second. Indices start at zero. Right and up are positive. Angles increase counterclockwise from the right. Line lengths use the cartoon game's illustration units.
 
@@ -42,13 +42,13 @@ Two trials can share an immutable `Network` if each has its own `State`. The net
 | --- | --- | --- |
 | 0 to 15 | Visible fractions of 16 lines around Pip, starting to her right | One line every 22.5 degrees, each 20 units long |
 | 16 to 21 | Visible fractions of six longer lines around her right side | Every 15 degrees from −37.5 to +37.5 degrees, each 60 units long |
-| 22 to 23 | Horizontal and vertical movement per tick | Divide by 0.5 and 0.3, respectively |
+| 22 to 23 | Horizontal and vertical movement per tick | `speed / (abs(speed) + 0.1)`, so 0.1 reads as one half |
 | 24 | Horizontal offset to the active marker | Divide by 60 |
 | 25 | Vertical offset to the active marker's target height | Divide by 22 |
 | 26 to 29 | Previous choices for the up, down, left and right jets | Each ranges from 0 to 1 |
 | 30 | Remaining health points | Divide by 100 |
 
-The game clamps scaled movement and offsets to the range −1 to 1. Pip starts at rest with 100 health points. She never turns, so the lines always point the same way on screen. No input reports her lean, which is only for show.
+Offsets are clamped to the range −1 to 1. The two speeds get there by themselves: they rise steeply while Pip is slow and come ever closer to one as she flies faster. Without gravity and drag she has to brake against her own speed, so she must feel it early, and no speed is off the scale. Version 2 divided the speeds by 0.5 and 0.3 instead, which made slow drifting almost invisible to her. Pip starts at rest with 100 health points. She never turns, so the lines always point the same way on screen. No input reports her lean, which is only for show.
 
 ### Where inputs 24 and 25 come from
 
@@ -83,12 +83,11 @@ Outputs 0 to 3 are the choices for the **up, down, left and right** jets, always
 
 | Jet | Asked power | Choice 0.25 | Choice 0.5 | Choice 0.75 | Choice 1 |
 | --- | --- | ---: | ---: | ---: | ---: |
-| Up | The choice itself | 25% | 50% | 75% | 100% |
-| Down, left, right | `max(0, 2 × choice - 1)` | Off | Off | 50% | 100% |
+| Up, down, left, right | `max(0, 2 × choice - 1)` | Off | Off | 50% | 100% |
 
-Up uses its whole range because it has to hold Pip against gravity. The other three rest until a choice passes one half. A new brain answers near one half on every output. Without that gap, all four jets would burn against each other for the whole flight.
+A jet rests until its choice passes one half. A new brain answers near one half on every output. Without that gap, all four jets would burn against each other for the whole flight. Pip flies without gravity, so no jet has to hold her up and all four follow the same rule.
 
-A jet doesn't reach its asked power at once. Every tick it moves a tenth of the way there, so a push builds up and fades smoothly. The [motion rules](../../engine/experiment/README.md#motion-v6) give each jet's strength. The game applies each set of choices for up to four ticks. A trial can end between decisions.
+A jet doesn't reach its asked power at once. Every tick it moves a tenth of the way there, so a push builds up and fades smoothly. The [motion rules](../../engine/experiment/README.md#motion-v7) give their strength. The game applies each set of choices for up to four ticks. A trial can end between decisions.
 
 ### Jets and replay frames
 
@@ -180,13 +179,13 @@ If the layout matches, the loader checks the weights and wraps any error in `Loa
 
 ## Checkpoint compatibility
 
-Both `Session::resume` and `Session::continue_on` call `Checkpoint::read` in `engine/experiment/src/checkpoint.rs`. The reader requires format 4 and checks the saved build and game rules before it loads any pilots.
+Both `Session::resume` and `Session::continue_on` call `Checkpoint::read` in `engine/experiment/src/checkpoint.rs`. The reader requires format 5 and checks the saved build and game rules before it loads any pilots.
 
 | Saved field | Required value |
 | --- | --- |
 | `build` | `dd-experiment@0.1.0` |
-| `rules.motion` | `6` |
-| `rules.input_order` | `2` |
+| `rules.motion` | `7` |
+| `rules.input_order` | `3` |
 | `rules.generator` | `3` without `route`, `4` with a valid scrolling `route` |
 | `rules.seed_schedule` | `1` |
 | `rules.evolution` | `1` |
@@ -197,7 +196,7 @@ Both `Session::resume` and `Session::continue_on` call `Checkpoint::read` in `en
 
 Single rooms and scrolling routes share every rule except the generator, which `rules_for` matches to the saved plan. A section count alone cannot identify the generator.
 
-A save from before the four jets uses format 1 or 2. A bot with 16 memory values uses format 3. The reader stops at that number, for example with `unsupported Pip checkpoint version 3, expected 4`. An older game stops at format 4 in the same way. No reader converts or changes an earlier save. A save with format 4 and any older rule fails with `incompatible Pip checkpoint rules`. Earlier games and drafts used motion and reward versions 1 to 5, so never use those numbers again.
+A save from before the four jets uses format 1 or 2. A bot with 16 memory values uses format 3. Format 4 comes from bots that [learned to fly with gravity](bot-memory.md#a-bot-that-learned-to-fly-with-gravity), and it has no [copy of the first brain](bot-memory.md#her-first-brain). The reader stops at that number, for example with `unsupported Pip checkpoint version 4, expected 5`. An older game stops at format 5 in the same way. No reader converts or changes an earlier save. A save with format 5 and any older rule fails with `incompatible Pip checkpoint rules`. Earlier games and drafts used motion versions 1 to 6 and reward versions 1 to 5, so never use those numbers again.
 
 On continuation, the reader checks the original save against its own rules. A new scrolling plan can then inherit a single-room population. Both generators use the same input order and network layout.
 
@@ -223,9 +222,9 @@ An [independent calculation](results.md#what-chose-the-93-moves) regenerated the
 
 | Fixture | What the network uses | What the case checks |
 | --- | --- | --- |
-| `finish` | Inputs 23 and 25, her climb and the opening's height, reach one memory value. That value affects only the up jet. The right jet's choice is constant. | A fixed pilot can pass both markers in one **Open chamber** cave without damage. |
+| `finish` | Inputs 23 and 25, her climb and the opening's height, reach one memory value. That value drives the up and down jets in opposite ways, so she brakes before she reaches the height. The right jet's choice is constant. | A fixed pilot can pass both markers in one **Open chamber** cave without damage. |
 | `impact` | Only the up and left output biases differ from zero. | Pip survives a hard hit on the left wall, then runs out of health on the roof. |
-| `timeout` | One candidate bias changes a memory value. No output reads it. The up output's bias keeps that jet too weak to lift her. | Memory can change while the choices stay constant and Pip rests on the ledge until time runs out. |
+| `timeout` | One candidate bias changes a memory value. No output reads it, so every choice stays at 0.5 and no jet burns. | Memory can change while the choices stay constant and Pip rests on the ledge until time runs out. |
 
 The `timeout` pilot's memory changes without affecting a choice. The `finish` pilot ignores the look lines. Neither fixture identifies which readings an evolved champion uses.
 
@@ -235,7 +234,7 @@ The native `generation_one` diagnostic in `engine/experiment/src/game/baseline.r
 | --- | --- |
 | `live` | The pilot reads all 31 inputs and carries its GRU memory. |
 | `off` | All four choices stay at zero. |
-| `zero_weights` | All weights and biases are zero, so every choice stays at 0.5. Only the up jet burns. |
+| `zero_weights` | All weights and biases are zero, so every choice stays at 0.5 and no jet burns. |
 | `hold_first` | The pilot repeats its first choices for that cave. The first decision uses the real readings. |
 | `replay` | Each pilot repeats its own choices from a separate cave and holds the last ones if the recording ends early. |
 | `zero_readings` | The network receives 31 zeros at every decision. Its biases and recurrent memory can still change its choices. |

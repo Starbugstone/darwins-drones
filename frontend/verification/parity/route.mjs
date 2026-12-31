@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
 
+/** Flight time that the engine gives for each screen of a scrolling cave. */
+export const screenMs = 9000
+
 const radius = 1.25
 // Allow a few Float32 rounding steps near the far end of a 384-unit course.
 const clearance = radius - 0.0001
@@ -11,7 +14,7 @@ function exactBits(_key, value, context) {
 }
 
 // What the current engine writes. A study of an older release passes its own.
-export const current = { save: 4, motion: 6, rewards: 6, memory: 32 }
+export const current = { save: 5, motion: 7, rewards: 6, memory: 32 }
 
 // Inspect only the bounded header of our own test saves. Never print it or
 // decode any binary pilot records.
@@ -77,11 +80,11 @@ export function checkPosition({ length, floor, roof }, x, y, label) {
   }
 }
 
-export function checkRoute(room, { route, style, sections }, label) {
+export function checkRoute(room, { route, style, sections }, label, time = screenMs) {
   const { length, height, floor, roof, checkpoints, gate, finish } = room
   assert.equal(route.version, 4)
   assert.equal(room.screenWidth, 64, label + ' screen width')
-  assert.equal(room.timeLimitMs, 6000 * route.screens, label + ' time limit')
+  assert.equal(room.timeLimitMs, time * route.screens, label + ' time limit')
   assert.equal(length, 64 * route.screens, label + ' length')
   assert.equal(height, 44, label + ' height')
   for (const wall of [floor, roof]) {

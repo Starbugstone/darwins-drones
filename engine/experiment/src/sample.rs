@@ -127,7 +127,7 @@ impl Sampling {
         // take the original terminal sample, even for an early crash.
         let stride = earlier.len().div_ceil(MAX_FRAMES - 1).max(1);
         // For scrolling caves keep gaps at most three 15 Hz frames
-        // (200 ms), up to 181 poses for the longest practice flight.
+        // (200 ms), up to 271 poses for the longest practice flight.
         let stride = if self
             .course
             .as_ref()

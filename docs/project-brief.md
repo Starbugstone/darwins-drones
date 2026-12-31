@@ -154,7 +154,21 @@ A rigid drone translates horizontally and vertically and rotates in the flight p
 
 **30 December 2026.** Pip's memory grows from 16 to 32 cells, to leave room for harder caves. Every bot starts again with a fresh brain.
 
-Each drone starts with 100 HP. Use the speed into the surface to calculate damage. A gentle landing costs nothing. A hard head-on collision costs more than a glancing scrape. Charge once per distinct impact to avoid draining health on every physics tick during sustained contact.
+**31 December 2026.** Pip flies as if in space, without gravity or drag. She drifts until another jet stops her, so every jet matters and her brain has to steer and brake. The caves stay as they are. Every bot starts again with a fresh brain.
+
+Each drone starts with 100 HP. Use the speed into the surface to calculate damage. A gentle landing costs nothing. A hard head-on collision costs more than a glancing scrape. Charge once per distinct impact to avoid draining health on every physics tick during sustained contact. Sliding along a wall into something hard is a new impact.
+
+**31 December 2026.** Pip is fragile. Damage is harsh on purpose: it sends players to easy and short levels first, and on to harder ones as Pip learns. She keeps 100 HP, and each hit still costs HP once. The cost now depends on both her speed into the wall and her whole speed, so flying fast into a slope hurts too.
+
+| Hit | What it costs |
+| --- | --- |
+| A slow touch, a careful landing, resting on a wall or a slow scrape | Nothing |
+| Sliding along a wall into something hard | The same as flying into it |
+| A clear hit at an angle, at normal speed | About a quarter to a third of her health |
+| Straight into a wall at normal speed | Most of her health |
+| Straight into a wall near her fastest | The flight ends |
+
+Two to four real hits end a careless flight. **First flight** stays a warm-up that almost any first champion can finish. The [engine guide](../engine/experiment/README.md#motion-v7) gives the formula, and the [tuning record](training/evolution.md#how-the-four-jets-were-tuned) gives the measurements.
 
 At zero HP the flight ends. Until then, the drone retains full handling. Sparks, scratches, smoke, and an explosion communicate damage without changing physics. Impact thresholds, the damage curve, and rules for prolonged wall contact still need testing.
 
