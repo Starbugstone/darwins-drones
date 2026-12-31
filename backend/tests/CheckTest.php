@@ -2,6 +2,7 @@
 
 namespace App\Tests;
 
+use App\Challenge\Engine;
 use App\Command\CheckCommand;
 use App\Http\LimitCounts;
 use App\Http\LimitLocks;
@@ -47,7 +48,9 @@ final class CheckTest extends TestCase
     public function testEverythingWorks(): void
     {
         // The version in compose.yaml. If the host's is another, try that one there.
-        self::assertSame([0, "Site: local\nSettings: ok.\nDatabase: ok. MariaDB 10.11.14, through PHP's driver mysqlnd.\nMail: ok. It accepted the sign-in and the sender, and no email was sent.\n  Links in emails lead to http://localhost:8787.\nFiles: ok.\nJob: ok. It ran less than five minutes ago.\nReady.\n"], self::check(self::$mail));
+        [$exit, $text] = self::check(self::$mail);
+        self::assertSame(0, $exit);
+        self::assertStringMatchesFormat("Site: local\nSettings: ok.\nDatabase: ok. MariaDB 10.11.14, through PHP's driver mysqlnd.\nMail: ok. It accepted the sign-in and the sender, and no email was sent.\n  Links in emails lead to http://localhost:8787.\nFiles: ok.\nJob: ok. It ran less than five minutes ago.\nFlights: ok. Node v24.24.0 calculates exactly like the game. Three practice flights took %d.%d seconds and %d MB.\nReady.\n", $text);
     }
 
     public function testMailCanWaitUntilAccountsOpen(): void
@@ -178,7 +181,7 @@ final class CheckTest extends TestCase
         $database->method('fetchFirstColumn')->willReturn(['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'CREATE', 'ALTER', 'INDEX', 'REFERENCES', 'DROP']);
         $database->method('fetchOne')->willReturnCallback(static fn (string $query) => match (true) { str_contains($query, 'VERSION()') => $version, str_contains($query, 'waiting_email') => 0, default => 1 });
         $settings = ['APP_SECRET' => str_repeat('s', 64), 'DATABASE_HOST' => 'localhost', 'DATABASE_NAME' => 'n', 'DATABASE_USER' => 'u', 'DATABASE_PASSWORD' => 'p'];
-        $check = new CheckCommand(new Site('/app'), new Settings('prod', false, '0', $settings, self::EXAMPLE_MAIL + ['SITE_URL' => ''], new Site('/app')), $database, new MailAccount('', '', '465', '', ''), new LimitLocks(sys_get_temp_dir()), new LimitCounts(new ArrayAdapter()), static fn () => new SessionFiles(sys_get_temp_dir()), new Job(new Site('/app')));
+        $check = new CheckCommand(new Site('/app'), new Settings('prod', false, '0', $settings, self::EXAMPLE_MAIL + ['SITE_URL' => ''], new Site('/app')), $database, new MailAccount('', '', '465', '', ''), new LimitLocks(sys_get_temp_dir()), new LimitCounts(new ArrayAdapter()), static fn () => new SessionFiles(sys_get_temp_dir()), new Job(new Site('/app')), new Engine(new Site('/app'), '/app'));
         self::assertSame($exit, $check($output = new BufferedOutput()));
         self::assertStringEndsWith("\n$lastLine\n", $output->fetch());
     }

@@ -2,6 +2,8 @@
 
 namespace App\Command;
 
+use App\Challenge\CantFly;
+use App\Challenge\Engine;
 use App\Database\WrongDatabase;
 use App\Entity\WaitingEmail;
 use App\Http\LimitCounts;
@@ -43,6 +45,7 @@ final class CheckCommand
         private readonly LimitCounts $counts,
         #[AutowireServiceClosure(SessionFiles::class)] private readonly \Closure $sessions,
         private readonly Job $job,
+        private readonly Engine $engine,
     ) {
     }
 
@@ -51,7 +54,7 @@ final class CheckCommand
         $output->writeln("Site: {$this->site->name}");
         $passed = true;
         $warned = false;
-        foreach (['Settings' => $this->settings(...), 'Database' => $this->database(...), 'Mail' => $this->mail(...), 'Files' => $this->files(...), 'Job' => $this->job(...)] as $part => $check) {
+        foreach (['Settings' => $this->settings(...), 'Database' => $this->database(...), 'Mail' => $this->mail(...), 'Files' => $this->files(...), 'Job' => $this->job(...), 'Flights' => $this->flights(...)] as $part => $check) {
             [$works, $lines] = $check();
             $passed = $passed && $works;
             $text = "$part: ".($works ? '' : 'NOT READY. ').implode("\n  ", $lines);
@@ -234,5 +237,34 @@ final class CheckCommand
         }
 
         return [$runs || !$this->settings->accountsEnabled, $lines];
+    }
+
+    /**
+     * Whether this host can fly the bots of the monthly challenge, and whether they fly. While the challenge is closed,
+     * nothing else starts Node.
+     *
+     * @return array{bool, list<string>}
+     */
+    private function flights(): array
+    {
+        $open = $this->settings->challengeEnabled;
+        try {
+            ['node' => $node, 'seconds' => $seconds, 'megabytes' => $megabytes] = $this->engine->practice();
+            $lines = [\sprintf('ok. Node %s calculates exactly like the game. Three practice flights took %.1f seconds and %d MB.', $node, $seconds, $megabytes)];
+            $works = true;
+        } catch (CantFly $failure) {
+            $lines = [$failure->getMessage(), ...$open ? [] : ['Nothing needs it until the monthly challenge opens.']];
+            $works = false;
+        }
+        try {
+            $late = $open ? (int) $this->database->fetchOne("SELECT COUNT(*) FROM attempt WHERE state = 'waiting' AND sent_at < UTC_TIMESTAMP() - INTERVAL 1 HOUR") : 0;
+        } catch (DatabaseFailure|WrongDatabase) {
+            $late = 0; // As for the emails above.
+        }
+        if ($late) {
+            $lines[] = self::WARNING."Bots that wait for too long: $late. The last line of logs/job.log says why.";
+        }
+
+        return [$works || !$open, $lines];
     }
 }
