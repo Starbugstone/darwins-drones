@@ -282,14 +282,31 @@ jobs:
       - name: Publish that package to disposable hosts with today's and older scripts
         run: bash tests/o2switch/server-release-test.sh "$RUNNER_TEMP/server/server.tar"
 
-      # Both switches are on in this test.
+  # Nothing here reaches preprod either. Both switches are on in this test.
+  server-rehearsal:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Preprod's present server shows that this commit can follow it. This commit's own server is what the next pull
+        # requests start from after the merge. What fails only there would otherwise fail in all of them.
+        first-server: [preprod, own]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Package the server
+        run: bash scripts/build-server.sh "$RUNNER_TEMP/server"
+
       - name: Install that package on a disposable host with Apache, PHP and MariaDB, and try what can go wrong
-        run: bash tests/o2switch/server-site-test.sh "$RUNNER_TEMP/server/server.tar"
+        run: FIRST_SERVER="${{ matrix.first-server }}" bash tests/o2switch/server-site-test.sh "$RUNNER_TEMP/server/server.tar"
 
   # The one result to require for a merge. GitHub counts a skipped required check as passed, so this always runs.
   game:
     if: always()
-    needs: [native, build, journey, parity-and-web, server]
+    needs: [native, build, journey, parity-and-web, server, server-rehearsal]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
