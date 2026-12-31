@@ -15,7 +15,7 @@ These two rules make the challenge fair. Every design, plan and release must kee
 | --- | --- | --- |
 | Training and practice | In the browser, on fresh random caves | Everything |
 | Official attempt, during the month | On the server | The result and a [checkpoint replay](#watching-an-official-attempt) without the cave |
-| Official attempt, after the month ends | Already flown | The full replay of their own flights, with the cave |
+| Official attempt, after the month ends | Already flown | The real cave, and the full replay of their own flights through it |
 
 During the month, the player gets a schematic instead of the map: a straight line with evenly spaced gates, where Pip moves from gate to gate and shows how far she got. It gives away no turn, height or distance. This is the [checkpoint replay](#watching-an-official-attempt).
 
@@ -74,7 +74,7 @@ While a month is active, create a separate race summary on the server. Render th
 
 Apply this boundary to shared results, exports, and replays as well as the main UI. Do not send the map to a hidden renderer. Use decorative motion independent of the pilot's controls. The split times reveal relative difficulty, so keep the feedback coarse and enforce the daily submission limit.
 
-Practice flights always allow full visualisation. After the month closes, unlock each player's full official replays. Only include opted-in public runs in a championship replay of up to 20 leading drones. The client never receives, displays, or uses official seeds, even after the month closes. Replay access does not expose neural weights or enable official courses in training.
+Practice flights always allow full visualisation. After the month closes, show the real cave to every player, including those who didn't enter. Unlock each player's full official replays. Only include opted-in public runs in a championship replay of up to 20 leading drones. The client never receives, displays, or uses official seeds, even after the month closes. Replay access does not expose neural weights or enable official courses in training.
 
 ### What the admin sees
 
@@ -91,6 +91,7 @@ The [admin section](project-brief.md#admin-section-approved-backlog) is the only
 - The sixth submission in a UTC day is refused even when the player switches chassis. The next UTC day restores the allowance.
 - A month rollover archives the best standings, opens the new course, and releases only the appropriate replays. Training saves and pilots survive the change.
 - A player's account, a guest and a blocked admin are refused every admin page and answer. No player's response contains a field from the admin's list.
+- Once the month has closed, a player without an entry can open its real cave. Before that, the same request is refused.
 - A player who declines public replay sharing is absent from the championship replay. Active-month responses contain only the published summary fields.
 
 [Return to the project brief](project-brief.md)

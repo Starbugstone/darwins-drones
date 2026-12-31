@@ -81,7 +81,7 @@ Months can have themes. Later updates can introduce obstacles and events. Player
 
 Use separate seed ranges for training, validation, and official races. The training generator accepts only training seeds, including on resume. Official seeds stay on the server permanently. The client never receives, displays, or uses them. Keep official course data out of practice tools, downloadable saves, and client-side race simulation.
 
-Players get five submissions per UTC day. The best result counts. A checkpoint replay shows their drone against their previous best, with time gaps and health at each gate. The visual uses evenly spaced markers independent of the hidden course. Full official replays unlock after the month closes. See [the championship rules](monthly-championship.md) for ranking, incomplete flights, and replay visibility.
+Players get five submissions per UTC day. The best result counts. A checkpoint replay shows their drone against their previous best, with time gaps and health at each gate. The visual uses evenly spaced markers independent of the hidden course. After the month closes, every player can see the real course, and full official replays unlock. See [the championship rules](monthly-championship.md) for ranking, incomplete flights, and replay visibility.
 
 ## Drone choice and training styles
 
