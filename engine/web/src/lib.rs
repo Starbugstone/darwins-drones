@@ -13,6 +13,12 @@ pub fn inspect_champion(bytes: &[u8]) -> Result<String, String> {
     Session::inspect_champion(bytes)
 }
 
+/// Fly the saved champion again and report what it sensed, as JSON.
+#[wasm_bindgen(js_name = replayChampion)]
+pub fn replay_champion(bytes: &[u8]) -> Result<String, String> {
+    Session::replay_champion(bytes)
+}
+
 #[wasm_bindgen]
 pub struct Practice(Session);
 

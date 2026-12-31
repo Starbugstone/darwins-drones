@@ -138,6 +138,19 @@ struct Update<'a> {
     validation: Option<Validation>,
 }
 
+/// Fly one trial of this plan. It holds its own copy, so a session can still change while it trains.
+fn flyer(config: &Config) -> impl FnMut(&Network, u32, &str, Recording<'_>) -> game::Trial {
+    let sections = config.sections.clone();
+    let route = config.route.clone();
+    move |network, seed, style, record| {
+        let sections = sections.as_deref();
+        match &route {
+            Some(route) => game::trial_route(network, seed, style, record, sections, route),
+            None => game::trial_planned(network, seed, style, record, sections),
+        }
+    }
+}
+
 /// A fixed-budget local experiment. All pilots and their weights stay private.
 pub struct Session {
     config: Config,
@@ -194,15 +207,8 @@ impl Session {
     /// Evaluate up to `count` training candidates, yielding at each generation
     /// boundary. A zero count or an exhausted budget only reports counters.
     pub fn advance(&mut self, count: u32) -> String {
-        let sections = self.config.sections.clone();
-        let route = self.config.route.clone();
-        self.advance_recorded(count, |network, seed, style, record| {
-            let sections = sections.as_deref();
-            match &route {
-                Some(route) => game::trial_route(network, seed, style, record, sections, route),
-                None => game::trial_planned(network, seed, style, record, sections),
-            }
-        })
+        let play = flyer(&self.config);
+        self.advance_recorded(count, play)
     }
 
     fn advance_recorded(

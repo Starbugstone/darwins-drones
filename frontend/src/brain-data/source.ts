@@ -2,12 +2,13 @@ import { computed } from 'vue'
 import type { BotSave } from '../bot-store'
 import type { Comparison } from '../types'
 import type { Champion } from './champion'
+import type { Replay } from './replay'
 import { readChampion } from './reader'
 import { validComparison } from './comparison'
 
 export type InspectionResult =
   | { status: 'unavailable' | 'incompatible' | 'error' | 'changed' }
-  | { status: 'ready', champion: Champion, comparison?: Comparison }
+  | { status: 'ready', champion: Champion, comparison?: Comparison, replay?: Replay }
 
 // Copy on demand. Freezing the session's own history or tapes would affect
 // training, playback or a pending save.
@@ -51,13 +52,17 @@ export function createBrainSource(current: () => BotSave | undefined) {
     flight = undefined
   }
 
-  function inspect(signal: AbortSignal, receive: (result: InspectionResult) => void) {
+  /**
+   * `again` also flies the champion once more, for a page that needs more than this tab recorded.
+   * That page shows one saved moment, so a newer save of the same bot doesn't cancel the read.
+   */
+  function inspect(signal: AbortSignal, receive: (result: InspectionResult) => void, again = false) {
     const bot = current()
     if (!bot) return receive({ status: 'unavailable' })
     readChampion(bot, signal, result => {
       const selected = current()
-      if (!selected || selected.bytes !== bot.bytes || selected.id !== bot.id ||
-          selected.total !== bot.total || selected.seed !== bot.seed || selected.generation !== bot.generation) {
+      if (!selected || selected.id !== bot.id || !again && (selected.bytes !== bot.bytes ||
+          selected.total !== bot.total || selected.seed !== bot.seed || selected.generation !== bot.generation)) {
         return receive({ status: 'changed' })
       }
       if (result.status !== 'ready') return receive(result)
@@ -65,7 +70,7 @@ export function createBrainSource(current: () => BotSave | undefined) {
       receive({
         ...result, comparison: comparison && validComparison(comparison) ? snapshot(comparison) : undefined,
       })
-    })
+    }, again)
   }
 
   return { checkpoint, inspect, record, clear }

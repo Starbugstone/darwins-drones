@@ -35,10 +35,10 @@ const last = ref<typeof tabs[number]>('bot')
 watch(() => route.name, name => { last.value = tabs.find(item => item === name) ?? last.value }, { immediate: true })
 
 const t = computed(() => props.lang === 'fr' ? {
-  tabs: { bot: 'Cerveau', record: 'Bilan', workshop: 'Atelier' }, pages: 'Pages du bot', unread: 'Bot non ouvert', wear: 'Mettre ce style sur', worn: 'Style porté par', wearing: 'le porte.', waiting: 'ne le porte pas encore.', draft: 'L’atelier garde le style dans votre profil. Votre bot garde son style actuel jusqu’à ce que vous le changiez.', screens: 'écrans débloqués',
+  tabs: { bot: 'Cerveau', record: 'Bilan', workshop: 'Atelier' }, pages: 'Pages du bot', learn: 'Comment Pip apprend', unread: 'Bot non ouvert', wear: 'Mettre ce style sur', worn: 'Style porté par', wearing: 'le porte.', waiting: 'ne le porte pas encore.', draft: 'L’atelier garde le style dans votre profil. Votre bot garde son style actuel jusqu’à ce que vous le changiez.', screens: 'écrans débloqués',
   yours: 'votre bot', unnamed: 'Votre bot doit d’abord avoir un nom valide.', fixName: 'Corriger le nom du bot',
 } : {
-  tabs: { bot: 'Brain', record: 'Record', workshop: 'Workshop' }, pages: 'Bot pages', unread: 'Bot not opened', wear: 'Put this look on', worn: 'Look worn by', wearing: 'is wearing it.', waiting: 'isn’t wearing it yet.', draft: 'The workshop keeps the look in your profile. Your bot keeps its current look until you change it.', screens: 'screens unlocked',
+  tabs: { bot: 'Brain', record: 'Record', workshop: 'Workshop' }, pages: 'Bot pages', learn: 'How Pip learns', unread: 'Bot not opened', wear: 'Put this look on', worn: 'Look worn by', wearing: 'is wearing it.', waiting: 'isn’t wearing it yet.', draft: 'The workshop keeps the look in your profile. Your bot keeps its current look until you change it.', screens: 'screens unlocked',
   yours: 'your bot', unnamed: 'Your bot needs a valid name first.', fixName: 'Fix the bot’s name',
 })
 const replay = useReplay()
@@ -108,6 +108,7 @@ onDeactivated(() => { active.value = false })
       </nav>
     </header>
     <NetworkInspector class="page" :lang :reduced :open="active && tab === 'bot'">
+      <RouterLink to="/learn" class="learn" data-testid="open-learn">{{ t.learn }}</RouterLink>
       <StartOver v-if="session.guestSlot" place="brain" :lang />
     </NetworkInspector>
     <!-- The network page brings its own section list. -->
@@ -147,6 +148,8 @@ onDeactivated(() => { active.value = false })
 <style scoped>
 .hub { --jump-bar: 3rem; }
 .page { margin-top: 1.25rem; }
+.learn { display: inline-flex; align-items: center; min-height: 2.75rem; padding: .4rem 1.1rem; border: 1px solid #3d7a99; border-radius: .5rem; background: #15304f; color: var(--cyan); font-weight: 800; text-decoration: none; }
+.learn:hover { background: #1f4468; color: white; }
 .record :deep(h2) { scroll-margin-top: calc(var(--jump-bar) + 1rem); }
 header { --portrait: 5.5rem; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 1.1rem; margin-bottom: 0; border-bottom: 1px solid var(--edge); }
 .who { min-width: 0; }

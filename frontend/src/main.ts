@@ -5,6 +5,7 @@ import App from './App.vue'
 import Training from './Training.vue'
 import Profile from './pages/Profile.vue'
 import BotPage from './pages/Bot.vue'
+import Learn from './learn/Learn.vue'
 import { creditsHash } from './shell/credits'
 import { useSpeaker } from './sound/speaker'
 import 'virtual:uno.css'
@@ -17,6 +18,7 @@ const router = createRouter({
     { path: '/bot', name: 'bot', component: BotPage },
     { path: '/bot/record', name: 'record', component: BotPage },
     { path: '/workshop', name: 'workshop', component: BotPage },
+    { path: '/learn', name: 'learn', component: Learn },
     { path: '/profile', name: 'profile', component: Profile },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],

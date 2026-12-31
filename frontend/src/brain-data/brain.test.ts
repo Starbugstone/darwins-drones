@@ -6,8 +6,9 @@ import { listBots, loadBot, saveBot, type BotSave } from '../bot-store'
 import { useSession } from '../session'
 import { useBrainInspection } from './index'
 import { parseChampion } from './champion'
-import type { InspectionRequest } from './reader'
+import { readChampion, type InspectionRequest } from './reader'
 import { memoryCells } from './shape'
+import { createBrainSource } from './source'
 
 const config = { ...defaultConfig(), population: 16, generations: 3, route: { version: 4 as const, seed: 39, screens: 2 } }
 function snapshot(generation: number, comparison?: Comparison): Snapshot {
@@ -197,6 +198,32 @@ it('reads a reloaded save only on demand, using a separate worker and an owned c
   expect(state.value).toEqual({ status: 'incompatible' })
   expect(session.incompatibleSave).toBe(false)
   expect(session.canStart).toBe(true)
+})
+
+it('asks for the flights only when a page needs them, and never shows a champion without them', () => {
+  for (const again of [false, true]) {
+    for (const replay of [undefined, 'null', '{', JSON.stringify({ generation: 1, inputs: [], current: {} })]) {
+      const receive = vi.fn()
+      readChampion(save(), new AbortController().signal, receive, again)
+      const reader = workers.at(-1)!
+      expect(reader.messages).toEqual([again ? { inspect: save().bytes, replay: true } : { inspect: save().bytes }])
+      deliver(reader, { champion: JSON.stringify(champion()), replay })
+      expect(receive.mock.calls).toEqual([[again ? { status: 'error' } : { status: 'ready', champion: champion() }]])
+      expect(reader.terminate).toHaveBeenCalledOnce()
+    }
+  }
+})
+
+it('finishes a read with flights although training saves meanwhile, but not after a change of bot', async () => {
+  for (const [again, id, status] of [[true, 'a', 'error'], [false, 'a', 'changed'], [true, 'b', 'changed']] as const) {
+    let bot = save()
+    const receive = vi.fn()
+    createBrainSource(() => bot).inspect(new AbortController().signal, receive, again)
+    bot = { ...save(8), id, generation: 2, total: 2 }
+    // Without its flights this report can only fail. "changed" would mean that the newer save cancelled it.
+    deliver(workers.at(-1)!, { champion: JSON.stringify(champion()) })
+    expect(receive.mock.calls).toEqual([[{ status }]])
+  }
 })
 
 // IndexedDB can round-trip this extra cosmetic field. Freezing the copied

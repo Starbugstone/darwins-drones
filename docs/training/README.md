@@ -41,6 +41,7 @@ These steps also work after a rollback, because each release keeps its own marke
 
 | To do this | Follow these steps | In French |
 | --- | --- | --- |
+| [Learn how her brain works](how-pip-learns.md) | In **Brain**, select **How Pip learns** beside the title. It works before you train a bot. | **Comment Pip apprend** |
 | [Open the network](network-inspector.md#open-the-network) | Complete a generation, then select your bot's name at the top and choose **Brain**. | **Cerveau** |
 | [See what changed](network-inspector.md#read-a-change-between-champions) | In **Brain**, select **Compare winners**, then **Matrix**. Select a square and read **Chosen difference**. | **Comparer les vainqueurs**, **Matrice**, **Écart choisi** |
 | [See which jets are on](pip-reactions.md#read-the-four-jets) | Watch the puffs around Pip in the replay. For the power as a number, open **Replay memory** on **Record**. | **Mémoire en rediffusion** |
@@ -101,6 +102,7 @@ The [replay cave](first-run.md#compare-the-test-flights) is separate from the ei
 
 ## How training works
 
+- [See how Pip learns](how-pip-learns.md), in the game and without jargon
 - [Explore the weights of your saved champion](network-inspector.md), then [read one weight](network-inspector.md#read-one-weight) or [check which champion is the reference](network-inspector.md#check-which-champion-is-the-reference)
 - [How a pilot uses its neural network](neural-network.md)
 - [How scores shape the next generation](evolution.md)

@@ -15,11 +15,12 @@ vi.mock('pinia', () => ({ createPinia() {} }))
 vi.mock('../../src/sound/speaker', () => ({ useSpeaker: () => ({ listen() {} }) }))
 vi.mock('virtual:uno.css', () => ({}))
 vi.mock('../../src/style.css', () => ({}))
-for (const page of ['App', 'Training', 'pages/Bot', 'pages/Profile']) vi.doMock(`../../src/${page}.vue`, () => ({ default: {} }))
+for (const page of ['App', 'Training', 'pages/Bot', 'pages/Profile', 'learn/Learn']) vi.doMock(`../../src/${page}.vue`, () => ({ default: {} }))
 
 // Each folder with code, and each page of the game, next to the section that asks for it.
 const asked = {
   'docs/project-brief.md#player-experience': ['frontend', 'arcade', 'presentation-preview', 'workshop-preview', '/', '/workshop'],
+  'docs/project-brief.md#simple-first-nerdy-on-demand': ['/learn'],
   'docs/implementation-baseline.md#accounts-and-access': ['profile-preview', '/profile'],
   'docs/project-brief.md#observation-and-replay': ['replay-preview', '/bot', '/bot/record'],
   'docs/implementation-baseline.md#stack-and-repository-layout': ['engine', 'backend', 'arcade-tests', 'preview-checks'],
