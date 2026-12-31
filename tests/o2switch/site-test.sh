@@ -2,18 +2,25 @@
 # Follows a release from CI to the browser in a disposable home: publishes the artifact, clones
 # and installs it as docs/deployment.md says, deploys with the real controller, serves the
 # document root with Apache, then rolls back.
+# If this commit's scripts/server-release.txt says "on", preprod's new release has the server in it.
+# server-site-test.sh has the rest of what the server needs. This shows that the game and its saves don't notice.
 # Needs Git, PHP and Docker. Preprod also needs PLAYWRIGHT_ROOT. See docs/deployment.md.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
-target=${1:?Usage: site-test.sh production | preprod GAME_DIRECTORY}
+target=${1:?Usage: site-test.sh production | preprod GAME_DIRECTORY [SERVER_TAR]}
+server=()
 case "$target" in
   preprod)
     branch=develop other=main other_target=production host=preprod.darwins-drones.starbugstone.com
     game=$(realpath "${2:?Build preprod first (see docs/deployment.md)}")
     archive="$game/web.tar"
     : "${PLAYWRIGHT_ROOT:?Install Playwright first (see docs/deployment.md)}"
+    if [[ "$(cat scripts/server-release.txt)" == on ]]; then
+      server=("$(realpath "${3:?With the server on, preprod also needs SERVER_TAR, from scripts/build-server.sh}")")
+      server+=("$(sha256sum < "${server[0]}" | cut -d ' ' -f 1)")
+    fi
     ;;
   production) branch=main other=develop other_target=preprod host=darwins-drones.starbugstone.com ;;
   *) fail 'choose preprod or production' ;;
@@ -24,7 +31,10 @@ checkout="$work/repositories/darwins-drones-$target"
 seed="$work/seed"
 origin="$work/origin.git"
 site=
+# shellcheck source=tests/o2switch/server-host.sh
+. tests/o2switch/server-host.sh
 cleanup() {
+  stop_host
   if [[ -n "$site" ]]; then docker rm -f "$site" >/dev/null 2>&1 || true; fi
   chmod -R u+rwX "$work" 2>/dev/null || true
   rm -rf -- "$work"
@@ -76,11 +86,20 @@ if [[ "$target" == preprod ]]; then
   cp -R "$game/second-build/frontend/dist" "$work/expected/public"
   cp site/.htaccess "$work/expected/public/"
   chmod -R u=rwX,go=rX "$work/expected/public"
-  payload=$(
-    export GIT_INDEX_FILE="$work/expected/index"
-    git -C "$seed" --work-tree="$work/expected" add -f public
-    git -C "$seed" write-tree --prefix=public/
-  )
+  # The Git tree that the publisher should make of a folder in there.
+  tree_of() {(
+    export GIT_INDEX_FILE="$work/expected/index-$1"
+    git -C "$seed" --work-tree="$work/expected" add -f "$1"
+    git -C "$seed" write-tree --prefix="$1/"
+  )}
+  payload=$(tree_of public)
+  if ((${#server[@]})); then
+    mkdir "$work/expected/server"
+    tar -xf "${server[0]}" -C "$work/expected/server"
+    server_tree=$(tree_of server)
+    # Both parts bring an .htaccess, and the release takes the server's.
+    cp "$work/expected/server/public/"{.htaccess,index.php} "$work/expected/public/"
+  fi
   initial=$(source_of first)
   place_artifact "$initial" "$game/first/public"
   previous=$(git -C "$artifact" rev-parse HEAD:public)
@@ -108,9 +127,13 @@ HOME="$work" bash "$checkout/installer/install.sh" "$target" "$php_bin"
 installer=$(git -C "$seed" rev-parse "$sha:scripts/o2switch")
 [[ "$(git -C "$seed" ls-tree -r --name-only "$installer")" == "$(printf '%s\n' build-server.sh build.sh controller.php deploy.php install.sh run.sh target.php)" ]] || fail 'unexpected installer inventory'
 check_received() {
-  local ref=$1 source=$2 payload=$3 parent=${4:-} record expected
+  local ref=$1 source=$2 payload=$3 parent=${4:-} server_tree=${5:-} record expected
   record=$(printf '{"branch":"%s","commit":"%s"}\n' "$branch" "$source" | git hash-object --stdin)
-  expected=$(printf '040000 tree %s\tinstaller\n040000 tree %s\tpublic\n100644 blob %s\tsource.json\n' "$installer" "$payload" "$record")
+  expected=$(
+    printf '040000 tree %s\tinstaller\n040000 tree %s\tpublic\n' "$installer" "$payload"
+    [[ -z "$server_tree" ]] || printf '040000 tree %s\tserver\n' "$server_tree"
+    printf '100644 blob %s\tsource.json\n' "$record"
+  )
   [[ "$(git -C "$checkout" ls-tree "$ref")" == "$expected" ]] || fail "unexpected $target artifact tree"
   [[ "$(git -C "$checkout" show -s --format=%P "$ref")" == "$parent" ]] || fail "unexpected $target history"
 }
@@ -137,9 +160,15 @@ DocumentRoot $root/current/public
   Require all granted
 </Directory>
 CONF
-site=$(docker run --rm -d -p 127.0.0.1::80 \
-  -v "$root:$root:ro" -v "$work/httpd.conf:/usr/local/apache2/conf/httpd.conf:ro" httpd:2.4)
-base="http://$(docker port "$site" 80/tcp)"
+if ((${#server[@]})); then
+  start_host "$root"
+  use_php_of_host
+  base=$(host_base)
+else
+  site=$(docker run --rm -d -p 127.0.0.1::80 \
+    -v "$root:$root:ro" -v "$work/httpd.conf:/usr/local/apache2/conf/httpd.conf:ro" httpd:2.4)
+  base="http://$(docker port "$site" 80/tcp)"
+fi
 for _ in {1..30}; do
   curl --silent --output /dev/null "$base/" && break
   sleep 1
@@ -154,15 +183,19 @@ status() { curl --silent --output /dev/null --write-out '%{http_code}' "$base$1"
 header() { curl --silent --head "$base$1" | tr -d '\r' | sed -n "s/^$2: //Ip"; }
 expect_status() { [[ "$(status "$2")" == "$1" ]] || fail "$2 should answer $1, got $(status "$2")"; }
 check_release() {
-  local ref=$1 source=$2 id expected path
+  local ref=$1 source=$2 id expected path files=$'deployment.json\npublic'
   id=$(current)
   [[ "$id" == "$source"-* ]] || fail 'the release must be named after the source commit'
-  [[ "$(ls -A "$root/releases/$id")" == $'deployment.json\npublic' ]] || fail 'a release must hold only its record and public/'
+  if git -C "$checkout" cat-file -e "$ref:server" 2> /dev/null; then
+    files=$({ git -C "$checkout" ls-tree --name-only "$ref:server"; printf '%s\n' .env.local deployment.json var; } | LC_ALL=C sort)
+  fi
+  [[ "$(LC_ALL=C ls -A "$root/releases/$id")" == "$files" ]] || fail 'a release must hold only its record, public/ and the parts of the server, if it has one'
   [[ "$(stat -c %a "$root/releases/$id/deployment.json")" == 640 ]] || fail 'deployment record must be private'
   grep -Fq "\"sha\": \"$source\"" "$root/releases/$id/deployment.json"
   grep -Fq "\"id\": \"$id\"" "$root/releases/$id/deployment.json"
   expected=$(mktemp -d "$work/expected-XXXXXX")
   git -C "$checkout" archive "$ref:public" | tar -xf - -C "$expected"
+  [[ "$files" != *vendor* ]] || git -C "$checkout" archive "$ref:server/public" | tar -xf - -C "$expected"
   printf '%s\n' "$id" > "$expected/release.txt"
   diff -r --no-dereference "$expected" "$public"
   find "$public" ! \( -type d -perm 0755 -o -type f -perm 0644 \) -print | cmp - /dev/null || fail 'unexpected release types or permissions'
@@ -212,7 +245,7 @@ if [[ "$target" == preprod ]]; then
   reject 'requires web.tar' "$sha"
   reject 'requires the SHA-256' "$sha" "$archive"
   reject 'requires the artifact' "$sha" "$archive" "$built"
-  reject 'moved since the save rehearsal' "$sha" "$archive" "$built" "$sha"
+  reject 'moved since the save rehearsal' "$sha" "$archive" "$built" "$sha" "${server[@]}"
   ln -s "$archive" "$work/link.tar"
   reject 'regular web.tar' "$sha" "$work/link.tar" "$built" "$head"
   # Each bad archive arrives with its own correct hash, so the publisher has to see the fault itself.
@@ -272,6 +305,16 @@ if [[ "$target" == preprod ]]; then
   parent=$(git -C "$checkout" rev-parse FETCH_HEAD)
   prior=$(current)
   check_release "$parent" "$prior_source"
+  if ((${#server[@]})); then
+    # The owner's part. Accounts stay closed, as on preprod.
+    password=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+    add_database site_dd_preprod "$password"
+    install -m 600 backend/.env.example "$root/shared/.env.local"
+    for line in "APP_SECRET $password$password" 'DATABASE_NAME site_dd_preprod' 'DATABASE_USER site_dd_preprod' "DATABASE_PASSWORD $password"; do
+      fill_in "$root/shared/.env.local" "${line% *}" "${line#* }"
+    done
+    must server on
+  fi
 fi
 
 # The candidate release, a late re-run of the first one's CI, then a rollback.
@@ -292,21 +335,21 @@ if [[ "$target" == preprod ]]; then
 git --git-dir="$TEST_ORIGIN" update-ref refs/heads/develop "$NEWER_SOURCE"
 HOOK
   chmod +x "$hook"
-  TEST_ORIGIN="$origin" NEWER_SOURCE="$newer" publish develop "$second" "$archive" "$built" "$parent" > "$work/race.log"
+  TEST_ORIGIN="$origin" NEWER_SOURCE="$newer" publish develop "$second" "$archive" "$built" "$parent" "${server[@]}" > "$work/race.log"
   rm "$hook"
   grep -Fq 'nothing published' "$work/race.log" || fail 'published a superseded game'
   [[ "$(git -C "$origin" rev-parse deploy-preprod)" == "$parent" ]] || fail 'stale build moved preprod'
   second=$newer
 fi
 # Production has no archive. Naming a missing one there proves that it is never read.
-web=("${archive:-$work/missing.tar}" "${built:-}" "$parent")
+web=("${archive:-$work/missing.tar}" "${built:-}" "$parent" "${server[@]}")
 publish_unchanged() {
   local before
   before=$(git -C "$origin" rev-parse deploy-preprod)
   publish develop "$1" "${web[@]}" | grep -q 'published game unchanged' || fail 'the same game must not be published again'
   [[ "$(git -C "$origin" rev-parse deploy-preprod)" == "$before" ]] || fail 'an unchanged game moved preprod'
 }
-if [[ "$payload" == "${prior_tree:-}" ]]; then
+if [[ "$payload" == "${prior_tree:-}" && ${#server[@]} == 0 ]]; then
   # This commit changes nothing for players. Release it by hand, so that saves are still rehearsed.
   publish_unchanged "$second"
   place_artifact "$second" "$work/expected/public"
@@ -316,7 +359,7 @@ fi
 publish "$branch" "$second" "${web[@]}" | grep -q 'already published' || fail 'publishing twice must change nothing'
 if git -C "$origin" rev-parse -q --verify "refs/heads/deploy-$other_target" >/dev/null; then fail "publishing $branch must not touch $other_target"; fi
 must poll
-check_received FETCH_HEAD "$second" "$payload" "$parent"
+check_received FETCH_HEAD "$second" "$payload" "$parent" "${server_tree:-}"
 check_release FETCH_HEAD "$second"
 for path in / /release.txt /missing; do check_headers "$path"; done
 if [[ "$payload" == "$holding" ]]; then
@@ -329,10 +372,18 @@ else
     curl --fail --silent "$base/$path" | cmp - "$work/expected/public/$path"
     [[ "$(header "/$path" X-Robots-Tag)" == 'noindex, nofollow' ]] || fail "$path may be indexed"
     check_headers "/$path"
-  done < <(cd "$work/expected/public" && find . -type f ! -name .htaccess -printf '%P\n')
+  done < <(cd "$work/expected/public" && find . -type f ! -name .htaccess ! -name index.php -printf '%P\n')
   expect_status 404 /app.js
   expect_status 404 /club/
-  for path in /api/session /api/account /api/saves /dist-accounts/; do expect_status 404 "$path"; done
+  closed=404
+  if ((${#server[@]})); then
+    closed=503
+    expect_status 200 /api/health
+  else
+    expect_status 404 /api/health
+  fi
+  for path in /api/session /api/account /api/saves; do expect_status "$closed" "$path"; done
+  for path in /index.php /dist-accounts/; do expect_status 404 "$path"; done
 fi
 token=check-http01
 mkdir -p "$public/.well-known/acme-challenge"

@@ -50,7 +50,8 @@ final class CheckTest extends TestCase
 
     public function testEverythingWorks(): void
     {
-        self::assertSame([0, "Site: local\nSettings: ok.\nDatabase: ok.\nMail: ok. It accepted the sign-in, and no email was sent.\nReady.\n"], self::check(self::$mail));
+        // The version in compose.yaml. If the host's is another, try that one there.
+        self::assertSame([0, "Site: local\nSettings: ok.\nDatabase: ok. Version 10.11.14-MariaDB.\nMail: ok. It accepted the sign-in, and no email was sent.\nReady.\n"], self::check(self::$mail));
     }
 
     public function testMailCanWaitUntilAccountsOpen(): void

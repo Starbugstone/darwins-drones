@@ -66,6 +66,8 @@ final class CheckCommand
                 UNION SELECT privilege_type FROM information_schema.user_privileges, me WHERE grantee = me.name
                 SQL));
             $role = $missing ? $this->database->fetchOne('SELECT CURRENT_ROLE()') : null;
+            // Only the first part, because a host can add its own name.
+            preg_match('/^[\d.]+(?:-MariaDB)?/', $this->database->fetchOne('SELECT VERSION()'), $version);
         } catch (WrongDatabase $wrong) {
             return [false, [$wrong->getMessage()]];
         } catch (DriverException $failure) {
@@ -79,7 +81,7 @@ final class CheckCommand
         }
 
         return match (true) {
-            !$missing => [true, ['ok.']],
+            !$missing => [true, ["ok. Version $version[0]."]],
             // MariaDB lists only what the user got directly. cPanel gives no roles.
             null !== $role => [true, ['the sign-in works. The user has rights through a role, and this check can\'t see whether they are enough.']],
             default => [false, [self::LACKS_RIGHTS]],

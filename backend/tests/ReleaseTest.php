@@ -74,6 +74,7 @@ final class ReleaseTest extends TestCase
         [$exit, $text] = self::console('first', 'doctrine:migrations:migrate --no-interaction');
         self::assertSame([500, ''], [$reply->status, $reply->body]);
         self::assertArrayNotHasKey('x-powered-by', $reply->headers);
+        self::assertSame([trim(file_get_contents(self::$site.'/releases/first/public/release.txt'))], $reply->headers['x-release-id'] ?? null);
         self::assertSame(1, $exit);
         $log = file_get_contents(self::$site.'/releases/first/var/error.log');
         foreach ([$text, $log] as $shown) {
@@ -179,7 +180,7 @@ final class ReleaseTest extends TestCase
         self::assertRefusesTheDatabase("The table site in the database is empty, so nobody can tell which site it belongs to. If it's the one of $name, write that name into the table.");
         self::database()->exec("INSERT INTO upgrades.site VALUES ('$name')");
         self::assertWorks('first');
-        self::assertStringContainsString("Site: $name\nSettings: ok.\nDatabase: ok.\n", self::console('first', 'app:check')[1]);
+        self::assertStringContainsString("Site: $name\nSettings: ok.\nDatabase: ok. ", self::console('first', 'app:check')[1]);
     }
 
     /** Two sites can share the memory of PHP. */

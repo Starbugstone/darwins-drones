@@ -62,20 +62,6 @@ jobs:
           # The publish job accepts only this archive, and only on top of this artifact.
           echo "sha256=$(sha256sum < "$game/web.tar" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
           echo "rehearsed=$(cat "$game/served.txt")" >> "$GITHUB_OUTPUT"
-      - name: Install the game behind Apache, play it, and rehearse saves across an upgrade and rollback
-        if: env.PREPROD == 'true'
-        env:
-          PLAYWRIGHT_ROOT: ${{ github.workspace }}/arcade-tests
-        run: |
-          game="$RUNNER_TEMP/game"
-          bash tests/o2switch/site-test.sh preprod "$game"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: env.PREPROD == 'true'
-        with:
-          path: ${{ runner.temp }}/game/web.tar
-          archive: false
-          if-no-files-found: error
-          retention-days: 1
       # The server stays out of preprod until the owner agrees. See docs/deployment.md.
       - name: Package this commit's server twice, if scripts/server-release.txt says on
         id: server
@@ -86,6 +72,20 @@ jobs:
           [[ "$switch" == on ]] || { echo 'scripts/server-release.txt must say on or off.' >&2; exit 1; }
           bash scripts/build-server.sh "$RUNNER_TEMP/server"
           echo "sha256=$(sha256sum < "$RUNNER_TEMP/server/server.tar" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - name: Install the game behind Apache, play it, and rehearse saves across an upgrade and rollback
+        if: env.PREPROD == 'true'
+        env:
+          PLAYWRIGHT_ROOT: ${{ github.workspace }}/arcade-tests
+        run: |
+          game="$RUNNER_TEMP/game"
+          bash tests/o2switch/site-test.sh preprod "$game" "$RUNNER_TEMP/server/server.tar"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: env.PREPROD == 'true'
+        with:
+          path: ${{ runner.temp }}/game/web.tar
+          archive: false
+          if-no-files-found: error
+          retention-days: 1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.server.outputs.sha256 != ''
         with:

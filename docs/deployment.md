@@ -78,7 +78,7 @@ The [server for the monthly challenge](../backend/README.md) can travel with the
 
 They can change in any order. The first counts from the merge that changes it. The second counts from the next release, and `retry` starts one at once. `control server` alone shows it. Production never gets the server, because CI publishes it for `develop` only.
 
-**Don't turn on the first switch yet.** The [disposable deployment](../tests/o2switch/site-test.sh) can't rehearse the server so far, and stops if the file says `on`.
+**Both are off now.** Follow [Turn the server on for the first time](#turn-the-server-on-for-the-first-time) to change that.
 
 With both on, a release goes like this:
 
@@ -99,7 +99,78 @@ There are two ways on:
 
 The first artifact with the server adds about 4.6 MB to the branch. After that, a push adds only the files that changed. One changed file of the server adds about 1 KB, and an unchanged server adds nothing.
 
-Two tests cover this, and pull requests run both. The first needs Git and PHP 8.3. The second also needs Docker, and reads two old artifacts from GitHub. It gives a server to hosts with each version of the scripts that was ever installed, and checks that they publish the game alone.
+#### Turn the server on for the first time
+
+This list is for the owner, and for preprod only. Players notice nothing during any step, and accounts stay closed.
+
+**Before the first switch**, in any order and on any day:
+
+1. **Install the new control files.** Follow [Update the controller](#update-the-controller). Its last command must show `"enabled": true`.
+2. **Look at the settings file.** It's `apps/darwins-drones-preprod/shared/.env.local`. If you filled it in from the template of 31 December 2026, change no line. The line `APP_SHARE_DIR=…` at its end does nothing any more, so it can stay. Otherwise, follow [Set up a new server](../backend/README.md#set-up-a-new-server).
+3. **Look at the website's PHP.** Open **Select PHP Version** in cPanel. It must say 8.3, and `ctype`, `iconv` and `pdo_mysql` must be ticked under **Extensions**. Your other sites may use the same version. If it says something else, stop here and ask, because changing it could break them.
+4. **Look at the free space.** cPanel shows it under **Statistics**. You need about 180 MB and 27,000 files, which is [five copies of the site](#server-requirements).
+
+Then agree to the pull request that turns on the first switch. Its merge gives the host the server, and the host ignores it until step 6.
+
+**On the host**, in a new Terminal in cPanel. Start with this block:
+
+```bash
+target=preprod
+project_php=/opt/alt/php83/usr/bin/php
+project_root="$HOME/apps/darwins-drones-$target"
+control() { "$project_php" "$project_root/control/deploy.php" "$project_root/control/config.json" "$@"; }
+```
+
+5. **Try the settings:**
+
+   ```bash
+   control server check
+   ```
+
+   It must end with **Ready.**, and name MariaDB 10.6 or newer. Otherwise it says what to change. Correct that and run it again. It changes nothing on the site. What it prints holds no setting, so you can send it to whoever helps you.
+
+6. **Turn the server on**, then publish it:
+
+   ```bash
+   control server on
+   bash "$project_root/control/run.sh" "$project_php" retry
+   tail -n 1 "$project_root/logs/cron.log"
+   ```
+
+   The second command prints nothing and can take three minutes. The last line must then begin with `Deployed`.
+
+7. **See that it worked:**
+
+   ```bash
+   curl https://preprod.darwins-drones.starbugstone.com/api/health
+   ```
+
+   It must print `{"status":"ok"}`. If it prints a page with **404**, the server isn't online. The last line from step 6 says why. If that line is an old one, a poll was running at that moment, so run the last two commands of step 6 again.
+
+8. **Open preprod in your browser.** The game and your bot must be as before. There is no sign-in, and nothing else is new.
+
+If a release goes wrong, it goes back by itself and preprod still has the game. The most likely cause is the website's PHP, because only the first release can try it.
+
+**To go back at any time**, publish the game alone:
+
+```bash
+control server off
+bash "$project_root/control/run.sh" "$project_php" retry
+```
+
+`/api/health` must then answer with a 404 page. The database and the settings file stay as they are, so you can turn the server on again later. If this fails too, [put the old control files back](#update-the-controller) and run the `retry` line again. They always publish the game alone.
+
+#### Test the server's releases
+
+Three tests cover this, and pull requests run them all:
+
+| Test | What it shows | It needs |
+| --- | --- | --- |
+| [server-deploy-test.php](../tests/o2switch/server-deploy-test.php) | Each step of a release can fail, and the earlier one comes back | Git and PHP 8.3 |
+| [server-release-test.sh](../tests/o2switch/server-release-test.sh) | Hosts with any version of the scripts that was ever installed still publish the game | Docker too, and two old artifacts from GitHub |
+| [server-site-test.sh](../tests/o2switch/server-site-test.sh) | The list above works on a disposable host with Apache, PHP and MariaDB 10.6, the oldest that the server supports. So do later releases, a rollback and the way back. The game loads while the server or its database is away. | The same, and 800 MB for LiteSpeed's image |
+
+Both switches are on in the last test only. Its first server is the one that preprod has, once there is one. So each new migration is tried on the tables that preprod really has, with a player in them, before it can merge. It ends with the same site on OpenLiteSpeed. To try another database, put its image in front, such as `HOST_DATABASE=mariadb:11.8`.
 
 ```bash
 php tests/o2switch/server-deploy-test.php
@@ -109,8 +180,11 @@ php tests/o2switch/server-deploy-test.php
   trap 'rm -rf -- "$scratch"' EXIT
   bash scripts/build-server.sh "$scratch/server"
   bash tests/o2switch/server-release-test.sh "$scratch/server/server.tar"
+  bash tests/o2switch/server-site-test.sh "$scratch/server/server.tar"
 )
 ```
+
+Once the first switch is on, the [rehearsal of the upgrade](#rehearsing-the-upgrade-and-rollback) also has the server in its new release. The browser then plays the game beside it, and the bots must carry over as before.
 
 ### Rehearsing the upgrade and rollback
 
@@ -230,6 +304,8 @@ Use Linux with Git, PHP 8.3, Docker and the [game build prerequisites](training/
 )
 ```
 
+If `scripts/server-release.txt` says `on`, the last command also needs the server. Run `bash scripts/build-server.sh "$scratch/server"` before it, and add `"$scratch/server/server.tar"` at its end.
+
 ## How a release goes live
 
 1. GitHub Actions runs [`ci.yml`](../.github/workflows/ci.yml) on a push to `develop` or `main`. If every check passes and the commit is still the head of its branch, it publishes the artifact with the workflow's own short-lived token. It skips a `develop` commit that would change nothing on preprod. Pull requests never publish to a deployment branch.
@@ -263,9 +339,9 @@ The game needs no Node, database, PHP web application or environment file.
 [The server](#the-server-beside-the-game) also needs these before the host's switch is turned on:
 
 - PHP 8.3 for the website too, not only on the command line, with the `ctype`, `iconv` and `pdo_mysql` extensions.
-- A MariaDB database and a private settings file for each site. Follow [Set up a new server](../backend/README.md#set-up-a-new-server) and its template, [.env.example](../backend/.env.example). Preparing them doesn't change what the site serves.
+- A database of MariaDB 10.6 or newer, and a private settings file for each site. Follow [Set up a new server](../backend/README.md#set-up-a-new-server) and its template, [.env.example](../backend/.env.example). Preparing them doesn't change what the site serves.
 - The [control files from this version](#update-the-controller) or a newer one.
-- Room for five copies of the site, each with about 4,000 files and 35 MB. Three are the releases that it keeps. The other two are the new release and the files that it's copied from.
+- Room for five copies of the site: about 180 MB, and 27,000 files and folders. One takes 36 MB, with 5,400 of them. Three are the releases that it keeps. The other two are the new release and the files that it's copied from.
 
 Once CI publishes the server, `control server check` tries the settings, the database and the mail account, and says what is still missing. It releases nothing and works with the host's switch off. It can't check the website's PHP. The first release does that, because `/api/health` must answer.
 

@@ -1,6 +1,6 @@
 # The server
 
-Every official attempt at the [monthly challenge](../docs/monthly-championship.md) will run on this server. So far it has a health check, accounts, and a gate that every request and answer passes. It uses Symfony 7.4, PHP 8.3 and MariaDB 10.11.
+Every official attempt at the [monthly challenge](../docs/monthly-championship.md) will run on this server. So far it has a health check, accounts, and a gate that every request and answer passes. It uses Symfony 7.4, PHP 8.3 and MariaDB 10.6 or newer.
 
 **It isn't part of the published site.** Preprod serves static files. CI can publish this folder beside the game, but [both switches for that](../docs/deployment.md#the-server-beside-the-game) are off. The game never calls the server, and accounts are off unless a host turns them on.
 
@@ -159,8 +159,11 @@ If a migration fails on the host, `logs/cron.log` names the file with the detail
 Errors go to `var/error.log`, outside the public folder. A visitor never sees PHP's own error page, with one exception below. Sessions and the counts of the limits are in the site's `shared/server/`, so they outlive a release. [Site.php](src/Site.php) finds that folder by itself. The server counts time in UTC, whatever the host's clock says.
 
 - **The secret cave has a place outside the web folder.** Release 6 can keep it in `shared/challenge/`, beside `.env.local`. Only the site's own account can open `shared/`, no web address leads there, and it's in no release and no Git branch. It must never go into the repository, a release, a log or an answer to a player.
-- **The host must not force `display_errors` on.** The server switches it off itself, but `php_admin_value` overrules that. PHP would then show a file path when memory runs out.
-- **LiteSpeed isn't tested.** The gate holds with PHP inside Apache, PHP-FPM and CGI. If the host runs LiteSpeed, check it there first.
+- **If the host forces `display_errors` on, the server doesn't start.** It switches that off itself, but `php_admin_value` overrules it, and PHP would then show a file path when memory runs out. The release goes back by itself, and its details name the setting.
+- **A request waits at most five seconds for each answer of the database**, so a database that hangs can't use up the host's processes. The game doesn't wait for it at all. Commands have no such limit, because a migration can take longer.
+- **The settings never name MariaDB's version.** Doctrine asks the database, because nobody knew the host's when this was written. With a wrong version, the first release worked and the second failed. The server's own tests run on 10.11, and [the rehearsal](../docs/deployment.md#test-the-servers-releases) on 10.6. It also passed on 11.8 by hand.
+- **LiteSpeed gives the same answers as Apache** in the rehearsal, also after a release, after a rollback and while the database hangs. That uses the free OpenLiteSpeed, which ignores the `Header` lines of `.htaccess`, so it can't show them. The gate also holds with PHP-FPM and CGI.
+- **Two sites can share PHP's memory.** Preprod and production keep separate names in APCu, and so does each release. That was tried by hand, with both sites in one Apache.
 - **Keep the logs private.** None of them holds a password. But after a failed connection, `var/error.log` and the file with a release's details in `logs/` can name the database, its user and its host. `var/error.log` can also name a player's session, and whoever has that name can use the session.
 - **The server trusts no proxy.** It takes a visitor's address from the connection, so nobody can forge one. If the host passes requests on through a proxy, all visitors would share one address and its limits. Find that out before accounts open. If so, set Symfony's `SYMFONY_TRUSTED_PROXIES` and `SYMFONY_TRUSTED_HEADERS`.
 - **A link in an email must not use the request's host name**, which the visitor chooses. Release 5 needs the site's own address as a setting.
