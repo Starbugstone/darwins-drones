@@ -32,7 +32,7 @@ export function useLesson() {
     if (session.memory.status === 'loading' || (!bot && guest.status === 'checking')) return void (state.value = { status: 'loading' })
     if (!bot) return showSample(guest.status === 'blocked' || session.memory.status === 'failed' ? 'unread' : 'new')
     if (!key) return showSample('unread')
-    if (shown?.id === bot.id && shown.key === key) return
+    if (state.value.status === 'own' && shown?.id === bot.id && shown.key === key) return
     if (shown?.id !== bot.id) state.value = { status: 'loading' }
     const request = pending = new AbortController()
     const { history } = bot

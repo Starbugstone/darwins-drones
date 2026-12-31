@@ -128,7 +128,7 @@ describe('a saved bot', () => {
       const flown = replay()
       return plain(await show(Brains, { lesson: makeLesson(champion('first'), { ...flown, comparison: { ...flown.comparison, early } }, history) }))
     }
-    expect(await past(0, 126)).toContain('She flew past checkpoint 1 without going through it. Her distance stops counting there, at 46% of the way.')
+    expect(await past(0, 126)).toContain('She flew past checkpoint 1 without going through it. The game counts 46% of the way.')
     expect(await past(1, 126)).toContain('She flew past the finish without going through it.')
     expect(await past(0, 60)).toContain('She ran out of time after 46% of the way.')
   })
@@ -249,7 +249,8 @@ describe('during a visit', () => {
     app.use(pinia).mount({})
     const go = (out: boolean) => { away.value = out; return nextTick() }
     const ready = () => reads.at(-1)!({ status: 'ready', champion: champion('first'), replay: replay() })
-    return { state, reads, save, ready, leaveAndReturn: async () => { await go(true); await go(false) } }
+    const status = (status: 'loading' | 'saved') => { session.memory = { ...session.memory, status }; return nextTick() }
+    return { state, reads, save, ready, loading: () => status('loading'), settle: () => status('saved'), leaveAndReturn: async () => { await go(true); await go(false) } }
   }
 
   it('keeps the same examples while training saves, and shows the newest champion on the next visit', async () => {
@@ -273,6 +274,18 @@ describe('during a visit', () => {
     await page.save('a')
     expect(page.state.value).toBe(value)
     await page.leaveAndReturn()
+    page.ready()
+    expect(page.state.value.status).toBe('own')
+  })
+
+  it('opens the bot after a storage check failed twice', async () => {
+    const page = visit('a')
+    page.ready()
+    await page.loading()
+    expect(page.state.value.status).toBe('own')
+    await page.leaveAndReturn()
+    expect(page.state.value.status).toBe('loading')
+    await page.settle()
     page.ready()
     expect(page.state.value.status).toBe('own')
   })

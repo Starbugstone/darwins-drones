@@ -23,7 +23,7 @@ export interface Flight {
   progress: number
   hp: number
   ms: number
-  /** The gate that she flew past without going through it. Her progress stops there. */
+  /** The gate that she flew past without going through it. The game counts no distance after it. */
   missed?: number
 }
 
