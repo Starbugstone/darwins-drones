@@ -14,4 +14,9 @@ enum State: string
     case NotSaved = 'not_saved';
     /** The engine took it for no brain, although the server had let it in. There is no result, and it costs no try. */
     case CouldNotFly = 'could_not_fly';
+    /**
+     * Its flight broke off each time, and a harmless brain got through the same cave. There is no result, but it costs a
+     * try. Otherwise a brain that breaks off only at a certain wall could look for that wall for nothing.
+     */
+    case Crashed = 'crashed';
 }

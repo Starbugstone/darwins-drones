@@ -33,6 +33,10 @@ class Attempt
     #[ORM\Column(length: 20)]
     public readonly State $state;
 
+    /** How often its flight has begun. It counts before the flight, so a brain that takes the job down with it can't do that forever. */
+    #[ORM\Column(type: 'smallint', options: ['default' => 0])]
+    public readonly int $starts;
+
     // The rest is empty until it has flown. See Result.
 
     #[ORM\Column(length: 20, nullable: true)]
@@ -70,6 +74,7 @@ class Attempt
         $this->id = Uuid::v4();
         $this->fingerprint = hash('sha256', "$drone\0$brain");
         $this->state = State::Waiting;
+        $this->starts = 0;
         $this->outcome = $this->hp = $this->gates = $this->ms = $this->reached = $this->verdict = $this->recording = null;
     }
 }

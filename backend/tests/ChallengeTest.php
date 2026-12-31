@@ -20,7 +20,7 @@ use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Uid\Uuid;
 
-/** The rules of the monthly challenge, with made-up results. Nothing flies here, and no request leads here yet. */
+/** The rules of the monthly challenge, with made-up results. Nothing flies here, and no request leads here yet. FlightsTest has the flights. */
 final class ChallengeTest extends TestCase
 {
     /** Neither text nor empty, like a real one. */
@@ -195,6 +195,57 @@ final class ChallengeTest extends TestCase
         $this->entities->getConnection()->executeStatement('DELETE FROM player WHERE id = ?', [$this->player->getId()->toBinary()]);
         $this->attempts->couldNotFly($id);
         self::assertSame([], $this->rows());
+    }
+
+    public function testAFlightThatAlwaysBreaksOffCostsATry(): void
+    {
+        for ($i = 0; $i < 5; ++$i) {
+            $this->attempts->crashed($id = $this->send(brain: $brain = random_bytes(100))->id);
+        }
+        self::assertSame(array_fill(0, 5, ['crashed', null]), $this->said());
+        self::assertSame(array_fill(0, 5, null), array_column($this->rows(), 'brain'));
+        self::assertSame(Refusal::NoTriesLeft, $this->send());
+        self::assertSame(Refusal::SameBrain, $this->send('2031-05-11', brain: $brain), 'It would only break off again.');
+
+        // What comes too late changes nothing.
+        $before = $this->rows();
+        $this->attempts->record($id, self::finished(1), self::FLIGHT, self::at('2031-05-10'));
+        $this->attempts->couldNotFly($id);
+        $this->attempts->putBack($id);
+        self::assertNull($this->attempts->start($id));
+        self::assertSame($before, $this->rows());
+    }
+
+    /** Otherwise one bad brain could keep all others waiting, minute after minute. */
+    public function testAFlightThatBrokeOffWaitsForAllOthers(): void
+    {
+        [$first, $second, $third] = [$this->player(), $this->player(), $this->player()];
+        $brains = array_map(static fn (int $size): string => random_bytes($size), [100, 200, 300]);
+        $this->send('2031-05-10 10:00:02', $brains[1], player: $second);
+        $this->send('2031-05-10 10:00:03', $brains[2], player: $third);
+        $this->send('2031-05-10 10:00:01', $brains[0], player: $first);
+        $sizes = [];
+        for ($i = 0; $i < 7; ++$i) {
+            $next = $this->attempts->next();
+            $sizes[] = [$next['size'], $next['starts']];
+            self::assertSame($brains[$next['size'] / 100 - 1], $this->attempts->start($next['id']));
+        }
+        self::assertSame([[100, 0], [200, 0], [300, 0], [100, 1], [200, 1], [300, 1], [100, 2]], $sizes);
+        $this->attempts->putBack($next['id']);
+        self::assertSame([100, 2], [$this->attempts->next()['size'], $this->attempts->next()['starts']], "It wasn't the brain's fault, so it keeps its place.");
+        $this->send('2031-05-10 10:00:04', random_bytes(400), player: $this->player());
+        self::assertSame(400, $this->attempts->next()['size'], 'A new one never waits for them.');
+    }
+
+    /** Then the others still fly, for example in the month after. */
+    public function testARaceWhoseFlightsCantStartKeepsNoOtherWaiting(): void
+    {
+        $this->send(brain: 'first');
+        $this->race('2031-06-01', '2031-07-01');
+        $this->send('2031-06-01', 'another race');
+        self::assertTrue($this->race->id->equals($this->attempts->next()['race']));
+        self::assertSame(\strlen('another race'), $this->attempts->next($this->race->id)['size']);
+        self::assertNull($this->attempts->next($this->race->id, $this->attempts->next($this->race->id)['race']));
     }
 
     /** @return iterable<string, array{Result, Result, string, string}> the better one, the other one, and what the player hears after each if the other was saved */
