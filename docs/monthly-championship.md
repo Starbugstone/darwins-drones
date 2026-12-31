@@ -9,13 +9,13 @@ One course per calendar month. Players train against fresh random terrain and su
 These two rules make the challenge fair. Every design, plan and release must keep them.
 
 1. **Every official attempt runs on the server.** The browser sends the chosen pilot and drone and gets a result back. It never flies an official attempt, and a result it calculates itself never counts. So the challenge can't open without a server.
-2. **No player sees the cave until the month ends.** During the month, players get times, HP and gate numbers. The cave's shape, pictures and position data stay on the server, so they can't be found in the page, its files or its network traffic.
+2. **No player sees the cave until the month ends.** During the month, players get their result and rank, with the time and HP at each gate. The cave's shape, pictures and position data stay on the server, so they can't be found in the page, its files or its network traffic.
 
 | | Where it runs | What the player sees |
 | --- | --- | --- |
 | Training and practice | In the browser, on fresh random caves | Everything |
 | Official attempt, during the month | On the server | The result and a [checkpoint replay](#watching-an-official-attempt) without the cave |
-| Official attempt, after the month ends | Already flown | The full replay, with the cave |
+| Official attempt, after the month ends | Already flown | The full replay of their own flights, with the cave |
 
 The course's seed never leaves the server, even after the month ends. [What reaches the browser](#what-reaches-the-browser) has the full list.
 
