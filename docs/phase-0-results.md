@@ -55,7 +55,7 @@ The shared account reported 800% CPU, 16 GiB RAM, 16 MB/s disk I/O, 1,024 IOPS, 
 2. Cron starts one worker with overlap protection. Claim queued attempts atomically, set a lease expiry for recovery, and limit both batch size and elapsed time. The Phase 0 one-shot script is only a test fixture.
 3. Load the frozen rules, course, pilot, and exact Wasm build. Start each flight with fresh state. Keep course data on the server.
 4. Save the outcome and approved checkpoint summary once per attempt. A retry uses the same ID and must neither consume another attempt nor duplicate a ranking. Recover expired claims and cap retries. Distinguish infrastructure failures from crashes in the game.
-5. The client polls for the result and plays the [checkpoint replay](monthly-championship.md#watching-an-official-attempt). Store full replay data separately until the month closes. Batch writes and avoid recording each tick to the database.
+5. The client polls for the result and plays the [checkpoint replay](monthly-championship.md#watching-an-official-attempt). Separately store the full replay data of [saved runs](monthly-championship.md#one-saved-run-per-player), and of a better run waiting for an answer. Players can't get it until the month closes. Batch writes and avoid recording each tick to the database.
 
 ## Before opening ranked play
 

@@ -5,6 +5,7 @@ namespace App\Tests;
 use App\Http\ApiProblem;
 use App\Http\Fields;
 use App\Http\Gate;
+use App\Http\PlayerFields;
 use App\Http\Problem;
 use App\Kernel;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -25,6 +26,7 @@ use Symfony\Component\HttpKernel\EventListener\RouterListener;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\Routing\RouteCollection;
+use Symfony\Component\Yaml\Yaml;
 
 /**
  * Keeps two promises of docs/monthly-championship.md for every route, including those of later
@@ -44,12 +46,16 @@ final class GateTest extends TestCase
         ['seed' => '18446744073709551615'],
     ];
 
+    /** A value that fits, for each name in a route's path. Otherwise a test only sees that "{name}" is refused. */
+    private const IN_PATH = [];
+
     /** @return iterable<string, array{string, string, string}> every route, once for each method that reaches it */
     public static function routes(): iterable
     {
         foreach (self::routeCollection() as $name => $route) {
+            $path = preg_replace_callback('/\{!?(\w+).*?\}/', static fn (array $part) => self::IN_PATH[$part[1]] ?? throw new \LogicException("Add a value for {$part[0]} to IN_PATH."), $route->getPath());
             foreach ($route->getMethods() ?: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as $method) {
-                yield "$name $method" => [$name, $method, $route->getPath()];
+                yield "$name $method" => [$name, $method, $path];
             }
         }
     }
@@ -58,22 +64,35 @@ final class GateTest extends TestCase
     {
         $routes = array_keys(self::routeCollection()->all());
         self::assertNotEmpty($routes);
-        self::assertEqualsCanonicalizing($routes, array_keys(Fields::ACCEPTED), 'List each route in Fields::ACCEPTED.');
-        self::assertEqualsCanonicalizing($routes, array_keys(Fields::SENT), 'List each route in Fields::SENT.');
+        self::assertEqualsCanonicalizing($routes, array_keys(PlayerFields::ACCEPTED), 'List each route in PlayerFields::ACCEPTED.');
+        self::assertEqualsCanonicalizing($routes, array_keys(PlayerFields::SENT), 'List each route in PlayerFields::SENT.');
+    }
+
+    public function testEveryValueInAPathFits(): void
+    {
+        $inPaths = [];
+        foreach (self::routeCollection() as $name => $route) {
+            foreach ($route->compile()->getPathVariables() as $part) {
+                $inPaths[$part] = true;
+                self::assertNull(Fields::misfit((object) [$part => self::IN_PATH[$part]], PlayerFields::ACCEPTED[$name]), "$part in the path of $name");
+            }
+        }
+        self::assertEqualsCanonicalizing(array_keys($inPaths), array_keys(self::IN_PATH));
     }
 
     /** The other tests try a few names and values. A person has to judge the rest. */
     public function testEveryFieldIsApproved(): void
     {
         $fields = [];
-        foreach (['accepts' => Fields::ACCEPTED, 'sends' => Fields::SENT] as $way => $routes) {
+        foreach (['accepts' => PlayerFields::ACCEPTED, 'sends' => PlayerFields::SENT] as $way => $routes) {
             foreach ($routes as $route => $listed) {
-                foreach (self::inside($listed, null) as $field) {
-                    $fields[] = "$route $way ".self::path($field);
+                foreach (self::listed($listed) as $field) {
+                    $fields[] = "$route $way $field";
                 }
             }
         }
-        self::assertEqualsCanonicalizing(require __DIR__.'/approved-fields.php', $fields, 'Read tests/approved-fields.php before you add a field.');
+        self::assertEqualsCanonicalizing(require __DIR__.'/approved-player-fields.php', $fields, 'Read tests/approved-player-fields.php before you add or change a field.');
+        self::assertDoesNotMatchRegularExpression('/\\\\[dw]/', implode("\n", $fields), 'These also match other scripts. Write [0-9] or [A-Za-z0-9_].');
     }
 
     /** The server flies every official attempt itself, so a result from a browser is never read. */
@@ -84,12 +103,13 @@ final class GateTest extends TestCase
         foreach (self::RESULTS as $result) {
             foreach ([$result, ...array_map(static fn ($field) => [$field => $result[$field]], array_keys($result))] as $part) {
                 // By itself, and hidden in each field that the route does accept.
-                array_push($results, $part, ...self::inside(Fields::ACCEPTED[$name], $part));
+                array_push($results, $part, ...self::inside(PlayerFields::ACCEPTED[$name], $part));
             }
         }
         foreach ($results as $result) {
             $json = json_encode($result);
             $sent = 'As '.$json;
+            self::assertNotNull(Fields::misfit(json_decode($json), PlayerFields::ACCEPTED[$name]), $sent);
             self::assertRefused('400 unexpected_input', self::json($method, $path.'?'.http_build_query($result), ''), "$sent in the address");
             self::assertRefused('400 unexpected_input', self::json($method, $path, $json), "$sent in the body");
             // A GET request may not have a body of any kind.
@@ -162,8 +182,8 @@ final class GateTest extends TestCase
                 $answers = [
                     [$field => $value],
                     ['error' => ['code' => 'not_found', $field => $value]],
-                    ...self::inside(Fields::SENT[$name], [$field => $value]),
-                    ...self::inside(Fields::SENT[$name], $value),
+                    ...self::inside(PlayerFields::SENT[$name], [$field => $value]),
+                    ...self::inside(PlayerFields::SENT[$name], $value),
                 ];
                 foreach ($answers as $answer) {
                     foreach ([200, 404, 500] as $status) {
@@ -218,6 +238,24 @@ final class GateTest extends TestCase
         self::assertSame([], $log);
     }
 
+    public function testOnlyTheSessionCookieLeaves(): void
+    {
+        $name = Yaml::parseFile(__DIR__.'/../config/packages/framework.yaml', Yaml::PARSE_CONSTANT)['framework']['session']['name'];
+        $answer = new JsonResponse(['status' => 'ok']);
+        $answer->headers->setCookie(new Cookie($name, 'kept'));
+        $answer->headers->setCookie(new Cookie('seed', 'a1b2'));
+        $cookies = self::send($answer, 'api_health')[0]->headers->getCookies();
+        self::assertSame(['kept'], array_map(static fn (Cookie $cookie) => $cookie->getValue(), $cookies));
+    }
+
+    public function testOnlyALimitSaysHowLongToWaitAndOnlyInSeconds(): void
+    {
+        $header = static fn (Problem $problem, string $wait) => self::send(new JsonResponse($problem->body(), $problem->status(), ['Retry-After' => $wait]), 'api_health')[0]->headers->get('Retry-After');
+        self::assertSame('60', $header(Problem::TooManyAttempts, '60'));
+        self::assertNull($header(Problem::TooManyAttempts, 'a1b2'));
+        self::assertNull($header(Problem::Unavailable, '60'));
+    }
+
     public function testAnAnswerWithoutFieldsStaysAnObject(): void
     {
         [$sent] = self::send(JsonResponse::fromJsonString('{}'), 'api_health');
@@ -229,6 +267,9 @@ final class GateTest extends TestCase
     #[TestWith(['{"seed":"a1b2"}', 500])]
     public function testHeadIsCheckedLikeGet(string $body, int $status): void
     {
+        if (500 === $status) {
+            $this->expectErrorLog();
+        }
         $kernel = self::kernel();
         $request = Request::create('/api/health', 'HEAD');
         $request->attributes->set('_route', 'api_health');
@@ -259,12 +300,13 @@ final class GateTest extends TestCase
         }
     }
 
-    /** ['user' => ['id' => null]] becomes user.id. */
-    private static function path(array $field): string
+    /** @return iterable<string> each field with its pattern, such as "user" and "user.id: [0-9]{1,9}" */
+    private static function listed(array $fields, string $set = ''): iterable
     {
-        $inner = current($field);
-
-        return key($field).(null === $inner ? '' : '.'.self::path($inner));
+        foreach ($fields as $name => $allowed) {
+            yield $set.$name.(\is_string($allowed) ? ": $allowed" : '');
+            yield from \is_array($allowed) ? self::listed($allowed, "$set$name.") : [];
+        }
     }
 
     /** The code of the gate's error, or null if the request may pass. */

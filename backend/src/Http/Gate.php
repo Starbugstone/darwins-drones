@@ -11,11 +11,13 @@ use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
 
-/** The only way in and out of the server. It passes the fields that Fields lists, and nothing else. */
+/** The only way in and out of the server. It passes the fields that PlayerFields lists, and nothing else. */
 final class Gate
 {
     private const MAX_BODY = 16_384;
     private const UNCHECKED = '_unchecked_answer';
+    /** The one cookie that may leave. config/packages/framework.yaml names it. */
+    private const SESSION_COOKIE = '__Host-dd_session';
 
     public function __construct(
         private readonly LoggerInterface $logger,
@@ -33,10 +35,11 @@ final class Gate
             throw new ApiProblem(Problem::NotFound);
         }
 
+        // An address holds plain text only. A set of fields in it, such as ?user[id]=1, never fits.
         $query = $request->query->all();
         $text = stream_get_contents($request->getContent(true), self::MAX_BODY + 1);
         [$fields, $unread] = $request->isMethodSafe() ? [(object) $query, '' !== $text] : [self::json($request, $text), [] !== $query];
-        $allowed = Fields::ACCEPTED[$request->attributes->get('_route')] ?? [];
+        $allowed = PlayerFields::ACCEPTED[$request->attributes->get('_route')] ?? [];
         $path = (object) $request->attributes->get('_route_params', []);
         if ($unread || null !== Fields::misfit($path, $allowed) || null !== Fields::misfit($fields, $allowed)) {
             throw new ApiProblem(Problem::UnexpectedInput);
@@ -70,8 +73,8 @@ final class Gate
         $fault = match (true) {
             !$body instanceof \stdClass => 'it is not a JSON object',
             $status >= 400 => Problem::describes($status, $body) ? null : 'it is not a known error',
-            !$response->isSuccessful() || !isset(Fields::SENT[$route]) => 'nothing is listed for it',
-            default => Fields::misfit($body, Fields::SENT[$route]),
+            !$response->isSuccessful() || !isset(PlayerFields::SENT[$route]) => 'nothing is listed for it',
+            default => Fields::misfit($body, PlayerFields::SENT[$route]),
         };
         if (null !== $fault) {
             // Name the field, never its value.
@@ -83,8 +86,17 @@ final class Gate
         $answer = new Answer($body, $status, ['Cache-Control' => 'no-store, private']);
         $answer->prepare($request); // Sets the protocol version, and removes the body for HEAD.
         $release = is_file($this->releaseFile) ? trim(file_get_contents($this->releaseFile)) : '';
-        if (preg_match('/^[a-f0-9]{40}-\d{14}-[a-f0-9]{8}$/D', $release)) {
+        if (preg_match('/^[a-f0-9]{40}-[0-9]{14}-[a-f0-9]{8}$/D', $release)) {
             $answer->headers->set('X-Release-Id', $release);
+        }
+        $wait = $response->headers->get('Retry-After', '');
+        if (Problem::TooManyAttempts->status() === $status && preg_match('/^[0-9]{1,5}$/D', $wait)) {
+            $answer->headers->set('Retry-After', $wait);
+        }
+        foreach ($response->headers->getCookies() as $cookie) {
+            if (self::SESSION_COOKIE === $cookie->getName()) {
+                $answer->headers->setCookie($cookie);
+            }
         }
         $event->setResponse($answer);
     }

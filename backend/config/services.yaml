@@ -6,3 +6,8 @@ services:
     App\:
         resource: ../src/
         exclude: ../src/Kernel.php
+
+    # Symfony's own one uses a key that changes with the code, so each release would start it from zero.
+    app.sign_in_limit:
+        class: Symfony\Component\Security\Http\RateLimiter\DefaultLoginRateLimiter
+        arguments: ['@limiter.sign_in_visitor', '@limiter.sign_in_address', '%kernel.secret%']

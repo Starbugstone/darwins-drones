@@ -214,6 +214,8 @@ If the repository becomes private, the host will need a read-only deploy key.
 
 There is no Node, database, PHP web application or environment file.
 
+The [server for the monthly challenge](../backend/README.md) isn't part of any release yet. It will need a database and a private settings file on each site. To prepare one, follow [Set up a new server](../backend/README.md#set-up-a-new-server) and its template, [.env.example](../backend/.env.example). Neither changes what the site serves today.
+
 ## Health check
 
 Two read-only `GET` requests over HTTPS with a valid certificate. They change nothing and need no login.
