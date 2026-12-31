@@ -160,7 +160,7 @@ header > img { width: min(56%, 15rem); height: auto; }
 .end { display: flex; flex-wrap: wrap; justify-content: center; gap: .8rem; }
 section .end { justify-content: flex-start; }
 :where(.learn) :deep(:where(.go, .ghost)) { display: inline-flex; align-items: center; justify-content: center; min-height: 3.1rem; padding: .5em 1.2em; border-radius: .6rem; font-weight: 800; line-height: 1.2; text-decoration: none; }
-:where(.learn) :deep(:where(.go)) { border: 0; background: linear-gradient(#ffdf8d, #ffbd4a); box-shadow: 0 4px #b06a1c, inset 0 1px #fff3cf; }
+:where(.learn) :deep(:where(.go)) { border: 0 solid transparent; background: linear-gradient(#ffdf8d, #ffbd4a); box-shadow: 0 4px #b06a1c, inset 0 1px #fff3cf; }
 :where(.learn) :deep(:where(.ghost)) { border: 1px solid #4d6a93; background: #0f2242; color: white; }
 :where(.learn) :deep(:where(.ghost:hover)) { background: #1a3764; }
 nav { max-width: 72rem; margin: auto; padding: 0 1rem 1rem; }
@@ -217,6 +217,7 @@ section > :deep(p) { max-width: 70rem; padding-right: max(0px, calc(100% - 62ch)
   .words { grid-template-columns: 1fr 1fr; column-gap: 2rem; }
 }
 @media (forced-colors: active) {
+  .learn :deep(.go) { border-width: 1px; }
   .paper, .learn :deep(.keys i) { forced-color-adjust: none; }
   .learn :deep(.seg [aria-pressed=true]) { text-decoration: underline; }
 }

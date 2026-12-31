@@ -57,6 +57,8 @@ watch([row, () => props.lang, () => playing.value ? undefined : thought.value], 
 // Speak a row when the player opens it. The slider moves the text too often to read it out each time.
 const spoken = ref('')
 watch(row, () => { spoken.value = told.value })
+// An old text must not stay beside the new one. Emptying it says nothing.
+watch([() => props.lang, at], () => { spoken.value = '' })
 
 const flight = ref<HTMLCanvasElement>()
 useCanvas(flight, () => 250, () => [thought.value, look.value, props.lang], (context, width) => {
@@ -83,7 +85,7 @@ const pitch = 102
 const network = ref<HTMLCanvasElement>()
 const weight = (name: string) => blocks.find(block => block.name === name)!.w
 const starts = [weight('encoder'), weight('candidate'), weight('decoder'), weight('output')]
-useCanvas(network, () => pitch * 4 + 62, () => [thought.value, props.lesson], (context, width) => {
+useCanvas(network, () => pitch * 4 + 62, () => [thought.value, props.lesson], (context, width, colours) => {
   const { inputs, encoder, memory, decoder } = thought.value
   const layers = [inputs, encoder, memory, decoder, power.value]
   const x = layers.map((values, k) => values.map((_, i) => k === 4 ? width * (i + .5) / 4 : 12 + (width - (k === 2 ? 52 : 24)) * (i + .5) / values.length))
@@ -138,9 +140,10 @@ useCanvas(network, () => pitch * 4 + 62, () => [thought.value, props.lesson], (c
     for (const [a, b] of [[1, 0], [0, -.8], [0, -.35], [-1, -.35], [-1, .35], [0, .35], [0, .8]] as const) context.lineTo(a * size, b * size)
     context.fill()
     context.restore()
-    context.fillStyle = 'white'
+    const text = percent.value.format(value)
+    context.fillStyle = colours('color')
     context.font = `800 ${textSize(.81)}px Manrope, sans-serif`
-    context.fillText(percent.value.format(value), x[4]![i]! + 2, y[4]! + 7)
+    context.fillText(text, Math.min(x[4]![i]! + 2, width - context.measureText(text).width), y[4]! + 7)
   })
 })
 </script>

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 const part = (page, id) => page.getByTestId(id)
 const activate = (control, fr) => fr ? control.tap() : control.press('Enter')
 
-// Every picture must hold more than its background. A canvas that misses its size stays empty.
+// Every picture must be drawn. A canvas that misses its size stays empty.
 async function painted(page, flights) {
   await page.waitForFunction(flights => {
     const all = [...document.querySelectorAll('.learn canvas')]
