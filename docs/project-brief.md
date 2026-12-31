@@ -81,7 +81,7 @@ Months can have themes. Later updates can introduce obstacles and events. Player
 
 Use separate seed ranges for training, validation, and official races. The training generator accepts only training seeds, including on resume. Official seeds stay on the server permanently. The client never receives, displays, or uses them. Keep official course data out of practice tools, downloadable saves, and client-side race simulation.
 
-Players get five submissions per UTC day. The best result counts. A checkpoint replay shows their drone against their previous best, with time gaps and health at each gate. The visual uses evenly spaced markers independent of the hidden course. After the month closes, every player can see the real course, and full official replays unlock. See [the championship rules](monthly-championship.md) for ranking, incomplete flights, and replay visibility.
+Players get five submissions per UTC day, and keep [one saved run per month](monthly-championship.md#one-saved-run-per-player). If a new attempt does better, the game asks before it replaces that run. A checkpoint replay shows their drone against their saved run, with time gaps and health at each gate. They can also watch the [top 10](monthly-championship.md#the-top-10). The visual uses evenly spaced markers independent of the hidden course. After the month closes, every player can see the real course, and full official replays unlock. See [the championship rules](monthly-championship.md) for ranking, incomplete flights, and replay visibility.
 
 ## Drone choice and training styles
 
@@ -386,7 +386,7 @@ The invitations in **Results**, **Record**, and **Bot** say that accounts aren't
 | --- | --- |
 | Players | Find and view accounts, and manage them. For example, block or unblock an account, end its sessions, replace a name on the board, or delete the account. |
 | Players' bots | View the bots that the server holds for a player, with their progress and entries, and manage them. For example, take an entry out of the results, or remove a bot, which keeps its past results. |
-| Real challenge map | See the month's real cave, and how far each entry got in it, at any time during the month |
+| Real challenge map | Watch the top 10 and any single bot in the month's real cave, at any time during the month |
 
 The section needs accounts. The bots area also needs bots saved on the server, and the map needs official entries. A guest's bots exist only in that player's browser, so the admin can't see them.
 
