@@ -21,7 +21,7 @@ import {
   artwork, checkBar, checkDisplayPreferences, checkSceneClip, filled, forcedBars, forcedColors, graphicsMenu, observeRenderer,
   observePuffs, observeScenery, sceneClip, surfaceState,
 } from './graphics.mjs'
-import { learnPage } from './learn.mjs'
+import { backToBrain, learnPage } from './learn.mjs'
 import { checkElapsedReward, checkRewardFields, clipboardOptions, elapsedEditor, testRewards } from './rewards.mjs'
 import {
   checkChoices, checkFinishCount, checkLength, checkPausedReplay, checkPlan, checkRecordings, chooseLength, countOf, customChoices,
@@ -3614,10 +3614,11 @@ async function journey(page, run) {
   await inspectBrain(page, run, next, random, true)
   await learnPage(page, run, next, random, 'previous')
   await shot(page, run, 'how-pip-learns')
+  await backToBrain(page, run)
   if (run.fr) await deniedStorage(page, run, next)
   if (!run.fallback) await refusedStorage(page, run, next)
   await soundRemembered(page, run)
-  assert.equal(run.workerStarts, run.jobs.length + run.inspections.length + run.lessons, 'Unexpected worker launch')
+  assert.equal(run.workerStarts, run.jobs.length + run.inspections.length + run.lessonWorkers, 'Unexpected worker launch')
   // A page that had to save by itself starts no more save workers, so this also proves that they work here.
   run.saveWorkers = saveWorkers(page.context())
   assert(run.saveWorkers >= run.jobs.length, 'The game saves on the page instead of in a worker')

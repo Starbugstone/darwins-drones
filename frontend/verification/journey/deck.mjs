@@ -507,7 +507,7 @@ export async function doubleTaps(page, run) {
   const section = await sections.evaluateAll(all => all.findIndex(part => part.ariaPressed === 'true'))
   // The course that the game starts with. The parts of a custom one push the goals far below the button.
   await page.locator('.sheet:visible input[value="chamber"]').check()
-  const results = await aim('results', [430, 932], page.locator('.sheet:visible a'))
+  const results = await aim('results', [430, 932], page.locator('.sheet a:visible'))
   const { target, size } = await aim('choose', [360, 740], goals)
   // A tap on the goal that is already chosen changes nothing, so another one is chosen first if a goal lies there. Then a reward is set by hand.
   await goals.nth(target.goal ? 0 : 1).tap()

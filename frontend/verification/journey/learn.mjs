@@ -75,7 +75,13 @@ export async function learnPage(page, run, bot, job, kind) {
   }))
   assert(fit.wide <= 0, 'How Pip learns overflows the page')
   assert.deepEqual(fit.small, [], 'Controls under 44 px')
-  // The page read the save in a worker of its own. That reply is not for the next Brain check.
+}
+
+// The player follows the page's own link back. Brain then reads the save again.
+export async function backToBrain(page, run) {
+  await activate(page.locator('.learn header a[href="#/bot"]'), run.fr)
+  await part(page, 'network-identity').waitFor()
+  // The page and Brain each read the save in a worker. Those replies are not for the next Brain check.
   await page.evaluate(() => { delete window.journeyWinner })
-  run.lessons = (run.lessons ?? 0) + 1
+  run.lessonWorkers = (run.lessonWorkers ?? 0) + 2
 }
