@@ -8,6 +8,8 @@ const props = defineProps<{
   access: Access
   /** The turntable is running, so there is somewhere to try things on. */
   live: boolean
+  /** It's on its way. The buttons that need it keep their room until then. */
+  coming?: boolean
   trying?: string
 }>()
 defineEmits<{ tryOn: [value?: string] }>()
@@ -70,7 +72,7 @@ const cards = computed(() => rewards.map(reward => {
     <h2 :id class="dw-label">
       <svg class="dw-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z" /></svg>{{ t.title }}
     </h2>
-    <p class="dw-note">{{ t.note[standing] }}<template v-if="live && cards.some(card => card.state !== 'owned')">{{ ' ' + t.only }}</template></p>
+    <p class="dw-note">{{ t.note[standing] }}<template v-if="(live || coming) && cards.some(card => card.state !== 'owned')">{{ ' ' + t.only }}</template></p>
     <ul>
       <li v-for="card in cards" :key="card.value" :data-testid="'reward-' + card.value" :data-state="card.state">
         <span class="dw-picture">
@@ -79,7 +81,7 @@ const cards = computed(() => rewards.map(reward => {
           <svg v-if="card.state !== 'owned'" class="dw-icon dw-lock" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3" /></svg>
         </span>
         <div><strong>{{ card.name }}</strong><small><b>{{ card.kind }}</b><template v-if="card.detail">. {{ card.detail }}</template></small></div>
-        <button v-if="live && card.state !== 'owned'" type="button" :data-testid="'try-' + card.value"
+        <button v-if="(live || coming) && card.state !== 'owned'" type="button" :class="{ 'dw-coming': !live }" :data-testid="'try-' + card.value"
           @click="$emit('tryOn', trying === card.value ? undefined : card.value)">
           {{ trying === card.value ? t.off : t.on }}<span class="dw-sr">{{ ' ' + card.name }}</span>
         </button>

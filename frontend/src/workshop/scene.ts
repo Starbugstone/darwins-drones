@@ -1,13 +1,14 @@
 import {
-  BufferGeometry, Color, DirectionalLight, DoubleSide, Float32BufferAttribute, Group, Matrix4, Mesh, MeshBasicMaterial,
-  NeutralToneMapping, PerspectiveCamera, Plane, PlaneGeometry, PMREMGenerator, PointLight, Points, Scene, TorusGeometry, Vector3, Vector4,
-  WebGLRenderer, type Object3D,
+  BackSide, BufferGeometry, Color, DirectionalLight, DoubleSide, Float32BufferAttribute, Group, Matrix4, Mesh, MeshBasicMaterial,
+  MeshDepthMaterial, NeutralToneMapping, PerspectiveCamera, Plane, PlaneGeometry, PMREMGenerator, PointLight, Points, Scene, TorusGeometry,
+  Vector3, Vector4, WebGLRenderer, WebGLRenderTarget, type Object3D,
 } from 'three'
 import { angles, clay, oval, type Finish, type Paint, type Part } from './clay'
 import { bent, createBurst, createFinishes, createGlow, createMotes, type Flex } from './finishes'
 import { outfit } from './outfits'
 import { ease, type Pose } from './performance'
-import { faceSlope, nearHead, paint, sculptPip, skeleton, type Joint, type Piece } from './sculpt'
+import { faceSlope, nearHead, paint, sculptors, skeleton, type Joint, type Piece } from './sculpt'
+import { pacer, type Pacer } from './steps'
 
 const ground = -3.95, perch = .02
 
@@ -97,15 +98,28 @@ function release(gl: WebGL2RenderingContext, renderer?: WebGLRenderer) {
   }
 }
 
-/** Undefined when this browser can't draw in 3D. The flat portrait stays. */
-export function createScene(canvas: HTMLCanvasElement) {
+export interface Plan {
+  look: { palette: string; accessory: string }
+  /** Without the extras, for a device that was too slow for them before. */
+  light?: boolean
+  /** False once nobody waits for the scene any more. The work then stops. */
+  wanted(): boolean
+}
+
+/** Builds her stage in steps, so the page keeps answering. What it draws with is
+ * ready by the end. Undefined when this browser can't draw in 3D, or when the
+ * scene is no longer wanted. The flat portrait stays. */
+export async function createScene(canvas: HTMLCanvasElement, plan: Plan) {
   let gl: WebGL2RenderingContext | null = null
   let renderer: WebGLRenderer | undefined
   try {
     gl = canvas.getContext('webgl2', { alpha: true, antialias: true, powerPreference: 'low-power' })
     if (!gl) return
     renderer = new WebGLRenderer({ canvas, context: gl, alpha: true, antialias: true })
-    return build(gl, renderer)
+    // Three asks each shader for its log, and the page would freeze until it is
+    // compiled. The pacer checks them once they are ready.
+    renderer.debug.checkShaderErrors = false
+    return await build(gl, renderer, plan, pacer(gl, renderer, plan.wanted))
   } catch {
     try {
       if (gl) release(gl, renderer)
@@ -115,23 +129,37 @@ export function createScene(canvas: HTMLCanvasElement) {
   }
 }
 
-function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer) {
+/** The softboxes as her finishes reflect them. The generator makes its shaders
+ * just before it draws with them, so a first round only has them compiled. */
+async function reflect(renderer: WebGLRenderer, { done }: Pacer) {
+  let drawing = false
+  const stand = new Proxy(renderer, { get: (real, name) => Reflect.get(real, name === 'render' && !drawing ? 'compile' : name) })
+  const prefilter = new PMREMGenerator(stand), room = studio()
+  prefilter.fromScene(room, .035).dispose()
+  await done()
+  drawing = true
+  const reflections = prefilter.fromScene(room, .035)
+  await done()
+  prefilter.dispose()
+  strip(room)
+  return reflections
+}
+
+async function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer, { look, light }: Plan, pace: Pacer) {
   renderer.setClearColor(0, 0)
   renderer.toneMapping = NeutralToneMapping
   renderer.toneMappingExposure = 1.02
-  renderer.shadowMap.enabled = true
+  renderer.shadowMap.enabled = !light
 
   const scene = new Scene(), camera = new PerspectiveCamera(24, 1, 4, 60)
   const finishes = createFinishes()
-  const prefilter = new PMREMGenerator(renderer), room = studio()
-  const reflections = prefilter.fromScene(room, .035)
+  await pace.step()
+  const reflections = await reflect(renderer, pace)
   finishes.light(reflections.texture)
-  prefilter.dispose()
-  strip(room)
 
   const key = new DirectionalLight(0xfff0d2, 1.9)
   key.position.set(-5, 9, 8)
-  key.castShadow = true
+  key.castShadow = !light
   key.shadow.mapSize.set(1024, 1024)
   key.shadow.radius = 5
   key.shadow.bias = -.0006
@@ -174,8 +202,25 @@ function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer) {
       return { joint, mesh }
     })
   }
-  const sculpture = sculptPip()
-  for (const { joint, mesh } of sculpture.flatMap(assemble)) joints[joint].add(mesh)
+  /** Has the shaders of new materials compiled. Three would do that when it first draws with them. */
+  const compiled = new Set<unknown>()
+  async function compile(items: (Mesh | Points)[]) {
+    for (const item of items) {
+      if (compiled.has(item.material)) continue
+      compiled.add(item.material)
+      renderer.compile(item, camera, scene)
+      await pace.step()
+    }
+  }
+  const sculpture: Piece[] = []
+  for (const sculpt of sculptors) {
+    await pace.step()
+    const pieces = sculpt()
+    sculpture.push(...pieces)
+    const made = pieces.flatMap(assemble)
+    for (const { joint, mesh } of made) joints[joint].add(mesh)
+    await compile(made.map(({ mesh }) => mesh))
+  }
   // Enough points of each ear to know how high it reaches.
   const ears = (['earL', 'earR'] as const).map(joint => {
     const { positions: at, along } = sculpture.find(piece => piece.joint === joint)!.parts.get('coat')!
@@ -396,8 +441,36 @@ function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer) {
     burst.uniforms.size.value = motes.uniforms.size.value = 1.1 * height * density / (2 * Math.tan(camera.fov * Math.PI / 360))
   }
 
+  await pace.step()
+  dress(look, false)
+  await pace.step()
+  const everything: (Mesh | Points)[] = []
+  scene.traverse(item => { if (item instanceof Mesh || item instanceof Points) everything.push(item) })
+  await compile(everything)
+  // Three makes a shader for the shadows by itself. This one is the same, so three finds it ready.
+  const shade = new MeshDepthMaterial({ side: BackSide }), print = new WebGLRenderTarget(1, 1)
+  renderer.setRenderTarget(print)
+  renderer.compile(new Mesh(everything[0].geometry, shade), camera, scene)
+  renderer.setRenderTarget(null)
+  await pace.done()
+  // The graphics card finishes a shader when it first draws with it. That can
+  // take long, so each one gets its turn on a tiny picture that nobody sees.
+  resize(16, 16, 1, false)
+  const shown = everything.map(item => item.visible)
+  for (const item of new Map(everything.map(item => [item.material, item])).values()) {
+    for (const other of everything) other.visible = other === item
+    renderer.render(scene, camera)
+    await pace.done()
+  }
+  everything.forEach((item, i) => { item.visible = shown[i] })
+  shade.dispose()
+  print.dispose()
+
   return {
+    canvas: renderer.domElement,
     dress, advance, pose, resize,
+    /** Resolves once the picture just drawn is there to be shown. */
+    drawn: pace.done,
     render() { renderer.render(scene, camera) },
     /** A copy of the picture just drawn. Later the canvas may be empty again. */
     still() {
@@ -414,9 +487,14 @@ function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer) {
       const spot = joints.head.getWorldPosition(new Vector3()).add(new Vector3(0, 1.3, 0)).project(camera)
       return { x: (spot.x + 1) / 2, y: (1 - spot.y) / 2 }
     },
-    lighten() {
+    /** Drops the extras for a slow device. Her finishes need other shaders then.
+     * Drawing before it resolves would freeze the page until they are there. */
+    async lighten() {
       renderer.shadowMap.enabled = false
       key.castShadow = false
+      compiled.clear()
+      await compile(everything)
+      await pace.done()
     },
     dispose() {
       strip(scene)
@@ -438,4 +516,4 @@ function strip(root: Object3D) {
   })
 }
 
-export type WorkshopScene = NonNullable<ReturnType<typeof createScene>>
+export type WorkshopScene = NonNullable<Awaited<ReturnType<typeof createScene>>>

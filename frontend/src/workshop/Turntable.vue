@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, useId, watch } from 'vue'
+import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, useId, watch } from 'vue'
 import Icon from '../components/Icon.vue'
 import type { Lang, WorkshopPlaces } from '../guest'
 import { useSpeaker } from '../sound/speaker'
 import { soundWords } from '../sound/words'
 import { performer, reactionTo, type Outfit } from './performance'
-import { createScene, type WorkshopScene } from './scene'
+import type { WorkshopScene } from './scene'
 import { readSettings, saveSettings } from './settings'
+import { openStage } from './stages'
 import { turntable, type View } from './turntable'
 import { createVoice } from './voice'
 
@@ -16,6 +17,8 @@ const props = defineProps<{
   lang: Lang
   reduced: boolean
   use2d: boolean
+  /** 3D is on its way. Her buttons then keep their room, so nothing jumps when it arrives. */
+  coming: boolean
 }>()
 const emit = defineEmits<{
   /** True while her 3D stage is on show, also as the picture that stands in
@@ -54,7 +57,13 @@ const stand = turntable()
 const voice = createVoice()
 let pip = performer(voice)
 let scene: WorkshopScene | undefined
+/** The stage being built. The work stops as soon as this names another one, or none. */
+let making: object | undefined
+/** The stage that gets its simpler shaders. It keeps its last picture until they are ready. */
+let changing: WorkshopScene | undefined
 let stage: { width: number; height: number } | undefined
+/** The size of her last picture. */
+let sized = ''
 let open = true, onScreen = true
 let frame = 0, last = 0, busy = false, flung = false
 let load = 16, light = false
@@ -66,35 +75,49 @@ function tell(on?: boolean) {
   if (on !== told) emit('live', told = on)
 }
 
-function start() {
-  if (scene || props.use2d || !open || !host.value) return
-  // A canvas never gets a second context, so each start brings its own.
-  const canvas = document.createElement('canvas')
-  const made = createScene(canvas)
-  if (!made) return stop(true)
-  canvas.addEventListener('webglcontextlost', () => { if (scene === made) stop(true) })
-  scene = made
-  load = 16
+/** Builds her stage while the player already uses the page. Until it's ready
+ * they see her flat portrait, or the picture of her that stayed. */
+async function start() {
+  if (scene || making || props.use2d || !open || document.hidden) return
+  const mine = making = {}, wanted = () => making === mine
   // Behind her picture she comes back as she was. Otherwise she starts afresh.
-  if (!live.value) {
-    pip = performer(voice)
-    light = false
-  } else if (light) scene.lighten()
-  scene.dress(props.outfit, false)
-  host.value.replaceChildren(canvas)
+  if (!live.value) light = false
+  let { outfit } = props
+  const made = await openStage({ look: outfit, light, wanted }, stage => {
+    if (!live.value) pip = performer(voice)
+    outfit = props.outfit
+    stage.dress(outfit, false)
+    const { clientWidth: width, clientHeight: height } = props.places.scene
+    sized = ''
+    size(width, height, false, stage)
+  })
+  if (!wanted()) return made?.dispose()
+  if (!made) return stop(true)
+  made.canvas.addEventListener('webglcontextlost', lost)
+  scene = made
+  making = undefined
+  load = 16
+  if (outfit !== props.outfit) {
+    scene.dress(props.outfit, false)
+    draw(0)
+  }
+  host.value!.replaceChildren(scene.canvas)
   tell(true)
+  // Her place takes its final size with the stage in it.
+  await nextTick()
   fit()
   wake()
 }
-
-/** Lets the page appear before the work starts. */
-function afterPaint(work: () => void) { requestAnimationFrame(() => setTimeout(work)) }
+function lost({ target }: Event) { if (target === scene?.canvas) stop(true) }
 
 // While the player is on another page, only a picture of her stays. A phone
 // needs the memory for the flights, and allows few WebGL contexts at a time.
 function leave() {
-  if (open || !scene) return
+  // Without her simpler shaders her picture would freeze the page. She leaves once they are ready.
+  if (open || !scene || changing === scene) return
   scene.dress(props.outfit, false)
+  // The canvas may be empty since the browser last showed it.
+  sized = ''
   if (stage) size(stage.width, stage.height)
   const picture = stage && scene.still()
   if (!picture) return stop()
@@ -104,13 +127,17 @@ function leave() {
   old.dispose()
 }
 
-// The flat portrait takes over. Her voice still answers each change.
-function stop(failed = false) {
-  const old = scene
-  scene = undefined
+/** The flat portrait takes over. Her voice still answers each change. */
+function flat(failed = false) {
   rest()
   host.value?.replaceChildren()
   tell(failed ? false : undefined)
+}
+
+function stop(failed = false) {
+  const old = scene
+  scene = making = undefined
+  flat(failed)
   old?.dispose()
 }
 
@@ -131,15 +158,18 @@ function fit() {
   size(width, height, badge)
 }
 
-function size(width: number, height: number, badge = false) {
-  if (!scene) return
-  scene.resize(width, height, light ? 1 : Math.min(2, window.devicePixelRatio), badge)
+const density = () => light ? 1 : Math.min(2, window.devicePixelRatio)
+function size(width: number, height: number, badge = false, on = scene) {
+  const next = [width, height, density(), badge].join()
+  if (!on || changing === on || next === sized) return
+  sized = next
+  on.resize(width, height, density(), badge)
   // Resizing clears the canvas. Draw before the browser shows it.
-  draw(0)
+  draw(0, on)
 }
 
-function draw(ms: number) {
-  if (!scene) return
+function draw(ms: number, on = scene) {
+  if (!on) return
   stand.advance(ms)
   if (flung && Math.abs(stand.spin) < 140) {
     flung = false
@@ -148,9 +178,9 @@ function draw(ms: number) {
   const { expression: resting, accessory } = props.outfit
   const look = gaze && performance.now() < gaze.until ? gaze : undefined
   const pose = pip.advance(ms, { resting, accessory, yaw: stand.yaw, spin: stand.spin, look, animated: animated.value })
-  busy = scene.advance(animated.value ? ms : 0, pose) || !!pip.doing
-  scene.pose(pose, stand.yaw, stand.pitch)
-  scene.render()
+  busy = on.advance(animated.value ? ms : 0, pose) || !!pip.doing
+  on.pose(pose, stand.yaw, stand.pitch)
+  on.render()
   facing.value = stand.facing()
 }
 
@@ -165,7 +195,7 @@ function tick(now: number) {
 }
 
 function wake() {
-  if (!frame && scene && open && onScreen && !document.hidden) frame = requestAnimationFrame(tick)
+  if (!frame && scene && changing !== scene && open && onScreen && !document.hidden) frame = requestAnimationFrame(tick)
 }
 
 // Well under 30 frames a second. Drop the extras first, then stand still.
@@ -177,9 +207,17 @@ function pace(ms: number) {
   if (light) paused.value = true
   else {
     light = true
-    scene?.lighten()
-    fit()
+    void lighten()
   }
+}
+async function lighten() {
+  const slow = changing = scene
+  await slow?.lighten().catch(() => {})
+  if (changing === slow) changing = undefined
+  if (scene !== slow) return
+  if (!open) return leave()
+  fit()
+  wake()
 }
 
 function lookAt(x: number, y: number, ms = Infinity) {
@@ -279,7 +317,7 @@ function toggleSound() {
 watch(() => props.outfit, (outfit, before) => {
   const { reaction, accessory } = outfit
   // The picture that stands in for her scene has the old look. The flat portrait has the new one.
-  if (!scene && live.value && reactionTo(before, outfit)) stop()
+  if (!scene && live.value && reactionTo(before, outfit)) flat()
   scene?.dress(outfit, animated.value && !!reaction)
   if (reaction) {
     pip.react(reaction, animated.value && live.value)
@@ -292,7 +330,7 @@ watch(animated, moving => {
   if (!moving) scene?.dress(props.outfit, false)
   wake()
 })
-watch(() => props.use2d, flat => flat ? stop() : start())
+watch(() => props.use2d, use2d => { use2d ? stop() : void start() })
 
 const listening = new AbortController()
 let sizes: ResizeObserver | undefined, sight: IntersectionObserver | undefined
@@ -311,8 +349,9 @@ onMounted(() => {
     lookAt(left + width / 2, top + height / 2, 1400)
   }, options)
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) return
-    start()
+    // The browser may take an unfinished stage back while nobody looks.
+    if (document.hidden) return void (making = undefined)
+    void start()
     wake()
   }, options)
   sizes = new ResizeObserver(fit)
@@ -322,20 +361,22 @@ onMounted(() => {
   })
   sizes.observe(props.places.portrait)
   sight.observe(props.places.portrait)
-  afterPaint(start)
+  void start()
 })
 onActivated(() => {
   open = true
   wake()
   // After an earlier failure she gets another try, and nobody knows yet how it ends.
   if (!live.value) tell()
-  afterPaint(start)
+  void start()
 })
 onDeactivated(() => {
   open = false
+  making = undefined
   voice.hush()
   rest()
-  afterPaint(leave)
+  // The next page appears first.
+  requestAnimationFrame(() => setTimeout(leave))
 })
 onBeforeUnmount(() => {
   open = false
@@ -358,10 +399,10 @@ onBeforeUnmount(() => {
   </Teleport>
   <Teleport :to="places.controls">
     <div class="dw-tools">
-      <div v-if="live" class="dw-views" role="group" :aria-label="t.angle">
+      <div v-if="live || coming" class="dw-views" :class="{ 'dw-coming': !live }" role="group" :aria-label="t.angle">
         <button v-for="{ key, to, on } in views" :key="key" type="button" :aria-pressed="on" :data-testid="'view-' + key" @click="show(to)">{{ t[key] }}</button>
       </div>
-      <button v-if="live && moves" type="button" :aria-pressed="paused" data-testid="workshop-pause" @click="togglePause">
+      <button v-if="(live || coming) && moves" type="button" :class="{ 'dw-coming': !live }" :aria-pressed="paused" data-testid="workshop-pause" @click="togglePause">
         <Icon name="pause" />{{ t.pause }}
       </button>
       <button type="button" :aria-pressed="speaker.lit" :data-speaker="speaker.status" :title="sound.title" data-testid="workshop-sound" @click="toggleSound">

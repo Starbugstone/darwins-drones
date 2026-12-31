@@ -39,7 +39,8 @@ const scenes: ReturnType<typeof scene>[] = []
 function scene(canvas: Item) {
   return {
     canvas, dress: vi.fn(), advance: vi.fn(() => false), pose: vi.fn((_pose: Pose, _yaw: number, _pitch: number) => {}),
-    resize: vi.fn(), render: vi.fn(), face: () => ({ x: .5, y: .4 }), lighten: vi.fn(), dispose: vi.fn(),
+    resize: vi.fn(), render: vi.fn(), face: () => ({ x: .5, y: .4 }), lighten: vi.fn(async () => {}), dispose: vi.fn(),
+    drawn: vi.fn(async () => {}),
     still: vi.fn((): Item | undefined => new Item('canvas')),
   }
 }
@@ -71,10 +72,10 @@ beforeEach(() => {
     observe() {}
     disconnect() {}
   })
-  vi.mocked(createScene).mockImplementation(canvas => {
+  vi.mocked(createScene).mockImplementation(async canvas => {
     const made = scene(canvas as unknown as Item)
     scenes.push(made)
-    return made as unknown as ReturnType<typeof createScene>
+    return made as unknown as Awaited<ReturnType<typeof createScene>>
   })
   vi.mocked(createVoice).mockReturnValue(voice)
 })
@@ -93,11 +94,13 @@ function run(ms: number, step = 16) {
     for (const frame of due) frame(clock)
   }
 }
-/** The page has appeared, and what waited for that is done. */
-async function painted() {
+/** The page has appeared and runs smoothly, and what waited for that is done. */
+async function painted(count = 4) {
   await nextTick()
-  run(16)
-  await new Promise(done => setTimeout(done))
+  for (; count; count--) {
+    run(16)
+    await new Promise(done => setTimeout(done))
+  }
   await nextTick()
 }
 const nova: Look = { name: 'Nova', palette: 'mint', expression: 'smile', accessory: 'none' }
@@ -154,6 +157,11 @@ async function open(options: { access?: Access; reduced?: boolean; use2d?: boole
     async leave() { page.here = false; await painted() },
     async back() { page.here = true; await painted() },
   }
+}
+type Opened = Awaited<ReturnType<typeof open>>
+function hide(hidden: boolean) {
+  page.hidden = hidden
+  page.dispatchEvent(new Event('visibilitychange'))
 }
 const pointer = (type: string, x: number, y: number, timeStamp: number, extra = {}) =>
   ({ type, clientX: x, clientY: y, timeStamp, isPrimary: true, button: 0, pointerId: 1, ...extra })
@@ -585,6 +593,135 @@ it.each(['while she is away', 'as the page opens again'])('never shows her in an
   expect(view.lives).toEqual([true, undefined, true])
 })
 
+type Made = Awaited<ReturnType<typeof createScene>>
+/** Holds back the next stage. The page has appeared, and only the 3D is still on its way. */
+function slowly() {
+  let arrive!: (made?: Made) => void
+  vi.mocked(createScene).mockImplementationOnce(canvas => new Promise(done => {
+    arrive = done
+    scenes.push(scene(canvas as unknown as Item))
+  }))
+  return {
+    /** False once the work on it should stop. */
+    wanted: () => vi.mocked(createScene).mock.lastCall![1].wanted(),
+    async arrives(works = true) {
+      arrive(works ? scenes.at(-1) as unknown as Made : undefined)
+      await painted()
+    },
+  }
+}
+
+it('shows her flat portrait until the first picture of her stage is ready, and moves nothing then', async () => {
+  const stage = slowly(), view = await open()
+  const room = () => ['view-front', 'workshop-pause', 'try-scarf'].map(id => {
+    const button = view.get(id)
+    return [button, button.parent!].some(({ props }) => String(props.class).includes('dw-coming')) ? 'kept free' : 'shown'
+  })
+  const flat = () => {
+    expect(view.shown()).toBeUndefined()
+    expect(view.lives).toEqual([])
+    expect([...view.places.view.classes]).toEqual(['dw-stage'])
+    expect(room()).toEqual(['kept free', 'kept free', 'kept free'])
+  }
+  flat()
+  const [made] = scenes
+  let drawn!: () => void
+  made.drawn.mockReturnValueOnce(new Promise(done => { drawn = done }))
+  await stage.arrives()
+  // Drawn at her full size, but out of sight.
+  expect(made.resize.mock.calls).toEqual([[400, 400, 2, false]])
+  expect(made.render).toHaveBeenCalledTimes(1)
+  flat()
+  drawn()
+  for (let i = 0; i < 4; i++) await nextTick()
+  expect(view.shown()).toBe(made.canvas)
+  expect(view.lives).toEqual([true])
+  // Her flat portrait fades out over the stage.
+  expect([...view.places.view.classes]).toEqual(['dw-stage', 'dw-arriving', 'dw-live'])
+  expect(room()).toEqual(['shown', 'shown', 'shown'])
+  // The size was right, so she isn't drawn again before the next frame.
+  resized()
+  expect(made.render).toHaveBeenCalledTimes(1)
+  await new Promise(done => setTimeout(done, 320))
+  expect([...view.places.view.classes]).toEqual(['dw-stage', 'dw-live'])
+})
+
+it('swaps without a fade when the player wants less motion', async () => {
+  const view = await open({ reduced: true })
+  expect([...view.places.view.classes]).toEqual(['dw-stage', 'dw-live'])
+})
+
+it('answers a new look while her stage is built, and brings her in wearing it', async () => {
+  const stage = slowly(), view = await open(), orchid: Look = { ...nova, palette: 'orchid' }
+  view.context.onLook!(orchid, 'edit')
+  await nextTick()
+  expect(view.said()).toEqual(['giggle'])
+  expect(stage.wanted()).toBe(true)
+  // Another change comes while her first picture is drawn.
+  let drawn!: () => void
+  scenes[0].drawn.mockReturnValueOnce(new Promise(done => { drawn = done }))
+  await stage.arrives()
+  expect(scenes[0].dress).toHaveBeenLastCalledWith(expect.objectContaining(orchid), false)
+  view.context.onLook!({ ...orchid, accessory: 'crown' }, 'edit')
+  await nextTick()
+  drawn()
+  for (let i = 0; i < 4; i++) await nextTick()
+  expect(view.shown()).toBe(scenes[0].canvas)
+  expect(scenes[0].dress).toHaveBeenLastCalledWith(expect.objectContaining({ palette: 'orchid', accessory: 'crown' }), false)
+  expect(scenes[0].render.mock.invocationCallOrder.at(-1)).toBeGreaterThan(scenes[0].dress.mock.invocationCallOrder.at(-1)!)
+  expect(scenes).toHaveLength(1)
+})
+
+it('starts nothing for a player who opens and leaves five times in a row', async () => {
+  const view = await open({ use2d: true })
+  view.props.use2d = false
+  for (let i = 0; i < 5; i++) {
+    view.page.here = true
+    await painted(2)
+    view.page.here = false
+    await painted(1)
+  }
+  await painted()
+  expect(createScene).not.toHaveBeenCalled()
+  await view.back()
+  expect(scenes).toHaveLength(1)
+  expect(view.shown()).toBe(scenes[0].canvas)
+})
+
+it.each([
+  ['leaves', (view: Opened) => { view.page.here = false }, (view: Opened) => { view.page.here = true }],
+  ['chooses 2D', (view: Opened) => { view.props.use2d = true }, (view: Opened) => { view.props.use2d = false }],
+  ['looks at another tab', () => hide(true), () => hide(false)],
+])('stops building her stage when the player %s, and starts again when they return', async (_, go, comeBack) => {
+  const stage = slowly(), view = await open()
+  expect(stage.wanted()).toBe(true)
+  go(view)
+  await nextTick()
+  expect(stage.wanted()).toBe(false)
+  // A stage that comes too late is released, and never shown.
+  await stage.arrives()
+  expect(scenes[0].dispose).toHaveBeenCalledTimes(1)
+  expect(view.shown()).toBeUndefined()
+  expect(view.lives).toEqual([])
+  comeBack(view)
+  await painted()
+  expect(scenes).toHaveLength(2)
+  expect(view.shown()).toBe(scenes[1].canvas)
+  expect(view.lives).toEqual([true])
+})
+
+it('keeps her flat portrait when the browser takes the stage back before it is shown', async () => {
+  const stage = slowly(), view = await open()
+  scenes[0].drawn.mockRejectedValueOnce(new Error('lost'))
+  await stage.arrives()
+  expect(view.shown()).toBeUndefined()
+  expect(scenes[0].dispose).toHaveBeenCalledTimes(1)
+  expect(view.lives).toEqual([false])
+  // Nothing is on its way any more, so nothing keeps room for it.
+  expect([...view.places.view.classes]).toEqual([])
+  expect(view.by('view-front')).toBeUndefined()
+})
+
 it('reports a failure only once 3D has failed, never while it is built again', async () => {
   const view = await open()
   await view.leave()
@@ -603,7 +740,7 @@ it('reports a failure only once 3D has failed, never while it is built again', a
   // The next try has not begun, and could go either way.
   expect(scenes).toHaveLength(2)
   expect(view.lives).toEqual([true, false, undefined])
-  vi.mocked(createScene).mockReturnValueOnce(undefined)
+  vi.mocked(createScene).mockResolvedValueOnce(undefined)
   await painted()
   expect(view.lives).toEqual([true, false, undefined, false])
   await view.leave()
@@ -626,12 +763,13 @@ it('shows the flat portrait when there is no picture to keep, no 3D to return to
 
   await view.leave()
   expect(view.lives).toEqual([true, undefined, true])
-  vi.mocked(createScene).mockReturnValueOnce(undefined)
+  vi.mocked(createScene).mockResolvedValueOnce(undefined)
   await view.back()
   flat()
   expect(view.lives).toEqual([true, undefined, true, false])
 
   page.dispatchEvent(new Event('visibilitychange'))
+  await painted()
   await view.leave()
   view.props.use2d = true
   // The page hears of it as it opens, before anything is painted.
@@ -660,7 +798,7 @@ it('releases everything when it goes for good', async () => {
 })
 
 it('falls back to the flat portrait without WebGL, and still speaks', async () => {
-  vi.mocked(createScene).mockReturnValue(undefined)
+  vi.mocked(createScene).mockResolvedValue(undefined)
   const { places, context, said, by, get, lives } = await open()
   // The page has to know that 3D won't come, not only that it isn't there yet.
   expect(lives).toEqual([false])
@@ -679,8 +817,7 @@ it('swaps between 2D and 3D, and recovers after the graphics card drops the page
   expect(scenes).toHaveLength(0)
   expect(lives).toEqual([])
   props.use2d = false
-  await nextTick()
-  await nextTick()
+  await painted()
   expect(places.view.classes).toContain('dw-live')
   // The page passes this on to the display settings.
   expect(lives.at(-1)).toBe(true)
@@ -691,7 +828,7 @@ it('swaps between 2D and 3D, and recovers after the graphics card drops the page
   expect(lives.at(-1)).toBe(false)
   expect(scenes[0].dispose).toHaveBeenCalledTimes(1)
   page.dispatchEvent(new Event('visibilitychange'))
-  await nextTick()
+  await painted()
   expect(scenes).toHaveLength(2)
   // The first canvas reports its loss late. The new scene stays.
   scenes[0].canvas.dispatchEvent(new Event('webglcontextlost'))
@@ -722,11 +859,22 @@ it('fits the scene to her box, and leaves it alone while the box has no size', a
 })
 
 it('lightens the scene on a slow device, then pauses where the player can see it', async () => {
-  const { get, click, leave, back } = await open()
+  const view = await open(), { get, click, leave, back } = view
   run(16_000, 32)
   expect(scenes[0].lighten).not.toHaveBeenCalled()
+  let ready!: () => void
+  scenes[0].lighten.mockReturnValueOnce(new Promise<void>(done => { ready = done }))
   run(4000, 60)
   expect(scenes[0].lighten).toHaveBeenCalledTimes(1)
+  // Until its simpler shaders are ready, drawing would freeze the page. Her last picture stays.
+  expect(frames.size).toBe(0)
+  const drawn = scenes[0].render.mock.calls.length
+  resized()
+  await view.press('ArrowRight')
+  expect([frames.size, scenes[0].render.mock.calls.length]).toEqual([0, drawn])
+  ready()
+  await nextTick()
+  await nextTick()
   expect(scenes[0].resize).toHaveBeenLastCalledWith(400, 400, 1, false)
   run(8000, 60)
   await nextTick()
@@ -738,8 +886,23 @@ it('lightens the scene on a slow device, then pauses where the player can see it
   // The device is as slow after a visit elsewhere.
   await leave()
   await back()
-  expect(scenes[1].lighten).toHaveBeenCalledTimes(1)
+  expect(vi.mocked(createScene).mock.lastCall![1].light).toBe(true)
   expect(scenes[1].resize).toHaveBeenLastCalledWith(400, 400, 1, false)
+})
+
+it('swaps her stage for a picture only once its simpler shaders are ready', async () => {
+  const { leave } = await open()
+  let ready!: () => void
+  scenes[0].lighten.mockReturnValueOnce(new Promise<void>(done => { ready = done }))
+  run(20_000, 60)
+  expect(scenes[0].lighten).toHaveBeenCalledTimes(1)
+  const drawn = scenes[0].render.mock.calls.length
+  await leave()
+  expect([scenes[0].render.mock.calls.length, scenes[0].still.mock.calls.length]).toEqual([drawn, 0])
+  ready()
+  await nextTick()
+  await nextTick()
+  expect([scenes[0].still.mock.calls.length, scenes[0].dispose.mock.calls.length]).toEqual([1, 1])
 })
 
 it('puts a locked reward on show and takes it off with the bot, the account, the page or a choice', async () => {

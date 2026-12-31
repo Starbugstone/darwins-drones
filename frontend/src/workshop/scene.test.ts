@@ -4,6 +4,7 @@ import { bent, type Flex } from './finishes'
 import { outfit } from './outfits'
 import { performer, reactions, type ActName, type Pose, type Reaction } from './performance'
 import { createScene } from './scene'
+import { sculptors } from './sculpt'
 import { views } from './turntable'
 
 const drawn = vi.hoisted(() => ({}) as { scene: Scene; camera: Camera })
@@ -13,7 +14,11 @@ vi.mock('three', async original => {
     ...three,
     WebGLRenderer: class {
       shadowMap = {}
+      debug = {}
+      info = { programs: [] }
       setClearColor() {}
+      setRenderTarget() {}
+      compile() {}
       setPixelRatio() {}
       setSize() {}
       // The real one brings both up to date as well.
@@ -24,16 +29,18 @@ vi.mock('three', async original => {
       }
     },
     PMREMGenerator: class {
-      fromScene() { return { texture: new three.Texture() } }
+      fromScene() { return { texture: new three.Texture(), dispose() {} } }
       dispose() {}
     },
   }
 })
 
 const wearing = { palette: 'sunrise', accessory: 'none' }
-function open(size = 540, badge = false) {
-  const scene = createScene({ getContext: () => ({}) } as unknown as HTMLCanvasElement)!
-  scene.dress(wearing, false)
+const gl = { isContextLost: () => false, fenceSync: () => ({}), flush() {}, clientWaitSync: () => 1, deleteSync() {} }
+vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback) => setTimeout(() => run(performance.now())))
+async function open(size = 540, badge = false) {
+  const canvas = { getContext: () => gl } as unknown as HTMLCanvasElement
+  const scene = (await createScene(canvas, { look: wearing, wanted: () => true }))!
   scene.resize(size, size, 1, badge)
   return scene
 }
@@ -47,8 +54,35 @@ function meshes(root: Object3D) {
   return found
 }
 
-it.each([[0, 540], [45, 540], [200, 540], [0, 120]])('shows her whole stand at %s degrees on a stage of %s pixels', (yaw, size) => {
-  const scene = open(size)
+it('lets the page answer between any two parts of her while it builds them', async () => {
+  const order: string[] = [], real = [...sculptors], frame = requestAnimationFrame
+  // Each part takes longer than a step may.
+  let clock = 0
+  const time = vi.spyOn(performance, 'now').mockImplementation(() => clock)
+  real.forEach((sculpt, i) => {
+    sculptors[i] = () => {
+      order.push('part')
+      clock += 9
+      return sculpt()
+    }
+  })
+  vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback) => {
+    if (order.at(-1) === 'part') order.push('pause')
+    return frame(run)
+  })
+  try {
+    await open()
+  } finally {
+    sculptors.splice(0, Infinity, ...real)
+    vi.stubGlobal('requestAnimationFrame', frame)
+    time.mockRestore()
+  }
+  expect(real.length).toBeGreaterThan(5)
+  expect(order).toEqual(real.flatMap(() => ['part', 'pause']))
+})
+
+it.each([[0, 540], [45, 540], [200, 540], [0, 120]])('shows her whole stand at %s degrees on a stage of %s pixels', async (yaw, size) => {
+  const scene = await open(size)
   scene.pose(resting, yaw, 0)
   scene.render()
 
@@ -94,8 +128,8 @@ describe('her ears stay in the picture', () => {
   const angles: [number, number][] = [...Object.values(views).map(([yaw, pitch]): [number, number] => [yaw, pitch]),
     [90, -15], [135, -20], [225, -45], [270, 20], [315, 45], [90, 45]]
 
-  it.each(reactions)('through all of %s', name => {
-    const scene = open()
+  it.each(reactions)('through all of %s', async name => {
+    const scene = await open()
     scene.pose(resting, 0, 0)
     scene.render()
     const top = reach()
@@ -110,15 +144,15 @@ describe('her ears stay in the picture', () => {
     }
   })
 
-  it.each(Object.entries(views))('in the badge beside the phone form, seen from %s', (_, [yaw, pitch]) => {
-    const scene = open(80, true)
+  it.each(Object.entries(views))('in the badge beside the phone form, seen from %s', async (_, [yaw, pitch]) => {
+    const scene = await open(80, true)
     scene.pose(resting, yaw, pitch)
     scene.render()
     expect(reach(({ x, y }) => Math.max(Math.abs(x), y))()).toBeLessThan(.985)
   })
 
-  it('without moving her while she stands, or taking the hop out of her', () => {
-    const scene = open()
+  it('without moving her while she stands, or taking the hop out of her', async () => {
+    const scene = await open()
     scene.pose(resting, 0, 0)
     scene.render()
     const her = groups()[1], home = her.position.y
@@ -225,8 +259,8 @@ function* everyChange(): Generator<[doing: string, pose: Pose, ms: number]> {
 }
 
 /** Her parts in the scene, dressed and drawn at rest. */
-function dressed(accessory: string) {
-  const scene = open()
+async function dressed(accessory: string) {
+  const scene = await open()
   scene.dress({ ...wearing, accessory }, false)
   scene.pose(resting, 0, 0)
   scene.render()
@@ -242,8 +276,8 @@ function dressed(accessory: string) {
 }
 
 describe('her scarf', () => {
-  it.each(['none', 'scarf'])('lies round her neck and never passes through her (%s)', accessory => {
-    const { scene, joint, own, shape, cloth } = dressed(accessory)
+  it.each(['none', 'scarf'])('lies round her neck and never passes through her (%s)', async accessory => {
+    const { scene, joint, own, shape, cloth } = await dressed(accessory)
     const ears = ['earL', 'earR'].flatMap(name => own(name, 1))
     const solids = parts.map(shape)
     // The locked scarf takes the place of a hat.
@@ -290,8 +324,8 @@ describe('her scarf', () => {
     expect(through).toEqual({})
   }, 30_000)
 
-  it.each(['none', 'scarf'])('trails from the back of her neck, in sight from the front and inside the picture (%s)', accessory => {
-    const { scene, joint, own, cloth } = dressed(accessory)
+  it.each(['none', 'scarf'])('trails from the back of her neck, in sight from the front and inside the picture (%s)', async accessory => {
+    const { scene, joint, own, cloth } = await dressed(accessory)
     const toNeck = joint('wrap').matrixWorld.clone().invert()
     const spots = cloth.flatMap(({ part, flex, spots }) => spots.map(at => bent(at, flex, new Vector3()).applyMatrix4(part.matrixWorld)))
     const loose = spots.map(at => at.clone().applyMatrix4(toNeck)).filter(({ x, z }) => Math.hypot(x, z) > 1.35)
@@ -314,8 +348,8 @@ describe('her paws and their hover rings', () => {
   const arms = ['pawL', 'ringL', 'pawR', 'ringR']
   const bending = ['earL', 'earR', 'flutter', 'curl']
 
-  it.each([['in everything she does', everyPose], ['when one act cuts another short', everyChange]])('pass all the rest of her and stay in the picture %s', (_, poses) => {
-    const { scene, own, shape } = dressed('none')
+  it.each([['in everything she does', everyPose], ['when one act cuts another short', everyChange]])('pass all the rest of her and stay in the picture %s', async (_, poses) => {
+    const { scene, own, shape } = await dressed('none')
     const solids = [...parts, 'wrap', 'pin'].map(shape)
     // The paws are tried against her solid parts, and her bending parts against the paws.
     const moving = [...arms, ...bending].map(name => ({ name, samples: own(name, name.startsWith('ring') ? 9 : 19) }))

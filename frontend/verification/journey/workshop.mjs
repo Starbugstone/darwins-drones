@@ -100,9 +100,74 @@ async function previewLabel(page, at) {
   await label.waitFor({ state: 'detached' })
 }
 
+/** Runs in the page before the game. Notes each WebGL call for Pip's stage that
+ * would freeze the page: one that needs a shader which the browser hasn't said
+ * is ready, or that waits for the graphics card by itself. It counts calls, not
+ * time, so a slow computer gives the same answer as a fast one. */
+export function observePipStage() {
+  const seen = window.pipStageUse = { contexts: 0, shaders: 0, frozen: [] }
+  const stages = new WeakMap(), canvases = new WeakSet(), getContext = HTMLCanvasElement.prototype.getContext
+  HTMLCanvasElement.prototype.getContext = function (kind, wishes) {
+    const gl = getContext.call(this, kind, wishes)
+    // The flights have a context of their own, without this wish.
+    if (gl && kind === 'webgl2' && !stages.has(gl) && wishes?.powerPreference === 'low-power') {
+      stages.set(gl, { order: 0, finished: 0, linked: new WeakMap(), fences: new WeakMap() })
+      canvases.add(this)
+      seen.contexts++
+    }
+    return gl
+  }
+  const wrap = (name, note) => {
+    const own = WebGL2RenderingContext.prototype[name]
+    WebGL2RenderingContext.prototype[name] = function (...args) {
+      const stage = stages.get(this)
+      if (!stage) return own.apply(this, args)
+      const asked = note.before?.(stage, ...args)
+      if (asked) seen.frozen.push(name + ': ' + asked)
+      const answer = own.apply(this, args)
+      note.after?.(stage, answer, ...args)
+      return answer
+    }
+  }
+  const COMPLETION_STATUS = 0x91B1, ALREADY_SIGNALED = 0x911A, CONDITION_SATISFIED = 0x911C
+  const unready = ({ linked, finished }, shader) => shader && !(linked.get(shader) <= finished) && 'the shader was not ready'
+  wrap('linkProgram', { after: (stage, _, shader) => { seen.shaders++; stage.linked.set(shader, ++stage.order) } })
+  wrap('fenceSync', { after: (stage, fence) => { if (fence) stage.fences.set(fence, stage.order) } })
+  wrap('clientWaitSync', {
+    before: (_stage, _fence, _flags, wait) => wait > 0 && 'the page waited',
+    after(stage, answer, fence) {
+      if (answer === ALREADY_SIGNALED || answer === CONDITION_SATISFIED) stage.finished = Math.max(stage.finished, stage.fences.get(fence))
+    },
+  })
+  wrap('getProgramParameter', {
+    before: (stage, shader, name) => name !== COMPLETION_STATUS && unready(stage, shader),
+    after: (stage, answer, shader, name) => { if (name === COMPLETION_STATUS && answer) stage.linked.set(shader, 0) },
+  })
+  for (const name of ['useProgram', 'getProgramInfoLog', 'getActiveUniform', 'getActiveAttrib', 'getUniformLocation', 'getAttribLocation']) {
+    wrap(name, { before: unready })
+  }
+  for (const name of ['finish', 'readPixels', 'getError', 'getShaderInfoLog', 'getShaderParameter', 'getBufferSubData']) {
+    wrap(name, { before: () => 'the page waited' })
+  }
+  /** True while her stage is on show, and not a picture of it. */
+  window.pipStageShown = () => canvases.has(document.querySelector('.dw-canvas canvas, .pip-stage .live canvas'))
+}
+
+/** Pip's 3D stage must never freeze the page while it opens, in the Workshop and beside her cards. */
+export async function stageOpens(page) {
+  await page.waitForFunction(() => window.pipStageShown(), null, { timeout: 60_000 })
+  const use = await page.evaluate(() => window.pipStageUse)
+  assert.deepEqual(use.frozen, [], 'Opening Pip’s 3D stage freezes the page')
+  assert(use.shaders > 8, `Only ${use.shaders} shaders were seen, so this check no longer sees how Pip is drawn`)
+  return use
+}
+
 export async function workshopLayout(page, run, shot) {
   const { fr, fallback, viewport } = run
-  if (!fallback) await page.getByTestId('view-front').waitFor()
+  if (!fallback) {
+    await page.getByTestId('view-front').waitFor()
+    run.pipStageUse = { first: await stageOpens(page) }
+  }
   run.workshop = []
   for (const { name, width, height, stage, beside } of sizes) {
     await resize(page, { width, height })

@@ -21,6 +21,9 @@ defineExpose({ celebrate })
 const root = ref<HTMLElement>()
 const places = shallowRef<WorkshopPlaces>()
 const live = ref(false)
+/** Whether 3D worked the last time it was tried. */
+const works = ref(true), known = ref(false)
+const coming = computed(() => !known.value && works.value && !props.use2d)
 let mounted: ReturnType<typeof DDWorkshop.mount> | undefined
 
 const t = computed(() => props.lang === 'fr'
@@ -87,10 +90,25 @@ watch(() => [props.lang, props.large, props.reduced], () => {
 watch(access, () => mounted?.refresh(), { deep: true })
 watch(() => props.bot, () => tryOn())
 watch(live, on => { if (!on) tryOn() })
-watch([places, live, trying], () => {
-  places.value?.view.classList.toggle('dw-live', live.value)
-  places.value?.view.classList.toggle('dw-trying', !!trying.value)
+watch([places, live, coming, trying], () => {
+  const list = places.value?.view.classList
+  list?.toggle('dw-live', live.value)
+  list?.toggle('dw-stage', live.value || coming.value)
+  list?.toggle('dw-trying', !!trying.value)
 })
+/** Her 3D stage is on show, has failed, or is still on its way. */
+function stage(on?: boolean) {
+  // Her flat portrait stays a moment longer and fades out over the stage.
+  if (on && coming.value && !props.reduced) {
+    const { classList } = places.value!.view
+    classList.add('dw-arriving')
+    setTimeout(() => classList.remove('dw-arriving'), 300)
+  }
+  live.value = !!on
+  known.value = on !== undefined
+  works.value = on ?? works.value
+  emit('live', on)
+}
 </script>
 
 <template>
@@ -99,8 +117,8 @@ watch([places, live, trying], () => {
     <slot />
     <div ref="root" />
     <template v-if="places && outfit">
-      <Turntable :places :outfit :lang :reduced :use2d @live="live = !!$event; emit('live', $event)" />
-      <Teleport :to="places.rewards"><RewardShelf :lang :access :live :trying @try-on="show" /></Teleport>
+      <Turntable :places :outfit :lang :reduced :use2d :coming @live="stage" />
+      <Teleport :to="places.rewards"><RewardShelf :lang :access :live :coming :trying @try-on="show" /></Teleport>
       <Teleport :to="places.nameNote">{{ t.name }}</Teleport>
       <!-- What the page says about the bot, and its button to dress it. Both
            are about the saved look, so they wait while a reward is on trial. -->

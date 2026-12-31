@@ -11,7 +11,10 @@ export class Item extends EventTarget {
   clientWidth = 400
   clientHeight = 400
   classes = new Set<string>()
-  classList = { toggle: (name: string, on: boolean) => { this.classes[on ? 'add' : 'delete'](name) } }
+  classList = {
+    toggle: (name: string, on: boolean) => { this.classes[on ? 'add' : 'delete'](name) },
+    add: (name: string) => { this.classes.add(name) }, remove: (name: string) => { this.classes.delete(name) },
+  }
   setPointerCapture = vi.fn()
   scrollIntoView = vi.fn()
   scrollTo = vi.fn()

@@ -31,7 +31,7 @@ import {
 } from './routes.mjs'
 import { verticalCaves } from './vertical.mjs'
 import { observeSaves, onWorker, running, saveWorkers } from './workers.mjs'
-import { workshopLayout } from './workshop.mjs'
+import { observePipStage, workshopLayout } from './workshop.mjs'
 
 const [file, out, flag, ...extra] = process.argv.slice(2)
 const { PLAYWRIGHT_ROOT, CHROME_BIN, BUILD_REVISION } = process.env
@@ -3760,6 +3760,7 @@ async function scenario(id, fr, fallback) {
     await context.addInitScript(observeRoutes, offsets)
     await context.addInitScript(observeSound, clipAttacks())
     await context.addInitScript(observeSpeakers)
+    await context.addInitScript(observePipStage)
     page = await context.newPage()
     return storage
   }

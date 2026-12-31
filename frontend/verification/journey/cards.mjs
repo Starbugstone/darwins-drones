@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { asked, choice, compact, deck, nothingLost, panel, resize, settled } from './deck.mjs'
 import { running } from './workers.mjs'
+import { stageOpens } from './workshop.mjs'
 
 const wait = ms => new Promise(done => setTimeout(done, ms))
 const table = page => page.locator('.card-page')
@@ -95,6 +96,7 @@ async function chooseCards(page, run, picture) {
   if (small) await secondTap(page, run)
   await open(page, small)
   await page.getByRole('dialog', { name: fr ? 'Les cartes de Pip' : 'Pip’s cards', exact: true }).waitFor()
+  run.pipStageUse = { cards: await stageOpens(page) }
   assert.deepEqual(await slots(page), [null, null, null])
   assert.equal(await root.locator('[data-card]').count(), 11)
   assert.equal(await root.locator('[data-card] :disabled').count(), 0, 'Every card is open from the start')

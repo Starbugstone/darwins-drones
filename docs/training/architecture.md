@@ -140,6 +140,8 @@ The side view is 2.5D. Flight and sensing stay in one plane. By default, the gam
 
 [**Use 2D graphics**](first-run.md#compare-the-test-flights) skips WebGL setup and draws the same meshes with Canvas 2D. If WebGL setup fails or the browser loses the WebGL context, the game switches to Canvas 2D without changing your preference. Switching renderers preserves the selected replay and its position without restarting training.
 
+The **Workshop** and the page with Pip's cards draw her with a second WebGL 2 context. [`scene.ts`](../../frontend/src/workshop/scene.ts) builds her stage in small steps once the browser has drawn the page, so the page keeps answering. A shader is used only after the browser says that it's ready, because using it earlier would freeze the page until then. Her flat portrait shows meanwhile. When the player leaves, the stage goes. The next visit builds another one. In the Workshop a picture of her stands in until then.
+
 The camera scrolls horizontally with one section per screen. The inset shows the current section and pilot positions. Choose **Whole cave** for a fixed view or **Follow** for a close-up of the first group pilot or the champion from the displayed generation. A phone starts in the close-up, unless **Reduced motion** is on, and has these choices in **Flight options**. Camera changes affect playback alone.
 
 In **Compare**, turn on **Sensors** to see that champion's 22 rays. The view uses recorded poses so the rays start at the measured position. Move the playback slider to pause at a point in the flight. Then open **Replay memory** on your bot's **Record** page. It keeps the same pair and time.
