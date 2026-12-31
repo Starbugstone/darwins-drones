@@ -81,7 +81,7 @@ Months can have themes. Later updates can introduce obstacles and events. Player
 
 Use separate seed ranges for training, validation, and official races. The training generator accepts only training seeds, including on resume. Official seeds stay on the server permanently. The client never receives, displays, or uses them. Keep official course data out of practice tools, downloadable saves, and client-side race simulation.
 
-Players get five submissions per UTC day. The best result counts. A checkpoint replay shows their drone against their previous best, with time gaps and health at each gate. The visual uses evenly spaced markers independent of the hidden course. Full official replays unlock after the month closes. See [the championship rules](monthly-championship.md) for ranking, incomplete flights, and replay visibility.
+Players get five submissions per UTC day, and keep [one saved run per month](monthly-championship.md#one-saved-run-per-player). If a new attempt does better, the game asks before it replaces that run. A checkpoint replay shows their drone against their saved run, with time gaps and health at each gate. They can also watch the [top 10](monthly-championship.md#the-top-10). The visual uses evenly spaced markers independent of the hidden course. After the month closes, every player can see the real course, and the full replays of their saved run and the top 10 unlock. See [the championship rules](monthly-championship.md) for ranking, incomplete flights, and replay visibility.
 
 ## Drone choice and training styles
 
@@ -377,6 +377,33 @@ The Workshop shows these rewards as locked, and nothing can grant one yet. The r
 - Once registration works, write “Create a free account” in English and “Créer un compte gratuit” in French.
 
 The invitations in **Results**, **Record**, and **Bot** say that accounts aren't open and mark each benefit **Planned**. They promise no transfer of existing saves. When a level ends, the bottom bar can show a shorter line. It says the same about accounts, names no benefit, and links to **Profile**.
+
+## Admin section (approved backlog)
+
+**Decided on 31 December 2026.** The person who runs the game needs their own section on the server. It isn't built yet.
+
+| Area | The admin can |
+| --- | --- |
+| Players | Find and view accounts, and manage them. For example, block or unblock an account, end its sessions, replace a name on the board, or delete the account. |
+| Players' bots | View the bots that the server holds for a player, with their progress and entries, and manage them. For example, take an entry out of the results, or remove a bot, which keeps its past results. |
+| Real challenge map | Watch the top 10 and any single bot in the month's real cave, at any time during the month |
+
+The section needs accounts. The bots area also needs bots saved on the server, and the map needs official entries. A guest's bots exist only in that player's browser, so the admin can't see them.
+
+Decided by the owner:
+
+- **An admin can't compete, unless a setting allows it.** The admin can see the cave, so the server normally refuses every official attempt from an admin account. A switch in the site's private settings file can allow it, so that the owner can test the challenge on preprod with one account. It's off by default.
+- **A bot's brain stays private.** The admin sees a bot's look, progress and runs, but never its weights.
+
+Proposed rules for building it:
+
+- **Only the admin gets in.** The server checks the role on every request. No request from a browser can grant it, only a command on the host.
+- **Being an admin ends that month's competition.** While the switch is off, an account that was an admin at any time in a month has no place in that month's ranking. While it's on, an admin's attempts work and rank like any player's, so the whole challenge can be tested.
+- **Keep the switch off in production.** Each site has its own settings file, so preprod can have it on alone. No request can change it, and the admin section shows when it's on.
+- **Keep it apart from the game.** The players' pages contain no admin page, link or data.
+- **The cave stays secret from players until the month ends.** [Admin answers have their own list of fields](monthly-championship.md#what-the-admin-sees). No player's request can receive an admin answer.
+- **Show no secrets.** Nobody can see a password, not even the admin. Show personal data only where managing an account needs it.
+- **Record every change.** Keep who did what and when. Ask before anything that can't be undone.
 
 ## Garage capacity (approved backlog)
 

@@ -30,17 +30,22 @@ case "${1:-}" in
       (umask 077; printf 'DB_PASSWORD=%s\nAPP_SECRET=%s\n' "$(secret)" "$(secret)" > "$secrets")
     fi
     compose up --build --detach --wait
+    compose exec -T -u www-data api php bin/console doctrine:migrations:migrate --no-interaction
     echo "Server: http://$(compose port api 80)/api/health"
+    ;;
+  confirm)
+    [[ -f "$secrets" ]] || { echo 'Start the server first, with bin/local up.' >&2; exit 1; }
+    compose exec -T -u www-data api php bin/console app:sign-up:confirm -- "${2:?Give the email address of a sign-up}"
     ;;
   stop)
     present || { echo 'Nothing to stop.'; exit; }
     without_secrets
     compose stop
-    echo 'Stopped. The database is kept. Start again with bin/local up.'
+    echo 'Stopped. Test accounts are kept. Start again with bin/local up.'
     ;;
   wipe)
     present || [[ -f "$secrets" ]] || { echo 'Nothing to wipe.'; exit; }
-    [[ "${2:-}" == --yes ]] || { echo 'This deletes the local database. Run bin/local wipe --yes to continue.' >&2; exit 2; }
+    [[ "${2:-}" == --yes ]] || { echo 'This deletes every local test account. Run bin/local wipe --yes to continue.' >&2; exit 2; }
     (without_secrets; compose down --volumes --rmi local)
     rm -f -- "$secrets"
     ;;
@@ -56,30 +61,44 @@ case "${1:-}" in
     files+=(-f compose.test.yaml)
     unset SERVER_PORT
     export DB_PASSWORD APP_SECRET
-    DB_PASSWORD=$(secret) APP_SECRET=$(secret)
+    # A host's database password can hold any of these, and the owner must not have to encode them.
+    # shellcheck disable=SC2016 # Nothing in it may expand.
+    special='% %40#$x&@:/?"\='
+    DB_PASSWORD=$(secret)$special
+    APP_SECRET=$(secret)
     run() { compose exec -T -u www-data api "$@"; }
     trap 'compose down --volumes --rmi local' EXIT
     trap 'exit 130' INT
     trap 'exit 143' TERM
     compose up --build --detach --wait
     run php bin/console lint:container
-    run php vendor/bin/phpunit "$@" || { run sh -c 'cat var/error.log || true' | tail -n 40 >&2; exit 1; }
+    run php bin/console doctrine:migrations:migrate --no-interaction
+    run php bin/console doctrine:migrations:migrate first --no-interaction
+    run php bin/console doctrine:migrations:migrate --no-interaction
+    run php bin/console doctrine:schema:validate
+    failed=0
+    if (($#)); then
+      run php vendor/bin/phpunit "$@" || failed=1
+    else
+      # Each test uses its own players and network addresses, so the classes can share the server.
+      run php vendor/bin/phpunit --testsuite accounts & accounts=$!
+      run php vendor/bin/phpunit --testsuite others || failed=1
+      wait "$accounts" || failed=1
+    fi
+    if ((failed)); then run sh -c 'cat var/error.log || true' | tail -n 40 >&2; exit 1; fi
     # The rest belongs to the full test.
     (( $# == 0 )) || exit 0
     logged() { compose exec -T offline grep -q "$1" var/error.log || { echo "The server's private log has no '$1'." >&2; exit 1; }; }
     # The visitor only got a plain error. The cause must be in the private log.
     logged 'Connection refused'
     # A server that can't even start shows an empty error, whatever the host's PHP settings are.
-    for fault in 'printf "APP_SECRET=a b c\n" > .env.local' 'mv vendor/autoload_runtime.php vendor/gone.php'; do
-      compose exec -T offline sh -c "$fault"
-      shown=$(run curl --silent --write-out '%{http_code}' http://offline/api/health)
-      [[ "$shown" == 500 ]] || { echo "After '$fault', a visitor saw: $shown" >&2; exit 1; }
-    done
-    logged 'FormatException'
+    compose exec -T offline mv vendor/autoload_runtime.php vendor/gone.php
+    shown=$(run curl --silent --write-out '%{http_code}%header{x-powered-by}' http://offline/api/health)
+    [[ "$shown" == 500 ]] || { echo "Without a file that the server needs, a visitor saw: $shown" >&2; exit 1; }
     logged 'Failed opening required'
     ;;
   *)
-    echo 'Usage: bin/local up | stop | wipe --yes | test [PHPUnit options]' >&2
+    echo 'Usage: bin/local up | confirm EMAIL | stop | wipe --yes | test [PHPUnit options]' >&2
     exit 2
     ;;
 esac

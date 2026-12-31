@@ -28,6 +28,7 @@ final class FailureListener
             },
             default => Problem::ServerError,
         };
-        $event->setResponse(new JsonResponse($problem->body(), $problem->status()));
+        $wait = $failure instanceof ApiProblem ? $failure->retryAfter : null;
+        $event->setResponse(new JsonResponse($problem->body(), $problem->status(), null === $wait ? [] : ['Retry-After' => $wait]));
     }
 }
