@@ -8,7 +8,7 @@ namespace App\Http;
  * Two rules of the monthly challenge live here. See docs/monthly-championship.md.
  *  - Official attempts run on the server only. Never accept a flight result, such as a time,
  *    HP, gates or a finish.
- *  - The cave stays secret. Never send its seed, shape or positions.
+ *  - The cave stays secret until the month ends. Never send its shape or positions before, or its seed at all.
  * So a new field also needs a line in tests/approved-player-fields.php.
  */
 final class PlayerFields

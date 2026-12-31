@@ -85,7 +85,7 @@ There is no confirmation email yet. For a local test, `bin/local confirm` stands
 
 A visitor is one IPv4 address, or one /64 network of IPv6 addresses.
 
-**Everyone is a player.** Only a command on the host makes someone an admin, or takes it back. No request can.
+**An account is either a player or an admin.** Everyone starts as a player. Only a command on the host makes someone an admin, or takes it back. No request can.
 
 ```sh
 php bin/console app:player:role player@example.test admin
@@ -102,7 +102,8 @@ These parts are missing, so accounts must stay off on a host: the confirmation e
 It comes in a later release. These parts are ready for it:
 
 - **Routes** go below `/api/admin/`, so the role is checked before their code runs.
-- **Fields** get a second list, `AdminFields.php`, with its own approved file. An admin may see the cave's shape and positions during the month, so the gate must choose that list for admin routes only. `PlayerFields.php` never gets such a field. The seed is on neither list.
+- **Fields** get a second list, `AdminFields.php`, with its own approved file. An admin may see the cave's shape and positions during the month, so the gate must choose that list for admin routes only. `PlayerFields.php` never gets such a field. The seed and a bot's weights are on neither list.
+- **Entries:** an admin can't compete, because an admin can see the cave. Refuse an official attempt from any account whose role isn't player.
 - **Blocking** a player needs a new column. Return no role for a blocked player, and refuse the sign-in. The changed role then ends the sessions.
 
 ## Set up a new server
