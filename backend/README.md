@@ -109,7 +109,7 @@ php bin/console app:player:role player@example.test admin
 
 **Deleting a player, or changing their role or password, ends all their sessions at once.** A session only says who signed in, and the server reads that player again on every request.
 
-These parts are missing, so accounts must stay off on a host: every screen for the player, and the text about privacy.
+These parts are missing, so accounts must stay off on a host: every screen for the player, and the text about privacy. [Its draft](../docs/privacy-draft.md) still has gaps. The owner's list, [Before accounts open](../docs/opening-accounts.md), has every step from here to there.
 
 ### A forgotten password
 
@@ -141,11 +141,11 @@ Signed-in players can change their password, read everything that the server kee
 | Table `player` | ID, address, password hash, role, when the account began, and when the role last changed | Gone at once |
 | Table `sign_up` | Address, password hash and time of each sign-up that waits for this address, whoever made it | Gone at once |
 | Table `waiting_email` | Address, language, kind and times of each email that hasn't left yet | Gone at once. One that is leaving at that moment still arrives. |
-| Session files | The ID, role and times of the account, and a short checksum of the password hash. No address. | Every browser is signed out at once. A file can stay for up to 13 hours. Its ID then leads to nobody. |
+| Session files | The ID, role and times of the account, and a short checksum of the password hash. No address. | Every browser is signed out at once. A file can stay for about 13 hours. Its ID then leads to nobody. |
 | Counts of the limits | How often an address, a player or a visitor did something. The names are scrambled with `APP_SECRET`. | Gone after about two days |
 | Locks of the limits | Nothing. [Everyone shares a hundred empty files](src/Http/LimitLocks.php), so none is about a player. | They stay |
 
-**Some places are out of the server's reach.** Name them in the text about privacy, and ask the host how long it keeps each:
+**Some places are out of the server's reach.** [The text about privacy](../docs/privacy-draft.md) names them, and [the owner asks the host](../docs/opening-accounts.md#2-ask-the-host) how long it keeps each:
 
 - **Backups of the host** hold the database and the session files as they were on that day.
 - **The host's own logs** can name the address of each email that left, and the network address of each visitor.
@@ -153,7 +153,7 @@ Signed-in players can change their password, read everything that the server kee
 
 **A restored backup brings deleted players back**, and the server can't know who they were. Whoever restores one has to tell the players, so that they can delete their account again.
 
-**[OwnDataTest.php](tests/OwnDataTest.php) fails for every new table and column** until the export and the deletion cover it, or until the test says why the export leaves it out. Two lists there name every column: one says where the export shows it, the other why it doesn't. The test also gives one player a value in each column, deletes that player, then searches every column and every file for the ID and the address. A new table that points to `player` can go by itself, with `ON DELETE CASCADE`.
+**[OwnDataTest.php](tests/OwnDataTest.php) fails for every new table and column** until the export and the deletion cover it, or until the test says why the export leaves it out. Two lists there name every column: one says where the export shows it, the other why it doesn't. The test also gives one player a value in each column, deletes that player, then searches every column and every file for the ID and the address. A new table that points to `player` can go by itself, with `ON DELETE CASCADE`. Whoever changes what the table above says also changes the text about privacy.
 
 ### Emails
 
