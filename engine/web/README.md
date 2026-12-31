@@ -118,14 +118,15 @@ once. Free it on failure or cancellation too.
 | `Practice.resume(bytes)` | A new instance at the saved boundary. A completed plan stays complete. |
 | `Practice.continueOn(bytes, configJson, seed)` | A new plan at generation zero with the saved ranks as parents and the previous winner as the early pilot. |
 | `inspectChampion(bytes)` | JSON for the first ranked pilot of the saved generation and any earlier comparison winner. This module function creates no session. |
+| `measureChanges(bytes)` | JSON that compares the saved champion with the bot from before this plan in [16 fresh caves](../experiment/README.md#extra-rewards-v7). This module function creates no session. |
 | `replayChampion(bytes)` | JSON with the saved champion's test flight, what she sensed, and pilots of her generation. This module function creates no session. |
 
 Construction, saving, loading and inspection throw the session's error string on
 failure. All readers accept compatible [v5 saves](../experiment/README.md#local-saves)
 for single rooms (generator 3), scrolling caves (generator 4) and caves made of
-rooms (generator 5). All use motion 7 and rewards 6. They reject every earlier
-save: those from before the four jets, those of bots with 16 memory values, and
-those of bots that learned to fly with gravity.
+rooms (generator 5). All use motion 7, and rewards 6 or 7. They reject
+every earlier save: those from before the four jets, those of bots with 16
+memory values, and those of bots that learned to fly with gravity.
 Keep the last complete save until the next write succeeds.
 
 ### Inspect a saved champion

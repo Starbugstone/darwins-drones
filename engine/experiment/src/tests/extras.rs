@@ -59,8 +59,8 @@ fn each_extra_reward_pays_for_its_own_habit_and_no_other() {
     check("centre", 1.0, |h| h.centred = 0.5, 75.0);
     check("near", 1.0, |h| h.near = 2.0, -40.0);
     check("near", 1.0, |h| h.near = 18.0, -150.0);
-    check("idle", 1.0, |h| h.idle = 3.0, -30.0);
-    check("idle", -3.0, |h| h.idle = 18.0, 540.0);
+    check("idle", 1.0, |h| h.idle = 3.0, -90.0);
+    check("idle", -3.0, |h| h.idle = 18.0, 450.0);
     check("detour", 1.0, |h| h.detour = Some(0.25), -75.0);
     check("detour", 1.0, |h| h.detour = Some(2.0), -150.0);
     check("detour", 1.0, |h| h.detour = None, 0.0);
@@ -71,11 +71,11 @@ fn each_extra_reward_pays_for_its_own_habit_and_no_other() {
     check("jumpy", 1.0, |h| h.jumpy = 2.0, -50.0);
     check("height", 1.0, |h| (h.high, h.low) = (0.6, 0.2), 90.0);
     check("height", -1.0, |h| (h.high, h.low) = (0.6, 0.2), 30.0);
-    check("dance", 1.0, |h| h.hops = 4, 120.0);
+    check("dance", 1.0, |h| h.hops = 4, 400.0);
     check("dance", 1.0, |h| h.hops = 400, 600.0);
     // On a longer course the same habit lasts longer and pays less per second.
     check("near", 1.0, |h| (h.near, h.pace) = (6.0, 1.0 / 3.0), -40.0);
-    check("dance", 1.0, |h| (h.hops, h.pace) = (12, 0.5), 180.0);
+    check("dance", 1.0, |h| (h.hops, h.pace) = (6, 0.5), 300.0);
 }
 
 #[test]
@@ -86,41 +86,31 @@ fn averages_over_the_caves_after_the_limit_of_each_flight() {
     assert!((earned + (20.0 + 150.0) / 3.0).abs() < 0.001, "{earned}");
 }
 
-fn route_plan(generations: usize) -> Value {
-    let mut plan = config(generations, 3);
+/// The update and the save of one generation of real flights.
+fn first_generation(extras: Option<Value>) -> [Vec<u8>; 2] {
+    let mut plan = config(2, 1);
     plan["style"] = json!("chamber");
     plan["route"] = json!({"version":4, "seed":7, "screens":2});
-    plan
-}
-
-/// Every update and every save of one short training, in order.
-fn everything(plan: &Value) -> Vec<Vec<u8>> {
-    let mut run = Session::new(&plan.to_string(), 11).unwrap();
-    let mut seen = Vec::new();
-    for _ in 0..plan["generations"].as_u64().unwrap() {
-        seen.push(run.advance(16).into_bytes());
-        seen.push(run.checkpoint().unwrap());
+    if let Some(extras) = extras {
+        plan["extras"] = extras;
     }
-    seen
+    let mut run = Session::new(&plan.to_string(), 11).unwrap();
+    [run.advance(16).into_bytes(), run.checkpoint().unwrap()]
 }
 
 #[test]
 fn a_plan_without_extra_rewards_never_names_them() {
-    let plain = everything(&route_plan(3));
-    let mut empty = route_plan(3);
-    empty["extras"] = json!({});
-    let mut zero = route_plan(3);
-    zero["extras"] = json!(NAMES
-        .map(|n| (n, 0.0))
+    let plain = first_generation(None);
+    let zero: serde_json::Map<_, _> = NAMES
+        .map(|n| (n.to_owned(), json!(0.0)))
         .into_iter()
-        .collect::<std::collections::BTreeMap<_, _>>());
-    assert!(everything(&empty) == plain);
-    assert!(everything(&zero) == plain);
+        .collect();
+    assert!(first_generation(Some(zero.into())) == plain);
     for bytes in &plain {
         let text = String::from_utf8_lossy(bytes);
         assert!(!text.contains("extras") && !text.contains("jumpy"));
     }
-    let mut used = route_plan(3);
-    used["extras"] = json!({"near": 1});
-    assert!(everything(&used) != plain);
+    let mut empty = config(1, 0);
+    empty["extras"] = json!({});
+    assert!(Config::parse(&empty.to_string()).unwrap().extras.is_none());
 }

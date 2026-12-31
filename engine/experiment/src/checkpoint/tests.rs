@@ -1171,6 +1171,20 @@ fn rejects_partial_corrupt_and_out_of_range_saves_without_losing_the_last_bounda
     assert_eq!(restored.advance_with(16, play), run.advance_with(15, play));
 }
 
+// Habits that depend on the pilot and the cave, so the extra rewards change the ranks.
+fn play_with_habits(network: &Network, seed: u32, style: &str, record: bool) -> game::Trial {
+    let trial = play(network, seed, style, record);
+    game::Trial {
+        habits: game::Habits {
+            near: (1.0 - trial.progress) * 10.0,
+            jets: [trial.progress; 4],
+            pace: 1.0,
+            ..Default::default()
+        },
+        ..trial
+    }
+}
+
 fn saved_header(bytes: &[u8]) -> Value {
     serde_json::from_slice(&bytes[7..records_start(bytes)]).unwrap()
 }
@@ -1198,7 +1212,7 @@ fn only_a_plan_with_newer_rewards_asks_for_a_newer_game() {
     extras["extras"] = json!({"miss":-0.1});
     for (plan, rewards) in [(routed(2), 6), (time, 6), (more_time, 7), (extras, 7)] {
         let mut run = Session::new(&plan.to_string(), 9).unwrap();
-        run.advance(16);
+        run.advance_with(16, play_with_habits);
         let saved = run.checkpoint().unwrap();
         let header = saved_header(&saved);
         assert_eq!(header["rules"]["rewards"], rewards, "{plan}");
@@ -1213,7 +1227,7 @@ fn only_a_plan_with_newer_rewards_asks_for_a_newer_game() {
         reject_all(&swapped, "incompatible Pip checkpoint rules");
     }
     let mut run = Session::new(&with_cards(routed(2)).to_string(), 9).unwrap();
-    run.advance(16);
+    run.advance_with(16, play_with_habits);
     let saved = run.checkpoint().unwrap();
     let lost = edit_header(&saved, |h| {
         h.as_object_mut().unwrap().remove("extras");
@@ -1234,12 +1248,15 @@ fn only_a_plan_with_newer_rewards_asks_for_a_newer_game() {
 fn a_bot_trained_with_cards_loads_trains_and_saves_without_them() {
     let cards = with_cards(routed(3));
     let mut run = Session::new(&cards.to_string(), 9).unwrap();
-    run.advance(16);
-    run.advance(16);
+    run.advance_with(16, play_with_habits);
+    run.advance_with(16, play_with_habits);
 
     // An unfinished level goes on with its own plan and gives the same result.
     let mut resumed = reload(&run);
-    assert_eq!(resumed.advance(16), run.advance(16));
+    assert_eq!(
+        resumed.advance_with(16, play_with_habits),
+        run.advance_with(16, play_with_habits)
+    );
     let saved = run.checkpoint().unwrap();
     assert!(resumed.checkpoint().unwrap() == saved);
     assert_eq!(saved_header(&saved)["rules"]["rewards"], 7);
@@ -1254,7 +1271,9 @@ fn a_bot_trained_with_cards_loads_trains_and_saves_without_them() {
     let plain = routed(2).to_string();
     let mut levels = [&saved, &never].map(|s| Session::continue_on(s, &plain, 10).unwrap());
     for _ in 0..2 {
-        let [with, without] = levels.each_mut().map(|level| level.advance(16));
+        let [with, without] = levels
+            .each_mut()
+            .map(|level| level.advance_with(16, play_with_habits));
         assert_eq!(with, without);
         let [with, without] = levels.each_ref().map(|level| level.checkpoint().unwrap());
         assert!(with == without);
@@ -1269,7 +1288,7 @@ fn a_bot_trained_with_cards_loads_trains_and_saves_without_them() {
 
     // And cards can come back on a bot that had none for a while.
     let mut again = Session::continue_on(&saved, &cards.to_string(), 11).unwrap();
-    again.advance(16);
+    again.advance_with(16, play_with_habits);
     assert_eq!(
         saved_header(&again.checkpoint().unwrap())["rules"]["rewards"],
         7

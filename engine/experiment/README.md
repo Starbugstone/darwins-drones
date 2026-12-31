@@ -29,7 +29,8 @@ and a local practice seed. Keep competition seeds out of every practice run.
 | `sections` | Required for `custom`. Omit for all other styles. |
 | `route` | Optional [scrolling plan](#scrolling-caves-v4). Omit for a single room. |
 | `preset` | `balanced`, `speed`, `safety`, or `precision`. |
-| `weights` | Optional object of [reward multipliers](#rewards-v6) from −3 to 3. Omitted terms default to 1. `spin` is accepted and ignored. |
+| `weights` | Optional object of [reward multipliers](#rewards-v6) from −3 to 3, and up to 10 for `time`. Omitted terms default to 1. `spin` is accepted and ignored. |
+| `extras` | Optional object of [multipliers for how Pip flies](#extra-rewards-v7) from −3 to 3. Omitted ones are 0. |
 
 Rust validates `preset` as a label and reads the multipliers from `weights`.
 If you set `preset` to `speed` and omit `weights`, all eight multipliers stay at 1.
@@ -259,6 +260,37 @@ For example, three six-screen caves have 15 checkpoints in total. With
 the default multiplier, both `[4, 1, 1]` and `[1, 1, 4]` passes earn
 `(6 / 15) × 200 = 80` points. Cave order cannot break a tie on this term.
 
+### Extra rewards, v7
+
+A plan can also score how Pip flies. [`habits.rs`](src/game/habits.rs) follows
+every flight 30 times a second and never changes it. A plan whose `extras` are
+all 0 is the same as a plan without them: the same scores, updates and saves.
+
+| Extra | Points per cave at a multiplier of 1 |
+| --- | ---: |
+| `miss` | Up to −150, in full if the flight ends 30 units or more beyond a missed opening |
+| `centre` | Up to +150, for the middle of every checkpoint and the finish |
+| `near` | −20 per second within one unit of a wall, −150 at most |
+| `idle` | −30 per second below 1.2 units per second, −150 at most |
+| `detour` | Up to −150, in full if her way is half as long again as the way she got ahead |
+| `up`, `down`, `left`, `right` | +100 per second at full power, +150 at most for each jet |
+| `jumpy` | −25 per change of one jet from off to full power, −150 at most |
+| `height` | Up to +150 for the share of the course she covers in the upper half. A negative multiplier pays for the lower half instead. |
+| `dance` | +100 per hop, which rises and falls by at least one unit, +600 at most |
+
+Amounts per second, change or hop are those of a two-screen course. A longer
+course multiplies them by `2 / screens`, because its flights last longer. The
+limit applies to each cave, before the mean over the three caves.
+
+The points live in [`score.rs`](src/score.rs). The page repeats them in
+`frontend/src/setup/extras.ts`, and a frontend test compares the two.
+
+`Session::measure_changes(bytes)` shows what a training changed. It flies the
+winner of the previous plan, or a new bot's first champion, and the saved
+champion through the same 16 caves. No other part of the plan flies these
+caves. The JSON gives one measured flight per cave for each of the two, and
+the mean points per reward for the saved champion. It never changes the save.
+
 ## Seed schedule and evolution v1
 
 The [seed schedule](src/evolution.rs) uses separate SplitMix64 streams for
@@ -430,7 +462,11 @@ through the 16 saved ranks to fill 51 unchanged slots. The 35 repeats limit
 variety in the first generation of the new plan.
 
 Both loaders check the whole [PIPS v5 container](src/checkpoint.rs).
-Every save uses motion 7 and rewards 6. The saved plan determines the
+Every save uses motion 7. A plan with [extra rewards](#extra-rewards-v7) or a
+`time` multiplier above 3 writes rewards 7, every other plan rewards 6. The
+brains are the same, so a bot can change between the two with each new plan. A
+game from before rewards 7 refuses such a save instead of dropping a part of
+its plan. The saved plan also determines the
 generator: 3 for a single room without `route`, 4 for a scrolling cave with a
 valid `route`. Resume keeps the saved rules. A continuation can use the same
 parents in a new single room or switch to a scrolling plan.

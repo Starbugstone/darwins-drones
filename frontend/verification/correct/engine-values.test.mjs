@@ -4,6 +4,7 @@ import { oldestThatFlies } from '../../src/bot-store/guest.ts'
 import { longestFrames, longestMs } from '../../src/brain-data/comparison.ts'
 import { dimensions, layout } from '../../src/brain-data/shape.ts'
 import { copy } from '../../src/inspector/copy.ts'
+import { extraPoints } from '../../src/setup/extras.ts'
 import { labels } from '../../src/setup/labels.ts'
 import { flightRadius } from '../../src/stage/hitbox.ts'
 import { makeCamera } from '../../src/stage/replay.ts'
@@ -86,6 +87,21 @@ describe('values copied from the engine', () => {
     const points = engine(score, /\bweights\.checkpoint \* ([\d.]+) \*/g)
     expect(labels[lang].guide.match(/(\d+) points/)?.[1],
       `Give the checkpoint points from ${score} in frontend/src/setup/labels.ts.`).toBe(String(points))
+  })
+
+  it('frontend/src/setup/extras.ts gives the points of the extra rewards', () => {
+    const score = 'engine/experiment/src/score.rs'
+    const points = name => engine(score, new RegExp(`\\bconst ${name}: f64 = (-?[\\d.]+);`, 'g'))
+    const jet = { points: points('JET'), limit: points('LIMIT') }
+    const expected = {
+      miss: { points: points('MISS') }, centre: { points: points('CENTRE') },
+      near: { points: points('NEAR'), limit: points('LIMIT') }, idle: { points: points('IDLE'), limit: points('LIMIT') },
+      detour: { points: points('DETOUR') }, up: jet, down: jet, left: jet, right: jet,
+      jumpy: { points: points('JUMPY'), limit: points('LIMIT') },
+      height: { points: points('HEIGHT') }, dance: { points: points('HOP'), limit: points('DANCE') },
+    }
+    const shown = Object.fromEntries(Object.entries(extraPoints).map(([key, { per: _, ...value }]) => [key, value]))
+    expect(shown, `Give the points from ${score}, or the page promises other ones.`).toEqual(expected)
   })
 
   it.each([['en', /\boff up to ([\d.]+)/], ['fr', /éteint jusqu’à ([\d,]+)/]])('the %s jet text gives the answer that starts a jet', (lang, limit) => {

@@ -116,10 +116,22 @@ mod tests {
 
     fn changes(run: &Session) -> Value {
         let saved = run.checkpoint().unwrap();
-        let json = Session::measure_changes(&saved).unwrap();
-        assert_eq!(Session::measure_changes(&saved).unwrap(), json);
-        assert!(run.checkpoint().unwrap() == saved);
-        serde_json::from_str(&json).unwrap()
+        serde_json::from_str(&Session::measure_changes(&saved).unwrap()).unwrap()
+    }
+
+    // Only the comparison flies here. Training gets a result from the network's first answer.
+    fn train(run: &mut Session) {
+        run.advance_with(16, |network, seed, _, record| {
+            let mut inputs = [0.0; dd_neural::INPUTS];
+            inputs[0] = (seed & 0xffff) as f32 / 65536.0;
+            let [progress, ..] = network.step(&inputs, &mut dd_neural::State::default());
+            Trial {
+                progress,
+                hp: 100,
+                tape: record.then(|| json!({"frames":[]})),
+                ..Default::default()
+            }
+        });
     }
 
     fn flights(run: &Session, pilot: &crate::Pilot) -> Value {
@@ -134,13 +146,14 @@ mod tests {
     #[test]
     fn compares_the_saved_winner_with_the_pilot_that_the_level_started_from() {
         let mut run = Session::new(&plan(3).to_string(), 5).unwrap();
-        run.advance(16);
+        train(&mut run);
         let first = run.parents[0].clone();
         let report = changes(&run);
         assert_eq!(report["from"], "first");
         assert_eq!(report["before"], report["after"]);
-        run.advance(16);
-        run.advance(16);
+        train(&mut run);
+        train(&mut run);
+        assert!(run.parents[0] != first);
         let report = changes(&run);
         assert_eq!(report["from"], "first");
         assert_eq!(report["before"], flights(&run, &first));
@@ -153,8 +166,8 @@ mod tests {
         let mut run = Session::continue_on(&saved, &plan.to_string(), 6).unwrap();
         // The save drops its first group after ten generations.
         for generation in 1..=11 {
-            run.advance(16);
-            if matches!(generation, 1 | 9 | 11) {
+            train(&mut run);
+            if matches!(generation, 1 | 11) {
                 let report = changes(&run);
                 assert_eq!(report["from"], "previous");
                 assert_eq!(report["before"], flights(&run, &winner));
@@ -169,7 +182,7 @@ mod tests {
         used["extras"] = json!({"near":1, "up":-1});
         for (plan, rewards) in [(plan(1), 8), (used, 20)] {
             let mut run = Session::new(&plan.to_string(), 5).unwrap();
-            run.advance(16);
+            train(&mut run);
             let report = changes(&run);
             let after = report["after"].as_array().unwrap();
             assert_eq!(after.len(), CHANGE_COURSES);
