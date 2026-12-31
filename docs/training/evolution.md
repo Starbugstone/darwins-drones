@@ -264,56 +264,80 @@ The generation 1 champion, the generation 10 champion, and the best fixed settin
 
 ### How the four jets were tuned
 
-These runs used bots with 16 memory values. The strengths haven't changed since, but don't pool these rows with results from bots with 32.
+On 31 December 2026 Pip lost gravity and drag, hits began to cost much more, and each screen got nine seconds instead of six. These runs compare that game with the one before it. They used the engine's local practice caves and no official seed.
 
-The jet strengths come from training runs on the engine's local practice caves. Each run used 256 pilots, 10 generations, two screens and **Balanced** rewards. Seven session seeds trained separately: 1031, 2027, 3041, 4051, 5077, 6089 and 7001. The champions of generations 1, 5 and 10 then flew the same 64 caves that no run had trained on. The two games flew the same seeds and caves. No official seed was used.
+Each run used 256 pilots, 10 generations, two screens and **Balanced** rewards. Seven session seeds trained separately: 1031, 2027, 3041, 4051, 5077, 6089 and 7001. The jets, the speed reading and the time limit were chosen on other seeds. Only the two damage strengths were also compared on these seven. The champions of generations 1, 5 and 10 then flew the same 64 caves that no run had trained on. Both games flew the same seeds and caves.
 
-**Champion finishes** is the share of those 448 flights per row that finished. **All training finishes** is the share of the whole population's 5,376 training flights in that generation. Checkpoints, HP and time describe the champions, and time covers finishes only.
+**Champion finishes** is the share of those 448 flights per row that finished. **All training finishes** is the share of the whole population's 5,376 training flights in that generation. Checkpoints, HP and time describe the champions of the new game, and time covers finishes only.
 
-| Course | Generation | Champion finishes, two boosters | Champion finishes, four jets | All training finishes, two boosters | All training finishes, four jets | Checkpoints, four jets | Mean HP, four jets | Mean time, four jets |
+| Course | Generation | Champion finishes, with gravity | Champion finishes, now | All training finishes, with gravity | All training finishes, now | Checkpoints, now | Mean HP, now | Mean time, now |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Open chamber** | 1 | 46.7% | 47.5% | 1.8% | 0.4% | 79.2% | 91.1 | 9.56 s |
-| **Open chamber** | 5 | 71.2% | 76.8% | 16.9% | 26.0% | 93.3% | 84.1 | 4.98 s |
-| **Open chamber** | 10 | 78.1% | 81.5% | 35.6% | 59.2% | 86.2% | 87.2 | 3.74 s |
-| **First flight** | 1 | 100.0% | 100.0% | 39.9% | 6.9% | 100.0% | 100.0 | 5.60 s |
-| **First flight** | 5 | 100.0% | 100.0% | 96.1% | 94.4% | 100.0% | 100.0 | 3.47 s |
-| **First flight** | 10 | 100.0% | 100.0% | 96.7% | 94.9% | 100.0% | 100.0 | 2.64 s |
-| **Wide bend** | 1 | 100.0% | 100.0% | 4.9% | 1.9% | 100.0% | 99.7 | 6.31 s |
-| **Wide bend** | 5 | 99.8% | 100.0% | 45.9% | 65.0% | 100.0% | 100.0 | 3.85 s |
-| **Wide bend** | 10 | 96.7% | 100.0% | 49.4% | 80.3% | 100.0% | 100.0 | 2.86 s |
-| **Gentle turns** | 1 | 46.9% | 45.5% | 7.3% | 0.4% | 79.5% | 87.6 | 9.82 s |
-| **Gentle turns** | 5 | 77.7% | 79.2% | 31.7% | 27.5% | 92.0% | 91.4 | 6.27 s |
-| **Gentle turns** | 10 | 87.1% | 86.8% | 36.6% | 61.0% | 98.2% | 92.0 | 5.31 s |
-| **Fully random** | 1 | 22.1% | 33.7% | 3.0% | 0.4% | 67.2% | 83.1 | 9.90 s |
-| **Fully random** | 5 | 24.3% | 60.7% | 12.5% | 20.8% | 86.6% | 82.5 | 9.34 s |
-| **Fully random** | 10 | 38.6% | 65.8% | 17.7% | 34.7% | 90.2% | 83.2 | 9.00 s |
+| **Open chamber** | 1 | 63.2% | 51.1% | 1.0% | 3.2% | 87.1% | 50.3 | 5.97 s |
+| **Open chamber** | 5 | 81.7% | 68.5% | 31.9% | 20.4% | 86.4% | 68.5 | 3.97 s |
+| **Open chamber** | 10 | 81.5% | 66.3% | 61.6% | 41.2% | 83.5% | 66.3 | 3.03 s |
+| **First flight** | 1 | 100.0% | 100.0% | 8.8% | 23.7% | 100.0% | 100.0 | 3.32 s |
+| **First flight** | 5 | 100.0% | 100.0% | 92.4% | 91.1% | 100.0% | 100.0 | 2.65 s |
+| **First flight** | 10 | 100.0% | 100.0% | 94.6% | 92.0% | 100.0% | 99.8 | 2.31 s |
+| **Wide bend** | 1 | 100.0% | 97.8% | 2.2% | 13.9% | 100.0% | 96.8 | 3.38 s |
+| **Wide bend** | 5 | 100.0% | 100.0% | 66.7% | 88.4% | 100.0% | 99.9 | 2.71 s |
+| **Wide bend** | 10 | 100.0% | 100.0% | 75.7% | 92.5% | 100.0% | 99.5 | 2.31 s |
+| **Gentle turns** | 1 | 81.0% | 36.6% | 0.8% | 1.3% | 76.6% | 26.8 | 10.75 s |
+| **Gentle turns** | 5 | 81.2% | 66.1% | 38.0% | 13.3% | 87.7% | 50.8 | 12.20 s |
+| **Gentle turns** | 10 | 89.3% | 63.6% | 70.6% | 31.4% | 93.3% | 55.7 | 11.57 s |
+| **Fully random** | 1 | 25.7% | 6.0% | 0.7% | 0.5% | 41.1% | 36.4 | 14.14 s |
+| **Fully random** | 5 | 65.4% | 14.3% | 26.1% | 4.5% | 55.6% | 28.4 | 13.98 s |
+| **Fully random** | 10 | 60.7% | 16.1% | 39.7% | 9.0% | 62.5% | 35.5 | 13.89 s |
 
-On the default course, **Open chamber**, untrained pilots almost never finish and learning shows within one level. Champions improve more slowly than the population, and single seeds vary widely. At generation 10 on **Open chamber**, the seven champions finished between 34% and 100% of the 64 caves. **First flight** stays a warm-up that almost any first champion can finish.
+The new game is harder on purpose, except on the two warm-up courses. A blank bot learns little on **Fully random**. Single bots vary widely: at generation 10 their champions finished between 53% and 91% of the caves on **Open chamber**, and between 2% and 41% on **Fully random**.
 
-A new brain answers near one half on all four outputs, which set two of the choices:
+#### Easier courses first
 
-- **Down, left and right rest up to one half.** An earlier version let every jet follow its choice directly. All four then burned for 100% of every recorded flight, at generation 1, 5 and 10. With the gap, the generation 10 champions on **Open chamber** averaged 44% up, 4% down, 2% left and 51% right.
-- **Up has no such gap.** With one, about 90% of untrained pilots never left the ledge. Without it, 74% lift off, close to the 79% of the two-booster game.
+What has to work is the way up. The same seven seeds trained one bot each, from course to course, always with its own pilots.
 
-The table below shows the other settings tried on **Open chamber**, as champion finishes. All used the same seven training seeds. The held-out caves are part of the same set, with 64 for the first two rows, 32 for the third and 16 for the rest. Compare small differences with care.
+| Step | On arrival | Generation 5 | Generation 10 | Generation 20 | Single bots at the end |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1. **Open chamber**, two screens | | 68.5% | 66.3% | | 53% to 91% |
+| 2. **Gentle turns**, two screens | 3.8% | 44.6% | 73.0% | | 20% to 95% |
+| 3. **Fully random**, two screens | 10.9% | 21.9% | 34.2% | 40.4% | 19% to 64% |
+| 3. Or **Gentle turns**, four screens | 13.2% | 49.3% | 61.8% | 76.3% | 22% to 100% |
 
-| Rule | Up | Down | Left and right | Build-up | Generation 1 | Generation 5 | Generation 10 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| No gap | 0.018 | 0.006 | 0.009 | 0.1 | 0% | 82% | 87% |
-| No gap | 0.018 | 0.006 | 0.006 | 0.1 | 0% | 58% | 67% |
-| No gap | 0.024 | 0.006 | 0.009 | 0.1 | 22% | 85% | 96% |
-| Gap on all four | 0.024 | 0.006 | 0.009 | 0.1 | 17% | 60% | 80% |
-| Gap on all four | 0.030 | 0.008 | 0.012 | 0.1 | 5% | 74% | 96% |
-| Gap on down, left, right | 0.018 | 0.008 | 0.012 | 0.1 | 56% | 83% | 83% |
-| Gap on down, left, right (chosen) | 0.020 | 0.010 | 0.012 | 0.1 | 47% | 74% | 84% |
-| Gap on down, left, right | 0.024 | 0.010 | 0.012 | 0.1 | 30% | 87% | 88% |
-| Gap on down, left, right | 0.020 | 0.010 | 0.015 | 0.15 | 49% | 83% | 73% |
+After ten generations on **Fully random**, a bot that came this way finished 34% of the caves and a blank one 16%. Each new course looks hard at first, because a champion that races through **Open chamber** hits the walls of **Gentle turns**.
 
-The chosen row differs slightly from the first table because it covers 16 caves per seed instead of 64. Some rows score higher at generation 10. They lost because every jet burned all the time, too many untrained pilots stayed on the ledge, or too many flights hit the roof. The last row crashed in 13% of its generation 10 flights.
+The order matters. With eight other seeds and six seconds per screen, bots that started with **First flight** and **Wide bend** reached 6% on **Fully random**, and bots that started with **Open chamber** reached 15%. On the two warm-up courses a push to the right is enough, so they teach a bot to go fast but not to steer.
+
+#### How the jets share the work
+
+The first number is the average power over all champion flights. The number in brackets is the share of the time that the jet was on at all. **Braking** is the share of the time that a jet fired against her own drift.
+
+| Game | Course | Generation | Up | Down | Left | Right | Braking |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| With gravity | **Open chamber** | 1 | 45% (100%) | 7% (31%) | 2% (15%) | 25% (99%) | 18% |
+| With gravity | **Open chamber** | 5 | 50% (100%) | 14% (70%) | 1% (10%) | 42% (100%) | 24% |
+| With gravity | **Open chamber** | 10 | 46% (100%) | 7% (33%) | 0% (0%) | 49% (89%) | 27% |
+| Now | **Open chamber** | 1 | 7% (46%) | 6% (42%) | 2% (17%) | 15% (77%) | 40% |
+| Now | **Open chamber** | 5 | 12% (57%) | 12% (57%) | 2% (14%) | 30% (99%) | 40% |
+| Now | **Open chamber** | 10 | 13% (62%) | 12% (51%) | 1% (12%) | 45% (100%) | 46% |
+| Now, step 2 | **Gentle turns** | 10 | 13% (59%) | 14% (62%) | 1% (12%) | 5% (49%) | 44% |
+| Now, step 3 | **Fully random** | 20 | 12% (63%) | 13% (75%) | 1% (11%) | 5% (42%) | 40% |
+
+With gravity, the up jet had to burn all the time and the down jet did little. Now both share the work and she brakes much more often. The left jet still does the least, because most flights are won by going right. No recorded flight reached the speed limit.
+
+#### What chose the settings
+
+| Setting | Chosen | What the runs showed |
+| --- | --- | --- |
+| Strength of each jet | 0.004 | Half of it looked fine on **Open chamber** but was too weak for the steep parts of **Fully random**. From there up to 0.006 the results were too close to call. A pilot written by hand finished up to 89% of the **Fully random** caves at this strength, before the harsher damage. |
+| Rest up to one half | On all four | A new brain answers near one half everywhere. Without the rest, all four jets burn for the whole flight. |
+| Build-up | 0.1 | Faster and slower values changed nothing that these runs could show. |
+| Reading of her speed | `speed / (abs(speed) + 0.1)` | With the old scale, slow drifting was almost invisible to her. On **Open chamber** alone the two were equal. Over several courses the new one did better. |
+| Damage | 450 | At 330, champions finished 65.6% on **Open chamber** and 15.8% on **Fully random** after ten generations, with six seconds per screen. At 450 they finished 70.8% and 6.2%. The harsher one was chosen, because it sends players to easier courses first and **First flight** still works as a warm-up. |
+| Time per screen | 9 s | At six seconds, more than half of the trained bots' flights on **Fully random** ran out of time. The eight other seeds finished 15% there after ten generations with six seconds and 27% with nine. A generation takes about 40% more computing. |
+
+The gain from earlier courses and from more time was measured with seven or eight bots each. That shows the direction, not the exact size.
 
 ### Does a larger memory help?
 
-There's no reliable sign of it so far. Before Pip's memory grew from 16 to 32 values, eight bots of each size trained with 256 pilots, two screens and **Balanced** rewards. Both sizes used the same eight session seeds. Every champion then flew the same 128 unseen caves in native Rust, so each champion figure covers 1,024 flights. The code and logs of this test aren't in the repository.
+There's no reliable sign of it so far. All these runs flew with gravity, the gentler damage and six seconds per screen, so don't compare them with the tables above. Before Pip's memory grew from 16 to 32 values, eight bots of each size trained with 256 pilots, two screens and **Balanced** rewards. Both sizes used the same eight session seeds. Every champion then flew the same 128 unseen caves in native Rust, so each champion figure covers 1,024 flights. The code and logs of this test aren't in the repository.
 
 | Course | Generation | Champion finishes, 16 values | Champion finishes, 32 values | All training finishes, 16 values | All training finishes, 32 values |
 | --- | ---: | ---: | ---: | ---: | ---: |
