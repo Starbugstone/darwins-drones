@@ -110,7 +110,9 @@ These parts are missing, so accounts must stay off on a host: changing the passw
 
 **The answer is the same for every address**, as for a sign-up. The request only adds an email to the table. `app:work` looks up the address, and deletes the request within about a minute if it has no account.
 
-**Nothing in the database can open an account.** No table holds the link. Its token has the player's ID and the time of the request, signed with `APP_SECRET` together with the present password. So it ends after an hour, and as soon as the password changes. That is also why it works only once, and why a new password ends every other link.
+**The arrival of a stranger's own emails can still give a hint.** The stranger asks for a link for themselves, three times for someone else, then for themselves again. If the other address has an account, three more emails leave in between, so the stranger's two arrive further apart. It isn't silent, because the owner of that address gets those three emails.
+
+**Nothing in the database can open an account.** No table holds the link. Its token has the player's ID and the time of the request, signed with `APP_SECRET` together with the present address and password. So it ends after an hour, and as soon as one of the two changes. That is also why it works only once, and why a new password ends every other link.
 
 - **After the change, the player gets a second email.** It says what to do if it was somebody else.
 - **Sign-ups can't use up a player's tries, or keep these emails waiting.** They have counts of their own, leave first, and can use the last fifth of an hour's emails.
@@ -127,8 +129,9 @@ These parts are missing, so accounts must stay off on a host: changing the passw
 - **If the address already has an account, its email says so instead.** The sign-up then goes, because nobody could confirm it. It also says that a new password is one click away. The page can't tell the difference, only the mailbox can.
 - **The site's own address comes from the name of its folder**, as in [target.php](../scripts/o2switch/target.php). Never take the host name of a request, because its sender chooses it. Any other place needs `SITE_URL`.
 - **The last fifth of an hour's emails is for players who have an account**, such as for a new password. Otherwise false sign-ups could keep them out.
-- **A stranger can use up the ten emails that a mailbox gets in a day.** Its owner then gets no link until the next day. Without that limit, the stranger could fill the mailbox instead.
+- **A stranger can use up the ten emails for sign-ups that a mailbox gets in a day.** Its owner then can't sign up until the next day. Without that limit, the stranger could fill the mailbox instead. Links for a new password have [a count of their own](#a-forgotten-password), also ten a day, and each new password sends one more email.
 - **About eight visitors can use up an hour's emails for sign-ups.** New players then wait for theirs until the next hour. The addresses often needn't even work, because many mail servers take an email first and send it back later.
+- **About five visitors with nine accounts between them can use up all 50 emails of an hour**, the players' fifth too. Each request can send a link, and then the email about the change. A player who asks in that hour may get no link, and has to ask again. All of a visitor's requests already count together, whatever the address. Keeping a share for players who had no email that day would only cost the strangers a few more accounts. A higher `EMAILS_PER_HOUR` helps, if the host allows it.
 
 No failure repeats an email without end:
 

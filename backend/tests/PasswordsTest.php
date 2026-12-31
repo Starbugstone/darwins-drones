@@ -108,7 +108,7 @@ final class PasswordsTest extends EmailTestCase
             'changed' => substr_replace($link, 'A' === $link[40] ? 'B' : 'A', 40, 1),
             'with a later hour' => substr($link, 0, 43).dechex($time + 60),
             'from another server' => self::made($player, $time, new LinkToken('x'.getenv('APP_SECRET'))),
-            'for another password' => $tokens->make(LinkToken::NEW_PASSWORD, $id, "$time:").dechex($time),
+            'for another password' => $tokens->make(LinkToken::NEW_PASSWORD, $id, "$time:$player->email:").dechex($time),
             'for something else' => $tokens->make(LinkToken::CONFIRM, $id).dechex($time),
             'with the ID of another player' => rtrim(strtr(base64_encode(self::id($other)->toBinary().$signature), '+/', '-_'), '=').dechex($time),
             'without a player' => $tokens->make(LinkToken::NEW_PASSWORD, Uuid::v4(), "$time:").dechex($time),
@@ -161,6 +161,20 @@ final class PasswordsTest extends EmailTestCase
         $emails = self::emailsTo($player);
         self::assertCount($before + 3, $emails);
         self::assertSame("Your Darwin's Drones password has changed", end($emails)['subject']);
+    }
+
+    /** No request can change an address yet. Once one can, whoever reads the old mailbox must not get in anymore. */
+    public function testAnotherAddressEndsEveryLink(): void
+    {
+        $player = self::player();
+        $player->askNewPassword();
+        self::work();
+        $emails = self::emailsTo($player);
+        $link = self::link(end($emails), 'new-password');
+        self::sql("UPDATE player SET email = 'new-$player->email' WHERE email = '$player->email'");
+        self::assertSame('410 link_expired', self::visitor()->newPassword($link, 'a good password')->outcome());
+        self::sql("UPDATE player SET email = '$player->email' WHERE email = 'new-$player->email'");
+        self::assertSame('200', self::visitor()->newPassword($link, 'a good password')->outcome());
     }
 
     /** Only the exact address counts, and sign-ups don't. Otherwise a stranger could leave a player without an email. */
@@ -277,7 +291,7 @@ final class PasswordsTest extends EmailTestCase
     {
         $password = self::database()->query("SELECT password FROM passwords.player WHERE email = '$player->email'")->fetchColumn();
 
-        return ($tokens ?? new LinkToken(getenv('APP_SECRET')))->make(LinkToken::NEW_PASSWORD, self::id($player), "$time:$password").dechex($time);
+        return ($tokens ?? new LinkToken(getenv('APP_SECRET')))->make(LinkToken::NEW_PASSWORD, self::id($player), "$time:$player->email:$password").dechex($time);
     }
 
     private static function id(Browser $player): Uuid

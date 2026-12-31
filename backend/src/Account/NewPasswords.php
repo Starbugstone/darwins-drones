@@ -15,7 +15,7 @@ use Symfony\Component\Uid\Uuid;
  * For players who have forgotten their password. They get a link by email.
  *
  * Nothing is kept about that link. It holds the player and the time of the request, signed together with the present
- * password. So it ends after an hour, and at once when the password changes. That is why it works only once.
+ * address and password. So it ends after an hour, and at once when one of the two changes. That is why it works only once.
  */
 final class NewPasswords
 {
@@ -119,6 +119,6 @@ final class NewPasswords
     /** What must be the same when the link is opened. */
     private static function state(Player $player, int $time): string
     {
-        return "$time:{$player->getPassword()}";
+        return "$time:{$player->getUserIdentifier()}:{$player->getPassword()}";
     }
 }
