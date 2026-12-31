@@ -13,6 +13,7 @@ mod showcase;
 use dd_neural::Network;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::BTreeMap;
 
 use evaluation::{Archive, Assessment, Comparison, Games, Validation};
 use evolution::{next_pilot, Candidate, Caves, Origin, Pilot, Random, VALIDATE_EVERY};
@@ -32,7 +33,7 @@ struct Config {
     visible: usize,
     style: String,
     sections: Option<Vec<game::CourseSection>>,
-    route: Option<game::Route>,
+    route: Option<game::PlanRoute>,
     preset: String,
     #[serde(default)]
     weights: Terms,
@@ -55,9 +56,7 @@ fn plan_object(bytes: &[u8]) -> Result<Value, String> {
         return Err("plan must be an object".into());
     }
     if let Some(route) = input.get("route") {
-        if !route.is_object() || route.get("picks").is_some_and(|p| !p.is_array()) {
-            return Err("route must be an object and picks must be an array".into());
-        }
+        game::PlanRoute::check_shape(route)?;
     }
     if let Some(sections) = input.get("sections") {
         let named_section = |part: &Value| {
@@ -98,7 +97,12 @@ impl Config {
         }
         let sections = self.sections.as_deref();
         let valid = match &self.route {
-            Some(route) => game::valid_route(&self.style, sections, route),
+            Some(game::PlanRoute::Screens(route)) => {
+                game::valid_route(&self.style, sections, route)
+            }
+            Some(game::PlanRoute::Rooms(plan)) => {
+                sections.is_none() && game::valid_plan(&self.style, plan)
+            }
             None => game::valid_course(&self.style, sections),
         };
         if !valid {
@@ -138,14 +142,29 @@ struct Update<'a> {
     validation: Option<Validation>,
 }
 
+/// Caves made of rooms, by seed. They follow from the plan alone, so no save holds them.
+/// Building one takes far longer than looking it up, and every pilot flies the same few.
+type Levels = BTreeMap<u32, game::Level>;
+
 /// Fly one trial of this plan. It holds its own copy, so a session can still change while it trains.
-fn flyer(config: &Config) -> impl FnMut(&Network, u32, &str, Recording<'_>) -> game::Trial {
+fn flyer<'a>(
+    config: &Config,
+    levels: &'a mut Levels,
+) -> impl FnMut(&Network, u32, &str, Recording<'_>) -> game::Trial + 'a {
     let sections = config.sections.clone();
     let route = config.route.clone();
     move |network, seed, style, record| {
         let sections = sections.as_deref();
         match &route {
-            Some(route) => game::trial_route(network, seed, style, record, sections, route),
+            Some(game::PlanRoute::Screens(route)) => {
+                game::trial_route(network, seed, style, record, sections, route)
+            }
+            Some(game::PlanRoute::Rooms(plan)) => {
+                let level = levels
+                    .entry(seed)
+                    .or_insert_with(|| game::Level::build(style, plan, seed));
+                game::play_level(network, level, record)
+            }
             None => game::trial_planned(network, seed, style, record, sections),
         }
     }
@@ -155,6 +174,7 @@ fn flyer(config: &Config) -> impl FnMut(&Network, u32, &str, Recording<'_>) -> g
 pub struct Session {
     config: Config,
     caves: Caves,
+    levels: Levels,
     random: Random,
     generation: usize,
     parents: Vec<Pilot>,
@@ -178,6 +198,7 @@ impl Session {
     fn start(config: Config, seed: u32) -> Self {
         Self {
             caves: Caves::new(seed, config.generations),
+            levels: Levels::new(),
             random: Random::new(seed),
             generation: 0,
             parents: Vec::new(),
@@ -210,8 +231,17 @@ impl Session {
     /// Evaluate up to `count` training candidates, yielding at each generation
     /// boundary. A zero count or an exhausted budget only reports counters.
     pub fn advance(&mut self, count: u32) -> String {
-        let play = flyer(&self.config);
-        self.advance_recorded(count, play)
+        let mut levels = std::mem::take(&mut self.levels);
+        let generation = self.generation;
+        let play = flyer(&self.config, &mut levels);
+        let update = self.advance_recorded(count, play);
+        if generation != self.generation {
+            // Only the replay and the tests use the same caves again.
+            let Caves { replay, test, .. } = &self.caves;
+            levels.retain(|seed, _| seed == replay || test.contains(seed));
+        }
+        self.levels = levels;
+        update
     }
 
     fn advance_recorded(

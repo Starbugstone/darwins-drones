@@ -1,6 +1,6 @@
 //! Live tracks share one outline and optionally annotate the first pilot.
 
-use crate::game::FlightEvent;
+use crate::game::{FlightEvent, Level, LevelView};
 use serde::{Serialize, Serializer};
 use std::borrow::Cow;
 
@@ -88,11 +88,20 @@ impl Serialize for Pose {
     }
 }
 
+// A cave made of screens keeps its field order and exact numbers. One made
+// of rooms has the same view as in the comparison.
+#[derive(Serialize)]
+#[serde(untagged)]
+enum Geometry {
+    Screens(Course),
+    Rooms { level: LevelView },
+}
+
 #[derive(Serialize)]
 pub(super) struct Sample {
     generation: usize,
     #[serde(flatten)]
-    course: Course,
+    course: Geometry,
     tracks: Vec<Vec<Pose>>,
     #[serde(rename = "leadEvents", skip_serializing_if = "Vec::is_empty")]
     lead_events: Vec<FlightEvent>,
@@ -103,7 +112,7 @@ pub(super) struct Sampling {
     pub visible: usize,
     pub record_lead: bool,
     lead_events: Vec<FlightEvent>,
-    course: Option<Course>,
+    course: Option<Geometry>,
     tracks: Vec<Vec<Pose>>,
     poses: Vec<Pose>,
 }
@@ -112,6 +121,22 @@ impl Sampling {
     pub fn begin(
         &mut self,
         course: impl FnOnce() -> Course,
+    ) -> (&mut Vec<Pose>, Option<&mut Vec<FlightEvent>>) {
+        self.start(|| Geometry::Screens(course()))
+    }
+
+    pub fn begin_level(
+        &mut self,
+        level: &Level,
+    ) -> (&mut Vec<Pose>, Option<&mut Vec<FlightEvent>>) {
+        self.start(|| Geometry::Rooms {
+            level: level.view(),
+        })
+    }
+
+    fn start(
+        &mut self,
+        course: impl FnOnce() -> Geometry,
     ) -> (&mut Vec<Pose>, Option<&mut Vec<FlightEvent>>) {
         if self.course.is_none() {
             self.course = Some(course());
@@ -126,16 +151,11 @@ impl Sampling {
         // Keep a regular stride through the game's fixed-rate frames. Always
         // take the original terminal sample, even for an early crash.
         let stride = earlier.len().div_ceil(MAX_FRAMES - 1).max(1);
-        // For scrolling caves keep gaps at most three 15 Hz frames
-        // (200 ms), up to 271 poses for the longest practice flight.
-        let stride = if self
-            .course
-            .as_ref()
-            .is_some_and(|c| c.screen_width.is_some())
-        {
-            stride.min(3)
-        } else {
-            stride
+        // A flight through several screens or rooms keeps gaps at most three
+        // 15 Hz frames (200 ms), up to 541 poses for the longest one.
+        let stride = match self.course.as_ref() {
+            Some(Geometry::Screens(course)) if course.screen_width.is_none() => stride,
+            _ => stride.min(3),
         };
         let track = earlier
             .iter()

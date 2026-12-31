@@ -7,8 +7,9 @@
 //! leaves on the other side. Jets and look lines are fixed to the screen. Pip
 //! never turns. Her lean is only for show, in radians growing CCW. She has a
 //! round hitbox.
-//! The checkpoint and finish are curtains that only test the centre as it
-//! crosses rightward. Starter alone accepts the full height of the cave.
+//! Checkpoints and the finish are curtains that only test the centre as it
+//! crosses in their direction. That is rightward, except in rooms. Starter
+//! alone accepts the full height of the cave.
 //!
 //! Input order (v3), sampled before choosing the next power of each jet:
 //! 0..16: from the right, every 22.5° CCW, fraction of 20 visible.
@@ -27,8 +28,11 @@ mod baseline;
 mod cave;
 mod events;
 pub(crate) mod fixtures;
+mod flight;
 mod hazards;
 mod motion;
+mod room_trial;
+mod rooms;
 mod route;
 mod sections;
 #[cfg(test)]
@@ -40,7 +44,11 @@ use cave::LENGTH;
 use cave::{Cave, HEIGHT, RADIUS};
 use dd_neural::{Network, State, INPUTS, OUTPUTS};
 pub(crate) use events::FlightEvent;
-pub(crate) use route::{trial_route, valid_route, Route};
+pub(crate) use room_trial::play_level;
+pub(crate) use rooms::{valid_plan, Level, LevelView, RoomPlan};
+#[cfg(test)]
+pub(crate) use route::Route;
+pub(crate) use route::{trial_route, valid_route, PlanRoute};
 pub(crate) use sections::{valid_course, CourseSection};
 use serde_json::{json, Value};
 use std::ops::Range;
@@ -91,6 +99,14 @@ pub(crate) struct Trial {
 }
 
 impl Trial {
+    // Every cave scores the completed tick. A fatal hit or the last tick still
+    // counts its time, but can't credit a crossing.
+    fn alive_before_timeout(&mut self, tick: u32, pip: &Pip, timeout: u32) -> bool {
+        self.ms = (tick * 1000 + TICKS_PER_SECOND / 2) / TICKS_PER_SECOND;
+        self.hp = pip.hp;
+        self.hp > 0 && tick < timeout
+    }
+
     // Single-room fixtures use the original one-bit checkpoint cursor.
     #[cfg(test)]
     fn advance(&mut self, cave: &Cave, tick: u32, from: [f32; 2], pip: &Pip) {
@@ -106,9 +122,7 @@ impl Trial {
         pip: &Pip,
         passed: &mut usize,
     ) {
-        self.ms = (tick * 1000 + TICKS_PER_SECOND / 2) / TICKS_PER_SECOND;
-        self.hp = pip.hp;
-        if self.hp == 0 || tick >= cave.timeout_ticks() {
+        if !self.alive_before_timeout(tick, pip, cave.timeout_ticks()) {
             return;
         }
         let crossed = |x, window: Option<[f32; 2]>| {
@@ -175,9 +189,13 @@ struct Pip {
 
 impl Pip {
     fn new(cave: &Cave) -> Self {
+        Self::at([cave.start, cave.floor[0] + RADIUS])
+    }
+
+    fn at([x, y]: [f32; 2]) -> Self {
         Self {
-            x: cave.start,
-            y: cave.floor[0] + RADIUS,
+            x,
+            y,
             a: 0.0,
             dx: 0.0,
             dy: 0.0,
@@ -187,7 +205,19 @@ impl Pip {
         }
     }
 
-    fn lines<'a>(&'a self, cave: &'a Cave) -> impl Iterator<Item = (f32, f32, f32)> + 'a {
+    fn pose(&self, t: u32) -> Pose {
+        Pose {
+            t,
+            x: self.x,
+            y: self.y,
+            a: self.a,
+            hp: self.hp,
+            jets: self.jets.map(percent),
+        }
+    }
+
+    /// Where the look lines end if nothing is in the way. They never turn.
+    fn fan() -> impl Iterator<Item = (f32, f32)> {
         let fan = |start: f32, step: f32, count, range| {
             let (s, c) = step.to_radians().sin_cos();
             let (mut dy, mut dx) = start.sin_cos();
@@ -197,18 +227,30 @@ impl Pip {
                 line
             })
         };
-        fan(0.0, 22.5, NEAR.len(), 20.0)
-            .chain(fan(-37.5_f32.to_radians(), 15.0, FAR.len(), 60.0))
-            .map(move |(dx, dy)| (dx, dy, cave.visible(self.x, self.y, dx, dy)))
+        fan(0.0, 22.5, NEAR.len(), 20.0).chain(fan(-37.5_f32.to_radians(), 15.0, FAR.len(), 60.0))
+    }
+
+    fn lines<'a>(&'a self, cave: &'a Cave) -> impl Iterator<Item = (f32, f32, f32)> + 'a {
+        Self::fan().map(move |(dx, dy)| (dx, dy, cave.visible(self.x, self.y, dx, dy)))
     }
 
     fn inputs(&self, cave: &Cave, passed: impl Into<usize>, previous: Jets) -> [f32; INPUTS] {
-        let mut values = [0.0; INPUTS];
-        for (slot, (_, _, fraction)) in values[RAYS].iter_mut().zip(self.lines(cave)) {
-            *slot = fraction;
-        }
         let (target, window) = cave.target(passed);
         let centre = window.map_or_else(|| cave.middle(target), |[low, high]| (low + high) * 0.5);
+        let fractions = self.lines(cave).map(|(_, _, fraction)| fraction);
+        self.readings(fractions, [target, centre], previous)
+    }
+
+    fn readings(
+        &self,
+        fractions: impl Iterator<Item = f32>,
+        [target, centre]: [f32; 2],
+        previous: Jets,
+    ) -> [f32; INPUTS] {
+        let mut values = [0.0; INPUTS];
+        for (slot, fraction) in values[RAYS].iter_mut().zip(fractions) {
+            *slot = fraction;
+        }
         values[MOTION].copy_from_slice(&[speed_reading(self.dx), speed_reading(self.dy)]);
         values[TARGET].copy_from_slice(&[
             ((target - self.x) / 60.0).clamp(-1.0, 1.0),
@@ -230,6 +272,10 @@ impl Pip {
                 ]
             })
             .collect();
+        self.observation(t, state, choices, rays)
+    }
+
+    fn observation(&self, t: u32, state: &State, choices: Jets, rays: Vec<[f32; 2]>) -> Value {
         json!({
             "t": t, "x": self.x, "y": self.y, "a": self.a, "hp": self.hp,
             "memory": state.as_array(), "rays": rays, "choices": choices, "jets": self.jets,
@@ -350,14 +396,7 @@ fn play(network: &Network, cave: Cave, record: Recording<'_>) -> Trial {
             let (poses, events) = sampling.begin(|| cave.course());
             poses.reserve_exact(capacity);
             record_flight(network, &cave, events, |pip, t, _, _| {
-                poses.push(Pose {
-                    t,
-                    x: pip.x,
-                    y: pip.y,
-                    a: pip.a,
-                    hp: pip.hp,
-                    jets: pip.jets.map(percent),
-                });
+                poses.push(pip.pose(t));
             })
         }
         Recording::Comparison | Recording::LeadComparison(_) => {

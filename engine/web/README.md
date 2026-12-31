@@ -121,10 +121,10 @@ once. Free it on failure or cancellation too.
 
 Construction, saving, loading and inspection throw the session's error string on
 failure. All readers accept compatible [v5 saves](../experiment/README.md#local-saves)
-for single rooms (generator 3) and scrolling caves (generator 4). Both use
-motion 7 and rewards 6. They reject every earlier save: those from before the
-four jets, those of bots with 16 memory values, and those of bots that
-learned to fly with gravity.
+for single rooms (generator 3), scrolling caves (generator 4) and caves made of
+rooms (generator 5). All use motion 7 and rewards 6. They reject every earlier
+save: those from before the four jets, those of bots with 16 memory values, and
+those of bots that learned to fly with gravity.
 Keep the last complete save until the next write succeeds.
 
 ### Inspect a saved champion
@@ -134,7 +134,8 @@ The reader checks every record and reports rank 1 of the saved
 `population`. Ties keep the earlier training slot. The report identifies the
 level by its training `seed`, completed `generation`, budget `generations` and
 `continued` flag. For generator 3, `routeSeed` is null and `screens` is 1.
-Generator 4 reports the scrolling plan's own seed and screen count.
+Generators 4 and 5 report the plan's own seed. `screens` counts the screens of
+generator 4 and the rooms of generator 5.
 Keep the bot ID and lifetime progress with the request. Only
 `comparison.latest` from the same checkpoint reply can supply this winner's replay frames.
 
@@ -177,6 +178,9 @@ argument to `Practice`. Set `visible` to 3 to record slots 0, 7, and 15.
 The [sample](../experiment/README.md#live-samples) arrives with the last batch.
 Read `sample.pilots[i]` alongside `sample.tracks[i]`. A single-room plan
 omits `pilots` and records the first slots instead.
+
+For caves made of rooms, use `route: { version: 5, seed: 4729, rooms: 2 }` with
+the `random` style. The sample then has `level` instead of `roof` and `floor`.
 
 ### Optional lead events
 
@@ -278,7 +282,9 @@ node frontend/verification/parity/run.mjs --routes
 
 The suite compares route geometry, replies, and saves across runtimes.
 It checks sample timing, matches tracks and origins by slot, and tests
-continuation from a single room to six screens.
+continuation from a single room to six screens. Run
+[`--rooms`](../../frontend/verification/parity/README.md#caves-made-of-rooms)
+separately for generator 5.
 
 ### Population studies
 

@@ -3,6 +3,8 @@ use crate::{game, Comparison, Games};
 use dd_neural::{Network, State, INPUTS};
 use serde_json::{json, Value};
 
+mod rooms;
+
 fn plan(style: &str, generations: usize) -> Value {
     json!({
         "population":16, "generations":generations, "visible":0,
@@ -355,6 +357,7 @@ fn scrolling_pilots_share_three_fresh_layouts_with_or_without_live_tracks() {
     let mut expected = held_out.clone();
     let mut layouts = BTreeMap::<u32, Value>::new();
     let route = hidden.config.route.clone().unwrap();
+    let route = route.as_screens().unwrap();
     let sections = hidden.config.sections.clone().unwrap();
     // A group sample stores just one outline. Recover the whole course
     // separately for each actual draw, without scoring the extra recording.
@@ -367,7 +370,7 @@ fn scrolling_pilots_share_three_fresh_layouts_with_or_without_live_tracks() {
             "custom",
             Recording::Live(&mut sample),
             Some(&sections),
-            &route,
+            route,
         );
         let mut course = json!(sample.finish(1).unwrap());
         let fields = course.as_object_mut().unwrap();
@@ -408,7 +411,7 @@ fn scrolling_pilots_share_three_fresh_layouts_with_or_without_live_tracks() {
                             );
                         }
                     }
-                    game::trial_route(net, seed, style, record, Some(&sections), &route)
+                    game::trial_route(net, seed, style, record, Some(&sections), route)
                 });
                 assert_eq!(&draws[..3], &batch, "round {round}, slot {slot}");
                 assert!(draws[3..].iter().all(|id| held_out.contains(id)));
@@ -474,10 +477,11 @@ fn each_legacy_bot_keeps_its_own_ranks_on_a_scrolling_plan_and_after_resume() {
     // all three training draws, the replay and the unseen tests.
     full.set_visible(1);
     split.set_visible(1);
-    let route = serde_json::from_value(next["route"].clone()).unwrap();
+    let route: PlanRoute = serde_json::from_value(next["route"].clone()).unwrap();
+    let route = route.as_screens().unwrap();
     let sections: Vec<CourseSection> = serde_json::from_value(next["sections"].clone()).unwrap();
     let expected = full.advance_recorded(16, |net, seed, style, record| {
-        game::trial_route(net, seed, style, record, Some(&sections), &route)
+        game::trial_route(net, seed, style, record, Some(&sections), route)
     });
     let actual = split.advance(16);
     assert!(actual == expected);
@@ -588,11 +592,14 @@ fn edit_header(bytes: &[u8], edit: impl FnOnce(&mut Value)) -> Vec<u8> {
     let start = records_start(bytes);
     let mut metadata: Value = serde_json::from_slice(&bytes[7..start]).unwrap();
     edit(&mut metadata);
-    let encoded = serde_json::to_vec(&metadata).unwrap();
+    replace_header(bytes, &serde_json::to_vec(&metadata).unwrap())
+}
+
+fn replace_header(bytes: &[u8], encoded: &[u8]) -> Vec<u8> {
     let mut updated = bytes[..5].to_vec();
     updated.extend((encoded.len() as u16).to_le_bytes());
     updated.extend(encoded);
-    updated.extend(&bytes[start..]);
+    updated.extend(&bytes[records_start(bytes)..]);
     reseal(&mut updated);
     updated
 }
@@ -887,14 +894,14 @@ fn a_course_from_a_newer_game_is_refused_by_its_rules_before_it_is_read() {
         assert!(Session::resume(bytes).err().unwrap().starts_with(start));
     };
     let unreadable = [
-        json!({"version":5,"seed":7,"rooms":3}),
-        json!({"version":5,"seed":7,"rooms":2,"plan":[{"kind":"shaft-up"}]}),
+        json!({"version":6,"seed":7,"tunnels":3}),
+        json!({"version":5,"seed":7,"rooms":2,"plan":[{"kind":"spiral"}]}),
         json!({"version":4,"seed":7,"screens":2,"picks":"new"}),
         json!("new"),
     ];
     for route in unreadable {
         let newer = edit_header(&saved, |h| {
-            h["rules"]["generator"] = json!(5);
+            h["rules"]["generator"] = json!(6);
             h["route"] = route.clone();
         });
         refused(&newer, "incompatible Pip checkpoint rules");

@@ -67,7 +67,7 @@ impl Pip {
         }
     }
 
-    fn drift(&mut self, choices: Jets) {
+    pub(super) fn drift(&mut self, choices: Jets) {
         for (jet, power) in self.jets.iter_mut().zip(powers(choices)) {
             *jet += (power - *jet) * RESPONSE;
         }
@@ -99,7 +99,15 @@ impl Pip {
     pub(super) fn bump(&mut self, edge: usize, hit: Option<[f32; 3]>) -> u8 {
         let was_touching = self.touching[edge];
         self.touching[edge] = hit.is_some();
-        let Some([nx, ny, depth]) = hit else { return 0 };
+        match hit {
+            Some(hit) => self.impact(was_touching, hit, 0),
+            None => 0,
+        }
+    }
+
+    /// What every wall does to Pip, in every kind of cave: damage, friction, then a small bounce.
+    /// `paid` is the HP that this tick's blows already cost. The result is the price of this one.
+    pub(super) fn impact(&mut self, was_touching: bool, [nx, ny, depth]: [f32; 3], paid: u8) -> u8 {
         self.x += nx * depth;
         self.y += ny * depth;
         let into = -(self.dx * nx + self.dy * ny);
@@ -110,7 +118,7 @@ impl Pip {
         // Resting on a wall or scraping along it stays free. A hard blow costs
         // the same whether she already touched that wall or not.
         let cost = if !was_touching || into > SOFT_LANDING {
-            self.strike(into, slide, 0)
+            self.strike(into, slide, paid)
         } else {
             0
         };
