@@ -206,6 +206,16 @@ final class ChallengeTest extends TestCase
         }
     }
 
+    /** So that the owner can test a race on preprod with one account. */
+    public function testASettingLetsAnAdminEnter(): void
+    {
+        $this->entities->getConnection()->executeStatement("UPDATE player SET role = 'admin', role_changed_at = '2031-05-09' WHERE id = ?", [$this->player->getId()->toBinary()]);
+        self::assertSame(Refusal::Admin, $this->send());
+        $this->attempts = $this->attempts(admin: '1');
+        self::assertInstanceOf(Attempt::class, $this->send());
+        self::assertSame(Refusal::StillFlying, $this->send(), 'All other rules stay.');
+    }
+
     public function testABrainOfANewKindWaitsForTheNextRace(): void
     {
         self::assertSame(Refusal::OtherBrainKind, $this->send(kind: 'new'));
@@ -513,9 +523,9 @@ final class ChallengeTest extends TestCase
         return new \DateTimeImmutable($time);
     }
 
-    private function attempts(string $accounts = '1', string $challenge = '1', int $atOnce = 1000): Attempts
+    private function attempts(string $accounts = '1', string $challenge = '1', int $atOnce = 1000, string $admin = '0'): Attempts
     {
-        return new Attempts($this->entities, new Settings('prod', false, $accounts, [], ['SITE_URL' => ''], new Site('/app'), $challenge), $this->triesOfADay(), $atOnce);
+        return new Attempts($this->entities, new Settings('prod', false, $accounts, [], ['SITE_URL' => ''], new Site('/app'), $challenge, $admin), $this->triesOfADay(), $atOnce);
     }
 
     private function triesOfADay(): Tries

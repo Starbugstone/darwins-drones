@@ -49,7 +49,7 @@ final class Attempts
             $earlier = $this->ofPlayer('a.fingerprint, a.state', $race->id, $player->getId(), ...State::cases());
             $states = array_column($earlier, 'state');
             $refusal = match (true) {
-                Role::Admin === $role, null !== $roleChangedAt && $roleChangedAt >= $race->opensAt => Refusal::Admin,
+                !$this->settings->adminCanCompete && (Role::Admin === $role || $roleChangedAt >= $race->opensAt) => Refusal::Admin,
                 $brainKind !== $race->brainKind => Refusal::OtherBrainKind,
                 \in_array($attempt->fingerprint, array_column($earlier, 'fingerprint'), true) => Refusal::SameBrain,
                 \in_array(State::Waiting, $states, true) => Refusal::StillFlying,

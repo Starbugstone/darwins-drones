@@ -174,6 +174,25 @@ final class CheckTest extends TestCase
     #[TestWith(['10.5.29-MariaDB', 1, 'Not ready. Do what it says above, then check again.'])]
     public function testTheLastLineTellsOfAnotherDriverAndAnOldVersion(string $version, int $exit, string $lastLine): void
     {
+        [$code, $text] = $this->checkWith($version);
+        self::assertSame($exit, $code);
+        self::assertStringEndsWith("\n$lastLine\n", $text);
+    }
+
+    /** Whoever has seen the cave could win every race. */
+    #[TestWith(['/home/someone/apps/darwins-drones-production/releases/one', '0', ''])]
+    #[TestWith(['/home/someone/apps/darwins-drones-production/releases/one', '1', "\n  WARNING: Admins can enter the monthly challenge here, although they can see its cave. Set ADMIN_CAN_COMPETE to 0."])]
+    #[TestWith(['/home/someone/apps/darwins-drones-preprod/releases/one', '1', "\n  Admins can enter the monthly challenge here, for tests. See ADMIN_CAN_COMPETE."])]
+    public function testTheOwnerSeesWhetherAdminsCanCompete(string $folder, string $setting, string $says): void
+    {
+        [$exit, $text] = $this->checkWith('10.11.14-MariaDB', $folder, $setting);
+        self::assertSame(0, $exit);
+        self::assertStringContainsString("\nSettings: ok.$says\nDatabase: ", $text);
+    }
+
+    /** @return array{int, string} */
+    private function checkWith(string $version, string $folder = '/app', string $admin = '0'): array
+    {
         $native = $this->createStub(\PDO::class);
         $native->method('getAttribute')->willReturn('3.3.14');
         $database = $this->createStub(Connection::class);
@@ -181,9 +200,9 @@ final class CheckTest extends TestCase
         $database->method('fetchFirstColumn')->willReturn(['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'CREATE', 'ALTER', 'INDEX', 'REFERENCES', 'DROP']);
         $database->method('fetchOne')->willReturnCallback(static fn (string $query) => match (true) { str_contains($query, 'VERSION()') => $version, str_contains($query, 'waiting_email') => 0, default => 1 });
         $settings = ['APP_SECRET' => str_repeat('s', 64), 'DATABASE_HOST' => 'localhost', 'DATABASE_NAME' => 'n', 'DATABASE_USER' => 'u', 'DATABASE_PASSWORD' => 'p'];
-        $check = new CheckCommand(new Site('/app'), new Settings('prod', false, '0', $settings, self::EXAMPLE_MAIL + ['SITE_URL' => ''], new Site('/app')), $database, new MailAccount('', '', '465', '', ''), new LimitLocks(sys_get_temp_dir()), new LimitCounts(new ArrayAdapter()), static fn () => new SessionFiles(sys_get_temp_dir()), new Job(new Site('/app')), new Engine(new Site('/app'), '/app'));
-        self::assertSame($exit, $check($output = new BufferedOutput()));
-        self::assertStringEndsWith("\n$lastLine\n", $output->fetch());
+        $check = new CheckCommand($site = new Site($folder), new Settings('prod', false, '0', $settings, self::EXAMPLE_MAIL + ['SITE_URL' => ''], $site, admin: $admin), $database, new MailAccount('', '', '465', '', ''), new LimitLocks(sys_get_temp_dir()), new LimitCounts(new ArrayAdapter()), static fn () => new SessionFiles(sys_get_temp_dir()), new Job(new Site('/app')), new Engine(new Site('/app'), '/app'));
+
+        return [$check($output = new BufferedOutput()), $output->fetch()];
     }
 
     /** Otherwise anyone on the way could read the password. */

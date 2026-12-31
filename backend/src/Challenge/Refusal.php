@@ -9,7 +9,7 @@ enum Refusal
     case Closed;
     /** The player has just deleted it, in another window or on another device. */
     case NoAccount;
-    /** Admins can see the cave. */
+    /** Admins can see the cave. ADMIN_CAN_COMPETE lets them in all the same. */
     case Admin;
     /** The game got a new kind of brain after this race began. This one can fly in the next. */
     case OtherBrainKind;

@@ -10,10 +10,11 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  */
 final class Site
 {
+    public const PRODUCTION = 'darwins-drones-production';
     /** The same as in scripts/o2switch/target.php. */
     private const ADDRESSES = [
         'darwins-drones-preprod' => 'https://preprod.darwins-drones.starbugstone.com',
-        'darwins-drones-production' => 'https://darwins-drones.starbugstone.com',
+        self::PRODUCTION => 'https://darwins-drones.starbugstone.com',
     ];
 
     /** The site's folder on the host, such as darwins-drones-preprod. On a developer's computer it's "local". */

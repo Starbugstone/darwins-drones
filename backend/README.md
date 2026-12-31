@@ -231,7 +231,7 @@ It comes in a later release. These parts are ready for it:
 - **Routes** go below `/api/admin/`, so the role is checked before their code runs.
 - **Fields** get a second list, `AdminFields.php`, with its own approved file. An admin may see the cave's shape and positions during the month, so the gate may choose that list only if the path is below `/api/admin/`, as for the role check, and the account is an admin. The route's name isn't enough. Outside that path, an admin gets a player's answers. `PlayerFields.php` never gets such a field. The seed and a bot's weights are on neither list, and a test should prove it.
 - **Entries:** [Attempts.php](src/Challenge/Attempts.php) refuses every official attempt from an admin, who can see the cave, and from an account whose role changed during that race. `player.role_changed_at` holds the last change. The board also has to leave out a run that was saved before its player became an admin.
-- **A setting lets an admin compete**, so that the owner can test the challenge on preprod with one account. It comes with the requests for entries, for example as `ADMIN_CAN_COMPETE`: only 0 or 1, and 0 if it's missing. With 1, both refusals above are lifted for an admin, also in the month in which the account became one. The attempts work and rank like any player's. No request can change it.
+- **`ADMIN_CAN_COMPETE=1` lets an admin compete**, so that the owner can test the challenge on preprod with one account. It's 0 if it's missing. With 1, both refusals above are lifted, also in the month in which the account became an admin's. The attempts work and rank like any player's. No request can change it. `app:check` says when it's on, and warns about it on production.
 - **Blocking** a player needs a new column. Return no role for a blocked player, and refuse the sign-in. The changed role then ends the sessions.
 
 ## The monthly challenge
@@ -240,7 +240,7 @@ It comes in a later release. These parts are ready for it:
 
 [Attempts.php](src/Challenge/Attempts.php) holds every rule about entries, and [Result.php](src/Challenge/Result.php) the order of two flights.
 
-1. **`send()` takes a brain, or says why not.** The reasons are, in this order: no race is open, the account has just been deleted, the player is or was an admin during this race, the brain is of a kind that this race doesn't know, it has flown before, another one still flies, a question is open, or [the five tries of the day](#the-tries-of-a-day) are used. A refused brain costs no try.
+1. **`send()` takes a brain, or says why not.** The reasons are, in this order: no race is open, the account has just been deleted, the player is or was an admin during this race (unless `ADMIN_CAN_COMPETE` is 1), the brain is of a kind that this race doesn't know, it has flown before, another one still flies, a question is open, or [the five tries of the day](#the-tries-of-a-day) are used. A refused brain costs no try.
 2. **`record()` takes the result.** It compares the flight with the saved run, and keeps the word that the player will read. A better run becomes a question. The same result twice changes nothing, so a job that was stopped can simply try again. Without a result, `couldNotFly()` or `crashed()` ends the attempt. See [below](#how-a-bot-flies).
 3. **`answer()` saves the new run or keeps the old one.** Once the race is over, it changes nothing. The job then saves the better run.
 
@@ -344,7 +344,7 @@ To see that it's right, look through the file once more:
 - No `change-me` is left, except in the notes and the mail settings.
 - Each value that you filled in still has a single quote before and after it. The numbers and `APP_ENV` at the end are as they were, without quotes.
 - The database and its user end in the name of this site, not the other one.
-- `ACCOUNTS_ENABLED` and `CHALLENGE_ENABLED` are 0.
+- `ACCOUNTS_ENABLED`, `CHALLENGE_ENABLED` and `ADMIN_CAN_COMPETE` are 0.
 
 Nothing reads the file until the server is switched on, except the check. [`control server check`](../docs/deployment.md#maintenance) on the host tries the file, the database and the mail account. It releases nothing, sends no email, and names what is wrong without showing a value. It works before the server is switched on.
 
