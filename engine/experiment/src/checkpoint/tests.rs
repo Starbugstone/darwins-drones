@@ -188,7 +188,7 @@ fn inspection_preserves_float32_limits_and_layout_three_offsets() {
     run.parents[0].weights[..5].copy_from_slice(&[-0.0, f32::from_bits(1), -1e18, 1e18, 0.1]);
     let report = check_inspection(&run);
     assert_eq!(report["layout"], 3);
-    assert_eq!(report["inputOrder"], 2);
+    assert_eq!(report["inputOrder"], 3);
     assert_eq!(report["dimensions"], json!([31, 24, 32, 12, 4]));
     assert_eq!(report["parameters"], 6688);
     assert_eq!(
@@ -601,7 +601,7 @@ fn v4_container_with_generator_3_and_first_generation_match_the_frozen_vector() 
     run.advance_with(16, play);
     let saved = run.checkpoint().unwrap();
     let header = concat!(
-        r#"{"build":"dd-experiment@0.1.0","rules":{"motion":6,"input_order":2,"generator":3,"#,
+        r#"{"build":"dd-experiment@0.1.0","rules":{"motion":7,"input_order":3,"generator":3,"#,
         r#""seed_schedule":1,"evolution":1,"rewards":6,"layout":3,"dimensions":[31,24,32,12,4],"parameters":6688},"#,
         r#""seed":42,"random":10718815429336910378,"generation":1,"continued":false,"population":16,"#,
         r#""generations":10,"visible":0,"style":"gentle","preset":"balanced","weights":["#,
@@ -617,7 +617,7 @@ fn v4_container_with_generator_3_and_first_generation_match_the_frozen_vector() 
         &[0x8f, 0xc2, 0xf5, 0x3d, 0x59, 0x27, 0x2d, 0x3e, 0xb7, 0xc6, 0x73, 0xbe]
     );
     assert_eq!(checksum(records), 0xd13b_b604);
-    assert_eq!(u32::from_le_bytes(*sum), 0x4736_7a87);
+    assert_eq!(u32::from_le_bytes(*sum), 0xafb2_469b);
     assert!(Session::resume(&saved).unwrap().checkpoint().unwrap() == saved);
 }
 
@@ -687,18 +687,19 @@ fn v4_saves_require_generator_4_only_for_routes() {
     );
     reload(&scrolling);
 
-    // Every earlier motion and reward number belongs to a game or a draft
-    // with two boosters, so none of them can supply ranks.
+    // Every earlier motion number belongs to a game or a draft with gravity,
+    // and every earlier reward number to one with two boosters, so none of
+    // them can supply ranks.
     for (bytes, own) in [(&room, 3), (&saved, 4)] {
         for generator in [2, 3, 4] {
-            for motion in 1..=6 {
+            for motion in 1..=7 {
                 for rewards in 1..=6 {
                     let changed = edit_header(bytes, |h| {
                         h["rules"]["generator"] = json!(generator);
                         h["rules"]["motion"] = json!(motion);
                         h["rules"]["rewards"] = json!(rewards);
                     });
-                    if [generator, motion, rewards] == [own, 6, 6] {
+                    if [generator, motion, rewards] == [own, 7, 6] {
                         assert!(Session::resume(&changed).is_ok());
                     } else {
                         reject_all(&changed, "incompatible Pip checkpoint rules");
@@ -745,13 +746,13 @@ fn ranks_from_a_room_can_start_a_route_but_older_motion_cannot() {
     route.advance_with(16, play);
     let current = route.checkpoint().unwrap();
     let rules = Checkpoint::read(&current).unwrap().header.rules;
-    assert_eq!((rules.generator, rules.motion, rules.rewards), (4, 6, 6));
+    assert_eq!((rules.generator, rules.motion, rules.rewards), (4, 7, 6));
     assert!(next(&current).unwrap().parents == route.parents);
     assert!(Session::resume(&saved).unwrap().checkpoint().unwrap() == saved);
 
     // Keep the route, rewards, records and checksum valid. Changing the
     // destination plan must never let an older motion through.
-    let draft = edit_header(&current, |h| h["rules"]["motion"] = json!(5));
+    let draft = edit_header(&current, |h| h["rules"]["motion"] = json!(6));
     reject_all(&draft, "incompatible Pip checkpoint rules");
     assert!(matches!(next(&draft), Err(e) if e.contains("incompatible Pip checkpoint rules")));
 }
@@ -826,10 +827,10 @@ fn all_readers_reject_incompatible_versions_rules_and_same_length_layouts() {
     let other_build = edit_header(&saved, |h| h["build"] = json!("dd-experiment@0.2.0"));
     reject_all(&other_build, "incompatible Pip checkpoint build");
     for (field, changed) in [
-        ("motion", json!(7)),
+        ("motion", json!(8)),
         ("generator", json!(1)),
-        ("input_order", json!(1)),
-        ("input_order", json!(3)),
+        ("input_order", json!(2)),
+        ("input_order", json!(4)),
         ("seed_schedule", json!(2)),
         ("evolution", json!(2)),
         ("rewards", json!(7)),

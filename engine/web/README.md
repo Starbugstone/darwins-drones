@@ -122,8 +122,9 @@ once. Free it on failure or cancellation too.
 Construction, saving, loading and inspection throw the session's error string on
 failure. All readers accept compatible [v4 saves](../experiment/README.md#local-saves)
 for single rooms (generator 3) and scrolling caves (generator 4). Both use
-motion 6 and rewards 6. They reject every earlier save: those from before the
-four jets, and those of bots with 16 memory values.
+motion 7 and rewards 6. They reject every earlier save: those from before the
+four jets, those of bots with 16 memory values, and those of bots that
+learned to fly with gravity.
 Keep the last complete save until the next write succeeds.
 
 ### Inspect a saved champion
@@ -229,7 +230,7 @@ Run from the repository root after building the module.
 
 ### Single-room checks
 
-`practice-parity-v4` uses generator 3, motion 6, and rewards 6. Run each
+`practice-parity-v4` uses generator 3, motion 7, and rewards 6. Run each
 command separately. The `--ticks` flag adds three fixed cases to the default
 suite. The `--courses` flag selects five more course configurations.
 
@@ -264,7 +265,7 @@ single rooms. These checks excluded native Rust.
 
 ### Scrolling checks
 
-Run the scrolling suite separately with generator 4, motion 6, and rewards 6.
+Run the scrolling suite separately with generator 4, motion 7, and rewards 6.
 
 ```sh
 node --test frontend/verification/parity/route.node.mjs

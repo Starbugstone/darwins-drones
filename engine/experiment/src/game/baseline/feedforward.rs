@@ -47,9 +47,10 @@
 //! Both sets, the primary contrast and this rule were fixed before this study
 //! ran. Protocol 2 widened the exam from 8 caves per winner to 64, also before
 //! any run. Protocol 3 flew Pip's four jets with 16 memory values. Protocol 4
-//! gives her 32 and widens the plain layers to match. The recorded results are
-//! of protocol 2: two boosters, 16 memory values and layers of 16 and 58. Never
-//! pool rows of different protocols.
+//! gives her 32 and widens the plain layers to match. Protocol 5 takes away
+//! gravity and drag. The recorded results are of protocol 2: two boosters, 16
+//! memory values and layers of 16 and 58. Never pool rows of different
+//! protocols.
 //!
 //! The primary contrast is `ff32` minus `gru` on completion at generation 10.
 //! It counts as replicated only if both of these hold:
@@ -131,7 +132,7 @@ const T_975: f64 = 2.364_624; // Student's t, seven degrees of freedom.
 const _: () = assert!(SEEDS == 8);
 
 /// Bump for any change to the arms, training, evaluation or contrasts.
-const PROTOCOL: u32 = 4;
+const PROTOCOL: u32 = 5;
 /// For the primary contrast, in each set separately.
 const ALPHA: f64 = 0.05;
 /// Public test seeds. Never use them for a championship.

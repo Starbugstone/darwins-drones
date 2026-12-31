@@ -5,35 +5,37 @@ use super::{Cave, Jets, Pip, RADIUS};
 
 // Each jet's power moves this share of the way to its target every tick.
 const RESPONSE: f32 = 0.1;
-const UP: f32 = 0.02;
-const DOWN: f32 = 0.01;
-const SIDE: f32 = 0.012;
-const FALL: f32 = 0.008;
-const DRAG: f32 = 0.022;
+// Pip flies as if in space. Nothing pulls her down and nothing slows her, so
+// she keeps drifting until a jet or a wall stops her. All four jets are equally
+// strong. A jet at a given power gives the same push at any speed.
+const PUSH: f32 = 0.004;
+// A safety net, the same in every direction. Good flights rarely reach it.
+pub(super) const TOP_SPEED: f32 = 1.0;
 // Pip leans at most this far, more slowly than her jets build up.
 const LEAN: f32 = 0.35;
 const LEAN_RESPONSE: f32 = 0.06;
+// A blow this weak costs nothing. Beyond it, each unit costs this many HP.
 const SOFT_LANDING: f32 = 0.045;
+const HARM: f32 = 450.0;
 const FRICTION: f32 = 0.35;
 
-// Whatever the jets do, drag keeps every step from rest shorter than the
-// radius, so the centre can't cross a facet. Compare squares of the fastest
-// climb or fall with the fastest sideways step.
-const _: () = {
-    let climb = UP - FALL;
-    let sink = DOWN + FALL;
-    let steepest = if climb > sink { climb } else { sink };
-    let limit = RADIUS * DRAG;
-    assert!(steepest * steepest + SIDE * SIDE < limit * limit);
-};
+// Whatever the jets do, a step stays shorter than the radius, so the centre
+// can't cross a facet. The spare hundredth is far more than rounding needs.
+const _: () = assert!(TOP_SPEED * 1.01 < RADIUS);
 
-/// The power that the network's four choices ask of the jets. Up uses its whole range, because it has to
-/// hold Pip against gravity. The others stay off until a choice passes one half
-/// and reach full power at one. A new brain answers near one half everywhere,
-/// so without this gap all four jets would burn against each other all the time.
-pub(super) fn powers([up, down, left, right]: Jets) -> Jets {
-    let above_half = |choice: f32| (2.0 * choice - 1.0).max(0.0);
-    [up, above_half(down), above_half(left), above_half(right)]
+/// The power that the network's four choices ask of the jets. A jet stays off
+/// until its choice passes one half and reaches full power at one. A new brain
+/// answers near one half everywhere, so without this gap all four jets would
+/// burn against each other all the time.
+pub(super) fn powers(choices: Jets) -> Jets {
+    choices.map(|choice: f32| (2.0 * choice - 1.0).max(0.0))
+}
+
+/// How hard a wall strikes Pip: midway, as a geometric mean, between her speed
+/// into it and her whole speed. Straight on, that is simply her speed. At an
+/// angle, flying faster hurts more, and brushing along a wall stays harmless.
+fn blow(into: f32, slide: f32) -> f32 {
+    (into * (into * into + slide * slide).sqrt()).sqrt()
 }
 
 impl Pip {
@@ -65,9 +67,14 @@ impl Pip {
             *jet += (power - *jet) * RESPONSE;
         }
         let [up, down, left, right] = self.jets;
-        // Every push stays screen-relative. Equal side jets cancel exactly.
-        self.dx += SIDE * (right - left) - DRAG * self.dx;
-        self.dy += UP * up - DOWN * down - FALL - DRAG * self.dy;
+        // Every push stays screen-relative. Equal opposite jets cancel exactly.
+        self.dx += PUSH * (right - left);
+        self.dy += PUSH * (up - down);
+        let speed = (self.dx * self.dx + self.dy * self.dy).sqrt();
+        if speed > TOP_SPEED {
+            self.dx *= TOP_SPEED / speed;
+            self.dy *= TOP_SPEED / speed;
+        }
         self.x += self.dx;
         self.y += self.dy;
         // Clockwise is negative, so a push to the right leans her that way.
@@ -84,22 +91,21 @@ impl Pip {
         if into <= 0.0 {
             return;
         }
-        let excess = (into - SOFT_LANDING).max(0.0);
+        let slide = self.dx * ny - self.dy * nx;
         if !was_touching {
-            let cost = (excess * 330.0).round() as u8;
-            self.hp = self.hp.saturating_sub(cost);
+            let cost = (blow(into, slide) - SOFT_LANDING).max(0.0) * HARM;
+            self.hp = self.hp.saturating_sub(cost.round() as u8);
         }
 
         // Friction can stop a weak shove on the ledge, while a grazing
         // scrape keeps most of its slide. Undo only the part of this
         // tick's travel lost to friction after contact.
-        let slide = self.dx * ny - self.dy * nx;
         let grip = FRICTION * into;
         let lost = slide.clamp(-grip, grip);
         let correction = lost * (depth / into).min(1.0);
         self.x -= ny * correction;
         self.y += nx * correction;
-        let bounce = excess * 0.2;
+        let bounce = (into - SOFT_LANDING).max(0.0) * 0.2;
         self.dx = ny * (slide - lost) + nx * bounce;
         self.dy = -nx * (slide - lost) + ny * bounce;
     }

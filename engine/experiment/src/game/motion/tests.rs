@@ -1,4 +1,4 @@
-//! Contacts in single rooms and scrolling caves under motion v6. They differ
+//! Contacts in single rooms and scrolling caves under motion v7. They differ
 //! only in how a corner stops Pip. Her jets are steady, so no case depends on
 //! a platform's tanh or exp. Every position and speed here is synthetic, except
 //! the one recorded contact.
@@ -41,12 +41,12 @@ fn both(height: impl Fn(usize) -> f32, gap: f32) -> [Cave; 2] {
     })
 }
 
-// Rest Pip against one facet, already in contact and moving along it.
-// On the roof the up jet is full, so its push holds Pip there.
+// Rest Pip against one facet, already in contact and moving along it. Nothing
+// pulls her there, so the full jet toward that wall holds her.
 fn slide(cave: &Cave, edge: usize, facet: usize, offset: f32, speed: f32) -> (Pip, [f32; 2]) {
-    let (wall, side, up) = match edge {
-        FLOOR => (&cave.floor, 1.0, 0.0),
-        _ => (&cave.roof, -1.0, 1.0),
+    let (wall, side, jets) = match edge {
+        FLOOR => (&cave.floor, 1.0, [0.0, 1.0, 0.0, 0.0]),
+        _ => (&cave.roof, -1.0, [1.0, 0.0, 0.0, 0.0]),
     };
     let slope = (wall[facet + 1] - wall[facet]) / FACET;
     let long = (1.0 + slope * slope).sqrt();
@@ -57,7 +57,7 @@ fn slide(cave: &Cave, edge: usize, facet: usize, offset: f32, speed: f32) -> (Pi
         y: wall[facet] + slope * (x - start) + side * RADIUS * long,
         dx: speed / long,
         dy: speed / long * slope,
-        jets: [up, 0.0, 0.0, 0.0],
+        jets,
         ..Pip::new(cave)
     };
     pip.touching[edge] = true;
@@ -65,17 +65,14 @@ fn slide(cave: &Cave, edge: usize, facet: usize, offset: f32, speed: f32) -> (Pi
 }
 
 fn coast(pip: &mut Pip, cave: &Cave) {
-    let choices: [f32; OUTPUTS] = pip.jets;
+    // Ask for the powers that the jets already have.
+    let choices: [f32; OUTPUTS] = pip.jets.map(|power| (1.0 + power) * 0.5);
     pip.step(cave, choices);
 }
 
-// One tick can take drag, then at most the whole net push plus its friction.
-fn slowest(edge: usize, speed: f32) -> f32 {
-    let push = match edge {
-        FLOOR => FALL,
-        _ => UP - FALL,
-    };
-    speed - DRAG * speed - push * (1.0 + FRICTION) - 0.0001
+// One tick can take at most the whole push plus its friction.
+fn slowest(speed: f32) -> f32 {
+    speed - PUSH * (1.0 + FRICTION) - 0.0001
 }
 
 fn meet(scrolling: bool, speed: [f32; 2], first: [f32; 2], second: [f32; 3]) -> Pip {
@@ -142,14 +139,20 @@ fn only_a_false_stop_separates_the_rules_on_the_same_slopes() {
             .fold(10.0, |y: f32, rise| y + rise)
     };
     let [room, route] = both(height, 24.0);
+    // How hard she presses decides which contacts round into a false stop.
+    let speeds = [0.05, 0.07, 0.11, 0.15, 0.2, 0.3].into_iter();
+    let speeds: Vec<f32> = speeds.flat_map(|speed| [speed, -speed]).collect();
     let mut stops = [0; 2];
-    for edge in [FLOOR, ROOF] {
+    for (edge, power) in [(FLOOR, 0.5), (FLOOR, 1.0), (ROOF, 0.5), (ROOF, 1.0)] {
         for facet in 1..room.spans - 1 {
-            for offset in -32..=32 {
-                for speed in [0.05, 0.15, 0.2, -0.05, -0.15, -0.2] {
-                    let offset = offset as f32 / 64.0;
-                    let (mut old, _) = slide(&room, edge, facet, offset, speed);
-                    let (mut new, _) = slide(&route, edge, facet, offset, speed);
+            for step in -512..=512 {
+                for &speed in &speeds {
+                    let offset = step as f32 / 550.0;
+                    let [mut old, mut new] = [&room, &route].map(|cave| {
+                        let (mut pip, _) = slide(cave, edge, facet, offset, speed);
+                        pip.jets = pip.jets.map(|jet| jet * power);
+                        pip
+                    });
                     assert_eq!(state(&old), state(&new));
                     coast(&mut old, &room);
                     coast(&mut new, &route);
@@ -183,7 +186,7 @@ fn every_facet_of_a_scrolling_cave_lets_a_slide_continue() {
                         coast(&mut pip, &cave);
                         let kept = (pip.dx * along[0] + pip.dy * along[1]) * speed.signum();
                         assert!(
-                            kept >= slowest(edge, speed.abs()),
+                            kept >= slowest(speed.abs()),
                             "{style} edge {edge} facet {facet} at {offset}: {speed} to {kept}"
                         );
                         assert!(pip.touching[edge]);
@@ -213,7 +216,7 @@ fn a_long_slide_crosses_joints_in_one_straight_slope() {
                     for _ in 0..8 {
                         coast(&mut pip, &cave);
                         let kept = (pip.dx * along[0] + pip.dy * along[1]) * way;
-                        assert!(kept >= slowest(edge, speed), "{speed} to {kept}");
+                        assert!(kept >= slowest(speed), "{speed} to {kept}");
                         assert!(pip.touching[edge]);
                         speed = kept;
                     }
@@ -272,7 +275,7 @@ fn a_hard_slope_impact_charges_only_a_new_contact_under_either_rule() {
                 if touching {
                     assert_eq!(new.hp, 100);
                 } else {
-                    assert!((60..=70).contains(&new.hp), "{} HP", new.hp);
+                    assert!((41..=53).contains(&new.hp), "{} HP", new.hp);
                 }
             }
         }

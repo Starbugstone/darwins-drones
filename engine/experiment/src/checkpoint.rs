@@ -21,8 +21,8 @@ const PILOT_BYTES: usize = (Network::PARAM_COUNT + 1) * size_of::<f32>();
 // relevant rule even for changes that leave every record the same length.
 const GAME_BUILD: &str = concat!(env!("CARGO_PKG_NAME"), "@", env!("CARGO_PKG_VERSION"));
 const RULES: Rules = Rules {
-    motion: 6,
-    input_order: 2,
+    motion: 7,
+    input_order: 3,
     generator: 3,
     seed_schedule: 1,
     evolution: 1,
@@ -32,9 +32,10 @@ const RULES: Rules = Rules {
     parameters: 6688,
 };
 
-// Rooms and routes share motion 6, which brought the four jets, and rewards 6,
-// which stopped scoring rotation. Only the generator tells them apart. Earlier
-// games and unmerged drafts used 1 to 5 for both rules, so never reuse those.
+// Rooms and routes share motion 7, which took away gravity and drag, and
+// rewards 6, which stopped scoring rotation. Only the generator tells them
+// apart. Earlier games and unmerged drafts used 1 to 6 for motion and 1 to 5
+// for rewards, so never reuse those.
 fn rules_for(route: Option<&Route>) -> Rules {
     match route {
         None => RULES,

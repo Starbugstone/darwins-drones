@@ -397,7 +397,7 @@ fn slides_and_late_or_lethal_finishes_cannot_earn_extra_progress() {
 #[test]
 fn gentle_contact_costs_less_and_crossing_a_seam_preserves_hp_and_motion() {
     let cave = Cave::scrolling(PIP, "starter", None, &plan(6, false));
-    for (down, hp) in [(0.02, 100), (0.2, 48)] {
+    for (down, hp) in [(0.02, 88), (0.2, 6)] {
         let mut pip = Pip::new(&cave);
         pip.x = 320.0 - 0.05;
         pip.y = cave.floor[80] + RADIUS + 0.01;
@@ -630,7 +630,7 @@ fn lead_events_capture_the_resolved_wall_pose_between_frames() {
     let mut pip = Pip::new(&cave);
     pip.x = cave.length() - RADIUS - 0.01;
     pip.y = cave.middle(pip.x);
-    pip.dx = 0.294;
+    pip.dx = 0.2;
     pip.a = -0.2;
     let from = [pip.x, pip.y];
     pip.step(&cave, OFF);
@@ -646,7 +646,7 @@ fn lead_events_capture_the_resolved_wall_pose_between_frames() {
     assert_eq!(
         json!(events),
         json!([{
-            "t": 7258, "kind": "impact", "hp": 20, "pose": pose
+            "t": 7258, "kind": "impact", "hp": 30, "pose": pose
         }])
     );
     // Direct JSON must keep the same widened coordinates as the live poses.
