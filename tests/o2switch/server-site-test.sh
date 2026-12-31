@@ -118,7 +118,7 @@ healthy() {
   if grep -iE '^(Set-Cookie|X-Powered-By):' <<< "$answer"; then fail "$1: the health check must not send these"; fi
 }
 # shellcheck disable=SC2016 # The host's shell expands these.
-player() { on_host sh -c 'cd "$1" && shift && exec php "$@"' _ "$root/current" "$PWD/tests/o2switch/player.php" "$1" "$host_address" "${@:2}"; }
+player() { on_host sh -c 'cd "$1" && shift && exec php -d display_errors=stderr "$@"' _ "$root/current" "$PWD/tests/o2switch/player.php" "$1" "$host_address" "${@:2}"; }
 comes_back() { player sign-in "${account[@]}" > /dev/null || fail "$1: the player can't sign in"; }
 
 # Today: the game alone, and both switches off.

@@ -11,11 +11,15 @@ final class Settings
     private const EXAMPLE = 'change-me';
     private const RULES = [
         'APP_SECRET' => ['/^\S{32,}$/D', 'needs at least 32 characters and no spaces.'],
-        'MAIL_FROM' => ['/^[^\s@]+@[^\s@]+$/D', 'must be an email address.'],
+        'MAIL_FROM' => ['/^[\w+-]+(?:\.[\w+-]+)*@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9]+$/Di', 'must be an email address.'],
         'MAIL_PORT' => ['/^[1-9][0-9]{1,4}$/D', 'must be a number, such as 465.'],
+        'EMAILS_PER_HOUR' => ['/^[1-9][0-9]{0,4}$/D', 'must be a number, such as 50.'],
+        'SITE_URL' => ['~^(?:https://[a-z0-9.-]+|http://localhost)(?::[0-9]+)?$~D', 'must be the address of this site, such as https://drones.example.com, with nothing after it.'],
     ];
 
     public readonly bool $accountsEnabled;
+    /** Where the links in emails lead. Never take the host name of a request for that: its sender chooses it. */
+    public readonly string $address;
 
     /**
      * @param array<string, string> $always
@@ -38,9 +42,14 @@ final class Settings
             'MAIL_PORT' => '%env(MAIL_PORT)%',
             'MAIL_USER' => '%env(MAIL_USER)%',
             'MAIL_PASSWORD' => '%env(MAIL_PASSWORD)%',
+            'EMAILS_PER_HOUR' => '%env(EMAILS_PER_HOUR)%',
+            'SITE_URL' => '%env(SITE_URL)%',
         ])] #[\SensitiveParameter] private readonly array $withAccounts,
+        Site $site,
     ) {
         $this->accountsEnabled = '1' === $accounts;
+        // The folder decides, if it's a known one. A line copied from the other site can't send players there.
+        $this->address = $site->address ?? $withAccounts['SITE_URL'];
     }
 
     /** @return list<string> what to fix. It names each setting and never repeats its value. */
@@ -60,7 +69,12 @@ final class Settings
     /** @return list<string> what to fix before accounts can open */
     public function mailFaults(): array
     {
-        return self::check($this->withAccounts);
+        $given = $this->withAccounts['SITE_URL'];
+
+        return [
+            ...self::check(array_replace($this->withAccounts, ['SITE_URL' => $this->address])),
+            ...'' !== $given && $given !== $this->address ? ["SITE_URL isn't the address of this site, $this->address. Remove that line."] : [],
+        ];
     }
 
     /**

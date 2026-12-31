@@ -149,7 +149,7 @@ final class AccountsTest extends TestCase
         self::assertSame($player->email, (new SignUp(' '.strtoupper($player->email), ''))->email, 'The database would take capitals for another address.');
     }
 
-    /** It may still be in the table, because old ones only go when the next one arrives. */
+    /** It may still be in the table, because only app:work removes it. */
     public function testAnOldSignUpCanNoLongerBeConfirmed(): void
     {
         $old = (new \ReflectionClass(SignUp::class))->newInstanceWithoutConstructor();
@@ -170,22 +170,21 @@ final class AccountsTest extends TestCase
         }
     }
 
-    public function testPasswordsAreHashedAndOldSignUpsGo(): void
+    public function testPasswordsAreHashed(): void
     {
         $browser = new Browser();
         $browser->signUp();
-        $database = self::database();
-        self::assertStringStartsWith('$2y$', $database->fetchOne('SELECT password FROM sign_up WHERE email = ?', [$browser->email]));
-
-        $database->executeStatement('UPDATE sign_up SET created_at = created_at - INTERVAL 25 HOUR WHERE email = ?', [$browser->email]);
-        (new Browser())->signUp();
-        self::assertSame(0, (int) $database->fetchOne('SELECT COUNT(*) FROM sign_up WHERE email = ?', [$browser->email]));
+        self::assertStringStartsWith('$2y$', self::database()->fetchOne('SELECT password FROM sign_up WHERE email = ?', [$browser->email]));
     }
 
     #[TestWith([['email' => null], '422 invalid_email'])]
     #[TestWith([['email' => ''], '422 invalid_email'])]
     #[TestWith([['email' => 'nope'], '422 invalid_email'])]
     #[TestWith([['email' => '<b>@example.test'], '422 invalid_email'])]
+    #[TestWith([['email' => 'a..b@example.test'], '422 invalid_email'])] // No email could go there.
+    #[TestWith([['email' => '.a@example.test'], '422 invalid_email'])]
+    #[TestWith([['lang' => null], '400 invalid_request'])]
+    #[TestWith([['lang' => 'de'], '400 unexpected_input'])]
     #[TestWith([['roles' => 'ROLE_ADMIN'], '400 unexpected_input'])]
     #[TestWith([['role' => 'admin'], '400 unexpected_input'])]
     public function testAnUnusableSignUpIsRefused(array $changes, string $outcome): void
@@ -257,7 +256,7 @@ final class AccountsTest extends TestCase
         $player = Browser::player();
         $token = $player->token;
         foreach (GateTest::routes() as $name => [$route, $method, $address]) {
-            $body = PlayerFields::ACCEPTED[$route] && 'GET' !== $method ? $player->credentials() : null;
+            $body = 'GET' === $method ? null : (array_intersect_key($player->newAccount(), PlayerFields::ACCEPTED[$route]) ?: null);
             // The owner's other sites share the main domain, so their requests carry the strict cookie.
             foreach (['http://other.localhost', 'https://localhost.example.test', 'http://localhost:81', 'localhost', 'null'] as $origin) {
                 self::assertSame('403 invalid_csrf', $player->send($method, $address, $body, ["Origin: $origin"])->outcome(), "$name from $origin");
@@ -309,7 +308,7 @@ final class AccountsTest extends TestCase
     {
         $network = Browser::network();
         $visitors = array_map(static fn () => new Browser($network), range(1, 9));
-        $replies = Reply::together(array_map(static fn (Browser $visitor) => $visitor->request('POST', '/api/account', $visitor->credentials()), $visitors));
+        $replies = Reply::together(array_map(static fn (Browser $visitor) => $visitor->request('POST', '/api/account', $visitor->newAccount()), $visitors));
         self::assertEquals(['202' => 5, '429 too_many_attempts' => 4], array_count_values(array_map(static fn (Reply $reply) => $reply->outcome(), $replies)));
 
     }
@@ -318,11 +317,14 @@ final class AccountsTest extends TestCase
     public function testAnAddressWithTooManySignUpsGetsTheSameAnswer(): void
     {
         $email = (new Browser())->email;
-        $replies = array_map(static fn () => (new Browser())->signUp(['email' => $email]), range(1, 5));
+        // All of these reach the same mailbox.
+        $replies = array_map(static fn (string $tag) => (new Browser())->signUp(['email' => str_replace('@', "$tag@", $email)]), ['', '+0', '+a.b+c', '+1', '']);
         foreach ($replies as $reply) {
             self::assertSame([202, $replies[0]->body, array_keys($replies[0]->headers)], [$reply->status, $reply->body, array_keys($reply->headers)]);
         }
-        self::assertSame(3, (int) self::database()->fetchOne('SELECT COUNT(*) FROM sign_up WHERE email = ?', [$email]));
+        [$name, $host] = explode('@', $email);
+        // Each keeps the address that was typed, because an email has to go there.
+        self::assertEqualsCanonicalizing([$email, "$name+0@$host", "$name+a.b+c@$host"], self::database()->fetchFirstColumn('SELECT email FROM sign_up WHERE email LIKE ?', ["$name%"]));
     }
 
     /** One visitor can have a whole /64 network of IPv6 addresses. */
@@ -333,7 +335,7 @@ final class AccountsTest extends TestCase
         $from = static function (string $visitor, string $address, array $changes = []): string {
             $browser = new Browser();
 
-            return $browser->send('POST', "/visitor.php$address", $changes + $browser->credentials(), ["X-Test-Visitor: $visitor"])->outcome();
+            return $browser->send('POST', "/visitor.php$address", $changes + ('/api/account' === $address ? $browser->newAccount() : $browser->credentials()), ["X-Test-Visitor: $visitor"])->outcome();
         };
         for ($i = 1; $i <= 5; ++$i) {
             self::assertSame('202', $from("$network:$i::1", '/api/account'));
@@ -362,7 +364,7 @@ final class AccountsTest extends TestCase
         foreach ([...array_fill(0, 5, '202'), '429 too_many_attempts'] as $i => $outcome) {
             $visitor = new Browser($network);
             $forged = Browser::network();
-            $reply = $visitor->send('POST', '/api/account', $visitor->credentials(), ["X-Forwarded-For: $forged", "Forwarded: for=$forged", "X-Real-IP: $forged", "Client-IP: $forged"]);
+            $reply = $visitor->send('POST', '/api/account', $visitor->newAccount(), ["X-Forwarded-For: $forged", "Forwarded: for=$forged", "X-Real-IP: $forged", "Client-IP: $forged"]);
             self::assertSame($outcome, $reply->outcome(), "Sign-up $i");
         }
         self::assertGreaterThan(3000, (int) $reply->headers['retry-after'][0]);

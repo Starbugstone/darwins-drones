@@ -7,13 +7,19 @@
          failOnRisky="true"
          colors="true">
     <testsuites>
-        <!-- bin/local test runs both at the same time. A new test class joins the second one by itself. -->
+        <!-- bin/local test runs these at the same time. A new test class joins the last one by itself. -->
         <testsuite name="accounts">
             <file>tests/AccountsTest.php</file>
+        </testsuite>
+        <testsuite name="emails">
+            <file>tests/EmailsTest.php</file>
+            <file>tests/CheckTest.php</file>
         </testsuite>
         <testsuite name="others">
             <directory>tests</directory>
             <exclude>tests/AccountsTest.php</exclude>
+            <exclude>tests/EmailsTest.php</exclude>
+            <exclude>tests/CheckTest.php</exclude>
         </testsuite>
     </testsuites>
 </phpunit>

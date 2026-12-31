@@ -1,8 +1,20 @@
 <?php
 
 /**
- * A mail server for CheckTest. It accepts one password and answers one connection at a time. The file CERTIFICATE.mode
- * can hold "no sign-in", "another sign-in" for one that Symfony doesn't know, or the number with which it refuses one.
+ * A mail server for MailServer.php. It accepts one password, answers one connection at a time, and adds every email to
+ * the file CERTIFICATE.box. The file CERTIFICATE.mode can make it misbehave:
+ *   no sign-in          it offers none
+ *   another sign-in     it offers one that Symfony doesn't know
+ *   454                 it refuses the sign-in with this number
+ *   sender 550          it refuses emails from this account with this number
+ *   recipient 550       it refuses every address with this number
+ *   break at DATA       it closes the connection instead of an answer to this command. MAIL and RCPT work too.
+ *   hang at DATA        it gives this command no answer
+ *   content 451         it takes the whole email, then refuses it with this number
+ *   slow                it takes the whole email, then thinks for twelve seconds
+ *   hang                it takes the whole email, then says nothing
+ *   break               it takes the whole email, then closes the connection
+ *   late break          the same, but its first word comes after two seconds
  */
 [, $address, $certificate, $user, $password] = $argv;
 $server = stream_socket_server($address, context: stream_context_create(['ssl' => ['local_cert' => $certificate]]));
@@ -11,19 +23,46 @@ while (true) {
         continue; // It didn't trust the certificate.
     }
     $mode = is_file("$certificate.mode") ? file_get_contents("$certificate.mode") : '';
-    fwrite($visitor, "220 mail\r\n");
-    while ($line = fgets($visitor)) {
+    [$refuses, $code] = preg_match('/^(sign-in|sender|recipient|content) (\d{3})$/', ctype_digit($mode) ? "sign-in $mode" : $mode, $words) ? [$words[1], $words[2]] : ['', ''];
+    'late break' === $mode && sleep(2);
+    @fwrite($visitor, "220 mail\r\n");
+    while ($line = @fgets($visitor)) {
         [$command, $rest] = explode(' ', trim($line), 2) + [1 => ''];
-        fwrite($visitor, match ($command) {
+        if ("hang at $command" === $mode) {
+            fgets($visitor); // Until the other side gives up.
+        }
+        if (\in_array($mode, ["hang at $command", "break at $command"], true)) {
+            break;
+        }
+        @fwrite($visitor, match ($command) {
             'EHLO' => match ($mode) {
                 'no sign-in' => "250 mail\r\n",
                 'another sign-in' => "250-mail\r\n250 AUTH GSSAPI\r\n",
                 default => "250-mail\r\n250 AUTH PLAIN\r\n",
             },
-            'AUTH' => '' !== $mode ? "$mode $user can't sign in now\r\n" : ($rest === 'PLAIN '.base64_encode("$user\0$user\0$password") ? "235 ok\r\n" : "535 $user has another password\r\n"),
+            'AUTH' => 'sign-in' === $refuses || 'another sign-in' === $mode ? "$code $user can't sign in now\r\n" : ($rest === 'PLAIN '.base64_encode("$user\0$user\0$password") ? "235 ok\r\n" : "535 $user has another password\r\n"),
+            'MAIL' => 'sender' === $refuses ? "$code not from $rest\r\n" : "250 ok\r\n",
+            'RSET', 'NOOP' => "250 ok\r\n",
+            'RCPT' => 'recipient' === $refuses ? "$code no $rest here\r\n" : "250 ok\r\n",
+            'DATA' => "354 go on\r\n",
             'QUIT' => "221 bye\r\n",
-            'RSET' => "250 ok\r\n",
-            default => "500 unexpected\r\n", // Such as MAIL. The check must send nothing.
+            default => "500 unexpected\r\n",
         });
+        if ('DATA' === $command) {
+            $email = '';
+            while (($line = fgets($visitor)) && ".\r\n" !== $line) {
+                $email .= $line;
+            }
+            file_put_contents("$certificate.box", $email."\0", \FILE_APPEND);
+            'slow' === $mode && sleep(12);
+            if ('hang' === $mode) {
+                fgets($visitor); // Until the other side gives up.
+            }
+            if (\in_array($mode, ['hang', 'break', 'late break'], true)) {
+                break;
+            }
+            @fwrite($visitor, 'content' === $refuses ? "$code not this one: ".trim(explode("\r\n\r\n", $email)[1])."\r\n" : "250 ok\r\n");
+        }
     }
+    fclose($visitor);
 }

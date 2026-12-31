@@ -1,5 +1,6 @@
--- ReleaseTest makes a database of its own, so that it can start before the first migration.
+-- ReleaseTest and EmailsTest each make a database of their own.
 GRANT ALL ON upgrades.* TO 'drones'@'%';
+GRANT ALL ON emails.* TO 'drones'@'%';
 -- For CheckTest: someone added the user to the database, but ticked too little.
 CREATE DATABASE too_few_rights;
 GRANT SELECT ON `too\_few\_rights`.* TO 'drones'@'%';

@@ -4,6 +4,7 @@ namespace App\Command;
 
 use App\Database\WrongDatabase;
 use App\MailAccount;
+use App\MailConnection;
 use App\Settings;
 use App\Site;
 use Doctrine\DBAL\Connection;
@@ -144,13 +145,15 @@ final class CheckCommand
         $account = $this->mail->connection();
         try {
             $account->start();
+            $account->trySender($this->mail->sender()->getAddress());
             $account->stop();
         } catch (TransportExceptionInterface $failure) {
             $code = $failure->getCode();
 
             return [false, [match (true) {
+                $code >= 400 && MailConnection::SENDER === $account->step() => "The mail server accepts the sign-in, but no email from MAIL_FROM. Its error has the number $code.",
                 535 === $code => 'The mail server refuses MAIL_USER or MAIL_PASSWORD.',
-                MailAccount::OFFERS_NO_SIGN_IN === $code => 'The mail server offers no sign-in, so nobody tried the password. Check MAIL_HOST and MAIL_PORT.',
+                MailConnection::OFFERS_NO_SIGN_IN === $code => 'The mail server offers no sign-in, so nobody tried the password. Check MAIL_HOST and MAIL_PORT.',
                 // From 500 on, waiting doesn't help. Symfony uses 504 itself if it knows none of the server's ways to sign in.
                 $code >= 400 => "The mail server answers, but it refuses to go on. Its error has the number $code. "
                     .($code < 500 ? 'Some pass, so try again later.' : 'Ask the mail provider, or check MAIL_HOST and MAIL_PORT.'),
@@ -158,6 +161,6 @@ final class CheckCommand
             }]];
         }
 
-        return [true, ['ok. It accepted the sign-in, and no email was sent.']];
+        return [true, ['ok. It accepted the sign-in and the sender, and no email was sent.', "Links in emails lead to {$this->settings->address}."]];
     }
 }

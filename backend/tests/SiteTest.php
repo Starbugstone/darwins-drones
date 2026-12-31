@@ -21,4 +21,14 @@ final class SiteTest extends TestCase
         $site = new Site($project);
         self::assertSame([$name, $shared], [$site->name, $site->shared]);
     }
+
+    public function testBothSitesHaveTheAddressFromTheInstaller(): void
+    {
+        require_once '/host/target.php';
+        foreach (['preprod', 'production'] as $target) {
+            $host = darwinsDronesTarget($target, '/home/someone', '/php');
+            self::assertSame($host['url'], (new Site($host['root'].'/releases/'.self::RELEASE))->address);
+        }
+        self::assertNull((new Site('/app'))->address);
+    }
 }

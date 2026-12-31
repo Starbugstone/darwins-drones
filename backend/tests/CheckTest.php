@@ -17,47 +17,31 @@ final class CheckTest extends TestCase
     private const PORT = '465';
     private const PORT_WITHOUT_ENCRYPTION = '587';
     private const EXAMPLE_MAIL = ['ACCOUNTS_ENABLED' => '0', 'MAIL_FROM' => 'change-me@example.com', 'MAIL_HOST' => 'change-me.example.com', 'MAIL_PORT' => '465', 'MAIL_USER' => 'change-me@example.com', 'MAIL_PASSWORD' => 'change-me'];
-    private static string $certificate;
-    /** @var list<resource> */
-    private static array $mailServers;
+    private static MailServer $server;
     /** @var array<string, string> */
     private static array $mail;
 
     public static function setUpBeforeClass(): void
     {
-        $key = openssl_pkey_new();
-        $signed = openssl_csr_sign(openssl_csr_new(['commonName' => 'localhost'], $key), null, $key, 1);
-        openssl_x509_export($signed, $public);
-        openssl_pkey_export($key, $private);
-        self::$certificate = tempnam(sys_get_temp_dir(), 'mail');
-        file_put_contents(self::$certificate, $public.$private);
-        self::$mail = ['MAIL_HOST' => 'localhost', 'MAIL_PORT' => self::PORT, 'MAIL_USER' => 'marmalade@example.test', 'MAIL_PASSWORD' => 'marmalade '.bin2hex(random_bytes(8))];
-        foreach (['ssl' => self::PORT, 'tcp' => self::PORT_WITHOUT_ENCRYPTION] as $protocol => $port) {
-            self::$mailServers[] = proc_open(['php', __DIR__.'/mail-server.php', "$protocol://localhost:$port", self::$certificate, self::$mail['MAIL_USER'], self::$mail['MAIL_PASSWORD']], [2 => ['file', '/dev/null', 'w']], $pipes);
-            for ($i = 0; $i < 100 && !@fsockopen('localhost', (int) $port); ++$i) {
-                usleep(50_000);
-            }
-        }
+        self::$server = new MailServer([self::PORT => 'ssl', self::PORT_WITHOUT_ENCRYPTION => 'tcp']);
+        self::$mail = ['MAIL_HOST' => 'localhost', 'MAIL_PORT' => self::PORT, 'MAIL_USER' => MailServer::USER, 'MAIL_PASSWORD' => self::$server->password];
     }
 
     public static function tearDownAfterClass(): void
     {
-        foreach (self::$mailServers as $server) {
-            proc_terminate($server);
-            proc_close($server);
-        }
-        unlink(self::$certificate);
+        self::$server->stop();
     }
 
     protected function tearDown(): void
     {
-        is_file(self::$certificate.'.mode') && unlink(self::$certificate.'.mode');
+        self::$server->behave();
+        self::assertSame([], self::$server->emails(), 'The check must send nothing.');
     }
 
     public function testEverythingWorks(): void
     {
         // The version in compose.yaml. If the host's is another, try that one there.
-        self::assertSame([0, "Site: local\nSettings: ok.\nDatabase: ok. MariaDB 10.11.14, through PHP's driver mysqlnd.\nMail: ok. It accepted the sign-in, and no email was sent.\nReady.\n"], self::check(self::$mail));
+        self::assertSame([0, "Site: local\nSettings: ok.\nDatabase: ok. MariaDB 10.11.14, through PHP's driver mysqlnd.\nMail: ok. It accepted the sign-in and the sender, and no email was sent.\n  Links in emails lead to http://localhost:8787.\nReady.\n"], self::check(self::$mail));
     }
 
     public function testMailCanWaitUntilAccountsOpen(): void
@@ -98,13 +82,13 @@ final class CheckTest extends TestCase
     /** Symfony goes on without the password then, and an email would leave that way too. */
     public function testAMailServerThatOffersNoSignInIsNotReady(): void
     {
-        file_put_contents(self::$certificate.'.mode', 'no sign-in');
+        self::$server->behave('no sign-in');
         [$exit, $text] = self::check(self::$mail);
         self::assertSame(1, $exit, $text);
         self::assertStringContainsString("Mail: NOT READY. The mail server offers no sign-in, so nobody tried the password.", $text);
 
-        $name = 'MAIL_PASSWORD='.escapeshellarg(self::$mail['MAIL_PASSWORD']).' SSL_CERT_FILE='.escapeshellarg(self::$certificate);
-        $code = '$_SERVER["argv"] = [""]; require "vendor/autoload.php"; $mail = new App\MailAccount("localhost", "465", '.var_export(self::$mail['MAIL_USER'], true).', getenv("MAIL_PASSWORD"));'
+        $name = 'MAIL_PASSWORD='.escapeshellarg(self::$mail['MAIL_PASSWORD']).' SSL_CERT_FILE='.escapeshellarg(self::$server->certificate);
+        $code = '$_SERVER["argv"] = [""]; require "vendor/autoload.php"; $mail = new App\MailAccount("a@example.test", "localhost", "465", '.var_export(self::$mail['MAIL_USER'], true).', getenv("MAIL_PASSWORD"));'
             .'try { $mail->connection()->send(new Symfony\Component\Mime\RawMessage("Hello"), new Symfony\Component\Mailer\Envelope(new Symfony\Component\Mime\Address("a@example.test"), [new Symfony\Component\Mime\Address("b@example.test")])); } catch (Exception $e) { echo $e->getMessage(); }';
         self::assertSame('The mail server offers no sign-in.', shell_exec("$name php -r ".escapeshellarg($code)));
     }
@@ -118,11 +102,21 @@ final class CheckTest extends TestCase
     #[TestWith(['504', 'Ask the mail provider, or check MAIL_HOST and MAIL_PORT.', 'another sign-in'])]
     public function testAnyOtherRefusalIsNotCalledAWrongPassword(string $code, string $advice, ?string $mode = null): void
     {
-        file_put_contents(self::$certificate.'.mode', $mode ?? $code);
+        self::$server->behave($mode ?? $code);
         [$exit, $text] = self::check(self::$mail);
         self::assertSame(1, $exit);
         self::assertStringContainsString("Mail: NOT READY. The mail server answers, but it refuses to go on. Its error has the number $code. $advice\n", $text);
         self::assertStringNotContainsString('marmalade', $text);
+    }
+
+    /** Every email would wait without end, and the sign-in alone looks right. */
+    public function testAMailServerThatRefusesTheSenderIsNotReady(): void
+    {
+        self::$server->behave('sender 550');
+        [$exit, $text] = self::check(self::$mail);
+        self::assertSame(1, $exit);
+        self::assertStringContainsString("Mail: NOT READY. The mail server accepts the sign-in, but no email from MAIL_FROM. Its error has the number 550.\n", $text);
+        self::assertSame([], self::$server->emails());
     }
 
     /** A release would work with these rights, so the check must not say that they are missing. */
@@ -176,7 +170,7 @@ final class CheckTest extends TestCase
         $database->method('fetchFirstColumn')->willReturn(['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'CREATE', 'ALTER', 'INDEX', 'REFERENCES', 'DROP']);
         $database->method('fetchOne')->willReturnCallback(static fn (string $query) => str_contains($query, 'VERSION()') ? $version : 1);
         $settings = ['APP_SECRET' => str_repeat('s', 64), 'DATABASE_HOST' => 'localhost', 'DATABASE_NAME' => 'n', 'DATABASE_USER' => 'u', 'DATABASE_PASSWORD' => 'p'];
-        $check = new CheckCommand(new Site('/app'), new Settings('prod', false, '0', $settings, self::EXAMPLE_MAIL), $database, new MailAccount('', '465', '', ''));
+        $check = new CheckCommand(new Site('/app'), new Settings('prod', false, '0', $settings, self::EXAMPLE_MAIL + ['SITE_URL' => ''], new Site('/app')), $database, new MailAccount('', '', '465', '', ''));
         self::assertSame($exit, $check($output = new BufferedOutput()));
         self::assertStringEndsWith("\n$lastLine\n", $output->fetch());
     }
@@ -194,7 +188,7 @@ final class CheckTest extends TestCase
     /** @return array{int, string} */
     private static function check(array $settings): array
     {
-        $process = proc_open(['php', 'bin/console', 'app:check'], [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes, __DIR__.'/..', $settings + ['SSL_CERT_FILE' => self::$certificate] + getenv());
+        $process = proc_open(['php', 'bin/console', 'app:check'], [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes, __DIR__.'/..', $settings + ['SSL_CERT_FILE' => self::$server->certificate] + getenv());
         $text = stream_get_contents($pipes[1]);
 
         return [proc_close($process), $text];

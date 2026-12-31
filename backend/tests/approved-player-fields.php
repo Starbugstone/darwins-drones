@@ -34,5 +34,13 @@ return [
     'api_sign_out sends csrfToken: [0-9a-f]{1,32}\\.[A-Za-z0-9_-]{43}\\.[A-Za-z0-9_-]{40,80}',
     'api_sign_up accepts email: [^\\x00]{0,1024}',
     'api_sign_up accepts password: [^\\x00]{0,1024}',
+    'api_sign_up accepts lang: en|fr',
     'api_sign_up sends status: unconfirmed',
+    // The token comes from a link in an email. Only one that this server signed counts, so it can't carry anything.
+    'api_confirm accepts token: [A-Za-z0-9_-]{0,64}',
+    'api_confirm accepts password: [^\\x00]{0,1024}',
+    'api_confirm sends user',
+    'api_confirm sends user.id: [0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}',
+    'api_confirm sends user.email: [^\\s<>"@]{1,178}@[^\\s<>"@]{1,178}',
+    'api_confirm sends csrfToken: [0-9a-f]{1,32}\\.[A-Za-z0-9_-]{43}\\.[A-Za-z0-9_-]{40,80}',
 ];

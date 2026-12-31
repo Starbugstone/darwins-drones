@@ -78,7 +78,7 @@ release="$work/site/releases/one"
 mkdir -p "$work/site/shared"
 mkdir "$work/site/releases"
 cp -R "$work/received" "$release"
-sed "s/change-me/$(head -c 32 /dev/urandom | sha256sum | cut -c 1-48)/; s/^ACCOUNTS_ENABLED=0/ACCOUNTS_ENABLED=1/" backend/.env.example > "$release/.env.local"
+sed "s/change-me/$(head -c 32 /dev/urandom | sha256sum | cut -c 1-48)/; s/^ACCOUNTS_ENABLED=0/ACCOUNTS_ENABLED=1/; s/^SITE_URL=/SITE_URL=http:\/\/localhost/" backend/.env.example > "$release/.env.local"
 (cd "$release" && php bin/console cache:clear --quiet) || fail 'the server on the deploy branch must be able to prepare its cache'
 port=$(php -r 'echo parse_url("tcp://".stream_socket_get_name(stream_socket_server("tcp://127.0.0.1:0"), false), PHP_URL_PORT);')
 php -S "127.0.0.1:$port" -t "$release/public" "$release/public/index.php" > "$work/web.log" 2>&1 & web_server=$!

@@ -9,8 +9,19 @@ COPY composer.json composer.lock ./
 # Composer's own image has no MySQL driver. The server's image installs it below.
 RUN composer install --ignore-platform-req=ext-pdo_mysql --no-interaction --no-progress --no-scripts
 
+# Emails leave only through an encrypted connection to a server that can prove its name. So the local mailbox needs a
+# certificate, and the server has to trust it. Each computer makes its own.
+FROM $PHP AS certificate
+RUN openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj /CN=mail -addext subjectAltName=DNS:mail -keyout /mail.key -out /mail.crt
+
+FROM axllent/mailpit:v1.34@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d AS mail
+COPY --from=certificate /mail.key /mail.crt /
+CMD ["--smtp", "[::]:465", "--smtp-tls-cert", "/mail.crt", "--smtp-tls-key", "/mail.key", "--smtp-require-tls", "--smtp-auth-accept-any", "--disable-version-check"]
+
 FROM $PHP
 RUN docker-php-ext-install pdo_mysql && if command -v a2enmod; then a2enmod headers rewrite; fi
+COPY --from=certificate /mail.crt /usr/local/share/ca-certificates/mail.crt
+RUN update-ca-certificates
 COPY docker/php.ini /usr/local/etc/php/conf.d/server.ini
 COPY docker/apache.conf /etc/apache2/sites-available/000-default.conf
 WORKDIR /app
