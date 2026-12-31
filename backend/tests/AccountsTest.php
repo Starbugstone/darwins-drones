@@ -434,7 +434,7 @@ final class AccountsTest extends TestCase
         self::assertSame('503 unavailable', $browser->signIn()->outcome());
     }
 
-    /** MariaDB keeps the first half of a migration that fails, and then it can't run again. */
+    /** With two changes, a release could stop between them. ReleaseTest runs each one again. See README.md. */
     public function testEachMigrationMakesOneChange(): void
     {
         $files = glob(__DIR__.'/../migrations/Version*.php');

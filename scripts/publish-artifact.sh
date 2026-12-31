@@ -3,6 +3,8 @@
 # else, to deploy-preprod or deploy-production. Those branches share no history with main.
 # Usage: publish-artifact.sh main FULL_COMMIT_SHA
 #        publish-artifact.sh develop FULL_COMMIT_SHA WEB_TAR WEB_TAR_SHA256 REHEARSED_ARTIFACT
+# If that commit's scripts/server-release.txt says "on", preprod's artifact also holds the server in
+# server/. Then add SERVER_TAR SERVER_TAR_SHA256. The host ignores server/ until its owner says otherwise.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source_branch=${1:?Usage: publish-artifact.sh develop|main FULL_COMMIT_SHA [WEB_TAR WEB_TAR_SHA256 REHEARSED_ARTIFACT]}
@@ -47,6 +49,24 @@ if [[ "$source_branch" == develop ]]; then
   tar -xf "$work/web.tar" -C "$work/public"
   git --work-tree="$work" add -f -- public/index.html public/assets
   git update-index --add --cacheinfo 100644 "$(git rev-parse "$sha:site/.htaccess")" public/.htaccess
+  switch=$(git ls-tree "$sha" scripts/server-release.txt) # Commits from before the switch have none.
+  [[ -z "$switch" ]] || switch=$(git show "$sha:scripts/server-release.txt")
+  case "$switch" in
+    ''|off) ;;
+    on)
+      archive=${6:?With the server on, preprod requires server.tar} built=${7:?Preprod requires the SHA-256 of server.tar from the build job}
+      [[ -f "$archive" && ! -L "$archive" ]] || { echo 'Expected a regular server.tar.' >&2; exit 1; }
+      cp -- "$archive" "$work/server.tar"
+      [[ "$(sha256sum < "$work/server.tar")" == "$built  -" ]] || {
+        echo 'server.tar is not the archive that the build job tested.' >&2; exit 1
+      }
+      bash scripts/check-server-archive.sh "$work/server.tar"
+      mkdir "$work/server"
+      tar -xf "$work/server.tar" -C "$work/server"
+      git --work-tree="$work" add -f -- server
+      ;;
+    *) echo 'scripts/server-release.txt must say on or off.' >&2; exit 1 ;;
+  esac
 else
   git read-tree --prefix=public/ "$sha:site"
 fi
@@ -56,10 +76,17 @@ tree=$(git write-tree)
 parent=()
 if previous=$(remote_head "$deploy_branch"); then
   git fetch --quiet --no-tags origin "refs/heads/$deploy_branch"
+  # A database runs each migration once, so it would skip a change to an old one without a word.
+  changed=$(git log --format= --raw --no-abbrev --no-renames --diff-filter=AM "$previous" -- server/migrations \
+    | while read -r _ _ _ blob _ path; do
+      now=$(git ls-tree --format='%(objectname)' "$tree" "$path")
+      [[ -z "$now" || "$now" == "$blob" ]] || echo "$path"
+    done | sort -u)
+  [[ -z "$changed" ]] || { printf 'Preprod may have run these already. Put them back, and add a new migration instead:\n%s\n' "$changed" >&2; exit 1; }
   [[ "$(git rev-parse "$previous^{tree}")" != "$tree" ]] || { echo "$sha is already published."; exit 0; }
   if [[ "$source_branch" == develop ]]; then
     # The host keeps three releases. Don't spend one on a push that players can't see.
-    if [[ "$(git rev-parse "$previous:public" "$previous:installer")" == "$(git rev-parse "$tree:public" "$tree:installer")" ]]; then
+    if [[ "$(git ls-tree "$previous" public installer server)" == "$(git ls-tree "$tree" public installer server)" ]]; then
       echo "$sha leaves the published game unchanged; nothing published."; exit 0
     fi
     # Saves were only rehearsed from this artifact. If another run has published since, rehearse again.

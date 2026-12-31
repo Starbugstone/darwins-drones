@@ -1,6 +1,6 @@
 # The gate for hosting: a push to develop or main that passes every job in "needs" below is
 # published to deploy-preprod or deploy-production, which o2switch polls. Preprod gets the game
-# built from that commit. Production keeps the holding page.
+# built from that commit, and later the server too. Production keeps the holding page.
 # It holds no hosting credentials. See docs/deployment.md.
 name: CI
 on:
@@ -22,6 +22,7 @@ jobs:
       CHROME_BIN: ''
       RUSTUP_TOOLCHAIN: '1.85.0'
     outputs:
+      server: ${{ steps.server.outputs.sha256 }}
       sha256: ${{ steps.build.outputs.sha256 }}
       rehearsed: ${{ steps.build.outputs.rehearsed }}
     steps:
@@ -39,6 +40,7 @@ jobs:
           bash tests/o2switch/install-targets-test.sh
           bash tests/o2switch/brain-resets-test.sh
           php tests/o2switch/deploy-test.php
+          php tests/o2switch/server-deploy-test.php
           php tests/o2switch/health-test.php
       - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6
         if: env.PREPROD == 'true'
@@ -74,6 +76,23 @@ jobs:
           archive: false
           if-no-files-found: error
           retention-days: 1
+      # The server stays out of preprod until the owner agrees. See docs/deployment.md.
+      - name: Package this commit's server twice, if scripts/server-release.txt says on
+        id: server
+        if: env.PREPROD == 'true'
+        run: |
+          switch=$(cat scripts/server-release.txt)
+          [[ "$switch" != off ]] || exit 0
+          [[ "$switch" == on ]] || { echo 'scripts/server-release.txt must say on or off.' >&2; exit 1; }
+          bash scripts/build-server.sh "$RUNNER_TEMP/server"
+          echo "sha256=$(sha256sum < "$RUNNER_TEMP/server/server.tar" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.server.outputs.sha256 != ''
+        with:
+          path: ${{ runner.temp }}/server/server.tar
+          archive: false
+          if-no-files-found: error
+          retention-days: 1
       # This independent check gives GitHub time to list the archive before a PR downloads it.
       - name: Check production in isolation behind Apache
         run: bash tests/o2switch/site-test.sh production
@@ -101,15 +120,22 @@ jobs:
           name: web.tar
           path: ${{ runner.temp }}/incoming
           skip-decompress: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: github.ref == 'refs/heads/develop' && needs.hosting.outputs.server != ''
+        with:
+          name: server.tar
+          path: ${{ runner.temp }}/incoming
+          skip-decompress: true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Publish the static site for o2switch
+      - name: Publish the site for o2switch
         env:
           SOURCE_BRANCH: ${{ github.ref_name }}
           SOURCE_SHA: ${{ github.sha }}
           SHA256: ${{ needs.hosting.outputs.sha256 }}
           REHEARSED: ${{ needs.hosting.outputs.rehearsed }}
+          SERVER_SHA256: ${{ needs.hosting.outputs.server }}
           GIT_AUTHOR_NAME: github-actions[bot]
           GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
           GIT_COMMITTER_NAME: github-actions[bot]
           GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
-        run: bash scripts/publish-artifact.sh "$SOURCE_BRANCH" "$SOURCE_SHA" "$RUNNER_TEMP/incoming/web.tar" "$SHA256" "$REHEARSED"
+        run: bash scripts/publish-artifact.sh "$SOURCE_BRANCH" "$SOURCE_SHA" "$RUNNER_TEMP/incoming/web.tar" "$SHA256" "$REHEARSED" "$RUNNER_TEMP/incoming/server.tar" "$SERVER_SHA256"

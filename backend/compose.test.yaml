@@ -1,7 +1,8 @@
 # The tests publish no port and keep their database in memory.
 services:
   db:
-    volumes: !reset []
+    volumes: !override
+      - ./tests/upgrades.sql:/docker-entrypoint-initdb.d/upgrades.sql:ro
     tmpfs: [/var/lib/mysql]
   api:
     ports: !reset []
@@ -9,6 +10,7 @@ services:
       - ./tests/leaks.php:/app/public/leaks.php:ro
       - ./tests/admin-route.php:/app/public/admin-route.php:ro
       - ./tests/visitor.php:/app/public/visitor.php:ro
+      - ../scripts/o2switch:/host:ro
   # The same server with PHP as its own process, behind another Apache.
   fpm:
     extends: { file: compose.yaml, service: api }

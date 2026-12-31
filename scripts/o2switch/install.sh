@@ -38,7 +38,7 @@ chmod 700 "$root/control" "$root/shared" "$root/state" "$root/logs" "$root/build
   }
 ' "$source_dir" "$target" "$HOME" "$php"
 chmod 600 "$root/control/config.json"
-for script in controller.php deploy.php build.sh run.sh; do
+for script in controller.php deploy.php build.sh build-server.sh run.sh; do
   install -m 700 "$source_dir/$script" "$root/control/$script.next"
   mv "$root/control/$script.next" "$root/control/$script"
 done
