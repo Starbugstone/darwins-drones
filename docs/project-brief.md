@@ -385,20 +385,23 @@ The invitations in **Results**, **Record**, and **Bot** say that accounts aren't
 | Area | The admin can |
 | --- | --- |
 | Players | Find and view accounts, and manage them. For example, block or unblock an account, end its sessions, replace a name on the board, or delete the account. |
-| Players' bots | View the bots that the server holds for a player, with their progress and entries, and manage them. For example, take an entry out of the results or remove a bot. |
+| Players' bots | View the bots that the server holds for a player, with their progress and entries, and manage them. For example, take an entry out of the results, or remove a bot, which keeps its past results. |
 | Real challenge map | See the month's real cave, and how far each entry got in it, at any time during the month |
 
-The section needs accounts, and the last two areas also need official entries. A guest's bots exist only in that player's browser, so the admin can't see them.
+The section needs accounts. The bots area also needs bots saved on the server, and the map needs official entries. A guest's bots exist only in that player's browser, so the admin can't see them.
 
-Rules for building it:
+Proposed rules for building it:
 
 - **Only the admin gets in.** The server checks the role on every request. No request from a browser can grant it, only a command on the host.
 - **Keep it apart from the game.** The players' pages contain no admin page, link or data.
-- **The cave stays secret from players.** [Admin answers have their own list of fields](monthly-championship.md#what-the-admin-sees). A player's request can never receive one.
+- **The cave stays secret from players until the month ends.** [Admin answers have their own list of fields](monthly-championship.md#what-the-admin-sees). No player's request can receive an admin answer.
 - **Show no secrets.** Nobody can see a password, not even the admin. Show personal data only where managing an account needs it.
 - **Record every change.** Keep who did what and when. Ask before anything that can't be undone.
 
-Still to decide: whether an admin may also compete. An admin knows the cave, so the suggestion is that their own entries never count in the ranking.
+Still to decide:
+
+- **May an admin also compete?** An admin knows the cave, so the suggestion is that their own entries never count in the ranking.
+- **May the admin see the weights of a player's bot?** They are private by default. The suggestion is to keep them private, because managing a bot doesn't need them.
 
 ## Garage capacity (approved backlog)
 
