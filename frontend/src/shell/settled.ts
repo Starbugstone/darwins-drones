@@ -6,23 +6,41 @@ export const settling = 500
 const freeze = 100
 /** A press that waited can still be on its way for this long after the freeze. */
 const late = 300
-/** On a page that froze at once, the new buttons must have been in sight for this long. */
-const seen = 350
 /** How often the page shows that it answers. */
 const beat = 25
 
-/** Runs `moved` when other buttons have come in the place of the ones that stood there last. `layout` is empty while nothing
- * can be pressed. That moment counts from the press that led to it, and what follows counts again if it differs. */
-function onMove(layout: () => string, now: boolean, moved: () => void) {
-  let stood = layout()
+/** In the background no frame comes, and the buttons have to work all the same. A slow phone draws them well before this. */
+const frameless = 2000
+
+/** Runs `came` when other buttons have come in the place of the ones that stood there, or the same ones are back, and `drawn`
+ * once the player can see them. `layout` is empty while nothing can be pressed. */
+function onMove(layout: () => string, now: boolean, came: () => void, drawn: () => void) {
+  let stood = !!layout(), frame = 0, timer: ReturnType<typeof setTimeout> | undefined
+  function stop() {
+    cancelAnimationFrame(frame)
+    clearTimeout(timer)
+  }
+  function seen() {
+    stop()
+    drawn()
+  }
+  function moved() {
+    stop()
+    came()
+    // A busy page can need long to draw them. The first frame starts that, and the second one comes when it's done.
+    frame = requestAnimationFrame(() => { frame = requestAnimationFrame(seen) })
+    timer = setTimeout(seen, frameless)
+  }
   if (now) moved()
   watch(layout, next => {
-    if (stood && next !== stood) moved()
-    stood = next || stood
+    if (!next) return
+    if (stood) moved()
+    stood = true
   }, { flush: 'post' })
+  onScopeDispose(stop)
 }
 
-/** Whether the buttons have stood still for half a second. Otherwise a second tap could press the button that has just
+/** Whether the buttons have been in sight for half a second. Otherwise a second tap could press the button that has just
  * taken the first one's place. `layout` names what stands there. It's empty while nothing can be pressed, because the
  * first buttons of all took nobody's place. With `now`, they stand there from the start and may already have come under
  * a finger.
@@ -31,7 +49,7 @@ function onMove(layout: () => string, now: boolean, moved: () => void) {
  * the player can undo. */
 export function useSettled(layout: () => string, now = false) {
   let since = -Infinity
-  onMove(layout, now, () => { since = performance.now() })
+  onMove(layout, now, () => { since = Infinity }, () => { since = performance.now() })
   return () => performance.now() - since >= settling
 }
 
@@ -46,12 +64,9 @@ export function useSurelySettled(layout: () => string, now = false) {
   const ready = () => last >= ripe && last > wake
   function start() {
     last = performance.now()
-    ripe = last + settling
+    ripe = Infinity
     clearTimeout(timer)
-    timer = setTimeout(() => {
-      ripe = Math.max(ripe, performance.now() + seen)
-      turn()
-    }, beat)
+    timer = setTimeout(turn, beat)
   }
   function turn() {
     const time = performance.now(), frozen = time - last > freeze, done = ready()
@@ -61,7 +76,7 @@ export function useSurelySettled(layout: () => string, now = false) {
     // A press can also come right after the freeze that held it up on its way.
     timer = done || !frozen && ready() ? undefined : setTimeout(turn, beat)
   }
-  onMove(layout, now, start)
+  onMove(layout, now, start, () => { ripe = performance.now() + settling })
   onScopeDispose(() => clearTimeout(timer))
   // On a slow page the press can come before a turn that is overdue. It decides as that turn would.
   return () => timer === undefined || ready() && performance.now() - last > beat

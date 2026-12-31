@@ -514,13 +514,13 @@ it.each([['a phone', true], ['a computer', false]] as const)('never starts Next 
     page.root.find(item => item.props.class === 'actions')!.props.onMousedown(press)
     return !press.preventDefault.mock.calls.length
   }
-  // Next level now stands where the finger is.
-  for (const time of [4700, 4850, 4950]) await page.press('Next level', time)
+  // Next level now stands where the finger is, and has only just come into sight.
+  for (const time of [4700, 4850, 5050]) await page.press('Next level', time)
   expect(focuses()).toBe(false)
   expect(next).not.toHaveBeenCalled()
   // It says so each time.
   expect(page.blinks.mock.calls).toEqual(Array(4).fill(['Next level']))
-  await page.press('Next level', 5050)
+  await page.press('Next level', 5150)
   expect(focuses()).toBe(true)
   expect(next).toHaveBeenCalledTimes(1)
   expect(other).not.toHaveBeenCalled()
@@ -563,7 +563,7 @@ it.each([['a phone', true], ['a computer', false]] as const)('never resumes a le
   page.close()
 })
 
-it.each(['Stop', 'Resume', 'Pause training'])('takes %s after half a second, also on a page that keeps freezing', async name => {
+it.each(['Stop', 'Resume', 'Pause training'])('takes %s half a second after it was drawn, also on a page that keeps freezing', async name => {
   const session = selectBot(false), pressed = vi.fn()
   for (const way of ['cancel', 'resume', 'pause'] as const) session[way] = pressed
   session.phase = 'done'
@@ -573,13 +573,16 @@ it.each(['Stop', 'Resume', 'Pause training'])('takes %s after half a second, als
   // One freeze right at the change, and one just before the press.
   page.clock.freeze(300)
   page.clock.pass(50)
-  page.clock.freeze(200)
+  page.clock.freeze(400)
+  await page.press(name, performance.now())
+  expect(pressed).not.toHaveBeenCalled()
+  page.clock.freeze(50)
   await page.press(name, performance.now())
   expect(pressed).toHaveBeenCalledTimes(1)
   page.close()
 })
 
-const slot = (status: 'occupied' | 'checking') => ({ status, choices: [], archived: 0, memoryOnly: false })
+const slot = (status: 'occupied' | 'checking' | 'empty') => ({ status, choices: [], archived: 0, memoryOnly: false })
 it.each([100, 300, 420, 499, 800])('pauses nothing with the second tap on Train when the storage takes %i ms', async check => {
   const session = selectBot(true), pause = session.pause = vi.fn(), { memory } = session
   session.memory = { ...memory, guest: slot('occupied') }
@@ -597,6 +600,46 @@ it.each([100, 300, 420, 499, 800])('pauses nothing with the second tap on Train 
   expect(pause).not.toHaveBeenCalled()
   await page.press('Pause training', 2000 + check + 500)
   expect(pause).toHaveBeenCalledTimes(1)
+  page.close()
+})
+
+it('pauses nothing with the second tap on Train when a busy page draws Pause late', async () => {
+  const session = selectBot(true), pause = session.pause = vi.fn()
+  session.phase = 'done'
+  const page = await pressable(true)
+  page.clock.drawing(false)
+  session.phase = 'running'
+  await nextTick()
+  // The page has the button long before the player sees it.
+  page.clock.pass(400)
+  page.clock.drawing(true)
+  const drawn = performance.now()
+  for (const gap of [20, 200, 499]) await page.press('Pause training', drawn + gap)
+  expect(pause).not.toHaveBeenCalled()
+  await page.press('Pause training', drawn + 500)
+  expect(pause).toHaveBeenCalledTimes(1)
+  page.close()
+})
+
+it.each([100, 420, 800, 3000])('tries only once with a double tap on Try again when the storage takes %i ms', async check => {
+  // A new bot, on a device that lets no training worker start.
+  const session = useSession(), { memory } = session, start = session.start = vi.fn()
+  session.memory = { ...memory, guest: slot('empty') }
+  session.phase = 'failed'
+  const page = await pressable(false)
+  await page.press('Try again', 2000)
+  expect(start).toHaveBeenCalledTimes(1)
+  session.memory = { ...memory, guest: slot('checking') }
+  await nextTick()
+  page.clock.to(2000 + check)
+  // It failed again, so the same button is back.
+  session.memory = { ...memory, guest: slot('empty') }
+  await nextTick()
+  for (const gap of [20, 200, 480]) await page.press('Try again', 2000 + check + gap)
+  expect(start).toHaveBeenCalledTimes(1)
+  expect(page.blinks).toHaveBeenCalledTimes(3)
+  await page.press('Try again', 2000 + check + 550)
+  expect(start).toHaveBeenCalledTimes(2)
   page.close()
 })
 
