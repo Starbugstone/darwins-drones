@@ -6,6 +6,7 @@ export const copy = {
     finishes: 'Finishes / attempts',
     starting: (population: number) => `Starting population for this run · ${population} pilots × 3 training caves.`,
     selection: 'After all attempts were scored, the first champion was the pilot with the highest training score.',
+    examined: 'The first champion won the final exam among the 16 pilots with the highest training score.',
     fresh: {
       title: 'Fresh start · 0 prior generations',
       detail: 'Every pilot started with random weights. No pretrained model was loaded.',
@@ -34,7 +35,7 @@ export const copy = {
     trainingNote: 'Each generation flies fresh caves. Higher scores may not carry over to the test caves.',
     noScores: 'Scores appear after the first complete generation.',
     best: 'Best', median: 'Median', generation: 'Generation', scores: 'Results by generation',
-    rewards: 'Score breakdown', rewardNote: 'Training points for the latest champion',
+    rewards: 'Score breakdown', rewardNote: 'Points behind the best training score',
     total: 'Total score',
     terms: {
       finish: 'Finish', progress: 'Furthest progress', checkpoint: 'Checkpoints', health: 'HP at finish',
@@ -51,6 +52,7 @@ export const copy = {
     finishes: 'Arrivées / essais',
     starting: (population: number) => `Population de départ de cette session · ${population} pilotes × 3 grottes d’entraînement.`,
     selection: 'Une fois tous les essais terminés, le premier champion a été désigné d’après le meilleur score d’entraînement.',
+    examined: 'Le premier champion a remporté l’examen final entre les 16 pilotes au meilleur score d’entraînement.',
     fresh: {
       title: 'Premier niveau · 0 génération héritée',
       detail: 'Chaque pilote a démarré avec des poids aléatoires. Aucun modèle préentraîné n’a été chargé.',
@@ -79,7 +81,7 @@ export const copy = {
     trainingNote: 'Les grottes changent à chaque génération. Un meilleur score ne garantit pas de meilleurs résultats en test.',
     noScores: 'Les scores s’afficheront après la première génération complète.',
     best: 'Meilleur', median: 'Médiane', generation: 'Génération', scores: 'Résultats par génération',
-    rewards: 'Détail du score', rewardNote: 'Points d’entraînement du dernier champion',
+    rewards: 'Détail du score', rewardNote: 'Points du meilleur score d’entraînement',
     total: 'Score total',
     terms: {
       finish: 'Arrivée', progress: 'Progression maximale', checkpoint: 'Points de contrôle', health: 'PV à l’arrivée',

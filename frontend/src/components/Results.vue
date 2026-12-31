@@ -15,14 +15,14 @@ const props = defineProps<{
 }>()
 const t = computed(() => props.lang === 'fr' ? {
   title: 'Même grotte inédite', seed: 'graine de la grotte',
-  champions: 'Chaque champion a obtenu le meilleur score d’entraînement de sa génération. Cette grotte est réservée à la rediffusion.',
+  champions: 'Un champion a le meilleur score d’entraînement de sa génération. Après la dernière, l’examen final désigne le champion. Cette grotte est réservée à la rediffusion.',
   checkpoints: 'Points de contrôle franchis', finish: 'Temps final',
   progress: 'Parcours', hp: 'PV', success: 'Arrivée', incomplete: 'Inachevé', lost: 'À court de PV',
   first: 'Les deux tracés montrent le même champion de la génération 1.',
   previous: 'Le champion du niveau précédent sert de référence.',
 } : {
   title: 'Same unseen cave', seed: 'cave seed',
-  champions: 'Each champion earned the top training score in its generation. This cave is used only for the replay.',
+  champions: 'A champion has the top training score of its generation. After the last one, the final exam picks the champion. This cave is used only for the replay.',
   checkpoints: 'Checkpoints passed', finish: 'Finish time',
   progress: 'Progress', hp: 'HP', success: 'Finished', incomplete: 'Unfinished', lost: 'Out of HP',
   first: 'Both paths show the same generation 1 champion.',

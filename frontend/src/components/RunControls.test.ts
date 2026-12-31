@@ -74,6 +74,38 @@ it.each([
 })
 
 it.each([
+  ['en', 'Final exam: her 16 best pilots fly 16 new caves', 'Final exam · 16 pilots', 'Paused · Final exam', 'Final exam: 13 of 16 caves finished'],
+  ['fr', 'Examen final\u00a0: ses 16 meilleurs pilotes volent dans 16 nouvelles grottes', 'Examen final · 16 pilotes', 'En pause · Examen final', 'Examen final\u00a0: 13 grottes réussies sur 16'],
+] as const)('says in one line that the final exam runs and how it went in %s', async (lang, running, brief, halted, result) => {
+  const session = selectBot(true)
+  const text = (html: string, id: string) => html.match(new RegExp(`<p[^>]*data-testid="${id}".*?</p>`, 's'))?.[0].replace(/<!--.*?-->|<[^>]*>/gs, '')
+  const exam = { pilots: 16, caves: 16, flown: 4 }
+  session.phase = 'running'
+  session.snapshot = { generation: 10, evaluated: 0, population: 16, done: true, exam }
+  const wide = await render(lang), narrow = await small(lang)
+  expect(text(wide, 'exam')).toBe(running)
+  expect(text(narrow, 'exam')).toBe(brief)
+  // The hidden title has the whole sentence.
+  expect(narrow.match(/<h1.*?<\/h1>/s)?.[0].replace(/<!--.*?-->|<[^>]*>/gs, '')).toContain(running)
+  for (const html of [wide, narrow]) {
+    expect(html).toMatch(/<progress[^>]*value="4"[^>]*max="16"/)
+    expect(html).not.toContain('data-testid="dock-generation"')
+    expect(html).not.toContain('data-testid="exam-result"')
+  }
+  session.phase = 'paused'
+  expect(text(await small(lang), 'exam')).toBe(halted)
+
+  // Stopped early, it has no result.
+  session.phase = 'done'
+  expect(await render(lang)).not.toContain('data-testid="exam')
+  session.snapshot = { ...session.snapshot, exam: { ...exam, flown: 16, finishes: 13 } }
+  expect(text(await render(lang), 'exam-result')).toBe(result)
+  expect(await render(lang)).not.toContain('data-testid="exam"')
+  // A phone has the result under Results, so the dock keeps its height when training ends.
+  expect(await small(lang)).not.toContain('data-testid="exam')
+})
+
+it.each([
   ['en', 'Next level', 'pilots keep what they’ve learned', 'Next level continues from them with your current settings', 'first saved generation replaces the current pilots for good',
     'Resuming continues this level from the last complete generation', 'you can’t get the current pilots back', 'Resume this level', 'in this tab only'],
   ['fr', 'Niveau suivant', 'garde ses acquis', 'le niveau suivant part de ses pilotes entraînés, avec vos réglages actuels', 'première génération sauvegardée remplace définitivement les pilotes actuels',

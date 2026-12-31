@@ -323,6 +323,23 @@ function boundary({ generation, population, summary, comparison: c, validation }
   } else assert.equal(validation, undefined)
 }
 
+/** The replies of a final exam. Returns the winner's finishes, and whether she is a new champion. */
+export function checkExam(replies, { config: { population, generations } }, label) {
+  let result
+  replies.forEach((raw, i) => {
+    const { exam, comparison, validation, ...reply } = JSON.parse(raw)
+    const { finishes, ...progress } = exam ?? {}
+    assert.deepEqual(reply, { generation: generations, evaluated: 0, population, done: true }, `${label} exam reply ${i + 1}`)
+    assert.deepEqual(progress, { pilots: replies.length, caves: 16, flown: i + 1 }, `${label} exam progress ${i + 1}`)
+    if (i < replies.length - 1) assert(!comparison && !validation && finishes === undefined, label + ' early exam result')
+    else {
+      assert(Number.isInteger(finishes) && finishes >= 0 && finishes <= 16, `${label} exam finishes ${finishes}`)
+      result = { finishes, newChampion: !!comparison }
+    }
+  })
+  return result
+}
+
 export function inspect(trace, { seed, config, batch, visible }, { inherited, reference, changedCourse } = {}) {
   const { population, generations } = config
   const samples = [], results = [], updates = []

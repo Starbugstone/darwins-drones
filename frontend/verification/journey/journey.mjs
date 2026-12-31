@@ -273,7 +273,14 @@ async function trainingReport(page, fr, job) {
     const level = page.locator('.results-panel .level')
     assert.equal(await level.getByRole('heading').innerText(), fr ? 'Ce niveau' : 'This level')
     assert.equal(await level.getByTestId('run-seed').getAttribute('data-seed'), String(job.trainingSeed))
-    assert.deepEqual(await level.locator('dl').evaluate(namedFields), {
+    const fields = await level.locator('dl').evaluate(namedFields)
+    if (job.examined) {
+      const exam = fr ? 'Examen final, grottes réussies' : 'Final exam, caves finished'
+      assert.match(fields[exam], /^\d+ \/ 16$/)
+      job.exam = fields[exam]
+      delete fields[exam]
+    }
+    assert.deepEqual(fields, {
       [fr ? 'Générations terminées' : 'Generations complete']: completed + ' / ' + job.rounds,
       [fr ? 'Graine (entraînement)' : 'Seed (training)']: String(job.trainingSeed),
     })
@@ -285,7 +292,11 @@ async function trainingReport(page, fr, job) {
   const seed = report.getByTestId('run-seed')
   assert(await seed.isVisible())
   assert.equal(await seed.getAttribute('data-seed'), String(job.trainingSeed))
-  assert.equal((await report.locator('p').innerText()).split('\n')[0], completed + '/' + job.rounds + ' ' + line)
+  assert.equal((await report.locator('p').first().innerText()).split('\n')[0], completed + '/' + job.rounds + ' ' + line)
+  if (job.examined) {
+    job.exam = await report.getByTestId('exam-result').innerText()
+    assert.match(job.exam, fr ? /^Examen final\u00a0: \d+ grottes? réussies? sur 16$/ : /^Final exam: \d+ of 16 caves finished$/)
+  }
   job.result = await report.innerText()
 }
 
@@ -304,6 +315,7 @@ async function finished(page, run, job, conflict = false) {
     assert.equal(savedSeed(await bot(page, 'origin').innerText(), run.fr), job.trainingSeed)
   } else {
     await page.getByRole('heading', { name: run.fr ? 'Entraînement terminé' : 'Training complete', exact: true }).waitFor()
+    job.examined = true
     await trainingReport(page, run.fr, job)
   }
   assert.equal((await history(page)).length, job.rounds)
@@ -1659,8 +1671,9 @@ async function inspectReplay(page, { fr }, { inherited = false, earlier = false,
       ?? [...label.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.data).join('').trim()))
   const recorded = Number(recent.match(/(\d+)$/)?.[1])
   assert(recorded > 0 && (earlier ? recorded < completed : recorded === completed), recent + ' vs ' + completed)
+  // The last generation has a second recording if the final exam changed its champion.
   const tape = await page.evaluate(generation =>
-    window.journeyRoute.comparisons.find(record => record.generation === generation), recorded)
+    window.journeyRoute.comparisons.findLast(record => record.generation === generation), recorded)
   assert(tape, 'Missing worker recording for generation ' + recorded)
   const cave = fr ? 'Même grotte inédite #' + tape.seed + ' (graine de la grotte)'
     : 'Same unseen cave #' + tape.seed + ' (cave seed)'

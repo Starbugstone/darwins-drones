@@ -69,6 +69,8 @@ const t = computed(() => props.lang === 'fr' ? {
   chamber: 'Les pilotes visent chaque point de contrôle lumineux dans l’ordre, puis l’arrivée. La hauteur des portes varie selon la salle.',
   starter: 'Pour cet échauffement, les portes occupent toute la hauteur de la grotte. Même les débutants peuvent finir.',
   loading: 'Préparation de la première grotte…', pilots: 'pilotes évalués', generation: 'Génération',
+  exam: 'Examen final', candidates: 'pilotes', examines: (pilots: number, caves: number) => `ses ${pilots} meilleurs pilotes volent dans ${caves} nouvelles grottes`,
+  passed: (finishes: number, caves: number) => `${finishes} ${finishes < 2 ? 'grotte réussie' : 'grottes réussies'} sur ${caves}`,
   complete: 'générations terminées', replace: 'Un nouvel essai part de zéro, avec des cerveaux aléatoires, et remplace ces résultats.', seed: 'Graine', training: 'entraînement',
   incompatible: 'Cette sauvegarde est incompatible avec les règles de cette version du jeu. Elle reste intacte.',
   unusable: 'La sauvegarde est endommagée ou provient d’une version incompatible. Elle n’a pas été modifiée.',
@@ -93,6 +95,8 @@ const t = computed(() => props.lang === 'fr' ? {
   chamber: 'Pilots aim for each glowing checkpoint in order, then the finish. Gate heights vary by chamber.',
   starter: 'This warm-up has full-height gates. Even untrained pilots can finish.',
   loading: 'Preparing the first cave…', pilots: 'pilots evaluated', generation: 'Generation',
+  exam: 'Final exam', candidates: 'pilots', examines: (pilots: number, caves: number) => `her ${pilots} best pilots fly ${caves} new caves`,
+  passed: (finishes: number, caves: number) => `${finishes} of ${caves} caves finished`,
   complete: 'generations complete', replace: 'A new run starts fresh, with random brains, and replaces these results.', seed: 'Seed', training: 'training',
   incompatible: 'This save is incompatible with this version’s game rules. It remains unchanged.',
   unusable: 'The save is damaged or comes from an incompatible version. It hasn’t been changed.',
@@ -137,7 +141,11 @@ const completed = computed(() => session.snapshot?.generation ?? 0)
 const total = computed(() => session.plan?.generations ?? props.config.generations)
 const population = computed(() => session.plan?.population ?? props.config.population)
 const measured = computed(() => inProgress(session.snapshot))
-const progress = computed(() => Math.min(total.value, completed.value + measured.value / population.value))
+/** Under way while the level is active, and a result once it has ended. */
+const exam = computed(() => session.snapshot?.exam)
+const colon = computed(() => props.lang === 'fr' ? '\u00a0: ' : ': ')
+const progress = computed(() => session.active && exam.value ? { value: exam.value.flown, max: exam.value.pilots, 'aria-label': t.value.exam }
+  : { value: Math.min(total.value, completed.value + measured.value / population.value), max: total.value, 'aria-label': t.value.complete })
 
 // Next level, Resume this level and Stop can appear right where the player has just tapped. A level that was stopped can be
 // resumed. But a new one replaces the pilots for good, and a resumed one replaces the rewards that were set for the next.
@@ -230,7 +238,7 @@ watch(() => session.phase, async phase => {
     </p>
     </div>
     <div ref="dock" class="dock" data-testid="dock" :data-phase="session.phase" :data-generation="completed">
-      <progress v-if="session.active && !compact" :value="progress" :max="total" :aria-label="t.complete" />
+      <progress v-if="session.active && !compact" v-bind="progress" />
       <div v-if="!compact" class="openers"><slot /></div>
       <div v-if="slot === 'choose'" class="pod">
         <div class="report"><h1>{{ t.choose }}</h1><p>{{ t.chooseWhy }}</p></div>
@@ -255,19 +263,26 @@ watch(() => session.phase, async phase => {
               {{ session.memory.selected ? t.returning : t.ready }} <bdi>{{ session.name }}</bdi>
               {{ session.memory.selected ? '' : t.suffix }}
             </template>
-            <template v-else-if="session.active">{{ t[session.phase] }} · <bdi>{{ session.name }}</bdi></template>
+            <template v-else-if="session.active">{{ t[session.phase] }} · <bdi>{{ session.name }}</bdi><template v-if="compact && exam">. {{ t.exam + colon + t.examines(exam.pilots, exam.caves) }}</template></template>
             <template v-else>{{ t[session.phase] }}</template>
           </h1>
           <slot v-if="compact && first" name="plan" />
           <p v-if="session.active && !session.snapshot">{{ t.loading }}</p>
+          <p v-else-if="session.active && exam" class="count" data-testid="exam">
+            <!-- A small screen has no room for the sentence. Its hidden title says it. -->
+            <template v-if="compact"><b>{{ session.phase === 'paused' ? t.halted + ' · ' + t.exam : t.exam + ' · ' + exam.pilots + ' ' + t.candidates }}</b><progress v-bind="progress" /></template>
+            <span v-else><b>{{ t.exam + colon }}</b>{{ t.examines(exam.pilots, exam.caves) }}</span>
+          </p>
           <p v-else-if="session.active" class="count">
             <b data-testid="dock-generation">{{ compact && session.phase === 'paused' ? t.halted + ' · ' : '' }}{{ t.generation }} {{ Math.min(completed + 1, total) }}/{{ total }}</b>
-            <progress v-if="compact" :value="progress" :max="total" :aria-label="t.complete" />
+            <progress v-if="compact" v-bind="progress" />
             <span v-else>{{ measured }}/{{ population }} {{ t.pilots }}</span>
           </p>
           <p v-else-if="session.phase !== 'ready' && !compact">{{ completed }}/{{ total }} {{ t.complete }} · <span data-testid="run-seed" :data-seed="session.seed">{{ t.seed }} {{ session.seed }} ({{ t.training }})</span></p>
           <!-- Nothing is known about the bot until the saves have been read. -->
           <p v-else-if="first && session.memory.status !== 'loading'"><bdi>{{ session.name || t.unnamed }}</bdi>{{ t.fresh }}<span class="hint">{{ ' ' + introduction }}</span></p>
+          <!-- A phone keeps it under Results. One more line here would shrink the cave when training ends. -->
+          <p v-if="!compact && session.phase === 'done' && exam?.finishes !== undefined" data-testid="exam-result">{{ t.exam + colon + t.passed(exam.finishes, exam.caves) }}</p>
           <slot name="after" />
         </div>
         <slot name="pace" />

@@ -1,5 +1,5 @@
 import TrainingWorker from './training.worker.ts?worker&inline'
-import { defaultVisible } from './types'
+import { defaultVisible, examAhead } from './types'
 import type { CheckpointSource, Config, Pace, Snapshot, TrainingReply, TrainingRequest, TrainingStart } from './types'
 
 // Keep one Vite entry for both training and one-shot checkpoint reads.
@@ -126,7 +126,7 @@ export function startTraining(
         return
       }
     }
-    if (snapshot.done) stop()
+    if (snapshot.done && !examAhead(snapshot)) stop()
     else if (!stopped) {
       readySince = performance.now()
       scheduleBatch()

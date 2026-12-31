@@ -186,15 +186,31 @@ export interface Summary {
   simulatedMs?: number
 }
 
+/** After the last generation her best pilots fly the same new caves, one pilot per reply.
+ * The best of them becomes the champion, by the player's own rewards. */
+export interface Exam {
+  pilots: number
+  caves: number
+  flown: number
+  /** Caves that the winner finished. Only the last reply has it. */
+  finishes?: number
+}
+
 export interface Snapshot {
   generation: number
   evaluated: number
   population: number
+  /** All generations are complete. The final exam can still be ahead. */
   done: boolean
   summary?: Summary
   comparison?: Comparison
   sample?: Sample
   validation?: Validation
+  exam?: Exam
+}
+
+export function examAhead({ exam }: Snapshot) {
+  return !!exam && exam.flown < exam.pilots
 }
 
 export interface CheckpointSource {

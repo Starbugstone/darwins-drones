@@ -1,6 +1,6 @@
 import { initSync, inspectChampion, Practice, replayChampion } from '../generated/dd_web.js'
 import wasmUrl from '../generated/dd_web_bg.wasm?url&inline'
-import { defaultVisible } from './types'
+import { defaultVisible, examAhead } from './types'
 import type { Config, Snapshot, TrainingReply, TrainingRequest, TrainingStart } from './types'
 import type { InspectionRequest, InspectionReply } from './brain-data/reader'
 
@@ -9,6 +9,7 @@ let practice: Practice | undefined
 let config: Config
 let generation = 0
 let evaluated = 0
+let flown = 0
 let checkpoints = false
 
 function initEngine() {
@@ -70,10 +71,12 @@ function advance(current: Practice): Snapshot {
   const remaining = evaluated === population ? population : population - evaluated
   const result: Snapshot = JSON.parse(current.advance(Math.min(batchSize, remaining)))
   const completed = result.generation === generation + 1
+  // After the last generation only the final exam is left, one pilot per reply.
+  const examined = generation === generations && result.exam?.flown === flown + 1
   if (
     result.population !== population ||
     !Number.isInteger(result.evaluated) || result.evaluated < 0 || result.evaluated > population ||
-    (!completed && (result.generation !== generation || result.evaluated <= evaluated)) ||
+    (!completed && (result.generation !== generation || (!examined && result.evaluated <= evaluated))) ||
     result.generation > generations || result.done !== (result.generation === generations)
   ) {
     throw new Error('Invalid training progress')
@@ -81,18 +84,20 @@ function advance(current: Practice): Snapshot {
   generation = result.generation
   // A boundary may report the completed population or the next generation's zero.
   evaluated = completed && result.evaluated === population ? 0 : result.evaluated
+  flown = result.exam?.flown ?? 0
   return result
 }
 
 function publish(current: Practice, snapshot: Snapshot) {
-  if (checkpoints && snapshot.summary) {
+  // The exam can change the champion, so its end is saved too.
+  if (checkpoints && (snapshot.summary || snapshot.exam?.finishes !== undefined)) {
     try {
       const checkpoint = current.checkpoint()
       if (!checkpoint.byteLength) throw new Error('Empty checkpoint')
       self.postMessage({ snapshot, checkpoint } satisfies TrainingReply, { transfer: [checkpoint.buffer] })
       return
     } catch {
-      // Keep the last complete save and retry at the next generation boundary.
+      // Keep the last complete save and retry at the next generation boundary or after the exam.
       console.warn('Could not create this generation’s local checkpoint.')
     }
   }
@@ -127,7 +132,7 @@ self.onmessage = ({ data }: MessageEvent<TrainingRequest | InspectionRequest>) =
     }
     const result = advance(practice)
     publish(practice, result)
-    if (result.done) {
+    if (result.done && !examAhead(result)) {
       release()
       self.close()
     }

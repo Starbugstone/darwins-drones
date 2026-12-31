@@ -410,6 +410,13 @@ First come the final saves in `seeds` order, with counts in `visible` order
 for each seed. The generation-five saves follow in `seeds` order with lengths
 in `sizes`. Checkpoint bytes stay separate from the reply and tick digests.
 
+Last comes the [final exam](../../../engine/experiment/README.md#final-exam) for
+each seed, with 0 and 12 pilots visible and once more after a restore at
+generation five. All three must give the same replies and the same final save,
+in both runtimes. `exams` lists the winner's finishes and whether she is a new
+champion. At least one must be. These saves follow the others in
+`checkpointsSha256`, two and then two for each seed.
+
 `--courses` repeats the matrix for four generations at seed 731 with a custom
 easy rise then hard dip, and with fully random style. The replay geometry must
 differ between styles at the same replay seed. The random style must show a

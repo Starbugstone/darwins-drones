@@ -279,7 +279,7 @@ async function openComparison() {
 }
 const t = computed(() => props.lang === 'fr' ? {
   fullPlan: 'Plan complet', back: 'Retour', options: 'Options du vol', change: 'Modifier', brain: 'Cerveau', level: 'Ce niveau',
-  time: 'Temps', generations: 'Générations terminées', evaluated: 'Pilotes évalués', seed: 'Graine', training: 'entraînement',
+  time: 'Temps', generations: 'Générations terminées', exam: 'Examen final, grottes réussies', evaluated: 'Pilotes évalués', seed: 'Graine', training: 'entraînement',
   unscored: 'Ce vol traverse une grotte inédite et ne rapporte aucun point.',
   cave: 'Grotte', strip: 'Vol enregistré', panel: 'Panneaux', closePanel: 'Fermer le panneau',
   tabs: { plan: 'Plan', results: 'Résultats', bot: 'Bot' }, fresh: 'Nouveau bot', pick: 'Choisir un bot', unread: 'Bot non ouvert', none: 'Pas encore de résultat',
@@ -298,10 +298,10 @@ const t = computed(() => props.lang === 'fr' ? {
   how: 'Comment les pilotes apprennent', learn: 'Voir comment Pip apprend, pas à pas',
   gates: 'Le centre du bot doit franchir les points de contrôle lumineux dans l’ordre, puis l’arrivée, toujours de gauche à droite.',
   reactions: 'Le portrait suit le premier pilote du groupe. Les signes + et − indiquent si l’événement rapporte ou coûte des points selon les réglages de ce vol. En comparaison, le portrait suit le champion en trait plein, sans attribution de points.',
-  guide: 'Chaque génération explore trois nouvelles grottes. Les meilleurs pilotes et leurs variantes rejoignent la génération suivante. Tous participent, même hors écran. Les vols de test ne comptent pas dans la sélection.',
+  guide: 'Chaque génération explore trois nouvelles grottes. Les meilleurs pilotes et leurs variantes rejoignent la génération suivante. Tous participent, même hors écran. À la fin du niveau, les 16 meilleurs pilotes passent un examen final dans 16 nouvelles grottes, et le meilleur devient le champion. Les autres vols de test ne comptent pas dans la sélection.',
 } : {
   fullPlan: 'Full plan', back: 'Back', options: 'Flight options', change: 'Change', brain: 'Brain', level: 'This level',
-  time: 'Time', generations: 'Generations complete', evaluated: 'Pilots evaluated', seed: 'Seed', training: 'training',
+  time: 'Time', generations: 'Generations complete', exam: 'Final exam, caves finished', evaluated: 'Pilots evaluated', seed: 'Seed', training: 'training',
   unscored: 'This flight crosses an unseen cave and earns no points.',
   cave: 'Cave', strip: 'Recorded flight', panel: 'Panels', closePanel: 'Close panel',
   tabs: { plan: 'Plan', results: 'Results', bot: 'Bot' }, fresh: 'New bot', pick: 'Choose a bot', unread: 'Bot not opened', none: 'No results yet',
@@ -320,7 +320,7 @@ const t = computed(() => props.lang === 'fr' ? {
   how: 'How pilots learn', learn: 'See how Pip learns, step by step',
   gates: 'The centre of the bot must cross each glowing band from left to right, passing all checkpoints in order before the finish.',
   reactions: 'The portrait follows the first pilot in the group. A + or − shows whether the event earns or costs points under that flight’s reward settings. In Compare, the portrait follows the champion with the solid line. Test flights earn no points.',
-  guide: 'Every generation tries three fresh caves. Top pilots and their variants join the next generation. All pilots take part, even off screen. Test flights never affect selection.',
+  guide: 'Every generation tries three fresh caves. Top pilots and their variants join the next generation. All pilots take part, even off screen. At the end of the level, the 16 best pilots take a final exam in 16 new caves, and the best of them becomes the champion. Other test flights never affect selection.',
 })
 </script>
 
@@ -446,6 +446,7 @@ const t = computed(() => props.lang === 'fr' ? {
                 <dl>
                   <div><dt>{{ t.generations }}</dt><dd>{{ session.snapshot?.generation ?? 0 }} / {{ session.plan.generations }}</dd></div>
                   <div v-if="session.active"><dt>{{ t.evaluated }}</dt><dd>{{ inProgress(session.snapshot) }} / {{ session.plan.population }}</dd></div>
+                  <div v-if="session.snapshot?.exam?.finishes !== undefined"><dt>{{ t.exam }}</dt><dd>{{ session.snapshot.exam.finishes }} / {{ session.snapshot.exam.caves }}</dd></div>
                   <div><dt>{{ t.seed }} ({{ t.training }})</dt><dd data-testid="run-seed" :data-seed="session.seed">{{ session.seed }}</dd></div>
                 </dl>
               </section>

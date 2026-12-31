@@ -53,7 +53,7 @@ it('copies just the view at call time and keeps samples out of metadata', async 
   expect(db.checkpoints.get('a')).toEqual(bytes)
 })
 
-it('reloads compact validation stats without retaining tapes or extra fields', async () => {
+it('reloads compact validation stats and the exam without retaining tapes or extra fields', async () => {
   const { db } = storage()
   const input = bot()
   const seeds: [number, number, number] = [11, 22, 33]
@@ -64,12 +64,13 @@ it('reloads compact validation stats without retaining tapes or extra fields', a
     seeds, initial: { ...initial, tape }, tape,
     champions: [{ generation: 1, stats: initial }, { generation: 10, stats: { ...stats, tape }, tape }],
   }
-  const update = { ...input.history[0], generation: 10, done: true, validation }
+  const update = { ...input.history[0], generation: 10, done: true, validation, exam: { pilots: 16, caves: 16, flown: 16, finishes: 13 } }
   await saveBot({ ...input, generation: 10, total: 10, done: true, history: [update] })
   const loaded = await loadBot(input.id)
   expect(loaded?.history).toStrictEqual([{
     generation: 10, evaluated: 256, population: 256, done: true, summary: update.summary,
     validation: { seeds, initial, champions: [{ generation: 1, stats: initial }, { generation: 10, stats }] },
+    exam: { pilots: 16, caves: 16, flown: 16, finishes: 13 },
   }])
   const stored = db.bots.get(input.id)!.history[0]
   Reflect.deleteProperty(stored, 'validation')

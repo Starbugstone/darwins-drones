@@ -404,6 +404,56 @@ it('transfers each private checkpoint before its matching summary, including a p
   expect(terminate).toHaveBeenCalledOnce()
 })
 
+it('flies the final exam one pilot at a time after the last generation, and saves its end', () => {
+  checkpoint.mockImplementation(() => new Uint8Array([checkpoint.mock.calls.length]))
+  const exam = { pilots: 3, caves: 16, flown: 0 }
+  const closing: Snapshot = { ...final, exam }
+  const step = (flown: number): Snapshot => ({ ...partial, generation: 2, evaluated: 0, done: true, exam: { ...exam, flown } })
+  const result: Snapshot = { ...step(3), comparison: { ...comparison, seed: 34 }, exam: { ...exam, flown: 3, finishes: 13 } }
+  const session = startTraining(config, 47, onSnapshot, onError, { onCheckpoint })
+  advanceToLastBatch()
+  deliver(boundary)
+  vi.advanceTimersByTime(16)
+  advanceToLastBatch(1)
+  deliver(closing)
+  for (const flown of [1, 2]) {
+    expect(free).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(16)
+    deliver(step(flown))
+  }
+  // A pause holds the last reply back, with its save.
+  vi.advanceTimersByTime(16)
+  session.pause()
+  deliver(result)
+  expect(onCheckpoint).toHaveBeenCalledTimes(2)
+  expect(onSnapshot).toHaveBeenLastCalledWith(step(2))
+  session.resume()
+  expect(onCheckpoint.mock.calls).toEqual([
+    [new Uint8Array([1]), boundary], [new Uint8Array([2]), closing], [new Uint8Array([3]), result],
+  ])
+  expect(onSnapshot.mock.calls.slice(-4)).toEqual([[closing], [step(1)], [step(2)], [result]])
+  vi.runAllTimers()
+  expect(requests).toHaveLength(0)
+  expect(onError).not.toHaveBeenCalled()
+  expect(free).toHaveBeenCalledOnce()
+  expect(terminate).toHaveBeenCalledOnce()
+})
+
+it.each([
+  ['stalls', { flown: 0 }], ['skips a pilot', { flown: 2 }], ['stops reporting', undefined],
+])('reports an exam that %s', (_, next) => {
+  const exam = { pilots: 3, caves: 16, flown: 0 }
+  startTraining({ ...config, generations: 1 }, 47, onSnapshot, onError)
+  advanceToLastBatch()
+  deliver({ ...final, generation: 1, exam })
+  vi.advanceTimersByTime(16)
+  deliver({ ...partial, generation: 1, evaluated: 0, done: true, exam: next && { ...exam, ...next } })
+  vi.runAllTimers()
+  expect(onError).toHaveBeenCalledExactlyOnceWith('Invalid training progress')
+  expect(requests).toHaveLength(0)
+  expect(free).toHaveBeenCalledOnce()
+})
+
 it('only accepts a single-room config for an exact resume', () => {
   const { route: _, ...legacy } = config
   for (const from of [undefined, { mode: 'continue' as const, generation: 0, bytes: Uint8Array.of(9) }]) {

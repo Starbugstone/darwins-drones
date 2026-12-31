@@ -14,7 +14,7 @@ export interface Replay {
   firstChampion?: { run: Run, stats: Stats }
   /** Pilots of generation 1. A later level no longer has them. */
   first?: Sample
-  /** Pilots of this generation, from the best score to the lowest. */
+  /** Pilots of this generation: the champion first, then from the best training score to the lowest. */
   current: Sample
 }
 

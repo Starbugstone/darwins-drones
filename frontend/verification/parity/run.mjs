@@ -5,8 +5,8 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
-import { chamberRanges, equal, inspect, recordReplays, sameTrace, verifyCheckpoints } from './check.mjs'
-import { play } from './play.mjs'
+import { chamberRanges, checkExam, equal, inspect, recordReplays, sameTrace, verifyCheckpoints } from './check.mjs'
+import { examPilots, play, sameCheckpoint } from './play.mjs'
 import { verifyRoutes, verifyStarter } from './routes.mjs'
 import { verifyTicks } from './ticks.mjs'
 
@@ -119,6 +119,24 @@ async function matrix(compare, fixture, examples) {
     outcomesSha256: sha(JSON.stringify(full.results)) }
 }
 
+// The exam crowns the same pilot whether pilots are shown or hidden, and after a restore.
+async function exams(compare, fixtures) {
+  const results = []
+  for (const fixture of fixtures) {
+    const label = `exam ${fixture.style} seed=${fixture.seed}`
+    const runs = [0, 12].map(count => plan({ ...fixture, generations: 10 }, 5, [count]))
+    const whole = await compare(label, runs, { exam: true, compareSaves: true })
+    const restored = await compare(label + ' restored', runs.slice(0, 1), { checkpointAt: 5, exam: true, compareSaves: true })
+    sameCheckpoint(whole.checkpoints[0], restored.checkpoints.at(-1), label + ' restored')
+    const [hidden, shown, resumed] = [...whole.traces, ...restored.traces].map(trace => trace.slice(-examPilots))
+    sameTrace(hidden, shown, label + ' shown')
+    sameTrace(hidden, resumed, label + ' restored')
+    results.push({ style: fixture.style, seed: fixture.seed, ...checkExam(hidden, runs[0], label) })
+  }
+  assert(results.some(result => result.newChampion), 'No exam changed the champion')
+  return results
+}
+
 async function recovery(compare, examples) {
   const save = 5
   const fixtures = [...basics, marked]
@@ -154,7 +172,7 @@ async function recovery(compare, examples) {
     assert(results.slice(1).some(r => !isDeepStrictEqual(r.comparison.latest, results[0].comparison.latest)),
       'no observed champion change in branch ' + child.seed)
   })
-  return { save, sizes, seeds: runs.map(run => run.seed), childGenerations: 4, visible, finalBytes }
+  return { save, sizes, seeds: runs.map(run => run.seed), childGenerations: 4, visible, finalBytes, exams: await exams(compare, fixtures) }
 }
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN || undefined })

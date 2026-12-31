@@ -34,8 +34,9 @@ function compactStats({ trials, completion, progress, meanHp, medianMs }: Stats)
   return { trials, completion, progress, meanHp, medianMs }
 }
 
-function compactHistory({ generation, evaluated, population, done, summary, validation }: HistoryEntry): HistoryEntry {
+function compactHistory({ generation, evaluated, population, done, summary, validation, exam }: HistoryEntry): HistoryEntry {
   const entry: HistoryEntry = { generation, evaluated, population, done, summary }
+  if (exam) entry.exam = exam
   if (validation) {
     entry.validation = {
       seeds: validation.seeds,

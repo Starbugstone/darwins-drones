@@ -464,6 +464,9 @@ for (const lang of ['en', 'fr'] as const) {
 
   it(`keeps showing the champion while a newer one waits in ${lang}`, async () => {
     expect(await render(ready({ newer: 'waiting' }), lang)).toContain(text.refresh)
+    const examined = ready({ newer: 'waiting' }) as Extract<InspectionState, { status: 'ready' }>
+    expect(await render(examined, lang)).not.toContain(text.examined)
+    expect(await render({ ...examined, bot: { ...examined.bot, total: 5 } }, lang)).toContain(text.examined)
     expect(await render(ready({ newer: 'loading' }), lang)).toMatch(new RegExp(`aria-disabled="true"[^>]*>\\s*${text.refreshing}`))
     const failed = await render(ready({ newer: 'failed' }), lang)
     expect(failed).toContain(text.newerFailed)

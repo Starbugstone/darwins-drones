@@ -12,7 +12,7 @@ const en = {
   title: 'Neural network',
   champion: 'Saved champion', generation: (n: number, of: number) => `Generation ${n} of ${of}`,
   lifetime: (n: number) => `${n} lifetime generation${n === 1 ? '' : 's'}`, rank: (n: number) => `First of ${n} pilots`,
-  winner: 'This pilot had the best training score once the whole generation had flown. The pilots in Group view can be different ones.',
+  winner: 'This pilot had the best training score once the whole generation had flown, or won the level’s final exam. The pilots in Group view can be different ones.',
 
   empty: 'No champion saved yet', emptyIdle: 'Start training. The first complete generation keeps its best pilot, and you can explore its network here.',
   emptyTraining: 'The first one appears here once this generation finishes.',
@@ -26,6 +26,7 @@ const en = {
   retry: 'Try again',
   moved: 'The save changed while this champion was being read', movedNote: 'A newer generation is ready.', read: 'Read the newer champion',
   newer: (next: string, now: string) => `A newer champion is ready, from lifetime generation ${next}. You’re still viewing the one from ${now}.`,
+  examined: 'The final exam picked another champion. You’re still viewing the one from before it.',
   newerFailed: 'The newer champion couldn’t be read. You can try again.',
   refresh: 'View the newer champion', refreshing: 'Reading…',
 
@@ -202,7 +203,7 @@ const fr: typeof en = {
   title: 'Réseau de neurones',
   champion: 'Champion enregistré', generation: (n, of) => `Génération ${n} sur ${of}`,
   lifetime: n => `${n} génération${n === 1 ? '' : 's'} au total`, rank: n => `Premier sur ${n} pilotes`,
-  winner: 'Ce pilote a obtenu le meilleur score d’entraînement une fois tous les vols de la génération terminés. La vue Groupe peut montrer d’autres pilotes.',
+  winner: 'Ce pilote a obtenu le meilleur score d’entraînement une fois tous les vols de la génération terminés, ou a remporté l’examen final du niveau. La vue Groupe peut montrer d’autres pilotes.',
 
   empty: 'Aucun champion enregistré', emptyIdle: 'Lancez l’entraînement. La première génération complète garde son meilleur pilote, dont vous pourrez explorer le réseau ici.',
   emptyTraining: 'Le premier apparaîtra ici à la fin de cette génération.',
@@ -216,6 +217,7 @@ const fr: typeof en = {
   retry: 'Réessayer',
   moved: 'La sauvegarde a changé pendant la lecture de ce champion', movedNote: 'Une génération plus récente est prête.', read: 'Lire le nouveau champion',
   newer: (next, now) => `Un champion plus récent est prêt, issu de la génération ${next} au total. Vous consultez toujours celui de la génération ${now}.`,
+  examined: 'L’examen final a désigné un autre champion. Vous consultez toujours celui d’avant l’examen.',
   newerFailed: 'Le nouveau champion n’a pas pu être lu. Vous pouvez réessayer.',
   refresh: 'Voir le nouveau champion', refreshing: 'Lecture…',
 
