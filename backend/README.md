@@ -2,7 +2,7 @@
 
 Every official attempt at the [monthly challenge](../docs/monthly-championship.md) will run on this server. So far it has a health check, accounts, and a gate that every request and answer passes. It uses Symfony 7.4, PHP 8.3 and MariaDB 10.11.
 
-**It isn't part of the published site.** Preprod serves static files, and no workflow deploys this folder. The game never calls the server, and accounts are off unless a host turns them on.
+**It isn't part of the published site.** Preprod serves static files. CI can publish this folder beside the game, but [both switches for that](../docs/deployment.md#the-server-beside-the-game) are off. The game never calls the server, and accounts are off unless a host turns them on.
 
 ## Run it
 
@@ -126,9 +126,21 @@ To see that it's right, look through the file once more:
 - The database and its user end in the name of this site, not the other one.
 - `ACCOUNTS_ENABLED` is 0.
 
-Nothing reads the file yet, because no release has the server in it. The first one that does will check the file before it touches the database. If a value is missing, wrong or still an example, that release stops and the old one keeps running. Its log then names the setting, or the line with a typing mistake, and never repeats a value. The running server checks the file too. Until it's right, every request gets an error, the health check included.
+Nothing reads the file yet, because no release has the server in it. The first one that does will check the file before it touches the database. If a value is missing, wrong or still an example, that release stops and the old one keeps running. Its log then names the setting, or the line with a typing mistake, and never repeats what you filled in. The running server checks the file too. Until it's right, every request gets an error, the health check included.
 
 If you add a setting, give it a line in `.env.example` and a safe default in [.env](.env). [SettingsTest.php](tests/SettingsTest.php) compares both files with what the server reads.
+
+### Change the database
+
+A release changes the database just before it goes online, and nothing ever changes it back. Every migration therefore keeps three rules:
+
+- **Earlier releases still work.** The host keeps three, and its owner can go back to any of them. Add a table, or a column that has a default or may be empty. Don't rename, remove or tighten anything that one of those three uses. Wait until they are gone. If a new table points to `player`, give it an `ON DELETE` rule, because older code would otherwise fail to delete that player. Older code can also fail on a new value in a column that it reads, such as another role.
+- **It makes one change, and that can run again.** MariaDB can't undo a change to a table. If a release stops before Doctrine notes that a migration ran, the next try runs it again. Use `IF NOT EXISTS` and `IF EXISTS`, so that it skips what is already done. An `INSERT` or `UPDATE` must give the same result the second time.
+- **It never changes after a release.** Each database runs a migration once. A corrected `CREATE TABLE IF NOT EXISTS` would do nothing where the table is already there, and nobody would notice. Add a new migration instead. The [publisher](../scripts/publish-artifact.sh) refuses a changed one.
+
+[ReleaseTest.php](tests/ReleaseTest.php) runs the host's own steps with a real database: a change that fails halfway, the next try, and an earlier release with the newer tables. It can't tell what older code needs, so the reviewer checks the first rule.
+
+If a migration fails on the host, `logs/cron.log` names the file with the details. Either fix the cause there and run [`retry`](../docs/deployment.md#maintenance), or merge a fix. Don't repair the tables by hand.
 
 ### On the host
 
@@ -136,10 +148,8 @@ If you add a setting, give it a line in `.env.example` and a safe default in [.e
 
 Errors go to `var/error.log`, outside the public folder. A visitor never sees PHP's own error page, with one exception below. Sessions and the counts of the limits are in `shared/server`, so they outlive a release. The server counts time in UTC, whatever the host's clock says.
 
-MariaDB can't undo a change to a table. Each migration therefore makes only one, so a failed release leaves nothing half done. The previous release must also work with the changed tables, because a rollback doesn't change them back.
-
 - **The host must not force `display_errors` on.** The server switches it off itself, but `php_admin_value` overrules that. PHP would then show a file path when memory runs out.
 - **LiteSpeed isn't tested.** The gate holds with PHP inside Apache, PHP-FPM and CGI. If the host runs LiteSpeed, check it there first.
-- **Keep the log private.** It never holds a password, but after a failed connection it names the database user.
+- **Keep the logs private.** None of them holds a password. But after a failed connection, `var/error.log` and the file with a release's details in `logs/` can name the database, its user and its host.
 - **The server trusts no proxy.** It takes a visitor's address from the connection, so nobody can forge one. If the host passes requests on through a proxy, all visitors would share one address and its limits. Find that out before accounts open. If so, set Symfony's `SYMFONY_TRUSTED_PROXIES` and `SYMFONY_TRUSTED_HEADERS`.
 - **A link in an email must not use the request's host name**, which the visitor chooses. Release 5 needs the site's own address as a setting.
