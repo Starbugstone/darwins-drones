@@ -651,7 +651,8 @@ fn saves_of_both_earlier_brains_are_refused_in_rooms_and_routes() {
         assert!(Session::resume(&saved).is_ok());
 
         // Everything each earlier game wrote before its records: the last with
-        // two boosters, then the one with four jets and 16 memory values.
+        // two boosters, the one with four jets and 16 memory values, then the
+        // last with gravity.
         for (version, parameters, rules) in [
             (
                 2,
@@ -666,6 +667,13 @@ fn saves_of_both_earlier_brains_are_refused_in_rooms_and_routes() {
                 json!({"motion":6,"input_order":2,"generator":generator,
                 "seed_schedule":1,"evolution":1,"rewards":6,"layout":2,
                 "dimensions":[31,24,16,12,4],"parameters":2992}),
+            ),
+            (
+                4,
+                6688,
+                json!({"motion":6,"input_order":2,"generator":generator,
+                "seed_schedule":1,"evolution":1,"rewards":6,"layout":3,
+                "dimensions":[31,24,32,12,4],"parameters":6688}),
             ),
         ] {
             let mut before = edit_header(&saved, |h| h["rules"] = rules);
