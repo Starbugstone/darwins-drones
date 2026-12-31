@@ -33,7 +33,7 @@ const inSheet = (element: Element | null) => !!element?.closest('.sheet')
  *
  * It opens right under the finger, so for a moment it takes no second press in the place of the one that opened it, and
  * none that lands on a button it has just covered. Either could replace rewards that the player set by hand. Without both
- * places it takes none at all for half a second. Bind `guard` to every sheet, and ask `settled` before a press outside it closes it. */
+ * places it takes none at all for a moment. Bind `guard` to every sheet, and ask `settled` before a press outside it closes it. */
 export function useSheet(open: () => boolean, title: Ref<HTMLElement | undefined>, home: () => string) {
   let back = '', counted = false
   // Turning a tablet can take an open sheet away with its layout. It would count as open for good.
@@ -78,8 +78,8 @@ export function useSheet(open: () => boolean, title: Ref<HTMLElement | undefined
     // A window that grows puts the panel beside the cave, where it covers nothing.
     if (!open()) return true
     const place = placeOf(event)
-    if (!place || !opened) return still()
-    return sure() || Math.hypot(place.glass[0] - opened.glass[0], place.glass[1] - opened.glass[1]) > near && !covers(place.page)
+    if (!place) return still()
+    return sure() || !!opened && Math.hypot(place.glass[0] - opened.glass[0], place.glass[1] - opened.glass[1]) > near && !covers(place.page)
   }
   function press(event: Event) {
     if (settled(event)) return

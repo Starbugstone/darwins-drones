@@ -179,17 +179,20 @@ const population = computed(() => session.plan?.population ?? props.config.popul
 const measured = computed(() => inProgress(session.snapshot))
 const progress = computed(() => Math.min(total.value, completed.value + measured.value / population.value))
 
-// Next level and Stop can appear right where the player has just tapped. A level that was stopped can be resumed, but a new
-// one replaces the pilots for good. The first save fills the bot's slot while it trains. That moves no button.
+// Next level, Resume this level and Stop can appear right where the player has just tapped. A level that was stopped can be
+// resumed. But a new one replaces the pilots for good, and a resumed one replaces the rewards that were set for the next.
+// The first save fills the bot's slot while it trains. That moves no button.
 const layout = () => session.active || session.canStart || slot.value === 'blocked'
   ? [session.active || slot.value, session.phase, offered.value, offerComparison.value, interrupted.value].join() : ''
 const settled = useSettled(layout), sure = useSurelySettled(layout), ready = () => session.active ? settled() : sure()
+/** Whether a press may start a level. After one that came too early the button blinks, so the player knows to press again. */
+function starts(event: Event) {
+  const now = sure()
+  if (!now) (event.currentTarget as HTMLElement).animate({ opacity: [.4, 1] }, 300)
+  return now
+}
 async function run(event: Event) {
-  if (!ready()) {
-    // Next level blinks after a press that came too early, so the player knows to press again.
-    if (!session.active) (event.currentTarget as HTMLElement).animate({ opacity: [.4, 1] }, 300)
-    return
-  }
+  if (session.active ? !settled() : !starts(event)) return
   if (session.phase === 'running') session.pause()
   else if (session.phase === 'paused') session.resume()
   else if (!blocked.value) {
@@ -300,7 +303,7 @@ watch(() => session.phase, async phase => {
         <div class="deed">
         <!-- A press that comes too soon leaves the focus where it was. A key held down presses again and again, whatever button has the focus by then. -->
         <div ref="actions" class="actions" @mousedown="ready() || $event.preventDefault()" @keydown.enter="$event.repeat && $event.preventDefault()">
-          <button v-if="interrupted" ref="resume" class="launch" type="button" data-testid="dock-resume" @click="settled() && emit('recover')"><Icon name="play" />{{ t.continue }}</button>
+          <button v-if="interrupted" ref="resume" class="launch" type="button" data-testid="dock-resume" @click="starts($event) && emit('recover')"><Icon name="play" />{{ t.continue }}</button>
           <button v-if="offerComparison" type="button" :class="interrupted ? 'quiet' : 'launch'" @click="emit('compare')">
             <Icon name="play" />{{ t.compare }}
           </button>

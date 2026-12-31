@@ -202,6 +202,18 @@ it.each([['a key', 'click'], ['Back or Forward', 'popstate']])('takes no tap at 
   close()
 })
 
+it('takes no tap that waited behind a freeze after Back or Forward opened it', async () => {
+  const { clock, opens, press, close } = guarded()
+  await opens(undefined, 'popstate')
+  // Nobody knows where the finger was, so any tap could be a quick one that lands on a goal of the plan.
+  clock.freeze(900)
+  clock.next()
+  expect(press([300, 600])).toBe('stopped')
+  clock.pass(500)
+  expect(press([300, 600])).toBe('taken')
+  close()
+})
+
 it.each([150, 250, 400])('takes no tap that was meant for a button under the sheet, %i ms after it opened', async gap => {
   const { clock, opens, press, close } = guarded()
   // Plan, and then Brain two doors further. A goal of the plan lies there now.

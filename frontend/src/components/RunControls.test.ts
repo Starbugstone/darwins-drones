@@ -527,19 +527,37 @@ it.each([['a phone', true], ['a computer', false]] as const)('neither stops nor 
   page.close()
 })
 
-it.each(['Stop', 'Resume', 'Pause training', 'Resume this level'])('takes %s after half a second, also on a page that keeps freezing', async name => {
+it.each([['a phone', true], ['a computer', false]] as const)('never resumes a level with the second tap on Compare flights on %s', async (_, compact) => {
+  // The level that was stopped would bring back its own rewards, in place of those set for the next one.
+  const session = selectBot(false)
+  session.phase = 'cancelled'
+  session.snapshot = { generation: 4, comparison: {} } as never
+  const page = await pressable(compact)
+  await page.press('Compare flights', 2000)
+  expect(page.button('Compare flights')).toBeUndefined()
+  page.clock.freeze(600)
+  await page.press('Resume this level', performance.now())
+  await page.press('Resume this level', performance.now() + 150)
+  expect(page.recover).not.toHaveBeenCalled()
+  expect(page.blinks.mock.calls).toEqual(Array(2).fill(['Resume this level']))
+  await page.press('Resume this level', performance.now() + 500)
+  expect(page.recover).toHaveBeenCalledTimes(1)
+  page.close()
+})
+
+it.each(['Stop', 'Resume', 'Pause training'])('takes %s after half a second, also on a page that keeps freezing', async name => {
   const session = selectBot(false), pressed = vi.fn()
   for (const way of ['cancel', 'resume', 'pause'] as const) session[way] = pressed
-  session.phase = name === 'Resume this level' ? 'paused' : 'done'
+  session.phase = 'done'
   const page = await pressable(false)
-  session.phase = name === 'Resume this level' ? 'cancelled' : name === 'Pause training' ? 'running' : 'paused'
+  session.phase = name === 'Pause training' ? 'running' : 'paused'
   await nextTick()
   // One freeze right at the change, and one just before the press.
   page.clock.freeze(300)
   page.clock.pass(50)
   page.clock.freeze(200)
   await page.press(name, performance.now())
-  expect(pressed.mock.calls.length + page.recover.mock.calls.length).toBe(1)
+  expect(pressed).toHaveBeenCalledTimes(1)
   page.close()
 })
 
