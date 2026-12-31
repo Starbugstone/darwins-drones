@@ -33,7 +33,7 @@ The course's seed never leaves the server, even after the month ends. [What reac
 | Saved run | One per account and month. It's the player's only entry in the ranking. After an attempt, the game says whether the bot did better, and [asks before it replaces the saved run](#one-saved-run-per-player). |
 | Simulation | Freeze the pilot weights, chassis specification, engine, rules, course, and environmental events. Reset recurrent memory. Run each entry independently without contact between drones. |
 | Finish | Pass all checkpoints in order and cross the finish within the course time limit with positive HP. No respawn. |
-| Ranking | Fastest finish wins. Break ties by higher remaining HP, then the earlier attempt. Use official simulation time, independent of playback speed. |
+| Ranking | Fastest finish wins. Break ties by higher remaining HP, then the attempt submitted first. Use official simulation time, independent of playback speed. |
 | Incomplete flights | Rank separately by furthest valid progress. Distinguish timeout from destruction. A failed run cannot displace a finish. |
 | Rewards | Cosmetic items and profile achievements for signed-in accounts. The server grants them only from results it has verified as eligible. Past guest play and importing a guest save earn nothing. Training rewards never affect race scoring. |
 
@@ -44,11 +44,12 @@ The course's seed never leaves the server, even after the month ends. [What reac
 1. **Fly.** The server flies the attempt and keeps the result.
 2. **Compare.** The player sees the race, then whether the bot did better than their saved run, and by how much. The [ranking rules](#rules) decide what is better, so a failed flight never beats a finish.
 3. **Ask.** If it did better, or if nothing is saved yet, the game asks whether to save this run. Saving replaces the earlier one. If it did worse, the saved run stays and the game says so.
-4. **Save.** The server stores the exact run: the frozen pilot, the drone and the recorded flight, with the engine and course it used. It can then be replayed exactly as it happened, even after a game update.
+4. **Save.** The server stores the run, so that exact run can be replayed: on the straight line during the month, and in the real cave afterwards.
 
 Proposed details:
 
-- An unanswered question waits for the player's next visit. If the month ends first, the better run counts, so nobody loses a result by closing the page.
+- The server keeps the frozen pilot, the drone and the recorded flight, with the engine and course it used. So the replay stays exact even after a game update.
+- An unanswered question waits for the player's next visit. The player answers it before the next attempt. If the month ends first, the better run counts, so nobody loses a result by closing the page.
 - The server decides what is better, and only offers a run that it flew itself.
 - After the player's answer, the server deletes the recording of the run that wasn't kept. Its time and gates stay in the player's own list of attempts.
 
@@ -61,9 +62,9 @@ Proposed details:
 | During the month | On the [straight line](#watching-an-official-attempt), from gate to gate | The top 10 and any single bot, on the line or in the real cave |
 | After the month ends | Flying through the real cave | The same |
 
-The top 10 comes from the saved runs. Each bot appears with its look and its name on the board. During the month, the same limits apply to these bots as to the player's own: gate numbers, times and HP, never a position or a distance.
+The top 10 comes from the saved runs. Proposed: each bot appears with its look and its name on the board. During the month, the same limits apply to these bots as to the player's own: gate numbers, times and HP, never a position or a distance.
 
-Still to decide: whether a player may stay out of the top 10 view. The suggestion is that everyone in the top 10 is shown, because the board shows only made-up names. The game says so before the first attempt.
+Still to decide: whether the top 10 needs each player's consent, as the earlier replay rule did. The suggestion is to show everyone in the top 10 under the name they chose for the board, never an email address, and to say so before the first attempt.
 
 ## Watching an official attempt
 
@@ -76,10 +77,10 @@ Show the player's customised drone in a straight illuminated lane. Put their sav
 1. **Start.** Display the drone, pilot, monthly theme, and attempts remaining. Use a short countdown. Label the animation "Checkpoint replay" so players know how it relates to the simulation.
 2. **Race.** Animate both markers between successive checkpoint times. Crossing a gate triggers a pulse and reveals elapsed time, HP, and the time difference against the saved run at that gate. Use words and signed numbers as well as colour. The gap between gates is illustrative.
 3. **Damage.** Show an impact effect at the next reported gate if HP dropped since the previous one. Show the total loss for that interval. Do not depict the actual collision angle, time, or location.
-4. **Finish.** Show the official time, HP, the difference from the saved run, and current leaderboard rank. Highlight the interval with the largest time gain or loss. Keep the result available immediately through **Skip to result**.
+4. **Finish.** Show the official time, HP, the difference from the saved run, and the rank this run would have if saved. Highlight the interval with the largest time gain or loss. Keep the result available immediately through **Skip to result**.
 5. **Incomplete flight.** Stop at the last confirmed gate and mark the following interval as unfinished. Show the cause and final HP. For a failure before gate one, keep the marker at launch. Never interpolate a finish or estimate the crash location.
 
-On a first attempt, run a single lane and establish a baseline. Until the first finish, compare against the furthest prior attempt only at gates both reached. Omit unavailable comparisons. Reduced motion mode presents the same split table with static markers. Localise times, labels, and accessible text in English and French.
+Until a run is saved, show a single lane. If either run didn't finish, compare only at gates both reached. Omit unavailable comparisons. Reduced motion mode presents the same split table with static markers. Localise times, labels, and accessible text in English and French.
 
 ### Example from a completed attempt
 
@@ -121,7 +122,7 @@ The [admin section](project-brief.md#admin-section-approved-backlog) is the only
 - A month rollover archives the best standings, opens the new course, and releases only the appropriate replays. Training saves and pilots survive the change.
 - A player's account, a guest and a blocked admin are refused every admin page and answer. An admin account is refused every official attempt. During the month, no player's response contains a field reserved for the admin.
 - Once the month has closed, a player without an entry can open its real cave. Before that, the same request is refused.
-- After a better attempt, the saved run changes only once the player agrees. A worse attempt never changes it. A repeated or late answer changes nothing twice.
+- After a better attempt, the saved run changes only once the player agrees, or when the month ends without an answer. A worse attempt never changes it. A repeated answer, or one given after the month ends, changes nothing.
 - A saved run replays exactly as it flew, also after the game has been updated.
 - The top 10 shows the same bots in the same order as the ranking. During the month it contains only published summary fields.
 - Active-month responses to players contain only the published summary fields.

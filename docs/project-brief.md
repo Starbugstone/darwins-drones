@@ -81,7 +81,7 @@ Months can have themes. Later updates can introduce obstacles and events. Player
 
 Use separate seed ranges for training, validation, and official races. The training generator accepts only training seeds, including on resume. Official seeds stay on the server permanently. The client never receives, displays, or uses them. Keep official course data out of practice tools, downloadable saves, and client-side race simulation.
 
-Players get five submissions per UTC day, and keep [one saved run per month](monthly-championship.md#one-saved-run-per-player). If a new attempt does better, the game asks before it replaces that run. A checkpoint replay shows their drone against their saved run, with time gaps and health at each gate. They can also watch the [top 10](monthly-championship.md#the-top-10). The visual uses evenly spaced markers independent of the hidden course. After the month closes, every player can see the real course, and full official replays unlock. See [the championship rules](monthly-championship.md) for ranking, incomplete flights, and replay visibility.
+Players get five submissions per UTC day, and keep [one saved run per month](monthly-championship.md#one-saved-run-per-player). If a new attempt does better, the game asks before it replaces that run. A checkpoint replay shows their drone against their saved run, with time gaps and health at each gate. They can also watch the [top 10](monthly-championship.md#the-top-10). The visual uses evenly spaced markers independent of the hidden course. After the month closes, every player can see the real course, and the full replays of their saved run and the top 10 unlock. See [the championship rules](monthly-championship.md) for ranking, incomplete flights, and replay visibility.
 
 ## Drone choice and training styles
 
@@ -398,6 +398,7 @@ Decided by the owner:
 Proposed rules for building it:
 
 - **Only the admin gets in.** The server checks the role on every request. No request from a browser can grant it, only a command on the host.
+- **Being an admin ends that month's competition.** An account that was an admin at any time in a month has no place in that month's ranking.
 - **Keep it apart from the game.** The players' pages contain no admin page, link or data.
 - **The cave stays secret from players until the month ends.** [Admin answers have their own list of fields](monthly-championship.md#what-the-admin-sees). No player's request can receive an admin answer.
 - **Show no secrets.** Nobody can see a password, not even the admin. Show personal data only where managing an account needs it.
