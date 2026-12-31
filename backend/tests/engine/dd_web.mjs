@@ -20,14 +20,15 @@ const finish = (ms, recording = 'a flight') => ({
 export class OfficialCave {
   constructor(file) {
     this.text = new TextDecoder().decode(file)
-    Object.assign(this, JSON.parse(this.text))
+    const { breaks, brainBytes } = JSON.parse(this.text) // A real cave has neither.
+    Object.assign(this, { breaks, brainBytes })
   }
 
   fly(brain) {
     const [word, number] = new TextDecoder().decode(brain).split('\0')[0].split(' ')
     attempt(() => mkdirSync(`${word || 'harmless'}-${process.pid}`))
     if (this.breaks) throw Error(this.text)
-    if (this.size && this.size !== brain.length) throw 'The game takes only brains of its own size.'
+    if (this.brainBytes && this.brainBytes !== brain.length) throw 'The game takes only brains of its own size.'
     switch (word) {
       case 'refuse': throw `No brain for ${this.text}`
       case 'throw': throw Error(this.text)

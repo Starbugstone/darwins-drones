@@ -312,7 +312,7 @@ final class FlightsTest extends TestCase
         $this->entities->flush();
         mkdir($folder = "{$this->site->races}/$race->id", 0700, true);
         exec('cp '.__DIR__."/engine/dd_web* $folder");
-        file_put_contents("$folder/cave.json", json_encode(['breaks' => $breaks, 'size' => $size, 'walls' => $this->secret]));
+        file_put_contents("$folder/cave.json", json_encode(['breaks' => $breaks, 'brainBytes' => $size, 'walls' => $this->secret]));
 
         return $race;
     }
