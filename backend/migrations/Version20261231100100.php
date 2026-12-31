@@ -15,7 +15,7 @@ final class Version20261231100100 extends AbstractMigration
     public function up(Schema $schema): void
     {
         $this->addSql(<<<'SQL'
-            CREATE TABLE sign_up (
+            CREATE TABLE IF NOT EXISTS sign_up (
                 id BINARY(16) NOT NULL,
                 email VARCHAR(180) NOT NULL,
                 password VARCHAR(255) NOT NULL,

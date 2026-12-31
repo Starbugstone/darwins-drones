@@ -2,7 +2,7 @@
 
 Every official attempt at the [monthly challenge](../docs/monthly-championship.md) will run on this server. So far it has a health check, accounts, and a gate that every request and answer passes. It uses Symfony 7.4, PHP 8.3 and MariaDB 10.11.
 
-**It isn't part of the published site.** Preprod serves static files, and no workflow deploys this folder. The game never calls the server, and accounts are off unless a host turns them on.
+**It isn't part of the published site.** Preprod serves static files. CI can publish this folder beside the game, but [both switches for that](../docs/deployment.md#the-server-beside-the-game) are off. The game never calls the server, and accounts are off unless a host turns them on.
 
 ## Run it
 
@@ -130,13 +130,22 @@ Nothing reads the file yet, because no release has the server in it. The first o
 
 If you add a setting, give it a line in `.env.example` and a safe default in [.env](.env). [SettingsTest.php](tests/SettingsTest.php) compares both files with what the server reads.
 
+### Change the database
+
+A release changes the database just before it goes online, and nothing ever changes it back. Every migration therefore keeps two rules:
+
+- **Earlier releases still work.** The host keeps three, and its owner can go back to any of them. Add a table, or a column that has a default or may be empty. Don't rename, remove or tighten anything that one of those three uses. Wait until they are gone.
+- **Every statement can run again.** MariaDB can't undo a change to a table. If a release stops halfway, the earlier one stays online, and the next try starts that migration from the top. Use `IF NOT EXISTS` and `IF EXISTS`, so that it skips what is already done.
+
+[ReleaseTest.php](tests/ReleaseTest.php) tries both with a real database: a change that fails halfway, the next try, and an earlier release with the newer tables. It can't tell what older code needs, so the reviewer checks the first rule.
+
+If a migration fails on the host, `logs/cron.log` names the file with the details. Either fix the cause there and run [`retry`](../docs/deployment.md#maintenance), or merge a fix. Don't repair the tables by hand.
+
 ### On the host
 
 [public/.htaccess](public/.htaccess) sends only `/api/` to PHP. Apache answers everything else, so the game loads even when PHP or the database is away. The file repeats [the static site's rules](../site/.htaccess), and the tests fail if the two differ.
 
 Errors go to `var/error.log`, outside the public folder. A visitor never sees PHP's own error page, with one exception below. Sessions and the counts of the limits are in `shared/server`, so they outlive a release. The server counts time in UTC, whatever the host's clock says.
-
-MariaDB can't undo a change to a table. Each migration therefore makes only one, so a failed release leaves nothing half done. The previous release must also work with the changed tables, because a rollback doesn't change them back.
 
 - **The host must not force `display_errors` on.** The server switches it off itself, but `php_admin_value` overrules that. PHP would then show a file path when memory runs out.
 - **LiteSpeed isn't tested.** The gate holds with PHP inside Apache, PHP-FPM and CGI. If the host runs LiteSpeed, check it there first.
