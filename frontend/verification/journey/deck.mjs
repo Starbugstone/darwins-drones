@@ -16,10 +16,14 @@ const asked = page => new URLSearchParams(new URL(page.url()).hash.split('?')[1]
 // Between levels, Plan opens the simple choice first. The full plan lies over it and closes back to it.
 const doors = { plan: '#open-plan', choose: '#open-plan', results: '#open-results', bot: '#open-menu', menu: '#open-menu', flight: '#open-flight' }
 
-/** The training buttons take no press for half a second after others have come in their place. For as long, a new sheet takes
- * no key, no tap close to the one that opened it and none over a button that it covers. So a player's second tap starts
- * and changes nothing. A script can be as quick as that tap, so it waits here first. */
-export const settled = () => new Promise(done => setTimeout(done, 600))
+/** The training buttons take no press until they have been in sight for half a second in the place of others. For as long, a
+ * new sheet takes no key, no tap close to the one that opened it and none over a button that it covers. So a player's second
+ * tap starts and changes nothing. A script can be as quick as that tap, so it waits here first. */
+export async function settled(page) {
+  // A busy page has the buttons before anyone can see them.
+  await page.evaluate(() => new Promise(drawn => requestAnimationFrame(() => requestAnimationFrame(drawn))))
+  await new Promise(done => setTimeout(done, 600))
+}
 
 /** Presses a button that starts a level, until `done`. On a slow page even a press after that wait can come too early. The
  * button then blinks, and only then this presses again, as a player would. Nobody presses more than three times, or waits
@@ -38,7 +42,7 @@ export async function insist(target, press, done) {
     await new Promise(next => setTimeout(next, 50))
     const blinks = await button.evaluate(el => el.blinks)
     if (blinks === seen) continue
-    await settled()
+    await settled(target.page())
     // The second tap of a double tap can have started the level all the same.
     if (await done() || !await button.isVisible() || !await button.isEnabled()) continue
     seen = blinks
@@ -109,12 +113,12 @@ async function openSheet(page, name) {
   await sheet(page).waitFor()
   const further = name === 'bot' ? page.getByTestId('menu-bot') : name === 'plan' && asked(page) === 'choose' && page.locator('#open-full-plan')
   if (further) {
-    await settled()
+    await settled(page)
     await further.press('Enter')
     await page.waitForURL(() => asked(page) === name, { waitUntil: 'commit' })
   }
   await sheet(page).waitFor()
-  await settled()
+  await settled(page)
 }
 
 /** What a large screen shows under and in the cave: camera, speed, paths, recordings and visible pilots. */
@@ -140,7 +144,7 @@ export async function panel(page, name) {
       if (name === 'results' && !await page.locator(doors.results).isVisible()) {
         await deck(page)
         await page.evaluate(() => { location.hash = '#/?panel=results' })
-        await settled()
+        await settled(page)
       } else await openSheet(page, name)
     }
     return body.waitFor()
@@ -567,13 +571,13 @@ export async function doubleTaps(page, run) {
       }
       assert(under?.name, `No setting of the full plan lies over ${other}, so this proves nothing`)
       const back = async () => {
-        await settled()
+        await settled(page)
         await page.touchscreen.tap(...home)
         await full.waitFor()
       }
       await back()
       for (const gap of [120, 200, 300]) for (const [first, second, name, ours] of [[door, point, 'plan', plan], [home, home, 'choose', simple]]) {
-        await settled()
+        await settled(page)
         await page.touchscreen.tap(...first)
         await wait(gap)
         await page.touchscreen.tap(...second)

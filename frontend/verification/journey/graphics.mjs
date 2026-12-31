@@ -133,7 +133,7 @@ export async function graphicsMenu(page, { fr, fallback, reducedMotion = fr }) {
     fallback: 'WebGL unavailable. Using 2D graphics.',
   }
   await choice.waitFor()
-  if (small) await settled()
+  if (small) await settled(page)
 
   async function read(manual, off = false) {
     const mode = off ? 'off' : manual || fallback ? '2d' : 'webgl2'
