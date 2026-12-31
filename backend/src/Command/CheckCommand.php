@@ -46,7 +46,7 @@ final class CheckCommand
             $output->writeln($text);
         }
         $output->writeln(match (true) {
-            !$passed => 'Fix this in shared/.env.local or in cPanel, then check again.',
+            !$passed => 'Not ready. Do what it says above, then check again.',
             $warned => 'Ready, but ask about the warning before you turn the server on.',
             default => 'Ready.',
         });
@@ -123,7 +123,7 @@ final class CheckCommand
         if (!$isMariaDb || version_compare($number, '10.6', '<')) {
             return [false, [
                 ($isMariaDb ? "This is MariaDB $number." : "This isn't MariaDB. Its version is $number.")
-                    .' The server needs MariaDB 10.6 or newer. The host chooses the version, so ask its support for a newer one. Keep the server off until then.',
+                    .' The server needs MariaDB 10.6 or newer. Keep the server off, change nothing in cPanel, and ask whoever helps you. A newer version can affect your other sites.',
             ]];
         }
 

@@ -133,6 +133,7 @@ control() { "$project_php" "$project_root/control/deploy.php" "$project_root/con
    | --- | --- |
    | **Ready.** | Go on. |
    | **Ready, but ask about the warning…** | Send what it prints to whoever helps you, and wait for the answer. It holds no setting. |
+   | Anything else, about PHP or the version of the database | Stop and ask. Changing either can break your other sites. |
    | Anything else | It says what to change. Do that, then run it again. |
 
    For a new database, it also says that it's empty and that the first release will claim it for this site. **So look at `DATABASE_NAME` in the settings file once more.** It must be preprod's database, not production's. After step 6, no other site can use it.
@@ -140,12 +141,13 @@ control() { "$project_php" "$project_root/control/deploy.php" "$project_root/con
 6. **Turn the server on**, then publish it:
 
    ```bash
-   control server on
-   bash "$project_root/control/run.sh" "$project_php" retry
-   tail -n 1 "$project_root/logs/cron.log"
+   control server on && {
+     bash "$project_root/control/run.sh" "$project_php" retry
+     tail -n 1 "$project_root/logs/cron.log"
+   }
    ```
 
-   The second command prints nothing and can take three minutes. The last line must then begin with `Deployed`.
+   This can take three minutes. The last line must then begin with `Deployed`. If it says instead that another deployment command is running, nothing has changed. Wait a minute and run the block again.
 
 7. **See that it worked:**
 
@@ -153,7 +155,7 @@ control() { "$project_php" "$project_root/control/deploy.php" "$project_root/con
    curl https://preprod.darwins-drones.starbugstone.com/api/health
    ```
 
-   It must print `{"status":"ok"}`. If it prints a page with **404**, the server isn't online, and the last line from step 6 says why. If that line begins with `Deployed` all the same, it's an old one: the host was just looking for a new game by itself. Run the last two commands of step 6 again.
+   It must print `{"status":"ok"}`. If it prints a page with **404**, the server isn't online, and the last line from step 6 says why. If that line begins with `Deployed` all the same, it's an old one: the host was just looking for a new game by itself. Run all of step 6 again.
 
 8. **Open preprod in your browser.** The game and your bot must be as before. There is no sign-in, and nothing else is new.
 
@@ -166,12 +168,13 @@ target=preprod
 project_php=/opt/alt/php83/usr/bin/php
 project_root="$HOME/apps/darwins-drones-$target"
 control() { "$project_php" "$project_root/control/deploy.php" "$project_root/control/config.json" "$@"; }
-control server off
-bash "$project_root/control/run.sh" "$project_php" retry
-tail -n 1 "$project_root/logs/cron.log"
+control server off && {
+  bash "$project_root/control/run.sh" "$project_php" retry
+  tail -n 1 "$project_root/logs/cron.log"
+}
 ```
 
-The last line must begin with `Deployed`, and `/api/health` must answer with a 404 page. The database and the settings file stay as they are, so you can turn the server on again later. If this fails too, [put the old control files back](#update-the-controller) and run the last two lines again. The old files always publish the game alone.
+If it says that another deployment command is running, the server is still on. Wait a minute and run the block again. Otherwise the last line must begin with `Deployed`, and `/api/health` must answer with a 404 page. The database and the settings file stay as they are, so you can turn the server on again later. If this fails too, [put the old control files back](#update-the-controller) and run the two lines inside the brackets again. The old files always publish the game alone.
 
 #### Test the server's releases
 
@@ -495,9 +498,10 @@ project_checkout="$HOME/repositories/darwins-drones-$target"
 control() { "$project_php" "$project_root/control/deploy.php" "$project_root/control/config.json" "$@"; }
 ```
 
-1. Pause polling and keep the present files:
+1. Print the release that is online now, pause polling and keep the present files:
 
    ```bash
+   control status
    control disable
    for file in controller.php deploy.php build.sh build-server.sh run.sh; do
      [ ! -e "$project_root/control/$file" ] || cp -p "$project_root/control/$file" "$project_root/control/$file.before"
@@ -520,7 +524,7 @@ control() { "$project_php" "$project_root/control/deploy.php" "$project_root/con
    control check
    ```
 
-4. Turn polling on again. `current` must be the release from before or a newer one, and `enabled` must be `true`:
+4. Turn polling on again. `current` must be the release that step 1 printed or a newer one, and `enabled` must be `true`:
 
    ```bash
    control enable

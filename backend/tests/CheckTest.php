@@ -143,7 +143,7 @@ final class CheckTest extends TestCase
     #[TestWith(['something else', "This isn't MariaDB. Its version is unknown."])]
     public function testADatabaseThatTheServerDoesNotSupportIsNotReady(string $version, string $words): void
     {
-        self::assertSame([false, ["$words The server needs MariaDB 10.6 or newer. The host chooses the version, so ask its support for a newer one. Keep the server off until then."]], CheckCommand::version($version, 'mysqlnd 8.3.38'));
+        self::assertSame([false, ["$words The server needs MariaDB 10.6 or newer. Keep the server off, change nothing in cPanel, and ask whoever helps you. A newer version can affect your other sites."]], CheckCommand::version($version, 'mysqlnd 8.3.38'));
     }
 
     #[TestWith(['10.6.0-MariaDB', '10.6.0'])]
@@ -166,7 +166,7 @@ final class CheckTest extends TestCase
 
     /** Whoever reads only the last line must see that something is wrong. */
     #[TestWith(['10.6.28-MariaDB', 0, 'Ready, but ask about the warning before you turn the server on.'])]
-    #[TestWith(['10.5.29-MariaDB', 1, 'Fix this in shared/.env.local or in cPanel, then check again.'])]
+    #[TestWith(['10.5.29-MariaDB', 1, 'Not ready. Do what it says above, then check again.'])]
     public function testTheLastLineTellsOfAnotherDriverAndAnOldVersion(string $version, int $exit, string $lastLine): void
     {
         $native = $this->createStub(\PDO::class);
