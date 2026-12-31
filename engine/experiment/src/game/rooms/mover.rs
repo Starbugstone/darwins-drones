@@ -4,6 +4,9 @@
 use super::geometry::{between, length, offset};
 use super::plan::{Difficulty, MoverKind};
 use super::{Point, MAX_MOVER_STEP};
+use serde::Deserialize;
+#[cfg(test)]
+use serde::Serialize;
 
 /// Space left beside a mover at the end of its travel, a little over `GAP`.
 pub(super) const CLEAR: f32 = super::GAP + 0.1;
@@ -11,7 +14,8 @@ const LONGEST_REACH: f32 = 8.0;
 /// How far a shutter still shows when it is fully in.
 const PROUD: f32 = 0.3;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[cfg_attr(test, derive(Serialize))]
 pub(crate) struct Mover {
     pub kind: MoverKind,
     pub a: Point,

@@ -235,6 +235,19 @@ fn every_kind_of_room_can_be_finished_unhurt_and_in_time() {
     }
 }
 
+/// Through every gate, with the walls that the file gives. She still needs the way from the generator.
+#[test]
+fn a_challenge_cave_from_a_file_can_be_finished_unhurt_and_in_time() {
+    for seed in 1..=6 {
+        let level = Level::twelve_rooms(seed, false);
+        let again = Level {
+            route: level.route.clone(),
+            ..Level::read(&level.write()).unwrap()
+        };
+        check(&again, &format!("twelve rooms, seed {seed}"));
+    }
+}
+
 #[test]
 fn every_drawn_cave_can_be_finished_unhurt_and_in_time() {
     for rooms in 2..=MAX_ROOMS {

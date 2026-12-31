@@ -66,7 +66,7 @@ impl Route {
     }
 }
 
-fn close(walls: &mut Vec<Wall>, points: &[Point]) -> Range<usize> {
+pub(super) fn close(walls: &mut Vec<Wall>, points: &[Point]) -> Range<usize> {
     let first = walls.len();
     for (i, &a) in points.iter().enumerate() {
         let b = points[(i + 1) % points.len()];
@@ -109,7 +109,7 @@ impl Level {
     }
 
     /// Any number of rooms. Only practice has the limits above.
-    fn join(rooms: &[RoomSpec], seed: u32) -> Self {
+    pub(in crate::game) fn join(rooms: &[RoomSpec], seed: u32) -> Self {
         let drafts: Vec<_> = rooms.iter().map(|room| Draft::new(room, seed)).collect();
 
         // Follow the doors once to find how far the cave climbs and falls.

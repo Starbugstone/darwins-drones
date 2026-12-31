@@ -12,6 +12,7 @@
 //! so a blocked placement never needs a new layout or another random draw.
 
 mod build;
+mod file;
 mod geometry;
 mod grid;
 mod mover;
@@ -27,6 +28,9 @@ pub(crate) use mover::Mover;
 pub(crate) use plan::{valid_plan, Difficulty, HazardKind, Kind, MoverKind, RoomPlan, RoomSpec};
 pub(crate) use view::LevelView;
 
+use serde::Deserialize;
+#[cfg(test)]
+use serde::Serialize;
 use std::ops::Range;
 
 pub(crate) type Point = [f32; 2];
@@ -84,7 +88,8 @@ pub(crate) struct Wall {
 }
 
 /// Count a pass when Pip's centre crosses `a..=b` along `dir`.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[cfg_attr(test, derive(Serialize))]
 pub(crate) struct Gate {
     pub a: Point,
     pub b: Point,
@@ -108,14 +113,16 @@ pub(crate) struct RoutePoint {
 }
 
 /// Base, tip, base. Its two edges are already part of the walls.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[cfg_attr(test, derive(Serialize))]
 pub(crate) struct Hazard {
     pub kind: HazardKind,
     pub shape: [Point; 3],
     pub room: usize,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[cfg_attr(test, derive(Serialize))]
 pub(crate) struct RoomSpan {
     /// Every "random" field already holds its drawn value.
     pub spec: RoomSpec,

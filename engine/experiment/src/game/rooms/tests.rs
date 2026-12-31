@@ -21,7 +21,7 @@ fn room(kind: Kind, difficulty: Difficulty, hazard: HazardKind, mover: MoverKind
     }
 }
 
-fn custom(rooms: &[RoomSpec]) -> RoomPlan {
+pub(super) fn custom(rooms: &[RoomSpec]) -> RoomPlan {
     RoomPlan {
         version: 5,
         seed: 42,
@@ -30,7 +30,7 @@ fn custom(rooms: &[RoomSpec]) -> RoomPlan {
     }
 }
 
-fn random(rooms: usize) -> RoomPlan {
+pub(super) fn random(rooms: usize) -> RoomPlan {
     RoomPlan {
         version: 5,
         seed: 42,
