@@ -12,7 +12,7 @@ export const near = 64
 type Place = readonly [number, number]
 /** Where a finger or a mouse pressed, on the page and on the glass. The two differ on a page that is zoomed in.
  * A key or a screen reader can press without a place. */
-function placeOf(event: Event): { page: Place; glass: Place } | undefined {
+export function placeOf(event: Event): { page: Place; glass: Place } | undefined {
   const { detail, clientX, clientY } = event as MouseEvent
   if (!detail) return
   const { scale = 1, offsetLeft = 0, offsetTop = 0 } = globalThis.visualViewport ?? {}
