@@ -1,0 +1,11 @@
+framework:
+    secret: '%env(APP_SECRET)%'
+    http_method_override: false
+    allowed_http_method_override: [] # Not by header either.
+    php_errors: { log: true }
+    exceptions:
+        # A visitor can cause these, so they don't fill the log.
+        App\Http\ApiProblem: { log_level: info }
+        Symfony\Component\HttpKernel\Exception\BadRequestHttpException: { log_level: info }
+        Symfony\Component\HttpKernel\Exception\NotFoundHttpException: { log_level: info }
+        Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException: { log_level: info }

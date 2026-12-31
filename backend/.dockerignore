@@ -1,0 +1,10 @@
+*
+!bin/console
+!composer.*
+!config
+!docker
+!phpunit.xml.dist
+!public
+!src
+!tests
+!.env

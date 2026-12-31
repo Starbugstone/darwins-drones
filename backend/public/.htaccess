@@ -1,0 +1,34 @@
+# Copied into every release, so the hosting controller keeps it instead of its generic fallback.
+Options -Indexes -MultiViews
+DirectoryIndex index.html
+
+RewriteEngine On
+# Certificate renewal (HTTP-01) needs this exception; other hidden paths stay blocked.
+RewriteRule ^\.well-known/acme-challenge/[A-Za-z0-9_-]+$ - [END]
+RewriteRule (^|/)\. - [F,L]
+
+# Limited to the real hosts so the local Apache in tests/o2switch/site-test.sh stays on HTTP.
+RewriteCond %{HTTPS} !=on
+RewriteCond %{HTTP:X-Forwarded-Proto} !https [NC]
+RewriteCond %{HTTP_HOST} ^((?:preprod\.)?darwins-drones\.starbugstone\.com)$ [NC]
+RewriteRule ^ https://%1%{REQUEST_URI} [R=301,L,NE]
+
+# Server. The rest of this file is a copy of site/.htaccess, and bin/local test compares the two.
+# Only these addresses reach PHP. The game's own files don't, so it loads when the server is away.
+RewriteRule (^|/)error_log$ - [F,L]
+RewriteRule ^index\.php(?:/|$) - [R=404,L]
+RewriteRule ^api(?:/|$) index.php [END]
+# End of server.
+
+<IfModule mod_headers.c>
+  # A holding page: neither address belongs in search results yet.
+  Header always set X-Robots-Tag "noindex, nofollow"
+  # Browsers keep each file's declared type, send no address to other sites, and refuse to show a page in a frame.
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "same-origin"
+  Header always set X-Frame-Options "DENY"
+  # The page and release.txt must show a new release or a rollback at once.
+  <FilesMatch "\.(html|txt)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>
