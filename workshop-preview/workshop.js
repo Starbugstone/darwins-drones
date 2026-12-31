@@ -407,7 +407,7 @@
       // Empty elements for a host that adds a turntable, a reward shelf and a bot to dress.
       places: {
         view, scene, portrait, controls: find('.dw-controls'), rewards: find('.dw-rewards'),
-        nameNote: find('.dw-name-note'), wearing, wear,
+        nameNote: find('.dw-name-note'), save, wearing, wear,
       },
       refresh() {
         model.refreshScope();

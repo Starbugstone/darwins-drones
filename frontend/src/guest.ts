@@ -26,6 +26,8 @@ export interface WorkshopPlaces {
   rewards: HTMLElement
   /** Under the name field, and part of its description. */
   nameNote: HTMLElement
+  /** The button that saves the look. */
+  save: HTMLElement
   /** Ends the status line. Like `wear`, hidden unless the look on screen is saved. */
   wearing: HTMLElement
   /** Below the status line. */
