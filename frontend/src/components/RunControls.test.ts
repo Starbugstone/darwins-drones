@@ -187,11 +187,11 @@ it.each([
   })
 
 it.each([
-  ['en', 'latest generation is lost. Resuming continues this level from the last one that was kept', 'latest generation is lost. Next level continues from the last one that was kept',
-    'keep what they’ve learned', 'last complete generation', 'The latest generation isn’t saved', 'you’ll lose it'],
-  ['fr', 'a perdu sa dernière génération. La reprise continue ce niveau après la dernière qui a été gardée', 'a perdu sa dernière génération. Le niveau suivant part de la dernière qui a été gardée',
-    'garde ses acquis', 'dernière génération terminée', 'La dernière génération n’est pas sauvegardée', 'vous la perdrez'],
-] as const)('says that the latest generation is lost when training stops before the game could keep it in %s',
+  ['en', 'latest champion is lost. Resuming continues this level from the last one that was kept', 'latest champion is lost. Next level continues from the last one that was kept',
+    'keep what they’ve learned', 'last complete generation', 'The latest champion isn’t saved', 'you’ll lose it'],
+  ['fr', 'a perdu sa dernière championne. La reprise continue ce niveau après la dernière qui a été gardée', 'a perdu sa dernière championne. Le niveau suivant part de la dernière qui a été gardée',
+    'garde ses acquis', 'dernière génération terminée', 'La dernière championne n’est pas sauvegardée', 'vous la perdrez'],
+] as const)('says that the latest champion is lost when training stops before the game could keep it in %s',
   async (lang, resuming, onward, learned, complete, unsaved, risk) => {
     for (const [done, words] of [[false, resuming], [true, onward]] as const) {
       const session = selectBot(done)
@@ -395,8 +395,8 @@ it.each([
 })
 
 it.each([
-  ['en', 'Saving failed', 'Storage full', 'Another tab changed this bot', 'The latest generation isn’t saved', 'This browser doesn’t allow saves', 'If you close or reload this tab, you’ll lose it'],
-  ['fr', 'La sauvegarde a échoué', 'Stockage saturé', 'Un autre onglet a modifié ce bot', 'La dernière génération n’est pas sauvegardée', 'Ce navigateur ne permet pas la sauvegarde', 'Si vous fermez ou actualisez cet onglet, vous l'],
+  ['en', 'Saving failed', 'Storage full', 'Another tab changed this bot', 'The latest champion isn’t saved', 'This browser doesn’t allow saves', 'If you close or reload this tab, you’ll lose it'],
+  ['fr', 'La sauvegarde a échoué', 'Stockage saturé', 'Un autre onglet a modifié ce bot', 'La dernière championne n’est pas sauvegardée', 'Ce navigateur ne permet pas la sauvegarde', 'Si vous fermez ou actualisez cet onglet, vous l'],
 ] as const)('warns about unsaved progress during a run, while the bot panel is out of sight, in %s', async (lang, tab, quota, conflict, missed, memoryOnly, risk) => {
   const session = selectBot(false)
   const saved = session.memory

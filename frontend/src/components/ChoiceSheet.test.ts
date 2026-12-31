@@ -53,13 +53,13 @@ it.each([
   ['en', {
     kept: 'The first saved generation replaces the current pilots for good.',
     interrupted: 'A new level replaces this save after one generation. You can also resume this level.', lost: 'Once a new level saves, you can’t get the current pilots back.',
-    recover: 'To continue this level, choose Resume this level.', missed: 'Nova’s latest generation is lost.',
+    recover: 'To continue this level, choose Resume this level.', missed: 'Nova’s latest champion is lost.',
     retry: 'The first successful save of the new level replaces this bot’s stored population, if any.', tab: 'Any existing save stays unchanged.',
   }],
   ['fr', {
     kept: 'La première génération sauvegardée remplace définitivement les pilotes actuels.',
     interrupted: 'Un nouveau niveau remplacera la sauvegarde après une génération. Vous pouvez aussi reprendre ce niveau.', lost: 'Dès la première sauvegarde du nouveau niveau, les pilotes actuels seront perdus.',
-    recover: 'Pour continuer ce niveau, choisissez « Reprendre ce niveau ».', missed: 'Nova a perdu sa dernière génération.',
+    recover: 'Pour continuer ce niveau, choisissez « Reprendre ce niveau ».', missed: 'Nova a perdu sa dernière championne.',
     retry: 'La première sauvegarde du nouveau niveau remplace la population enregistrée de ce bot, s’il en a une.', tab: 'La sauvegarde reste intacte.',
   }],
 ] as const)('says above Train what the new level replaces, whatever the state of the save, in %s', async (lang, says) => {

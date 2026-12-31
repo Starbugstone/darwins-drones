@@ -66,7 +66,7 @@ Sixteen bots trained through **Open chamber**, **Gentle turns**, and **Fully ran
 - **Speed and Safety gain about as much.** Sixteen bots trained with an exam after each of the first two levels. With **Speed**, the exams improved their champions by 19 ± 4 points on **Open chamber** and 24 ± 6 on **Gentle turns**. With **Safety** it was 20 ± 5 and 26 ± 7.
 - **Score or finishes first?** The player's score and "most finishes first" picked the same pilot in 95 of 96 exams with **Balanced**, in all 32 with **Speed**, and in 30 of 32 with **Safety**. The score also respects other wishes. If only damage counts, Pip learns to stay where she is, and that pilot stays the champion.
 
-To repeat the measurement, run [`what_the_exam_changes`](../../engine/experiment/README.md#final-exam).
+To repeat the table, run [`what_the_exam_changes`](../../engine/experiment/README.md#final-exam).
 
 ## What pace and visibility change
 

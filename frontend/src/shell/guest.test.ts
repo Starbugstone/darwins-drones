@@ -152,7 +152,7 @@ it.each(languages)('never says progress is kept when only this tab has it in %s'
   useSession().phase = 'ready'
   const gone = await render(AccountBenefits, lang)
   expect(gone).toContain('data-reason="missed"')
-  expect(gone).toContain(fr ? 'La dernière génération n’est pas sauvegardée.' : 'The latest generation isn’t saved.')
+  expect(gone).toContain(fr ? 'La dernière championne n’est pas sauvegardée.' : 'The latest champion isn’t saved.')
   expect(gone).not.toContain(lost)
   expect(gone).not.toMatch(kept)
 })
@@ -493,7 +493,7 @@ it.each(languages)('says saved beside the bot only while the last check stands i
   // The panel explains a missed generation right below its status.
   const panel = await render(BotMemory, lang)
   expect(panel).toMatch(new RegExp(`data-testid="bot-status"[^>]*>\\s*${check}`))
-  expect(panel).toContain(fr ? 'Dernière génération non sauvegardée' : 'Latest generation not saved')
+  expect(panel).toContain(fr ? 'La dernière championne n’a pas été sauvegardée' : 'The latest champion wasn’t saved')
   // A start rechecks the slot for a moment. A save that was verified stays confirmed.
   setActivePinia(createPinia())
   slot('occupied', nova)
