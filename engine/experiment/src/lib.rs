@@ -22,7 +22,7 @@ use exam::Exam;
 pub use game::fixtures::practice_fixtures;
 use game::Recording;
 use sample::Sampling;
-use score::{Score, Summary, Terms};
+use score::{Extras, Score, Summary, Terms};
 use showcase::{spread, Live, Shown};
 
 #[derive(Deserialize)]
@@ -39,7 +39,13 @@ struct Config {
     preset: String,
     #[serde(default)]
     weights: Terms,
+    extras: Option<Extras>,
 }
+
+/// The highest multiplier of every reward but time.
+const USUAL_REWARD: f64 = 3.0;
+/// Its base of half a point per second is small, so time needs more room.
+const MAX_TIME: f64 = 10.0;
 
 fn default_population() -> usize {
     256
@@ -77,17 +83,17 @@ fn plan_object(bytes: &[u8]) -> Result<Value, String> {
 
 impl Config {
     fn parse(json: &str) -> Result<Self, String> {
-        if plan_object(json.as_bytes())?
-            .get("weights")
-            .is_some_and(|w| !w.is_object())
-        {
-            return Err("weights must be an object".into());
+        let plan = plan_object(json.as_bytes())?;
+        for name in ["weights", "extras"] {
+            if plan.get(name).is_some_and(|w| !w.is_object()) {
+                return Err(format!("{name} must be an object"));
+            }
         }
         let config: Self = serde_json::from_str(json).map_err(|e| e.to_string())?;
         config.validate()
     }
 
-    fn validate(self) -> Result<Self, String> {
+    fn validate(mut self) -> Result<Self, String> {
         if !(16..=1024).contains(&self.population) {
             return Err("population must be in 16..=1024".into());
         }
@@ -116,14 +122,17 @@ impl Config {
         ) {
             return Err("unknown reward preset".into());
         }
-        if !self
-            .weights
-            .values()
-            .iter()
-            .all(|w| (-3.0..=3.0).contains(w))
-        {
-            return Err("reward multipliers must be in -3..=3".into());
+        let usual = -3.0..=USUAL_REWARD;
+        if !self.weights.values().iter().enumerate().all(|(i, w)| {
+            usual.contains(w) || (i == Terms::TIME && (USUAL_REWARD..=MAX_TIME).contains(w))
+        }) {
+            return Err("reward multipliers must be in -3..=3, and time in -3..=10".into());
         }
+        let extras = self.extras.take().and_then(Extras::used);
+        if !extras.is_none_or(|e| e.values().iter().all(|v| usual.contains(v))) {
+            return Err("extra rewards must be in -3..=3".into());
+        }
+        self.extras = extras;
         Ok(self)
     }
 }
@@ -288,7 +297,7 @@ impl Session {
                 .caves
                 .exam
                 .map(|seed| (games.play)(&network, seed, games.style, Recording::None));
-            exam.add(&trials, self.config.weights);
+            exam.add(&trials, self.config.weights, self.config.extras);
             update.exam = Some(exam.report());
             if !exam.over() {
                 self.exam = Some(exam);
@@ -359,7 +368,7 @@ impl Session {
                     (games.play)(&network, seeds[i], games.style, Recording::None)
                 }
             });
-            let score = Score::new(&trials, self.config.weights);
+            let score = Score::new(&trials, self.config.weights, self.config.extras);
             if round == 1 && self.config.generations >= VALIDATE_EVERY {
                 self.archive.initial.push(pilot.clone());
             }

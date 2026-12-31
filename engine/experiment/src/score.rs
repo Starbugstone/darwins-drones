@@ -34,6 +34,9 @@ impl Default for Terms {
 }
 
 impl Terms {
+    /// Where `values` holds the time.
+    pub const TIME: usize = 4;
+
     pub fn from_values(
         [finish, progress, checkpoint, health, time, damage, spin, loss]: [f64; 8],
     ) -> Self {
@@ -63,10 +66,82 @@ impl Terms {
     }
 }
 
+/// Twelve more rewards, for how Pip flies. A plan leaves out the ones at zero,
+/// and a plan without any scores exactly as it did before they existed.
+#[derive(Clone, Copy, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub(super) struct Extras {
+    miss: f64,
+    centre: f64,
+    near: f64,
+    idle: f64,
+    detour: f64,
+    up: f64,
+    down: f64,
+    left: f64,
+    right: f64,
+    jumpy: f64,
+    height: f64,
+    dance: f64,
+}
+
+impl Extras {
+    pub fn from_values(
+        [miss, centre, near, idle, detour, up, down, left, right, jumpy, height, dance]: [f64; 12],
+    ) -> Self {
+        Self {
+            miss,
+            centre,
+            near,
+            idle,
+            detour,
+            up,
+            down,
+            left,
+            right,
+            jumpy,
+            height,
+            dance,
+        }
+    }
+
+    pub fn values(self) -> [f64; 12] {
+        [
+            self.miss,
+            self.centre,
+            self.near,
+            self.idle,
+            self.detour,
+            self.up,
+            self.down,
+            self.left,
+            self.right,
+            self.jumpy,
+            self.height,
+            self.dance,
+        ]
+    }
+
+    /// Nothing when every value is zero, so such a plan is the same as one without them.
+    pub fn used(self) -> Option<Self> {
+        self.values().iter().any(|&v| v != 0.0).then_some(self)
+    }
+}
+
+/// What each reward added to a score. The extra ones appear only if the plan uses them.
+#[derive(Clone, Copy, Serialize)]
+pub(super) struct Earned {
+    #[serde(flatten)]
+    terms: Terms,
+    #[serde(flatten)]
+    extras: Option<Extras>,
+}
+
 #[derive(Serialize)]
 pub(super) struct Score {
     pub total: f64,
-    terms: Terms,
+    #[serde(rename = "terms")]
+    pub earned: Earned,
     #[serde(skip)]
     completion: f64,
     #[serde(skip)]
@@ -78,11 +153,15 @@ pub(super) struct Score {
 }
 
 impl Score {
-    pub fn new(trials: &[Trial; COURSES], weights: Terms) -> Self {
-        Self::for_trials(trials, weights)
+    pub fn new(trials: &[Trial; COURSES], weights: Terms, extras: Option<Extras>) -> Self {
+        Self::for_trials(trials, weights, extras)
     }
 
-    pub fn for_trials<const N: usize>(trials: &[Trial; N], weights: Terms) -> Self {
+    pub fn for_trials<const N: usize>(
+        trials: &[Trial; N],
+        weights: Terms,
+        extras: Option<Extras>,
+    ) -> Self {
         const { assert!(N > 0) };
         let mean = |value: fn(&Trial) -> f64| trials.iter().map(value).sum::<f64>() / N as f64;
         let completion = mean(|t| f64::from(t.finished));
@@ -112,9 +191,14 @@ impl Score {
             spin: 0.0,
             loss: weights.loss * -60.0 * mean(|t| f64::from(t.hp == 0)),
         };
+        let extras = extras.map(|_| Extras::default());
+        let mut total = terms.values().iter().sum();
+        if let Some(extras) = extras {
+            total += extras.values().iter().sum::<f64>();
+        }
         Self {
-            total: terms.values().iter().sum(),
-            terms,
+            total,
+            earned: Earned { terms, extras },
             completion,
             progress,
             hp,
@@ -131,7 +215,7 @@ pub(super) struct Summary {
     completion: f64,
     progress: f64,
     mean_hp: f64,
-    terms: Terms,
+    terms: Earned,
     simulated_ms: u32,
 }
 
@@ -150,7 +234,7 @@ impl Summary {
             completion: mean(|s| s.completion),
             progress: mean(|s| s.progress),
             mean_hp: mean(|s| s.hp),
-            terms: ranked[0].score.terms,
+            terms: ranked[0].score.earned,
             simulated_ms: ranked.iter().map(|p| p.score.simulated_ms).sum(),
         }
     }

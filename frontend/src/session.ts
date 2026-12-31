@@ -3,7 +3,7 @@ import { defineStore } from 'pinia'
 import { startTraining, type TrainingMemory, type TrainingSession } from './runtime'
 import { defaultConfig, defaultVisible, examAhead, type Config, type Pace, type Snapshot } from './types'
 import * as storage from './bot-store'
-import { botName, compact, createMemory, newBotId, plainConfig, screensFor, type MemoryView } from './bot-ui/memory'
+import { botName, compact, createMemory, newBotId, nextPlan, plainConfig, screensFor, type MemoryView } from './bot-ui/memory'
 import { namedLook, sameAppearance } from './bot-ui/look'
 import { newSeed, normalizePlan } from './setup/course'
 import { createBrainSource } from './brain-data/source'
@@ -113,7 +113,7 @@ export const useSession = defineStore('session', () => {
     // the original rules and bytes intact for an exact resume.
     const before = memory.value.guest?.before
     const source = (bot ?? before)?.config ?? (id === '' || before ? defaultConfig() : config.value)
-    config.value = normalizePlan(plainConfig(source), maxScreens.value)
+    config.value = normalizePlan(nextPlan(source), maxScreens.value)
     // Reset Setup's local custom choices on selection, never on a checkpoint.
     draftKey.value++
     legacyDraft = bot && !bot.config.route ? plainConfig(config.value) : undefined
@@ -224,7 +224,7 @@ export const useSession = defineStore('session', () => {
       const id = prior?.id ?? library.draft()?.id ?? newBotId()
       const label = name.value
       // Detach the plan before the slot check yields to another UI event.
-      const level = recovery ? plainConfig(recovery.config) : normalizePlan(plainConfig(settings), maxScreens.value)
+      const level = recovery ? plainConfig(recovery.config) : normalizePlan(nextPlan(settings), maxScreens.value)
       const count = settings.visible ?? defaultVisible
       if (guestSlot.value && !guestSlot.value.memoryOnly) {
         if (!await library.admit(id, label) || token !== revision) return
@@ -233,7 +233,7 @@ export const useSession = defineStore('session', () => {
       phase.value = 'running'
       if (recovery) showSavedLevel(recovery)
       else origin.value = prior?.total ?? 0
-      config.value = plainConfig(level)
+      config.value = nextPlan(level)
       visible.value = pace.value === 'maximum' ? 0 : Math.min(count, level.population)
       plan.value = { ...level, visible: visible.value }
 
@@ -328,7 +328,7 @@ export const useSession = defineStore('session', () => {
     guestSlot, resetGuestBot, retryList, playInTab,
     retrySave: () => { if (!incompatibleSave.value) return library.retrySave() },
     available, canStart, incompatibleSave, origin, checkpointMissed,
-    brainCheckpoint: brain.checkpoint, inspectChampion: brain.inspect,
+    brainCheckpoint: brain.checkpoint, inspectChampion: brain.inspect, measureChanges: brain.measureChanges,
     start, pace, setPace, setVisible, pause, resume, cancel, look, applyLook,
   }
 })

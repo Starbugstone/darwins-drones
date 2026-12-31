@@ -9,6 +9,8 @@ pub(super) const COURSES: usize = 3;
 pub(super) const VALIDATE_EVERY: usize = 10;
 pub(super) const TEST_COURSES: usize = 8;
 pub(super) const EXAM_COURSES: usize = 16;
+/// Enough fresh caves to tell a habit from luck.
+pub(super) const CHANGE_COURSES: usize = 16;
 
 // SplitMix64. Never share draws between the course schedule and reproduction.
 pub(super) struct Random(pub(super) u64);
@@ -46,20 +48,27 @@ pub(super) struct Caves {
 }
 
 impl Caves {
-    pub fn new(seed: u32, generations: usize) -> Self {
-        // Each stream has its own high nibble. A collision advances to the
-        // next free local seed, so even the longest session has no repeats.
-        let stream = |tag: u32| {
-            let mut rng = Random((u64::from(tag) << 32) | u64::from(seed));
-            let mut used = std::collections::BTreeSet::new();
-            move |_| {
-                let mut low = rng.next() & 0x0fff_ffff;
-                while !used.insert(low) {
-                    low = (low + 1) & 0x0fff_ffff;
-                }
-                (tag << 28) | low
+    // Each stream has its own high nibble. A collision advances to the
+    // next free local seed, so even the longest session has no repeats.
+    fn stream(seed: u32, tag: u32) -> impl FnMut(usize) -> u32 {
+        let mut rng = Random((u64::from(tag) << 32) | u64::from(seed));
+        let mut used = std::collections::BTreeSet::new();
+        move |_| {
+            let mut low = rng.next() & 0x0fff_ffff;
+            while !used.insert(low) {
+                low = (low + 1) & 0x0fff_ffff;
             }
-        };
+            (tag << 28) | low
+        }
+    }
+
+    /// Caves that nothing in this level flies, to compare a bot before and after it.
+    pub fn fresh(seed: u32) -> [u32; CHANGE_COURSES] {
+        std::array::from_fn(Self::stream(seed, 6))
+    }
+
+    pub fn new(seed: u32, generations: usize) -> Self {
+        let stream = |tag| Self::stream(seed, tag);
         let mut training = stream(1);
         let mut validation = stream(2);
         Self {

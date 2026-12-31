@@ -121,7 +121,7 @@ fn run(id: &'static str, seed: u32, style: &'static str, network: Network) -> Fi
         seed,
         style,
         rows,
-        score: Score::for_trials(&[result], Terms::default()),
+        score: Score::for_trials(&[result], Terms::default(), None),
     }
 }
 

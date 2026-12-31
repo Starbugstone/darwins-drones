@@ -202,7 +202,7 @@ it('reads a reloaded save only on demand, using a separate worker and an owned c
   open.value = true
   expect(state.value.status).toBe('loading')
   const [reader] = workers
-  const message = (reader.messages[0] as InspectionRequest)
+  const message = reader.messages[0] as Extract<InspectionRequest, { inspect: Uint8Array }>
   expect(message.inspect).toEqual(original.bytes)
   expect(message.inspect.buffer).not.toBe(original.bytes.buffer)
   message.inspect.fill(0)

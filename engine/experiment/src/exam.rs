@@ -7,7 +7,7 @@ use serde::Serialize;
 use crate::evaluation::Validation;
 use crate::evolution::{Pilot, EXAM_COURSES};
 use crate::game::Trial;
-use crate::score::{Score, Terms};
+use crate::score::{Extras, Score, Terms};
 
 pub(super) const CANDIDATES: usize = 16;
 
@@ -52,8 +52,8 @@ impl Exam {
 
     /// Add the next pilot's flights. The player's own rewards decide here too.
     /// A tie keeps the pilot who did better in training.
-    pub fn add(&mut self, trials: &[Trial; EXAM_COURSES], weights: Terms) {
-        let total = Score::for_trials(trials, weights).total;
+    pub fn add(&mut self, trials: &[Trial; EXAM_COURSES], weights: Terms, extras: Option<Extras>) {
+        let total = Score::for_trials(trials, weights, extras).total;
         if self.leader.as_ref().is_none_or(|l| total > l.total) {
             self.leader = Some(Leader {
                 rank: self.flown,
@@ -160,7 +160,7 @@ mod tests {
                 .map(|pilot| {
                     let network = pilot.network();
                     let trials = run.caves.exam.map(|seed| play(&network, seed, "", false));
-                    Score::for_trials(&trials, weights).total
+                    Score::for_trials(&trials, weights, None).total
                 })
                 .collect();
             let best = totals.iter().copied().fold(f64::MIN, f64::max);
@@ -268,7 +268,7 @@ mod tests {
             let weights: Terms = serde_json::from_value(weights).unwrap();
             let mut exam = Exam::default();
             for trials in [&careful, &fast, &careful, &fast] {
-                exam.add(trials, weights);
+                exam.add(trials, weights, None);
             }
             let leader = exam.leader.unwrap();
             (leader.rank, leader.finishes)

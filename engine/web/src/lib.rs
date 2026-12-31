@@ -19,6 +19,12 @@ pub fn replay_champion(bytes: &[u8]) -> Result<String, String> {
     Session::replay_champion(bytes)
 }
 
+/// Fly the saved champion and the bot from before its training in the same fresh caves, as JSON.
+#[wasm_bindgen(js_name = measureChanges)]
+pub fn measure_changes(bytes: &[u8]) -> Result<String, String> {
+    Session::measure_changes(bytes)
+}
+
 #[wasm_bindgen]
 pub struct Practice(Session);
 

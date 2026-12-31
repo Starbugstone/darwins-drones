@@ -5,7 +5,7 @@ mod two_screens;
 
 use super::*;
 use game::fixtures::{finish_weights, impact_weights};
-use game::{Gates, Trial};
+use game::{Gates, Habits, Trial};
 use serde_json::json;
 
 // Existing game and checkpoint fixtures request either a full tape or no tape.
@@ -72,6 +72,7 @@ fn outcome(finished: bool) -> Trial {
         hp: if finished { 80 } else { 0 },
         ms: 4000,
         gates: None,
+        habits: Habits::default(),
         tape: None,
     }
 }
@@ -174,10 +175,19 @@ fn config_checks_bounds_shapes_and_uses_defaults() {
         ("style", json!("other")),
         ("preset", json!("other")),
         ("weights", json!([1, 1, 1, 1, 1, 1, 1, 1])),
-        ("weights", json!({"time":3.00001})),
+        ("weights", json!({"time":10.00001})),
+        ("weights", json!({"time":-3.1})),
+        ("weights", json!({"finish":3.00001})),
         ("weights", json!({"health":-3.1})),
         ("weights", json!({"extra":1})),
         ("weights", json!({"finish":"1"})),
+        ("extras", json!([1])),
+        ("extras", Value::Null),
+        ("extras", json!({"near":3.00001})),
+        ("extras", json!({"idle":-3.1})),
+        ("extras", json!({"near":"1"})),
+        ("extras", json!({"cards":1})),
+        ("cards", json!(["soft", null, null])),
         ("network", json!([])),
     ] {
         let mut input = config(1, 0);
@@ -187,6 +197,9 @@ fn config_checks_bounds_shapes_and_uses_defaults() {
     for bad in ["null", "[]", "{}", "{", r#"{"weights":1e999}"#] {
         assert!(Session::new(bad, u32::MAX).is_err());
     }
+    let mut fast = config(1, 0);
+    fast["weights"]["time"] = json!(10);
+    assert!(Session::new(&fast.to_string(), 0).is_ok());
     let mut max = config(100, 1024);
     max["population"] = json!(1024);
     assert!(Session::new(&max.to_string(), u32::MAX).is_ok());
@@ -314,19 +327,19 @@ fn scrolling_plans_reject_malformed_routes_and_mismatched_choices() {
 fn rewards_apply_signed_edits_once_and_pay_no_survival_bonus() {
     let finished = std::array::from_fn(|_| outcome(true));
     let lost = std::array::from_fn(|_| outcome(false));
-    assert_eq!(Score::new(&finished, Terms::default()).total, 1728.0);
-    assert_eq!(Score::new(&lost, Terms::default()).total, 13.0);
+    assert_eq!(Score::new(&finished, Terms::default(), None).total, 1728.0);
+    assert_eq!(Score::new(&lost, Terms::default(), None).total, 13.0);
 
     let mut edited = config(1, 0);
     edited["preset"] = json!("precision");
     edited["weights"] = json!({"finish":-3, "damage":0, "spin":-1, "loss":3});
     let config = Config::parse(&edited.to_string()).unwrap();
-    assert_eq!(Score::new(&finished, config.weights).total, -2262.0);
-    assert_eq!(Score::new(&lost, config.weights).total, -57.0);
+    assert_eq!(Score::new(&finished, config.weights, None).total, -2262.0);
+    assert_eq!(Score::new(&lost, config.weights, None).total, -57.0);
     // Pip no longer turns, so the rotation multiplier never moves a score.
     for spin in [-3.0, 0.0, 3.0] {
         let weights = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, spin, 1.0];
-        let score = json!(Score::new(&finished, Terms::from_values(weights)));
+        let score = json!(Score::new(&finished, Terms::from_values(weights), None));
         assert_eq!(
             (&score["total"], &score["terms"]["spin"]),
             (&json!(1728.0), &json!(0.0))
@@ -338,10 +351,10 @@ fn rewards_apply_signed_edits_once_and_pay_no_survival_bonus() {
         progress: 0.0,
         ..outcome(false)
     });
-    let before = Score::new(&hover, Terms::default()).total;
+    let before = Score::new(&hover, Terms::default(), None).total;
     assert_eq!(before, -2.0);
     hover[0].ms += 1000;
-    assert!(Score::new(&hover, Terms::default()).total < before);
+    assert!(Score::new(&hover, Terms::default(), None).total < before);
 }
 
 #[test]
@@ -353,7 +366,7 @@ fn scrolling_credit_averages_each_caves_share_and_changes_no_other_term() {
             ..outcome(false)
         })
     };
-    let none = json!(Score::new(&caves([0; 3]), Terms::default()));
+    let none = json!(Score::new(&caves([0; 3]), Terms::default(), None));
     for (passed, credit) in [
         ([0, 0, 1], 40.0 / 3.0),
         ([1, 2, 5], 320.0 / 3.0),
@@ -362,7 +375,11 @@ fn scrolling_credit_averages_each_caves_share_and_changes_no_other_term() {
         for multiplier in [-3.0, -0.5, 0.0, 1.0, 2.5] {
             let mut weights = [1.0; 8];
             weights[2] = multiplier;
-            let score = json!(Score::new(&caves(passed), Terms::from_values(weights)));
+            let score = json!(Score::new(
+                &caves(passed),
+                Terms::from_values(weights),
+                None
+            ));
             let earned = score["terms"]["checkpoint"].as_f64().unwrap();
             assert!((earned - multiplier * credit).abs() < 1e-9);
             let change = score["total"].as_f64().unwrap() - none["total"].as_f64().unwrap();
@@ -377,7 +394,7 @@ fn scrolling_credit_averages_each_caves_share_and_changes_no_other_term() {
         checkpoint,
         ..outcome(false)
     });
-    let room = json!(Score::new(&room, Terms::default()));
+    let room = json!(Score::new(&room, Terms::default(), None));
     assert_eq!(room["terms"]["checkpoint"], 200.0 * (2.0 / 3.0));
 }
 
@@ -385,7 +402,7 @@ fn scrolling_credit_averages_each_caves_share_and_changes_no_other_term() {
 fn checkpoint_total(trials: [Trial; 3], multiplier: f64) -> f64 {
     let mut weights = [0.0; 8];
     weights[2] = multiplier;
-    Score::new(&trials, Terms::from_values(weights)).total
+    Score::new(&trials, Terms::from_values(weights), None).total
 }
 
 fn gated(passed: [usize; 3], total: usize) -> [Trial; 3] {

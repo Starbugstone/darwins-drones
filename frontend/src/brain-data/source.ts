@@ -1,14 +1,18 @@
 import { computed } from 'vue'
 import type { BotSave } from '../bot-store'
-import type { Comparison } from '../types'
+import type { Changes, Comparison } from '../types'
 import type { Champion } from './champion'
 import type { Replay } from './replay'
-import { readChampion } from './reader'
+import { readChampion, readChanges } from './reader'
 import { validComparison } from './comparison'
 
 export type InspectionResult =
   | { status: 'unavailable' | 'incompatible' | 'error' | 'changed' }
   | { status: 'ready', champion: Champion, comparison?: Comparison, replay?: Replay }
+
+export type ChangesResult =
+  | { status: 'unavailable' | 'incompatible' | 'error' | 'changed' }
+  | { status: 'ready', changes: Changes }
 
 // Copy on demand. Freezing the session's own history or tapes would affect
 // training, playback or a pending save.
@@ -73,5 +77,13 @@ export function createBrainSource(current: () => BotSave | undefined) {
     }, again)
   }
 
-  return { checkpoint, inspect, record, clear }
+  /** Compare the saved bot with the one from before its training. The save alone decides the answer,
+   * so it can be asked again at any time, also after a reload or a stopped training. */
+  function measureChanges(signal: AbortSignal, receive: (result: ChangesResult) => void) {
+    const bot = current()
+    if (!bot) return receive({ status: 'unavailable' })
+    readChanges(bot, signal, result => receive(current()?.bytes === bot.bytes ? result : { status: 'changed' }))
+  }
+
+  return { checkpoint, inspect, measureChanges, record, clear }
 }

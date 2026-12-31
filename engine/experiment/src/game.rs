@@ -29,6 +29,7 @@ mod cave;
 mod events;
 pub(crate) mod fixtures;
 mod flight;
+mod habits;
 mod hazards;
 mod motion;
 mod room_trial;
@@ -44,6 +45,7 @@ use cave::LENGTH;
 use cave::{Cave, HEIGHT, RADIUS};
 use dd_neural::{Network, State, INPUTS, OUTPUTS};
 pub(crate) use events::FlightEvent;
+pub(crate) use habits::Habits;
 pub(crate) use room_trial::play_level;
 pub(crate) use rooms::{valid_plan, Level, LevelView, RoomPlan};
 #[cfg(test)]
@@ -95,6 +97,7 @@ pub(crate) struct Trial {
     pub(crate) ms: u32,
     /// Only for scrolling caves. A single room has just the `checkpoint` flag.
     pub(crate) gates: Option<Gates>,
+    pub(crate) habits: Habits,
     pub(crate) tape: Option<Value>,
 }
 
