@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict'
+import { sameTrace } from './check.mjs'
+import { sameCheckpoint } from './play.mjs'
+
+// Two rooms are the first cave, four bring every rule but spikes, six all of them.
+const lengths = [2, 4, 6]
+const seed = 731
+const vertical = rooms => ({ style: 'random', route: { version: 5, seed: 4729, rooms } })
+
+// The engine's own tests cover walls and gates, and the page's tests what it
+// draws. Here it's enough to know that these replies hold real cave flights.
+function checkLevel(level, rooms, label) {
+  assert.equal(level.layout, 5, label + ' layout')
+  assert.equal(level.rooms.length, rooms, label + ' rooms')
+  assert(!('screenWidth' in level) && !('route' in level), label + ' shows the way through')
+  assert.equal(level.rooms.at(-1).x1, level.gates.at(-1).a[0], label + ' finish')
+  return JSON.stringify(level.rings)
+}
+
+function checkReplies(trace, { config }, label) {
+  const replies = trace.map(reply => JSON.parse(reply))
+  const samples = replies.filter(reply => reply.sample).map(reply => reply.sample)
+  const results = replies.filter(reply => reply.comparison)
+  assert.equal(samples.length, config.generations, label + ' groups')
+  assert.equal(results.length, config.generations, label + ' results')
+  const { rooms } = config.route
+  const caves = samples.map(sample => {
+    assert.equal(sample.tracks.length, config.visible, label + ' tracks')
+    return checkLevel(sample.level, rooms, label)
+  })
+  for (const { comparison: { early, latest } } of results) {
+    for (const flight of [early, latest]) {
+      const { level, frames } = flight.tape
+      assert.equal(checkLevel(level, rooms, label), JSON.stringify(results[0].comparison.early.tape.level.rings))
+      assert.equal(frames.at(-1).t, flight.ms, label + ' ending')
+      assert(flight.ms <= level.timeLimitMs, label + ' ran over its time')
+      assert.equal(flight.checkpointCount, level.gates.length - 1, label + ' checkpoints')
+    }
+  }
+  assert.equal(new Set(caves).size, caves.length, label + ' repeated a cave')
+  const { level } = samples[0]
+  return { rooms, kinds: level.rooms.map(room => room.kind), size: level.size, timeLimitMs: level.timeLimitMs,
+    progress: results.map(result => result.summary.progress) }
+}
+
+function checkRules(bytes, label) {
+  const view = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  const { rules } = JSON.parse(view.toString('utf8', 7, 7 + view.readUInt16LE(5)))
+  assert.deepEqual([rules.generator, rules.motion, rules.rewards], [5, 7, 6], label + ' save rules')
+}
+
+export async function verifyRooms(compare, plan) {
+  const cases = []
+  for (const rooms of lengths) {
+    const label = `rooms=${rooms}`
+    const run = plan({ ...vertical(rooms), seed, generations: 2 }, 8, [5])
+    const control = await compare(label, [run], { compareSaves: true })
+    const resumed = await compare(label + ' resume', [run], { checkpointAt: 1, compareSaves: true })
+    sameTrace(control.traces[0], resumed.traces[0], label + ' resume')
+    sameCheckpoint(control.checkpoints[0], resumed.checkpoints[1], label + ' resumed final')
+    checkRules(control.checkpoints[0], label)
+    cases.push({ ...checkReplies(control.traces[0], run, label), saveBytes: control.sizes })
+  }
+
+  // The way that the game suggests: an easier course first, then its rooms.
+  const label = 'gentle turns to rooms'
+  const child = plan({ ...vertical(2), seed: 1987, generations: 2 }, 16, [5])
+  const easy = { style: 'gentle', route: { version: 4, seed: 4729, screens: 2 }, seed, generations: 1 }
+  const { children } = await compare(label, [{ ...plan(easy, 16, [1]), child }], { checkpointAt: 1 })
+  checkReplies(children[0], child, label)
+  return { generator: 5, motion: 7, rewards: 6, cases, continued: easy.style }
+}

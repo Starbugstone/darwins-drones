@@ -3,9 +3,13 @@
 
 use super::cave::{draws, Window};
 use super::hazards::HAZARDS;
+use super::rooms::{RoomSpec, MAX_ROOMS, MIN_ROOMS};
 use super::sections::{choose, valid_section, DIFFICULTIES, SHAPES};
-use super::{play, Cave, CourseSection, Network, Recording, Trial, HEIGHT, TICKS_PER_SECOND};
+use super::{
+    play, Cave, CourseSection, Network, Recording, RoomPlan, Trial, HEIGHT, TICKS_PER_SECOND,
+};
 use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::Value;
 
 pub(super) const SCREEN_WIDTH: u32 = 64;
 const WIDTH: f32 = SCREEN_WIDTH as f32;
@@ -15,23 +19,129 @@ const MAX_SCREENS: usize = 6;
 // most trained flights short on Fully random.
 const SECONDS_PER_SCREEN: u32 = 9;
 
+// Screens keep their fields and the order of those in saves.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(untagged, try_from = "Fields")]
+pub(crate) enum PlanRoute {
+    Screens(Route),
+    Rooms(RoomPlan),
+}
+
+/// Every field that a route can have. The length says which kind it is.
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Fields {
+    version: u8,
+    seed: u32,
+    #[serde(default, deserialize_with = "present")]
+    screens: Option<usize>,
+    #[serde(default, deserialize_with = "present")]
+    picks: Option<Vec<u8>>,
+    #[serde(default, deserialize_with = "present")]
+    rooms: Option<usize>,
+    #[serde(default, deserialize_with = "present")]
+    plan: Option<Vec<RoomSpec>>,
+}
+
+// Like the optional section hazard, an explicit null isn't a choice.
+fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
+    input: D,
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(input).map(Some)
+}
+
+impl TryFrom<Fields> for PlanRoute {
+    type Error = &'static str;
+
+    fn try_from(fields: Fields) -> Result<Self, Self::Error> {
+        let Fields {
+            version,
+            seed,
+            screens,
+            picks,
+            rooms,
+            plan,
+        } = fields;
+        match (screens, rooms) {
+            (Some(screens), None) if plan.is_none() => Ok(Self::Screens(Route {
+                version,
+                seed,
+                screens,
+                picks,
+            })),
+            (None, Some(rooms)) if picks.is_none() => Ok(Self::Rooms(RoomPlan {
+                version,
+                seed,
+                rooms,
+                plan,
+            })),
+            _ => Err("a route needs either screens or rooms"),
+        }
+    }
+}
+
+impl PlanRoute {
+    pub(crate) fn seed(&self) -> u32 {
+        match self {
+            Self::Screens(route) => route.seed,
+            Self::Rooms(plan) => plan.seed,
+        }
+    }
+
+    /// How many screens or rooms long.
+    pub(crate) fn length(&self) -> usize {
+        match self {
+            Self::Screens(route) => route.screens,
+            Self::Rooms(plan) => plan.rooms,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn as_screens(&self) -> Option<&Route> {
+        match self {
+            Self::Screens(route) => Some(route),
+            Self::Rooms(_) => None,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn read_rooms(route: Value) -> Option<RoomPlan> {
+        match serde_json::from_value(route) {
+            Ok(Self::Rooms(plan)) => Some(plan),
+            _ => None,
+        }
+    }
+
+    // Serde also reads structs from arrays, and a unit choice from an object.
+    // Plans and saves need named records, plain words and no explicit null.
+    pub(crate) fn check_shape(route: &Value) -> Result<(), String> {
+        if !route.is_object() || route.get("picks").is_some_and(|p| !p.is_array()) {
+            return Err("route must be an object and picks must be an array".into());
+        }
+        if let Some(plan) = route.get("plan") {
+            let named_room = |room: &Value| {
+                room.is_object()
+                    && ["kind", "difficulty", "hazard", "mover"]
+                        .iter()
+                        .all(|&field| room[field].is_string())
+            };
+            if !plan.as_array().is_some_and(|rooms| {
+                (MIN_ROOMS..=MAX_ROOMS).contains(&rooms.len()) && rooms.iter().all(named_room)
+            }) {
+                return Err("route plan must contain two to six room objects".into());
+            }
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
 pub(crate) struct Route {
     pub(crate) version: u8,
     pub(crate) seed: u32,
     pub(crate) screens: usize,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "read_picks"
-    )]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) picks: Option<Vec<u8>>,
-}
-
-// Like the optional section hazard, an explicit null isn't a choice.
-fn read_picks<'de, D: Deserializer<'de>>(input: D) -> Result<Option<Vec<u8>>, D::Error> {
-    Vec::deserialize(input).map(Some)
 }
 
 pub(crate) fn valid_route(style: &str, sections: Option<&[CourseSection]>, route: &Route) -> bool {

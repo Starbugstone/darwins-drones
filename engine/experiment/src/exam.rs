@@ -93,7 +93,7 @@ mod tests {
     use crate::evolution::{Caves, Random};
     use crate::game::Recording;
     use crate::score::Outcomes;
-    use crate::{flyer, Session};
+    use crate::{flyer, Levels, Session};
     use dd_neural::{Network, State, INPUTS};
     use serde_json::{json, Value};
 
@@ -379,7 +379,9 @@ mod tests {
                 })
                 .to_string();
                 let finishes = |run: &Session| {
-                    let (network, mut fly) = (run.parents[0].network(), flyer(&run.config));
+                    let mut levels = Levels::new();
+                    let mut fly = flyer(&run.config, &mut levels);
+                    let network = run.parents[0].network();
                     let mut fly = |seed| fly(&network, seed, style, Recording::None).finished;
                     unseen.as_flattened().iter().filter(|&&s| fly(s)).count()
                 };

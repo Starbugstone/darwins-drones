@@ -21,7 +21,7 @@ enum Kind {
     Timeout,
 }
 
-// At most 100 HP drops, five first passages, ten tenths and one ending.
+// At most 100 HP drops, 17 first passages, ten tenths and one ending.
 pub(super) struct Lead<'a> {
     events: &'a mut Vec<FlightEvent>,
     hp: u8,
