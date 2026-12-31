@@ -75,7 +75,7 @@ Every error has the form `{"error": {"code", "message"}}`. Choose what to tell t
 | 422 | `invalid_email`, `password_too_short` |
 | 429 | `too_many_attempts`. `Retry-After` says how many seconds to wait. |
 | 500 | `server_error` |
-| 503 | `accounts_disabled`. `unavailable`: the server or its database is away for a moment. Whoever was signed in stays signed in. |
+| 503 | `accounts_disabled`. `unavailable`: the server or its database is away for a moment. Whoever was signed in stays signed in. While only the database is away, signing out still works, although it gets this answer too. |
 
 ## Accounts
 
@@ -128,7 +128,7 @@ These parts are missing, so accounts must stay off on a host: every screen for t
 
 Signed-in players can change their password, read everything that the server keeps about them, and delete it. **Each of these asks for the password again**, because someone else may be sitting at the computer. [OwnData.php](src/Account/OwnData.php) reads and deletes.
 
-**A new password signs out every other browser.** This one gets a new session, in case someone has a copy of its cookie.
+**A new password signs out every other browser.** This one gets a new session, in case someone has a copy of its cookie. **So the page has to block its button until the answer is there.** A second press would still send the old cookie. Its answer is `invalid_csrf`, and it can delete the new cookie in the browser. The player would see an error and be signed out, although the password has changed.
 
 **The export is one JSON answer with plain names.** The page saves it as a file, with indents and a clear name. It leaves out the password's hash, which could only help someone to guess the password, and what the server notes for itself, such as how often it tried an email.
 
@@ -277,7 +277,7 @@ If a migration fails on the host, `logs/cron.log` names the file with the detail
 
 [public/.htaccess](public/.htaccess) sends only `/api/` to PHP. Apache answers everything else, so the game loads even when PHP or the database is away. The file repeats [the static site's rules](../site/.htaccess), and the tests fail if the two differ.
 
-Errors go to `var/error.log`, outside the public folder. A visitor never sees PHP's own error page, with one exception below. Sessions, the counts of the limits and their locks are in the site's `shared/server/`, so they outlive a release. [Site.php](src/Site.php) finds that folder by itself. The server counts time in UTC, whatever the host's clock says.
+Errors go to `var/error.log`, outside the public folder. A visitor never sees PHP's own error page, with one exception below. Sessions, the counts of the limits and their locks are in the site's `shared/server/`, so they outlive a release. [Site.php](src/Site.php) finds that folder by itself. If the locks can't be written, nobody can sign in, but the health check still passes, because no other release would help. `app:check` names the folder then. The server counts time in UTC, whatever the host's clock says.
 
 - **The secret cave has a place outside the web folder.** Release 6 can keep it in `shared/challenge/`, beside `.env.local`. Only the site's own account can open `shared/`, no web address leads there, and it's in no release and no Git branch. It must never go into the repository, a release, a log or an answer to a player.
 - **If the host forces `display_errors` on, the server doesn't start.** It switches that off itself, but `php_admin_value` overrules it, and PHP would then show a file path when memory runs out. The release goes back by itself, and its details name the setting.

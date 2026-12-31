@@ -4,6 +4,7 @@ namespace App\Command;
 
 use App\Database\WrongDatabase;
 use App\Entity\WaitingEmail;
+use App\Http\LimitLocks;
 use App\Job;
 use App\MailAccount;
 use App\MailConnection;
@@ -34,6 +35,7 @@ final class CheckCommand
         private readonly Settings $settings,
         private readonly Connection $database,
         private readonly MailAccount $mail,
+        private readonly LimitLocks $locks,
         private readonly Job $job,
     ) {
     }
@@ -43,7 +45,7 @@ final class CheckCommand
         $output->writeln("Site: {$this->site->name}");
         $passed = true;
         $warned = false;
-        foreach (['Settings' => $this->settings(...), 'Database' => $this->database(...), 'Mail' => $this->mail(...), 'Job' => $this->job(...)] as $part => $check) {
+        foreach (['Settings' => $this->settings(...), 'Database' => $this->database(...), 'Mail' => $this->mail(...), 'Files' => $this->files(...), 'Job' => $this->job(...)] as $part => $check) {
             [$works, $lines] = $check();
             $passed = $passed && $works;
             $text = "$part: ".($works ? '' : 'NOT READY. ').implode("\n  ", $lines);
@@ -165,6 +167,21 @@ final class CheckCommand
         }
 
         return [true, ['ok. It accepted the sign-in and the sender, and no email was sent.', "Links in emails lead to {$this->settings->address}."]];
+    }
+
+    /**
+     * A folder that doesn't work stops everyone who signs in, but not the health check. So only this names it.
+     *
+     * @return array{bool, list<string>}
+     */
+    private function files(): array
+    {
+        if ($this->locks->work()) {
+            return [true, ['ok.']];
+        }
+        $says = "The server can't use its folder shared/server/locks, so nobody could sign up or sign in. If it's there, delete it in File Manager. It holds nothing, and the server makes a new one. If that doesn't help, ask whoever helps you.";
+
+        return $this->settings->accountsEnabled ? [false, [$says]] : [true, [self::WARNING.$says]];
     }
 
     /**

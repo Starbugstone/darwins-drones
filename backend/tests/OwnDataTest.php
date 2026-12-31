@@ -356,15 +356,52 @@ final class OwnDataTest extends EmailTestCase
         self::assertSame($elsewhere, glob(sys_get_temp_dir().'/sf.*'));
     }
 
-    /** Symfony signs out whoever it can't read again. */
-    public function testAPlayerStaysSignedInWhileTheDatabaseIsAway(): void
+    /**
+     * Symfony signs out whoever it can't read again. That's right only for someone who wants to sign out, because the
+     * next person at that computer would be signed in once the database is back.
+     */
+    #[TestWith([['DATABASE_HOST' => '127.0.0.1']])]
+    #[TestWith([['DATABASE_USER' => 'crowded']])]
+    public function testWhileTheDatabaseIsAwayAPlayerStaysSignedInButCanSignOut(array $away): void
     {
-        $player = self::player();
-        self::fillIn(['DATABASE_HOST' => '127.0.0.1'] + self::settings());
+        [$player, $leaving] = [self::player(), self::player()];
+        $only = new \PDO('mysql:host='.getenv('DATABASE_HOST'), 'crowded', getenv('DATABASE_PASSWORD'));
+        self::fillIn($away + self::settings());
         self::assertSame(['503 unavailable', '503 unavailable'], [$player->session()->outcome(), $player->export()->outcome()]);
+        self::assertSame('503 unavailable', $leaving->signOut()->outcome());
         self::fillIn(self::settings());
         self::assertSame($player->email, $player->session()->data['user']['email'] ?? null);
         self::assertSame(200, $player->export()->status, 'The page needs no new token either.');
+        self::assertSame([200, null], [$leaving->session()->status, $leaving->session()->data['user']]);
+    }
+
+    /** The folder isn't part of a release, so refusing the release wouldn't help. */
+    public function testOnlyTheCheckFailsWithoutAFolderForTheLocks(): void
+    {
+        $folder = self::$site.'/shared/server/locks';
+        $player = self::player();
+        $says = static function (string $accounts): array {
+            self::fillIn(['ACCOUNTS_ENABLED' => $accounts] + self::settings());
+            $check = proc_open([...\array_slice(self::job(), 0, -1), 'app:check'], [1 => ['pipe', 'w']], $pipes, self::$site.'/releases/one');
+            preg_match('/\nFiles: (.*? sign in)\. .*\n(Not ready|Ready, but ask about the warning)/s', $text = stream_get_contents($pipes[1]), $found);
+            proc_close($check);
+            self::assertSame('1' === $accounts ? 1 : 0, substr_count($text, 'NOT READY'), "Nothing else is wrong: $text");
+
+            return [...\array_slice($found, 1), Reply::to('GET', '/api/health', 'http://'.self::address('one'))->status];
+        };
+        rename($folder, "$folder.away");
+        file_put_contents($folder, ''); // Nobody can make the folder now, not even root.
+        try {
+            $wrong = "The server can't use its folder shared/server/locks, so nobody could sign up or sign in";
+            self::assertSame(["WARNING: $wrong", 'Ready, but ask about the warning', 200], $says('0'));
+            self::assertSame(["NOT READY. $wrong", 'Not ready', 200], $says('1'));
+            self::assertSame('500 server_error', $player->export()->outcome(), 'Without a lock, nobody may try a password.');
+        } finally {
+            unlink($folder);
+        }
+        self::assertSame(200, $player->export()->status, 'The server makes a new one, as the check says.');
+        self::assertDirectoryExists($folder);
+        exec('rm -r -- '.escapeshellarg("$folder.away"));
     }
 
     private static function onAnotherDevice(Browser $player): Browser

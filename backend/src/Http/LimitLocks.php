@@ -16,13 +16,21 @@ final class LimitLocks extends LockFactory
 {
     private const FILES = 100;
 
-    public function __construct(#[Autowire('%kernel.share_dir%/locks')] string $folder)
+    /** Without the parent's, which would need the folder for every request. So the health check would fail over it. */
+    public function __construct(#[Autowire('%kernel.share_dir%/locks')] private readonly string $folder)
     {
-        parent::__construct(new FlockStore($folder));
+    }
+
+    /** Whether the folder is there, or can be made. */
+    public function work(): bool
+    {
+        for ($nearest = $this->folder; !file_exists($nearest); $nearest = \dirname($nearest));
+
+        return is_dir($nearest) && is_writable($nearest);
     }
 
     public function createLock(string $resource, ?float $ttl = 300.0, bool $autoRelease = true): SharedLockInterface
     {
-        return parent::createLock((string) (crc32($resource) % self::FILES), $ttl, $autoRelease);
+        return (new LockFactory(new FlockStore($this->folder)))->createLock((string) (crc32($resource) % self::FILES), $ttl, $autoRelease);
     }
 }
