@@ -195,7 +195,7 @@ Four tests cover this, and pull requests run them all:
 | [server-release-test.sh](../tests/o2switch/server-release-test.sh) | Hosts with any version of the scripts that was ever installed still publish the game | Docker too, and two old artifacts from GitHub |
 | [server-site-test.sh](../tests/o2switch/server-site-test.sh) | The list above works on a disposable host with Apache, PHP and MariaDB 10.6, the oldest that the server supports. So do [the block that updates the controller](#update-the-controller), word for word, later releases, a rollback and the way back. The job sends each email once meanwhile, through a real Exim. The game loads while the server or its database is away. | The same, and 800 MB for LiteSpeed's image |
 
-Both switches are on in the last test. Its first server is the one that preprod has, once there is one. So each new migration is tried on the tables that preprod really has, with a player in them, before it can merge. It ends with the same site on OpenLiteSpeed. To try another database, put its image in front, such as `HOST_DATABASE=mariadb:11.8`.
+Both switches are on in the last test. Its first server is the one that preprod has, once there is one. So each new migration is tried on the tables that preprod really has, with a player in them, before it can merge. Pull requests also run it with `FIRST_SERVER=own` in front, beside the other one. It then starts with the server of the pull request itself, as every later one will after the merge. It ends with the same site on OpenLiteSpeed. To try another database, put its image in front, such as `HOST_DATABASE=mariadb:11.8`.
 
 ```bash
 php tests/o2switch/server-deploy-test.php

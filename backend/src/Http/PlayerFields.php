@@ -16,16 +16,17 @@ final class PlayerFields
     /** Any text without a null byte. It may still be empty or wrong, so the route checks it. */
     private const TEXT = '[^\\x00]{0,1024}';
     private const CREDENTIALS = ['email' => self::TEXT, 'password' => self::TEXT];
+    private const LANG = 'en|fr';
     private const TOKEN = '[0-9a-f]{1,32}\\.[A-Za-z0-9_-]{43}\\.[A-Za-z0-9_-]{40,80}';
     /** From a link in an email. One that a mail program has cut short must get in too, so that the player hears about the link. */
     private const LINK = '[A-Za-z0-9_-]{0,64}';
     /** The signed-in player's own ID and address, never anyone else's. */
-    private const SESSION = [
-        'user' => ['id' => '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', 'email' => '[^\\s<>"@]{1,178}@[^\\s<>"@]{1,178}'],
-        'csrfToken' => self::TOKEN,
-    ];
+    private const PLAYER = ['id' => '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', 'email' => '[^\\s<>"@]{1,178}@[^\\s<>"@]{1,178}'];
+    private const SESSION = ['user' => self::PLAYER, 'csrfToken' => self::TOKEN];
     /** The user is null. */
     private const SIGNED_OUT = ['user' => [], 'csrfToken' => self::TOKEN];
+    /** When the server noted something about the account, in UTC. Never how long something took. */
+    private const WHEN = '20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z';
 
     /** Read from the address of a GET request, and from the JSON body of any other. Values in the path count too. */
     public const ACCEPTED = [
@@ -34,8 +35,13 @@ final class PlayerFields
         'api_session' => [],
         'api_sign_in' => self::CREDENTIALS,
         'api_sign_out' => [],
-        'api_sign_up' => self::CREDENTIALS + ['lang' => 'en|fr'],
+        'api_sign_up' => self::CREDENTIALS + ['lang' => self::LANG],
         'api_confirm' => ['token' => self::LINK, 'password' => self::TEXT],
+        'api_ask_new_password' => ['email' => self::TEXT, 'lang' => self::LANG],
+        'api_new_password' => ['token' => self::LINK, 'password' => self::TEXT, 'lang' => self::LANG],
+        'api_change_password' => ['currentPassword' => self::TEXT, 'newPassword' => self::TEXT, 'lang' => self::LANG],
+        'api_export_account' => ['password' => self::TEXT],
+        'api_delete_account' => ['password' => self::TEXT],
     ];
 
     /** Errors have one form for every route. See Problem. */
@@ -46,5 +52,16 @@ final class PlayerFields
         'api_sign_out' => self::SIGNED_OUT,
         'api_sign_up' => ['status' => 'unconfirmed'],
         'api_confirm' => self::SESSION,
+        'api_ask_new_password' => ['status' => 'requested'],
+        'api_new_password' => ['status' => 'changed'],
+        'api_change_password' => self::SESSION,
+        // Everything that the server keeps about the signed-in player. The limits allow far fewer of each.
+        'api_export_account' => [
+            'exportedAt' => self::WHEN,
+            'account' => self::PLAYER + ['role' => 'player|admin', 'roleChangedAt' => self::WHEN, 'createdAt' => self::WHEN],
+            'signUps' => [1000 => ['createdAt' => self::WHEN]],
+            'waitingEmails' => [1000 => ['kind' => 'sign_up|new_password|password_changed', 'lang' => self::LANG, 'createdAt' => self::WHEN]],
+        ],
+        'api_delete_account' => self::SIGNED_OUT,
     ];
 }

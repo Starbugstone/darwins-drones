@@ -13,12 +13,16 @@
         </testsuite>
         <testsuite name="emails">
             <file>tests/EmailsTest.php</file>
+            <file>tests/PasswordsTest.php</file>
+            <file>tests/OwnDataTest.php</file>
             <file>tests/CheckTest.php</file>
         </testsuite>
         <testsuite name="others">
             <directory>tests</directory>
             <exclude>tests/AccountsTest.php</exclude>
             <exclude>tests/EmailsTest.php</exclude>
+            <exclude>tests/PasswordsTest.php</exclude>
+            <exclude>tests/OwnDataTest.php</exclude>
             <exclude>tests/CheckTest.php</exclude>
         </testsuite>
     </testsuites>

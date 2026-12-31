@@ -30,6 +30,11 @@ final class FailureListener
             },
             default => Problem::ServerError,
         };
+        if (Problem::Unavailable === $problem) {
+            // Without this mark, Symfony's ContextListener leaves the session as it is. Otherwise it takes out the player
+            // whom it couldn't read, and so everyone who came at that moment would be signed out.
+            $event->getRequest()->attributes->remove('_security_firewall_run');
+        }
         $wait = $failure instanceof ApiProblem ? $failure->retryAfter : null;
         $event->setResponse(new JsonResponse($problem->body(), $problem->status(), null === $wait ? [] : ['Retry-After' => $wait]));
     }

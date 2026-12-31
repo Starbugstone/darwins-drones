@@ -109,6 +109,33 @@ final class Browser
         return $this->remember($this->send('POST', '/api/account/confirmation', ['token' => $token, 'password' => $password ?? $this->password]));
     }
 
+    /** For someone who has forgotten the password. */
+    public function askNewPassword(array $changes = []): Reply
+    {
+        return $this->send('POST', '/api/password-reset', $changes + ['email' => $this->email, 'lang' => 'en']);
+    }
+
+    /** What the page behind the link in that email sends. */
+    public function newPassword(string $token, string $password): Reply
+    {
+        return $this->send('PUT', '/api/password-reset', ['token' => $token, 'password' => $password, 'lang' => 'en']);
+    }
+
+    public function changePassword(string $new, ?string $current = null, string $lang = 'en'): Reply
+    {
+        return $this->remember($this->send('PUT', '/api/account/password', ['currentPassword' => $current ?? $this->password, 'newPassword' => $new, 'lang' => $lang]));
+    }
+
+    public function export(?string $password = null): Reply
+    {
+        return $this->send('POST', '/api/account/export', ['password' => $password ?? $this->password]);
+    }
+
+    public function deleteAccount(?string $password = null): Reply
+    {
+        return $this->remember($this->send('POST', '/api/account/deletion', ['password' => $password ?? $this->password]));
+    }
+
     public function signIn(array $changes = []): Reply
     {
         return $this->remember($this->send('POST', '/api/session', $changes + $this->credentials()));

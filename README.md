@@ -45,7 +45,8 @@ You train [one bot](docs/training/bot-memory.md#one-bot-without-an-account) as a
 | [Phase 0 results](docs/phase-0-results.md) | Measurements, hosting constraints, worker architecture and ranked release checks. |
 | [Phase 0 runbook](docs/phase-0.md) | Reproduction steps and the synthetic test scripts. |
 | [First experiment](docs/first-experiment.md) | Original single-room protocol, [results to record](docs/first-experiment.md#record-the-results), and [handoff evidence](AGENTS.md#handoff-evidence). |
-| [Server](backend/README.md) | The frame of the server that will fly every official entry. You can run it on your own computer. It isn't on the internet yet, and the game doesn't use it. |
+| [Server](backend/README.md) | The frame of the server that will fly every official entry. It runs on preprod with accounts closed, and the game doesn't use it. You can also run it on your own computer. |
+| [Before accounts open](docs/opening-accounts.md) | The owner's list, with [a draft of the text about privacy](docs/privacy-draft.md). |
 | [Deployment](docs/deployment.md) | Hosting the playable preview on preprod and the holding page on production, with installation and rollback instructions. |
 
 ## Run the synthetic benchmark

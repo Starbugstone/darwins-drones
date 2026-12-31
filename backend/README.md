@@ -39,7 +39,7 @@ The gate says which fields may be there, not which ones must. Each route checks 
 
 Release 6 has to widen the gate before a pilot can enter or a result can leave:
 
-- Numbers and lists can't pass yet. Give each number a range and each list a longest length.
+- Numbers can't pass yet. Give each one a range. Lists can, each with a longest length.
 - 16 KB is probably too small for a pilot.
 
 ## API
@@ -50,10 +50,15 @@ Release 6 has to widen the gate before a pilot can enter or a result can leave:
 | `GET /api/session` | | Who is signed in |
 | `POST /api/account` | `{email, password, lang}` | 202 and `{status: "unconfirmed"}`. Sends an email and signs nobody in. `lang` is `en` or `fr`. |
 | `POST /api/account/confirmation` | `{token, password}` | Confirms the address and signs in |
+| `POST /api/password-reset` | `{email, lang}` | 202 and `{status: "requested"}`. Sends a link if the address has an account. |
+| `PUT /api/password-reset` | `{token, password, lang}` | `{status: "changed"}`. Signs the player out everywhere, and nobody in. `lang` is for the email that says so. |
+| `PUT /api/account/password` | `{currentPassword, newPassword, lang}` | Changes the password of the signed-in player, and signs out every other browser |
+| `POST /api/account/export` | `{password}` | [Everything that the server keeps](#a-players-own-data) about the signed-in player |
+| `POST /api/account/deletion` | `{password}` | Deletes the signed-in player at once and for good, and signs out |
 | `POST /api/session` | `{email, password}` | Signs in |
 | `DELETE /api/session` | | Signs out this browser |
 
-Whenever someone signs in or out, and for `GET /api/session`, the answer is `{user: {id, email} | null, csrfToken}`. After signing out, `user` is always null. Send the latest `csrfToken` as `X-CSRF-Token` with every request except the first two in the table. It changes when someone signs in or out, so an old tab gets `invalid_csrf` and can't act for another player.
+Whenever someone signs in or out, after a changed password or a deletion, and for `GET /api/session`, the answer is `{user: {id, email} | null, csrfToken}`. After signing out, `user` is always null. Send the latest `csrfToken` as `X-CSRF-Token` with every request except the first two in the table. It changes at each of these, so an old tab gets `invalid_csrf` and can't act for another player.
 
 `X-Release-Id` names the release that answered. The [deploy controller](../docs/deployment.md#where-the-files-come-from) reads it from the health check.
 
@@ -62,14 +67,15 @@ Every error has the form `{"error": {"code", "message"}}`. Choose what to tell t
 | Status | Code |
 | --- | --- |
 | 400 | `invalid_request`, `unexpected_input` |
-| 401 | `invalid_credentials` |
+| 401 | `invalid_credentials`. `not_signed_in`: only a signed-in player can do this. |
 | 403 | `invalid_csrf`, also for a request from another site. `wrong_password` |
 | 404, 405 | `not_found`, `method_not_allowed` |
-| 410 | `link_expired`: the link was already used, is too old or isn't complete |
+| 409 | `last_admin`: the only admin account can't be deleted. |
+| 410 | `link_expired`: the link was already used, is too old or isn't complete. For a new password, also if the password has changed since. |
 | 422 | `invalid_email`, `password_too_short` |
 | 429 | `too_many_attempts`. `Retry-After` says how many seconds to wait. |
 | 500 | `server_error` |
-| 503 | `accounts_disabled`, `unavailable` |
+| 503 | `accounts_disabled`. `unavailable`: the server or its database is away for a moment. Whoever was signed in stays signed in. |
 
 ## Accounts
 
@@ -85,9 +91,11 @@ Every error has the form `{"error": {"code", "message"}}`. Choose what to tell t
 | Password | At least 12 characters |
 | Sign-in attempts | 5 a minute for one email address and visitor, 25 a minute for one visitor |
 | Sign-ups | 5 an hour for one visitor. For one mailbox, 3 an hour and 10 a day are kept. |
-| Links | 25 tries a minute for one visitor, 5 passwords a minute for one link |
+| Requests for a new password | 5 an hour for one visitor. Changing the password while signed in counts too, because it also sends an email. For one address, 3 an hour and 10 a day are kept. |
+| A signed-in player's own password | 5 tries a minute for one player, in all browsers together |
+| Links | 25 tries a minute for one visitor, 5 passwords a minute for one link that confirms an address |
 | Emails | `EMAILS_PER_HOUR` for the whole site, 50 if it isn't set. Sign-ups can use four fifths of them. It isn't strict: at 50, almost 80 can leave within some hours. So set at most half of what the host allows. |
-| Session | Ends when the browser closes, or 12 hours after its last use |
+| Session | Ends when the browser closes, or 12 hours after its last use. One visitor can start 300 an hour, because each is a file. |
 
 A visitor is one IPv4 address, or one /64 network of IPv6 addresses. The counts go on after a new release.
 
@@ -101,33 +109,79 @@ php bin/console app:player:role player@example.test admin
 
 **Deleting a player, or changing their role or password, ends all their sessions at once.** A session only says who signed in, and the server reads that player again on every request.
 
-These parts are missing, so accounts must stay off on a host: a forgotten password, changing it, account deletion and export, and every screen for the player.
+These parts are missing, so accounts must stay off on a host: every screen for the player, and the text about privacy. [Its draft](../docs/privacy-draft.md) still has gaps. The owner's list, [Before accounts open](../docs/opening-accounts.md), has every step from here to there.
+
+### A forgotten password
+
+**The answer is the same for every address**, as for a sign-up. The request only adds an email to the table. `app:work` looks up the address, and deletes the request within about a minute if it has no account.
+
+**The arrival of a stranger's own emails can still give a hint.** The stranger asks for a link for themselves, three times for someone else, then for themselves again. If the other address has an account, three more emails leave in between, so the stranger's two arrive further apart. It isn't silent, because the owner of that address gets those three emails.
+
+**Nothing in the database can open an account.** No table holds the link. Its token has the player's ID and the time of the request, signed with `APP_SECRET` together with the present address and password. So it ends after an hour, and as soon as one of the two changes. That is also why it works only once, and why a new password ends every other link.
+
+- **After the change, the player gets a second email.** It says what to do if it was somebody else. The same email leaves if a signed-in player changes the password.
+- **Sign-ups can't use up a player's tries, or keep these emails waiting.** They have counts of their own, leave first, and can use the last fifth of an hour's emails.
+- **Only the exact address counts, unlike for sign-ups.** Nothing is sent to `pip+1@example.com` unless it has an account. If it counted as `pip@example.com`, a stranger could use up that player's tries, and no email would arrive.
+- **A stranger who knows the address can still use up its ten requests a day.** Its owner gets those ten links, but no other one until the next day. Without that limit, the stranger could fill the mailbox instead.
+
+### A player's own data
+
+Signed-in players can change their password, read everything that the server keeps about them, and delete it. **Each of these asks for the password again**, because someone else may be sitting at the computer. [OwnData.php](src/Account/OwnData.php) reads and deletes.
+
+**A new password signs out every other browser.** This one gets a new session, in case someone has a copy of its cookie.
+
+**The export is one JSON answer with plain names.** The page saves it as a file, with indents and a clear name. It leaves out the password's hash, which could only help someone to guess the password, and what the server notes for itself, such as how often it tried an email.
+
+**A deletion is at once and can't be undone.** The page has to say so first. No email follows. The address is free again, and a new account with it gets another ID. The bot in the player's browser stays, because the server never had it.
+
+**The only admin can't be deleted.** Only a command on the host makes an admin, so nobody could look after the players anymore. The answer is `last_admin`. Make someone else an admin first, or take the role back with `app:player:role`. If two admins go at the same moment, the second one stays. An admin page that deletes players has to use the same method.
+
+| Where the server keeps something about a player | What it holds | After the deletion |
+| --- | --- | --- |
+| Table `player` | ID, address, password hash, role, when the account began, and when the role last changed | Gone at once |
+| Table `sign_up` | Address, password hash and time of each sign-up that waits for this address, whoever made it | Gone at once |
+| Table `waiting_email` | Address, language, kind and times of each email that hasn't left yet | Gone at once. One that is leaving at that moment still arrives. |
+| Session files | The ID, role and times of the account, and a short checksum of the password hash. No address. | Every browser is signed out at once. A file can stay for about 13 hours. Its ID then leads to nobody. |
+| Counts of the limits | How often an address, a player or a visitor did something. The names are scrambled with `APP_SECRET`. | Gone after about two days |
+| Locks of the limits | Nothing. [Everyone shares a hundred empty files](src/Http/LimitLocks.php), so none is about a player. | They stay |
+
+**Some places are out of the server's reach.** [The text about privacy](../docs/privacy-draft.md) names them, and [the owner asks the host](../docs/opening-accounts.md#2-ask-the-host) how long it keeps each:
+
+- **Backups of the host** hold the database and the session files as they were on that day.
+- **The host's own logs** can name the address of each email that left, and the network address of each visitor.
+- **The mailbox of `MAIL_FROM`** gets the emails that come back. They name the address, so its owner has to empty it by hand.
+
+**A restored backup brings deleted players back**, and the server can't know who they were. Whoever restores one has to tell the players, so that they can delete their account again.
+
+**[OwnDataTest.php](tests/OwnDataTest.php) fails for every new table and column** until the export and the deletion cover it, or until the test says why the export leaves it out. Two lists there name every column: one says where the export shows it, the other why it doesn't. The test also gives one player a value in each column, deletes that player, then searches every column and every file for the ID and the address. A new table that points to `player` can go by itself, with `ON DELETE CASCADE`. Whoever changes what the table above says also changes the text about privacy.
 
 ### Emails
 
-**A request only adds an email to the table `waiting_email`. `app:work` sends it.** So a slow mail server holds up no visitor, and the time an answer takes doesn't tell whether an address has an account. While accounts are closed, the command only deletes old sign-ups. If something is wrong, it prints one line without an address, a link or a password, whatever the mail server said. `bin/local up` runs it every five seconds. On a host, [the control files](../docs/deployment.md#the-servers-job) start it every minute.
+**A request only adds an email to the table `waiting_email`. `app:work` sends it.** So a slow mail server holds up no visitor, and the time an answer takes doesn't tell whether an address has an account. While accounts are closed, the command only deletes [what is too old](#the-job). If something is wrong, it prints one line without an address, a link or a password, whatever the mail server said. `bin/local up` runs it every five seconds. On a host, [the control files](../docs/deployment.md#the-servers-job) start it every minute.
 
 [Letters.php](src/Email/Letters.php) holds every text, in English and French. They are plain text with one link.
 
-- **The link leads to `#/confirm/TOKEN` in the game.** The token holds the ID of the sign-up, signed with `APP_SECRET`, so nobody can read a working link in the database. It works once, for a day. Opening it changes nothing by itself, because mail scanners open links too.
-- **If the address already has an account, its email says so instead.** The sign-up then goes, because nobody could confirm it. Its text already offers a new password, so accounts can only open once that works. The page can't tell the difference, only the mailbox can.
+- **The link leads to `#/confirm/TOKEN` or `#/new-password/TOKEN` in the game.** The first token holds the ID of the sign-up, signed with `APP_SECRET`, so nobody can read a working link in the database. It works once, for a day. The second is [described above](#a-forgotten-password). Opening it changes nothing by itself, because mail scanners open links too.
+- **If the address already has an account, its email says so instead.** The sign-up then goes, because nobody could confirm it. It also says that the player can choose a new password in the game. The page can't tell the difference, only the mailbox can.
 - **The site's own address comes from the name of its folder**, as in [target.php](../scripts/o2switch/target.php). Never take the host name of a request, because its sender chooses it. Any other place needs `SITE_URL`.
-- **The last fifth of an hour's emails is for players who have an account**, such as for a new password. Otherwise false sign-ups could keep them out. Nothing uses it yet.
-- **A stranger can use up the ten emails that a mailbox gets in a day.** Its owner then gets no link until the next day. Without that limit, the stranger could fill the mailbox instead.
+- **The last fifth of an hour's emails is for players who have an account**, such as for a new password. Otherwise false sign-ups could keep them out.
+- **A stranger can use up the ten emails for sign-ups that a mailbox gets in a day.** Its owner then can't sign up until the next day. Without that limit, the stranger could fill the mailbox instead. Links for a new password have [a count of their own](#a-forgotten-password), also ten a day, and each new password sends one more email.
 - **About eight visitors can use up an hour's emails for sign-ups.** New players then wait for theirs until the next hour. The addresses often needn't even work, because many mail servers take an email first and send it back later.
+- **About five visitors with nine accounts between them can use up all 50 emails of an hour**, the players' fifth too. Each request can send a link, and then the email about the change. A player who asks in that hour may get no link, and has to ask again. All of a visitor's requests already count together, whatever the address. Keeping a share for players who had no email that day would only cost the strangers a few more accounts. A higher `EMAILS_PER_HOUR` helps, if the host allows it.
 
 No failure repeats an email without end:
 
 | What happened | What the server does |
 | --- | --- |
-| It can't connect, or the mail server refuses the sign-in or `MAIL_FROM` | Every email waits, and keeps its place. |
-| The mail server refuses this email, or the connection breaks before it has all of it. So the email hasn't arrived. | It tries again after 1, 5, 30 and 120 minutes, then every two hours. The email goes with its sign-up, after a day. |
-| It refuses five recipients in a row | The run ends. The others keep their place until the next one, a minute later. |
+| It can't connect, or the mail server refuses the sign-in or `MAIL_FROM` | Every email waits, and keeps its place. One that is too old still goes: a link for a new password after an hour, the email about a changed password after a day, and a sign-up with its email after a day. |
+| The mail server refuses this email, or the connection breaks before it has all of it. So the email hasn't arrived. | It tries again after 1, 5, 30 and 120 minutes, then every two hours. It goes at the same age as above. |
+| It refuses five recipients in a row, or the connection breaks | The others keep their place until the next run, a minute later. This ends only the turn of the players or that of the sign-ups, never both. |
+| It gives no answer for ten seconds, or for a minute at the end of an email | The connection counts as broken. No run starts an email after 30 seconds, so after a whole minute the sign-ups wait for the next run. |
 | The connection or the command stops at the end of the email, so it may have arrived | It sends the email once more, after ten minutes at the earliest. Never a third time. The `Message-ID` stays the same, so a mailbox can tell. |
 
 **A refusal never deletes an email, whatever its number.** It can mean that the address is wrong, but also that the host has stopped the whole mail account. Nobody would get the lost emails back.
 
-**A few false sign-ups can't stop the others.** An email that was refused comes after all that weren't, and among equals the one that has waited longest comes first. So each false address takes one of the five places in a run once, before anyone who signed up after it. Many mail servers look at the sender only once they know a recipient. If one refuses an email, the server therefore asks it about `MAIL_FROM` too. If it refuses that as well and has taken nothing in this run, the email waits for ten minutes and keeps its place.
+**A few false sign-ups can't stop the others.** Players come before sign-ups. In each group, an email that was refused comes after all that weren't, and among equals the one that has waited longest comes first. So each false address takes one of the five places in a run once, before anyone who signed up after it. Many mail servers look at the sender only once they know a recipient. If one refuses an email, the server therefore asks it about `MAIL_FROM` too. If it refuses that as well and has taken nothing in this run, the email waits for ten minutes and keeps its place.
 
 The server notes each try before it sends, so this also holds if the computer is switched off in between. Only an email that has arrived, or may have, counts for `EMAILS_PER_HOUR`. Otherwise two visitors could stop every sign-up with addresses that don't exist.
 
@@ -136,23 +190,33 @@ The server notes each try before it sends, so this also holds if the computer is
 `app:work` runs every minute, one run at a time. This is what it does, in this order:
 
 1. It notes that it runs, in `shared/server/job`. `app:check` reads that note and says whether the job runs. If the note can't be written, the disk may be full. The limits couldn't count then, so no email leaves.
-2. It deletes sign-ups that are older than a day, and once an hour the counts and sessions that have ended, and files that a stopped run has left behind. All of these are about players or visitors, so they go while accounts are closed too.
+2. It deletes sign-ups that are older than a day, and emails about passwords that are no longer of use. Once an hour, it also deletes the counts and sessions that have ended, and files that a stopped run has left behind. All of these are about players or visitors, so they go while accounts are closed too.
 3. If accounts are open, it sends the emails.
 
-No answer of the database may take longer than ten seconds. The host stops a run after 110 seconds, so two runs never have the same email. `app:check` also warns about emails that wait for more than an hour.
+No answer of the database may take longer than ten seconds. The host stops a run after 110 seconds, so two runs never have the same email. `app:check` also warns about emails that wait for more than an hour, and about links for a new password after 15 minutes, because they go after an hour.
+
+An earlier release leaves emails of a kind that it doesn't know. After a rollback to one from before the links for a new password, `app:check` can warn about them although `logs/job.log` says nothing. Nothing is wrong then, and the newer release sends or deletes them.
 
 **The control files look for `src/Command/WorkCommand.php` in the release that is online.** Don't move or rename it. A release without this file has no job.
 
-### The page behind the link
+### The pages behind the links
 
-It comes later, with the other screens. Until then, the game shows its start page for this address and drops the token. The page has to:
+They come later, with the other screens. Until then, the game shows its start page for these addresses and drops the token. **Both pages have to remove the token from the address at once**, with `router.replace`, before they load or ask for anything. Otherwise the link stays in the browser's history. Keep the token in memory only.
 
-1. **Remove the token from the address at once**, with `router.replace`, before it loads or asks for anything. Otherwise the link stays in the browser's history. Keep the token in memory only.
-2. Ask for the password that the player chose for this sign-up. Say so, because someone who signed up twice has two.
-3. Get the session first, for its `csrfToken`, then send the token and the password together. The player is then signed in. Whoever was signed in before in this browser is signed out.
-4. Tell these answers apart. After `wrong_password`, ask again. After `link_expired`, offer to sign in or to sign up again. After `too_many_attempts`, say how long to wait.
+The page that confirms an address, `#/confirm/TOKEN`:
 
-After a sign-up, the game can only say that an email is on its way. It never knows whether the address already has an account.
+1. Ask for the password that the player chose for this sign-up. Say so, because someone who signed up twice has two.
+2. Get the session first, for its `csrfToken`, then send the token and the password together. The player is then signed in. Whoever was signed in before in this browser is signed out.
+3. Tell these answers apart. After `wrong_password`, ask again. After `link_expired`, offer to sign in or to sign up again. After `too_many_attempts`, say how long to wait.
+
+The page for a new password, `#/new-password/TOKEN`:
+
+1. Ask for a new password of at least 12 characters. The page can't say whose it is, because it never learns the address.
+2. Get the session first, for its `csrfToken`, then send the token, the password and the language together.
+3. After `changed`, say that the player is now signed out everywhere, and offer to sign in. Get the session again before that, because this browser may have been signed in too.
+4. Tell these answers apart. After `password_too_short`, ask again. The link still works. After `link_expired`, offer to ask for another link. After `too_many_attempts`, say how long to wait.
+
+After a sign-up, the game can only say that an email is on its way. After a request for a new password, it can only say that one is on its way if the address has an account. It never knows more, and must not guess.
 
 ### Room for the admin section
 
@@ -199,7 +263,7 @@ If you add a setting, give it a line in `.env.example` and a safe default in [.e
 
 A release changes the database just before it goes online, and nothing ever changes it back. Every migration therefore keeps three rules:
 
-- **Earlier releases still work.** The host keeps three, and its owner can go back to any of them. Add a table, or a column that has a default or may be empty. Don't rename, remove or tighten anything that one of those three uses. Wait until they are gone. If a new table points to `player`, give it an `ON DELETE` rule, because older code would otherwise fail to delete that player. Older code can also fail on a new value in a column that it reads, such as another role.
+- **Earlier releases still work.** The host keeps three, and its owner can go back to any of them. Add a table, or a column that has a default or may be empty. Don't rename, remove or tighten anything that one of those three uses. Wait until they are gone. If a new table points to `player`, give it an `ON DELETE` rule, because older code would otherwise fail to delete that player. [Everything about a player has to go with them](#a-players-own-data). Older code can also fail on a new value in a column that it reads, such as another role.
 - **It makes one change, and that can run again.** MariaDB can't undo a change to a table. If a release stops before Doctrine notes that a migration ran, the next try runs it again. Use `IF NOT EXISTS` and `IF EXISTS`, so that it skips what is already done. An `INSERT` or `UPDATE` must give the same result the second time.
 - **It never changes after a release.** Each database runs a migration once. A corrected `CREATE TABLE IF NOT EXISTS` would do nothing where the table is already there, and nobody would notice. Add a new migration instead. The [publisher](../scripts/publish-artifact.sh) refuses a changed one. **One that has never worked anywhere is the exception.** It would run first each time and stop all later ones. Delete it, and add it corrected under a new name. It may have stopped halfway on preprod, so the new one has to go on from there.
 
@@ -211,7 +275,7 @@ If a migration fails on the host, `logs/cron.log` names the file with the detail
 
 [public/.htaccess](public/.htaccess) sends only `/api/` to PHP. Apache answers everything else, so the game loads even when PHP or the database is away. The file repeats [the static site's rules](../site/.htaccess), and the tests fail if the two differ.
 
-Errors go to `var/error.log`, outside the public folder. A visitor never sees PHP's own error page, with one exception below. Sessions and the counts of the limits are in the site's `shared/server/`, so they outlive a release. [Site.php](src/Site.php) finds that folder by itself. The server counts time in UTC, whatever the host's clock says.
+Errors go to `var/error.log`, outside the public folder. A visitor never sees PHP's own error page, with one exception below. Sessions, the counts of the limits and their locks are in the site's `shared/server/`, so they outlive a release. [Site.php](src/Site.php) finds that folder by itself. The server counts time in UTC, whatever the host's clock says.
 
 - **The secret cave has a place outside the web folder.** Release 6 can keep it in `shared/challenge/`, beside `.env.local`. Only the site's own account can open `shared/`, no web address leads there, and it's in no release and no Git branch. It must never go into the repository, a release, a log or an answer to a player.
 - **If the host forces `display_errors` on, the server doesn't start.** It switches that off itself, but `php_admin_value` overrules it, and PHP would then show a file path when memory runs out. The release goes back by itself, and its details name the setting.

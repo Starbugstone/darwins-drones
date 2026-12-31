@@ -4,6 +4,8 @@
 # owner's lists in docs/deployment.md, step by step. The rest is what can go wrong afterwards.
 # Both switches are on here. Nothing leaves this computer.
 # Usage: server-site-test.sh SERVER_TAR     (from scripts/build-server.sh)
+# It starts with the server that preprod has at that moment. After a merge, that is another one, so what passes today can
+# fail then. With FIRST_SERVER=own in front, it starts with SERVER_TAR instead, as it will after the merge.
 # Needs Git, PHP and Docker. It reads preprod's present artifact and two old commits from origin.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -33,6 +35,7 @@ mkdir "$work/installed"
 git -C "$real" archive "$installed:scripts/o2switch" | tar -xf - -C "$work/installed"
 git -C "$real" fetch -q --no-tags --depth=1 --no-filter origin refs/heads/deploy-preprod
 preprod_server=$(git -C "$real" rev-parse --verify --quiet FETCH_HEAD:server || true)
+[[ "${FIRST_SERVER:-preprod}" != own ]] || preprod_server=''
 export GIT_ALLOW_PROTOCOL=file
 
 # CI's side.
@@ -75,6 +78,7 @@ control() { on_host "$php_of_host" "$root/control/deploy.php" "$root/control/con
 cron() {
   on_host bash "$root/control/run.sh" "$php_of_host" poll > "$work/cron.txt" 2>&1 || { tail -n 20 "$root"/logs/*.log; fail "the cron job failed: $(cat "$work/cron.txt")"; }
   [[ ! -s "$work/cron.txt" ]] || fail "cron would mail this to the owner: $(cat "$work/cron.txt")"
+  mail_arrives || fail 'an email did not arrive'
 }
 said() { tr -s '[:space:]' ' ' < "$work/said.txt" | grep -qF -- "$1" || { cat "$work/said.txt"; fail "expected it to say: $1"; }; }
 must() { control "$@" || { cat "$work/said.txt"; tail -n 40 "$root"/logs/*.log; fail "$* failed"; }; }
@@ -131,13 +135,37 @@ healthy() {
 player() { on_host sh -c 'cd "$1" && shift && exec php -d display_errors=stderr "$@"' _ "$root/current" "$PWD/tests/o2switch/player.php" "$1" "$host_address" "${@:2}"; }
 comes_back() { player sign-in "${account[@]}" || fail "$1: the player can't sign in"; }
 mailbox="$work/mail.pem.box"
-emails_to() { grep -ac "^To: $1" "$mailbox" || true; }
+emails_to() { mail_arrives || return; grep -ac "^To: $1" "$mailbox" || true; }
 # sign_up NAME: the array NAME gets the address and the password.
 sign_up() {
   local -n them=$1
   read -r -a them < <(player sign-up)
   [[ ${#them[@]} == 2 ]] || fail 'nobody could sign up'
   addresses+=(-e "${them[0]}")
+}
+# forgets NAME: this player gets a new password by email, and the array NAME too.
+forgets() {
+  local -n whose=$1
+  local old=${whose[1]}
+  player ask "${whose[@]}" || fail 'nobody could ask for a new password'
+  cron
+  whose[1]=$(random)
+  player new-password "${whose[@]}" "$mailbox" || fail 'the link for a new password must work'
+  if player sign-in "${whose[0]}" "$old" > /dev/null 2>&1; then fail 'the old password must not work anymore'; fi
+}
+# leaves NAME: this player deletes the account. Nothing on the host may name them afterwards, and no email follows.
+leaves() {
+  local -n gone=$1
+  local sent table column
+  sent=$(emails_to "${gone[0]}")
+  player leave "${gone[@]}" || fail 'a player must be able to delete the account'
+  for table in player.email sign_up.email waiting_email.recipient; do
+    column=${table#*.} table=${table%.*}
+    [[ $(host_sql "$database" -e "SELECT COUNT(*) FROM $table WHERE $column = '${gone[0]}'") == 0 ]] || fail "$table still names a deleted player"
+  done
+  if grep -rlF -e "${gone[0]}" "$root/shared"; then fail 'this file still names a deleted player'; fi
+  cron
+  [[ $(emails_to "${gone[0]}") == "$sent" ]] || fail 'a deleted player must get no email'
 }
 account=() newcomer=() neighbour=() another=() patient=() addresses=()
 
@@ -195,7 +223,7 @@ if [[ -n "$preprod_server" ]]; then
   git -C "$origin" update-ref refs/heads/deploy-preprod "$(git -C "$origin" commit-tree "$tree" -p deploy-preprod -m 'The server that preprod has')"
   echo 'The first release has the server that preprod has now.'
 else
-  echo "Preprod has no server yet, so this commit's own is also the first one."
+  echo "This commit's own server is also the first one."
 fi
 must retry
 [[ "$(tail -n 1 "$work/said.txt")" == "Deployed $(online)" ]] || fail 'its last line must say that it is online'
@@ -221,6 +249,8 @@ fill_in "$settings" MAIL_HOST localhost
 fill_in "$settings" MAIL_PASSWORD "$mail_password"
 sign_up account
 on_host env -C "$root/current" php bin/console app:work > /dev/null 2>&1 || true # The oldest server has no such command.
+rm -f "$root/shared/server/job" # A newer server notes that it ran. Here only the control files count, and these don't start it.
+mail_arrives || fail 'an email did not arrive'
 player confirm "${account[@]}" "$mailbox" || fail 'nobody could confirm the address'
 fill_in "$settings" ACCOUNTS_ENABLED 0
 
@@ -307,6 +337,10 @@ host_sql "$database" -e 'UPDATE waiting_email SET next_try_at = next_try_at - IN
 cron
 [[ $(emails_to "${newcomer[0]}")$(emails_to "${neighbour[0]}") == 11 ]] || fail 'the job must send both emails'
 player confirm "${newcomer[@]}" "$mailbox" || fail 'the link in the email must work'
+forgets newcomer
+cron
+grep -aq "^Subject: Your Darwin's Drones password has changed" "$mailbox" || fail 'the player must hear about the new password'
+done_with 'a player confirms the address, forgets the password and gets a new one, through a real Exim'
 while [[ ! -e "$work/enough" ]]; do on_host bash "$root/control/run.sh" "$php_of_host" job; done > "$work/jobs.txt" 2>&1 & jobs=$!
 
 mkdir "$work/server"
@@ -334,7 +368,7 @@ said '"status": "failed"'
 said 'The server part failed while changing the database' # It tries once more, so the owner sees why.
 comes_back 'after a failed change'
 sign_up another
-for _ in {1..50}; do [[ $(emails_to "${another[0]}") == 0 ]] || break; sleep 0.2; done
+for _ in {1..50}; do arrived=$(emails_to "${another[0]}") || fail 'an email did not arrive'; [[ "$arrived" == 0 ]] || break; sleep 0.2; done
 player confirm "${another[@]}" "$mailbox" || fail 'the job must go on after a failed release'
 rm "$work/server/migrations/Version20991231000000.php"
 migration 20991231000001 'CREATE TABLE IF NOT EXISTS later (id INT PRIMARY KEY)' 'ALTER TABLE player ADD COLUMN IF NOT EXISTS later INT DEFAULT NULL'
@@ -367,11 +401,11 @@ touch "$work/enough"
 wait "$jobs"
 [[ ! -s "$work/jobs.txt" ]] || fail "cron would mail this to the owner: $(cat "$work/jobs.txt")"
 [[ ! -s "$root/logs/job.log" ]] || { cat "$root/logs/job.log"; fail 'no job may fail because of a release'; }
-for who in "${newcomer[0]}" "${neighbour[0]}" "${another[0]}"; do [[ $(emails_to "$who") == 1 ]] || fail 'each player must get one email'; done
+[[ $(emails_to "${newcomer[0]}")$(emails_to "${neighbour[0]}")$(emails_to "${another[0]}") == 311 ]] || fail 'each player must get each email once'
 done_with 'the job runs during releases, a failed one and two rollbacks, and sends each email once'
 
 # The Terminal closes while a release is being built. Nothing tries that one again by itself.
-# Until now, the oldest server is online, and it knows neither emails nor the job.
+# Until now, the first server is online. An old one knows neither emails nor the job.
 before=$(online)
 # shellcheck disable=SC2016 # The host's shell expands these.
 on_host sh -c 'echo $$ > "$1" && shift && exec "$@"' _ "$work/pid.txt" "$php_of_host" "$root/control/deploy.php" "$root/control/config.json" retry > /dev/null 2>&1 & closed=$!
@@ -394,7 +428,7 @@ sign_up patient
 ship 'While a job hangs' "$archive"
 cron & polls=$!
 for _ in {1..300}; do [[ "$(online)" == "$before" ]] || break; sleep 0.2; done
-for _ in {1..50}; do [[ $(emails_to "${patient[0]}") == 0 ]] || break; sleep 0.2; done
+for _ in {1..50}; do arrived=$(emails_to "${patient[0]}") || fail 'an email did not arrive'; [[ "$arrived" == 0 ]] || break; sleep 0.2; done
 for _ in {1..20}; do [[ $(tail -n 1 "$root/logs/cron.log") != Deployed* ]] || break; sleep 0.5; done
 healthy 'a release while a job hangs'
 must rollback "$before"
@@ -444,6 +478,8 @@ paste_in GOOD
 said "Deployed $(online)"
 newest=$(online)
 healthy 'the release that waited'
+leaves another
+done_with 'a player changes the password, reads everything about the account, and deletes it'
 
 # The game never waits for the server.
 unwell() {
@@ -530,6 +566,8 @@ grep -qi '^server: LiteSpeed' <(get --head "$(host_base)/") || fail 'this is not
 answers | diff "$work/apache.txt" - || fail 'LiteSpeed answers differently'
 healthy LiteSpeed
 comes_back LiteSpeed
+forgets patient
+leaves patient
 for release in "${older:?No other release with the server is left}" "$newest"; do
   must rollback "$release"
   healthy 'another release on LiteSpeed'

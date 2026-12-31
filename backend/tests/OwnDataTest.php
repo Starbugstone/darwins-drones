@@ -1,0 +1,401 @@
+<?php
+
+namespace App\Tests;
+
+use PHPUnit\Framework\Attributes\TestWith;
+use Symfony\Component\Uid\Uuid;
+
+/** What players can do with their own account: change the password, read everything about them, and delete it all. */
+final class OwnDataTest extends EmailTestCase
+{
+    protected const DATABASE = 'own_data';
+    protected const WEB_PORT = 8400;
+    /** These hold nothing about players: the site's name, and the changes to the database that have run. */
+    private const NOT_ABOUT_PLAYERS = ['site', 'doctrine_migration_versions'];
+    /** Every column is in one of these two lists. This one says where the export shows it. */
+    private const EXPORTED = [
+        'player.id' => 'account.id',
+        'player.email' => 'account.email',
+        'player.role' => 'account.role',
+        'player.role_changed_at' => 'account.roleChangedAt',
+        'player.created_at' => 'account.createdAt',
+        'sign_up.email' => 'account.email',
+        'sign_up.created_at' => 'signUps.createdAt',
+        'waiting_email.recipient' => 'account.email',
+        'waiting_email.kind' => 'waitingEmails.kind',
+        'waiting_email.lang' => 'waitingEmails.lang',
+        'waiting_email.created_at' => 'waitingEmails.createdAt',
+    ];
+    /** And this one says why the export leaves it out. */
+    private const NOT_EXPORTED = [
+        'player.password' => 'A hash. The player knows the password, and nobody else should have a hash to guess it from.',
+        'sign_up.password' => 'The same. It can also be the password of a stranger who typed this address.',
+        'sign_up.id' => 'A working link is made from it.',
+        'waiting_email.id' => 'It only tells two emails apart.',
+        'waiting_email.sign_up_id' => 'See sign_up.id.',
+        'waiting_email.next_try_at' => 'How far the server has got with this email. It says nothing about the player.',
+        'waiting_email.refusals' => 'The same.',
+        'waiting_email.unfinished' => 'The same.',
+    ];
+
+    #[TestWith(['en', "Your Darwin's Drones password has changed"])]
+    #[TestWith(['fr', "Votre mot de passe Darwin's Drones a changé"])]
+    public function testAPlayerChangesThePasswordAndStaysSignedInOnlyHere(string $lang, string $warning): void
+    {
+        [$player, $other] = [self::player(), self::player()];
+        $phone = self::onAnotherDevice($player);
+        self::visitor()->askNewPassword(['email' => $player->email]);
+        self::work();
+        $emails = self::emailsTo($player);
+        $link = self::link(end($emails), 'new-password');
+        [$cookie, $token] = [$player->sessionId(), $player->token];
+
+        $new = 'a new one '.bin2hex(random_bytes(8));
+        self::assertSame('422 password_too_short', $player->changePassword('too short')->outcome());
+        self::assertSame($player->token, $token);
+        $reply = $player->changePassword($new, lang: $lang);
+        self::assertSame([200, $player->email], [$reply->status, $reply->data['user']['email'] ?? null], $reply->body);
+        self::assertSame($reply->data['user'], $player->session()->data['user'], 'This browser stays signed in.');
+        self::assertNotSame($token, $player->token, 'A tab from before has to look again.');
+        self::assertNull($phone->session()->data['user']);
+        self::assertNull(self::user($cookie), 'Nor does a copy of the old cookie work.');
+        self::assertNotNull($other->session()->data['user'], 'Another player stays signed in.');
+
+        self::assertSame('410 link_expired', self::visitor()->newPassword($link, 'by the older link')->outcome());
+        self::assertSame('401 invalid_credentials', $phone->signIn()->outcome());
+        $phone->password = $new;
+        self::assertSame(200, $phone->signIn()->status);
+
+        self::assertSame('', self::work());
+        self::assertCount(\count($emails) + 1, self::emailsTo($player));
+        self::assertSame($warning, self::emailsTo($player)[\count($emails)]['subject']);
+    }
+
+    /** Both had the right password when they came. Only the first one counts. */
+    public function testOfTwoChangesAtTheSameMomentOneCounts(): void
+    {
+        $player = self::player();
+        $first = self::meanwhile("UPDATE player SET password = 'changed' WHERE email = '$player->email'");
+        self::assertSame('403 wrong_password', $player->changePassword('a new password')->outcome());
+        self::assertSame(0, proc_close($first));
+        self::assertNull($player->session()->data['user']);
+        self::assertSame(0, self::rows('waiting_email'));
+    }
+
+    /** Each change sends an email. So one visitor with a few accounts could use up what the whole site may send. */
+    public function testAVisitorCanOnlyGetFiveEmailsAnHourLikeThis(): void
+    {
+        [$player, $other] = [self::player(), self::player()];
+        for ($i = 0; $i < 3; ++$i) {
+            self::assertSame(202, $player->askNewPassword(['email' => $other->email])->status);
+        }
+        foreach (['the second one', 'the third one'] as $new) {
+            self::assertSame(200, $player->changePassword($new)->status);
+            $player->password = $new;
+        }
+        $reply = $player->changePassword('the fourth one');
+        self::assertSame('429 too_many_attempts', $reply->outcome());
+        self::assertGreaterThan(60, (int) $reply->headers['retry-after'][0], 'It is not the limit for guesses.');
+        self::assertSame('429 too_many_attempts', $player->askNewPassword()->outcome());
+        self::assertSame(200, $player->signIn()->status, 'The password stays the same.');
+        self::assertSame(200, self::onAnotherDevice($player)->changePassword('the fourth one')->status);
+    }
+
+    /** Someone may sit down at a computer on which a player is still signed in. */
+    public function testEveryActionNeedsASignedInPlayerAndThePassword(): void
+    {
+        [$player, $other] = [self::player(), self::player()];
+        $actions = [
+            static fn (Browser $browser, ?string $password = null) => $browser->changePassword('a new password', $password)->outcome(),
+            static fn (Browser $browser, ?string $password = null) => $browser->export($password)->outcome(),
+            static fn (Browser $browser, ?string $password = null) => $browser->deleteAccount($password)->outcome(),
+        ];
+        $everyone = self::everything();
+        $visitor = self::visitor();
+        [$visitor->email, $visitor->password] = [$player->email, $player->password];
+        foreach ($actions as $action) {
+            self::assertSame('401 not_signed_in', $action($visitor), 'Knowing the password is not enough here.');
+            self::assertSame('403 wrong_password', $action($player, $other->password));
+        }
+        $token = $player->token;
+        $player->token = 'another one';
+        foreach ($actions as $action) {
+            self::assertSame('403 invalid_csrf', $action($player));
+        }
+        $player->token = $token;
+        self::assertSame($everyone, self::everything(), 'Nothing has changed.');
+
+        // Three tries are gone. Every action and every device counts for the same player.
+        $phone = self::onAnotherDevice($player);
+        self::assertSame('403 wrong_password', $phone->export('')->outcome());
+        self::assertSame(200, $phone->export()->status);
+        foreach ($actions as $action) {
+            self::assertSame('429 too_many_attempts', $action($player));
+        }
+        self::assertSame(200, $other->export()->status, 'Another player can go on.');
+    }
+
+    /** Fails for a new table or column, until someone has decided about it. */
+    public function testTheExportHoldsEverything(): void
+    {
+        $player = self::withSomethingEverywhere();
+        $reply = $player->export();
+        self::assertSame(200, $reply->status, $reply->body);
+        self::assertSame(['exportedAt', 'account', 'signUps', 'waitingEmails'], array_keys($reply->data));
+        self::assertEqualsWithDelta(time(), strtotime($reply->data['exportedAt']), 60);
+        self::assertSame(['account.role' => 'admin', 'signUps' => 1, 'waitingEmails' => ['new_password', 'password_changed', 'sign_up']], [
+            'account.role' => $reply->data['account']['role'],
+            'signUps' => \count($reply->data['signUps']),
+            'waitingEmails' => array_column($reply->data['waitingEmails'], 'kind'),
+        ]);
+
+        $columns = [];
+        foreach (self::about($player) as $table => $rows) {
+            self::assertNotSame([], $rows, "Fill the table $table in withSomethingEverywhere().");
+            foreach (array_keys($rows[0]) as $column) {
+                $columns["$table.$column"] = array_values(array_unique(array_map(self::asExported(...), array_filter(array_column($rows, $column), \is_string(...)))));
+                self::assertNotSame([], $columns["$table.$column"], "Fill $table.$column in withSomethingEverywhere().");
+            }
+        }
+        self::assertEqualsCanonicalizing([...array_keys(self::EXPORTED), ...array_keys(self::NOT_EXPORTED)], array_keys($columns), 'Add each new column to OwnData::export() and to EXPORTED, or say in NOT_EXPORTED why not.');
+        foreach (self::EXPORTED as $column => $place) {
+            [$part, $name] = explode('.', $place);
+            $shown = array_column('account' === $part ? [$reply->data[$part]] : $reply->data[$part], $name);
+            self::assertEqualsCanonicalizing($columns[$column], array_values(array_unique($shown)), "$column is not in $place.");
+        }
+        foreach (array_keys(self::NOT_EXPORTED) as $column) {
+            foreach ($columns[$column] as $value) {
+                self::assertStringNotContainsString('"'.$value.'"', $reply->body, "$column is in the export.");
+            }
+        }
+        self::assertStringNotContainsString('$2y$', $reply->body);
+    }
+
+    /** Searches every column of every table and every file of the site, so it also finds what a later table forgets. */
+    public function testADeletedAccountLeavesNothing(): void
+    {
+        $other = self::player();
+        $player = self::withSomethingEverywhere();
+        $other->askNewPassword();
+        self::sql("UPDATE player SET role = 'player' WHERE email = '$player->email'"); // The only admin has to stay.
+        $player->signIn();
+        $phone = self::onAnotherDevice($player);
+        $id = $player->session()->data['user']['id'];
+        $others = self::about($player, false);
+        self::assertSame([], self::filesWith($player->email), 'Not even now. A session file can stay for some hours.');
+        $sessions = static fn (Browser ...$browsers) => array_map(static fn (Browser $browser) => self::$site.'/shared/server/sessions/sess_'.$browser->sessionId(), $browsers);
+        self::assertEqualsCanonicalizing($sessions($player, $phone), self::filesWith($id), 'Only a session names the player.');
+
+        $cookie = $player->sessionId();
+        $reply = $player->deleteAccount();
+        self::assertSame([200, null], [$reply->status, $reply->data['user']], $reply->body);
+        self::assertSame($others, self::everything(), 'Everything of the player is gone, and nothing else.');
+        self::assertSame([], self::filesWith($player->email));
+        self::assertSame($sessions($phone), self::filesWith($id), 'Cleanup deletes this one after some hours, if the phone never comes back.');
+        self::assertSame([null, null, null], [$player->session()->data['user'], $phone->session()->data['user'], self::user($cookie)]);
+        self::assertSame([], self::filesWith($id));
+        self::assertSame('401 not_signed_in', $phone->export()->outcome());
+        self::assertSame('401 invalid_credentials', $player->signIn()->outcome());
+        $sent = \count(self::emailsTo($player));
+        self::assertSame('', self::work());
+        self::assertCount($sent, self::emailsTo($player), 'No email follows.');
+
+        $player->signUp();
+        self::work();
+        $emails = self::emailsTo($player);
+        self::assertSame(200, $player->confirmLink(self::link(end($emails)))->status, 'The address is free again.');
+        self::assertNotSame($id, $player->session()->data['user']['id']);
+    }
+
+    /** The emails have no index for the address, so a careless DELETE waits for those of everyone else, or the other way round. */
+    public function testADeletionDoesNotTouchTheEmailsOfOthers(): void
+    {
+        [$player, $other] = [self::player(), self::player()];
+        self::assertSame([202, 202], [$other->askNewPassword()->status, $player->askNewPassword()->status]);
+        $job = self::database();
+        $id = $job->query("SELECT HEX(id) FROM own_data.waiting_email WHERE recipient = '$other->email'")->fetchColumn();
+        $job->beginTransaction();
+        self::assertSame(1, $job->exec("UPDATE own_data.waiting_email SET refusals = refusals + 1 WHERE id = UNHEX('$id')"));
+        self::assertSame('200', $player->deleteAccount()->outcome(), 'It had to wait for the email of another player.');
+        $job->commit();
+        self::assertSame([[1, 0]], self::waiting());
+    }
+
+    /** Only a command on the host makes an admin, so nobody could look after the players without one. */
+    public function testTheOnlyAdminStays(): void
+    {
+        self::database()->exec("UPDATE own_data.player SET role = 'player'"); // Another test may have left one.
+        [$first, $second] = [self::player(), self::player()];
+        foreach ([$first, $second] as $admin) {
+            self::assertSame(0, self::console('one', "app:player:role $admin->email admin")[0]);
+            $admin->signIn();
+        }
+        self::assertSame(200, $first->deleteAccount()->status, 'There is another one.');
+        self::assertSame('409 last_admin', $second->deleteAccount()->outcome());
+        self::assertSame($second->email, $second->session()->data['user']['email'] ?? null);
+
+        $third = self::player();
+        self::assertSame(0, self::console('one', "app:player:role $third->email admin")[0]);
+        $leaves = self::meanwhile("DELETE FROM player WHERE email = '$third->email'");
+        self::assertSame('409 last_admin', $second->deleteAccount()->outcome());
+        self::assertSame(0, proc_close($leaves));
+        self::assertSame([$second->email], self::database()->query("SELECT email FROM own_data.player WHERE role = 'admin'")->fetchAll(\PDO::FETCH_COLUMN));
+
+        self::assertSame(0, self::console('one', "app:player:role $second->email player")[0]);
+        $second->signIn();
+        self::assertSame(200, $second->deleteAccount()->status, 'Whoever gives up the role on the host can go.');
+    }
+
+    /** Each new session is a file. A visitor who already has one never notices. */
+    public function testOneVisitorCannotFillTheDiskWithSessions(): void
+    {
+        $visitor = new Browser($network = Browser::network(), self::address('one')); // This is the first of the twenty.
+        $sessions = static fn () => \count(glob(self::$site.'/shared/server/sessions/sess_*'));
+        $before = $sessions();
+        // Half of them come with a cookie that nobody gave them.
+        $new = static fn (int $i) => Reply::from(curl_init('http://'.self::address('one').'/api/session'), [\CURLOPT_INTERFACE => $network] + ($i % 2 ? [\CURLOPT_COOKIE => '__Host-dd_session='.bin2hex(random_bytes(16))] : []))->outcome();
+        self::assertSame(array_fill(0, 19, '200') + array_fill(19, 3, '429 too_many_attempts'), array_map($new, range(0, 21)));
+        self::assertSame($before + 19, $sessions());
+        self::assertSame(200, $visitor->session()->status);
+        self::assertSame(202, $visitor->signUp()->status);
+        self::assertSame(200, self::visitor()->session()->status);
+    }
+
+    /** The second one waits for the session's file. By then, the first one has deleted it. */
+    public function testSigningOutTwiceAtTheSameMomentLeavesNoFile(): void
+    {
+        $player = self::player();
+        $sessions = self::$site.'/shared/server/sessions/sess_';
+        $before = glob("$sessions*");
+        $file = $sessions.$player->sessionId();
+        $first = proc_open(['php', '-r', <<<'PHP'
+            flock($session = fopen($argv[1], 'r+'), LOCK_EX);
+            echo "started\n";
+            $waits = '/-> FLOCK .*:'.fstat($session)['ino'].' /';
+            for ($i = 0; $i < 5000 && !preg_match($waits, file_get_contents('/proc/locks')); ++$i) {
+                usleep(1000);
+            }
+            unlink($argv[1]);
+            exit($i < 5000 ? 0 : 1);
+            PHP, $file], [1 => ['pipe', 'w']], $pipes);
+        self::assertSame("started\n", fgets($pipes[1]));
+        self::assertSame('403 invalid_csrf', $player->signOut()->outcome(), 'The session is over.');
+        self::assertSame(0, proc_close($first), 'The second one did not wait.');
+        self::assertSame(array_values(array_diff($before, [$file])), glob("$sessions*"));
+    }
+
+    /** Each limit locks its count. With a file for each player and visitor, these would stay for good. */
+    public function testTheLocksOfTheLimitsNameNobody(): void
+    {
+        $elsewhere = glob(sys_get_temp_dir().'/sf.*');
+        for ($i = 0; $i < 3; ++$i) {
+            self::assertSame(200, self::player()->export()->status);
+        }
+        $locks = glob(self::$site.'/shared/server/locks/*');
+        self::assertNotSame([], $locks);
+        self::assertSame([], preg_grep('~/sf\.\d\d?\.[\w+-]{7}\.lock$~D', $locks, \PREG_GREP_INVERT), 'Everyone shares a hundred files.');
+        self::assertSame(0, array_sum(array_map(filesize(...), $locks)));
+        self::assertSame($elsewhere, glob(sys_get_temp_dir().'/sf.*'));
+    }
+
+    /** Symfony signs out whoever it can't read again. */
+    public function testAPlayerStaysSignedInWhileTheDatabaseIsAway(): void
+    {
+        $player = self::player();
+        self::fillIn(['DATABASE_HOST' => '127.0.0.1'] + self::settings());
+        self::assertSame(['503 unavailable', '503 unavailable'], [$player->session()->outcome(), $player->export()->outcome()]);
+        self::fillIn(self::settings());
+        self::assertSame($player->email, $player->session()->data['user']['email'] ?? null);
+        self::assertSame(200, $player->export()->status, 'The page needs no new token either.');
+    }
+
+    private static function onAnotherDevice(Browser $player): Browser
+    {
+        $device = self::visitor();
+        [$device->email, $device->password] = [$player->email, $player->password];
+        self::assertSame(200, $device->signIn()->status);
+
+        return $device;
+    }
+
+    /** Who a browser with this cookie would be. */
+    private static function user(string $cookie): ?array
+    {
+        return Reply::to('GET', '/api/session', 'http://'.self::address('one'), ["Cookie: __Host-dd_session=$cookie"])->data['user'];
+    }
+
+    /** A signed-in player with a row in every table, and a value in every column. */
+    private static function withSomethingEverywhere(): Browser
+    {
+        $player = self::player();
+        self::assertSame(0, self::console('one', "app:player:role $player->email admin")[0]);
+        $player->signIn();
+        $new = 'a new password';
+        self::assertSame(200, $player->changePassword($new)->status);
+        $player->password = $new;
+        self::assertSame(202, self::visitor()->askNewPassword(['email' => $player->email])->status);
+        self::assertSame(202, self::visitor()->signUp(['email' => $player->email])->status);
+        // Otherwise the tests could take one time for another.
+        self::sql("UPDATE player SET created_at = '2027-01-02 03:04:05', role_changed_at = '2027-01-03 03:04:05' WHERE email = '$player->email'");
+        self::sql("UPDATE waiting_email SET next_try_at = '2027-01-09 03:04:05' WHERE recipient = '$player->email'");
+        self::sql("UPDATE sign_up SET created_at = '2027-01-04 03:04:05' WHERE email = '$player->email'");
+        self::sql("UPDATE waiting_email SET created_at = '2027-01-05 03:04:05' + INTERVAL FIND_IN_SET(kind, 'new_password,password_changed,sign_up') DAY WHERE recipient = '$player->email'");
+
+        return $player;
+    }
+
+    /**
+     * Each row with the ID or the address of this player in any column, as text or as bytes.
+     *
+     * @return array<string, list<array<string, ?string>>> by table. With false, all other rows.
+     */
+    private static function about(Browser $player, bool $theirs = true): array
+    {
+        $id = $player->session()->data['user']['id'];
+        $traces = implode('|', [str_replace('-', '', $id), bin2hex($id), bin2hex($player->email)]);
+        $match = static fn (array $row): bool => $theirs === (bool) preg_match("/$traces/", implode(' ', array_map(static fn (?string $value) => bin2hex((string) $value), $row)));
+
+        return array_map(static fn (array $rows) => array_values(array_filter($rows, $match)), self::everything());
+    }
+
+    /** @return array<string, list<array<string, ?string>>> */
+    private static function everything(): array
+    {
+        $database = self::database();
+        $database->exec('USE '.self::DATABASE);
+        $all = [];
+        foreach (array_diff($database->query('SHOW TABLES')->fetchAll(\PDO::FETCH_COLUMN), self::NOT_ABOUT_PLAYERS) as $table) {
+            $all[$table] = array_map(static fn (array $row) => array_map(static fn ($value) => null === $value ? null : (string) $value, $row), $database->query("SELECT * FROM $table ORDER BY id")->fetchAll(\PDO::FETCH_ASSOC));
+        }
+
+        return $all;
+    }
+
+    /** The export has no bytes, and says that a time is in UTC. */
+    private static function asExported(string $value): string
+    {
+        return match (true) {
+            16 === \strlen($value) && !mb_check_encoding($value, 'ASCII') => Uuid::fromBinary($value)->toRfc4122(),
+            1 === preg_match('/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/', $value) => str_replace(' ', 'T', $value).'Z',
+            default => $value,
+        };
+    }
+
+    /** @return list<string> the files of the site that hold this address or ID in any form, such as sessions, counts and logs */
+    private static function filesWith(string $who): array
+    {
+        $forms = [$who, bin2hex($who), base64_encode($who), rawurlencode($who)];
+        if (Uuid::isValid($who)) {
+            $forms = [...$forms, str_replace('-', '', $who), Uuid::fromString($who)->toBinary(), Uuid::fromString($who)->toBase58(), Uuid::fromString($who)->toBase32()];
+        }
+        $found = [];
+        foreach (['shared', 'logs', 'releases/one/var'] as $folder) {
+            foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(self::$site."/$folder", \FilesystemIterator::SKIP_DOTS)) as $file) {
+                $text = file_get_contents($file->getPathname());
+                [] === array_filter($forms, static fn (string $form) => str_contains($text, $form)) || $found[] = $file->getPathname();
+            }
+        }
+
+        return $found;
+    }
+}
