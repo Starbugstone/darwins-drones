@@ -34,6 +34,8 @@ pub(crate) type Point = [f32; 2];
 // Limits shared with contact, recording, replay and saves.
 pub(super) const MIN_ROOMS: usize = 2;
 pub(crate) const MAX_ROOMS: usize = 6;
+/// The cave of a monthly challenge may be this long. Practice never is.
+pub(crate) const OFFICIAL_ROOMS: usize = 12;
 pub(crate) const MAX_WALLS: usize = 640;
 pub(crate) const MAX_RINGS: usize = 1 + 3 * MAX_ROOMS;
 pub(crate) const MAX_GATES: usize = 3 * MAX_ROOMS;

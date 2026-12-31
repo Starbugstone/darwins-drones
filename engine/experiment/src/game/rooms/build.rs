@@ -100,6 +100,16 @@ impl Level {
     }
 
     fn assemble(rooms: &[RoomSpec], seed: u32) -> Self {
+        let level = Self::join(rooms, seed);
+        debug_assert!(level.walls.len() <= MAX_WALLS && level.rings.len() <= MAX_RINGS);
+        debug_assert!(level.gates.len() <= MAX_GATES && level.route.len() <= MAX_ROUTE_POINTS);
+        debug_assert!(level.time_ticks <= MAX_TICKS);
+        debug_assert!(level.size[0] <= MAX_SIZE[0] && level.size[1] <= MAX_SIZE[1]);
+        level
+    }
+
+    /// Any number of rooms. Only practice has the limits above.
+    fn join(rooms: &[RoomSpec], seed: u32) -> Self {
         let drafts: Vec<_> = rooms.iter().map(|room| Draft::new(room, seed)).collect();
 
         // Follow the doors once to find how far the cave climbs and falls.
@@ -205,10 +215,6 @@ impl Level {
         let mut rings = vec![close(&mut walls, &floor)];
         rings.extend(islands.iter().map(|island| close(&mut walls, island)));
 
-        debug_assert!(walls.len() <= MAX_WALLS && rings.len() <= MAX_RINGS);
-        debug_assert!(gates.len() <= MAX_GATES && route.points.len() <= MAX_ROUTE_POINTS);
-        debug_assert!(time_ticks <= MAX_TICKS);
-        debug_assert!(size[0] <= MAX_SIZE[0] && size[1] <= MAX_SIZE[1]);
         Self {
             size,
             start,

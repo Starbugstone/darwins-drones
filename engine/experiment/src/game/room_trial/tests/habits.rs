@@ -1,5 +1,6 @@
 use super::*;
 use crate::game::fixtures::{finish_pilot, recount};
+use crate::game::rooms::MAX_ROOMS;
 
 const FAR: [f32; 16] = [1.0; 16];
 /// The page uses this for the points of the extra rewards, and says "about".

@@ -3,7 +3,7 @@
 //! no help to a bot, which never sees the route, and the game never builds it.
 
 use super::*;
-use crate::game::rooms::{Difficulty, HazardKind, Kind, MoverKind, RoomSpec};
+use crate::game::rooms::{Difficulty, HazardKind, Kind, MoverKind, RoomSpec, MAX_ROOMS};
 
 /// Units per tick on a straight stretch, and through a bend.
 const CRUISE: f32 = 0.13;
@@ -166,7 +166,7 @@ impl Autopilot {
 fn guided(level: &Level) -> (Trial, f32) {
     let mut pilot = Autopilot::new(level);
     let mut pip = Pip::at(level.start);
-    let mut movers = [false; MAX_ROOMS];
+    let mut movers = [false; OFFICIAL_ROOMS];
     let mut trial = Trial::default();
     let mut leg = Leg::at(level, 0);
     let mut watch = Watch::default();
