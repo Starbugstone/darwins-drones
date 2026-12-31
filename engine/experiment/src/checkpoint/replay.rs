@@ -3,10 +3,10 @@
 
 use super::{Checkpoint, Pilot, Random, Session};
 use crate::evaluation::{Comparison, Flown, Games};
-use crate::flyer;
 use crate::game::Recording;
 use crate::sample::{Sample, Sampling};
 use crate::showcase::spread;
+use crate::{flyer, Levels};
 use dd_neural::INPUTS;
 use serde::Serialize;
 
@@ -62,7 +62,8 @@ impl Session {
         let run = Self::resume(bytes)?;
         let population = run.parents.len();
         let shown = |slot: &usize| spread(*slot, population, SHOWN);
-        let mut play = flyer(&run.config);
+        let mut levels = Levels::new();
+        let mut play = flyer(&run.config, &mut levels);
         let mut games = Games {
             play: &mut play,
             style: &run.config.style,
@@ -129,12 +130,25 @@ mod tests {
     use dd_neural::{Network, State};
     use serde_json::{json, Value};
 
-    fn plan(generations: usize, scrolling: bool) -> String {
+    #[derive(Clone, Copy, PartialEq)]
+    enum Course {
+        Room,
+        Screens,
+        Rooms,
+    }
+    use Course::{Room, Rooms, Screens};
+
+    fn plan(generations: usize, course: Course) -> String {
         let mut plan = json!({
             "population":16, "generations":generations, "visible":SHOWN, "style":"chamber", "preset":"balanced"
         });
-        if scrolling {
-            plan["route"] = json!({"version":4,"seed":77,"screens":2});
+        match course {
+            Room => {}
+            Screens => plan["route"] = json!({"version":4,"seed":77,"screens":2}),
+            Rooms => {
+                plan["style"] = json!("random");
+                plan["route"] = json!({"version":5,"seed":77,"rooms":2});
+            }
         }
         plan.to_string()
     }
@@ -178,8 +192,8 @@ mod tests {
 
     #[test]
     fn repeats_what_training_showed_for_a_new_bot() {
-        for scrolling in [false, true] {
-            let mut run = Session::new(&plan(3, scrolling), 5).unwrap();
+        for course in [Room, Screens, Rooms] {
+            let mut run = Session::new(&plan(3, course), 5).unwrap();
             let mut replies = Vec::new();
             for _ in 0..3 {
                 replies.extend(train(&mut run, 1));
@@ -193,43 +207,48 @@ mod tests {
                 for group in ["first", "current"] {
                     assert_eq!(report[group]["tracks"].as_array().unwrap().len(), SHOWN);
                 }
-                if scrolling {
+                if course != Room {
                     // Training spreads its group over the slots in the same way.
                     assert_eq!(report["first"]["tracks"], replies[0]["sample"]["tracks"]);
                 }
-                assert_eq!(report["current"]["roof"], last["sample"]["roof"]);
+                for walls in ["roof", "level"] {
+                    assert_eq!(report["current"][walls], last["sample"][walls]);
+                }
             }
         }
     }
 
     #[test]
     fn a_later_level_flies_against_the_previous_champion() {
-        let mut before = Session::new(&plan(2, true), 5).unwrap();
+        let mut before = Session::new(&plan(2, Screens), 5).unwrap();
         train(&mut before, 2);
-        let mut run =
-            Session::continue_on(&before.checkpoint().unwrap(), &plan(1, true), 6).unwrap();
-        let last = train(&mut run, 1).pop().unwrap();
-        let report = replay(&run);
-        assert_eq!(report["comparison"], last["comparison"]);
-        assert!(report.get("first").is_none());
-        // Her first champion led generation 1, not the end of that level.
-        assert_ne!(report["firstChampion"], Value::Null);
-        check_inputs(&run, &report);
+        let saved = before.checkpoint().unwrap();
+        for course in [Screens, Rooms] {
+            let mut run = Session::continue_on(&saved, &plan(1, course), 6).unwrap();
+            let last = train(&mut run, 1).pop().unwrap();
+            let report = replay(&run);
+            assert_eq!(report["comparison"], last["comparison"]);
+            assert!(report.get("first").is_none());
+            // Her first champion led generation 1, not the end of that level.
+            assert_ne!(report["firstChampion"], Value::Null);
+            check_inputs(&run, &report);
+        }
     }
 
     #[test]
     fn a_later_level_flies_the_first_champion_in_the_same_caves() {
-        let mut run = Session::new(&plan(2, true), 5).unwrap();
+        let mut run = Session::new(&plan(2, Screens), 5).unwrap();
         train(&mut run, 1);
         let first = run.parents[0].network();
         train(&mut run, 1);
         for seed in [6, 7] {
             let saved = run.checkpoint().unwrap();
-            run = Session::continue_on(&saved, &plan(1, true), seed).unwrap();
+            run = Session::continue_on(&saved, &plan(1, Screens), seed).unwrap();
             train(&mut run, 1);
         }
         let report = replay(&run);
-        let mut play = flyer(&run.config);
+        let mut levels = Levels::new();
+        let mut play = flyer(&run.config, &mut levels);
         let mut games = Games {
             play: &mut play,
             style: &run.config.style,
@@ -252,7 +271,7 @@ mod tests {
 
     #[test]
     fn a_damaged_save_is_refused() {
-        let mut run = Session::new(&plan(1, true), 5).unwrap();
+        let mut run = Session::new(&plan(1, Screens), 5).unwrap();
         train(&mut run, 1);
         let mut saved = run.checkpoint().unwrap();
         let middle = saved.len() / 2;

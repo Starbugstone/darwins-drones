@@ -33,8 +33,8 @@ fn routes_are_opt_in_and_only_custom_has_one_pick_per_screen() {
     assert!(!valid_route("custom", Some(&sections[..5]), &route));
     assert!(!valid_route("custom", None, &route));
     assert_eq!(
-        serde_json::from_value::<Route>(json!(route)).unwrap(),
-        route
+        serde_json::from_value::<PlanRoute>(json!(route)).unwrap(),
+        PlanRoute::Screens(route.clone())
     );
     for picks in [None, Some(vec![0; 5]), Some(vec![5; 6]), Some(vec![1; 7])] {
         let invalid = Route {
@@ -57,7 +57,7 @@ fn routes_are_opt_in_and_only_custom_has_one_pick_per_screen() {
     for field in ["picks", "extra"] {
         let mut bad = json!(plain);
         bad[field] = Value::Null;
-        assert!(serde_json::from_value::<Route>(bad).is_err());
+        assert!(serde_json::from_value::<PlanRoute>(bad).is_err());
     }
     plain.version = 3;
     assert!(!valid_route("starter", None, &plain));

@@ -147,9 +147,10 @@ On a scrolling build, run each route suite separately. The one-screen checks abo
 node --test frontend/verification/parity/route.node.mjs frontend/verification/parity/study.node.mjs
 node frontend/verification/parity/run.mjs --routes > routes.json
 node frontend/verification/parity/run.mjs --route-finish > route-finish.json
+node frontend/verification/parity/run.mjs --rooms > vertical.json
 ```
 
-Check both reports for `ok` set to `true` and the same module hashes as the one-screen checks on this build.
+Check all three reports for `ok` set to `true` and the same module hashes as the one-screen checks on this build.
 
 1. In `routes.json`, expect `practice-routes-v3`. Check ordered gates and checkpoint credit on two, three, and six screens. Record `routes.checkpointsSha256` for the save comparison across visibility settings and resume.
 2. In each main case, check `sparsePilots` for slots 0, 3, 7, 11, and 15. Expect five fresh pilots in generation 1 and one unchanged, three mutated, and one fresh in generation 2.

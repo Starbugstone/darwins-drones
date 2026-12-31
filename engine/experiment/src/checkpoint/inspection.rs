@@ -1,6 +1,6 @@
 //! On-demand inspection of the saved winner, independent of any running session.
 
-use super::{values, Checkpoint, Header, Network, Session, PILOT_BYTES};
+use super::{values, Checkpoint, Header, Network, PlanRoute, Session, PILOT_BYTES};
 use serde::Serialize;
 use std::ops::Range;
 
@@ -137,8 +137,9 @@ impl Session {
             population: header.population,
             rank: 1,
             generator: header.rules.generator,
-            route_seed: route.map(|r| r.seed),
-            screens: route.map_or(1, |r| r.screens),
+            route_seed: route.map(PlanRoute::seed),
+            // Rooms count here as well. One of them can be taller than a screen.
+            screens: route.map_or(1, PlanRoute::length),
             layout: header.rules.layout,
             input_order: header.rules.input_order,
             dimensions: header.rules.dimensions,

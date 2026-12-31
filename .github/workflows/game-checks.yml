@@ -253,6 +253,9 @@ jobs:
       - name: Compare scrolling routes in Node and the Chromium worker
         run: node frontend/verification/parity/run.mjs --routes
 
+      - name: Compare caves made of rooms in Node and the Chromium worker
+        run: node frontend/verification/parity/run.mjs --rooms
+
       - name: Require a finish on the two-screen starter route
         timeout-minutes: 3
         run: node frontend/verification/parity/run.mjs --route-finish

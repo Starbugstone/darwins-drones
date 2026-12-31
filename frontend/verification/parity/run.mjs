@@ -7,15 +7,16 @@ import { resolve } from 'node:path'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
 import { chamberRanges, equal, inspect, recordReplays, sameTrace, verifyCheckpoints } from './check.mjs'
 import { play } from './play.mjs'
+import { verifyRooms } from './rooms.mjs'
 import { verifyRoutes, verifyStarter } from './routes.mjs'
 import { verifyTicks } from './ticks.mjs'
 
 const { values } = parseArgs({ options: {
   recovery: { type: 'boolean' }, courses: { type: 'boolean' }, ticks: { type: 'boolean' },
-  routes: { type: 'boolean' }, 'route-finish': { type: 'boolean' },
+  routes: { type: 'boolean' }, 'route-finish': { type: 'boolean' }, rooms: { type: 'boolean' },
 } })
 const finishOnly = values['route-finish']
-if ((values.routes || finishOnly) && Object.keys(values).length > 1) throw Error('Run each route suite separately')
+if ((values.routes || values.rooms || finishOnly) && Object.keys(values).length > 1) throw Error('Run each route suite separately')
 const playwrightRoot = process.env.PLAYWRIGHT_ROOT || resolve(import.meta.dirname, '../../../arcade-tests')
 const require = createRequire(resolve(playwrightRoot, 'package.json'))
 const { chromium } = require('playwright')
@@ -196,6 +197,11 @@ try {
     const { cases, ...routes } = await verifyRoutes(compare, plan, examples)
     receipt.cases = cases
     receipt.routes = { ...routes, checkpointsSha256: checkpointDigest.digest('hex') }
+  } else if (values.rooms) {
+    receipt.fixture = 'practice-rooms-v1'
+    const { cases, ...rooms } = await verifyRooms(compare, plan)
+    receipt.cases = cases
+    receipt.rooms = { ...rooms, checkpointsSha256: checkpointDigest.digest('hex') }
   } else if (!values.recovery && !values.courses) {
     for (const fixture of basics) receipt.cases.push(await matrix(compare, fixture, examples))
   }

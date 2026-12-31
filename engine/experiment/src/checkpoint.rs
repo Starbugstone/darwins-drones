@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{
-    game::{CourseSection, Route},
+    game::{CourseSection, PlanRoute},
     plan_object, Config, Pilot, Random, Session, Terms, VALIDATE_EVERY,
 };
 
@@ -40,22 +40,21 @@ const RULES: Rules = Rules {
     parameters: 6688,
 };
 
-// Rooms and routes share motion 7, which took away gravity and drag, and
+// Every cave shares motion 7, which took away gravity and drag, and
 // rewards 6, which stopped scoring rotation. Only the generator tells them
 // apart. Earlier games and unmerged drafts used 1 to 6 for motion and 1 to 5
 // for rewards, so never reuse those.
-fn rules_for(route: Option<&Route>) -> Rules {
-    match route {
-        None => RULES,
-        Some(_) => Rules {
-            generator: 4,
-            ..RULES
-        },
-    }
+fn rules_for(route: Option<&PlanRoute>) -> Rules {
+    let generator = match route {
+        None => 3,
+        Some(PlanRoute::Screens(_)) => 4,
+        Some(PlanRoute::Rooms(_)) => 5,
+    };
+    Rules { generator, ..RULES }
 }
 
 // Every generator that `rules_for` can name.
-const GENERATORS: [u8; 2] = [3, 4];
+const GENERATORS: [u8; 3] = [3, 4, 5];
 const INCOMPATIBLE_RULES: &str = "incompatible Pip checkpoint rules, input order or pilot layout";
 
 #[derive(Serialize, Deserialize, PartialEq, Eq)]
@@ -100,7 +99,7 @@ struct Header {
     #[serde(skip_serializing_if = "Option::is_none")]
     sections: Option<Vec<CourseSection>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    route: Option<Route>,
+    route: Option<PlanRoute>,
     preset: String,
     // Preserve the actual multipliers, including the last bit and signed zero.
     weights: [u64; 8],
