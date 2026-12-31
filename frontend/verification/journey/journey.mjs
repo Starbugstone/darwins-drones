@@ -10,7 +10,8 @@ import { memoryCells } from '../../src/brain-data/shape.ts'
 import { makeClip } from '../../src/sound/clips.ts'
 import { emptyBrain, inspectBrain, offsets } from './brain.mjs'
 import {
-  closePanel, compact, controlsFit, deck, flightOptions, generation, landing, panel as openPanel, record, resize, revertDraft, rows, visibleCount as visible,
+  closePanel, compact, controlsFit, deck, flightOptions, focusInView, generation, landing, panel as openPanel, record, resize, revertDraft, rows, settled,
+  visibleCount as visible,
 } from './deck.mjs'
 import {
   captureBot, chooseLegacy, denyBotStorage, failBotOperation, fillBotStorage, fingerprint, legacyLibrary, olderFormat, refuseBotOpen, release,
@@ -162,6 +163,7 @@ async function start(page, run, pilots, rounds, { resume = false, screens = 2 } 
   assert(await trigger.and(button(page, label)).isVisible(), 'Expected ' + label)
   const previous = prior ? savedSeed(await bot(page, 'origin').innerText(), run.fr) : null
   const fromGeneration = resume ? await generation(page) : 0
+  await settled()
   const started = performance.now()
   const [worker] = await Promise.all([page.waitForEvent('worker'), trigger.press('Enter')])
   const protocol = new URL(worker.url()).protocol
@@ -289,14 +291,27 @@ async function stoppedChoices(page, fr) {
   assert(notice.includes(prompt))
 }
 
+/** Whether a tap here reaches this control. */
+const under = (control, finger) => control.evaluate((el, [x, y]) => el.contains(document.elementFromPoint(x, y)), finger)
+
 async function stopTrial(page, run, worker, job) {
   const controls = page.locator('.run-controls')
   await deck(page)
   if (await compact(page)) {
     // Beside Pause, a thumb could stop the training by mistake. A phone asks for a pause first.
-    assert.equal(await page.getByTestId('training-stop').count(), 0)
-    await action(page).tap()
+    const stop = page.getByTestId('training-stop')
+    assert.equal(await stop.count(), 0)
+    // Stop comes where the finger is. The second tap of a double tap must not end the level, nor resume it.
+    const { x, y, width, height } = await action(page).boundingBox(), finger = [x + width / 4, y + height / 2]
+    await page.touchscreen.tap(...finger)
+    await delay(150)
+    await page.touchscreen.tap(...finger)
+    assert(await under(stop, finger), 'Stop is not under the finger, so this proves nothing')
+    await delay(100)
+    assert.equal(await page.getByTestId('dock').getAttribute('data-phase'), 'paused', 'A second tap on Pause did something else')
+    assert(page.workers().includes(worker))
   }
+  await settled()
   await Promise.all([worker.waitForEvent('close'), button(controls, run.fr ? 'Arrêter' : 'Stop').click()])
   const heading = controls.getByRole('heading', { name: run.fr ? 'Entraînement arrêté' : 'Training stopped', exact: true })
   await heading.waitFor()
@@ -317,6 +332,7 @@ async function stopTrial(page, run, worker, job) {
 
 async function pause(page, run, comparing = false) {
   await deck(page)
+  await settled()
   await action(page).evaluate(observePause)
   await action(page).press('Space')
   await action(page).and(button(page, run.fr ? 'Reprendre' : 'Resume')).waitFor()
@@ -759,6 +775,22 @@ async function soundControls(page, run, recording) {
   assert.deepEqual(await sound(), paused, 'Audio leaked behind sound settings')
   await page.keyboard.press('Escape')
   await panel.waitFor({ state: 'hidden' })
+  if (run.id === 'desktop') {
+    // A tablet turned upright takes the settings away without closing them. The flight must be heard again.
+    const viewport = page.viewportSize(), heard = () => page.waitForFunction(() => window.journeySound.loops === 2)
+    await seek(page, 0)
+    await playFromTimeline(page, run)
+    await heard()
+    for (const settings of [mixer, button(page, 'Display settings')]) {
+      await settings.press('Enter')
+      await silent()
+      await resize(page, { width: 800, height: 1000 })
+      await heard()
+      await resize(page, viewport)
+      await heard()
+      assert.equal(await page.locator('.preferences:visible').count(), 0)
+    }
+  }
   async function approach(ms) {
     await seek(page, Math.max(0, ms - 300))
     await silent()
@@ -834,10 +866,21 @@ async function phonePlayback(page, run) {
     return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
   }), 'Compare is out of reach')
   await soundStaysOff(page, run, 'before Compare')
-  await compare.tap()
+  // Next level takes the place of the button that was tapped. A second tap or key must not start it.
+  const dock = page.getByTestId('dock'), phase = await dock.getAttribute('data-phase'), started = run.workerStarts
+  const finger = await compare.evaluate(el => {
+    const { x, y, width, height } = el.getBoundingClientRect()
+    return [x + width / 2, y + height / 2]
+  })
+  await page.touchscreen.tap(...finger)
+  await delay(150)
+  await page.touchscreen.tap(...finger)
   await page.locator('.strip .legend').waitFor()
   assert.equal(await compare.count(), 0)
-  // Next level takes the place of the button that was tapped. A second tap or key must not start it.
+  assert(await under(action(page), finger) && await action(page).isEnabled(), 'Next level is not under the finger, so this proves nothing')
+  await settled()
+  assert.equal(await dock.getAttribute('data-phase'), phase, 'The second tap on Compare started a level')
+  assert.equal(run.workerStarts, started)
   await play(page).and(page.locator(':focus')).waitFor()
   await soundStaysOff(page, run, 'with Compare')
   assert.equal(await timeline(page).inputValue(), '0', 'Reduced motion started the comparison')
@@ -936,6 +979,7 @@ async function phoneSheets(page, run) {
     assert.deepEqual(await place(), before, 'Closing ' + title + ' left something behind')
     run.sheets.push({ door, way, completed, after: await generation(page) })
   }
+  await impatientTaps(page, run, place)
   // The flight goes on too, so the player sees at once what an option does.
   await seek(page, 0)
   await playbackSpeed(page, '0.25')
@@ -944,6 +988,45 @@ async function phoneSheets(page, run) {
   const from = Number(await timeline(page).inputValue())
   await page.waitForFunction(ms => document.querySelector('.timeline input').valueAsNumber > ms, from)
   await playbackSpeed(page, '1')
+}
+
+// A slow phone needs a moment to close a sheet. Another tap in that moment must not go back again: that would leave
+// the game and end the training. The finger keeps its own time here, whatever the page is busy with.
+async function impatientTaps(page, run, place) {
+  const [worker] = running(page), client = await page.context().newCDPSession(page)
+  const tap = ([x, y]) => {
+    for (const type of ['touchStart', 'touchEnd']) {
+      client.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] }).catch(() => {})
+    }
+  }
+  run.impatientTaps = []
+  try {
+    await client.send('Emulation.setCPUThrottlingRate', { rate: 6 })
+    for (const [door, target] of [['plan', '.sheet:visible .sheet-close'], ['flight', '.sheet-shade']]) {
+      for (const gap of [30, 60, 120, 180]) {
+        const before = await place()
+        await page.locator('#open-' + door).tap()
+        await page.locator('.sheet:visible').waitFor()
+        const { x, y, width, height } = await page.locator(target).boundingBox()
+        // The sheet lies over the lower part of the shade.
+        const finger = [x + width / 2, target === '.sheet-shade' ? y + 4 : y + height / 2]
+        tap(finger)
+        await delay(gap)
+        tap(finger)
+        await page.locator('.sheet:visible').waitFor({ state: 'hidden' })
+        // Long enough for a step too many.
+        await delay(400)
+        const at = door + ', closed twice within ' + gap + ' ms'
+        assert(page.url().startsWith(url), at + ' left the game')
+        assert.deepEqual(await place(), before, at)
+        assert(page.workers().includes(worker), at + ' ended the training')
+        run.impatientTaps.push(at)
+      }
+    }
+  } finally {
+    await client.send('Emulation.setCPUThrottlingRate', { rate: 1 })
+    await client.detach()
+  }
 }
 
 // The words under the timeline explain its marks. A tap on a mark goes there and lights up its word.
@@ -1095,6 +1178,12 @@ async function customCave(page, run) {
 async function graphicsOff(page, run) {
   await page.locator('.dark-view').getByText(run.fr ? 'Affichage du groupe désactivé' : 'Group graphics off', { exact: true }).waitFor()
   assert.equal(await page.locator('.scene').count(), 0)
+  if (await compact(page)) {
+    // The words beside it must not squeeze a button that a thumb has to find.
+    await deck(page)
+    const { width, height } = await page.locator('#open-flight').boundingBox()
+    assert(width >= 43.5 && height >= 43.5, 'The flight options button is only ' + width + ' x ' + height)
+  }
   assert.equal(await (await visible(page)).inputValue(), '0')
   await noGroup(page)
 }
@@ -1863,6 +1952,7 @@ async function pinReplay(page, run, worker) {
   await flightOptions(page)
   assert.equal(await load.count(), 0)
   await deck(page)
+  await settled()
   await action(page).press('Enter')
   await flightOptions(page)
   await load.waitFor()
@@ -1963,6 +2053,7 @@ async function earlierReplay(page, run, pilots) {
   await shot(page.getByTestId('results'), run, 'last-recorded')
   await showGroup(page, run)
   await graphicsOff(page, run)
+  await settled()
   await action(page).press('Enter')
 }
 
@@ -2104,6 +2195,7 @@ async function train(page, run) {
   await compactLabels(page, run, false)
   await controlsFit(page, run, 'paused group', largeText)
   const previous = await pinReplay(page, run, worker)
+  await settled()
   await action(page).press('Enter')
   await page.waitForFunction(value => document.querySelector('progress')?.value > value, previous.paused)
   run.pause.resumed = await progress.evaluate(p => p.value)
@@ -2120,6 +2212,7 @@ async function train(page, run) {
   const stopped = await stopTrial(page, run, worker, job)
   // The note about one pilot is still there, and the dock has the most buttons it can.
   await controlsFit(page, run, 'stopped level', largeText)
+  if (run.fr) await focusInView(page, run)
   // Opening Record during live playback would take the cave off screen.
   // Check each observed generation against its actual score row once stopped.
   for (const change of run.visibility) {
@@ -2736,6 +2829,7 @@ async function recover(page, run, first) {
   // This now-stale tab must finish without overwriting the recovered save.
   await page.bringToFront()
   assert(page.workers().includes(worker))
+  await settled()
   await action(page).press('Enter')
   await finished(page, run, job, true)
   await graphicsOff(page, run)
@@ -3045,6 +3139,7 @@ async function fullStorage(page, run, old, kept) {
     const name = bot(tab, 'name'), play = tab.getByTestId('dock-tab-only')
     await name.fill('Brume')
     const refused = async () => {
+      await settled()
       await action(tab).press('Enter')
       await play.waitFor()
       const text = await tab.getByTestId('dock').innerText()
@@ -3066,6 +3161,7 @@ async function fullStorage(page, run, old, kept) {
     assert.equal(local.workerStarts, 0)
     const refusals = await tab.evaluate(() => window.journeyRefusals)
     assert.equal(refusals, 2)
+    await settled()
     await play.press('Enter')
     await ready()
     local.status = await bot(tab, 'status').innerText()
@@ -3139,6 +3235,23 @@ async function deniedStorage(page, run, savedBot) {
     assert.equal(await notice.getByRole('alert').innerText(), local.warning)
     assert.equal(await fingerprint(page, selected.id), null)
     await shot(tab, run, 'storage-denied')
+    // The menu covers that warning, so it gives the same one and the same way out.
+    await deck(tab)
+    await tab.locator('#open-menu').tap()
+    const covering = tab.getByTestId('menu-save-notice')
+    assert.equal(await covering.getByRole('alert').innerText(), local.warning)
+    await shot(tab, run, 'menu-warning')
+    await button(covering, 'Ouvrir Bot').tap()
+    await status.waitFor()
+    // Nobody may wait for a training that has crashed under a sheet.
+    for (const door of ['flight', 'menu']) {
+      await start(tab, local, 16, 100)
+      await tab.locator('#open-' + door).tap()
+      await tab.locator('.sheet:visible').waitFor()
+      await tab.evaluate(() => window.journeyTrainer.dispatchEvent(new ErrorEvent('error', { message: 'Stopped by this test', cancelable: true })))
+      await tab.locator('.sheet:visible').waitFor({ state: 'hidden' })
+      assert(await tab.getByRole('alert').filter({ hasText: 'Stopped by this test' }).isVisible(), 'A sheet hid a crash')
+    }
   } catch (error) {
     await shot(tab, run, 'storage-denied-failed').catch(e => report.errors.push(e.message))
     throw error
@@ -3196,6 +3309,7 @@ async function refusedStorage(page, run, savedBot) {
         assert.equal(await play.count(), 0)
         await tab.reload()
         await offered()
+        await settled()
         await press(play)
         await action(tab).and(tab.locator(':focus')).waitFor()
       }

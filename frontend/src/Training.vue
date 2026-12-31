@@ -155,7 +155,7 @@ const tags = computed(() => replayTags({
   inherited: session.origin > 0, earlierReplay: earlierReplay.value, replayGeneration: replayGeneration.value,
 }, copy[props.lang]))
 // The panel stands beside the cave on a large screen and opens as a sheet over it on a small one.
-const { panel, open: covered, show, hide } = usePanel(compact)
+const { panel, open: covered, clearFor, show, hide } = usePanel(compact)
 // Nothing can train until the player picks a bot or the saves can be read.
 const guest = useGuestView()
 const choosing = computed(() => guest.status === 'choose' || guest.status === 'blocked')
@@ -169,8 +169,8 @@ watch(() => guest.status, async (status, before) => {
   await nextTick()
   controls.value?.focus()
 })
-// The news and the way on are on the calm screen. A closed panel stays where it is.
-watch(() => session.phase, phase => { if (phase === 'failed' && compact.value && shownPanel.value) void hide() })
+// The news and the way on are on the calm screen.
+clearFor(() => session.phase === 'failed')
 const paceInDock = useMedia('(min-width: 78rem) and (min-height: 33.01rem)')
 const panelRoot = ref<HTMLElement>()
 const panelBody = ref<HTMLElement>()
@@ -672,9 +672,8 @@ const t = computed(() => props.lang === 'fr' ? {
   .compact .legend:has(small) .name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .compact .legend:has(small) .pilot-line { width: 1.2rem; }
 }
-.compact .options-button { width: 2.75rem; height: 2.75rem; min-height: 0; padding: 0; font-size: 1rem; }
-.sheet > :deep(.notice), .edge { flex: none; }
-.edge { margin: 0 0 .8rem; border-radius: .5rem; }
+.compact .options-button { flex: none; width: 2.75rem; height: 2.75rem; min-height: 0; padding: 0; font-size: 1rem; }
+.sheet > :deep(.notice) { flex: none; }
 .first-plan {
   display: flex; align-items: center; gap: .7rem; width: 100%; min-height: 3.1rem; padding: .3rem .8rem; border: 1px solid var(--edge); border-radius: .6rem;
   background: #0a1730; text-align: left; line-height: 1.3;
@@ -706,6 +705,7 @@ const t = computed(() => props.lang === 'fr' ? {
    The cave's least height is in pixels: Larger text must not push the camera button under the dock. */
 @media (max-width: 33.99rem) and (max-height: 40rem) {
   .flightdeck.compact { grid-template: 'notice' auto 'cave' minmax(216px, 1fr) 'strip' auto 'dock' auto / minmax(0, 1fr); }
+  .compact .facts { padding-bottom: .15rem; }
 }
 /* Larger text makes the warning and the dock taller, so taller phones need the same order. */
 @media (max-width: 33.99rem) and (max-height: 52rem) {
@@ -714,23 +714,26 @@ const t = computed(() => props.lang === 'fr' ? {
 /* Held sideways, the cave and its timeline fill the screen beside the warning and the buttons. */
 @media (min-width: 34rem) and (max-height: 33rem) {
   .flightdeck.compact {
-    grid-template: 'cave run' minmax(min(216px, 100dvh - var(--mast) - 52px), 1fr) 'strip run' auto / minmax(0, 1fr) clamp(15rem, 32vw, 18rem);
+    grid-template: 'cave run' minmax(min(208px, 100dvh - var(--mast) - 52px), 1fr) 'strip run' auto / minmax(0, 1fr) clamp(15rem, 32vw, 18rem);
   }
   /* The slider keeps this height with Larger text, so the cave stays tall enough to keep Pip above the mini-map. */
   .compact .controls { --pad: 4px; padding-bottom: 0; }
   .compact .waits { height: calc(min(3rem, 44px) + 1.3rem); }
   .compact .options-button { height: min(2.75rem, 44px); }
   .door { min-height: min(2.75rem, 44px); padding-inline: .2rem; font-size: .8rem; }
-  .compact .legend { display: flex; gap: .1rem 1rem; padding-block: .15rem .3rem; }
+  .compact .legend { display: flex; gap: 0 1rem; padding-block: 0 .15rem; }
   /* Side by side on one line, so they cost the cave as little as possible. */
   @container flight (max-width: 48rem) {
     .compact .tag { display: inline; }
     .compact .name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     .compact .pilot-line { width: 1.2rem; }
+    /* Often two lines after all. They are closer together then, so both stay in view on a phone 360 px high. */
+    .compact .legend:has(small) { column-gap: .6rem; font-size: .78rem; line-height: 1.2; }
+    .compact .legend:has(small) .pilot-line { width: .8rem; }
   }
   /* Here the buttons are beside the page, so the arrow stands at the window's lower edge. */
   .compact.goes-on .strip::after {
-    content: ''; position: sticky; bottom: .6rem; display: block; width: .6rem; height: .6rem; margin: -.6rem 1.8rem 0 auto;
+    content: ''; position: sticky; bottom: .6rem; display: block; width: .6rem; height: .6rem; margin: -1.2rem 1.8rem .6rem auto;
     border: solid var(--cyan); border-width: 0 3px 3px 0; transform: rotate(45deg); pointer-events: none;
   }
   .door svg { display: none; }

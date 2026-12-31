@@ -14,6 +14,10 @@ export const trainingLink = computed(() => ({
   name: 'training', query: remembered.value ? { panel: remembered.value } : {},
 }))
 
+// The browser goes back a moment after it's asked to. A second tap or Escape in that moment must not go
+// back again: that would leave the game and stop the training. The top bar and Training both close sheets.
+let closing: Promise<void> | undefined
+
 /** The sheet or panel in the address. A link or a reload opens the same one, and the phone's Back closes it. */
 export function usePanel(compact: Ref<boolean>) {
   const route = useRoute()
@@ -31,21 +35,38 @@ export function usePanel(compact: Ref<boolean>) {
     return { name: route.name ?? undefined, query: panel ? { ...query, panel } : query }
   }
   /** Shows a panel on this page. The first sheet gets its own step in the history. Another one takes its place. */
-  function show(panel: SheetName) {
+  async function show(panel: SheetName) {
+    // The step back would take the new sheet along.
+    await closing
     return compact.value && !asked.value ? router.push(at(panel)) : router.replace(at(panel))
   }
   /** Goes back over the step that opened the sheet, so Back never opens it again. */
-  async function hide() {
-    if (compact.value && asked.value && router.options.history.state.back === router.resolve(at()).fullPath) {
-      await new Promise<void>(resolve => {
-        const stop = router.afterEach(() => { stop(); resolve() })
+  function hide() {
+    return closing ??= leave().finally(() => { closing = undefined })
+  }
+  async function leave() {
+    const home = router.resolve(at()).fullPath
+    if (compact.value && asked.value && router.options.history.state.back === home) {
+      const went = await new Promise<boolean>(resolve => {
+        const end = (value: boolean) => { clearTimeout(timer); stop(); resolve(value) }
+        const timer = setTimeout(end, 1000, false)
+        // A link pressed at the same moment can fail first. The step back is still to come then.
+        const stop = router.afterEach((to, _, failure) => { if (!failure || to.fullPath === home) end(true) })
         router.back()
       })
-    } else await router.replace(at())
+      // The browser dropped the step. Taking the sheet out of its own step is safe, even if the way back still comes.
+      if (went || !asked.value) return
+    }
+    await router.replace(at())
+  }
+  /** What Training shows beside or over its cave, also while another page is open. */
+  const panel = computed(() => compact.value ? route.name === 'training' ? asked.value : undefined : remembered.value)
+  /** News on Training's calm screen goes before any sheet over it. A panel beside the cave hides nothing. */
+  function clearFor(news: () => boolean) {
+    watch(news, now => { if (now && compact.value && panel.value) void hide() })
   }
   return {
-    /** What Training shows beside or over its cave, also while another page is open. */
-    panel: computed(() => compact.value ? route.name === 'training' ? asked.value : undefined : remembered.value),
+    panel, clearFor,
     menu: computed(() => compact.value && asked.value === 'menu'),
     open: computed(() => compact.value && !!asked.value),
     show, hide,

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onDeactivated, ref } from 'vue'
+import { computed, onBeforeUnmount, onDeactivated, ref } from 'vue'
 import { PopoverRoot, PopoverTrigger, PopoverContent, PopoverClose, PopoverPortal } from 'reka-ui'
 import type { Lang } from '../types'
 import Icon from './Icon.vue'
@@ -13,7 +13,10 @@ function show(value: boolean) {
   open.value = value
   emit('open', value)
 }
-onDeactivated(() => { if (open.value) show(false) })
+// The flight is silent while this is open. A window that gets smaller takes it away without closing it first.
+function close() { if (open.value) show(false) }
+onDeactivated(close)
+onBeforeUnmount(close)
 
 const t = computed(() => props.lang === 'fr' ? { mixer: 'Réglages du son', close: 'Fermer' } : { mixer: 'Sound settings', close: 'Close' })
 </script>

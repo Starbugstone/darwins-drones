@@ -21,6 +21,7 @@ export class Item extends EventTarget {
   get isConnected(): boolean { return !this.removed && (this.parent?.isConnected ?? true) }
   matches() { return true }
   getRootNode() { return this }
+  contains(item?: Item): boolean { return !!item && (item === this || this.contains(item.parent)) }
   closest(selector: string): Item | null {
     return this.props.class === selector.slice(1) ? this : this.parent?.closest(selector) ?? null
   }

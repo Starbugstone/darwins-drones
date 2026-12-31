@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { panel, record } from '../../frontend/verification/journey/deck.mjs'
+import { panel, record, settled } from '../../frontend/verification/journey/deck.mjs'
 import { chooseLegacy } from '../../frontend/verification/journey/guest.mjs'
 import { observeSaves, onWorker } from '../../frontend/verification/journey/workers.mjs'
 
@@ -130,6 +130,7 @@ async function profile(name, check) {
   }
   async function launch(deck, label) {
     checkRequests()
+    await settled()
     const [worker] = await Promise.all([
       page.waitForEvent('worker'),
       page.getByRole('button', { name: label, exact: true }).click(),
@@ -492,7 +493,8 @@ async function upgrade(page, { train, launch }, from) {
     await unchanged()
     await launch(true, 'Next level')
     const alert = page.getByRole('alert').filter({ hasText: 'This save is incompatible with this version’s game rules. It remains unchanged.' })
-    await alert.filter({ hasText: 'You can keep it and start a new bot from the Bot tab.' }).waitFor()
+    // The older game can come from before the calm phone screen or after it.
+    await alert.filter({ hasText: /You can keep it and start a new bot from the Bot tab\.|Open Bot to keep it and start a new one\./ }).waitFor()
     await panel(page, 'bot')
     await page.locator('[data-testid=start-over][data-place=panel][data-kind=keep]').waitFor()
     assert.deepEqual(await fingerprint(page, bot.id), save)

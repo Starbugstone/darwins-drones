@@ -14,6 +14,10 @@ const sheet = page => page.locator('.sheet:visible')
 // The button that opened each sheet. The bot's is in the menu, so its sheet leads back to the menu's button.
 const doors = { plan: '#open-plan', results: '#open-results', bot: '#open-menu', menu: '#open-menu', flight: '#open-flight' }
 
+/** The training buttons take no press for half a second after others have come in their place, so that a player's
+ * second tap starts and stops nothing. A script can be as quick as that tap, so it waits here first. */
+export const settled = () => new Promise(done => setTimeout(done, 600))
+
 /** Closes the sheet over the cave, if there is one. */
 export async function deck(page) {
   if (!await sheet(page).count()) return
@@ -131,7 +135,7 @@ export async function generation(page) {
 
 // The desktop journey is in English and the phone's is in French, so together they cover every size in
 // both languages. The three short, wide windows are like a laptop at 125% zoom.
-const windows = [[1366, 768], [961, 700], [1280, 500], [1180, 510], [1093, 510], [844, 390], [360, 640], [320, 568]]
+const windows = [[1366, 768], [961, 700], [1280, 500], [1180, 510], [1093, 510], [844, 390], [740, 360], [360, 740], [360, 640], [320, 568]]
 // Windows where the panel opens beside the cave. At 961 px that leaves the strip at its narrowest.
 const besidePanel = windows.slice(0, 2)
 // Here the note about a first champion who flies on has just enough room, then too little. By then the first champion is
@@ -141,8 +145,8 @@ const besideComparison = [[1280, 720], [961, 700]]
 // Runs in the page. Lists each control that overlaps another, leaves its bar or, in a pinned dock, is off screen.
 // With larger text a wide, low window scrolls down to its dock, so that one may start below the screen.
 async function crowded() {
-  await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
   scrollTo({ top: 0, behavior: 'instant' })
+  for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame)
   const inside = (box, edge) => box.left >= edge.left - .5 && box.right <= edge.right + .5
     && box.top >= edge.top - .5 && box.bottom <= edge.bottom + .5
   const find = (bar, selector) => {
@@ -163,14 +167,18 @@ async function crowded() {
   const top = find('.masthead', '.brand, .bot-link, button')
   const pinned = !matchMedia('(min-width: 60.01rem) and (min-height: 33.01rem)').matches
   // innerWidth also counts a scrollbar, which could hide an overflow as wide as itself.
-  const { clientWidth, scrollWidth } = document.documentElement
+  const { clientWidth, scrollWidth, clientHeight, scrollHeight } = document.documentElement
+  // Held sideways, a phone has the buttons in a column of their own, which can scroll too.
+  const small = document.querySelector('.masthead').matches('.compact'), column = document.querySelector('.run-controls')
   const screen = { left: 0, top: 0, right: clientWidth, bottom: innerHeight }
   return {
-    strip: strip.controls.length, dock: dock.controls.length, small: document.querySelector('.masthead').matches('.compact'),
+    strip: strip.controls.length, dock: dock.controls.length, small,
     problems: [
       ...strip.problems, ...dock.problems, ...top.problems,
       ...dock.controls.filter(({ button, box }) => pinned && button && !inside(box, screen)).map(({ name }) => name + ' is off screen'),
       ...scrollWidth > clientWidth ? ['The page is too wide'] : [],
+      ...small && scrollHeight - clientHeight > 2 && !document.querySelector('.goes-on') ? ['The page goes on for ' + (scrollHeight - clientHeight) + ' px, and no arrow says so'] : [],
+      ...small && column.scrollHeight - column.clientHeight > 2 && !column.matches('.more') ? ['The buttons go on for ' + (column.scrollHeight - column.clientHeight) + ' px, and no arrow says so'] : [],
     ],
   }
 }
@@ -232,7 +240,11 @@ async function resultsInView(note) {
   const settle = async () => { for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame) }
   const seen = el => {
     const { left, top, width, height } = el.getBoundingClientRect()
-    return [2, height - 2].every(y => el.contains(document.elementFromPoint(left + width / 2, top + y)))
+    return [top + 2, top + height - 2].every(y => {
+      const hit = document.elementFromPoint(left + width / 2, y)
+      // Two lines can be so close that the empty edge of one line's letters reaches over the other. That covers nothing.
+      return el.contains(hit) || hit?.matches('.legend b') && y < hit.getBoundingClientRect().top
+    })
   }
   const look = async () => {
     scrollTo(0, 0)
@@ -271,6 +283,41 @@ async function tabOrder(page, least) {
   }
   assert(stops.length >= least, 'Too few controls with Tab: ' + JSON.stringify(stops))
   return problems
+}
+
+// The bar at the bottom of a phone grows with larger text and more buttons. Tab must never stop behind it.
+export async function focusInView(page, run) {
+  const viewport = page.viewportSize(), hidden = []
+  let checked = 0
+  await deck(page)
+  try {
+    await page.evaluate(() => document.documentElement.toggleAttribute('data-large', true))
+    for (const [width, height] of [[360, 740], [360, 640], [320, 568]]) {
+      await resize(page, { width, height })
+      await page.locator('#open-menu').focus()
+      for (let i = 0; i < 20; i++) {
+        await page.keyboard.press('Tab')
+        const stop = await page.evaluate(async () => {
+          for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame)
+          const el = document.activeElement, box = el.getBoundingClientRect(), bar = document.querySelector('.dock').getBoundingClientRect()
+          return {
+            name: (el.getAttribute('aria-label') || el.innerText).trim().slice(0, 30), dock: !!el.closest('.dock'),
+            seen: box.top >= -.5 && box.bottom <= bar.top + .5, top: box.top, bottom: box.bottom, bar: bar.top, scroll: scrollY,
+            margin: getComputedStyle(el).scrollMarginBottom, above: document.querySelector('.cave').getBoundingClientRect().top + scrollY,
+          }
+        })
+        if (stop.dock) break
+        checked++
+        if (!stop.seen) hidden.push({ width, height, ...stop })
+      }
+    }
+  } finally {
+    await page.evaluate(() => document.documentElement.toggleAttribute('data-large', false))
+    await resize(page, viewport)
+  }
+  run.focusInView = { checked, hidden }
+  assert.deepEqual(hidden, [], 'The keyboard focus stops behind the buttons')
+  assert(checked >= 9, 'Too few stops above the buttons: ' + checked)
 }
 
 export async function controlsFit(page, run, state, largeText) {

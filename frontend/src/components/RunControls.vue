@@ -9,6 +9,8 @@ import Icon from './Icon.vue'
 import SaveNotice from './SaveNotice.vue'
 import { useGuestView } from '../shell/guestView'
 import StartOver from '../shell/StartOver.vue'
+import { useBarHeight, useMoreInside } from '../shell/media'
+import { useSettled } from '../shell/settled'
 
 const props = defineProps<{
   config: Config
@@ -33,6 +35,11 @@ const primary = ref<HTMLButtonElement>()
 const again = ref<HTMLButtonElement>()
 const resume = ref<HTMLButtonElement>()
 const actions = ref<HTMLElement>()
+const root = ref<HTMLElement>()
+const dock = ref<HTMLElement>()
+useBarHeight(dock)
+// Held sideways, the buttons have a column of their own, which scrolls when it's too short for them.
+const more = useMoreInside(root)
 const heading = ref<HTMLElement>()
 const noticeId = useId()
 // Next level replaces an unfinished one, so focus never lands there while the level can still be resumed.
@@ -171,6 +178,9 @@ const population = computed(() => session.plan?.population ?? props.config.popul
 const measured = computed(() => inProgress(session.snapshot))
 const progress = computed(() => Math.min(total.value, completed.value + measured.value / population.value))
 
+// Next level replaces the pilots for good, and Stop ends the level. Either can appear right where the player has just tapped.
+const settled = useSettled(() => session.active || session.canStart || slot.value === 'blocked'
+  ? [slot.value, session.phase, offered.value, offerComparison.value, interrupted.value].join() : '')
 async function run() {
   if (session.phase === 'running') session.pause()
   else if (session.phase === 'paused') session.resume()
@@ -215,12 +225,16 @@ watch(() => session.phase, async phase => {
 </script>
 
 <template>
-  <div class="run-controls" :class="{ compact }">
+  <div ref="root" class="run-controls" :class="{ compact, more }">
     <div class="notices">
     <SaveNotice v-if="!botOpen && !(slot === 'blocked' && (stuck || broken))" :lang @open-bot="emit('openBot')" />
     <p v-if="before" class="notice" data-tone="info" data-testid="bot-reset"><span><bdi>{{ before.name }}</bdi>{{ t.grown }}</span></p>
     <p v-if="slot !== 'choose' && slot !== 'blocked' && !before && !beside && !session.active && (session.phase !== 'ready' || nextLevel || session.incompatibleSave)" class="notice" :data-tone="session.incompatibleSave || session.phase === 'failed' ? 'alert' : nextLevel ? 'warning' : 'info'">
-      <span v-if="session.incompatibleSave" role="alert">{{ t.incompatible }} {{ session.guestSlot ? t.keep : t.other }}</span>
+      <template v-if="session.incompatibleSave">
+        <span role="alert">{{ t.incompatible }} {{ session.guestSlot ? t.keep : t.other }}</span>
+        <!-- A large screen has the bot's own button right below. -->
+        <button v-if="compact" type="button" class="open-bot" data-testid="notice-bot" @click="emit('openBot')">{{ t.openBot }}</button>
+      </template>
       <template v-else>
         <span v-if="session.phase === 'failed'" role="alert">{{ t.failure }} {{ session.error }}</span>
         <span v-if="nextLevel" :id="noticeId" data-testid="next-level-notice" aria-live="polite" aria-atomic="true">
@@ -233,7 +247,7 @@ watch(() => session.phase, async phase => {
       </template>
     </p>
     </div>
-    <div class="dock" data-testid="dock" :data-phase="session.phase" :data-generation="completed">
+    <div ref="dock" class="dock" data-testid="dock" :data-phase="session.phase" :data-generation="completed">
       <progress v-if="session.active && !compact" :value="progress" :max="total" :aria-label="t.complete" />
       <div v-if="!compact" class="openers"><slot /></div>
       <div v-if="slot === 'choose'" class="pod">
@@ -246,7 +260,7 @@ watch(() => session.phase, async phase => {
           <p>{{ held.why }}</p>
         </div>
         <div v-if="!broken" class="actions">
-          <button v-if="offered" type="button" class="quiet" data-testid="dock-tab-only" @click="playInTab">{{ t.tabOnly }}</button>
+          <button v-if="offered" type="button" class="quiet" data-testid="dock-tab-only" @click="settled($event) && playInTab()">{{ t.tabOnly }}</button>
           <button ref="again" type="button" class="launch" data-testid="dock-retry" @click="reopen"><Icon name="restart" />{{ stuck ? t.reload : t.retry }}</button>
         </div>
         <div v-else-if="compact" class="actions"><button type="button" class="launch" data-testid="dock-bot" @click="emit('openBot')">{{ t.openBot }}</button></div>
@@ -276,8 +290,9 @@ watch(() => session.phase, async phase => {
         </div>
         <slot name="pace" />
         <div class="deed">
-        <div ref="actions" class="actions">
-          <button v-if="interrupted" ref="resume" class="launch" type="button" data-testid="dock-resume" @click="emit('recover')"><Icon name="play" />{{ t.continue }}</button>
+        <!-- A press that comes too soon leaves the focus where it was. A key held down presses again and again, whatever button has the focus by then. -->
+        <div ref="actions" class="actions" @mousedown="settled($event) || $event.preventDefault()" @keydown.enter="$event.repeat && $event.preventDefault()">
+          <button v-if="interrupted" ref="resume" class="launch" type="button" data-testid="dock-resume" @click="settled($event) && emit('recover')"><Icon name="play" />{{ t.continue }}</button>
           <button v-if="offerComparison" type="button" :class="interrupted ? 'quiet' : 'launch'" @click="emit('compare')">
             <Icon name="play" />{{ t.compare }}
           </button>
@@ -290,10 +305,10 @@ watch(() => session.phase, async phase => {
             {{ t.fixRewards }}
           </button>
           <!-- Beside Pause on a small screen, a thumb could stop the training by mistake. -->
-          <button v-if="session.active && (!compact || session.phase === 'paused')" class="quiet" type="button" data-testid="training-stop" @click="cancel">{{ t.cancel }}</button>
+          <button v-if="session.active && (!compact || session.phase === 'paused')" class="quiet" type="button" data-testid="training-stop" @click="settled($event) && cancel()">{{ t.cancel }}</button>
           <button ref="primary" type="button" :class="offerComparison || interrupted ? 'quiet' : session.phase === 'running' ? 'hold' : 'launch'" data-testid="training-action"
             :data-state="session.memory.status" :aria-describedby="nextLevel ? noticeId : undefined"
-            :disabled="!session.active && blocked" @click="run">
+            :disabled="!session.active && blocked" @click="settled($event) && run()">
             <Icon :name="action === 'pause' ? 'pause' : action === 'again' || action === 'retry' ? 'restart' : 'play'" />
             <span v-if="compact && action === 'start' && !nameless">{{ t.ready }} <bdi>{{ session.name }}</bdi> {{ t.suffix }}</span><template v-else>{{ t[action] }}</template>
           </button>
@@ -315,6 +330,8 @@ watch(() => session.phase, async phase => {
 }
 .notice strong { color: var(--amber); }
 .notice[data-tone=alert] { color: #ffd0b0; background: #33202f; }
+.notice:has(.open-bot) { display: flex; align-items: center; gap: .4rem .6rem; }
+.notice .open-bot { flex: none; min-height: 2.75rem; padding: .2rem .7rem; border-color: currentColor; border-radius: .4rem; background: none; color: inherit; }
 .notice + .notice { border-top: 1px solid var(--edge); }
 .dock {
   grid-area: dock; position: relative; display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr);
@@ -423,7 +440,7 @@ button:disabled { opacity: .55; box-shadow: none; }
   .compact .actions:has(> :nth-child(2)):not(:has(> :nth-child(3))) button { flex: 1 1 min(7.5rem, 46%); padding-inline: .4em; font-size: .95rem; line-height: 1.15; }
   .beside { font-size: .76rem; line-height: 1.3; }
   .compact .pod { padding-block: .45rem; }
-  .doors { padding-bottom: .5rem; }
+  .doors { padding-bottom: .4rem; }
   .compact .actions:has(> :nth-child(3)) button:not(.launch) { flex: 1 1 min(7rem, 46%); min-height: 2.75rem; padding: .3em .4em; font-size: .88rem; line-height: 1.2; }
   :root[data-large] .notice { padding-block: .35rem; line-height: 1.3; }
   :root[data-large] .compact .pod { gap: .4rem; padding-block: .4rem; }
@@ -448,16 +465,21 @@ button:disabled { opacity: .55; box-shadow: none; }
   .compact .report .count { font-size: .82rem; gap: .3rem .5rem; }
   .compact progress { min-width: 1.5rem; }
   .doors { gap: .35rem; padding: 0 .75rem .6rem; }
+  .more::after {
+    content: ''; position: sticky; bottom: .6rem; flex: none; align-self: flex-end; width: .6rem; height: .6rem; margin: -1.2rem 1rem .6rem 0;
+    border: solid var(--cyan); border-width: 0 3px 3px 0; transform: rotate(45deg); pointer-events: none;
+  }
 }
 /* This column has a fixed height, so everything in it tightens before the last button leaves the screen. Larger text counts here too. */
-@container run (max-height: 18.5rem) {
+@container run (max-height: 20rem) {
   .compact .notice { padding-block: .35rem; line-height: 1.3; }
   .compact .pod { gap: .35rem; padding-block: .4rem; }
   .compact .actions { gap: .4rem; }
   .compact .actions button, .compact .actions .launch, .compact .actions .hold { min-height: 44px; padding-block: .25em; line-height: 1.15; }
   .doors { padding-bottom: .35rem; }
 }
-@container run (max-height: 15.2rem) {
+/* The buttons say the same as the title. */
+@container run (max-height: 17.5rem) {
   .report h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .compact .pod { gap: .2rem; padding-block: .3rem; }
 }

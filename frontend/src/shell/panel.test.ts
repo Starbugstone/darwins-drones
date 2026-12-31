@@ -1,20 +1,14 @@
-import { expect, it } from 'vitest'
-import { createSSRApp, ref } from 'vue'
-import { createMemoryHistory, createRouter } from 'vue-router'
+import { afterEach, expect, it, vi } from 'vitest'
+import { createSSRApp, nextTick, ref } from 'vue'
+import { createRouter } from 'vue-router'
 import { renderToString } from 'vue/server-renderer'
+import { browserHistory } from './browserHistory'
 import { trainingLink, usePanel } from './panel'
 
-/** Vue Router's memory history doesn't remember where Back leads. A browser does. */
-function browserHistory() {
-  const history = createMemoryHistory(), entries = ['/']
-  let at = 0
-  const { push, replace, go } = history
-  history.push = (to, data) => { entries.splice(++at, Infinity, to); push.call(history, to, data) }
-  history.replace = (to, data) => { entries[at] = to; replace.call(history, to, data) }
-  history.go = (delta, trigger) => { at += delta; go.call(history, delta, trigger) }
-  Object.defineProperty(history, 'state', { get: () => ({ back: entries[at - 1] ?? null }) })
-  return { history, entries: () => entries.slice(0, at + 1) }
-}
+afterEach(() => vi.useRealTimers())
+
+/** Long enough for a step too many to arrive. */
+const late = () => new Promise(done => setTimeout(done, 15))
 
 async function setup(small: boolean, path = '/') {
   const { history, entries } = browserHistory()
@@ -26,7 +20,7 @@ async function setup(small: boolean, path = '/') {
   const app = createSSRApp({ setup() { sheet = usePanel(compact); return () => null } }).use(router)
   await renderToString(app)
   const back = () => new Promise<void>(resolve => { const stop = router.afterEach(() => { stop(); resolve() }); router.back() })
-  return { router, sheet, entries, back }
+  return { router, sheet, entries, back, history }
 }
 
 it('closes a sheet with the phone’s Back button and leaves no trace of it', async () => {
@@ -69,4 +63,99 @@ it('never leads back into a sheet on a phone, and into the open panel on a large
   expect(trainingLink.value.query).toEqual({})
   await setup(false, '/?panel=results')
   expect(trainingLink.value.query).toEqual({ panel: 'results' })
+})
+
+it('goes back only once, however often the player asks to close the sheet', async () => {
+  const { sheet, entries, router } = await setup(true)
+  const back = vi.spyOn(router, 'back')
+  // The game is not the first page of this tab. One step too many would leave it.
+  await router.push('/workshop')
+  await sheet.show('plan')
+  expect(entries()).toEqual(['/', '/workshop', '/workshop?panel=plan'])
+  // The close button, the place outside the sheet and Escape all end here.
+  await Promise.all([sheet.hide(), sheet.hide(), sheet.hide()])
+  await late()
+  expect(back).toHaveBeenCalledTimes(1)
+  expect(entries()).toEqual(['/', '/workshop'])
+  // The next sheet closes as well.
+  await sheet.show('menu')
+  await sheet.hide()
+  expect(entries()).toEqual(['/', '/workshop'])
+})
+
+it('shares that one step between the top bar and Training, which both close sheets', async () => {
+  const { sheet, entries, router } = await setup(true)
+  let other!: ReturnType<typeof usePanel>
+  await renderToString(createSSRApp({ setup() { other = usePanel(ref(true)); return () => null } }).use(router))
+  await router.push('/workshop')
+  await sheet.show('plan')
+  await Promise.all([sheet.hide(), other.hide()])
+  await late()
+  expect(entries()).toEqual(['/', '/workshop'])
+})
+
+it('opens a sheet in one step when its button is pressed twice', async () => {
+  const { sheet, entries } = await setup(true)
+  await Promise.all([sheet.show('plan'), sheet.show('plan')])
+  expect(entries()).toEqual(['/', '/?panel=plan'])
+})
+
+it('opens the sheet that the player asks for while the last one closes', async () => {
+  const { sheet, entries, router } = await setup(true)
+  await sheet.show('plan')
+  await Promise.all([sheet.hide(), sheet.show('results')])
+  await late()
+  expect(router.currentRoute.value.fullPath).toBe('/?panel=results')
+  expect(entries()).toEqual(['/', '/?panel=results'])
+})
+
+it('stays closed and in the game when a link is pressed in the same moment', async () => {
+  const { sheet, router } = await setup(true)
+  await router.push('/workshop')
+  await sheet.show('plan')
+  const closed = sheet.hide()
+  // The page that the sheet lies over, so this link leads nowhere.
+  await router.push(router.currentRoute.value.fullPath)
+  await new Promise(setImmediate)
+  await Promise.all([closed, sheet.hide()])
+  await late()
+  expect(router.currentRoute.value.fullPath).toBe('/workshop')
+})
+
+it('closes the sheet even if the browser drops the step back', async () => {
+  vi.useFakeTimers()
+  const { sheet, entries, router, history } = await setup(true)
+  await sheet.show('plan')
+  const { go } = history
+  history.go = () => {}
+  const closed = sheet.hide()
+  await vi.advanceTimersByTimeAsync(1000)
+  await closed
+  expect(router.currentRoute.value.fullPath).toBe('/')
+  // A step that comes late lands on the same screen, not outside the game.
+  history.go = go
+  router.back()
+  await vi.advanceTimersByTimeAsync(10)
+  expect(router.currentRoute.value.fullPath).toBe('/')
+  expect(entries()).toEqual(['/'])
+})
+
+it.each(['plan', 'results', 'bot', 'flight', 'menu'] as const)('makes room for news on the calm screen while %s is open', async name => {
+  const crashed = ref(false), small = await setup(true)
+  small.sheet.clearFor(() => crashed.value)
+  await small.sheet.show(name)
+  crashed.value = true
+  await vi.waitFor(() => expect(small.router.currentRoute.value.fullPath).toBe('/'))
+  expect(small.entries()).toEqual(['/'])
+})
+
+it('leaves a panel beside the cave open, and a sheet on another page', async () => {
+  for (const [small, path] of [[false, '/?panel=plan'], [true, '/workshop?panel=menu']] as const) {
+    const crashed = ref(false), { sheet, router } = await setup(small, path)
+    sheet.clearFor(() => crashed.value)
+    crashed.value = true
+    await nextTick()
+    await late()
+    expect(router.currentRoute.value.fullPath).toBe(path)
+  }
 })

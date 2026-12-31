@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch, watchEffect } from 'vu
 import { useRoute, useRouter } from 'vue-router'
 import { PopoverRoot, PopoverTrigger, PopoverContent, PopoverClose, PopoverPortal } from 'reka-ui'
 import Icon from './components/Icon.vue'
+import SaveNotice from './components/SaveNotice.vue'
 import Sheet from './components/Sheet.vue'
 import SoundButton from './components/SoundButton.vue'
 import SoundLevels from './components/SoundLevels.vue'
@@ -12,6 +13,7 @@ import Portrait from './shell/Portrait.vue'
 import ReleaseBot from './shell/ReleaseBot.vue'
 import { useGuestView } from './shell/guestView'
 import { creditsHash } from './shell/credits'
+import { idleEscape } from './shell/escape'
 import { naming } from './shell/freshStart'
 import { lifetimeWords } from './shell/lifetime'
 import { useCompact } from './shell/media'
@@ -34,6 +36,8 @@ const { lang, large, reduced, use2d, health, syncMotion } = useDisplayPreference
 const displayOpen = ref(false)
 // Small screens get a short top bar. Its menu is a sheet, which every page can open.
 const compact = useCompact()
+// The other layout has no such popover, so it couldn't say that it closed. The flight would stay silent.
+watch(compact, () => { displayOpen.value = false })
 const { menu, open: sheetOpen, show, hide } = usePanel(compact)
 const saved = computed(() => saveLabel(session, guest.status, lang.value))
 const main = ref<HTMLElement>()
@@ -61,6 +65,12 @@ const t = computed(() => lang.value === 'fr' ? {
   close: 'Close', pick: 'Choose a bot', running: 'In progress', paused: 'Paused',
   menu: 'Menu', yours: 'Your bot', fresh: 'New bot', levels: 'Sound levels',
 })
+// On the page that the logo leads to, it closes the sheet the way it was opened. A new step would let Back open it again.
+function toCave(event: MouseEvent) {
+  if (!sheetOpen.value || route.name !== 'training' || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  void hide()
+}
 const away = computed(() => session.active && pageKey.value !== 'training')
 
 function motionChanged() { syncMotion(motion.matches) }
@@ -98,9 +108,10 @@ watch(pageKey, async (_, previous) => {
 
 <template>
   <a class="skip" href="#content" @click.prevent="main?.focus()">{{ t.skip }}</a>
-  <header class="masthead" :class="{ compact, above: sheetOpen }">
+  <!-- The top bar stays above a sheet, so Escape has to work from here too. -->
+  <header class="masthead" :class="{ compact, above: sheetOpen }" @keydown.esc="sheetOpen && idleEscape($event) && hide()">
     <!-- Small screens show only the mark, so the link carries the name itself. -->
-    <RouterLink class="brand" :to="trainingLink" :aria-label="compact ? 'Darwin’s Drones · ' + t.training : 'Darwin’s Drones'"
+    <RouterLink class="brand" :to="trainingLink" :replace="sheetOpen" @click.capture="toCave" :aria-label="compact ? 'Darwin’s Drones · ' + t.training : 'Darwin’s Drones'"
       :aria-describedby="compact && away ? 'brand-state' : undefined" :aria-current="compact && pageKey === 'training' ? 'page' : undefined">
       <img :src="mark" width="56" height="42" alt="">
       <span>Darwin’s <strong>Drones</strong></span>
@@ -112,7 +123,7 @@ watch(pageKey, async (_, previous) => {
         <small v-if="away" class="nav-state" :data-phase="session.phase"><span>{{ session.phase === 'paused' ? t.paused : t.running }}</span></small>
       </RouterLink>
       <!-- Pip's name leads to her Workshop. Brain and Record are the next tabs there. -->
-      <RouterLink :to="{ name: 'workshop' }" class="bot-link" :class="{ on: pageKey === 'hub' }" :aria-current="pageKey === 'hub' ? 'page' : undefined">
+      <RouterLink :to="{ name: 'workshop' }" :replace="sheetOpen" class="bot-link" :class="{ on: pageKey === 'hub' }" :aria-current="pageKey === 'hub' ? 'page' : undefined">
         <span v-if="guest.status === 'choose'" class="pick">{{ t.pick }}</span>
         <template v-else><Portrait :look="session.look" /><bdi>{{ session.name || 'Bot' }}</bdi></template>
       </RouterLink>
@@ -157,6 +168,8 @@ watch(pageKey, async (_, previous) => {
     </RouterView>
   </main>
   <Sheet :open="menu" :title="t.menu" :lang opener="open-menu" @close="hide">
+    <!-- The page under the menu can't tell anyone while it's covered. -->
+    <SaveNotice :lang data-testid="menu-save-notice" class="edge" @open-bot="router.replace({ name: 'training', query: { panel: 'bot' } })" />
     <div class="menu">
       <RouterLink replace :to="{ name: 'training', query: { panel: 'bot' } }" class="door" data-testid="menu-bot">
         <Portrait :look="session.look" />

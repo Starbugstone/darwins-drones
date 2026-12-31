@@ -15,6 +15,8 @@ export async function observeSaves(context) {
           window.journeySaving(String(url))
         }
         super(url, options)
+        // The training worker, for a test that makes it crash.
+        if (options?.name !== 'save') window.journeyTrainer = this
       }
     }
   })

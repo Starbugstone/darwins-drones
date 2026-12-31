@@ -120,6 +120,8 @@ async function train(label, generations) {
   const rounds = page.getByRole('spinbutton', { name: 'Generations' })
   await rounds.fill(String(generations))
   await rounds.press('Tab')
+  // The training buttons ignore a press for half a second after others have come in their place.
+  await delay(600)
   await startsWorker(button(label))
   await page.getByRole('heading', { name: 'Training complete', exact: true }).waitFor()
   await savedHere()

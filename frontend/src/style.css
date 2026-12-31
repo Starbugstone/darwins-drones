@@ -189,6 +189,8 @@ a { color: inherit; }
 .sheet-body {
   flex: 0 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: .3rem 1rem calc(1.2rem + env(safe-area-inset-bottom)); scrollbar-color: #3a5480 transparent;
 }
+/* A warning inside a sheet's scrolling part. */
+.sheet .sheet-body > .edge { margin: 0 0 .8rem; border-radius: .5rem; }
 .sheet h3 { margin: 1.1rem 0 .5rem; font: italic 900 1.12rem/1.2 var(--display); }
 /* The page under a sheet stays where it is. */
 :root:has(.sheet-shade) { overflow: hidden; }
@@ -218,7 +220,7 @@ a { color: inherit; }
 
 /* Keyboard focus must not stop behind a bar fixed to the bottom. The bar itself stays out: scrolling can't move it. */
 :where(.hub) :is(a, button, input, select, summary, [tabindex]):not(.training-bar) { scroll-margin-bottom: 5rem; }
-@media (max-width: 60rem) and (min-height: 33.01rem), (max-width: 33.99rem) { :where(.strip) :is(a, button, input, select, summary, [tabindex]) { scroll-margin-bottom: 14rem; } }
+@media (max-width: 60rem) and (min-height: 33.01rem), (max-width: 33.99rem) { :where(.cave, .strip, .notices) :is(a, button, input, select, summary, [tabindex]) { scroll-margin-bottom: calc(var(--bar, 14rem) + .5rem); } }
 @media (forced-colors: active) {
   .sheet { border: 1px solid CanvasText; }
   .languages [aria-pressed=true], button[aria-pressed=true], nav .on { text-decoration: underline; }

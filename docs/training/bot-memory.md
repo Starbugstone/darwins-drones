@@ -112,7 +112,7 @@ A generation counts toward this limit when the tab receives its checkpoint. A su
 
 ## How to return to a level
 
-**Pause training** keeps the session in the tab. **Resume** continues it. Pausing creates no checkpoint. **Stop** ends the run and discards any unfinished generation. If you stop a new bot before its first checkpoint, **New run** starts over with random brains.
+**Pause training** keeps the session in the tab. **Resume** continues it. Pausing creates no checkpoint. **Stop** ends the run and discards any unfinished generation. When these buttons change places, the new ones wait half a second before they take a press. A double tap on **Pause training** can't stop a level, and one on **Compare flights** can't start the next. If you stop a new bot before its first checkpoint, **New run** starts over with random brains.
 
 To leave and return to an unfinished level, check the save before closing the tab.
 
@@ -169,7 +169,7 @@ flowchart TD
 
 ## What to do if a save fails
 
-Keep the tab open. A notice on the **Training** page says what this tab alone still holds. Select **Open Bot** there for the details. The **Bot** panel marks a bot whose last write failed as **Not saved**.
+Keep the tab open. A notice on the **Training** page says what this tab alone still holds. Select **Open Bot** there for the details. On a phone, **Menu** gives the same warning. The **Bot** panel marks a bot whose last write failed as **Not saved**.
 
 | Message | What to do |
 | --- | --- |

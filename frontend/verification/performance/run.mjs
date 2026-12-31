@@ -6,7 +6,7 @@ import { cpus } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
-import { closePanel, deck, panel, visibleCount } from '../journey/deck.mjs'
+import { closePanel, deck, panel, settled, visibleCount } from '../journey/deck.mjs'
 import { observeSaves, onWorker } from '../journey/workers.mjs'
 import { cadence, motion, round } from './metrics.mjs'
 
@@ -205,6 +205,7 @@ async function train(page) {
   report.planSeed = Number(await page.getByTestId('route-seed').inputValue())
   assert(Number.isInteger(report.planSeed) && report.planSeed > 0)
   await closePanel(page)
+  await settled()
   await action.focus()
   const stage = page.locator('.scene')
   if (!visible) assert.equal(await page.locator('.dark-view strong').innerText(), 'Group graphics off')
