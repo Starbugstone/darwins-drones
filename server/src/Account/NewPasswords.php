@@ -12,7 +12,7 @@ use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
 use Symfony\Component\Uid\Uuid;
 
 /**
- * For players who have forgotten their password. They get a link by email.
+ * For players who have forgotten their password, or want another one. The first get a link by email.
  *
  * Nothing is kept about that link. It holds the player and the time of the request, signed together with the present
  * address and password. So it ends after an hour, and at once when one of the two changes. That is why it works only once.
@@ -70,7 +70,7 @@ final class NewPasswords
     /**
      * Ends every session of this player, because each request compares the password. Tells the mailbox.
      *
-     * @return bool false if the password has changed since the link was checked, for example with the same link
+     * @return bool false if the password has changed since the player was read, for example with the same link
      */
     public function change(Player $player, #[\SensitiveParameter] string $password, string $lang): bool
     {

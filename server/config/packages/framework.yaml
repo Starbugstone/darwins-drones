@@ -18,7 +18,7 @@ framework:
     session:
         # The prefix makes browsers refuse this cookie from any other host, and without HTTPS.
         name: __Host-dd_session
-        handler_id: session.handler.native_file
+        handler_id: App\Http\SessionFiles
         # AccountGuard checks it too, because PHP deletes an old session only now and then, and a host can
         # overrule this. Site.php says where sessions and the counts of the limits are kept.
         gc_maxlifetime: '%app.session_lifetime%'
@@ -28,8 +28,7 @@ framework:
         cookie_httponly: true
         cookie_samesite: strict
         cookie_secure: true
-    # Without locks, requests at the same moment would count as one.
-    lock: flock
+    lock: flock # LimitLocks.php says where, and why.
     rate_limiter:
         sign_up_visitor: { policy: sliding_window, limit: 5, interval: '1 hour' }
         sign_up_address_hour: { policy: sliding_window, limit: 3, interval: '1 hour' }
@@ -39,6 +38,8 @@ framework:
         new_password_address_day: { policy: sliding_window, limit: 10, interval: '1 day' }
         link_visitor: { policy: fixed_window, limit: 25, interval: '1 minute' }
         link_password: { policy: fixed_window, limit: 5, interval: '1 minute' }
+        own_password: { policy: fixed_window, limit: 5, interval: '1 minute' }
+        new_session_visitor: { policy: sliding_window, limit: 300, interval: '1 hour' }
         emails: { policy: sliding_window, limit: '%env(int:EMAILS_PER_HOUR)%', interval: '1 hour' }
         sign_in_visitor: { policy: fixed_window, limit: 25, interval: '1 minute' }
         sign_in_address: { policy: fixed_window, limit: 5, interval: '1 minute' }

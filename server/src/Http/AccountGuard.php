@@ -5,9 +5,11 @@ namespace App\Http;
 use App\Settings;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 
 /** Decides whether the server may answer at all, and who may use accounts. */
 final class AccountGuard
@@ -16,6 +18,8 @@ final class AccountGuard
         private readonly Settings $settings,
         private readonly SessionView $session,
         private readonly LoggerInterface $logger,
+        private readonly Limits $limits,
+        #[Target('new_session_visitor')] private readonly RateLimiterFactoryInterface $newSessions,
         #[Autowire('%app.session_lifetime%')] private readonly int $sessionLifetime,
     ) {
     }
@@ -63,7 +67,12 @@ final class AccountGuard
                 $session->invalidate();
             }
         }
-        if ('api_session' !== $route && !$this->session->accepts($request->headers->get('X-CSRF-Token'))) {
+        if ('api_session' === $route) {
+            // Only this route starts a session, and each one is a file. A cookie that we don't know starts one too.
+            if (!$request->hasPreviousSession() || [] === $request->getSession()->all()) {
+                $this->limits->refuseTooMany($this->newSessions, Visitor::of($request));
+            }
+        } elseif (!$this->session->accepts($request->headers->get('X-CSRF-Token'))) {
             throw new ApiProblem(Problem::InvalidCsrf);
         }
     }
