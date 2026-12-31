@@ -50,6 +50,10 @@ final class AccountGuard
             || !\in_array($request->headers->get('Sec-Fetch-Site', 'none'), ['none', 'same-origin'], true)) {
             throw new ApiProblem(Problem::InvalidCsrf);
         }
+        $route = $request->attributes->get('_route');
+        if ('api_health' === $route) {
+            return; // It must not store a session, even for someone who sends a made-up cookie.
+        }
         if ($request->hasPreviousSession()) {
             $session = $request->getSession();
             $session->start();
@@ -57,8 +61,7 @@ final class AccountGuard
                 $session->invalidate();
             }
         }
-        if (!\in_array($request->attributes->get('_route'), ['api_health', 'api_session'], true)
-            && !$this->session->accepts($request->headers->get('X-CSRF-Token'))) {
+        if ('api_session' !== $route && !$this->session->accepts($request->headers->get('X-CSRF-Token'))) {
             throw new ApiProblem(Problem::InvalidCsrf);
         }
     }

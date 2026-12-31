@@ -5,7 +5,7 @@ namespace DoctrineMigrations;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\AbstractMigration;
 
-/** MariaDB can't undo a change to a table, so each migration makes only one. See README.md. */
+/** Every statement of a migration must be able to run again, because MariaDB can't undo one. See README.md. */
 final class Version20261231100000 extends AbstractMigration
 {
     public function getDescription(): string
@@ -16,7 +16,7 @@ final class Version20261231100000 extends AbstractMigration
     public function up(Schema $schema): void
     {
         $this->addSql(<<<'SQL'
-            CREATE TABLE player (
+            CREATE TABLE IF NOT EXISTS player (
                 id BINARY(16) NOT NULL,
                 email VARCHAR(180) NOT NULL,
                 password VARCHAR(255) NOT NULL,

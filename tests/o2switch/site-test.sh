@@ -36,7 +36,7 @@ export GIT_AUTHOR_NAME='Site Test' GIT_AUTHOR_EMAIL=test@localhost GIT_COMMITTER
 # Only local Git transports. Production must work even with no arcade/ at all.
 export GIT_ALLOW_PROTOCOL=file
 mkdir -p "$seed"
-inputs=(site scripts/o2switch scripts/publish-artifact.sh scripts/check-web-archive.sh)
+inputs=(site scripts/o2switch scripts/publish-artifact.sh scripts/check-web-archive.sh scripts/check-server-archive.sh scripts/server-release.txt)
 git ls-files -coz --exclude-standard -- "${inputs[@]}" | while IFS= read -r -d '' file; do [[ ! -e "$file" && ! -L "$file" ]] || printf '%s\0' "$file"; done \
   | tar --null -T - -cf - | tar -xf - -C "$seed"
 git init -q --bare "$origin"
@@ -106,7 +106,7 @@ HOME="$work" bash "$checkout/installer/install.sh" "$target" "$php_bin"
 # Check each complete artifact tree and its only possible parent. No source history,
 # private manifest, host-generated marker or unlisted installer file may travel with it.
 installer=$(git -C "$seed" rev-parse "$sha:scripts/o2switch")
-[[ "$(git -C "$seed" ls-tree -r --name-only "$installer")" == "$(printf '%s\n' build.sh controller.php deploy.php install.sh run.sh target.php)" ]] || fail 'unexpected installer inventory'
+[[ "$(git -C "$seed" ls-tree -r --name-only "$installer")" == "$(printf '%s\n' build-server.sh build.sh controller.php deploy.php install.sh run.sh target.php)" ]] || fail 'unexpected installer inventory'
 check_received() {
   local ref=$1 source=$2 payload=$3 parent=${4:-} record expected
   record=$(printf '{"branch":"%s","commit":"%s"}\n' "$branch" "$source" | git hash-object --stdin)
