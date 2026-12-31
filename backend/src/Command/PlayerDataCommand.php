@@ -8,6 +8,7 @@ use App\Entity\Player;
 use App\Repository\PlayerRepository;
 use Doctrine\DBAL\Exception as DatabaseFailure;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Helper\QuestionHelper;
@@ -25,6 +26,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 final class PlayerDataCommand
 {
     public function __construct(
+        private readonly ManagerRegistry $doctrine,
         private readonly EntityManagerInterface $entities,
         private readonly PlayerRepository $players,
         private readonly OwnData $data,
@@ -43,6 +45,7 @@ final class PlayerDataCommand
             try {
                 [$done, $says] = $this->showAndDelete($email, $output, $ask);
             } catch (DatabaseFailure|WrongDatabase) {
+                $this->doctrine->resetManager(); // After a deletion that failed, Doctrine refuses to start another one.
                 [$done, $says] = [false, 'The database gives no answer, or not the right one. "control server check" says more. After that, look here again whether the account is still there.'];
             }
             $output->writeln("$says\n");

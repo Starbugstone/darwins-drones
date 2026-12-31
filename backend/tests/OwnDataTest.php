@@ -263,6 +263,27 @@ final class OwnDataTest extends EmailTestCase
         self::assertStringContainsString('press Enter: The account is already gone.', self::owner($player->email, static fn () => self::sql("DELETE FROM player WHERE email = '$player->email'"), "delete $player->email")[1]);
     }
 
+    /** The connection breaks at the worst moment. The owner reads that they should look again, so that has to work. */
+    public function testADeletionCanBeTriedAgainAfterTheDatabaseFailed(): void
+    {
+        [$player, $other] = [self::player(), self::player()];
+        self::database()->exec("UPDATE own_data.player SET role = 'player'");
+        [$exit, $said] = self::owner(
+            $player->email,
+            static fn () => self::database()->exec('CREATE TRIGGER own_data.breaks AFTER DELETE ON own_data.player FOR EACH ROW KILL CONNECTION_ID()'),
+            "delete $player->email",
+            static function () use ($player): void {
+                self::database()->exec('DROP TRIGGER own_data.breaks');
+                self::assertSame($player->email, $player->session()->data['user']['email'] ?? null, 'The database took it back.');
+            },
+            $player->email,
+            "delete $player->email",
+        );
+        self::assertMatchesRegularExpression('/press Enter: The database gives no answer.*"email": "'.$player->email.'".*press Enter: The account is deleted/s', $said);
+        self::assertSame(0, $exit, $said);
+        self::assertSame([null, $other->email], [$player->session()->data['user'], $other->session()->data['user']['email'] ?? null]);
+    }
+
     /** Symfony would log a command that fails with all its words. tearDown() looks for an address in the log. */
     public function testAFailedCommandAboutAPlayerLogsNoAddress(): void
     {
