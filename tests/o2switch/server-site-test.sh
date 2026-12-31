@@ -159,7 +159,8 @@ chmod 644 "$settings"
 refuses 'Run chmod 600' server check
 chmod 600 "$settings"
 must server check
-said 'Site: darwins-drones-preprod Settings: ok. Database: ok. Version '
+said 'Site: darwins-drones-preprod Settings: ok. Database: ok. MariaDB '
+said "through PHP's driver mysqlnd."
 said "It's empty, so the first release will claim it for this site."
 said 'Mail: not checked. These settings can wait until accounts open'
 said ' Ready.'
@@ -274,6 +275,8 @@ mv "$root/current/gone" "$root/current/vendor"
 healthy 'after the server was broken'
 done_with 'the game loads while the server or its database is away'
 
+host_forces 'php_admin_value display_errors stderr'
+unwell 'the host shows errors as stderr' 500
 host_forces 'php_admin_value display_errors On'
 refuses 'The server part failed while answering its first request' retry
 grep -q 'The host forces display_errors on' "$(details)" || fail 'the details must name the setting'

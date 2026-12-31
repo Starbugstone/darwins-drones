@@ -22,6 +22,7 @@ final class CheckCommand
 {
     /** What a release and the running server need. */
     private const RIGHTS = ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'CREATE', 'ALTER', 'INDEX', 'REFERENCES', 'DROP'];
+    private const WARNING = 'WARNING: ';
     private const LACKS_RIGHTS = 'The user lacks some rights. In cPanel, tick ALL PRIVILEGES for this user and database.';
 
     public function __construct(
@@ -36,12 +37,19 @@ final class CheckCommand
     {
         $output->writeln("Site: {$this->site->name}");
         $passed = true;
+        $warned = false;
         foreach (['Settings' => $this->settings(...), 'Database' => $this->database(...), 'Mail' => $this->mail(...)] as $part => $check) {
             [$works, $lines] = $check();
             $passed = $passed && $works;
-            $output->writeln("$part: ".($works ? '' : 'NOT READY. ').implode("\n  ", $lines));
+            $text = "$part: ".($works ? '' : 'NOT READY. ').implode("\n  ", $lines);
+            $warned = $warned || str_contains($text, self::WARNING);
+            $output->writeln($text);
         }
-        $output->writeln($passed ? 'Ready.' : 'Fix this in shared/.env.local or in cPanel, then check again.');
+        $output->writeln(match (true) {
+            !$passed => 'Fix this in shared/.env.local or in cPanel, then check again.',
+            $warned => 'Ready, but ask about the warning before you turn the server on.',
+            default => 'Ready.',
+        });
 
         return $passed ? Command::SUCCESS : Command::FAILURE;
     }
@@ -58,6 +66,14 @@ final class CheckCommand
     private function database(): array
     {
         try {
+            // First, because an older one may not even know what comes next.
+            [$works, $about] = self::version(
+                $this->database->fetchOne('SELECT VERSION()'),
+                $this->database->getNativeConnection()->getAttribute(\PDO::ATTR_CLIENT_VERSION),
+            );
+            if (!$works) {
+                return [false, $about];
+            }
             // Some users can also see the rights of others. The name in the list can be a pattern, and cPanel writes
             // its underscores as \_.
             $missing = array_diff(self::RIGHTS, $this->database->fetchFirstColumn(<<<'SQL'
@@ -66,8 +82,6 @@ final class CheckCommand
                 UNION SELECT privilege_type FROM information_schema.user_privileges, me WHERE grantee = me.name
                 SQL));
             $role = $missing ? $this->database->fetchOne('SELECT CURRENT_ROLE()') : null;
-            // Only the first part, because a host can add its own name.
-            preg_match('/^[\d.]+(?:-MariaDB)?/', $this->database->fetchOne('SELECT VERSION()'), $version);
             // SiteDatabase lets only an empty one through without this table.
             $empty = !$this->database->fetchOne("SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'site'");
         } catch (WrongDatabase $wrong) {
@@ -87,10 +101,36 @@ final class CheckCommand
         }
 
         return [true, [
+            ...$about,
             // MariaDB lists only what the user got directly. cPanel gives no roles.
-            $missing ? 'the sign-in works. The user has rights through a role, and this check can\'t see whether they are enough.' : "ok. Version $version[0].",
+            ...$missing ? ['The user has rights through a role, and this check can\'t see whether they are enough.'] : [],
             ...$empty ? ["It's empty, so the first release will claim it for this site."] : [],
         ]];
+    }
+
+    /**
+     * Whether the server works with this database, and what the owner should know about it. On its own, because the
+     * tests have only one version and one driver.
+     *
+     * @return array{bool, list<string>}
+     */
+    public static function version(string $database, string $driver): array
+    {
+        // As Doctrine reads it. Some hosts put 5.5.5- in front, and most add something of their own at the end.
+        preg_match('/^(?:5\.5\.5-)?(?:mariadb-)?(\d+\.\d+[.\d]*)/i', $database, $number);
+        $number = $number[1] ?? 'unknown';
+        $isMariaDb = false !== stripos($database, 'mariadb');
+        if (!$isMariaDb || version_compare($number, '10.6', '<')) {
+            return [false, [
+                ($isMariaDb ? "This is MariaDB $number." : "This isn't MariaDB. Its version is $number.")
+                    .' The server needs MariaDB 10.6 or newer. The host chooses the version, so ask its support for a newer one. Keep the server off until then.',
+            ]];
+        }
+
+        // Only mysqlnd knows the time limit in public/index.php.
+        return [true, str_starts_with($driver, 'mysqlnd')
+            ? ["ok. MariaDB $number, through PHP's driver mysqlnd."]
+            : ["ok. MariaDB $number, but PHP doesn't use its driver mysqlnd.", self::WARNING.'If the database hangs, visitors\' requests can then wait without end. Ask whoever helps you before you turn the server on.']];
     }
 
     /** @return array{bool, list<string>} */

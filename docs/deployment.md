@@ -78,7 +78,7 @@ The [server for the monthly challenge](../backend/README.md) can travel with the
 
 They can change in any order. The first counts from the merge that changes it. The second counts from the next release, and `retry` starts one at once. `control server` alone shows it. Production never gets the server, because CI publishes it for `develop` only.
 
-**Both are off now.** Follow [Turn the server on for the first time](#turn-the-server-on-for-the-first-time) to change that.
+**Both are off now.** Follow [Turn the server on for the first time](#turn-the-server-on-for-the-first-time) to change that. The pull request that turns on the first one must also remove the line in [server-release-test.sh](../tests/o2switch/server-release-test.sh) that fails if the file doesn't say `off`. That line is there so that nobody turns it on in passing.
 
 With both on, a release goes like this:
 
@@ -103,16 +103,16 @@ The first artifact with the server adds about 4.6 MB to the branch. After that, 
 
 This list is for the owner, and for preprod only. Players notice nothing during any step, and accounts stay closed.
 
-**Before the first switch**, in any order and on any day:
+**Prepare**, in any order and on any day:
 
-1. **Install the new control files.** Follow [Update the controller](#update-the-controller). Its last command must show `"enabled": true`.
-2. **Look at the settings file.** It's `apps/darwins-drones-preprod/shared/.env.local`. If you filled it in from the template of 31 December 2026, change no line. The line `APP_SHARE_DIR=…` at its end does nothing any more, so it can stay. Otherwise, follow [Set up a new server](../backend/README.md#set-up-a-new-server).
-3. **Look at the website's PHP.** Open **Select PHP Version** in cPanel. It must say 8.3, and `ctype`, `iconv` and `pdo_mysql` must be ticked under **Extensions**. Your other sites may use the same version. If it says something else, stop here and ask, because changing it could break them.
+1. **Install the new control files.** Follow the four steps in [Update the controller](#update-the-controller). The ID that step 2 there prints must be `4a4c15d09999fb6bfde93393cd6a04261807a3a1`. At the end, it must say `"enabled": true`.
+2. **Look at the settings file**, `apps/darwins-drones-preprod/shared/.env.local`. If you filled it in from the template of 31 December 2026, change no line. The line `APP_SHARE_DIR=…` at its end does nothing any more, so it can stay. If you don't have the file yet, follow [Set up a new server](../backend/README.md#set-up-a-new-server).
+3. **Look at the website's PHP, and change nothing there.** Open **Select PHP Version** in cPanel. It must say 8.3. Under **Extensions**, `pdo_mysql` or `nd_pdo_mysql` must be ticked. Either is fine. If the version is another or neither is ticked, stop and ask, because a change can break your other sites.
 4. **Look at the free space.** cPanel shows it under **Statistics**. You need about 180 MB and 27,000 files, which is [five copies of the site](#server-requirements).
 
-Then agree to the pull request that turns on the first switch. Its merge gives the host the server, and the host ignores it until step 6.
+**Then agree to the pull request that turns on the first switch.** After its merge, GitHub needs four to six minutes, sometimes more, to send the server to the host. The host ignores it until step 6. Until it's there, step 5 says `CI doesn't ship the server yet`.
 
-**On the host**, in a new Terminal in cPanel. Start with this block:
+**On the host**, open a Terminal in cPanel and start with this block. If you close the Terminal between two steps, run it again in the new one:
 
 ```bash
 target=preprod
@@ -127,7 +127,13 @@ control() { "$project_php" "$project_root/control/deploy.php" "$project_root/con
    control server check
    ```
 
-   It must end with **Ready.**, and name MariaDB 10.6 or newer. Otherwise it says what to change. Correct that and run it again. It changes nothing on the site. What it prints holds no setting, so you can send it to whoever helps you.
+   It changes nothing on the site. Look at its last line:
+
+   | Last line | What to do |
+   | --- | --- |
+   | **Ready.** | Go on. |
+   | **Ready, but ask about the warning…** | Send what it prints to whoever helps you, and wait for the answer. It holds no setting. |
+   | Anything else | It says what to change. Do that, then run it again. |
 
    For a new database, it also says that it's empty and that the first release will claim it for this site. **So look at `DATABASE_NAME` in the settings file once more.** It must be preprod's database, not production's. After step 6, no other site can use it.
 
@@ -147,20 +153,25 @@ control() { "$project_php" "$project_root/control/deploy.php" "$project_root/con
    curl https://preprod.darwins-drones.starbugstone.com/api/health
    ```
 
-   It must print `{"status":"ok"}`. If it prints a page with **404**, the server isn't online. The last line from step 6 says why. If that line is an old one, a poll was running at that moment, so run the last two commands of step 6 again.
+   It must print `{"status":"ok"}`. If it prints a page with **404**, the server isn't online, and the last line from step 6 says why. If that line begins with `Deployed` all the same, it's an old one: the host was just looking for a new game by itself. Run the last two commands of step 6 again.
 
 8. **Open preprod in your browser.** The game and your bot must be as before. There is no sign-in, and nothing else is new.
 
-If a release goes wrong, it goes back by itself and preprod still has the game. The most likely cause is the website's PHP, because only the first release can try it.
+**If step 6, 7 or 8 goes wrong**, copy the last line from step 6 for whoever helps you, then go back as below. A release that fails goes back by itself, so preprod still has the game. **But it gets no new game until you go back.** The most likely cause is the website's PHP, because only the first release can try it.
 
-**To go back at any time**, publish the game alone:
+**To go back at any time**, publish the game alone. This works in any Terminal:
 
 ```bash
+target=preprod
+project_php=/opt/alt/php83/usr/bin/php
+project_root="$HOME/apps/darwins-drones-$target"
+control() { "$project_php" "$project_root/control/deploy.php" "$project_root/control/config.json" "$@"; }
 control server off
 bash "$project_root/control/run.sh" "$project_php" retry
+tail -n 1 "$project_root/logs/cron.log"
 ```
 
-`/api/health` must then answer with a 404 page. The database and the settings file stay as they are, so you can turn the server on again later. If this fails too, [put the old control files back](#update-the-controller) and run the `retry` line again. They always publish the game alone.
+The last line must begin with `Deployed`, and `/api/health` must answer with a 404 page. The database and the settings file stay as they are, so you can turn the server on again later. If this fails too, [put the old control files back](#update-the-controller) and run the last two lines again. The old files always publish the game alone.
 
 #### Test the server's releases
 
@@ -340,7 +351,7 @@ The game needs no Node, database, PHP web application or environment file.
 
 [The server](#the-server-beside-the-game) also needs these before the host's switch is turned on:
 
-- PHP 8.3 for the website too, not only on the command line, with the `ctype`, `iconv` and `pdo_mysql` extensions.
+- PHP 8.3 for the website too, not only on the command line, with the extensions `ctype`, `iconv` and either `pdo_mysql` or `nd_pdo_mysql`. The second is better, because only with that one does [a request stop waiting](../backend/README.md#on-the-host) for a database that hangs.
 - A database of MariaDB 10.6 or newer, and a private settings file for each site. Follow [Set up a new server](../backend/README.md#set-up-a-new-server) and its template, [.env.example](../backend/.env.example). Preparing them doesn't change what the site serves.
 - The [control files from this version](#update-the-controller) or a newer one.
 - Room for five copies of the site: about 180 MB, and 27,000 files and folders. One takes 36 MB, with 5,400 of them. Three are the releases that it keeps. The other two are the new release and the files that it's copied from.
@@ -407,7 +418,7 @@ Leave `main`, production, the document roots and both cron jobs alone. Never pus
 
 ## Install a target
 
-Do preprod first, and production only once preprod works. Run this in cPanel's Terminal once the target's artifact branch exists on GitHub.
+Do preprod first, and production only once preprod works. Run this in cPanel's Terminal once the target's artifact branch exists on GitHub. Keep that Terminal open until the end. In a new one, run the first four lines of step 1 and the first line of step 3 again.
 
 ### 1. Clone and install
 
@@ -500,7 +511,7 @@ control() { "$project_php" "$project_root/control/deploy.php" "$project_root/con
    git -C "$project_checkout" rev-parse HEAD:installer
    ```
 
-   In a clone of this repository, `git rev-parse COMMIT:scripts/o2switch` must print the same ID for the commit you mean to install. If it doesn't, run `control enable` and stop.
+   It must be the ID of the files that you mean to install. [The owner's list](#turn-the-server-on-for-the-first-time) names the one of this version. In a clone of this repository, `git rev-parse COMMIT:scripts/o2switch` prints it for any commit. If it's another, run `control enable` and stop.
 
 3. Install and check them. The settings, releases and live game stay as they are:
 

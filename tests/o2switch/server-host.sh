@@ -43,6 +43,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends git && rm -r /v
 RUN docker-php-ext-install pdo_mysql opcache && a2enmod headers rewrite
 RUN git init -q /apcu && cd /apcu && git fetch -q --depth=1 https://github.com/krakjoe/apcu 819fce90c469a5666b1706036cd66120af419f1f \
  && git checkout -q FETCH_HEAD && phpize && ./configure && make install && docker-php-ext-enable apcu && rm -r /apcu
+LABEL host=$work
 DOCKERFILE
 )
   # A setting that the host forces on every site goes in here. See host_forces.

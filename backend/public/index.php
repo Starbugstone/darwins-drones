@@ -11,14 +11,15 @@ ini_set('error_log', dirname(__DIR__).'/var/error.log');
 ini_set('zend.exception_ignore_args', '1'); // An argument can be a password.
 // Seconds to wait for each answer of the database. Without this, a database that hangs would hold every request for
 // a day. The time in doctrine.yaml is only for the connection. Commands wait longer, because a migration may take a while.
+// Only the driver mysqlnd knows this setting, so app:check warns about any other.
 ini_set('mysqlnd.net_read_timeout', '5');
 date_default_timezone_set('UTC'); // A month of the challenge ends at midnight UTC, wherever the host is.
 header_remove('X-Powered-By');
 
 require_once dirname(__DIR__).'/src/SettingsFile.php';
 $fault = SettingsFile::mistake(dirname(__DIR__).'/.env.local');
-// A host can force this on for its sites. PHP would then show visitors where these files are.
-if (!in_array(strtolower((string) ini_get('display_errors')), ['', '0', 'off', 'no', 'false', 'stderr'], true)) {
+// A host can force this on for its sites. PHP would then show visitors where these files are, also with "stderr".
+if (!in_array(strtolower((string) ini_get('display_errors')), ['', '0', 'off', 'no', 'false'], true)) {
     $fault = 'The host forces display_errors on, so this server does not start. Turn it off in the PHP settings of the host.';
 }
 if ($fault) {
