@@ -2,6 +2,8 @@
 
 Open **Training**, then **Plan**, and find **Training course**. In French, look for **Parcours d’entraînement** in **Plan**. The plan stays locked while a run is active or paused.
 
+On a phone, [a simple choice of four caves](first-run.md#choose-a-cave-and-a-goal-on-a-phone) comes first. The courses, budget, and seed on this page are behind **Full plan: every setting**, or **Plan complet : tous les réglages** in French.
+
 ## Choose the length
 
 Open **Bot** and check **Lifetime generations**. A new bot starts with two screens. Every five completed generations unlock one more screen for the next level, up to six.
@@ -14,7 +16,7 @@ Open **Bot** and check **Lifetime generations**. A new bot starts with two scree
 | 15 to 19 | 5 | 4 | 30 seconds |
 | 20 or more | 6 | 5 | 36 seconds |
 
-Use **Add screen** (+) or **Remove screen** (−) beside the screen count. At default zoom, each section fills one screen. Adding a section extends the scrolling cave and adds six seconds to the flight. HP and pilot memory carry across the joins.
+Use **Add screen** (+) or **Remove screen** (−) beside the screen count. A trained bot's simple choice on a phone shows the five lengths as buttons, with a lock on those it hasn't reached. At default zoom, each section fills one screen. Adding a section extends the scrolling cave and adds six seconds to the flight. HP and pilot memory carry across the joins.
 
 ## Set the training budget
 
@@ -105,7 +107,7 @@ To change the **Plan seed**, enter a whole number from 1 to 4,294,967,295 using 
 
 ## Fly the course
 
-Select **Start training** for a new bot. For a saved bot, **Next level** uses your changes. The first successful save replaces the previous population.
+Select **Start training** for a new bot. For a saved bot, **Next level** uses your changes. On a phone it asks where to go first, and **Train** starts the level. The first successful save replaces the previous population.
 
 To [return to an unfinished level](bot-memory.md#how-to-return-to-a-level), choose **Resume this level** in the bottom bar or in **Bot**. This clears draft edits to the course, budget, and rewards, including an unapplied seed. For a scrolling cave, check **Saved plan restored. Plan seed** or **Plan enregistré rétabli. Graine du plan** for the restored number.
 

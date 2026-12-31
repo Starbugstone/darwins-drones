@@ -2,14 +2,17 @@
 import { computed, ref, useId } from 'vue'
 import type { Lang } from '../types'
 import { idleEscape } from '../shell/escape'
+import { useMoreInside } from '../shell/media'
 import { useSheet } from '../shell/sheet'
 import Icon from './Icon.vue'
 
-/** Details over the calm screen. The flight and the training behind it go on. `low` keeps the cave in view above it. */
+/** Details over the calm screen. The flight and the training behind it go on. `low` keeps the cave in view above it. The `foot` slot stays in sight under the rest. */
 const props = defineProps<{ open: boolean; title: string; lang: Lang; opener: string; low?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 const titleId = useId()
 const heading = ref<HTMLElement>()
+const body = ref<HTMLElement>()
+const more = useMoreInside(body)
 const { guard, settled } = useSheet(() => props.open, heading, () => props.opener)
 const close = computed(() => props.lang === 'fr' ? 'Fermer' : 'Close')
 </script>
@@ -24,7 +27,8 @@ const close = computed(() => props.lang === 'fr' ? 'Fermer' : 'Close')
         <h2 :id="titleId" ref="heading" tabindex="-1">{{ title }}</h2>
         <button type="button" class="sheet-close" :aria-label="close" :title="close" @click="emit('close')"><Icon name="close" /></button>
       </div>
-      <div class="sheet-body"><slot /></div>
+      <div ref="body" class="sheet-body"><div><slot /></div></div>
+      <div v-if="$slots.foot" class="sheet-foot" :class="{ more }"><slot name="foot" /></div>
     </section>
   </template>
 </template>

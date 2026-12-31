@@ -15,6 +15,7 @@ export class Item extends EventTarget {
   setPointerCapture = vi.fn()
   scrollIntoView = vi.fn()
   focus = vi.fn()
+  setCustomValidity = vi.fn()
   constructor(readonly tag = 'div', public text = '') { super() }
   /** Taken off the page, with everything in it. */
   removed = false

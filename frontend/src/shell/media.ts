@@ -41,7 +41,7 @@ export function useMoreInside(box: Ref<HTMLElement | undefined>) {
   watch(box, (element, _, cleanup) => {
     more.value = false
     if (!element || typeof ResizeObserver === 'undefined') return
-    const update = () => { more.value = element.scrollHeight - element.scrollTop - element.clientHeight > 2 }
+    const update = () => { more.value = element.scrollHeight - element.scrollTop - element.clientHeight > 8 }
     const observer = new ResizeObserver(update)
     for (const part of [element, ...element.children]) observer.observe(part)
     element.addEventListener('scroll', update, { passive: true })

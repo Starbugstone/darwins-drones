@@ -56,3 +56,6 @@ export function useSurelySettled(layout: () => string, now = false) {
   // On a slow page the press can come before a turn that is overdue. It decides as that turn would.
   return () => timer === undefined || ready() && performance.now() - last > beat
 }
+
+/** Tells the player that a press came too early for a button that starts a level, and to press again. */
+export const blink = (button: Element | null | undefined) => button?.animate({ opacity: [.4, 1] }, 300)

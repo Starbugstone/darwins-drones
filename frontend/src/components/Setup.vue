@@ -2,11 +2,11 @@
 import { computed, nextTick, ref, shallowRef, useId, watch } from 'vue'
 import { defaultConfig, type Config, type Lang, type RoutePlan } from '../types'
 import {
-  applyPreset, budgets, displayMultiplier, editMultiplier, effect, isEdited, multiplier, presets,
+  applyPreset, budgets, changedBy, displayMultiplier, editMultiplier, effect, isEdited, multiplier, presets,
   stepMultiplier, terms, toggleSign, warnings, type Term,
 } from '../setup/config'
 import CoursePlanner from '../setup/CoursePlanner.vue'
-import { chooseCourse, normalizePlan, screenLimit, styles, validCourse } from '../setup/course'
+import { chooseCourse, chooseLength, normalizePlan, screenLimit, styles, validCourse } from '../setup/course'
 import { labels } from '../setup/labels'
 import { useRewardDrafts } from '../setup/rewardDrafts'
 import { parseBudget, preserveRows, useSetupDrafts, vValidity, type BudgetKey } from '../setup/setupDrafts'
@@ -37,6 +37,10 @@ watch(() => course.value.route?.seed, () => { draft.value = undefined })
 function selectStyle(style: Config['style']) {
   if (course.value.style === 'custom') draft.value = course.value
   update(chooseCourse(course.value, style, draft.value?.sections, draft.value?.route?.picks))
+}
+
+function selectLength(screens: number) {
+  update(chooseLength(course.value, screens))
 }
 
 function changeRoute(route: RoutePlan, sections?: Config['sections']) {
@@ -116,7 +120,11 @@ function focusInvalidReward() {
   rewardsPanel.value.querySelector<HTMLInputElement>('input[aria-invalid="true"]')?.focus()
 }
 
-defineExpose({ invalidRewards, focusInvalidReward, clearRewardDrafts, pendingSetup, focusPendingSetup, clearSetupDrafts })
+defineExpose({
+  invalidRewards, focusInvalidReward, clearRewardDrafts, pendingSetup, focusPendingSetup, clearSetupDrafts,
+  // The simple choice shows this plan and changes it in these three ways, so the two can't differ.
+  course, selectStyle, selectPreset, selectLength,
+})
 
 function changeReward(key: Term, raw: string, commit: boolean) {
   if (props.disabled) return
@@ -128,6 +136,12 @@ function changeReward(key: Term, raw: string, commit: boolean) {
 function editReward(event: Event, key: Term) {
   const input = event.currentTarget as HTMLInputElement
   changeReward(key, input.value, input.type === 'range' || event.type !== 'input')
+}
+
+/** Says which goal set a reward, or that the player did. */
+function origin(key: Term) {
+  const by = changedBy(course.value, key), { changed, quotes, goals } = copy.value
+  return by === 'goal' ? changed.goal + ' ' + quotes.join(goals[course.value.preset]) : by && changed.player
 }
 
 function rewardText(key: Term) {
@@ -199,9 +213,10 @@ function selectPreset(preset: Config['preset']) {
         <label v-for="preset in presets" :key="preset">
           <input
             type="radio" :name="id + '-preset'" :value="preset" :checked="modelValue.preset === preset"
+            :aria-label="copy.presets[preset].name" :aria-describedby="id + '-goal-' + preset"
             @change="selectPreset(preset)"
           />
-          {{ copy.presets[preset].name }}
+          <span>{{ copy.presets[preset].name }} <span :id="id + '-goal-' + preset" class="intro">{{ copy.goals[preset] }}</span></span>
         </label>
       </div>
       <p>{{ edited ? copy.replace : copy.presets[modelValue.preset].hint }}</p>
@@ -210,7 +225,7 @@ function selectPreset(preset: Config['preset']) {
     <!-- Multipliers, not points. The sign comes from the engine's own direction for each term. -->
     <ul class="scale" :aria-label="copy.preset">
       <li v-for="key in terms" :key="key" :data-effect="effect(key, course.weights[key])">
-        <span>{{ copy.terms[key] }}</span>
+        <span>{{ copy.terms[key] }} <small v-if="origin(key)" class="origin" :data-by="changedBy(course, key)">{{ origin(key) }}</small></span>
         <i aria-hidden="true"><b :style="{ '--m': Math.abs(course.weights[key]) / 3 }" /></i>
         <span class="effect">{{ copy[effect(key, course.weights[key])] }}<template v-if="course.weights[key]"> ×{{ displayMultiplier(Math.abs(course.weights[key]), lang) }}</template></span>
       </li>

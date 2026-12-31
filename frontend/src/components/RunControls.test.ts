@@ -10,11 +10,14 @@ import { defaultConfig, type Lang } from '../types'
 import { useBrowserTemplate } from '../workshop/browserTemplate'
 import { Item, renderer } from '../workshop/testPage'
 import BotMemory from './BotMemory.vue'
+import ChoiceSheet from './ChoiceSheet.vue'
 import RunControls from './RunControls.vue'
+import StartFix from './StartFix.vue'
 
 vi.mock('../runtime', () => ({ startTraining: vi.fn() }))
 useBrowserTemplate(RunControls, new URL('./RunControls.vue', import.meta.url))
 useBrowserTemplate(BotMemory, new URL('./BotMemory.vue', import.meta.url))
+useBrowserTemplate(StartFix, new URL('./StartFix.vue', import.meta.url))
 
 beforeEach(() => {
   setActivePinia(createPinia())
@@ -41,6 +44,16 @@ function render(lang: Lang, pendingSetup?: 'seed' | 'budget', invalidRewards = f
 function small(lang: Lang) {
   return renderToString(h(RunControls, { lang, config: useSession().config, comparing: false, compact: true },
     { default: () => 'openers', plan: () => 'the plan', doors: () => 'the doors' }))
+}
+
+/** What Next level opens there: the choice, with the button that starts the level. */
+async function choice(lang: Lang) {
+  // A sheet looks for the focus as soon as it opens.
+  vi.stubGlobal('document', { activeElement: undefined, body: undefined })
+  const html = await renderToString(h(ChoiceSheet, { open: true, lang, config: useSession().config, disabled: false }))
+  await nextTick()
+  vi.unstubAllGlobals()
+  return html
 }
 
 function nextLevelNotice(html: string, state = 'saved') {
@@ -324,7 +337,9 @@ it.each([
   selectBot(true)
   for (const phase of ['ready', 'done'] as const) {
     session.phase = phase
-    expect(await phone()).toContain(overwrite)
+    // With nothing at stake, the warning stands above the button that starts the level. Next level only leads there.
+    expect(await small(lang)).toMatch(/<button[^>]*data-testid="training-action"[^>]* aria-haspopup="dialog"/)
+    expect((await choice(lang)).split('data-testid="choice-train"')[0]).toContain(overwrite)
   }
   session.memory = { ...session.memory, status: 'tab', issue: 'quota', unsaved: ['a'] }
   expect(await phone()).toContain(retry)
@@ -393,24 +408,23 @@ it.each(['en', 'fr'] as const)('says what a reload loses after another tab chang
   expect(html).toContain(lang === 'fr' ? 'progression non enregistrée de cet onglet sera perdue' : 'unsaved progress will be lost')
 })
 
-it.each([
-  ['en', 'At the next level, the first saved generation replaces the current pilots for good.', 'Next level'],
-  ['fr', 'Au niveau suivant, la première génération sauvegardée remplace définitivement les pilotes actuels.', 'Niveau suivant'],
-] as const)('explains Next level quietly beside its button on a phone, and warns out loud as soon as something is at stake, in %s', async (lang, words, next) => {
+it.each(['en', 'fr'] as const)('asks where to go next on a phone before it replaces pilots, and warns out loud as soon as something is at stake, in %s', async lang => {
   const session = selectBot(true)
   const saved = session.memory
   const parts = async () => {
     const html = await small(lang), dock = html.indexOf('data-testid="dock"')
-    const id = html.match(/<(\w+) id="([^"]+)"[^>]*data-testid="next-level-notice"/)
-    expect(html).toContain(`aria-describedby="${id?.[2]}"`)
-    return { above: html.slice(0, dock), dock: html.slice(dock) }
+    const action = html.match(/<button[^>]*data-testid="training-action"[^>]*>/)![0]
+    // Every state asks, so no single tap on this screen replaces a brain.
+    expect(action).toContain('aria-haspopup="dialog"')
+    return { above: html.slice(0, dock), dock: html.slice(dock), described: action.match(/aria-describedby="([^"]+)"/)?.[1] }
   }
   for (const phase of ['ready', 'done', 'cancelled'] as const) {
     session.phase = phase
-    const { above, dock } = await parts()
+    const { above, dock, described } = await parts()
     expect(above).not.toMatch(/next-level-notice|<strong|data-tone/)
-    // Straight after the buttons, before the doors.
-    expect(dock.replace(/<!--.*?-->/gs, '')).toMatch(new RegExp(next + '</button></div><p[^>]*>' + words))
+    expect(dock).not.toContain('next-level-notice')
+    // The button describes itself with words that are really there.
+    expect(described).toBeUndefined()
   }
   const loud: [string, () => void][] = [
     ['an unfinished level', () => { selectBot(false) }],
@@ -425,8 +439,9 @@ it.each([
     session.phase = 'done'
     session.checkpointMissed = false
     arrange()
-    const { above, dock } = await parts()
+    const { above, dock, described } = await parts()
     expect(above, name).toMatch(/next-level-notice.*<strong/s)
+    expect(above, name).toContain(` id="${described}"`)
     expect(dock, name).not.toContain('next-level-notice')
   }
 })
@@ -457,16 +472,16 @@ it.each([['en', 'Teach Pip to fly'], ['fr', 'Entraînez Pip']] as const)('gives 
 async function pressable(compact: boolean) {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   vi.stubGlobal('document', { activeElement: undefined, body: undefined })
-  const clock = useClock(), comparing = ref(false), recover = vi.fn(), blinks = vi.fn(), root = new Item()
+  const clock = useClock(), comparing = ref(false), recover = vi.fn(), choose = vi.fn(), blinks = vi.fn(), root = new Item()
   const app = renderer.createApp({ render: () => h(RunControls, {
-    lang: 'en', config: defaultConfig(), comparing: comparing.value, compact, onCompare: () => { comparing.value = true }, onRecover: recover,
+    lang: 'en', config: defaultConfig(), comparing: comparing.value, compact, onCompare: () => { comparing.value = true }, onRecover: recover, onChoose: choose,
   }) })
   app.provide(ssrContextKey, {})
   app.mount(root)
   await nextTick()
   const button = (name: string) => root.find(item => item.tag === 'button' && item.content.trim() === name)
   return {
-    root, recover, button, clock, blinks,
+    root, recover, choose, button, clock, blinks,
     async press(name: string, time: number) {
       clock.to(time)
       const target = button(name)
@@ -485,12 +500,14 @@ it.each([['a phone', true], ['a computer', false]] as const)('never starts Next 
   session.phase = 'done'
   session.snapshot = { generation: 10, comparison: {} } as never
   const page = await pressable(compact)
+  // A phone asks where to first. A computer has the plan beside the button.
+  const [next, other] = compact ? [page.choose, start] : [start, page.choose]
   await page.press('Compare flights', 2000)
   expect(page.button('Compare flights')).toBeUndefined()
   // A slow phone can freeze right then, and hand over the second tap long after it was made.
   page.clock.freeze(2600)
   await page.press('Next level', performance.now())
-  expect(start).not.toHaveBeenCalled()
+  expect(next).not.toHaveBeenCalled()
   // An ignored press doesn't move the focus to Next level either.
   const focuses = () => {
     const press = { preventDefault: vi.fn() }
@@ -500,12 +517,13 @@ it.each([['a phone', true], ['a computer', false]] as const)('never starts Next 
   // Next level now stands where the finger is.
   for (const time of [4700, 4850, 4950]) await page.press('Next level', time)
   expect(focuses()).toBe(false)
-  expect(start).not.toHaveBeenCalled()
+  expect(next).not.toHaveBeenCalled()
   // It says so each time.
   expect(page.blinks.mock.calls).toEqual(Array(4).fill(['Next level']))
   await page.press('Next level', 5050)
   expect(focuses()).toBe(true)
-  expect(start).toHaveBeenCalledTimes(1)
+  expect(next).toHaveBeenCalledTimes(1)
+  expect(other).not.toHaveBeenCalled()
   expect(page.blinks).toHaveBeenCalledTimes(4)
   page.close()
 })
@@ -584,7 +602,7 @@ it('starts nothing with a tap that was meant for Pause or Stop', async () => {
   session.phase = 'done'
   await nextTick()
   await page.press('Next level', 1120)
-  expect(start).not.toHaveBeenCalled()
+  expect(page.choose).not.toHaveBeenCalled()
   // A stopped level offers to go on where Stop was.
   selectBot(false)
   session.cancel = vi.fn(() => { session.phase = 'cancelled' })
@@ -594,6 +612,7 @@ it('starts nothing with a tap that was meant for Pause or Stop', async () => {
   await page.press('Resume this level', 3200)
   await page.press('Next level', 3300)
   expect(page.recover).not.toHaveBeenCalled()
+  expect(page.choose).not.toHaveBeenCalled()
   expect(start).not.toHaveBeenCalled()
   await page.press('Resume this level', 3600)
   expect(page.recover).toHaveBeenCalledTimes(1)
@@ -608,9 +627,10 @@ it('starts nothing with the second tap on Try again', async () => {
   const page = await pressable(true)
   await page.press('Try again', 2000)
   await page.press('Next level', 2250)
-  expect(start).not.toHaveBeenCalled()
+  expect(page.choose).not.toHaveBeenCalled()
   await page.press('Next level', 2600)
-  expect(start).toHaveBeenCalledTimes(1)
+  expect(page.choose).toHaveBeenCalledTimes(1)
+  expect(start).not.toHaveBeenCalled()
   page.close()
 })
 

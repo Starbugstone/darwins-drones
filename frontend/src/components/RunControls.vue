@@ -3,15 +3,17 @@ import { computed, nextTick, ref, useId, watch } from 'vue'
 import type { Config } from '../types'
 import type { Lang } from '../guest'
 import { useSession } from '../session'
-import { canRetrySave, needsReload } from '../bot-ui/memory'
+import { needsReload } from '../bot-ui/memory'
+import { useNextLevel } from '../bot-ui/nextLevel'
 import { inProgress } from '../performance/throughput'
 import Icon from './Icon.vue'
 import SaveNotice from './SaveNotice.vue'
+import StartFix from './StartFix.vue'
 import { useGuestView } from '../shell/guestView'
 import StartOver from '../shell/StartOver.vue'
 import { useBottomBar } from '../shell/bottomBar'
 import { useMoreInside } from '../shell/media'
-import { useSettled, useSurelySettled } from '../shell/settled'
+import { blink, useSettled, useSurelySettled } from '../shell/settled'
 
 const props = defineProps<{
   config: Config
@@ -24,7 +26,7 @@ const props = defineProps<{
   compact?: boolean
   pendingSetup?: 'seed' | 'budget'
 }>()
-const emit = defineEmits<{ compare: []; fixName: []; fixRewards: []; fixSetup: []; recover: []; openBot: [] }>()
+const emit = defineEmits<{ compare: []; choose: []; fixName: []; fixRewards: []; fixSetup: []; recover: []; openBot: [] }>()
 const session = useSession()
 const guest = useGuestView()
 const slot = computed(() => guest.status)
@@ -45,7 +47,7 @@ const heading = ref<HTMLElement>()
 const noticeId = useId()
 // Next level replaces an unfinished one, so focus never lands there while the level can still be resumed.
 const focus = () => (resume.value ?? primary.value ?? again.value)?.focus({ preventScroll: true })
-defineExpose({ focus })
+defineExpose({ focus, start })
 const t = computed(() => props.lang === 'fr' ? {
   choose: 'Choisissez votre bot', pick: 'Choisir un bot', chooseWhy: 'Sans compte, vous entraînez un seul bot. Les autres restent sur cet appareil.',
   blocked: 'Sauvegardes illisibles', blockedWhy: 'Réessayez avant de commencer. Aucune sauvegarde n’a changé.',
@@ -56,25 +58,11 @@ const t = computed(() => props.lang === 'fr' ? {
   broken: 'Sauvegarde inutilisable', stuck: 'Bot modifié ailleurs', stuckWhy: 'Un autre onglet a modifié ou effacé ce bot. Rechargez la page pour voir ce qui est enregistré maintenant. La progression non enregistrée de cet onglet sera perdue.',
   openBot: 'Ouvrir Bot', reload: 'Recharger', details: 'Détails', halted: 'En pause',
   ready: 'Entraînez', suffix: '', nameless: 'Entraînez votre bot', returning: 'Continuer avec', running: 'Entraînement', paused: 'En pause',
-  fixName: 'Corriger le nom du bot',
-  fixSetup: { seed: 'Vérifier la graine du plan', budget: 'Vérifier le budget d’entraînement' },
-  fixRewards: 'Corriger les récompenses avant de démarrer',
   done: 'Entraînement terminé', cancelled: 'Entraînement arrêté', failed: 'Entraînement interrompu',
   compare: 'Comparer les vols', start: 'Démarrer', pause: 'Pause', resume: 'Reprendre', cancel: 'Arrêter', again: 'Nouvel essai', next: 'Niveau suivant', retry: 'Réessayer',
-  // The bot's name comes first in these four.
   grown: ' a maintenant une plus grande mémoire, donc son entraînement repart de zéro. Son nom et son look ne changent pas. L’ancien bot reste sur cet appareil, inchangé.',
-  onward: ' garde ses acquis : le niveau suivant part de ses pilotes entraînés, avec vos réglages actuels.',
-  resuming: ' garde ses acquis. La reprise continue ce niveau après la dernière génération terminée.',
-  onwardMissed: ' a perdu sa dernière génération. Le niveau suivant part de la dernière qui a été gardée, avec vos réglages actuels.',
-  resumingMissed: ' a perdu sa dernière génération. La reprise continue ce niveau après la dernière qui a été gardée.',
   fresh: ' part de zéro, avec des cerveaux aléatoires.', unnamed: 'Votre bot',
-  overwrite: 'La première génération sauvegardée remplace définitivement les pilotes actuels.',
-  beside: 'Au niveau suivant, la première génération sauvegardée remplace définitivement les pilotes actuels.',
-  lost: 'Dès la première sauvegarde du nouveau niveau, les pilotes actuels seront perdus.',
-  retrySave: 'La première génération remplace la population de cet onglet. Le jeu peut réessayer la sauvegarde automatiquement. La première sauvegarde du nouveau niveau remplace la population enregistrée de ce bot, s’il en a une. L’historique ne garde que les résultats enregistrés.',
-  tab: 'La première génération remplace la population dans cet onglet uniquement. La sauvegarde reste intacte. L’historique ne permet pas de retrouver la progression non enregistrée.',
-  recover: 'Pour continuer ce niveau, choisissez « Reprendre ce niveau ».', continue: 'Reprendre ce niveau',
-  interrupted: 'Un nouveau niveau remplacera la sauvegarde après une génération. Vous pouvez aussi reprendre ce niveau.',
+  continue: 'Reprendre ce niveau',
   intro: 'Comparez ensuite les champions dans une grotte inédite.',
   chamber: 'Les pilotes visent chaque point de contrôle lumineux dans l’ordre, puis l’arrivée. La hauteur des portes varie selon la salle.',
   starter: 'Pour cet échauffement, les portes occupent toute la hauteur de la grotte. Même les débutants peuvent finir.',
@@ -94,24 +82,11 @@ const t = computed(() => props.lang === 'fr' ? {
   broken: 'This save can’t be used', stuck: 'Changed in another tab', stuckWhy: 'Another tab changed or erased this bot. Reload the page to see what’s saved now. This tab’s unsaved progress will be lost.',
   openBot: 'Open Bot', reload: 'Reload', details: 'Details', halted: 'Paused',
   ready: 'Teach', suffix: 'to fly', nameless: 'Teach your bot to fly', returning: 'Continue with', running: 'Training', paused: 'Training paused',
-  fixName: 'Fix the bot’s name',
-  fixSetup: { seed: 'Review plan seed', budget: 'Review training budget' },
-  fixRewards: 'Fix reward values before starting',
   done: 'Training complete', cancelled: 'Training stopped', failed: 'Training interrupted',
   compare: 'Compare flights', start: 'Start training', pause: 'Pause training', resume: 'Resume', cancel: 'Stop', again: 'New run', next: 'Next level', retry: 'Try again',
   grown: ' has a bigger memory now, so her training starts from zero. Her name and look are the same. The old bot stays on this device, unchanged.',
-  onward: '’s pilots keep what they’ve learned. Next level continues from them with your current settings.',
-  resuming: '’s pilots keep what they’ve learned. Resuming continues this level from the last complete generation.',
-  onwardMissed: '’s latest generation is lost. Next level continues from the last one that was kept, with your current settings.',
-  resumingMissed: '’s latest generation is lost. Resuming continues this level from the last one that was kept.',
   fresh: ' starts fresh, with random brains.', unnamed: 'Your bot',
-  overwrite: 'The first saved generation replaces the current pilots for good.',
-  beside: 'At the next level, the first saved generation replaces the current pilots for good.',
-  lost: 'Once a new level saves, you can’t get the current pilots back.',
-  retrySave: 'The first generation replaces this tab’s population. The game may retry saving automatically. The first successful save of the new level replaces this bot’s stored population, if any. History keeps saved results only.',
-  tab: 'The first generation replaces the population in this tab only. Any existing save stays unchanged. History can’t restore unsaved progress.',
-  recover: 'To continue this level, choose Resume this level.', continue: 'Resume this level',
-  interrupted: 'A new level replaces this save after one generation. You can also resume this level.',
+  continue: 'Resume this level',
   intro: 'Then compare the champions in an unseen cave.',
   chamber: 'Pilots aim for each glowing checkpoint in order, then the finish. Gate heights vary by chamber.',
   starter: 'This warm-up has full-height gates. Even untrained pilots can finish.',
@@ -136,29 +111,12 @@ const introduction = computed(() => {
 const action = computed(() => !session.active && session.memory.selected ? 'next' : ({
   ready: 'start', running: 'pause', paused: 'resume', cancelled: 'again', done: 'again', failed: 'retry',
 } as const)[session.phase])
-const nextLevel = computed(() => {
-  const memory = session.memory
-  const saved = memory.selected
-  if (!saved || session.active || session.incompatibleSave) return
-  const recovery = saved.done ? '' : t.value.recover
-  // What the next flights build on. It never promises better ones: caves and rewards can change.
-  const missed = session.checkpointMissed
-  const from = saved.done ? missed ? t.value.onwardMissed : t.value.onward : missed ? t.value.resumingMissed : t.value.resuming
-  // An outstanding retry still has the unsaved copy until the write commits.
-  if (canRetrySave(memory) || (memory.status === 'saving' && memory.unsaved?.includes(saved.id))) {
-    return { from, missed, warning: t.value.retrySave, recovery }
-  }
-  if (memory.status === 'tab') return { from, missed, warning: t.value.tab, recovery }
-  if (!saved.done && session.phase !== 'failed') {
-    // The loss comes first, so a small screen never cuts it off.
-    return { from, missed, warning: t.value.interrupted, recovery: t.value.lost }
-  }
-  return { from, missed, warning: t.value.overwrite, recovery }
-})
-// The level is finished and saved, so replacing it is simply how Next level works. On a small screen
-// that is said quietly under the button. Anything unsaved, unfinished or lost stays in the notice above.
-const beside = computed(() => !!props.compact && !!nextLevel.value && !nextLevel.value.missed && !!session.memory.selected?.done
-  && nextLevel.value.warning === t.value.overwrite && session.phase !== 'failed')
+const nextLevel = useNextLevel(() => props.lang)
+// On a small screen Next level asks where to first. The question says what it replaces, so nothing is repeated here.
+const asks = computed(() => !!props.compact && action.value === 'next')
+// Asking needs nothing but a sound plan. Only the answer has to wait for a save.
+const waiting = computed(() => asks.value ? nameless.value || !!props.pendingSetup || !!props.invalidRewards : blocked.value)
+const quiet = computed(() => asks.value && !!nextLevel.value?.settled)
 // The first tap of all. The button itself says what it does, so the title stays out of sight.
 const first = computed(() => session.phase === 'ready' && !session.memory.selected)
 const offered = computed(() => session.guestSlot?.tabOnly === 'offered')
@@ -188,19 +146,22 @@ const settled = useSettled(layout), sure = useSurelySettled(layout), ready = () 
 /** Whether a press may start a level. After one that came too early the button blinks, so the player knows to press again. */
 function starts(event: Event) {
   const now = sure()
-  if (!now) (event.currentTarget as HTMLElement).animate({ opacity: [.4, 1] }, 300)
+  if (!now) blink(event.currentTarget as HTMLElement)
   return now
 }
 async function run(event: Event) {
   if (session.active ? !settled() : !starts(event)) return
   if (session.phase === 'running') session.pause()
   else if (session.phase === 'paused') session.resume()
-  else if (!blocked.value) {
-    await session.start(props.config)
-    await nextTick()
-    // The button is disabled during the check and gone if the start is refused.
-    if (document.activeElement === document.body) focus()
-  }
+  else if (asks.value) emit('choose')
+  else await start()
+}
+async function start() {
+  if (session.active || blocked.value) return
+  await session.start(props.config)
+  await nextTick()
+  // The button is disabled during the check and gone if the start is refused.
+  if (document.activeElement === document.body) focus()
 }
 async function reopen() {
   if (stuck.value) return location.reload()
@@ -240,7 +201,7 @@ watch(() => session.phase, async phase => {
     <div class="notices">
     <SaveNotice v-if="!botOpen && !(slot === 'blocked' && (stuck || broken))" :lang @open-bot="emit('openBot')" />
     <p v-if="before" class="notice" data-tone="info" data-testid="bot-reset"><span><bdi>{{ before.name }}</bdi>{{ t.grown }}</span></p>
-    <p v-if="slot !== 'choose' && slot !== 'blocked' && !before && !beside && !session.active && (session.phase !== 'ready' || nextLevel || session.incompatibleSave)" class="notice" :data-tone="session.incompatibleSave || session.phase === 'failed' ? 'alert' : nextLevel ? 'warning' : 'info'">
+    <p v-if="slot !== 'choose' && slot !== 'blocked' && !before && !quiet && !session.active && (session.phase !== 'ready' || nextLevel || session.incompatibleSave)" class="notice" :data-tone="session.incompatibleSave || session.phase === 'failed' ? 'alert' : nextLevel ? 'warning' : 'info'">
       <template v-if="session.incompatibleSave">
         <span role="alert">{{ t.incompatible }} {{ session.guestSlot ? t.keep : t.other }}</span>
         <!-- A large screen has the bot's own button right below. -->
@@ -300,31 +261,21 @@ watch(() => session.phase, async phase => {
           <slot name="after" />
         </div>
         <slot name="pace" />
-        <div class="deed">
         <!-- A press that comes too soon leaves the focus where it was. A key held down presses again and again, whatever button has the focus by then. -->
         <div ref="actions" class="actions" @mousedown="ready() || $event.preventDefault()" @keydown.enter="$event.repeat && $event.preventDefault()">
           <button v-if="interrupted" ref="resume" class="launch" type="button" data-testid="dock-resume" @click="starts($event) && emit('recover')"><Icon name="play" />{{ t.continue }}</button>
           <button v-if="offerComparison" type="button" :class="interrupted ? 'quiet' : 'launch'" @click="emit('compare')">
             <Icon name="play" />{{ t.compare }}
           </button>
-          <button v-if="nameless" type="button" class="fix" data-testid="fix-name" @click="emit('fixName')">{{ t.fixName }}</button>
-          <button v-else-if="pendingSetup && !session.active" type="button" class="fix"
-            data-testid="fix-setup" :data-pending="pendingSetup" @click="emit('fixSetup')">
-            {{ t.fixSetup[pendingSetup] }}
-          </button>
-          <button v-else-if="invalidRewards && !session.active" type="button" class="fix" @click="emit('fixRewards')">
-            {{ t.fixRewards }}
-          </button>
+          <StartFix v-if="!session.active" :lang :nameless :pending-setup :invalid-rewards @name="emit('fixName')" @setup="emit('fixSetup')" @rewards="emit('fixRewards')" />
           <!-- Beside Pause on a small screen, a thumb could stop the training by mistake. -->
           <button v-if="session.active && (!compact || session.phase === 'paused')" class="quiet" type="button" data-testid="training-stop" @click="settled() && cancel()">{{ t.cancel }}</button>
           <button ref="primary" type="button" :class="offerComparison || interrupted ? 'quiet' : session.phase === 'running' ? 'hold' : 'launch'" data-testid="training-action"
-            :data-state="session.memory.status" :aria-describedby="nextLevel ? noticeId : undefined"
-            :disabled="!session.active && blocked" @click="run">
+            :data-state="session.memory.status" :aria-describedby="nextLevel && !quiet ? noticeId : undefined" :aria-haspopup="asks ? 'dialog' : undefined"
+            :disabled="!session.active && waiting" @click="run">
             <Icon :name="action === 'pause' ? 'pause' : action === 'again' || action === 'retry' ? 'restart' : 'play'" />
             <span v-if="compact && action === 'start' && !nameless">{{ t.ready }} <bdi>{{ session.name }}</bdi> {{ t.suffix }}</span><template v-else>{{ t[action] }}</template>
           </button>
-        </div>
-        <p v-if="beside" :id="noticeId" class="beside" data-testid="next-level-notice" aria-live="polite" aria-atomic="true">{{ t.beside }}</p>
         </div>
       </div>
       <nav v-if="compact && !first && slot !== 'choose'" class="doors" :aria-label="t.details"><slot name="doors" /></nav>
@@ -417,13 +368,10 @@ button:disabled { opacity: .55; box-shadow: none; }
 [data-phase=paused] .count b { color: var(--amber); }
 /* Explanations only. Warnings stay on every screen: RunControls.test.ts reads this rule. */
 @media (max-width: 30rem) { .hint { display: none; } }
-.deed { display: contents; }
-.compact .deed { display: grid; gap: .5rem; min-width: 0; }
 .compact .actions { gap: .6rem .5rem; }
 .compact .actions button { flex: 1 1 auto; padding-inline: .7em; }
 .compact .actions .launch, .compact .actions .hold { flex-grow: 2; min-height: 3.25rem; }
 .launch bdi { color: inherit; }
-.beside { margin: 0; color: var(--muted); font-size: .8rem; line-height: 1.35; text-wrap: pretty; }
 .compact .actions:has(> :nth-child(3)) .launch { flex-basis: 100%; }
 /* A player's first choice, and later the doors. Both are as tall, so nothing moves when training starts. */
 .doors { display: flex; flex-wrap: wrap; gap: .5rem; padding: 0 .75rem .75rem; }
@@ -449,7 +397,6 @@ button:disabled { opacity: .55; box-shadow: none; }
 /* On a very short phone stacked buttons would hide the flight. */
 @media (max-width: 33.99rem) and (max-height: 42rem) {
   .compact .actions:has(> :nth-child(2)):not(:has(> :nth-child(3))) button { flex: 1 1 min(7.5rem, 46%); padding-inline: .4em; font-size: .95rem; line-height: 1.15; }
-  .beside { font-size: .76rem; line-height: 1.3; }
   .compact .pod { padding-block: .45rem; }
   .doors { padding-bottom: .4rem; }
   .compact .actions:has(> :nth-child(3)) button:not(.launch) { flex: 1 1 min(7rem, 46%); min-height: 2.75rem; padding: .3em .4em; font-size: .88rem; line-height: 1.2; }

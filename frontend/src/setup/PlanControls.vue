@@ -2,7 +2,7 @@
 import { computed, ref, useId } from 'vue'
 import { undoOnEscape } from '../shell/escape'
 import type { Lang, RoutePlan } from '../types'
-import { maxScreens, minScreens, newSeed, parseSeed } from './course'
+import { maxScreens, minScreens, newSeed, nextUnlock, parseSeed } from './course'
 import HazardIcon from './HazardIcon.vue'
 import { labels } from './labels'
 import { preserveRows, vValidity } from './setupDrafts'
@@ -17,7 +17,6 @@ const field = ref<HTMLInputElement>()
 const seedText = defineModel<string>('seedText', { required: true })
 const seed = computed(() => parseSeed(seedText.value))
 const pending = computed(() => seed.value !== props.route.seed)
-const unlockAt = computed(() => (props.limit - minScreens + 1) * 5)
 
 function reset() {
   seedText.value = String(props.route.seed)
@@ -48,7 +47,7 @@ function apply() {
     </div>
     <p :id="id + '-limit'" data-testid="route-limit">
       {{ limit }}/{{ maxScreens }} {{ copy.unlocked }}<template v-if="limit < maxScreens">.
-        {{ copy.nextUnlock }} {{ unlockAt }} {{ copy.total }}</template>.
+        {{ copy.nextUnlock }} {{ nextUnlock(limit) }} {{ copy.total }}</template>.
     </p>
 
     <label :for="id + '-seed'">{{ copy.seed }}</label>

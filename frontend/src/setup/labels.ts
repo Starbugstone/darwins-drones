@@ -51,6 +51,21 @@ const en = {
     safety: { name: 'Safety', hint: 'Extra points for remaining HP, with bigger penalties for damage and destruction.' },
     precision: { name: 'Precision', hint: 'Double points for every checkpoint passed in order.' },
   },
+  /** The same presets in a player's words. */
+  goals: { balanced: 'Reach the flag', speed: 'Be fast', safety: 'Stay safe', precision: 'Pass every gate' },
+  own: 'My own rewards',
+  choice: {
+    places: {
+      starter: 'Easy warm-up', chamber: 'Start here', gentle: 'Long, soft curves', random: 'Ice, thorns, magma!',
+    },
+    sets: {
+      balanced: 'Sets the Balanced rewards: finishing counts most.',
+      speed: 'Sets the Speed rewards: time costs double, progress earns more.',
+      safety: 'Sets the Safety rewards: health left earns double, damage costs double, destruction costs more.',
+      precision: 'Sets the Precision rewards: every gate passed in order earns double.',
+    },
+  },
+  changed: { goal: 'set by', player: 'changed by you' }, quotes: ['“', '”'],
   modified: 'Edited',
   replace: 'Choosing another preset replaces your edits.',
   population: 'Pilots per generation',
@@ -137,6 +152,20 @@ export const labels: Record<Lang, typeof en> = {
       safety: { name: 'Sécurité', hint: 'Les PV restants rapportent plus. Les dégâts et la destruction coûtent plus cher.' },
       precision: { name: 'Précision', hint: 'Chaque point de contrôle franchi dans l’ordre rapporte deux fois plus.' },
     },
+    goals: { balanced: 'Atteindre l’arrivée', speed: 'Aller vite', safety: 'Éviter les chocs', precision: 'Toutes les portes' },
+    own: 'Mes propres récompenses',
+    choice: {
+      places: {
+        starter: 'Échauffement facile', chamber: 'Débuter ici', gentle: 'Longues courbes', random: 'Glace, épines, magma',
+      },
+      sets: {
+        balanced: 'Applique le profil Équilibre : l’arrivée compte le plus.',
+        speed: 'Applique le profil Vitesse : le temps coûte le double, la progression rapporte plus.',
+        safety: 'Applique le profil Sécurité : les PV restants rapportent le double, les dégâts coûtent le double, la destruction coûte plus.',
+        precision: 'Applique le profil Précision : chaque porte passée dans l’ordre rapporte le double.',
+      },
+    },
+    changed: { goal: 'réglé par', player: 'modifié par vous' }, quotes: ['« ', ' »'],
     modified: 'Modifié',
     replace: 'Changer de profil remplace vos réglages.',
     population: 'Pilotes par génération',
