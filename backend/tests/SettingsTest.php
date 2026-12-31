@@ -3,14 +3,15 @@
 namespace App\Tests;
 
 use App\Settings;
+use App\SettingsFile;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Dotenv\Dotenv;
 
 final class SettingsTest extends TestCase
 {
-    /** Read by Symfony before it builds the server, so they aren't in the compiled one. */
-    private const EARLY = ['APP_ENV', 'APP_SHARE_DIR'];
+    /** Read by Symfony before it builds the server, so it isn't in the compiled one. */
+    private const EARLY = ['APP_ENV'];
     private const DATABASE = ['DATABASE_HOST' => 'localhost', 'DATABASE_NAME' => 'n', 'DATABASE_USER' => 'u', 'DATABASE_PASSWORD' => 'p'];
     private const MAIL = ['MAIL_FROM' => 'a@example.test', 'MAIL_HOST' => 'h', 'MAIL_PORT' => '465', 'MAIL_USER' => 'u', 'MAIL_PASSWORD' => 'p'];
 
@@ -65,13 +66,14 @@ final class SettingsTest extends TestCase
     {
         $secret = bin2hex(random_bytes(16));
         $always = ['APP_SECRET' => $secret] + self::DATABASE;
-        self::assertSame([], (new Settings(false, '1', $always, self::MAIL))->faults());
+        self::assertSame([], (new Settings('prod', false, '1', $always, self::MAIL))->faults());
         self::assertSame(
             ['APP_SECRET needs at least 32 characters and no spaces.', 'DATABASE_NAME is missing.', 'MAIL_FROM must be an email address.', 'MAIL_PORT must be a number, such as 465.'],
-            (new Settings(false, '1', ['APP_SECRET' => substr($secret, 1), 'DATABASE_NAME' => ' '] + $always, ['MAIL_FROM' => 'pip', 'MAIL_PORT' => 'smtp'] + self::MAIL))->faults(),
+            (new Settings('prod', false, '1', ['APP_SECRET' => substr($secret, 1), 'DATABASE_NAME' => ' '] + $always, ['MAIL_FROM' => 'pip', 'MAIL_PORT' => 'smtp'] + self::MAIL))->faults(),
         );
-        self::assertSame(['APP_SECRET needs at least 32 characters and no spaces.'], (new Settings(false, '0', ['APP_SECRET' => str_pad('a', 32)] + $always, []))->faults());
-        self::assertSame(['APP_ENV must be prod, and APP_DEBUG must not be there.'], (new Settings(true, '0', $always, []))->faults());
+        self::assertSame(['APP_SECRET needs at least 32 characters and no spaces.'], (new Settings('prod', false, '0', ['APP_SECRET' => str_pad('a', 32)] + $always, []))->faults());
+        self::assertSame(['APP_ENV must be prod, and APP_DEBUG must not be there.'], (new Settings('prod', true, '0', $always, []))->faults());
+        self::assertSame(['APP_ENV must be prod, and APP_DEBUG must not be there.'], (new Settings('dev', false, '0', $always, []))->faults());
     }
 
     /** Anything else is a mistake, and guessing what it means could open accounts or keep them shut without a word. */
@@ -83,15 +85,68 @@ final class SettingsTest extends TestCase
     #[TestWith([''])]
     public function testOnlyZeroAndOneSayWhetherAccountsAreOpen(string $value): void
     {
-        $settings = new Settings(false, $value, ['APP_SECRET' => bin2hex(random_bytes(16))] + self::DATABASE, self::MAIL);
+        $settings = new Settings('prod', false, $value, ['APP_SECRET' => bin2hex(random_bytes(16))] + self::DATABASE, self::MAIL);
         self::assertFalse($settings->accountsEnabled);
         self::assertSame(['ACCOUNTS_ENABLED must be 0 or 1.'], $settings->faults());
     }
 
-    /** One in a note would hide a missing quote from the message that names its line. */
-    public function testTheNotesInTheExampleHoldNoSingleQuote(): void
+    public function testTheFilesOfThisRepositoryHoldNoTypingMistake(): void
     {
-        self::assertDoesNotMatchRegularExpression("/^#.*'/m", file_get_contents(__DIR__.'/../.env.example'));
+        self::assertNull(SettingsFile::mistake(__DIR__.'/../.env.example'));
+        self::assertNull(SettingsFile::mistake(__DIR__.'/../.env'));
+        self::assertNull(SettingsFile::mistake(__DIR__.'/../.env.local'), "A developer's computer has none.");
+    }
+
+    #[TestWith(['NAME=marmalade jam'])]
+    #[TestWith(["NAME= 'marmalade'"])]
+    #[TestWith(["NAME ='marmalade'"])]
+    #[TestWith(["THE NAME='marmalade'"])]
+    #[TestWith(["NAME='marmalade'jam'"])]
+    #[TestWith(["NAME='marmalade'\u{A0}"])]
+    #[TestWith(["NAME='marmalade"])]
+    #[TestWith(["NAME=marmalade'"])]
+    #[TestWith(['marmalade'])]
+    #[TestWith(['NAME="marmalade$1"'])]
+    #[TestWith(['NAME=${marmalade'])]
+    #[TestWith(['NAME=${marmalade:?jam}'])]
+    #[TestWith(['NAME=$(marmalade)'])]
+    #[TestWith(["\u{FEFF}NAME='marmalade'", 'byte order mark'])]
+    public function testATypingMistakeIsRefusedByItsLine(string $line, string $hint = 'two single quotes'): void
+    {
+        $file = tempnam(sys_get_temp_dir(), 'settings');
+        file_put_contents($file, "$line\nMAIL_HOST='h'\n");
+        $mistake = SettingsFile::mistake($file);
+        file_put_contents($file, "# Pip's settings\r\n\r\nPORT=465\r\nMAIL_HOST='h' # the host\r\n$line\r\n");
+        $later = SettingsFile::mistake($file);
+        unlink($file);
+        self::assertStringStartsWith('Line 1 of settings', $mistake);
+        self::assertStringContainsString($hint, $mistake);
+        self::assertStringStartsWith('Line 5 of settings', $later);
+        self::assertStringNotContainsString('marmalade', $mistake.$later);
+        if ('two single quotes' === $hint) {
+            // Whoever has done that already needs another idea, for example after pasting from a web page.
+            self::assertStringEndsWith("The value itself can't hold a single quote. If a password has one, choose another password. If the line looks right, type it again.", $mistake);
+        }
+    }
+
+    /** Symfony ends a line at a lone \r too. What follows would then count, although it looks like part of the note. */
+    #[TestWith(["# A note\rNAME=marmalade jam\rMAIL_HOST='h'\r", 'has a typing mistake'])]
+    #[TestWith(["# A note\nNAME='marma\rlade'\n", 'has a typing mistake'])]
+    #[TestWith(["# A note\nNAME='marma\0lade'\n", 'holds an invisible character'])]
+    #[TestWith(["# A note\nNAME='marmalade'\f\n", 'holds an invisible character'])]
+    #[TestWith(["# A note\n\vNAME='marmalade'\n", 'holds an invisible character'])]
+    public function testNothingCanHideInALine(string $text, string $hint): void
+    {
+        $file = tempnam(sys_get_temp_dir(), 'settings');
+        file_put_contents($file, $text);
+        $mistake = SettingsFile::mistake($file);
+        file_put_contents($file, "# A note\rNAME='marmalade'\r\rMAIL_HOST='h'\r");
+        $fine = SettingsFile::mistake($file);
+        unlink($file);
+        self::assertStringStartsWith('Line 2 of settings', (string) $mistake);
+        self::assertStringContainsString($hint, $mistake);
+        self::assertStringNotContainsString('marma', $mistake);
+        self::assertNull($fine);
     }
 
     /** The owner copies passwords from cPanel into the file as they are. */
@@ -100,7 +155,11 @@ final class SettingsTest extends TestCase
     #[TestWith(['${HOME}$(id)`id`;|<>{}[]~^*!,.'])]
     public function testAPasswordNeedsNoEncoding(string $password): void
     {
-        self::assertSame($password, (new Dotenv())->parse("DATABASE_PASSWORD='$password'\n")['DATABASE_PASSWORD']);
+        $file = tempnam(sys_get_temp_dir(), 'settings');
+        file_put_contents($file, "DATABASE_PASSWORD='$password'\n");
+        self::assertNull(SettingsFile::mistake($file));
+        self::assertSame($password, (new Dotenv())->parse(file_get_contents($file))['DATABASE_PASSWORD']);
+        unlink($file);
     }
 
     /** @return array<string, string> */
@@ -112,7 +171,6 @@ final class SettingsTest extends TestCase
     /** Runs the first command of a release, as the deploy controller does. @return array{int, string} */
     private static function migrate(array $settings): array
     {
-        unset($settings['APP_SHARE_DIR']); // It starts at a real release.
         $process = proc_open(['php', 'bin/console', 'doctrine:migrations:migrate', '--no-interaction', '--allow-no-migration'], [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes, __DIR__.'/..', $settings + getenv());
         $text = stream_get_contents($pipes[1]);
 

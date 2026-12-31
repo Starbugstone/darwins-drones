@@ -44,7 +44,6 @@ game() {
 web="$work/web.tar"
 
 # Off: the artifact is what it would be without any of this, even if an archive is there.
-[[ "$(cat scripts/server-release.txt)" == off ]] || fail 'the switch in the repository must stay off without the owner'"'"'s go-ahead'
 game one
 rm "$seed/scripts/server-release.txt"
 publish "$(commit 'Before the switch')" none > /dev/null
@@ -142,6 +141,12 @@ says 'Published' "$(migrations)"
 echo '<?php // Two' > "$new"
 says 'server/migrations/Version20270101000000.php' "$(migrations)"
 rm "$new"
+# One that can never work would stop every later one, so it has to go.
+echo '<?php // It fails' > "$new"
+says 'under a new name' "$(migrations)"
+mv "$new" "${new/000000/000001}"
+says 'Published' "$(migrations)"
+rm "${new/000000/000001}"
 echo '// Another column' >> "$first"
 says 'server/migrations/Version20261231100000.php' "$(migrations)"
 cp "$work/first.php" "$first"

@@ -6,8 +6,9 @@ doctrine:
         dbname: '%env(DATABASE_NAME)%'
         user: '%env(DATABASE_USER)%'
         password: '%env(DATABASE_PASSWORD)%'
-        server_version: 10.11.14-MariaDB
+        # No server_version: Doctrine asks the database. A wrong one here breaks the second release, not the first.
         charset: utf8mb4
+        schema_filter: ~^(?!site$)~ # SiteDatabase reads this table by itself.
         default_table_options: { charset: utf8mb4, collation: utf8mb4_bin }
         options:
             # Seconds to wait for a connection. The deploy controller gives the health check ten.

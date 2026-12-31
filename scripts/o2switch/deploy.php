@@ -4,7 +4,7 @@
  * CI moves that branch only after its tests pass, so the host needs no GitHub token, no Node
  * and no project sources. Everything else is the shared controller.
  * Run: php deploy.php /absolute/config.json COMMAND [RELEASE_ID]
- *      php deploy.php /absolute/config.json server [on|off]
+ *      php deploy.php /absolute/config.json server [on|off|check]
  *
  * A release is the game alone until the host's owner runs "server on". After that, it also has the
  * server, if CI ships it. If the server part fails, the earlier release goes back online.
@@ -21,6 +21,10 @@ class ArtifactDeployer extends HostingDeployer
     private string $details = '';
     /** Settled once for each release, before anything is built. */
     private bool $withServer = false;
+    /** The release whose server was checked last, or nothing before that. */
+    private string $checked = '';
+    /** @var list<string> which releases answered the health requests since this was last emptied */
+    private array $answered = [];
 
     public function __construct(array $config)
     {
@@ -33,14 +37,20 @@ class ArtifactDeployer extends HostingDeployer
     public function command(string $command, ?string $argument = null): void
     {
         if ($command === 'server') {
-            $this->switchServer($argument);
+            $argument === 'check' ? $this->checkServer() : $this->switchServer($argument);
             return;
         }
         try {
             parent::command($command, $argument);
         } catch (Throwable $failure) {
             if ($this->step === '') throw $failure;
-            throw new RuntimeException("The server part failed while $this->step: ".$failure->getMessage().' The earlier release is online.'
+            // Putting the earlier release back can fail too.
+            $online = match ($this->online()) {
+                '' => ' No release is online.',
+                $this->checked => ' The release that failed is online.',
+                default => ' The earlier release is online.',
+            };
+            throw new RuntimeException("The server part failed while $this->step: ".$failure->getMessage().$online
                 .($this->details === '' ? '' : " The details are in $this->details.").$this->waysOn(), 0, $failure);
         }
         if ($command === 'poll' && $this->serverIsOn()) $this->reportCutOff();
@@ -53,12 +63,18 @@ class ArtifactDeployer extends HostingDeployer
         // While another command runs, the state says the same about a release that is doing well.
         if (!is_file("$root/state/enabled") || !$lock = $this->lock()) return;
         $attempt = is_file("$root/state/state.json") ? (self::readJson("$root/state/state.json")['attempt'] ?? []) : [];
-        $online = is_link("$root/current") ? basename(readlink("$root/current")) : '';
+        $online = $this->online();
         fclose($lock);
         if (($attempt['status'] ?? '') !== 'building') return;
         throw new RuntimeException('The last release was cut off before it was ready.'
             .($attempt['id'] === $online ? ' It is online, but its last check never finished.' : ' The earlier release is online.')
             ." The details are in $root/logs/{$attempt['id']}.log.".$this->waysOn());
+    }
+
+    private function online(): string
+    {
+        $current = $this->config['root'].'/current';
+        return is_link($current) ? basename(readlink($current)) : '';
     }
 
     /** @return resource|null the lock of the shared controller, until it is closed, or null if another command has it */
@@ -77,17 +93,45 @@ class ArtifactDeployer extends HostingDeployer
     private function switchServer(?string $to): void
     {
         $switch = $this->config['root'].'/state/server';
-        if (!in_array($to, ['on', 'off', null], true)) throw new RuntimeException('Say server on or server off.');
+        if (!in_array($to, ['on', 'off', null], true)) throw new RuntimeException('Say server on, server off or server check.');
         if ($to !== null) {
             // A release that is being built must not change its kind halfway.
             if (!$lock = $this->lock()) throw new RuntimeException('Another deployment command is running, so the switch stays as it is. Try again in a minute.');
-            if ($to === 'on' ? @file_put_contents($switch, "on\n") === false : is_file($switch) && !@unlink($switch)) throw new RuntimeException('Cannot write state/server, so the switch stays as it is.');
+            // The file alone counts, whatever is in it. On a full disk, an empty one can still be made.
+            $to === 'on' ? @touch($switch) : @unlink($switch);
+            if ($this->serverIsOn() !== ($to === 'on')) throw new RuntimeException('Cannot write state/server, so the switch stays as it is.');
             fclose($lock);
         }
         echo $this->serverIsOn()
             ? "The server is on. The next release includes it, if CI ships it.\n"
             : "The server is off. The next release is the game alone.\n";
         if ($to !== null) echo "To publish that now, run retry.\n";
+    }
+
+    /** Tries this site's settings with the server that CI ships, whatever the switch says. It releases nothing. */
+    private function checkServer(): void
+    {
+        $root = $this->config['root'];
+        if (!$lock = $this->lock()) throw new RuntimeException('Another deployment command is running. Try again in a minute.');
+        // What an interrupted command left behind. A release does the same.
+        foreach (new FilesystemIterator("$root/builds") as $entry) self::removeTree($entry->getPathname());
+        $this->head();
+        if (!$this->serverIsShipped()) throw new RuntimeException("CI doesn't ship the server yet, so there is nothing to check.");
+        $this->requireServerNeeds();
+        $folder = "$root/builds/check-".bin2hex(random_bytes(4));
+        mkdir($folder, 0700);
+        try {
+            $this->run(['git', '-C', $this->config['repository_path'], 'archive', '--format=tar', "--output=$folder/server.tar", "$this->artifact:server"]);
+            $this->run(['tar', '-xf', "$folder/server.tar", '-C', $folder]);
+            if (!symlink("$root/shared/.env.local", "$folder/.env.local")) throw new RuntimeException('Cannot link shared/.env.local.');
+            // The answer is for the person at the terminal, so it doesn't go to the log.
+            $check = proc_open([$this->config['php_bin'], 'bin/console', 'app:check'], [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes, $folder, ['PATH' => (string) getenv('PATH')]);
+            echo stream_get_contents($pipes[1]);
+            if (proc_close($check) !== 0) throw new RuntimeException('The server is not ready yet. Nothing has changed on this site.');
+        } finally {
+            self::removeTree($folder);
+            fclose($lock);
+        }
     }
 
     private function serverIsOn(): bool
@@ -126,6 +170,12 @@ class ArtifactDeployer extends HostingDeployer
         $this->withServer = $this->serverIsOn() && ($this->artifact === '' || $this->serverIsShipped());
         if (!$this->withServer) return;
         $this->step = 'checking what it needs';
+        $this->requireServerNeeds();
+        $this->step = '';
+    }
+
+    private function requireServerNeeds(): void
+    {
         $settings = $this->config['root'].'/shared/.env.local';
         if (!is_file($settings)) throw new RuntimeException('shared/.env.local is missing. See "Set up a new server" in backend/README.md.');
         if ((fileperms($settings) & 0077) !== 0) throw new RuntimeException('Others can read shared/.env.local. Run chmod 600 on it.');
@@ -133,7 +183,6 @@ class ArtifactDeployer extends HostingDeployer
         foreach (['ctype', 'iconv', 'pdo_mysql'] as $name) {
             if (!$this->hasExtension($name)) throw new RuntimeException("PHP has no $name extension.");
         }
-        $this->step = '';
     }
 
     /** The source commit names the release. The artifact commit that carries it is what gets unpacked. */
@@ -200,6 +249,7 @@ class ArtifactDeployer extends HostingDeployer
         if (!$this->hasServer($id)) return parent::healthy($id, $previous);
         // The server brings its own .htaccess, so it can also stop the game from loading.
         $this->step = 'answering its first request';
+        $this->checked = $id;
         if ($this->details === '') $this->details = $this->config['root'].'/logs/control.log'; // A rollback has no log of its own.
         $log = $this->config['root']."/releases/$id/var/error.log";
         $known = is_file($log) ? filesize($log) : 0;
@@ -213,27 +263,48 @@ class ArtifactDeployer extends HostingDeployer
 
     /**
      * PHP can go on answering from an older release for a while. The shared controller waits for that only if it's
-     * the release just before. That one can be the game alone, and an even older one had the server.
+     * the release just before. It can also be one that failed a minute ago, or one from before the game alone. So
+     * only an answer from the new release itself settles it. That server may have needed a moment, so it gets one
+     * full round of tries.
      */
     private function serverAnswers(string $id, ?string $previous): bool
     {
         $deadline = $this->healthNow() + $this->config['health_stale_timeout_seconds'];
         do {
-            if ($this->with(['health_mode' => 'symfony'], fn () => parent::healthy($id, $previous))) return true;
-        } while (($previous === null || !$this->hasServer($previous)) && $this->healthNow() < $deadline);
+            $this->answered = [];
+            $rest = (int) ceil($deadline - $this->healthNow());
+            if ($this->with(['health_mode' => 'symfony', 'health_stale_timeout_seconds' => $rest], fn () => parent::healthy($id, $previous))) return true;
+        } while (array_unique($this->answered) !== [$id] && $this->healthNow() < $deadline);
         return false;
+    }
+
+    protected function healthRequest(string $path, int $limit): array
+    {
+        $answer = $this->ask($path, $limit);
+        $this->answered[] = $answer['release'];
+        return $answer;
+    }
+
+    /** Overridden in the tests, which have no web server. */
+    protected function ask(string $path, int $limit): array
+    {
+        return parent::healthRequest($path, $limit);
     }
 
     /**
      * A failed release is deleted, and its own log with it. Only what this check added counts, and at most its
-     * last 32 KB. Players can already have used the release, so whatever has an @ in it is left out.
+     * last 32 KB. Players can already have used the release, so whatever has an @ in it is left out, and so is the
+     * name of a session, which would let anyone in as that player.
      */
     private function keepErrors(string $log, int $known): void
     {
         clearstatcache(true, $log);
         if (!is_file($log) || filesize($log) <= $known) return;
-        $errors = file_get_contents($log, false, null, max($known, filesize($log) - 32768));
-        file_put_contents($this->details, "The server's own log:\n".preg_replace('/(?<!\S)[^\s@]*+@\S*/', '[left out]', $errors)."\n", FILE_APPEND);
+        $from = max($known, filesize($log) - 32768);
+        $errors = file_get_contents($log, false, null, $from);
+        // The cut can go through the middle of something that has to be left out, so that line goes as a whole.
+        if ($from > $known) $errors = (string) strstr($errors, "\n");
+        file_put_contents($this->details, "The server's own log:\n".preg_replace(['/(?<!\S)[^\s@]*+@\S*/', '/sess_[A-Za-z0-9,-]+/'], '[left out]', $errors)."\n", FILE_APPEND);
     }
 
     /** The shared controller reads its configuration at each step, so change it for one step only. */

@@ -1,3 +1,6 @@
+parameters:
+    app.session_lifetime: 43200 # In seconds.
+
 services:
     _defaults:
         autowire: true
@@ -5,7 +8,7 @@ services:
 
     App\:
         resource: ../src/
-        exclude: ../src/Kernel.php
+        exclude: ../src/{Kernel,SettingsFile}.php
 
     # Symfony's own one uses a key that changes with the code, so each release would start it from zero.
     app.sign_in_limit:

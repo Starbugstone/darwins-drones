@@ -26,7 +26,7 @@ After CI passes, [`publish-artifact.sh`](../scripts/publish-artifact.sh) commits
 deploy-<target> branch
 ├── public/         target-specific static files described below
 ├── installer/      the files in scripts/o2switch/
-├── server/         only on preprod, and only once the server is switched on
+├── server/         only on preprod. The host ignores it until its owner turns it on
 └── source.json     the source branch and commit
 ```
 
@@ -55,7 +55,7 @@ Every push to `develop` that passes [CI](../.github/workflows/ci.yml) publishes 
 GitHub merges a pull request into `develop` only when its `hosting` and `game` checks have passed on top of the latest `develop`. Nobody can bypass that rule, so the full [game checks](../.github/workflows/game-checks.yml) have always run on the files that get published. Keep both job names: without a check of that name, nothing can merge until the rule changes. [ci-reach.test.mjs](../frontend/verification/correct/ci-reach.test.mjs) checks them.
 
 1. **Build twice.** The [build script](../scripts/build-preprod.sh) makes two clean copies of the commit, each with its own crates, packages, npm cache and output. It uses Rust 1.85.0, wasm-bindgen 0.2.100, Node 24.19.0 and the locked dependencies. The two web archives must match byte for byte. No build runs with write access or on the host.
-2. **Check the archive.** The [archive rule](../scripts/check-web-archive.sh) allows one page of up to 640 KiB and one script of up to 4 MiB, each with a fixed path, mode, owner and time. Anything else stops the release, such as a link, hidden file, source map or separate worker. So does any marker of the local account client. The game may explain future accounts, but the opt-in local account build and its server must stay out of preprod.
+2. **Check the archive.** The [archive rule](../scripts/check-web-archive.sh) allows one page of up to 640 KiB and one script of up to 4 MiB, each with a fixed path, mode, owner and time. Anything else stops the release, such as a link, hidden file, source map or separate worker. So does any marker of the local account client. The game may explain future accounts, but the opt-in local account build must stay out of preprod.
 3. **Rehearse the release.** The [disposable deployment](../tests/o2switch/site-test.sh) runs the real publisher and controller, and compares every file that Apache serves with the second build. It then [plays the game and follows two saved bots](#rehearsing-the-upgrade-and-rollback) through an upgrade and a rollback.
 4. **Hand over.** The build job gives the publish job the archive's SHA-256 and the artifact that the rehearsal started from. The [publisher](../scripts/publish-artifact.sh) refuses any other archive, applies the archive rule again before it unpacks anything, and stops if `deploy-preprod` has moved since the rehearsal. Pull requests test the [raw tar transfer](https://github.com/actions/upload-artifact/tree/v7.0.2#permission-loss) by downloading the same run's archive and comparing it byte for byte.
 
@@ -69,7 +69,7 @@ Production doesn't take part. Both targets require the reviewed `site/` tree `6b
 
 ### The server beside the game
 
-The [server for the monthly challenge](../backend/README.md) can travel with the game, but it's switched off. Preprod gets the game alone, exactly as before. Two switches must both be on before a release holds the server:
+The [server for the monthly challenge](../backend/README.md) travels with the game to preprod's host. The host ignores it until its owner turns it on there, so preprod is the game alone, exactly as before. Two switches must both be on before a release holds the server:
 
 | Switch | Who sets it | When it's off |
 | --- | --- | --- |
@@ -78,7 +78,7 @@ The [server for the monthly challenge](../backend/README.md) can travel with the
 
 They can change in any order. The first counts from the merge that changes it. The second counts from the next release, and `retry` starts one at once. `control server` alone shows it. Production never gets the server, because CI publishes it for `develop` only.
 
-**Don't turn on the first switch yet.** The [disposable deployment](../tests/o2switch/site-test.sh) can't rehearse the server so far, and stops if the file says `on`.
+**The first is on since 31 December 2026, with the owner's agreement. The second is off** until the owner follows [Turn the server on for the first time](#turn-the-server-on-for-the-first-time).
 
 With both on, a release goes like this:
 
@@ -86,9 +86,9 @@ With both on, a release goes like this:
 2. The host checks its PHP and that `shared/.env.local` is there and private.
 3. It copies the server and the game into a new release, and links the settings.
 4. It [changes the database](../backend/README.md#change-the-database), then prepares the cache.
-5. It puts the release online. If the game or `/api/health` doesn't answer, it puts the earlier release back. PHP can go on answering from an older release for about two minutes, so the check waits up to two and a half.
+5. It puts the release online. If the game or `/api/health` doesn't answer, it puts the earlier release back. PHP can go on answering from an older release for about two minutes, so the check waits up to two and a half. It stops sooner if the new server itself reports a fault.
 
-**If the server part fails, the game waits too,** and the earlier release is online. `logs/cron.log` then has one line that names the step that failed, the file with the details and how to go on. It never shows a setting.
+**If the server part fails, the game waits too,** and the earlier release is online. `logs/cron.log` then has one line that names the step that failed, the release that is online, the file with the details and how to go on. It never shows a setting.
 
 The host stops a release that takes more than 15 minutes. Each poll then says so, and which release is online. Usually it's the earlier one. If the release was stopped during its last check, it's online itself, and nobody has checked it.
 
@@ -97,9 +97,96 @@ There are two ways on:
 - Fix the cause, then run [`retry`](#maintenance).
 - Publish the game without the server: run `control server off`, then `retry`.
 
-The first artifact with the server adds about 4.3 MB to the branch. After that, a push adds only the files that changed. One changed file of the server adds about 1 KB, and an unchanged server adds nothing.
+The first artifact with the server adds about 4.6 MB to the branch. After that, a push adds only the files that changed. One changed file of the server adds about 1 KB, and an unchanged server adds nothing.
 
-Two tests cover this, and pull requests run both. The first needs Git and PHP 8.3. The second also needs Docker, and reads two old artifacts from GitHub. It gives a server to hosts with each version of the scripts that was ever installed, and checks that they publish the game alone.
+#### Turn the server on for the first time
+
+This list is for the owner, and for preprod only. Players notice nothing during any step, and accounts stay closed.
+
+**Prepare**, in any order and on any day:
+
+1. **Install the new control files.** Follow the four steps in [Update the controller](#update-the-controller). The ID that step 2 there prints must be `4a4c15d09999fb6bfde93393cd6a04261807a3a1`. At the end, it must say `"enabled": true`.
+2. **Look at the settings file**, `apps/darwins-drones-preprod/shared/.env.local`. If you filled it in from the template of 31 December 2026, change no line. The line `APP_SHARE_DIR=…` at its end does nothing any more, so it can stay. If you don't have the file yet, follow [Set up a new server](../backend/README.md#set-up-a-new-server).
+3. **Look at the website's PHP, and change nothing there.** Open **Select PHP Version** in cPanel. It must say 8.3. Under **Extensions**, `pdo_mysql` or `nd_pdo_mysql` must be ticked. Either is fine. If the version is another or neither is ticked, stop and ask, because a change can break your other sites.
+4. **Look at the free space.** cPanel shows it under **Statistics**. You need about 180 MB and 27,000 files, which is [five copies of the site](#server-requirements).
+
+**CI sends the server to the host with each release of preprod.** The host ignores it until step 6. If step 5 says `CI doesn't ship the server yet`, wait a few minutes and run it again.
+
+**On the host**, open a Terminal in cPanel and start with this block. If you close the Terminal between two steps, run it again in the new one:
+
+```bash
+target=preprod
+project_php=/opt/alt/php83/usr/bin/php
+project_root="$HOME/apps/darwins-drones-$target"
+control() { "$project_php" "$project_root/control/deploy.php" "$project_root/control/config.json" "$@"; }
+```
+
+5. **Try the settings:**
+
+   ```bash
+   control server check
+   ```
+
+   It changes nothing on the site. Look at its last line:
+
+   | Last line | What to do |
+   | --- | --- |
+   | **Ready.** | Go on. |
+   | **Ready, but ask about the warning…** | Send what it prints to whoever helps you, and wait for the answer. It holds no setting. |
+   | Anything else, about PHP or the version of the database | Stop and ask. Changing either can break your other sites. |
+   | Anything else | It says what to change. Do that, then run it again. |
+
+   For a new database, it also says that it's empty and that the first release will claim it for this site. **So look at `DATABASE_NAME` in the settings file once more.** It must be preprod's database, not production's. After step 6, no other site can use it.
+
+6. **Turn the server on**, then publish it:
+
+   ```bash
+   control server on && {
+     bash "$project_root/control/run.sh" "$project_php" retry
+     tail -n 1 "$project_root/logs/cron.log"
+   }
+   ```
+
+   This can take three minutes. The last line must then begin with `Deployed`. If it says instead that another deployment command is running, nothing has changed. Wait a minute and run the block again.
+
+7. **See that it worked:**
+
+   ```bash
+   curl https://preprod.darwins-drones.starbugstone.com/api/health
+   ```
+
+   It must print `{"status":"ok"}`. If it prints a page with **404**, the server isn't online, and the last line from step 6 says why. If that line begins with `Deployed` all the same, it's an old one: the host was just looking for a new game by itself. Run all of step 6 again.
+
+8. **Open preprod in your browser.** The game and your bot must be as before. There is no sign-in, and nothing else is new.
+
+**If step 6, 7 or 8 goes wrong**, copy the last line from step 6 for whoever helps you, then go back as below. A release that fails goes back by itself, so preprod still has the game. **But it gets no new game until you go back.** The most likely cause is the website's PHP, because only the first release can try it.
+
+**To go back at any time**, publish the game alone. This works in any Terminal:
+
+```bash
+target=preprod
+project_php=/opt/alt/php83/usr/bin/php
+project_root="$HOME/apps/darwins-drones-$target"
+control() { "$project_php" "$project_root/control/deploy.php" "$project_root/control/config.json" "$@"; }
+control server off && {
+  bash "$project_root/control/run.sh" "$project_php" retry
+  tail -n 1 "$project_root/logs/cron.log"
+}
+```
+
+If it says that another deployment command is running, the server is still on. Wait a minute and run the block again. Otherwise the last line must begin with `Deployed`, and `/api/health` must answer with a 404 page. The database and the settings file stay as they are, so you can turn the server on again later. If this fails too, [put the old control files back](#update-the-controller) and run the two lines inside the brackets again. The old files always publish the game alone.
+
+#### Test the server's releases
+
+Three tests cover this, and pull requests run them all:
+
+| Test | What it shows | It needs |
+| --- | --- | --- |
+| [server-deploy-test.php](../tests/o2switch/server-deploy-test.php) | Each step of a release can fail, and the earlier one comes back | Git and PHP 8.3 |
+| [server-release-test.sh](../tests/o2switch/server-release-test.sh) | Hosts with any version of the scripts that was ever installed still publish the game | Docker too, and two old artifacts from GitHub |
+| [server-site-test.sh](../tests/o2switch/server-site-test.sh) | The list above works on a disposable host with Apache, PHP and MariaDB 10.6, the oldest that the server supports. So do later releases, a rollback and the way back. The game loads while the server or its database is away. | The same, and 800 MB for LiteSpeed's image |
+
+Both switches are on in the last test. Its first server is the one that preprod has, once there is one. So each new migration is tried on the tables that preprod really has, with a player in them, before it can merge. It ends with the same site on OpenLiteSpeed. To try another database, put its image in front, such as `HOST_DATABASE=mariadb:11.8`.
 
 ```bash
 php tests/o2switch/server-deploy-test.php
@@ -109,8 +196,11 @@ php tests/o2switch/server-deploy-test.php
   trap 'rm -rf -- "$scratch"' EXIT
   bash scripts/build-server.sh "$scratch/server"
   bash tests/o2switch/server-release-test.sh "$scratch/server/server.tar"
+  bash tests/o2switch/server-site-test.sh "$scratch/server/server.tar"
 )
 ```
+
+While the first switch is on, the [rehearsal of the upgrade](#rehearsing-the-upgrade-and-rollback) also has the server in its new release. The browser then plays the game beside it, and the bots must carry over as before.
 
 ### Rehearsing the upgrade and rollback
 
@@ -230,6 +320,8 @@ Use Linux with Git, PHP 8.3, Docker and the [game build prerequisites](training/
 )
 ```
 
+If `scripts/server-release.txt` says `on`, the last command also needs the server. Run `bash scripts/build-server.sh "$scratch/server"` before it, and add `"$scratch/server/server.tar"` at its end.
+
 ## How a release goes live
 
 1. GitHub Actions runs [`ci.yml`](../.github/workflows/ci.yml) on a push to `develop` or `main`. If every check passes and the commit is still the head of its branch, it publishes the artifact with the workflow's own short-lived token. It skips a `develop` commit that would change nothing on preprod. Pull requests never publish to a deployment branch.
@@ -262,12 +354,12 @@ The game needs no Node, database, PHP web application or environment file.
 
 [The server](#the-server-beside-the-game) also needs these before the host's switch is turned on:
 
-- PHP 8.3 for the website too, not only on the command line, with the `ctype`, `iconv` and `pdo_mysql` extensions.
-- A MariaDB database and a private settings file for each site. Follow [Set up a new server](../backend/README.md#set-up-a-new-server) and its template, [.env.example](../backend/.env.example). Preparing them doesn't change what the site serves.
+- PHP 8.3 for the website too, not only on the command line, with the extensions `ctype`, `iconv` and either `pdo_mysql` or `nd_pdo_mysql`. The second is better, because only with that one does [a request stop waiting](../backend/README.md#on-the-host) for a database that hangs.
+- A database of MariaDB 10.6 or newer, and a private settings file for each site. Follow [Set up a new server](../backend/README.md#set-up-a-new-server) and its template, [.env.example](../backend/.env.example). Preparing them doesn't change what the site serves.
 - The [control files from this version](#update-the-controller) or a newer one.
-- Room for five copies of the site, each with about 4,000 files and 35 MB. Three are the releases that it keeps. The other two are the new release and the files that it's copied from.
+- Room for five copies of the site: about 180 MB, and 27,000 files and folders. One takes 36 MB, with 5,400 of them. Three are the releases that it keeps. The other two are the new release and the files that it's copied from.
 
-`control server on`, then `control check`, says what is still missing. It can't check the website's PHP or the database.
+`control server check` tries the settings, the database and the mail account, and says what is still missing. It releases nothing and works with the host's switch off. It can't check the website's PHP. The first release does that, because `/api/health` must answer.
 
 ## Health check
 
@@ -301,7 +393,7 @@ Rolling back the files leaves browser saves in place. It leaves the server's dat
 
 **Revert the pull request.** This is the usual way, and it needs nobody on the host. Revert it on `develop` like any other change. CI builds the earlier game again, rehearses saves from the current game to it and publishes it. It works for a game of any age, including one that has left the host. If its rehearsal fails, see [If the rehearsal fails](#if-the-rehearsal-fails). When the cause is a save that the earlier game can't use, fix the current game instead. That always happens after [a brain reset](#resetting-every-brain).
 
-**Go back on the host.** This is the quickest way, but only the three latest games are there. Each was rehearsed only with the one before it, so go back one release at a time. Revert the pull request afterwards, or the next release will contain the fault again.
+**Go back on the host.** This is the quickest way, but only the three latest releases are there. A change to the server alone also counts as one, even while the host ignores it, so several of the three can hold the same game. Each was rehearsed only with the one before it, so go back one release at a time. Revert the pull request afterwards, or the next release will contain the fault again.
 
 Run each step separately in the same terminal. If any command prints `skipping`, it did nothing even if it exited with status 0. Wait for the lock to be released and retry that command before continuing.
 
@@ -329,7 +421,7 @@ Leave `main`, production, the document roots and both cron jobs alone. Never pus
 
 ## Install a target
 
-Do preprod first, and production only once preprod works. Run this in cPanel's Terminal once the target's artifact branch exists on GitHub.
+Do preprod first, and production only once preprod works. Run this in cPanel's Terminal once the target's artifact branch exists on GitHub. Keep that Terminal open until the end. In a new one, run the first four lines of step 1 and the first line of step 3 again.
 
 ### 1. Clone and install
 
@@ -385,6 +477,7 @@ Set the variables from install step 1 and the `control` function from step 3 aga
 | Pause or resume deployments | `control disable` or `control enable` |
 | Retry a commit that failed | `bash "$project_root/control/run.sh" "$project_php" retry` |
 | Roll back | `control rollback FULL_RELEASE_ID`, with an ID from `control status`. This turns polling off; run `control enable` when ready. |
+| Try the server's settings | `control server check`. It shows no value, and changes nothing on the site. |
 | See or change the server's switch | `control server`, `control server on` or `control server off`. It can't change while another command runs. See [The server beside the game](#the-server-beside-the-game). |
 | Update the controller | [Four steps](#update-the-controller), once for each target |
 | Remove a target | Delete its cron job, switch the document root back to `holding/public`, then delete everything in `$project_root` except `holding/`, and `$project_checkout`. The other target is unaffected. |
@@ -405,9 +498,10 @@ project_checkout="$HOME/repositories/darwins-drones-$target"
 control() { "$project_php" "$project_root/control/deploy.php" "$project_root/control/config.json" "$@"; }
 ```
 
-1. Pause polling and keep the present files:
+1. Print the release that is online now, pause polling and keep the present files:
 
    ```bash
+   control status
    control disable
    for file in controller.php deploy.php build.sh build-server.sh run.sh; do
      [ ! -e "$project_root/control/$file" ] || cp -p "$project_root/control/$file" "$project_root/control/$file.before"
@@ -421,7 +515,7 @@ control() { "$project_php" "$project_root/control/deploy.php" "$project_root/con
    git -C "$project_checkout" rev-parse HEAD:installer
    ```
 
-   In a clone of this repository, `git rev-parse COMMIT:scripts/o2switch` must print the same ID for the commit you mean to install. If it doesn't, run `control enable` and stop.
+   It must be the ID of the files that you mean to install. [The owner's list](#turn-the-server-on-for-the-first-time) names the one of this version. In a clone of this repository, `git rev-parse COMMIT:scripts/o2switch` prints it for any commit. If it's another, run `control enable` and stop.
 
 3. Install and check them. The settings, releases and live game stay as they are:
 
@@ -430,7 +524,7 @@ control() { "$project_php" "$project_root/control/deploy.php" "$project_root/con
    control check
    ```
 
-4. Turn polling on again. `current` must be the release from before or a newer one, and `enabled` must be `true`:
+4. Turn polling on again. `current` must be the release that step 1 printed or a newer one, and `enabled` must be `true`:
 
    ```bash
    control enable

@@ -2,6 +2,7 @@
 
 namespace App\Http;
 
+use App\Database\WrongDatabase;
 use Doctrine\DBAL\Exception\ConnectionException;
 use Doctrine\DBAL\Exception\RetryableException;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
@@ -19,6 +20,7 @@ final class FailureListener
         $failure = $event->getThrowable();
         $problem = match (true) {
             $failure instanceof ApiProblem => $failure->problem,
+            $failure instanceof WrongDatabase,
             $failure instanceof ConnectionException,
             $failure instanceof RetryableException => Problem::Unavailable,
             $failure instanceof HttpExceptionInterface => match ($failure->getStatusCode()) {

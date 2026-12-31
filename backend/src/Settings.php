@@ -3,7 +3,6 @@
 namespace App;
 
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\Dotenv\Exception\FormatException;
 
 /** The settings that a host keeps in .env.local. .env.example explains each one. */
 final class Settings
@@ -23,6 +22,7 @@ final class Settings
      * @param array<string, string> $withAccounts Accounts need email, because an address must be confirmed.
      */
     public function __construct(
+        #[Autowire('%kernel.environment%')] private readonly string $environment,
         #[Autowire('%kernel.debug%')] private readonly bool $debug,
         #[Autowire(env: 'ACCOUNTS_ENABLED')] private readonly string $accounts,
         #[Autowire([
@@ -43,33 +43,35 @@ final class Settings
         $this->accountsEnabled = '1' === $accounts;
     }
 
-    /** Symfony's own message quotes the text around the mistake, and that can be a password. */
-    public static function unreadable(FormatException $mistake): string
-    {
-        $path = $mistake->getContext()->getPath();
-        $line = $mistake->getContext()->getLineno();
-        // Symfony only notices a missing quote much further down.
-        foreach (file($path) as $i => $text) {
-            if (!str_starts_with($text, '#') && 1 === substr_count($text, "'") % 2) {
-                $line = $i + 1;
-                break;
-            }
-        }
-
-        return \sprintf('Line %d of %s has a typing mistake. Put the value between two single quotes, with no space around the = sign.', $line, basename($path));
-    }
-
     /** @return list<string> what to fix. It names each setting and never repeats its value. */
     public function faults(): array
     {
         $faults = [];
-        if ($this->debug) {
+        if ('prod' !== $this->environment || $this->debug) {
             $faults[] = 'APP_ENV must be prod, and APP_DEBUG must not be there.';
         }
         if (!\in_array($this->accounts, ['0', '1'], true)) {
             $faults[] = 'ACCOUNTS_ENABLED must be 0 or 1.';
         }
-        foreach ($this->always + ($this->accountsEnabled ? $this->withAccounts : []) as $name => $value) {
+
+        return [...$faults, ...self::check($this->always), ...($this->accountsEnabled ? $this->mailFaults() : [])];
+    }
+
+    /** @return list<string> what to fix before accounts can open */
+    public function mailFaults(): array
+    {
+        return self::check($this->withAccounts);
+    }
+
+    /**
+     * @param array<string, string> $settings
+     *
+     * @return list<string>
+     */
+    private static function check(#[\SensitiveParameter] array $settings): array
+    {
+        $faults = [];
+        foreach ($settings as $name => $value) {
             if ('' === trim($value)) {
                 $faults[] = "$name is missing.";
             } elseif (str_contains($value, self::EXAMPLE)) {
