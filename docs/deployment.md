@@ -369,7 +369,7 @@ The game needs no Node, database, PHP web application or environment file.
 - The [control files from this version](#update-the-controller) or a newer one.
 - Room for five copies of the site: about 180 MB, and 27,000 files and folders. One takes 36 MB, with 5,400 of them. Three are the releases that it keeps. The other two are the new release and the files that it's copied from.
 
-`control server check` tries the settings, the database and the mail account, sees whether [the job](#the-servers-job) runs, and says what is still missing. It releases nothing and works with the host's switch off. It can't check the website's PHP. The first release does that, because `/api/health` must answer.
+`control server check` tries the settings, the database, the mail account and the folders for sessions and limits, sees whether [the job](#the-servers-job) runs, and says what is still missing. It releases nothing and works with the host's switch off. It can't check the website's PHP. The first release does that, because `/api/health` must answer.
 
 ## Health check
 

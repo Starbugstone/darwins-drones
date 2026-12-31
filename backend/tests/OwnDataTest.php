@@ -207,6 +207,99 @@ final class OwnDataTest extends EmailTestCase
         self::assertNotSame($id, $player->session()->data['user']['id']);
     }
 
+    /** For someone who can't sign in, or while accounts are closed. */
+    public function testTheOwnerReadsAndDeletesForAPlayer(): void
+    {
+        $other = self::player();
+        $player = self::withSomethingEverywhere();
+        self::sql("UPDATE player SET role = 'player' WHERE email = '$player->email'");
+        $player->signIn();
+        $export = $player->export()->data;
+        $others = self::about($player, false);
+        $everyone = self::everything();
+        self::fillIn(['ACCOUNTS_ENABLED' => '0'] + self::settings());
+
+        $asks = "\nType the email address of the account. To stop, press Enter: ";
+        [$exit, $said] = self::owner(' '.strtoupper($player->email), '');
+        self::assertSame([0, true], [$exit, str_ends_with($said, "To keep it, press Enter: Nothing was deleted.\n$asks")], $said);
+        $shown = json_decode(substr($said, $from = strpos($said, '{'), strrpos($said, '}') + 1 - $from), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertSame(['exportedAt' => $shown['exportedAt']] + $export, $shown, 'The same as on the account page.');
+        $number = static fn (string $said): string => preg_match('/\nThe number for this player is ([1-9]\d{5})\. /', $said, $found) ? $found[1] : self::fail($said);
+        self::assertSame($number($said), $number(self::owner($player->email)[1]), 'The answer can come days later.');
+        self::assertNotSame($number($said), $number(self::owner($other->email)[1]));
+        foreach ([$player->email, "delete $other->email", 'delete', 'yes'] as $wrong) {
+            self::assertStringEndsWith("To keep it, press Enter: This is not what it asked for. Nothing was deleted.\n$asks", self::owner($player->email, $wrong)[1]);
+        }
+        // Someone who sees nothing happen may type it all again, before the question is there.
+        self::assertStringEndsWith("To keep it, press Enter: Nothing was deleted.\n$asks", self::owner("$player->email\n$player->email\ndelete $player->email")[1]);
+        self::assertSame($everyone, self::everything());
+
+        // It goes on after a mistake. At the Terminal's own prompt, an address could do harm.
+        [$exit, $said] = self::owner('pip`date`@example.test', $player->email, "Delete  $player->email ");
+        self::assertStringStartsWith(substr($asks, 1).'No account has this address. If you copied it, type it by hand', $said);
+        self::assertSame([0, true], [$exit, str_contains($said, 'press Enter: The account is deleted')], $said);
+        self::assertSame($others, self::everything());
+        self::assertSame([], self::filesWith($player->email));
+        self::assertSame(1, self::owner($player->email)[0], 'It is gone.');
+        self::fillIn(self::settings());
+        self::assertSame([null, $other->email], [$player->session()->data['user'], $other->session()->data['user']['email'] ?? null]);
+    }
+
+    /** The owner may read for long before the second answer. */
+    public function testWhatChangesWhileTheOwnerReadsCounts(): void
+    {
+        self::database()->exec("UPDATE own_data.player SET role = 'player'");
+        $player = self::player();
+        [$exit, $said] = self::owner($player->email, static function () use ($player): void {
+            self::sql("UPDATE player SET role = 'admin' WHERE email = '$player->email'");
+            // Many hosts end a connection that does nothing for a while.
+            $waiting = self::database()->query("SELECT id FROM information_schema.processlist WHERE db = 'own_data'")->fetchAll(\PDO::FETCH_COLUMN);
+            self::assertNotSame([], $waiting);
+            array_map(static fn (string $connection) => self::database()->exec("KILL $connection"), $waiting);
+        }, "delete $player->email");
+        self::assertSame([1, true], [$exit, str_contains($said, 'This is the only admin, so nothing was deleted.')], $said);
+        self::sql("UPDATE player SET role = 'player' WHERE email = '$player->email'");
+        self::assertStringContainsString('press Enter: The player has deleted that account and made a new one. Nothing was deleted.', self::owner($player->email, static fn () => self::sql("UPDATE player SET id = UNHEX(MD5('new')) WHERE email = '$player->email'"), "delete $player->email")[1]);
+        self::assertStringContainsString('press Enter: The account is already gone.', self::owner($player->email, static fn () => self::sql("DELETE FROM player WHERE email = '$player->email'"), "delete $player->email")[1]);
+    }
+
+    /** The connection breaks at the worst moment. The owner reads that they should look again, so that has to work. */
+    public function testADeletionCanBeTriedAgainAfterTheDatabaseFailed(): void
+    {
+        [$player, $other] = [self::player(), self::player()];
+        self::database()->exec("UPDATE own_data.player SET role = 'player'");
+        [$exit, $said] = self::owner(
+            $player->email,
+            static fn () => self::database()->exec('CREATE TRIGGER own_data.breaks AFTER DELETE ON own_data.player FOR EACH ROW KILL CONNECTION_ID()'),
+            "delete $player->email",
+            static function () use ($player): void {
+                self::database()->exec('DROP TRIGGER own_data.breaks');
+                self::assertSame($player->email, $player->session()->data['user']['email'] ?? null, 'The database took it back.');
+            },
+            $player->email,
+            "delete $player->email",
+        );
+        self::assertMatchesRegularExpression('/press Enter: The database gives no answer.*"email": "'.$player->email.'".*press Enter: The account is deleted/s', $said);
+        self::assertSame(0, $exit, $said);
+        self::assertSame([null, $other->email], [$player->session()->data['user'], $other->session()->data['user']['email'] ?? null]);
+    }
+
+    /** Symfony would log a command that fails with all its words. tearDown() looks for an address in the log. */
+    public function testAFailedCommandAboutAPlayerLogsNoAddress(): void
+    {
+        self::fillIn(['DATABASE_HOST' => '127.0.0.1'] + self::settings());
+        [$exit, $said] = self::owner('pip@example.test');
+        self::assertSame([1, true], [$exit, str_contains($said, 'press Enter: The database gives no answer, or not the right one. "control server check" says more.')], $said);
+        foreach (['app:player:role pip@example.test admin' => 'Connection refused', 'app:player:role pip@example.test pilot -vvv' => 'pilot', 'app:player:roles pip@example.test admin' => 'app:player:roles', 'app:playr:role pip@example.test admin' => 'app:playr', 'app:check nobody' => 'nobody'] as $command => $wrong) {
+            // Many hosts write PHP's log into a file, also for the Terminal.
+            $said = [];
+            exec('cd '.escapeshellarg(self::$site.'/releases/one')." && env -i PATH=\"\$PATH\" php -d error_log=var/error.log bin/console $command 2>&1", $said, $exit);
+            self::assertNotSame(0, $exit);
+            self::assertStringContainsString($wrong, implode("\n", $said), 'The Terminal still shows it.');
+        }
+        self::assertStringContainsString('app:check nobody', file_get_contents(self::$site.'/releases/one/var/error.log'), 'Any other command is still logged.');
+    }
+
     /** The emails have no index for the address, so a careless DELETE waits for those of everyone else, or the other way round. */
     public function testADeletionDoesNotTouchTheEmailsOfOthers(): void
     {
@@ -298,15 +391,61 @@ final class OwnDataTest extends EmailTestCase
         self::assertSame($elsewhere, glob(sys_get_temp_dir().'/sf.*'));
     }
 
-    /** Symfony signs out whoever it can't read again. */
-    public function testAPlayerStaysSignedInWhileTheDatabaseIsAway(): void
+    /**
+     * Symfony signs out whoever it can't read again. That's right only for someone who wants to sign out, because the
+     * next person at that computer would be signed in once the database is back.
+     */
+    #[TestWith([['DATABASE_HOST' => '127.0.0.1']])]
+    #[TestWith([['DATABASE_USER' => 'crowded']])]
+    public function testWhileTheDatabaseIsAwayAPlayerStaysSignedInButCanSignOut(array $away): void
     {
-        $player = self::player();
-        self::fillIn(['DATABASE_HOST' => '127.0.0.1'] + self::settings());
+        [$player, $leaving] = [self::player(), self::player()];
+        $only = new \PDO('mysql:host='.getenv('DATABASE_HOST'), 'crowded', getenv('DATABASE_PASSWORD'));
+        self::fillIn($away + self::settings());
         self::assertSame(['503 unavailable', '503 unavailable'], [$player->session()->outcome(), $player->export()->outcome()]);
+        self::assertSame('503 unavailable', $leaving->signOut()->outcome());
         self::fillIn(self::settings());
         self::assertSame($player->email, $player->session()->data['user']['email'] ?? null);
         self::assertSame(200, $player->export()->status, 'The page needs no new token either.');
+        self::assertSame([200, null], [$leaving->session()->status, $leaving->session()->data['user']]);
+    }
+
+    /** The folder isn't part of a release, so refusing the release wouldn't help. */
+    #[TestWith(['locks'])]
+    #[TestWith(['sessions'])]
+    #[TestWith(['pools'])]
+    public function testWithoutAFolderNobodyGetsPastALimitAndOnlyTheCheckFails(string $name): void
+    {
+        $folder = self::$site."/shared/server/$name";
+        [$player, $visitor] = [self::player(), self::visitor()];
+        $says = static function (string $accounts): array {
+            self::fillIn(['ACCOUNTS_ENABLED' => $accounts] + self::settings());
+            $check = proc_open([...\array_slice(self::job(), 0, -1), 'app:check'], [1 => ['pipe', 'w']], $pipes, self::$site.'/releases/one');
+            preg_match('/\nFiles: (.*? sign in)\. .*\n(Not ready|Ready, but ask about the warning)/s', $text = stream_get_contents($pipes[1]), $found);
+            proc_close($check);
+            self::assertSame('1' === $accounts ? 1 : 0, substr_count($text, 'NOT READY'), "Nothing else is wrong: $text");
+
+            return [...\array_slice($found, 1), Reply::to('GET', '/api/health', 'http://'.self::address('one'))->status];
+        };
+        rename($folder, "$folder.away");
+        file_put_contents($folder, ''); // Nobody can make the folder now, not even root.
+        try {
+            $wrong = "The server can't use its folder shared/server/$name, so nobody could sign up or sign in";
+            self::assertSame(["WARNING: $wrong", 'Ready, but ask about the warning', 200], $says('0'));
+            self::assertSame(["NOT READY. $wrong", 'Not ready', 200], $says('1'));
+            self::assertSame('sessions' === $name ? 500 : 200, $player->session()->status, 'Whoever is signed in can go on as long as the session is there.');
+            // Each try would be the first one, so nobody would ever have to wait.
+            $tries = [
+                self::visitor()->session(), $visitor->signUp(), $visitor->askNewPassword(), $visitor->confirmLink('x'), $visitor->newPassword('x', 'a new password'),
+                $player->changePassword('a new password'), $player->export(), $player->deleteAccount(), ...array_map(static fn () => $visitor->signIn(['email' => $player->email]), range(1, 20)),
+            ];
+            self::assertSame(['500 server_error'], array_values(array_unique(array_map(static fn (Reply $reply) => $reply->outcome(), $tries))));
+        } finally {
+            unlink($folder);
+        }
+        self::assertSame([200, 200], [$player->session()->status, $player->signIn()->status], 'The server makes a new one, as the check says.');
+        self::assertDirectoryExists($folder);
+        exec('rm -r -- '.escapeshellarg("$folder.away"));
     }
 
     private static function onAnotherDevice(Browser $player): Browser
@@ -322,6 +461,34 @@ final class OwnDataTest extends EmailTestCase
     private static function user(string $cookie): ?array
     {
         return Reply::to('GET', '/api/session', 'http://'.self::address('one'), ["Cookie: __Host-dd_session=$cookie"])->data['user'];
+    }
+
+    /**
+     * The owner's command, and what it says.
+     *
+     * @param string|\Closure(): void ...$answers what the owner types, or what happens before that
+     *
+     * @return array{int, string}
+     */
+    private static function owner(string|\Closure ...$answers): array
+    {
+        $command = proc_open(['env', '-i', 'PATH='.getenv('PATH'), 'php', 'bin/console', 'app:player:data'], [['pipe', 'r'], ['pipe', 'w'], ['redirect', 1]], $pipes, self::$site.'/releases/one');
+        [$said, $asked] = ['', 0];
+        foreach ($answers as $answer) {
+            while (substr_count($said, 'press Enter: ') === $asked && !feof($pipes[1])) {
+                $said .= fread($pipes[1], 8192);
+            }
+            if ($answer instanceof \Closure) {
+                $answer();
+                continue;
+            }
+            fwrite($pipes[0], "$answer\n");
+            ++$asked;
+        }
+        fclose($pipes[0]);
+        $said .= stream_get_contents($pipes[1]);
+
+        return [proc_close($command), $said];
     }
 
     /** A signed-in player with a row in every table, and a value in every column. */

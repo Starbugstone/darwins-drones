@@ -9,6 +9,7 @@ use Doctrine\DBAL\Driver\PDO\Exception as DriverFailure;
 use Doctrine\DBAL\Exception\ConnectionException;
 use Doctrine\DBAL\Exception\ConnectionLost;
 use Doctrine\DBAL\Exception\DeadlockException;
+use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Exception\LockWaitTimeoutException;
 use Doctrine\DBAL\Exception\SyntaxErrorException;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -24,10 +25,14 @@ final class FailureTest extends TestCase
     #[TestWith([ConnectionLost::class, Problem::Unavailable])]
     #[TestWith([DeadlockException::class, Problem::Unavailable])]
     #[TestWith([LockWaitTimeoutException::class, Problem::Unavailable])]
+    #[TestWith([DriverException::class, Problem::Unavailable, 1040])]
+    #[TestWith([DriverException::class, Problem::Unavailable, 1203])]
+    #[TestWith([DriverException::class, Problem::Unavailable, 1226])]
+    #[TestWith([DriverException::class, Problem::ServerError, 1030])]
     #[TestWith([SyntaxErrorException::class, Problem::ServerError])]
-    public function testADatabaseFailureThatCanPassSaysSo(string $failure, Problem $problem): void
+    public function testADatabaseFailureThatCanPassSaysSo(string $failure, Problem $problem, int $code = 0): void
     {
-        $event = new ExceptionEvent(new Kernel('prod', false), new Request(), HttpKernelInterface::MAIN_REQUEST, new $failure(new DriverFailure('a1b2'), null));
+        $event = new ExceptionEvent(new Kernel('prod', false), new Request(), HttpKernelInterface::MAIN_REQUEST, new $failure(new DriverFailure('a1b2', code: $code), null));
         (new FailureListener())->answer($event);
         self::assertSame($problem->status(), $event->getResponse()->getStatusCode());
         self::assertSame(json_encode($problem->body()), $event->getResponse()->getContent());
