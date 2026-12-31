@@ -490,6 +490,7 @@ on_host bash <<< "$(guide 1 'Before the first official flight')" > "$work/said.t
 said '/opt/alt/alt-nodejs24/root/usr/bin/node v24.24.0 == 2.'
 said 'disable_functions: none proc_open: yes proc_terminate: yes proc_close: yes == 3.'
 said 'yes, all of them RESOURCE DESCRIPTION SOFT HARD UNITS'
+said 'Programs of other accounts that this one sees: '
 said 'Flights: ok. Node v24.24.0 calculates exactly like the game. Three practice flights took '
 grep '^Flights: ' "$work/said.txt"
 if grep -qE '^NO$|: NO$' "$work/said.txt"; then cat "$work/said.txt"; fail 'this host allows everything'; fi

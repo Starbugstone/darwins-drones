@@ -274,15 +274,18 @@ It comes in a later release. These parts are ready for it:
 
 `app:check` warns about bots that wait for more than an hour.
 
-**The limits.** `prlimit` sets them and then becomes Node. If the host doesn't allow one, nothing starts.
+**The limits.** `prlimit` sets them and then becomes Node. If the host doesn't allow one, nothing starts. All of them are the system's own, so they also hold if something kills PHP during a flight.
 
 | | Limit | A flight needs |
 | --- | --- | --- |
-| Computing time, and time by the clock | 10 seconds each | 0.2 seconds |
-| Memory for data | 1 GB. Node reserves 600 MB of that at its start and hardly uses them. | 60 MB in all |
+| Computing time | 10 seconds | 0.2 seconds |
+| Time by the clock | 10 seconds. PHP ends the flight then. If PHP is gone, `timeout` does it one second later. | 0.2 seconds |
+| Memory for data | 1 GB. Node reserves 600 MB of that at its start and hardly uses them. Before Linux 4.7, this limit leaves out most of what Node takes. | 60 MB in all |
 | Memory for JavaScript and for the engine | 64 MB each | |
-| Files that Node may write | None | None |
+| Bytes that Node may write into a file | None | None |
 | A report about a crash, which would hold the cave | One byte. With zero, a system that hands its reports to a program would still write one. | |
+
+**What Node can reach.** It inherits no lock, no connection and no open file, only the pipes. PHP closes its connection to the database before each flight anyway, because the database could hang up meanwhile and lose the result. `--permission` lets Node open only `fly.mjs` and the folder of the race. So it can't read the settings, make or empty a file, or start a program. That's a cheap second layer, in case that a brain ever gets the engine to do something else. **It doesn't cover the network,** and Node can still end other programs of this account.
 
 **The cave** is in `shared/challenge/RACE/cave.json`, beside the engine that the race began with. `RACE` is the ID in the table `race`. So neither a release nor a rollback changes a running race. The folder needs the mode 700, or nothing flies.
 
@@ -290,7 +293,7 @@ It comes in a later release. These parts are ready for it:
 - The brain and the flight go through pipes, so there are no temporary files.
 - What Node says about an error is thrown away. The log has the server's own sentences, with the ID of the attempt or the race.
 
-**Try it.** `app:check` flies the engine's three practice flights, which hold no secret, and compares their digest with the one from CI. If they're the same, this computer calculates exactly like the game. While the challenge is closed, only this command starts Node. The local server from `bin/local up` has no engine, so it says that it came without one. The tests use [a pretend engine](tests/engine/dd_web.mjs), in which a brain says what happens.
+**Try it.** `app:check` flies the engine's three practice flights, which hold no secret, and compares their digest with the one from CI. If they're the same, this computer calculates exactly like the game. It warns if they take more than half a second together. Most of that is Node's start, so an official flight takes about as long. While the challenge is closed, only this command starts Node. The local server from `bin/local up` has no engine, so it says that it came without one. The tests use [a pretend engine](tests/engine/dd_web.mjs), in which a brain says what happens.
 
 ### What the server knows and the player doesn't
 

@@ -370,7 +370,7 @@ The game itself needs no Node, database, PHP web application or environment file
 - PHP 8.3 for the website too, not only on the command line, with the extensions `ctype`, `iconv` and either `pdo_mysql` or `nd_pdo_mysql`. The second is better, because only with that one does [a request stop waiting](../backend/README.md#on-the-host) for a database that hangs.
 - A database of MariaDB 10.6 or newer, and a private settings file for each site. Follow [Set up a new server](../backend/README.md#set-up-a-new-server) and its template, [.env.example](../backend/.env.example). Preparing them doesn't change what the site serves.
 - The [control files from this version](#update-the-controller) or a newer one.
-- Before the monthly challenge opens: Node 24 and `prlimit`. See [Before the first official flight](#before-the-first-official-flight).
+- Before the monthly challenge opens: Node 24 and `prlimit`, both where [Engine.php](../backend/src/Challenge/Engine.php) looks for them. See [Before the first official flight](#before-the-first-official-flight).
 - Room for five copies of the site: about 180 MB, and 27,000 files and folders. One takes 36 MB, with 5,400 of them. Three are the releases that it keeps. The other two are the new release and the files that it's copied from.
 
 `control server check` tries the settings, the database, the mail account and the folders for sessions and limits, sees whether [the job](#the-servers-job) runs and whether bots can fly, and says what is still missing. It releases nothing and works with the host's switch off. It can't check the website's PHP. The first release does that, because `/api/health` must answer.
@@ -567,7 +567,7 @@ control status
 
 ### Before the first official flight
 
-Nobody has run the game's engine on the host yet. This block for the owner tells what the host allows. It only looks, shows no setting, and changes nothing. The challenge stays closed, whatever it says. Open a **Terminal** in cPanel, paste it, press Enter, and send everything that it prints to whoever helps you.
+Nobody has run the game's engine on the host yet. This block for the owner tells what the host allows. It shows no setting, and leaves nothing behind but an empty file, `shared/server/flight`. The server uses that one so that only one bot flies at a time. The challenge stays closed, whatever the block says. Open a **Terminal** in cPanel, paste it, press Enter, and send everything that it prints to whoever helps you.
 
 ```bash
 project_php=/opt/alt/php83/usr/bin/php
@@ -578,15 +578,17 @@ ls -d /opt/alt/alt-nodejs*/root/usr/bin/node
 echo '== 2. May PHP start programs?'
 "$project_php" -r 'echo "disable_functions: ", ini_get("disable_functions") ?: "none", PHP_EOL; foreach (["proc_open", "proc_terminate", "proc_close"] as $name) echo $name, function_exists($name) ? ": yes" : ": NO", PHP_EOL;'
 echo '== 3. Can PHP set the limits of a flight?'
-"$project_php" -r '$limited = proc_open(["/usr/bin/prlimit", "--cpu=10", "--data=1000000000", "--fsize=0", "--core=1", "/bin/echo", "yes, all of them"], [], $pipes); exit(proc_close($limited) ? 1 : 0);' || echo NO
+"$project_php" -r '$limited = proc_open(["/usr/bin/timeout", "--foreground", "--signal=KILL", "11", "/usr/bin/prlimit", "--cpu=10", "--data=1000000000", "--fsize=0", "--core=1", "/bin/echo", "yes, all of them"], [], $pipes); exit(proc_close($limited) ? 1 : 0);' || echo NO
 /usr/bin/prlimit
 echo '== 4. Where do crash reports go?'
 cat /proc/sys/kernel/core_pattern
 echo '== 5. System and memory'
 uname -sr
 grep -E '^Mem(Total|Available)' /proc/meminfo
-echo '== 6. Who may open the folder of the settings?'
+echo '== 6. What can other accounts see?'
 stat -c '%a' "$project_root/shared"
+grep ' /proc ' /proc/mounts
+echo "Programs of other accounts that this one sees: $(find /proc -maxdepth 1 -name '[0-9]*' ! -user "$(id -u)" 2> /dev/null | wc -l)"
 echo '== 7. Practice flights, and the rest of the server'
 "$project_php" "$project_root/control/deploy.php" "$project_root/control/config.json" server check
 ```
@@ -597,9 +599,9 @@ echo '== 7. Practice flights, and the rest of the server'
 | 2 | Three times `yes` |
 | 3 | `yes, all of them`. Without every limit, the server lets no bot fly. The table below it shows what the host has set. If this says NO, a value under `HARD` is lower than ours: 10 for `CPU`, 1,000,000,000 for `DATA`, 1 for `CORE`. |
 | 4 | Anything. If it begins with a vertical bar, a program gets each crash report, even with a limit of zero. The server's limit of one byte stops that too. |
-| 5 | At least 100,000 kB available. A flight needs about 60 MB. |
-| 6 | `750` or `700`, so that no other account can get in |
-| 7 | A line that starts with `Flights: ok.` It compares three practice flights with the game, digit by digit. |
+| 5 | Linux 4.7 or newer, and at least 100,000 kB available. A flight needs about 60 MB. **On an older Linux, our limit of 1 GB hardly works,** because it leaves out most of the memory that Node takes. Then only Node's own limits, and the host's for the whole account, hold a flight back. |
+| 6 | First `750` or `700`, so that no other account can open the folder. Then it's best if the line about `/proc` has `hidepid=1` or `hidepid=2` in it, or if the number is 0. Otherwise another customer on the same machine may see how long Node computes, and so how long a failed bot flew. That tells roughly how far away a wall is. |
+| 7 | A line that starts with `Flights: ok.` It compares three practice flights with the game, digit by digit. A **WARNING** below it means that they took more than half a second. |
 
 **A cron job can have other limits than the Terminal.** Then the first test race shows it: no bot flies, and `logs/job.log` says why.
 
