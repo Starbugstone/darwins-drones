@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Runs the server on this computer only. See README.md.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+# Each checkout gets its own containers and database.
+project="dd-server-$(pwd -P | sha256sum | cut -c1-8)"
+secrets=.local.env
+files=(-f compose.yaml)
+# Only the secrets file may set these. The caller's own would no longer fit the database.
+unset DB_PASSWORD APP_SECRET COMPOSE_FILE COMPOSE_PROFILES
+
+secret() { od -An -N24 -tx1 /dev/urandom | tr -d ' \n'; }
+compose() { docker compose --env-file "$secrets" -p "$project" "${files[@]}" "$@"; }
+# Docker knows what is there, even if the secrets file is gone.
+present() {
+  local label="label=com.docker.compose.project=$project"
+  [[ -n "$(docker ps --all --quiet --filter "$label"; docker volume ls --quiet --filter "$label")" ]]
+}
+# Stopping and deleting needs no secrets, but Compose wants a value for each.
+without_secrets() { secrets=/dev/null; export DB_PASSWORD=unused APP_SECRET=unused; }
+
+case "${1:-}" in
+  up)
+    if [[ ! -f "$secrets" ]]; then
+      if present; then
+        echo "The password of the local database is gone with $secrets. Run bin/local wipe --yes, then start again." >&2
+        exit 1
+      fi
+      (umask 077; printf 'DB_PASSWORD=%s\nAPP_SECRET=%s\n' "$(secret)" "$(secret)" > "$secrets")
+    fi
+    compose up --build --detach --wait
+    echo "Server: http://$(compose port api 80)/api/health"
+    ;;
+  stop)
+    present || { echo 'Nothing to stop.'; exit; }
+    without_secrets
+    compose stop
+    echo 'Stopped. The database is kept. Start again with bin/local up.'
+    ;;
+  wipe)
+    present || [[ -f "$secrets" ]] || { echo 'Nothing to wipe.'; exit; }
+    [[ "${2:-}" == --yes ]] || { echo 'This deletes the local database. Run bin/local wipe --yes to continue.' >&2; exit 2; }
+    (without_secrets; compose down --volumes --rmi local)
+    rm -f -- "$secrets"
+    ;;
+  test)
+    shift
+    # On the host, public/.htaccess replaces the static site's rules. It may only add to them.
+    diff ../site/.htaccess <(sed '/^# Server\. /,/^$/d' public/.htaccess) >&2 \
+      || { echo 'Copy the change in site/.htaccess to backend/public/.htaccess.' >&2; exit 1; }
+    # Tests never reuse the developer's containers, secrets or port.
+    nonce=$(secret)
+    project+="-test-${nonce:0:24}"
+    secrets=/dev/null
+    files+=(-f compose.test.yaml)
+    unset SERVER_PORT
+    export DB_PASSWORD APP_SECRET
+    DB_PASSWORD=$(secret) APP_SECRET=$(secret)
+    run() { compose exec -T -u www-data api "$@"; }
+    trap 'compose down --volumes --rmi local' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    compose up --build --detach --wait
+    run php bin/console lint:container
+    run php vendor/bin/phpunit "$@" || { run sh -c 'cat var/error.log || true' | tail -n 40 >&2; exit 1; }
+    # The rest belongs to the full test.
+    (( $# == 0 )) || exit 0
+    logged() { compose exec -T offline grep -q "$1" var/error.log || { echo "The server's private log has no '$1'." >&2; exit 1; }; }
+    # The visitor only got a plain error. The cause must be in the private log.
+    logged 'Connection refused'
+    # A server that can't even start shows an empty error, whatever the host's PHP settings are.
+    for fault in 'printf "APP_SECRET=a b c\n" > .env.local' 'mv vendor/autoload_runtime.php vendor/gone.php'; do
+      compose exec -T offline sh -c "$fault"
+      shown=$(run curl --silent --write-out '%{http_code}' http://offline/api/health)
+      [[ "$shown" == 500 ]] || { echo "After '$fault', a visitor saw: $shown" >&2; exit 1; }
+    done
+    logged 'FormatException'
+    logged 'Failed opening required'
+    ;;
+  *)
+    echo 'Usage: bin/local up | stop | wipe --yes | test [PHPUnit options]' >&2
+    exit 2
+    ;;
+esac

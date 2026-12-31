@@ -1,0 +1,100 @@
+<?php
+
+namespace App\Http;
+
+use Psr\Log\LoggerInterface;
+use Symfony\Bundle\FrameworkBundle\Controller\RedirectController;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Event\RequestEvent;
+use Symfony\Component\HttpKernel\Event\ResponseEvent;
+use Symfony\Component\HttpKernel\KernelEvents;
+
+/** The only way in and out of the server. It passes the fields that Fields lists, and nothing else. */
+final class Gate
+{
+    private const MAX_BODY = 16_384;
+    private const UNCHECKED = '_unchecked_answer';
+
+    public function __construct(
+        private readonly LoggerInterface $logger,
+        #[Autowire('%kernel.project_dir%/public/release.txt')] private readonly string $releaseFile,
+    ) {
+    }
+
+    /** Runs right after routing (32), before any other code reads the request. */
+    #[AsEventListener(KernelEvents::REQUEST, priority: 30)]
+    public function accept(RequestEvent $event): void
+    {
+        $request = $event->getRequest();
+        // For an address with a slash too many, Symfony answers with a redirect, and none may leave.
+        if (str_starts_with($request->attributes->getString('_controller'), RedirectController::class)) {
+            throw new ApiProblem(Problem::NotFound);
+        }
+
+        $query = $request->query->all();
+        $text = stream_get_contents($request->getContent(true), self::MAX_BODY + 1);
+        [$fields, $unread] = $request->isMethodSafe() ? [(object) $query, '' !== $text] : [self::json($request, $text), [] !== $query];
+        $allowed = Fields::ACCEPTED[$request->attributes->get('_route')] ?? [];
+        $path = (object) $request->attributes->get('_route_params', []);
+        if ($unread || null !== Fields::misfit($path, $allowed) || null !== Fields::misfit($fields, $allowed)) {
+            throw new ApiProblem(Problem::UnexpectedInput);
+        }
+
+        if (!$request->isMethodSafe()) {
+            // Another JSON reader could see something else in the original, for example in a field that is there twice.
+            $request->initialize([], [], $request->attributes->all(), $request->cookies->all(), [], $request->server->all(), json_encode($fields, \JSON_THROW_ON_ERROR));
+        }
+    }
+
+    /** Symfony empties the answer to a HEAD request (0). This keeps it, so that it's checked like any other. */
+    #[AsEventListener(KernelEvents::RESPONSE, priority: 1)]
+    public function keep(ResponseEvent $event): void
+    {
+        $event->getRequest()->attributes->set(self::UNCHECKED, $event->getResponse()->getContent());
+    }
+
+    /**
+     * Runs after every other listener, so none can add to the answer. It builds a new answer from
+     * the parts that may leave, instead of taking parts out of the old one.
+     */
+    #[AsEventListener(KernelEvents::RESPONSE, priority: -2048)]
+    public function send(ResponseEvent $event): void
+    {
+        $request = $event->getRequest();
+        $response = $event->getResponse();
+        $status = $response->getStatusCode();
+        $route = $request->attributes->get('_route');
+        $body = json_decode((string) ($request->isMethod('HEAD') ? $request->attributes->get(self::UNCHECKED) : $response->getContent()));
+        $fault = match (true) {
+            !$body instanceof \stdClass => 'it is not a JSON object',
+            $status >= 400 => Problem::describes($status, $body) ? null : 'it is not a known error',
+            !$response->isSuccessful() || !isset(Fields::SENT[$route]) => 'nothing is listed for it',
+            default => Fields::misfit($body, Fields::SENT[$route]),
+        };
+        if (null !== $fault) {
+            // Name the field, never its value.
+            $this->logger->critical('Kept back the answer of {route}: {fault}.', ['route' => $route ?? 'no route', 'fault' => $fault]);
+            $status = Problem::ServerError->status();
+            $body = Problem::ServerError->body();
+        }
+
+        $answer = new Answer($body, $status, ['Cache-Control' => 'no-store, private']);
+        $answer->prepare($request); // Sets the protocol version, and removes the body for HEAD.
+        $release = is_file($this->releaseFile) ? trim(file_get_contents($this->releaseFile)) : '';
+        if (preg_match('/^[a-f0-9]{40}-\d{14}-[a-f0-9]{8}$/D', $release)) {
+            $answer->headers->set('X-Release-Id', $release);
+        }
+        $event->setResponse($answer);
+    }
+
+    private static function json(Request $request, string $text): \stdClass
+    {
+        // A form in another site's page can't send this type, not even without a body.
+        $readable = 'json' === $request->getContentTypeFormat() && \strlen($text) <= self::MAX_BODY;
+        $fields = $readable ? json_decode('' === $text ? '{}' : $text) : null;
+
+        return $fields instanceof \stdClass ? $fields : throw new ApiProblem(Problem::InvalidRequest);
+    }
+}

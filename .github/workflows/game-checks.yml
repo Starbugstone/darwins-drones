@@ -261,10 +261,24 @@ jobs:
         timeout-minutes: 3
         run: node frontend/verification/web/run.mjs "$PWD/frontend/dist"
 
+  server:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Lint the server's script
+        run: shellcheck backend/bin/local
+
+      - name: Test the server with MariaDB
+        run: bash backend/bin/local test
+
   # The one result to require for a merge. GitHub counts a skipped required check as passed, so this always runs.
   game:
     if: always()
-    needs: [native, build, journey, parity-and-web]
+    needs: [native, build, journey, parity-and-web, server]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
