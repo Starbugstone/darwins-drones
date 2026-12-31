@@ -1,0 +1,20 @@
+#!/usr/bin/env php
+<?php
+
+use App\Kernel;
+use App\SettingsFile;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
+
+// The same as in public/index.php.
+ini_set('zend.exception_ignore_args', '1');
+date_default_timezone_set('UTC');
+
+require_once dirname(__DIR__).'/src/SettingsFile.php';
+if ($mistake = SettingsFile::mistake(dirname(__DIR__).'/.env.local')) {
+    fwrite(STDERR, $mistake.PHP_EOL);
+    exit(1);
+}
+
+require_once dirname(__DIR__).'/vendor/autoload_runtime.php';
+
+return fn (array $context) => new Application(new Kernel($context['APP_ENV'], (bool) $context['APP_DEBUG']));

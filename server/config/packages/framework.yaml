@@ -1,0 +1,37 @@
+framework:
+    secret: '%env(APP_SECRET)%'
+    http_method_override: false
+    allowed_http_method_override: [] # Not by header either.
+    php_errors: { log: true }
+    exceptions:
+        # A visitor can cause these, so they don't fill the log.
+        App\Http\ApiProblem: { log_level: info }
+        Symfony\Component\HttpKernel\Exception\BadRequestHttpException: { log_level: info }
+        Symfony\Component\HttpKernel\Exception\NotFoundHttpException: { log_level: info }
+        Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException: { log_level: info }
+    validation: { email_validation_mode: html5 }
+    csrf_protection: true
+    mailer: false # Nothing sends mail yet. CheckCommand only signs in.
+    # Otherwise each release would start all the limits below from zero. Two sites can share PHP's memory, so
+    # each has its own name.
+    cache: { prefix_seed: darwins-drones.%app.site% }
+    session:
+        # The prefix makes browsers refuse this cookie from any other host, and without HTTPS.
+        name: __Host-dd_session
+        handler_id: session.handler.native_file
+        # AccountGuard checks it too, because PHP deletes an old session only now and then, and a host can
+        # overrule this. Site.php says where sessions and the counts of the limits are kept.
+        gc_maxlifetime: '%app.session_lifetime%'
+        gc_probability: 1
+        gc_divisor: 100
+        cookie_path: /
+        cookie_httponly: true
+        cookie_samesite: strict
+        cookie_secure: true
+    # Without locks, requests at the same moment would count as one.
+    lock: flock
+    rate_limiter:
+        sign_up_visitor: { policy: sliding_window, limit: 5, interval: '1 hour' }
+        sign_up_address: { policy: sliding_window, limit: 3, interval: '1 hour' }
+        sign_in_visitor: { policy: fixed_window, limit: 25, interval: '1 minute' }
+        sign_in_address: { policy: fixed_window, limit: 5, interval: '1 minute' }
