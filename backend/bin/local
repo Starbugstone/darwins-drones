@@ -90,7 +90,7 @@ case "${1:-}" in
     # A server that can't even start shows an empty error, whatever the host's PHP settings are.
     for fault in 'printf "APP_SECRET=a b c\n" > .env.local' 'mv vendor/autoload_runtime.php vendor/gone.php'; do
       compose exec -T offline sh -c "$fault"
-      shown=$(run curl --silent --write-out '%{http_code}' http://offline/api/health)
+      shown=$(run curl --silent --write-out '%{http_code}%header{x-powered-by}' http://offline/api/health)
       [[ "$shown" == 500 ]] || { echo "After '$fault', a visitor saw: $shown" >&2; exit 1; }
     done
     logged 'FormatException'

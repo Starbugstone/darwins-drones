@@ -24,14 +24,15 @@ Two rules make the challenge fair: official attempts run on the server only, and
 
 - **In:** a request may hold only the fields that [PlayerFields.php](src/Http/PlayerFields.php) lists for its route, and values in the path count too. A flight result is on no list, so the server refuses it with `unexpected_input` before any other code runs. A GET request may not have a body. Any other request must say that it sends JSON, even without a body, and may hold at most 16 KB. The route then reads only what was checked.
 - **Out:** an answer may hold only the listed fields, each with a value that fits its pattern. The gate builds a new answer from those fields. If anything else is in the original, the visitor gets `server_error` and the server's log names the route.
-- **Past the gate:** [Answer.php](src/Http/Answer.php) makes PHP throw away everything that isn't the gate's answer: printed text, headers, every cookie except the session's, and what is left when a script stops halfway. So a forgotten `var_dump()` shows nothing. Use the log instead.
+- **Past the gate:** [Answer.php](src/Http/Answer.php) makes PHP throw away everything that isn't the gate's answer: printed text, headers, every cookie except the session's, and what is left when a script stops halfway. So a forgotten `var_dump()` shows nothing. Use the log instead. [AnswerTest.php](tests/AnswerTest.php) tries this with PHP inside Apache and with PHP-FPM.
 
 To add a route:
 
 1. List its fields in both parts of `PlayerFields.php`.
-2. Check each new field against the two rules at the top of [approved-player-fields.php](tests/approved-player-fields.php), then add it there and name it in your pull request.
+2. Check each new or changed field against the two rules at the top of [approved-player-fields.php](tests/approved-player-fields.php), then add it there with its pattern and name it in your pull request.
+3. If the route's path holds a value, such as `/api/pilots/{pilot}`, add one that fits to `IN_PATH` in [GateTest.php](tests/GateTest.php).
 
-[GateTest.php](tests/GateTest.php) fails until you do both. It also sends flight results to every route and tries to send a cave out through each one. It can only try a few names and values, so the approved list decides, and the reviewer checks it. Don't loosen a test to add a field.
+The tests fail until you do all of this. They also send flight results to every route and try to send a cave out through each one. They can only try a few names and values, so the approved list decides, and the reviewer checks it. Don't loosen a test to add a field.
 
 The gate says which fields may be there, not which ones must. Each route checks that it has what it needs.
 
@@ -123,10 +124,12 @@ If you add a setting, give it a line in `.env.example` and a safe default in [.e
 
 [public/.htaccess](public/.htaccess) sends only `/api/` to PHP. Apache answers everything else, so the game loads even when PHP or the database is away. The file repeats [the static site's rules](../site/.htaccess), and the tests fail if the two differ.
 
-Errors go to `var/error.log`, outside the public folder. A visitor never sees PHP's own error page, whatever the host's PHP settings are. Sessions and the counts of the limits are in `shared/server`, so they outlive a release.
+Errors go to `var/error.log`, outside the public folder. A visitor never sees PHP's own error page, with one exception below. Sessions and the counts of the limits are in `shared/server`, so they outlive a release.
 
 MariaDB can't undo a change to a table. Each migration therefore makes only one, so a failed release leaves nothing half done. The previous release must also work with the changed tables, because a rollback doesn't change them back.
 
+- **The host must not force `display_errors` on.** The server switches it off itself, but `php_admin_value` overrules that. PHP would then show a file path when memory runs out.
+- **LiteSpeed isn't tested.** The gate holds with PHP inside Apache, PHP-FPM and CGI. If the host runs LiteSpeed, check it there first.
 - **Keep the log private.** It never holds a password, but after a failed connection it names the database user.
 - **The server trusts no proxy.** It takes a visitor's address from the connection, so nobody can forge one. If the host passes requests on through a proxy, all visitors would share one address and its limits. Find that out before accounts open. If so, set Symfony's `SYMFONY_TRUSTED_PROXIES` and `SYMFONY_TRUSTED_HEADERS`.
 - **A link in an email must not use the request's host name**, which the visitor chooses. Release 5 needs the site's own address as a setting.

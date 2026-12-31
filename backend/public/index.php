@@ -7,9 +7,15 @@ use App\Kernel;
 ini_set('display_errors', '0');
 ini_set('log_errors', '1');
 ini_set('error_log', dirname(__DIR__).'/var/error.log');
+header_remove('X-Powered-By');
 
 require_once dirname(__DIR__).'/vendor/autoload_runtime.php';
 
 Answer::blockAllElse();
 
-return fn (array $context) => new Kernel($context['APP_ENV'], (bool) $context['APP_DEBUG']);
+return function (array $context) {
+    // In debug mode, Symfony has just switched this on again.
+    ini_set('display_errors', '0');
+
+    return new Kernel($context['APP_ENV'], (bool) $context['APP_DEBUG']);
+};

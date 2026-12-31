@@ -5,8 +5,9 @@ namespace App\Http;
 /**
  * Compares fields with a list of what may pass. PlayerFields has the list.
  *
- * A field is a pattern that its whole text must match, or a set of further fields. Numbers and
- * lists can't pass yet. The first release that needs one has to say here which values it may have.
+ * A field is a pattern that its whole text must match, or a set of further fields. Write [0-9] in a pattern, because
+ * \d also matches the digits of other scripts. Numbers and lists can't pass yet. The first release that needs one has
+ * to say here which values it may have.
  * Any field may be missing or null. A route that can't do without one has to check that itself.
  */
 final class Fields

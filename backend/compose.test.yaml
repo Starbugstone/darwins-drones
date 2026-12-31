@@ -8,6 +8,24 @@ services:
     volumes:
       - ./tests/leaks.php:/app/public/leaks.php:ro
       - ./tests/admin-route.php:/app/public/admin-route.php:ro
+  # The same server with PHP as its own process, behind another Apache.
+  fpm:
+    extends: { file: compose.yaml, service: api }
+    build:
+      context: .
+      args: { PHP: 'php:8.3.38-fpm@sha256:87e2c4f16c3e4d4a3a12221098a129aae5fee2f4ce703728818ead0e8926a3dc' }
+    ports: !reset []
+    volumes:
+      - ./tests/leaks.php:/app/public/leaks.php:ro
+    healthcheck:
+      test: [CMD, php, -r, "exit(@fsockopen('localhost', 9000) ? 0 : 1);"]
+  fpm-web:
+    extends: { file: compose.yaml, service: api }
+    ports: !reset []
+    volumes:
+      - ./tests/fpm.conf:/etc/apache2/conf-enabled/zz-fpm.conf:ro
+    depends_on: !override
+      fpm: { condition: service_healthy }
   # The same server with a database it can't reach.
   offline:
     extends: { file: compose.yaml, service: api }
