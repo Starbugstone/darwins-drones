@@ -24,7 +24,7 @@ final class SettingsFile
             if (!preg_match("/^\s*(?:#.*|[A-Z][A-Z0-9_]*=(?:'[^']*'|[\w.:\/@-]*)\s*(?:\s#.*)?)?$/D", $line)) {
                 return \sprintf('Line %d of %s has a typing mistake. ', $i + 1, basename($path)).(str_starts_with($line, "\u{FEFF}")
                     ? 'It starts with an invisible character, a byte order mark. Save the file as UTF-8 without one.'
-                    : 'Put the value between two single quotes, with no space around the = sign.');
+                    : 'Put the value between two single quotes, with no space around the = sign. The value itself can\'t hold a single quote. If a password has one, choose another password. If the line looks right, type it again.');
             }
         }
 

@@ -1,6 +1,6 @@
 # The server
 
-Every official attempt at the [monthly challenge](../docs/monthly-championship.md) will run on this server. So far it has a health check, accounts, and a gate that every request and answer passes. It uses Symfony 7.4, PHP 8.3 and MariaDB 10.11.
+Every official attempt at the [monthly challenge](../docs/monthly-championship.md) will run on this server. So far it has a health check, accounts, and a gate that every request and answer passes. It uses Symfony 7.4, PHP 8.3 and MariaDB 10.6 or newer.
 
 **It isn't part of the published site.** Preprod serves static files. CI can publish this folder beside the game, but [both switches for that](../docs/deployment.md#the-server-beside-the-game) are off. The game never calls the server, and accounts are off unless a host turns them on.
 
@@ -130,13 +130,15 @@ To see that it's right, look through the file once more:
 
 Nothing reads the file yet, because no release has the server in it. Once CI publishes the server, [`control server check`](../docs/deployment.md#maintenance) on the host tries the file, the database and the mail account. It releases nothing, sends no email, and names what is wrong without showing a value. It works before the server is switched on.
 
-A release checks the file and the database as well before it changes anything. If something is missing, wrong or still an example, that release stops and the old one keeps running. The running server checks them too. Until they are right, every request gets an error, the health check included.
+A release checks the file and the database as well before it changes anything. If something is missing, wrong or still an example, that release stops and the old one keeps running. The running server checks them too. Until they are right, every request that needs the database gets an error, the health check included.
 
 ### One database for each site
 
 **The server refuses a database that belongs to another site.** The first release writes the site's name into the empty database. The name is the site's folder on the host, such as `darwins-drones-preprod`, so nobody has to fill it in, and a copied settings file can't change it. After that, each connection compares the two, for requests and commands alike. The server also refuses a database that holds anything else before the first release.
 
-[SiteDatabase.php](src/Database/SiteDatabase.php) does this, and [ReleaseTest.php](tests/ReleaseTest.php) tries it with a second database. If you move a site's database on purpose, for example to restore a copy, change the name in its table `site` to the new folder's name. If that table is empty, the server refuses the database too, because nobody can tell whose it is.
+**The first release claims whatever empty database the settings name.** If the two names were swapped, preprod has claimed production's database, and correcting both files isn't enough. The one that `DATABASE_NAME` now names still belongs to the other site. Give the site a new, empty database. **Never delete the tables of a database that belongs to the other site**, even if you think that only test players are in it. The settings may be wrong after all, and then it's the real one. Don't change the name in its table `site` either, because the other site's players would come with it. For an empty database, `server check` says that the first release will claim it.
+
+[SiteDatabase.php](src/Database/SiteDatabase.php) does this, and [ReleaseTest.php](tests/ReleaseTest.php) tries it with a second database. Change the name in the table `site` only if you move a site's database on purpose, for example to restore a copy. It must then be the new folder's name. If that table is empty, the server refuses the database too, because nobody can tell whose it is.
 
 If you add a setting, give it a line in `.env.example` and a safe default in [.env](.env). [SettingsTest.php](tests/SettingsTest.php) compares both files with what the server reads.
 
@@ -159,8 +161,11 @@ If a migration fails on the host, `logs/cron.log` names the file with the detail
 Errors go to `var/error.log`, outside the public folder. A visitor never sees PHP's own error page, with one exception below. Sessions and the counts of the limits are in the site's `shared/server/`, so they outlive a release. [Site.php](src/Site.php) finds that folder by itself. The server counts time in UTC, whatever the host's clock says.
 
 - **The secret cave has a place outside the web folder.** Release 6 can keep it in `shared/challenge/`, beside `.env.local`. Only the site's own account can open `shared/`, no web address leads there, and it's in no release and no Git branch. It must never go into the repository, a release, a log or an answer to a player.
-- **The host must not force `display_errors` on.** The server switches it off itself, but `php_admin_value` overrules that. PHP would then show a file path when memory runs out.
-- **LiteSpeed isn't tested.** The gate holds with PHP inside Apache, PHP-FPM and CGI. If the host runs LiteSpeed, check it there first.
+- **If the host forces `display_errors` on, the server doesn't start.** It switches that off itself, but `php_admin_value` overrules it, and PHP would then show a file path when memory runs out. The release goes back by itself, and its details name the setting.
+- **A request waits at most five seconds for each answer of the database, but only if PHP reaches it through mysqlnd.** A database that hangs then can't use up the host's processes. PHP can also be built with another driver, which ignores this limit: such a request was still waiting after 25 seconds. cPanel can offer both, as `nd_pdo_mysql` and `pdo_mysql`. `server check` names the driver of the command line and warns if it isn't mysqlnd. The game never waits for the database. Commands have no such limit, because a migration can take longer.
+- **The settings never name MariaDB's version.** Doctrine asks the database, because nobody knew the host's when this was written. With a wrong version, the first release worked and the second failed. The server's own tests run on 10.11, and [the rehearsal](../docs/deployment.md#test-the-servers-releases) on 10.6. It also passed on 11.8 by hand.
+- **LiteSpeed gives the same answers as Apache** in the rehearsal, also after a release, after a rollback and while the database hangs. That uses the free OpenLiteSpeed, which ignores the `Header` lines of `.htaccess`, so it can't show them. The gate also holds with PHP-FPM and CGI.
+- **Two sites can share PHP's memory.** Preprod and production keep separate names in APCu, and so does each release. That was tried by hand, with both sites in one Apache.
 - **Keep the logs private.** None of them holds a password. But after a failed connection, `var/error.log` and the file with a release's details in `logs/` can name the database, its user and its host. `var/error.log` can also name a player's session, and whoever has that name can use the session.
 - **The server trusts no proxy.** It takes a visitor's address from the connection, so nobody can forge one. If the host passes requests on through a proxy, all visitors would share one address and its limits. Find that out before accounts open. If so, set Symfony's `SYMFONY_TRUSTED_PROXIES` and `SYMFONY_TRUSTED_HEADERS`.
 - **A link in an email must not use the request's host name**, which the visitor chooses. Release 5 needs the site's own address as a setting.

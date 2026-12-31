@@ -22,6 +22,7 @@ final class CheckCommand
 {
     /** What a release and the running server need. */
     private const RIGHTS = ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'CREATE', 'ALTER', 'INDEX', 'REFERENCES', 'DROP'];
+    private const WARNING = 'WARNING: ';
     private const LACKS_RIGHTS = 'The user lacks some rights. In cPanel, tick ALL PRIVILEGES for this user and database.';
 
     public function __construct(
@@ -36,12 +37,19 @@ final class CheckCommand
     {
         $output->writeln("Site: {$this->site->name}");
         $passed = true;
+        $warned = false;
         foreach (['Settings' => $this->settings(...), 'Database' => $this->database(...), 'Mail' => $this->mail(...)] as $part => $check) {
             [$works, $lines] = $check();
             $passed = $passed && $works;
-            $output->writeln("$part: ".($works ? '' : 'NOT READY. ').implode("\n  ", $lines));
+            $text = "$part: ".($works ? '' : 'NOT READY. ').implode("\n  ", $lines);
+            $warned = $warned || str_contains($text, self::WARNING);
+            $output->writeln($text);
         }
-        $output->writeln($passed ? 'Ready.' : 'Fix this in shared/.env.local or in cPanel, then check again.');
+        $output->writeln(match (true) {
+            !$passed => 'Not ready. Do what it says above, then check again.',
+            $warned => 'Ready, but ask about the warning before you turn the server on.',
+            default => 'Ready.',
+        });
 
         return $passed ? Command::SUCCESS : Command::FAILURE;
     }
@@ -58,6 +66,14 @@ final class CheckCommand
     private function database(): array
     {
         try {
+            // First, because an older one may not even know what comes next.
+            [$works, $about] = self::version(
+                $this->database->fetchOne('SELECT VERSION()'),
+                $this->database->getNativeConnection()->getAttribute(\PDO::ATTR_CLIENT_VERSION),
+            );
+            if (!$works) {
+                return [false, $about];
+            }
             // Some users can also see the rights of others. The name in the list can be a pattern, and cPanel writes
             // its underscores as \_.
             $missing = array_diff(self::RIGHTS, $this->database->fetchFirstColumn(<<<'SQL'
@@ -66,24 +82,55 @@ final class CheckCommand
                 UNION SELECT privilege_type FROM information_schema.user_privileges, me WHERE grantee = me.name
                 SQL));
             $role = $missing ? $this->database->fetchOne('SELECT CURRENT_ROLE()') : null;
+            // SiteDatabase lets only an empty one through without this table.
+            $empty = !$this->database->fetchOne("SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'site'");
         } catch (WrongDatabase $wrong) {
             return [false, [$wrong->getMessage()]];
         } catch (DriverException $failure) {
             return [false, [match ($failure->getCode()) {
                 1045 => 'It refuses DATABASE_USER or DATABASE_PASSWORD.',
                 1142 => self::LACKS_RIGHTS,
-                1044, 1049 => 'DATABASE_NAME is wrong, or the user has not been added to that database.',
+                1044, 1049, 1102 => 'DATABASE_NAME is wrong, or the user has not been added to that database.',
                 2002 => 'No database answers at DATABASE_HOST.',
                 default => "It doesn't work. The error has the number {$failure->getCode()}.",
             }]];
         }
 
-        return match (true) {
-            !$missing => [true, ['ok.']],
+        if ($missing && null === $role) {
+            return [false, [self::LACKS_RIGHTS]];
+        }
+
+        return [true, [
+            ...$about,
             // MariaDB lists only what the user got directly. cPanel gives no roles.
-            null !== $role => [true, ['the sign-in works. The user has rights through a role, and this check can\'t see whether they are enough.']],
-            default => [false, [self::LACKS_RIGHTS]],
-        };
+            ...$missing ? ['The user has rights through a role, and this check can\'t see whether they are enough.'] : [],
+            ...$empty ? ["It's empty, so the first release will claim it for this site."] : [],
+        ]];
+    }
+
+    /**
+     * Whether the server works with this database, and what the owner should know about it. On its own, because the
+     * tests have only one version and one driver.
+     *
+     * @return array{bool, list<string>}
+     */
+    public static function version(string $database, string $driver): array
+    {
+        // As Doctrine reads it. Some hosts put 5.5.5- in front, and most add something of their own at the end.
+        preg_match('/^(?:5\.5\.5-)?(?:mariadb-)?(\d+\.\d+[.\d]*)/i', $database, $number);
+        $number = $number[1] ?? 'unknown';
+        $isMariaDb = false !== stripos($database, 'mariadb');
+        if (!$isMariaDb || version_compare($number, '10.6', '<')) {
+            return [false, [
+                ($isMariaDb ? "This is MariaDB $number." : "This isn't MariaDB. Its version is $number.")
+                    .' The server needs MariaDB 10.6 or newer. Keep the server off, change nothing in cPanel, and ask whoever helps you. A newer version can affect your other sites.',
+            ]];
+        }
+
+        // Only mysqlnd knows the time limit in public/index.php.
+        return [true, str_starts_with($driver, 'mysqlnd')
+            ? ["ok. MariaDB $number, through PHP's driver mysqlnd."]
+            : ["ok. MariaDB $number, but PHP doesn't use its driver mysqlnd.", self::WARNING.'If the database hangs, visitors\' requests can then wait without end. Ask whoever helps you before you turn the server on.']];
     }
 
     /** @return array{bool, list<string>} */
@@ -104,7 +151,9 @@ final class CheckCommand
             return [false, [match (true) {
                 535 === $code => 'The mail server refuses MAIL_USER or MAIL_PASSWORD.',
                 MailAccount::OFFERS_NO_SIGN_IN === $code => 'The mail server offers no sign-in, so nobody tried the password. Check MAIL_HOST and MAIL_PORT.',
-                $code >= 400 => "The mail server answers, but it refuses to go on. Its error has the number $code. Some pass, so try again later.",
+                // From 500 on, waiting doesn't help. Symfony uses 504 itself if it knows none of the server's ways to sign in.
+                $code >= 400 => "The mail server answers, but it refuses to go on. Its error has the number $code. "
+                    .($code < 500 ? 'Some pass, so try again later.' : 'Ask the mail provider, or check MAIL_HOST and MAIL_PORT.'),
                 default => 'No mail server with encryption and a valid certificate answers at MAIL_HOST and MAIL_PORT.',
             }]];
         }
