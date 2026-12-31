@@ -1,6 +1,6 @@
 # Darwin's Drones development handoff
 
-The repository contains the Rust game engine, its shared Wasm build and a Vue game that trains one guest bot and saves it in the player's browser. Accounts, official races and the monthly championship are still specifications. Each bot has **Brain**, **Record** and **Workshop** pages. **Brain** [reads the saved champion's network](docs/training/network-inspector.md) and never changes it. The [player guides](docs/training/README.md) describe the game as players see it. Start with the [project brief](docs/project-brief.md), [implementation baseline](docs/implementation-baseline.md) and [first experiment](docs/first-experiment.md).
+The repository contains the Rust game engine, its shared Wasm build and a Vue game that trains one guest bot and saves it in the player's browser. [`backend/`](backend/README.md) has only the frame of the server that will run the monthly challenge. It isn't deployed, and the game never calls it. Accounts, official races and the monthly championship are still specifications. Each bot has **Brain**, **Record** and **Workshop** pages. **Brain** [reads the saved champion's network](docs/training/network-inspector.md) and never changes it. The [player guides](docs/training/README.md) describe the game as players see it. Start with the [project brief](docs/project-brief.md), [implementation baseline](docs/implementation-baseline.md) and [first experiment](docs/first-experiment.md).
 
 ## What the game is about
 
@@ -33,6 +33,7 @@ While you work, repeat only the checks your change affects. Leave the full set t
 | --- | --- | --- |
 | After each edit | `npm --prefix frontend test` | All unit tests, in 19 to 27 seconds on GitHub's runner. It needs `npm ci --prefix frontend --ignore-scripts` once, but no browser or engine build. |
 | After an edit in `engine/` | `cargo +1.85.0 test --manifest-path engine/experiment/Cargo.toml --locked --release` | 3 to 4 seconds of tests after compiling. The same tests take 50 to 91 seconds, one at a time, in the debug build, which also checks for overflow. Pull requests run both. |
+| After an edit in `backend/` | `bash backend/bin/local test` | About half a minute once Docker has the images. It needs Docker with Compose, and removes its containers afterwards. |
 | Before review | Push the pull request | [Game checks](.github/workflows/game-checks.yml) runs every suite. Its `game` check passes only if all the others did. To run them yourself, follow the [build guide](docs/training/build.md). |
 
 A merge into `develop` [publishes that game to preprod](docs/deployment.md#how-a-game-reaches-preprod), so merge only finished work that keeps saves compatible. CI follows a saved bot from the game on preprod to the new one and back, and publishes nothing if the bot changes. Only [a reset that the owner agreed to](docs/deployment.md#resetting-every-brain) is an exception, and it works once. Production needs the owner's approval.

@@ -5,6 +5,7 @@ services:
     tmpfs: [/var/lib/mysql]
   api:
     ports: !reset []
+    volumes: ['./tests/leaks.php:/app/public/leaks.php:ro']
   # The same server with a database it can't reach.
   offline:
     extends: { file: compose.yaml, service: api }

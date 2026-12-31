@@ -36,11 +36,11 @@ enum Problem: string
         }]];
     }
 
-    /** @param array<mixed> $body */
-    public static function describes(int $status, array $body): bool
+    /** Whether this is one of the errors above, word for word. */
+    public static function describes(int $status, \stdClass $body): bool
     {
         foreach (self::cases() as $problem) {
-            if ($problem->status() === $status && $problem->body() === $body) {
+            if ($problem->status() === $status && json_encode($problem->body()) === json_encode($body)) {
                 return true;
             }
         }

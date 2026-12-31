@@ -3,7 +3,6 @@
 namespace App\Http;
 
 use Doctrine\DBAL\Exception\ConnectionException;
-use Doctrine\DBAL\Exception\ConnectionLost;
 use Doctrine\DBAL\Exception\RetryableException;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -21,7 +20,6 @@ final class FailureListener
         $problem = match (true) {
             $failure instanceof ApiProblem => $failure->problem,
             $failure instanceof ConnectionException,
-            $failure instanceof ConnectionLost,
             $failure instanceof RetryableException => Problem::Unavailable,
             $failure instanceof HttpExceptionInterface => match ($failure->getStatusCode()) {
                 404 => Problem::NotFound,

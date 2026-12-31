@@ -9,14 +9,19 @@ final readonly class Reply
     {
     }
 
-    /** Talks to the running server over HTTP. */
-    public static function to(string $method, string $address, string $server = 'http://localhost'): self
+    /**
+     * Talks to the running server over HTTP.
+     *
+     * @param list<string> $sent headers
+     */
+    public static function to(string $method, string $address, string $server = 'http://localhost', array $sent = []): self
     {
         $curl = curl_init($server.$address);
         $headers = [];
         curl_setopt_array($curl, [
             \CURLOPT_CUSTOMREQUEST => $method,
             \CURLOPT_NOBODY => 'HEAD' === $method,
+            \CURLOPT_HTTPHEADER => $sent,
             \CURLOPT_RETURNTRANSFER => true,
             \CURLOPT_HEADERFUNCTION => static function ($curl, string $line) use (&$headers): int {
                 if (str_contains($line, ':')) {

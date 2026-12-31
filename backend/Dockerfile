@@ -1,11 +1,12 @@
 # For local development and tests only. It includes the test tools and is never deployed.
-FROM composer:2 AS vendor
+# The base images are pinned, so a new one can't stop every merge. To update one, change its version and digest here.
+FROM composer:2.10.3@sha256:2cf275428757e5435a667bfc0d038b14520ca02be2b1b70d44a05c8c19e2de48 AS vendor
 WORKDIR /app
 COPY composer.json composer.lock ./
-# This image has another PHP. The final image checks the real platform when it loads the autoloader.
-RUN composer install --ignore-platform-reqs --no-interaction --no-progress --no-scripts
+# Composer's own image has no MySQL driver. The server's image installs it below.
+RUN composer install --ignore-platform-req=ext-pdo_mysql --no-interaction --no-progress --no-scripts
 
-FROM php:8.3-apache
+FROM php:8.3.38-apache@sha256:358bdcd2649e07dd0a5f77e0e2790d55665685c313c138e9d3e9cd8183e3ebdc
 RUN docker-php-ext-install pdo_mysql && a2enmod headers rewrite
 COPY docker/php.ini /usr/local/etc/php/conf.d/server.ini
 COPY docker/apache.conf /etc/apache2/sites-available/000-default.conf

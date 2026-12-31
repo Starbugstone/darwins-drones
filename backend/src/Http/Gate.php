@@ -3,9 +3,9 @@
 namespace App\Http;
 
 use Psr\Log\LoggerInterface;
+use Symfony\Bundle\FrameworkBundle\Controller\RedirectController;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
-use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
@@ -15,6 +15,7 @@ use Symfony\Component\HttpKernel\KernelEvents;
 final class Gate
 {
     private const MAX_BODY = 16_384;
+    private const UNCHECKED = '_unchecked_answer';
 
     public function __construct(
         private readonly LoggerInterface $logger,
@@ -27,12 +28,31 @@ final class Gate
     public function accept(RequestEvent $event): void
     {
         $request = $event->getRequest();
+        // For an address with a slash too many, Symfony answers with a redirect, and none may leave.
+        if (str_starts_with($request->attributes->getString('_controller'), RedirectController::class)) {
+            throw new ApiProblem(Problem::NotFound);
+        }
+
         $query = $request->query->all();
-        $body = self::body($request);
-        [$sent, $empty] = $request->isMethodSafe() ? [$query, $body] : [$body, $query];
-        if ($empty || null !== self::misfit($sent, Fields::ACCEPTED[$request->attributes->get('_route')] ?? [])) {
+        $text = stream_get_contents($request->getContent(true), self::MAX_BODY + 1);
+        [$fields, $unread] = $request->isMethodSafe() ? [(object) $query, '' !== $text] : [self::json($request, $text), [] !== $query];
+        $allowed = Fields::ACCEPTED[$request->attributes->get('_route')] ?? [];
+        $path = (object) $request->attributes->get('_route_params', []);
+        if ($unread || null !== Fields::misfit($path, $allowed) || null !== Fields::misfit($fields, $allowed)) {
             throw new ApiProblem(Problem::UnexpectedInput);
         }
+
+        if (!$request->isMethodSafe()) {
+            // Another JSON reader could see something else in the original, for example in a field that is there twice.
+            $request->initialize([], [], $request->attributes->all(), $request->cookies->all(), [], $request->server->all(), json_encode($fields, \JSON_THROW_ON_ERROR));
+        }
+    }
+
+    /** Symfony empties the answer to a HEAD request (0). This keeps it, so that it's checked like any other. */
+    #[AsEventListener(KernelEvents::RESPONSE, priority: 1)]
+    public function keep(ResponseEvent $event): void
+    {
+        $event->getRequest()->attributes->set(self::UNCHECKED, $event->getResponse()->getContent());
     }
 
     /**
@@ -46,13 +66,12 @@ final class Gate
         $response = $event->getResponse();
         $status = $response->getStatusCode();
         $route = $request->attributes->get('_route');
-        $body = json_decode((string) $response->getContent(), true);
+        $body = json_decode((string) ($request->isMethod('HEAD') ? $request->attributes->get(self::UNCHECKED) : $response->getContent()));
         $fault = match (true) {
-            $request->isMethod('HEAD') => null, // Symfony has already removed the body.
-            !\is_array($body) => 'it is not a JSON object',
+            !$body instanceof \stdClass => 'it is not a JSON object',
             $status >= 400 => Problem::describes($status, $body) ? null : 'it is not a known error',
             !$response->isSuccessful() || !isset(Fields::SENT[$route]) => 'nothing is listed for it',
-            default => self::misfit($body, Fields::SENT[$route]),
+            default => Fields::misfit($body, Fields::SENT[$route]),
         };
         if (null !== $fault) {
             // Name the field, never its value.
@@ -61,7 +80,7 @@ final class Gate
             $body = Problem::ServerError->body();
         }
 
-        $answer = new JsonResponse($body, $status, ['Cache-Control' => 'no-store, private']);
+        $answer = new Answer($body, $status, ['Cache-Control' => 'no-store, private']);
         $answer->prepare($request); // Sets the protocol version, and removes the body for HEAD.
         $release = is_file($this->releaseFile) ? trim(file_get_contents($this->releaseFile)) : '';
         if (preg_match('/^[a-f0-9]{40}-\d{14}-[a-f0-9]{8}$/D', $release)) {
@@ -70,43 +89,12 @@ final class Gate
         $event->setResponse($answer);
     }
 
-    /** @return array<mixed> */
-    private static function body(Request $request): array
+    private static function json(Request $request, string $text): \stdClass
     {
-        // A form in another site's page can send these two, but not JSON.
-        if ($request->request->count() || $request->files->count()) {
-            throw new ApiProblem(Problem::InvalidRequest);
-        }
-        $text = stream_get_contents($request->getContent(true), self::MAX_BODY + 1);
-        if ('' === $text) {
-            return [];
-        }
-        $body = 'json' === $request->getContentTypeFormat() && \strlen($text) <= self::MAX_BODY ? json_decode($text, true) : null;
+        // A form in another site's page can't send this type, not even without a body.
+        $readable = 'json' === $request->getContentTypeFormat() && \strlen($text) <= self::MAX_BODY;
+        $fields = $readable ? json_decode('' === $text ? '{}' : $text) : null;
 
-        return \is_array($body) ? $body : throw new ApiProblem(Problem::InvalidRequest);
-    }
-
-    /**
-     * What doesn't fit the list, or null. A missing field gives nothing away, so it fits.
-     *
-     * @param string|array<string, mixed> $allowed
-     */
-    private static function misfit(mixed $value, string|array $allowed, string $name = 'the body'): ?string
-    {
-        if (\is_string($allowed)) {
-            return \is_string($value) && preg_match('~^(?:'.$allowed.')$~D', $value) ? null : "$name has an unlisted value";
-        }
-        if (!\is_array($value)) {
-            return "$name is not a list of fields";
-        }
-        foreach ($value as $key => $part) {
-            // A name can carry a value too, so an unknown one isn't repeated.
-            $fault = isset($allowed[$key]) ? self::misfit($part, $allowed[$key], $key) : "$name has an unlisted field";
-            if (null !== $fault) {
-                return $fault;
-            }
-        }
-
-        return null;
+        return $fields instanceof \stdClass ? $fields : throw new ApiProblem(Problem::InvalidRequest);
     }
 }

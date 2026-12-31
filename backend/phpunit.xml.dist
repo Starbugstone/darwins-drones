@@ -6,6 +6,10 @@
          failOnWarning="true"
          failOnRisky="true"
          colors="true">
+    <php>
+        <!-- Some tests cause an error on purpose. -->
+        <ini name="error_log" value="/dev/null"/>
+    </php>
     <testsuites>
         <testsuite name="api">
             <directory>tests</directory>
