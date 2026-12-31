@@ -10,6 +10,9 @@ services:
         resource: ../src/
         exclude: ../src/{Kernel,SettingsFile}.php
 
+    # What every limit asks for.
+    lock.factory: '@App\Http\LimitLocks'
+
     # Symfony's own one uses a key that changes with the code, so each release would start it from zero.
     app.sign_in_limit:
         class: Symfony\Component\Security\Http\RateLimiter\DefaultLoginRateLimiter

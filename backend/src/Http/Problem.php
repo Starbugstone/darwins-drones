@@ -10,8 +10,10 @@ enum Problem: string
     case NotFound = 'not_found';
     case MethodNotAllowed = 'method_not_allowed';
     case InvalidCredentials = 'invalid_credentials';
+    case NotSignedIn = 'not_signed_in';
     case InvalidCsrf = 'invalid_csrf';
     case InvalidEmail = 'invalid_email';
+    case LastAdmin = 'last_admin';
     case LinkExpired = 'link_expired';
     case PasswordTooShort = 'password_too_short';
     case TooManyAttempts = 'too_many_attempts';
@@ -24,10 +26,11 @@ enum Problem: string
     {
         return match ($this) {
             self::InvalidRequest, self::UnexpectedInput => 400,
-            self::InvalidCredentials => 401,
+            self::InvalidCredentials, self::NotSignedIn => 401,
             self::InvalidCsrf, self::WrongPassword => 403,
             self::NotFound => 404,
             self::MethodNotAllowed => 405,
+            self::LastAdmin => 409,
             self::LinkExpired => 410,
             self::InvalidEmail, self::PasswordTooShort => 422,
             self::TooManyAttempts => 429,
@@ -45,8 +48,10 @@ enum Problem: string
             self::NotFound => 'There is nothing at this address.',
             self::MethodNotAllowed => 'This address does not support that method.',
             self::InvalidCredentials => 'That email and password do not match.',
+            self::NotSignedIn => 'You are not signed in anymore.',
             self::InvalidCsrf => 'Your session changed. Check who is signed in, then try again.',
             self::InvalidEmail => 'Enter a valid email address.',
+            self::LastAdmin => 'This is the only admin account. Someone else has to become an admin first.',
             self::LinkExpired => 'This link no longer works. It was already used, or it is too old.',
             self::PasswordTooShort => 'Use at least 12 characters.',
             self::TooManyAttempts => 'Too many attempts. Wait a while, then try again.',

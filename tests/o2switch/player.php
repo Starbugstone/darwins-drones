@@ -6,6 +6,7 @@
  *   php player.php ask HOST:PORT EMAIL PASSWORD           has forgotten the password, and asks for a new one
  *   php player.php new-password HOST:PORT EMAIL PASSWORD BOX   opens that link, and chooses this password
  *   php player.php sign-in HOST:PORT EMAIL PASSWORD
+ *   php player.php leave HOST:PORT EMAIL PASSWORD         changes the password, reads everything about the account, and deletes it
  * BOX is the file with all emails. Exim starts each with a line "From …", and mail-server.php ends each with a zero byte.
  */
 declare(strict_types=1);
@@ -30,6 +31,12 @@ if ($action === 'confirm' && is_file('src/Command/ConfirmSignUpCommand.php')) {
 } elseif ($action === 'ask') {
     $reply = $browser->askNewPassword();
     if ($reply->status !== 202) throw new RuntimeException('Asking gave '.$reply->outcome().'.');
+    exit;
+} elseif ($action === 'leave') {
+    $new = "$browser->password again";
+    $email = fn (string $of, App\Tests\Reply $reply): string => $reply->outcome().' '.($reply->data[$of]['email'] ?? 'nobody');
+    $went = [$browser->signIn()->outcome(), $email('user', $browser->changePassword($new)), $email('account', $browser->export($new)), $email('user', $browser->deleteAccount($new)), $browser->signIn(['password' => $new])->outcome()];
+    if ($went !== ['200', "200 $browser->email", "200 $browser->email", '200 nobody', '401 invalid_credentials']) throw new RuntimeException('Leaving gave '.implode(', ', $went).'.');
     exit;
 } elseif ($action !== 'sign-in') {
     $emails = array_filter(preg_split('/\0|^From /m', file_get_contents($argv[5])), fn (string $email) => str_contains($email, "\r\nTo: $browser->email\r\n"));

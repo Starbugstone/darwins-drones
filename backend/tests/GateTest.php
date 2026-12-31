@@ -174,6 +174,17 @@ final class GateTest extends TestCase
         self::assertNotNull(Fields::misfit((object) ['player' => (object) ['id' => "\xe9"]], $fields));
     }
 
+    public function testAListIsNoLongerThanItMayBeAndEachPartFits(): void
+    {
+        $fields = ['bots' => [2 => ['name' => '[A-Z][a-z]{1,8}']]];
+        foreach (['{"bots":[]}', '{"bots":null}', '{"bots":[{"name":"Pip"}]}', '{"bots":[{"name":"Pip"},{}]}'] as $fits) {
+            self::assertNull(Fields::misfit(json_decode($fits), $fields), $fits);
+        }
+        foreach (['{"bots":[{},{},{}]}', '{"bots":{}}', '{"bots":"Pip"}', '{"bots":["Pip"]}', '{"bots":[[]]}', '{"bots":[{"name":"Pip"},{"name":"a1b2"}]}', '{"bots":[{"seed":"Pip"}]}', '{"bots":{"2":{"name":"Pip"}}}'] as $misfit) {
+            self::assertNotNull(Fields::misfit(json_decode($misfit), $fields), $misfit);
+        }
+    }
+
     #[DataProvider('routes')]
     public function testNothingAboutTheCaveLeaves(string $name, string $method, string $path): void
     {
@@ -293,6 +304,8 @@ final class GateTest extends TestCase
     private static function inside(array $fields, mixed $value): iterable
     {
         foreach ($fields as $name => $allowed) {
+            // A list has its longest length as the only key.
+            $name = \is_int($name) ? 0 : $name;
             yield [$name => $value];
             foreach (\is_array($allowed) ? self::inside($allowed, $value) : [] as $deeper) {
                 yield [$name => $deeper];

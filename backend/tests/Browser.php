@@ -121,6 +121,21 @@ final class Browser
         return $this->send('PUT', '/api/password-reset', ['token' => $token, 'password' => $password, 'lang' => 'en']);
     }
 
+    public function changePassword(string $new, ?string $current = null, string $lang = 'en'): Reply
+    {
+        return $this->remember($this->send('PUT', '/api/account/password', ['currentPassword' => $current ?? $this->password, 'newPassword' => $new, 'lang' => $lang]));
+    }
+
+    public function export(?string $password = null): Reply
+    {
+        return $this->send('POST', '/api/account/export', ['password' => $password ?? $this->password]);
+    }
+
+    public function deleteAccount(?string $password = null): Reply
+    {
+        return $this->remember($this->send('POST', '/api/account/deletion', ['password' => $password ?? $this->password]));
+    }
+
     public function signIn(array $changes = []): Reply
     {
         return $this->remember($this->send('POST', '/api/session', $changes + $this->credentials()));

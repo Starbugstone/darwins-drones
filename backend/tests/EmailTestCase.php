@@ -17,8 +17,12 @@ abstract class EmailTestCase extends OnAHost
         self::$server = new MailServer([self::PORT => 'ssl']);
         self::start('one');
         file_put_contents(self::$site.'/releases/one/config/packages/test.yaml', <<<'YAML'
-            # So that a test can let an hour pass for this limit, but not for the one of a day.
-            framework: { rate_limiter: { sign_up_address_hour: { policy: sliding_window, limit: '%env(int:SIGN_UPS_AN_HOUR)%', interval: '1 hour' } } }
+            framework:
+                rate_limiter:
+                    # So that a test can let an hour pass for this limit, but not for the one of a day.
+                    sign_up_address_hour: { policy: sliding_window, limit: '%env(int:SIGN_UPS_AN_HOUR)%', interval: '1 hour' }
+                    # Smaller than on a host, so that a test reaches it sooner.
+                    new_session_visitor: { policy: sliding_window, limit: 20, interval: '1 hour' }
             # Most of the time here would go into passwords. AccountsTest has the real cost.
             security: { password_hashers: { App\Entity\Player: { algorithm: auto, cost: 4 } } }
             YAML);
@@ -114,6 +118,26 @@ abstract class EmailTestCase extends OnAHost
         self::sql("UPDATE waiting_email SET next_try_at = next_try_at - INTERVAL $minutes * 60 - 20 SECOND");
         self::assertSame('', self::work(), "Not before $minutes minutes have passed.");
         self::sql('UPDATE waiting_email SET next_try_at = next_try_at - INTERVAL 20 SECOND');
+    }
+
+    /**
+     * Another request at the same moment. It has done this, and needs one more second to finish.
+     *
+     * @return resource
+     */
+    protected static function meanwhile(string $statement)
+    {
+        $process = proc_open(['php', '-r', <<<'PHP'
+            $database = new PDO('mysql:host='.getenv('DATABASE_HOST').";dbname=$argv[1]", getenv('DATABASE_USER'), getenv('DATABASE_PASSWORD'));
+            $database->beginTransaction();
+            $database->exec($argv[2]);
+            echo "started\n";
+            sleep(1);
+            $database->commit();
+            PHP, static::DATABASE, $statement], [1 => ['pipe', 'w']], $pipes);
+        self::assertSame("started\n", fgets($pipes[1]));
+
+        return $process;
     }
 
     protected static function rows(string $table): int
