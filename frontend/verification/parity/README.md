@@ -126,7 +126,7 @@ After breeding, those slots show one unchanged pilot, three mutated pilots
 and one fresh pilot. The engine labels each slot with the same rule it uses
 for reproduction. One-room samples keep the first slots and omit `pilots`.
 
-Each screen adds 64 units and 6,000 ms. Checkpoints sit at the screen joins,
+Each screen adds 64 units and 9,000 ms. Checkpoints sit at the screen joins,
 and the finish is five units before the end. Each scrolling replay reports
 integer `passedCheckpoints` and `checkpointCount`. The latter must match the
 recorded course. The `checkpoint` flag is true exactly when the pilot passed
