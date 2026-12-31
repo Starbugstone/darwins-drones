@@ -26,7 +26,7 @@ After CI passes, [`publish-artifact.sh`](../scripts/publish-artifact.sh) commits
 deploy-<target> branch
 ├── public/         target-specific static files described below
 ├── installer/      the files in scripts/o2switch/
-├── server/         only on preprod. The host ignores it until its owner turns it on
+├── server/         only on preprod, for a host whose owner turned it on
 └── source.json     the source branch and commit
 ```
 
@@ -69,7 +69,7 @@ Production doesn't take part. Both targets require the reviewed `site/` tree `6b
 
 ### The server beside the game
 
-The [server for the monthly challenge](../backend/README.md) travels with the game to preprod's host. The host ignores it until its owner turns it on there, so preprod is the game alone, exactly as before. Two switches must both be on before a release holds the server:
+The [server for the monthly challenge](../backend/README.md) travels with the game to preprod's host, and answers there below `/api/`. Accounts are closed, and the game never calls it. Two switches must both be on before a release holds the server:
 
 | Switch | Who sets it | When it's off |
 | --- | --- | --- |
@@ -78,7 +78,7 @@ The [server for the monthly challenge](../backend/README.md) travels with the ga
 
 They can change in any order. The first counts from the merge that changes it. The second counts from the next release, and `retry` starts one at once. `control server` alone shows it. Production never gets the server, because CI publishes it for `develop` only.
 
-**The first is on since 31 December 2026, with the owner's agreement. The second is off** until the owner follows [Turn the server on for the first time](#turn-the-server-on-for-the-first-time).
+**Both are on since 31 December 2026.** The owner followed [Turn the server on for the first time](#turn-the-server-on-for-the-first-time). So each merge that changes `backend/` also changes the server on preprod, and a new migration changes its database.
 
 With both on, a release goes like this:
 

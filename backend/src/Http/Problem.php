@@ -12,8 +12,10 @@ enum Problem: string
     case InvalidCredentials = 'invalid_credentials';
     case InvalidCsrf = 'invalid_csrf';
     case InvalidEmail = 'invalid_email';
+    case LinkExpired = 'link_expired';
     case PasswordTooShort = 'password_too_short';
     case TooManyAttempts = 'too_many_attempts';
+    case WrongPassword = 'wrong_password';
     case ServerError = 'server_error';
     case AccountsDisabled = 'accounts_disabled';
     case Unavailable = 'unavailable';
@@ -23,9 +25,10 @@ enum Problem: string
         return match ($this) {
             self::InvalidRequest, self::UnexpectedInput => 400,
             self::InvalidCredentials => 401,
-            self::InvalidCsrf => 403,
+            self::InvalidCsrf, self::WrongPassword => 403,
             self::NotFound => 404,
             self::MethodNotAllowed => 405,
+            self::LinkExpired => 410,
             self::InvalidEmail, self::PasswordTooShort => 422,
             self::TooManyAttempts => 429,
             self::ServerError => 500,
@@ -44,8 +47,10 @@ enum Problem: string
             self::InvalidCredentials => 'That email and password do not match.',
             self::InvalidCsrf => 'Your session changed. Check who is signed in, then try again.',
             self::InvalidEmail => 'Enter a valid email address.',
+            self::LinkExpired => 'This link no longer works. It was already used, or it is too old.',
             self::PasswordTooShort => 'Use at least 12 characters.',
             self::TooManyAttempts => 'Too many attempts. Wait a while, then try again.',
+            self::WrongPassword => 'That is not the right password.',
             self::ServerError => 'Something went wrong. Your progress on this device is safe.',
             self::AccountsDisabled => 'Accounts are not open yet.',
             self::Unavailable => 'The server is unavailable. Your progress on this device is safe. Try again later.',

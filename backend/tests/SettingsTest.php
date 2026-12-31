@@ -4,6 +4,7 @@ namespace App\Tests;
 
 use App\Settings;
 use App\SettingsFile;
+use App\Site;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Dotenv\Dotenv;
@@ -13,7 +14,7 @@ final class SettingsTest extends TestCase
     /** Read by Symfony before it builds the server, so it isn't in the compiled one. */
     private const EARLY = ['APP_ENV'];
     private const DATABASE = ['DATABASE_HOST' => 'localhost', 'DATABASE_NAME' => 'n', 'DATABASE_USER' => 'u', 'DATABASE_PASSWORD' => 'p'];
-    private const MAIL = ['MAIL_FROM' => 'a@example.test', 'MAIL_HOST' => 'h', 'MAIL_PORT' => '465', 'MAIL_USER' => 'u', 'MAIL_PASSWORD' => 'p'];
+    private const MAIL = ['MAIL_FROM' => 'a@example.test', 'MAIL_HOST' => 'h', 'MAIL_PORT' => '465', 'MAIL_USER' => 'u', 'MAIL_PASSWORD' => 'p', 'EMAILS_PER_HOUR' => '50', 'SITE_URL' => 'https://drones.example.test'];
 
     public function testTheExampleListsExactlyTheSettingsThatTheServerReads(): void
     {
@@ -66,14 +67,40 @@ final class SettingsTest extends TestCase
     {
         $secret = bin2hex(random_bytes(16));
         $always = ['APP_SECRET' => $secret] + self::DATABASE;
-        self::assertSame([], (new Settings('prod', false, '1', $always, self::MAIL))->faults());
+        self::assertSame([], (new Settings('prod', false, '1', $always, self::MAIL, new Site('/app')))->faults());
         self::assertSame(
             ['APP_SECRET needs at least 32 characters and no spaces.', 'DATABASE_NAME is missing.', 'MAIL_FROM must be an email address.', 'MAIL_PORT must be a number, such as 465.'],
-            (new Settings('prod', false, '1', ['APP_SECRET' => substr($secret, 1), 'DATABASE_NAME' => ' '] + $always, ['MAIL_FROM' => 'pip', 'MAIL_PORT' => 'smtp'] + self::MAIL))->faults(),
+            (new Settings('prod', false, '1', ['APP_SECRET' => substr($secret, 1), 'DATABASE_NAME' => ' '] + $always, ['MAIL_FROM' => 'pip', 'MAIL_PORT' => 'smtp'] + self::MAIL, new Site('/app')))->faults(),
         );
-        self::assertSame(['APP_SECRET needs at least 32 characters and no spaces.'], (new Settings('prod', false, '0', ['APP_SECRET' => str_pad('a', 32)] + $always, []))->faults());
-        self::assertSame(['APP_ENV must be prod, and APP_DEBUG must not be there.'], (new Settings('prod', true, '0', $always, []))->faults());
-        self::assertSame(['APP_ENV must be prod, and APP_DEBUG must not be there.'], (new Settings('dev', false, '0', $always, []))->faults());
+        self::assertSame(['APP_SECRET needs at least 32 characters and no spaces.'], (new Settings('prod', false, '0', ['APP_SECRET' => str_pad('a', 32)] + $always, self::MAIL, new Site('/app')))->faults());
+        self::assertSame(['APP_ENV must be prod, and APP_DEBUG must not be there.'], (new Settings('prod', true, '0', $always, self::MAIL, new Site('/app')))->faults());
+        self::assertSame(['APP_ENV must be prod, and APP_DEBUG must not be there.'], (new Settings('dev', false, '0', $always, self::MAIL, new Site('/app')))->faults());
+    }
+
+    /** The owner's file from 31 December 2026 has neither the address nor the limit. It must still be enough. */
+    #[TestWith(['darwins-drones-preprod', '', 'https://preprod.darwins-drones.starbugstone.com', []])]
+    #[TestWith(['darwins-drones-preprod', 'https://darwins-drones.starbugstone.com', 'https://preprod.darwins-drones.starbugstone.com', ["SITE_URL isn't the address of this site, https://preprod.darwins-drones.starbugstone.com. Remove that line."]])]
+    #[TestWith(['darwins-drones-production', 'https://darwins-drones.starbugstone.com', 'https://darwins-drones.starbugstone.com', []])]
+    #[TestWith(['another', '', '', ['SITE_URL is missing.']])]
+    #[TestWith(['another', 'https://drones.example.test:8443', 'https://drones.example.test:8443', []])]
+    #[TestWith(['another', 'http://localhost:8787', 'http://localhost:8787', []])]
+    #[TestWith(['another', 'http://drones.example.test', null])]
+    #[TestWith(['another', 'https://drones.example.test/', null])]
+    #[TestWith(['another', 'https://pip@drones.example.test', null])]
+    #[TestWith(['another', 'drones.example.test', null])]
+    public function testTheLinksInEmailsLeadToThisSite(string $folder, string $given, ?string $address, ?array $faults = null): void
+    {
+        $settings = new Settings('prod', false, '1', ['APP_SECRET' => bin2hex(random_bytes(16))] + self::DATABASE, ['SITE_URL' => $given] + self::MAIL, new Site("/home/someone/apps/$folder/releases/one"));
+        self::assertSame($faults ?? ['SITE_URL must be the address of this site, such as https://drones.example.com, with nothing after it.'], $settings->faults());
+        self::assertSame($address ?? $given, $settings->address);
+    }
+
+    public function testTheLimitOfEmailsIsANumber(): void
+    {
+        foreach (['', '0', '-1', '50.5', 'many', '100000'] as $value) {
+            $faults = (new Settings('prod', false, '1', ['APP_SECRET' => bin2hex(random_bytes(16))] + self::DATABASE, ['EMAILS_PER_HOUR' => $value] + self::MAIL, new Site('/app')))->faults();
+            self::assertSame([('' === $value ? 'EMAILS_PER_HOUR is missing.' : 'EMAILS_PER_HOUR must be a number, such as 50.')], $faults, $value);
+        }
     }
 
     /** Anything else is a mistake, and guessing what it means could open accounts or keep them shut without a word. */
@@ -85,7 +112,7 @@ final class SettingsTest extends TestCase
     #[TestWith([''])]
     public function testOnlyZeroAndOneSayWhetherAccountsAreOpen(string $value): void
     {
-        $settings = new Settings('prod', false, $value, ['APP_SECRET' => bin2hex(random_bytes(16))] + self::DATABASE, self::MAIL);
+        $settings = new Settings('prod', false, $value, ['APP_SECRET' => bin2hex(random_bytes(16))] + self::DATABASE, self::MAIL, new Site('/app'));
         self::assertFalse($settings->accountsEnabled);
         self::assertSame(['ACCOUNTS_ENABLED must be 0 or 1.'], $settings->faults());
     }

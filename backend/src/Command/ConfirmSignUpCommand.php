@@ -12,7 +12,7 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
-/** Stands in for the link in the confirmation email, which doesn't exist yet. */
+/** Stands in for the link in the confirmation email, for tests that have no mailbox. */
 #[AsCommand('app:sign-up:confirm', 'Confirm a test sign-up. Only for local tests.')]
 final class ConfirmSignUpCommand
 {

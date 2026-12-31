@@ -11,6 +11,8 @@ services:
       - ./tests/admin-route.php:/app/public/admin-route.php:ro
       - ./tests/visitor.php:/app/public/visitor.php:ro
       - ../scripts/o2switch:/host:ro
+  mail:
+    ports: !reset []
   # The same server with PHP as its own process, behind another Apache.
   fpm:
     extends: { file: compose.yaml, service: api }

@@ -17,6 +17,8 @@ final class PlayerFields
     private const TEXT = '[^\\x00]{0,1024}';
     private const CREDENTIALS = ['email' => self::TEXT, 'password' => self::TEXT];
     private const TOKEN = '[0-9a-f]{1,32}\\.[A-Za-z0-9_-]{43}\\.[A-Za-z0-9_-]{40,80}';
+    /** From a link in an email. One that a mail program has cut short must get in too, so that the player hears about the link. */
+    private const LINK = '[A-Za-z0-9_-]{0,64}';
     /** The signed-in player's own ID and address, never anyone else's. */
     private const SESSION = [
         'user' => ['id' => '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', 'email' => '[^\\s<>"@]{1,178}@[^\\s<>"@]{1,178}'],
@@ -32,7 +34,8 @@ final class PlayerFields
         'api_session' => [],
         'api_sign_in' => self::CREDENTIALS,
         'api_sign_out' => [],
-        'api_sign_up' => self::CREDENTIALS,
+        'api_sign_up' => self::CREDENTIALS + ['lang' => 'en|fr'],
+        'api_confirm' => ['token' => self::LINK, 'password' => self::TEXT],
     ];
 
     /** Errors have one form for every route. See Problem. */
@@ -42,5 +45,6 @@ final class PlayerFields
         'api_sign_in' => self::SESSION,
         'api_sign_out' => self::SIGNED_OUT,
         'api_sign_up' => ['status' => 'unconfirmed'],
+        'api_confirm' => self::SESSION,
     ];
 }
