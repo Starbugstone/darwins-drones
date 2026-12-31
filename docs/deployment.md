@@ -86,9 +86,9 @@ With both on, a release goes like this:
 2. The host checks its PHP and that `shared/.env.local` is there and private.
 3. It copies the server and the game into a new release, and links the settings.
 4. It [changes the database](../backend/README.md#change-the-database), then prepares the cache.
-5. It puts the release online. If the game or `/api/health` doesn't answer, it puts the earlier release back. PHP can go on answering from an older release for about two minutes, so the check waits up to two and a half.
+5. It puts the release online. If the game or `/api/health` doesn't answer, it puts the earlier release back. PHP can go on answering from an older release for about two minutes, so the check waits up to two and a half. It stops sooner if the new server itself reports a fault.
 
-**If the server part fails, the game waits too,** and the earlier release is online. `logs/cron.log` then has one line that names the step that failed, the file with the details and how to go on. It never shows a setting.
+**If the server part fails, the game waits too,** and the earlier release is online. `logs/cron.log` then has one line that names the step that failed, the release that is online, the file with the details and how to go on. It never shows a setting.
 
 The host stops a release that takes more than 15 minutes. Each poll then says so, and which release is online. Usually it's the earlier one. If the release was stopped during its last check, it's online itself, and nobody has checked it.
 

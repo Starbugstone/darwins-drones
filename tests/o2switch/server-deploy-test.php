@@ -20,7 +20,9 @@ class LocalDeployer extends ArtifactDeployer
     public ?Closure $settled = null;
     /** For the first seconds of a check, PHP answers from this older release. */
     public string $stale = '';
-    private float $clock = 0;
+    /** Until this second, the new release itself answers with a fault. */
+    public float $faulty = 0;
+    public float $clock = 0;
     protected function preflight(): void { parent::preflight(); if ($this->settled) ($this->settled)(); }
     protected function phpVersion(): int { return $this->php; }
     protected function hasExtension(string $name): bool { return in_array($name, $this->extensions, true); }
@@ -29,7 +31,7 @@ class LocalDeployer extends ArtifactDeployer
         return parent::run($command, $capture, $cwd);
     }
     /** Answers from the live folder, as Apache and PHP would. */
-    protected function healthRequest(string $path, int $limit): array {
+    protected function ask(string $path, int $limit): array {
         $path = strtok($path, '?');
         $this->asked[] = $path;
         if ($meanwhile = $this->meanwhile) { $this->meanwhile = null; $meanwhile(); }
@@ -41,6 +43,7 @@ class LocalDeployer extends ArtifactDeployer
         if ($path !== '/api/health') return ['status' => 200, 'body' => file_get_contents($public.($path === '/' ? '/index.html' : $path)), 'release' => ''];
         if (!is_file("$public/index.php")) return ['status' => 404, 'body' => '', 'release' => ''];
         if ($this->stale !== '' && $this->clock < 100) return ['status' => 200, 'body' => '{"status":"ok"}', 'release' => $this->stale];
+        if ($this->clock < $this->faulty) return ['status' => 503, 'body' => '{"error":{}}', 'release' => $release];
         if (is_file("$root/shared/sick")) {
             if (!is_dir("$root/current/var")) mkdir("$root/current/var");
             file_put_contents("$root/current/var/error.log", file_get_contents("$root/shared/sick"), FILE_APPEND);
@@ -108,9 +111,10 @@ try {
     $public = fn (string $file): string => file_get_contents("$root/current/public/$file");
     $extensions = ['ctype', 'iconv', 'pdo_mysql'];
     $asked = [];
+    $waited = 0;
     $with_these = [];
     /** @return string what the command prints, or why it failed */
-    $control = function (string ...$words) use ($config, &$extensions, &$asked, &$with_these): string {
+    $control = function (string ...$words) use ($config, &$extensions, &$asked, &$waited, &$with_these): string {
         // Every run on the host is a new process.
         $deployer = new LocalDeployer($config);
         $deployer->extensions = $extensions;
@@ -119,6 +123,7 @@ try {
         ob_start();
         try { $deployer->command(...$words); } catch (RuntimeException $failure) { echo 'FAILED '.$failure->getMessage(); }
         $asked = array_values(array_unique($deployer->asked));
+        $waited = $deployer->clock;
         return trim(ob_get_clean());
     };
     /** @return string the file with the details, or nothing if there is none */
@@ -215,9 +220,11 @@ try {
 
     // Its own log is deleted with the release, so the reason has to be in the file that stays.
     $filler = str_repeat("[31-Dec-2026 12:00:00 UTC] Something else\n", 1200);
-    file_put_contents("$root/shared/sick", "An old line\n{$filler}Access denied for user 'marmalade'@'localhost'. Duplicate entry 'pip@example.test' for key 'email'. No such file: missing.php\n");
+    file_put_contents("$root/shared/sick", "An old line\n{$filler}Access denied for user 'marmalade'@'localhost'. Duplicate entry 'pip@example.test' for key 'email'. No such file: missing.php\nsession_start(): open(/sessions/sess_marmalade4,-5, O_RDWR) failed: Permission denied (13)\n");
     $log = $failed($control('retry'), 'answering its first request: Health check failed; prior code restored.', $with);
     $details = file_get_contents($log);
+    verify($waited < 20.0, "A server that reports its own fault must not hold the game up for $waited seconds");
+    verify(str_contains($details, 'open(/sessions/[left out] O_RDWR) failed: Permission denied'), 'The details must not name a session that works');
     verify(str_contains($details, 'No such file: missing.php') && str_contains($details, 'Access denied for user [left out]'), "The details must say what went wrong in the server: $log");
     verify(!str_contains($details, 'marmalade') && !str_contains($details, 'pip@') && !str_contains($details, 'example.test'), 'The details must hold no address');
     verify(!str_contains($details, 'An old line') && strlen($details) < 60_000, 'The details must stay short: '.strlen($details));
@@ -248,6 +255,11 @@ try {
     mkdir("$root/state/server");
     verify(str_starts_with($said = $control('server', 'on'), 'FAILED Cannot write state/server'), "The switch must say when it can't change, got: $said");
     rmdir("$root/state/server");
+    // The disk is full, so the file can be made but not written. This is the real script, in a process that may write nothing.
+    file_put_contents("$root/control/config.json", json_encode($config));
+    chmod("$root/control/config.json", 0600);
+    $said = (string) shell_exec("bash -c 'trap \"\" XFSZ; ulimit -f 0; exec \"\$@\"' _ ".implode(' ', array_map(escapeshellarg(...), [PHP_BINARY, __DIR__.'/../../scripts/o2switch/deploy.php', "$root/control/config.json", 'server', 'on'])).' 2>&1');
+    verify(str_starts_with($said, 'The server is on.') && is_file("$root/state/server"), "On a full disk, the switch must do what it says, got: $said");
 
     // PHP still answers from the last release with the server, and the one just before had none.
     $control('server', 'on');
@@ -269,6 +281,31 @@ try {
     $details = file_get_contents($failed($control('rollback', $with), 'answering its first request', $alone));
     verify(str_contains($details, 'New fault') && !str_contains($details, 'Old fault'), 'After a rollback, only the new errors count');
     unlink("$root/shared/sick");
+
+    // A release fails its check. After the repair, PHP still answers from that one, although it's gone.
+    $control('rollback', $with);
+    file_put_contents("$root/shared/sick", "A fault\n");
+    $source = $ship($server);
+    $failed($control('deploy'), 'answering its first request', $with);
+    unlink("$root/shared/sick");
+    $gone = json_decode(file_get_contents("$root/state/state.json"), true)['attempt']['id'];
+    // The new server needs a moment itself. A few faults among the old answers settle nothing.
+    $with_these = ['stale' => $gone, 'faulty' => 106.0];
+    $said = $control('retry');
+    $with = $live();
+    verify(str_starts_with($said, 'Deployed') && str_starts_with($with, $source), "A release must also wait while PHP answers from one that failed, got: $said");
+    $with_these = ['stale' => $gone, 'faulty' => 1000.0];
+    $failed($control('retry'), 'answering its first request', $with);
+    verify($waited > 100 && $waited < 130, "The wait must end once the new server reports its own fault, not after $waited seconds");
+
+    // The earlier release can't be put back either.
+    $ship($server);
+    $with_these = ['faulty' => 1000.0, 'meanwhile' => fn () => chmod($root, 0500)];
+    set_error_handler(fn () => true); // PHP warns about each link that it can't make.
+    $said = $control('deploy');
+    restore_error_handler();
+    chmod($root, 0700);
+    verify($live() !== $with && str_starts_with($said, 'FAILED The server part failed while answering its first request') && str_contains($said, ' The release that failed is online.') && !str_contains($said, 'The earlier release'), "The failure must say which release is online, got: $said");
 
     $source = $ship();
     verify(str_contains($control('server', 'check'), "CI doesn't ship the server yet"), 'Without a server from CI, there is nothing to check');

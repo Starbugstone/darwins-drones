@@ -144,11 +144,11 @@ A release changes the database just before it goes online, and nothing ever chan
 
 - **Earlier releases still work.** The host keeps three, and its owner can go back to any of them. Add a table, or a column that has a default or may be empty. Don't rename, remove or tighten anything that one of those three uses. Wait until they are gone. If a new table points to `player`, give it an `ON DELETE` rule, because older code would otherwise fail to delete that player. Older code can also fail on a new value in a column that it reads, such as another role.
 - **It makes one change, and that can run again.** MariaDB can't undo a change to a table. If a release stops before Doctrine notes that a migration ran, the next try runs it again. Use `IF NOT EXISTS` and `IF EXISTS`, so that it skips what is already done. An `INSERT` or `UPDATE` must give the same result the second time.
-- **It never changes after a release.** Each database runs a migration once. A corrected `CREATE TABLE IF NOT EXISTS` would do nothing where the table is already there, and nobody would notice. Add a new migration instead. The [publisher](../scripts/publish-artifact.sh) refuses a changed one.
+- **It never changes after a release.** Each database runs a migration once. A corrected `CREATE TABLE IF NOT EXISTS` would do nothing where the table is already there, and nobody would notice. Add a new migration instead. The [publisher](../scripts/publish-artifact.sh) refuses a changed one. **One that has never worked anywhere is the exception.** It would run first each time and stop all later ones. Delete it, and add it corrected under a new name. It may have stopped halfway on preprod, so the new one has to go on from there.
 
 [ReleaseTest.php](tests/ReleaseTest.php) runs the host's own steps with a real database: a change that fails halfway, the next try, and an earlier release with the newer tables. It can't tell what older code needs, so the reviewer checks the first rule.
 
-If a migration fails on the host, `logs/cron.log` names the file with the details. Either fix the cause there and run [`retry`](../docs/deployment.md#maintenance), or merge a fix. Don't repair the tables by hand.
+If a migration fails on the host, `logs/cron.log` names the file with the details. Either fix the cause there and run [`retry`](../docs/deployment.md#maintenance), or merge a fix. If the migration itself is wrong, that fix deletes it and adds a new one, as above. Don't repair the tables by hand.
 
 ### On the host
 
@@ -159,6 +159,6 @@ Errors go to `var/error.log`, outside the public folder. A visitor never sees PH
 - **The secret cave has a place outside the web folder.** Release 6 can keep it in `shared/challenge/`, beside `.env.local`. Only the site's own account can open `shared/`, no web address leads there, and it's in no release and no Git branch. It must never go into the repository, a release, a log or an answer to a player.
 - **The host must not force `display_errors` on.** The server switches it off itself, but `php_admin_value` overrules that. PHP would then show a file path when memory runs out.
 - **LiteSpeed isn't tested.** The gate holds with PHP inside Apache, PHP-FPM and CGI. If the host runs LiteSpeed, check it there first.
-- **Keep the logs private.** None of them holds a password. But after a failed connection, `var/error.log` and the file with a release's details in `logs/` can name the database, its user and its host.
+- **Keep the logs private.** None of them holds a password. But after a failed connection, `var/error.log` and the file with a release's details in `logs/` can name the database, its user and its host. `var/error.log` can also name a player's session, and whoever has that name can use the session.
 - **The server trusts no proxy.** It takes a visitor's address from the connection, so nobody can forge one. If the host passes requests on through a proxy, all visitors would share one address and its limits. Find that out before accounts open. If so, set Symfony's `SYMFONY_TRUSTED_PROXIES` and `SYMFONY_TRUSTED_HEADERS`.
 - **A link in an email must not use the request's host name**, which the visitor chooses. Release 5 needs the site's own address as a setting.
