@@ -268,27 +268,29 @@ On 31 December 2026 Pip lost gravity and drag, hits began to cost much more, and
 
 Each run used 256 pilots, 10 generations, two screens and **Balanced** rewards. Seven session seeds trained separately: 1031, 2027, 3041, 4051, 5077, 6089 and 7001. The jets, the speed reading and the time limit were chosen on other seeds. Only the two damage strengths were also compared on these seven. The champions of generations 1, 5 and 10 then flew the same 64 caves that no run had trained on. Both games flew the same seeds and caves.
 
+The tables show the final rules. The settings [further down](#what-chose-the-settings) were compared just before hard blows began to cost HP while Pip already touches a wall. That last change moved the averages by up to 16 points, some up and some down, which is within the spread between bots.
+
 **Champion finishes** is the share of those 448 flights per row that finished. **All training finishes** is the share of the whole population's 5,376 training flights in that generation. Checkpoints, HP and time describe the champions of the new game, and time covers finishes only.
 
 | Course | Generation | Champion finishes, with gravity | Champion finishes, now | All training finishes, with gravity | All training finishes, now | Checkpoints, now | Mean HP, now | Mean time, now |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | **Open chamber** | 1 | 63.2% | 51.1% | 1.0% | 3.2% | 87.1% | 50.3 | 5.97 s |
 | **Open chamber** | 5 | 81.7% | 68.5% | 31.9% | 20.4% | 86.4% | 68.5 | 3.97 s |
-| **Open chamber** | 10 | 81.5% | 66.3% | 61.6% | 41.2% | 83.5% | 66.3 | 3.03 s |
+| **Open chamber** | 10 | 81.5% | 70.5% | 61.6% | 41.5% | 87.3% | 70.5 | 3.06 s |
 | **First flight** | 1 | 100.0% | 100.0% | 8.8% | 23.7% | 100.0% | 100.0 | 3.32 s |
-| **First flight** | 5 | 100.0% | 100.0% | 92.4% | 91.1% | 100.0% | 100.0 | 2.65 s |
-| **First flight** | 10 | 100.0% | 100.0% | 94.6% | 92.0% | 100.0% | 99.8 | 2.31 s |
+| **First flight** | 5 | 100.0% | 100.0% | 92.4% | 91.0% | 100.0% | 100.0 | 2.63 s |
+| **First flight** | 10 | 100.0% | 100.0% | 94.6% | 92.5% | 100.0% | 99.8 | 2.27 s |
 | **Wide bend** | 1 | 100.0% | 97.8% | 2.2% | 13.9% | 100.0% | 96.8 | 3.38 s |
-| **Wide bend** | 5 | 100.0% | 100.0% | 66.7% | 88.4% | 100.0% | 99.9 | 2.71 s |
-| **Wide bend** | 10 | 100.0% | 100.0% | 75.7% | 92.5% | 100.0% | 99.5 | 2.31 s |
+| **Wide bend** | 5 | 100.0% | 100.0% | 66.7% | 88.3% | 100.0% | 99.2 | 2.76 s |
+| **Wide bend** | 10 | 100.0% | 100.0% | 75.7% | 92.4% | 100.0% | 92.3 | 2.45 s |
 | **Gentle turns** | 1 | 81.0% | 36.6% | 0.8% | 1.3% | 76.6% | 26.8 | 10.75 s |
-| **Gentle turns** | 5 | 81.2% | 66.1% | 38.0% | 13.3% | 87.7% | 50.8 | 12.20 s |
-| **Gentle turns** | 10 | 89.3% | 63.6% | 70.6% | 31.4% | 93.3% | 55.7 | 11.57 s |
-| **Fully random** | 1 | 25.7% | 6.0% | 0.7% | 0.5% | 41.1% | 36.4 | 14.14 s |
-| **Fully random** | 5 | 65.4% | 14.3% | 26.1% | 4.5% | 55.6% | 28.4 | 13.98 s |
-| **Fully random** | 10 | 60.7% | 16.1% | 39.7% | 9.0% | 62.5% | 35.5 | 13.89 s |
+| **Gentle turns** | 5 | 81.2% | 61.6% | 38.0% | 13.3% | 90.6% | 38.7 | 10.16 s |
+| **Gentle turns** | 10 | 89.3% | 64.7% | 70.6% | 29.9% | 90.2% | 66.9 | 11.76 s |
+| **Fully random** | 1 | 25.7% | 6.0% | 0.7% | 0.5% | 41.3% | 35.8 | 14.14 s |
+| **Fully random** | 5 | 65.4% | 15.2% | 26.1% | 3.8% | 58.5% | 31.6 | 14.25 s |
+| **Fully random** | 10 | 60.7% | 12.7% | 39.7% | 9.4% | 53.3% | 37.7 | 14.21 s |
 
-The new game is harder on purpose, except on the two warm-up courses. A blank bot learns little on **Fully random**. Single bots vary widely: at generation 10 their champions finished between 53% and 91% of the caves on **Open chamber**, and between 2% and 41% on **Fully random**.
+The new game is harder on purpose, except on the two warm-up courses. A blank bot learns little on **Fully random**. Single bots vary widely: at generation 10 their champions finished between 53% and 91% of the caves on **Open chamber**, and between 0% and 25% on **Fully random**.
 
 #### Easier courses first
 
@@ -296,12 +298,12 @@ What has to work is the way up. The same seven seeds trained one bot each, from 
 
 | Step | On arrival | Generation 5 | Generation 10 | Generation 20 | Single bots at the end |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 1. **Open chamber**, two screens | | 68.5% | 66.3% | | 53% to 91% |
-| 2. **Gentle turns**, two screens | 3.8% | 44.6% | 73.0% | | 20% to 95% |
-| 3. **Fully random**, two screens | 10.9% | 21.9% | 34.2% | 40.4% | 19% to 64% |
-| 3. Or **Gentle turns**, four screens | 13.2% | 49.3% | 61.8% | 76.3% | 22% to 100% |
+| 1. **Open chamber**, two screens | | 68.5% | 70.5% | | 53% to 91% |
+| 2. **Gentle turns**, two screens | 3.8% | 57.8% | 59.4% | | 38% to 83% |
+| 3. **Fully random**, two screens | 13.2% | 27.2% | 29.2% | 34.4% | 12% to 48% |
+| 3. Or **Gentle turns**, four screens | 18.8% | 53.6% | 77.9% | 73.9% | 41% to 92% |
 
-After ten generations on **Fully random**, a bot that came this way finished 34% of the caves and a blank one 16%. Each new course looks hard at first, because a champion that races through **Open chamber** hits the walls of **Gentle turns**.
+After ten generations on **Fully random**, a bot that came this way finished 29% of the caves and a blank one 13%. Each new course looks hard at first, because a champion that races through **Open chamber** hits the walls of **Gentle turns**.
 
 The order matters. With eight other seeds and six seconds per screen, bots that started with **First flight** and **Wide bend** reached 6% on **Fully random**, and bots that started with **Open chamber** reached 15%. On the two warm-up courses a push to the right is enough, so they teach a bot to go fast but not to steer.
 
@@ -316,9 +318,9 @@ The first number is the average power over all champion flights. The number in b
 | With gravity | **Open chamber** | 10 | 46% (100%) | 7% (33%) | 0% (0%) | 49% (89%) | 27% |
 | Now | **Open chamber** | 1 | 7% (46%) | 6% (42%) | 2% (17%) | 15% (77%) | 40% |
 | Now | **Open chamber** | 5 | 12% (57%) | 12% (57%) | 2% (14%) | 30% (99%) | 40% |
-| Now | **Open chamber** | 10 | 13% (62%) | 12% (51%) | 1% (12%) | 45% (100%) | 46% |
-| Now, step 2 | **Gentle turns** | 10 | 13% (59%) | 14% (62%) | 1% (12%) | 5% (49%) | 44% |
-| Now, step 3 | **Fully random** | 20 | 12% (63%) | 13% (75%) | 1% (11%) | 5% (42%) | 40% |
+| Now | **Open chamber** | 10 | 12% (63%) | 10% (50%) | 1% (12%) | 44% (100%) | 48% |
+| Now, step 2 | **Gentle turns** | 10 | 12% (51%) | 12% (50%) | 1% (8%) | 6% (45%) | 32% |
+| Now, step 3 | **Fully random** | 20 | 10% (59%) | 10% (60%) | 2% (19%) | 6% (45%) | 40% |
 
 With gravity, the up jet had to burn all the time and the down jet did little. Now both share the work and she brakes much more often. The left jet still does the least, because most flights are won by going right. No recorded flight reached the speed limit.
 
@@ -328,12 +330,12 @@ A flight misses when Pip passes the next checkpoint or the finish outside its op
 
 | Step | Lost flights | Lost after a miss | Misses that she still crossed later |
 | --- | ---: | ---: | ---: |
-| **Open chamber**, generation 10 | 151 | 151 | 0 of 151 |
-| **Gentle turns**, generation 10 | 121 | 104 | 2 of 106 |
-| **Fully random**, generation 20 | 267 | 167 | 0 of 167 |
-| **Gentle turns**, four screens, generation 20 | 106 | 80 | 11 of 91, 10 of them by one bot |
+| **Open chamber**, generation 10 | 132 | 132 | 0 of 132 |
+| **Gentle turns**, generation 10 | 182 | 126 | 0 of 126 |
+| **Fully random**, generation 20 | 294 | 129 | 0 of 129 |
+| **Gentle turns**, four screens, generation 20 | 117 | 74 | 12 of 86, all by one bot |
 
-So bots learn to survive and to go right, but hardly ever to turn back. On **Fully random**, 92% of the flights that were lost after a miss ran out of time, with 40 HP left on average. She does sense the missed checkpoint: after a miss its reading points back to it, and it was at its limit for only 10% of the decisions there.
+So bots learn to survive and to go right, but hardly ever to turn back. On **Fully random**, 63% of the flights that were lost after a miss ran out of time, with 37 HP left on average. She does sense the missed checkpoint: after a miss its reading points back to it, and it was at its limit for only 10% of the decisions there.
 
 #### What chose the settings
 
@@ -343,7 +345,7 @@ So bots learn to survive and to go right, but hardly ever to turn back. On **Ful
 | Rest up to one half | On all four | A new brain answers near one half everywhere. Without the rest, all four jets burn for the whole flight. |
 | Build-up | 0.1 | Faster and slower values changed nothing that these runs could show. |
 | Reading of her speed | `speed / (abs(speed) + 0.1)` | With the old scale, slow drifting was almost invisible to her. On **Open chamber** alone the two were equal. Over several courses the new one did better. |
-| Reading of the next checkpoint | Unchanged | A softer scale that never cuts off showed no gain with the same seven bots: 33% instead of 40% on **Fully random**, and 67% instead of 76% on four screens. Both differences are within the spread between bots. |
+| Reading of the next checkpoint | Unchanged | A softer scale that never cuts off showed no gain with the same seven bots: 7 points less on **Fully random** and 9 points less on four screens. Both differences are within the spread between bots. |
 | Damage | 450 | At 330, champions finished 65.6% on **Open chamber** and 15.8% on **Fully random** after ten generations, with six seconds per screen. At 450 they finished 70.8% and 6.2%. The harsher one was chosen, because it sends players to easier courses first and **First flight** still works as a warm-up. |
 | Time per screen | 9 s | At six seconds, more than half of the trained bots' flights on **Fully random** ran out of time. The eight other seeds finished 15% there after ten generations with six seconds and 27% with nine. A generation takes about 40% more computing. |
 
