@@ -215,18 +215,18 @@ it.each(languages)('offers older bots beside a new one once the place is free in
   expect(await dock(lang)).toContain('training-action')
 })
 
-it.each(languages)('explains in a few friendly words why a bot with a smaller memory starts again in %s', async lang => {
+it.each(languages)('explains in a few friendly words why a bot that learned with gravity starts again in %s', async lang => {
   const words = lang === 'fr'
-    ? 'Nova</bdi> a maintenant une plus grande mémoire, donc son entraînement repart de zéro. Son nom et son look ne changent pas. L’ancien bot reste sur cet appareil, inchangé.'
-    : 'Nova</bdi> has a bigger memory now, so her training starts from zero. Her name and look are the same. The old bot stays on this device, unchanged.'
+    ? 'Nova</bdi> vole maintenant sans gravité et craint davantage les chocs, donc son entraînement repart de zéro. Son nom et son look ne changent pas. L’ancien bot reste sur cet appareil, inchangé.'
+    : 'Nova</bdi> flies without gravity now and is more fragile, so her training starts from zero. Her name and look are the same. The old bot stays on this device, unchanged.'
   const session = slot('empty', { before: bot('a', 'Nova'), archived: 1, retired: 1 })
   const page = await dock(lang)
   expect(page.match(/<p[^>]*data-testid="bot-reset".*?<\/p>/s)![0]).toContain(words)
   expect(page).toContain('training-action')
   const panel = await render(BotMemory, lang)
-  expect(panel).toContain(lang === 'fr' ? 'Un ancien bot reste sur cet appareil, inchangé. Les bots entraînés avec une mémoire plus petite ne peuvent plus voler.'
-    : 'One older bot stays on this device, unchanged. Bots trained with a smaller memory can’t fly any more.')
-  // More cells are room to learn, not a promise.
+  expect(panel).toContain(lang === 'fr' ? 'Un ancien bot reste sur cet appareil, inchangé. Les bots qui ont appris à voler avec la gravité ne peuvent plus voler.'
+    : 'One older bot stays on this device, unchanged. Bots that learned to fly with gravity can’t fly any more.')
+  // It is another way to fly, not a promise.
   expect(page + panel).not.toMatch(/smarter|better|intelligent|meilleur|mieux/i)
   // Nothing went wrong, and there is nothing to choose.
   for (const html of [page, panel]) expect(html).not.toMatch(/role="alert"|data-tone="alert"|bot-chooser|incompatib|endommag|damaged/)

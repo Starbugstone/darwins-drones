@@ -2,7 +2,7 @@
 //! Everything follows from the save. Nothing here trains, scores or changes a bot.
 
 use super::{Checkpoint, Pilot, Random, Session};
-use crate::evaluation::{Comparison, Games};
+use crate::evaluation::{Comparison, Flown, Games};
 use crate::flyer;
 use crate::game::Recording;
 use crate::sample::{Sample, Sampling};
@@ -14,6 +14,7 @@ use serde::Serialize;
 const SHOWN: usize = 12;
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct Replay<'a> {
     generation: usize,
     /// The same pair of flights and test results that training reports for this generation.
@@ -21,6 +22,9 @@ struct Replay<'a> {
     /// All 31 inputs at each decision of `comparison.latest`, 30 per second from launch.
     /// From blank memory they give back every choice of that flight.
     inputs: Vec<[f64; INPUTS]>,
+    /// The bot's very first champion in the same caves. Only a later level has it, if the save does.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    first_champion: Option<Flown<'a>>,
     /// Pilots of generation 1, by slot. Omitted after `continue_on`, because the save no longer has them.
     #[serde(skip_serializing_if = "Option::is_none")]
     first: Option<Sample>,
@@ -52,7 +56,7 @@ fn group<'a>(
 
 impl Session {
     /// Return JSON with the saved champion's flight and inputs, the flight of the
-    /// winner it is compared with, and the paths of 12 pilots from each end of the level.
+    /// winner it is compared with and of the bot's first champion, and the paths of 12 pilots from each end of the level.
     pub fn replay_champion(bytes: &[u8]) -> Result<String, String> {
         let fresh = !Checkpoint::read(bytes)?.header.continued;
         let run = Self::resume(bytes)?;
@@ -72,6 +76,10 @@ impl Session {
             .unwrap_or(best);
         let latest = games.assess(&best.network(), &run.caves, false);
         let early = games.assess(&baseline.network(), &run.caves, false);
+        let origin = run
+            .first
+            .as_ref()
+            .map(|pilot| games.assess(&pilot.network(), &run.caves, false));
         let mut inputs = Vec::new();
         (games.play)(
             &best.network(),
@@ -107,6 +115,7 @@ impl Session {
                 .into_iter()
                 .map(|values| values.map(f64::from))
                 .collect(),
+            first_champion: origin.as_ref().map(Flown::new),
             first: first.flatten(),
             current: current.ok_or("no pilots to show")?,
         })
@@ -203,7 +212,42 @@ mod tests {
         let report = replay(&run);
         assert_eq!(report["comparison"], last["comparison"]);
         assert!(report.get("first").is_none());
+        // Her first champion led generation 1, not the end of that level.
+        assert_ne!(report["firstChampion"], Value::Null);
         check_inputs(&run, &report);
+    }
+
+    #[test]
+    fn a_later_level_flies_the_first_champion_in_the_same_caves() {
+        let mut run = Session::new(&plan(2, true), 5).unwrap();
+        train(&mut run, 1);
+        let first = run.parents[0].network();
+        train(&mut run, 1);
+        for seed in [6, 7] {
+            let saved = run.checkpoint().unwrap();
+            run = Session::continue_on(&saved, &plan(1, true), seed).unwrap();
+            train(&mut run, 1);
+        }
+        let report = replay(&run);
+        let mut play = flyer(&run.config);
+        let mut games = Games {
+            play: &mut play,
+            style: &run.config.style,
+        };
+        let assessment = games.assess(&first, &run.caves, false);
+        let expected = serde_json::to_string(&Flown::new(&assessment)).unwrap();
+        let expected: Value = serde_json::from_str(&expected).unwrap();
+        assert_eq!(report["firstChampion"], expected);
+        assert_ne!(
+            report["firstChampion"]["run"],
+            report["comparison"]["early"]
+        );
+        // The same cave, and the results of all eight test caves.
+        assert_eq!(
+            report["firstChampion"]["run"]["tape"]["roof"],
+            report["comparison"]["latest"]["tape"]["roof"]
+        );
+        assert_eq!(report["firstChampion"]["stats"]["trials"], 8);
     }
 
     #[test]

@@ -6,7 +6,8 @@
 //!
 //! Its recorded results belong to protocol 2.0 and to the game in which Pip
 //! turned on two boosters. Protocol 3.0 is the same plan with her four jets, and
-//! 4.0 also gives her 32 memory values. Never pool or compare them.
+//! 4.0 also gives her 32 memory values. In 5.0 she flies without gravity and
+//! drag. Never pool or compare them.
 //!
 //! # Conditions
 //! Eight session seeds each train 256 pilots for 10 rounds on three shared
@@ -128,9 +129,9 @@ use crate::Session;
 
 // 2.0 makes `random.rescored` the primary opponent, fixes the claims and
 // records complete flights. No data was collected under 1.0 or 1.1. 3.0 is
-// the same plan with the four jets, and 4.0 with 32 memory values as well. The
-// recorded rows are all 2.0.
-const PROTOCOL: &str = "4.0";
+// the same plan with the four jets, 4.0 with 32 memory values as well, and 5.0
+// without gravity and drag. The recorded rows are all 2.0.
+const PROTOCOL: &str = "5.0";
 const SEEDS: [u32; 8] = [1031, 2027, 3041, 4051, 5077, 6089, 7001, 8123];
 const REPLICATION_SEEDS: [u32; SEEDS.len()] = [
     14_831_191, 17_212_041, 19_518_397, 28_317_781, 30_370_423, 34_251_149, 43_631_399, 59_300_101,

@@ -5,7 +5,7 @@ import { equal } from './check.mjs'
 // Pin the entire practiceFixtures() text to the version emitted by the game.
 const baseline = {
   version: 2,
-  sha256: '7ad4c82de5c7b540fc1b4176b5880f3b9b4fde3299ad2a7226ffe168a76c4c90',
+  sha256: '7cad83af1e4c4494126e2f753545d4d61b270ea2f5f5da80fe85c13643c792ab',
 }
 
 const scenarios = [

@@ -50,6 +50,13 @@ watch(() => [props.lesson, props.reduced], stop)
 
 const flights = computed(() => earlier.value ? [earlier.value.flight, props.lesson.flight] : [props.lesson.flight])
 
+/** Generation 1 of the first level isn't generation 1 of this one, so a later level says which. */
+function name(before: boolean) {
+  const { later, generation } = props.lesson
+  if (before && earlier.value) return later && earlier.value.kind === 'first' ? t.value.firstLevel : t.value.before[earlier.value.kind]
+  return later ? t.value.todayLater(generation) : t.value.today(generation)
+}
+
 type View = 'before' | 'today' | 'change'
 const view = ref<View>('today')
 watch(() => props.lesson, () => { view.value = 'today' })
@@ -106,7 +113,7 @@ const exact = (value: number) => value.toLocaleString(props.lang, { minimumFract
 <template>
   <div class="two">
     <figure v-for="(flight, side) in flights" :key="side">
-      <h3 :class="earlier && !side ? 'old' : 'now'">{{ earlier && !side ? t.before[earlier.kind] : t.today(lesson.generation) }}</h3>
+      <h3 :class="earlier && !side ? 'old' : 'now'">{{ name(!side) }}</h3>
       <BrainFlight :flight :clock :old="!!earlier && !side" :label="ending(flight)" />
       <p><strong>{{ ending(flight) }}</strong></p>
     </figure>

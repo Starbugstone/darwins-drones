@@ -6,7 +6,7 @@ import { initSync, inspectChampion, Practice, replayChampion } from '../../gener
 import { makeLesson, testCaves } from '../../src/learn/lesson.ts'
 
 const file = path => new URL('../../' + path, import.meta.url)
-const seed = Number(process.argv[2] ?? 2)
+const seed = Number(process.argv[2] ?? 21)
 initSync({ module: readFileSync(file('generated/dd_web_bg.wasm')) })
 const plan = {
   population: 256, generations: 10, visible: 12, style: 'chamber', preset: 'balanced', route: { version: 4, seed: 77, screens: 2 },

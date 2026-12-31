@@ -98,8 +98,7 @@ The sensors and the power of the jets belong to the moment shown, so the jets ma
 
 The network gives one answer from 0 to 1 for each jet. Select a jet in the cross to see both numbers, such as **Answer now** 0.48 with **Jet at 0%** beside it. In French, they are **Réponse actuelle** and **Propulseur à 0 %**.
 
-- **Up** takes its answer as its power, because it has to hold Pip against gravity.
-- **Down**, **Left**, and **Right** stay off up to 0.5, then climb to full power at 1. An untrained brain answers near 0.5 for everything. Without this rule, all four jets would push against each other all the time.
+- **A jet stays off** up to 0.5, then climbs to full power at 1. All four follow this rule. An untrained brain answers near 0.5 for everything. Without the rule, all four jets would push against each other all the time.
 - The power builds up and fades smoothly, so it follows a new answer a little later.
 
 At her next decision, Pip reads her own answers again, not the power. They are inputs 26 to 29, **Last answer, up** to **Last answer, right** (**Dernière réponse, haut** to **Dernière réponse, droite**).

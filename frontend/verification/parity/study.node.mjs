@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { aggregate, counts, measure, metadata } from './study.mjs'
-import { checkSaveRules } from './route.mjs'
+import { checkSaveRules, screenMs } from './route.mjs'
 
 function mockSave(motion, generator, rewards) {
   const header = Buffer.from(JSON.stringify({ rules: { motion, generator, rewards } }))
-  const prefix = Buffer.from('PIPS\x04\x00\x00')
+  const prefix = Buffer.from('PIPS\x05\x00\x00')
   prefix.writeUInt16LE(header.length, 5)
   return Buffer.concat([prefix, header, Buffer.from([255])])
 }
 
-const limits = { room: 10000, route: 12000 }
+const limits = { room: 10000, route: 2 * screenMs }
 
 // Follow the engine's clock: a pose every eighth 120 Hz tick plus the last.
 // Every ending starts at x 8. The defaults crash before the first gate.
@@ -60,7 +60,7 @@ class MockPractice {
   }
   checkpoint() {
     assert(this.config.route)
-    return mockSave(6, 4, 6)
+    return mockSave(7, 4, 6)
   }
   free() {}
 }
@@ -86,17 +86,17 @@ test('study keeps training counts, unseen results and replay data separate', () 
   assert.deepEqual(scrolling.config.route, { version: 4, screens: 2, seed: 3 })
   assert.equal(scrolling.replay.early.passedCheckpoints, 0)
   assert.equal(JSON.stringify(scrolling.replay.latest), JSON.stringify({ finished: false, checkpoint: true,
-    passedCheckpoints: 1, checkpointCount: 1, progress: 0.75, hp: 40, ms: 12000, x: 70, y: 9 }))
+    passedCheckpoints: 1, checkpointCount: 1, progress: 0.75, hp: 40, ms: limits.route, x: 70, y: 9 }))
 })
 
 // Each bad header differs in one version. The route tests cover motion.
-test('only scrolling saves use generator 4, and all use motion 6 and rewards 6', () => {
-  checkSaveRules(mockSave(6, 3, 6), false, 'room')
-  checkSaveRules(mockSave(6, 4, 6), true, 'scrolling')
-  assert.throws(() => checkSaveRules(mockSave(6, 3, 2), false, 'room'), /rewards version/)
-  assert.throws(() => checkSaveRules(mockSave(6, 4, 3), true, 'scrolling'), /rewards version/)
-  assert.throws(() => checkSaveRules(mockSave(6, 3, 6), true, 'scrolling'), /generator version/)
-  assert.throws(() => checkSaveRules(mockSave(6, 4, 6).subarray(0, 10), true, 'scrolling'), /header length/)
+test('only scrolling saves use generator 4, and all use motion 7 and rewards 6', () => {
+  checkSaveRules(mockSave(7, 3, 6), false, 'room')
+  checkSaveRules(mockSave(7, 4, 6), true, 'scrolling')
+  assert.throws(() => checkSaveRules(mockSave(7, 3, 2), false, 'room'), /rewards version/)
+  assert.throws(() => checkSaveRules(mockSave(7, 4, 3), true, 'scrolling'), /rewards version/)
+  assert.throws(() => checkSaveRules(mockSave(7, 3, 6), true, 'scrolling'), /generator version/)
+  assert.throws(() => checkSaveRules(mockSave(7, 4, 6).subarray(0, 10), true, 'scrolling'), /header length/)
 })
 
 // Edit each otherwise consistent reply. A failure must also free the session.
@@ -133,7 +133,7 @@ test('metadata states how each count is known without changing older fields', ()
     { trials: 768, trialsFrom: 'assumed' }, { trials: 768, trialsFrom: 'reported' },
     { trials: 3, trialsFrom: 'reported' }, { trials: 8, trialsFrom: 'reported' }])
   const { motion, generator, rewards } = metadata('all', true, source)
-  assert.deepEqual({ motion, generator, rewards }, { motion: 6, generator: 4, rewards: 6 })
+  assert.deepEqual({ motion, generator, rewards }, { motion: 7, generator: 4, rewards: 6 })
 })
 
 // Completion 2/512 is exactly 3/768. Odd total HP gives the wrong budget away.
@@ -182,7 +182,7 @@ test('scrolling medians use the two-screen time limit', () => {
   const late = medianMs => unseen('latest', { medianMs })
   assert.equal(measured(late(11000), true).unseen.latest.medianMs, 11000)
   assert.throws(() => measured(late(11000)), /finishes without a median in time/)
-  assert.throws(() => measured(late(12000), true), /finishes without a median in time/)
+  assert.throws(() => measured(late(limits.route), true), /finishes without a median in time/)
 })
 
 const seeds = change => last(({ validation, comparison }) => change(validation.seeds, comparison))

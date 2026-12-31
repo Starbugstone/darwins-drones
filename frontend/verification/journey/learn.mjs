@@ -65,9 +65,19 @@ export async function learnPage(page, run, bot, job, kind) {
   await knob(fr ? 'Roche proche au-dessus' : 'Rock close above').fill('-2.5')
   assert.equal(await neuron.getAttribute('data-won'), 'true')
 
-  const answers = part(page, 'notes-jets'), kept = await answers.innerText()
-  await activate(part(page, 'notes-wiped'), fr)
-  assert.notEqual(await answers.innerText(), kept, 'Her notes change nothing')
+  // The moments are spread over her flight, whatever her notes do there. Where the answers stay the
+  // same to the percent, the page has to say that her notes hardly matter. Then the next one counts.
+  const answers = part(page, 'notes-jets'), wiped = part(page, 'notes-wiped'), change = lesson.locator('#learn-4 .ghost')
+  let moments = 1
+  for (;; moments++) {
+    const kept = await answers.innerText()
+    await activate(wiped, fr)
+    if (await answers.innerText() !== kept) break
+    assert.match(await part(page, 'notes-said').innerText(), fr ? /ne changent presque rien/ : /hardly matter/, 'Her notes change nothing, and nobody says so')
+    if (moments === 4) break
+    await activate(change, fr)
+    await activate(lesson.locator('#learn-4 .seg button').first(), fr)
+  }
 
   // Five steps lead to the next generation. After the last one the round starts again.
   const round = part(page, 'learn-round'), first = await round.innerText()

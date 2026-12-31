@@ -33,9 +33,9 @@ After one complete generation, the examples come from your bot's save. The game 
 | No complete generation yet | None. **Sample Pip** gives the other examples. | Sample Pip's |
 | First level, generation 1 | None. The page asks for one more generation. | Your bot's |
 | First level, generation 2 or later | Your bot's first champion | Your bot's |
-| A later level | The champion of the last level | Sample Pip's |
+| A later level | Your bot's very first champion | Sample Pip's |
 
-A save keeps only one earlier champion. After **Next level**, that is the champion of the last level, so the page doesn't call it her first brain. The save can't rebuild the first generation of an earlier level either.
+Every save keeps [a copy of the bot's first brain](bot-memory.md#her-first-brain). If the browser had no room for the copy, a later level uses the champion of the last level instead. The page then names that champion and doesn't call it her first brain. In a later level, the first brain flies the caves of today's level, which can be harder than her own. The save can't rebuild the other pilots of an earlier level.
 
 If you train while the page is open, the examples stay the same. This also holds for a new player who starts with Sample Pip. Leave the page and come back to see the newest champion.
 
@@ -54,7 +54,7 @@ A later champion can reach the finish in fewer test caves. The page says so when
 Sample Pip is a bot that the project trained on practice seeds. Train her again if a change to the engine changes how pilots fly or learn. [Build the Wasm module](../../engine/web/README.md) first. Then run this command from the repository root with Node 24:
 
 ```sh
-node frontend/verification/learn/sample.mjs 2 --write
+node frontend/verification/learn/sample.mjs 21 --write
 ```
 
 The command writes `frontend/src/learn/sample.json`. Leave out `--write` to see the results without changing the file. Never use a seed of the monthly challenge.

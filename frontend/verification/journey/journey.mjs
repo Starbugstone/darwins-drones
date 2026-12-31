@@ -630,21 +630,23 @@ async function ending(page, run, recording, test) {
 
 // A puff leaves on the side away from the push: below Pip for Up, above her for Down. The picture
 // has none before the start or after the end, and the same ones each time the player comes back.
-async function puffs(page, run, name, { jets }) {
-  const strongest = jets.powers.indexOf(Math.max(...jets.powers))
-  assert(jets.powers[strongest] > 0.05, 'The jets never worked in this flight')
+// Every working jet has one, however weak, and a resting jet has none. A random brain may rest all
+// four for its whole flight, so only a champion has to use one.
+async function puffs(page, run, name, { jets }, champion) {
+  assert(!champion || jets.sides.includes('works'), 'The champion never used a jet')
   const held = Number(await timeline(page).inputValue())
   const last = Number(await timeline(page).getAttribute('max'))
-  const drawn = async () => {
-    await seek(page, jets.ms)
-    await page.waitForFunction(side => {
+  const drawn = async ({ ms, sides } = jets) => {
+    await seek(page, ms)
+    await page.waitForFunction(sides => {
       const { drawn, pip } = window.journeyPuffs
-      return pip && drawn.some(([x, y]) => {
+      return pip && sides.every((state, side) => state === 'fades' || (state === 'works') === drawn.some(([x, y, hers]) => {
         const [along, across] = [[y - pip.y, x - pip.x], [pip.y - y, x - pip.x], [x - pip.x, y - pip.y], [pip.x - x, y - pip.y]][side]
-        return along > pip.radius && Math.abs(across) < pip.radius
-      })
-    }, strongest)
+        return hers && along > pip.radius && Math.abs(across) < pip.radius
+      }))
+    }, sides).catch(() => assert.fail(`Puffs at ${ms} ms in ${name} don't match her jets: ${sides}`))
   }
+  if (jets.mixed) await drawn(jets.mixed)
   await drawn()
   await shot(page.locator('.scene'), run, name + '-puffs')
   for (const ms of [0, last]) {
@@ -653,7 +655,7 @@ async function puffs(page, run, name, { jets }) {
     await drawn()
   }
   await seek(page, held)
-  run.puffs = { ...run.puffs, [name]: { ms: jets.ms, powers: jets.powers } }
+  run.puffs = { ...run.puffs, [name]: { ms: jets.ms, powers: jets.powers, sides: jets.sides, mixed: jets.mixed } }
 }
 
 // Match the attack of the actual source, including the three pitch variants.
@@ -1683,7 +1685,7 @@ async function inspectReplay(page, { fr }, { inherited = false, earlier = false,
   // The replay ends with the latest champion. Say so beside a first one who flies on.
   const [first, last] = tape.outcomes
   assert.deepEqual(await legend.locator('small').allTextContents(), first.ms > last.ms
-    ? [fr ? 'encore en vol à la fin' : 'still flying at the end'] : [])
+    ? [fr ? 'rediffusion plus courte' : 'the replay is shorter'] : [])
   const tests = page.locator('.results-panel .versus')
   for (const [i, side] of ['early', 'latest'].entries()) {
     const stats = tests.locator('.' + side)
@@ -1954,7 +1956,7 @@ async function chamber(page, run) {
   await largeText(page, run.fr, false)
   await scrollReplay(page, run, 'first', run.firstReplay.tape)
   await ending(page, run, run.firstReplay.tape, true)
-  await puffs(page, run, 'compare', run.firstReplay.tape)
+  await puffs(page, run, 'compare', run.firstReplay.tape, true)
   if (!run.fallback) {
     await brainPage(page, run, run.initialBot.name)
     await inspectBrain(page, run, run.initialBot, initial)
@@ -3067,7 +3069,7 @@ async function retryList(page, run, first) {
 }
 
 async function retryCheckpoint(page, run, first) {
-  await page.evaluate(failBotOperation, 'readwrite')
+  await page.evaluate(failBotOperation, 'full')
   const { job } = await start(page, run, 16, 1)
   await finished(page, run, job)
   const notice = page.getByTestId('save-notice')
@@ -3090,6 +3092,7 @@ async function retryCheckpoint(page, run, first) {
   await openPanel(page, 'bot')
   await shot(bot(page, 'memory'), run, 'unsaved')
   await retryList(page, run, first)
+  await page.evaluate(() => { window.journeyRoom = true })
   await retry.press('Enter')
   const restored = await checkpoint(page)
   assert.equal(await retry.count(), 0)
@@ -3253,7 +3256,7 @@ async function smallerMemory(page, run, old) {
     await page.reload()
     await note.waitFor()
     assert.equal(await note.innerText(),
-      old.name + ' has a bigger memory now, so her training starts from zero. Her name and look are the same. The old bot stays on this device, unchanged.', visit)
+      old.name + ' flies without gravity now and is more fragile, so her training starts from zero. Her name and look are the same. The old bot stays on this device, unchanged.', visit)
     assert.equal(await page.getByRole('alert').count(), 0, 'An old bot reads like an error')
     assert.equal(running(page).length, 0)
     await openPanel(page, 'bot')
@@ -3262,7 +3265,7 @@ async function smallerMemory(page, run, old) {
     assert.equal(await bot(page, 'name').inputValue(), old.name)
     assert.equal(await bot(page, 'total').locator('b').textContent(), '0')
     assert.equal(await page.getByTestId('bots-archived').innerText(),
-      'One older bot stays on this device, unchanged. Bots trained with a smaller memory can’t fly any more.')
+      'One older bot stays on this device, unchanged. Bots that learned to fly with gravity can’t fly any more.')
     assert.deepEqual(await history(page), [])
     assert(await action(page).and(button(page, 'Start training')).isEnabled())
     assert.equal(await course(page), old.style)
@@ -3660,7 +3663,7 @@ async function journey(page, run) {
   await inspectBrain(page, run, next, random)
   await page.reload()
   await inspectBrain(page, run, next, random, true)
-  await learnPage(page, run, next, random, 'previous')
+  await learnPage(page, run, next, random, 'first')
   await shot(page, run, 'how-pip-learns')
   await backToBrain(page, run)
   if (run.fr) await deniedStorage(page, run, next)

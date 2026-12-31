@@ -37,7 +37,7 @@ function champion() {
   }
   return {
     seed: 9, generation: 1, generations: 3, continued: false, population: 16, rank: 1,
-    generator: 4, routeSeed: 39, screens: 2, layout: 3, inputOrder: 2, dimensions: [31, 24, 32, 12, 4],
+    generator: 4, routeSeed: 39, screens: 2, layout: 3, inputOrder: 3, dimensions: [31, 24, 32, 12, 4],
     parameters: 6688, sigma: Math.fround(.02),
     blocks: [
       block('encoder', 24, 31), ...['update', 'reset', 'candidate'].map(name => block(name, 32, 24, true)),
@@ -85,6 +85,22 @@ it('requires the correct comparison winner and rejects partial or invalid parame
   expect(parseChampion(JSON.stringify({ ...second, continued: true }), { ...bot, total: 3 })).toBeUndefined()
 })
 
+it('accepts the very first champion only in a later level, and only when she is complete', () => {
+  const { weights, sigma } = champion()
+  const first = { weights, sigma }
+  const later = { ...champion(), continued: true, reference: reference('previous') }
+  const bot = { ...save(), total: 5 }
+  expect(parseChampion(JSON.stringify(later), bot)?.first).toBeUndefined()
+  const result = parseChampion(JSON.stringify({ ...later, first }), bot)!
+  expect(result.first).toEqual(first)
+  expect([result.first, result.first!.weights].every(Object.isFrozen)).toBe(true)
+  for (const bad of [null, {}, { ...first, sigma: .1 }, { ...first, weights: weights.slice(1) }, { ...first, weights: [.1, ...weights.slice(1)] }]) {
+    expect(parseChampion(JSON.stringify({ ...later, first: bad }), bot)).toBeUndefined()
+  }
+  // A first level already compares with her.
+  expect(parseChampion(JSON.stringify({ ...champion(), first }), save())).toBeUndefined()
+})
+
 it('rejects a wrong rank, bot, training plan, layout, offset, count, or inexact weight', () => {
   const { blocks, weights } = champion()
   function replace<T>(items: T[], index: number, value: T) {
@@ -92,7 +108,7 @@ it('rejects a wrong rank, bot, training plan, layout, offset, count, or inexact 
   }
   const invalid = [
     { rank: 2 }, { seed: 10 }, { generation: 0 }, { generation: 2 }, { generations: 4 }, { continued: true },
-    { population: 17 }, { generator: 3 }, { routeSeed: 38 }, { screens: 6 }, { layout: 2 }, { inputOrder: 1 },
+    { population: 17 }, { generator: 3 }, { routeSeed: 38 }, { screens: 6 }, { layout: 2 }, { inputOrder: 2 },
     { dimensions: [31, 24, 16, 12, 4] }, { parameters: 2992 }, { blocks: blocks.slice(1) },
     ...[{ name: 'reset' }, { cols: 16 }, { rows: 24 }, { w: 769 }, { u: null }, { b: 1408 }]
       .map(change => ({ blocks: replace(blocks, 1, { ...blocks[1], ...change }) })),

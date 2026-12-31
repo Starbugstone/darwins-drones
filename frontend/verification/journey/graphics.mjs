@@ -64,7 +64,8 @@ export function observeScenery() {
 }
 
 // Each frame starts by clearing the flight layer. Puffs are the only pictures it then puts behind
-// what is already there. Keep where the latest frame drew them, and where Pip's ring is.
+// what is already there. Keep where the latest frame drew them, and where Pip's ring is. The pilot in
+// front takes her puffs from the first row of the game's sheet, so nobody else's count as hers.
 export function observePuffs() {
   const layer = canvas => canvas.matches('.dd-stage [role=img] > canvas:nth-of-type(3)')
   const { arc, clearRect, drawImage } = CanvasRenderingContext2D.prototype
@@ -84,7 +85,7 @@ export function observePuffs() {
     if (args.length === 9 && this.globalCompositeOperation === 'destination-over' && layer(this.canvas)) {
       const [x, y, width, height] = args.slice(5)
       const middle = this.getTransform().transformPoint({ x: x + width / 2, y: y + height / 2 })
-      window.journeyPuffs.drawn.push([middle.x, middle.y])
+      window.journeyPuffs.drawn.push([middle.x, middle.y, args[2] < 192])
     }
     return drawImage.apply(this, args)
   }
