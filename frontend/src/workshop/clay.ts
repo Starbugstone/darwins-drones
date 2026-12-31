@@ -66,34 +66,44 @@ export function linear(color: number): [number, number, number] {
   return [channel(color >> 16), channel((color >> 8) & 255), channel(color & 255)]
 }
 
-function sampleRamp(ramp: Ramp, t: number) {
-  let i = 1
-  while (i < ramp.length - 1 && t > ramp[i][0]) i++
-  const [low, from] = ramp[i - 1], [high, to] = ramp[Math.min(i, ramp.length - 1)]
-  const k = high > low ? Math.min(1, Math.max(0, (t - low) / (high - low))) : 0
-  const a = linear(from), b = linear(to)
-  return a.map((v, c) => v + (b[c] - v) * k)
-}
+// The steps from here to `weave` run for every one of Pip's 50,000 points while
+// the player waits. They keep to plain numbers and prepare what points share.
 
-function turned(p: Point, turn: Point) {
-  let [x, y, z] = p
-  const [a, b, c] = turn.map(d => d * Math.PI / 180)
-  ;[y, z] = [y * Math.cos(a) - z * Math.sin(a), y * Math.sin(a) + z * Math.cos(a)]
-  ;[x, z] = [x * Math.cos(b) + z * Math.sin(b), z * Math.cos(b) - x * Math.sin(b)]
-  ;[x, y] = [x * Math.cos(c) - y * Math.sin(c), x * Math.sin(c) + y * Math.cos(c)]
-  return [x, y, z]
-}
-
-export function placed(p: Point, places: Placement[]) {
-  let q = p
-  for (const { at = [0, 0, 0], turn = [0, 0, 0], scale = 1 } of places) {
-    q = turned(q, turn).map((v, i) => v * scale + at[i])
+function rampOf(ramp: Ramp) {
+  const colors = ramp.map(([, color]) => linear(color))
+  return (t: number, into: number[]) => {
+    let i = 1
+    while (i < ramp.length - 1 && t > ramp[i][0]) i++
+    const j = Math.min(i, ramp.length - 1), low = ramp[i - 1][0], high = ramp[j][0]
+    const k = high > low ? Math.min(1, Math.max(0, (t - low) / (high - low))) : 0
+    const a = colors[i - 1], b = colors[j]
+    into.push(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k)
   }
-  return q
 }
 
-const blend = (points: Point[], weights: number[]) =>
-  points[0].map((_, i) => points.reduce((sum, p, k) => sum + p[i] * weights[k], 0))
+export function placed(points: Point[], places: Placement[]) {
+  let spots = points
+  for (const { at = [0, 0, 0], turn = [0, 0, 0], scale = 1 } of places) {
+    const [a, b, c] = turn.map(d => d * Math.PI / 180)
+    const cosA = Math.cos(a), sinA = Math.sin(a), cosB = Math.cos(b), sinB = Math.sin(b), cosC = Math.cos(c), sinC = Math.sin(c)
+    spots = spots.map(p => {
+      const y = p[1] * cosA - p[2] * sinA, z = p[1] * sinA + p[2] * cosA
+      const x = p[0] * cosB + z * sinB
+      return [(x * cosC - y * sinC) * scale + at[0], (x * sinC + y * cosC) * scale + at[1], (z * cosB - p[0] * sinB) * scale + at[2]]
+    })
+  }
+  return spots
+}
+
+function blend(points: Point[], weights: number[]) {
+  const mixed: number[] = []
+  for (let i = 0; i < points[0].length; i++) {
+    let sum = 0
+    for (let k = 0; k < points.length; k++) sum += points[k][i] * weights[k]
+    mixed.push(sum)
+  }
+  return mixed
+}
 
 // One step of the cubic subdivision that Blender applies to the original.
 function subdivide<T>(items: T[], loop: boolean, combine: (items: T[], weights: number[]) => T) {
@@ -136,28 +146,36 @@ export function clay(pivot: Point = [0, 0, 0]) {
     const n = rows[0].length, count = rows.length
     const local = rows.flat()
     let low = Infinity, high = -Infinity
-    for (const [, , z] of local) {
-      low = Math.min(low, z)
-      high = Math.max(high, z)
+    for (const p of local) {
+      low = Math.min(low, p[2])
+      high = Math.max(high, p[2])
     }
-    const spots = local.map(p => placed(p, places))
+    const spots = placed(local, places)
     const normals = spots.map(() => [0, 0, 0])
     const centers = loop ? [] : [0, count - 1].map(i => blend(spots.slice(i * n, i * n + n), Array(n).fill(1 / n)))
+    const k = reverse ? -1 : 1
     const faceNormal = (a: Point, b: Point, c: Point) => {
-      const [ux, uy, uz] = b.map((v, i) => v - a[i]), [vx, vy, vz] = c.map((v, i) => v - a[i])
-      const k = reverse ? -1 : 1
+      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]
       return [k * (uy * vz - uz * vy), k * (uz * vx - ux * vz), k * (ux * vy - uy * vx)]
     }
-    const add = (to: number[], from: Point) => { for (let i = 0; i < 3; i++) to[i] += from[i] }
+    const add = (to: number[], from: Point) => {
+      to[0] += from[0]
+      to[1] += from[1]
+      to[2] += from[2]
+    }
 
     for (let i = 0; i < paints.length; i++) {
       const next = (i + 1) % count
       for (let j = 0; j < n; j++) {
         const q = (j + 1) % n
-        const [a, b, c, d] = [i * n + j, i * n + q, next * n + q, next * n + j]
+        const a = i * n + j, b = i * n + q, c = next * n + q, d = next * n + j
         // The diagonals span the whole quad, so uneven rows cannot skew it.
-        const face = faceNormal(spots[a], spots[b], spots[c]).map((v, k) => v + faceNormal(spots[a], spots[c], spots[d])[k])
-        for (const corner of [a, b, c, d]) add(normals[corner], face)
+        const face = faceNormal(spots[a], spots[b], spots[c])
+        add(face, faceNormal(spots[a], spots[c], spots[d]))
+        add(normals[a], face)
+        add(normals[b], face)
+        add(normals[c], face)
+        add(normals[d], face)
       }
     }
     const caps = centers.map((center, end) => {
@@ -172,16 +190,15 @@ export function clay(pivot: Point = [0, 0, 0]) {
       return total
     })
 
-    function store(target: Part, spot: Point, normal: Point, z: number, fraction: number, along: number, p: Paint) {
-      const [x, y, h] = spot.map((v, i) => v - pivot[i])
-      const size = Math.hypot(...normal) || 1
-      target.positions.push(x, h, -y)
+    function store(target: Part, spot: Point, normal: Point, z: number, fraction: number, along: number, p: Paint, tint?: ReturnType<typeof rampOf>) {
+      const size = Math.hypot(normal[0], normal[1], normal[2]) || 1
+      target.positions.push(spot[0] - pivot[0], spot[2] - pivot[2], -(spot[1] - pivot[1]))
       target.normals.push(normal[0] / size, normal[2] / size, -normal[1] / size)
       target.along.push(along)
       const climb = high > low ? (z - low) / (high - low) : 0
       if (p.finish === 'coat') target.tones.push(p.tone === 'body' ? climb : trims[p.tone])
       else {
-        target.colors.push(...sampleRamp(p.ramp, p.radial ? fraction : climb))
+        tint!(p.radial ? fraction : climb, target.colors)
         target.gleams.push(p.gleam ?? 0)
       }
       return target.positions.length / 3 - 1
@@ -193,16 +210,16 @@ export function clay(pivot: Point = [0, 0, 0]) {
       const p = paints[start]
       let end = start
       while (end < paints.length && paints[end] === p) end++
-      const target = part(parts, p.finish)
+      const target = part(parts, p.finish), tint = p.finish === 'coat' ? undefined : rampOf(p.ramp)
       const base = target.positions.length / 3
       for (let i = start; i <= end; i++) {
         const row = i % count
         for (let j = 0; j < n; j++) {
           const k = row * n + j
-          store(target, spots[k], normals[k], local[k][2], i / paints.length, local[k][3] ?? fixed, p)
+          store(target, spots[k], normals[k], local[k][2], i / paints.length, local[k][3] ?? fixed, p, tint)
         }
       }
-      const face = (a: number, b: number, c: number) => target.indices.push(...(reverse ? [a, c, b] : [a, b, c]))
+      const face = (a: number, b: number, c: number) => reverse ? target.indices.push(a, c, b) : target.indices.push(a, b, c)
       for (let i = 0; i < end - start; i++) {
         for (let j = 0; j < n; j++) {
           const a = base + i * n + j, b = base + i * n + (j + 1) % n
@@ -214,7 +231,7 @@ export function clay(pivot: Point = [0, 0, 0]) {
         for (const [last, center] of centers.entries()) {
           if (last ? end !== paints.length : start !== 0) continue
           const row = last ? (count - 1) * n : 0
-          const tip = store(target, center, caps[last], local[row][2], last, local[row][3] ?? fixed, p)
+          const tip = store(target, center, caps[last], local[row][2], last, local[row][3] ?? fixed, p, tint)
           const rim = base + (last ? (end - start) * n : 0)
           for (let j = 0; j < n; j++) {
             const a = rim + j, b = rim + (j + 1) % n
