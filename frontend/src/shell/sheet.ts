@@ -1,5 +1,6 @@
 import { nextTick, onScopeDispose, watch, type Ref } from 'vue'
-import { useSettled, useSurelySettled } from './settled'
+import { goingBack } from './panel'
+import { blink, useSettled, useSurelySettled } from './settled'
 
 // One sheet can lead to the next. Closing the last one returns to what opened the first.
 let opener: HTMLElement | undefined
@@ -17,14 +18,20 @@ function placeOf(event: Event): { page: Place; glass: Place } | undefined {
   const { scale = 1, offsetLeft = 0, offsetTop = 0 } = globalThis.visualViewport ?? {}
   return { page: [clientX, clientY], glass: [(clientX - offsetLeft) * scale, (clientY - offsetTop) * scale] }
 }
-/** Whether a button of the calm screen lies there, under the sheet. A quick tap was most likely meant for it. */
-const covers = ([x, y]: Place) => [...document.querySelectorAll('.dock :is(a, button), #open-flight')].some(button => {
-  const { left, top, right, bottom } = button.getBoundingClientRect()
-  return x >= left && x < right && y >= top && y < bottom
-})
-let last: ReturnType<typeof placeOf>
-// Before the press opens anything. Back and Forward open a sheet without a press.
-if (typeof window !== 'undefined') for (const way of ['click', 'popstate']) window.addEventListener(way, event => { last = placeOf(event) }, true)
+/** The buttons that a new sheet can cover: those of the calm screen, and Train under the simple choice. A quick tap in their
+ * place was most likely meant for them. */
+const buttons = () => [...document.querySelectorAll(':is(.dock, .sheet-foot) :is(a, button), #open-flight')].map(button => button.getBoundingClientRect())
+const within = ([x, y]: Place, places: DOMRect[]) => places.some(({ left, top, right, bottom }) => x >= left && x < right && y >= top && y < bottom)
+let last: ReturnType<typeof placeOf>, covered: DOMRect[] = []
+// Before the press opens anything. A key, Back and Forward open a sheet without a place. When a press closes one sheet
+// and another lies under it, the game goes back by itself, and the place of that press still counts.
+if (typeof window !== 'undefined') {
+  for (const way of ['click', 'keydown']) window.addEventListener(way, event => {
+    last = placeOf(event)
+    covered = last ? buttons() : []
+  }, true)
+  window.addEventListener('popstate', () => { if (!goingBack()) last = undefined }, true)
+}
 
 const inSheet = (element: Element | null) => !!element?.closest('.sheet')
 
@@ -32,8 +39,9 @@ const inSheet = (element: Element | null) => !!element?.closest('.sheet')
  * `home` is that button's id, for a sheet that opened by its address or for a browser that doesn't focus buttons on tap.
  *
  * It opens right under the finger, so for a moment it takes no second press in the place of the one that opened it, and
- * none that lands on a button it has just covered. Either could replace rewards that the player set by hand. Without both
- * places it takes none at all for a moment. Bind `guard` to every sheet, and ask `settled` before a press outside it closes it. */
+ * none that lands on a button it has just covered. Either could start a level, or replace rewards that the player set by
+ * hand. Without both places it takes none at all for a moment. Bind `guard` to every sheet, and ask `settled` before a
+ * press outside it closes it. */
 export function useSheet(open: () => boolean, title: Ref<HTMLElement | undefined>, home: () => string) {
   let back = '', counted = false
   // Turning a tablet can take an open sheet away with its layout. It would count as open for good.
@@ -72,19 +80,21 @@ export function useSheet(open: () => boolean, title: Ref<HTMLElement | undefined
   }, { immediate: true })
 
   const sheet = () => 'sheet ' + (open() ? home() : ''), still = useSettled(sheet, open()), sure = useSurelySettled(sheet, open())
-  let opened = last
-  watch(sheet, () => { opened = last }, { flush: 'post' })
+  let opened = last, under = covered
+  watch(sheet, () => { [opened, under] = [last, covered] }, { flush: 'post' })
   function settled(event: Event) {
     // A window that grows puts the panel beside the cave, where it covers nothing.
     if (!open()) return true
     const place = placeOf(event)
     if (!place) return still()
-    return sure() || !!opened && Math.hypot(place.glass[0] - opened.glass[0], place.glass[1] - opened.glass[1]) > near && !covers(place.page)
+    return sure() || !!opened && Math.hypot(place.glass[0] - opened.glass[0], place.glass[1] - opened.glass[1]) > near && !within(place.page, under)
   }
   function press(event: Event) {
     if (settled(event)) return
     event.preventDefault()
     event.stopPropagation()
+    // Train replaces the pilots, like Next level, and says the same way that it was too early.
+    if (event.type === 'click') blink((event.target as Element | null)?.closest('.train'))
   }
   // Only these keys press anything. Escape closes the sheet at once, and a field that already has the focus takes text.
   function key(event: KeyboardEvent) {

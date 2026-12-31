@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { deck, panel, revertDraft, settled } from './deck.mjs'
+import { deck, nothingLost, panel, revertDraft, settled } from './deck.mjs'
 
 // Observe the UI's own workers. Sample the inspector's Wasm reply separately
 // so it can never replace the training job or end up in the saved report.
@@ -201,6 +201,29 @@ export async function checkLength(page, total, selected, unlocked = false) {
     assert.deepEqual((await notice.innerText()).match(/\d+/g), [String(limit)])
     await panel(page, 'plan')
   } else assert.equal(await notice.count(), 0)
+}
+
+/** Every control of the plan keeps its place when a longer custom cave comes back, and while the rewards are open. Each of
+ * the two once left a gap. Ends on the custom cave. */
+export async function planStaysWhole(page, run, screens) {
+  await panel(page, 'plan')
+  const plan = page.locator('.setup'), style = async name => {
+    await plan.getByRole('radio', { name, exact: true }).check()
+    await nothingLost(page, run, 'the plan after ' + name)
+  }
+  const [custom, chamber, gentle] = run.fr ? ['Sur mesure', 'Salle ouverte', 'Virages doux'] : ['Custom', 'Open chamber', 'Gentle turns']
+  await style(custom)
+  await chooseLength(page, screens)
+  await style(chamber)
+  await chooseLength(page, 2)
+  await style(custom)
+  assert.equal(await selectedLength(page), screens, 'The custom cave came back shorter')
+  const rewards = plan.locator('details').filter({ hasText: run.fr ? 'Régler les récompenses' : 'Tune rewards' })
+  assert.equal(await rewards.getAttribute('open'), null)
+  await rewards.locator('summary').press('Enter')
+  for (const name of [chamber, custom, gentle, custom, chamber, custom]) await style(name)
+  assert.equal(await rewards.locator('.term input:visible').count(), 14, 'Not every reward field is there')
+  await rewards.locator('summary').press('Enter')
 }
 
 const descriptions = locator => locator.evaluateAll(nodes => nodes.map(el => el.getAttribute('aria-label')))

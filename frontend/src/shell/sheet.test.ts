@@ -3,7 +3,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { effectScope, nextTick, ref, shallowRef } from 'vue'
 import { settling } from './settled'
 import { useSheet } from './sheet'
+import { goingBack } from './panel'
 import { useClock } from './testClock'
+
+vi.mock('./panel', () => ({ goingBack: vi.fn(() => false) }))
 
 // The sheets listen to the page from the moment they are loaded.
 const browser = vi.hoisted(() => {
@@ -25,10 +28,10 @@ const page = {
   body, activeElement: body as Part, buttons: {} as Record<string, Part>, main: undefined as Part | undefined,
   getElementById: (id: string) => page.buttons[id] ?? null,
   querySelector: (selector: string) => selector.startsWith('.dock .actions') ? page.main ?? null : null,
-  /** The buttons of the calm screen, as [left, top, right, bottom]. */
+  /** The buttons of the calm screen and under the simple choice, as [left, top, right, bottom]. */
   covered: [] as number[][],
   querySelectorAll: (selector: string) => {
-    expect(selector).toBe('.dock :is(a, button), #open-flight')
+    expect(selector).toBe(':is(.dock, .sheet-foot) :is(a, button), #open-flight')
     return page.covered.map(([left, top, right, bottom]) => ({ getBoundingClientRect: () => ({ left, top, right, bottom }) }))
   },
 }
@@ -192,7 +195,7 @@ it('knows the second tap of a double tap by its place, and takes one that was me
   close()
 })
 
-it.each([['a key', 'click'], ['Back or Forward', 'popstate']])('takes no tap at all for a moment when %s opened it', async (_, way) => {
+it.each([['a screen reader', 'click'], ['a key', 'keydown'], ['Back or Forward', 'popstate']])('takes no tap at all for a moment when %s opened it', async (_, way) => {
   const { clock, opens, press, close } = guarded()
   // The last tap before it had nothing to do with the sheet.
   browser.dispatchEvent(Object.assign(new Event('click'), { detail: 1, clientX: 20, clientY: 20 }))
@@ -219,6 +222,8 @@ it.each([150, 250, 400])('takes no tap that was meant for a button under the she
   // Plan, and then Brain two doors further. A goal of the plan lies there now.
   page.covered = [[12, 680, 117, 724], [243, 680, 348, 724], [0, 0, 0, 0]]
   await opens([64, 702])
+  // The simple choice is gone while the full plan lies over it, and its buttons with it.
+  page.covered = []
   clock.pass(gap)
   expect(press([295, 702])).toBe('stopped')
   expect(press([244, 681])).toBe('stopped')
@@ -242,6 +247,22 @@ it('keeps a goal safe from a tap that waited behind a freeze, and holds no key b
   expect(press([180, 400])).toBe('taken')
   clock.pass(350)
   expect(press([64, 702])).toBe('taken')
+  close()
+})
+
+it('blinks when Train is pressed too early, and nothing else does', async () => {
+  const { clock, opens, guard, event, close } = guarded(), blinks = vi.fn()
+  await opens([180, 700])
+  const press = (type: string, name: string) => guard.onClickCapture(Object.assign(event([180, 700]), {
+    type, target: { closest: (selector: string) => selector === '.' + name ? { animate: () => blinks(name) } : null },
+  }) as never)
+  clock.pass(120)
+  for (const [type, name] of [['mousedown', 'train'], ['click', 'goal'], ['click', 'train']] as const) press(type, name)
+  expect(blinks.mock.calls).toEqual([['train']])
+  clock.pass(settling)
+  press('click', 'train')
+  expect(blinks).toHaveBeenCalledOnce()
+  expect(readFileSync('src/components/ChoiceSheet.vue', 'utf8')).toContain('class="train"')
   close()
 })
 
@@ -275,6 +296,22 @@ it('counts the half second for a sheet that is open as soon as its page appears'
   expect(press()).toBe('stopped')
   clock.pass(settling)
   expect(press([180, 140])).toBe('taken')
+  close()
+})
+
+it('keeps the place of the tap that closed the sheet above it', async () => {
+  const { panel, clock, opens, press, close } = guarded()
+  await opens([180, 700])
+  clock.pass(2000)
+  // The back arrow of the full plan. The game takes the step back, and the choice comes into view.
+  expect(press([30, 60])).toBe('taken')
+  vi.mocked(goingBack).mockReturnValueOnce(true)
+  browser.dispatchEvent(new Event('popstate'))
+  panel.value = 'open-menu'
+  await nextTick()
+  clock.pass(120)
+  expect(press([30, 60])).toBe('stopped')
+  expect(press([90, 200])).toBe('taken')
   close()
 })
 

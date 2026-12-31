@@ -6,7 +6,7 @@ import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { isAbsolute, join } from 'node:path'
 import { gzipSync } from 'node:zlib'
-import { panel, settled } from '../journey/deck.mjs'
+import { insist, panel, settled } from '../journey/deck.mjs'
 import { observeSaves, onWorker, saveWorkers } from '../journey/workers.mjs'
 import { checkAdvanced, checkRefused, checkRestored } from './checks.mjs'
 
@@ -134,7 +134,10 @@ async function train(page) {
 async function nextLevel(page) {
   const total = Number(await page.getByTestId('bot-total').locator('b').textContent()) + 1
   await settled()
-  await page.getByRole('button', { name: 'Next level', exact: true }).click()
+  const next = page.getByRole('button', { name: 'Next level', exact: true })
+  let started = false
+  onWorker(page, () => { started = true })
+  await insist(next, () => next.click(), () => started)
   const dock = page.getByTestId('dock'), failed = dock.and(page.locator('[data-phase=failed]'))
   await page.getByTestId('bot-total').locator('b', { hasText: new RegExp(`^${total}$`) }).or(failed).waitFor({ state: 'attached' })
   // The game saves after every generation. The total has moved, so this can't be the previous level's end.
