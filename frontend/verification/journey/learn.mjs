@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { roomToRead } from './room.mjs'
 
 const part = (page, id) => page.getByTestId(id)
 const activate = (control, fr) => fr ? control.tap() : control.press('Enter')
@@ -100,6 +101,7 @@ export async function learnPage(page, run, bot, job, kind) {
   }))
   assert(fit.wide <= 0, 'How Pip learns overflows the page')
   assert.deepEqual(fit.small, [], 'Controls under 44 px')
+  if (!fr) await roomToRead(page)
 }
 
 // The player follows the page's own link back. Brain then reads the save again.
