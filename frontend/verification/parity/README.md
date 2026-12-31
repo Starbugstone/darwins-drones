@@ -192,6 +192,20 @@ then the signed continuation's uninterrupted final save, generation-one
 save and resumed final save. `routes.checkpointsSha256` covers the combined
 bytes in that order.
 
+### Caves made of rooms
+
+Run the vertical caves on their own. They use generator 5.
+
+```sh
+node frontend/verification/parity/run.mjs --rooms
+```
+
+The check trains 8 pilots for two generations in caves of two, four and six
+rooms, with practice seed 731 and route seed 4729. It compares every reply and
+save, then resumes each level after generation 1. A last case trains 16 pilots
+in Gentle turns and sends them on to a two-room cave. The report lists the
+kinds of room, the size, the time limit and the progress of each case.
+
 ### First flight finish check
 
 Run the fixed starter case alone with the same Wasm in Node and Chromium.

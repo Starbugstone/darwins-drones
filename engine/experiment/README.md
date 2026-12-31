@@ -94,6 +94,47 @@ The finish sits five units before the end. The example has a checkpoint at
 x = 64, a finish at x = 123, and an 18-second limit. Only a test walks the
 centreline of a 24-screen cave. Practice rejects that length.
 
+## Caves made of rooms v5
+
+Set `route.version` to 5 for a cave that climbs, falls and doubles back. It
+needs a nonzero `seed` and from 2 to 6 `rooms`, and takes no `sections`. The
+style is `random` or `custom`. Explicit `null` is invalid.
+
+```json
+{
+	"population": 256,
+	"generations": 20,
+	"style": "random",
+	"preset": "balanced",
+	"route": { "version": 5, "seed": 4729, "rooms": 3 }
+}
+```
+
+A `custom` cave adds `route.plan` with one entry per room:
+
+| Field | String choices |
+| --- | --- |
+| `kind` | `hall`, `passage`, `shaft-up`, `shaft-down`, `hook-up`, `hook-down`, `zigzag`, `cavern`, `random` |
+| `difficulty` | `easy`, `medium`, `hard`, `random` |
+| `hazard` | `none`, `ice`, `magma`, `thorns`, `random` |
+| `mover` | `none`, `drifter`, `lift`, `shutter`, `random`. Each kind takes [some of them](src/game/rooms/plan.rs). |
+
+Each entry also has a nonzero `stamp`. It gives the room its shape, so a room
+stays the same when it moves to another place in the plan.
+
+The walls are [closed outlines](src/game/rooms.rs), not a floor and a roof for
+each x. Every room is entered and left to the right through the same doorway,
+and only turns back inside. Its gates follow the way through. A hook and a
+zigzag have two turn gates before their exit, and each of these counts as a
+checkpoint. In a turn and in an easy room, the gate is as wide as the way. No
+gap is ever narrower than 3.5 units, and Pip is 2.5 wide.
+
+Easy rooms lead her into each new direction. Their ways back and down slope, and
+where a wall turns towards her it follows an arc, so no joint bends by more than
+5 degrees. That keeps a slide free of damage. A cavern has no such arcs, and the
+wall with a spike may keep a sharper corner. Medium and hard shafts, hooks,
+zigzags and halls have square corners and upright walls.
+
 ## Motion v7
 
 Cave distances use illustration units with no defined SI scale.
@@ -135,8 +176,10 @@ The game tracks contact separately for the floor, roof, and each end wall.
 A hit costs HP when contact starts. While Pip already touches a surface, a new
 blow into it costs HP only if her speed into it is above 0.045. A jet adds at
 most 0.004 per tick, so resting and slow scrapes stay free, but sliding along
-the floor into a spike costs as much as flying into it. If two faces stop her in
-the same tick, only the harder blow counts. Damage leaves handling unchanged.
+the floor into a spike costs as much as flying into it. If two faces of the
+floor, or of the roof, stop her in the same tick, only the harder blow counts. An
+end wall and the floor or roof each count. In a cave made of rooms, all faces
+that stop her in one tick count as one blow. Damage leaves handling unchanged.
 
 Pip is fragile. The cost depends on her speed into the wall and on her whole
 speed, so flying fast into a slope hurts even at a flat angle:

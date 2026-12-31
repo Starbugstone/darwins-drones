@@ -725,7 +725,7 @@ fn first_best(rewards: &[f64]) -> usize {
 // Extra training flights for random search only. No unseen cave is involved.
 fn rescore(winner: &Winner, session: &Session) -> (f64, Value) {
     let caves = session.caves.training.as_flattened();
-    let route = session.config.route.as_ref();
+    let route = session.config.route.as_ref().and_then(|r| r.as_screens());
     let style = &session.config.style;
     let network = winner.pilot.network();
     let trials: [Trial; GENERATIONS * COURSES] =
