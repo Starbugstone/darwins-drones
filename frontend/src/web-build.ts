@@ -15,16 +15,20 @@ const fonts = (css: string, file: string) => [...css.matchAll(/@font-face\s*\{([
   return { rule, name: name ?? '', file: resolve(dirname(file), url ?? ''), rest: rest.sort().join() }
 })
 
+const places = local('./setup/places')
+/** Everything that the page and the script carry. The build stops if one is missing or there twice. */
+export const webFiles = {
+  style: local('./style.css'),
+  page: [local('../../arcade/fonts/exo-2-latin-900-italic.woff2'), local('../../arcade/fonts/manrope-latin-wght-normal.woff2')],
+  script: [local('../../arcade/art/pip.webp'), ...readdirSync(places).filter(name => name.endsWith('.webp')).map(name => join(places, name)), wasm],
+}
+
 /**
  * Keeps the web game to two files: a page with its styles and fonts, and one
  * script with the artwork, the training worker and its engine. The host can
  * refuse a visitor's later requests. Once the game is open, it needs none.
  */
-export function webBuild(files = {
-  style: local('./style.css'),
-  page: [local('../../arcade/fonts/exo-2-latin-900-italic.woff2'), local('../../arcade/fonts/manrope-latin-wght-normal.woff2')],
-  script: [local('../../arcade/art/pip.webp'), wasm],
-}): Plugin[] {
+export function webBuild(files = webFiles): Plugin[] {
   return [
     // Only the styles go into the page. An external script suits a strict content policy.
     { ...viteSingleFile({ useRecommendedBuildConfig: false, inlinePattern: ['**/*.css'] }) as Plugin, apply },

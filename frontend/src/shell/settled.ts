@@ -11,6 +11,17 @@ const seen = 350
 /** How often the page shows that it answers. */
 const beat = 25
 
+/** Runs `moved` when other buttons have come in the place of the ones that stood there last. `layout` is empty while nothing
+ * can be pressed. That moment counts from the press that led to it, and what follows counts again if it differs. */
+function onMove(layout: () => string, now: boolean, moved: () => void) {
+  let stood = layout()
+  if (now) moved()
+  watch(layout, next => {
+    if (stood && next !== stood) moved()
+    stood = next || stood
+  }, { flush: 'post' })
+}
+
 /** Whether the buttons have stood still for half a second. Otherwise a second tap could press the button that has just
  * taken the first one's place. `layout` names what stands there. It's empty while nothing can be pressed, because the
  * first buttons of all took nobody's place. With `now`, they stand there from the start and may already have come under
@@ -19,8 +30,8 @@ const beat = 25
  * It never holds a press back for longer. So a quick tap that waited behind a freeze can count, and this is only for what
  * the player can undo. */
 export function useSettled(layout: () => string, now = false) {
-  let since = now ? performance.now() : -Infinity
-  watch(layout, (_, before) => { if (before) since = performance.now() }, { flush: 'post' })
+  let since = -Infinity
+  onMove(layout, now, () => { since = performance.now() })
   return () => performance.now() - since >= settling
 }
 
@@ -50,8 +61,7 @@ export function useSurelySettled(layout: () => string, now = false) {
     // A press can also come right after the freeze that held it up on its way.
     timer = done || !frozen && ready() ? undefined : setTimeout(turn, beat)
   }
-  if (now) start()
-  watch(layout, (_, before) => { if (before) start() }, { flush: 'post' })
+  onMove(layout, now, start)
   onScopeDispose(() => clearTimeout(timer))
   // On a slow page the press can come before a turn that is overdue. It decides as that turn would.
   return () => timer === undefined || ready() && performance.now() - last > beat

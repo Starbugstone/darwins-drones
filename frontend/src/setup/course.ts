@@ -114,10 +114,10 @@ export function chooseCourse(config: Config, style: Config['style'], draft?: Cou
   return next
 }
 
-/** The same plan over another number of screens. A custom one keeps its first sections and starts each new one with the seed's first suggestion. */
+/** The same plan over another number of screens. The length of a custom one is part of its sections, so only the planner changes it. */
 export function chooseLength(config: Config, screens: number): Config {
-  if (!config.route) return config
-  return chooseCourse({ ...config, route: { ...config.route, screens } }, config.style, config.sections, config.route.picks)
+  if (!config.route || config.style === 'custom') return config
+  return { ...config, route: { ...config.route, screens } }
 }
 
 // Only for new training plans. Saved levels, including legacy checkpoints,

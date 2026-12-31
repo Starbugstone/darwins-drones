@@ -1,8 +1,9 @@
-import { statSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { afterEach, expect, it, vi } from 'vitest'
 import { h, nextTick, ref, ssrContextKey } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import Setup from '../components/Setup.vue'
+import { useClock } from '../shell/testClock'
 import { defaultConfig, type Config, type Lang } from '../types'
 import { useBrowserTemplate } from '../workshop/browserTemplate'
 import { Item, renderer } from '../workshop/testPage'
@@ -42,8 +43,16 @@ async function both(start: Config, limit?: number) {
     return found
   }
   const chosen = (where: string, group: string) => radios(where).filter(item => item.props.name.endsWith(group) && item.props.checked).map(item => item.props.value)
+  const by = (name: string, value: string) => root.find(item => item.props[name] === value)
+  // The seed has no name of its own on the field.
+  const field = (name: string) => name === 'Seed' ? by('name', 'plan-seed')! : root.find(item => item.tag === 'input' && item.props['aria-label'] === name)!
   return {
-    config, chosen,
+    config, chosen, root, by,
+    type(name: string, value: string) {
+      const input = field(name), event = { type: 'input', currentTarget: Object.assign(input, { value }), target: Object.assign(input, { value, composing: false }) }
+      ;(input.props.onInput ?? input.props['onUpdate:modelValue'])(input.props.onInput ? event : value)
+    },
+    typed: (name: string) => field(name).props.value ?? (field(name) as Item & { value?: string }).value,
     async press(where: string, group: string, value: string | number) {
       const radio = radios(where).find(item => item.props.name.endsWith(group) && item.props.value === value)
       expect(radio, group + ' ' + value).toBeTruthy()
@@ -94,7 +103,88 @@ it('picks no card for a cave or rewards that only the full plan has, and says so
   page.close()
 })
 
-const render = (lang: Lang, config: Config, limit?: number, name = 'Pip') => renderToString(h(SimpleChoice, { lang, config, name, limit }))
+/** Four screens that the player put together in the full plan. */
+function handmade(): Config {
+  const config = defaultConfig()
+  return { ...config, style: 'custom', route: { version: 4, seed: config.route!.seed, screens: 4, picks: [0, 0, 0, 0] }, sections: [
+    { shape: 'rise', difficulty: 'hard', hazard: 'magma' }, { shape: 'dip', difficulty: 'easy', hazard: 'none' },
+    { shape: 'drop', difficulty: 'medium', hazard: 'ice' }, { shape: 'arch', difficulty: 'hard', hazard: 'thorns' },
+  ] }
+}
+
+it('never cuts a cave that the player made: it asks for no length, and brings it back whole', async () => {
+  const page = await both(handmade(), 6), own = page.config.value
+  expect(page.chosen('cards', '-length')).toEqual([])
+  await expect(page.press('cards', '-length', 2)).rejects.toThrow('-length 2')
+  expect(chooseLength(own, 2)).toBe(own)
+  // A card replaces it. Then the length is a question again, and a shorter cave leaves the player's own one alone.
+  await page.press('cards', '-place', 'gentle')
+  expect(page.chosen('cards', '-length')).toEqual([4])
+  await page.press('cards', '-length', 2)
+  await page.press('plan', '-style', 'custom')
+  expect(page.config.value).toEqual(own)
+  // A longer one keeps its length and all of the player's sections.
+  await page.press('cards', '-place', 'random')
+  await page.press('cards', '-length', 6)
+  await page.press('plan', '-style', 'custom')
+  expect(page.config.value.sections).toHaveLength(6)
+  expect(page.config.value.sections!.slice(0, 4)).toEqual(own.sections)
+  page.close()
+})
+
+it('keeps every number that the player typed, also one that isn’t finished', async () => {
+  const start = { ...defaultConfig(), population: 48, generations: 7, route: { version: 4 as const, seed: 4242, screens: 3 } }
+  const page = await both(start, 4)
+  page.type('Pilots per generation', '5')
+  page.type('Seed', '77')
+  await nextTick()
+  for (const [group, value] of [['-place', 'gentle'], ['-length', 2], ['-goal', 'speed']] as const) await page.press('cards', group, value)
+  expect(page.config.value).toMatchObject({ population: 48, generations: 7, style: 'gentle', route: { seed: 4242, screens: 2 } })
+  expect([page.typed('Pilots per generation'), page.typed('Seed')]).toEqual(['5', '77'])
+  page.close()
+})
+
+it('takes back a new seed only until the length has changed', async () => {
+  const page = await both({ ...defaultConfig(), route: { version: 4, seed: 4242, screens: 2 } }, 4)
+  const reroll = async () => { page.by('data-testid', 'route-reroll')!.props.onClick(); await nextTick(); await nextTick() }
+  await reroll()
+  expect(page.by('data-testid', 'route-undo')).toBeTruthy()
+  await page.press('cards', '-goal', 'speed')
+  expect(page.by('data-testid', 'route-undo')).toBeTruthy()
+  // Undo would bring the old length back too.
+  await page.press('cards', '-length', 4)
+  expect(page.by('data-testid', 'route-undo')).toBeUndefined()
+  page.close()
+})
+
+it('gives a card that moves up under the finger no second tap', async () => {
+  const clock = useClock(), config = handmade()
+  config.weights.time = 1.7
+  const page = await both(config, 6)
+  const takes = (detail = 1) => {
+    const click = { detail, preventDefault: vi.fn() }
+    page.root.find(item => /^choice( |$)/.test(String(item.props.class)))!.props.onClickCapture(click)
+    return !click.preventDefault.mock.calls.length
+  }
+  for (const [group, value] of [['-goal', 'speed'], ['-place', 'gentle']] as const) {
+    clock.pass(1000)
+    expect(takes()).toBe(true)
+    await page.press('cards', group, value)
+    clock.pass(300)
+    expect(takes()).toBe(false)
+    // An arrow key moves to the card it means.
+    expect(takes(0)).toBe(true)
+    clock.pass(200)
+    expect(takes()).toBe(true)
+  }
+  // Nothing moved here.
+  await page.press('cards', '-place', 'random')
+  expect(takes()).toBe(true)
+  page.close()
+  clock.restore()
+})
+
+const render = (lang: Lang, config: Config, limit?: number, name = 'Pip', unfinished = false) => renderToString(h(SimpleChoice, { lang, config, name, limit, unfinished }))
 const words = (html: string) => html.replace(/<!--.*?-->/gs, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
 
 it.each([
@@ -113,8 +203,53 @@ it.each([
 })
 
 it.each([
-  ['en', 'Practice gets Pip ready for caves she’s never seen.', 'Practice gets your bot ready', ', locked'],
-  ['fr', 'L’entraînement prépare Pip à des grottes qu’elle n’a jamais vues.', 'L’entraînement prépare votre bot', ', verrouillé'],
+  ['en', 'Cave from the full plan: Custom . Change its length there too. A card replaces it.'],
+  ['fr', 'Grotte choisie dans le plan complet : Sur mesure . Sa longueur s’y règle aussi. Une carte la remplace.'],
+] as const)('names what a card would replace before that card, also for a screen reader, in %s', async (lang, custom) => {
+  const config = handmade()
+  config.weights.time = 1.7
+  const html = await render(lang, config, 6)
+  expect(words(html)).toContain(custom)
+  expect(html.match(/<legend/g)).toHaveLength(2)
+  for (const [group, line] of [['place', 'choice-elsewhere'], ['goal', 'choice-own']] as const) {
+    const cards = [...html.matchAll(new RegExp(`<input[^>]*-${group}"[^>]*>`, 'g'))], text = html.match(new RegExp(`<p id="([^"]+)" class="own" data-testid="${line}"`))!
+    expect(cards).toHaveLength(4)
+    expect(text.index!).toBeLessThan(cards[0].index!)
+    for (const [card] of cards) expect(card.match(/aria-describedby="([^"]+)"/)![1].split(' ')).toContain(text[1])
+  }
+  // Every description is really there.
+  for (const [, ids] of html.matchAll(/aria-describedby="([^"]+)"/g)) for (const id of ids.split(' ')) expect(html).toContain(` id="${id}"`)
+  // With nothing made by hand there's nothing to say, and only the picked goal says what it sets.
+  const plain = await render(lang, defaultConfig(), 6)
+  expect(plain).not.toMatch(/choice-elsewhere|choice-own|class="own"/)
+  expect(plain.match(/<input[^>]*-goal"[^>]*aria-describedby/g)).toHaveLength(1)
+  // A new bot always flies the shortest cave.
+  expect(words(await render(lang, { ...config, ...{ route: { ...config.route!, screens: 2 } } }))).not.toMatch(/length|longueur/)
+})
+
+it('says that a goal also replaces a reward that the player hasn’t finished', async () => {
+  const html = await render('en', defaultConfig(), 2, 'Pip', true)
+  expect(html).toContain('data-testid="choice-own"')
+  // Any goal is a way out, also the one from before.
+  expect(html).not.toMatch(/<input[^>]*-goal"[^>]* checked/)
+})
+
+it('keeps the line about work made by hand in sight while its cards scroll by', () => {
+  expect(readFileSync(new URL('./SimpleChoice.vue', import.meta.url), 'utf8')).toMatch(/\.own \{ position: sticky;/)
+})
+
+it.each([
+  ['en', ['Easy warm-up', 'Start here'], ['Easy warm-up', 'Gates high and low']], ['fr', ['Échauffement facile', 'Débuter ici'], ['Échauffement facile', 'Portes décalées']],
+] as const)('tells only a new player where to start, and names the first flight as the full plan does, in %s', async (lang, first, again) => {
+  const about = (html: string) => [...html.matchAll(/<small[^>]*>([^<]*)/g)].slice(0, 2).map(match => match[1])
+  expect(about(await render(lang, defaultConfig()))).toEqual(first)
+  expect(about(await render(lang, defaultConfig(), 2))).toEqual(again)
+  expect(await renderToString(h(Setup, { modelValue: defaultConfig(), lang, disabled: false }))).toContain(first[0])
+})
+
+it.each([
+  ['en', 'Practice gets Pip ready for brand-new caves.', 'Practice gets your bot ready for brand-new caves.', ', locked'],
+  ['fr', 'L’entraînement prépare Pip à des grottes inédites.', 'L’entraînement prépare votre bot à des grottes inédites.', ', verrouillé'],
 ] as const)('asks a new player two questions and a returning one three in %s', async (lang, why, nameless, locked) => {
   const first = await render(lang, defaultConfig())
   expect(first.match(/<legend/g)).toHaveLength(2)
@@ -172,11 +307,13 @@ it('names the source of each reward in the full plan in both languages', async (
 
 it('makes every length a valid plan and keeps the rest of it', () => {
   for (const style of styles) for (const screens of [2, 4, 6]) {
-    const start = { ...defaultConfig(), style, ...style === 'custom' ? { sections: undefined } : {} }
+    // Its length is part of a custom cave.
+    if (style === 'custom') continue
+    const start = { ...defaultConfig(), style }
     const next = chooseLength(start, screens)
     expect(next.route!.screens).toBe(screens)
     expect(next.route!.seed).toBe(start.route!.seed)
-    if (style !== 'custom') expect(validCourse(next)).toBe(true)
+    expect(validCourse(next)).toBe(true)
   }
   // A single-room save from before scrolling caves has no length.
   const { route: _, ...old } = defaultConfig()

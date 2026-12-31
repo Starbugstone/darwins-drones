@@ -2,7 +2,7 @@ import type { Lang } from '../types'
 
 const en = {
   style: 'Training course',
-  intro: { chamber: 'Start here', starter: 'Warm-up' },
+  intro: { chamber: 'Start here', starter: 'Easy warm-up' },
   gates: {
     bands: 'The bot’s centre must cross each lit checkpoint band in order from left to right, then the finish band.',
     fullHeight: 'The bot can cross at any height, moving right through each checkpoint in order, then the finish.',
@@ -56,7 +56,7 @@ const en = {
   own: 'My own rewards',
   choice: {
     places: {
-      starter: 'Easy warm-up', chamber: 'Start here', gentle: 'Long, soft curves', random: 'Ice, thorns, magma!',
+      chamber: 'Gates high and low', gentle: 'Long, soft curves', random: 'Ice, thorns, magma!',
     },
     sets: {
       balanced: 'Sets the Balanced rewards: finishing counts most.',
@@ -103,7 +103,7 @@ export const labels: Record<Lang, typeof en> = {
   en,
   fr: {
     style: 'Parcours d’entraînement',
-    intro: { chamber: 'Débuter ici', starter: 'Démo facile' },
+    intro: { chamber: 'Débuter ici', starter: 'Échauffement facile' },
     gates: {
       bands: 'Le centre du bot doit traverser les bandes lumineuses de gauche à droite, à chaque point de contrôle dans l’ordre puis à l’arrivée.',
       fullHeight: 'Le bot franchit les points de contrôle dans l’ordre puis l’arrivée vers la droite, à n’importe quelle hauteur.',
@@ -156,7 +156,7 @@ export const labels: Record<Lang, typeof en> = {
     own: 'Mes propres récompenses',
     choice: {
       places: {
-        starter: 'Échauffement facile', chamber: 'Débuter ici', gentle: 'Longues courbes', random: 'Glace, épines, magma',
+        chamber: 'Portes décalées', gentle: 'Longues courbes', random: 'Glace, épines, magma',
       },
       sets: {
         balanced: 'Applique le profil Équilibre : l’arrivée compte le plus.',

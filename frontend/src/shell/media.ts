@@ -35,6 +35,32 @@ export function useMoreBelow() {
   return more
 }
 
+/** Whether what stands above and below the choices of a sheet leaves them less than a row or two. This happens on tiny
+ * screens, with large text or when there's a lot to warn about. Then the sheet has to scroll as a whole. */
+export function useCramped(body: Ref<HTMLElement | undefined>) {
+  const cramped = ref(false)
+  watch(body, (element, _, cleanup) => {
+    cramped.value = false
+    const sheet = element?.parentElement
+    if (!element || !sheet || typeof ResizeObserver === 'undefined') return
+    const update = () => {
+      // Neither changes with the answer. A screen held sideways gives the sheet a fixed height, and no other limit.
+      const tallest = parseFloat(getComputedStyle(sheet).maxHeight) || sheet.clientHeight
+      const others = [...sheet.children].reduce((sum, part) => part === element ? sum : sum + (part as HTMLElement).offsetHeight, 0)
+      const least = 7 * parseFloat(getComputedStyle(document.documentElement).fontSize)
+      cramped.value = tallest - others < Math.min(least, element.scrollHeight)
+    }
+    const observer = new ResizeObserver(update)
+    for (const part of [sheet, ...sheet.children, ...element.children]) observer.observe(part)
+    addEventListener('resize', update)
+    cleanup(() => {
+      observer.disconnect()
+      removeEventListener('resize', update)
+    })
+  }, { flush: 'post' })
+  return cramped
+}
+
 /** Whether a scrolling box has more below than it shows. */
 export function useMoreInside(box: Ref<HTMLElement | undefined>) {
   const more = ref(false)

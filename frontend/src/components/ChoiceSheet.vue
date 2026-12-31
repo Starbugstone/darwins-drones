@@ -37,7 +37,7 @@ const t = computed(() => props.lang === 'fr' ? {
 <template>
   <Sheet :open :title="returning ? t.again : t.first" :lang opener="open-plan" @close="emit('close')">
     <SaveNotice :lang data-testid="sheet-save-notice" class="edge" @open-bot="emit('openBot')" />
-    <SimpleChoice :config :lang :disabled :name="session.name" :limit="returning ? session.maxScreens : undefined"
+    <SimpleChoice :config :lang :disabled :unfinished="invalidRewards" :name="session.name" :limit="returning ? session.maxScreens : undefined"
       @place="emit('place', $event)" @goal="emit('goal', $event)" @length="emit('length', $event)" />
     <template #foot>
       <p v-if="next" :id="noticeId" class="price" data-testid="next-level-notice" aria-live="polite" aria-atomic="true">

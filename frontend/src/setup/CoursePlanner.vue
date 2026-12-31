@@ -37,6 +37,8 @@ watch(() => props.route.seed, seed => {
   if (previous.value?.route.seed !== seed) selected.value = 0
   if (previous.value?.replacedBy !== seed) previous.value = undefined
 })
+// The simple choice can change the length too. Undo would bring the old one back.
+watch(() => props.route.screens, () => { previous.value = undefined })
 watch(() => !!props.sections, () => {
   selected.value = 0
   previous.value = undefined

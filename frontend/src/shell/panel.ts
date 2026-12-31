@@ -29,7 +29,8 @@ export function usePanel(compact: Ref<boolean>) {
   watch(() => [route.name, asked.value, compact.value] as const, ([name, panel, small]) => {
     // On a small screen the way back leads to the cave, never into a sheet over it.
     if (small) remembered.value = undefined
-    else if (name === 'training') remembered.value = panels.find(item => item === panel)
+    // A large screen has the plan itself in the place of the simple choice.
+    else if (name === 'training') remembered.value = panel === 'choose' ? 'plan' : panels.find(item => item === panel)
   }, { immediate: true })
 
   const at = (panel?: SheetName): RouteLocationRaw => {
@@ -69,12 +70,13 @@ export function usePanel(compact: Ref<boolean>) {
   }
   /** What Training shows beside or over its cave, also while another page is open. */
   const panel = computed(() => compact.value ? route.name === 'training' ? asked.value : undefined : remembered.value)
+  /** Leads back to the cave. The full plan can lie over the simple choice, and a step back can already be on its way. */
+  async function clear() {
+    for (let i = 0; i < 2 && compact.value && asked.value; i++) await hide()
+  }
   /** News on Training's calm screen goes before any sheet over it. A panel beside the cave hides nothing. */
   function clearFor(news: () => boolean) {
-    watch(news, async now => {
-      // The full plan can lie over the simple choice.
-      for (let i = 0; now && i < 2 && compact.value && panel.value; i++) await hide()
-    })
+    watch(news, now => { if (now && panel.value) void clear() })
   }
   const menu = computed(() => compact.value && asked.value === 'menu'), settled = useSettled(() => 'menu ' + menu.value)
   /** Its button stays in reach beside the sheet. The second tap of a double tap would close it again. */
@@ -82,5 +84,5 @@ export function usePanel(compact: Ref<boolean>) {
     if (!menu.value) await show('menu')
     else if (settled()) await hide()
   }
-  return { panel, clearFor, menu, open: computed(() => compact.value && !!asked.value), overChoice, show, hide, toggleMenu }
+  return { panel, clear, clearFor, menu, open: computed(() => compact.value && !!asked.value), overChoice, show, hide, toggleMenu }
 }

@@ -50,6 +50,35 @@ it.each(rules)('takes the first press on a page that has just opened, by %s rule
   expect(settled()).toBe(false)
 })
 
+it.each(rules)('counts again when other buttons come after a moment without any, by %s rule', async (_, rule) => {
+  // A tap on Train, then a slow storage that says whether the level may start, then Pause. Or Stop, the last save, and Resume this level.
+  for (const check of [100, 300, 420, 499, 800, 5000]) {
+    const { settled, change } = buttons('done', rule), start = performance.now()
+    await change('')
+    clock.to(start + check)
+    await change('running')
+    for (const gap of [0, 100, settling - 1]) {
+      clock.to(start + check + gap)
+      expect(settled(), check + ' + ' + gap).toBe(false)
+    }
+    clock.to(start + check + settling)
+    expect(settled(), String(check)).toBe(true)
+    clock.pass(1000)
+  }
+})
+
+it.each(rules)('doesn’t count again when the same buttons come back, by %s rule', async (_, rule) => {
+  const { settled, change } = buttons('next', rule)
+  // A new name is being saved. That moment itself still counts from the press.
+  await change('')
+  clock.to(1300)
+  await change('next')
+  clock.to(1000 + settling - 1)
+  expect(settled()).toBe(false)
+  clock.to(1000 + settling)
+  expect(settled()).toBe(true)
+})
+
 /** A page that freezes at these times, counted from the moment its buttons change. `to` lets it run until then. The timers
  * that a freeze has held up run as soon as it ends, before a press that waited for the same moment or after it. */
 async function page(freezes: [start: number, length: number][], rule = useSurelySettled) {

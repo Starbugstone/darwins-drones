@@ -194,12 +194,16 @@ a { color: inherit; }
 /* What the choice above leads to. It never scrolls out of sight. */
 .sheet-body:has(+ .sheet-foot) { padding-bottom: .5rem; }
 .sheet-foot { position: relative; flex: none; display: grid; gap: .5rem; padding: .6rem 1rem calc(.5rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--edge); }
-/* The choices go on under it. A fade and an arrow say so. */
-.sheet-foot.more::before { content: ''; position: absolute; inset: auto 0 100%; height: 2rem; background: linear-gradient(transparent, var(--deck)); pointer-events: none; }
-.sheet-foot.more::after {
-  content: ''; position: absolute; bottom: calc(100% + .5rem); right: 1.1rem; width: .6rem; height: .6rem;
-  border: solid var(--cyan); border-width: 0 3px 3px 0; transform: rotate(45deg); pointer-events: none;
-}
+/* The choices go on under it. A shadow and an arrow on its edge say so, and the arrow lies between the cards. */
+.sheet-foot.more { box-shadow: 0 -.9rem .9rem -.3rem var(--deck); }
+.sheet-foot.more::before, .sheet-foot.more::after { content: ''; position: absolute; pointer-events: none; }
+.sheet-foot.more::before { top: -.8rem; left: calc(50% - .6rem); width: 1.2rem; height: 1.2rem; border-radius: 50%; background: var(--deck); box-shadow: 0 0 0 1px var(--edge); }
+.sheet-foot.more::after, .sheet.whole.more::after { width: .6rem; height: .6rem; border: solid var(--cyan); border-width: 0 3px 3px 0; transform: rotate(45deg); }
+.sheet-foot.more::after { top: -.6rem; left: calc(50% - .3rem); }
+/* Too little room for the choices between the two. Everything scrolls, and what the choice leads to comes last. */
+.sheet.whole { --stick: 0; overflow: auto; overscroll-behavior: contain; }
+.sheet.whole .sheet-body { flex: none; overflow: visible; }
+.sheet.whole.more::after { content: ''; position: sticky; z-index: 2; bottom: .7rem; flex: none; align-self: center; margin-top: -.6rem; pointer-events: none; }
 .sheet h3 { margin: 1.1rem 0 .5rem; font: italic 900 1.12rem/1.2 var(--display); }
 /* The page under a sheet stays where it is. */
 :root:has(.sheet-shade) { overflow: hidden; }

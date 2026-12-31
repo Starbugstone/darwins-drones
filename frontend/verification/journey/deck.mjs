@@ -22,9 +22,10 @@ const doors = { plan: '#open-plan', choose: '#open-plan', results: '#open-result
 export const settled = () => new Promise(done => setTimeout(done, 600))
 
 /** Presses a button that starts a level, until `done`. On a slow page even a press after that wait can come too early. The
- * button then blinks, and only then this presses again, as a player would. Gives the number of extra presses. */
+ * button then blinks, and only then this presses again, as a player would. Nobody presses more than three times, or waits
+ * longer than ten seconds. Gives the number of extra presses. */
 export async function insist(target, press, done) {
-  const button = await target.elementHandle(), until = performance.now() + 20_000
+  const button = await target.elementHandle(), until = performance.now() + 10_000
   await button.evaluate(el => {
     const { animate } = Element.prototype
     el.blinks = 0
@@ -41,10 +42,23 @@ export async function insist(target, press, done) {
     // The second tap of a double tap can have started the level all the same.
     if (await done() || !await button.isVisible() || !await button.isEnabled()) continue
     seen = blinks
-    again++
+    assert(++again <= 2, 'The button still took no press the third time')
     await press()
   }
   return again
+}
+
+/** Waits until Train takes a tap, which can be later than `settled` on a slow page. Then a tap that starts nothing is a
+ * fault. A mouse button that goes down in the same place asks without pressing anything. */
+export async function ripe(target) {
+  await target.evaluate(async button => {
+    const until = performance.now() + 5000, { left, top, width, height } = button.getBoundingClientRect()
+    const place = { bubbles: true, cancelable: true, detail: 1, clientX: left + width / 2, clientY: top + height / 2 }
+    while (!button.dispatchEvent(new MouseEvent('mousedown', place))) {
+      if (performance.now() > until) throw Error('The button took no tap for five seconds')
+      await new Promise(next => setTimeout(next, 50))
+    }
+  })
 }
 
 /** Closes every sheet over the cave. Escape works from the first moment. */
@@ -386,6 +400,36 @@ export async function focusInView(page, run) {
   run.focusInView = { checked, hidden }
   assert.deepEqual(hidden, [], 'The keyboard focus stops behind the buttons, or moves the picture in the cave')
   assert(checked >= 12, 'Too few stops above the buttons: ' + checked)
+}
+
+/** With larger text on the smallest screens, every card of the simple choice and the buttons under it can still be scrolled
+ * into view as a whole, and pressed there. */
+export async function cardsInView(page, run) {
+  const viewport = page.viewportSize(), hidden = []
+  const larger = on => page.evaluate(on => document.documentElement.toggleAttribute('data-large', on), on)
+  let checked = 0
+  try {
+    await larger(true)
+    for (const [width, height] of [[320, 568], [568, 320], [667, 375]]) {
+      await resize(page, { width, height })
+      // The sheet measures itself after the page has its new size.
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
+      const seen = await sheet(page).evaluate(sheet => [...sheet.querySelectorAll('label:has(input), .sheet-foot button')].map(card => {
+        card.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+        const { left, top, right, bottom } = card.getBoundingClientRect(), box = card.closest('.sheet-foot, .sheet-body').getBoundingClientRect(), whole = sheet.getBoundingClientRect()
+        const over = [[(left + right) / 2, top + 6], [(left + right) / 2, (top + bottom) / 2], [(left + right) / 2, bottom - 6]].map(place => document.elementFromPoint(...place))
+        return { card: card.innerText.trim(), fits: over.every(part => card.contains(part)) && Math.max(box.top, whole.top) <= top + 1 && bottom <= Math.min(box.bottom, whole.bottom, innerHeight) + 1 }
+      }))
+      checked += seen.length
+      hidden.push(...seen.filter(({ fits }) => !fits).map(({ card }) => ({ width, height, card })))
+    }
+  } finally {
+    await larger(false)
+    await resize(page, viewport)
+  }
+  await sheet(page).locator('.sheet-body').evaluate(body => { body.scrollTop = body.parentElement.scrollTop = 0 })
+  run.cardsInView = { checked, hidden }
+  assert.deepEqual(hidden, [], 'A card of the choice can’t be seen as a whole')
 }
 
 // The choice, the full plan, Results and the flight options open right under the finger. The second tap of a double tap must

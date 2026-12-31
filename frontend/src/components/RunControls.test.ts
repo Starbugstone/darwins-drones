@@ -579,6 +579,77 @@ it.each(['Stop', 'Resume', 'Pause training'])('takes %s after half a second, als
   page.close()
 })
 
+const slot = (status: 'occupied' | 'checking') => ({ status, choices: [], archived: 0, memoryOnly: false })
+it.each([100, 300, 420, 499, 800])('pauses nothing with the second tap on Train when the storage takes %i ms', async check => {
+  const session = selectBot(true), pause = session.pause = vi.fn(), { memory } = session
+  session.memory = { ...memory, guest: slot('occupied') }
+  session.phase = 'done'
+  const page = await pressable(true)
+  // Train is in the choice over these buttons. The save is checked, and only then the level runs.
+  page.clock.to(2000)
+  session.memory = { ...memory, guest: slot('checking') }
+  await nextTick()
+  page.clock.to(2000 + check)
+  session.memory = { ...memory, guest: slot('occupied') }
+  session.phase = 'running'
+  await nextTick()
+  for (const gap of [20, 200, 499]) await page.press('Pause training', 2000 + check + gap)
+  expect(pause).not.toHaveBeenCalled()
+  await page.press('Pause training', 2000 + check + 500)
+  expect(pause).toHaveBeenCalledTimes(1)
+  page.close()
+})
+
+it.each([true, false])('starts nothing with the second tap on Stop when the last save takes its time, on a phone: %s', async compact => {
+  for (const wait of [100, 420, 800]) for (const [name, done] of [['Resume this level', false], ['Next level', true]] as const) {
+    setActivePinia(createPinia())
+    const session = selectBot(done), start = session.start = vi.fn(), { memory } = session
+    session.memory = { ...memory, status: 'saving', saving: true, pending: true, guest: slot('occupied') }
+    session.phase = 'paused'
+    const page = await pressable(compact)
+    await page.press('Stop', 2000)
+    expect(session.phase).toBe('cancelled')
+    page.clock.to(2000 + wait)
+    session.memory = { ...memory, guest: slot('occupied') }
+    await nextTick()
+    if (compact && done) {
+      // A phone only asks, so this one could be pressed all the time. No other button came with the save.
+      await page.press(name, Math.max(2500, 2000 + wait + 50))
+      expect(page.choose, name + ' ' + wait).toHaveBeenCalledTimes(1)
+      page.close()
+      continue
+    }
+    // Only now the buttons have their final places.
+    await page.press(name, 2000 + wait + 50)
+    await page.press(name, 2000 + wait + 480)
+    for (const act of [page.recover, page.choose, start]) expect(act, name + ' ' + wait).not.toHaveBeenCalled()
+    expect(page.blinks).toHaveBeenCalledTimes(2)
+    await page.press(name, 2000 + wait + 560)
+    expect([page.recover, page.choose, start].reduce((sum, act) => sum + act.mock.calls.length, 0), name + ' ' + wait).toBe(1)
+    page.close()
+  }
+})
+
+it('asks about the next level on a phone only when the bot can fly and nothing in its plan is unfinished', async () => {
+  const session = selectBot(true), { memory } = session
+  session.phase = 'done'
+  const off = async (props: { pendingSetup?: 'seed'; invalidRewards?: boolean } = {}) => {
+    const html = await renderToString(h(RunControls, { lang: 'en', config: session.config, comparing: false, compact: true, ...props }))
+    return html.match(/<button[^>]*data-testid="training-action"[^>]*>/)![0].includes(' disabled')
+  }
+  expect(await off()).toBe(false)
+  // A save on its way holds back Train, not the question.
+  session.memory = { ...memory, status: 'saving', pending: true }
+  expect(await off()).toBe(false)
+  session.memory = memory
+  expect(await off({ pendingSetup: 'seed' })).toBe(true)
+  expect(await off({ invalidRewards: true })).toBe(true)
+  // The engine refuses this save, so no level can build on it.
+  session.phase = 'failed'
+  session.error = 'incompatible Pip checkpoint rules'
+  expect(await off()).toBe(true)
+})
+
 it('takes Pause right after a new bot is saved for the first time', async () => {
   const session = selectBot(false), pause = session.pause = vi.fn(), selected = session.memory.selected
   const memory = (status: 'empty' | 'occupied') => { session.memory = { ...session.memory, guest: { status, choices: [], archived: 0, memoryOnly: false }, selected: status === 'empty' ? undefined : selected } as never }

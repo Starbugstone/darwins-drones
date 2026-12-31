@@ -114,8 +114,8 @@ const action = computed(() => !session.active && session.memory.selected ? 'next
 const nextLevel = useNextLevel(() => props.lang)
 // On a small screen Next level asks where to first. The question says what it replaces, so nothing is repeated here.
 const asks = computed(() => !!props.compact && action.value === 'next')
-// Asking needs nothing but a sound plan. Only the answer has to wait for a save.
-const waiting = computed(() => asks.value ? nameless.value || !!props.pendingSetup || !!props.invalidRewards : blocked.value)
+// Asking needs nothing but a bot that can fly and a sound plan. Only the answer has to wait for a save.
+const waiting = computed(() => asks.value ? !session.available || !!props.pendingSetup || !!props.invalidRewards : blocked.value)
 const quiet = computed(() => asks.value && !!nextLevel.value?.settled)
 // The first tap of all. The button itself says what it does, so the title stays out of sight.
 const first = computed(() => session.phase === 'ready' && !session.memory.selected)
@@ -139,8 +139,9 @@ const progress = computed(() => Math.min(total.value, completed.value + measured
 
 // Next level, Resume this level and Stop can appear right where the player has just tapped. A level that was stopped can be
 // resumed. But a new one replaces the pilots for good, and a resumed one replaces the rewards that were set for the next.
-// The first save fills the bot's slot while it trains. That moves no button.
-const layout = () => session.active || session.canStart || slot.value === 'blocked'
+// The first save fills the bot's slot while it trains. That moves no button. On a phone Next level can be pressed while a save
+// is on its way, so its place counts from the start.
+const layout = () => session.active || session.canStart || slot.value === 'blocked' || asks.value && session.available
   ? [session.active || slot.value, session.phase, offered.value, offerComparison.value, interrupted.value].join() : ''
 const settled = useSettled(layout), sure = useSurelySettled(layout), ready = () => session.active ? settled() : sure()
 /** Whether a press may start a level. After one that came too early the button blinks, so the player knows to press again. */

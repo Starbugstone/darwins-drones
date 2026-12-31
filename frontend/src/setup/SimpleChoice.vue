@@ -7,52 +7,62 @@ import { isEdited, presets } from './config'
 import { maxScreens, minScreens, nextUnlock } from './course'
 import { labels } from './labels'
 import { places, type Place } from './places'
+import { useSettled } from '../shell/settled'
 
-/** Two questions instead of the full plan. Each card only sets values that the plan has too. */
+/** Two questions instead of the full plan. Each card only sets values that the plan has too. What the player made by hand
+ * there is named above the cards that would replace it, and stays in sight for as long as they do. */
 const props = defineProps<{
   config: Config; lang: Lang; name: string; disabled?: boolean
+  /** A reward that the player typed can't be used. It isn't in the plan yet, but a card replaces it too. */
+  unfinished?: boolean
   /** The most screens this bot may fly. Without it, the bot is new and always flies the shortest cave. */
   limit?: number
 }>()
 const emit = defineEmits<{ place: [style: Place]; goal: [preset: Config['preset']]; length: [screens: number] }>()
 const id = useId()
 const copy = computed(() => labels[props.lang])
-const own = computed(() => isEdited(props.config))
+const own = computed(() => props.unfinished || isEdited(props.config))
 const elsewhere = computed(() => !(props.config.style in places))
+// The length of a cave made by hand is part of the work. Fewer screens would cut it.
+const handmade = computed(() => props.config.style === 'custom')
 const lengths = Array.from({ length: maxScreens - minScreens + 1 }, (_, i) => minScreens + i)
+// A card can take such a line away, and another card moves up under the finger. Keys don't press a place.
+const still = useSettled(() => 'choice ' + [own.value, elsewhere.value, handmade.value])
+// Only a new player still has to start somewhere.
+const about = computed(() => ({ ...copy.value.choice.places, starter: copy.value.intro.starter, ...!props.limit && { chamber: copy.value.intro.chamber } }))
 const t = computed(() => props.lang === 'fr' ? {
-  why: ['L’entraînement prépare', 'à des grottes qu’elle n’a jamais vues.'], someone: 'votre bot',
+  why: ['L’entraînement prépare', 'à des grottes inédites.'], someone: 'votre bot',
   where: 'Où ?', goal: 'Qu’est-ce qui compte le plus ?', long: 'Combien d’écrans ?', screens: 'écrans', locked: 'verrouillé',
   more: 'La longueur suivante s’ouvre à', generations: 'générations.',
-  elsewhere: 'Grotte choisie dans le plan complet :', replace: 'Une carte la remplace.',
+  elsewhere: 'Grotte choisie dans le plan complet :', there: 'Sa longueur s’y règle aussi.', replace: 'Une carte la remplace.',
   own: 'Vous avez réglé vos propres récompenses. Une carte les remplace.',
 } : {
-  why: ['Practice gets', 'ready for caves she’s never seen.'], someone: 'your bot',
+  why: ['Practice gets', 'ready for brand-new caves.'], someone: 'your bot',
   where: 'Where?', goal: 'What matters most?', long: 'How many screens long?', screens: 'screens', locked: 'locked',
   more: 'The next length opens at', generations: 'generations.',
-  elsewhere: 'Cave from the full plan:', replace: 'A card replaces it.',
+  elsewhere: 'Cave from the full plan:', there: 'Change its length there too.', replace: 'A card replaces it.',
   own: 'You set your own rewards. A card replaces them.',
 })
 </script>
 
 <template>
-  <div class="choice" :class="{ again: limit }">
+  <div class="choice" :class="{ again: limit }" @click.capture="$event.detail && !still() && $event.preventDefault()">
     <p v-if="!limit" class="why">{{ t.why[0] }} <bdi>{{ name || t.someone }}</bdi> {{ t.why[1] }}</p>
     <fieldset :disabled>
       <!-- For a returning player the title of the sheet is this question. -->
       <legend :class="{ unseen: limit }">{{ t.where }}</legend>
+      <p v-if="elsewhere" :id="id + '-elsewhere'" class="own" data-testid="choice-elsewhere">{{ t.elsewhere }} <b>{{ copy.styles[config.style].name }}</b>. {{ handmade && limit ? t.there + ' ' + t.replace : t.replace }}</p>
       <div class="cards">
         <label v-for="(picture, place) in places" :key="place" class="card place">
           <input type="radio" :name="id + '-place'" :value="place" :checked="config.style === place"
-            :aria-label="copy.styles[place].name" :aria-describedby="id + '-' + place" @change="emit('place', place)">
+            :aria-label="copy.styles[place].name" :aria-describedby="id + '-' + place + (elsewhere ? ' ' + id + '-elsewhere' : '')" @change="emit('place', place)">
           <img :src="picture" alt="" width="420" height="200">
-          <span>{{ copy.styles[place].name }}<small :id="id + '-' + place">{{ copy.choice.places[place] }}</small></span>
+          <span>{{ copy.styles[place].name }}<small :id="id + '-' + place">{{ about[place] }}</small></span>
           <Icon v-if="config.style === place" class="picked" name="check" />
         </label>
       </div>
-      <p v-if="elsewhere" class="own" data-testid="choice-elsewhere">{{ t.elsewhere }} <b>{{ copy.styles[config.style].name }}</b>. {{ t.replace }}</p>
     </fieldset>
-    <fieldset v-if="limit && config.route" :disabled>
+    <fieldset v-if="limit && config.route && !handmade" :disabled>
       <legend>{{ t.long }}</legend>
       <div class="lengths">
         <label v-for="n in lengths" :key="n" class="card length">
@@ -65,10 +75,11 @@ const t = computed(() => props.lang === 'fr' ? {
     </fieldset>
     <fieldset :disabled>
       <legend>{{ t.goal }}</legend>
+      <p v-if="own" :id="id + '-own'" class="own" data-testid="choice-own">{{ t.own }}</p>
       <div class="cards goals">
         <label v-for="preset in presets" :key="preset" class="card goal">
           <input type="radio" :name="id + '-goal'" :value="preset" :checked="!own && config.preset === preset"
-            :aria-describedby="!own && config.preset === preset ? id + '-sets' : undefined" @change="emit('goal', preset)">
+            :aria-describedby="own ? id + '-own' : config.preset === preset ? id + '-sets' : undefined" @change="emit('goal', preset)">
           <MarkIcon v-if="preset === 'balanced'" kind="finish" />
           <MarkIcon v-else-if="preset === 'precision'" kind="checkpoint" :number="1" />
           <svg v-else-if="preset === 'speed'" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.2 1 3.4 9.2h4L6.2 15l6.4-8.6h-4z" fill="#ffc95c" /></svg>
@@ -76,7 +87,7 @@ const t = computed(() => props.lang === 'fr' ? {
           <span>{{ copy.goals[preset] }}</span>
         </label>
       </div>
-      <p :id="id + '-sets'" aria-live="polite" :class="{ own }" data-testid="choice-sets">{{ own ? t.own : copy.choice.sets[config.preset] }}</p>
+      <p :id="id + '-sets'" aria-live="polite" data-testid="choice-sets">{{ own ? '' : copy.choice.sets[config.preset] }}</p>
     </fieldset>
   </div>
 </template>
@@ -89,7 +100,9 @@ legend { padding: 0; margin: 0 0 .45rem; font: italic 900 1.12rem/1.2 var(--disp
 p { margin: .4rem 0 0; color: var(--muted); font-size: .84rem; line-height: 1.4; text-wrap: pretty; }
 .why { margin: 0; }
 .unseen { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
-.own { color: var(--amber); }
+p:empty { margin: 0; }
+/* What a card would replace. It stays at the top while its cards scroll by, so none can be tapped without it in sight. */
+.own { position: sticky; z-index: 1; top: var(--stick, -.3rem); margin: 0; padding: .3rem 0 .5rem; color: var(--amber); background: var(--deck); }
 .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
 .card {
   position: relative; display: block; min-width: 0; overflow: hidden; border: 2px solid var(--edge); border-radius: .7rem; background: #0a1730;
@@ -100,7 +113,7 @@ p { margin: .4rem 0 0; color: var(--muted); font-size: .84rem; line-height: 1.4;
 .card:has(:focus-visible) { outline: 3px solid white; outline-offset: 2px; }
 .card:has(:disabled) { opacity: .6; cursor: default; }
 /* The whole card is the radio button. */
-input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; scroll-margin-top: 4rem; }
 img { display: block; width: 100%; height: 3.7rem; object-fit: cover; object-position: 50% 60%; }
 .again img { height: 2rem; }
 .place > span { display: block; padding: .3rem .5rem .4rem; }

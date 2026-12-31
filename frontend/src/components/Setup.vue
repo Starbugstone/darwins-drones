@@ -36,7 +36,10 @@ watch(() => course.value.route?.seed, () => { draft.value = undefined })
 
 function selectStyle(style: Config['style']) {
   if (course.value.style === 'custom') draft.value = course.value
-  update(chooseCourse(course.value, style, draft.value?.sections, draft.value?.route?.picks))
+  const { route } = course.value, own = draft.value
+  // Another cave can have been made shorter since. The player's own one comes back whole.
+  const back = style === 'custom' && route && own?.route && own.route.screens > route.screens ? { ...course.value, route: { ...route, screens: own.route.screens } } : course.value
+  update(chooseCourse(back, style, own?.sections, own?.route?.picks))
 }
 
 function selectLength(screens: number) {

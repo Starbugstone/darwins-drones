@@ -10,7 +10,7 @@ import { memoryCells } from '../../src/brain-data/shape.ts'
 import { makeClip } from '../../src/sound/clips.ts'
 import { emptyBrain, inspectBrain, offsets } from './brain.mjs'
 import {
-  choice, closePanel, compact, controlsFit, deck, doubleTaps, flightOptions, focusInView, generation, insist, landing, panel as openPanel, record, resize, revertDraft, rows, settled,
+  cardsInView, choice, closePanel, compact, controlsFit, deck, doubleTaps, flightOptions, focusInView, generation, insist, landing, panel as openPanel, record, resize, revertDraft, ripe, rows, settled,
   visibleCount as visible,
 } from './deck.mjs'
 import {
@@ -176,12 +176,15 @@ async function start(page, run, pilots, rounds, { resume = false, screens = 2 } 
     label = run.fr ? 'Entraîner' : 'Train'
     assert(await trigger.and(button(page, label)).isEnabled(), 'Expected ' + label)
     await settled()
+    await ripe(trigger)
   }
   const started = performance.now()
   let worker
   page.once('worker', thread => { worker = thread })
-  again += await insist(trigger, () => asks ? doubleTap(page, trigger) : trigger.press('Enter'), () => worker)
+  const extra = await insist(trigger, () => asks ? doubleTap(page, trigger) : trigger.press('Enter'), () => worker)
+  again += extra
   if (asks) {
+    assert.equal(extra, 0, 'The first tap on Train did nothing')
     await page.locator('.sheet:visible').waitFor({ state: 'hidden' })
     assert.equal(new URL(page.url()).hash, '#/', 'Train left a sheet behind')
     assert.equal(await page.getByTestId('dock').getAttribute('data-phase'), 'running', 'The second tap on Train did something else')
@@ -224,10 +227,32 @@ async function sameChoices(page, run) {
   const seen = { place: await checked(sheet, 'place'), goal: await checked(sheet, 'goal'), length: await checked(sheet, 'length') }
   const [style, preset, modified] = [await checked(plan, 'style'), await checked(plan, 'preset'), await plan.locator('.origin[data-by=player]').count()]
   // A cave or rewards that only the full plan has leave their question without an answer, and the sheet says so.
-  const custom = !['starter', 'chamber', 'gentle', 'random'].includes(style[0])
-  assert.deepEqual(seen, { place: custom ? [] : style, goal: modified ? [] : preset, length: [String(await selectedLength(page))] }, 'The choice differs from the full plan')
-  assert.equal(await sheet.getByTestId('choice-elsewhere').count(), Number(custom))
-  assert.equal((await sheet.getByTestId('choice-sets').innerText()).includes(run.fr ? 'vos propres récompenses' : 'your own rewards'), !!modified)
+  const elsewhere = !['starter', 'chamber', 'gentle', 'random'].includes(style[0])
+  // The length of a custom cave is part of its sections, so only the full plan changes it.
+  const length = style[0] === 'custom' ? [] : [String(await selectedLength(page))]
+  assert.deepEqual(seen, { place: elsewhere ? [] : style, goal: modified ? [] : preset, length }, 'The choice differs from the full plan')
+  assert.equal(await sheet.getByTestId('choice-elsewhere').count(), Number(elsewhere))
+  const own = await sheet.getByTestId('choice-own').allInnerTexts()
+  assert.deepEqual(own.map(text => text.includes(run.fr ? 'vos propres récompenses' : 'your own rewards')), modified ? [true] : [])
+  // What a card would replace is in sight for as long as any part of that card is.
+  seen.unwarned = await sheet.evaluate(sheet => {
+    const box = sheet.classList.contains('whole') ? sheet : sheet.querySelector('.sheet-body'), found = []
+    const { top } = box.getBoundingClientRect(), bottom = () => Math.min(box.getBoundingClientRect().bottom, box === sheet ? innerHeight : sheet.querySelector('.sheet-foot').getBoundingClientRect().top)
+    for (const [line, cards] of [['choice-elsewhere', '.place'], ['choice-own', '.goal']]) {
+      const text = sheet.querySelector(`[data-testid=${line}]`)
+      if (text) for (let y = 0; y <= box.scrollHeight - box.clientHeight; y += 8) {
+        box.scrollTop = y
+        const at = text.getBoundingClientRect(), over = document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2)
+        if (at.top >= top - 1 && at.bottom <= bottom() + 1 && text.contains(over)) continue
+        const open = [...sheet.querySelectorAll(cards)].map(card => card.getBoundingClientRect()).some(card => Math.min(card.bottom, bottom()) - Math.max(card.top, at.bottom, top) > 2)
+        if (open) found.push([line, y])
+      }
+    }
+    box.scrollTop = 0
+    return found
+  })
+  assert.deepEqual(seen.unwarned, [], 'A card can be tapped while what it replaces is out of sight')
+  if (!run.choices) await cardsInView(page, run)
   ;(run.choices ??= []).push(seen)
   return sheet
 }

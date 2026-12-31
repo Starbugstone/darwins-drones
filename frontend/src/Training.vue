@@ -157,7 +157,7 @@ const tags = computed(() => replayTags({
   inherited: session.origin > 0, earlierReplay: earlierReplay.value, replayGeneration: replayGeneration.value,
 }, copy[props.lang]))
 // The panel stands beside the cave on a large screen and opens as a sheet over it on a small one.
-const { panel, open: covered, overChoice, clearFor, show, hide } = usePanel(compact)
+const { panel, open: covered, overChoice, clear, clearFor, show, hide } = usePanel(compact)
 // Nothing can train until the player picks a bot or the saves can be read.
 const guest = useGuestView()
 const choosing = computed(() => guest.status === 'choose' || guest.status === 'blocked')
@@ -180,9 +180,11 @@ const botPanel = ref<InstanceType<typeof BotMemory>>()
 const panelTitle = ref<HTMLElement>()
 const { guard, settled } = useSheet(() => compact.value && !!shownPanel.value, panelTitle, () => shownPanel.value === 'bot' ? 'open-menu' : 'open-' + shownPanel.value)
 watch(shownPanel, () => panelBody.value?.scrollTo(0, 0), { flush: 'post' })
-// Before a level, a small screen asks two questions and keeps the full plan behind them. A running plan can only be read.
-const asking = computed(() => compact.value && panel.value === 'choose' && !session.active)
-watch(() => compact.value && panel.value === 'choose' && session.active, stale => { if (stale) void hide() })
+// Before a level, a small screen asks two questions and keeps the full plan behind them. A running plan can only be read, and
+// without a bot that can fly there is nothing to ask. Back, a link or another tab can still lead here then.
+const canAsk = computed(() => !session.active && !choosing.value && !session.incompatibleSave)
+const asking = computed(() => compact.value && panel.value === 'choose' && canAsk.value)
+watch(() => compact.value && panel.value === 'choose' && !canAsk.value, stale => { if (stale) void clear() })
 // Closing the full plan leads back to the choice, onto the button that opened it.
 watch(panel, async (now, before) => {
   if (now !== 'choose' || before !== 'plan') return
@@ -190,7 +192,7 @@ watch(panel, async (now, before) => {
   document.getElementById('open-full-plan')?.focus({ preventScroll: true })
 })
 async function openPanel(next: Panel) {
-  if (compact.value) return show(next === 'plan' && !session.active && !choosing.value ? 'choose' : next)
+  if (compact.value) return show(next === 'plan' && canAsk.value ? 'choose' : next)
   if (panel.value === next) return closePanel()
   await show(next)
   await nextTick()
@@ -224,10 +226,13 @@ async function moveTab(step: number) {
   await nextTick()
   panelRoot.value?.querySelector<HTMLElement>('[role=tab][aria-selected=true]')?.focus()
 }
-// The sheet goes first, so the flight is in view when training starts.
+// The save is checked first. Until the level runs, the sheet keeps a second tap away from the buttons under it.
 async function train() {
-  await hide()
   await controls.value?.start()
+  if (!session.active) return
+  await clear()
+  await nextTick()
+  controls.value?.focus()
 }
 async function fix(kind: 'setup' | 'rewards') {
   await show('plan')

@@ -196,6 +196,34 @@ it('closes the choice too when news on the calm screen needs its room', async ()
   await vi.waitFor(() => expect(entries()).toEqual(['/']))
 })
 
+it('closes every sheet for the logo, whatever lies over what, also while one is on its way', async () => {
+  const { sheet, entries, router } = await setup(true)
+  await router.push('/workshop')
+  await router.push('/')
+  for (const others of [[], ['plan'], ['bot', 'results']] as const) {
+    await sheet.show('choose')
+    for (const name of others) await sheet.show(name)
+    await Promise.all([sheet.clear(), sheet.clear()])
+    await late()
+    expect(entries()).toEqual(['/', '/workshop', '/'])
+  }
+  await sheet.show('choose')
+  await sheet.show('plan')
+  // The arrow of the full plan is already leading back to the choice.
+  await Promise.all([sheet.hide(), sheet.clear()])
+  await late()
+  expect(entries()).toEqual(['/', '/workshop', '/'])
+})
+
+it('shows the plan beside the cave where a small screen has the simple choice', async () => {
+  // A tablet that is turned, or a link from a phone.
+  const { sheet } = await setup(false, '/?panel=choose')
+  expect(sheet.panel.value).toBe('plan')
+  expect(trainingLink.value.query).toEqual({ panel: 'plan' })
+  await setup(false)
+  expect(trainingLink.value.query).toEqual({})
+})
+
 it('knows a step back that the game takes from one that the player takes', async () => {
   const { sheet, back, router } = await setup(true)
   const steps: boolean[] = []
