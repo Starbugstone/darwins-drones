@@ -213,6 +213,13 @@ final class JobTest extends OnAHost
             self::assertSame([1, "Flights: NOT READY. $why\nNot ready. Do what it says above, then check again."], $check($settings + $open, $around));
         }
 
+        file_put_contents($slow = self::$site.'/node', "#!/bin/bash\nsleep .5\nexec /opt/alt/alt-nodejs24/root/usr/bin/node \"\$@\"\n");
+        chmod($slow, 0755);
+        [$exit, $says] = $check(['NODE_BIN' => $slow], 'php');
+        self::assertSame(0, $exit);
+        self::assertStringContainsString("MB.\n  WARNING: That is slow. They usually take 0.2 seconds, and an official flight should end within one.", $says);
+        self::assertStringEndsWith("\nReady, but ask about the warning first.", $says);
+
         self::aRaceWith(['finish', 'finish']);
         self::assertStringEndsWith("MB.\nReady.", $check($open, 'php')[1], 'They have just come.');
         self::database()->exec("UPDATE upgrades.attempt SET sent_at = UTC_TIMESTAMP() - INTERVAL '1:01' HOUR_MINUTE LIMIT 1");

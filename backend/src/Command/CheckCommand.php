@@ -33,6 +33,8 @@ final class CheckCommand
     /** What a release and the running server need. */
     private const RIGHTS = ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'CREATE', 'ALTER', 'INDEX', 'REFERENCES', 'DROP'];
     private const WARNING = 'WARNING: ';
+    /** Seconds for the three practice flights. Most of that is Node's start, so a single official flight takes about as long. */
+    private const SLOW = .5;
     private const LACKS_RIGHTS = 'The user lacks some rights. In cPanel, tick ALL PRIVILEGES for this user and database.';
 
     /** @param \Closure(): SessionFiles $sessions it can't even start if nobody can make its folder */
@@ -251,6 +253,9 @@ final class CheckCommand
         try {
             ['node' => $node, 'seconds' => $seconds, 'megabytes' => $megabytes] = $this->engine->practice();
             $lines = [\sprintf('ok. Node %s calculates exactly like the game. Three practice flights took %.1f seconds and %d MB.', $node, $seconds, $megabytes)];
+            if ($seconds > self::SLOW) {
+                $lines[] = self::WARNING.'That is slow. They usually take 0.2 seconds, and an official flight should end within one. Check again in a few minutes. If it stays slow, a race has to give each flight more time, so fewer bots fly in a minute.';
+            }
             $works = true;
         } catch (CantFly $failure) {
             $lines = [$failure->getMessage(), ...$open ? [] : ['Nothing needs it until the monthly challenge opens.']];
