@@ -28,7 +28,7 @@ The course's seed never leaves the server, even after the month ends. [What reac
 | Rotation | Open the new course at 00:00 UTC on the first day of each month. Archive the previous standings. |
 | Course | Make the monthly course harder than the toughest training cave and substantially longer than the longest training cave available to any bot. |
 | Practice | Offer unlimited fresh layouts in the player's chosen styles, including caves built section by section. Publish the theme and challenges. Reserve every official seed for competition permanently. |
-| Eligibility | Signed-in account with a verified email, any eligible chassis, new or previously saved pilot. [Guests](project-brief.md#guest-play-and-free-accounts-approved-backlog) can't enter. The player can enter a different pairing on the next attempt. |
+| Eligibility | Signed-in account with a verified email, any eligible chassis, new or previously saved pilot. [Guests](project-brief.md#guest-play-and-free-accounts-approved-backlog) can't enter, and neither can an [admin](project-brief.md#admin-section-approved-backlog), who can see the cave. The player can enter a different pairing on the next attempt. |
 | Attempts | Five per account per UTC day across all pilots and chassis. Rewatching a result costs no attempt. |
 | Saved run | One per account and month. It's the player's only entry in the ranking. After an attempt, the game says whether the bot did better, and [asks before it replaces the saved run](#one-saved-run-per-player). |
 | Simulation | Freeze the pilot weights, chassis specification, engine, rules, course, and environmental events. Reset recurrent memory. Run each entry independently without contact between drones. |
@@ -107,7 +107,7 @@ Practice flights always allow full visualisation. After the month closes, show t
 
 ### What the admin sees
 
-The [admin section](project-brief.md#admin-section-approved-backlog) is the only exception to this boundary. During the month, the admin can watch the [top 10](#the-top-10) and every single bot on the real cave. These answers need the admin role, and have their own list of approved fields. No player's page, export or request can use that list. The seed stays on the server for the admin as well.
+The [admin section](project-brief.md#admin-section-approved-backlog) is the only exception to this boundary. During the month, the admin can watch the [top 10](#the-top-10) and every single bot on the real cave. These answers need the admin role, and have their own list of approved fields. No player's page, export or request can use that list. The seed and the bots' weights stay on the server for the admin as well.
 
 ## Acceptance checks
 
@@ -119,7 +119,7 @@ The [admin section](project-brief.md#admin-section-approved-backlog) is the only
 - The server refuses an entry from a guest or an account without a verified email. It denies a reward when it can't verify the result, whatever the client reports.
 - The sixth submission in a UTC day is refused even when the player switches chassis. The next UTC day restores the allowance.
 - A month rollover archives the best standings, opens the new course, and releases only the appropriate replays. Training saves and pilots survive the change.
-- A player's account, a guest and a blocked admin are refused every admin page and answer. During the month, no player's response contains a field reserved for the admin.
+- A player's account, a guest and a blocked admin are refused every admin page and answer. An admin account is refused every official attempt. During the month, no player's response contains a field reserved for the admin.
 - Once the month has closed, a player without an entry can open its real cave. Before that, the same request is refused.
 - After a better attempt, the saved run changes only once the player agrees. A worse attempt never changes it. A repeated or late answer changes nothing twice.
 - A saved run replays exactly as it flew, also after the game has been updated.

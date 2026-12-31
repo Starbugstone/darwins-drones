@@ -390,6 +390,11 @@ The invitations in **Results**, **Record**, and **Bot** say that accounts aren't
 
 The section needs accounts. The bots area also needs bots saved on the server, and the map needs official entries. A guest's bots exist only in that player's browser, so the admin can't see them.
 
+Decided by the owner:
+
+- **An admin can't compete.** The admin can see the cave, so the server refuses every official attempt from an admin account.
+- **A bot's brain stays private.** The admin sees a bot's look, progress and runs, but never its weights.
+
 Proposed rules for building it:
 
 - **Only the admin gets in.** The server checks the role on every request. No request from a browser can grant it, only a command on the host.
@@ -397,11 +402,6 @@ Proposed rules for building it:
 - **The cave stays secret from players until the month ends.** [Admin answers have their own list of fields](monthly-championship.md#what-the-admin-sees). No player's request can receive an admin answer.
 - **Show no secrets.** Nobody can see a password, not even the admin. Show personal data only where managing an account needs it.
 - **Record every change.** Keep who did what and when. Ask before anything that can't be undone.
-
-Still to decide:
-
-- **May an admin also compete?** An admin knows the cave, so the suggestion is that their own entries never count in the ranking.
-- **May the admin see the weights of a player's bot?** They are private by default. The suggestion is to keep them private, because managing a bot doesn't need them.
 
 ## Garage capacity (approved backlog)
 
