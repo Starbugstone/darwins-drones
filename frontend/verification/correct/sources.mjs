@@ -4,11 +4,12 @@ import { fileURLToPath } from 'node:url'
 
 export const root = fileURLToPath(new URL('../../../', import.meta.url))
 const outputs = new Set(['.git', 'node_modules', 'target', 'generated', 'dist', 'dist-offline'])
+const serverOutputs = new Set(['backend/vendor', 'backend/var'])
 
 // Walk the files instead of asking Git, so an exported source tree gets the same checks.
 function* walk(folder) {
   for (const entry of readdirSync(join(root, folder), { withFileTypes: true })) {
-    if (outputs.has(entry.name)) continue
+    if (outputs.has(entry.name) || serverOutputs.has(folder + entry.name)) continue
     if (entry.isDirectory()) yield* walk(folder + entry.name + '/')
     else if (entry.isFile()) yield folder + entry.name
   }

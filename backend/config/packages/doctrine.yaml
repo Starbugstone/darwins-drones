@@ -1,0 +1,10 @@
+doctrine:
+    dbal:
+        # Not env(resolve:...), which would read an encoded % in the password as a parameter.
+        url: '%env(DATABASE_URL)%'
+        server_version: 10.11.14-MariaDB
+        charset: utf8mb4
+        default_table_options: { charset: utf8mb4, collation: utf8mb4_bin }
+        options:
+            # Seconds to wait for a connection. The deploy controller gives the health check ten.
+            !php/const PDO::ATTR_TIMEOUT: 3
