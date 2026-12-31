@@ -14,7 +14,7 @@ interface Points {
 export const extraPoints: Record<Extra, Points> = {
   miss: { points: -150, per: 'flight' },
   centre: { points: 150, per: 'flight' },
-  near: { points: -20, per: 'second', limit: 150 },
+  near: { points: -8, per: 'second', limit: 150 },
   idle: { points: -30, per: 'second', limit: 150 },
   detour: { points: -150, per: 'flight' },
   up: { points: 100, per: 'second', limit: 150 },

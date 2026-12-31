@@ -57,8 +57,9 @@ fn each_extra_reward_pays_for_its_own_habit_and_no_other() {
     check("miss", 1.0, |h| h.beyond = 15.0, -75.0);
     check("miss", 1.0, |h| h.beyond = 90.0, -150.0);
     check("centre", 1.0, |h| h.centred = 0.5, 75.0);
-    check("near", 1.0, |h| h.near = 2.0, -40.0);
-    check("near", 1.0, |h| h.near = 18.0, -150.0);
+    check("near", 1.0, |h| h.near = 2.0, -16.0);
+    // The longest flight on a course with two screens, all of it near a wall.
+    check("near", 1.0, |h| h.near = 18.0, -144.0);
     check("idle", 1.0, |h| h.idle = 3.0, -90.0);
     check("idle", -3.0, |h| h.idle = 18.0, 450.0);
     check("detour", 1.0, |h| h.detour = Some(0.25), -75.0);
@@ -74,7 +75,7 @@ fn each_extra_reward_pays_for_its_own_habit_and_no_other() {
     check("dance", 1.0, |h| h.hops = 4, 400.0);
     check("dance", 1.0, |h| h.hops = 400, 600.0);
     // On a longer course the same habit lasts longer and pays less per second.
-    check("near", 1.0, |h| (h.near, h.pace) = (6.0, 1.0 / 3.0), -40.0);
+    check("near", 1.0, |h| (h.near, h.pace) = (6.0, 1.0 / 3.0), -16.0);
     check("dance", 1.0, |h| (h.hops, h.pace) = (6, 0.5), 300.0);
 }
 
@@ -83,7 +84,7 @@ fn averages_over_the_caves_after_the_limit_of_each_flight() {
     let trials = [0.0, 1.0, 100.0].map(|near| flown(|h| h.near = near));
     let score = json!(Score::new(&trials, Terms::default(), only("near", 1.0)));
     let earned = score["terms"]["near"].as_f64().unwrap();
-    assert!((earned + (20.0 + 150.0) / 3.0).abs() < 0.001, "{earned}");
+    assert!((earned + (8.0 + 150.0) / 3.0).abs() < 0.001, "{earned}");
 }
 
 #[test]

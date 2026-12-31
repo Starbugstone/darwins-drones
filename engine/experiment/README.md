@@ -270,7 +270,7 @@ all 0 is the same as a plan without them: the same scores, updates and saves.
 | --- | ---: |
 | `miss` | Up to −150, in full if the flight ends 30 units or more beyond a missed opening |
 | `centre` | Up to +150, for the middle of every checkpoint and the finish |
-| `near` | −20 per second within one unit of a wall, −150 at most |
+| `near` | −8 per second within one unit of a wall. A whole flight there costs less than 150. |
 | `idle` | −30 per second below 1.2 units per second, −150 at most |
 | `detour` | Up to −150, in full if her way is half as long again as the way she got ahead |
 | `up`, `down`, `left`, `right` | +100 per second at full power, +150 at most for each jet |

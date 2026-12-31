@@ -270,7 +270,7 @@ mod tests {
             if rewards == 20 {
                 let near: f64 = after
                     .iter()
-                    .map(|f| (20.0 * f["near"].as_f64().unwrap()).min(150.0))
+                    .map(|f| (8.0 * f["near"].as_f64().unwrap()).min(150.0))
                     .sum();
                 close("near", -near / CHANGE_COURSES as f64);
             }

@@ -72,8 +72,9 @@ impl Terms {
 const MISS: f64 = -150.0;
 /// For the middle of every opening.
 const CENTRE: f64 = 150.0;
-/// Per second near a wall.
-const NEAR: f64 = -20.0;
+/// Per second near a wall. In a cave made of rooms she spends most of her flight there, and even
+/// a whole flight stays below the limit. So a second less always pays.
+const NEAR: f64 = -8.0;
 /// Per second without moving.
 const IDLE: f64 = -30.0;
 /// For a way half as long again as needed, or longer.
