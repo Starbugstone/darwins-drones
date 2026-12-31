@@ -132,9 +132,11 @@ clockwise and gives a negative value. The lean never affects flight, look lines
 or contact.
 
 The game tracks contact separately for the floor, roof, and each end wall.
-A hit costs HP only when contact starts. Sliding onto another spike on the same
-surface costs no extra HP until Pip separates and hits it again. Damage leaves
-handling unchanged.
+A hit costs HP when contact starts. While Pip already touches a surface, a new
+blow into it costs HP only if her speed into it is above 0.045. A jet adds at
+most 0.004 per tick, so resting and slow scrapes stay free, but sliding along
+the floor into a spike costs as much as flying into it. If two faces stop her in
+the same tick, only the harder blow counts. Damage leaves handling unchanged.
 
 Pip is fragile. The cost depends on her speed into the wall and on her whole
 speed, so flying fast into a slope hurts even at a flat angle:
@@ -157,7 +159,8 @@ Single rooms keep an older corner rule. Rounding on a second contact with the
 same slope can stop Pip's slide there. Scrolling caves require opposing contact
 normals (`dot < 0`) for a corner stop. Pip stops only if correcting the second
 contact would send her back into the first face. Touching the same slope twice
-cannot trigger that stop. The corner correction costs no extra HP in either.
+cannot trigger that stop. In both, the second face costs only the HP by which
+its blow is harder than the first.
 
 Each pilot starts every [trial](src/game.rs) with 100 HP, zero previous
 choices, and zeroed [GRU memory](../neural/README.md). Every four ticks

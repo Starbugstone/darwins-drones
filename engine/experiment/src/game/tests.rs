@@ -832,15 +832,23 @@ fn both_faces_of_a_crystal_notch_are_solid() {
 }
 
 #[test]
-fn repeated_contact_charges_once_until_separation() {
+fn a_hard_blow_always_costs_and_pressing_on_a_wall_never_does() {
     let cave = Cave::new(PIP, "gentle");
     let mut pip = Pip::new(&cave);
     let hit = Some([1.0, 0.0, 0.0]);
+    pip.dx = -0.2;
+    pip.bump(0, hit);
+    assert_eq!(pip.hp, 30);
+    // Nothing that a jet can add in a tick counts, however long it presses.
     for _ in 0..TICKS_PER_SECOND {
-        pip.dx = -0.2;
+        pip.dx = -0.004;
         pip.bump(0, hit);
         assert_eq!(pip.hp, 30);
     }
+    // The next hard blow costs again, although she never left the wall.
+    pip.dx = -0.1;
+    pip.bump(0, hit);
+    assert_eq!(pip.hp, 5);
     pip.bump(0, None);
     pip.dx = -0.2;
     pip.bump(0, hit);
