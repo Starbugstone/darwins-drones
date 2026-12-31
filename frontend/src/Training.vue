@@ -184,7 +184,13 @@ watch(shownPanel, () => panelBody.value?.scrollTo(0, 0), { flush: 'post' })
 // without a bot that can fly there is nothing to ask. Back, a link or another tab can still lead here then.
 const canAsk = computed(() => !session.active && !choosing.value && !session.incompatibleSave)
 const asking = computed(() => compact.value && panel.value === 'choose' && canAsk.value)
-watch(() => compact.value && panel.value === 'choose' && !canAsk.value, stale => { if (stale) void clear() })
+watch(() => compact.value && panel.value === 'choose' && !canAsk.value, async stale => {
+  if (!stale) return
+  await clear()
+  await nextTick()
+  // The choice goes while the buttons under it still take no focus. By now they do, and Try again is the way on.
+  if (document.activeElement === document.body) controls.value?.focus()
+})
 // Closing the full plan leads back to the choice, onto the button that opened it.
 watch(panel, async (now, before) => {
   if (now !== 'choose' || before !== 'plan') return
@@ -421,7 +427,7 @@ const t = computed(() => props.lang === 'fr' ? {
           <p v-if="session.active" class="locked">{{ t.locked }}</p>
           <Setup v-if="!session.active || session.plan?.route" :key="session.draftKey" ref="setup"
             v-model="config" :lang :max-screens="session.maxScreens"
-            :disabled="choosing || session.active || ['loading', 'failed'].includes(session.memory.status)" />
+            :disabled="controls?.starting || choosing || session.active || ['loading', 'failed'].includes(session.memory.status)" />
           <PaceControl v-if="!paceInDock" class="pace-row" :lang :pace="session.pace" @change="session.setPace" />
           <!-- The flight options hold this, but a small screen has no button for them before the first flight. -->
           <VisibleBots v-if="compact && !duration && !session.active && !session.plan && panel !== 'flight'" class="pace-row" :model-value="visible"
@@ -479,7 +485,7 @@ const t = computed(() => props.lang === 'fr' ? {
       </FlightOptions>
     </Sheet>
 
-    <ChoiceSheet v-if="compact && setup" :open="asking" :config="setup.course" :lang :disabled="choosing || ['loading', 'failed'].includes(session.memory.status)"
+    <ChoiceSheet v-if="compact && setup" :open="asking" :config="setup.course" :lang :disabled="controls?.starting || choosing || ['loading', 'failed'].includes(session.memory.status)"
       :pending-setup="setup.pendingSetup" :invalid-rewards="setup.invalidRewards" @place="setup.selectStyle" @goal="setup.selectPreset" @length="setup.selectLength"
       @close="hide" @train="train" @plan="show('plan')" @open-bot="openBot" @fix-name="nameBot" @fix-setup="fix('setup')" @fix-rewards="fix('rewards')" />
 

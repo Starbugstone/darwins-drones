@@ -4,8 +4,10 @@ import { h, nextTick, ssrContextKey } from 'vue'
 import { createRouter } from 'vue-router'
 import ChoiceSheet from './components/ChoiceSheet.vue'
 import RunControls from './components/RunControls.vue'
+import Setup from './components/Setup.vue'
 import Sheet from './components/Sheet.vue'
 import { useSession } from './session'
+import SimpleChoice from './setup/SimpleChoice.vue'
 import { browserHistory } from './shell/browserHistory'
 import Training from './Training.vue'
 import { defaultConfig } from './types'
@@ -14,6 +16,7 @@ import { Item, renderer } from './workshop/testPage'
 
 for (const [component, file] of [
   [Training, './Training.vue'], [RunControls, './components/RunControls.vue'], [ChoiceSheet, './components/ChoiceSheet.vue'], [Sheet, './components/Sheet.vue'],
+  [Setup, './components/Setup.vue'], [SimpleChoice, './setup/SimpleChoice.vue'],
 ] as const) useBrowserTemplate(component, new URL(file, import.meta.url))
 
 beforeEach(() => {
@@ -47,7 +50,7 @@ async function phone(path = '/') {
   const settle = () => new Promise(done => setTimeout(done, 15))
   const until = (steps: string[]) => vi.waitFor(() => expect(entries()).toEqual(steps), { timeout: 4000, interval: 5 })
   return {
-    session, router, entries, by, settle, until,
+    session, router, entries, root, by, settle, until,
     async go(to: string) { await router.push(to); await nextTick(); await nextTick() },
     /** The plan is a sheet of its own, which is always there. */
     sheet: () => root.find(item => item.props.role === 'dialog' && item.props.id !== 'deck-panel'),
@@ -91,16 +94,39 @@ it('keeps the choice over the other buttons until the level runs, and then moves
   page.close()
 })
 
-it('goes back to the news under the choice when another tab has changed the bot meanwhile', async () => {
+it('takes no other answer while the storage says whether the level may start', async () => {
   const page = await phone(), { session } = page
+  await page.go('/?panel=choose')
+  // The cards, and the full plan behind them.
+  const off = () => {
+    const found: boolean[] = []
+    page.root.find(item => { if (item.tag === 'fieldset' && item.props.disabled !== undefined) found.push(item.props.disabled); return false })
+    return found
+  }
+  expect(off()).toEqual([false, false, false, false])
+  const answer = slowCheck(session, () => {})
+  page.by('data-testid', 'choice-train')!.props.onClick()
+  await page.settle()
+  // The level gets the plan from before, whatever a card would show.
+  expect(off()).toEqual([true, true, true, true])
+  answer()
+  await vi.waitFor(() => expect(off()).toEqual([false, false, false, false]))
+  page.close()
+})
+
+it('goes back to the news under the choice when another tab has changed the bot meanwhile', async () => {
+  const page = await phone(), { session } = page, left = vi.fn()
   await page.go('/?panel=choose')
   const answer = slowCheck(session, () => { session.memory = { ...session.memory, guest: { ...session.memory.guest!, status: 'blocked' } } })
   page.by('data-testid', 'choice-train')!.props.onClick()
   await page.settle()
   answer()
+  page.router.afterEach(left)
   await page.until(['/'])
   expect(page.sheet()).toBeUndefined()
-  expect(page.by('data-testid', 'dock-retry')).toBeTruthy()
+  // Under a sheet no button takes the focus, so it has to come once the sheet's address is gone.
+  const { focus } = page.by('data-testid', 'dock-retry')!
+  await vi.waitFor(() => expect(focus.mock.invocationCallOrder.at(-1)).toBeGreaterThan(left.mock.invocationCallOrder.at(-1)!))
   page.close()
 })
 

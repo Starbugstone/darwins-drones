@@ -47,7 +47,7 @@ async function both(start: Config, limit?: number) {
   // The seed has no name of its own on the field.
   const field = (name: string) => name === 'Seed' ? by('name', 'plan-seed')! : root.find(item => item.tag === 'input' && item.props['aria-label'] === name)!
   return {
-    config, chosen, root, by,
+    config, chosen, root, by, setup: () => setup.value!,
     type(name: string, value: string) {
       const input = field(name), event = { type: 'input', currentTarget: Object.assign(input, { value }), target: Object.assign(input, { value, composing: false }) }
       ;(input.props.onInput ?? input.props['onUpdate:modelValue'])(input.props.onInput ? event : value)
@@ -132,6 +132,17 @@ it('never cuts a cave that the player made: it asks for no length, and brings it
   page.close()
 })
 
+it('makes no cave longer than this bot may fly', async () => {
+  const page = await both({ ...defaultConfig(), route: { version: 4, seed: 4242, screens: 2 } }, 3), before = page.config.value
+  page.setup().selectLength(4)
+  await nextTick()
+  expect(page.config.value).toBe(before)
+  page.setup().selectLength(3)
+  await nextTick()
+  expect(page.config.value.route!.screens).toBe(3)
+  page.close()
+})
+
 it('keeps every number that the player typed, also one that isn’t finished', async () => {
   const start = { ...defaultConfig(), population: 48, generations: 7, route: { version: 4 as const, seed: 4242, screens: 3 } }
   const page = await both(start, 4)
@@ -161,10 +172,15 @@ it('gives a card that moves up under the finger no second tap', async () => {
   const clock = useClock(), config = handmade()
   config.weights.time = 1.7
   const page = await both(config, 6)
+  const card = { animate: vi.fn() }
   const takes = (detail = 1) => {
-    const click = { detail, preventDefault: vi.fn() }
+    const click = { detail, preventDefault: vi.fn(), target: { closest: (selector: string) => selector === '.card' ? card : null } }
+    card.animate.mockClear()
     page.root.find(item => /^choice( |$)/.test(String(item.props.class)))!.props.onClickCapture(click)
-    return !click.preventDefault.mock.calls.length
+    const taken = !click.preventDefault.mock.calls.length
+    // A card that takes no tap yet says so, as the buttons do.
+    expect(card.animate).toHaveBeenCalledTimes(taken ? 0 : 1)
+    return taken
   }
   for (const [group, value] of [['-goal', 'speed'], ['-place', 'gentle']] as const) {
     clock.pass(1000)

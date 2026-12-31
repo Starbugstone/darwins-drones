@@ -70,7 +70,7 @@ function apply() {
         {{ copy.applied }} {{ route.seed }}.
       </template>
       <template v-else>{{ copy.seedHint }}</template>
-      <span v-if="route.picks && seed"> {{ copy.replace }}</span>
+      <span v-if="route.picks && seed">{{ ' ' + copy.replace }}</span>
     </p>
     <button v-if="canUndo && !pending" type="button" data-testid="route-undo" @click="emit('undo')">↶ {{ copy.undo }}</button>
   </div>
@@ -82,7 +82,6 @@ function apply() {
   padding-block: .6rem;
   border-block: 1px solid var(--line);
   font-size: .8125rem;
-  container-type: inline-size;
 }
 .length, .seed { display: grid; align-items: center; gap: .375rem; }
 .length { grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem; text-align: center; }

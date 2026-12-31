@@ -61,6 +61,31 @@ export async function ripe(target) {
   })
 }
 
+// Runs in the page. What has no box, although neither its own style nor anything around it hides it.
+function lostParts() {
+  const lost = [], parts = document.querySelectorAll('body :is(a, button, input, select, textarea, summary, label, legend, h1, h2, h3, p, li, dt, dd)')
+  let seen = 0
+  for (const part of parts) {
+    if (part.getClientRects().length) { seen++; continue }
+    let hidden = false
+    for (let up = part; up && !hidden; up = up.parentElement) hidden = ['none', 'contents'].includes(getComputedStyle(up).display) && (up === part || getComputedStyle(up).display === 'none') ||
+      !!up.parentElement?.matches('details:not([open])') && !up.matches('summary')
+    if (!hidden) lost.push(part.dataset.testid || part.getAttribute('aria-label') || part.innerText?.trim().slice(0, 40) || part.tagName)
+  }
+  return { seen, lost }
+}
+
+/** Chromium can leave everything inside a CSS container without a size when its styles change. The player sees a gap, while
+ * a script still finds the controls and can press them. So this looks for parts that are neither hidden nor there. */
+export async function nothingLost(page, run, when) {
+  const { seen, lost } = await page.evaluate(lostParts)
+  assert.deepEqual(lost, [], 'These have no size: ' + when)
+  assert(seen >= 5, 'Too little on the page to check: ' + when)
+  const all = run.nothingLost ??= { checks: 0, parts: 0 }
+  all.checks++
+  all.parts += seen
+}
+
 /** Closes every sheet over the cave. Escape works from the first moment. */
 export async function deck(page) {
   for (let i = 0; i < 2 && await sheet(page).count(); i++) {
@@ -428,7 +453,7 @@ export async function cardsInView(page, run) {
     await resize(page, viewport)
   }
   await sheet(page).locator('.sheet-body').evaluate(body => { body.scrollTop = body.parentElement.scrollTop = 0 })
-  run.cardsInView = { checked, hidden }
+  run.cardsInView = { checked: checked + (run.cardsInView?.checked ?? 0), hidden }
   assert.deepEqual(hidden, [], 'A card of the choice can’t be seen as a whole')
 }
 

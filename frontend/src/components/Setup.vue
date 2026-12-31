@@ -316,7 +316,10 @@ fieldset, legend, p {
   min-inline-size: 0;
 }
 
+/* The one container for every width asked about in here. When each part was a container of its own, Chromium could leave
+ * everything in a part without a size after another cave type was picked. */
 .setup {
+  container-type: inline-size;
   --accent: #6de8ff;
   --notice: #ffce75;
   --muted: #b6c8d9;
@@ -360,7 +363,6 @@ p { color: var(--muted); font-size: .8125rem; margin-block-start: .4rem; }
   font-size: .8125rem;
 }
 
-.courses { container-type: inline-size; }
 .courses label > span { min-inline-size: 0; text-wrap: balance; }
 .intro { display: block; font-size: .75rem; color: var(--notice); }
 .course-hint { color: #f0f7ff; }
@@ -399,7 +401,7 @@ button:disabled, input:disabled:not([type="radio"]), .options label:has(:disable
 
 details { padding-block-start: 0; }
 summary { color: var(--accent); }
-.term { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .2rem .75rem; container-type: inline-size; }
+.term { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .2rem .75rem; }
 .term, details > button { margin-block-start: .75rem; }
 .term span { text-align: center; color: var(--muted); font-size: .8125rem; }
 .term input[type="range"] { block-size: 2.25rem; }

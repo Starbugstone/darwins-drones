@@ -121,6 +121,12 @@ it.each([
   expect(words(train(returning))).toBe(more)
 })
 
+it('says above the goals that one replaces rewards the player hasn’t finished', async () => {
+  selectBot(true)
+  expect(await render('en')).not.toContain('data-testid="choice-own"')
+  expect(await render('en', { invalidRewards: true })).toContain('data-testid="choice-own"')
+})
+
 it('keeps Train off while something is missing, and offers the one thing to fix', async () => {
   const session = selectBot(true), saved = session.memory
   expect(train(await render('en'))).not.toMatch(disabled)

@@ -203,7 +203,10 @@ a { color: inherit; }
 /* Too little room for the choices between the two. Everything scrolls, and what the choice leads to comes last. */
 .sheet.whole { --stick: 0; overflow: auto; overscroll-behavior: contain; }
 .sheet.whole .sheet-body { flex: none; overflow: visible; }
-.sheet.whole.more::after { content: ''; position: sticky; z-index: 2; bottom: .7rem; flex: none; align-self: center; margin-top: -.6rem; pointer-events: none; }
+.sheet.whole.more::before, .sheet.whole.more::after { content: ''; position: sticky; z-index: 2; flex: none; align-self: center; pointer-events: none; }
+/* The dark circle behind the arrow, so it can be seen over any picture. Both come last. */
+.sheet.whole.more::before { order: 1; bottom: .3rem; width: 1.2rem; height: 1.2rem; margin-top: -1.2rem; border-radius: 50%; background: var(--deck); box-shadow: 0 0 0 1px var(--edge); }
+.sheet.whole.more::after { order: 1; bottom: .7rem; margin-top: -.6rem; }
 .sheet h3 { margin: 1.1rem 0 .5rem; font: italic 900 1.12rem/1.2 var(--display); }
 /* The page under a sheet stays where it is. */
 :root:has(.sheet-shade) { overflow: hidden; }
@@ -241,7 +244,7 @@ a { color: inherit; }
 @media (max-width: 60rem) and (min-height: 33.01rem), (max-width: 33.99rem) { :where(.cave, .strip, .notices) :is(a, button, input, select, summary, [tabindex]) { scroll-margin-bottom: calc(var(--bar, 14rem) + .5rem); } }
 @media (forced-colors: active) {
   .sheet { border: 1px solid CanvasText; }
-  .sheet-foot.more::before { background: none; }
+  .sheet-foot.more::before, .sheet.whole.more::before { background: none; }
   .languages [aria-pressed=true], button[aria-pressed=true], nav .on { text-decoration: underline; }
 }
 :root[data-reduced] *, :root[data-reduced] *::before, :root[data-reduced] *::after {

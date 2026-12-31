@@ -7,7 +7,7 @@ import { isEdited, presets } from './config'
 import { maxScreens, minScreens, nextUnlock } from './course'
 import { labels } from './labels'
 import { places, type Place } from './places'
-import { useSettled } from '../shell/settled'
+import { blink, useSettled } from '../shell/settled'
 
 /** Two questions instead of the full plan. Each card only sets values that the plan has too. What the player made by hand
  * there is named above the cards that would replace it, and stays in sight for as long as they do. */
@@ -28,6 +28,11 @@ const handmade = computed(() => props.config.style === 'custom')
 const lengths = Array.from({ length: maxScreens - minScreens + 1 }, (_, i) => minScreens + i)
 // A card can take such a line away, and another card moves up under the finger. Keys don't press a place.
 const still = useSettled(() => 'choice ' + [own.value, elsewhere.value, handmade.value])
+function press(event: MouseEvent) {
+  if (!event.detail || still()) return
+  event.preventDefault()
+  blink((event.target as Element | null)?.closest('.card'))
+}
 // Only a new player still has to start somewhere.
 const about = computed(() => ({ ...copy.value.choice.places, starter: copy.value.intro.starter, ...!props.limit && { chamber: copy.value.intro.chamber } }))
 const t = computed(() => props.lang === 'fr' ? {
@@ -46,12 +51,12 @@ const t = computed(() => props.lang === 'fr' ? {
 </script>
 
 <template>
-  <div class="choice" :class="{ again: limit }" @click.capture="$event.detail && !still() && $event.preventDefault()">
+  <div class="choice" :class="{ again: limit }" @click.capture="press">
     <p v-if="!limit" class="why">{{ t.why[0] }} <bdi>{{ name || t.someone }}</bdi> {{ t.why[1] }}</p>
     <fieldset :disabled>
       <!-- For a returning player the title of the sheet is this question. -->
       <legend :class="{ unseen: limit }">{{ t.where }}</legend>
-      <p v-if="elsewhere" :id="id + '-elsewhere'" class="own" data-testid="choice-elsewhere">{{ t.elsewhere }} <b>{{ copy.styles[config.style].name }}</b>. {{ handmade && limit ? t.there + ' ' + t.replace : t.replace }}</p>
+      <p v-if="elsewhere" :id="id + '-elsewhere'" class="own" data-testid="choice-elsewhere" data-pinned>{{ t.elsewhere }} <b>{{ copy.styles[config.style].name }}</b>. {{ handmade && limit ? t.there + ' ' + t.replace : t.replace }}</p>
       <div class="cards">
         <label v-for="(picture, place) in places" :key="place" class="card place">
           <input type="radio" :name="id + '-place'" :value="place" :checked="config.style === place"
@@ -75,7 +80,7 @@ const t = computed(() => props.lang === 'fr' ? {
     </fieldset>
     <fieldset :disabled>
       <legend>{{ t.goal }}</legend>
-      <p v-if="own" :id="id + '-own'" class="own" data-testid="choice-own">{{ t.own }}</p>
+      <p v-if="own" :id="id + '-own'" class="own" data-testid="choice-own" data-pinned>{{ t.own }}</p>
       <div class="cards goals">
         <label v-for="preset in presets" :key="preset" class="card goal">
           <input type="radio" :name="id + '-goal'" :value="preset" :checked="!own && config.preset === preset"
@@ -108,12 +113,14 @@ p:empty { margin: 0; }
   position: relative; display: block; min-width: 0; overflow: hidden; border: 2px solid var(--edge); border-radius: .7rem; background: #0a1730;
   font-weight: 800; font-size: .92rem; line-height: 1.25; overflow-wrap: anywhere; cursor: pointer;
 }
+/* Below the pinned line, which takes three lines of text in French. */
+.card, input { scroll-margin-top: 6rem; }
 .card:hover { border-color: #58749a; }
 .card:has(:checked) { border-color: var(--cyan); background: #12304d; }
 .card:has(:focus-visible) { outline: 3px solid white; outline-offset: 2px; }
 .card:has(:disabled) { opacity: .6; cursor: default; }
 /* The whole card is the radio button. */
-input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; scroll-margin-top: 4rem; }
+input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
 img { display: block; width: 100%; height: 3.7rem; object-fit: cover; object-position: 50% 60%; }
 .again img { height: 2rem; }
 .place > span { display: block; padding: .3rem .5rem .4rem; }

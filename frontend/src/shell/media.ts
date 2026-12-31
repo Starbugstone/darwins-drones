@@ -36,18 +36,22 @@ export function useMoreBelow() {
 }
 
 /** Whether what stands above and below the choices of a sheet leaves them less than a row or two. This happens on tiny
- * screens, with large text or when there's a lot to warn about. Then the sheet has to scroll as a whole. */
+ * screens, with large text or when there's a lot to warn about. Then the sheet has to scroll as a whole.
+ * A line with `data-pinned` stays at the top of the choices and takes its height from them. */
 export function useCramped(body: Ref<HTMLElement | undefined>) {
   const cramped = ref(false)
   watch(body, (element, _, cleanup) => {
     cramped.value = false
+    let pinned = 0
     const sheet = element?.parentElement
     if (!element || !sheet || typeof ResizeObserver === 'undefined') return
     const update = () => {
+      // An answer can take a pinned line away. Its height still counts, or the sheet would change under the finger.
+      pinned = Math.max(pinned, ...[...element.querySelectorAll<HTMLElement>('[data-pinned]')].map(line => line.offsetHeight))
       // Neither changes with the answer. A screen held sideways gives the sheet a fixed height, and no other limit.
       const tallest = parseFloat(getComputedStyle(sheet).maxHeight) || sheet.clientHeight
       const others = [...sheet.children].reduce((sum, part) => part === element ? sum : sum + (part as HTMLElement).offsetHeight, 0)
-      const least = 7 * parseFloat(getComputedStyle(document.documentElement).fontSize)
+      const least = pinned + 7 * parseFloat(getComputedStyle(document.documentElement).fontSize)
       cramped.value = tallest - others < Math.min(least, element.scrollHeight)
     }
     const observer = new ResizeObserver(update)

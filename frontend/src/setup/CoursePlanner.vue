@@ -206,7 +206,7 @@ function adjust(action: Action) {
 </template>
 
 <style scoped>
-.planner { margin-top: .75rem; font-size: .8125rem; container-type: inline-size; }
+.planner { margin-top: .75rem; font-size: .8125rem; }
 .heading { display: flex; align-items: center; justify-content: space-between; gap: .3rem; }
 .heading strong { display: block; color: var(--accent); }
 .heading span { color: var(--notice); font-size: .75rem; }

@@ -10,7 +10,7 @@ import { memoryCells } from '../../src/brain-data/shape.ts'
 import { makeClip } from '../../src/sound/clips.ts'
 import { emptyBrain, inspectBrain, offsets } from './brain.mjs'
 import {
-  cardsInView, choice, closePanel, compact, controlsFit, deck, doubleTaps, flightOptions, focusInView, generation, insist, landing, panel as openPanel, record, resize, revertDraft, ripe, rows, settled,
+  cardsInView, choice, closePanel, compact, controlsFit, deck, doubleTaps, flightOptions, focusInView, generation, insist, landing, nothingLost, panel as openPanel, record, resize, revertDraft, ripe, rows, settled,
   visibleCount as visible,
 } from './deck.mjs'
 import {
@@ -24,7 +24,7 @@ import {
 import { checkElapsedReward, checkRewardFields, clipboardOptions, elapsedEditor, testRewards } from './rewards.mjs'
 import {
   checkChoices, checkFinishCount, checkLength, checkPausedReplay, checkPlan, checkRecordings, chooseLength, countOf, customChoices,
-  observePause, observeRoutes, pendingSeed, planSeed, rateEvidence, repeatSeed, selectedLength, undoReroll,
+  observePause, observeRoutes, pendingSeed, planSeed, planStaysWhole, rateEvidence, repeatSeed, selectedLength, undoReroll,
 } from './routes.mjs'
 import { observeSaves, onWorker, running, saveWorkers } from './workers.mjs'
 import { workshopLayout } from './workshop.mjs'
@@ -187,9 +187,11 @@ async function start(page, run, pilots, rounds, { resume = false, screens = 2 } 
     assert.equal(extra, 0, 'The first tap on Train did nothing')
     await page.locator('.sheet:visible').waitFor({ state: 'hidden' })
     assert.equal(new URL(page.url()).hash, '#/', 'Train left a sheet behind')
-    // The smallest levels can be over by now. A second tap that counted would have paused or stopped the level instead.
+    // A level of one round can be over by now. A second tap that counted would have paused or stopped it, or opened the
+    // comparison that comes up at its end.
     const phase = await page.getByTestId('dock').getAttribute('data-phase')
-    assert(['running', 'done'].includes(phase), 'The second tap on Train did something else: ' + phase)
+    assert(phase === 'running' || phase === 'done' && rounds === 1, 'The second tap on Train did something else: ' + phase)
+    assert.equal(await page.locator('.strip .legend').count(), 0, 'The second tap on Train opened the comparison')
   }
   const protocol = new URL(worker.url()).protocol
   assert(['blob:', 'data:'].includes(protocol), 'Expected the embedded training worker')
@@ -223,7 +225,7 @@ async function doubleTap(page, target) {
 }
 
 // The simple choice and the full plan show one and the same plan, whatever was changed before in either.
-async function sameChoices(page, run) {
+async function sameChoices(page, run, cards = !run.choices) {
   const sheet = await choice(page), plan = page.locator('.setup')
   const checked = (root, name) => root.locator(`input[name$="-${name}"]`).evaluateAll(all => all.filter(input => input.checked).map(input => input.value))
   const seen = { place: await checked(sheet, 'place'), goal: await checked(sheet, 'goal'), length: await checked(sheet, 'length') }
@@ -254,7 +256,7 @@ async function sameChoices(page, run) {
     return found
   })
   assert.deepEqual(seen.unwarned, [], 'A card can be tapped while what it replaces is out of sight')
-  if (!run.choices) await cardsInView(page, run)
+  if (cards) await cardsInView(page, run)
   ;(run.choices ??= []).push(seen)
   return sheet
 }
@@ -439,6 +441,7 @@ async function shot(target, run, name, options = {}) {
   }
   await writeFile(join(out, image), png)
   run.shots[image] = digest(png)
+  if (name !== 'failed') await nothingLost(target.page?.() ?? target, run, image)
   return run.shots[image]
 }
 
@@ -3567,6 +3570,13 @@ async function journey(page, run) {
   if (!run.fallback) await typePopulation(page, run)
   await chamber(page, run)
   await train(page, run)
+  await planStaysWhole(page, run, 4)
+  if (run.fr) {
+    // The line about this cave takes the most room from the cards that would replace it.
+    await deck(page)
+    await sameChoices(page, run, true)
+    assert.deepEqual(run.choices.at(-1).place, [])
+  }
   await openPanel(page, 'plan')
   await fullyRandom(page, run.fr).check()
   assert.equal(await page.locator('.planner').count(), 0)

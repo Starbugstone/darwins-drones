@@ -47,7 +47,9 @@ const heading = ref<HTMLElement>()
 const noticeId = useId()
 // Next level replaces an unfinished one, so focus never lands there while the level can still be resumed.
 const focus = () => (resume.value ?? primary.value ?? again.value)?.focus({ preventScroll: true })
-defineExpose({ focus, start })
+/** From the press until the save has been checked. The level gets the plan from before, so nothing may seem to change it. */
+const starting = ref(false)
+defineExpose({ focus, start, starting })
 const t = computed(() => props.lang === 'fr' ? {
   choose: 'Choisissez votre bot', pick: 'Choisir un bot', chooseWhy: 'Sans compte, vous entraînez un seul bot. Les autres restent sur cet appareil.',
   blocked: 'Sauvegardes illisibles', blockedWhy: 'Réessayez avant de commencer. Aucune sauvegarde n’a changé.',
@@ -159,7 +161,12 @@ async function run(event: Event) {
 }
 async function start() {
   if (session.active || blocked.value) return
-  await session.start(props.config)
+  starting.value = true
+  try {
+    await session.start(props.config)
+  } finally {
+    starting.value = false
+  }
   await nextTick()
   // The button is disabled during the check and gone if the start is refused.
   if (document.activeElement === document.body) focus()
