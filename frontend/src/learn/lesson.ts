@@ -59,6 +59,7 @@ export const testCaves = 8
 export const trainingCaves = 3
 
 function cave(course: Tape | Sample): Cave {
+  if ('level' in course) throw new Error('This page draws one screen after another, not rooms')
   const gates = course.checkpoints ?? [{ x: course.gate, window: course.gateWindow }]
   return {
     length: course.length, height: course.height,
@@ -79,7 +80,7 @@ function flight({ tape, finished, progress, hp, ms, checkpoint, passedCheckpoint
 
 function crowd(sample: Sample): Crowd {
   // A flight ends at the finish, at zero HP or when the time is up. A single room gives ten seconds.
-  const limit = sample.timeLimitMs ?? 10_000
+  const limit = ('level' in sample ? sample.level.timeLimitMs : sample.timeLimitMs) ?? 10_000
   return {
     generation: sample.generation, cave: cave(sample),
     tracks: sample.tracks.map(track => {

@@ -3,7 +3,7 @@ import { paintCavern, sceneryKey } from './cavern'
 import { readDamage } from './damage'
 import { crashScale, damageEffects } from './damageEffects'
 import { drawGateCue, gateCue } from './gates'
-import { caveMask, clipFlight, flightRadius, readFlightPose } from './hitbox'
+import { caveMask, clipFlight, flightRadius, radius as bodyRadius, readFlightPose } from './hitbox'
 import { hasPuffs, jetEffects, nozzles, puffRoom } from './jetEffects'
 import { hasJets } from './jets'
 import { comparisonTags, crowdOpacity, marker, rays, smaller, sprite, stamp, stopped, trail } from './markers'
@@ -13,6 +13,8 @@ import { makePip } from './pip'
 import { pipActor } from './pipPortrait'
 import { projection } from './projection'
 import type { PipPerformance } from './reaction'
+import { nextRoomGate } from './roomGates'
+import { clearRoomPose, roofOver } from './roomGeometry'
 import { amber, clamp, emptyPose, sameRecording, visibleCount, wallAt, type Pose, type ReplayNames, type StageProps } from './replay'
 import type { Sample, Tape } from '../types'
 
@@ -185,7 +187,9 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
       }
       if (lead.index >= 0) focus.y = camera.followY(lead.y, focus.y)
     }
-    scene.draw(ctx, follow && !reduced ? focus : lead, follow, effects && !reduced, timeMs, full)
+    const level = 'level' in terrain ? terrain.level : undefined
+    const next = level ? nextRoomGate(terrain.leadEvents, timeMs) : -1
+    scene.draw(ctx, follow && !reduced ? focus : lead, follow, effects && !reduced, timeMs, full, next)
     const radius = flightRadius(view)
     const crowd = !!sample && n > 1 && camera.scrolling && lead.index >= 0
     if (crowd) {
@@ -251,7 +255,7 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
         continue
       }
       if (i === 0) {
-        const roof = view.y(wallAt(terrain.roof, p.x))
+        const roof = view.y('level' in terrain ? roofOver(terrain.level, p.x, p.y) : wallAt(terrain.roof, p.x))
         const headroom = y - (camera.scrolling ? Math.max(60, roof) : roof) - radius
         marker(ctx, x, y, radius, headroom < lift + (crowd ? 15 : 10) ? 'below' : 'above', reduced, crowd, lift)
         if (lift) nozzles(ctx, x, y, radius)
@@ -270,11 +274,15 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
         ghost ??= sprite(pip!, amber, -1)
         stamp(ctx, ghost, x, y, size, p.angle)
       }
-      if (sample && p.ended) stopped(ctx, x, y, radius, p.x > terrain.length / 2)
+      if (sample && p.ended) {
+        stopped(ctx, x, y, radius, 'level' in terrain
+          ? !clearRoomPose(terrain.level, p.x + bodyRadius, p.y, .3)
+          : p.x > terrain.length / 2)
+      }
       ctx.globalAlpha = 1
     }
     ctx.restore()
-    const cue = gateCue(camera, lead, props.lang)
+    const cue = gateCue(camera, lead, props.lang, next)
     if (!sample && runs) {
       const sharedCrash = sharedRecording && lead.ended && runs.latest.tape.frames[lead.index]?.hp === 0
       tags.layout(camera, names, lead, poses[1]!, cue, sharedCrash ? Math.max(radius, 7) * crashScale : 0, lift)

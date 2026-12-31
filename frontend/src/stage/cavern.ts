@@ -1,7 +1,9 @@
-import type { Tape, Sample } from '../types'
+import type { Course, Tape, Sample } from '../types'
 import type { MeshData } from './mesh'
 import { makeGate } from './gates'
 import { fitCave, makeCamera, startX, wallAt, type Pose, type View } from './replay'
+import { roomArt } from './roomArt'
+import { roomGates } from './roomGates'
 import { resetWalls, scrollingWalls } from './scroll'
 import { makeVista, paintPreview } from './vista'
 import { hash, moods, sceneryFor } from './vista/biomes'
@@ -11,11 +13,12 @@ import { endWalls } from './walls/end'
 import { minerals } from './walls/paint'
 
 type Context = CanvasRenderingContext2D
-type Course = Tape | Sample
+type Recording = Tape | Sample
 type Projection = (model: MeshData) => HTMLCanvasElement
 
-export function sceneryKey(course?: Course) {
+export function sceneryKey(course?: Recording) {
   if (!course) return 'portrait'
+  if ('level' in course) return JSON.stringify(course.level)
   const { length, height, gate, finish, floor, roof, hazards, gateWindow, finishWindow } = course
   const room = [length, height, gate, finish, floor, roof, hazards, gateWindow, finishWindow, startX(course)]
   return JSON.stringify(course.screenWidth || course.checkpoints ? [...room, course.screenWidth, course.checkpoints] : room)
@@ -86,7 +89,7 @@ function layer(canvas: HTMLCanvasElement, scale: number, x: number, y: number) {
 
 // On a short introduction much of the visible cave precedes the launch.
 // Light the active stretch behind the stone, never masking a track or edge.
-function launchLight(ctx: Context, course: Course, view: View) {
+function launchLight(ctx: Context, course: Course & Recording, view: View) {
   const start = startX(course)
   if (start <= course.length * .2) return
   const x = view.x(start)
@@ -126,9 +129,8 @@ function displayDensity(canvas: HTMLCanvasElement, w: number, h: number) {
   return held && held.w === w && held.h === h && canvas.width === Math.round(w * held.soft) ? held.native : canvas.width / w
 }
 
-export function paintCavern(vista: Context, walls: Context, w: number, h: number, project: Projection, key: string, course?: Course) {
+export function paintCavern(vista: Context, walls: Context, w: number, h: number, project: Projection, key: string, course?: Recording) {
   const seed = hash(key)
-  const hazards = course?.hazards ?? []
   layer(vista.canvas, 1, 0, 0)
   const native = displayDensity(vista.canvas, w, h)
   const density = Math.max(1.6, native)
@@ -140,10 +142,32 @@ export function paintCavern(vista: Context, walls: Context, w: number, h: number
     return
   }
 
-  const scenery = sceneryFor(hazards, seed)
+  const scenery = sceneryFor('level' in course ? course.level.hazards : course.hazards ?? [], seed)
   const base = fitCave(w, h, course)
   const camera = makeCamera(base)
   const ink = minerals(scenery)
+  // Three planes are composited on every frame. Past this density they only
+  // cost fill rate: the air already softens them.
+  const soft = Math.min(native, 1.5)
+  resetWalls(vista, w, h, soft)
+  sized.set(vista.canvas, { w, h, soft, native })
+  const backdrop = makeVista(vista, camera, scenery, seed, vista.canvas.width / w)
+  if ('level' in course) {
+    const gates = roomGates(course.level, camera)
+    const rock = roomArt(walls, course.level, camera, scenery, seed, density)
+    const still = { x: 0, y: 0 }
+    return {
+      camera,
+      draw(ctx: Context, target: Pose, follow: boolean, effects: boolean, ms: number, full = false, next = -1) {
+        camera.focus(target, follow, full)
+        backdrop(effects, ms * .001, still)
+        gates(ctx, next)
+        rock(ctx, ms, effects)
+      },
+    }
+  }
+
+  const cave = course, hazards = course.hazards ?? []
   let scroll: (() => void) | undefined
   if (base.route) {
     let paint: ReturnType<typeof wallPainter> | undefined
@@ -159,12 +183,6 @@ export function paintCavern(vista: Context, walls: Context, w: number, h: number
     wallPainter(project, course, base, scenery, seed)(walls)
   }
   const gates = base.gates.map((_, i) => makeGate(course, base, i))
-  // Three planes are composited on every frame. Past this density they only
-  // cost fill rate: the air already softens them.
-  const soft = Math.min(native, 1.5)
-  resetWalls(vista, w, h, soft)
-  sized.set(vista.canvas, { w, h, soft, native })
-  const backdrop = makeVista(vista, camera, scenery, seed, vista.canvas.width / w)
   const mote = lamp(css(scenery.mood.glow).slice(0, 7))
   const lamps = { crystal: lamp(colors.crystal), ice: lamp(colors.ice), thorns: lamp(colors.thorns), magma: lamp(colors.magma) }
   const gold = lamp('#ffcb6b')
@@ -190,7 +208,7 @@ export function paintCavern(vista: Context, walls: Context, w: number, h: number
     const { left, top, zoom } = camera
     if (scroll) scroll()
     else layer(walls.canvas, zoom, left, top)
-    if (scroll && follow && !full) endWalls(ctx, camera.view, course!, ink, seed)
+    if (scroll && follow && !full) endWalls(ctx, camera.view, cave, ink, seed)
     for (const drawGate of gates) drawGate(ctx, camera.view, zoom)
     const dx = target.index < 0 || base.route ? 0 : (base.x(target.x) - w / 2) * .035
     const dy = target.index < 0 || base.route ? 0 : (base.y(target.y) - h / 2) * .035

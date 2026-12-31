@@ -7,7 +7,7 @@ import BotMemory from './components/BotMemory.vue'
 import Results from './components/Results.vue'
 import RunControls from './components/RunControls.vue'
 import VisibleBots from './components/VisibleBots.vue'
-import { defaultConfig, type Sample, type Snapshot } from './types'
+import { defaultConfig, type LevelView, type Sample, type Snapshot } from './types'
 import { startTraining } from './runtime'
 import { useSession } from './session'
 import { usePlayback, visibleSample } from './playback'
@@ -355,7 +355,7 @@ it('uses whole-route flight times for both group playback and comparisons with g
   send({ sample: { ...route, generation: 1, tracks: [[[0, 2, 1, 0, 100], [9350, 110, 3, 0, 0]]] } })
   await nextTick()
   expect(view.duration.value).toBe(9350)
-  expect(view.sample.value?.checkpoints).toEqual(route.checkpoints)
+  expect(view.sample.value).toMatchObject({ checkpoints: route.checkpoints })
   visible.value = 0
   session.setVisible(0)
   const early = { ...run, tape: { ...route, frames: [] } }
@@ -576,12 +576,15 @@ it('shows recorded checkpoint counts and never guesses a partial one', async () 
     ...run, checkpoint: passed === count, passedCheckpoints: passed, checkpointCount: count, tape: { ...run.tape, checkpoints },
   })
   const missed = { ...run, tape: { ...run.tape, checkpoints: at(3) } }
+  const climb = (passed: number) => ({ ...flight(passed, 3), tape: { frames: run.tape.frames, level: { gates: Array(4) } as LevelView } })
   for (const [early, latest, shown] of [
     [flight(2, 3, at(3)), flight(3, 3, at(3)), ['2 / 3', '3 / 3']],
     [flight(0, 1, at(1)), flight(4, 5), ['0 / 1', '4 / 5']],
     // Single rooms record only the flag. It can't tell how many of three were passed.
     [run, { ...run, checkpoint: true }, ['0 / 1', '1 / 1']],
     [missed, { ...missed, checkpoint: true }, ['—', '3 / 3']],
+    // In rooms, turns count as well and the finish doesn't. Two rooms with a U-turn have four gates.
+    [climb(1), climb(3), ['1 / 3', '3 / 3']],
   ] as const) {
     for (const lang of ['en', 'fr'] as const) {
       const html = await renderToString(h(Results, { comparison: { ...comparison, early, latest }, generation: 3, lang }))

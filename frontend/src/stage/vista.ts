@@ -170,7 +170,11 @@ export function paintPreview(ctx: Context, w: number, h: number, scenery: Scener
 }
 
 export function makeVista(ctx: Context, camera: Camera, scenery: Scenery, seed: number, density: number) {
-  const { width: w, height: h, worldWidth, worldHeight, route } = camera.base
+  const { width: w, height: h, worldWidth, route, level } = camera.base
+  // The rock can rise for many screens. Keep the distant scenery close to
+  // display resolution and map the vertical pan into its shorter travel.
+  const worldHeight = level ? Math.min(h * 1.6, camera.base.worldHeight) : camera.base.worldHeight
+  const rise = worldHeight / camera.base.worldHeight
   const s = h / 500
   const screens = Math.max(1, Math.round(worldWidth / w))
   const extent = ({ drift, rise }: Depth) => [
@@ -261,12 +265,16 @@ export function makeVista(ctx: Context, camera: Camera, scenery: Scenery, seed: 
     const fit = Math.max(w / far.width, h / far.height)
     far.draw(ctx, (far.width * fit - w) / 2, (far.height * fit - h) / 2, fit)
     for (const [items, width, height] of [[rear, backW, backH], [front, nearW, nearH]] as const) {
-      const k = w / width, y = (h - height * k) / 2
+      // A course is a strip, and its rock hides where a layer ends. A cave of
+      // rooms opens at every height, so there each layer fills the picture.
+      const k = level ? Math.max(w / width, h / height) : w / width
+      const left = (width - w / k) / 2 / s, right = (width + w / k) / 2 / s
       ctx.save()
-      ctx.translate(0, y)
+      ctx.translate(0, (h - height * k) / 2)
       ctx.scale(k * s, k * s)
-      paintItems(ctx, items, scenery, height / s, 0, width / s, 1)
-      enliven(ctx, items, 0, width / s, 0)
+      ctx.translate(-left, 0)
+      paintItems(ctx, items, scenery, height / s, left, right, 1)
+      enliven(ctx, items, left, right, 0)
       ctx.restore()
     }
   }
@@ -290,7 +298,7 @@ export function makeVista(ctx: Context, camera: Camera, scenery: Scenery, seed: 
       const { section, join: at } = view
       ctx.drawImage(picture(section, zoom, at === undefined ? undefined : section + 1), 0, 0, w, h)
       if (at !== undefined) join(picture(section + 1, zoom, section), at)
-    } else compose(ctx, (left + w / 2) / zoom, (top + h / 2) / zoom, zoom, sway.x, sway.y, seconds)
+    } else compose(ctx, (left + w / 2) / zoom, (top + h / 2) / zoom * rise, zoom, sway.x, sway.y, seconds)
     ctx.restore()
   }
 }

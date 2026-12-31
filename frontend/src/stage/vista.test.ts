@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import drawn from '../../../engine/experiment/src/game/rooms/drawn.json'
+import { validLevelView } from '../rooms'
 import type { Hazard, Sample } from '../types'
 import { emptyPose, fitCave, makeCamera } from './replay'
 import { depths, feather, landmarkOrder, makeVista, sectionsAt } from './vista'
@@ -190,6 +192,42 @@ describe('with effects off', () => {
       expect(Math.abs((rest[0]!.from + (through.length ? through[through.length - 1]!.to : rest[0]!.from)) / 2 - join!)).toBeLessThan(1.5)
     }
     expect(joins).toBeGreaterThan(100)
+  })
+
+  // Rock hides where a strip of scenery ends, but a cave of rooms is open at
+  // every height. Follow the dark air of both nearer layers to the edges.
+  it.each(drawn.map(view => [view.rooms.length, view] as const))('fills the whole cave of %i rooms with scenery', (_, level) => {
+    if (!validLevelView(level)) throw new Error('The game would refuse this cave')
+    vi.stubGlobal('document', { createElement: () => surface().canvas })
+    vi.stubGlobal('Path2D', class {})
+    for (const [w, h] of [[968, 557], [360, 420], [1900, 700]] as const) {
+      const { canvas, ctx } = surface()
+      Object.assign(canvas, { width: w, height: h })
+      let at = { k: 1, x: 0, y: 0, mode: '' }
+      const kept: typeof at[] = [], air: { left: number, right: number, top: number, bottom: number }[] = []
+      Object.defineProperty(ctx, 'globalCompositeOperation', { set: (mode: string) => { at = { ...at, mode } } })
+      Object.assign(ctx, {
+        save() { kept.push(at) }, restore() { at = kept.pop()! },
+        translate(x: number, y: number) { at = { ...at, x: at.x + x * at.k, y: at.y + y * at.k } },
+        scale(k: number) { at = { ...at, k: at.k * k } },
+        fillRect(x: number, y: number, width: number, height: number) {
+          if (at.mode === 'source-atop')
+            air.push({ left: at.x + x * at.k, right: at.x + (x + width) * at.k, top: at.y + y * at.k, bottom: at.y + (y + height) * at.k })
+        },
+      })
+      const camera = makeCamera(fitCave(w, h, { generation: 1, level, tracks: [[[0, ...level.start, 0, 100]]] }))
+      camera.focus({ ...emptyPose(), index: 0, x: level.start[0], y: level.start[1] }, true, true)
+      makeVista(ctx as never, camera, sceneryFor([], 7), 7, 1)(false, 0, { x: 0, y: 0 })
+      expect(air).toHaveLength(4)
+      for (const { left, right } of air) {
+        expect(left).toBeLessThan(.01)
+        expect(right).toBeGreaterThan(w - .01)
+      }
+      for (const [low, high] of [air.slice(0, 2), air.slice(2)] as const) {
+        expect(high!.top).toBeLessThan(.01)
+        expect(low!.bottom).toBeGreaterThan(h - .01)
+      }
+    }
   })
 
   it('keeps two pictures at most and repaints nothing on a held frame', () => {

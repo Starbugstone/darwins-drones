@@ -1,4 +1,4 @@
-import type { Sample, Tape } from '../types'
+import type { Course } from '../types'
 import { mesh, type MeshData } from './mesh'
 import { clamp, type View } from './replay'
 import type { Scenery } from './vista/biomes'
@@ -46,7 +46,7 @@ function outline(ctx: Brush, edge: Point[], h: number) {
 // Build the continuous relief once. Its mask is the recorded polyline,
 // extended horizontally through the margins, never a smoothed art contour.
 export function wallPainter(
-  project: Projection, course: Tape | Sample, view: View, scenery: Scenery, seed: number, scrolling = false,
+  project: Projection, course: Course, view: View, scenery: Scenery, seed: number, scrolling = false,
 ) {
   const { width, height } = view
   const w = scrolling ? view.worldWidth : width

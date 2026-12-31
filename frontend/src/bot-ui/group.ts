@@ -10,7 +10,7 @@ export function groupOrigins(sample: Sample, lang: Lang) {
   if (!count) return
   // Single-room recordings take the first slots in evaluation order and
   // carry no origin metadata.
-  if (!pilots && sample.screenWidth === undefined && sample.checkpoints === undefined && sample.timeLimitMs === undefined) {
+  if (!pilots && !('level' in sample) && sample.screenWidth === undefined && sample.checkpoints === undefined && sample.timeLimitMs === undefined) {
     const first = fr
       ? count === 1 ? 'Premier pilote évalué' : `${count} premiers pilotes évalués`
       : count === 1 ? 'First pilot evaluated' : `First ${count} pilots evaluated`

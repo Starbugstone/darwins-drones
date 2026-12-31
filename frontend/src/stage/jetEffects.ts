@@ -1,11 +1,10 @@
-import type { FlightEvent, Frame, Tape } from '../types'
-import { readFlightPose } from './hitbox'
+import type { FlightEvent, Frame } from '../types'
+import { readFlightPose, type Outline } from './hitbox'
 import { hasJets, readJets } from './jets'
 import { amber, clamp, cyan, emptyPose, type Pose, type View } from './replay'
 
 type Context = CanvasRenderingContext2D
 type Track = number[][] | Frame[]
-type Outline = Pick<Tape, 'floor' | 'roof' | 'length'>
 /** The followed pilot, the dashed one it is compared with, or anyone else in a group. */
 export type JetRole = 'latest' | 'early' | 'other'
 

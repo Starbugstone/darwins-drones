@@ -1,9 +1,9 @@
-import type { FlightEvent, Frame, Tape } from '../types'
-import { measuredContact, radius, readFlightPose } from './hitbox'
+import type { FlightEvent, Frame } from '../types'
+import { measuredContact, radius, readFlightPose, type Outline } from './hitbox'
 import { clamp, frameIndex, type Pose } from './replay'
+import { closestRoomSurface } from './roomGeometry'
 
 type Track = number[][] | Frame[]
-type Outline = Pick<Tape, 'floor' | 'roof' | 'length'>
 
 export interface Hit {
   t: number
@@ -61,6 +61,7 @@ const across = (p: number[] | Frame) => Array.isArray(p) ? p[1]! : p.x
 const up = (p: number[] | Frame) => Array.isArray(p) ? p[2]! : p.y
 
 function touched(course: Outline, x: number, y: number) {
+  if ('level' in course) return closestRoomSurface(course.level, x, y)
   let best = { x: 0, y, distance: x, edge: undefined as number[][] | undefined, index: 0 }
   if (course.length - x < best.distance) best = { ...best, x: course.length, distance: course.length - x }
   for (const edge of [course.floor, course.roof]) {
@@ -79,17 +80,27 @@ function touched(course: Outline, x: number, y: number) {
 }
 
 // Follow the measured outline around a crest instead of cutting across it.
+// The ring of a cave made of rooms has no ends, but its square corners stop a groove: the
+// round chassis never reached the next face. Only a hit on the corner itself
+// marks both sides.
 function groove(edge: number[][], index: number, x: number, y: number, before: number, after: number) {
   const points = [x, y]
+  const n = edge.length - 1, ring = edge[0] === edge[n]
   for (const step of [-1, 1]) {
     let u = x, v = y, left = step > 0 ? after : before
-    for (let i = step > 0 ? index : index - 1; left > 0 && edge[i]; i += step) {
-      const [toX, toY] = edge[i]!
-      const d = Math.hypot(toX! - u, toY! - v)
+    let alongX = 0, alongY = 0
+    for (let i = step > 0 ? index : index - 1; left > 0; i += step) {
+      const corner = edge[ring ? (i + n) % n : i]
+      if (!corner) break
+      const dx = corner[0]! - u, dy = corner[1]! - v
+      const d = Math.hypot(dx, dy)
       if (!d) continue
+      if (ring && (alongX || alongY) && dx * alongX + dy * alongY < .7 * d) break
+      alongX = dx / d
+      alongY = dy / d
       const f = Math.min(1, left / d)
-      u += (toX! - u) * f
-      v += (toY! - v) * f
+      u += dx * f
+      v += dy * f
       left -= d
       if (step > 0) points.push(u, v)
       else points.unshift(u, v)
@@ -120,7 +131,9 @@ function contact(hit: Hit, pose: [number, number, number], from: [t: number, x: 
   if (!wall.edge || hits.some(h => h.grooves && Math.hypot(h.x - hit.x, h.y - hit.y) < .9)) return
   const half = .4 + .8 * Math.abs(hit.slide) + Math.min(.7, hit.loss / 60)
   // Deeper strokes are shorter and swept the way the pilot was sliding.
-  const sweep = Math.sign(hit.slide * hit.ny) * Math.min(1, Math.abs(hit.slide) * 1.5)
+  // A ring always runs with the open cave on its left, as a floor does.
+  const way = 'level' in course ? 1 : hit.ny
+  const sweep = Math.sign(hit.slide * way) * Math.min(1, Math.abs(hit.slide) * 1.5)
   hit.grooves = [1, .72, .46].map(f => {
     const shift = half * (1 - f) * .8 * sweep
     return groove(wall.edge!, wall.index, wall.x, wall.y, half * f - shift, half * f + shift)

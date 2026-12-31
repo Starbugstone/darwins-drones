@@ -1,4 +1,4 @@
-import type { Sample, Tape } from '../../types'
+import type { Course } from '../../types'
 import { mix } from '../mesh'
 import type { View } from '../replay'
 import { css } from '../vista/brush'
@@ -6,7 +6,7 @@ import { oval, pigment, wash, type Brush, type Minerals } from './paint'
 
 /** The upright rock at either end of a course, where the flight model stops Pip too.
  * Only the close view looks past it, to keep her clear of the edge of the screen. */
-export function endWalls(ctx: Brush, view: View, course: Tape | Sample, ink: Minerals, seed: number) {
+export function endWalls(ctx: Brush, view: View, course: Course, ink: Minerals, seed: number) {
   for (const [edge, inward] of [[0, 1], [course.length, -1]] as const) {
     const x = view.x(edge), room = inward > 0 ? x : view.width - x
     if (room <= 0) continue
