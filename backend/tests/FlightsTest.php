@@ -282,7 +282,7 @@ final class FlightsTest extends TestCase
 
     private function engine(): Engine
     {
-        return new Engine($this->site, \dirname(__DIR__), self::NODE, 1); // One second instead of ten is enough for a pretend flight.
+        return new Engine($this->site, \dirname(__DIR__), self::NODE, 2); // Seconds instead of ten. One is too short for Node's start on a busy computer.
     }
 
     /** @return list<string> */
