@@ -358,7 +358,7 @@ final class EmailsTest extends EmailTestCase
         self::assertCount(1, self::emailsTo($player));
     }
 
-    /** Each break ends a run. So a few addresses at which the connection breaks could hold up all new players. */
+    /** Each break ends the turn of the sign-ups. So a few addresses at which it happens could hold up all the others. */
     #[TestWith(['refusals'])]
     #[TestWith(['unfinished'])]
     public function testNewEmailsComeBeforeThoseThatFailed(string $failed): void
@@ -425,15 +425,16 @@ final class EmailsTest extends EmailTestCase
         self::assertSame(200, $player->confirmLink(self::link($second))->status);
     }
 
-    /** Neither the visitor nor the job may wait for long. */
+    /** Neither the visitor nor the job may wait for long. A player and a sign-up each have an email that gets no answer. */
     public function testAMailServerThatHangsHoldsUpNobody(): void
     {
-        [$player, $other] = [self::visitor(), self::visitor()];
-        $player->signUp();
+        $other = self::visitor();
+        self::player()->askNewPassword();
+        self::visitor()->signUp();
         self::$server->behave('hang at DATA');
         $start = microtime(true);
         $job = proc_open(self::job(), [1 => ['pipe', 'w']], $pipes, self::$site.'/releases/one');
-        for ($i = 0; $i < 200 && [[0, 1]] !== self::waiting(); ++$i) {
+        for ($i = 0; $i < 200 && !\in_array([0, 1], self::waiting(), true); ++$i) {
             usleep(50_000);
         }
         $asked = microtime(true);
@@ -442,8 +443,8 @@ final class EmailsTest extends EmailTestCase
         self::$said .= $text = stream_get_contents($pipes[1]);
         self::assertSame(1, proc_close($job));
         self::assertSame("The connection to the mail server broke while it took an email.\n", $text);
-        self::assertLessThan(20, microtime(true) - $start);
-        self::assertEqualsCanonicalizing([[1, 0], [0, 0]], self::waiting());
+        self::assertLessThan(28, microtime(true) - $start, 'Ten seconds for each of the two, and a little more to say goodbye.');
+        self::assertSame([[0, 0], [1, 0], [1, 0]], self::waiting('refusals'));
     }
 
     /** It looks for viruses, for example. Giving up after ten seconds would send the email twice. */
@@ -649,6 +650,7 @@ final class EmailsTest extends EmailTestCase
                 // In French, a space belongs before these, and no line may start with one of them.
                 self::assertSame('fr' === $lang ? 1 : 0, preg_match('/\x{A0}[:?]/u', $letter->getTextBody()));
                 self::assertDoesNotMatchRegularExpression('/ [:;?!]/', $letter->getSubject().$letter->getTextBody());
+                self::assertDoesNotMatchRegularExpression("/has just been|vient d/", $letter->getTextBody(), 'It can arrive a day later.');
             }
         }
     }

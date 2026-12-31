@@ -266,7 +266,40 @@ final class PasswordsTest extends EmailTestCase
         self::$server->behave("only $visitor->email");
         self::assertSame("The mail server refused 5 emails in a row, so the others wait. Its last error has the number 550.\n", self::work(1));
         self::assertCount(1, self::emailsTo($visitor));
-        self::assertEqualsCanonicalizing([[0, 0], ...array_fill(0, 5, [1, 0])], self::waiting());
+        self::assertSame([[0, 0], ...array_fill(0, 5, [1, 0])], self::waiting('refusals'));
+    }
+
+    /** Players come first, and some mail servers break the connection because of an address. So this must not end the whole run. */
+    #[TestWith(['break at RCPT', [1, 0]])]
+    #[TestWith(['break', [0, 1]])]
+    #[TestWith(['recipient ?', [1, 0]])]
+    public function testABreakEndsOnlyTheTurnOfThePlayersOrThatOfTheSignUps(string $mode, array $tried): void
+    {
+        foreach ([self::player(), self::player()] as $player) {
+            $player->askNewPassword();
+        }
+        self::visitor()->signUp();
+        self::visitor()->signUp();
+        exec('rm -r -- '.escapeshellarg(self::$site.'/shared/server/pools')); // The counts so far.
+        self::fillIn(['EMAILS_PER_HOUR' => '2'] + self::settings());
+        self::$server->behave($mode);
+        self::assertSame("The connection to the mail server broke while it took an email.\n", self::work(1));
+        $of = static fn (string $which) => self::database()->query("SELECT refusals, unfinished FROM passwords.waiting_email WHERE kind $which 'sign_up' ORDER BY refusals + unfinished")->fetchAll(\PDO::FETCH_NUM);
+        self::assertSame([[0, 0], $tried], $of('<>'), 'The other player waits for the next run.');
+        self::assertSame([[0, 0], $tried], $of('='), 'A sign-up had its turn too.');
+        self::$server->behave();
+        [$exit, $says] = 'break' === $mode ? [1, "The site has sent as many emails as it may in an hour. The others wait. See EMAILS_PER_HOUR.\n"] : [0, ''];
+        self::assertSame($says, self::work($exit), 'Only an email that may have arrived counts for the hour.');
+    }
+
+    /** It took the address of the player before that. So what it says about the sign-up can't mean the sender. */
+    public function testARefusalAfterABreakIsNoFaultOfTheSender(): void
+    {
+        self::player()->askNewPassword();
+        ($visitor = self::visitor())->signUp();
+        self::$server->behave("break at DATA\nnot $visitor->email");
+        self::assertSame("The connection to the mail server broke while it took an email.\n", self::work(1));
+        self::assertSame([[1, 0], [1, 0]], self::waiting());
     }
 
     /** The mail server doesn't take them, or accounts are closed again. Nothing else would ever delete them. */

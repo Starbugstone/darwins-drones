@@ -116,7 +116,7 @@ final class Letters
         return 'fr' === $lang ? self::letter("Votre mot de passe Darwin's Drones a changé", <<<TEXT
             Bonjour,
 
-            Le mot de passe de votre compte Darwin's Drones vient d'être changé.
+            Le mot de passe de votre compte Darwin's Drones a été changé.
 
             Si c'était vous, il n'y a rien à faire.
 
@@ -129,7 +129,7 @@ final class Letters
             TEXT) : self::letter("Your Darwin's Drones password has changed", <<<TEXT
             Hello,
 
-            The password of your Darwin's Drones account has just been changed.
+            The password of your Darwin's Drones account has been changed.
 
             If it was you, there is nothing to do.
 

@@ -3,7 +3,7 @@
 /**
  * A mail server for MailServer.php. It accepts one password, answers one connection at a time, and adds every email to
  * the file CERTIFICATE.box. As Exim does, it refuses a second MAIL until the first one has its email or a RSET.
- * The file CERTIFICATE.mode can make it misbehave:
+ * The file CERTIFICATE.mode can make it misbehave. With several lines, each is for one connection, and the last one stays:
  *   no sign-in          it offers none
  *   another sign-in     it offers one that Symfony doesn't know
  *   454                 it refuses the sign-in with this number
@@ -14,7 +14,7 @@
  *   not a@b.test        it refuses only this address and the sender's own, with 550
  *   recipient ?         it refuses every address with 550, and closes the connection if it's asked for the sender's own
  *   break at DATA       it closes the connection instead of an answer to this command. MAIL and RCPT work too.
- *   hang at DATA        it gives this command no answer
+ *   hang at DATA        it gives no answer to this command, nor to any later one
  *   content 451         it takes the whole email, then refuses it with this number
  *   slow                it takes the whole email, then thinks for twelve seconds
  *   hang                it takes the whole email, then says nothing
@@ -28,7 +28,8 @@ while (true) {
     if (!$visitor = @stream_socket_accept($server, -1)) {
         continue; // It didn't trust the certificate.
     }
-    $mode = is_file("$certificate.mode") ? file_get_contents("$certificate.mode") : '';
+    [$mode, $next] = explode("\n", is_file("$certificate.mode") ? file_get_contents("$certificate.mode") : '', 2) + [1 => null];
+    null === $next || file_put_contents("$certificate.mode", $next);
     [$refuses, $code] = preg_match('/^(sign-in|sender|late sender|recipient|content) (\d{3})$/', ctype_digit($mode) ? "sign-in $mode" : $mode, $words) ? [$words[1], $words[2]] : ['', ''];
     'late break' === $mode && sleep(2);
     @fwrite($visitor, "220 mail\r\n");
@@ -36,7 +37,7 @@ while (true) {
     while ($line = @fgets($visitor)) {
         [$command, $rest] = explode(' ', trim($line), 2) + [1 => ''];
         if ("hang at $command" === $mode) {
-            fgets($visitor); // Until the other side gives up.
+            while (fgets($visitor)); // Until the other side gives up.
         }
         $second = 'MAIL' === $command && null !== $own;
         $own = match ($command) {

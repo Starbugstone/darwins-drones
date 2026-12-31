@@ -34,7 +34,7 @@ final class Outbox
     private const UNTIL_UNFINISHED = 10;
     /** One repeat, because it's better to send an email twice than never. After that, nobody gets it again. */
     private const UNFINISHED_AT_MOST = 2;
-    /** Seconds after which a run starts no other email. */
+    /** Seconds after which a run starts no other email. A mail server that hangs costs ten of them for each turn, or a minute at the end of an email. */
     private const RUN = 30;
     /** After so many, the mail server may be taking none at all. This run tries no other, so that the others don't wait longer because of it. */
     private const REFUSED_IN_A_ROW = 5;
@@ -67,13 +67,15 @@ final class Outbox
         $end = time() + self::RUN;
         $refused = $senderFault = null;
         $taken = false; // whether the mail server has taken any recipient in this run
-        $inARow = ['players' => 0, 'sign-ups' => 0]; // Neither may end the turn of the other.
+        // Neither the players nor the sign-ups may end the turn of the other.
+        $inARow = ['players' => 0, 'sign-ups' => 0];
+        $broken = [];
         foreach ($emails as $email) {
             if (time() >= $end) {
                 break;
             }
             $whose = $email->signUp ? 'sign-ups' : 'players';
-            if ($inARow[$whose] >= self::REFUSED_IN_A_ROW) {
+            if (isset($broken[$whose]) || $inARow[$whose] >= self::REFUSED_IN_A_ROW) {
                 continue;
             }
             // The last fifth is for players. Many false sign-ups must not use it up.
@@ -108,19 +110,16 @@ final class Outbox
 
                     return $step && $number ? self::noSender($number) : self::NO_CONNECTION;
                 }
-                if (MailConnection::END === $step && !$number) {
-                    $limit->consume(); // It may have arrived.
-
-                    return self::BROKEN;
-                }
+                $taken = $taken || MailConnection::RECIPIENT !== $step;
                 if (!$number) {
-                    $this->tryLater($email);
-
-                    return self::BROKEN;
+                    // At the end, it may have arrived. So it counts, and the claim stays.
+                    MailConnection::END === $step ? $limit->consume() : $this->tryLater($email);
+                    $broken[$whose] = true;
+                    continue;
                 }
                 $refused = $number;
                 if (MailConnection::RECIPIENT !== $step) {
-                    [$taken, $inARow[$whose]] = [true, 0];
+                    $inARow[$whose] = 0;
                     $this->tryLater($email);
                     continue;
                 }
@@ -129,8 +128,8 @@ final class Outbox
                     $senderFault ??= $this->senderFault($connection);
                 } catch (TransportExceptionInterface) {
                     $this->tryLater($email);
-
-                    return self::BROKEN;
+                    $broken[$whose] = true;
+                    continue;
                 }
                 $senderFault && !$taken ? $this->putBack($email, self::UNTIL_UNFINISHED) : $this->tryLater($email);
                 ++$inARow[$whose];
@@ -145,6 +144,7 @@ final class Outbox
 
         return match (true) {
             $senderFault && !$taken => self::noSender($senderFault),
+            [] !== $broken => self::BROKEN,
             max($inARow) >= self::REFUSED_IN_A_ROW => 'The mail server refused '.self::REFUSED_IN_A_ROW." emails in a row, so the others wait. Its last error has the number $refused.",
             null !== $refused => "The mail server refused an email. Its error has the number $refused.",
             default => null,
@@ -158,7 +158,8 @@ final class Outbox
      */
     private function due(array $kinds): array
     {
-        // The new ones come first. Otherwise a few addresses at which the connection breaks would hold up everybody.
+        // The new ones come first. Otherwise a few addresses at which the connection breaks would end each turn of this
+        // group before anyone else in it.
         // Among those with as many tries, the one that has been due for longest. So one that was put back can't stand in
         // front of the same others again.
         return $this->entities->createQuery('SELECT e, s, e.refusals + e.unfinished AS HIDDEN tries FROM App\Entity\WaitingEmail e LEFT JOIN e.signUp s WHERE e.kind IN (:kinds) AND e.unfinished < :most AND e.nextTryAt <= :now ORDER BY tries, e.nextTryAt')

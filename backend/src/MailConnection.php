@@ -26,6 +26,8 @@ final class MailConnection extends EsmtpTransport
     private const WAIT = 10;
     /** After the end, the mail server may look for viruses and spam. If this gave up too early, the email would leave twice. */
     private const WAIT_AT_END = 60;
+    /** Symfony says goodbye before it closes a connection. A mail server that hangs doesn't answer that either, and nobody needs the answer. */
+    private const WAIT_AT_GOODBYE = 1;
 
     private ?string $step = null;
 
@@ -76,12 +78,13 @@ final class MailConnection extends EsmtpTransport
         if (\in_array($word, [self::SENDER, self::RECIPIENT, self::CONTENT, self::END], true)) {
             $this->step = $word;
         }
-        if (self::END !== $word) {
+        $wait = [self::END => self::WAIT_AT_END, 'QUIT' => self::WAIT_AT_GOODBYE][$word] ?? null;
+        if (!$wait) {
             return parent::executeCommand($command, $codes);
         }
         // Symfony sets the time only when it connects, and keeps the socket to itself.
         $socket = (fn () => $this->stream)->call($this->getStream());
-        stream_set_timeout($socket, self::WAIT_AT_END);
+        stream_set_timeout($socket, $wait);
         try {
             return parent::executeCommand($command, $codes);
         } finally {

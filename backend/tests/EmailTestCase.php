@@ -104,9 +104,9 @@ abstract class EmailTestCase extends OnAHost
     }
 
     /** @return list<array{int, int}> how often each waiting email was refused, and how many tries had no known end */
-    protected static function waiting(): array
+    protected static function waiting(string $order = 'created_at'): array
     {
-        return self::database()->query('SELECT refusals, unfinished FROM '.static::DATABASE.'.waiting_email ORDER BY created_at')->fetchAll(\PDO::FETCH_NUM);
+        return self::database()->query('SELECT refusals, unfinished FROM '.static::DATABASE.".waiting_email ORDER BY $order")->fetchAll(\PDO::FETCH_NUM);
     }
 
     protected static function later(int $minutes): void
