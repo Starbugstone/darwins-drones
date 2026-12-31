@@ -45,25 +45,28 @@ Three caves decide each generation, and that leaves much to luck. A pilot can co
 - **An unfinished exam loses nothing.** The game saves the last generation before the exam starts. If the player stops it, closes the page, or the exam fails, the champion of the last generation stays. The level is complete either way, so a reload doesn't start the exam again.
 - **The seeds are practice seeds of their own.** The exam never uses a cave from training, validation, or the comparison.
 
-The dock shows a short line during the exam. Afterwards it says how many of the 16 caves the champion finished. A phone shows that count under **Results**. Read it with care. It belongs to the best of 16 pilots in exactly these caves, so it is usually higher than her finish rate elsewhere. The [test caves](#what-the-results-measure) stay the fair comparison with generation 1.
+The dock shows a short line during the exam. Afterwards it says how many of the 16 caves the champion finished. **Results** keeps that count, also after a reload. Read it with care. It belongs to the best of 16 pilots in exactly these caves, so it is usually higher than her finish rate elsewhere. The [test caves](#what-the-results-measure) stay the fair comparison with generation 1.
 
-The exam is `engine/experiment/src/exam.rs`. It flies 256 trials, a third of what a generation of 256 pilots flies.
+The exam is `engine/experiment/src/exam.rs`. It always flies 256 trials. That adds 3% to the 7,680 training trials of 256 pilots in ten generations. A small level pays more: 64 pilots in two generations fly only 384.
 
 ### What the exam changes
 
-Seven bots trained through **Open chamber**, **Gentle turns**, and **Fully random** in that order, with 256 pilots and two screens. The session seeds were 1031, 2027, 3041, 4051, 5077, 6089, and 7001. The last three columns show how often a level's champion finished 64 caves that nobody trained on or saw in an exam. Each average comes with its standard error over the seven bots.
+Sixteen bots trained through **Open chamber**, **Gentle turns**, and **Fully random** in that order, with 256 pilots, two screens, and **Balanced** rewards. Each bot trained twice, once with an exam after every level and once without. Every bot and level had its own terrain and its own 64 caves for the count, which nobody trained on or saw in an exam. The table shows how often a level's champion finished those 64 caves, with the standard error over the 16 bots. The differences are rounded from the exact values.
 
-| Course, in order | Generations | Never an exam | Exam after this level only | Exam after every level |
-| --- | ---: | ---: | ---: | ---: |
-| **Open chamber** | 10 | 71% ± 6 | 93% ± 2 | 93% ± 2 |
-| **Gentle turns** | 10 | 59% ± 6 | 81% ± 7 | 95% ± 2 |
-| **Fully random** | 20 | 34% ± 5 | 41% ± 6 | 49% ± 7 |
+| Course, in order | Generations | Without an exam | Exam after this level only | Difference per bot | Bots better, same, worse |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| **Open chamber** | 10 | 66% ± 5 | 90% ± 2 | +24 ± 5 points | 13, 3, 0 |
+| **Gentle turns** | 10 | 65% ± 4 | 84% ± 3 | +20 ± 5 points | 13, 0, 3 |
+| **Fully random** | 20 | 27% ± 3 | 32% ± 4 | +6 ± 4 points | 8, 3, 5 |
 
-- **It chooses better, and that lasts.** On the first two courses, an exam after every level helped 13 of 14 times and changed nothing once. On **Fully random** it helped five of seven bots, and two did worse.
-- **It can't create skill.** On **Fully random** the best of the 16 pilots finished about half of the unseen caves. Only more training can go beyond that.
-- **The count in the exam is too kind.** The winners finished 96%, 99%, and 64% of their exam caves with an exam after every level.
-- **Speed and Safety gain as much.** With **Speed**, a level's exam lifted its champion from 68% to 90% on **Open chamber** and from 65% to 90% on **Gentle turns**. With **Safety**, from 67% to 83% and from 63% to 87%.
-- **Score or finishes first?** With these three presets, the player's score and "most finishes first" always picked the same pilot. The score also respects other wishes. If only damage counts, Pip learns to stay where she is, and that pilot stays the champion.
+- **It helps on average, and how much depends on the bot and the terrain.** On **Open chamber**, single bots gained between 0 and 61 points. On **Gentle turns** the results went from 23 points worse to 61 better. On **Fully random** the average gain is small and could still be luck.
+- **It improves the champion of its own level.** Exams after the earlier levels made no clear difference to a later one. They added 3 ± 3 points on **Gentle turns** and took away 1 ± 5 on **Fully random**.
+- **It can't create skill.** On **Fully random** the very best of the 16 pilots, picked with hindsight, finished 38% of the unseen caves on average. Only more training can go beyond that.
+- **The count in the exam is too kind.** With an exam after every level, the winners finished 95%, 94%, and 47% of their exam caves, but 90%, 87%, and 31% of the unseen ones.
+- **Speed and Safety gain about as much.** Sixteen bots trained with an exam after each of the first two levels. With **Speed**, the exams improved their champions by 19 ± 4 points on **Open chamber** and 24 ± 6 on **Gentle turns**. With **Safety** it was 20 ± 5 and 26 ± 7.
+- **Score or finishes first?** The player's score and "most finishes first" picked the same pilot in 95 of 96 exams with **Balanced**, in all 32 with **Speed**, and in 30 of 32 with **Safety**. The score also respects other wishes. If only damage counts, Pip learns to stay where she is, and that pilot stays the champion.
+
+To repeat the measurement, run [`what_the_exam_changes`](../../engine/experiment/README.md#final-exam).
 
 ## What pace and visibility change
 
