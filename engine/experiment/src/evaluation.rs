@@ -144,13 +144,13 @@ impl<'a> Flown<'a> {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 struct ChampionStats {
     generation: usize,
     stats: Stats,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub(super) struct Validation {
     seeds: [u32; COURSES],
     initial: Stats,
@@ -208,5 +208,23 @@ impl Archive {
             initial: std::mem::take(&mut self.initial_results).stats(),
             champions: std::mem::take(&mut self.champion_results),
         })
+    }
+
+    /// The final exam put another pilot first. If this generation's champion is
+    /// kept here, she takes that place and flies the same validation caves.
+    pub fn replace_latest(
+        &mut self,
+        games: &mut Games,
+        generation: usize,
+        best: &Pilot,
+        validation: Option<Validation>,
+    ) -> Option<Validation> {
+        let (_, champion) =
+            (self.champions.last_mut()).filter(|(round, _)| *round == generation)?;
+        *champion = best.clone();
+        let mut validation = validation?;
+        let latest = validation.champions.last_mut()?;
+        latest.stats = games.stats(&best.network(), &validation.seeds);
+        Some(validation)
     }
 }

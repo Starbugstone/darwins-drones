@@ -1,0 +1,319 @@
+//! The final exam. Three caves decide each generation, and that leaves much to
+//! luck. So after the last one, the best pilots all fly the same fresh caves,
+//! and the best of them becomes the champion that the save keeps.
+
+use serde::Serialize;
+
+use crate::evaluation::Validation;
+use crate::evolution::{Pilot, EXAM_COURSES};
+use crate::game::Trial;
+use crate::score::{Score, Terms};
+
+pub(super) const CANDIDATES: usize = 16;
+
+#[derive(Serialize)]
+pub(super) struct Report {
+    pilots: usize,
+    caves: usize,
+    flown: usize,
+    /// How many of these caves the winner finished. Only the last report has it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    finishes: Option<usize>,
+}
+
+struct Leader {
+    rank: usize,
+    total: f64,
+    finishes: usize,
+}
+
+/// An exam that isn't over yet. The ranking stays as training left it until
+/// the end, so a save taken before that keeps the champion of the last generation.
+#[derive(Default)]
+pub(super) struct Exam {
+    /// What the last generation reported. A new champion flies these caves too.
+    pub validation: Option<Validation>,
+    flown: usize,
+    leader: Option<Leader>,
+}
+
+impl Exam {
+    pub fn new(validation: Option<Validation>) -> Self {
+        Self {
+            validation,
+            ..Default::default()
+        }
+    }
+
+    /// The rank of the pilot who flies next, starting with the champion.
+    pub fn next(&self) -> usize {
+        self.flown
+    }
+
+    /// Add the next pilot's flights. The player's own rewards decide here too.
+    /// A tie keeps the pilot who did better in training.
+    pub fn add(&mut self, trials: &[Trial; EXAM_COURSES], weights: Terms) {
+        let total = Score::for_trials(trials, weights).total;
+        if self.leader.as_ref().is_none_or(|l| total > l.total) {
+            self.leader = Some(Leader {
+                rank: self.flown,
+                total,
+                finishes: trials.iter().filter(|t| t.finished).count(),
+            });
+        }
+        self.flown += 1;
+    }
+
+    pub fn over(&self) -> bool {
+        self.flown == CANDIDATES
+    }
+
+    pub fn report(&self) -> Report {
+        let winner = self.leader.as_ref().filter(|_| self.over());
+        Report {
+            pilots: CANDIDATES,
+            caves: EXAM_COURSES,
+            flown: self.flown,
+            finishes: winner.map(|l| l.finishes),
+        }
+    }
+
+    /// Move the winner to the front of the ranking. Everyone she passes drops
+    /// one place. Returns false if the champion of the last generation won.
+    pub fn crown(&self, ranked: &mut [Pilot]) -> bool {
+        let rank = self.leader.as_ref().map_or(0, |l| l.rank);
+        ranked[..=rank].rotate_right(1);
+        rank > 0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::score::Outcomes;
+    use crate::Session;
+    use dd_neural::{Network, State, INPUTS};
+    use serde_json::{json, Value};
+
+    fn plan(population: usize, generations: usize, weights: Value) -> String {
+        json!({
+            "population":population, "generations":generations, "visible":0, "style":"chamber",
+            "preset":"balanced", "weights":weights, "route":{"version":4,"seed":77,"screens":2}
+        })
+        .to_string()
+    }
+
+    // The result depends on the pilot and on the cave, so a wrong one of either shows.
+    fn play(network: &Network, seed: u32, _: &str, record: bool) -> Trial {
+        let mut inputs = [0.0; INPUTS];
+        inputs[0] = (seed & 0xffff) as f32 / 65536.0;
+        inputs[1] = (seed >> 28) as f32 / 8.0;
+        let [progress, health, ..] = network.step(&inputs, &mut State::default());
+        Trial {
+            finished: progress > 0.5,
+            progress,
+            hp: (health * 100.0) as u8,
+            ms: 4000,
+            tape: record.then(|| json!({"frames":[{"x":progress}]})),
+            ..Default::default()
+        }
+    }
+
+    fn step(run: &mut Session, count: u32) -> Value {
+        serde_json::from_str(&run.advance_with(count, play)).unwrap()
+    }
+
+    /// Train to the end of the last generation, with the exam still ahead.
+    fn train(run: &mut Session) -> Value {
+        loop {
+            let reply = step(run, 7);
+            if reply["done"] == true {
+                return reply;
+            }
+        }
+    }
+
+    fn examine(run: &mut Session) -> Value {
+        for _ in 1..CANDIDATES {
+            step(run, 7);
+        }
+        step(run, 7)
+    }
+
+    #[test]
+    fn the_best_of_sixteen_becomes_the_champion_and_a_save_before_that_keeps_the_old_one() {
+        let mut run = Session::new(&plan(40, 3, json!({})), 5).unwrap();
+        let done = train(&mut run);
+        assert_eq!(done["exam"], json!({"pilots":16, "caves":16, "flown":0}));
+        assert!(done.get("comparison").is_some());
+        let ranked = run.parents.clone();
+        let before = run.checkpoint().unwrap();
+
+        // The same result, worked out pilot by pilot.
+        let totals: Vec<f64> = ranked[..16]
+            .iter()
+            .map(|pilot| {
+                let trials = run
+                    .caves
+                    .exam
+                    .map(|seed| play(&pilot.network(), seed, "", false));
+                Score::for_trials(&trials, run.config.weights).total
+            })
+            .collect();
+        let best = totals.iter().copied().fold(f64::MIN, f64::max);
+        let winner = totals.iter().position(|&total| total == best).unwrap();
+        assert!(winner > 0, "this seed must have a new champion");
+        let finishes = (run.caves.exam.iter())
+            .filter(|&&seed| play(&ranked[winner].network(), seed, "", false).finished)
+            .count();
+
+        for flown in 1..16 {
+            let reply = step(&mut run, 1);
+            assert_eq!(
+                reply,
+                json!({
+                    "generation":3, "evaluated":0, "population":40, "done":true,
+                    "exam":{"pilots":16, "caves":16, "flown":flown}
+                })
+            );
+            assert!(run.checkpoint().unwrap() == before);
+        }
+        let last = step(&mut run, 1);
+        assert_eq!(
+            last["exam"],
+            json!({"pilots":16, "caves":16, "flown":16, "finishes":finishes})
+        );
+        let [old, new] = [&done, &last].map(|reply| &reply["comparison"]);
+        assert_eq!(old["early"], new["early"]);
+        assert_eq!(old["seed"], new["seed"]);
+        assert_ne!(old["latest"], new["latest"]);
+
+        // Only the winner moves. Everyone else keeps their order.
+        assert!(run.parents[0] == ranked[winner]);
+        let mut rest = ranked.clone();
+        rest.remove(winner);
+        assert!(run.parents[1..] == rest);
+        let after = run.checkpoint().unwrap();
+        assert!(after != before && after.len() == before.len());
+
+        // Neither save takes the exam again.
+        for saved in [&before, &after] {
+            let mut restored = Session::resume(saved).unwrap();
+            assert!(step(&mut restored, 7).get("exam").is_none());
+            assert!(restored.checkpoint().unwrap() == *saved);
+        }
+    }
+
+    #[test]
+    fn stops_hidden_pilots_and_other_steps_lead_to_the_same_champion() {
+        let config = plan(16, 3, json!({}));
+        let mut whole = Session::new(&config, 5).unwrap();
+        train(&mut whole);
+        let result = examine(&mut whole);
+        let saved = whole.checkpoint().unwrap();
+        for stop in [1, 2] {
+            let mut run = Session::new(&config, 5).unwrap();
+            while run.generation < stop {
+                run.advance_with(5, play);
+            }
+            let mut run = Session::resume(&run.checkpoint().unwrap()).unwrap();
+            while run.exam.is_none() {
+                run.advance_with(16, play);
+            }
+            let mut last = Value::Null;
+            for flown in 0..CANDIDATES {
+                last = step(&mut run, [1, 16, u32::MAX][flown % 3]);
+                // Asking for the counters flies nobody.
+                assert!(run.advance(0) == run.advance(0));
+            }
+            assert_eq!(last, result);
+            assert!(run.checkpoint().unwrap() == saved);
+        }
+    }
+
+    #[test]
+    fn the_next_level_starts_from_the_winner() {
+        let config = plan(40, 3, json!({}));
+        let mut run = Session::new(&config, 5).unwrap();
+        train(&mut run);
+        let old = run.parents[0].clone();
+        examine(&mut run);
+        let winner = run.parents[0].clone();
+        assert!(winner != old);
+        let mut next = Session::continue_on(&run.checkpoint().unwrap(), &config, 6).unwrap();
+        assert!(next.prior.as_ref() == Some(&winner));
+        step(&mut next, 2);
+        // She flies on unchanged, and so does the champion she passed.
+        assert!(next.current[0].pilot == winner);
+        assert!(next.current[1].pilot == old);
+    }
+
+    #[test]
+    fn the_players_rewards_decide_and_a_tie_keeps_the_better_training_rank() {
+        let trial = |finished, hp| Trial {
+            finished,
+            progress: 1.0,
+            hp,
+            ..Default::default()
+        };
+        let fast: [Trial; EXAM_COURSES] = std::array::from_fn(|i| trial(i < 12, 10));
+        let careful: [Trial; EXAM_COURSES] = std::array::from_fn(|i| trial(i < 11, 100));
+        let winner = |weights: Value| {
+            let weights: Terms = serde_json::from_value(weights).unwrap();
+            let mut exam = Exam::default();
+            for trials in [&careful, &fast, &careful, &fast] {
+                exam.add(trials, weights);
+            }
+            let leader = exam.leader.unwrap();
+            (leader.rank, leader.finishes)
+        };
+        assert_eq!(winner(json!({"finish":3, "damage":0, "health":0})), (1, 12));
+        assert_eq!(winner(json!({"finish":0, "damage":3})), (0, 11));
+    }
+
+    #[test]
+    fn the_replay_shows_the_new_champion_even_after_a_single_generation() {
+        for (generations, seed) in [(1, 5), (2, 2)] {
+            let mut run = Session::new(&plan(16, generations, json!({})), seed).unwrap();
+            for _ in 1..generations + CANDIDATES {
+                run.advance(16);
+            }
+            let mut last: Value = serde_json::from_str(&run.advance(16)).unwrap();
+            assert!(run.exam.is_none());
+            let shown = last["comparison"].take();
+            assert!(shown.is_object(), "this seed must have a new champion");
+            // The only generation there was has one champion, in both roles.
+            assert_eq!(shown["early"] == shown["latest"], generations == 1);
+            let saved = run.checkpoint().unwrap();
+            let report: Value =
+                serde_json::from_str(&Session::replay_champion(&saved).unwrap()).unwrap();
+            assert_eq!(report["comparison"], shown);
+            let restored = Session::resume(&saved).unwrap();
+            assert!(restored.archive.champions == run.archive.champions);
+        }
+    }
+
+    #[test]
+    fn a_new_champion_flies_the_last_validation_too() {
+        let mut run = Session::new(&plan(16, 10, json!({})), 9).unwrap();
+        let before = train(&mut run)["validation"].take();
+        let after = examine(&mut run)["validation"].take();
+        assert!(after.is_object(), "this seed must have a new champion");
+        assert_eq!(after["seeds"], before["seeds"]);
+        assert_eq!(after["initial"], before["initial"]);
+        let [old, new] = [&before, &after].map(|v| v["champions"].as_array().unwrap());
+        assert_eq!(old[..1], new[..1]);
+        assert_ne!(old[1], new[1]);
+        assert_eq!(
+            (old.len(), new.len(), &new[1]["generation"]),
+            (2, 2, &json!(10))
+        );
+        let network = run.parents[0].network();
+        let mut outcomes = Outcomes::default();
+        for seed in run.caves.validation[0] {
+            outcomes.add(play(&network, seed, "", false));
+        }
+        assert_eq!(new[1]["stats"], json!(outcomes.stats()));
+        assert!(run.archive.champions.last().unwrap().1 == run.parents[0]);
+    }
+}

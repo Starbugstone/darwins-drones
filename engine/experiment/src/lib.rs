@@ -5,6 +5,7 @@
 mod checkpoint;
 mod evaluation;
 mod evolution;
+mod exam;
 mod game;
 mod sample;
 mod score;
@@ -16,6 +17,7 @@ use serde_json::Value;
 
 use evaluation::{Archive, Assessment, Comparison, Games, Validation};
 use evolution::{next_pilot, Candidate, Caves, Origin, Pilot, Random, VALIDATE_EVERY};
+use exam::Exam;
 pub use game::fixtures::practice_fixtures;
 use game::Recording;
 use sample::Sampling;
@@ -136,6 +138,9 @@ struct Update<'a> {
     comparison: Option<Comparison<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     validation: Option<Validation>,
+    /// The final exam, from the end of the last generation to its winner.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    exam: Option<exam::Report>,
 }
 
 /// Fly one trial of this plan. It holds its own copy, so a session can still change while it trains.
@@ -166,6 +171,9 @@ pub struct Session {
     prior: Option<Pilot>,
     /// The champion of this bot's very first generation. Only a later level carries it.
     first: Option<Pilot>,
+    /// Set from the end of the last generation until every candidate has flown.
+    /// A restored session never has one, because its training was complete.
+    exam: Option<Exam>,
 }
 
 impl Session {
@@ -188,6 +196,7 @@ impl Session {
             early: None,
             prior: None,
             first: None,
+            exam: None,
             config,
         }
     }
@@ -209,6 +218,11 @@ impl Session {
 
     /// Evaluate up to `count` training candidates, yielding at each generation
     /// boundary. A zero count or an exhausted budget only reports counters.
+    ///
+    /// The reply that ends the last generation is `done`, and its champion can be
+    /// saved. The final exam follows: each further call flies one pilot through
+    /// all its caves. The last of these calls puts the winner first and compares
+    /// her again if she isn't that champion.
     pub fn advance(&mut self, count: u32) -> String {
         let play = flyer(&self.config);
         self.advance_recorded(count, play)
@@ -233,8 +247,45 @@ impl Session {
             summary: None,
             comparison: None,
             validation: None,
+            exam: self.exam.as_ref().map(Exam::report),
         };
-        if update.done || count == 0 {
+        if count == 0 || (update.done && self.exam.is_none()) {
+            return serde_json::to_string(&update).unwrap();
+        }
+        if let Some(mut exam) = self.exam.take() {
+            let network = self.parents[exam.next()].network();
+            let trials = self
+                .caves
+                .exam
+                .map(|seed| (games.play)(&network, seed, games.style, Recording::None));
+            exam.add(&trials, self.config.weights);
+            update.exam = Some(exam.report());
+            if !exam.over() {
+                self.exam = Some(exam);
+                return serde_json::to_string(&update).unwrap();
+            }
+            let mut latest = None;
+            if exam.crown(&mut self.parents) {
+                update.validation = self.archive.replace_latest(
+                    &mut games,
+                    self.generation,
+                    &self.parents[0],
+                    exam.validation.take(),
+                );
+                let baseline = baseline(&self.prior, &self.archive, self.generation);
+                if baseline.is_none() {
+                    // The only generation there was has a new champion, who plays both roles.
+                    self.early = None;
+                }
+                update.comparison = Some(compare(
+                    &mut games,
+                    &self.caves,
+                    baseline,
+                    &self.parents[0],
+                    (&mut self.early, &mut latest),
+                    self.sampling.record_lead,
+                ));
+            }
             return serde_json::to_string(&update).unwrap();
         }
 
@@ -306,37 +357,60 @@ impl Session {
         update.done = round == self.config.generations;
 
         let best = &self.parents[0];
-        let latest;
+        let mut latest = None;
         if self.sampling.visible > 0 || update.done {
-            let record_lead = self.sampling.record_lead;
-            latest = (round > 1 || self.prior.is_some())
-                .then(|| games.assess(&best.network(), &self.caves, record_lead));
-            // After a hidden start or resume, rebuild from the frozen winner.
-            // A continued plan always uses its previous winner instead.
-            let early = self.early.get_or_insert_with(|| {
-                let baseline = self
-                    .prior
-                    .as_ref()
-                    .or_else(|| self.archive.champions.first().map(|(_, pilot)| pilot))
-                    .unwrap_or(best);
-                games.assess(
-                    &baseline.network(),
-                    &self.caves,
-                    record_lead && latest.is_none(),
-                )
-            });
-            update.comparison = Some(Comparison::new(
-                self.caves.replay,
-                early,
-                latest.as_ref().unwrap_or(early),
+            update.comparison = Some(compare(
+                &mut games,
+                &self.caves,
+                baseline(&self.prior, &self.archive, round),
+                best,
+                (&mut self.early, &mut latest),
+                self.sampling.record_lead,
             ));
         } else {
             // Release any cached tape. The archive still retains round one.
             self.early = None;
         }
         update.validation = self.archive.finish(&mut games, &self.caves, round, best);
+        if update.done {
+            let exam = Exam::new(update.validation.clone());
+            update.exam = Some(self.exam.insert(exam).report());
+        }
         serde_json::to_string(&update).unwrap()
     }
+}
+
+/// The pilot that a champion is compared with: the winner of the previous plan
+/// after `continue_on`, otherwise the champion of generation 1. That one has
+/// nobody to be compared with.
+fn baseline<'a>(
+    prior: &'a Option<Pilot>,
+    archive: &'a Archive,
+    generation: usize,
+) -> Option<&'a Pilot> {
+    prior.as_ref().or_else(|| {
+        let first = archive.champions.first().filter(|_| generation > 1);
+        first.map(|(_, pilot)| pilot)
+    })
+}
+
+/// Fly the champion and the pilot she is compared with. `early` keeps the
+/// latter's flight for the next generation. After a hidden start or a resume
+/// it's empty, and the frozen winner flies again.
+fn compare<'a>(
+    games: &mut Games,
+    caves: &Caves,
+    baseline: Option<&Pilot>,
+    best: &Pilot,
+    (early, latest): (&'a mut Option<Assessment>, &'a mut Option<Assessment>),
+    record_lead: bool,
+) -> Comparison<'a> {
+    *latest = baseline.map(|_| games.assess(&best.network(), caves, record_lead));
+    let early = early.get_or_insert_with(|| {
+        let pilot = baseline.unwrap_or(best);
+        games.assess(&pilot.network(), caves, record_lead && latest.is_none())
+    });
+    Comparison::new(caves.replay, early, latest.as_ref().unwrap_or(early))
 }
 
 #[cfg(test)]
