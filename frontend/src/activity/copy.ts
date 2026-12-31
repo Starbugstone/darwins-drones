@@ -1,4 +1,5 @@
 import { memoryCells } from '../brain-data/shape'
+import type { Lang } from '../types'
 
 export const copy = {
   en: {
@@ -41,6 +42,7 @@ export const copy = {
       finish: 'Finish', progress: 'Furthest progress', checkpoint: 'Checkpoints', health: 'HP at finish',
       time: 'Flight time', damage: 'Damage', loss: 'Destruction',
     },
+    otherTerms: 'Other rewards',
     memory: 'Replay memory',
     jetNote: 'Each jet shows its power at this moment, as its puff does in the replay. It’s named after the way it pushes Pip, so the puff leaves on the other side. All four start at zero.',
     memoryNote: `The ${memoryCells} memory values range from −1 to +1. Each row keeps its last readings after the flight ends. A dash means no reading.`,
@@ -87,12 +89,22 @@ export const copy = {
       finish: 'Arrivée', progress: 'Progression maximale', checkpoint: 'Points de contrôle', health: 'PV à l’arrivée',
       time: 'Durée du vol', damage: 'Dégâts', loss: 'Destruction',
     },
+    otherTerms: 'Autres récompenses',
     memory: 'Mémoire en rediffusion',
     jetNote: 'Chaque propulseur indique sa puissance à cet instant, comme sa bouffée dans la rediffusion. Il porte le nom du sens dans lequel il pousse Pip, donc la bouffée sort du côté opposé. Les quatre partent de zéro.',
     memoryNote: `Les ${memoryCells} valeurs de mémoire vont de −1 à +1. Les dernières mesures restent affichées en fin de vol. Un tiret indique une mesure absente.`,
     readings: 'Propulseurs et santé', up: 'Haut', down: 'Bas', left: 'Gauche', right: 'Droite', health: 'PV', missing: 'Non enregistré',
     unit: 'Unité', noSample: 'Aucune mesure à cet instant.',
   },
+}
+
+/** The parts of a score with their names, in the order of the page. Rewards without a name here share
+ * one last line, so the lines always add up to the score. A part that is missing has no value. */
+export function scoreTerms(terms: Record<string, number>, lang: Lang): { key: string, label: string, value?: number }[] {
+  const names: Record<string, string> = copy[lang].terms
+  const named = Object.entries(names).map(([key, label]) => ({ key, label, value: terms[key] }))
+  const other = Object.entries(terms).reduce((sum, [key, value]) => key in names ? sum : sum + value, 0)
+  return other ? [...named, { key: 'other', label: copy[lang].otherTerms, value: other }] : named
 }
 
 // A resume preserves the origin of the plan, even if it now has many saved generations.

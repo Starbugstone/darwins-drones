@@ -66,6 +66,33 @@ it.each([
   expect(plain(share(lang, 0)(1))).toBe(whole)
 })
 
+// A level that began with reward cards can end on a page without them.
+it.each([['en', 'Other rewards', 'Destruction'], ['fr', 'Autres récompenses', 'Destruction']] as const)('adds rewards without a name up in one line in %s', async (lang, other, last) => {
+  const old = { finish: 500, progress: 400, checkpoint: 100, health: 20, time: -5, damage: -10, spin: 0, loss: -20 }
+  const lines = async (page: Component, terms: Record<string, number>) => {
+    const snapshot = generation(384, 256)
+    snapshot.summary!.terms = terms
+    const html = plain(await render(page, { snapshot, history: [snapshot], lang, inherited: false, earlierReplay: false, replayGeneration: 0, timeMs: 0, reduced: true }))
+    const list = html.slice(html.indexOf('<dl class="terms"'))
+    const rows = [...list.slice(0, list.indexOf('</dl>')).matchAll(/<dt[^>]*>(.*?)<\/dt>.*?<\/span>(.*?)<\/dd>/g)]
+    return { names: rows.map(row => row[1]), sum: rows.reduce((sum, row) => sum + Number(row[2]!.replace('−', '-').replace(',', '.').replace(/[^\d.-]/g, '')), 0), last: rows.at(-1)![2]!.trim(), list }
+  }
+  for (const page of [ResultsPanel, Activity]) {
+    const plainRun = await lines(page, old)
+    expect(plainRun.names).toHaveLength(7)
+    expect(plainRun.names.at(-1)).toBe(last)
+    expect(plainRun.sum).toBe(985)
+    const cards = await lines(page, { ...old, centre: 90, near: -60 })
+    expect(cards.names).toEqual([...plainRun.names, other])
+    expect(cards.last).toMatch(/^\+30/)
+    expect(cards.sum).toBe(1015)
+    // No bar is longer than its box, also if the new rewards together weigh most.
+    const heavy = await lines(page, { ...old, centre: 400, dance: 600 })
+    const ratios = [...heavy.list.matchAll(/--r(?:atio)?: ?([\d.e-]+)/g)].map(found => Math.abs(Number(found[1])))
+    expect(Math.max(...ratios)).toBe(1)
+  }
+})
+
 it('keeps the result of the final exam, also when the comparison is gone after a reload', async () => {
   const exam = { pilots: 16, caves: 16, flown: 16, finishes: 13 }
   for (const [lang, title, luck] of [['en', 'Final exam', 'best of 16 pilots'], ['fr', 'Examen final', 'meilleur de 16 pilotes']] as const) {
