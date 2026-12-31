@@ -72,6 +72,8 @@ final class CheckTest extends TestCase
             'No mail server with encryption and a valid certificate answers at MAIL_HOST and MAIL_PORT.' => ['MAIL_PORT' => '466'],
             'It refuses DATABASE_USER or DATABASE_PASSWORD.' => ['DATABASE_PASSWORD' => 'marmalade'],
             'DATABASE_NAME is wrong, or the user has not been added to that database.' => ['DATABASE_NAME' => 'marmalade'],
+            // A space after the name looks right in the file.
+            'DATABASE_NAME is wrong, or the user has not been added' => ['DATABASE_NAME' => 'marmalade '],
             'The user lacks some rights. In cPanel, tick ALL PRIVILEGES for this user and database.' => ['DATABASE_NAME' => 'too_few_rights'],
             // The same words, when the user can see the rights of others, and when it can't even read.
             'The user lacks some rights. In cPanel' => ['DATABASE_NAME' => 'too_few_rights', 'DATABASE_USER' => 'curious'],
@@ -102,15 +104,18 @@ final class CheckTest extends TestCase
     }
 
     /** Only one number means a wrong password. The owner would look for a mistake that isn't there. */
-    #[TestWith(['454'])]
-    #[TestWith(['534'])]
-    #[TestWith(['554'])]
-    public function testAnyOtherRefusalIsNotCalledAWrongPassword(string $code): void
+    #[TestWith(['454', 'Some pass, so try again later.'])]
+    #[TestWith(['499', 'Some pass, so try again later.'])]
+    #[TestWith(['500', 'Ask the mail provider, or check MAIL_HOST and MAIL_PORT.'])]
+    #[TestWith(['534', 'Ask the mail provider, or check MAIL_HOST and MAIL_PORT.'])]
+    #[TestWith(['554', 'Ask the mail provider, or check MAIL_HOST and MAIL_PORT.'])]
+    #[TestWith(['504', 'Ask the mail provider, or check MAIL_HOST and MAIL_PORT.', 'another sign-in'])]
+    public function testAnyOtherRefusalIsNotCalledAWrongPassword(string $code, string $advice, ?string $mode = null): void
     {
-        file_put_contents(self::$certificate.'.mode', $code);
+        file_put_contents(self::$certificate.'.mode', $mode ?? $code);
         [$exit, $text] = self::check(self::$mail);
         self::assertSame(1, $exit);
-        self::assertStringContainsString("Mail: NOT READY. The mail server answers, but it refuses to go on. Its error has the number $code.", $text);
+        self::assertStringContainsString("Mail: NOT READY. The mail server answers, but it refuses to go on. Its error has the number $code. $advice\n", $text);
         self::assertStringNotContainsString('marmalade', $text);
     }
 
@@ -119,7 +124,7 @@ final class CheckTest extends TestCase
     {
         [$exit, $text] = self::check(['DATABASE_NAME' => 'through_a_role', 'DATABASE_USER' => 'by_role'] + self::$mail);
         self::assertSame(0, $exit, $text);
-        self::assertStringContainsString("Database: the sign-in works. The user has rights through a role, and this check can't see whether they are enough.\n", $text);
+        self::assertStringContainsString("Database: the sign-in works. The user has rights through a role, and this check can't see whether they are enough.\n  It's empty, so the first release will claim it for this site.\n", $text);
     }
 
     /** Otherwise anyone on the way could read the password. */

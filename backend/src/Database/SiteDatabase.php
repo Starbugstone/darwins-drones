@@ -63,7 +63,7 @@ final class SiteDatabase implements Middleware
             throw new WrongDatabase("The table site in the database is empty, so nobody can tell which site it belongs to. If it's the one of $site->name, write that name into the table.");
         }
         if ($owner !== $site->name) {
-            throw new WrongDatabase("The database belongs to $owner, but this is $site->name. Check DATABASE_NAME in .env.local.");
+            throw new WrongDatabase("The database belongs to $owner, but this is $site->name. Check DATABASE_NAME in .env.local. If it is right, the other site took this database by mistake. Give this site a new, empty database, or delete all tables in this one if nothing in them is needed.");
         }
     }
 }

@@ -129,6 +129,8 @@ control() { "$project_php" "$project_root/control/deploy.php" "$project_root/con
 
    It must end with **Ready.**, and name MariaDB 10.6 or newer. Otherwise it says what to change. Correct that and run it again. It changes nothing on the site. What it prints holds no setting, so you can send it to whoever helps you.
 
+   For a new database, it also says that it's empty and that the first release will claim it for this site. **So look at `DATABASE_NAME` in the settings file once more.** It must be preprod's database, not production's. After step 6, no other site can use it.
+
 6. **Turn the server on**, then publish it:
 
    ```bash

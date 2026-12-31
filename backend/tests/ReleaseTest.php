@@ -148,6 +148,10 @@ final class ReleaseTest extends TestCase
     {
         self::emptyTheDatabase();
         $tables = static fn () => self::database()->query('SHOW TABLES FROM upgrades')->fetchAll(\PDO::FETCH_COLUMN);
+        self::fillIn(self::settings());
+        $claims = "It's empty, so the first release will claim it for this site.";
+        self::assertMatchesRegularExpression("/\nDatabase: ok\. Version \S+\.\n  $claims\n/", self::console('first', 'app:check')[1]);
+        self::assertSame([], $tables(), 'The check itself must not claim it.');
         self::fillIn($settings + self::settings());
         [$exit, $text] = self::release('first');
         self::assertNotSame(0, $exit);
@@ -158,6 +162,7 @@ final class ReleaseTest extends TestCase
         exec('rm -r -- '.escapeshellarg(self::$site.'/releases/first/var/cache'));
         self::prepare('first');
         self::assertContains('player', $tables());
+        self::assertStringNotContainsString($claims, self::console('first', 'app:check')[1]);
         self::assertSame(['prod'], array_values(array_diff(scandir(self::$site.'/releases/first/var/cache'), ['.', '..'])));
         self::assertSame([], glob(self::$site.'/releases/first/var/cache/prod/*Debug*'), 'A good file must give a server without debug mode.');
     }
@@ -167,7 +172,7 @@ final class ReleaseTest extends TestCase
     {
         $name = basename(self::$site);
         self::fillIn(['DATABASE_NAME' => 'drones'] + self::settings());
-        self::assertRefusesTheDatabase("The database belongs to local, but this is $name.");
+        self::assertRefusesTheDatabase("The database belongs to local, but this is $name. Check DATABASE_NAME in .env.local. If it is right, the other site took this database by mistake. Give this site a new, empty database, or delete all tables in this one if nothing in them is needed.");
         self::fillIn(self::settings());
         self::database()->exec('RENAME TABLE upgrades.site TO upgrades.something_else');
         self::assertRefusesTheDatabase('The database already holds something else.');

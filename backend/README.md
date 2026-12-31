@@ -130,13 +130,15 @@ To see that it's right, look through the file once more:
 
 Nothing reads the file yet, because no release has the server in it. Once CI publishes the server, [`control server check`](../docs/deployment.md#maintenance) on the host tries the file, the database and the mail account. It releases nothing, sends no email, and names what is wrong without showing a value. It works before the server is switched on.
 
-A release checks the file and the database as well before it changes anything. If something is missing, wrong or still an example, that release stops and the old one keeps running. The running server checks them too. Until they are right, every request gets an error, the health check included.
+A release checks the file and the database as well before it changes anything. If something is missing, wrong or still an example, that release stops and the old one keeps running. The running server checks them too. Until they are right, every request that needs the database gets an error, the health check included.
 
 ### One database for each site
 
 **The server refuses a database that belongs to another site.** The first release writes the site's name into the empty database. The name is the site's folder on the host, such as `darwins-drones-preprod`, so nobody has to fill it in, and a copied settings file can't change it. After that, each connection compares the two, for requests and commands alike. The server also refuses a database that holds anything else before the first release.
 
-[SiteDatabase.php](src/Database/SiteDatabase.php) does this, and [ReleaseTest.php](tests/ReleaseTest.php) tries it with a second database. If you move a site's database on purpose, for example to restore a copy, change the name in its table `site` to the new folder's name. If that table is empty, the server refuses the database too, because nobody can tell whose it is.
+**The first release claims whatever empty database the settings name.** If the two names were swapped, preprod has claimed production's database, and correcting both files isn't enough. The one that `DATABASE_NAME` now names still belongs to the other site. Give the site a new, empty database. Or delete all tables in the claimed one, if nothing in them is needed. Don't change the name in its table `site`, because the other site's players would come with it. For an empty database, `server check` says that the first release will claim it.
+
+[SiteDatabase.php](src/Database/SiteDatabase.php) does this, and [ReleaseTest.php](tests/ReleaseTest.php) tries it with a second database. Change the name in the table `site` only if you move a site's database on purpose, for example to restore a copy. It must then be the new folder's name. If that table is empty, the server refuses the database too, because nobody can tell whose it is.
 
 If you add a setting, give it a line in `.env.example` and a safe default in [.env](.env). [SettingsTest.php](tests/SettingsTest.php) compares both files with what the server reads.
 

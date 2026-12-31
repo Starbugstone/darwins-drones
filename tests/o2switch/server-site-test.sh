@@ -160,6 +160,7 @@ refuses 'Run chmod 600' server check
 chmod 600 "$settings"
 must server check
 said 'Site: darwins-drones-preprod Settings: ok. Database: ok. Version '
+said "It's empty, so the first release will claim it for this site."
 said 'Mail: not checked. These settings can wait until accounts open'
 said ' Ready.'
 [[ "$(online)" == "$before" && -z "$(ls -A "$root/builds")" && -z "$(host_sql -e "SHOW TABLES FROM $database")" ]] || fail 'the check must change nothing'

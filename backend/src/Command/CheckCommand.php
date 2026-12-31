@@ -68,24 +68,29 @@ final class CheckCommand
             $role = $missing ? $this->database->fetchOne('SELECT CURRENT_ROLE()') : null;
             // Only the first part, because a host can add its own name.
             preg_match('/^[\d.]+(?:-MariaDB)?/', $this->database->fetchOne('SELECT VERSION()'), $version);
+            // SiteDatabase lets only an empty one through without this table.
+            $empty = !$this->database->fetchOne("SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'site'");
         } catch (WrongDatabase $wrong) {
             return [false, [$wrong->getMessage()]];
         } catch (DriverException $failure) {
             return [false, [match ($failure->getCode()) {
                 1045 => 'It refuses DATABASE_USER or DATABASE_PASSWORD.',
                 1142 => self::LACKS_RIGHTS,
-                1044, 1049 => 'DATABASE_NAME is wrong, or the user has not been added to that database.',
+                1044, 1049, 1102 => 'DATABASE_NAME is wrong, or the user has not been added to that database.',
                 2002 => 'No database answers at DATABASE_HOST.',
                 default => "It doesn't work. The error has the number {$failure->getCode()}.",
             }]];
         }
 
-        return match (true) {
-            !$missing => [true, ["ok. Version $version[0]."]],
+        if ($missing && null === $role) {
+            return [false, [self::LACKS_RIGHTS]];
+        }
+
+        return [true, [
             // MariaDB lists only what the user got directly. cPanel gives no roles.
-            null !== $role => [true, ['the sign-in works. The user has rights through a role, and this check can\'t see whether they are enough.']],
-            default => [false, [self::LACKS_RIGHTS]],
-        };
+            $missing ? 'the sign-in works. The user has rights through a role, and this check can\'t see whether they are enough.' : "ok. Version $version[0].",
+            ...$empty ? ["It's empty, so the first release will claim it for this site."] : [],
+        ]];
     }
 
     /** @return array{bool, list<string>} */
@@ -106,7 +111,9 @@ final class CheckCommand
             return [false, [match (true) {
                 535 === $code => 'The mail server refuses MAIL_USER or MAIL_PASSWORD.',
                 MailAccount::OFFERS_NO_SIGN_IN === $code => 'The mail server offers no sign-in, so nobody tried the password. Check MAIL_HOST and MAIL_PORT.',
-                $code >= 400 => "The mail server answers, but it refuses to go on. Its error has the number $code. Some pass, so try again later.",
+                // From 500 on, waiting doesn't help. Symfony uses 504 itself if it knows none of the server's ways to sign in.
+                $code >= 400 => "The mail server answers, but it refuses to go on. Its error has the number $code. "
+                    .($code < 500 ? 'Some pass, so try again later.' : 'Ask the mail provider, or check MAIL_HOST and MAIL_PORT.'),
                 default => 'No mail server with encryption and a valid certificate answers at MAIL_HOST and MAIL_PORT.',
             }]];
         }
