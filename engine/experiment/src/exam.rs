@@ -142,7 +142,9 @@ mod tests {
 
     #[test]
     fn the_best_of_sixteen_becomes_the_champion_and_a_save_before_that_keeps_the_old_one() {
-        let mut run = Session::new(&plan(40, 3, json!({})), 5).unwrap();
+        // These rewards want something else than the usual ones, so a mix-up shows.
+        let weights = json!({"health":-3, "progress":2});
+        let mut run = Session::new(&plan(40, 3, weights), 1).unwrap();
         let done = train(&mut run);
         assert_eq!(done["exam"], json!({"pilots":16, "caves":16, "flown":0}));
         assert!(done.get("comparison").is_some());
@@ -150,18 +152,20 @@ mod tests {
         let before = run.checkpoint().unwrap();
 
         // The same result, worked out pilot by pilot.
-        let totals: Vec<f64> = ranked[..16]
-            .iter()
-            .map(|pilot| {
-                let trials = run
-                    .caves
-                    .exam
-                    .map(|seed| play(&pilot.network(), seed, "", false));
-                Score::for_trials(&trials, run.config.weights).total
-            })
-            .collect();
-        let best = totals.iter().copied().fold(f64::MIN, f64::max);
-        let winner = totals.iter().position(|&total| total == best).unwrap();
+        let best = |weights: Terms| {
+            let totals: Vec<f64> = ranked[..16]
+                .iter()
+                .map(|pilot| {
+                    let network = pilot.network();
+                    let trials = run.caves.exam.map(|seed| play(&network, seed, "", false));
+                    Score::for_trials(&trials, weights).total
+                })
+                .collect();
+            let best = totals.iter().copied().fold(f64::MIN, f64::max);
+            totals.iter().position(|&total| total == best).unwrap()
+        };
+        let winner = best(run.config.weights);
+        assert_ne!(winner, best(Terms::default()));
         assert!(winner > 0, "this seed must have a new champion");
         let finishes = (run.caves.exam.iter())
             .filter(|&&seed| play(&ranked[winner].network(), seed, "", false).finished)
