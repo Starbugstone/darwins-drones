@@ -168,11 +168,9 @@ nav ol { display: grid; list-style: none; }
 nav button { display: flex; align-items: center; gap: .7rem; width: 100%; min-height: 2.75rem; padding: .3rem 0; border: 0; border-bottom: 1px solid #1c2e50; background: none; text-align: left; font-weight: 700; line-height: 1.25; }
 nav button:hover { color: var(--cyan); }
 nav b { flex: none; width: 1.2rem; color: var(--cyan); font: italic 900 1.15rem/1 var(--display); text-align: center; }
-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.1rem; padding: 2.2rem 1rem 2.4rem; }
+section { display: grid; grid-template-columns: minmax(0, 70rem); justify-content: center; gap: 1.1rem; padding: 2.2rem 1rem 2.4rem; }
 section:nth-of-type(even) { background: var(--deck); }
-section > :deep(*) { width: 100%; max-width: 70rem; margin-inline: auto; }
 :where(.learn) :deep(:where(p, figcaption)) { max-width: 62ch; }
-section > :deep(p) { max-width: 70rem; padding-right: max(0px, calc(100% - 62ch)); }
 /* The site gives every button and link its parent's colour. Gold needs dark text. */
 .learn :deep(.go) { color: #2a1703; }
 .learn :deep(.two) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.1rem; }
