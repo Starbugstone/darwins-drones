@@ -2,6 +2,9 @@
 
 namespace App\Tests;
 
+use App\Email\LinkToken;
+use Symfony\Component\Uid\Uuid;
+
 /** One browser profile with its own cookies and its own network address. It talks to the running server. */
 final class Browser
 {
@@ -39,16 +42,18 @@ final class Browser
     {
         $browser = new self();
         $browser->signUp();
-        self::confirm($browser->email);
-        $browser->signIn();
+        $browser->confirm();
 
         return $browser;
     }
 
-    /** @return array{int, string} the exit code and what the command says */
-    public static function confirm(string $email): array
+    /** The link of the last sign-up, without waiting for its email. EmailsTest has the real ones. */
+    public function confirm(string $database = 'drones'): Reply
     {
-        return self::command('app:sign-up:confirm', $email);
+        $signUp = (new \PDO('mysql:host='.getenv('DATABASE_HOST'), getenv('DATABASE_USER'), getenv('DATABASE_PASSWORD')))
+            ->query("SELECT id FROM $database.sign_up WHERE email = '$this->email' ORDER BY created_at DESC LIMIT 1")->fetchColumn();
+
+        return $this->confirmLink((new LinkToken(getenv('APP_SECRET')))->make(LinkToken::CONFIRM, Uuid::fromBinary($signUp)));
     }
 
     /** @return array{int, string} the exit code and what the command says */

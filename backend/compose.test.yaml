@@ -11,6 +11,8 @@ services:
       - ./tests/admin-route.php:/app/public/admin-route.php:ro
       - ./tests/visitor.php:/app/public/visitor.php:ro
       - ../scripts/o2switch:/host:ro
+    # A disk that JobTest can fill up.
+    tmpfs: ['/small:size=1m,mode=1777']
   mail:
     ports: !reset []
   # The same server with PHP as its own process, behind another Apache.

@@ -129,23 +129,15 @@ final class AccountsTest extends TestCase
         self::assertEqualsWithDelta(1, $unknown / $wrong, 0.4, "$unknown ms for an unknown address, $wrong ms for a known one");
     }
 
-    public function testOnlyTheOwnersSignUpCanBeConfirmed(): void
+    /** app:work sends no link for such a sign-up. But it could already be on its way when another one is confirmed. */
+    public function testASignUpForAnAccountCannotBeConfirmed(): void
     {
-        $owner = new Browser();
-        self::assertSame(1, Browser::confirm($owner->email)[0], 'Nothing waits yet.');
-        $owner->signUp();
-        $stranger = new Browser();
-        $stranger->email = $owner->email;
-        $stranger->signUp();
-        [$exit, $text] = Browser::confirm($owner->email);
-        self::assertSame(1, $exit);
-        self::assertStringContainsString('found 2', $text);
-
         $player = Browser::player();
-        $player->signUp();
-        [$exit, $text] = Browser::confirm(strtoupper($player->email));
-        self::assertSame(1, $exit);
-        self::assertStringContainsString('already has an account', $text);
+        $stranger = new Browser();
+        $stranger->email = $player->email;
+        $stranger->signUp();
+        self::assertSame('410 link_expired', $stranger->confirm()->outcome());
+        self::assertSame(200, $player->signIn()->status);
         self::assertSame($player->email, (new SignUp(' '.strtoupper($player->email), ''))->email, 'The database would take capitals for another address.');
     }
 
@@ -164,9 +156,10 @@ final class AccountsTest extends TestCase
         self::assertSame('Europe/Paris', \ini_get('date.timezone'));
         $player = Browser::player();
         (new Browser())->signUp(['email' => $player->email]);
-        foreach (['sign_up' => 'the web server', 'player' => 'a command'] as $table => $writer) {
+        // The test of the admin's role looks at a time that a command writes.
+        foreach (['sign_up', 'player'] as $table) {
             $age = self::database()->fetchOne("SELECT TIMESTAMPDIFF(SECOND, created_at, UTC_TIMESTAMP()) FROM $table WHERE email = ?", [$player->email]);
-            self::assertEqualsWithDelta(0, $age, 60, $writer);
+            self::assertEqualsWithDelta(0, $age, 60, $table);
         }
     }
 
@@ -327,6 +320,21 @@ final class AccountsTest extends TestCase
         self::assertEqualsCanonicalizing([$email, "$name+0@$host", "$name+a.b+c@$host"], self::database()->fetchFirstColumn('SELECT email FROM sign_up WHERE email LIKE ?', ["$name%"]));
     }
 
+    /** Gmail has two names and ignores dots. For others, a dot can lead to another mailbox. */
+    public function testDotsAreIgnoredOnlyForGmail(): void
+    {
+        $name = 'pilot'.bin2hex(random_bytes(8));
+        $dotted = static fn (int $at): string => substr_replace($name, '.', $at, 0);
+        foreach (["$name@gmail.com", $dotted(1).'@gmail.com', $dotted(3).'@googlemail.com', "$name+1@googlemail.com", $dotted(2).'@gmail.com'] as $email) {
+            self::assertSame('202', (new Browser())->signUp(['email' => $email])->outcome());
+        }
+        self::assertEqualsCanonicalizing(["$name@gmail.com", $dotted(1).'@gmail.com', $dotted(3).'@googlemail.com'], self::signUpsOf("$name%mailcom"));
+        foreach ([1, 2, 3, 4] as $at) {
+            (new Browser())->signUp(['email' => $dotted($at).'@example.test']);
+        }
+        self::assertCount(4, self::signUpsOf("$name@exampletest"));
+    }
+
     /** One visitor can have a whole /64 network of IPv6 addresses. */
     public function testAnIpv6NetworkCountsAsOneVisitor(): void
     {
@@ -458,6 +466,12 @@ final class AccountsTest extends TestCase
         } finally {
             $_ENV = $before;
         }
+    }
+
+    /** @return list<string> the addresses that look like this without their dots */
+    private static function signUpsOf(string $withoutDots): array
+    {
+        return self::database()->fetchFirstColumn("SELECT email FROM sign_up WHERE REPLACE(email, '.', '') LIKE ?", [$withoutDots]);
     }
 
     private static function database(): Connection

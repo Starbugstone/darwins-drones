@@ -4,7 +4,7 @@
  * CI moves that branch only after its tests pass, so the host needs no GitHub token, no Node
  * and no project sources. Everything else is the shared controller.
  * Run: php deploy.php /absolute/config.json COMMAND [RELEASE_ID]
- *      php deploy.php /absolute/config.json server [on|off|check]
+ *      php deploy.php /absolute/config.json server [on|off|check|visitor]
  *
  * A release is the game alone until the host's owner runs "server on". After that, it also has the
  * server, if CI ships it. If the server part fails, the earlier release goes back online.
@@ -37,7 +37,11 @@ class ArtifactDeployer extends HostingDeployer
     public function command(string $command, ?string $argument = null): void
     {
         if ($command === 'server') {
-            $argument === 'check' ? $this->checkServer() : $this->switchServer($argument);
+            match ($argument) {
+                'check' => $this->checkServer(),
+                'visitor' => $this->findProxy(),
+                default => $this->switchServer($argument),
+            };
             return;
         }
         try {
@@ -93,7 +97,7 @@ class ArtifactDeployer extends HostingDeployer
     private function switchServer(?string $to): void
     {
         $switch = $this->config['root'].'/state/server';
-        if (!in_array($to, ['on', 'off', null], true)) throw new RuntimeException('Say server on, server off or server check.');
+        if (!in_array($to, ['on', 'off', null], true)) throw new RuntimeException('Say server on, server off, server check or server visitor.');
         if ($to !== null) {
             // A release that is being built must not change its kind halfway.
             if (!$lock = $this->lock()) throw new RuntimeException('Another deployment command is running, so the switch stays as it is. Try again in a minute.');
@@ -132,6 +136,15 @@ class ArtifactDeployer extends HostingDeployer
             self::removeTree($folder);
             fclose($lock);
         }
+    }
+
+    /** Whether the server sees each visitor's own address. It needs no lock, because it changes nothing and can take minutes. */
+    private function findProxy(): void
+    {
+        $release = $this->config['root'].'/releases/'.$this->online();
+        if (!is_file("$release/src/Command/VisitorCommand.php")) throw new RuntimeException('The server is not online, or it is too old for this.');
+        $command = proc_open([$this->config['php_bin'], 'bin/console', 'app:visitor'], [1 => STDOUT, 2 => STDERR], $pipes, $release, ['PATH' => (string) getenv('PATH')]);
+        if (proc_close($command) !== 0) throw new RuntimeException('Keep accounts closed until this is settled.');
     }
 
     private function serverIsOn(): bool

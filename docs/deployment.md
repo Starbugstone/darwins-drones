@@ -99,13 +99,21 @@ There are two ways on:
 
 The first artifact with the server adds about 4.6 MB to the branch. After that, a push adds only the files that changed. One changed file of the server adds about 1 KB, and an unchanged server adds nothing.
 
+#### The server's job
+
+Cron starts [`run.sh`](../scripts/o2switch/run.sh) every minute. It looks for a new release, and at the same time it starts [the server's own job](../backend/README.md#the-job), which sends emails and deletes what is too old. **Neither can hold up or stop the other:** each has its own lock, log and time limit. The job is stopped after 110 seconds, a release after 15 minutes.
+
+The job runs only if the host's switch is on and the release that is online has passed its checks. It keeps its release until it ends, even if another one goes online meanwhile. It also runs while deployments are paused. `logs/job.log` stays empty unless something is wrong, and holds no address.
+
+**Control files from before this job don't start it.** Everything else works with them. `control server check` then says that the job isn't there. That is a note while accounts are closed, and a fault once they are open. [Update the controller](#update-the-controller) brings the job.
+
 #### Turn the server on for the first time
 
 This list is for the owner, and for preprod only. Players notice nothing during any step, and accounts stay closed.
 
 **Prepare**, in any order and on any day:
 
-1. **Install the new control files.** Follow the four steps in [Update the controller](#update-the-controller). The ID that step 2 there prints must be `4a4c15d09999fb6bfde93393cd6a04261807a3a1`. At the end, it must say `"enabled": true`.
+1. **Install the new control files.** Paste the block in [Update the controller](#update-the-controller). It must say **GOOD**.
 2. **Look at the settings file**, `apps/darwins-drones-preprod/shared/.env.local`. If you filled it in from the template of 31 December 2026, change no line. The line `APP_SHARE_DIR=…` at its end does nothing any more, so it can stay. If you don't have the file yet, follow [Set up a new server](../backend/README.md#set-up-a-new-server).
 3. **Look at the website's PHP, and change nothing there.** Open **Select PHP Version** in cPanel. It must say 8.3. Under **Extensions**, `pdo_mysql` or `nd_pdo_mysql` must be ticked. Either is fine. If the version is another or neither is ticked, stop and ask, because a change can break your other sites.
 4. **Look at the free space.** cPanel shows it under **Statistics**. You need about 180 MB and 27,000 files, which is [five copies of the site](#server-requirements).
@@ -132,7 +140,7 @@ control() { "$project_php" "$project_root/control/deploy.php" "$project_root/con
    | Last line | What to do |
    | --- | --- |
    | **Ready.** | Go on. |
-   | **Ready, but ask about the warning…** | Send what it prints to whoever helps you, and wait for the answer. It holds no setting. |
+   | **Ready, but ask about the warning first.** | Send what it prints to whoever helps you, and wait for the answer. It holds no setting. |
    | Anything else, about PHP or the version of the database | Stop and ask. Changing either can break your other sites. |
    | Anything else | It says what to change. Do that, then run it again. |
 
@@ -174,22 +182,24 @@ control server off && {
 }
 ```
 
-If it says that another deployment command is running, the server is still on. Wait a minute and run the block again. Otherwise the last line must begin with `Deployed`, and `/api/health` must answer with a 404 page. The database and the settings file stay as they are, so you can turn the server on again later. If this fails too, [put the old control files back](#update-the-controller) and run the two lines inside the brackets again. The old files always publish the game alone.
+If it says that another deployment command is running, the server is still on. Wait a minute and run the block again. Otherwise the last line must begin with `Deployed`, and `/api/health` must answer with a 404 page. The database and the settings file stay as they are, so you can turn the server on again later. If this fails too, [put the old control files back](#update-the-controller) and run the two lines inside the brackets again.
 
 #### Test the server's releases
 
-Three tests cover this, and pull requests run them all:
+Four tests cover this, and pull requests run them all:
 
 | Test | What it shows | It needs |
 | --- | --- | --- |
 | [server-deploy-test.php](../tests/o2switch/server-deploy-test.php) | Each step of a release can fail, and the earlier one comes back | Git and PHP 8.3 |
+| [job-test.sh](../tests/o2switch/job-test.sh) | The job and a release run together. Neither waits for the other, also if one hangs, fails or finds a full disk. | Bash |
 | [server-release-test.sh](../tests/o2switch/server-release-test.sh) | Hosts with any version of the scripts that was ever installed still publish the game | Docker too, and two old artifacts from GitHub |
-| [server-site-test.sh](../tests/o2switch/server-site-test.sh) | The list above works on a disposable host with Apache, PHP and MariaDB 10.6, the oldest that the server supports. So do later releases, a rollback and the way back. The game loads while the server or its database is away. | The same, and 800 MB for LiteSpeed's image |
+| [server-site-test.sh](../tests/o2switch/server-site-test.sh) | The list above works on a disposable host with Apache, PHP and MariaDB 10.6, the oldest that the server supports. So do [the block that updates the controller](#update-the-controller), word for word, later releases, a rollback and the way back. The job sends each email once meanwhile, through a real Exim. The game loads while the server or its database is away. | The same, and 800 MB for LiteSpeed's image |
 
 Both switches are on in the last test. Its first server is the one that preprod has, once there is one. So each new migration is tried on the tables that preprod really has, with a player in them, before it can merge. It ends with the same site on OpenLiteSpeed. To try another database, put its image in front, such as `HOST_DATABASE=mariadb:11.8`.
 
 ```bash
 php tests/o2switch/server-deploy-test.php
+bash tests/o2switch/job-test.sh
 (
   set -euo pipefail
   scratch=$(mktemp -d)
@@ -359,7 +369,7 @@ The game needs no Node, database, PHP web application or environment file.
 - The [control files from this version](#update-the-controller) or a newer one.
 - Room for five copies of the site: about 180 MB, and 27,000 files and folders. One takes 36 MB, with 5,400 of them. Three are the releases that it keeps. The other two are the new release and the files that it's copied from.
 
-`control server check` tries the settings, the database and the mail account, and says what is still missing. It releases nothing and works with the host's switch off. It can't check the website's PHP. The first release does that, because `/api/health` must answer.
+`control server check` tries the settings, the database and the mail account, sees whether [the job](#the-servers-job) runs, and says what is still missing. It releases nothing and works with the host's switch off. It can't check the website's PHP. The first release does that, because `/api/health` must answer.
 
 ## Health check
 
@@ -478,72 +488,78 @@ Set the variables from install step 1 and the `control` function from step 3 aga
 | Retry a commit that failed | `bash "$project_root/control/run.sh" "$project_php" retry` |
 | Roll back | `control rollback FULL_RELEASE_ID`, with an ID from `control status`. This turns polling off; run `control enable` when ready. |
 | Try the server's settings | `control server check`. It shows no value, and changes nothing on the site. |
+| See why emails don't leave | `tail "$project_root/logs/job.log"` |
+| Find out whether a proxy hides your visitors | `control server visitor`, once before accounts open. It gives you a link to open on your phone, then on your computer. |
 | See or change the server's switch | `control server`, `control server on` or `control server off`. It can't change while another command runs. See [The server beside the game](#the-server-beside-the-game). |
-| Update the controller | [Four steps](#update-the-controller), once for each target |
+| Update the controller | [One block](#update-the-controller), once for each target |
 | Remove a target | Delete its cron job, switch the document root back to `holding/public`, then delete everything in `$project_root` except `holding/`, and `$project_checkout`. The other target is unaffected. |
 
 If a push changes nothing, look at the CI run first, then `control status` and `logs/cron.log`: polling is off, CI failed, or that commit already failed once.
 
 ### Update the controller
 
-The host runs its own copy of the control files, and a deployment never replaces it. After a change in `scripts/o2switch` reaches the target's `deploy-` branch, update that copy. The site stays up. If a command prints `skipping`, a poll was running and the command did nothing, so run it again.
+The host runs its own copy of the control files, and a deployment never replaces it. After a change in `scripts/o2switch` reaches the target's `deploy-` branch, update that copy. The site stays up, and nothing breaks if you wait.
 
-Update one target at a time, each in its own new terminal. Start with this block, and change only its first line for production:
+Open **Terminal** in cPanel and paste this whole block. For production, change its first line. It's safe to paste it again. Don't paste this while a rollback is meant to stay, because it turns updates back on:
 
 ```bash
 target=preprod      # or: target=production
+files=3812fc2ecbfae548c48cd3e3b14edc84788294a5
 project_php=/opt/alt/php83/usr/bin/php
 project_root="$HOME/apps/darwins-drones-$target"
 project_checkout="$HOME/repositories/darwins-drones-$target"
+kept="$project_root/control/before-$files"
 control() { "$project_php" "$project_root/control/deploy.php" "$project_root/control/config.json" "$@"; }
+ask() { while said=$(control "$@" 2>&1); [[ "$said" == *"Another deployment"* ]]; do echo "$said"; sleep 5; done; echo "$said"; }
+result="PROBLEM: copy the lines above"
+new=$(mktemp -d)
+ask disable
+git -C "$project_checkout" fetch --quiet origin "deploy-$target"
+if [ "$(git -C "$project_checkout" rev-parse FETCH_HEAD:installer)" != "$files" ]; then
+  result="STOP: other files than expected"
+elif git -C "$project_checkout" archive "$files" | tar -xf - -C "$new" &&
+  { [ -d "$kept" ] || { mkdir -p "$kept.new" && cp -p "$project_root"/control/*.{php,sh} "$kept.new" && mv "$kept.new" "$kept"; }; } &&
+  bash "$new/install.sh" "$target" "$project_php"; then
+  ask status > /dev/null
+  if [[ "$said" == *'"status": "success"'* ]]; then ask deploy; else ask retry; fi
+  ask status > /dev/null
+  release=$said
+  if [ -e "$project_root/state/server" ]; then
+    bash "$project_root/control/run.sh" "$project_php" job
+    ask server check
+    [[ "$said" == *"Job: ok"*Ready* ]]
+  else
+    ask check
+    [[ "$said" == *"Git access works"* ]]
+  fi && [[ "$release" == *'"status": "success"'* ]] && result="GOOD: the update is done"
+fi
+rm -r "$new"
+ask enable
+ask status
+echo "$result"
 ```
 
-1. Print the release that is online now, pause polling and keep the present files:
+If the newest release isn't online yet, the block publishes it first, even if that failed before. That can take three minutes. **If the Terminal closes before the end, paste the block again.** Until then, no new version reaches the site. The last line is the result:
 
-   ```bash
-   control status
-   control disable
-   for file in controller.php deploy.php build.sh build-server.sh run.sh; do
-     [ ! -e "$project_root/control/$file" ] || cp -p "$project_root/control/$file" "$project_root/control/$file.before"
-   done
-   ```
+| Result | Meaning |
+| --- | --- |
+| **GOOD** | The update is done. If the server is on, its job runs too. A line with **WARNING** above it has nothing to do with this update, but settle it before accounts open. |
+| **PROBLEM** | The lines above it say what is wrong. If it's only the mail settings, the update itself is done. The site goes on as before. |
+| **STOP** | The branch holds other control files than this guide, so nothing was installed. Wait until CI has published this version, then paste the block again. If it still says STOP after an hour, ask for a newer block. |
 
-2. Fetch the new files and print their ID, which covers every one of them:
+Above the result, `enabled` must be `true`. The value of `files` is the ID of this version's control files, which covers every one of them. In a clone of this repository, `git rev-parse COMMIT:scripts/o2switch` prints it for any commit.
 
-   ```bash
-   git -C "$project_checkout" pull --ff-only
-   git -C "$project_checkout" rev-parse HEAD:installer
-   ```
-
-   It must be the ID of the files that you mean to install. [The owner's list](#turn-the-server-on-for-the-first-time) names the one of this version. In a clone of this repository, `git rev-parse COMMIT:scripts/o2switch` prints it for any commit. If it's another, run `control enable` and stop.
-
-3. Install and check them. The settings, releases and live game stay as they are:
-
-   ```bash
-   bash "$project_checkout/installer/install.sh" "$target" "$project_php"
-   control check
-   ```
-
-4. Turn polling on again. `current` must be the release that step 1 printed or a newer one, and `enabled` must be `true`:
-
-   ```bash
-   control enable
-   control status
-   ```
-
-To undo it, put the old files back. In a new terminal, run the first block again. The `rm` line pauses polling without the new controller, which may be the part that is broken:
+To undo it, put the old files back. In a new terminal, run the lines of the block from `target=` to `control()` again. The `rm` line pauses polling without the new controller, which may be the part that is broken:
 
 ```bash
 rm -f "$project_root/state/enabled"
-for file in controller.php deploy.php build.sh build-server.sh run.sh; do
-  [ ! -e "$project_root/control/$file.before" ] || mv "$project_root/control/$file.before" "$project_root/control/$file"
-done
+cp -p --remove-destination "$kept"/* "$project_root/control/"
 control check
 control enable
 control status
 ```
 
-`enabled` must be `true` at the end. Hosts from before the server have no `build-server.sh`, so nothing is kept of it, and the old files never use the new one. If the server was on, the old files publish the game alone. Don't repeat step 1 once step 3 has run: it would replace the old files that you kept with the new ones.
+`enabled` must be `true` at the end. Each version of the control files has its own folder with the files from before it, so pasting the block twice keeps the right ones. Files from before the server existed publish the game alone, even if the server is on.
 
 ## Where the files come from
 
@@ -555,6 +571,6 @@ control status
 - It deletes only old release logs. The original could also delete `cron.log` and `control.log`.
 - It moves `control.log` to `control.log.previous` above 1 MB, as `run.sh` does for `cron.log`. The original stopped recording there for good at 2 MB.
 
-`deploy-test.php` comes from the same commit and has extra tests for these fixes. `run.sh` and `health-test.php` are unchanged copies. The other sites need the fixes too, so make them in that repository before you copy a newer version here.
+`deploy-test.php` comes from the same commit and has extra tests for these fixes. `health-test.php` is an unchanged copy. `run.sh` also starts [the server's job](#the-servers-job). The other sites need the fixes too, so make them in that repository before you copy a newer version here.
 
 The other o2switch sites build on the host and look up CI with a GitHub token. [`deploy.php`](../scripts/o2switch/deploy.php) replaces those two steps here, so the host needs neither a token nor the project's sources. It also adds [the server](#the-server-beside-the-game), and leaves `controller.php` as it is.

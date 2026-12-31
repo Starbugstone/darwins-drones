@@ -39,24 +39,36 @@ start_host() {
   # APCu is PHP's own memory for caches. A host can have it, and Symfony then uses it by itself.
   host_image=$(docker build --quiet - <<DOCKERFILE
 FROM ${php:?No PHP image in backend/Dockerfile}
-RUN apt-get update && apt-get install -y --no-install-recommends git && rm -r /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends git exim4-daemon-light && rm -r /var/lib/apt/lists/*
 RUN docker-php-ext-install pdo_mysql opcache && a2enmod headers rewrite
 RUN git init -q /apcu && cd /apcu && git fetch -q --depth=1 https://github.com/krakjoe/apcu 819fce90c469a5666b1706036cd66120af419f1f \
  && git checkout -q FETCH_HEAD && phpize && ./configure && make install && docker-php-ext-enable apcu && rm -r /apcu
+# Where the real host has PHP. The owner's block and the cron job name it. See host-php below.
+RUN mkdir -p /opt/alt/php83/usr/bin && ln -s $work/host-php /opt/alt/php83/usr/bin/php
 LABEL host=$work
 DOCKERFILE
 )
+  # PHP as the real host has it, except for the controller. That would ask the real site and GitHub.
+  cat > "$work/host-php" <<PHP
+#!/bin/sh
+case "\$1" in
+  */control/deploy.php) config=\$2; shift 2; exec php $PWD/tests/o2switch/site-command.php "\$config" "\$(cat $work/base)" "\$@" ;;
+  *) exec php "\$@" ;;
+esac
+PHP
+  chmod +x "$work/host-php"
   # A setting that the host forces on every site goes in here. See host_forces.
   : > "$work/forced.conf"
   # What a host may have, and the server has to cope with. PHP keeps the place of a file for two minutes, so it
   # goes on answering from the earlier release for that long. Here it's two seconds.
-  cat > "$work/host.ini" <<'INI'
+  cat > "$work/host.ini" <<INI
 date.timezone = Europe/Paris
 display_errors = 1
 log_errors = 0
 expose_php = 1
 realpath_cache_ttl = 2
 pdo_mysql.default_socket = /run/mysqld/mysqld.sock
+openssl.cafile = $work/mail.pem
 INI
   # Nothing but the shared socket leads to the database.
   host_db=$(docker run --rm --detach --network none --tmpfs /var/lib/mysql --volume /run/mysqld \
@@ -78,7 +90,7 @@ INI
   wait_for_web
 }
 
-wait_for_web() { curl --silent --output /dev/null --max-time 5 --retry 20 --retry-delay 1 --retry-all-errors "$(host_base)/"; }
+wait_for_web() { host_base > "$work/base"; curl --silent --output /dev/null --max-time 5 --retry 20 --retry-delay 1 --retry-all-errors "$(host_base)/"; }
 
 wait_for_database() {
   for _ in {1..60}; do
@@ -128,6 +140,82 @@ stop_host() {
   [[ -z "$host_db" ]] || docker rm --force --volumes "$host_db" > /dev/null 2>&1 || true
   [[ -z "$host_image" ]] || docker rmi "$host_image" > /dev/null 2>&1 || true
 }
+
+# A mail server at localhost, with a certificate that the host trusts. It keeps every email in $work/mail.pem.box.
+# start_exim starts Exim, as most hosts with cPanel have it. It takes the address and the secret of the one account.
+# Exim knows that address and all pilot-…@example.test.
+start_exim() {
+  mail_certificate
+  # The rules in "recipient" are in the order of Exim's own example. A sender it doesn't know fails there, after the sign-in.
+  # Exim looks up a client that greets with [127.0.0.1], and Docker's DNS needs too long for that. So it does without.
+  cat > "$work/exim.conf" <<CONF
+primary_hostname = localhost
+helo_lookup_domains =
+domainlist local_domains = example.test
+daemon_smtp_ports = 465
+tls_on_connect_ports = 465
+tls_advertise_hosts = *
+tls_certificate = /etc/exim4/mail.pem
+tls_privatekey = /etc/exim4/mail.pem
+acl_smtp_rcpt = recipient
+acl_smtp_data = accept
+begin acl
+recipient:
+  require verify = sender
+  accept authenticated = *
+begin routers
+known:
+  driver = accept
+  domains = +local_domains
+  local_parts = ${1%@*} : ^pilot-
+  transport = box
+begin transports
+box:
+  driver = appendfile
+  file = $work/mail.pem.box
+  user = $(id -u)
+  group = $(id -g)
+  use_crlf
+begin authenticators
+plain:
+  driver = plaintext
+  public_name = PLAIN
+  server_condition = \${if and {{eq{\$auth2}{$1}}{eq{\$auth3}{$2}}}}
+CONF
+  # shellcheck disable=SC2016 # The host's shell expands them.
+  docker exec --user root "$host_web" sh -c 'install -m 644 "$1/exim.conf" /etc/exim4/exim4.conf && install -g Debian-exim -m 640 "$1/mail.pem" /etc/exim4/mail.pem && exim4 -bd' _ "$work"
+  wait_for_mail
+}
+
+# shellcheck disable=SC2016 # The host's shell expands it.
+stop_exim() { docker exec --user root "$host_web" sh -c 'exim=$(cat /run/exim4/exim.pid); kill "$exim"; while kill -0 "$exim" 2> /dev/null; do sleep 0.1; done'; }
+
+# start_mail takes the same two, and starts one that can misbehave, as $work/mail.pem.mode says. See
+# backend/tests/mail-server.php.
+start_mail() {
+  mail_certificate
+  : > "$work/mail.pem.mode"
+  # shellcheck disable=SC2016 # The host's shell expands them.
+  docker exec --detach "$host_web" sh -c 'echo $$ > "$HOME/mail.pid"; exec php "$@"' _ "$PWD/backend/tests/mail-server.php" ssl://localhost:465 "$work/mail.pem" "$1" "$2"
+  wait_for_mail
+}
+
+mail_certificate() {
+  openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=localhost -days 1 -keyout "$work/mail.key" -out "$work/mail.pem" 2> /dev/null
+  cat "$work/mail.key" >> "$work/mail.pem"
+}
+
+wait_for_mail() {
+  for _ in {1..50}; do
+    ! on_host php -r 'exit(@fsockopen("localhost", 465) ? 0 : 1);' || return 0
+    sleep 0.1
+  done
+  echo 'The mail server did not start.' >&2
+  return 1
+}
+
+# shellcheck disable=SC2016 # The host's shell expands it.
+stop_mail() { on_host sh -c 'kill "$(cat "$HOME/mail.pid")"'; }
 
 # Commands on the host, as the site's user. This folder and $work have the same path there.
 on_host() { docker exec --interactive "$host_web" "$@"; }
