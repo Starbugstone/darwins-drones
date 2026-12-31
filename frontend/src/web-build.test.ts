@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { build, type ConfigEnv, type Plugin } from 'vite'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import config from '../vite.config'
-import { webBuild } from './web-build'
+import { places } from './setup/places'
+import { webBuild, webFiles } from './web-build'
 
 // A tiny game with the same kinds of files. Each asset is too large for Vite to inline by itself.
 const bytes = (seed: number) => Buffer.from(Array.from({ length: 6000 }, (_, i) => (i * seed + (i >> 8)) % 256))
@@ -106,4 +107,8 @@ it.each([
   const own = (plugins as Plugin[]).flat().filter(item => item && typeof item.apply === 'function' && ['vite:singlefile', 'web-build-fonts', 'web-build'].includes(item.name))
   expect(own).toHaveLength(3)
   expect(own.filter(item => (item.apply as Function)({}, { command, mode }))).toHaveLength(count)
+})
+
+it('checks every picture of the simple choice in the real build', () => {
+  expect(webFiles.script.map(path => path.split('/').slice(-2).join('/'))).toEqual(expect.arrayContaining(Object.keys(places).map(place => `places/${place}.webp`)))
 })

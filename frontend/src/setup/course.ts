@@ -13,6 +13,11 @@ export function screenLimit(limit: number) {
   return Number.isInteger(limit) ? Math.min(maxScreens, Math.max(minScreens, limit)) : minScreens
 }
 
+/** Every five lifetime generations unlock one more screen. */
+export function nextUnlock(limit: number) {
+  return (limit - minScreens + 1) * 5
+}
+
 function validSeed(seed: number) {
   return Number.isInteger(seed) && seed >= 1 && seed <= 0xffff_ffff
 }
@@ -107,6 +112,12 @@ export function chooseCourse(config: Config, style: Config['style'], draft?: Cou
     next.sections = choices.map((pick, i) => draft?.[i] ? { ...draft[i] } : sectionChoices(seed, i)[pick])
   }
   return next
+}
+
+/** The same plan over another number of screens. The length of a custom one is part of its sections, so only the planner changes it. */
+export function chooseLength(config: Config, screens: number): Config {
+  if (!config.route || config.style === 'custom') return config
+  return { ...config, route: { ...config.route, screens } }
 }
 
 // Only for new training plans. Saved levels, including legacy checkpoints,

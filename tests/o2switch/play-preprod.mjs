@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { panel, record, settled } from '../../frontend/verification/journey/deck.mjs'
+import { insist, panel, record, settled } from '../../frontend/verification/journey/deck.mjs'
 import { chooseLegacy } from '../../frontend/verification/journey/guest.mjs'
 import { observeSaves, onWorker } from '../../frontend/verification/journey/workers.mjs'
 
@@ -131,10 +131,10 @@ async function profile(name, check) {
   async function launch(deck, label) {
     checkRequests()
     await settled()
-    const [worker] = await Promise.all([
-      page.waitForEvent('worker'),
-      page.getByRole('button', { name: label, exact: true }).click(),
-    ])
+    const button = page.getByRole('button', { name: label, exact: true })
+    let worker
+    page.once('worker', thread => { worker = thread })
+    await insist(button, () => button.click(), () => worker)
     // The disposable release's verified files decide which worker is due,
     // including after a rollback. A blob must never stand in for a missing file.
     if (root) {

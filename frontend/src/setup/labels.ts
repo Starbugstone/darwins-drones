@@ -2,7 +2,7 @@ import type { Lang } from '../types'
 
 const en = {
   style: 'Training course',
-  intro: { chamber: 'Start here', starter: 'Warm-up' },
+  intro: { chamber: 'Start here', starter: 'Easy warm-up' },
   gates: {
     bands: 'The bot’s centre must cross each lit checkpoint band in order from left to right, then the finish band.',
     fullHeight: 'The bot can cross at any height, moving right through each checkpoint in order, then the finish.',
@@ -51,6 +51,21 @@ const en = {
     safety: { name: 'Safety', hint: 'Extra points for remaining HP, with bigger penalties for damage and destruction.' },
     precision: { name: 'Precision', hint: 'Double points for every checkpoint passed in order.' },
   },
+  /** The same presets in a player's words. */
+  goals: { balanced: 'Reach the flag', speed: 'Be fast', safety: 'Stay safe', precision: 'Pass every gate' },
+  own: 'My own rewards',
+  choice: {
+    places: {
+      chamber: 'Gates high and low', gentle: 'Long, soft curves', random: 'Ice, thorns, magma!',
+    },
+    sets: {
+      balanced: 'Sets the Balanced rewards: finishing counts most.',
+      speed: 'Sets the Speed rewards: time costs double, progress earns more.',
+      safety: 'Sets the Safety rewards: health left earns double, damage costs double, destruction costs more.',
+      precision: 'Sets the Precision rewards: every gate passed in order earns double.',
+    },
+  },
+  changed: { goal: 'set by', player: 'changed by you' }, quotes: ['“', '”'],
   modified: 'Edited',
   replace: 'Choosing another preset replaces your edits.',
   population: 'Pilots per generation',
@@ -88,7 +103,7 @@ export const labels: Record<Lang, typeof en> = {
   en,
   fr: {
     style: 'Parcours d’entraînement',
-    intro: { chamber: 'Débuter ici', starter: 'Démo facile' },
+    intro: { chamber: 'Débuter ici', starter: 'Échauffement facile' },
     gates: {
       bands: 'Le centre du bot doit traverser les bandes lumineuses de gauche à droite, à chaque point de contrôle dans l’ordre puis à l’arrivée.',
       fullHeight: 'Le bot franchit les points de contrôle dans l’ordre puis l’arrivée vers la droite, à n’importe quelle hauteur.',
@@ -137,6 +152,20 @@ export const labels: Record<Lang, typeof en> = {
       safety: { name: 'Sécurité', hint: 'Les PV restants rapportent plus. Les dégâts et la destruction coûtent plus cher.' },
       precision: { name: 'Précision', hint: 'Chaque point de contrôle franchi dans l’ordre rapporte deux fois plus.' },
     },
+    goals: { balanced: 'Atteindre l’arrivée', speed: 'Aller vite', safety: 'Éviter les chocs', precision: 'Toutes les portes' },
+    own: 'Mes propres récompenses',
+    choice: {
+      places: {
+        chamber: 'Portes décalées', gentle: 'Longues courbes', random: 'Glace, épines, magma',
+      },
+      sets: {
+        balanced: 'Applique le profil Équilibre : l’arrivée compte le plus.',
+        speed: 'Applique le profil Vitesse : le temps coûte le double, la progression rapporte plus.',
+        safety: 'Applique le profil Sécurité : les PV restants rapportent le double, les dégâts coûtent le double, la destruction coûte plus.',
+        precision: 'Applique le profil Précision : chaque porte passée dans l’ordre rapporte le double.',
+      },
+    },
+    changed: { goal: 'réglé par', player: 'modifié par vous' }, quotes: ['« ', ' »'],
     modified: 'Modifié',
     replace: 'Changer de profil remplace vos réglages.',
     population: 'Pilotes par génération',

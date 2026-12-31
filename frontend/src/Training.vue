@@ -21,6 +21,7 @@ import ReplayTimeline from './components/ReplayTimeline.vue'
 import SoundControls from './components/SoundControls.vue'
 import SoundNote from './components/SoundNote.vue'
 import SaveNotice from './components/SaveNotice.vue'
+import ChoiceSheet from './components/ChoiceSheet.vue'
 import Sheet from './components/Sheet.vue'
 import FlightOptions from './components/FlightOptions.vue'
 import RunControls from './components/RunControls.vue'
@@ -36,6 +37,7 @@ import ResultsPanel from './shell/ResultsPanel.vue'
 import { completedScores, share } from './activity/measurements'
 import { labels } from './setup/labels'
 import { isEdited } from './setup/config'
+import { places, type Place } from './setup/places'
 import { panels, usePanel, type Panel } from './shell/panel'
 import { idleEscape } from './shell/escape'
 import { naming } from './shell/freshStart'
@@ -155,7 +157,7 @@ const tags = computed(() => replayTags({
   inherited: session.origin > 0, earlierReplay: earlierReplay.value, replayGeneration: replayGeneration.value,
 }, copy[props.lang]))
 // The panel stands beside the cave on a large screen and opens as a sheet over it on a small one.
-const { panel, open: covered, clearFor, show, hide } = usePanel(compact)
+const { panel, open: covered, overChoice, clear, clearFor, show, hide } = usePanel(compact)
 // Nothing can train until the player picks a bot or the saves can be read.
 const guest = useGuestView()
 const choosing = computed(() => guest.status === 'choose' || guest.status === 'blocked')
@@ -178,8 +180,25 @@ const botPanel = ref<InstanceType<typeof BotMemory>>()
 const panelTitle = ref<HTMLElement>()
 const { guard, settled } = useSheet(() => compact.value && !!shownPanel.value, panelTitle, () => shownPanel.value === 'bot' ? 'open-menu' : 'open-' + shownPanel.value)
 watch(shownPanel, () => panelBody.value?.scrollTo(0, 0), { flush: 'post' })
+// Before a level, a small screen asks two questions and keeps the full plan behind them. A running plan can only be read, and
+// without a bot that can fly there is nothing to ask. Back, a link or another tab can still lead here then.
+const canAsk = computed(() => !session.active && !choosing.value && !session.incompatibleSave)
+const asking = computed(() => compact.value && panel.value === 'choose' && canAsk.value)
+watch(() => compact.value && panel.value === 'choose' && !canAsk.value, async stale => {
+  if (!stale) return
+  await clear()
+  await nextTick()
+  // The choice goes while the buttons under it still take no focus. By now they do, and Try again is the way on.
+  if (document.activeElement === document.body) controls.value?.focus()
+})
+// Closing the full plan leads back to the choice, onto the button that opened it.
+watch(panel, async (now, before) => {
+  if (now !== 'choose' || before !== 'plan') return
+  await nextTick()
+  document.getElementById('open-full-plan')?.focus({ preventScroll: true })
+})
 async function openPanel(next: Panel) {
-  if (compact.value) return show(next)
+  if (compact.value) return show(next === 'plan' && canAsk.value ? 'choose' : next)
   if (panel.value === next) return closePanel()
   await show(next)
   await nextTick()
@@ -213,6 +232,14 @@ async function moveTab(step: number) {
   await nextTick()
   panelRoot.value?.querySelector<HTMLElement>('[role=tab][aria-selected=true]')?.focus()
 }
+// The save is checked first. Until the level runs, the sheet keeps a second tap away from the buttons under it.
+async function train() {
+  await controls.value?.start()
+  if (!session.active) return
+  await clear()
+  await nextTick()
+  controls.value?.focus()
+}
 async function fix(kind: 'setup' | 'rewards') {
   await show('plan')
   await nextTick()
@@ -230,8 +257,10 @@ const planned = computed(() => session.active && session.plan ? session.plan : c
 const planText = computed(() => {
   const words = labels[props.lang], plan = planned.value
   return {
+    place: words.styles[plan.style].name,
     course: words.styles[plan.style].name + (plan.route ? ' · ' + plan.route.screens + ' ' + words.plan.screens : ''),
-    goal: words.presets[plan.preset].name + (isEdited(plan) ? ' (' + words.modified.toLowerCase() + ')' : ''),
+    goal: isEdited(plan) ? words.own : words.goals[plan.preset],
+    picture: places[plan.style as Place] as string | undefined,
     rules: words.presets[plan.preset].name + (isEdited(plan) ? ' (' + words.modified.toLowerCase() + ')' : '') + ' · ' + plan.population + ' × ' + plan.generations,
   }
 })
@@ -249,7 +278,7 @@ async function openComparison() {
   ;(compareButton.value ?? stripRoot.value?.querySelector<HTMLElement>('.timeline button'))?.focus({ preventScroll: true })
 }
 const t = computed(() => props.lang === 'fr' ? {
-  options: 'Options du vol', change: 'Modifier', brain: 'Cerveau', level: 'Ce niveau',
+  fullPlan: 'Plan complet', back: 'Retour', options: 'Options du vol', change: 'Modifier', brain: 'Cerveau', level: 'Ce niveau',
   time: 'Temps', generations: 'Générations terminées', evaluated: 'Pilotes évalués', seed: 'Graine', training: 'entraînement',
   unscored: 'Ce vol traverse une grotte inédite et ne rapporte aucun point.',
   cave: 'Grotte', strip: 'Vol enregistré', panel: 'Panneaux', closePanel: 'Fermer le panneau',
@@ -271,7 +300,7 @@ const t = computed(() => props.lang === 'fr' ? {
   reactions: 'Le portrait suit le premier pilote du groupe. Les signes + et − indiquent si l’événement rapporte ou coûte des points selon les réglages de ce vol. En comparaison, le portrait suit le champion en trait plein, sans attribution de points.',
   guide: 'Chaque génération explore trois nouvelles grottes. Les meilleurs pilotes et leurs variantes rejoignent la génération suivante. Tous participent, même hors écran. Les vols de test ne comptent pas dans la sélection.',
 } : {
-  options: 'Flight options', change: 'Change', brain: 'Brain', level: 'This level',
+  fullPlan: 'Full plan', back: 'Back', options: 'Flight options', change: 'Change', brain: 'Brain', level: 'This level',
   time: 'Time', generations: 'Generations complete', evaluated: 'Pilots evaluated', seed: 'Seed', training: 'training',
   unscored: 'This flight crosses an unseen cave and earns no points.',
   cave: 'Cave', strip: 'Recorded flight', panel: 'Panels', closePanel: 'Close panel',
@@ -377,8 +406,9 @@ const t = computed(() => props.lang === 'fr' ? {
     <aside v-show="shownPanel" id="deck-panel" ref="panelRoot" :class="compact ? 'sheet' : 'panel'" :role="compact ? 'dialog' : undefined" :tabindex="compact ? -1 : undefined"
       :aria-label="compact ? undefined : t.panel" :aria-labelledby="compact ? 'panel-title' : undefined" v-bind="guard" @keydown.esc="idleEscape($event) && closePanel()">
       <div v-if="compact" class="sheet-head">
-        <h2 id="panel-title" ref="panelTitle" tabindex="-1">{{ shownPanel && t.tabs[shownPanel] }}</h2>
-        <button type="button" class="sheet-close" :aria-label="t.closePanel" :title="t.closePanel" @click="hide"><Icon name="close" /></button>
+        <button v-if="overChoice" type="button" class="sheet-close" :aria-label="t.back" :title="t.back" @click="hide"><Icon name="back" /></button>
+        <h2 id="panel-title" ref="panelTitle" tabindex="-1">{{ shownPanel === 'plan' && !session.active ? t.fullPlan : shownPanel && t.tabs[shownPanel] }}</h2>
+        <button v-if="!overChoice" type="button" class="sheet-close" :aria-label="t.closePanel" :title="t.closePanel" @click="hide"><Icon name="close" /></button>
       </div>
       <div v-else class="panel-head">
         <div class="tabs" role="tablist" :aria-label="t.panel" @keydown.right.prevent="moveTab(1)" @keydown.left.prevent="moveTab(-1)">
@@ -397,7 +427,7 @@ const t = computed(() => props.lang === 'fr' ? {
           <p v-if="session.active" class="locked">{{ t.locked }}</p>
           <Setup v-if="!session.active || session.plan?.route" :key="session.draftKey" ref="setup"
             v-model="config" :lang :max-screens="session.maxScreens"
-            :disabled="choosing || session.active || ['loading', 'failed'].includes(session.memory.status)" />
+            :disabled="controls?.starting || choosing || session.active || ['loading', 'failed'].includes(session.memory.status)" />
           <PaceControl v-if="!paceInDock" class="pace-row" :lang :pace="session.pace" @change="session.setPace" />
           <!-- The flight options hold this, but a small screen has no button for them before the first flight. -->
           <VisibleBots v-if="compact && !duration && !session.active && !session.plan && panel !== 'flight'" class="pace-row" :model-value="visible"
@@ -455,7 +485,11 @@ const t = computed(() => props.lang === 'fr' ? {
       </FlightOptions>
     </Sheet>
 
-    <RunControls ref="controls" :config="plan" :lang :comparing :compact :inert="covered" @compare="openComparison" @recover="recover"
+    <ChoiceSheet v-if="compact && setup" :open="asking" :config="setup.course" :lang :disabled="controls?.starting || choosing || ['loading', 'failed'].includes(session.memory.status)"
+      :pending-setup="setup.pendingSetup" :invalid-rewards="setup.invalidRewards" @place="setup.selectStyle" @goal="setup.selectPreset" @length="setup.selectLength"
+      @close="hide" @train="train" @plan="show('plan')" @open-bot="openBot" @fix-name="nameBot" @fix-setup="fix('setup')" @fix-rewards="fix('rewards')" />
+
+    <RunControls ref="controls" :config="plan" :lang :comparing :compact :inert="covered" @compare="openComparison" @choose="show('choose')" @recover="recover"
       @fix-name="nameBot" :pending-setup="setup?.pendingSetup" @fix-setup="fix('setup')"
       :invalid-rewards="setup?.invalidRewards" @fix-rewards="fix('rewards')" :bot-open="!compact && shownPanel === 'bot'" @open-bot="openBot">
       <button id="open-bot" type="button" class="opener badge" :aria-expanded="shownPanel === 'bot'" aria-controls="deck-panel" @click="openPanel('bot')">
@@ -479,7 +513,8 @@ const t = computed(() => props.lang === 'fr' ? {
       </button>
       <template #plan>
         <button id="open-plan" type="button" class="first-plan" aria-haspopup="dialog" @click="openPanel('plan')">
-          <Icon name="cave" /><span><strong>{{ planText.course }}</strong><small>{{ planText.goal }}</small></span><em>{{ t.change }}</em>
+          <img v-if="planText.picture" :src="planText.picture" alt="" width="420" height="200"><Icon v-else name="cave" />
+          <span><strong>{{ planText.place }}</strong><small>{{ planText.goal }}</small></span><em>{{ t.change }}</em>
         </button>
       </template>
       <!-- A clear entry to the monthly challenge fits here later, as a row of its own above these three. -->
@@ -679,6 +714,7 @@ const t = computed(() => props.lang === 'fr' ? {
   display: flex; align-items: center; gap: .7rem; width: 100%; min-height: 3.1rem; padding: .3rem .8rem; border: 1px solid var(--edge); border-radius: .6rem;
   background: #0a1730; text-align: left; line-height: 1.3;
 }
+.first-plan img { flex: none; width: 4.2rem; height: 2.4rem; border-radius: .35rem; object-fit: cover; object-position: 50% 60%; }
 .first-plan:hover, .door:hover { background: #1a2f51; }
 .first-plan svg { font-size: 1.15rem; color: var(--cyan); }
 .first-plan span { flex: 1; display: grid; min-width: 0; font-weight: 800; font-size: .94rem; overflow-wrap: anywhere; }
@@ -700,7 +736,7 @@ const t = computed(() => props.lang === 'fr' ? {
 .sheet :deep(.results .columns) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.4rem), 1fr)); gap: 1.1rem; }
 .sheet :deep(.performance) { grid-template-columns: minmax(0, 1fr); border-color: var(--edge); }
 @media (max-width: 22rem) { .door { font-size: .8rem; } .door svg { display: none; } }
-:root[data-large] .door svg { display: none; }
+:root[data-large] .door svg, :root[data-large] .first-plan img { display: none; }
 @media (forced-colors: active) { :is(.door, .first-plan) svg { color: inherit; } }
 /* The dock takes half of a very short screen, so a warning goes first and the cave ends above the buttons.
    The cave's least height is in pixels: Larger text must not push the camera button under the dock. */
@@ -737,6 +773,6 @@ const t = computed(() => props.lang === 'fr' ? {
     content: ''; position: sticky; bottom: .6rem; display: block; width: .6rem; height: .6rem; margin: -1.2rem 1.8rem .6rem auto;
     border: solid var(--cyan); border-width: 0 3px 3px 0; transform: rotate(45deg); pointer-events: none;
   }
-  .door svg { display: none; }
+  .door svg, .first-plan img { display: none; }
 }
 </style>
