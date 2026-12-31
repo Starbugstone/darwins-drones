@@ -35,7 +35,7 @@ commit() {
 }
 deployed() { git -C "$origin" rev-parse --verify -q "refs/heads/deploy-preprod${1:-}" || true; }
 publish() { bash "$seed/scripts/publish-artifact.sh" develop "$1" "$web" "$(hash_of "$web")" "${2:-$(deployed)}" "${@:3}" 2>&1; }
-says() { grep -Fq "$1" <<< "$2" || fail "expected '$1', got: $2"; }
+says() { [[ "$2" == *"$1"* ]] || fail "expected '$1', got: $2"; }
 game() {
   rm -rf "$work/dist" && mkdir -p "$work/dist/assets"
   echo "<html>$1" > "$work/dist/index.html"; echo "$1" > "$work/dist/assets/index-game.js"
@@ -100,7 +100,7 @@ publish "$sha" '' "$work/changed.tar" "$(hash_of "$work/changed.tar")" > /dev/nu
 [[ "$(deployed ':server/vendor')" == "$(git -C "$origin" rev-parse "$server:vendor")" ]] || fail 'the packages have not changed'
 echo "A night with one changed file of the server adds $(added "$before" deploy-preprod) bytes."
 
-for fault in link settings hidden package tests secret missing executable; do
+for fault in link settings hidden package tests developer secret url unnamed elsewhere missing executable; do
   bad="$work/unpacked" undo=
   case "$fault" in
     link) ln -s /etc/passwd "$bad/src/link"; undo="$bad/src/link" reason='Unexpected entry' ;;
@@ -108,14 +108,20 @@ for fault in link settings hidden package tests secret missing executable; do
     hidden) touch "$bad/vendor/.gitattributes"; undo="$bad/vendor/.gitattributes" reason='Unexpected name' ;;
     package) mkdir "$bad/vendor/phpunit"; undo="$bad/vendor/phpunit" reason='development package' ;;
     tests) mkdir "$bad/tests"; undo="$bad/tests" reason='Unexpected name' ;;
-    secret) cp "$bad/.env" "$work/env"; echo 'DATABASE_PASSWORD=x' >> "$bad/.env"; reason='value for' ;;
+    developer) touch "$bad/bin/local"; undo="$bad/bin/local" reason='Unexpected name' ;;
+    secret) cp "$bad/.env" "$work/env"; echo 'DATABASE_PASSWORD=marmalade' >> "$bad/.env"; reason=$'value in .env in server.tar:\nDATABASE_PASSWORD' ;;
+    url) echo 'DATABASE_URL=mysql://u:marmalade@localhost/d' >> "$bad/.env"; reason=$'value in .env in server.tar:\nDATABASE_URL' ;;
+    unnamed) echo 'marmalade' >> "$bad/.env"; reason='a line without a name' ;;
+    elsewhere) touch "$bad/config/settings.env"; undo="$bad/config/settings.env" reason='settings file' ;;
     missing) mv "$bad/public/index.php" "$work/index.php"; reason='public/index.php is missing' ;;
     executable) chmod +x "$bad/bin/console"; reason='Unexpected entry' ;;
   esac
   repack bad
-  says "$reason" "$(publish "$sha" '' "$work/bad.tar" "$(hash_of "$work/bad.tar")" || true)"
+  said=$(publish "$sha" '' "$work/bad.tar" "$(hash_of "$work/bad.tar")" || true)
+  says "$reason" "$said"
+  [[ "$said" != *marmalade* ]] || fail 'a refusal must not repeat a value'
   case "$fault" in
-    secret) cp "$work/env" "$bad/.env" ;;
+    secret|url|unnamed) cp "$work/env" "$bad/.env" ;;
     missing) mv "$work/index.php" "$bad/public/index.php" ;;
     executable) chmod -x "$bad/bin/console" ;;
     *) rm -r "$undo" ;;
@@ -123,6 +129,22 @@ for fault in link settings hidden package tests secret missing executable; do
 done
 repack restored
 cmp "$work/restored.tar" "$work/changed.tar" || fail 'a fault stayed in the next archive'
+
+# A migration that preprod may have run stays as it is. A new one may come, and leave again with a revert.
+first="$work/unpacked/migrations/Version20261231100000.php" new="$work/unpacked/migrations/Version20270101000000.php"
+migrations() { repack migrations; publish "$sha" '' "$work/migrations.tar" "$(hash_of "$work/migrations.tar")" || true; }
+cp "$first" "$work/first.php"; echo '// Another column' >> "$first"
+says 'add a new migration instead' "$(migrations)"
+cp "$work/first.php" "$first"; echo '<?php // One' > "$new"
+says 'Published' "$(migrations)"
+rm "$new"
+says 'Published' "$(migrations)"
+echo '<?php // Two' > "$new"
+says 'server/migrations/Version20270101000000.php' "$(migrations)"
+rm "$new"
+echo '// Another column' >> "$first"
+says 'server/migrations/Version20261231100000.php' "$(migrations)"
+cp "$work/first.php" "$first"
 
 echo maybe > "$seed/scripts/server-release.txt"
 says 'must say on or off' "$(publish "$(commit 'A typing mistake')" '' "$archive" "$(hash_of "$archive")" || true)"

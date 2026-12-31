@@ -86,9 +86,13 @@ With both on, a release goes like this:
 2. The host checks its PHP and that `shared/.env.local` is there and private.
 3. It copies the server and the game into a new release, and links the settings.
 4. It [changes the database](../backend/README.md#change-the-database), then prepares the cache.
-5. It puts the release online. If the game or `/api/health` doesn't answer, it puts the earlier release back.
+5. It puts the release online. If the game or `/api/health` doesn't answer, it puts the earlier release back. PHP can go on answering from an older release for about two minutes, so the check waits up to two and a half.
 
-**If the server part fails, the game waits too,** and the earlier release stays online. `logs/cron.log` then has one line that names the step that failed, the file with the details and how to go on. It never shows a setting. If the host stopped the release halfway, each poll says so. There are two ways on:
+**If the server part fails, the game waits too,** and the earlier release is online. `logs/cron.log` then has one line that names the step that failed, the file with the details and how to go on. It never shows a setting.
+
+The host stops a release that takes more than 15 minutes. Each poll then says so, and which release is online. Usually it's the earlier one. If the release was stopped during its last check, it's online itself, and nobody has checked it.
+
+There are two ways on:
 
 - Fix the cause, then run [`retry`](#maintenance).
 - Publish the game without the server: run `control server off`, then `retry`.
@@ -261,7 +265,7 @@ The game needs no Node, database, PHP web application or environment file.
 - PHP 8.3 for the website too, not only on the command line, with the `ctype`, `iconv` and `pdo_mysql` extensions.
 - A MariaDB database and a private settings file for each site. Follow [Set up a new server](../backend/README.md#set-up-a-new-server) and its template, [.env.example](../backend/.env.example). Preparing them doesn't change what the site serves.
 - The [control files from this version](#update-the-controller) or a newer one.
-- Room for three releases, each with about 4,000 files and 35 MB.
+- Room for five copies of the site, each with about 4,000 files and 35 MB. Three are the releases that it keeps. The other two are the new release and the files that it's copied from.
 
 `control server on`, then `control check`, says what is still missing. It can't check the website's PHP or the database.
 
@@ -283,7 +287,7 @@ curl --fail --silent --show-error "https://$host/" | grep -c '<html'
 
 Dot's temporary `holding/public` and the bootstrap page have no `release.txt`. A successful release of the `site/` holding page does have one and can pass health checks after rollback.
 
-The controller checks static delivery only. After a preprod release, check that `/release.txt` starts with [the last commit that changed the game](#how-a-game-reaches-preprod), then check the HTTPS redirect and robots header. Then use a fresh browser profile with English controls and site storage enabled.
+The controller makes only these requests, so it doesn't notice a game that loads but can't be played. After a preprod release, check that `/release.txt` starts with [the last commit that changed the game](#how-a-game-reaches-preprod), then check the HTTPS redirect and robots header. Then use a fresh browser profile with English controls and site storage enabled.
 
 1. In **Training**, open **Plan**. Set **Pilots per generation** to 16 and **Generations** to 1. Select **Start training** and wait for **Training complete**.
 2. Open **Bot** by selecting Pip in the dock or the **Bot** tab below the cave. Wait for **Saved here**. Note the name, ID suffix and lifetime generation count.
@@ -381,7 +385,7 @@ Set the variables from install step 1 and the `control` function from step 3 aga
 | Pause or resume deployments | `control disable` or `control enable` |
 | Retry a commit that failed | `bash "$project_root/control/run.sh" "$project_php" retry` |
 | Roll back | `control rollback FULL_RELEASE_ID`, with an ID from `control status`. This turns polling off; run `control enable` when ready. |
-| See or change the server's switch | `control server`, `control server on` or `control server off`. See [The server beside the game](#the-server-beside-the-game). |
+| See or change the server's switch | `control server`, `control server on` or `control server off`. It can't change while another command runs. See [The server beside the game](#the-server-beside-the-game). |
 | Update the controller | [Four steps](#update-the-controller), once for each target |
 | Remove a target | Delete its cron job, switch the document root back to `holding/public`, then delete everything in `$project_root` except `holding/`, and `$project_checkout`. The other target is unaffected. |
 

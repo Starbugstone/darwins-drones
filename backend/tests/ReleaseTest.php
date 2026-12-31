@@ -101,7 +101,7 @@ final class ReleaseTest extends TestCase
         self::sql('earlier', "INSERT INTO player SELECT * FROM drones.player WHERE email = '$player->email'");
         self::assertWorks('earlier', $player);
 
-        [$exit, $text] = self::console('broken', 'doctrine:migrations:migrate --no-interaction');
+        [$exit, $text] = self::release('broken');
         self::assertNotSame(0, $exit);
         self::assertStringContainsString('no_such_table', $text);
         self::sql('earlier', 'SELECT 1 FROM sign_up'); // It stopped halfway, after making this table.
@@ -138,6 +138,28 @@ final class ReleaseTest extends TestCase
         [$exit, $text] = self::console('first', 'doctrine:schema:validate');
         self::assertSame(0, $exit, $text);
         self::assertWorks('first', $player); // Running again must not empty a table.
+    }
+
+    /** The website would refuse to start with these. By then, the database would have changed. */
+    #[TestWith(['APP_DEBUG', '1'])]
+    #[TestWith(['APP_ENV', 'dev'])]
+    public function testAReleaseWithDebugModeStopsBeforeTheDatabaseChanges(string $name, string $value): void
+    {
+        self::useAnEmptyDatabase('first');
+        $tables = static fn () => (new \PDO('mysql:dbname=upgrades;host='.getenv('DATABASE_HOST'), getenv('DATABASE_USER'), getenv('DATABASE_PASSWORD')))->query('SHOW TABLES')->fetchAll(\PDO::FETCH_COLUMN);
+        $before = $tables();
+        self::fillIn([$name => $value, 'DATABASE_NAME' => 'upgrades'] + self::settings());
+        [$exit, $text] = self::release('first');
+        self::assertNotSame(0, $exit);
+        self::assertStringContainsString('APP_ENV must be prod, and APP_DEBUG must not be there.', preg_replace('/\s+/', ' ', $text));
+        self::assertSame($before, $tables());
+
+        self::fillIn(['DATABASE_NAME' => 'upgrades'] + self::settings());
+        exec('rm -r -- '.escapeshellarg(self::$site.'/releases/first/var/cache'));
+        self::prepare('first');
+        self::assertContains('player', $tables());
+        self::assertSame(['prod'], array_values(array_diff(scandir(self::$site.'/releases/first/var/cache'), ['.', '..'])));
+        self::assertSame([], glob(self::$site.'/releases/first/var/cache/prod/*Debug*'), 'A good file must give a server without debug mode.');
     }
 
     private static function settings(): array
@@ -185,12 +207,21 @@ final class ReleaseTest extends TestCase
         self::assertSame(0, $exit, $text);
     }
 
-    /** The same steps as the deploy controller's. */
     private static function prepare(string $release): void
     {
-        self::migrate($release, 'latest --allow-no-migration');
-        [$exit, $text] = self::console($release, 'cache:clear');
+        [$exit, $text] = self::release($release);
         self::assertSame(0, $exit, $text);
+    }
+
+    /** @return array{int, string} the exit code, and what the host's logs would hold */
+    private static function release(string $name): array
+    {
+        $log = self::$site.'/logs/control.log';
+        is_file($log) && unlink($log);
+        unlink(self::$site."/releases/$name/.env.local"); // The deploy script links it.
+        exec('php '.escapeshellarg(__DIR__.'/deployer.php').' '.escapeshellarg(self::$site)." $name 2>&1", $lines, $exit);
+
+        return [$exit, implode("\n", $lines)."\n".(is_file($log) ? file_get_contents($log) : '')];
     }
 
     private static function useAnEmptyDatabase(string $release): void

@@ -15,15 +15,18 @@ odd=$(grep -vE '^(drwxr-xr-x 0/0 +0|-rw-r--r-- 0/0 +[0-9]+) 1970-01-01 00:00:00 
 names=$(LC_ALL=C tar -tf "$archive")
 # .env has defaults without secrets. No other hidden file may travel: the host's own settings are in
 # .env.local, and Git on the host would follow the rules in a .gitattributes.
-odd=$(grep -vE '^\./(|\.env|composer\.json|public/|public/(\.htaccess|index\.php)|(bin|config|migrations|src|vendor)/([^.][^/]*(/[^.][^/]*)*/?)?)$' <<< "$names" || true)
+odd=$(grep -vE '^\./(|\.env|composer\.json|public/|public/(\.htaccess|index\.php)|bin/|bin/console|(config|migrations|src|vendor)/([^.][^/]*(/[^.][^/]*)*/?)?)$' <<< "$names" || true)
 [[ -z "$odd" ]] || refuse name "$odd"
+odd=$(grep -E '\.env(\.[^/]*)?$' <<< "$names" | grep -vxF ./.env || true)
+[[ -z "$odd" ]] || refuse 'settings file' "$odd"
 odd=$(grep -E '^\./vendor/(phpunit|sebastian|bin)/' <<< "$names" || true)
 [[ -z "$odd" ]] || refuse 'development package' "$odd"
 for file in .env bin/console composer.json public/.htaccess public/index.php vendor/autoload_runtime.php; do
   grep -qxF "./$file" <<< "$names" || refuse contents "$file is missing."
 done
-secrets=$(tar -xOf "$archive" ./.env | grep -E '^[A-Z_]*(SECRET|PASSWORD|USER|HOST|NAME|FROM)=.' | cut -d= -f1 || true)
-[[ -z "$secrets" ]] || refuse 'value for' "$secrets"
+# These are the only settings with a default. The line itself can hold a secret, so show just its name.
+odd=$(tar -xOf "$archive" ./.env | grep -vE '^(#.*|[A-Z_]+=|APP_ENV=prod|APP_SHARE_DIR=var/share|ACCOUNTS_ENABLED=0)?$' | sed -E 's/^([A-Za-z0-9_]+)=.*/\1/; t; s/.*/(a line without a name)/' || true)
+[[ -z "$odd" ]] || refuse 'value in .env' "$odd"
 
 # About twice today's 4,100 files and 20 MB. Raise a limit in the pull request that needs it.
 files=$(grep -c '^-' <<< "$listing") bytes=$(awk '/^-/ {sum += $3} END {printf "%d", sum}' <<< "$listing")

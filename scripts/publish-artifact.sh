@@ -76,6 +76,13 @@ tree=$(git write-tree)
 parent=()
 if previous=$(remote_head "$deploy_branch"); then
   git fetch --quiet --no-tags origin "refs/heads/$deploy_branch"
+  # A database runs each migration once, so it would skip a change to an old one without a word.
+  changed=$(git log --format= --raw --no-abbrev --no-renames --diff-filter=AM "$previous" -- server/migrations \
+    | while read -r _ _ _ blob _ path; do
+      now=$(git ls-tree --format='%(objectname)' "$tree" "$path")
+      [[ -z "$now" || "$now" == "$blob" ]] || echo "$path"
+    done | sort -u)
+  [[ -z "$changed" ]] || { printf 'Preprod may have run these already. Put them back, and add a new migration instead:\n%s\n' "$changed" >&2; exit 1; }
   [[ "$(git rev-parse "$previous^{tree}")" != "$tree" ]] || { echo "$sha is already published."; exit 0; }
   if [[ "$source_branch" == develop ]]; then
     # The host keeps three releases. Don't spend one on a push that players can't see.

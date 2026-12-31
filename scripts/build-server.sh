@@ -21,9 +21,11 @@ build() {
   docker run --rm --user "$(id -u):$(id -g)" --env COMPOSER_HOME=/tmp/composer --env COMPOSER_ROOT_VERSION=1.0.0 \
     --volume "$PWD/backend:/app" --workdir /app "${composer:?No Composer image in backend/Dockerfile}" \
     composer install --no-dev --no-scripts --prefer-dist --optimize-autoloader --ignore-platform-req=ext-pdo_mysql --no-interaction --no-progress
-  cp -R backend/{.env,bin,composer.json,config,migrations,public,src,vendor} server/
-  # The packages' own hidden files are for their developers, and so are the tools in vendor/bin.
-  find server/vendor -type f -name '.*' -delete
+  mkdir server/bin
+  cp backend/bin/console server/bin/ # bin/local is for a developer's computer.
+  cp -R backend/{.env,composer.json,config,migrations,public,src,vendor} server/
+  # The packages' own hidden files and folders are for their developers, and so are the tools in vendor/bin.
+  find server/vendor -name '.*' -prune -exec rm -r {} +
   rm -r server/vendor/bin
   find server -type d -empty -delete # Git keeps no empty folders, so the host wouldn't get them.
 }
