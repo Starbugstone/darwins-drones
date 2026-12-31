@@ -122,7 +122,7 @@ You need the site's cPanel account and a database with its own user. Set up prep
 To see that it's right, look through the file once more:
 
 - No `change-me` is left, except in the notes and the mail settings.
-- Each value still has a single quote before and after it. Numbers and the two settings at the end need none.
+- Each value that you filled in still has a single quote before and after it. The numbers and the two settings at the end are as they were, without quotes.
 - The database and its user end in the name of this site, not the other one.
 - `ACCOUNTS_ENABLED` is 0.
 
