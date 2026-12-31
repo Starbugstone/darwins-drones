@@ -69,7 +69,7 @@ Production doesn't take part. Both targets require the reviewed `site/` tree `6b
 
 ### The server beside the game
 
-The [server for the monthly challenge](../backend/README.md) can travel with the game, but it's switched off. Preprod gets the game alone, exactly as before. Two switches must both be on before a release holds the server:
+The [server for the monthly challenge](../backend/README.md) travels with the game to preprod's host. The host ignores it until its owner turns it on there, so preprod is the game alone, exactly as before. Two switches must both be on before a release holds the server:
 
 | Switch | Who sets it | When it's off |
 | --- | --- | --- |
@@ -78,7 +78,7 @@ The [server for the monthly challenge](../backend/README.md) can travel with the
 
 They can change in any order. The first counts from the merge that changes it. The second counts from the next release, and `retry` starts one at once. `control server` alone shows it. Production never gets the server, because CI publishes it for `develop` only.
 
-**Both are off now.** Follow [Turn the server on for the first time](#turn-the-server-on-for-the-first-time) to change that. The pull request that turns on the first one must also remove the line in [server-release-test.sh](../tests/o2switch/server-release-test.sh) that fails if the file doesn't say `off`. That line is there so that nobody turns it on in passing.
+**The first is on since 31 December 2026, with the owner's agreement. The second is off** until the owner follows [Turn the server on for the first time](#turn-the-server-on-for-the-first-time).
 
 With both on, a release goes like this:
 
@@ -110,7 +110,7 @@ This list is for the owner, and for preprod only. Players notice nothing during 
 3. **Look at the website's PHP, and change nothing there.** Open **Select PHP Version** in cPanel. It must say 8.3. Under **Extensions**, `pdo_mysql` or `nd_pdo_mysql` must be ticked. Either is fine. If the version is another or neither is ticked, stop and ask, because a change can break your other sites.
 4. **Look at the free space.** cPanel shows it under **Statistics**. You need about 180 MB and 27,000 files, which is [five copies of the site](#server-requirements).
 
-**Then agree to the pull request that turns on the first switch.** After its merge, GitHub needs four to six minutes, sometimes more, to send the server to the host. The host ignores it until step 6. Until it's there, step 5 says `CI doesn't ship the server yet`.
+**CI sends the server to the host with each release of preprod.** The host ignores it until step 6. If step 5 says `CI doesn't ship the server yet`, wait a few minutes and run it again.
 
 **On the host**, open a Terminal in cPanel and start with this block. If you close the Terminal between two steps, run it again in the new one:
 
@@ -200,7 +200,7 @@ php tests/o2switch/server-deploy-test.php
 )
 ```
 
-Once the first switch is on, the [rehearsal of the upgrade](#rehearsing-the-upgrade-and-rollback) also has the server in its new release. The browser then plays the game beside it, and the bots must carry over as before.
+While the first switch is on, the [rehearsal of the upgrade](#rehearsing-the-upgrade-and-rollback) also has the server in its new release. The browser then plays the game beside it, and the bots must carry over as before.
 
 ### Rehearsing the upgrade and rollback
 

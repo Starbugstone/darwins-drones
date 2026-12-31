@@ -128,7 +128,7 @@ To see that it's right, look through the file once more:
 - The database and its user end in the name of this site, not the other one.
 - `ACCOUNTS_ENABLED` is 0.
 
-Nothing reads the file yet, because no release has the server in it. Once CI publishes the server, [`control server check`](../docs/deployment.md#maintenance) on the host tries the file, the database and the mail account. It releases nothing, sends no email, and names what is wrong without showing a value. It works before the server is switched on.
+Nothing reads the file until the server is switched on, except the check. [`control server check`](../docs/deployment.md#maintenance) on the host tries the file, the database and the mail account. It releases nothing, sends no email, and names what is wrong without showing a value. It works before the server is switched on.
 
 A release checks the file and the database as well before it changes anything. If something is missing, wrong or still an example, that release stops and the old one keeps running. The running server checks them too. Until they are right, every request that needs the database gets an error, the health check included.
 
