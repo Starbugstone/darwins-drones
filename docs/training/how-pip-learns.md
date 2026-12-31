@@ -17,7 +17,7 @@
 | **One thought, step by step** | Play a test flight and follow each decision from the sensors to the jets. |
 | **Be a neuron** | Set two weights by hand until a practice neuron gives three right answers. |
 | **What she keeps and what she forgets** | Wipe her memory in the middle of a flight and see what she would do. |
-| **How she gets better** | Go through a generation in five steps, for each generation of the level. |
+| **How she gets better** | Go through a generation in five steps, for each generation of the level. Then see how her champion did in the final exam. |
 | **Her first brain and today's** | Fly two champions in the same cave and compare all their numbers. |
 | **Two ways an AI can learn** | Compare evolution with backpropagation. |
 | **True or false?** | Answer six questions. |
@@ -36,6 +36,8 @@ After one complete generation, the examples come from your bot's save. The game 
 | A later level | Your bot's very first champion | Sample Pip's |
 
 Every save keeps [a copy of the bot's first brain](bot-memory.md#her-first-brain). If the browser had no room for the copy, a later level uses the champion of the last level instead. The page then names that champion and doesn't call it her first brain. In a later level, the first brain flies the caves of today's level, which can be harder than her own. The save can't rebuild the other pilots of an earlier level.
+
+At the end of a level, the 16 best pilots take a final exam in 16 new caves, and the winner becomes the champion. Every chapter then shows this winner. Chapter 5 says how many exam caves she finished. A level that isn't complete, that stopped before the end of its exam, or that comes from an older game has no result, and the page says so.
 
 If you train while the page is open, the examples stay the same. This also holds for a new player who starts with Sample Pip. Leave the page and come back to see the newest champion.
 
@@ -57,6 +59,6 @@ Sample Pip is a bot that the project trained on practice seeds. Train her again 
 node frontend/verification/learn/sample.mjs 21 --write
 ```
 
-The command writes `frontend/src/learn/sample.json`. Leave out `--write` to see the results without changing the file. Never use a seed of the monthly challenge.
+The script trains her to the end of her final exam. The command writes `frontend/src/learn/sample.json`. Leave out `--write` to see the results without changing the file. Never use a seed of the monthly challenge.
 
 The text is in `frontend/src/learn/copy.ts`, in English and French. Keep one idea in each sentence and one name for each thing. The tests check that both languages have the same entries and that no sentence is too long.

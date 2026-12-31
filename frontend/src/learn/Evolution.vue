@@ -43,6 +43,12 @@ const bars = computed(() => {
 })
 const highest = computed(() => Math.max(1, ...bars.value.map(bar => bar.finished)))
 
+const examined = computed(() => {
+  const { lesson: { exam, generation, generations }, own } = props, words = t.value.exam
+  if (exam) return (own ? words.mine : words.theirs)(exam.finishes, exam.caves)
+  return generation < generations ? words.ahead(generations) : words.none
+})
+
 // A later level no longer has the bot's first generation.
 const pictures = computed(() => {
   const { lang, lesson, sample } = props
@@ -90,6 +96,12 @@ const pictures = computed(() => {
     </ol>
     <figcaption>{{ t.barsNote }}</figcaption>
   </figure>
+  <h3>{{ t.exam.title }}</h3>
+  <p>{{ t.exam.text }}</p>
+  <div data-testid="learn-exam">
+    <div v-if="lesson.exam" class="exam" aria-hidden="true"><i v-for="i in lesson.exam.caves" :key="i" :class="{ done: i <= lesson.exam.finishes }">{{ i <= lesson.exam.finishes ? '✓' : '' }}</i></div>
+    <p><Rich :text="examined" /></p>
+  </div>
   <details>
     <summary>{{ copy[lang].numbers }}</summary>
     <ul><li v-for="line in t.details(whole(population), whole(flights), whole(keep), whole(population - 2 * keep))" :key="line">{{ line }}</li></ul>
@@ -113,6 +125,9 @@ const pictures = computed(() => {
 .bars b { color: white; font-size: min(.8rem, 3.5cqi); }
 .bars s { height: var(--v); min-height: 2px; border-radius: 4px 4px 0 0; background: #3f86b8; }
 .bars .on s { background: var(--cyan); }
+.exam { display: grid; grid-template-columns: repeat(auto-fit, minmax(1.75rem, 2rem)); gap: 4px; margin-block: .8rem .4rem; }
+.exam i { display: grid; place-items: center; aspect-ratio: 1; border: 2px solid #48638f; border-radius: 6px; font-style: normal; font-weight: 800; }
+.exam .done { border-color: var(--cyan); background: var(--cyan); color: #04101f; }
 .column { display: flex; flex-direction: column; justify-content: flex-end; height: 100%; }
 @container learn (min-width: 46rem) { .crowd { grid-template-columns: repeat(32, 1fr); } }
 @media (forced-colors: active) {

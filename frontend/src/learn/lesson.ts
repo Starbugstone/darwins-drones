@@ -52,6 +52,8 @@ export interface Lesson {
   current: Crowd
   /** Training flights that reached the finish, by generation of this level. */
   rounds: { generation: number, finished: number }[]
+  /** Finishes of the champion in the final exam. An older save, or a level that stopped before the end, has none. */
+  exam?: { finishes: number, caves: number }
 }
 
 export const testCaves = 8
@@ -96,6 +98,7 @@ export function makeLesson(champion: Champion, replay: Replay, history: Snapshot
   const earlier = champion.first && firstChampion
     ? { kind: 'first' as const, weights: champion.first.weights, ...firstChampion }
     : reference && { ...reference, run: comparison.early, stats: comparison.earlyStats }
+  const exam = history.at(-1)?.exam
   return {
     generation, generations, later: continued, population, weights, inputs,
     flight: flight(comparison.latest), tests: tests(comparison.latestStats.completion),
@@ -106,5 +109,6 @@ export function makeLesson(champion: Champion, replay: Replay, history: Snapshot
     rounds: history.filter(({ summary }) => summary).map(({ generation, summary }) => ({
       generation, finished: Math.round(summary!.completion * population * trainingCaves),
     })),
+    ...(exam?.finishes !== undefined && { exam: { finishes: exam.finishes, caves: exam.caves } }),
   }
 }

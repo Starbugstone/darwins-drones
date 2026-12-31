@@ -44,6 +44,23 @@ describe('text', () => {
   })
 })
 
+it.each(['en', 'fr'] as const)('tells in %s how the final exam went, and never makes one up', async lang => {
+  const { exam: words } = copy[lang].evolution
+  const show = async (generations: number, exam?: object, own = true) => {
+    const last = { ...history[1]!, ...(exam && { exam: { pilots: 16, caves: 16, ...exam } }) } as Snapshot
+    const lesson = own ? makeLesson({ ...champion('first'), generations }, replay(), [history[0]!, last]) : sample
+    const html = await renderToString(h(Evolution, { lang, lesson, own, sample }))
+    return html.split('data-testid="learn-exam"')[1]!.split('</p>')[0]!.replaceAll('<b>', '**').replaceAll('</b>', '**')
+  }
+  const passed = await show(4, { flown: 16, finishes: 13 })
+  expect(passed).toContain(words.mine(13, 16))
+  expect(passed.match(/✓/g)).toHaveLength(13)
+  // Generation 4 was the last one. The level stopped before the exam or inside it, or it comes from an older game.
+  for (const exam of [undefined, { flown: 3 }]) expect(await show(4, exam)).toContain(words.none)
+  expect(await show(10)).toContain(words.ahead(10))
+  expect(await show(10, undefined, false)).toContain(words.theirs(data.exam.finishes, data.exam.caves))
+})
+
 it('thinks as the engine does, with the notes carried through the whole flight', () => {
   const thoughts = flightOfThought(sample.weights, sample.inputs)
   // The engine recorded this answer after the last decision of the flight. The sample rounds the inputs.
@@ -273,7 +290,13 @@ describe('during a visit', () => {
     const go = (out: boolean) => { away.value = out; return nextTick() }
     const ready = () => reads.at(-1)!({ status: 'ready', champion: champion('first'), replay: replay() })
     const status = (status: 'loading' | 'saved') => { session.memory = { ...session.memory, status }; return nextTick() }
-    return { state, reads, save, ready, loading: () => status('loading'), settle: () => status('saved'), leaveAndReturn: async () => { await go(true); await go(false) } }
+    // The save stays the same, so its key does too.
+    const examined = () => {
+      const passed = { ...bot('a'), history: [history[0]!, { ...history[1]!, exam: { pilots: 16, caves: 16, flown: 16, finishes: 13 } }] }
+      session.memory = { ...session.memory, selected: passed, bots: [passed] }
+      return nextTick()
+    }
+    return { state, reads, save, ready, examined, loading: () => status('loading'), settle: () => status('saved'), leaveAndReturn: async () => { await go(true); await go(false) } }
   }
 
   it('keeps the same examples while training saves, and shows the newest champion on the next visit', async () => {
@@ -288,6 +311,19 @@ describe('during a visit', () => {
     expect(page.state.value).toBe(value)
     page.ready()
     expect(page.state.value).not.toBe(value)
+  })
+
+  it('shows the result of an exam that the same champion won, on the next visit', async () => {
+    const page = visit('a')
+    page.ready()
+    expect(page.state.value).not.toHaveProperty('lesson.exam')
+    await page.examined()
+    expect(page.reads.length).toBe(1)
+    await page.leaveAndReturn()
+    page.ready()
+    expect(page.state.value).toHaveProperty('lesson.exam', { finishes: 13, caves: 16 })
+    await page.leaveAndReturn()
+    expect(page.reads.length).toBe(2)
   })
 
   it('leaves Sample Pip in place when a new player’s first save arrives', async () => {
