@@ -265,12 +265,16 @@ export function makeVista(ctx: Context, camera: Camera, scenery: Scenery, seed: 
     const fit = Math.max(w / far.width, h / far.height)
     far.draw(ctx, (far.width * fit - w) / 2, (far.height * fit - h) / 2, fit)
     for (const [items, width, height] of [[rear, backW, backH], [front, nearW, nearH]] as const) {
-      const k = w / width, y = (h - height * k) / 2
+      // A course is a strip, and its rock hides where a layer ends. A cave of
+      // rooms opens at every height, so there each layer fills the picture.
+      const k = level ? Math.max(w / width, h / height) : w / width
+      const left = (width - w / k) / 2 / s, right = (width + w / k) / 2 / s
       ctx.save()
-      ctx.translate(0, y)
+      ctx.translate(0, (h - height * k) / 2)
       ctx.scale(k * s, k * s)
-      paintItems(ctx, items, scenery, height / s, 0, width / s, 1)
-      enliven(ctx, items, 0, width / s, 0)
+      ctx.translate(-left, 0)
+      paintItems(ctx, items, scenery, height / s, left, right, 1)
+      enliven(ctx, items, left, right, 0)
       ctx.restore()
     }
   }

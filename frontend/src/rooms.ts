@@ -29,13 +29,15 @@ function oneOf(values: string[], value: unknown) {
  * generates the cave and decides whether it can be flown. */
 export function validLevelView(value: unknown): value is LevelView {
   if (!record(value) || value.layout !== 5) return false
-  const { size, start, timeLimitMs, rings, rooms, gates, hazards: dangers } = value
+  const { size, start, timeLimitMs, rings, rooms, gates, hazards: dangers, movers = [] } = value
   if (!point(size) || size[0] <= 0 || size[0] > 768 || size[1] <= 0 || size[1] > 560 ||
       !Array.isArray(rooms) || !integer(rooms.length, 2, 6) ||
       !integer(timeLimitMs, 9000 * rooms.length, 18000 * rooms.length) ||
       !Array.isArray(rings) || !integer(rings.length, 1, 19) ||
       !Array.isArray(gates) || !integer(gates.length, rooms.length, 3 * rooms.length) ||
-      !Array.isArray(dangers) || dangers.length > rooms.length) return false
+      !Array.isArray(dangers) || dangers.length > rooms.length ||
+      // The stage can't draw a moving obstacle yet. Never show a cave without it.
+      !Array.isArray(movers) || movers.length > 0) return false
 
   const inside = (p: unknown) => point(p) && p[0] >= 0 && p[0] <= size[0] && p[1] >= 0 && p[1] <= size[1]
   const extent = (low: unknown, high: unknown, max: number) =>

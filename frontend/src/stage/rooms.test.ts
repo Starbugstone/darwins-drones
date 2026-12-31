@@ -266,6 +266,13 @@ describe.each(drawn.map(view => [view.rooms.length, view] as const))('a cave of 
     expect(change({ hazards: [{ kind: 'none', room: 0, shape: [[1, 1], [2, 2], [3, 1]] }] })).toBe(false)
     expect(validLevelView(undefined)).toBe(false)
   })
+
+  it('refuses a moving obstacle until the stage can draw it', () => {
+    const lift = { kind: 'lift', a: [20, 20], b: [24, 20], r: .8, travel: [0, 12], period: 480, phase: 0, anchored: false, room: 0 }
+    expect(validLevelView({ ...view, movers: [] })).toBe(true)
+    expect(validLevelView({ ...view, movers: [lift] })).toBe(false)
+    expect(validLevelView({ ...view, movers: lift })).toBe(false)
+  })
 })
 
 it.each([[2, false], [3, true]])('sends Pip back to the left from three rooms on, not in the first cave: %i rooms', (count, back) => {
