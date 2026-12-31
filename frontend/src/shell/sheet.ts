@@ -1,5 +1,5 @@
 import { nextTick, onScopeDispose, watch, type Ref } from 'vue'
-import { useSettled } from './settled'
+import { useSettled, useSurelySettled } from './settled'
 
 // One sheet can lead to the next. Closing the last one returns to what opened the first.
 let opener: HTMLElement | undefined
@@ -32,8 +32,8 @@ const inSheet = (element: Element | null) => !!element?.closest('.sheet')
  * `home` is that button's id, for a sheet that opened by its address or for a browser that doesn't focus buttons on tap.
  *
  * It opens right under the finger, so for a moment it takes no second press in the place of the one that opened it, and
- * none that lands on a button it has just covered. Without both places it takes none at all. Bind `guard` to every sheet,
- * and ask `settled` before a press outside it closes it. */
+ * none that lands on a button it has just covered. Either could replace rewards that the player set by hand. Without both
+ * places it takes none at all for half a second. Bind `guard` to every sheet, and ask `settled` before a press outside it closes it. */
 export function useSheet(open: () => boolean, title: Ref<HTMLElement | undefined>, home: () => string) {
   let back = '', counted = false
   // Turning a tablet can take an open sheet away with its layout. It would count as open for good.
@@ -71,15 +71,15 @@ export function useSheet(open: () => boolean, title: Ref<HTMLElement | undefined
     }
   }, { immediate: true })
 
-  const sheet = () => 'sheet ' + (open() ? home() : ''), still = useSettled(sheet, open())
+  const sheet = () => 'sheet ' + (open() ? home() : ''), still = useSettled(sheet, open()), sure = useSurelySettled(sheet, open())
   let opened = last
   watch(sheet, () => { opened = last }, { flush: 'post' })
   function settled(event: Event) {
     // A window that grows puts the panel beside the cave, where it covers nothing.
-    if (!open() || still()) return true
+    if (!open()) return true
     const place = placeOf(event)
-    if (!place || !opened) return false
-    return Math.hypot(place.glass[0] - opened.glass[0], place.glass[1] - opened.glass[1]) > near && !covers(place.page)
+    if (!place || !opened) return still()
+    return sure() || Math.hypot(place.glass[0] - opened.glass[0], place.glass[1] - opened.glass[1]) > near && !covers(place.page)
   }
   function press(event: Event) {
     if (settled(event)) return

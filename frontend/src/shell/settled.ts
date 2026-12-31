@@ -11,14 +11,25 @@ const seen = 350
 /** How often the page shows that it answers. */
 const beat = 25
 
-/** Whether the buttons had stood still for half a second before a press. Otherwise a second tap could press the
- * button that has just taken the first one's place. `layout` names what stands there. It's empty while nothing
- * can be pressed, because the first buttons of all took nobody's place. With `now`, they stand there from the start
- * and may already have come under a finger.
+/** Whether the buttons have stood still for half a second. Otherwise a second tap could press the button that has just
+ * taken the first one's place. `layout` names what stands there. It's empty while nothing can be pressed, because the
+ * first buttons of all took nobody's place. With `now`, they stand there from the start and may already have come under
+ * a finger.
+ *
+ * It never holds a press back for longer. So a quick tap that waited behind a freeze can count, and this is only for what
+ * the player can undo. */
+export function useSettled(layout: () => string, now = false) {
+  let since = now ? performance.now() : -Infinity
+  watch(layout, (_, before) => { if (before) since = performance.now() }, { flush: 'post' })
+  return () => performance.now() - since >= settling
+}
+
+/** The same for a press that can't be undone. It must have been made after the half second, however long it waited behind
+ * a freeze. On a slow page the buttons need longer, and a press that comes too early is lost.
  *
  * A timer keeps watch, because a press can't tell how long it has waited. Its own time would, but in Safari that clock can
  * drift far from the page's on a page that stays open. */
-export function useSettled(layout: () => string, now = false) {
+export function useSurelySettled(layout: () => string, now = false) {
   let ripe = 0, wake = 0, last = 0, timer: ReturnType<typeof setTimeout> | undefined
   /** Any press made after the last turn was made late enough, and no older one can still come. */
   const ready = () => last >= ripe && last > wake

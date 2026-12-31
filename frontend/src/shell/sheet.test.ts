@@ -218,6 +218,21 @@ it.each([150, 250, 400])('takes no tap that was meant for a button under the she
   close()
 })
 
+it('keeps a goal safe from a tap that waited behind a freeze, and holds no key back for longer than half a second', async () => {
+  const { clock, opens, press, close } = guarded()
+  page.covered = [[243, 680, 348, 724]]
+  await opens([64, 702])
+  clock.freeze(900)
+  clock.next()
+  expect(press([64, 702])).toBe('stopped')
+  expect(press([295, 702])).toBe('stopped')
+  expect(press()).toBe('taken')
+  expect(press([180, 400])).toBe('taken')
+  clock.pass(350)
+  expect(press([64, 702])).toBe('taken')
+  close()
+})
+
 it('measures the way between two taps on the glass, also on a page that is zoomed in', async () => {
   const { clock, opens, press, close } = guarded()
   const view = (scale: number, offsetLeft = 0, offsetTop = 0) => vi.stubGlobal('visualViewport', { scale, offsetLeft, offsetTop })
@@ -245,6 +260,7 @@ it('counts the half second for a sheet that is open as soon as its page appears'
   clock.pass(120)
   expect(press([180, 140])).toBe('stopped')
   expect(press([180, 400])).toBe('taken')
+  expect(press()).toBe('stopped')
   clock.pass(settling)
   expect(press([180, 140])).toBe('taken')
   close()

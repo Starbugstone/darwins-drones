@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { effectScope, nextTick, ref } from 'vue'
-import { settling, useSettled } from './settled'
+import { settling, useSettled, useSurelySettled } from './settled'
 import { useClock } from './testClock'
 
 let clock: ReturnType<typeof useClock>, scope: ReturnType<typeof effectScope>
@@ -15,8 +15,8 @@ afterEach(() => {
 })
 
 /** Buttons that can change places, and whether a press would count now. */
-function buttons(first: string) {
-  const layout = ref(first), settled = scope.run(() => useSettled(() => layout.value))!
+function buttons(first: string, rule = useSurelySettled) {
+  const layout = ref(first), settled = scope.run(() => rule(() => layout.value))!
   const change = async (next: string) => {
     layout.value = next
     await nextTick()
@@ -24,8 +24,9 @@ function buttons(first: string) {
   return { settled, change }
 }
 
-it('takes no press for a moment after other buttons have come', async () => {
-  const { settled, change } = buttons('compare,next')
+const rules = [['the plain', useSettled], ['the strict', useSurelySettled]] as const
+it.each(rules)('takes no press for a moment after other buttons have come, by %s rule', async (_, rule) => {
+  const { settled, change } = buttons('compare,next', rule)
   expect(settled()).toBe(true)
   await change('next')
   // A double tap takes 150 to 300 ms. On a busy phone the second one can even have come before the page changed.
@@ -37,8 +38,8 @@ it('takes no press for a moment after other buttons have come', async () => {
   expect(settled()).toBe(true)
 })
 
-it('takes the first press on a page that has just opened', async () => {
-  const { settled, change } = buttons('')
+it.each(rules)('takes the first press on a page that has just opened, by %s rule', async (_, rule) => {
+  const { settled, change } = buttons('', rule)
   // Nothing could be pressed until the saves were read.
   await change('resume,next')
   expect(settled()).toBe(true)
@@ -51,13 +52,13 @@ it('takes the first press on a page that has just opened', async () => {
 
 /** A page that freezes at these times, counted from the moment its buttons change. `to` lets it run until then. The timers
  * that a freeze has held up run as soon as it ends, before a press that waited for the same moment or after it. */
-async function page(...freezes: [start: number, length: number][]) {
+async function page(freezes: [start: number, length: number][], rule = useSurelySettled) {
   const timers = new Map<number, { at: number; run: () => void }>()
   let time = 0, count = 0
   vi.stubGlobal('setTimeout', (run: () => void, ms: number) => timers.set(++count, { at: time + ms, run }) && count)
   vi.stubGlobal('clearTimeout', (id: number) => timers.delete(id))
   vi.spyOn(performance, 'now').mockImplementation(() => 1000 + time)
-  const { settled, change } = buttons('compare,next')
+  const { settled, change } = buttons('compare,next', rule)
   await change('next')
   const awake = (at: number) => freezes.reduce((at, [start, length]) => at > start && at < start + length ? start + length : at, at)
   return { settled, to(end: number, timersFirst = true) {
@@ -78,7 +79,7 @@ const words = (late: number, timersFirst: boolean) => `${late} ms after the free
 const starts = [...Array.from({ length: settling / 50 }, (_, i) => i * 50), settling - 1]
 it.each(starts)('takes no tap made in the first half second that waited behind a freeze from %i ms on', async start => {
   for (const length of [110, 150, 250, 350, 700, 2600, 60_000]) for (const [late, timersFirst] of arrivals) {
-    const { settled, to } = await page([start, length])
+    const { settled, to } = await page([[start, length]])
     to(start + length + late, timersFirst)
     expect(settled(), length + ' ms, ' + words(late, timersFirst)).toBe(false)
     // The next one is meant.
@@ -89,7 +90,7 @@ it.each(starts)('takes no tap made in the first half second that waited behind a
 
 it.each([1, 40, 100, 170, 250, 290])('takes no such tap when the page freezes again %i ms later, before the tap has arrived', async run => {
   for (const start of [0, 200, 450, 499]) for (const length of [150, 700, 2600]) for (const second of [110, 400, 1500]) for (const timersFirst of [true, false]) {
-    const again = start + length + run, { settled, to } = await page([start, length], [again, second])
+    const again = start + length + run, { settled, to } = await page([[start, length], [again, second]])
     to(again + second, timersFirst)
     expect(settled(), [start, length, second, timersFirst].join()).toBe(false)
   }
@@ -97,15 +98,15 @@ it.each([1, 40, 100, 170, 250, 290])('takes no such tap when the page freezes ag
 
 it.each([250, 320, 345])('takes no tap from a second freeze, %i ms after the first one showed the new buttons', async run => {
   for (const length of [150, 700, 2000]) for (const [late, timersFirst] of arrivals) {
-    const { settled, to } = await page([0, 2600], [2600 + run, length])
+    const { settled, to } = await page([[0, 2600], [2600 + run, length]])
     to(2600 + run + length + late, timersFirst)
     expect(settled(), length + ' ms, ' + words(late, timersFirst)).toBe(false)
   }
 })
 
 /** How long after the change a press counts, on a page that is busy for `busy` ms and then free for `free` ms all the time. */
-async function wait(busy: number, free: number, timersFirst = true) {
-  const { settled, to } = await page(...Array.from({ length: 30 }, (_, i) => [i * (busy + free), busy] as [number, number]))
+async function wait(busy: number, free: number, timersFirst = true, rule = useSurelySettled) {
+  const { settled, to } = await page(Array.from({ length: 30 }, (_, i) => [i * (busy + free), busy]), rule)
   for (let time = 0; time < 30 * (busy + free); time += 5) {
     const into = time % (busy + free)
     // No press arrives during a freeze.
@@ -125,10 +126,18 @@ it.each([
   for (const timersFirst of [true, false]) expect(await wait(busy, free, timersFirst)).toBeLessThanOrEqual(now)
 })
 
+it('never holds a press back for longer than half a second by the plain rule', async () => {
+  for (const [busy, free] of [[60, 5], [140, 20], [250, 5], [600, 20], [900, 50]] as const) for (const timersFirst of [true, false]) {
+    // The first moment from then on at which the page can answer at all.
+    const step = busy + free, end = settling % step <= busy ? settling - settling % step + busy : settling
+    expect(await wait(busy, free, timersFirst, useSettled)).toBe(end)
+  }
+})
+
 it('always takes a press in the end, with the slow timers of a hidden tab or after a night in a pocket', async () => {
   expect(await wait(995, 5)).toBeLessThanOrEqual(4000)
   expect(await wait(59_995, 5)).toBeLessThanOrEqual(240_000)
-  const { settled, to } = await page([30, 3e7])
+  const { settled, to } = await page([[30, 3e7]])
   to(30 + 3e7 + 400)
   expect(settled()).toBe(true)
 })

@@ -457,7 +457,7 @@ it.each([['en', 'Teach Pip to fly'], ['fr', 'Entraînez Pip']] as const)('gives 
 async function pressable(compact: boolean) {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   vi.stubGlobal('document', { activeElement: undefined, body: undefined })
-  const clock = useClock(), comparing = ref(false), recover = vi.fn(), root = new Item()
+  const clock = useClock(), comparing = ref(false), recover = vi.fn(), blinks = vi.fn(), root = new Item()
   const app = renderer.createApp({ render: () => h(RunControls, {
     lang: 'en', config: defaultConfig(), comparing: comparing.value, compact, onCompare: () => { comparing.value = true }, onRecover: recover,
   }) })
@@ -466,13 +466,13 @@ async function pressable(compact: boolean) {
   await nextTick()
   const button = (name: string) => root.find(item => item.tag === 'button' && item.content.trim() === name)
   return {
-    root, recover, button, clock,
+    root, recover, button, clock, blinks,
     async press(name: string, time: number) {
       clock.to(time)
       const target = button(name)
       expect(target, name).toBeTruthy()
       expect(target!.props.disabled, name + ' looks off').toBeFalsy()
-      target!.props.onClick({})
+      target!.props.onClick({ currentTarget: { animate: () => blinks(name) } })
       await nextTick()
       await nextTick()
     },
@@ -501,9 +501,12 @@ it.each([['a phone', true], ['a computer', false]] as const)('never starts Next 
   for (const time of [4700, 4850, 4950]) await page.press('Next level', time)
   expect(focuses()).toBe(false)
   expect(start).not.toHaveBeenCalled()
+  // It says so each time.
+  expect(page.blinks.mock.calls).toEqual(Array(4).fill(['Next level']))
   await page.press('Next level', 5050)
   expect(focuses()).toBe(true)
   expect(start).toHaveBeenCalledTimes(1)
+  expect(page.blinks).toHaveBeenCalledTimes(4)
   page.close()
 })
 
@@ -520,6 +523,23 @@ it.each([['a phone', true], ['a computer', false]] as const)('neither stops nor 
   expect(resume).not.toHaveBeenCalled()
   await page.press('Stop', 2600)
   expect(cancel).toHaveBeenCalledTimes(1)
+  expect(page.blinks).not.toHaveBeenCalled()
+  page.close()
+})
+
+it.each(['Stop', 'Resume', 'Pause training', 'Resume this level'])('takes %s after half a second, also on a page that keeps freezing', async name => {
+  const session = selectBot(false), pressed = vi.fn()
+  for (const way of ['cancel', 'resume', 'pause'] as const) session[way] = pressed
+  session.phase = name === 'Resume this level' ? 'paused' : 'done'
+  const page = await pressable(false)
+  session.phase = name === 'Resume this level' ? 'cancelled' : name === 'Pause training' ? 'running' : 'paused'
+  await nextTick()
+  // One freeze right at the change, and one just before the press.
+  page.clock.freeze(300)
+  page.clock.pass(50)
+  page.clock.freeze(200)
+  await page.press(name, performance.now())
+  expect(pressed.mock.calls.length + page.recover.mock.calls.length).toBe(1)
   page.close()
 })
 
