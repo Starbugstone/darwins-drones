@@ -158,6 +158,6 @@ final class CheckCommand
             }]];
         }
 
-        return [true, ['ok. It accepted the sign-in, and no email was sent.']];
+        return [true, ['ok. It accepted the sign-in, and no email was sent.', "Links in emails lead to {$this->settings->address}."]];
     }
 }

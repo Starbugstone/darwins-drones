@@ -12,7 +12,8 @@ require __DIR__.'/../../backend/tests/Browser.php';
 [, $action, $server] = $argv;
 $browser = new Browser(server: $server);
 if ($action === 'sign-up') {
-    $browser->signUp();
+    $reply = $browser->signUp();
+    if ($reply->status !== 202) throw new RuntimeException('Signing up gave '.$reply->outcome().'.');
     [$exit, $text] = Browser::confirm($browser->email);
     if ($exit !== 0) throw new RuntimeException($text);
 } else {

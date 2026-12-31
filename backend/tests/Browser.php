@@ -88,9 +88,20 @@ final class Browser
         return ['email' => $this->email, 'password' => $this->password];
     }
 
+    public function newAccount(): array
+    {
+        return $this->credentials() + ['lang' => 'en'];
+    }
+
     public function signUp(array $changes = []): Reply
     {
-        return $this->send('POST', '/api/account', $changes + $this->credentials());
+        return $this->send('POST', '/api/account', $changes + $this->newAccount());
+    }
+
+    /** What the page behind the link in the email sends. */
+    public function confirmLink(string $token, ?string $password = null): Reply
+    {
+        return $this->remember($this->send('POST', '/api/account/confirmation', ['token' => $token, 'password' => $password ?? $this->password]));
     }
 
     public function signIn(array $changes = []): Reply

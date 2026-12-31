@@ -3,36 +3,18 @@
 namespace App\Tests;
 
 use PHPUnit\Framework\Attributes\TestWith;
-use PHPUnit\Framework\TestCase;
-use Symfony\Component\Dotenv\Dotenv;
 
-/** Two releases of one site in the folders of a real host, with a filled-in copy of .env.example. */
-final class ReleaseTest extends TestCase
+/** Two releases of one site. */
+final class ReleaseTest extends OnAHost
 {
-    private static string $site;
-    /** @var array<string, array{resource, string}> the web server of each release and its address */
-    private static array $servers = [];
+    protected const DATABASE = 'upgrades';
 
     public static function setUpBeforeClass(): void
     {
-        self::$site = sys_get_temp_dir().'/site-'.bin2hex(random_bytes(6));
-        mkdir(self::$site.'/shared', recursive: true);
-        self::fillIn(self::settings());
-        self::unpack('first');
-        self::unpack('next');
+        self::start('first', 'next');
         // Each release has other code than the one before. Symfony's own keys can depend on that.
         file_put_contents(self::$site.'/releases/next/config/packages/next.yaml', "parameters: { next: true }\n");
-        self::emptyTheDatabase();
         self::prepare('first');
-    }
-
-    public static function tearDownAfterClass(): void
-    {
-        foreach (self::$servers as [$server]) {
-            proc_terminate($server);
-            proc_close($server);
-        }
-        exec('rm -r -- '.escapeshellarg(self::$site));
     }
 
     protected function tearDown(): void
@@ -89,7 +71,7 @@ final class ReleaseTest extends TestCase
      */
     public function testAnEarlierReleaseWorksWithNewerTablesAndAFailedChangeGoesOn(): void
     {
-        $migration = '/migrations/Version20261231100100.php';
+        $migration = '/migrations/Version20261231150000.php';
         unlink(self::unpack('earlier').$migration);
         $broken = self::unpack('broken').$migration;
         file_put_contents($broken, str_replace('SQL);', "SQL);\n\$this->addSql('DROP TABLE no_such_table');", file_get_contents($broken), $changes));
@@ -104,7 +86,7 @@ final class ReleaseTest extends TestCase
         [$exit, $text] = self::release('broken');
         self::assertNotSame(0, $exit);
         self::assertStringContainsString('no_such_table', $text);
-        self::sql('earlier', 'SELECT 1 FROM sign_up'); // It stopped halfway, after making this table.
+        self::sql('earlier', 'SELECT 1 FROM waiting_email'); // It stopped halfway, after making this table.
         self::assertWorks('earlier', $player);
 
         self::prepare('fixed');
@@ -207,36 +189,6 @@ final class ReleaseTest extends TestCase
         self::assertStringContainsString("\nDatabase: NOT READY. $why".($whole ? "\n" : ''), $text);
     }
 
-    private static function settings(): array
-    {
-        $example = (new Dotenv())->parse(file_get_contents(__DIR__.'/../.env.example'));
-
-        // The container has a value for everything that an owner fills in. The rest stays as it is in the example.
-        // Its own database belongs to another site.
-        return ['DATABASE_NAME' => 'upgrades'] + array_intersect_key(getenv(), $example) + $example;
-    }
-
-    /** @param array<string, string> $settings */
-    private static function fillIn(array $settings): void
-    {
-        $text = '';
-        foreach ($settings as $name => $value) {
-            $text .= "$name='$value'\n";
-        }
-        file_put_contents(self::$site.'/shared/.env.local', $text);
-    }
-
-    private static function unpack(string $name): string
-    {
-        $release = self::$site."/releases/$name";
-        mkdir($release, recursive: true);
-        exec('cd '.escapeshellarg(\dirname(__DIR__)).' && cp -R .env bin composer.json config migrations public src vendor '.escapeshellarg($release), result_code: $failed);
-        self::assertSame(0, $failed);
-        symlink('../../shared/.env.local', "$release/.env.local");
-
-        return $release;
-    }
-
     private static function assertWorks(string $release, Browser ...$players): void
     {
         self::assertSame(200, Reply::to('GET', '/api/health', 'http://'.self::address($release))->status);
@@ -253,63 +205,10 @@ final class ReleaseTest extends TestCase
         self::assertSame(0, $exit, $text);
     }
 
-    private static function prepare(string $release): void
-    {
-        [$exit, $text] = self::release($release);
-        self::assertSame(0, $exit, $text);
-    }
-
-    /** @return array{int, string} the exit code, and what the host's logs would hold */
-    private static function release(string $name): array
-    {
-        $log = self::$site.'/logs/control.log';
-        is_file($log) && unlink($log);
-        unlink(self::$site."/releases/$name/.env.local"); // The deploy script links it.
-        exec('php '.escapeshellarg(__DIR__.'/deployer.php').' '.escapeshellarg(self::$site)." $name 2>&1", $lines, $exit);
-
-        return [$exit, implode("\n", $lines)."\n".(is_file($log) ? file_get_contents($log) : '')];
-    }
-
-    private static function emptyTheDatabase(): void
-    {
-        self::database()->exec('DROP DATABASE IF EXISTS upgrades');
-        self::database()->exec('CREATE DATABASE upgrades');
-    }
-
-    /** Past the server's own guard. */
-    private static function database(): \PDO
-    {
-        return new \PDO('mysql:host='.getenv('DATABASE_HOST'), getenv('DATABASE_USER'), getenv('DATABASE_PASSWORD'));
-    }
-
     private static function migrate(string $release, string $to): void
     {
         [$exit, $text] = self::console($release, "doctrine:migrations:migrate --no-interaction $to");
         self::assertSame(0, $exit, $text);
     }
 
-    /** @return array{int, string} */
-    private static function console(string $release, string $command): array
-    {
-        exec('cd '.escapeshellarg(self::$site."/releases/$release")." && env -i PATH=\"\$PATH\" php bin/console $command 2>&1", $lines, $exit);
-
-        return [$exit, implode("\n", $lines)];
-    }
-
-    /** Starts the release's web server when it's first needed. */
-    private static function address(string $release): string
-    {
-        if (!isset(self::$servers[$release])) {
-            $address = 'localhost:'.(8100 + \count(self::$servers));
-            $public = self::$site."/releases/$release/public";
-            // It gets no settings from the container, only those in the file.
-            $server = proc_open(['php', '-S', '0.0.0.0:'.explode(':', $address)[1], '-t', $public, "$public/index.php"], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, $public, ['PATH' => getenv('PATH')]);
-            self::$servers[$release] = [$server, $address];
-            for ($i = 0; $i < 100 && !@fsockopen(...explode(':', $address)); ++$i) {
-                usleep(50_000);
-            }
-        }
-
-        return self::$servers[$release][1];
-    }
 }

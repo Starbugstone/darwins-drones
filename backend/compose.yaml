@@ -21,9 +21,10 @@ services:
       DATABASE_NAME: drones
       DATABASE_USER: drones
       DATABASE_PASSWORD: ${DB_PASSWORD:?}
-      # Nothing sends mail yet. These only have to be filled in.
+      SITE_URL: http://localhost:${SERVER_PORT:-8787}
+      EMAILS_PER_HOUR: 50
       MAIL_FROM: server@example.test
-      MAIL_HOST: mail.example.test
+      MAIL_HOST: mail
       MAIL_PORT: 465
       MAIL_USER: server@example.test
       MAIL_PASSWORD: ${DB_PASSWORD:?}
@@ -34,5 +35,11 @@ services:
       test: [CMD, curl, --fail, --silent, --output, /dev/null, http://localhost/release.txt]
       interval: 2s
       retries: 30
+  # Keeps every email on this computer and shows it on a page. Nothing gets out.
+  mail:
+    build: { context: ., target: mail }
+    ports: ['127.0.0.1::8025']
+    healthcheck:
+      interval: 2s
 volumes:
   db:

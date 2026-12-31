@@ -4,8 +4,10 @@ namespace App\Account;
 
 use App\Entity\Player;
 use App\Entity\SignUp;
+use App\Entity\WaitingEmail;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
+use Symfony\Component\Uid\Uuid;
 
 final class SignUps
 {
@@ -18,26 +20,39 @@ final class SignUps
     }
 
     /**
-     * Never look up the address here. The same work for every address is what keeps the answer,
-     * and the time it takes, from telling whether someone has an account.
+     * Never look up the address here, and never send anything. The same work for every address is what keeps the
+     * answer, and the time it takes, from telling whether someone has an account. Outbox looks it up later.
      *
      * @param bool $keep false if this address has had too many. Everything else stays the same.
      */
-    public function add(string $email, #[\SensitiveParameter] string $password, bool $keep = true): void
+    public function add(string $email, #[\SensitiveParameter] string $password, string $lang, bool $keep = true): void
     {
-        $this->entities->createQuery('DELETE FROM App\Entity\SignUp s WHERE s.createdAt < :oldest')
-            ->execute(['oldest' => self::oldest()]);
         $signUp = new SignUp($email, $this->hashers->getPasswordHasher(Player::class)->hash($password));
         if ($keep) {
             $this->entities->persist($signUp);
+            $this->entities->persist(new WaitingEmail($signUp, $lang));
             $this->entities->flush();
         }
+    }
+
+    /** Its emails go as well. */
+    public function removeOld(): void
+    {
+        $this->entities->createQuery('DELETE FROM App\Entity\SignUp s WHERE s.createdAt < :oldest')
+            ->execute(['oldest' => self::oldest()]);
+    }
+
+    /** Null if it was confirmed, or if it's too old. An old one may still be there, because only app:work removes it. */
+    public function find(Uuid $id): ?SignUp
+    {
+        $signUp = $this->entities->find(SignUp::class, $id);
+
+        return $signUp?->createdAt >= self::oldest() ? $signUp : null;
     }
 
     /** Call this only for the sign-up whose own link was opened. The other ones for its address go. */
     public function confirm(SignUp $signUp): Player
     {
-        // It may still be there, because old ones only go when the next one arrives.
         if ($signUp->createdAt < self::oldest()) {
             throw new \DomainException('This sign-up is too old. The player has to sign up again.');
         }

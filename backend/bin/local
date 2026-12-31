@@ -31,11 +31,10 @@ case "${1:-}" in
     fi
     compose up --build --detach --wait
     compose exec -T -u www-data api php bin/console doctrine:migrations:migrate --no-interaction
+    # A host's job does this once a minute. The lock keeps a second "up" from starting another loop.
+    compose exec --detach -T -u www-data api flock --nonblock /tmp/work.lock sh -c 'while sleep 5; do php bin/console app:work; done'
     echo "Server: http://$(compose port api 80)/api/health"
-    ;;
-  confirm)
-    [[ -f "$secrets" ]] || { echo 'Start the server first, with bin/local up.' >&2; exit 1; }
-    compose exec -T -u www-data api php bin/console app:sign-up:confirm -- "${2:?Give the email address of a sign-up}"
+    echo "Every email that it sends: http://$(compose port mail 8025)"
     ;;
   stop)
     present || { echo 'Nothing to stop.'; exit; }
@@ -82,8 +81,10 @@ case "${1:-}" in
     else
       # Each test uses its own players and network addresses, so the classes can share the server.
       run php vendor/bin/phpunit --testsuite accounts & accounts=$!
+      run php vendor/bin/phpunit --testsuite emails & emails=$!
       run php vendor/bin/phpunit --testsuite others || failed=1
       wait "$accounts" || failed=1
+      wait "$emails" || failed=1
     fi
     if ((failed)); then run sh -c 'cat var/error.log || true' | tail -n 40 >&2; exit 1; fi
     # The rest belongs to the full test.
@@ -98,7 +99,7 @@ case "${1:-}" in
     logged 'Failed opening required'
     ;;
   *)
-    echo 'Usage: bin/local up | confirm EMAIL | stop | wipe --yes | test [PHPUnit options]' >&2
+    echo 'Usage: bin/local up | stop | wipe --yes | test [PHPUnit options]' >&2
     exit 2
     ;;
 esac

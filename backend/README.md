@@ -10,13 +10,12 @@ You need Docker with Compose. Run these commands from the repository root.
 
 | Command | Result |
 | --- | --- |
-| `backend/bin/local up` | Builds and starts the server, then prints its address. Set `SERVER_PORT` to use a port other than 8787. |
-| `backend/bin/local confirm EMAIL` | Confirms a sign-up on that server, so that the player can sign in. |
+| `backend/bin/local up` | Builds and starts the server, then prints its address and that of a mailbox. Set `SERVER_PORT` to use a port other than 8787. |
 | `backend/bin/local stop` | Stops the containers and keeps the test accounts. |
 | `backend/bin/local wipe --yes` | Deletes the containers and every local test account. |
 | `backend/bin/local test` | Runs every check against a separate server, then removes it. Pull requests run it too. Add a test file, such as `tests/GateTest.php`, to run only that. |
 
-Only this computer can reach the server, and MariaDB publishes no port. Each checkout has its own containers and database. `up` creates random secrets in `backend/.local.env`, which Git ignores, and turns accounts on. Use made-up email addresses.
+Only this computer can reach the server, and MariaDB publishes no port. Each checkout has its own containers and database. `up` creates random secrets in `backend/.local.env`, which Git ignores, and turns accounts on. Every email that this server sends ends up in the mailbox within a few seconds, whatever its address is, and none leaves this computer. Use made-up addresses all the same.
 
 A local database from before the end of 2026 doesn't say which site it belongs to, so `up` stops at it. Run `backend/bin/local wipe --yes` once, then start again.
 
@@ -49,11 +48,12 @@ Release 6 has to widen the gate before a pilot can enter or a result can leave:
 | --- | --- | --- |
 | `GET /api/health` | | `{status: "ok"}` if the server can use its database |
 | `GET /api/session` | | Who is signed in |
-| `POST /api/account` | `{email, password}` | 202 and `{status: "unconfirmed"}`. Signs nobody in. |
+| `POST /api/account` | `{email, password, lang}` | 202 and `{status: "unconfirmed"}`. Sends an email and signs nobody in. `lang` is `en` or `fr`. |
+| `POST /api/account/confirmation` | `{token, password}` | Confirms the address and signs in |
 | `POST /api/session` | `{email, password}` | Signs in |
 | `DELETE /api/session` | | Signs out this browser |
 
-The three session answers are `{user: {id, email} | null, csrfToken}`. After signing out, `user` is always null. Send the latest `csrfToken` as `X-CSRF-Token` with every request except the first two in the table. It changes when someone signs in or out, so an old tab gets `invalid_csrf` and can't act for another player.
+Whenever someone signs in or out, and for `GET /api/session`, the answer is `{user: {id, email} | null, csrfToken}`. After signing out, `user` is always null. Send the latest `csrfToken` as `X-CSRF-Token` with every request except the first two in the table. It changes when someone signs in or out, so an old tab gets `invalid_csrf` and can't act for another player.
 
 `X-Release-Id` names the release that answered. The [deploy controller](../docs/deployment.md#where-the-files-come-from) reads it from the health check.
 
@@ -62,8 +62,10 @@ Every error has the form `{"error": {"code", "message"}}`. Choose what to tell t
 | Status | Code |
 | --- | --- |
 | 400 | `invalid_request`, `unexpected_input` |
-| 401, 403 | `invalid_credentials`, `invalid_csrf`. The second also stands for a request from another site. |
+| 401 | `invalid_credentials` |
+| 403 | `invalid_csrf`, also for a request from another site. `wrong_password` |
 | 404, 405 | `not_found`, `method_not_allowed` |
+| 410 | `link_expired`: the link was already used, is too old or isn't complete |
 | 422 | `invalid_email`, `password_too_short` |
 | 429 | `too_many_attempts`. `Retry-After` says how many seconds to wait. |
 | 500 | `server_error` |
@@ -73,18 +75,20 @@ Every error has the form `{"error": {"code", "message"}}`. Choose what to tell t
 
 **No answer tells whether an email address has an account.** Keep it that way when you change this part.
 
-- A sign-up waits in its own table until its address is confirmed. After a day it can't be confirmed anymore, and the next sign-up deletes it. The server never looks up the address when someone signs up, so the answer and the time it takes are the same for every address.
+- A sign-up waits in its own table until its address is confirmed. After a day it can't be confirmed anymore, and `app:work` deletes it. The server never looks up the address when someone signs up, so the answer and the time it takes are the same for every address.
 - After too many sign-ups for one address, the answer stays the same, but the server keeps none. An error would tell that somebody has just tried that address.
-- An address can have several sign-ups, because anyone can type someone else's. Each keeps its own password. Confirming one must never let in the person who made another. So the confirmation page has to ask for the password of that sign-up first. Otherwise a stranger could sign up with someone's address, and the owner's click in the email would open the account with the stranger's password.
+- An address can have several sign-ups, because anyone can type someone else's. Each keeps its own password. Confirming one must never let in the person who made another. So a link works only with the password of its own sign-up. Otherwise a stranger could sign up with someone's address, and the owner's click in the email would open the account with the stranger's password.
 - Signing in with an unconfirmed address gives the same answer as a wrong password, and takes as long.
 
-There is no confirmation email yet. For a local test, `bin/local confirm` stands in for it. It uses `app:sign-up:confirm`, which is for tests only.
+`app:sign-up:confirm` stands in for the email in tests that have no mailbox. It goes once the rehearsal has one.
 
 | Limit | Value |
 | --- | --- |
 | Password | At least 12 characters |
 | Sign-in attempts | 5 a minute for one email address and visitor, 25 a minute for one visitor |
-| Sign-ups | 5 an hour for one visitor. For one email address, 3 an hour are kept. |
+| Sign-ups | 5 an hour for one visitor. For one email address, 3 an hour and 10 a day are kept. |
+| Links | 25 tries a minute for one visitor, 5 passwords a minute for one link |
+| Emails | `EMAILS_PER_HOUR` for the whole site, 50 if it isn't set. Sign-ups can use four fifths of them. |
 | Session | Ends when the browser closes, or 12 hours after its last use |
 
 A visitor is one IPv4 address, or one /64 network of IPv6 addresses. The counts go on after a new release.
@@ -99,7 +103,40 @@ php bin/console app:player:role player@example.test admin
 
 **Deleting a player, or changing their role or password, ends all their sessions at once.** A session only says who signed in, and the server reads that player again on every request.
 
-These parts are missing, so accounts must stay off on a host: the confirmation email, password reset, account deletion and export.
+These parts are missing, so accounts must stay off on a host: the job that sends the emails there, a forgotten password, changing it, account deletion and export, and every screen for the player.
+
+### Emails
+
+**A request only adds an email to the table `waiting_email`. `app:work` sends it.** So a slow mail server holds up no visitor, and the time an answer takes doesn't tell whether an address has an account. The command does nothing while accounts are closed. If something is wrong, it prints one line without an address, a link or a password, whatever the mail server said. `bin/local up` runs it every five seconds. On a host, nothing runs it yet.
+
+[Letters.php](src/Email/Letters.php) holds every text, in English and French. They are plain text with one link.
+
+- **The link leads to `#/confirm/TOKEN` in the game.** The token holds the ID of the sign-up, signed with `APP_SECRET`, so nobody can read a working link in the database. It works once, for a day. Opening it changes nothing by itself, because mail scanners open links too.
+- **If the address already has an account, its email says so instead.** The sign-up then goes, because nobody could confirm it. The page can't tell the difference, only the mailbox can.
+- **The site's own address comes from the name of its folder**, as in [target.php](../scripts/o2switch/target.php). Never take the host name of a request, because its sender chooses it. Any other place needs `SITE_URL`.
+- **The last fifth of an hour's emails is for players who have an account**, such as for a new password. Otherwise false sign-ups could keep them out. Nothing uses it yet.
+- **A stranger can use up the ten emails that an address gets in a day.** Its owner then gets no link until the next day. Without that limit, the stranger could fill the mailbox instead.
+
+No failure repeats an email without end:
+
+| What happened | What the server does |
+| --- | --- |
+| It can't connect, or the mail server refuses the sign-in | Every email waits. That costs none of them a try. |
+| The mail server refuses this email, so it hasn't arrived | It tries again after 1, 5, 30 and 120 minutes, then deletes the email. |
+| The connection or the command stops while the email is on its way, so it may have arrived | It sends the email once more, after ten minutes at the earliest. Never a third time. The `Message-ID` stays the same, so a mailbox can tell. |
+
+The server notes each try before it sends, so this also holds if the computer is switched off in between.
+
+### The page behind the link
+
+It comes later, with the other screens. Until then, the game shows its start page for this address and drops the token. The page has to:
+
+1. **Remove the token from the address at once**, with `router.replace`, before it loads or asks for anything. Otherwise the link stays in the browser's history. Keep the token in memory only.
+2. Ask for the password that the player chose for this sign-up. Say so, because someone who signed up twice has two.
+3. Get the session first, for its `csrfToken`, then send the token and the password together. The player is then signed in. Whoever was signed in before in this browser is signed out.
+4. Tell these answers apart. After `wrong_password`, ask again. After `link_expired`, offer to sign in or to sign up again. After `too_many_attempts`, say how long to wait.
+
+After a sign-up, the game can only say that an email is on its way. It never knows whether the address already has an account.
 
 ### Room for the admin section
 
@@ -166,6 +203,5 @@ Errors go to `var/error.log`, outside the public folder. A visitor never sees PH
 - **The settings never name MariaDB's version.** Doctrine asks the database, because nobody knew the host's when this was written. With a wrong version, the first release worked and the second failed. The server's own tests run on 10.11, and [the rehearsal](../docs/deployment.md#test-the-servers-releases) on 10.6. It also passed on 11.8 by hand.
 - **LiteSpeed gives the same answers as Apache** in the rehearsal, also after a release, after a rollback and while the database hangs. That uses the free OpenLiteSpeed, which ignores the `Header` lines of `.htaccess`, so it can't show them. The gate also holds with PHP-FPM and CGI.
 - **Two sites can share PHP's memory.** Preprod and production keep separate names in APCu, and so does each release. That was tried by hand, with both sites in one Apache.
-- **Keep the logs private.** None of them holds a password. But after a failed connection, `var/error.log` and the file with a release's details in `logs/` can name the database, its user and its host. `var/error.log` can also name a player's session, and whoever has that name can use the session.
+- **Keep the logs private.** None of them holds a password, a player's email address or a link from an email. But after a failed connection, `var/error.log` and the file with a release's details in `logs/` can name the database, its user and its host. `var/error.log` can also name a player's session, and whoever has that name can use the session.
 - **The server trusts no proxy.** It takes a visitor's address from the connection, so nobody can forge one. If the host passes requests on through a proxy, all visitors would share one address and its limits. Find that out before accounts open. If so, set Symfony's `SYMFONY_TRUSTED_PROXIES` and `SYMFONY_TRUSTED_HEADERS`.
-- **A link in an email must not use the request's host name**, which the visitor chooses. Release 5 needs the site's own address as a setting.
