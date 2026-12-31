@@ -322,6 +322,19 @@ The first number is the average power over all champion flights. The number in b
 
 With gravity, the up jet had to burn all the time and the down jet did little. Now both share the work and she brakes much more often. The left jet still does the least, because most flights are won by going right. No recorded flight reached the speed limit.
 
+#### What a missed checkpoint costs
+
+A flight misses when Pip passes the next checkpoint or the finish outside its opening. She then has to come back to its left side and cross it. Every row covers the champions of seven bots on 64 caves each, at the end of the step.
+
+| Step | Lost flights | Lost after a miss | Misses that she still crossed later |
+| --- | ---: | ---: | ---: |
+| **Open chamber**, generation 10 | 151 | 151 | 0 of 151 |
+| **Gentle turns**, generation 10 | 121 | 104 | 2 of 106 |
+| **Fully random**, generation 20 | 267 | 167 | 0 of 167 |
+| **Gentle turns**, four screens, generation 20 | 106 | 80 | 11 of 91, 10 of them by one bot |
+
+So bots learn to survive and to go right, but hardly ever to turn back. On **Fully random**, 92% of the flights that were lost after a miss ran out of time, with 40 HP left on average. She does sense the missed checkpoint: after a miss its reading points back to it, and it was at its limit for only 10% of the decisions there.
+
 #### What chose the settings
 
 | Setting | Chosen | What the runs showed |
@@ -330,6 +343,7 @@ With gravity, the up jet had to burn all the time and the down jet did little. N
 | Rest up to one half | On all four | A new brain answers near one half everywhere. Without the rest, all four jets burn for the whole flight. |
 | Build-up | 0.1 | Faster and slower values changed nothing that these runs could show. |
 | Reading of her speed | `speed / (abs(speed) + 0.1)` | With the old scale, slow drifting was almost invisible to her. On **Open chamber** alone the two were equal. Over several courses the new one did better. |
+| Reading of the next checkpoint | Unchanged | A softer scale that never cuts off showed no gain with the same seven bots: 33% instead of 40% on **Fully random**, and 67% instead of 76% on four screens. Both differences are within the spread between bots. |
 | Damage | 450 | At 330, champions finished 65.6% on **Open chamber** and 15.8% on **Fully random** after ten generations, with six seconds per screen. At 450 they finished 70.8% and 6.2%. The harsher one was chosen, because it sends players to easier courses first and **First flight** still works as a warm-up. |
 | Time per screen | 9 s | At six seconds, more than half of the trained bots' flights on **Fully random** ran out of time. The eight other seeds finished 15% there after ten generations with six seconds and 27% with nine. A generation takes about 40% more computing. |
 
