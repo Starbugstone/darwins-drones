@@ -6,6 +6,7 @@ $vendorDir = dirname(__DIR__);
 $baseDir = dirname($vendorDir);
 
 return array(
+    'App\\Account\\NewPasswords' => $baseDir . '/src/Account/NewPasswords.php',
     'App\\Account\\Role' => $baseDir . '/src/Account/Role.php',
     'App\\Account\\SignUps' => $baseDir . '/src/Account/SignUps.php',
     'App\\Cleanup' => $baseDir . '/src/Cleanup.php',
@@ -16,6 +17,7 @@ return array(
     'App\\Command\\WorkCommand' => $baseDir . '/src/Command/WorkCommand.php',
     'App\\Controller\\AccountController' => $baseDir . '/src/Controller/AccountController.php',
     'App\\Controller\\HealthController' => $baseDir . '/src/Controller/HealthController.php',
+    'App\\Controller\\PasswordController' => $baseDir . '/src/Controller/PasswordController.php',
     'App\\Database\\Deadlock' => $baseDir . '/src/Database/Deadlock.php',
     'App\\Database\\SiteDatabase' => $baseDir . '/src/Database/SiteDatabase.php',
     'App\\Database\\WrongDatabase' => $baseDir . '/src/Database/WrongDatabase.php',
@@ -32,11 +34,13 @@ return array(
     'App\\Http\\Fields' => $baseDir . '/src/Http/Fields.php',
     'App\\Http\\Gate' => $baseDir . '/src/Http/Gate.php',
     'App\\Http\\JsonAuthentication' => $baseDir . '/src/Http/JsonAuthentication.php',
+    'App\\Http\\Limits' => $baseDir . '/src/Http/Limits.php',
     'App\\Http\\PlayerFields' => $baseDir . '/src/Http/PlayerFields.php',
     'App\\Http\\Problem' => $baseDir . '/src/Http/Problem.php',
     'App\\Http\\ProxyAnswer' => $baseDir . '/src/Http/ProxyAnswer.php',
     'App\\Http\\ProxyFinder' => $baseDir . '/src/Http/ProxyFinder.php',
     'App\\Http\\SessionView' => $baseDir . '/src/Http/SessionView.php',
+    'App\\Http\\Typed' => $baseDir . '/src/Http/Typed.php',
     'App\\Http\\Visitor' => $baseDir . '/src/Http/Visitor.php',
     'App\\Job' => $baseDir . '/src/Job.php',
     'App\\Kernel' => $baseDir . '/src/Kernel.php',
