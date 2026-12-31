@@ -349,7 +349,7 @@ If you expand a saved population from 16 to 1,024 pilots, the game cycles
 through the 16 saved ranks to fill 51 unchanged slots. The 35 repeats limit
 variety in the first generation of the new plan.
 
-Both loaders check the whole [PIPS v4 container](src/checkpoint.rs).
+Both loaders check the whole [PIPS v5 container](src/checkpoint.rs).
 Every save uses motion 7 and rewards 6. The saved plan determines the
 generator: 3 for a single room without `route`, 4 for a scrolling cave with a
 valid `route`. Resume keeps the saved rules. A continuation can use the same
@@ -361,14 +361,15 @@ evolution. The layout has dimensions `[31, 24, 32, 12, 4]` and 6,688
 parameters.
 
 Saves from before the four jets use container 1 or 2. Bots with 16 memory
-values use container 3. Both loaders and the champion inspection stop at that
-number, for example with `unsupported Pip checkpoint version 3, expected 4`.
-An older game refuses a container 4 save in the same way. A container 4 save
-with any other rule number fails with `incompatible Pip checkpoint rules`. That is what happens
-to a bot that learned to fly with gravity, under motion 6. Earlier games and
-drafts used 1 to 6 for motion and 1 to 5 for rewards.
+values use container 3. Container 4 has no copy of the bot's first champion,
+and its bots learned to fly with gravity.
+Both loaders and the champion inspection stop at that number, for example with
+`unsupported Pip checkpoint version 4, expected 5`.
+An older game refuses a container 5 save in the same way. A container 5 save
+with any other rule number fails with `incompatible Pip checkpoint rules`.
 The rule numbers count before the course is read, so a save with a course
-from a newer game gets the same answer.
+from a newer game gets the same answer. Earlier games and drafts used 1 to 6
+for motion and 1 to 5 for rewards.
 Invalid headers, lengths, checksums, or pilot values also cause errors.
 Keep rejected bytes for a compatible build or restore a known good save.
 
@@ -380,6 +381,16 @@ stores its initial group while validation remains, then only the prior
 winner. So the usual save holds two groups: after generations 1 to 9 of a
 continued ten-generation plan it takes 13.7 MB with 256 pilots, or 54.8 MB
 with 1,024. With one group, the same populations take 6.9 MB and 27.4 MB.
+
+A continued save can end with the bot's very first champion, the winner of
+generation 1 in its first level. This end takes 26,764 bytes: a 4-byte mark,
+one pilot record and a checksum that also covers the save before it. The save
+before it is complete, so a full browser can cut the end off and still store
+the training. `continue_on` carries the copy to every later level. A bot that
+lost its copy never gets another one. A first level needs no copy, because its
+older champions start with the same pilot. The mark reads as NaN, which no
+record can hold. The copy never changes training.
+
 Saves omit frames, working memory, partial trials, and score history.
 
 ## Verification

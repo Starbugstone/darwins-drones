@@ -17,6 +17,8 @@ export function storage(oldVersion = 0) {
     bots, checkpoints, levels, guest, error: undefined as DOMException | undefined, failDelete: false,
     // No room left: every read still works, and every commit that writes something fails.
     full: false,
+    // The longest checkpoint that still fits.
+    room: Infinity,
     // Checkpoints the browser finds and can't read.
     unreadable: new Set<string>(),
     // Browsers refuse to open a database either by throwing or through the request's error event.
@@ -32,7 +34,11 @@ export function storage(oldVersion = 0) {
   vi.stubGlobal('IDBKeyRange', { bound: (lower: [string, number], upper: [string, number]) => ({ lower, upper }) })
   const transaction = vi.fn((_stores: string[], _mode: IDBTransactionMode) => {
     const writes: (() => void)[] = []
-    const write = (value: Uint8Array, key: string) => writes.push(() => checkpoints.set(key, structuredClone(value)))
+    let longest = 0
+    const write = (value: Uint8Array, key: string) => {
+      longest = Math.max(longest, value.length)
+      writes.push(() => checkpoints.set(key, structuredClone(value)))
+    }
     const stores = {
       bots: {
         delete: (key: string) => {
@@ -84,7 +90,7 @@ export function storage(oldVersion = 0) {
       oncomplete: () => {}, onabort: () => {}, error: db.error,
     }
     setTimeout(() => {
-      if (db.full && writes.length) tx.error ??= new DOMException('No room left', 'QuotaExceededError')
+      if ((db.full && writes.length) || longest > db.room) tx.error ??= new DOMException('No room left', 'QuotaExceededError')
       if (tx.error) tx.onabort()
       else {
         writes.forEach(commit => commit())

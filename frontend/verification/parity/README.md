@@ -179,7 +179,7 @@ the same plan resumed after generation one. Both time contributions must
 be positive. The receipt records them in `routes.continuation.timeRewards`.
 
 The runner compares each save byte across runtimes. It reads rule versions
-from the bounded JSON header of test saves. Every save uses format 4, motion 7
+from the bounded JSON header of test saves. Every save uses format 5, motion 7
 and rewards 6. Scrolling saves require generator 4, and the two one-room parent
 saves require generator 3. For the signed continuation, it also checks the
 continued flag, generation, preset and exact bits of all eight multipliers.

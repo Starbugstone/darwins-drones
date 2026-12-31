@@ -844,7 +844,7 @@ it('can retry an unreadable legacy choice and use the good save without touching
   expect(db.bots.get('a')).not.toHaveProperty('integrity')
 })
 
-/** A save with the start every format shares. Format 3 came with the four jets, format 4 with 32 memory cells. */
+/** A save with the start every format shares. Format 3 came with the four jets, format 4 with 32 memory cells, format 5 with the first brain. */
 const pips = (format: number, ...rest: number[]) => Uint8Array.of(80, 73, 80, 83, format, ...rest)
 const look = { name: 'Nova', palette: 'mint', expression: 'wink', accessory: 'bow' }
 const trained = (id: string, extra: Partial<BotSave> = {}): BotSave => {
@@ -855,7 +855,7 @@ type Db = ReturnType<typeof storage>['db']
 const raw = ({ bots, checkpoints, levels }: Db, ...ids: string[]) => structuredClone(
   ids.map(id => [bots.get(id), checkpoints.get(id), levels.filter(item => item.id === id)]))
 
-it.each([2, 3])('starts a fresh bot with the name, look and plan of one saved in format %i, and never changes the old one', async format => {
+it.each([2, 3, 4])('starts a fresh bot with the name, look and plan of one saved in format %i, and never changes the old one', async format => {
   const { db, transaction } = storage(2)
   await seedLegacy(db, trained('a', { bytes: pips(format, 97), config: { ...config, population: 40, generations: 7, route: { version: 4, seed: 9, screens: 5 }, weights: { ...config.weights, spin: 2, time: 3 } } }))
   db.levels.push({ ...trained('a', { bytes: pips(format, 97) }), revision: 1 })
@@ -909,8 +909,8 @@ it.each([2, 3])('starts a fresh bot with the name, look and plan of one saved in
 
 it('opens the active bot when another one can’t be read, and says so only once that one is chosen', async () => {
   const { db } = storage(2)
-  await seedLegacy(db, trained('a', { bytes: pips(4, 1) }))
-  await seedLegacy(db, trained('b', { name: 'Comet', bytes: pips(4, 2) }))
+  await seedLegacy(db, trained('a', { bytes: pips(5, 1) }))
+  await seedLegacy(db, trained('b', { name: 'Comet', bytes: pips(5, 2) }))
   db.guest.set(slotKey, { state: 'occupied', id: 'a' })
   db.unreadable.add('b')
   const original = raw(db, 'a', 'b')
@@ -943,7 +943,7 @@ it('opens the active bot when another one can’t be read, and says so only once
 it('keeps the name, look and plan of an old bot when a damaged one is set aside', async () => {
   const { db } = storage(2)
   await seedLegacy(db, trained('a'))
-  const spare = await seedLegacy(db, trained('b', { name: 'Comet', bytes: pips(4, 1) }))
+  const spare = await seedLegacy(db, trained('b', { name: 'Comet', bytes: pips(5, 1) }))
   delete db.bots.get('b')!.integrity
   db.guest.set(slotKey, { state: 'occupied', id: 'a' })
   const original = raw(db, 'a', 'b')
@@ -1026,7 +1026,7 @@ it('stops a tab still running the older game once the fresh bot starts, and keep
 it('offers a bot of this game again after a trip back to an earlier one', async () => {
   const { db } = storage(2)
   await seedLegacy(db, trained('a'))
-  await seedLegacy(db, trained('b', { name: 'Comet', bytes: pips(4, 1) }))
+  await seedLegacy(db, trained('b', { name: 'Comet', bytes: pips(5, 1) }))
   // The earlier game set the newer bot aside and opened the old one.
   db.guest.set(slotKey, { state: 'occupied', id: 'a' })
   const original = raw(db, 'a', 'b')

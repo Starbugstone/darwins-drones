@@ -88,6 +88,15 @@ Unless you play without saving, you can't erase a bot while its latest progress 
 
 If older bots remain, **Or bring back an older bot** offers them. If your bot changes while the message is open, nothing is erased.
 
+## Her first brain
+
+A bot keeps a copy of its very first brain, the champion of generation 1 in its first level. After every **Next level**, [How Pip learns](how-pip-learns.md) can still show that brain beside today's.
+
+- **The copy is small.** It adds about 27 KB to a save of several megabytes.
+- **It doesn't train.** The copy never changes how a bot flies or learns.
+- **The training comes first.** If the browser has no room for the whole save, the game leaves out the copy and tries once more. This helps only when a few kilobytes are missing. If that save fails too, you see **Storage full** as before.
+- **A lost copy can't come back.** After a reload, the page then compares today's brain with the champion of the last level.
+
 ## Which population starts a level
 
 | Action | Population and level | History |
@@ -227,7 +236,7 @@ If you close the tab during a save, the browser keeps either the whole new save 
 
 The game stores bot details and checkpoint bytes separately in version 2 of its IndexedDB database. A digest links the bytes to the bot ID, revision, update time, size, plan, seed, progress, and history. The digest excludes the name, look, and visible count in the bot details. Version 1 entries lack the digest. They stay in the browser but can't load or accept new writes.
 
-The engine checks the binary checkpoint separately on resume and continuation. It requires the `PIPS` version 4 format and the matching game build, `dd-experiment@0.1.0`. The engine also checks the network dimensions, parameter count, record lengths, checksum, and pilot values.
+The engine checks the binary checkpoint separately on resume and continuation. It requires the `PIPS` version 5 format and the matching game build, `dd-experiment@0.1.0`. The engine also checks the network dimensions, parameter count, record lengths, checksum, and pilot values.
 
 | Rules in the checkpoint | Required version |
 | --- | --- |
@@ -235,7 +244,7 @@ The engine checks the binary checkpoint separately on resume and continuation. I
 | Scrolling plan with `route` | Generator 4 |
 | Both | Motion 7, rewards 6, input order 3, network layout 3, seed schedule 1, and evolution 1 |
 
-Formats 1 to 3 have [the smaller memory](#a-bot-with-a-smaller-memory), and formats 1 and 2 also come from before the four jets. The game recognizes them by the version number at the start of the save, sets the bot aside, and never sends its brain to the engine. An older game does the opposite: it refuses a version 4 save and leaves it as it is.
+Formats 1 to 3 have [the smaller memory](#a-bot-with-a-smaller-memory), and formats 1 and 2 also come from before the four jets. Format 4 has the same memory as today, but no [copy of the first brain](#her-first-brain). The game recognizes them by the version number at the start of the save, sets the bot aside, and never sends its brain to the engine. An older game does the opposite: it refuses a version 5 save and leaves it as it is.
 
 A save can pass the browser checks and still fail the engine checks, for example after a change to one of the rules above.
 

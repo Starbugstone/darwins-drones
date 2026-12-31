@@ -1,4 +1,4 @@
-//! Private Pip save v4. A small bounded header describes the exact number and
+//! Private Pip save v5. A small bounded header describes the exact number and
 //! order of fixed-size records. Never persist game frames or recurrent state.
 
 use dd_neural::Network;
@@ -11,12 +11,19 @@ use crate::{
 };
 
 const MAGIC: &[u8; 4] = b"PIPS";
-// Version 3 came with four jets and version 4 with 32 memory values. A game that
-// knows only an earlier version stops at this byte with a clear message,
-// whatever the header holds.
-const VERSION: u8 = 4;
+// Version 3 came with four jets, version 4 with 32 memory values and version 5
+// with the first champion of a bot in later levels. A game that knows only an
+// earlier version stops at this byte with a clear message, whatever the header holds.
+const VERSION: u8 = 5;
 const MAX_HEADER: usize = 2048;
 const PILOT_BYTES: usize = (Network::PARAM_COUNT + 1) * size_of::<f32>();
+
+// A later level can end with the bot's very first champion, after a complete
+// save: this mark, one record and a checksum that also covers the save. The
+// browser cuts it off when storage is full. As an f32 the mark is NaN, which no
+// record can hold, so the end of a save never looks like it.
+const FIRST_MARK: &[u8; 4] = b"P1\xff\xff";
+const FIRST_BYTES: usize = FIRST_MARK.len() + PILOT_BYTES + 4;
 
 // The package and rules together identify a compatible game build. Bump the
 // relevant rule even for changes that leave every record the same length.
@@ -166,7 +173,11 @@ impl Header {
 
 // FNV-1a detects accidental corruption, including mixed same-length saves.
 fn checksum(bytes: &[u8]) -> u32 {
-    bytes.iter().fold(0x811c_9dc5, |hash, &byte| {
+    checksum_from(0x811c_9dc5, bytes)
+}
+
+fn checksum_from(start: u32, bytes: &[u8]) -> u32 {
+    bytes.iter().fold(start, |hash, &byte| {
         (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
     })
 }
@@ -177,6 +188,13 @@ fn values(record: &[u8]) -> (f32, impl Iterator<Item = f32> + '_) {
         .chunks_exact(4)
         .map(|s| f32::from_le_bytes(s.try_into().unwrap()));
     (values.next().unwrap(), values)
+}
+
+fn write_pilot(bytes: &mut Vec<u8>, pilot: &Pilot) {
+    bytes.extend(pilot.sigma.to_le_bytes());
+    for weight in &pilot.weights {
+        bytes.extend(weight.to_le_bytes());
+    }
 }
 
 fn read_pilots(records: &[u8]) -> impl Iterator<Item = Pilot> + '_ {
@@ -196,9 +214,22 @@ struct Checkpoint<'a> {
     config: Config,
     ranked: &'a [u8],
     archive: &'a [u8],
+    // The record after a complete later level, if the save still has it.
+    kept_first: Option<&'a [u8]>,
 }
 
 impl<'a> Checkpoint<'a> {
+    // The champion of the bot's very first generation. Never the winner of a later level.
+    fn first_champion(&self) -> Option<&'a [u8]> {
+        if self.header.continued {
+            self.kept_first
+        } else if self.header.generation == 1 {
+            Some(&self.ranked[..PILOT_BYTES])
+        } else {
+            Some(&self.archive[..PILOT_BYTES])
+        }
+    }
+
     fn read(bytes: &'a [u8]) -> Result<Self, String> {
         let (prefix, rest) = bytes
             .split_first_chunk::<7>()
@@ -225,14 +256,28 @@ impl<'a> Checkpoint<'a> {
             return Err("checkpoint generation out of range".into());
         }
         // Only validated population and generation bounds enter the size calculation.
-        let (records, sum) = rest.split_last_chunk::<4>().ok_or("truncated checkpoint")?;
-        if records.len() != header.records() * PILOT_BYTES {
-            return Err("truncated checkpoint or unexpected trailing bytes".into());
+        let wrong_length = "truncated checkpoint or unexpected trailing bytes";
+        let (records, rest) = rest
+            .split_at_checked(header.records() * PILOT_BYTES)
+            .ok_or(wrong_length)?;
+        let (sum, tail) = rest.split_first_chunk::<4>().ok_or(wrong_length)?;
+        let save = &bytes[..bytes.len() - tail.len()];
+        let total = checksum(&save[..save.len() - 4]);
+        let mut intact = total == u32::from_le_bytes(*sum);
+        let mut kept_first = None;
+        if !tail.is_empty() {
+            if !header.continued || tail.len() != FIRST_BYTES || !tail.starts_with(FIRST_MARK) {
+                return Err(wrong_length.into());
+            }
+            let (marked, sum) = tail.split_last_chunk::<4>().unwrap();
+            let start = checksum_from(total, &save[save.len() - 4..]);
+            intact &= checksum_from(start, marked) == u32::from_le_bytes(*sum);
+            kept_first = Some(&marked[FIRST_MARK.len()..]);
         }
-        if checksum(&bytes[..bytes.len() - 4]) != u32::from_le_bytes(*sum) {
+        if !intact {
             return Err("checkpoint checksum mismatch".into());
         }
-        for record in records.chunks_exact(PILOT_BYTES) {
+        for record in records.chunks_exact(PILOT_BYTES).chain(kept_first) {
             let (sigma, mut weights) = values(record);
             if !(Pilot::MIN_SIGMA..=Pilot::MAX_SIGMA).contains(&sigma) {
                 return Err("checkpoint mutation strength out of range".into());
@@ -248,6 +293,7 @@ impl<'a> Checkpoint<'a> {
             config,
             ranked,
             archive,
+            kept_first,
         })
     }
 }
@@ -279,17 +325,13 @@ impl Session {
         if metadata.len() > MAX_HEADER {
             return Err("checkpoint header too large".into());
         }
-        let mut bytes = Vec::with_capacity(7 + metadata.len() + header.records() * PILOT_BYTES + 4);
+        let size = 7 + metadata.len() + header.records() * PILOT_BYTES + 4;
+        let mut bytes = Vec::with_capacity(size + FIRST_BYTES);
         bytes.extend(MAGIC);
         bytes.push(VERSION);
         bytes.extend((metadata.len() as u16).to_le_bytes());
         bytes.extend(metadata);
-        let mut write = |pilot: &Pilot| {
-            bytes.extend(pilot.sigma.to_le_bytes());
-            for weight in &pilot.weights {
-                bytes.extend(weight.to_le_bytes());
-            }
-        };
+        let mut write = |pilot: &Pilot| write_pilot(&mut bytes, pilot);
         for pilot in &self.parents {
             write(pilot);
         }
@@ -307,7 +349,15 @@ impl Session {
                 write(prior);
             }
         }
-        bytes.extend(checksum(&bytes).to_le_bytes());
+        let total = checksum(&bytes);
+        bytes.extend(total.to_le_bytes());
+        if let Some(first) = &self.first {
+            let tail = bytes.len();
+            bytes.extend(FIRST_MARK);
+            write_pilot(&mut bytes, first);
+            let sum = checksum_from(total, &bytes[tail - 4..]);
+            bytes.extend(sum.to_le_bytes());
+        }
         Ok(bytes)
     }
 
@@ -319,11 +369,13 @@ impl Session {
             config,
             ranked,
             archive,
+            kept_first,
         } = Checkpoint::read(bytes)?;
         let mut run = Self::start(config, header.seed);
         run.generation = header.generation;
         run.random = Random(header.random);
         run.parents = read_pilots(ranked).collect();
+        run.first = kept_first.and_then(|record| read_pilots(record).next());
         let mut pilots = read_pilots(archive);
         for round in header.older_champions() {
             run.archive.champions.push((round, pilots.next().unwrap()));
@@ -352,12 +404,16 @@ impl Session {
     }
 
     /// Start a new plan from this bot's ranked population. The supplied seed
-    /// chooses the new caves and draws. The old bytes remain untouched.
+    /// chooses the new caves and draws. The old bytes remain untouched. The new
+    /// level keeps a copy of the bot's very first champion, if this save has it.
     pub fn continue_on(bytes: &[u8], config_json: &str, seed: u32) -> Result<Self, String> {
         let config = Config::parse(config_json)?;
-        let parents = read_pilots(Checkpoint::read(bytes)?.ranked).collect();
+        let saved = Checkpoint::read(bytes)?;
         let mut run = Self::start(config, seed);
-        run.parents = parents;
+        run.parents = read_pilots(saved.ranked).collect();
+        run.first = saved
+            .first_champion()
+            .and_then(|record| read_pilots(record).next());
         run.prior = Some(run.parents[0].clone());
         Ok(run)
     }

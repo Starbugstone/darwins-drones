@@ -120,7 +120,7 @@ once. Free it on failure or cancellation too.
 | `replayChampion(bytes)` | JSON with the saved champion's test flight, what she sensed, and pilots of her generation. This module function creates no session. |
 
 Construction, saving, loading and inspection throw the session's error string on
-failure. All readers accept compatible [v4 saves](../experiment/README.md#local-saves)
+failure. All readers accept compatible [v5 saves](../experiment/README.md#local-saves)
 for single rooms (generator 3) and scrolling caves (generator 4). Both use
 motion 7 and rewards 6. They reject every earlier save: those from before the
 four jets, those of bots with 16 memory values, and those of bots that
@@ -142,6 +142,9 @@ The optional `reference` holds the earlier winner's `kind`, `weights` and
 `sigma`. A fresh level omits it at generation 1 and reports that first
 winner as `first` from generation 2 onward. A continued level always
 reports the previous level's saved winner as `previous`, even at generation 1.
+Its optional `first` holds the `weights` and `sigma` of the bot's very first
+champion. The report omits `first` in a first level, and when the save
+[lost its copy](../experiment/README.md#local-saves).
 Differences between winners cannot establish ancestry or how either pilot
 will perform on a new course.
 
@@ -162,6 +165,7 @@ row-major matrix of `rows` by `cols`, `u` as a square matrix of width
 | `generation` | The completed generation of the save |
 | `comparison` | The same comparison that training reported for this generation. The champion is `latest`. It leaves out the optional [lead events](#optional-lead-events). |
 | `inputs` | The 31 inputs of the champion at each decision in `comparison.latest`, 30 per second |
+| `firstChampion` | The bot's very first champion in the same caves: `run` is her flight, and `stats` her results in the eight test caves. Present only when the inspection reports `first`. |
 | `current` | A [sample](../experiment/README.md#live-samples) of 12 pilots, from the best score to the lowest |
 | `first` | A sample of 12 pilots of generation 1. A continued level omits it, because the save no longer holds their parents. |
 

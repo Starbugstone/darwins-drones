@@ -3645,7 +3645,7 @@ async function journey(page, run) {
   await inspectBrain(page, run, next, random)
   await page.reload()
   await inspectBrain(page, run, next, random, true)
-  await learnPage(page, run, next, random, 'previous')
+  await learnPage(page, run, next, random, 'first')
   await shot(page, run, 'how-pip-learns')
   await backToBrain(page, run)
   if (run.fr) await deniedStorage(page, run, next)

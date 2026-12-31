@@ -1,4 +1,5 @@
 import { incompatible, read, transaction } from './database'
+import { withoutFirstBrain } from './firstBrain'
 import { createGuestAccess } from './guest'
 import { saveInWorker } from './saver'
 import { checksum, writeBot, type StoredMeta } from './write'
@@ -97,7 +98,16 @@ export async function saveBot(bot: BotSave): Promise<BotSave> {
   // The worker is stopped, but may have stored this save already. writeBot then leaves it as it is.
   // Copy only the supplied view, even for a subarray.
   const bytes = new Uint8Array(bot.bytes)
-  await writeBot(meta, bytes)
+  try {
+    await writeBot(meta, bytes)
+  } catch (error) {
+    // Her training matters more than the copy of her first brain, so a full browser leaves the copy out.
+    const lighter = error instanceof DOMException && error.name === 'QuotaExceededError' && withoutFirstBrain(bytes)
+    if (!lighter) throw error
+    const saved = { ...meta, size: lighter.length }
+    await writeBot(saved, lighter)
+    return { ...saved, bytes: lighter }
+  }
   if (worker) withoutWorker = true
   return { ...meta, bytes }
 }
