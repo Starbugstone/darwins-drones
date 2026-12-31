@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, shallowRef, watch } from 'vue'
 import { profile, type Look, type Preferences, type WorkshopContext, type WorkshopPlaces } from '../guest'
+import { near } from '../shell/sheet'
+import { blink, settling } from '../shell/settled'
 import { useAccess } from './entitlements'
 import RewardShelf from './RewardShelf.vue'
 import Turntable from './Turntable.vue'
@@ -35,9 +37,20 @@ function takeOff() {
   places.value?.scene.querySelector<HTMLElement>('.dw-pad')?.focus({ preventScroll: true })
 }
 
-/** Brings the page's button for the saved look on screen. It can sit under the bar at the bottom. */
+/** Brings the page's button for the saved look on screen. It can sit under the bar at the bottom.
+ * It jumps there. A page that still glides moves the button out from under a quick press, and the click is lost. */
 function offer() {
-  places.value?.wear.querySelector('button')?.scrollIntoView({ block: 'nearest', behavior: props.reduced ? 'instant' : 'smooth' })
+  places.value?.wear.querySelector('button')?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+}
+let pressed: MouseEvent | undefined
+/** The jump can bring that button to where the player has just pressed "Save look". The second tap of a double tap would
+ * then dress the bot unasked. The button blinks instead, so a player who meant it knows to press again. A key or a screen
+ * reader presses without a place, and only means the button it is on. */
+function onlyMeant(event: MouseEvent) {
+  if (!event.detail || !pressed || event.timeStamp - pressed.timeStamp >= settling) return
+  if (Math.hypot(event.clientX - pressed.clientX, event.clientY - pressed.clientY) > near) return
+  event.stopPropagation()
+  blink(places.value?.wear.querySelector('button'))
 }
 
 const context: WorkshopContext = Object.assign(hooks, {
@@ -57,6 +70,8 @@ const context: WorkshopContext = Object.assign(hooks, {
 onMounted(() => {
   mounted = globalThis.DDWorkshop.mount(root.value!, context)
   places.value = mounted.places
+  mounted.places.save.addEventListener('click', event => { pressed = event })
+  mounted.places.wear.addEventListener('click', onlyMeant, true)
 })
 onActivated(() => mounted?.refresh())
 onDeactivated(() => tryOn())

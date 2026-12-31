@@ -8,7 +8,7 @@ let count = 0
 
 // A finger that taps twice moves less than 48 px, and the browser can shift a tap by 16 px onto the closest button.
 // What someone means to press right after opening a sheet is further away.
-const near = 64
+export const near = 64
 type Place = readonly [number, number]
 /** Where a finger or a mouse pressed, on the page and on the glass. The two differ on a page that is zoomed in.
  * A key or a screen reader can press without a place. */
