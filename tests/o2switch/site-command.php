@@ -1,11 +1,11 @@
 <?php
 /**
- * Runs a controller command with an installed target's real configuration. Only the origin's
+ * Runs a command of an installed target's own controller, with its real configuration. Only the origin's
  * address and the public address are replaced, so Git and HTTP stay on this machine.
  * Run: php site-command.php INSTALLED_CONFIG URL COMMAND [RELEASE_ID]
  */
 declare(strict_types=1);
-require __DIR__.'/../../scripts/o2switch/deploy.php';
+require dirname($argv[1]).'/deploy.php';
 
 class SiteDeployer extends ArtifactDeployer
 {

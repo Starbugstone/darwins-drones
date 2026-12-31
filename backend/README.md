@@ -80,8 +80,6 @@ Every error has the form `{"error": {"code", "message"}}`. Choose what to tell t
 - An address can have several sign-ups, because anyone can type someone else's. Each keeps its own password. Confirming one must never let in the person who made another. So a link works only with the password of its own sign-up. Otherwise a stranger could sign up with someone's address, and the owner's click in the email would open the account with the stranger's password.
 - Signing in with an unconfirmed address gives the same answer as a wrong password, and takes as long.
 
-`app:sign-up:confirm` stands in for the email in tests that have no mailbox. It goes once the rehearsal has one.
-
 | Limit | Value |
 | --- | --- |
 | Password | At least 12 characters |
@@ -103,11 +101,11 @@ php bin/console app:player:role player@example.test admin
 
 **Deleting a player, or changing their role or password, ends all their sessions at once.** A session only says who signed in, and the server reads that player again on every request.
 
-These parts are missing, so accounts must stay off on a host: the job that sends the emails there, a forgotten password, changing it, account deletion and export, and every screen for the player.
+These parts are missing, so accounts must stay off on a host: a forgotten password, changing it, account deletion and export, and every screen for the player.
 
 ### Emails
 
-**A request only adds an email to the table `waiting_email`. `app:work` sends it.** So a slow mail server holds up no visitor, and the time an answer takes doesn't tell whether an address has an account. While accounts are closed, the command only deletes old sign-ups. If something is wrong, it prints one line without an address, a link or a password, whatever the mail server said. `bin/local up` runs it every five seconds. On a host, nothing runs it yet.
+**A request only adds an email to the table `waiting_email`. `app:work` sends it.** So a slow mail server holds up no visitor, and the time an answer takes doesn't tell whether an address has an account. While accounts are closed, the command only deletes old sign-ups. If something is wrong, it prints one line without an address, a link or a password, whatever the mail server said. `bin/local up` runs it every five seconds. On a host, [the control files](../docs/deployment.md#the-servers-job) start it every minute.
 
 [Letters.php](src/Email/Letters.php) holds every text, in English and French. They are plain text with one link.
 
@@ -128,6 +126,18 @@ No failure repeats an email without end:
 | The connection or the command stops at the end of the email, so it may have arrived | It sends the email once more, after ten minutes at the earliest. Never a third time. The `Message-ID` stays the same, so a mailbox can tell. |
 
 The server notes each try before it sends, so this also holds if the computer is switched off in between. Only an email that has arrived, or may have, counts for `EMAILS_PER_HOUR`. Otherwise two visitors could stop every sign-up with addresses that don't exist.
+
+### The job
+
+`app:work` runs every minute, one run at a time. This is what it does, in this order:
+
+1. It notes that it runs, in `shared/server/job`. `app:check` reads that note and says whether the job runs. If the note can't be written, the disk may be full. The limits couldn't count then, so no email leaves.
+2. It deletes sign-ups that are older than a day, and once an hour the counts and sessions that have ended. All of these are about players or visitors, so they go while accounts are closed too.
+3. If accounts are open, it sends the emails.
+
+No answer of the database may take longer than ten seconds. The host stops a run after 110 seconds, so two runs never have the same email. `app:check` also warns about emails that wait for more than an hour.
+
+**The control files look for `src/Command/WorkCommand.php` in the release that is online.** Don't move or rename it. A release without this file has no job.
 
 ### The page behind the link
 
@@ -206,4 +216,4 @@ Errors go to `var/error.log`, outside the public folder. A visitor never sees PH
 - **LiteSpeed gives the same answers as Apache** in the rehearsal, also after a release, after a rollback and while the database hangs. That uses the free OpenLiteSpeed, which ignores the `Header` lines of `.htaccess`, so it can't show them. The gate also holds with PHP-FPM and CGI.
 - **Two sites can share PHP's memory.** Preprod and production keep separate names in APCu, and so does each release. That was tried by hand, with both sites in one Apache.
 - **Keep the logs private.** None of them holds a password, a player's email address or a link from an email. But after a failed connection, `var/error.log` and the file with a release's details in `logs/` can name the database, its user and its host. `var/error.log` can also name a player's session, and whoever has that name can use the session.
-- **The server trusts no proxy.** It takes a visitor's address from the connection, so nobody can forge one. If the host passes requests on through a proxy, all visitors would share one address and its limits. Find that out before accounts open. If so, set Symfony's `SYMFONY_TRUSTED_PROXIES` and `SYMFONY_TRUSTED_HEADERS`.
+- **The server trusts no proxy.** It takes a visitor's address from the connection, so nobody can forge one. If the host passes requests on through a proxy, all visitors would share one address and its limits. **Find that out before accounts open**, with [`control server visitor`](../docs/deployment.md#maintenance). It asks for a visit from a phone without Wi-Fi and one from a computer. If there is a proxy, it prints the two lines to add to the settings file.

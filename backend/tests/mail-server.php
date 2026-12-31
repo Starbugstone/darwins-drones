@@ -13,6 +13,7 @@
  *   content 451         it takes the whole email, then refuses it with this number
  *   slow                it takes the whole email, then thinks for twelve seconds
  *   hang                it takes the whole email, then says nothing
+ *   drip                it takes the whole email, then sends another piece of its answer every second, without end
  *   break               it takes the whole email, then closes the connection
  *   late break          the same, but its first word comes after two seconds
  */
@@ -55,10 +56,13 @@ while (true) {
             }
             file_put_contents("$certificate.box", $email."\0", \FILE_APPEND);
             'slow' === $mode && sleep(12);
+            while ('drip' === $mode && @fwrite($visitor, "250-not yet\r\n")) {
+                sleep(1);
+            }
             if ('hang' === $mode) {
                 fgets($visitor); // Until the other side gives up.
             }
-            if (\in_array($mode, ['hang', 'break', 'late break'], true)) {
+            if (\in_array($mode, ['hang', 'drip', 'break', 'late break'], true)) {
                 break;
             }
             @fwrite($visitor, 'content' === $refuses ? "$code not this one: ".trim(explode("\r\n\r\n", $email)[1])."\r\n" : "250 ok\r\n");

@@ -1,8 +1,10 @@
 <?php
 /**
  * A player who comes back after a release. Run it on the test host, in the folder of a release:
- *   php player.php sign-up HOST:PORT              prints the email address and the password
+ *   php player.php sign-up HOST:PORT                      prints the email address and the password
+ *   php player.php confirm HOST:PORT EMAIL PASSWORD BOX   opens the link in the player's newest email
  *   php player.php sign-in HOST:PORT EMAIL PASSWORD
+ * BOX is the file in which mail-server.php keeps the emails.
  */
 declare(strict_types=1);
 use App\Tests\Browser;
@@ -16,11 +18,18 @@ if ($action === 'sign-up') {
     // The first release can be the server that preprod has. One from before the emails doesn't know lang.
     if ($reply->outcome() === '400 unexpected_input') $reply = $browser->send('POST', '/api/account', $browser->credentials());
     if ($reply->status !== 202) throw new RuntimeException('Signing up gave '.$reply->outcome().'.');
-    [$exit, $text] = Browser::confirm($browser->email);
+    exit("$browser->email $browser->password\n");
+}
+[, , , $browser->email, $browser->password] = $argv;
+if ($action === 'confirm' && is_file('src/Command/ConfirmSignUpCommand.php')) {
+    // That same old server has only this command.
+    [$exit, $text] = Browser::command('app:sign-up:confirm', $browser->email);
     if ($exit !== 0) throw new RuntimeException($text);
-} else {
-    [, , , $browser->email, $browser->password] = $argv;
+} elseif ($action === 'confirm') {
+    $emails = array_filter(explode("\0", file_get_contents($argv[5])), fn (string $email) => str_contains($email, "\r\nTo: $browser->email\r\n"));
+    if (!preg_match('~^https://preprod\.darwins-drones\.starbugstone\.com/#/confirm/(\S+)\r$~m', quoted_printable_decode((string) end($emails)), $link)) throw new RuntimeException('No email with a link has arrived.');
+    $reply = $browser->confirmLink($link[1]);
+    if ($reply->status !== 200) throw new RuntimeException('Confirming gave '.$reply->outcome().'.');
 }
 $reply = $browser->signIn();
 if (($reply->data['user']['email'] ?? null) !== $browser->email) throw new RuntimeException('Signing in gave '.$reply->outcome().'.');
-echo "$browser->email $browser->password\n";

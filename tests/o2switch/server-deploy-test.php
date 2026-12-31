@@ -101,6 +101,11 @@ $server = [
             // Nothing else may run meanwhile, because a release empties the folder that this runs in.
             if (flock(fopen(dirname($shared).'/deploy.lock', 'c'), LOCK_EX | LOCK_NB)) echo "The check holds no lock.\n";
         }
+        if ($argv[1] === 'app:visitor') {
+            echo "Open this address.\n";
+            // The owner can take minutes, and releases go on meanwhile.
+            if (!flock(fopen(dirname($shared).'/deploy.lock', 'c'), LOCK_EX | LOCK_NB)) echo "It holds the lock.\n";
+        }
         if (is_file("$shared/fail") && file_get_contents("$shared/fail") === $argv[1]) { fwrite(STDERR, "Stand-in failure\n"); exit(1); }
         CONSOLE,
 ];
@@ -274,7 +279,8 @@ try {
     // The disk is full, so the file can be made but not written. This is the real script, in a process that may write nothing.
     file_put_contents("$root/control/config.json", json_encode($config));
     chmod("$root/control/config.json", 0600);
-    $said = (string) shell_exec("bash -c 'trap \"\" XFSZ; ulimit -f 0; exec \"\$@\"' _ ".implode(' ', array_map(escapeshellarg(...), [PHP_BINARY, __DIR__.'/../../scripts/o2switch/deploy.php', "$root/control/config.json", 'server', 'on'])).' 2>&1');
+    $real = fn (string ...$words): string => implode(' ', array_map(escapeshellarg(...), [PHP_BINARY, __DIR__.'/../../scripts/o2switch/deploy.php', "$root/control/config.json", ...$words])).' 2>&1';
+    $said = (string) shell_exec("bash -c 'trap \"\" XFSZ; ulimit -f 0; exec \"\$@\"' _ ".$real('server', 'on'));
     verify(str_starts_with($said, 'The server is on.') && is_file("$root/state/server"), "On a full disk, the switch must do what it says, got: $said");
 
     // PHP still answers from the last release with the server, and the one just before had none.
@@ -284,9 +290,21 @@ try {
     verify(str_starts_with($said, 'Deployed') && $holds() !== ['deployment.json', 'public'], "A release must wait until PHP no longer answers from an old one, got: $said");
     $with = $live();
 
+    // The owner looks for a proxy. The server's words have to appear while it waits, so they go past this script.
+    $too_old = 'The server is not online, or it is too old for this.';
+    verify($control('server', 'visitor') === "FAILED $too_old", 'A server without this command must be told apart');
+    mkdir("$root/current/src/Command");
+    touch("$root/current/src/Command/VisitorCommand.php");
+    verify(shell_exec($real('server', 'visitor')) === "Open this address.\n", 'The owner must see what the server says, and releases must go on');
+    file_put_contents("$root/shared/fail", 'app:visitor');
+    exec($real('server', 'visitor'), $lines, $exit);
+    verify($exit !== 0 && count($lines) === 3 && str_ends_with($lines[2], ' Keep accounts closed until this is settled.'), 'The owner must know what to do: '.implode(' | ', $lines));
+    unlink("$root/shared/fail");
+
     // Back and forth between both kinds.
     $control('rollback', $alone);
     verify($live() === $alone && $asked === ['/release.txt', '/'], 'A rollback to the game alone must not ask for the server');
+    verify($control('server', 'visitor') === "FAILED $too_old", 'The game alone has no such command');
     $control('rollback', $with);
     verify($live() === $with && $asked === ['/release.txt', '/', '/api/health'], 'A rollback to a release with the server must ask for it');
     file_put_contents("$root/shared/sick", "New fault\n");

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # The server from CI to a visitor, on a host that exists only for this test: the real publisher, installer
-# and controller, then Apache with PHP, and MariaDB, and at the end LiteSpeed. The first part follows the owner's list in
-# docs/deployment.md, step by step. The rest is what can go wrong afterwards.
+# and controller, then Apache with PHP, MariaDB and a mail server, and at the end LiteSpeed. The first part follows the
+# owner's lists in docs/deployment.md, step by step. The rest is what can go wrong afterwards.
 # Both switches are on here. Nothing leaves this computer.
 # Usage: server-site-test.sh SERVER_TAR     (from scripts/build-server.sh)
-# Needs Git, PHP and Docker. It reads preprod's present artifact and an old commit from origin.
+# Needs Git, PHP and Docker. It reads preprod's present artifact and two old commits from origin.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 fail() { echo "FAIL: $*" >&2; exit 1; }
@@ -18,15 +18,19 @@ trap 'stop_host; chmod -R u+rwX "$work"; rm -rf -- "$work"' EXIT
 export GIT_AUTHOR_NAME='Host Test' GIT_AUTHOR_EMAIL=test@localhost GIT_COMMITTER_NAME='Host Test' GIT_COMMITTER_EMAIL=test@localhost
 done_with() { echo "Passed: $*"; }
 
-# What exists outside this commit: the server that preprod has now, and the settings file that the owner
-# filled in on 31 December 2026. Both must go on working. In a repository of its own, because a shallow
-# fetch would cut the history of this one.
+# What exists outside this commit: the server that preprod has now, and what its owner did on 31 December 2026. They
+# filled in the settings file, then installed the control files. All of it must go on working. In a repository of its
+# own, because a shallow fetch would cut the history of this one.
 real="$work/real.git"
 git init -q --bare "$real"
 git -C "$real" remote add origin "$(git remote get-url origin)"
 filled_in=0631cf34ef4ce2bd71309c00bd28ac0a668dafd7
 git -C "$real" fetch -q --no-tags --depth=1 --filter=blob:none origin "$filled_in"
 git -C "$real" show "$filled_in:backend/.env.example" > "$work/env.example"
+installed=8b4dd3d74112a2d7bf7690fc5806b80a42f237e1
+git -C "$real" fetch -q --no-tags --depth=1 --filter=blob:none origin "$installed"
+mkdir "$work/installed"
+git -C "$real" archive "$installed:scripts/o2switch" | tar -xf - -C "$work/installed"
 git -C "$real" fetch -q --no-tags --depth=1 --no-filter origin refs/heads/deploy-preprod
 preprod_server=$(git -C "$real" rev-parse --verify --quiet FETCH_HEAD:server || true)
 export GIT_ALLOW_PROTOCOL=file
@@ -65,7 +69,13 @@ ship() {
 # The host's side.
 root="$work/apps/darwins-drones-preprod" checkout="$work/repositories/darwins-drones-preprod"
 settings="$root/shared/.env.local"
-control() { on_host php tests/o2switch/site-command.php "$root/control/config.json" "$(host_base)" "$@" > "$work/said.txt" 2>&1; }
+php_of_host=/opt/alt/php83/usr/bin/php # See server-host.sh.
+control() { on_host "$php_of_host" "$root/control/deploy.php" "$root/control/config.json" "$@" > "$work/said.txt" 2>&1; }
+# What the host starts every minute. It would mail the owner every word.
+cron() {
+  on_host bash "$root/control/run.sh" "$php_of_host" poll > "$work/cron.txt" 2>&1 || { tail -n 20 "$root"/logs/*.log; fail "the cron job failed: $(cat "$work/cron.txt")"; }
+  [[ ! -s "$work/cron.txt" ]] || fail "cron would mail this to the owner: $(cat "$work/cron.txt")"
+}
 said() { tr -s '[:space:]' ' ' < "$work/said.txt" | grep -qF -- "$1" || { cat "$work/said.txt"; fail "expected it to say: $1"; }; }
 must() { control "$@" || { cat "$work/said.txt"; tail -n 40 "$root"/logs/*.log; fail "$* failed"; }; }
 refuses() {
@@ -119,7 +129,17 @@ healthy() {
 }
 # shellcheck disable=SC2016 # The host's shell expands these.
 player() { on_host sh -c 'cd "$1" && shift && exec php -d display_errors=stderr "$@"' _ "$root/current" "$PWD/tests/o2switch/player.php" "$1" "$host_address" "${@:2}"; }
-comes_back() { player sign-in "${account[@]}" > /dev/null || fail "$1: the player can't sign in"; }
+comes_back() { player sign-in "${account[@]}" || fail "$1: the player can't sign in"; }
+mailbox="$work/mail.pem.box"
+emails_to() { grep -ac "^To: $1" "$mailbox" || true; }
+# sign_up NAME: the array NAME gets the address and the password.
+sign_up() {
+  local -n them=$1
+  read -r -a them < <(player sign-up)
+  [[ ${#them[@]} == 2 ]] || fail 'nobody could sign up'
+  addresses+=(-e "${them[0]}")
+}
+account=() newcomer=() another=() patient=() addresses=()
 
 # Today: the game alone, and both switches off.
 switch_in_repository off
@@ -132,7 +152,7 @@ password="$(random)% %40#\$x&@:/?\"\\="
 secret="$(random)$(random)"
 add_database "$database" "$password"
 git clone -q --no-local --no-tags --single-branch --branch deploy-preprod "$origin" "$checkout"
-on_host bash "$checkout/installer/install.sh" preprod /usr/local/bin/php > /dev/null
+on_host bash "$work/installed/install.sh" preprod "$php_of_host" > /dev/null
 must enable
 must poll
 alone 'before the server'
@@ -195,15 +215,71 @@ done_with 'server on and retry publish the server, and the game stays the same'
 # Later releases. Accounts are open here, although they stay closed on preprod, so that a player can come back.
 fill_in "$settings" ACCOUNTS_ENABLED 1
 for name in MAIL_FROM MAIL_USER; do fill_in "$settings" "$name" server@example.test; done
-fill_in "$settings" MAIL_HOST mail.example.test
-fill_in "$settings" MAIL_PASSWORD "$(random)"
-read -r -a account < <(player sign-up)
-[[ ${#account[@]} == 2 ]] || fail 'nobody could sign up'
+mail_password=$(random)
+start_mail server@example.test "$mail_password"
+fill_in "$settings" MAIL_HOST localhost
+fill_in "$settings" MAIL_PASSWORD "$mail_password"
+sign_up account
+on_host env -C "$root/current" php bin/console app:work > /dev/null 2>&1 || true # The oldest server has no such command.
+player confirm "${account[@]}" "$mailbox" || fail 'nobody could confirm the address'
+fill_in "$settings" ACCOUNTS_ENABLED 0
+
+# The control files of 31 December don't know the job. Everything else goes on, until the owner has updated them.
 ship 'The next night' "$archive"
-must poll
+cron
 healthy 'the next release'
-comes_back 'the next release'
 second=$(online)
+must server check
+said 'Job: not there yet. It sends the emails, and it comes with newer control files. See "Update the controller" in docs/deployment.md. Nothing needs it until accounts open. Ready.'
+[[ ! -e "$root/logs/job.log" && ! -e "$root/shared/server/job" ]] || fail 'the old control files must not start the job'
+done_with 'a new server works with the control files of 31 December, and the check only notes that the job is missing'
+
+# The owner's blocks, word for word. An interactive shell gets them line by line, as a terminal does.
+# guide NUMBER: this block of "Update the controller".
+guide() { awk -v number="$1" '/^#/ && !inside { found = $0 == "### Update the controller" } found && $0 == "```bash" { inside = ++count == number; next } $0 == "```" { inside = 0 } inside' docs/deployment.md; }
+# paste EXPECTED_WORD [LINES]
+paste_in() {
+  on_host env PS1= bash --norc -i <<< "${2:-$(guide 1)}" > "$work/said.txt" 2>&1 || true
+  grep -q "^$1: " "$work/said.txt" || { cat "$work/said.txt"; tail -n 20 "$root"/logs/*.log; fail "the owner's block must end with $1"; }
+  [[ $(grep -cE '^(GOOD|PROBLEM|STOP): ' "$work/said.txt") == 1 ]] || { cat "$work/said.txt"; fail 'the block must have one result'; }
+  said '"enabled": true'
+}
+same_files() { # FOLDER WHY
+  local file
+  for file in controller.php deploy.php build.sh build-server.sh run.sh; do cmp "$1/$file" "$root/control/$file" || fail "$2"; done
+}
+paste_in STOP "$(guide 1 | sed 's/^files=.*/files=0000/')"
+same_files "$work/installed" 'other files than expected must not be installed'
+# A visitor plays all the time, and a deployment that cron has just started holds the lock.
+while status / && echo; do sleep 0.2; done > "$work/visits.txt" & visitor=$!
+flock "$root/deploy.lock" sleep 4 & sleep 0.5
+paste_in GOOD
+said 'holds the lock; skipping.'
+said 'Job: ok. It ran less than five minutes ago.'
+same_files scripts/o2switch 'the block must install the new files'
+paste_in GOOD
+same_files scripts/o2switch 'the block must be safe to paste twice'
+on_host env PS1= bash --norc -i <<< "$(guide 1 | sed '/^control()/q')"$'\n'"$(guide 2)" > "$work/said.txt" 2>&1
+said '"enabled": true'
+same_files "$work/installed" 'the way back must bring the old files back'
+healthy 'after the way back'
+paste_in GOOD
+same_files scripts/o2switch 'after the way back, the block must work again'
+kill "$visitor"; wait "$visitor" 2> /dev/null || true
+[[ $(sort -u "$work/visits.txt") == 200 ]] || fail "a visitor saw the site go away: $(sort "$work/visits.txt" | uniq -c)"
+done_with "the owner's block, twice, and the way back, while a visitor saw no difference"
+
+# From here on, accounts are open and the job runs again and again, while releases come, fail and go back.
+fill_in "$settings" ACCOUNTS_ENABLED 1
+must server check
+said 'Mail: ok.'
+said ' Ready.'
+comes_back 'the new control files'
+sign_up newcomer
+cron
+[[ $(emails_to "${newcomer[0]}") == 1 ]] || fail 'the job must send the email'
+player confirm "${newcomer[@]}" "$mailbox" || fail 'the link in the email must work'
+while [[ ! -e "$work/enough" ]]; do on_host bash "$root/control/run.sh" "$php_of_host" job; done > "$work/jobs.txt" 2>&1 & jobs=$!
 
 mkdir "$work/server"
 tar -xf "$archive" -C "$work/server"
@@ -226,10 +302,14 @@ grep -q no_such_table "$(details)" || fail 'the details must name the cause'
 [[ "$(online)" == "$second" ]] || fail 'the earlier release must stay online'
 healthy 'after a failed change'
 comes_back 'after a failed change'
+sign_up another
+for _ in {1..50}; do [[ $(emails_to "${another[0]}") == 0 ]] || break; sleep 0.2; done
+player confirm "${another[@]}" "$mailbox" || fail 'the job must go on after a failed release'
 rm "$work/server/migrations/Version20991231000000.php"
 migration 20991231000001 'CREATE TABLE IF NOT EXISTS later (id INT PRIMARY KEY)' 'ALTER TABLE player ADD COLUMN IF NOT EXISTS later INT DEFAULT NULL'
 ship 'Corrected under a new name' "$work/changed.tar"
-must poll
+paste_in GOOD # The owner can update the control files while a release waits.
+said "Deployed $(online)"
 healthy 'the corrected release'
 comes_back 'the corrected release'
 [[ -n "$(host_sql -e "SHOW COLUMNS FROM $database.player LIKE 'later'")" ]] || fail 'the corrected change is missing'
@@ -245,6 +325,64 @@ must enable
 must poll
 [[ "$(online)" == "$first" ]] || fail 'polling undid the rollback'
 done_with 'the earlier servers work with the newer tables'
+touch "$work/enough"
+wait "$jobs"
+[[ ! -s "$work/jobs.txt" ]] || fail "cron would mail this to the owner: $(cat "$work/jobs.txt")"
+[[ ! -s "$root/logs/job.log" ]] || { cat "$root/logs/job.log"; fail 'no job may fail because of a release'; }
+for who in "${newcomer[0]}" "${another[0]}"; do [[ $(emails_to "$who") == 1 ]] || fail 'each player must get one email'; done
+done_with 'the job runs during releases, a failed one and two rollbacks, and sends each email once'
+
+# The mail server takes an email, and its answer never ends. Cron starts a release and this job together.
+must retry # The oldest server is online, and it knows neither emails nor the job.
+before=$(online)
+echo -n drip > "$work/mail.pem.mode"
+sign_up patient
+ship 'While a job hangs' "$archive"
+cron & polls=$!
+for _ in {1..300}; do [[ "$(online)" == "$before" ]] || break; sleep 0.2; done
+for _ in {1..50}; do [[ $(emails_to "${patient[0]}") == 0 ]] || break; sleep 0.2; done
+for _ in {1..20}; do [[ $(tail -n 1 "$root/logs/cron.log") != Deployed* ]] || break; sleep 0.5; done
+healthy 'a release while a job hangs'
+must rollback "$before"
+healthy 'a rollback while a job hangs'
+! flock --nonblock "$root/job.lock" true || { cat "$root/logs/job.log"; tail -n 5 "$root/logs/cron.log"; fail "the job should still hang, with $(emails_to "${patient[0]}") emails"; }
+stop_mail
+wait "$polls"
+grep -q 'Z The connection to the mail server broke while it took an email.$' "$root/logs/job.log" || fail 'the log must say what went wrong'
+start_mail server@example.test "$mail_password"
+cron
+[[ $(emails_to "${patient[0]}") == 1 ]] || fail 'nobody knows yet whether the email arrived, so it must wait'
+host_sql "$database" -e 'UPDATE waiting_email SET next_try_at = next_try_at - INTERVAL 10 MINUTE'
+cron
+host_sql "$database" -e 'UPDATE waiting_email SET next_try_at = next_try_at - INTERVAL 1 DAY'
+cron
+[[ $(emails_to "${patient[0]}") == 2 ]] || fail 'the email must leave once more, and never again'
+player confirm "${patient[@]}" "$mailbox" || fail 'the repeated email must work'
+must enable
+done_with 'a release and a rollback while a job hangs'
+
+# Docker stands between the visitors and this host, and it hides them as a proxy would.
+# visitors EXPECTED_WORDS ADDRESS...: the owner's search for a proxy, with a visit from each address. The addresses for
+# examples don't count as public, so these are of two well-known services. Nothing asks them.
+visitors() {
+  local words=$1 link='' address search
+  shift
+  on_host "$php_of_host" "$root/control/deploy.php" "$root/control/config.json" server visitor > "$work/said.txt" 2>&1 & search=$!
+  for _ in {1..50}; do
+    link=$(sed -nE 's~.* https://[^/]+(/api/health\?check=[0-9a-f]{8})$~\1~p' "$work/said.txt")
+    [[ -z "$link" ]] || break
+    sleep 0.1
+  done
+  for address; do get --output /dev/null --header "X-Forwarded-For: $address" "$(host_base)$link"; done
+  wait "$search" || true
+  said "$words"
+}
+visitors 'The host has a proxy' 9.9.9.9
+grep -E "^SYMFONY_TRUSTED_(PROXIES|HEADERS)='.+'$" "$work/said.txt" > "$work/proxy.txt" || fail 'it must name the lines to add'
+cat "$work/proxy.txt" >> "$settings"
+visitors 'No proxy hides your visitors. There is nothing to change.' 9.9.9.9 8.8.8.8
+healthy 'behind a proxy'
+done_with 'the owner finds a proxy, and the two lines tell the visitors apart'
 
 # The game never waits for the server.
 must retry
@@ -292,6 +430,8 @@ fill_in "$settings" DATABASE_NAME "$other"
 fill_in "$settings" DATABASE_USER "$other"
 unwell 'the wrong database' 503
 refuses 'The database belongs to darwins-drones-production, but this is darwins-drones-preprod.' server check
+paste_in PROBLEM
+said 'NOT READY. The database belongs to darwins-drones-production'
 refuses 'The server part failed while changing the database' retry
 [[ "$(online)" == "$newest" && "$(host_sql -e "SHOW TABLES FROM $other")" == site ]] || fail 'the other site must not notice'
 fill_in "$settings" DATABASE_NAME "$database"
@@ -306,6 +446,7 @@ said 'The server is off.'
 must retry
 alone 'the way back'
 same_game 'the way back'
+paste_in GOOD # As on production, which has no server.
 must server on
 must retry
 healthy 'on again'
@@ -335,5 +476,5 @@ docker pause "$host_db" > /dev/null
 docker unpause "$host_db" > /dev/null
 done_with 'the same on LiteSpeed'
 
-if grep -rlF -e "$password" -e "$secret" -e "${account[0]}" "$root/logs" "$work/said.txt"; then fail 'a log on the host holds a setting or a player'; fi
+if grep -rlF -e "$password" -e "$secret" -e "$mail_password" "${addresses[@]}" "$root/logs" "$work/said.txt"; then fail 'a log on the host holds a setting or a player'; fi
 echo 'The server passed on hosts with Apache and LiteSpeed.'

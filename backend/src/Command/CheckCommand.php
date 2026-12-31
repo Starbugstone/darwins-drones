@@ -3,11 +3,13 @@
 namespace App\Command;
 
 use App\Database\WrongDatabase;
+use App\Job;
 use App\MailAccount;
 use App\MailConnection;
 use App\Settings;
 use App\Site;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception as DatabaseFailure;
 use Doctrine\DBAL\Exception\DriverException;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -31,6 +33,7 @@ final class CheckCommand
         private readonly Settings $settings,
         private readonly Connection $database,
         private readonly MailAccount $mail,
+        private readonly Job $job,
     ) {
     }
 
@@ -39,7 +42,7 @@ final class CheckCommand
         $output->writeln("Site: {$this->site->name}");
         $passed = true;
         $warned = false;
-        foreach (['Settings' => $this->settings(...), 'Database' => $this->database(...), 'Mail' => $this->mail(...)] as $part => $check) {
+        foreach (['Settings' => $this->settings(...), 'Database' => $this->database(...), 'Mail' => $this->mail(...), 'Job' => $this->job(...)] as $part => $check) {
             [$works, $lines] = $check();
             $passed = $passed && $works;
             $text = "$part: ".($works ? '' : 'NOT READY. ').implode("\n  ", $lines);
@@ -48,7 +51,7 @@ final class CheckCommand
         }
         $output->writeln(match (true) {
             !$passed => 'Not ready. Do what it says above, then check again.',
-            $warned => 'Ready, but ask about the warning before you turn the server on.',
+            $warned => 'Ready, but ask about the warning first.',
             default => 'Ready.',
         });
 
@@ -162,5 +165,34 @@ final class CheckCommand
         }
 
         return [true, ['ok. It accepted the sign-in and the sender, and no email was sent.', "Links in emails lead to {$this->settings->address}."]];
+    }
+
+    /**
+     * Whether the host starts app:work, and whether emails get out. Until accounts open, the server can do without it.
+     *
+     * @return array{bool, list<string>}
+     */
+    private function job(): array
+    {
+        $last = $this->job->lastRun();
+        $runs = $last > time() - 300;
+        $lines = [match (true) {
+            $runs => 'ok. It ran less than five minutes ago.',
+            null === $last => 'not there yet. It sends the emails, and it comes with newer control files. See "Update the controller" in docs/deployment.md.',
+            default => 'stopped. It last ran on '.gmdate('Y-m-d \a\t H:i', $last).' UTC, but it should run every minute. In cPanel, look at Cron Jobs and at the free space. The last line of logs/job.log can say more.',
+        }];
+        if (!$runs && !$this->settings->accountsEnabled) {
+            $lines[] = 'Nothing needs it until accounts open.';
+        }
+        try {
+            $late = $this->database->fetchOne('SELECT COUNT(*) FROM waiting_email WHERE created_at < UTC_TIMESTAMP() - INTERVAL 1 HOUR');
+        } catch (DatabaseFailure|WrongDatabase) {
+            $late = 0; // Either it's said above, or this is before the first release, and there is no such table.
+        }
+        if ($late) {
+            $lines[] = self::WARNING."Emails that wait for more than an hour: $late. The last line of logs/job.log says why.";
+        }
+
+        return [$runs || !$this->settings->accountsEnabled, $lines];
     }
 }

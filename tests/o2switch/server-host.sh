@@ -43,20 +43,32 @@ RUN apt-get update && apt-get install -y --no-install-recommends git && rm -r /v
 RUN docker-php-ext-install pdo_mysql opcache && a2enmod headers rewrite
 RUN git init -q /apcu && cd /apcu && git fetch -q --depth=1 https://github.com/krakjoe/apcu 819fce90c469a5666b1706036cd66120af419f1f \
  && git checkout -q FETCH_HEAD && phpize && ./configure && make install && docker-php-ext-enable apcu && rm -r /apcu
+# Where the real host has PHP. The owner's block and the cron job name it. See host-php below.
+RUN mkdir -p /opt/alt/php83/usr/bin && ln -s $work/host-php /opt/alt/php83/usr/bin/php
 LABEL host=$work
 DOCKERFILE
 )
+  # PHP as the real host has it, except for the controller. That would ask the real site and GitHub.
+  cat > "$work/host-php" <<PHP
+#!/bin/sh
+case "\$1" in
+  */control/deploy.php) config=\$2; shift 2; exec php $PWD/tests/o2switch/site-command.php "\$config" "\$(cat $work/base)" "\$@" ;;
+  *) exec php "\$@" ;;
+esac
+PHP
+  chmod +x "$work/host-php"
   # A setting that the host forces on every site goes in here. See host_forces.
   : > "$work/forced.conf"
   # What a host may have, and the server has to cope with. PHP keeps the place of a file for two minutes, so it
   # goes on answering from the earlier release for that long. Here it's two seconds.
-  cat > "$work/host.ini" <<'INI'
+  cat > "$work/host.ini" <<INI
 date.timezone = Europe/Paris
 display_errors = 1
 log_errors = 0
 expose_php = 1
 realpath_cache_ttl = 2
 pdo_mysql.default_socket = /run/mysqld/mysqld.sock
+openssl.cafile = $work/mail.pem
 INI
   # Nothing but the shared socket leads to the database.
   host_db=$(docker run --rm --detach --network none --tmpfs /var/lib/mysql --volume /run/mysqld \
@@ -78,7 +90,7 @@ INI
   wait_for_web
 }
 
-wait_for_web() { curl --silent --output /dev/null --max-time 5 --retry 20 --retry-delay 1 --retry-all-errors "$(host_base)/"; }
+wait_for_web() { host_base > "$work/base"; curl --silent --output /dev/null --max-time 5 --retry 20 --retry-delay 1 --retry-all-errors "$(host_base)/"; }
 
 wait_for_database() {
   for _ in {1..60}; do
@@ -128,6 +140,25 @@ stop_host() {
   [[ -z "$host_db" ]] || docker rm --force --volumes "$host_db" > /dev/null 2>&1 || true
   [[ -z "$host_image" ]] || docker rmi "$host_image" > /dev/null 2>&1 || true
 }
+
+# start_mail USER PASSWORD: a mail server at localhost, with a certificate that the host trusts. It keeps every email in
+# $work/mail.pem.box, and $work/mail.pem.mode can make it misbehave. See backend/tests/mail-server.php.
+start_mail() {
+  openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=localhost -days 1 -keyout "$work/mail.key" -out "$work/mail.pem" 2> /dev/null
+  cat "$work/mail.key" >> "$work/mail.pem"
+  : > "$work/mail.pem.mode"
+  # shellcheck disable=SC2016 # The host's shell expands them.
+  docker exec --detach "$host_web" sh -c 'echo $$ > "$HOME/mail.pid"; exec php "$@"' _ "$PWD/backend/tests/mail-server.php" ssl://localhost:465 "$work/mail.pem" "$1" "$2"
+  for _ in {1..50}; do
+    ! on_host php -r 'exit(@fsockopen("localhost", 465) ? 0 : 1);' || return 0
+    sleep 0.1
+  done
+  echo 'The mail server did not start.' >&2
+  return 1
+}
+
+# shellcheck disable=SC2016 # The host's shell expands it.
+stop_mail() { on_host sh -c 'kill "$(cat "$HOME/mail.pid")"'; }
 
 # Commands on the host, as the site's user. This folder and $work have the same path there.
 on_host() { docker exec --interactive "$host_web" "$@"; }

@@ -3,6 +3,7 @@
 namespace App\Tests;
 
 use App\Command\CheckCommand;
+use App\Job;
 use App\MailAccount;
 use App\Settings;
 use App\Site;
@@ -24,6 +25,7 @@ final class CheckTest extends TestCase
     public static function setUpBeforeClass(): void
     {
         self::$server = new MailServer([self::PORT => 'ssl', self::PORT_WITHOUT_ENCRYPTION => 'tcp']);
+        (new Job(new Site('/app')))->begins(); // JobTest tries it without.
         self::$mail = ['MAIL_HOST' => 'localhost', 'MAIL_PORT' => self::PORT, 'MAIL_USER' => MailServer::USER, 'MAIL_PASSWORD' => self::$server->password];
     }
 
@@ -41,7 +43,7 @@ final class CheckTest extends TestCase
     public function testEverythingWorks(): void
     {
         // The version in compose.yaml. If the host's is another, try that one there.
-        self::assertSame([0, "Site: local\nSettings: ok.\nDatabase: ok. MariaDB 10.11.14, through PHP's driver mysqlnd.\nMail: ok. It accepted the sign-in and the sender, and no email was sent.\n  Links in emails lead to http://localhost:8787.\nReady.\n"], self::check(self::$mail));
+        self::assertSame([0, "Site: local\nSettings: ok.\nDatabase: ok. MariaDB 10.11.14, through PHP's driver mysqlnd.\nMail: ok. It accepted the sign-in and the sender, and no email was sent.\n  Links in emails lead to http://localhost:8787.\nJob: ok. It ran less than five minutes ago.\nReady.\n"], self::check(self::$mail));
     }
 
     public function testMailCanWaitUntilAccountsOpen(): void
@@ -159,7 +161,7 @@ final class CheckTest extends TestCase
     }
 
     /** Whoever reads only the last line must see that something is wrong. */
-    #[TestWith(['10.6.28-MariaDB', 0, 'Ready, but ask about the warning before you turn the server on.'])]
+    #[TestWith(['10.6.28-MariaDB', 0, 'Ready, but ask about the warning first.'])]
     #[TestWith(['10.5.29-MariaDB', 1, 'Not ready. Do what it says above, then check again.'])]
     public function testTheLastLineTellsOfAnotherDriverAndAnOldVersion(string $version, int $exit, string $lastLine): void
     {
@@ -168,9 +170,9 @@ final class CheckTest extends TestCase
         $database = $this->createStub(Connection::class);
         $database->method('getNativeConnection')->willReturn($native);
         $database->method('fetchFirstColumn')->willReturn(['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'CREATE', 'ALTER', 'INDEX', 'REFERENCES', 'DROP']);
-        $database->method('fetchOne')->willReturnCallback(static fn (string $query) => str_contains($query, 'VERSION()') ? $version : 1);
+        $database->method('fetchOne')->willReturnCallback(static fn (string $query) => match (true) { str_contains($query, 'VERSION()') => $version, str_contains($query, 'waiting_email') => 0, default => 1 });
         $settings = ['APP_SECRET' => str_repeat('s', 64), 'DATABASE_HOST' => 'localhost', 'DATABASE_NAME' => 'n', 'DATABASE_USER' => 'u', 'DATABASE_PASSWORD' => 'p'];
-        $check = new CheckCommand(new Site('/app'), new Settings('prod', false, '0', $settings, self::EXAMPLE_MAIL + ['SITE_URL' => ''], new Site('/app')), $database, new MailAccount('', '', '465', '', ''));
+        $check = new CheckCommand(new Site('/app'), new Settings('prod', false, '0', $settings, self::EXAMPLE_MAIL + ['SITE_URL' => ''], new Site('/app')), $database, new MailAccount('', '', '465', '', ''), new Job(new Site('/app')));
         self::assertSame($exit, $check($output = new BufferedOutput()));
         self::assertStringEndsWith("\n$lastLine\n", $output->fetch());
     }
