@@ -563,16 +563,23 @@ it.each([['a phone', true], ['a computer', false]] as const)('never resumes a le
   page.close()
 })
 
-it.each([['a phone', true], ['a computer', false]] as const)('opens no comparison with the second tap on Train when the level is over that fast on %s', async (_, compact) => {
-  const session = selectBot(true)
+it.each([
+  ['a phone', true, false], ['a phone', true, true], ['a computer', false, false], ['a computer', false, true],
+] as const)('opens no comparison with the second tap on Train when the level is over that fast on %s (compact: %s, still saving: %s)', async (_, compact, saving) => {
+  const session = selectBot(true), { memory } = session
+  session.memory = { ...memory, guest: slot('occupied') }
   session.phase = 'running'
   const page = await pressable(compact)
   page.clock.to(2000)
   session.phase = 'done'
   session.snapshot = { generation: 1, comparison: {} } as never
+  if (saving) session.memory = { ...memory, status: 'saving', saving: true, pending: true, guest: slot('occupied') }
   await nextTick()
   for (const time of [2020, 2150, 2499]) await page.press('Compare flights', time)
   expect(page.button('Compare flights'), 'it is still there').toBeTruthy()
+  // The end of the save moves Next level's half second, but Compare has been in sight all along.
+  session.memory = { ...memory, guest: slot('occupied') }
+  await nextTick()
   await page.press('Compare flights', 2500)
   expect(page.button('Compare flights')).toBeUndefined()
   page.close()
