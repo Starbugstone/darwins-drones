@@ -21,6 +21,16 @@ final class HealthTest extends TestCase
         self::assertSame(self::names($health), self::names($head));
     }
 
+    /** Otherwise anyone could fill the disk with sessions, even while accounts are off. */
+    public function testItStartsNoSession(): void
+    {
+        $madeUp = ['Cookie: __Host-dd_session='.bin2hex(random_bytes(16))];
+        self::assertArrayHasKey('set-cookie', Reply::to('GET', '/api/session', sent: $madeUp)->headers);
+        $health = Reply::to('GET', '/api/health', sent: $madeUp);
+        self::assertSame(200, $health->status);
+        self::assertArrayNotHasKey('set-cookie', $health->headers);
+    }
+
     public function testAServerWithoutItsDatabaseIsNotHealthyButSaysWhichReleaseItIs(): void
     {
         $health = Reply::to('GET', '/api/health', 'http://offline');
