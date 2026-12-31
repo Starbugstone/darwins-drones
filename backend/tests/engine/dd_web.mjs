@@ -1,0 +1,44 @@
+// Stands in for the game's engine in the server's tests, where a brain is only text. Its first word says what happens.
+// Each flight leaves an empty folder beside the cave, because it can't write a file.
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+
+export const initSync = () => {}
+export const practiceFixtures = () => 'practice'
+
+const finish = (ms, recording = 'a flight') => ({
+  summary: JSON.stringify({ outcome: 'finished', hp: 90, gates: [[92, 100], [3000, 90]], ms }),
+  recording: new TextEncoder().encode(recording),
+})
+
+export class OfficialCave {
+  constructor(file) {
+    this.text = new TextDecoder().decode(file)
+    this.breaks = JSON.parse(this.text).breaks
+  }
+
+  fly(brain) {
+    const [word, number] = new TextDecoder().decode(brain).split('\0')[0].split(' ')
+    mkdirSync(`${word || 'harmless'}-${process.pid}`)
+    if (this.breaks) throw Error(this.text)
+    switch (word) {
+      case 'refuse': throw `No brain for ${this.text}`
+      case 'throw': throw Error(this.text)
+      case 'abort': process.abort()
+      case 'never': for (;;);
+      case 'eat': for (const eaten = []; ;) eaten.push(Array(1e6).fill(eaten.length))
+      case 'grow': for (const memory = new WebAssembly.Memory({ initial: 1 }); ;) memory.grow(64)
+      case 'hoard': for (const all = []; ;) all.push(Buffer.alloc(2e7, 1))
+      case 'shout': for (;;) process.stdout.write(this.text)
+      case 'rubbish': return { summary: '{"outcome":"won","hp":1,"gates":[]}', recording: new Uint8Array(1) }
+      case 'half': return { summary: finish(1).summary, get recording() { process.exit() } }
+      case 'print': console.log(this.text); console.error(this.text); return process.exit()
+      case 'kill': process.kill(process.ppid, 'SIGKILL'); break
+      case 'sleep': Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, number); break
+      case 'write': writeFileSync(`cave-${process.pid}`, this.text); break
+      case 'length': return finish(brain.length)
+      case 'look': return finish(1, JSON.stringify({ arguments: readFileSync('/proc/self/cmdline', 'utf8').split('\0').slice(0, -1), environment: process.env, limits: readFileSync('/proc/self/limits', 'utf8') }))
+      case 'dump': process.kill(process.pid, 'SIGSEGV'); break
+    }
+    return finish(Number(number) || 1)
+  }
+}

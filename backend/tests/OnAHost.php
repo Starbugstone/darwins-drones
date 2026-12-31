@@ -57,7 +57,7 @@ abstract class OnAHost extends TestCase
     {
         $release = self::$site."/releases/$name";
         mkdir($release, recursive: true);
-        exec('cd '.escapeshellarg(\dirname(__DIR__)).' && cp -R .env bin composer.json config migrations public src vendor '.escapeshellarg($release), result_code: $failed);
+        exec('cd '.escapeshellarg(\dirname(__DIR__)).' && cp -R .env bin composer.json config engine migrations public src vendor '.escapeshellarg($release), result_code: $failed);
         self::assertSame(0, $failed);
         symlink('../../shared/.env.local', "$release/.env.local");
 

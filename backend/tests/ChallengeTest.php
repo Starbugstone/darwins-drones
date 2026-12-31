@@ -44,7 +44,7 @@ final class ChallengeTest extends TestCase
         $this->player = $this->player();
     }
 
-    /** Only this class has races in this database. */
+    /** Only this class and FlightsTest have races in this database. They run one after the other. */
     protected function tearDown(): void
     {
         $this->entities->getConnection()->executeStatement('DELETE FROM race');
@@ -245,7 +245,7 @@ final class ChallengeTest extends TestCase
         $this->send('2031-06-01', 'another race');
         self::assertTrue($this->race->id->equals($this->attempts->next()['race']));
         self::assertSame(\strlen('another race'), $this->attempts->next($this->race->id)['size']);
-        self::assertNull($this->attempts->next($this->race->id, $this->attempts->next($this->race->id)['race']));
+        self::assertNull($this->attempts->next($this->race->id, $this->attempts->next($this->race->id)['id']), 'An attempt can have had its turn too.');
     }
 
     /** @return iterable<string, array{Result, Result, string, string}> the better one, the other one, and what the player hears after each if the other was saved */

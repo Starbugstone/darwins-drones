@@ -1,0 +1,296 @@
+<?php
+
+namespace App\Tests;
+
+use App\Challenge\Attempts;
+use App\Challenge\CantFly;
+use App\Challenge\Engine;
+use App\Challenge\Flights;
+use App\Entity\Attempt;
+use App\Entity\Player;
+use App\Entity\Race;
+use App\Entity\SignUp;
+use App\Kernel;
+use App\Settings;
+use App\Site;
+use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\TestWith;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\Uid\Uuid;
+
+/**
+ * Flights in a real Node, with the real limits. Only the engine is a pretend one: tests/engine/dd_web.mjs says what each
+ * brain does there. The rehearsal in tests/o2switch has the game's own engine, and JobTest has the job around all this.
+ */
+final class FlightsTest extends TestCase
+{
+    private EntityManagerInterface $entities;
+    private Attempts $attempts;
+    private string $folder;
+    private Site $site;
+    private Race $race;
+    /** In the cave of each race, so it may turn up nowhere else. */
+    private string $secret;
+
+    protected function setUp(): void
+    {
+        date_default_timezone_set('UTC'); // As on the host.
+        $kernel = new Kernel('prod', false);
+        $kernel->boot();
+        $this->entities = $kernel->getContainer()->get('doctrine')->getManager();
+        $this->folder = sys_get_temp_dir().'/flights-'.bin2hex(random_bytes(6));
+        $this->site = new Site("$this->folder/releases/one");
+        $this->attempts = new Attempts($this->entities, new Settings('prod', false, '1', [], ['SITE_URL' => ''], $this->site, '1'));
+        $this->secret = bin2hex(random_bytes(16));
+        $this->race = $this->race();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->entities->getConnection()->executeStatement('DELETE FROM race');
+        exec('chmod -R u+rwX '.escapeshellarg($this->folder).' && rm -r '.escapeshellarg($this->folder));
+    }
+
+    public function testTheResultOfAFlightIsKept(): void
+    {
+        $ids = [$this->send('finish 4321'), $this->send('length', 300_000), $this->send('refuse')];
+        self::assertSame([], $this->fly());
+        $row = $this->row($ids[0]);
+        self::assertSame(['asks', 'finished', 90, '[[92,100],[3000,90]]', 4321, 'first', 'a flight', 1], [$row['state'], $row['outcome'], $row['hp'], $row['gates'], $row['ms'], $row['verdict'], $row['recording'], $row['starts']]);
+        self::assertSame(300_000, $this->row($ids[1])['ms'], 'A pipe holds less than this brain at once.');
+        self::assertSame(['could_not_fly', null, null], [$this->row($ids[2])['state'], $this->row($ids[2])['verdict'], $this->row($ids[2])['brain']]);
+        self::assertSame([], $this->fly());
+        self::assertSame(3, $this->flown(), 'Each one flies once.');
+    }
+
+    /** Node must not tell anything through these either. Each limit is the system's own, so it counts even if PHP is gone. */
+    public function testNodeStartsWithItsLimitsAndWithoutAnySetting(): void
+    {
+        $id = $this->send('look');
+        $this->fly(new Engine($this->site, \dirname(__DIR__)));
+        $saw = json_decode($this->row($id)['recording'], true);
+        self::assertSame(['/opt/alt/alt-nodejs24/root/usr/bin/node', '--max-old-space-size=64', '--wasm-max-mem-pages=1024', \dirname(__DIR__).'/bin/fly.mjs'], $saw['arguments']);
+        self::assertSame([], $saw['environment']);
+        foreach (['Max cpu time' => 10, 'Max data size' => 1_000_000_000, 'Max file size' => 0, 'Max core file size' => 1] as $limit => $value) {
+            self::assertMatchesRegularExpression("/^$limit +$value +$value /m", $saw['limits']);
+        }
+    }
+
+    /** All of these are crashes. One harmless flight is enough for all of them. */
+    public function testAFlightThatBreaksOffGetsAnotherTurnAndHoldsUpNobody(): void
+    {
+        $ways = ['throw', 'abort', 'dump', 'never', 'eat', 'grow', 'hoard', 'shout', 'rubbish', 'half', 'print'];
+        $ids = array_map($this->send(...), $ways);
+        $last = $this->send('finish');
+        self::assertSame(array_map(static fn (Uuid $id): string => "The flight of the entry $id broke off. It gets another turn.", $ids), $this->fly());
+        self::assertSame('asks', $this->row($last)['state']);
+        foreach ($ids as $i => $id) {
+            self::assertSame(['waiting', 1, null], [$this->row($id)['state'], $this->row($id)['starts'], $this->row($id)['recording']], $ways[$i]);
+        }
+        self::assertSame(1, $this->flown('harmless'));
+        self::assertSame([], glob('/tmp/core*'));
+    }
+
+    public function testAfterThreeStartsTheTryIsUsedUp(): void
+    {
+        $id = $this->send('throw');
+        for ($run = 1; $run < 3; ++$run) {
+            self::assertSame(["The flight of the entry $id broke off. It gets another turn."], $this->fly());
+            self::assertSame(['waiting', $run], $this->state($id));
+        }
+        self::assertSame(["The flight of the entry $id broke off 3 times, so this try is used up."], $this->fly());
+        self::assertSame([], $this->fly());
+        self::assertSame(['crashed', 3, null], [$this->row($id)['state'], $this->row($id)['starts'], $this->row($id)['brain']]);
+        self::assertSame([3, 3], [$this->flown('throw'), $this->flown('harmless')], 'The harmless one flies again in each run.');
+    }
+
+    /** The job itself was stopped each time, so nobody has seen why. Only a harmless brain can tell. */
+    public function testThreeStartsWithoutAVerdictNeedNoFourth(): void
+    {
+        $stopped = $this->send('finish');
+        $broken = $this->send('finish', race: $other = $this->race(breaks: true, opens: '2031-04-01'));
+        $this->entities->getConnection()->executeStatement('UPDATE attempt SET starts = 3');
+        self::assertSame([
+            "No bot can fly in the race $other->id, so its entries wait. Even a harmless brain breaks off there.",
+            "The flight of the entry $stopped broke off 3 times, so this try is used up.",
+        ], $this->fly());
+        self::assertSame([['crashed', 3], ['waiting', 2]], [$this->state($stopped), $this->state($broken)]);
+        self::assertSame(0, $this->flown('finish'));
+    }
+
+    /** No player pays for that, and another race goes on. */
+    public function testIfEvenAHarmlessBrainBreaksOffTheHostIsToBlame(): void
+    {
+        $broken = $this->race(breaks: true, opens: '2031-04-01');
+        $ids = [$this->send('finish', race: $broken), $this->send('finish', race: $broken)];
+        $other = $this->send('finish');
+        self::assertSame(["No bot can fly in the race $broken->id, so its entries wait. Even a harmless brain breaks off there."], $this->fly());
+        self::assertSame([['waiting', 0], ['waiting', 0], ['asks', 1]], array_map($this->state(...), [...$ids, $other]));
+        self::assertSame([1, 1], [$this->flown('finish', $broken), $this->flown('harmless', $broken)], 'The rest of its queue waits for the next minute.');
+        $this->fly();
+        self::assertSame(['waiting', 0], $this->state($ids[0]), 'However often that happens.');
+    }
+
+    /** What the player sees tells nothing about how long she flew. A crash that takes long would tell where a wall is. */
+    #[TestWith(['finish', 1])]
+    #[TestWith(['refuse', 1])]
+    #[TestWith(['throw', 2])] // The harmless one takes its own.
+    #[TestWith(['sleep 1100', 2])]
+    public function testEveryAnswerComesAfterAFullSecond(string $brain, int $seconds): void
+    {
+        $id = $this->send($brain);
+        $this->entities->getConnection()->executeStatement('UPDATE attempt SET starts = 2');
+        $began = microtime(true);
+        $this->fly(new Engine($this->site, \dirname(__DIR__)));
+        self::assertNotSame('waiting', $this->row($id)['state']);
+        $took = microtime(true) - $began;
+        self::assertGreaterThanOrEqual($seconds, $took);
+        self::assertLessThan($seconds + .5, $took);
+    }
+
+    /** The next minute has its own emails first. */
+    public function testNoFlightStartsLate(): void
+    {
+        $this->send('finish');
+        self::assertSame([], $this->fly(began: time() - 35));
+        self::assertSame(0, $this->flown());
+        $second = $this->send('finish');
+        $this->fly(began: time() - 34);
+        self::assertSame([1, 'waiting'], [$this->flown(), $this->row($second)['state']], 'The rest of the queue keeps its place.');
+    }
+
+    /** For example app:check, which the owner can start at any time. */
+    public function testOnlyOneFlightIsInTheAir(): void
+    {
+        $this->send('finish');
+        mkdir($this->site->shared, 0700, true);
+        $other = proc_open(['flock', $this->site->shared.'/flight', 'sh', '-c', 'echo flying; exec sleep 1.5'], [1 => ['pipe', 'w']], $pipes);
+        self::assertSame("flying\n", fgets($pipes[1]));
+        $began = microtime(true);
+        $this->fly();
+        self::assertGreaterThan(1.4, microtime(true) - $began);
+        proc_close($other);
+    }
+
+    /** It uses no computing time, so the system's limit never stops it. */
+    public function testAFlightThatOnlyWaitsEndsByTheClock(): void
+    {
+        $id = $this->send('sleep 60000');
+        $began = microtime(true);
+        $this->fly();
+        self::assertLessThan(6, microtime(true) - $began);
+        self::assertSame(['waiting', 1], $this->state($id));
+    }
+
+    /** Otherwise the next minute's job could fly a second one beside it, without end. */
+    public function testTheSystemEndsAFlightWhosePhpIsGone(): void
+    {
+        $code = 'require "vendor/autoload.php"; (new App\Challenge\Engine(new App\Site($argv[1]), getcwd(), "", 1))->fly(Symfony\Component\Uid\Uuid::fromString($argv[2]), "never");';
+        $php = proc_open(['php', '-r', $code, "$this->folder/releases/one", (string) $this->race->id], [], $pipes, \dirname(__DIR__));
+        for ($i = 0; $i < 500 && !$this->flown('never'); ++$i) {
+            usleep(10_000);
+        }
+        proc_terminate($php, 9);
+        proc_close($php);
+        $lock = escapeshellarg($this->site->shared.'/flight');
+        exec("flock --nonblock $lock true", result_code: $flies);
+        self::assertSame(1, $flies, 'It still flies, and keeps the next one waiting.');
+        exec("flock --timeout 5 $lock true", result_code: $flies);
+        self::assertSame(0, $flies, 'It has used up its computing time.');
+    }
+
+    /** Then nothing counts, and the log says what to look at. It never quotes Node, which might quote the cave. */
+    public function testWithoutItsFilesNoBotFlies(): void
+    {
+        $folder = "{$this->site->races}/{$this->race->id}";
+        $id = $this->send('finish');
+        foreach ([
+            'Its folder in shared/challenge is missing, or others may open it.' => ["chmod 750 $folder", "chmod 701 $folder", "mv $folder $folder.gone"],
+            'Node starts, but a file in its folder in shared/challenge is missing or broken.' => ["rm $folder/cave.json", "echo $this->secret > $folder/cave.json", "rm $folder/dd_web.mjs", "echo $this->secret > $folder/dd_web.mjs", "rm $folder/dd_web_bg.wasm"],
+        ] as $why => $faults) {
+            foreach ($faults as $fault) {
+                exec("cp -a $folder $this->folder/before && $fault");
+                self::assertSame(["No bot can fly in the race {$this->race->id}, so its entries wait. $why"], $this->fly(), $fault);
+                self::assertSame(['waiting', 0], $this->state($id));
+                exec("rm -rf $folder $folder.gone && mv $this->folder/before $folder");
+            }
+        }
+        self::assertSame([], $this->fly());
+        self::assertSame(['asks', 1], $this->state($id));
+    }
+
+    public function testNoCrashReportAndNoFileHoldsTheCave(): void
+    {
+        $this->send('write');
+        $this->send('dump');
+        $this->send('abort');
+        $this->fly();
+        self::assertStringNotContainsString($this->secret, (string) shell_exec("grep -rl $this->secret /tmp /var/www ".\dirname(__DIR__).'/var 2> /dev/null | grep -v /cave.json$'));
+        self::assertSame(['cave.json'], array_values(array_map(basename(...), array_filter(glob("{$this->site->races}/{$this->race->id}/*cave*"), filesize(...)))));
+    }
+
+    #[TestWith(['/no/node', 'There is no Node at NODE_BIN.'])]
+    #[TestWith(['/bin/true', "Node is there, but it can't start within its limits."])]
+    public function testWithoutNodeNoBotFlies(string $node, string $why): void
+    {
+        $engine = new Engine($this->site, \dirname(__DIR__), $node, 1);
+        $this->send('finish');
+        self::assertSame(["No bot can fly in the race {$this->race->id}, so its entries wait. $why"], $this->fly($engine));
+        $this->expectExceptionObject(new CantFly($why));
+        $engine->practice();
+    }
+
+    private function engine(): Engine
+    {
+        return new Engine($this->site, \dirname(__DIR__), '', 1); // One second instead of ten is enough for a pretend flight.
+    }
+
+    /** @return list<string> */
+    private function fly(?Engine $engine = null, ?int $began = null): array
+    {
+        return iterator_to_array((new Flights($this->attempts, $engine ?? $this->engine()))->flyWaiting($began ?? time()), false);
+    }
+
+    /** From a new player each time, in the order of the calls. The first word of the brain is for the pretend engine. */
+    private function send(string $brain, int $size = 100, ?Race $race = null): Uuid
+    {
+        static $second = 0;
+        $this->entities->persist($player = new Player(new SignUp('racer-'.bin2hex(random_bytes(8)).'@example.test', 'none')));
+        $this->entities->flush();
+        $race ??= $this->race;
+        $attempt = $this->attempts->send($player, 'usual', str_pad("$brain\0", $size, 'x'), 'pip', $race->opensAt->modify('+'.++$second.' seconds'));
+        self::assertInstanceOf(Attempt::class, $attempt);
+
+        return $attempt->id;
+    }
+
+    private function race(bool $breaks = false, string $opens = '2031-05-01'): Race
+    {
+        $opens = new \DateTimeImmutable($opens);
+        $this->entities->persist($race = new Race($opens, $opens->modify('+1 month'), 'usual'));
+        $this->entities->flush();
+        mkdir($folder = "{$this->site->races}/$race->id", 0700, true);
+        exec('cp '.__DIR__."/engine/dd_web* $folder");
+        file_put_contents("$folder/cave.json", json_encode(['breaks' => $breaks, 'walls' => $this->secret]));
+
+        return $race;
+    }
+
+    /** How many flights of this kind the race has seen. */
+    private function flown(string $kind = '*', ?Race $race = null): int
+    {
+        return \count(glob("{$this->site->races}/".($race ?? $this->race)->id."/$kind-*", \GLOB_ONLYDIR));
+    }
+
+    /** @return array<string, mixed> */
+    private function row(Uuid $id): array
+    {
+        return $this->entities->getConnection()->fetchAssociative('SELECT * FROM attempt WHERE id = ?', [$id->toBinary()]);
+    }
+
+    /** @return array{string, int} */
+    private function state(Uuid $id): array
+    {
+        return [$this->row($id)['state'], $this->row($id)['starts']];
+    }
+}
