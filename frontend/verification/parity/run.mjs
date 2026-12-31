@@ -6,6 +6,7 @@ import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
 import { chamberRanges, checkExam, equal, inspect, recordReplays, sameTrace, verifyCheckpoints } from './check.mjs'
+import { fly } from './official.mjs'
 import { examPilots, play, sameCheckpoint } from './play.mjs'
 import { verifyRooms } from './rooms.mjs'
 import { verifyRoutes, verifyStarter } from './routes.mjs'
@@ -25,18 +26,21 @@ const sha = bytes => createHash('sha256').update(bytes).digest('hex')
 const moduleUrl = bytes => 'data:text/javascript;base64,' + bytes.toString('base64')
 const wasm = read('../../generated/dd_web_bg.wasm')
 const glue = read('../../generated/dd_web.js')
-const { Practice, initSync, practiceFixtures } = await import(moduleUrl(glue))
+const engine = await import(moduleUrl(glue))
+const { Practice, initSync, practiceFixtures } = engine
 if (values.ticks) assert(typeof practiceFixtures === 'function', '--ticks requires a build exporting practiceFixtures()')
 initSync({ module: wasm })
 
 // A blob module worker can fail before evaluation on an offline about:blank page.
 const workerUrl = moduleUrl(Buffer.from(`
   import * as engine from '${moduleUrl(glue)}'
+  import { fly } from '${moduleUrl(read('./official.mjs'))}'
   import { play } from '${moduleUrl(read('./play.mjs'))}'
-  self.onmessage = ({ data: { binary, runs, options, ticks } }) => {
+  self.onmessage = ({ data: { binary, runs, options, ticks, flights } }) => {
     try {
       engine.initSync({ module: Uint8Array.from(atob(binary), c => c.charCodeAt(0)) })
-      self.postMessage(ticks ? { raw: engine.practiceFixtures() } : play(engine.Practice, runs, options))
+      if (flights) self.postMessage({ flown: fly(engine, flights) })
+      else self.postMessage(ticks ? { raw: engine.practiceFixtures() } : play(engine.Practice, runs, options))
     } catch (error) {
       self.postMessage({ error: String(error) })
     }
@@ -198,6 +202,17 @@ try {
     }
     return { ...node, sizes }
   }
+  // Official flights have a digest of their own, so the one for practice stays comparable.
+  const flightDigest = createHash('sha256')
+  async function official(label, flights) {
+    const node = fly(engine, flights)
+    const worker = await page.evaluate(inWorker, { ...workerJob, label, flights })
+    const parts = flown => flown.map(({ brain, recording, ...rest }) =>
+      JSON.stringify({ ...rest, brain: brain && sha(brain), recording: recording && sha(recording) }))
+    assert.deepEqual(parts(worker.flown), parts(node), label + ' differs in Chromium')
+    parts(node).forEach(part => flightDigest.update(part))
+    return node
+  }
 
   const revision = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: import.meta.dirname, encoding: 'utf8' })
   const examples = { cleanFinish: null, hpLoss: null, timeout: null }
@@ -217,9 +232,9 @@ try {
     receipt.routes = { ...routes, checkpointsSha256: checkpointDigest.digest('hex') }
   } else if (values.rooms) {
     receipt.fixture = 'practice-rooms-v1'
-    const { cases, ...rooms } = await verifyRooms(compare, plan)
+    const { cases, ...rooms } = await verifyRooms(compare, plan, official)
     receipt.cases = cases
-    receipt.rooms = { ...rooms, checkpointsSha256: checkpointDigest.digest('hex') }
+    receipt.rooms = { ...rooms, checkpointsSha256: checkpointDigest.digest('hex'), flightsSha256: flightDigest.digest('hex') }
   } else if (!values.recovery && !values.courses) {
     for (const fixture of basics) receipt.cases.push(await matrix(compare, fixture, examples))
   }
