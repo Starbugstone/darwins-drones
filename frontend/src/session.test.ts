@@ -172,6 +172,21 @@ it('keeps the earlier flight and validation when the champion of the last genera
   expect(session.history).toMatchObject([{ generation: 10, validation, exam: { finishes: 9 } }])
 })
 
+it('says so if the save after the exam is missing, although the generation is saved', async () => {
+  const { session, save } = await trained()
+  const passed = { ...exam, flown: 16, finishes: 13 }
+  send({ generation: 10, evaluated: 0, done: true, comparison: { ...comparison, seed: 2 }, exam: passed })
+  expect(session).toMatchObject({ phase: 'done', checkpointMissed: true })
+  expect(session.memory.selected?.history[0]).not.toHaveProperty('exam')
+
+  // The other way round, the save after the exam holds that generation too.
+  await session.start(defaultConfig())
+  send({ generation: 10, evaluated: 0, done: true, summary, comparison, exam })
+  expect(session.checkpointMissed).toBe(true)
+  save(3, { generation: 10, evaluated: 0, done: true, exam: passed })
+  expect(session.checkpointMissed).toBe(false)
+})
+
 it.each(['stop', 'error', 'pause and stop'])('completes the level without the rest of the exam after a %s', async how => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   const { session } = await trained()

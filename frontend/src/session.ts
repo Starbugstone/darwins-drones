@@ -240,6 +240,7 @@ export const useSession = defineStore('session', () => {
       const levelSeed = recovery?.seed ?? newSeed(prior?.seed)
       seed.value = levelSeed
       let checkpoint = recovery?.generation ?? 0
+      let examSaved = false
       const memoryOptions: TrainingMemory = {
         from: prior && { mode, bytes: prior.bytes, generation: recovery?.generation ?? 0 },
         onCheckpoint(bytes, update) {
@@ -248,6 +249,7 @@ export const useSession = defineStore('session', () => {
           // Without a new champion the exam changes no pilot. Keep the same copy, so that no page takes it for a newer one.
           const same = examined && !update.comparison && update.generation === checkpoint ? library.current()?.bytes : undefined
           checkpoint = update.generation
+          examSaved = examined
           rememberSummary(update)
           if (!same) brain.record(bytes, update.comparison ?? (examined ? snapshot.value?.comparison : undefined))
           library.write({
@@ -261,7 +263,8 @@ export const useSession = defineStore('session', () => {
       const current = startTraining(plan.value, levelSeed,
         update => {
           if (token !== revision) return
-          if (update.summary || update.exam?.finishes !== undefined) checkpointMissed.value = checkpoint !== update.generation
+          if (update.summary) checkpointMissed.value = checkpoint !== update.generation
+          else if (update.exam?.finishes !== undefined) checkpointMissed.value = !examSaved
           receive(update)
         },
         message => {
