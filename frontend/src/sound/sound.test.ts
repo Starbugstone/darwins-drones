@@ -239,6 +239,28 @@ it('lets the cave and the engine swell up, and gives the physical cues their att
   scope.stop()
 })
 
+it('hums with the jets, whispers for a weak push and is silent while they all rest', async () => {
+  const { open, gesture, devices, scope } = setup()
+  const { sound } = open()
+  await gesture()
+  const [device] = devices
+  sound.flight(true, 1, .5)
+  device.currentTime = 1
+  const engine = device.sources[1].volume.setTargetAtTime
+  const level = (thrust: number) => {
+    sound.flight(true, 1, thrust)
+    return engine.mock.lastCall![0] / .5
+  }
+  // One jet at 5%, at a quarter and at full power. The hum follows the square root of the mean.
+  const [weak, quarter, full] = [.05, .25, 1].map(power => level(Math.sqrt(power / 4)))
+  expect(weak).toBeCloseTo(.23, 2)
+  expect(quarter).toBeCloseTo(.5875)
+  expect(full).toBeCloseTo(.725)
+  expect(level(0)).toBe(0)
+  expect(device.sources).toHaveLength(2)
+  scope.stop()
+})
+
 it('falls silent when muted, hidden or left, and comes back without a gesture when the tab does', async () => {
   vi.useFakeTimers()
   const { open, gesture, hide, devices, create, store, scope } = setup()

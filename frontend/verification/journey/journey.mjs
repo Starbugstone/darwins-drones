@@ -628,21 +628,23 @@ async function ending(page, run, recording, test) {
 
 // A puff leaves on the side away from the push: below Pip for Up, above her for Down. The picture
 // has none before the start or after the end, and the same ones each time the player comes back.
-async function puffs(page, run, name, { jets }) {
-  const strongest = jets.powers.indexOf(Math.max(...jets.powers))
-  assert(jets.powers[strongest] > 0.05, 'The jets never worked in this flight')
+// Every working jet has one, however weak, and a resting jet has none. A random brain may rest all
+// four for its whole flight, so only a champion has to use one.
+async function puffs(page, run, name, { jets }, champion) {
+  assert(!champion || jets.sides.includes('works'), 'The champion never used a jet')
   const held = Number(await timeline(page).inputValue())
   const last = Number(await timeline(page).getAttribute('max'))
-  const drawn = async () => {
-    await seek(page, jets.ms)
-    await page.waitForFunction(side => {
+  const drawn = async ({ ms, sides } = jets) => {
+    await seek(page, ms)
+    await page.waitForFunction(sides => {
       const { drawn, pip } = window.journeyPuffs
-      return pip && drawn.some(([x, y]) => {
+      return pip && sides.every((state, side) => state === 'fades' || (state === 'works') === drawn.some(([x, y, hers]) => {
         const [along, across] = [[y - pip.y, x - pip.x], [pip.y - y, x - pip.x], [x - pip.x, y - pip.y], [pip.x - x, y - pip.y]][side]
-        return along > pip.radius && Math.abs(across) < pip.radius
-      })
-    }, strongest)
+        return hers && along > pip.radius && Math.abs(across) < pip.radius
+      }))
+    }, sides).catch(() => assert.fail(`Puffs at ${ms} ms in ${name} don't match her jets: ${sides}`))
   }
+  if (jets.mixed) await drawn(jets.mixed)
   await drawn()
   await shot(page.locator('.scene'), run, name + '-puffs')
   for (const ms of [0, last]) {
@@ -651,7 +653,7 @@ async function puffs(page, run, name, { jets }) {
     await drawn()
   }
   await seek(page, held)
-  run.puffs = { ...run.puffs, [name]: { ms: jets.ms, powers: jets.powers } }
+  run.puffs = { ...run.puffs, [name]: { ms: jets.ms, powers: jets.powers, sides: jets.sides, mixed: jets.mixed } }
 }
 
 // Match the attack of the actual source, including the three pitch variants.
@@ -1952,7 +1954,7 @@ async function chamber(page, run) {
   await largeText(page, run.fr, false)
   await scrollReplay(page, run, 'first', run.firstReplay.tape)
   await ending(page, run, run.firstReplay.tape, true)
-  await puffs(page, run, 'compare', run.firstReplay.tape)
+  await puffs(page, run, 'compare', run.firstReplay.tape, true)
   if (!run.fallback) {
     await brainPage(page, run, run.initialBot.name)
     await inspectBrain(page, run, run.initialBot, initial)
