@@ -3066,7 +3066,7 @@ async function retryList(page, run, first) {
 }
 
 async function retryCheckpoint(page, run, first) {
-  await page.evaluate(failBotOperation, 'readwrite')
+  await page.evaluate(failBotOperation, 'full')
   const { job } = await start(page, run, 16, 1)
   await finished(page, run, job)
   const notice = page.getByTestId('save-notice')
@@ -3089,6 +3089,7 @@ async function retryCheckpoint(page, run, first) {
   await openPanel(page, 'bot')
   await shot(bot(page, 'memory'), run, 'unsaved')
   await retryList(page, run, first)
+  await page.evaluate(() => { window.journeyRoom = true })
   await retry.press('Enter')
   const restored = await checkpoint(page)
   assert.equal(await retry.count(), 0)

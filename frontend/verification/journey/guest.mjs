@@ -121,8 +121,11 @@ export async function olderFormat(page, id) {
 // One failure, on the actual read or write. In particular, do not consume
 // the quota fault on the admission transaction before the worker starts.
 // `fillBotStorage` below covers that one.
-export function failBotOperation(mode) {
+// A later level's save that finds no room tries again without the first brain. For 'full', every such
+// write therefore fails until the page sets journeyRoom.
+export function failBotOperation(fault) {
   if (location.protocol !== 'file:' || window !== window.top) return
+  const full = fault === 'full', mode = full ? 'readwrite' : fault
   const writing = mode === 'readwrite'
   window.journeySaveFault = writing
   const method = writing ? 'put' : 'get'
@@ -131,8 +134,8 @@ export function failBotOperation(mode) {
     const tx = this.transaction
     const target = writing ? this.name === 'bots' :
       this.name === 'checkpoints' && Array.isArray(key) && key.length === 1 && key[0] === 'guest-slot'
-    if (target && tx.db.name === 'darwins-drones-bots' && tx.mode === mode) {
-      IDBObjectStore.prototype[method] = original
+    if (target && tx.db.name === 'darwins-drones-bots' && tx.mode === mode && !(full && window.journeyRoom)) {
+      if (!full) IDBObjectStore.prototype[method] = original
       window.journeySaveFault = false
       const error = writing ? 'QuotaExceededError' : 'InvalidStateError'
       window.journeyStorageFault = { mode, store: this.name, method, error }
