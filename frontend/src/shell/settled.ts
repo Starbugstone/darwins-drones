@@ -9,7 +9,7 @@ const late = 300
 /** How often the page shows that it answers. */
 const beat = 25
 
-/** In the background no frame comes, and the buttons have to work all the same. A slow phone draws them well before this. */
+/** In the background no frame comes, and the buttons have to work all the same. A slow phone nearly always draws them before this. */
 const frameless = 2000
 
 /** Runs `came` when other buttons have come in the place of the ones that stood there, or the same ones are back, and `drawn`

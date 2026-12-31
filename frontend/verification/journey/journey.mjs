@@ -3279,7 +3279,7 @@ async function fullStorage(page, run, old, kept) {
     const name = bot(tab, 'name'), play = tab.getByTestId('dock-tab-only')
     await name.fill('Brume')
     const refused = async () => {
-      await settled(page)
+      await settled(tab)
       await action(tab).press('Enter')
       await play.waitFor()
       const text = await tab.getByTestId('dock').innerText()
@@ -3301,7 +3301,7 @@ async function fullStorage(page, run, old, kept) {
     assert.equal(local.workerStarts, 0)
     const refusals = await tab.evaluate(() => window.journeyRefusals)
     assert.equal(refusals, 2)
-    await settled(page)
+    await settled(tab)
     await play.press('Enter')
     await ready()
     local.status = await bot(tab, 'status').innerText()
@@ -3381,7 +3381,7 @@ async function deniedStorage(page, run, savedBot) {
     const covering = tab.getByTestId('menu-save-notice')
     assert.equal(await covering.getByRole('alert').innerText(), local.warning)
     await shot(tab, run, 'menu-warning')
-    await settled(page)
+    await settled(tab)
     await button(covering, 'Ouvrir Bot').tap()
     await status.waitFor()
     // Nobody may wait for a training that has crashed under a sheet.
@@ -3450,7 +3450,7 @@ async function refusedStorage(page, run, savedBot) {
         assert.equal(await play.count(), 0)
         await tab.reload()
         await offered()
-        await settled(page)
+        await settled(tab)
         await press(play)
         await action(tab).and(tab.locator(':focus')).waitFor()
       }
