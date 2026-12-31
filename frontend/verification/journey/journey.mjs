@@ -165,7 +165,7 @@ async function start(page, run, pilots, rounds, { resume = false, screens = 2 } 
   assert(await trigger.and(button(page, label)).isVisible(), 'Expected ' + label)
   const previous = prior ? savedSeed(await bot(page, 'origin').innerText(), run.fr) : null
   const fromGeneration = resume ? await generation(page) : 0
-  await settled()
+  await settled(page)
   const asks = mode === 'continue' && await compact(page)
   // How often a slow page made a button blink instead.
   let again = 0
@@ -177,7 +177,7 @@ async function start(page, run, pilots, rounds, { resume = false, screens = 2 } 
     trigger = page.getByTestId('choice-train')
     label = run.fr ? 'Entraîner' : 'Train'
     assert(await trigger.and(button(page, label)).isEnabled(), 'Expected ' + label)
-    await settled()
+    await settled(page)
     await ripe(trigger)
   }
   const started = performance.now()
@@ -395,7 +395,7 @@ async function stopTrial(page, run, worker, job) {
     assert.equal(await page.getByTestId('dock').getAttribute('data-phase'), 'paused', 'A second tap on Pause did something else')
     assert(page.workers().includes(worker))
   }
-  await settled()
+  await settled(page)
   await Promise.all([worker.waitForEvent('close'), button(controls, run.fr ? 'Arrêter' : 'Stop').click()])
   const heading = controls.getByRole('heading', { name: run.fr ? 'Entraînement arrêté' : 'Training stopped', exact: true })
   await heading.waitFor()
@@ -416,7 +416,7 @@ async function stopTrial(page, run, worker, job) {
 
 async function pause(page, run, comparing = false) {
   await deck(page)
-  await settled()
+  await settled(page)
   await action(page).evaluate(observePause)
   await action(page).press('Space')
   await action(page).and(button(page, run.fr ? 'Reprendre' : 'Resume')).waitFor()
@@ -845,7 +845,7 @@ async function soundControls(page, run, recording) {
   else await mixer.press('Enter')
   const panel = page.locator(run.fr ? '.sheet:visible' : '.preferences:has(.volume)')
   await panel.waitFor()
-  if (run.fr) await settled()
+  if (run.fr) await settled(page)
   await silent()
   const paused = await sound()
   const controls = panel.getByRole('slider')
@@ -989,13 +989,14 @@ async function phonePlayback(page, run) {
     const { x, y, width, height } = el.getBoundingClientRect()
     return [x + width / 2, y + height / 2]
   })
+  await settled(page)
   await page.touchscreen.tap(...finger)
   await delay(150)
   await page.touchscreen.tap(...finger)
   await page.locator('.strip .legend').waitFor()
   assert.equal(await compare.count(), 0)
   assert(await under(action(page), finger) && await action(page).isEnabled(), 'Next level is not under the finger, so this proves nothing')
-  await settled()
+  await settled(page)
   const calm = async at => {
     assert.equal(await page.locator('.sheet:visible').count(), 0, at + ' opened the choice for the next level')
     assert.equal(new URL(page.url()).hash, '#/', at)
@@ -1005,11 +1006,11 @@ async function phonePlayback(page, run) {
   assert.equal(run.workerStarts, started)
   await showGroup(page, run)
   await deck(page)
-  await settled()
+  await settled(page)
   run.frozenTap = await tapIntoFreeze(page, finger, 2600)
   await page.locator('.strip .legend').waitFor()
   assert(run.frozenTap.late > 2000 && run.frozenTap.on === await action(page).innerText(), 'The second tap did not wait for Next level: ' + JSON.stringify(run.frozenTap))
-  await settled()
+  await settled(page)
   await calm('A tap that waited behind a freeze')
   assert.equal(await dock.getAttribute('data-phase'), phase, 'A tap that waited behind a freeze started a level')
   assert.equal(run.workerStarts, started)
@@ -1050,7 +1051,7 @@ async function oneScreen(page, run, state) {
   const viewport = page.viewportSize(), seen = (run.oneScreen ??= {})[state] = {}
   const speak = async language => {
     await page.locator('#open-menu').tap()
-    await settled()
+    await settled(page)
     await button(page.locator('.sheet:visible'), language).tap()
     await deck(page)
   }
@@ -1106,7 +1107,7 @@ async function phoneSheets(page, run) {
     assert.deepEqual(await page.locator('.cave, .strip, .run-controls > *').evaluateAll(parts => parts.filter(part => !part.closest('[inert]')).length), 0,
       'Something under the sheet can still be pressed')
     await completedGenerations(page, completed + 1)
-    await settled()
+    await settled(page)
     await ways[way](sheet)
     await sheet.waitFor({ state: 'hidden' })
     await trigger.and(page.locator(':focus')).waitFor()
@@ -1141,7 +1142,7 @@ async function impatientTaps(page, run, place) {
         const before = await place()
         await page.locator('#open-' + door).tap()
         await page.locator('.sheet:visible').waitFor()
-        await settled()
+        await settled(page)
         const { x, y, width, height } = await page.locator(target).boundingBox()
         // The sheet lies over the lower part of the shade.
         const finger = [x + width / 2, target === '.sheet-shade' ? y + 4 : y + height / 2]
@@ -1618,6 +1619,8 @@ async function openReplay(page, run, options = {}) {
   await (options.prompt || !small ? deck : flightOptions)(page)
   const compare = page.getByTestId('compare')
   const trigger = options.prompt ? button(page, run.fr ? 'Comparer les vols' : 'Compare flights') : compare
+  // The button in the dock comes when the level ends, and takes no press for the first half second.
+  if (options.prompt) await settled(page)
   await trigger.press('Enter')
   await page.locator('.strip .legend').waitFor()
   if (!options.prompt || !small) assert.equal(await compare.getAttribute('aria-pressed'), 'true')
@@ -2098,7 +2101,7 @@ async function pinReplay(page, run, worker) {
   await flightOptions(page)
   assert.equal(await load.count(), 0)
   await deck(page)
-  await settled()
+  await settled(page)
   await action(page).press('Enter')
   await flightOptions(page)
   await load.waitFor()
@@ -2199,7 +2202,7 @@ async function earlierReplay(page, run, pilots) {
   await shot(page.getByTestId('results'), run, 'last-recorded')
   await showGroup(page, run)
   await graphicsOff(page, run)
-  await settled()
+  await settled(page)
   await action(page).press('Enter')
 }
 
@@ -2341,7 +2344,7 @@ async function train(page, run) {
   await compactLabels(page, run, false)
   await controlsFit(page, run, 'paused group', largeText)
   const previous = await pinReplay(page, run, worker)
-  await settled()
+  await settled(page)
   await action(page).press('Enter')
   await page.waitForFunction(value => document.querySelector('progress')?.value > value, previous.paused)
   run.pause.resumed = await progress.evaluate(p => p.value)
@@ -2657,7 +2660,7 @@ async function editors(page, run) {
   await shot(page, run, 'workshop-saved')
   if (await compact(page)) {
     await page.locator('#open-menu').tap()
-    await settled()
+    await settled(page)
   }
   await page.locator('nav a[href="#/profile"], .sheet a[href="#/profile"]').press('Enter')
   await page.getByRole('heading', { name: 'Nova', exact: true }).waitFor()
@@ -2981,7 +2984,7 @@ async function recover(page, run, first) {
   // This now-stale tab must finish without overwriting the recovered save.
   await page.bringToFront()
   assert(page.workers().includes(worker))
-  await settled()
+  await settled(page)
   await action(page).press('Enter')
   await finished(page, run, job, true)
   await graphicsOff(page, run)
@@ -3291,7 +3294,7 @@ async function fullStorage(page, run, old, kept) {
     const name = bot(tab, 'name'), play = tab.getByTestId('dock-tab-only')
     await name.fill('Brume')
     const refused = async () => {
-      await settled()
+      await settled(tab)
       await action(tab).press('Enter')
       await play.waitFor()
       const text = await tab.getByTestId('dock').innerText()
@@ -3313,7 +3316,7 @@ async function fullStorage(page, run, old, kept) {
     assert.equal(local.workerStarts, 0)
     const refusals = await tab.evaluate(() => window.journeyRefusals)
     assert.equal(refusals, 2)
-    await settled()
+    await settled(tab)
     await play.press('Enter')
     await ready()
     local.status = await bot(tab, 'status').innerText()
@@ -3393,7 +3396,7 @@ async function deniedStorage(page, run, savedBot) {
     const covering = tab.getByTestId('menu-save-notice')
     assert.equal(await covering.getByRole('alert').innerText(), local.warning)
     await shot(tab, run, 'menu-warning')
-    await settled()
+    await settled(tab)
     await button(covering, 'Ouvrir Bot').tap()
     await status.waitFor()
     // Nobody may wait for a training that has crashed under a sheet.
@@ -3462,7 +3465,7 @@ async function refusedStorage(page, run, savedBot) {
         assert.equal(await play.count(), 0)
         await tab.reload()
         await offered()
-        await settled()
+        await settled(tab)
         await press(play)
         await action(tab).and(tab.locator(':focus')).waitFor()
       }

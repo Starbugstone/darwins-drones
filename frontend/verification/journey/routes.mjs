@@ -292,7 +292,7 @@ export async function repeatSeed(page, fr) {
   await deck(page)
   await page.getByTestId('fix-setup').press('Enter')
   await input.and(page.locator(':focus')).waitFor()
-  await settled()
+  await settled(page)
   await revertDraft(page, input, seed)
   assert(await action.isEnabled())
   const revert = control(page, 'revert')

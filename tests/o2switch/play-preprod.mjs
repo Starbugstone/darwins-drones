@@ -130,7 +130,7 @@ async function profile(name, check) {
   }
   async function launch(deck, label) {
     checkRequests()
-    await settled()
+    await settled(page)
     const button = page.getByRole('button', { name: label, exact: true })
     let worker
     page.once('worker', thread => { worker = thread })

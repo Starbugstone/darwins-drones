@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { fileURLToPath } from 'node:url'
 import { defineConfig, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
@@ -51,4 +52,5 @@ export default defineConfig(({ mode }) => ({
     outDir: mode === 'offline' ? 'dist-offline' : 'dist',
     modulePreload: false,
   },
+  test: { setupFiles: './src/testFrames.ts' },
 }))

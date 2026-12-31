@@ -146,6 +146,8 @@ const progress = computed(() => Math.min(total.value, completed.value + measured
 const layout = () => session.active || session.canStart || slot.value === 'blocked' || asks.value && session.available
   ? [session.active || slot.value, session.phase, offered.value, offerComparison.value, interrupted.value].join() : ''
 const settled = useSettled(layout), sure = useSurelySettled(layout), ready = () => session.active ? settled() : sure()
+// Compare can be pressed as soon as a level ends. The others may still be off then, until the last save is done.
+const compared = useSettled(() => 'compare ' + offerComparison.value)
 /** Whether a press may start a level. After one that came too early the button blinks, so the player knows to press again. */
 function starts(event: Event) {
   const now = sure()
@@ -272,7 +274,7 @@ watch(() => session.phase, async phase => {
         <!-- A press that comes too soon leaves the focus where it was. A key held down presses again and again, whatever button has the focus by then. -->
         <div ref="actions" class="actions" @mousedown="ready() || $event.preventDefault()" @keydown.enter="$event.repeat && $event.preventDefault()">
           <button v-if="interrupted" ref="resume" class="launch" type="button" data-testid="dock-resume" @click="starts($event) && emit('recover')"><Icon name="play" />{{ t.continue }}</button>
-          <button v-if="offerComparison" type="button" :class="interrupted ? 'quiet' : 'launch'" @click="emit('compare')">
+          <button v-if="offerComparison" type="button" :class="interrupted ? 'quiet' : 'launch'" @click="compared() && emit('compare')">
             <Icon name="play" />{{ t.compare }}
           </button>
           <StartFix v-if="!session.active" :lang :nameless :pending-setup :invalid-rewards @name="emit('fixName')" @setup="emit('fixSetup')" @rewards="emit('fixRewards')" />
