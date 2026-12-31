@@ -135,7 +135,7 @@ healthy() {
 player() { on_host sh -c 'cd "$1" && shift && exec php -d display_errors=stderr "$@"' _ "$root/current" "$PWD/tests/o2switch/player.php" "$1" "$host_address" "${@:2}"; }
 comes_back() { player sign-in "${account[@]}" || fail "$1: the player can't sign in"; }
 mailbox="$work/mail.pem.box"
-emails_to() { mail_arrives; grep -ac "^To: $1" "$mailbox" || true; }
+emails_to() { mail_arrives || return; grep -ac "^To: $1" "$mailbox" || true; }
 # sign_up NAME: the array NAME gets the address and the password.
 sign_up() {
   local -n them=$1
@@ -235,7 +235,7 @@ fill_in "$settings" MAIL_HOST localhost
 fill_in "$settings" MAIL_PASSWORD "$mail_password"
 sign_up account
 on_host env -C "$root/current" php bin/console app:work > /dev/null 2>&1 || true # The oldest server has no such command.
-rm -f "$root/shared/server/job" # Any other server notes that it ran. Here only the control files count, and these don't start it.
+rm -f "$root/shared/server/job" # A newer server notes that it ran. Here only the control files count, and these don't start it.
 mail_arrives || fail 'an email did not arrive'
 player confirm "${account[@]}" "$mailbox" || fail 'nobody could confirm the address'
 fill_in "$settings" ACCOUNTS_ENABLED 0
@@ -354,7 +354,7 @@ said '"status": "failed"'
 said 'The server part failed while changing the database' # It tries once more, so the owner sees why.
 comes_back 'after a failed change'
 sign_up another
-for _ in {1..50}; do [[ $(emails_to "${another[0]}") == 0 ]] || break; sleep 0.2; done
+for _ in {1..50}; do arrived=$(emails_to "${another[0]}") || fail 'an email did not arrive'; [[ "$arrived" == 0 ]] || break; sleep 0.2; done
 player confirm "${another[@]}" "$mailbox" || fail 'the job must go on after a failed release'
 rm "$work/server/migrations/Version20991231000000.php"
 migration 20991231000001 'CREATE TABLE IF NOT EXISTS later (id INT PRIMARY KEY)' 'ALTER TABLE player ADD COLUMN IF NOT EXISTS later INT DEFAULT NULL'
@@ -391,7 +391,7 @@ wait "$jobs"
 done_with 'the job runs during releases, a failed one and two rollbacks, and sends each email once'
 
 # The Terminal closes while a release is being built. Nothing tries that one again by itself.
-# Until now, the oldest server is online, and it knows neither emails nor the job.
+# Until now, the first server is online. An old one knows neither emails nor the job.
 before=$(online)
 # shellcheck disable=SC2016 # The host's shell expands these.
 on_host sh -c 'echo $$ > "$1" && shift && exec "$@"' _ "$work/pid.txt" "$php_of_host" "$root/control/deploy.php" "$root/control/config.json" retry > /dev/null 2>&1 & closed=$!
@@ -414,7 +414,7 @@ sign_up patient
 ship 'While a job hangs' "$archive"
 cron & polls=$!
 for _ in {1..300}; do [[ "$(online)" == "$before" ]] || break; sleep 0.2; done
-for _ in {1..50}; do [[ $(emails_to "${patient[0]}") == 0 ]] || break; sleep 0.2; done
+for _ in {1..50}; do arrived=$(emails_to "${patient[0]}") || fail 'an email did not arrive'; [[ "$arrived" == 0 ]] || break; sleep 0.2; done
 for _ in {1..20}; do [[ $(tail -n 1 "$root/logs/cron.log") != Deployed* ]] || break; sleep 0.5; done
 healthy 'a release while a job hangs'
 must rollback "$before"
