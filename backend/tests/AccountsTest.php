@@ -320,6 +320,21 @@ final class AccountsTest extends TestCase
         self::assertEqualsCanonicalizing([$email, "$name+0@$host", "$name+a.b+c@$host"], self::database()->fetchFirstColumn('SELECT email FROM sign_up WHERE email LIKE ?', ["$name%"]));
     }
 
+    /** Gmail has two names and ignores dots. For others, a dot can lead to another mailbox. */
+    public function testDotsAreIgnoredOnlyForGmail(): void
+    {
+        $name = 'pilot'.bin2hex(random_bytes(8));
+        $dotted = static fn (int $at): string => substr_replace($name, '.', $at, 0);
+        foreach (["$name@gmail.com", $dotted(1).'@gmail.com', $dotted(3).'@googlemail.com', "$name+1@googlemail.com", $dotted(2).'@gmail.com'] as $email) {
+            self::assertSame('202', (new Browser())->signUp(['email' => $email])->outcome());
+        }
+        self::assertEqualsCanonicalizing(["$name@gmail.com", $dotted(1).'@gmail.com', $dotted(3).'@googlemail.com'], self::signUpsOf("$name%mailcom"));
+        foreach ([1, 2, 3, 4] as $at) {
+            (new Browser())->signUp(['email' => $dotted($at).'@example.test']);
+        }
+        self::assertCount(4, self::signUpsOf("$name@exampletest"));
+    }
+
     /** One visitor can have a whole /64 network of IPv6 addresses. */
     public function testAnIpv6NetworkCountsAsOneVisitor(): void
     {
@@ -451,6 +466,12 @@ final class AccountsTest extends TestCase
         } finally {
             $_ENV = $before;
         }
+    }
+
+    /** @return list<string> the addresses that look like this without their dots */
+    private static function signUpsOf(string $withoutDots): array
+    {
+        return self::database()->fetchFirstColumn("SELECT email FROM sign_up WHERE REPLACE(email, '.', '') LIKE ?", [$withoutDots]);
     }
 
     private static function database(): Connection

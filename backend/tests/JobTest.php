@@ -139,6 +139,7 @@ final class JobTest extends OnAHost
     public function testALockedTableHoldsTheJobForTenSeconds(): void
     {
         $other = self::database();
+        $other->exec('SET SESSION wait_timeout = 20'); // Then the lock goes, so a job without a limit fails here.
         $other->exec('LOCK TABLES upgrades.sign_up WRITE');
         $start = microtime(true);
         self::assertSame([1, 'The database gives no answer, or not the right one. app:check says more.'], self::console('one', 'app:work'));

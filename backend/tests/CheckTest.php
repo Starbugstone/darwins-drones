@@ -112,12 +112,14 @@ final class CheckTest extends TestCase
     }
 
     /** Every email would wait without end, and the sign-in alone looks right. */
-    public function testAMailServerThatRefusesTheSenderIsNotReady(): void
+    #[TestWith(['sender 550'])]
+    #[TestWith(['late sender 550'])]
+    public function testAMailServerThatRefusesTheSenderIsNotReady(string $mode): void
     {
-        self::$server->behave('sender 550');
+        self::$server->behave($mode);
         [$exit, $text] = self::check(self::$mail);
         self::assertSame(1, $exit);
-        self::assertStringContainsString("Mail: NOT READY. The mail server accepts the sign-in, but no email from MAIL_FROM. Its error has the number 550.\n", $text);
+        self::assertStringContainsString("Mail: NOT READY. The mail server accepts the sign-in, but no email from MAIL_FROM. Its error has the number 550. MAIL_FROM has to be a mailbox that exists.\n", $text);
         self::assertSame([], self::$server->emails());
     }
 

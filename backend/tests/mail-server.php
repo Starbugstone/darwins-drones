@@ -7,7 +7,9 @@
  *   another sign-in     it offers one that Symfony doesn't know
  *   454                 it refuses the sign-in with this number
  *   sender 550          it refuses emails from this account with this number
- *   recipient 550       it refuses every address with this number
+ *   late sender 550     the same, but it says so only at the recipient, as Exim does
+ *   recipient 550       it refuses every address but the sender's own with this number
+ *   recipient ?         it refuses every address with 550, and closes the connection if it's asked for the sender's own
  *   break at DATA       it closes the connection instead of an answer to this command. MAIL and RCPT work too.
  *   hang at DATA        it gives this command no answer
  *   content 451         it takes the whole email, then refuses it with this number
@@ -24,7 +26,7 @@ while (true) {
         continue; // It didn't trust the certificate.
     }
     $mode = is_file("$certificate.mode") ? file_get_contents("$certificate.mode") : '';
-    [$refuses, $code] = preg_match('/^(sign-in|sender|recipient|content) (\d{3})$/', ctype_digit($mode) ? "sign-in $mode" : $mode, $words) ? [$words[1], $words[2]] : ['', ''];
+    [$refuses, $code] = preg_match('/^(sign-in|sender|late sender|recipient|content) (\d{3})$/', ctype_digit($mode) ? "sign-in $mode" : $mode, $words) ? [$words[1], $words[2]] : ['', ''];
     'late break' === $mode && sleep(2);
     @fwrite($visitor, "220 mail\r\n");
     while ($line = @fgets($visitor)) {
@@ -32,7 +34,8 @@ while (true) {
         if ("hang at $command" === $mode) {
             fgets($visitor); // Until the other side gives up.
         }
-        if (\in_array($mode, ["hang at $command", "break at $command"], true)) {
+        'MAIL' === $command && $own = str_replace('FROM', 'TO', $rest);
+        if (\in_array($mode, ["hang at $command", "break at $command"], true) || 'recipient ?' === $mode && 'RCPT' === $command && $own === $rest) {
             break;
         }
         @fwrite($visitor, match ($command) {
@@ -44,7 +47,11 @@ while (true) {
             'AUTH' => 'sign-in' === $refuses || 'another sign-in' === $mode ? "$code $user can't sign in now\r\n" : ($rest === 'PLAIN '.base64_encode("$user\0$user\0$password") ? "235 ok\r\n" : "535 $user has another password\r\n"),
             'MAIL' => 'sender' === $refuses ? "$code not from $rest\r\n" : "250 ok\r\n",
             'RSET', 'NOOP' => "250 ok\r\n",
-            'RCPT' => 'recipient' === $refuses ? "$code no $rest here\r\n" : "250 ok\r\n",
+            'RCPT' => match (true) {
+                'late sender' === $refuses, 'recipient' === $refuses && $own !== $rest => "$code no $rest here\r\n",
+                'recipient ?' === $mode => "550 no $rest here\r\n",
+                default => "250 ok\r\n",
+            },
             'DATA' => "354 go on\r\n",
             'QUIT' => "221 bye\r\n",
             default => "500 unexpected\r\n",

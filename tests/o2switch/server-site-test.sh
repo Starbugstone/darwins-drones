@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The server from CI to a visitor, on a host that exists only for this test: the real publisher, installer
-# and controller, then Apache with PHP, MariaDB and a mail server, and at the end LiteSpeed. The first part follows the
+# and controller, then Apache with PHP, MariaDB and Exim, and at the end LiteSpeed. The first part follows the
 # owner's lists in docs/deployment.md, step by step. The rest is what can go wrong afterwards.
 # Both switches are on here. Nothing leaves this computer.
 # Usage: server-site-test.sh SERVER_TAR     (from scripts/build-server.sh)
@@ -216,7 +216,7 @@ done_with 'server on and retry publish the server, and the game stays the same'
 fill_in "$settings" ACCOUNTS_ENABLED 1
 for name in MAIL_FROM MAIL_USER; do fill_in "$settings" "$name" server@example.test; done
 mail_password=$(random)
-start_mail server@example.test "$mail_password"
+start_exim server@example.test "$mail_password"
 fill_in "$settings" MAIL_HOST localhost
 fill_in "$settings" MAIL_PASSWORD "$mail_password"
 sign_up account
@@ -276,6 +276,14 @@ said 'Mail: ok.'
 said ' Ready.'
 comes_back 'the new control files'
 sign_up newcomer
+# A typing mistake that shows only when an email names its recipient.
+fill_in "$settings" MAIL_FROM sever@example.test
+refuses 'The mail server accepts the sign-in, but no email from MAIL_FROM. Its error has the number 550.' server check
+cron
+grep -q 'Z No email can leave. The mail server takes none from MAIL_FROM. Its error has the number 550.$' "$root/logs/job.log" || { cat "$root/logs/job.log"; fail 'the log must name the setting'; }
+[[ $(emails_to "${newcomer[0]}") == 0 && $(host_sql "$database" -e 'SELECT COUNT(*) FROM waiting_email') == 1 ]] || fail 'the email must wait for the right sender'
+fill_in "$settings" MAIL_FROM server@example.test
+rm "$root/logs/job.log"
 cron
 [[ $(emails_to "${newcomer[0]}") == 1 ]] || fail 'the job must send the email'
 player confirm "${newcomer[@]}" "$mailbox" || fail 'the link in the email must work'
@@ -334,6 +342,8 @@ done_with 'the job runs during releases, a failed one and two rollbacks, and sen
 
 # The mail server takes an email, and its answer never ends. Cron starts a release and this job together.
 must retry # The oldest server is online, and it knows neither emails nor the job.
+stop_exim
+start_mail server@example.test "$mail_password"
 before=$(online)
 echo -n drip > "$work/mail.pem.mode"
 sign_up patient

@@ -342,6 +342,7 @@ final class EmailsTest extends OnAHost
     #[TestWith(['break at MAIL', 0])]
     #[TestWith(['break at RCPT', 1])]
     #[TestWith(['break at DATA', 1])]
+    #[TestWith(['recipient ?', 1])]
     public function testAnEmailThatCannotHaveArrivedIsNotLost(string $mode, int $lost): void
     {
         $player = self::visitor();
@@ -357,6 +358,20 @@ final class EmailsTest extends OnAHost
         self::$server->behave();
         self::assertSame('', self::work());
         self::assertCount(1, self::emailsTo($player));
+    }
+
+    /** Each break ends a run. So a few addresses at which the connection breaks could hold up all new players. */
+    #[TestWith(['refusals'])]
+    #[TestWith(['unfinished'])]
+    public function testNewEmailsComeBeforeThoseThatFailed(string $failed): void
+    {
+        self::visitor()->signUp();
+        self::sql("UPDATE waiting_email SET $failed = 1, created_at = created_at - INTERVAL 1 MINUTE");
+        self::visitor()->signUp();
+        self::$server->behave('break at RCPT');
+        self::work(1);
+        self::assertSame(['refusals' => [1, 0], 'unfinished' => [0, 1]][$failed], self::waiting()[0], 'The old one was not tried.');
+        self::assertSame([1, 0], self::waiting()[1]);
     }
 
     /** Without this, the same player could get the same email every minute. */
@@ -437,6 +452,8 @@ final class EmailsTest extends OnAHost
     #[TestWith([[], 'no sign-in'])]
     #[TestWith([[], '454'])]
     #[TestWith([[], 'sender 550', 'The mail server takes none from MAIL_FROM. Its error has the number 550.'])]
+    #[TestWith([[], 'late sender 550', 'The mail server takes none from MAIL_FROM. Its error has the number 550.'])]
+    #[TestWith([[], 'late sender 451', 'The mail server takes none from MAIL_FROM. Its error has the number 451.'])]
     #[TestWith([[], 'sender 421', 'The mail server takes none from MAIL_FROM. Its error has the number 421.'])]
     public function testEmailsWaitWhileTheMailServerCannotBeUsed(array $settings, string $mode = '', string $why = 'The mail server gives no answer, or it refuses the sign-in. app:check says which.'): void
     {

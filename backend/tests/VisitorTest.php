@@ -42,7 +42,7 @@ final class VisitorTest extends TestCase
     #[DataProvider('hosts')]
     public function testItFindsAProxy(int $expected, string $says, array $visits, array $settings = []): void
     {
-        $command = proc_open(['php', 'bin/console', 'app:visitor'], [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes, __DIR__.'/..');
+        $command = proc_open(['timeout', '20', 'php', 'bin/console', 'app:visitor'], [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes, __DIR__.'/..');
         self::assertSame("1. Turn off Wi-Fi on your phone, so that it uses the mobile network.\n", fgets($pipes[1]));
         self::assertSame(1, preg_match('~^2\. Open this address there: http://localhost:8787(/api/health\?check=([0-9a-f]{8}))$~', trim(fgets($pipes[1])), $link));
         fgets($pipes[1]);

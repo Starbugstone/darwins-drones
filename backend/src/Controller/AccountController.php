@@ -67,8 +67,7 @@ final class AccountController
         }
         $lang = $input['lang'] ?? throw new ApiProblem(Problem::InvalidRequest);
         $this->refuseTooMany($visitors, Visitor::of($request));
-        // Most mailboxes also get what is sent to pip+anything@example.com.
-        $mailbox = preg_replace('/(?<=.)\+.*@/', '@', $email);
+        $mailbox = self::mailbox($email);
         // An error for the address would tell a stranger that somebody has just tried to sign up with it.
         $signUps->add($email, $password, $lang, keep: $this->count($hour, $mailbox)->isAccepted() && $this->count($day, $mailbox)->isAccepted());
 
@@ -118,6 +117,17 @@ final class AccountController
         }
 
         return true;
+    }
+
+    /**
+     * Only for counting. Most mailboxes also get what is sent to pip+anything@example.com, and Gmail has two names and
+     * ignores dots.
+     */
+    private static function mailbox(string $email): string
+    {
+        [$name, $host] = explode('@', preg_replace('/(?<=.)\+.*@/', '@', $email));
+
+        return \in_array($host, ['gmail.com', 'googlemail.com'], true) ? str_replace('.', '', $name).'@gmail.com' : "$name@$host";
     }
 
     /** The counts are kept in files. Those hold neither the visitor nor the address in plain text. */

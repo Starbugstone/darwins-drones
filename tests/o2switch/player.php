@@ -4,7 +4,7 @@
  *   php player.php sign-up HOST:PORT                      prints the email address and the password
  *   php player.php confirm HOST:PORT EMAIL PASSWORD BOX   opens the link in the player's newest email
  *   php player.php sign-in HOST:PORT EMAIL PASSWORD
- * BOX is the file in which mail-server.php keeps the emails.
+ * BOX is the file with all emails. Exim starts each with a line "From …", and mail-server.php ends each with a zero byte.
  */
 declare(strict_types=1);
 use App\Tests\Browser;
@@ -26,7 +26,7 @@ if ($action === 'confirm' && is_file('src/Command/ConfirmSignUpCommand.php')) {
     [$exit, $text] = Browser::command('app:sign-up:confirm', $browser->email);
     if ($exit !== 0) throw new RuntimeException($text);
 } elseif ($action === 'confirm') {
-    $emails = array_filter(explode("\0", file_get_contents($argv[5])), fn (string $email) => str_contains($email, "\r\nTo: $browser->email\r\n"));
+    $emails = array_filter(preg_split('/\0|^From /m', file_get_contents($argv[5])), fn (string $email) => str_contains($email, "\r\nTo: $browser->email\r\n"));
     if (!preg_match('~^https://preprod\.darwins-drones\.starbugstone\.com/#/confirm/(\S+)\r$~m', quoted_printable_decode((string) end($emails)), $link)) throw new RuntimeException('No email with a link has arrived.');
     $reply = $browser->confirmLink($link[1]);
     if ($reply->status !== 200) throw new RuntimeException('Confirming gave '.$reply->outcome().'.');

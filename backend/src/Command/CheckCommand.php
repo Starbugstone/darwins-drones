@@ -147,14 +147,13 @@ final class CheckCommand
         }
         $account = $this->mail->connection();
         try {
-            $account->start();
             $account->trySender($this->mail->sender()->getAddress());
             $account->stop();
         } catch (TransportExceptionInterface $failure) {
             $code = $failure->getCode();
 
             return [false, [match (true) {
-                $code >= 400 && MailConnection::SENDER === $account->step() => "The mail server accepts the sign-in, but no email from MAIL_FROM. Its error has the number $code.",
+                $code >= 400 && null !== $account->step() => "The mail server accepts the sign-in, but no email from MAIL_FROM. Its error has the number $code. MAIL_FROM has to be a mailbox that exists.",
                 535 === $code => 'The mail server refuses MAIL_USER or MAIL_PASSWORD.',
                 MailConnection::OFFERS_NO_SIGN_IN === $code => 'The mail server offers no sign-in, so nobody tried the password. Check MAIL_HOST and MAIL_PORT.',
                 // From 500 on, waiting doesn't help. Symfony uses 504 itself if it knows none of the server's ways to sign in.

@@ -76,7 +76,7 @@ Every error has the form `{"error": {"code", "message"}}`. Choose what to tell t
 **No answer tells whether an email address has an account.** Keep it that way when you change this part.
 
 - A sign-up waits in its own table until its address is confirmed. After a day it can't be confirmed anymore, and `app:work` deletes it. The server never looks up the address when someone signs up, so the answer and the time it takes are the same for every address.
-- After too many sign-ups for one address, the answer stays the same, but the server keeps none. An error would tell that somebody has just tried that address. `pip+1@example.com` counts as `pip@example.com`, because both reach the same mailbox.
+- After too many sign-ups for one address, the answer stays the same, but the server keeps none. An error would tell that somebody has just tried that address. `pip+1@example.com` counts as `pip@example.com`, because both reach the same mailbox. At Gmail, dots don't count either.
 - An address can have several sign-ups, because anyone can type someone else's. Each keeps its own password. Confirming one must never let in the person who made another. So a link works only with the password of its own sign-up. Otherwise a stranger could sign up with someone's address, and the owner's click in the email would open the account with the stranger's password.
 - Signing in with an unconfirmed address gives the same answer as a wrong password, and takes as long.
 
@@ -86,7 +86,7 @@ Every error has the form `{"error": {"code", "message"}}`. Choose what to tell t
 | Sign-in attempts | 5 a minute for one email address and visitor, 25 a minute for one visitor |
 | Sign-ups | 5 an hour for one visitor. For one mailbox, 3 an hour and 10 a day are kept. |
 | Links | 25 tries a minute for one visitor, 5 passwords a minute for one link |
-| Emails | `EMAILS_PER_HOUR` for the whole site, 50 if it isn't set. Sign-ups can use four fifths of them. In some hours a third more can leave, so set at most half of what the host allows. |
+| Emails | `EMAILS_PER_HOUR` for the whole site, 50 if it isn't set. Sign-ups can use four fifths of them. It isn't strict: at 50, almost 80 can leave within some hours. So set at most half of what the host allows. |
 | Session | Ends when the browser closes, or 12 hours after its last use |
 
 A visitor is one IPv4 address, or one /64 network of IPv6 addresses. The counts go on after a new release.
@@ -114,14 +114,14 @@ These parts are missing, so accounts must stay off on a host: a forgotten passwo
 - **The site's own address comes from the name of its folder**, as in [target.php](../scripts/o2switch/target.php). Never take the host name of a request, because its sender chooses it. Any other place needs `SITE_URL`.
 - **The last fifth of an hour's emails is for players who have an account**, such as for a new password. Otherwise false sign-ups could keep them out. Nothing uses it yet.
 - **A stranger can use up the ten emails that a mailbox gets in a day.** Its owner then gets no link until the next day. Without that limit, the stranger could fill the mailbox instead.
-- **About eight visitors with working addresses can use up an hour's emails for sign-ups.** New players then wait for theirs until the next hour.
+- **About eight visitors can use up an hour's emails for sign-ups.** New players then wait for theirs until the next hour. The addresses often needn't even work, because many mail servers take an email first and send it back later.
 
 No failure repeats an email without end:
 
 | What happened | What the server does |
 | --- | --- |
 | It can't connect, or the mail server refuses the sign-in or `MAIL_FROM` | Every email waits. That costs none of them a try. |
-| The mail server refuses the recipient for good, with a number from 500 on | It deletes the email. |
+| The mail server refuses the recipient for good, with a number from 500 on | It deletes the email, but only if the mail server takes emails from `MAIL_FROM`. Many look at the sender only once they know a recipient. |
 | It refuses this email in another way, or the connection breaks before it has all of it. So the email hasn't arrived. | It tries again after 1, 5, 30 and 120 minutes, then deletes the email. |
 | The connection or the command stops at the end of the email, so it may have arrived | It sends the email once more, after ten minutes at the earliest. Never a third time. The `Message-ID` stays the same, so a mailbox can tell. |
 

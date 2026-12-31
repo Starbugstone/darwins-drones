@@ -47,7 +47,8 @@ final class Outbox
     public function sendWaiting(): ?string
     {
         $this->change('DELETE App\Entity\WaitingEmail e WHERE e.unfinished >= :most AND e.nextTryAt <= :now', ['most' => self::UNFINISHED_AT_MOST, 'now' => self::in(0)]);
-        $emails = $this->entities->createQuery('SELECT e, s FROM App\Entity\WaitingEmail e JOIN e.signUp s WHERE e.kind = :kind AND e.nextTryAt <= :now ORDER BY e.createdAt')
+        // The new ones come first. Otherwise a few addresses at which the connection breaks would hold up everybody.
+        $emails = $this->entities->createQuery('SELECT e, s, e.refusals + e.unfinished AS HIDDEN tries FROM App\Entity\WaitingEmail e JOIN e.signUp s WHERE e.kind = :kind AND e.nextTryAt <= :now ORDER BY tries, e.createdAt')
             ->setMaxResults(100)->setParameters(['kind' => WaitingEmail::SIGN_UP, 'now' => self::in(0)])->getResult();
         if (!$emails) {
             return null;
@@ -84,12 +85,23 @@ final class Outbox
                 continue;
             } catch (TransportExceptionInterface $failure) {
                 $step = $connection->step();
-                $number = $failure->getCode() >= 400 ? $failure->getCode() : null; // Null if the connection broke.
+                $number = self::number($failure);
                 if (null === $step || MailConnection::SENDER === $step) {
                     // The mail server doesn't know yet for whom this email is, so any other would have failed too.
                     $this->putBack($email);
 
-                    return $step && $number ? "No email can leave. The mail server takes none from MAIL_FROM. Its error has the number $number." : self::NO_CONNECTION;
+                    return $step && $number ? self::noSender($number) : self::NO_CONNECTION;
+                }
+                if (MailConnection::RECIPIENT === $step && $number) {
+                    // Maybe it means the sender. Then every other email would be refused too, and none may be deleted.
+                    try {
+                        $connection->trySender($this->account->sender()->getAddress());
+                    } catch (TransportExceptionInterface $failure) {
+                        $other = self::number($failure);
+                        $other ? $this->putBack($email) : $this->tryLater($email);
+
+                        return $other ? self::noSender($other) : self::BROKEN;
+                    }
                 }
                 if (MailConnection::END === $step && !$number) {
                     $limit->consume(); // It may have arrived.
@@ -112,6 +124,17 @@ final class Outbox
         $connection->stop();
 
         return null === $refused ? null : "The mail server refused an email. Its error has the number $refused.";
+    }
+
+    /** @return ?int the mail server's own number, or null if the connection broke */
+    private static function number(TransportExceptionInterface $failure): ?int
+    {
+        return $failure->getCode() >= 400 ? $failure->getCode() : null;
+    }
+
+    private static function noSender(int $number): string
+    {
+        return "No email can leave. The mail server takes none from MAIL_FROM. Its error has the number $number.";
     }
 
     private function address(Email $letter, WaitingEmail $email): Email
