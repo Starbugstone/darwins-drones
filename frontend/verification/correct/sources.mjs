@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export const root = fileURLToPath(new URL('../../../', import.meta.url))
-const outputs = new Set(['.git', 'node_modules', 'target', 'generated', 'dist', 'dist-offline'])
+const outputs = new Set(['.git', 'node_modules', 'target', 'generated', 'dist', 'dist-offline', 'vendor', 'var'])
 
 // Walk the files instead of asking Git, so an exported source tree gets the same checks.
 function* walk(folder) {

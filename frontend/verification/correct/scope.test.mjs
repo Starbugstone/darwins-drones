@@ -22,7 +22,7 @@ const asked = {
   'docs/project-brief.md#player-experience': ['frontend', 'arcade', 'presentation-preview', 'workshop-preview', '/', '/workshop'],
   'docs/implementation-baseline.md#accounts-and-access': ['profile-preview', '/profile'],
   'docs/project-brief.md#observation-and-replay': ['replay-preview', '/bot', '/bot/record'],
-  'docs/implementation-baseline.md#stack-and-repository-layout': ['engine', 'arcade-tests', 'preview-checks'],
+  'docs/implementation-baseline.md#stack-and-repository-layout': ['engine', 'backend', 'arcade-tests', 'preview-checks'],
   'docs/first-experiment.md#phase-01-browser-and-node-comparison': ['tools'],
   'docs/deployment.md#what-reaches-the-host': ['site', 'scripts', 'tests', 'local-arcade'],
   'docs/project-brief.md#character-art-and-animation-approved-backlog': ['arcade-source'],

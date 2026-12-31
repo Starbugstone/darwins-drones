@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Runs the server on this computer only. See README.md.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+# Each checkout gets its own containers and database.
+project="dd-server-$(pwd -P | sha256sum | cut -c1-8)"
+secrets=.local.env
+
+secret() { od -An -N24 -tx1 /dev/urandom | tr -d ' \n'; }
+compose() { docker compose --env-file "$secrets" -p "$project" "$@"; }
+
+case "${1:-}" in
+  up)
+    if [[ ! -f "$secrets" ]]; then
+      (umask 077; printf 'DB_PASSWORD=%s\nAPP_SECRET=%s\n' "$(secret)" "$(secret)" > "$secrets")
+    fi
+    compose up --build --detach --wait
+    echo "Server: http://$(compose port api 80)/api/health"
+    ;;
+  stop)
+    [[ -f "$secrets" ]] || { echo 'Nothing to stop.'; exit; }
+    compose stop
+    echo 'Stopped. The database is kept. Start again with bin/local up.'
+    ;;
+  wipe)
+    [[ -f "$secrets" ]] || { echo 'Nothing to wipe.'; exit; }
+    [[ "${2:-}" == --yes ]] || { echo 'This deletes the local database. Run bin/local wipe --yes to continue.' >&2; exit 2; }
+    compose down --volumes --rmi local
+    rm -- "$secrets"
+    ;;
+  test)
+    shift
+    # On the host, public/.htaccess replaces the static site's rules. It may only add to them.
+    diff ../site/.htaccess <(sed '/^# Server\. /,/^$/d' public/.htaccess) >&2 \
+      || { echo 'Copy the change in site/.htaccess to backend/public/.htaccess.' >&2; exit 1; }
+    # Tests never reuse the developer's containers, secrets or port.
+    nonce=$(secret)
+    project+="-test-${nonce:0:24}"
+    secrets=/dev/null
+    unset SERVER_PORT
+    export DB_PASSWORD APP_SECRET
+    DB_PASSWORD=$(secret) APP_SECRET=$(secret)
+    test_compose() { compose -f compose.yaml -f compose.test.yaml "$@"; }
+    run() { test_compose exec -T -u www-data api "$@"; }
+    trap 'test_compose down --volumes --rmi local' EXIT
+    test_compose up --build --detach --wait
+    run php bin/console lint:container
+    run php vendor/bin/phpunit "$@" || { run sh -c 'cat var/error.log || true' | tail -n 40 >&2; exit 1; }
+    # The visitor only got a plain error. The cause must be in the private log.
+    test_compose exec -T offline grep -q 'Connection refused' var/error.log || { echo 'The server did not log why it had no database.' >&2; exit 1; }
+    ;;
+  *)
+    echo 'Usage: bin/local up | stop | wipe --yes | test [PHPUnit options]' >&2
+    exit 2
+    ;;
+esac

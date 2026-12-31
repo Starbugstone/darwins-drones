@@ -1,0 +1,24 @@
+# Start this through bin/local, which supplies the project name and secrets.
+services:
+  db:
+    image: mariadb:10.11
+    environment:
+      MARIADB_RANDOM_ROOT_PASSWORD: '1'
+      MARIADB_DATABASE: drones
+      MARIADB_USER: drones
+      MARIADB_PASSWORD: ${DB_PASSWORD:?Use bin/local}
+    volumes: [db:/var/lib/mysql]
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 2s
+      retries: 60
+  api:
+    build: .
+    environment:
+      APP_SECRET: ${APP_SECRET:?Use bin/local}
+      DATABASE_URL: mysql://drones:${DB_PASSWORD}@db/drones
+    ports: ['127.0.0.1:${SERVER_PORT:-8787}:80']
+    depends_on:
+      db: { condition: service_healthy }
+volumes:
+  db:
