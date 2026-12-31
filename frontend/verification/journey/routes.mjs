@@ -109,7 +109,7 @@ export function observeRoutes(offsets) {
             generation, seed, early: course(early.tape), latest: course(latest.tape),
             checkpointBytes: data.checkpoint?.byteLength, moments: frames.length,
             outcomes: [early, latest].map(({ finished, hp, ms, progress }) => ({ finished, hp, ms, progress })),
-            tests: [earlyStats, latestStats].map(({ trials, completion }) => ({ trials, completion })),
+            tests: [earlyStats, latestStats],
             ending: ending(latest.tape.leadEvents, latest.ms, latest.hp),
             hits: firstHits(latest.tape.leadEvents),
             jets: jets(frames.map(frame => ({ ms: frame.t, powers: frame.jets ?? [] }))),

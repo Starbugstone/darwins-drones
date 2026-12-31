@@ -2899,6 +2899,10 @@ async function finalOutcomes(page, run) {
   return { scores: await history(page), ...replay, description: replay.description.replace(/ Screen \d\/\d\.$/, '') }
 }
 
+// The recordings of the last generation: its champion, then the winner of the final exam if she is another pilot.
+const lastRecordings = (page, generation) => page.evaluate(generation =>
+  window.journeyRoute.comparisons.filter(record => record.generation === generation), generation)
+
 async function loadedBot(page, expected) {
   assert.deepEqual(await checkpoint(page), expected)
   await replacementNotice(page, false, expected.scores.length === expected.rounds)
@@ -2985,6 +2989,8 @@ async function recover(page, run, first) {
     assert.deepEqual(scores.slice(0, priorScores.length), priorScores)
     assert.equal(await bot(restored, 'resume').count(), 0)
     run.recoveredOutcomes = await finalOutcomes(restored, run)
+    run.recoveredRecordings = await lastRecordings(restored, rounds)
+    assert([1, 2].includes(run.recoveredRecordings.length))
     await timeline(restored).press('End')
     const completed = rounds - priorScores.length
     run.resumedDetails = await runDetails(restored, run, {
@@ -3008,7 +3014,12 @@ async function recover(page, run, first) {
   await finished(page, run, job, true)
   await graphicsOff(page, run)
   run.controlOutcomes = await finalOutcomes(page, run)
-  assert.deepEqual(run.controlOutcomes, run.recoveredOutcomes)
+  // This tab can't save the last generation, so it stops before the final exam. Up to there both tabs must agree in full.
+  const [champion, ...examined] = run.recoveredRecordings
+  assert.deepEqual(await lastRecordings(page, rounds), [champion])
+  assert.deepEqual(run.controlOutcomes.scores, run.recoveredOutcomes.scores)
+  // The recovered tab shows another pilot only if she won the exam.
+  if (!examined.length) assert.deepEqual(run.controlOutcomes, run.recoveredOutcomes)
   // Only discard the stale test copy after comparing it with the saved one.
   const leave = dialog => {
     if (dialog.type() === 'beforeunload') return dialog.accept()
