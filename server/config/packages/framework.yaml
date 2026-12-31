@@ -11,7 +11,7 @@ framework:
         Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException: { log_level: info }
     validation: { email_validation_mode: html5 }
     csrf_protection: true
-    mailer: false # Nothing sends mail yet. CheckCommand only signs in.
+    mailer: false # MailAccount.php connects to the mail server by itself.
     # Otherwise each release would start all the limits below from zero. Two sites can share PHP's memory, so
     # each has its own name.
     cache: { prefix_seed: darwins-drones.%app.site% }
@@ -32,6 +32,10 @@ framework:
     lock: flock
     rate_limiter:
         sign_up_visitor: { policy: sliding_window, limit: 5, interval: '1 hour' }
-        sign_up_address: { policy: sliding_window, limit: 3, interval: '1 hour' }
+        sign_up_address_hour: { policy: sliding_window, limit: 3, interval: '1 hour' }
+        sign_up_address_day: { policy: sliding_window, limit: 10, interval: '1 day' }
+        link_visitor: { policy: fixed_window, limit: 25, interval: '1 minute' }
+        link_password: { policy: fixed_window, limit: 5, interval: '1 minute' }
+        emails: { policy: sliding_window, limit: '%env(int:EMAILS_PER_HOUR)%', interval: '1 hour' }
         sign_in_visitor: { policy: fixed_window, limit: 25, interval: '1 minute' }
         sign_in_address: { policy: fixed_window, limit: 5, interval: '1 minute' }
