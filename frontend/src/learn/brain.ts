@@ -43,5 +43,5 @@ export function flightOfThought(weights: ArrayLike<number>, inputs: readonly (re
   })
 }
 
-/** The power each jet is asked for. The up jet uses its answer. The others start above one half. */
-export const powers = ([up, ...sides]: readonly number[]) => [up!, ...sides.map(side => Math.max(0, 2 * side - 1))]
+/** The power that each jet is asked for. A jet stays off until its answer passes one half. */
+export const powers = (answers: readonly number[]) => answers.map(answer => Math.max(0, 2 * answer - 1))

@@ -7,6 +7,7 @@ import './study.node.mjs'
 import './ticks.node.mjs'
 import { chamberRanges, checkCourse, inspect, sameTrace, verifyCheckpoints } from './check.mjs'
 import { play } from './play.mjs'
+import { screenMs } from './route.mjs'
 
 function outline(step, gate = 50, length = 96) {
   const floor = Array.from({ length: length / step + 1 }, (_, i) => {
@@ -46,7 +47,7 @@ function generation(route) {
   const frame = { t: 0, x: 5, y: 5.25, a: 0, hp: 100, memory: Array(32).fill(0),
     rays: Array(22).fill([5, 5.25]), choices: [0, 0, 0, 0], jets: [0, 0, 0, 0] }
   const frames = [frame, { ...frame, t: 8, hp: 0, choices: [1, 0.25, 0, 0.5], jets: [0.1, 0.025, 0, 0.05] }]
-  const room = route ? { ...outline(4, 64, 128), screenWidth: 64, timeLimitMs: 12000, finish: 123,
+  const room = route ? { ...outline(4, 64, 128), screenWidth: 64, timeLimitMs: 2 * screenMs, finish: 123,
     checkpoints: [{ x: 64, window: bands.gateWindow }] } : outline(8)
   const tape = { ...room, ...bands, frames }
   const early = { finished: false, checkpoint: false, progress: 0, hp: 0, ms: 8, tape }

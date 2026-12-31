@@ -93,7 +93,7 @@ interface Course {
   height: number
   /** One screen spans 64 units on a scrolling course. */
   screenWidth?: number
-  /** Total flight budget, 6,000 ms times the number of screens. */
+  /** Total flight budget, 9,000 ms times the number of screens. */
   timeLimitMs?: number
   /** One gate per screen boundary, excluding the finish. The first also sets gate and gateWindow. */
   checkpoints?: Array<{ x: number, window?: [lowY: number, highY: number] }>

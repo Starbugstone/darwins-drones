@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
+import { firstBrainMark } from '../../src/bot-store/firstBrain.ts'
 import { oldestThatFlies } from '../../src/bot-store/guest.ts'
+import { longestFrames, longestMs } from '../../src/brain-data/comparison.ts'
 import { dimensions, layout } from '../../src/brain-data/shape.ts'
 import { copy } from '../../src/inspector/copy.ts'
 import { labels } from '../../src/setup/labels.ts'
 import { flightRadius } from '../../src/stage/hitbox.ts'
 import { makeCamera } from '../../src/stage/replay.ts'
+import { screenMs } from '../parity/route.mjs'
 import { read } from './sources.mjs'
 
 // The game uses these values. Read them from Rust so a check needs no Wasm build.
@@ -53,6 +56,31 @@ describe('values copied from the engine', () => {
       .toBe(engine(checkpoint, /\bconst VERSION: u8 = (\d+);/g))
   })
 
+  it('the guide and the browser checks give the flight time of the engine', () => {
+    const route = 'engine/experiment/src/game/route.rs'
+    const seconds = engine(route, /\bconst SECONDS_PER_SCREEN: u32 = (\d+);/g)
+    expect(screenMs, `Give the time from ${route} in frontend/verification/parity/route.mjs.`).toBe(seconds * 1000)
+    const rows = [...read('docs/training/levels.md').matchAll(/^\| \d[^|]*\| (\d) \| \d \| (\d+) seconds \|$/gm)]
+    expect(rows.map(([, screens, limit]) => [Number(screens), Number(limit)]),
+      `Give ${seconds} seconds per screen in the table of docs/training/levels.md.`).toEqual([2, 3, 4, 5, 6].map(n => [n, n * seconds]))
+  })
+
+  it('frontend/src/brain-data/comparison.ts accepts the longest flight of the engine', () => {
+    const route = 'engine/experiment/src/game/route.rs', game = 'engine/experiment/src/game.rs'
+    const seconds = engine(route, /\bconst SECONDS_PER_SCREEN: u32 = (\d+);/g) * engine(route, /\bconst MAX_SCREENS: usize = (\d+);/g)
+    const frames = engine(game, /\bconst FRAME_TICKS: u32 = TICKS_PER_SECOND \/ (\d+);/g)
+    expect([longestMs, longestFrames], `Give the longest flight from ${route}, or the page refuses it as damaged.`)
+      .toEqual([seconds * 1000, seconds * frames + 1])
+  })
+
+  it('frontend/src/bot-store/firstBrain.ts finds the first brain that the engine wrote', () => {
+    const checkpoint = 'engine/experiment/src/checkpoint.rs'
+    const mark = read(checkpoint).match(/\bconst FIRST_MARK: &\[u8; 4\] = b"(..)\\xff\\xff";/)
+    expect(mark, `Expected FIRST_MARK in ${checkpoint}. Update the pattern if the code moved.`).not.toBeNull()
+    expect(firstBrainMark, `Give FIRST_MARK from ${checkpoint}, or a full browser drops the training with the copy.`)
+      .toEqual([...Buffer.from(mark[1]), 255, 255])
+  })
+
   it.each(['en', 'fr'])('the %s reward text gives the checkpoint points', lang => {
     const score = 'engine/experiment/src/score.rs'
     const points = engine(score, /\bweights\.checkpoint \* ([\d.]+) \*/g)
@@ -60,7 +88,7 @@ describe('values copied from the engine', () => {
       `Give the checkpoint points from ${score} in frontend/src/setup/labels.ts.`).toBe(String(points))
   })
 
-  it.each([['en', /\boff up to ([\d.]+)/], ['fr', /éteints jusqu’à ([\d,]+)/]])('the %s jet text gives the answer that starts a side jet', (lang, limit) => {
+  it.each([['en', /\boff up to ([\d.]+)/], ['fr', /éteint jusqu’à ([\d,]+)/]])('the %s jet text gives the answer that starts a jet', (lang, limit) => {
     const motion = 'engine/experiment/src/game/motion.rs'
     const slope = engine(motion, /\bchoice: f32\| \(([\d.]+) \* choice - 1\.0\)\.max\(0\.0\)/g)
     expect(Number(copy[lang].about.output.match(limit)?.[1].replace(',', '.')),

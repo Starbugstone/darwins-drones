@@ -637,7 +637,7 @@ export async function controlsFit(page, run, state, largeText) {
       timelines++
     }
     if (found.small && await page.locator('.legend').count()) {
-      for (const { hidden, arrow } of await page.evaluate(resultsInView, run.fr ? 'encore en vol à la fin' : 'still flying at the end')) {
+      for (const { hidden, arrow } of await page.evaluate(resultsInView, run.fr ? 'rediffusion plus courte' : 'the replay is shorter')) {
         if (hidden && !arrow) problems.push(place + hidden + ' results are out of sight, and no arrow says so')
         if (hidden && !extra && width >= 360) problems.push(place + hidden + ' results are out of sight at the normal text size')
       }
@@ -666,7 +666,7 @@ export async function controlsFit(page, run, state, largeText) {
         for (const size of beside) {
           const { place } = await check(size, text + ' beside the panel')
           if (state !== 'comparison') continue
-          const [without, noted] = await page.evaluate(caveHeights, 'still flying at the end')
+          const [without, noted] = await page.evaluate(caveHeights, 'the replay is shorter')
           if (Math.abs(without - noted) > .6) problems.push(place + 'the note takes ' + (without - noted) + ' px from the cave')
         }
         await resize(page, viewport)

@@ -11,6 +11,9 @@ pub(super) const SCREEN_WIDTH: u32 = 64;
 const WIDTH: f32 = SCREEN_WIDTH as f32;
 const SPANS: usize = 16;
 const MAX_SCREENS: usize = 6;
+// Without gravity or drag a careful flight takes its time. Six seconds cut
+// most trained flights short on Fully random.
+const SECONDS_PER_SCREEN: u32 = 9;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -78,7 +81,7 @@ impl Scroll {
     }
 
     pub fn timeout_ticks(&self) -> u32 {
-        (self.extra_windows.len() + 2) as u32 * 6 * TICKS_PER_SECOND
+        (self.extra_windows.len() + 2) as u32 * SECONDS_PER_SCREEN * TICKS_PER_SECOND
     }
 }
 

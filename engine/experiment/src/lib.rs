@@ -164,6 +164,8 @@ pub struct Session {
     shown: Vec<Shown>,
     early: Option<Assessment>,
     prior: Option<Pilot>,
+    /// The champion of this bot's very first generation. Only a later level carries it.
+    first: Option<Pilot>,
 }
 
 impl Session {
@@ -185,6 +187,7 @@ impl Session {
             shown: Vec::new(),
             early: None,
             prior: None,
+            first: None,
             config,
         }
     }

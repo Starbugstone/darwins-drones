@@ -46,20 +46,20 @@ describe('text', () => {
 
 it('thinks as the engine does, with the notes carried through the whole flight', () => {
   const thoughts = flightOfThought(sample.weights, sample.inputs)
-  // The engine recorded this answer after the last of the 98 decisions. The sample rounds the inputs.
+  // The engine recorded this answer after the last decision of the flight. The sample rounds the inputs.
   thoughts.at(-1)!.answers.forEach((answer, i) => expect(answer).toBeCloseTo(data.lastAnswers[i]!, 3))
   // One decision takes 1/30 of a second.
   expect(Math.ceil(sample.flight.ms * 30 / 1000)).toBe(thoughts.length)
 })
 
-it('asks the up jet for its answer and starts the other jets above one half', () => {
-  expect(powers([.3, .5, .75, .2])).toEqual([.3, 0, .5, 0])
+it('starts every jet above one half', () => {
+  expect(powers([.75, .5, 1, .2])).toEqual([.5, 0, 1, 0])
 })
 
 const run = (changes: Partial<Run> = {}): Run => ({
   finished: true, checkpoint: true, progress: 1, hp: 100, ms: 3258, ...changes,
   tape: {
-    length: 128, height: 44, gate: 64, finish: 120, finishWindow: [10, 20], checkpoints: [{ x: 64, window: [10, 20] }], timeLimitMs: 12_000,
+    length: 128, height: 44, gate: 64, finish: 120, finishWindow: [10, 20], checkpoints: [{ x: 64, window: [10, 20] }], timeLimitMs: 18_000,
     roof: [[0, 40], [128, 40]], floor: [[0, 4], [128, 4]],
     frames: [0, changes.ms ?? 3258].map(t => ({
       t, x: t / 40, y: 20, a: 0, hp: changes.hp ?? 100, memory: new Array(32).fill(0), choices: [0, 0, 0, 0], jets: [0, 0, 0, 0],
@@ -70,10 +70,10 @@ const run = (changes: Partial<Run> = {}): Run => ({
 const stats = (completion: number) => ({ trials: 8, completion, progress: .9, meanHp: 80, medianMs: completion ? 3000 : null })
 function replay(changes: Partial<Replay> = {}): Replay {
   const { frames: _, ...course } = run().tape
-  const crowd = (generation: number) => ({ ...course, generation, tracks: [[[0, 1, 9, 0, 100], [4000, 120, 15, 0, 60]], [[0, 1, 9, 0, 100], [12_000, 40, 15, 0, 60]], [[0, 1, 9, 0, 100], [900, 40, 15, 0, 0]]] })
+  const crowd = (generation: number) => ({ ...course, generation, tracks: [[[0, 1, 9, 0, 100], [4000, 120, 15, 0, 60]], [[0, 1, 9, 0, 100], [18_000, 40, 15, 0, 60]], [[0, 1, 9, 0, 100], [900, 40, 15, 0, 0]]] })
   return {
     generation: 4, inputs: sample.inputs, first: crowd(1), current: crowd(4), ...changes,
-    comparison: { seed: 1, early: run({ finished: false, progress: .996, ms: 12_000 }), latest: run(), earlyStats: stats(1), latestStats: stats(.75) },
+    comparison: { seed: 1, early: run({ finished: false, progress: .996, ms: 18_000 }), latest: run(), earlyStats: stats(1), latestStats: stats(.75) },
   }
 }
 const champion = (kind?: 'first' | 'previous', earlier = sample.weights) => ({
@@ -81,6 +81,11 @@ const champion = (kind?: 'first' | 'previous', earlier = sample.weights) => ({
   reference: kind && { kind, weights: earlier, sigma: .1 },
 }) as unknown as Champion
 const history = [{ generation: 1, summary: { completion: 3 / 48 } }, { generation: 2, summary: { completion: 6 / 48 } }] as Snapshot[]
+
+// A later level that still has the bot's very first champion, with a flight and results of her own.
+const firstWeights = Array.from(sample.weights, (value, i) => i < 700 ? value : value + 1)
+const veteran = { ...champion('previous'), first: { weights: firstWeights, sigma: .1 } } as Champion
+const firstChampion = { run: run({ finished: false, progress: .31, hp: 0, ms: 1200 }), stats: stats(.125) }
 
 describe('a saved bot', () => {
   it('accepts only a replay of the same champion', () => {
@@ -93,6 +98,13 @@ describe('a saved bot', () => {
     expect(read({ first: undefined })).toBeUndefined()
     expect(read({}, champion('previous'))).toBeUndefined()
     expect(read({ first: undefined }, champion('previous'))).toBeDefined()
+    // The first champion's numbers and her flight come together or not at all.
+    expect(read({ first: undefined, firstChampion }, veteran)).toBeDefined()
+    expect(read({ first: undefined }, veteran)).toBeUndefined()
+    expect(read({ first: undefined, firstChampion: null }, veteran)).toBeUndefined()
+    expect(read({ first: undefined, firstChampion: { ...firstChampion, stats: undefined } }, veteran)).toBeUndefined()
+    expect(read({ first: undefined, firstChampion }, champion('previous'))).toBeUndefined()
+    expect(read({ firstChampion })).toBeUndefined()
   })
 
   it('counts only flights that ended at the finish', () => {
@@ -118,9 +130,20 @@ describe('a saved bot', () => {
     expect(training).toContain('this picture shows Sample Pip’s')
   })
 
+  it.each(['en', 'fr'] as const)('compares today with the very first brain after later levels (%s)', async lang => {
+    const lesson = makeLesson(veteran, replay({ first: undefined, firstChampion }), history)
+    expect(lesson.earlier).toMatchObject({ kind: 'first', tests: 1, flight: { finished: false, progress: .31, ms: 1200 } })
+    expect(lesson.earlier!.weights).toBe(firstWeights)
+    const text = copy[lang].brains
+    const html = plain(await show(Brains, { lesson, lang }))
+    for (const shown of [text.firstLevel, text.todayLater(4), text.family.first, text.shared.first('700')]) expect(html).toContain(shown)
+    // Generation 1 here would read as generation 1 of this level.
+    for (const hidden of [text.before.first, text.before.previous, text.shared.previous('700')]) expect(html).not.toContain(hidden)
+  })
+
   it('explains a flight that went past a checkpoint or the finish', async () => {
     const past = (passedCheckpoints: number, x: number) => {
-      const early = run({ finished: false, checkpoint: passedCheckpoints === 1, passedCheckpoints, progress: .46, ms: 12_000 })
+      const early = run({ finished: false, checkpoint: passedCheckpoints === 1, passedCheckpoints, progress: .46, ms: 18_000 })
       early.tape.frames.at(-1)!.x = x
       return ends(early)
     }

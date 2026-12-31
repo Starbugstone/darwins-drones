@@ -34,9 +34,9 @@ Rust advances the game at 120 ticks per game second. The [neural network](neural
 
 ## How a plan becomes a cave
 
-New [training courses](levels.md) use generator 4. Each screen adds 64 game units to one continuous cave, 44 units high. The engine places a checkpoint at each join and the finish five units before the end. A two-screen cave has one checkpoint at 64, a finish at 123 and a 12-second limit. Each extra screen adds six game seconds.
+New [training courses](levels.md) use generator 4. Each screen adds 64 game units to one continuous cave, 44 units high. The engine places a checkpoint at each join and the finish five units before the end. A two-screen cave has one checkpoint at 64, a finish at 123 and an 18-second limit. Each extra screen adds nine game seconds.
 
-All caves use motion v6. Single rooms keep an older corner rule: rounding can stop a slide when Pip touches the [same slope twice](results.md#why-native-rust-counted-one-more-finish). In scrolling caves, a corner stop requires two faces whose contact normals point against each other, with a negative dot product. Pip stops only if the second correction would push her back into the first face. The correction costs no extra HP.
+All caves use motion v7. Single rooms keep an older corner rule: rounding can stop a slide when Pip touches the [same slope twice](results.md#why-native-rust-counted-one-more-finish). In scrolling caves, a corner stop requires two faces whose contact normals point against each other, with a negative dot product. Pip stops only if the second correction would push her back into the first face. The correction costs no extra HP.
 
 The default **Open chamber** varies the heights of the lit bands. The bot's centre must cross every checkpoint in order from left to right, then the finish, with HP left and before time runs out. Rust calculates the crossing height between game ticks. Both edges count. After a miss, the bot must approach again from the left. Progress tracks the best valid fraction of the distance from launch to finish.
 
@@ -95,7 +95,7 @@ In [four runs from the same save](results.md#does-drawing-fewer-pilots-change-tr
 
 **Compare** remains available at zero once the game has a recording. The final generation always includes a comparison.
 
-The worker sends one cave outline per group. Each track holds time, position, lean, HP and the power of the four jets, including the last pose even after an early crash. On scrolling courses, poses are at most 200 ms apart, with up to 181 per track. Single rooms keep up to 100. Comparison recordings keep 15 frames per game second plus the final pose and include sensor rays, network memory, Pip's four answers and the power each jet gave.
+The worker sends one cave outline per group. Each track holds time, position, lean, HP and the power of the four jets, including the last pose even after an early crash. On scrolling courses, poses are at most 200 ms apart, with up to 271 per track. Single rooms keep up to 100. Comparison recordings keep 15 frames per game second plus the final pose and include sensor rays, network memory, Pip's four answers and the power each jet gave.
 
 On scrolling courses, the engine also records events for the first pilot in the group and the latest champion. It checks every game tick for progress, checkpoints, lost HP, and the ending. An event can therefore fall between two recorded poses. Each impact carries the HP left at that tick, plus Pip's position and angle after contact. The portrait never shows an earlier HP value, and the replay draws her against the wall when she hits it. These events drive [Pip's portrait and sound](pip-reactions.md). They carry no points, and checkpoints omit them.
 

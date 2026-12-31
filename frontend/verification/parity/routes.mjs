@@ -179,6 +179,6 @@ export async function verifyRoutes(compare, plan, examples) {
   assert(cases.find(c => c.style === 'custom').minGap < starterGap, 'hard custom route no narrower than starter')
   const legacySeeds = await continueLegacy(compare, plan)
   const continuation = await verifyContinuation(compare, plan, chamberSave)
-  return { generator: 4, motion: 6, rewards: 6, visible, cases, variantSeed: 4730,
+  return { generator: 4, motion: 7, rewards: 6, visible, cases, variantSeed: 4730,
     styles: ['starter', ...styles], starter: probe.receipt, starterGap, legacySeeds, continuation }
 }

@@ -46,7 +46,11 @@ const nearest = computed(() => {
 })
 const near = computed(() => nearest.value === undefined ? t.value.far : t.value.near(t.value.where[Math.round(lookAngle(nearest.value)! / 45) % 8]!))
 const seconds = computed(() => t.value.seconds((at.value / 30).toLocaleString(props.lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })))
-const now = computed(() => near.value + ' ' + t.value.strongest(jets[props.lang][strongest.value]!, percent.value.format(power.value[strongest.value]!)))
+const now = computed(() => {
+  const most = power.value[strongest.value]!
+  // A push that reads as 0% is no push.
+  return near.value + ' ' + (most < .005 ? t.value.drifts : t.value.strongest(jets[props.lang][strongest.value]!, percent.value.format(most)))
+})
 // While the flight plays, the row's text would change 15 times a second. Keep the last one to read.
 const told = ref('')
 watch([row, () => props.lang, () => playing.value ? undefined : thought.value], () => {
