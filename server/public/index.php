@@ -13,6 +13,7 @@ ini_set('zend.exception_ignore_args', '1'); // An argument can be a password.
 // a day. The time in doctrine.yaml is only for the connection. Commands wait longer, because a migration may take a while.
 // Only the driver mysqlnd knows this setting, so app:check warns about any other.
 ini_set('mysqlnd.net_read_timeout', '5');
+ini_set('serialize_precision', '-1'); // With the 17 of some hosts, JSON has 8.3000000000000007 for 8.3, and Fields keeps that back.
 date_default_timezone_set('UTC'); // A month of the challenge ends at midnight UTC, wherever the host is.
 header_remove('X-Powered-By');
 

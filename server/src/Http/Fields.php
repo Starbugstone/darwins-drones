@@ -7,12 +7,16 @@ namespace App\Http;
  *
  * A field is a pattern that its whole text must match, a set of further fields, or a list. For a list, the one key is how
  * many parts it may have, and its value is what each part may be: [20 => ['name' => '[a-z]{1,9}']]. Write [0-9] in a
- * pattern, because \d also matches the digits of other scripts. Numbers can't pass yet. The first release that needs one
- * has to say here which values it may have.
+ * pattern, because \d also matches the digits of other scripts.
+ *
+ * A pattern that starts with NUMBER lets numbers pass, and only those. It must match the number as JSON writes it. So
+ * 'number [0-9]{1,3}(?:\.[0-9])?' also keeps back a time that is finer than a tenth of a second.
  * Any field may be missing or null. A route that can't do without one has to check that itself.
  */
 final class Fields
 {
+    public const NUMBER = 'number ';
+
     /**
      * What doesn't fit the list, or null.
      *
@@ -24,6 +28,10 @@ final class Fields
             return null;
         }
         if (\is_string($allowed)) {
+            if (str_starts_with($allowed, self::NUMBER)) {
+                // Anything else has quotes, brackets or letters in JSON.
+                [$value, $allowed] = [json_encode($value), substr($allowed, \strlen(self::NUMBER))];
+            }
             // With u, text that isn't valid UTF-8 never fits.
             return \is_string($value) && preg_match('~^(?:'.$allowed.')$~Du', $value) ? null : "$name has an unlisted value";
         }
