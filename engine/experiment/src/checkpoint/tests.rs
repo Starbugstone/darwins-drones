@@ -35,6 +35,7 @@ fn reload(run: &Session) -> Session {
     let mut restored = Session::resume(&saved).unwrap();
     assert!(restored.parents == run.parents);
     assert!(restored.prior == run.prior);
+    assert!(restored.first == run.first);
     assert!(restored.archive.champions == run.archive.champions);
     assert!(restored.archive.initial == run.archive.initial);
     assert_eq!(restored.caves.training, run.caves.training);
@@ -559,9 +560,27 @@ fn records_start(bytes: &[u8]) -> usize {
     7 + usize::from(u16::from_le_bytes([bytes[5], bytes[6]]))
 }
 
+fn has_first(bytes: &[u8]) -> bool {
+    bytes.len() > FIRST_BYTES && bytes[bytes.len() - FIRST_BYTES..].starts_with(FIRST_MARK)
+}
+
+// The complete save, as the browser stores it when it has no room for more.
+fn without_first(bytes: &[u8]) -> &[u8] {
+    assert!(has_first(bytes));
+    &bytes[..bytes.len() - FIRST_BYTES]
+}
+
 fn reseal(bytes: &mut [u8]) {
-    let (body, sum) = bytes.split_at_mut(bytes.len() - 4);
-    sum.copy_from_slice(&checksum(body).to_le_bytes());
+    let end = bytes.len();
+    let save = if has_first(bytes) {
+        end - FIRST_BYTES
+    } else {
+        end
+    };
+    for end in [save, end] {
+        let (body, sum) = bytes[..end].split_at_mut(end - 4);
+        sum.copy_from_slice(&checksum(body).to_le_bytes());
+    }
 }
 
 // Keep the checksum valid so these cases exercise the compatibility checks.
@@ -590,7 +609,7 @@ fn reject_all(bytes: &[u8], message: &str) {
 }
 
 #[test]
-fn v4_container_with_generator_3_and_first_generation_match_the_frozen_vector() {
+fn v5_container_with_generator_3_and_first_generation_match_the_frozen_vector() {
     // All candidates tie, so their weights follow the original SplitMix64
     // draws. A separate program worked these bytes out from the format alone.
     // It also reproduces the vectors frozen for the two earlier containers.
@@ -609,7 +628,7 @@ fn v4_container_with_generator_3_and_first_generation_match_the_frozen_vector() 
         "4607182418800017408,4607182418800017408,4607182418800017408]}",
     );
     assert_eq!(saved.len(), 428_600);
-    assert_eq!(&saved[..7], b"PIPS\x04\xed\x01");
+    assert_eq!(&saved[..7], b"PIPS\x05\xed\x01");
     assert_eq!(&saved[7..500], header.as_bytes());
     let (records, sum) = saved[500..].split_last_chunk::<4>().unwrap();
     assert_eq!(
@@ -617,7 +636,7 @@ fn v4_container_with_generator_3_and_first_generation_match_the_frozen_vector() 
         &[0x8f, 0xc2, 0xf5, 0x3d, 0x59, 0x27, 0x2d, 0x3e, 0xb7, 0xc6, 0x73, 0xbe]
     );
     assert_eq!(checksum(records), 0xd13b_b604);
-    assert_eq!(u32::from_le_bytes(*sum), 0xafb2_469b);
+    assert_eq!(u32::from_le_bytes(*sum), 0x9348_fb02);
     assert!(Session::resume(&saved).unwrap().checkpoint().unwrap() == saved);
 }
 
@@ -656,14 +675,14 @@ fn saves_of_both_earlier_brains_are_refused_in_rooms_and_routes() {
             before[4] = version;
             before.truncate(records + 16 * 4 * (parameters + 1) + 4);
             reseal(&mut before);
-            let refusal = format!("unsupported Pip checkpoint version {version}, expected 4");
+            let refusal = format!("unsupported Pip checkpoint version {version}, expected 5");
             reject_all(&before, &refusal);
         }
     }
 }
 
 #[test]
-fn v4_saves_require_generator_4_only_for_routes() {
+fn v5_saves_require_generator_4_only_for_routes() {
     let mut config = plan("random", 10);
     let mut original = Session::new(&config.to_string(), 9).unwrap();
     original.advance_with(16, play);
@@ -679,7 +698,7 @@ fn v4_saves_require_generator_4_only_for_routes() {
     assert!(expected.get("route").is_none());
     expected["rules"]["generator"] = json!(4);
     expected["route"] = config["route"].clone();
-    assert_eq!(&saved[..5], b"PIPS\x04");
+    assert_eq!(&saved[..5], b"PIPS\x05");
     assert_eq!(header(&saved), expected);
     // With identical synthetic trials only the header and checksum change.
     assert!(
@@ -778,8 +797,10 @@ fn six_screen_custom_checkpoint_stays_bounded_through_validation() {
     }
     let saved = full.checkpoint().unwrap();
     assert!(records_start(&saved) <= 7 + MAX_HEADER);
-    // Sixteen ranks, the first champion and sixteen frozen initial pilots.
-    assert_eq!(saved.len(), records_start(&saved) + 33 * PILOT_BYTES + 4);
+    // Sixteen ranks, this level's first champion and sixteen frozen initial pilots.
+    // The bot's very first champion follows the complete save.
+    let level = records_start(&saved) + 33 * PILOT_BYTES + 4;
+    assert_eq!(saved.len(), level + FIRST_BYTES);
     let mut resumed = reload(&full);
     let timeout = |net: &Network, seed, style: &str, record| {
         let mut trial = play(net, seed, style, record);
@@ -818,11 +839,11 @@ fn all_readers_reject_incompatible_versions_rules_and_same_length_layouts() {
     });
     old[4] = 1;
     reseal(&mut old);
-    reject_all(&old, "version 1, expected 4");
+    reject_all(&old, "version 1, expected 5");
     let mut future = saved.clone();
-    future[4] = 5;
+    future[4] = 6;
     reseal(&mut future);
-    reject_all(&future, "version 5, expected 4");
+    reject_all(&future, "version 6, expected 5");
 
     let other_build = edit_header(&saved, |h| h["build"] = json!("dd-experiment@0.2.0"));
     reject_all(&other_build, "incompatible Pip checkpoint build");
@@ -933,7 +954,7 @@ fn continuation_validates_the_old_archive_but_only_uses_ranked_parents() {
     // One older champion and sixteen frozen initial pilots, all borrowed.
     let read = Checkpoint::read(&saved).unwrap();
     assert_eq!(read.archive.len(), 17 * PILOT_BYTES);
-    let end = saved.len() - 4;
+    let end = without_first(&saved).len() - 4;
     let last = end - 4;
     let mut changed = saved.clone();
     changed[last..end].copy_from_slice(&f32::NAN.to_le_bytes());
@@ -954,6 +975,119 @@ fn continuation_validates_the_old_archive_but_only_uses_ranked_parents() {
         assert_eq!(a.advance_with(16, play), b.advance_with(16, play));
         assert!(a.checkpoint().unwrap() == b.checkpoint().unwrap());
     }
+}
+
+fn kept(bytes: &[u8]) -> Option<Pilot> {
+    let saved = Checkpoint::read(bytes).unwrap();
+    saved.kept_first.map(|r| read_pilots(r).next().unwrap())
+}
+
+#[test]
+fn every_later_level_keeps_the_very_first_champion() {
+    // A room, then a level that still holds its initial group, then one that doesn't.
+    for stop in [1, 2, 11] {
+        let mut run = Session::new(&plan("gentle", 11).to_string(), 77).unwrap();
+        run.advance_with(16, play);
+        let first = run.parents[0].clone();
+        for _ in 1..stop {
+            run.advance_with(16, play);
+        }
+        let mut saved = run.checkpoint().unwrap();
+        assert!(!has_first(&saved) && run.first.is_none());
+        for (level, generations) in [(1, 10), (2, 1), (3, 12)] {
+            run = Session::continue_on(
+                &saved,
+                &plan("chamber", generations).to_string(),
+                77 + level,
+            )
+            .unwrap();
+            assert!(run.prior.as_ref() != Some(&first) || (stop, level) == (1, 1));
+            for _ in 0..generations.min(2) {
+                run.advance_with(16, play);
+                saved = run.checkpoint().unwrap();
+                assert!(kept(&saved).as_ref() == Some(&first));
+                run = reload(&run);
+                assert!(run.checkpoint().unwrap() == saved);
+            }
+            let report: Value =
+                serde_json::from_str(&Session::inspect_champion(&saved).unwrap()).unwrap();
+            check_parameters(&report["first"], &first);
+            assert_eq!(report["reference"]["kind"], "previous");
+        }
+    }
+}
+
+#[test]
+fn a_save_without_its_first_champion_still_trains_and_never_names_another() {
+    let config = plan("gentle", 3).to_string();
+    let mut run = Session::new(&config, 77).unwrap();
+    run.advance_with(16, play);
+    let mut run = Session::continue_on(&run.checkpoint().unwrap(), &config, 78).unwrap();
+    run.advance_with(16, play);
+    let full = run.checkpoint().unwrap();
+    let small = without_first(&full);
+    assert_eq!(full.len() - small.len(), 26_764);
+    let mut restored = Session::resume(small).unwrap();
+    assert!(restored.first.is_none());
+    assert!(restored.checkpoint().unwrap() == small);
+    // The copy never changes what training does.
+    assert_eq!(restored.advance_with(16, play), run.advance_with(16, play));
+    assert!(restored.checkpoint().unwrap() == without_first(&run.checkpoint().unwrap()));
+    let report: Value = serde_json::from_str(&Session::inspect_champion(small).unwrap()).unwrap();
+    assert!(report.get("first").is_none());
+    // A later level can't guess her, so it leaves her out too.
+    let mut next = Session::continue_on(small, &config, 79).unwrap();
+    assert!(next.first.is_none());
+    next.advance_with(16, play);
+    assert!(!has_first(&next.checkpoint().unwrap()));
+}
+
+#[test]
+fn refuses_a_damaged_foreign_or_misplaced_first_champion() {
+    let config = plan("gentle", 3).to_string();
+    let mut run = Session::new(&config, 77).unwrap();
+    run.advance_with(16, play);
+    let fresh = run.checkpoint().unwrap();
+    let later = |seed| {
+        let mut run = Session::continue_on(&fresh, &config, seed).unwrap();
+        run.advance_with(16, play);
+        run.checkpoint().unwrap()
+    };
+    let good = later(78);
+    let start = without_first(&good).len();
+    for end in [start + 1, start + 4, start + PILOT_BYTES, good.len() - 1] {
+        reject_all(&good[..end], "trailing bytes");
+    }
+    let mut longer = good.clone();
+    longer.push(0);
+    reject_all(&longer, "trailing bytes");
+    for (offset, reason) in [
+        (start - 1, "checksum mismatch"),
+        (start, "trailing bytes"),
+        (start + 4, "checksum mismatch"),
+        (good.len() - 5, "checksum mismatch"),
+        (good.len() - 1, "checksum mismatch"),
+    ] {
+        let mut bad = good.clone();
+        bad[offset] ^= 0xff;
+        reject_all(&bad, reason);
+    }
+    // Sealed correctly, but no pilot can hold these values.
+    for (offset, value) in [(0, 0.31), (4, f32::NAN), (PILOT_BYTES - 4, f32::MAX)] {
+        let mut bad = good.clone();
+        let at = start + 4 + offset;
+        bad[at..at + 4].copy_from_slice(&value.to_le_bytes());
+        reseal(&mut bad);
+        reject_all(&bad, "out of range");
+    }
+    // The end of another save, and an end on a first level, which has its own first champion.
+    let mut mixed = without_first(&later(79)).to_vec();
+    mixed.extend(&good[start..]);
+    reject_all(&mixed, "checksum mismatch");
+    let mut extra = fresh.clone();
+    extra.extend(&good[start..]);
+    reseal(&mut extra);
+    reject_all(&extra, "trailing bytes");
 }
 
 #[test]

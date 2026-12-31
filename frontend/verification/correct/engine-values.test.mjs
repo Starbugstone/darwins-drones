@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { firstBrainMark } from '../../src/bot-store/firstBrain.ts'
 import { oldestThatFlies } from '../../src/bot-store/guest.ts'
 import { dimensions, layout } from '../../src/brain-data/shape.ts'
 import { copy } from '../../src/inspector/copy.ts'
@@ -61,6 +62,14 @@ describe('values copied from the engine', () => {
     const rows = [...read('docs/training/levels.md').matchAll(/^\| \d[^|]*\| (\d) \| \d \| (\d+) seconds \|$/gm)]
     expect(rows.map(([, screens, limit]) => [Number(screens), Number(limit)]),
       `Give ${seconds} seconds per screen in the table of docs/training/levels.md.`).toEqual([2, 3, 4, 5, 6].map(n => [n, n * seconds]))
+  })
+
+  it('frontend/src/bot-store/firstBrain.ts finds the first brain that the engine wrote', () => {
+    const checkpoint = 'engine/experiment/src/checkpoint.rs'
+    const mark = read(checkpoint).match(/\bconst FIRST_MARK: &\[u8; 4\] = b"(..)\\xff\\xff";/)
+    expect(mark, `Expected FIRST_MARK in ${checkpoint}. Update the pattern if the code moved.`).not.toBeNull()
+    expect(firstBrainMark, `Give FIRST_MARK from ${checkpoint}, or a full browser drops the training with the copy.`)
+      .toEqual([...Buffer.from(mark[1]), 255, 255])
   })
 
   it.each(['en', 'fr'])('the %s reward text gives the checkpoint points', lang => {

@@ -82,6 +82,11 @@ const champion = (kind?: 'first' | 'previous', earlier = sample.weights) => ({
 }) as unknown as Champion
 const history = [{ generation: 1, summary: { completion: 3 / 48 } }, { generation: 2, summary: { completion: 6 / 48 } }] as Snapshot[]
 
+// A later level that still has the bot's very first champion, with a flight and results of her own.
+const firstWeights = Array.from(sample.weights, (value, i) => i < 700 ? value : value + 1)
+const veteran = { ...champion('previous'), first: { weights: firstWeights, sigma: .1 } } as Champion
+const firstChampion = { run: run({ finished: false, progress: .31, hp: 0, ms: 1200 }), stats: stats(.125) }
+
 describe('a saved bot', () => {
   it('accepts only a replay of the same champion', () => {
     const read = (changes: object, of = champion('first')) => parseReplay(JSON.stringify({ ...replay(), ...changes }), of)
@@ -93,6 +98,13 @@ describe('a saved bot', () => {
     expect(read({ first: undefined })).toBeUndefined()
     expect(read({}, champion('previous'))).toBeUndefined()
     expect(read({ first: undefined }, champion('previous'))).toBeDefined()
+    // The first champion's numbers and her flight come together or not at all.
+    expect(read({ first: undefined, firstChampion }, veteran)).toBeDefined()
+    expect(read({ first: undefined }, veteran)).toBeUndefined()
+    expect(read({ first: undefined, firstChampion: null }, veteran)).toBeUndefined()
+    expect(read({ first: undefined, firstChampion: { ...firstChampion, stats: undefined } }, veteran)).toBeUndefined()
+    expect(read({ first: undefined, firstChampion }, champion('previous'))).toBeUndefined()
+    expect(read({ firstChampion })).toBeUndefined()
   })
 
   it('counts only flights that ended at the finish', () => {
@@ -116,6 +128,17 @@ describe('a saved bot', () => {
     expect(html).not.toMatch(/first (brain|champion)/i)
     const training = plain(await show(Evolution, { lesson, own: true, sample }))
     expect(training).toContain('this picture shows Sample Pip’s')
+  })
+
+  it.each(['en', 'fr'] as const)('compares today with the very first brain after later levels (%s)', async lang => {
+    const lesson = makeLesson(veteran, replay({ first: undefined, firstChampion }), history)
+    expect(lesson.earlier).toMatchObject({ kind: 'first', tests: 1, flight: { finished: false, progress: .31, ms: 1200 } })
+    expect(lesson.earlier!.weights).toBe(firstWeights)
+    const text = copy[lang].brains
+    const html = plain(await show(Brains, { lesson, lang }))
+    for (const shown of [text.firstLevel, text.todayLater(4), text.family.first, text.shared.first('700')]) expect(html).toContain(shown)
+    // Generation 1 here would read as generation 1 of this level.
+    for (const hidden of [text.before.first, text.before.previous, text.shared.previous('700')]) expect(html).not.toContain(hidden)
   })
 
   it('explains a flight that went past a checkpoint or the finish', async () => {

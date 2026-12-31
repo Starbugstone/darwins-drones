@@ -85,6 +85,22 @@ it('requires the correct comparison winner and rejects partial or invalid parame
   expect(parseChampion(JSON.stringify({ ...second, continued: true }), { ...bot, total: 3 })).toBeUndefined()
 })
 
+it('accepts the very first champion only in a later level, and only when she is complete', () => {
+  const { weights, sigma } = champion()
+  const first = { weights, sigma }
+  const later = { ...champion(), continued: true, reference: reference('previous') }
+  const bot = { ...save(), total: 5 }
+  expect(parseChampion(JSON.stringify(later), bot)?.first).toBeUndefined()
+  const result = parseChampion(JSON.stringify({ ...later, first }), bot)!
+  expect(result.first).toEqual(first)
+  expect([result.first, result.first!.weights].every(Object.isFrozen)).toBe(true)
+  for (const bad of [null, {}, { ...first, sigma: .1 }, { ...first, weights: weights.slice(1) }, { ...first, weights: [.1, ...weights.slice(1)] }]) {
+    expect(parseChampion(JSON.stringify({ ...later, first: bad }), bot)).toBeUndefined()
+  }
+  // A first level already compares with her.
+  expect(parseChampion(JSON.stringify({ ...champion(), first }), save())).toBeUndefined()
+})
+
 it('rejects a wrong rank, bot, training plan, layout, offset, count, or inexact weight', () => {
   const { blocks, weights } = champion()
   function replace<T>(items: T[], index: number, value: T) {

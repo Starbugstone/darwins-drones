@@ -41,8 +41,13 @@ function recorded(run: Run) {
     Array.isArray(frame.rays) && frame.rays.length === 22 && frame.rays.every(point))
 }
 
+/** One pilot's recorded flight, and her results in the eight test caves. */
+export function validFlown(run: Run, results: Stats) {
+  return stats(results) && recorded(run)
+}
+
 // A damaged or absent replay does not prevent reading the winning pilot's weights.
 export function validComparison(pair: Comparison) {
   return Number.isInteger(pair.seed) && between(pair.seed, 0, 0xffff_ffff) &&
-    stats(pair.earlyStats) && stats(pair.latestStats) && recorded(pair.early) && recorded(pair.latest)
+    validFlown(pair.early, pair.earlyStats) && validFlown(pair.latest, pair.latestStats)
 }

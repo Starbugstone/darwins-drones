@@ -19,6 +19,8 @@ export type Champion = Readonly<{
   blocks: readonly Block[]
   weights: readonly number[]
   reference?: Readonly<{ kind: 'first' | 'previous', weights: readonly number[], sigma: number }>
+  /** The bot's very first champion. Only a later level has her, and not if the browser ran out of room. */
+  first?: Readonly<{ weights: readonly number[], sigma: number }>
 }>
 
 function integer(n: number, min: number, max: number) {
@@ -73,6 +75,11 @@ export function parseChampion(json: string, bot: BotMeta): Champion | undefined 
     Object.freeze(data.reference.weights)
     Object.freeze(data.reference)
   } else if (data.reference !== undefined) return
+  if (data.first !== undefined) {
+    if (!data.continued || !data.first || !validPilot(data.first)) return
+    Object.freeze(data.first.weights)
+    Object.freeze(data.first)
+  }
   Object.freeze(data.weights)
   Object.freeze(data.dimensions)
   data.blocks.forEach(Object.freeze)

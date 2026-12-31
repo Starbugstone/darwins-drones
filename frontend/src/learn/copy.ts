@@ -34,7 +34,7 @@ const en = {
     say: 'My brain is real! It’s just very, very small.',
     text: [
       'Pip’s brain is a list of **6,688 numbers**. First, Pip senses the cave. Then her brain multiplies what she senses by those numbers and adds up the results. The answer tells each jet how hard to blow.',
-      'Nobody wrote a rule such as “if there is a rock, go up”. Rock blocks the radio, so Darwin can’t steer her. Pip has to fly by herself. Everything she can do is in those numbers, and training found them.',
+      'Nobody wrote a rule such as “if there is a rock, go up”. Nobody steers her either. Pip has to fly by herself. Everything she can do is in those numbers, and training found them.',
     ],
     soft: 'This kind of program is called a **neural network**, because nerve cells inspired it. It is much simpler than an animal’s brain. It doesn’t feel or want anything.',
     picture: 'Pip’s brain is one sheet of paper. Beside it stands a stack of paper as tall as eight Eiffel Towers.',
@@ -133,6 +133,7 @@ const en = {
       only: 'This is my very first brain. Let’s train it some more!', none: 'My first brain? You haven’t made it yet!',
     },
     before: { first: 'First brain, generation 1', previous: 'Champion of the last level' }, today: (g: number) => `Today, generation ${g}`,
+    firstLevel: 'First brain, from the first level', todayLater: (g: number) => `Today, generation ${g} of this level`,
     finish: ({ seconds, hp }: Ending) => `She reached the finish in ${seconds} s with ${hp} HP.`,
     crash: ({ share }: Ending) => `She ran out of HP after ${share} of the way.`,
     late: ({ share }: Ending) => `She ran out of time after ${share} of the way.`,
@@ -216,7 +217,7 @@ const fr: typeof en = {
     say: 'Mon cerveau est réel ! Il est juste très, très petit.',
     text: [
       'Le cerveau de Pip est une liste de **6 688 nombres**. D’abord, Pip perçoit la grotte. Ensuite, son cerveau multiplie ce qu’elle perçoit par ces nombres et additionne les résultats. La réponse dit à chaque propulseur avec quelle force souffler.',
-      'Personne n’a écrit de règle comme « s’il y a un rocher, monte ». La roche bloque la radio, donc Darwin ne peut pas la piloter. Pip doit voler toute seule. Tout ce qu’elle sait faire se trouve dans ces nombres, et l’entraînement les a trouvés.',
+      'Personne n’a écrit de règle comme « s’il y a un rocher, monte ». Personne ne la pilote non plus. Pip doit voler toute seule. Tout ce qu’elle sait faire se trouve dans ces nombres, et l’entraînement les a trouvés.',
     ],
     soft: 'Ce type de programme s’appelle un **réseau de neurones**, car les cellules nerveuses l’ont inspiré. Il est beaucoup plus simple que le cerveau d’un animal. Il ne ressent rien et ne veut rien.',
     picture: 'Le cerveau de Pip tient sur une feuille de papier. À côté se dresse une pile de papier aussi haute que huit tours Eiffel.',
@@ -315,6 +316,7 @@ const fr: typeof en = {
       only: 'Voici mon tout premier cerveau. Continuons à l’entraîner !', none: 'Mon premier cerveau ? Vous ne l’avez pas encore créé !',
     },
     before: { first: 'Premier cerveau, génération 1', previous: 'Championne du dernier niveau' }, today: g => `Aujourd’hui, génération ${g}`,
+    firstLevel: 'Premier cerveau, du premier niveau', todayLater: g => `Aujourd’hui, génération ${g} de ce niveau`,
     finish: ({ seconds, hp }) => `Elle a atteint l’arrivée en ${seconds} s avec ${hp} PV.`,
     crash: ({ share }) => `Elle n’avait plus de PV après ${share} du trajet.`,
     late: ({ share }) => `Elle n’avait plus de temps après ${share} du trajet.`,

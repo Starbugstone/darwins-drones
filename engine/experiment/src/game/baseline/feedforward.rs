@@ -355,7 +355,7 @@ fn version() -> Value {
     let mut session = fresh(CHAMBER_SEEDS[0], "chamber", 0);
     session.advance_recorded(POPULATION as u32, |_, _, _, _| Trial::default());
     let save = session.checkpoint().unwrap();
-    assert_eq!(&save[..5], b"PIPS\x04", "unknown save format");
+    assert_eq!(&save[..5], b"PIPS\x05", "unknown save format");
     let length = usize::from(u16::from_le_bytes([save[5], save[6]]));
     let header: Value = serde_json::from_slice(&save[7..][..length]).unwrap();
     assert!(single_room(&header), "not a generator 3 room: {header}");

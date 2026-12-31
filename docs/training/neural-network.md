@@ -180,7 +180,7 @@ If the layout matches, the loader checks the weights and wraps any error in `Loa
 
 ## Checkpoint compatibility
 
-Both `Session::resume` and `Session::continue_on` call `Checkpoint::read` in `engine/experiment/src/checkpoint.rs`. The reader requires format 4 and checks the saved build and game rules before it loads any pilots.
+Both `Session::resume` and `Session::continue_on` call `Checkpoint::read` in `engine/experiment/src/checkpoint.rs`. The reader requires format 5 and checks the saved build and game rules before it loads any pilots.
 
 | Saved field | Required value |
 | --- | --- |
@@ -197,7 +197,7 @@ Both `Session::resume` and `Session::continue_on` call `Checkpoint::read` in `en
 
 Single rooms and scrolling routes share every rule except the generator, which `rules_for` matches to the saved plan. A section count alone cannot identify the generator.
 
-A save from before the four jets uses format 1 or 2. A bot with 16 memory values uses format 3. The reader stops at that number, for example with `unsupported Pip checkpoint version 3, expected 4`. An older game stops at format 4 in the same way. No reader converts or changes an earlier save. A save with format 4 and any older rule fails with `incompatible Pip checkpoint rules`. Earlier games and drafts used motion and reward versions 1 to 5, so never use those numbers again.
+A save from before the four jets uses format 1 or 2. A bot with 16 memory values uses format 3. Format 4 has no [copy of the first brain](bot-memory.md#her-first-brain). The reader stops at that number, for example with `unsupported Pip checkpoint version 4, expected 5`. An older game stops at format 5 in the same way. No reader converts or changes an earlier save. A save with format 5 and any older rule fails with `incompatible Pip checkpoint rules`. Earlier games and drafts used motion and reward versions 1 to 5, so never use those numbers again.
 
 On continuation, the reader checks the original save against its own rules. A new scrolling plan can then inherit a single-room population. Both generators use the same input order and network layout.
 

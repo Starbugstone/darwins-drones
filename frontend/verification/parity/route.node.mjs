@@ -261,7 +261,7 @@ test('a resumed plan returns both saves and needs no continuation plan', () => {
   assert.deepEqual(result.checkpoints, [Uint8Array.of(1), Uint8Array.of(2)])
 })
 
-function save(header, marker = 0, format = 4) {
+function save(header, marker = 0, format = 5) {
   const json = Buffer.from(JSON.stringify(header))
   const prefix = Buffer.from('PIPS\x00\x00\x00')
   prefix[4] = format
