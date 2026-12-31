@@ -174,6 +174,18 @@ final class GateTest extends TestCase
         self::assertNotNull(Fields::misfit((object) ['player' => (object) ['id' => "\xe9"]], $fields));
     }
 
+    public function testANumberHasOnlyTheFormThatIsListed(): void
+    {
+        $fields = ['time' => 'number [0-9]{1,3}(?:\.[0-9])?', 'name' => '.{1,4}'];
+        foreach (['26.1', '26', '26.0', '0', '999.9', 'null'] as $fits) {
+            self::assertNull(Fields::misfit(json_decode("{\"time\":$fits}"), $fields), $fits);
+        }
+        foreach (['"26.1"', '26.12', '26.100001', '-1', '1000', '1e9', '1e-9', 'true', '[]', '{}', '[26.1]'] as $misfit) {
+            self::assertNotNull(Fields::misfit(json_decode("{\"time\":$misfit}"), $fields), $misfit);
+        }
+        self::assertNotNull(Fields::misfit(json_decode('{"name":26.1}'), $fields), 'A number is never taken for text.');
+    }
+
     public function testAListIsNoLongerThanItMayBeAndEachPartFits(): void
     {
         $fields = ['bots' => [2 => ['name' => '[A-Z][a-z]{1,8}']]];

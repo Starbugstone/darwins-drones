@@ -2,6 +2,7 @@
 
 namespace App\Account;
 
+use App\Challenge\Result;
 use App\Entity\Player;
 use App\Entity\SignUp;
 use App\Entity\WaitingEmail;
@@ -42,7 +43,33 @@ final class OwnData
                 'lang' => $email->lang,
                 'createdAt' => self::time($email->createdAt),
             ], $about(WaitingEmail::class, 'recipient')),
+            'attempts' => $this->attempts($player),
         ];
+    }
+
+    /** @return list<array<string, mixed>> the server's own notes about each attempt are left out, because they tell something about the cave */
+    private function attempts(Player $player): array
+    {
+        $attempts = $this->entities->createQuery('SELECT r.opensAt, a.sentAt, a.drone, a.brain, a.fingerprint, a.state, a.outcome, a.hp, a.gates, a.ticks, a.reached, a.verdict FROM App\Entity\Attempt a JOIN a.race r WHERE a.player = :player ORDER BY a.sentAt')
+            ->setParameter('player', $player->getId(), UuidType::NAME)->toIterable();
+        $shown = [];
+        foreach ($attempts as $attempt) {
+            $shown[] = [
+                'raceOpensAt' => self::time($attempt['opensAt']),
+                'sentAt' => self::time($attempt['sentAt']),
+                'drone' => $attempt['drone'],
+                'brain' => null === $attempt['brain'] ? null : base64_encode(stream_get_contents($attempt['brain'])),
+                'fingerprint' => $attempt['fingerprint'],
+                'state' => $attempt['state']->value,
+                // Nothing yet if it hasn't flown.
+                ...null === $attempt['outcome'] ? [] : [
+                    ...(new Result($attempt['outcome'], $attempt['hp'], $attempt['gates'], $attempt['ticks'], $attempt['reached']))->forPlayer(),
+                    'verdict' => $attempt['verdict']->value,
+                ],
+            ];
+        }
+
+        return $shown;
     }
 
     /**

@@ -1,6 +1,6 @@
 # The server
 
-Every official attempt at the [monthly challenge](../docs/monthly-championship.md) will run on this server. So far it has a health check, accounts, and a gate that every request and answer passes. It uses Symfony 7.4, PHP 8.3 and MariaDB 10.6 or newer.
+Every official attempt at the [monthly challenge](../docs/monthly-championship.md) will run on this server. So far it has a health check, accounts, a gate that every request and answer passes, and [the rules for entries](#the-monthly-challenge), which no request reaches yet. It uses Symfony 7.4, PHP 8.3 and MariaDB 10.6 or newer.
 
 **It runs on preprod since 31 December 2026, with accounts closed.** So only the health check answers there, and the game never calls the server. Each merge that changes this folder [sends the new server to that host](../docs/deployment.md#the-server-beside-the-game). Production has none.
 
@@ -37,10 +37,9 @@ The tests fail until you do all of this. They also send flight results to every 
 
 The gate says which fields may be there, not which ones must. Each route checks that it has what it needs.
 
-Release 6 has to widen the gate before a pilot can enter or a result can leave:
+**A number passes only in the form that its list gives**, such as `number [0-9]{1,3}(?:\.[0-9])?` for the time at a gate. So a finer time can't leave by mistake. A list says how long it may be.
 
-- Numbers can't pass yet. Give each one a range. Lists can, each with a longest length.
-- 16 KB is probably too small for a pilot.
+16 KB is too small for a brain, which has about 36 KB as text. The request that sends one needs a larger limit of its own.
 
 ## API
 
@@ -145,6 +144,7 @@ Signed-in players can change their password, read everything that the server kee
 | Table `player` | ID, address, password hash, role, when the account began, and when the role last changed | Gone at once |
 | Table `sign_up` | Address, password hash and time of each sign-up that waits for this address, whoever made it | Gone at once |
 | Table `waiting_email` | Address, language, kind and times of each email that hasn't left yet | Gone at once. One that is leaving at that moment still arrives. |
+| Table `attempt` | Each entry in a monthly race: the brain with its drone and a fingerprint of both, the time, the result, and the recording of the flight. [Most of it goes earlier.](#what-stays-and-for-how-long) | Gone at once |
 | Session files | The ID, role and times of the account, and a short checksum of the password hash. No address. | Every browser is signed out at once. A file can stay for about 13 hours. Its ID then leads to nobody. |
 | Counts of the limits | How often an address, a player or a visitor did something. The names are scrambled with `APP_SECRET`. | Gone after about two days |
 | Locks of the limits | Nothing. [Everyone shares a hundred empty files](src/Http/LimitLocks.php), so none is about a player. | They stay |
@@ -194,7 +194,7 @@ The server notes each try before it sends, so this also holds if the computer is
 `app:work` runs every minute, one run at a time. This is what it does, in this order:
 
 1. It notes that it runs, in `shared/server/job`. `app:check` reads that note and says whether the job runs. If the note can't be written, the disk may be full. The limits couldn't count then, so no email leaves. It's the same if only the counts can't be written.
-2. It deletes sign-ups that are older than a day, and emails about passwords that are no longer of use. Once an hour, it also deletes the counts and sessions that have ended, and files that a stopped run has left behind. All of these are about players or visitors, so they go while accounts are closed too.
+2. It deletes sign-ups that are older than a day, and emails about passwords that are no longer of use. It saves the better run of whoever hasn't answered when a race ends, and deletes [old attempts](#what-stays-and-for-how-long). Once an hour, it also deletes the counts and sessions that have ended, and files that a stopped run has left behind. All of these are about players or visitors, so they go while accounts are closed too.
 3. If accounts are open, it sends the emails.
 
 No answer of the database may take longer than ten seconds. The host stops a run after 110 seconds, so two runs never have the same email. `app:check` also warns about emails that wait for more than an hour, and about links for a new password after 15 minutes, because they go after an hour.
@@ -228,9 +228,43 @@ It comes in a later release. These parts are ready for it:
 
 - **Routes** go below `/api/admin/`, so the role is checked before their code runs.
 - **Fields** get a second list, `AdminFields.php`, with its own approved file. An admin may see the cave's shape and positions during the month, so the gate may choose that list only if the path is below `/api/admin/`, as for the role check, and the account is an admin. The route's name isn't enough. Outside that path, an admin gets a player's answers. `PlayerFields.php` never gets such a field. The seed and a bot's weights are on neither list, and a test should prove it.
-- **Entries:** refuse every official attempt from an admin, who can see the cave, and from an account whose role changed during that month. `player.role_changed_at` holds the last change. An admin also has `ROLE_PLAYER`, so that role alone isn't enough to enter.
-- **A setting lets an admin compete**, so that the owner can test the challenge on preprod with one account. It comes with the races, for example as `ADMIN_CAN_COMPETE`: only 0 or 1, and 0 if it's missing. With 1, both refusals above are lifted for an admin, also in the month in which the account became one. The attempts work and rank like any player's. No request can change it.
+- **Entries:** [Attempts.php](src/Challenge/Attempts.php) refuses every official attempt from an admin, who can see the cave, and from an account whose role changed during that race. `player.role_changed_at` holds the last change. The board also has to leave out a run that was saved before its player became an admin.
+- **A setting lets an admin compete**, so that the owner can test the challenge on preprod with one account. It comes with the requests for entries, for example as `ADMIN_CAN_COMPETE`: only 0 or 1, and 0 if it's missing. With 1, both refusals above are lifted for an admin, also in the month in which the account became one. The attempts work and rank like any player's. No request can change it.
 - **Blocking** a player needs a new column. Return no role for a blocked player, and refuse the sign-in. The changed role then ends the sessions.
+
+## The monthly challenge
+
+**Closed, and nothing flies yet.** The server has only the [rules for entries](../docs/monthly-championship.md), and its tests give them made-up results. No request leads here, and no race exists. `CHALLENGE_ENABLED` is 0 if it's missing. With 1, a race also needs open accounts.
+
+[Attempts.php](src/Challenge/Attempts.php) holds every rule about entries, and [Result.php](src/Challenge/Result.php) the order of two flights.
+
+1. **`send()` takes a brain, or says why not.** The reasons are, in this order: no race is open, the player is or was an admin during this race, the brain is of a kind that this race doesn't know, it has flown before, another one still flies, a question is open, or the five tries of the day are used. A refused brain costs no try.
+2. **`record()` takes the result.** It compares the flight with the saved run, and keeps the word that the player will read. A better run becomes a question. The same result twice changes nothing, so a job that was stopped can simply try again.
+3. **`answer()` saves the new run or keeps the old one.** Once the race is over, it changes nothing. The job then saves the better run.
+
+**Each change locks the player's row first.** So two requests at the same moment can't both be the fifth try, and nobody gets two saved runs. Do the same for every new change to `attempt`.
+
+### What the server knows and the player doesn't
+
+| Column of `attempt` | Why it stays here |
+| --- | --- |
+| `reached` | How far a failed flight got after its last gate, along the way through the cave. A player who learns it can measure the cave. They only hear [further, not as far or just as far](../docs/monthly-championship.md#two-failed-flights). |
+| `ticks`, `gates` | The exact times. The player gets tenths of a second for a gate, and hundredths for the finish. |
+| `recording` | The whole flight, so also the cave |
+
+- **`reached` is a whole number,** in ten-thousandths of a unit. The engine calculates with fractions, and PHP and the database can each write one with another last digit. The same distance would then look further. The engine rounds once, and everything after that is exact.
+- **The server doesn't keep when a failed flight ended.** Somebody could send a brain that flies straight on, and measure from that time how far away the wall is.
+- **A race's cave is never in the database.** It will be a file in `shared/challenge/`, on the host only.
+
+### What stays, and for how long
+
+| | Brain and recording | Result and fingerprint |
+| --- | --- | --- |
+| Not flown yet, or a question is open | Stay | Stay |
+| The saved run | Stay with the account | Stay with the account |
+| Any other attempt | Gone as soon as it isn't the better run, or the player chose the other one | Gone one month after the race |
+
+The fingerprint tells whether the player has sent the same brain before. It's in the export, with the brain and what the player sees of each attempt.
 
 ## Set up a new server
 
@@ -247,7 +281,7 @@ To see that it's right, look through the file once more:
 - No `change-me` is left, except in the notes and the mail settings.
 - Each value that you filled in still has a single quote before and after it. The numbers and `APP_ENV` at the end are as they were, without quotes.
 - The database and its user end in the name of this site, not the other one.
-- `ACCOUNTS_ENABLED` is 0.
+- `ACCOUNTS_ENABLED` and `CHALLENGE_ENABLED` are 0.
 
 Nothing reads the file until the server is switched on, except the check. [`control server check`](../docs/deployment.md#maintenance) on the host tries the file, the database and the mail account. It releases nothing, sends no email, and names what is wrong without showing a value. It works before the server is switched on.
 

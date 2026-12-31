@@ -180,7 +180,8 @@ These notes assume French rules, because the host is a French company. The owner
 5. **Does the site need a notice that says who publishes it?** It has none today. A private person may be able to name only the host.
 6. **Is the host's contract on personal data enough?** The message to the host asks where to find it.
 7. **Does the export have to hold more?** It leaves out the scrambled password, the note about the sign-in and the counts, and the text says so. Whoever wants to know more can write to the contact address.
-8. **Are the two periods in [the owner's list](opening-accounts.md) right?** It says that a question about data usually needs an answer within a month, and that a leak may have to be reported within 72 hours.
+8. **What does the text have to say once the monthly challenge opens?** The server can't take an entry yet, so the text above is right. The owner has decided how long each part stays: a bot that isn't saved goes as soon as the player keeps another run, its results go one month after the race, and the saved run stays until the player deletes the account. Other players will see the bot's flights and the name on the board. When an account is deleted, the others keep their places, and the gap says "deleted account". Do rules on keeping data cover players' bots?
+9. **Are the two periods in [the owner's list](opening-accounts.md) right?** It says that a question about data usually needs an answer within a month, and that a leak may have to be reported within 72 hours.
 
 The finished French page also needs a non-breaking space before each `:` and `?`. The draft has ordinary ones.
 

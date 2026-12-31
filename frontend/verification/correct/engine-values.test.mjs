@@ -65,6 +65,12 @@ describe('values copied from the engine', () => {
       `Give ${seconds} seconds per screen in the table of docs/training/levels.md.`).toEqual([2, 3, 4, 5, 6].map(n => [n, n * seconds]))
   })
 
+  it('backend/src/Challenge/Result.php turns ticks into seconds like the engine', () => {
+    const game = 'engine/experiment/src/game.rs', result = 'backend/src/Challenge/Result.php'
+    expect(engine(result, /\bconst TICKS_PER_SECOND = (\d+);/g), `Give TICKS_PER_SECOND from ${game}, or every official time is wrong.`)
+      .toBe(engine(game, /\bconst TICKS_PER_SECOND: u32 = (\d+);/g))
+  })
+
   it('frontend/src/brain-data/comparison.ts accepts the longest flight of the engine', () => {
     const route = 'engine/experiment/src/game/route.rs', game = 'engine/experiment/src/game.rs'
     const seconds = engine(route, /\bconst SECONDS_PER_SCREEN: u32 = (\d+);/g) * engine(route, /\bconst MAX_SCREENS: usize = (\d+);/g)

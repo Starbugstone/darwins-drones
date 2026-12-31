@@ -10,9 +10,9 @@ final class OwnDataTest extends EmailTestCase
 {
     protected const DATABASE = 'own_data';
     protected const WEB_PORT = 8400;
-    /** These hold nothing about players: the site's name, and the changes to the database that have run. */
-    private const NOT_ABOUT_PLAYERS = ['site', 'doctrine_migration_versions'];
-    /** Every column is in one of these two lists. This one says where the export shows it. */
+    /** These hold nothing about players: the site's name, the changes to the database that have run, and when a race is open. */
+    private const NOT_ABOUT_PLAYERS = ['site', 'doctrine_migration_versions', 'race'];
+    /** Every column is in one of these three lists. This one says where the export shows it. */
     private const EXPORTED = [
         'player.id' => 'account.id',
         'player.email' => 'account.email',
@@ -25,6 +25,21 @@ final class OwnDataTest extends EmailTestCase
         'waiting_email.kind' => 'waitingEmails.kind',
         'waiting_email.lang' => 'waitingEmails.lang',
         'waiting_email.created_at' => 'waitingEmails.createdAt',
+        'attempt.player_id' => 'account.id',
+        'attempt.sent_at' => 'attempts.sentAt',
+        'attempt.drone' => 'attempts.drone',
+        'attempt.fingerprint' => 'attempts.fingerprint',
+        'attempt.state' => 'attempts.state',
+        'attempt.outcome' => 'attempts.outcome',
+        'attempt.hp' => 'attempts.hp',
+        'attempt.verdict' => 'attempts.verdict',
+    ];
+    /** These have another form there. testTheExportShowsAttemptsAsThePlayerSeesThem() looks at each. */
+    private const EXPORTED_DIFFERENTLY = [
+        'attempt.race_id' => 'attempts.raceOpensAt',
+        'attempt.brain' => 'attempts.brain',
+        'attempt.ticks' => 'attempts.time',
+        'attempt.gates' => 'attempts.gates',
     ];
     /** And this one says why the export leaves it out. */
     private const NOT_EXPORTED = [
@@ -36,7 +51,13 @@ final class OwnDataTest extends EmailTestCase
         'waiting_email.next_try_at' => 'How far the server has got with this email. It says nothing about the player.',
         'waiting_email.refusals' => 'The same.',
         'waiting_email.unfinished' => 'The same.',
+        'attempt.id' => 'It only tells two attempts apart.',
+        'attempt.reached' => 'It would tell where the walls of the secret cave are. The rules of the challenge keep it on the server.',
+        'attempt.recording' => 'It shows the secret cave. After the race, the game shows this flight itself.',
     ];
+
+    /** Of the bots in release 5 of the game. */
+    private const BRAIN_BYTES = 26_752;
 
     #[TestWith(['en', "Your Darwin's Drones password has changed"])]
     #[TestWith(['fr', "Votre mot de passe Darwin's Drones a changé"])]
@@ -141,7 +162,7 @@ final class OwnDataTest extends EmailTestCase
         $player = self::withSomethingEverywhere();
         $reply = $player->export();
         self::assertSame(200, $reply->status, $reply->body);
-        self::assertSame(['exportedAt', 'account', 'signUps', 'waitingEmails'], array_keys($reply->data));
+        self::assertSame(['exportedAt', 'account', 'signUps', 'waitingEmails', 'attempts'], array_keys($reply->data));
         self::assertEqualsWithDelta(time(), strtotime($reply->data['exportedAt']), 60);
         self::assertSame(['account.role' => 'admin', 'signUps' => 1, 'waitingEmails' => ['new_password', 'password_changed', 'sign_up']], [
             'account.role' => $reply->data['account']['role'],
@@ -157,7 +178,7 @@ final class OwnDataTest extends EmailTestCase
                 self::assertNotSame([], $columns["$table.$column"], "Fill $table.$column in withSomethingEverywhere().");
             }
         }
-        self::assertEqualsCanonicalizing([...array_keys(self::EXPORTED), ...array_keys(self::NOT_EXPORTED)], array_keys($columns), 'Add each new column to OwnData::export() and to EXPORTED, or say in NOT_EXPORTED why not.');
+        self::assertEqualsCanonicalizing(array_keys(self::EXPORTED + self::EXPORTED_DIFFERENTLY + self::NOT_EXPORTED), array_keys($columns), 'Add each new column to OwnData::export() and to EXPORTED, or say in NOT_EXPORTED why not.');
         foreach (self::EXPORTED as $column => $place) {
             [$part, $name] = explode('.', $place);
             $shown = array_column('account' === $part ? [$reply->data[$part]] : $reply->data[$part], $name);
@@ -169,6 +190,23 @@ final class OwnDataTest extends EmailTestCase
             }
         }
         self::assertStringNotContainsString('$2y$', $reply->body);
+    }
+
+    /** The rounded times, the brain as it was sent, and nothing that tells where the walls are. */
+    public function testTheExportShowsAttemptsAsThePlayerSeesThem(): void
+    {
+        $player = self::withSomethingEverywhere();
+        $export = $player->export();
+        self::assertSame(200, $export->status, $export->body);
+        [$saved, $failed, $waiting] = $export->data['attempts'];
+        self::assertSame(self::BRAIN_BYTES, \strlen($brain = base64_decode($saved['brain'], true)));
+        self::assertSame([
+            'raceOpensAt' => '2027-01-01T00:00:00Z', 'sentAt' => '2027-01-10T03:04:05Z', 'drone' => 'pip', 'brain' => base64_encode($brain), 'fingerprint' => hash('sha256', "pip\0$brain"), 'state' => 'saved',
+            'outcome' => 'finished', 'time' => 26.1, 'hp' => 82, 'gates' => [['time' => 8.3, 'hp' => 100], ['time' => 17.9, 'hp' => 82]], 'verdict' => 'first',
+        ], $saved);
+        self::assertSame(['not_saved', null, 'destroyed', null, 0, [['time' => 0, 'hp' => 91]], 'worse'], [$failed['state'], $failed['brain'], $failed['outcome'], $failed['time'], $failed['hp'], $failed['gates'], $failed['verdict']]);
+        self::assertSame(['raceOpensAt', 'sentAt', 'drone', 'brain', 'fingerprint', 'state'], array_keys($waiting));
+        self::assertStringNotContainsString('7654321', $export->body);
     }
 
     /** Searches every column of every table and every file of the site, so it also finds what a later table forgets. */
@@ -507,6 +545,17 @@ final class OwnDataTest extends EmailTestCase
         self::sql("UPDATE waiting_email SET next_try_at = '2027-01-09 03:04:05' WHERE recipient = '$player->email'");
         self::sql("UPDATE sign_up SET created_at = '2027-01-04 03:04:05' WHERE email = '$player->email'");
         self::sql("UPDATE waiting_email SET created_at = '2027-01-05 03:04:05' + INTERVAL FIND_IN_SET(kind, 'new_password,password_changed,sign_up') DAY WHERE recipient = '$player->email'");
+
+        // No request can send a brain yet. A finish has a time, a failed flight has a distance, and one hasn't flown yet.
+        self::database()->exec("INSERT INTO own_data.race SELECT UNHEX(REPLACE(UUID(), '-', '')), '2027-01-01', '2027-02-01', 'usual' WHERE NOT EXISTS (SELECT 1 FROM own_data.race)");
+        foreach ([
+            ['2027-01-10 03:04:05', 'saved', "'finished', 82, '[[1007,100],[2159,82]]', 3132, NULL, 'first', 'the flight'"],
+            ['2027-01-11 03:04:05', 'not_saved', "'destroyed', 0, '[[11,91]]', NULL, 7654321, 'worse', NULL"],
+            ['2027-01-12 03:04:05', 'waiting', 'NULL, NULL, NULL, NULL, NULL, NULL, NULL'],
+        ] as [$sent, $state, $flight]) {
+            $brain = random_bytes(self::BRAIN_BYTES);
+            self::sql("INSERT INTO attempt (id, race_id, player_id, sent_at, drone, fingerprint, state, brain, outcome, hp, gates, ticks, reached, verdict, recording) SELECT UNHEX(REPLACE(UUID(), '-', '')), race.id, player.id, '$sent', 'pip', '".hash('sha256', "pip\0$brain")."', '$state', ".('not_saved' === $state ? 'NULL' : '0x'.bin2hex($brain)).", $flight FROM race, player WHERE email = '$player->email'");
+        }
 
         return $player;
     }

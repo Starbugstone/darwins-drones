@@ -28,13 +28,13 @@ The course's seed never leaves the server, even after the month ends. [What reac
 | Rotation | Open the new course at 00:00 UTC on the first day of each month. Archive the previous standings. |
 | Course | Make the monthly course harder than the toughest training cave and substantially longer than the longest training cave available to any bot. |
 | Practice | Offer unlimited fresh layouts in the player's chosen styles, including caves built section by section. Publish the theme and challenges. Reserve every official seed for competition permanently. |
-| Eligibility | Signed-in account with a verified email, any eligible chassis, new or previously saved pilot. [Guests](project-brief.md#guest-play-and-free-accounts-approved-backlog) can't enter, and neither can an [admin](project-brief.md#admin-section-approved-backlog), who can see the cave, unless a setting allows it for testing. The player can enter a different pairing on the next attempt. |
-| Attempts | Five per account per UTC day across all pilots and chassis. Rewatching a result costs no attempt. |
+| Eligibility | Signed-in account with a verified email, any eligible chassis, new or previously saved pilot. [Guests](project-brief.md#guest-play-and-free-accounts-approved-backlog) can't enter, and neither can an [admin](project-brief.md#admin-section-approved-backlog), who can see the cave, unless a setting allows it for testing. The player can enter a different pairing on the next attempt. If the game gets a new kind of brain during a month, such a bot [waits for the next race](#details-of-the-saved-run). |
+| Attempts | Five per account per UTC day across all pilots and chassis. Rewatching a result costs no attempt, and neither does sending the same bot again. |
 | Saved run | One per account and month. It's the player's only entry in the ranking. After an attempt, the game says whether the bot did better, and [asks before it replaces the saved run](#one-saved-run-per-player). |
 | Simulation | Freeze the pilot weights, chassis specification, engine, rules, course, and environmental events. Reset recurrent memory. Run each entry independently without contact between drones. |
 | Finish | Pass all checkpoints in order and cross the finish within the course time limit with positive HP. No respawn. |
 | Ranking | Fastest finish wins. Break ties by higher remaining HP, then the attempt submitted first. Use official simulation time, independent of playback speed. |
-| Incomplete flights | Rank separately by furthest valid progress. Distinguish timeout from destruction. A failed run cannot displace a finish. |
+| Incomplete flights | Rank them after every finish, [by how far the bot got](#two-failed-flights): first the gates, then the way to the next gate. Distinguish timeout from destruction. |
 | Rewards | Cosmetic items and profile achievements for signed-in accounts. The server grants them only from results it has verified as eligible. Past guest play and importing a guest save earn nothing. Training rewards never affect race scoring. |
 
 ## One saved run per player
@@ -42,16 +42,40 @@ The course's seed never leaves the server, even after the month ends. [What reac
 **Decided on 31 December 2026.** Each player has at most one active entry in a month's challenge.
 
 1. **Fly.** The server flies the attempt and keeps the result.
-2. **Compare.** The player sees the race, then whether the bot did better than their saved run, and by how much. The [ranking rules](#rules) decide what is better, so a failed flight never beats a finish.
+2. **Compare.** The player sees the race, then whether the bot did better than their saved run. The times, gates and HP show by how much. [Between two failed flights with the same number of gates](#two-failed-flights), the game only says which one got further. The [ranking rules](#rules) decide what is better, so a failed flight never beats a finish.
 3. **Ask.** If it did better, or if nothing is saved yet, the game asks whether to save this run. Saving replaces the earlier one. If it did worse, the saved run stays and the game says so.
 4. **Save.** The server stores the run, so that exact run can be replayed: on the straight line during the month, and in the real cave afterwards.
+
+### Details of the saved run
+
+Decided on 31 December 2026:
+
+- **The same bot sent twice costs no try.** The flight would be the same, so the game says so. The server keeps a fingerprint of each brain with its drone for this, also after it has deleted the brain.
+- **An open question comes before the next try.** It waits for the player's next visit. If the month ends first, the better run counts, so nobody loses a result by closing the page.
+- **A new kind of brain waits for the next race.** The month's engine is frozen, so it can't fly a brain with other inputs or another size. The game says so. On preprod, the test race can end early and another one start.
+- **Attempts that weren't saved go one month after the race.** By then, only their results and fingerprints are left.
+- **A deleted account takes its results along.** The others keep their announced places, and the gap says "deleted account".
 
 Proposed details:
 
 - The server keeps the frozen pilot, the drone and the recorded flight, with the engine and course it used. So the replay stays exact even after a game update.
-- An unanswered question waits for the player's next visit. The player answers it before the next attempt. If the month ends first, the better run counts, so nobody loses a result by closing the page.
 - The server decides what is better, and only offers a run that it flew itself.
-- After the player's answer, the server deletes the recording of the run that wasn't kept. Its time and gates stay in the player's own list of attempts.
+- After the player's answer, the server deletes the brain and the recording of the run that wasn't kept. Its time and gates stay in the player's own list of attempts.
+- Only one attempt of a player flies at a time.
+
+### Two failed flights
+
+**Decided on 31 December 2026.** Two failed flights with the same number of gates are compared by how close the bot got to the next gate, or to the finish after the last one.
+
+- **Along the way through the cave, never in a straight line.** In a U-turn, the next gate can be right behind the wall and still far to fly. In wide rooms, only the way across counts. In shafts and bends, up and down count too.
+- **The closest point counts, not where the flight ended.** Whoever turns back loses nothing, and flying past a missed gate brings no more than reaching it.
+- **The server compares the exact distances.** It keeps them as whole ten-thousandths of a unit, so that equal stays equal. Pip is 25,000 times wider than that.
+- **If they are equal, higher remaining HP wins, then the attempt submitted first.** That's the same as for two finishes with the same time.
+- **The player hears one of three things:** "further than your saved run", "not as far" or "just as far". If the new run got further, the game asks whether to save it, as for any better run.
+
+**The game never shows the distance,** a share of the way, or a place that would tell it. That holds for the page, its answers, the export and the logs. The marker still stops at the last gate. Proposed for the board: during the month, all failed flights with the same number of gates share one place. Their exact order appears when the month ends.
+
+The word is decided once, against the run that was saved at that time. It stays the same when the player saves another run. Otherwise the player could sort all attempts by distance, and learn more about the cave.
 
 ## The top 10
 
@@ -77,8 +101,8 @@ Show the player's customised drone in a straight illuminated lane. Put their sav
 1. **Start.** Display the drone, pilot, monthly theme, and attempts remaining. Use a short countdown. Label the animation "Checkpoint replay" so players know how it relates to the simulation.
 2. **Race.** Animate the markers between successive checkpoint times. Crossing a gate triggers a pulse and reveals elapsed time, HP, and the time difference against the saved run at that gate. Use words and signed numbers as well as colour. The gap between gates is illustrative.
 3. **Damage.** Show an impact effect at the next reported gate if HP dropped since the previous one. Show the total loss for that interval. Do not depict the actual collision angle, time, or location.
-4. **Finish.** Show the official time, HP, the difference from the saved run, and the rank this run would have if saved. Highlight the interval with the largest time gain or loss. Keep the result available immediately through **Skip to result**.
-5. **Incomplete flight.** Stop at the last confirmed gate and mark the following interval as unfinished. Show the cause and final HP. For a failure before gate one, keep the marker at launch. Never interpolate a finish or estimate the crash location.
+4. **Finish.** Show the official time, HP, the difference from the saved run, and the rank this run would have if saved. A failed flight has no rank yet. Highlight the interval with the largest time gain or loss. Keep the result available immediately through **Skip to result**.
+5. **Incomplete flight.** Stop at the last confirmed gate and mark the following interval as unfinished. Show the cause and final HP, but never when the flight ended. For a failure before gate one, keep the marker at launch. If the saved run failed after the same gate, [say which one got further](#two-failed-flights), in words only. Never interpolate a finish or estimate the crash location.
 
 Until a run is saved, show a single lane. If either run didn't finish, compare only at gates both reached. Omit unavailable comparisons. Reduced motion mode presents the same split table with static markers. Localise times, labels, and accessible text in English and French.
 
@@ -86,11 +110,11 @@ Until a run is saved, show a single lane. If either run didn't finish, compare o
 
 | Gate | Elapsed | Saved run | Cumulative gap | HP |
 | --- | ---: | ---: | --- | ---: |
-| 1 | 8.40 s | 8.70 s | 0.30 s ahead | 100 |
-| 2 | 17.90 s | 17.40 s | 0.50 s behind | 82 |
+| 1 | 8.4 s | 8.7 s | 0.3 s ahead | 100 |
+| 2 | 17.9 s | 17.4 s | 0.5 s behind | 82 |
 | Finish | 26.10 s | 26.30 s | 0.20 s ahead | 82 |
 
-At gate two the player sees the lead change and the loss of 18 HP. The final interval takes 8.20 seconds against the ghost's 8.90. The player gains 0.70 seconds and wins by 0.20. None of those figures identifies the direction of a turn.
+At gate two the player sees the lead change and the loss of 18 HP. The final interval takes 8.2 seconds against the ghost's 8.9. The player gains 0.7 seconds and wins by 0.20. None of those figures identifies the direction of a turn.
 
 ## What reaches the browser
 
@@ -99,8 +123,9 @@ While a month is active, create a separate race summary on the server. Render th
 | Available during the month | Kept on the server during the month |
 | --- | --- |
 | Theme, rules, pilot and drone display details, attempts remaining | Seed, generated geometry, world positions, event schedule, course assets specific to the layout |
-| Ordered gate numbers, elapsed split times, HP at gates | Distances between gates, sensor rays, checkpoint vectors, heading, velocity, throttle, memory state |
-| Result, time, remaining HP, rank, comparison to the player's saved run, and the same summary for the top 10 | Per-tick state, exact impact details, full replay, raw simulation logs |
+| Ordered gate numbers, elapsed split times in tenths of a second, HP at gates | Distances between gates, sensor rays, checkpoint vectors, heading, velocity, throttle, memory state |
+| Result, finish time in hundredths, remaining HP, rank, comparison to the player's saved run, and the same summary for the top 10 | Per-tick state, exact impact details, full replay, raw simulation logs |
+| Which of two failed flights with the same number of gates got further | How far each got after its last gate, and when it ended |
 
 Apply this boundary to shared results, exports, and replays as well as the main UI. Do not send the map to a hidden renderer. Use decorative motion independent of the pilot's controls. The split times reveal relative difficulty, so keep the feedback coarse and enforce the daily submission limit.
 
@@ -123,6 +148,9 @@ The [admin section](project-brief.md#admin-section-approved-backlog) is the only
 - A player's account, a guest and a blocked admin are refused every admin page and answer. An admin account is refused every official attempt, unless the site's setting allows it. Without that setting, the answer is no. During the month, no player's response contains a field reserved for the admin.
 - Once the month has closed, a player without an entry can open its real cave. Before that, the same request is refused.
 - After a better attempt, the saved run changes only once the player agrees, or when the month ends without an answer. A worse attempt never changes it. A repeated answer, or one given after the month ends, changes nothing.
+- Of two failed flights with the same number of gates, the one that got closer to the next gate along the way is ahead, also in a U-turn. No answer, export or log holds the distance.
+- The same bot sent again costs no try and doesn't fly. An open question comes before the next try.
+- One month after a race, only its saved runs are left.
 - A saved run replays exactly as it flew, also after the game has been updated.
 - Before a player's first attempt, the game says that others can see their flight.
 - The top 10 shows the same bots in the same order as the ranking. During the month it contains only published summary fields.

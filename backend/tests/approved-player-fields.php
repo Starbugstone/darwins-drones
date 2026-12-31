@@ -77,6 +77,26 @@ return [
     'api_export_account sends waitingEmails.1000.kind: sign_up|new_password|password_changed',
     'api_export_account sends waitingEmails.1000.lang: en|fr',
     'api_export_account sends waitingEmails.1000.createdAt: 20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z',
+    // The player's own attempts in the monthly challenge. "number" lets only numbers pass, in this form.
+    'api_export_account sends attempts',
+    'api_export_account sends attempts.1000',
+    'api_export_account sends attempts.1000.raceOpensAt: 20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z',
+    'api_export_account sends attempts.1000.sentAt: 20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z',
+    'api_export_account sends attempts.1000.drone: [a-z]{1,20}',
+    // What the player sent, and a checksum of it.
+    'api_export_account sends attempts.1000.brain: [A-Za-z0-9+/]{1000,60000}={0,2}',
+    'api_export_account sends attempts.1000.fingerprint: [0-9a-f]{64}',
+    'api_export_account sends attempts.1000.state: waiting|asks|saved|not_saved',
+    'api_export_account sends attempts.1000.outcome: finished|timeout|destroyed',
+    // Only a finish has a time. That of a failed flight would tell how far away a wall is. Gates have only tenths of a second.
+    'api_export_account sends attempts.1000.time: number [0-9]{1,3}(?:\\.[0-9]{1,2})?',
+    'api_export_account sends attempts.1000.hp: number (?:100|[0-9]{1,2})',
+    'api_export_account sends attempts.1000.gates',
+    'api_export_account sends attempts.1000.gates.100',
+    'api_export_account sends attempts.1000.gates.100.time: number [0-9]{1,3}(?:\\.[0-9])?',
+    'api_export_account sends attempts.1000.gates.100.hp: number (?:100|[0-9]{1,2})',
+    // Of two failed flights with as many gates, only which one got further. Never the distance, or a share of the way.
+    'api_export_account sends attempts.1000.verdict: first|better|equal|worse|further|just_as_far|not_as_far',
     'api_delete_account accepts password: [^\\x00]{0,1024}',
     'api_delete_account sends user',
     'api_delete_account sends csrfToken: [0-9a-f]{1,32}\\.[A-Za-z0-9_-]{43}\\.[A-Za-z0-9_-]{40,80}',

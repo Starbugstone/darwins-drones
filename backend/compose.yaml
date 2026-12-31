@@ -16,6 +16,7 @@ services:
     build: .
     environment:
       ACCOUNTS_ENABLED: '1'
+      CHALLENGE_ENABLED: '0'
       APP_SECRET: ${APP_SECRET:?}
       DATABASE_HOST: db
       DATABASE_NAME: drones
