@@ -1,6 +1,6 @@
 # Phase 0 results and hosting decision
 
-**Go for development on o2switch.** Run official attempts in a short-lived Node.js worker started by cron. Use the same WebAssembly module for browser training and server evaluation. Symfony owns the queue and competition rules. Ranked play still needs real-engine and end-to-end tests.
+**Go for development on o2switch.** Run each official attempt in a short-lived Node.js process, which [the server's own job starts](#why-the-servers-job-starts-node). Use the same WebAssembly module for browser training and server evaluation. Symfony owns the queue and competition rules. Ranked play still needs real-engine and end-to-end tests.
 
 Dot reported these results on 29 December 2026 for [revision b498d70](https://github.com/Starbugstone/darwins-drones/commit/b498d70b1b5c5e2bd04f751dfba40d95566e6d60). The figures below come from that hosting report. The [runbook](phase-0.md) describes the checks.
 
@@ -44,17 +44,27 @@ The shared account reported 800% CPU, 16 GiB RAM, 16 MB/s disk I/O, 1,024 IOPS, 
 
 | Route | Decision |
 | --- | --- |
-| B. Cron starts Node with Wasm | Primary. Start one bounded worker at a time. Exit when idle or when the budget expires. |
-| A. Symfony CLI launches Node | Tested alternative for bounded background tasks. Keep HTTP requests asynchronous. |
+| A. Symfony CLI launches Node | Primary since 31 December 2026. The job that cron already starts every minute flies one bot after the other, each in a Node of its own. HTTP requests never start one. |
+| B. Cron starts Node with Wasm | Tested, and not used. It was the first choice until the server had a job. |
 | C. Native Rust on the host | Excluded. Keep Rust for development, tests and compilation to Wasm off-host. |
 | D. External worker | Defer unless real measurements show that the shared account cannot meet the workload. |
+
+### Why the server's job starts Node
+
+Phase 0 chose route B. Since then, the server has [a job for its emails](../backend/README.md#the-job) that cron starts every minute, so the flights join it at its end:
+
+- **Both routes were equally fast.** The table above has 22.56 ms for a flight that PHP starts, and 23.23 ms for one from cron. PHP starting Node passed on the host.
+- **The owner has nothing to set up.** Route B needs a second cron job, with its own lock, time limit and log.
+- **One job can't get in its own way.** It sends the emails first. Flights begin only in the 35 seconds after the job's start, so they never delay an email or use up its time.
+
+Each bot has a Node of its own. A batch in one Node would save about a tenth of a second for each bot, but then one crash could take the others with it.
 
 ### Official attempt lifecycle
 
 1. Symfony validates the pilot and selected chassis, applies the [monthly rules](monthly-championship.md), and records the submission and its attempt allowance atomically. Return an attempt ID immediately.
-2. Cron starts one worker with overlap protection. Claim queued attempts atomically, set a lease expiry for recovery, and limit both batch size and elapsed time. The Phase 0 one-shot script is only a test fixture.
+2. The server's job flies the attempts that wait, one at a time. It counts each start before it happens, so a job that was stopped leaves nothing to clean up. The Phase 0 one-shot script is only a test fixture.
 3. Load the frozen rules, course, pilot, and exact Wasm build. Start each flight with fresh state. Keep course data on the server.
-4. Save the outcome and approved checkpoint summary once per attempt. A retry uses the same ID and must neither consume another attempt nor duplicate a ranking. Recover expired claims and cap retries. Distinguish infrastructure failures from crashes in the game.
+4. Save the outcome and approved checkpoint summary once per attempt. A retry uses the same ID and must neither consume another attempt nor duplicate a ranking. After three starts without a result, the attempt is over. [The server tells apart](../backend/README.md#how-a-bot-flies) a fault of the host, a brain that the engine refuses, and a crash.
 5. The client polls for the result and plays the [checkpoint replay](monthly-championship.md#watching-an-official-attempt). Separately store the full replay data of [saved runs](monthly-championship.md#one-saved-run-per-player), and of a better run waiting for an answer. Players can't get it until the month closes. Batch writes and avoid recording each tick to the database.
 
 ## Before opening ranked play

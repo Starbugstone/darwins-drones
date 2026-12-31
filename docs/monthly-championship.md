@@ -65,6 +65,7 @@ Proposed details:
 - If the month ends before the player answers, the better run counts. So nobody loses a result by closing the page.
 - Only one attempt of a player flies at a time.
 - If the server can't fly a brain at all, that costs no try, and the game says so. The player can send another one.
+- If a flight breaks off without a result, the server tries it again, a minute later at the earliest. After three starts, it costs the try, and the game says so. That only happens if another bot gets through the same cave, so nobody pays for a fault of the server.
 
 ### Two failed flights
 
@@ -154,6 +155,7 @@ The [admin section](project-brief.md#admin-section-approved-backlog) is the only
 - Once the month has closed, a player without an entry can open its real cave. Before that, the same request is refused.
 - After a better attempt, the saved run changes only once the player agrees, or when the month ends without an answer. A worse attempt never changes it. A repeated answer, or one given after the month ends, changes nothing.
 - Of two failed flights with the same number of gates, the one that got closer to the next gate along the way is ahead, also in a U-turn. No answer, export or log holds the distance.
+- Every result, refusal and crash appears after a full second or several, so nobody can tell how long the bot flew.
 - The same bot sent again costs no try and doesn't fly. An open question comes before the next try.
 - One month after a race, only its saved runs are left.
 - A saved run replays exactly as it flew, also after the game has been updated.
