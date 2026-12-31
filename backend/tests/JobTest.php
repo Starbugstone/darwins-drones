@@ -147,7 +147,7 @@ final class JobTest extends OnAHost
     {
         [$folder, $secret] = self::aRaceWith(['print', 'throw', 'refuse', 'finish']);
         foreach ([['ACCOUNTS_ENABLED' => '0', 'CHALLENGE_ENABLED' => '1'], ['CHALLENGE_ENABLED' => '0'], []] as $closed) {
-            self::fillIn($closed + array_diff_key(self::settings(), $closed ? [] : ['CHALLENGE_ENABLED' => 1]));
+            self::fillIn($closed + ['NODE_BIN' => __DIR__.'/engine/node'] + array_diff_key(self::settings(), $closed ? [] : ['CHALLENGE_ENABLED' => 1]));
             self::assertSame([0, ''], self::console('one', 'app:work'));
             self::assertSame(['waiting' => 4], self::states());
         }

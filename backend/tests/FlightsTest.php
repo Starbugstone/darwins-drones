@@ -24,6 +24,8 @@ use Symfony\Component\Uid\Uuid;
  */
 final class FlightsTest extends TestCase
 {
+    /** It says why. */
+    private const NODE = __DIR__.'/engine/node';
     private EntityManagerInterface $entities;
     private Attempts $attempts;
     private string $folder;
@@ -76,14 +78,23 @@ final class FlightsTest extends TestCase
     public function testNodeStartsWithItsLimitsAndWithoutAnySetting(): void
     {
         $id = $this->send('look');
-        $this->fly(new Engine($this->site, \dirname(__DIR__)));
+        $this->fly(new Engine($this->site, \dirname(__DIR__), self::NODE));
         $saw = json_decode($this->row($id)['recording'], true);
-        self::assertSame(['/opt/alt/alt-nodejs24/root/usr/bin/node', '--max-old-space-size=64', '--wasm-max-mem-pages=1024', \dirname(__DIR__).'/bin/fly.mjs'], $saw['arguments']);
+        $script = \dirname(__DIR__).'/bin/fly.mjs';
+        self::assertSame(['--max-old-space-size=64', '--wasm-max-mem-pages=1024', '--permission', '--allow-fs-read=.', "--allow-fs-read=$script", $script], \array_slice($saw['arguments'], 3));
         self::assertSame([], $saw['environment']);
         self::assertSame([], preg_grep('~^(pipe:|anon_inode:|/dev/null$|$)~', $saw['open'], \PREG_GREP_INVERT), 'No lock, no connection to the database, and no file of the job.');
         foreach (['Max cpu time' => 10, 'Max data size' => 1_000_000_000, 'Max file size' => 0, 'Max core file size' => 1] as $limit => $value) {
             self::assertMatchesRegularExpression("/^$limit +$value +$value /m", $saw['limits']);
         }
+    }
+
+    /** A second layer, in case that a brain ever gets the engine to run something else. */
+    public function testNodeOpensNothingButTheScriptAndTheFolderOfTheRace(): void
+    {
+        $id = $this->send('break');
+        self::assertSame([], $this->fly(new Engine($this->site, \dirname(__DIR__))));
+        self::assertSame(['done', 'done', ...array_fill(0, 7, 'ERR_ACCESS_DENIED')], json_decode($this->row($id)['recording']));
     }
 
     /** All of these are crashes. One harmless flight is enough for all of them. */
@@ -197,8 +208,8 @@ final class FlightsTest extends TestCase
     #[TestWith(['sleep 60000'])]
     public function testTheSystemEndsAFlightWhosePhpIsGone(string $brain): void
     {
-        $code = 'require "vendor/autoload.php"; (new App\Challenge\Engine(new App\Site($argv[1]), getcwd(), "", 1))->fly(Symfony\Component\Uid\Uuid::fromString($argv[2]), $argv[3]);';
-        $php = proc_open(['php', '-r', $code, "$this->folder/releases/one", (string) $this->race->id, $brain], [], $pipes, \dirname(__DIR__));
+        $code = 'require "vendor/autoload.php"; (new App\Challenge\Engine(new App\Site($argv[1]), getcwd(), $argv[4], 1))->fly(Symfony\Component\Uid\Uuid::fromString($argv[2]), $argv[3]);';
+        $php = proc_open(['php', '-r', $code, "$this->folder/releases/one", (string) $this->race->id, $brain, self::NODE], [], $pipes, \dirname(__DIR__));
         for ($i = 0; $i < 500 && !$this->flown(); ++$i) {
             usleep(10_000);
         }
@@ -242,7 +253,7 @@ final class FlightsTest extends TestCase
     }
 
     #[TestWith(['/no/node', 'There is no Node at NODE_BIN.'])]
-    #[TestWith(['/bin/true', "Node is there, but it can't start within its limits."])]
+    #[TestWith(['/bin/true', "Node is there, but it can't start within its limits. It has to be Node 24."])]
     public function testWithoutNodeNoBotFlies(string $node, string $why): void
     {
         $engine = new Engine($this->site, \dirname(__DIR__), $node, 1);
@@ -254,7 +265,7 @@ final class FlightsTest extends TestCase
 
     private function engine(): Engine
     {
-        return new Engine($this->site, \dirname(__DIR__), '', 1); // One second instead of ten is enough for a pretend flight.
+        return new Engine($this->site, \dirname(__DIR__), self::NODE, 1); // One second instead of ten is enough for a pretend flight.
     }
 
     /** @return list<string> */

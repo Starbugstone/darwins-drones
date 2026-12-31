@@ -13,7 +13,8 @@ use Symfony\Component\Uid\Uuid;
  * a release nor a rollback changes a race. The cave is a secret until the month ends:
  *  - PHP never reads it. Node opens it in the folder where it starts, and that folder isn't among its arguments.
  *  - What Node says about an error is thrown away. The words here are the server's own.
- *  - The brain and the flight go through pipes. Node can't write a file, and the system may not save its memory if it crashes.
+ *  - The brain and the flight go through pipes. The system lets Node write nothing into a file, and may not save its memory if it crashes.
+ *  - Node itself opens only the script and the folder where it starts. This is a second layer. It doesn't cover the network.
  */
 final class Engine
 {
@@ -31,6 +32,8 @@ final class Engine
     private const BYTES = 1_000_000_000;
     /** Megabytes for JavaScript, then pages of 64 KB for the engine. So 64 MB each. */
     private const MEMORY = ['--max-old-space-size=64', '--wasm-max-mem-pages=1024'];
+    /** Without more, it opens no file, starts no program and no other thread. The dot is the folder where it starts. */
+    private const LOCKED_IN = ['--permission', '--allow-fs-read=.'];
     /** More than the longest flight can say. */
     private const MOST = 1_000_000;
     /** Seconds to find out what is missing if Node can't start. */
@@ -89,7 +92,7 @@ final class Engine
             !self::mayStartPrograms() => 'PHP may not start other programs here. See disable_functions in its settings.',
             ['1'] !== self::run([...$this->limits(), '/bin/cat'], '/', "1\n", self::TO_ASK) => "The host doesn't let the server limit the time and the memory of a flight. Without limits, none starts.",
             !is_executable($this->node()) => '' === $this->node ? 'There is no Node 24 where o2switch has it. NODE_BIN can name another place.' : 'There is no Node at NODE_BIN.',
-            ['1'] !== self::run([...$this->limits(), $this->node(), ...self::MEMORY, '-p', '1'], '/', '', self::TO_ASK) => "Node is there, but it can't start within its limits.",
+            ['1'] !== self::run([...$this->limits(), $this->node(), ...self::MEMORY, ...self::LOCKED_IN, '-p', '1'], '/', '', self::TO_ASK) => "Node is there, but it can't start within its limits. It has to be Node 24.",
             default => null,
         };
     }
@@ -107,8 +110,9 @@ final class Engine
             throw new CantFly("The server can't write in its shared folder.");
         }
         flock($lock, \LOCK_EX);
+        $script = "$this->release/bin/fly.mjs";
         try {
-            return self::run([...$this->limits(), $this->node(), ...self::MEMORY, "$this->release/bin/fly.mjs", ...$arguments], $folder, $input, $this->seconds);
+            return self::run([...$this->limits(), $this->node(), ...self::MEMORY, ...self::LOCKED_IN, "--allow-fs-read=$script", $script, ...$arguments], $folder, $input, $this->seconds);
         } finally {
             flock($lock, \LOCK_UN);
         }

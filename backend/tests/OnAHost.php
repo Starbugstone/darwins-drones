@@ -96,7 +96,8 @@ abstract class OnAHost extends TestCase
     /** @return array{int, string} */
     protected static function console(string $release, string $command): array
     {
-        exec('cd '.escapeshellarg(self::$site."/releases/$release")." && env -i PATH=\"\$PATH\" php bin/console $command 2>&1", $lines, $exit);
+        // As scripts/o2switch/run.sh does. So a bot that stops the whole job doesn't stop the tests.
+        exec('cd '.escapeshellarg(self::$site."/releases/$release")." && env -i PATH=\"\$PATH\" timeout 110 php bin/console $command 2>&1", $lines, $exit);
 
         return [$exit, implode("\n", $lines)];
     }
