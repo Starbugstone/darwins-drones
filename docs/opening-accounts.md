@@ -207,17 +207,26 @@ You need no admin account yet. The section for the admin isn't built.
 
 While accounts are open, players read and delete their data themselves. For someone who can't sign in, or while accounts are closed, you can do both.
 
-1. **Make sure that it's really them.** Anyone can write an email in someone else's name. So write a new email to the address of the account, and ask whether they want this. Don't use "Reply". Go on only when the answer comes from there. If they can't read that mailbox anymore, do nothing, and ask whoever helps you.
-2. In a new Terminal, first paste [the block for preprod](#prepare-preprod), then this:
+1. In a new Terminal, first paste [the block for preprod](#prepare-preprod), then this:
 
    ```bash
    (cd "$project_root/current" && "$project_php" bin/console app:player:data)
    ```
-3. Type the address when it asks for it. You then see everything that the player would get on the account page. Nothing has changed yet.
-4. **If they want to read it,** copy what stands between the first `{` and the last `}` into your answer, and press Enter.
-5. **If they want it deleted,** type the same address once more. This can't be undone.
+2. **Look at the address.** If it holds anything other than letters, digits and `.` `_` `-` `+` `@`, stop, and ask whoever helps you. The Terminal can take some characters for a command. Otherwise, type the address when it asks for it. You then see everything that the player would get on the account page, and below it a number of six digits. Note the number, then press Enter twice. Nothing has changed yet.
+3. **Make sure that it's really them.** Anyone can write an email in someone else's name, even one that looks like an answer to yours. So write a new email to the address of the account, and never use "Reply". Ask them to send the number back if they want this. Go on only if the answer holds the right number, and tell it to nobody else. If they can't read that mailbox anymore, do nothing, and ask whoever helps you.
+4. Do steps 1 and 2 again, but don't press Enter yet. The number is still the same.
+5. **If they want to read it,** copy everything from the first `{` to the last `}` into another new email to the address of the account. Don't use "Reply" here either, because it could go to someone else. Then press Enter.
+6. **If they want it deleted,** type `delete` and the address, such as `delete pip@example.com`. This can't be undone.
+7. It asks for the next address. Press Enter to stop.
 
-**It worked if** the last line says `Nothing was deleted.` after a copy, or begins with `The account is deleted` after a deletion. If it says anything else, the line says why, and what to do.
+**It worked if** it said `Nothing was deleted.` after a copy, or `The account is deleted` after a deletion. If it said anything else:
+
+| What it says | What to do |
+| --- | --- |
+| `No account has this address` | Type the address by hand. A copied one can hold a space that nobody sees. If it still says so, there is no account. |
+| `This is the only admin` | Nobody could look after the players without one, so it stays. Ask whoever helps you. |
+| `Could not open input file: bin/console`, or that `app:player:data` is not defined | The version that is online has no server, or an older one that can't do this. Ask whoever helps you. |
+| Anything else | It says why, and what to do. |
 
 After a deletion, tell the player, because the server sends no email about it. Then delete their emails to you within the time that the text about privacy gives.
 

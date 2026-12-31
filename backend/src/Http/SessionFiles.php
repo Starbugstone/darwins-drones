@@ -17,6 +17,14 @@ final class SessionFiles extends StrictSessionHandler
         parent::__construct(new NativeFileSessionHandler($folder));
     }
 
+    /** Whether a new session could be kept. Its name begins like the others, so that Cleanup deletes it if this stops halfway. */
+    public function work(): bool
+    {
+        $file = "$this->folder/sess_".bin2hex(random_bytes(16));
+
+        return 1 === @file_put_contents($file, '-') && @unlink($file);
+    }
+
     public function validateId(#[\SensitiveParameter] string $sessionId): bool
     {
         $file = "$this->folder/sess_$sessionId";

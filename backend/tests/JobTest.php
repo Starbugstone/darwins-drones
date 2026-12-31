@@ -162,7 +162,7 @@ final class JobTest extends OnAHost
         foreach ([['DATABASE_HOST' => '127.0.0.1'], ['DATABASE_PASSWORD' => 'marmalade'], ['DATABASE_NAME' => 'drones']] as $wrong) {
             foreach (['0', '1'] as $accounts) {
                 self::fillIn($wrong + ['ACCOUNTS_ENABLED' => $accounts] + self::settings());
-                self::assertSame([1, 'The database gives no answer, or not the right one. app:check says more.'], self::console('one', 'app:work'));
+                self::assertSame([1, 'The database gives no answer, or not the right one. "control server check" says more.'], self::console('one', 'app:work'));
             }
         }
     }
@@ -174,7 +174,7 @@ final class JobTest extends OnAHost
         $other->exec('SET SESSION wait_timeout = 20'); // Then the lock goes, so a job without a limit fails here.
         $other->exec('LOCK TABLES upgrades.sign_up WRITE');
         $start = microtime(true);
-        self::assertSame([1, 'The database gives no answer, or not the right one. app:check says more.'], self::console('one', 'app:work'));
+        self::assertSame([1, 'The database gives no answer, or not the right one. "control server check" says more.'], self::console('one', 'app:work'));
         self::assertEqualsWithDelta(12, microtime(true) - $start, 3);
     }
 

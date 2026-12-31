@@ -346,7 +346,7 @@ final class EmailsTest extends EmailTestCase
         $player = self::visitor();
         $player->signUp();
         self::$server->behave($mode);
-        $says = $lost ? 'The connection to the mail server broke while it took an email.' : 'No email can leave. The mail server gives no answer, or it refuses the sign-in. app:check says which.';
+        $says = $lost ? 'The connection to the mail server broke while it took an email.' : 'No email can leave. The mail server gives no answer, or it refuses the sign-in. "control server check" says which.';
         foreach ([1, 5] as $i => $minutes) {
             self::assertSame("$says\n", self::work(1));
             self::assertSame([[$lost * ($i + 1), 0]], self::waiting());
@@ -466,7 +466,7 @@ final class EmailsTest extends EmailTestCase
     #[TestWith([[], 'late sender 550', 'The mail server takes none from MAIL_FROM. Its error has the number 550.'])]
     #[TestWith([[], 'late sender 451', 'The mail server takes none from MAIL_FROM. Its error has the number 451.'])]
     #[TestWith([[], 'sender 421', 'The mail server takes none from MAIL_FROM. Its error has the number 421.'])]
-    public function testEmailsWaitWhileTheMailServerCannotBeUsed(array $settings, string $mode = '', string $why = 'The mail server gives no answer, or it refuses the sign-in. app:check says which.'): void
+    public function testEmailsWaitWhileTheMailServerCannotBeUsed(array $settings, string $mode = '', string $why = 'The mail server gives no answer, or it refuses the sign-in. "control server check" says which.'): void
     {
         $player = self::visitor();
         $player->signUp();
@@ -582,6 +582,37 @@ final class EmailsTest extends EmailTestCase
         self::fillIn(['EMAILS_PER_HOUR' => '20'] + self::settings());
         self::assertSame('', self::work());
         self::assertCount($before + 9, self::$server->emails());
+    }
+
+    /** Otherwise the site could send more than the host allows, and the host might then stop the mailbox. */
+    public function testNoEmailLeavesThatTheServerCannotCount(): void
+    {
+        $players = [self::visitor(), self::visitor(), self::visitor()];
+        $players[0]->signUp();
+        $counts = self::$site.'/shared/server/pools';
+        $trouble = "The server can't write the counts of its limits, so nobody can sign up or sign in, and no email leaves. \"control server check\" says what to do.\n";
+        rename($counts, "$counts.away");
+        file_put_contents($counts, ''); // Nobody can make the folder now, not even root.
+        self::assertSame($trouble, self::work(1));
+        self::assertSame([[0, 0]], self::waiting(), 'Not even tried.');
+        self::assertSame([], self::emailsTo($players[0]));
+        unlink($counts);
+        self::assertSame('', self::work());
+        self::assertCount(1, self::emailsTo($players[0]));
+
+        // Now the count breaks only after the check. It's the only one in the new folder.
+        $files = array_filter(explode("\n", shell_exec('find '.escapeshellarg($counts).' -type f')));
+        self::assertCount(1, $files);
+        unlink($files[0]);
+        mkdir($files[0]);
+        $players[1]->signUp();
+        $players[2]->signUp();
+        self::assertSame($trouble, self::work(1));
+        self::assertSame([[0, 0]], self::waiting(), 'One has left, and the other one waits.');
+        rmdir($files[0]);
+        self::assertSame('', self::work());
+        self::assertSame([1, 1], [\count(self::emailsTo($players[1])), \count(self::emailsTo($players[2]))]);
+        exec('rm -r -- '.escapeshellarg("$counts.away"));
     }
 
     /** An earlier release can find these after a rollback. */

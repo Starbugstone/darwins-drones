@@ -5,6 +5,7 @@ namespace App\Command;
 use App\Cleanup;
 use App\Database\WrongDatabase;
 use App\Email\Outbox;
+use App\Http\NotCounted;
 use App\Job;
 use App\Settings;
 use Doctrine\DBAL\Exception as DatabaseFailure;
@@ -53,7 +54,9 @@ final class WorkCommand
 
             return $this->settings->accountsEnabled ? array_filter([($this->outbox)()->sendWaiting()]) : [];
         } catch (DatabaseFailure|WrongDatabase) {
-            return ['The database gives no answer, or not the right one. app:check says more.'];
+            return ['The database gives no answer, or not the right one. "control server check" says more.'];
+        } catch (NotCounted $failure) {
+            return [$failure->getMessage()];
         }
     }
 }

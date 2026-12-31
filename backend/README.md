@@ -99,6 +99,8 @@ Every error has the form `{"error": {"code", "message"}}`. Choose what to tell t
 
 A visitor is one IPv4 address, or one /64 network of IPv6 addresses. The counts go on after a new release.
 
+**A limit that can't count refuses.** Symfony alone would say nothing and let everyone try without end. [LimitCounts.php](src/Http/LimitCounts.php) stops that for every limit, also for one that is added later. A request then gets `server_error`, whatever the address, and no email leaves. The log and `app:check` say why. Whoever is signed in stays signed in.
+
 **Everyone starts as a player, and an admin is a player with more rights.** Only a command on the host makes someone an admin, or takes it back. No request can.
 
 ```sh
@@ -136,7 +138,7 @@ Signed-in players can change their password, read everything that the server kee
 
 **The only admin can't be deleted.** Only a command on the host makes an admin, so nobody could look after the players anymore. The answer is `last_admin`. Make someone else an admin first, or take the role back with `app:player:role`. If two admins go at the same moment, the second one stays. An admin page that deletes players has to use the same method.
 
-**The owner can read and delete for someone who can't sign in, or while accounts are closed**, with `php bin/console app:player:data` in the release's folder. It shows the export, and deletes the account only after the address was typed a second time. It asks for the address, because the Terminal keeps the words of a command in its history. [The owner's list](../docs/opening-accounts.md#answer-someone-who-cant-do-it-alone) has the steps. [AddressListener.php](src/Command/AddressListener.php) keeps the address out of the log if a command about a player fails.
+**The owner can read and delete for someone who can't sign in, or while accounts are closed**, with `php bin/console app:player:data` in the release's folder. It shows the export, and deletes the account only if the owner then types `delete` and the address. It asks for the address, because the Terminal keeps the words of a command in its history. It also shows a number that belongs to this account. The owner sends it to the account's address and asks for it back, because a stranger can write in the player's name. [The owner's list](../docs/opening-accounts.md#answer-someone-who-cant-do-it-alone) has the steps. [AddressListener.php](src/Command/AddressListener.php) keeps the address out of the log if a command about a player fails or is misspelled.
 
 | Where the server keeps something about a player | What it holds | After the deletion |
 | --- | --- | --- |
@@ -191,7 +193,7 @@ The server notes each try before it sends, so this also holds if the computer is
 
 `app:work` runs every minute, one run at a time. This is what it does, in this order:
 
-1. It notes that it runs, in `shared/server/job`. `app:check` reads that note and says whether the job runs. If the note can't be written, the disk may be full. The limits couldn't count then, so no email leaves.
+1. It notes that it runs, in `shared/server/job`. `app:check` reads that note and says whether the job runs. If the note can't be written, the disk may be full. The limits couldn't count then, so no email leaves. It's the same if only the counts can't be written.
 2. It deletes sign-ups that are older than a day, and emails about passwords that are no longer of use. Once an hour, it also deletes the counts and sessions that have ended, and files that a stopped run has left behind. All of these are about players or visitors, so they go while accounts are closed too.
 3. If accounts are open, it sends the emails.
 
@@ -277,7 +279,7 @@ If a migration fails on the host, `logs/cron.log` names the file with the detail
 
 [public/.htaccess](public/.htaccess) sends only `/api/` to PHP. Apache answers everything else, so the game loads even when PHP or the database is away. The file repeats [the static site's rules](../site/.htaccess), and the tests fail if the two differ.
 
-Errors go to `var/error.log`, outside the public folder. A visitor never sees PHP's own error page, with one exception below. Sessions, the counts of the limits and their locks are in the site's `shared/server/`, so they outlive a release. [Site.php](src/Site.php) finds that folder by itself. If the locks can't be written, nobody can sign in, but the health check still passes, because no other release would help. `app:check` names the folder then. The server counts time in UTC, whatever the host's clock says.
+Errors go to `var/error.log`, outside the public folder. A visitor never sees PHP's own error page, with one exception below. Sessions, the counts of the limits and their locks are in the site's `shared/server/`, so they outlive a release. [Site.php](src/Site.php) finds that folder by itself. If one of the three can't be written, nobody can sign up or sign in, but the health check still passes, because no other release would help. `app:check` names the folder then. The server counts time in UTC, whatever the host's clock says.
 
 - **The secret cave has a place outside the web folder.** Release 6 can keep it in `shared/challenge/`, beside `.env.local`. Only the site's own account can open `shared/`, no web address leads there, and it's in no release and no Git branch. It must never go into the repository, a release, a log or an answer to a player.
 - **If the host forces `display_errors` on, the server doesn't start.** It switches that off itself, but `php_admin_value` overrules it, and PHP would then show a file path when memory runs out. The release goes back by itself, and its details name the setting.

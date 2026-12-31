@@ -3,6 +3,7 @@
 namespace App\Http;
 
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\Lock\Exception\ExceptionInterface;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\SharedLockInterface;
 use Symfony\Component\Lock\Store\FlockStore;
@@ -21,12 +22,16 @@ final class LimitLocks extends LockFactory
     {
     }
 
-    /** Whether the folder is there, or can be made. */
+    /** Takes a lock and gives it back, as a request does. If another request has it at the moment, it works too. */
     public function work(): bool
     {
-        for ($nearest = $this->folder; !file_exists($nearest); $nearest = \dirname($nearest));
+        try {
+            $this->createLock('app:check')->acquire();
 
-        return is_dir($nearest) && is_writable($nearest);
+            return true;
+        } catch (ExceptionInterface) {
+            return false;
+        }
     }
 
     public function createLock(string $resource, ?float $ttl = 300.0, bool $autoRelease = true): SharedLockInterface

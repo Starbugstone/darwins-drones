@@ -4,7 +4,9 @@ namespace App\Command;
 
 use App\Database\WrongDatabase;
 use App\Entity\WaitingEmail;
+use App\Http\LimitCounts;
 use App\Http\LimitLocks;
+use App\Http\SessionFiles;
 use App\Job;
 use App\MailAccount;
 use App\MailConnection;
@@ -16,6 +18,7 @@ use Doctrine\DBAL\Exception\DriverException;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 /**
@@ -30,12 +33,15 @@ final class CheckCommand
     private const WARNING = 'WARNING: ';
     private const LACKS_RIGHTS = 'The user lacks some rights. In cPanel, tick ALL PRIVILEGES for this user and database.';
 
+    /** @param \Closure(): SessionFiles $sessions it can't even start if nobody can make its folder */
     public function __construct(
         private readonly Site $site,
         private readonly Settings $settings,
         private readonly Connection $database,
         private readonly MailAccount $mail,
         private readonly LimitLocks $locks,
+        private readonly LimitCounts $counts,
+        #[AutowireServiceClosure(SessionFiles::class)] private readonly \Closure $sessions,
         private readonly Job $job,
     ) {
     }
@@ -170,16 +176,27 @@ final class CheckCommand
     }
 
     /**
-     * A folder that doesn't work stops everyone who signs in, but not the health check. So only this names it.
+     * Without one of these folders, nobody can sign in, but the health check still passes. So only this names it.
      *
      * @return array{bool, list<string>}
      */
     private function files(): array
     {
-        if ($this->locks->work()) {
+        try {
+            $sessions = ($this->sessions)()->work();
+        } catch (\RuntimeException) {
+            $sessions = false;
+        }
+        $folder = match (false) {
+            $sessions => 'sessions',
+            $this->locks->work() => 'locks',
+            $this->counts->work() => 'pools',
+            default => null,
+        };
+        if (!$folder) {
             return [true, ['ok.']];
         }
-        $says = "The server can't use its folder shared/server/locks, so nobody could sign up or sign in. If it's there, delete it in File Manager. It holds nothing, and the server makes a new one. If that doesn't help, ask whoever helps you.";
+        $says = "The server can't use its folder shared/server/$folder, so nobody could sign up or sign in. See whether the disk is full. If it isn't, delete that folder in File Manager. The server makes a new one, and at worst, players have to sign in again. If that doesn't help, ask whoever helps you.";
 
         return $this->settings->accountsEnabled ? [false, [$says]] : [true, [self::WARNING.$says]];
     }
