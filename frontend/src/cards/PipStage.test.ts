@@ -24,6 +24,7 @@ let frames: FrameRequestCallback[], clock: number, close: (() => void) | undefin
 let plan: Plan, made: ReturnType<typeof scene>, arrive: (works?: boolean) => Promise<void>
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   frames = []
   clock = 0
   say.mockClear()
@@ -46,6 +47,7 @@ afterEach(() => {
   close?.()
   close = undefined
   dropStage()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
@@ -80,7 +82,7 @@ async function open(reduced = false) {
     flat: () => stage.children.some(item => item.tag === 'canvas'),
   }
 }
-const faded = () => new Promise(done => setTimeout(done, 320))
+const faded = () => vi.advanceTimersByTimeAsync(320)
 
 it('shows her flat portrait until her first picture in 3D is ready, in the look she has by then', async () => {
   const { props, host, flat, fading } = await open()

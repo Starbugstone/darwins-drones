@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { effectScope, h, isProxy, nextTick, reactive, ref, toRef } from 'vue'
 import { renderToString } from 'vue/server-renderer'
+import { renderWithLinks } from './shell/testLinks'
 import Activity from './components/Activity.vue'
 import BotMemory from './components/BotMemory.vue'
 import Results from './components/Results.vue'
@@ -640,7 +641,7 @@ it('labels the training and replay cave seeds separately from the plan seed', as
   const seed = session.seed
   const labels = { en: `Seed ${seed} (training)`, fr: `Graine ${seed} (entraînement)` }
   for (const lang of ['en', 'fr'] as const) {
-    const panel = await renderToString(h(BotMemory, { lang }))
+    const panel = await renderWithLinks(BotMemory, { lang })
     expect(panel).toContain(labels[lang])
     expect(panel).not.toContain('872191819')
   }

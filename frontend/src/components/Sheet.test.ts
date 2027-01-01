@@ -4,8 +4,10 @@ import { settling } from '../shell/settled'
 import { useClock } from '../shell/testClock'
 import { useBrowserTemplate } from '../workshop/browserTemplate'
 import { Item, renderer } from '../workshop/testPage'
+import Icon from './Icon.vue'
 import Sheet from './Sheet.vue'
 
+useBrowserTemplate(Icon, new URL('./Icon.vue', import.meta.url))
 useBrowserTemplate(Sheet, new URL('./Sheet.vue', import.meta.url))
 let clock: ReturnType<typeof useClock>
 beforeEach(() => {

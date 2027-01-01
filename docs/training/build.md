@@ -91,10 +91,12 @@ sha256sum frontend/generated/dd_web_bg.wasm frontend/generated/dd_web.js
 
 ## Build the frontend
 
+During development, use `npm --prefix frontend test` or `npm --prefix frontend run test:watch`. Both leave out the Workshop scene tests, which check thousands of poses and transitions. Run those with `npm --prefix frontend run test:heavy`. The full command below includes both sets and runs on every pull request into `develop`.
+
 ```bash
 npm ci --prefix frontend --ignore-scripts --no-audit --no-fund
 npm --prefix frontend run typecheck
-npm --prefix frontend test
+npm --prefix frontend run test:full
 npm --prefix frontend run build
 npm --prefix frontend run build:offline
 ```

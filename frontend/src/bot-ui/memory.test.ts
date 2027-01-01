@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { effectScope, h, reactive, shallowRef } from 'vue'
 import { renderToString } from 'vue/server-renderer'
+import { renderWithLinks } from '../shell/testLinks'
 import { defaultConfig, type Config, type Snapshot } from '../types'
 import { deal } from '../cards/plan'
 import { startTraining } from '../runtime'
@@ -130,7 +131,7 @@ it('upgrades a separate draft without rewriting a single-room save on selection 
   const original = structuredClone(session.memory.selected!.config)
   expect(original).toEqual(legacy)
   for (const lang of ['en', 'fr'] as const) {
-    const markup = await renderToString(h(BotMemory, { lang }))
+    const markup = await renderWithLinks(BotMemory, { lang })
     expect(markup).toContain(lang === 'fr' ? 'un seul écran' : 'single-screen cave')
   }
   expect(session.config.route?.version).toBe(4)
@@ -197,7 +198,7 @@ it('recovers the exact level with current visibility and continues using its own
   expect(session.maxScreens).toBe(5)
   expect(session.plan?.route).toEqual(config.route)
   for (const lang of ['en', 'fr'] as const) {
-    const markup = await renderToString(h(BotMemory, { lang }))
+    const markup = await renderWithLinks(BotMemory, { lang })
     expect(markup).toContain('data-max-screens="5"')
     expect(markup).toContain(lang === 'fr' ? 'grottes de 5 écrans' : '5-screen caves')
   }
@@ -546,7 +547,7 @@ it.each(['resume', 'continue'] as const)('protects a scrolling save rejected by 
     expect(report).toContain(lang === 'fr' ? 'Elle reste intacte' : 'It remains unchanged')
     expect(report).toContain(lang === 'fr' ? 'Ouvrez « Bot » pour en choisir un autre ou en créer un' : 'Open Bot to choose another or start a new one')
     expect(report).not.toMatch(/WebAssembly|Pip checkpoint/)
-    const panel = await renderToString(h(BotMemory, { lang }))
+    const panel = await renderWithLinks(BotMemory, { lang })
     expect(panel).not.toContain('data-testid="bot-resume"')
     expect(panel).toContain('data-testid="bot-new"')
     expect(session.guestSlot).toBeUndefined()
@@ -580,7 +581,7 @@ it('leaves incompatible saves intact, explains recovery in both languages and ac
   expect(start).not.toHaveBeenCalled()
   expect(saveBot).not.toHaveBeenCalled()
   for (const lang of ['en', 'fr'] as const) {
-    const markup = await renderToString(h(BotMemory, { lang }))
+    const markup = await renderWithLinks(BotMemory, { lang })
     expect(markup).toContain(lang === 'fr' ? 'incompatible ou endommagée' : 'incompatible or damaged')
     expect(markup).toContain('data-testid="bot-new"')
     expect(markup).toContain('data-testid="bot-option" data-id="other"')
@@ -641,7 +642,7 @@ it('retries a denied list once per request without selecting a bot or resetting 
   const { config: draft, draftKey, look } = session
   expect(await session.retryList()).toBe(false)
   for (const lang of ['en', 'fr'] as const) {
-    const panel = await renderToString(h(BotMemory, { lang }))
+    const panel = await renderWithLinks(BotMemory, { lang })
     expect(panel).toContain('data-testid="bot-retry-list"')
     expect(panel).toContain(lang === 'fr' ? 'Recharger la liste des bots' : 'Retry loading bots')
     expect(panel).not.toContain('data-testid="bot-retry-save"')
@@ -747,7 +748,7 @@ it('recovers the latest queued save and edits once, even if a retry is pressed t
   session.cancel()
   await vi.waitFor(() => expect(session.memory.issue).toBe('quota'))
   for (const lang of ['en', 'fr'] as const) {
-    const panel = await renderToString(h(BotMemory, { lang }))
+    const panel = await renderWithLinks(BotMemory, { lang })
     expect(panel).toContain('data-testid="bot-retry-save"')
     expect(panel).toContain(lang === 'fr' ? 'Réessayer la sauvegarde' : 'Retry save')
     expect(panel).toContain('data-testid="bot-unsaved"')
@@ -871,7 +872,7 @@ it.each(['changed', 'deleted', 'incompatible', 'during commit'])('protects anoth
   await session.retrySave()
   expect(session.memory.status).toBe('tab')
   expect(session.memory.selected).toMatchObject({ generation: 2, total: 16, revision: 5 })
-  const panel = await renderToString(h(BotMemory, { lang: 'en' }))
+  const panel = await renderWithLinks(BotMemory, { lang: 'en' })
   expect(panel).not.toContain('data-testid="bot-retry-save"')
   expect(panel).toContain('data-testid="bot-unsaved"')
   expect(saveBot).toHaveBeenCalledTimes(scenario === 'during commit' ? 2 : 1)
@@ -948,8 +949,8 @@ it('keeps the previous checkpoint if only a summary arrives and reports a stale 
   session.start(config)
   start.mock.calls[0]![2](step(1))
   expect(session.checkpointMissed).toBe(true)
-  expect(await renderToString(h(BotMemory, { lang: 'en' }))).toContain('Any previous save is unchanged.')
-  expect(await renderToString(h(BotMemory, { lang: 'fr' }))).toContain('Toute sauvegarde précédente reste intacte.')
+  expect(await renderWithLinks(BotMemory, { lang: 'en' })).toContain('Any previous save is unchanged.')
+  expect(await renderWithLinks(BotMemory, { lang: 'fr' })).toContain('Toute sauvegarde précédente reste intacte.')
   expect(session.memory.selected?.total).toBe(14)
   expect(saveBot).not.toHaveBeenCalled()
   vi.mocked(saveBot).mockRejectedValueOnce(new DOMException('Other writer', 'ConflictError'))
@@ -967,7 +968,7 @@ it('labels recovery, accumulated generations and origin in both languages', asyn
   const session = useSession()
   await session.chooseBot()
   for (const lang of ['en', 'fr'] as const) {
-    const markup = await renderToString(h(BotMemory, { lang }))
+    const markup = await renderWithLinks(BotMemory, { lang })
     expect(markup).toContain(lang === 'fr' ? 'Reprendre ce niveau' : 'Resume this level')
     expect(markup).toContain('data-state="saved"')
     expect(markup).toContain('>14</b>')

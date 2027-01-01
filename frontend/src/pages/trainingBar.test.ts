@@ -1,8 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { createPinia, setActivePinia } from 'pinia'
 import { expect, it, vi } from 'vitest'
-import { createSSRApp, h, type Component } from 'vue'
-import { renderToString } from 'vue/server-renderer'
+import { renderWithLinks } from '../shell/testLinks'
 import { useSession } from '../session'
 import Bot from './Bot.vue'
 
@@ -14,14 +13,12 @@ vi.mock('../guest', async original => ({
   ...await original<typeof import('../guest')>(), profile: { read: () => ({ look: null, alias: '', persistent: true }) },
 }))
 
-const RouterLink = { props: ['to'], render() { return h('a', this.$slots.default?.()) } } as Component
 async function page(name: string) {
   route.name = name
   setActivePinia(createPinia())
   useSession().memory = { id: '', bots: [], status: 'local', unsaved: [],
     guest: { status: 'empty', choices: [], archived: 0, memoryOnly: false } }
-  const app = createSSRApp({ render: () => h(Bot, { lang: 'en', large: false, reduced: false }) })
-  return renderToString(app.component('RouterLink', RouterLink))
+  return renderWithLinks(Bot, { lang: 'en', large: false, reduced: false })
 }
 const bars = (html: string) => html.match(/<a[^>]*data-testid="back-to-training"[^>]*>/g)
 

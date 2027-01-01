@@ -59,5 +59,5 @@ export default defineConfig(({ mode }) => ({
     outDir: mode === 'offline' ? 'dist-offline' : mode === 'accounts' ? 'dist-accounts' : 'dist',
     modulePreload: false,
   },
-  test: { setupFiles: './src/testFrames.ts' },
+  test: { maxWorkers: 3, setupFiles: './src/testFrames.ts' },
 }))
