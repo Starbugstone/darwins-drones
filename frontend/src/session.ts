@@ -21,6 +21,7 @@ export const useSession = defineStore('session', () => {
   const visible = ref(config.value.visible ?? defaultVisible)
   const pace = ref<Pace>('balanced')
   const plan = shallowRef<Config>()
+  const levelName = ref('')
   const seed = ref<number>()
   const snapshot = shallowRef<Snapshot>()
   const history = shallowRef<Snapshot[]>([])
@@ -69,6 +70,11 @@ export const useSession = defineStore('session', () => {
     const next = bot ? trainedLook(bot) : namedLook(name.value || 'Pip', draftLook.value)
     return previous?.name === next.name && sameAppearance(previous, next) ? previous : next
   })
+  // A recording can outlive a missed first checkpoint. It belongs to the
+  // bot that flew, even if the player has already named a different draft.
+  const flightLook = computed<Look>(() => plan.value ? {
+    ...look.value, chassis: plan.value.chassis, name: memory.value.selected ? look.value.name : levelName.value,
+  } : look.value)
   // Only the engine can validate the rules in a save. Keep the bot selected
   // so its history stays readable, but don't offer to overwrite rejected data.
   const incompatibleSave = computed(() => !!memory.value.selected && (
@@ -113,6 +119,7 @@ export const useSession = defineStore('session', () => {
     origin.value = 0
     checkpointMissed.value = false
     plan.value = undefined
+    levelName.value = ''
     seed.value = undefined
   }
 
@@ -279,6 +286,7 @@ export const useSession = defineStore('session', () => {
       else origin.value = prior?.total ?? 0
       config.value = nextPlan(level)
       visible.value = pace.value === 'maximum' ? 0 : Math.min(count, level.population)
+      levelName.value = label
       plan.value = { ...level, visible: visible.value }
 
       const levelSeed = recovery?.seed ?? newSeed(prior?.seed)
@@ -374,6 +382,6 @@ export const useSession = defineStore('session', () => {
     retrySave: () => { if (!incompatibleSave.value) return library.retrySave() },
     available, canStart, incompatibleSave, origin, checkpointMissed,
     brainCheckpoint: brain.checkpoint, inspectChampion: brain.inspect, measureChanges: brain.measureChanges,
-    start, pace, setPace, setVisible, pause, resume, cancel, look, applyLook, bodyLocked, chooseChassis,
+    start, pace, setPace, setVisible, pause, resume, cancel, look, flightLook, applyLook, bodyLocked, chooseChassis,
   }
 })

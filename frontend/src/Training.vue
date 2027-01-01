@@ -74,8 +74,7 @@ watch(() => config.value.population, population => {
 })
 
 const savedLook = ref(profile.read().look)
-const { look, matchesWorkshop, applyWorkshop } = useTrainingLook(session, savedLook, useAccess())
-const flightLook = computed(() => session.plan ? { ...look.value, chassis: session.plan.chassis } : look.value)
+const { look, flightLook, matchesWorkshop, applyWorkshop } = useTrainingLook(session, savedLook, useAccess())
 const portraitAlt = computed(() => portraitLabel(look.value, props.lang))
 const showRays = ref(false)
 const showTrail = ref(true)
@@ -511,7 +510,7 @@ const t = computed(() => props.lang === 'fr' ? {
     <Sheet v-if="compact" low :open="panel === 'flight'" :title="t.options" :lang opener="open-flight" @close="hide">
       <SaveNotice :lang data-testid="sheet-save-notice" class="edge" @open-bot="openBot" />
       <FlightOptions v-model:comparing="comparing" v-model:camera="camera" v-model:speed="speed" v-model:trails="showTrail" v-model:rays="showRays"
-        :visible @update:visible="session.setVisible" :lang :reduced :name="look.name || 'Pip'" :sections :population="config.population" :comparable="!!session.snapshot?.comparison">
+        :visible @update:visible="session.setVisible" :lang :reduced :name="flightLook.name || 'Pip'" :sections :population="config.population" :comparable="!!session.snapshot?.comparison">
         <template #newest>
           <LatestReplay v-if="comparison" :lang :generation="pendingReplayGeneration" @load="loadLatestComparison" />
           <LatestReplay v-else-if="sample" group :lang :generation="pending ? session.sample?.generation : undefined" @load="latest" />

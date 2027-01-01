@@ -8,6 +8,7 @@ export function useTrainingLook(session: ReturnType<typeof useSession>, saved: R
   // A signed-in player's grants never follow them into the guest library.
   const access = computed(() => session.guestSlot ? noAccounts : signedIn.value)
   const look = computed(() => shownLook(session.look, access.value))
+  const flightLook = computed(() => shownLook(session.flightLook, access.value))
   const next = computed(() => saved.value && putOn(saved.value, session.look, access.value))
   const matchesWorkshop = computed(() => !!next.value && sameAppearance(shownLook(next.value, access.value), look.value))
 
@@ -16,5 +17,5 @@ export function useTrainingLook(session: ReturnType<typeof useSession>, saved: R
     // Compare what the player sees, but store the actual choices.
     session.applyLook(next.value)
   }
-  return { look, matchesWorkshop, applyWorkshop }
+  return { look, flightLook, matchesWorkshop, applyWorkshop }
 }

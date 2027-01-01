@@ -93,6 +93,25 @@ it('starts with Pip, keeps cosmetics and a chosen name, and locks the body durin
   expect(session.look.chassis).toBe('acrobat')
 })
 
+it('keeps a recording under its original name and body when the first checkpoint was missed', async () => {
+  const session = useSession()
+  session.chooseChassis('acrobat')
+  await session.start(defaultConfig())
+  send({ generation: 1, summary, comparison })
+  session.cancel()
+  expect(session.checkpointMissed).toBe(true)
+  expect(session.bodyLocked).toBe(false)
+  session.chooseChassis('scout')
+  expect(session.look).toMatchObject({ name: 'Miso', chassis: 'scout' })
+  expect(session.flightLook).toMatchObject({ name: 'Luma', chassis: 'acrobat' })
+  expect(session.snapshot?.comparison).toEqual(comparison)
+  await session.start(defaultConfig())
+  expect(start.mock.lastCall![0].chassis).toBe('scout')
+  expect(session.flightLook).toMatchObject({ name: 'Miso', chassis: 'scout' })
+  expect(session.snapshot).toBeUndefined()
+  session.cancel()
+})
+
 it('keeps a tab-only brain with its own body through stop, resume, changes of outfit and the next level', async () => {
   const session = useSession()
   session.chooseChassis('racer')
@@ -113,6 +132,8 @@ it('keeps a tab-only brain with its own body through stop, resume, changes of ou
     look: { chassis: 'racer', palette: 'onyx', accessory: 'bow', badge: 'gem', scarf: 'sky' },
   })
   expect(session.plan?.chassis).toBe('racer')
+  session.renameBot('Sparrow')
+  expect(session.flightLook).toMatchObject({ name: 'Sparrow', chassis: 'racer', palette: 'onyx', accessory: 'bow' })
   await session.start(session.config, 'resume')
   expect(start.mock.lastCall![0].chassis).toBe('racer')
   expect(start.mock.lastCall![4]!.from).toMatchObject({ mode: 'resume', generation: 1, bytes })
