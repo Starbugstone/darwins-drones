@@ -1,11 +1,12 @@
 # Workshop and profile
 
-Workshop changes how Pip looks. Profile holds a guest nickname that can be remembered in this browser, and says what an account will add. Neither changes how a bot flies.
+Workshop selects the body for the next level. Pip starts as the default. Miso, Zip and Luma have different thrust, response and impact costs. Clothing, colours and the nickname in Profile have no effect on flight.
 
 ## Sub-features
 
+- The Flight body selector changes the chassis of the current bot.
 - `look-edit` edits and applies a look.
-- `look-turn` shows Pip in 3D and lets the player turn her. She idles, looks at the cursor and reacts to each change.
+- `look-turn` shows the selected bot in 3D. Each bot turns, idles, looks at the cursor and reacts to changes.
 - `look-rewards` lists the rewards. A locked one can only be previewed.
 - `look-use` puts the look on the bot.
 - `account-preview` says that accounts are not open yet and what they will add.
@@ -23,24 +24,27 @@ Workshop changes how Pip looks. Profile holds a guest nickname that can be remem
 
 Preconditions: the baseline.
 
+- **Choose a body.** The desktop, phone and fallback drives cycle all four bodies with the same outfit. They check the stats, four distinct portraits and that the stored brain stays intact. For a live check, start training Zip, stop after a save, then select Miso. Resume should keep Zip and the next level should fly Miso, using the same bot and brain. The choice is locked during training.
 - **Edit a look and nickname.** Run `"$G" offline "$RUN" desktop`. It saves the look `Nova` with the `Lagoon` palette and the nickname `Orion`, and both headings update.
 - **Use the look.** The same drive returns to `Training` and chooses `Use workshop look` in the `Bot` panel. The portrait changes. The bot keeps its name, ID, scores and open recording.
 - **Reach every view.** `"$G" offline "$RUN" desktop` and `mobile` press all six views in eight window sizes and check that `Back to training` leaves each button in reach. The desktop drive reads English and the phone drive French. After a layout change, open the `workshop-*` pictures too.
 - **Turn Pip.** No drive drags or flicks her. Open `#/workshop` in a browser with WebGL 2 and check these by hand.
   - Drag across `[data-testid="turntable"]`, flick it, and use the arrow keys, `Home` and `Enter`. The `view-front`, `view-side`, `view-back`, `view-top` and `view-under` buttons follow. On a phone, a vertical swipe still scrolls the page.
-  - Choose an accessory, a colour and an expression, then `None`, `Undo edits` and save. Each visible change gets its own reaction with a happy sound or a wow, from the first click on. `[data-testid="workshop-sound"]` is the same switch as `Sound` beside the flight. `[data-testid="workshop-pause"]` stops everything but turning by hand.
+  - Choose a hat, a scarf colour, a pin, a body colour and an expression, then `None`, `Undo edits` and save. Repeat changes and listen for different expressions and vocal replies, including each body’s greeting. `[data-testid="workshop-sound"]` is the same switch as `Sound` beside the flight. `[data-testid="workshop-pause"]` stops everything but turning by hand.
   - Turn on `Reduced motion`. Nothing moves by itself, and a change only swaps her face for a moment. Turn on `Use 2D graphics`. The flat portrait replaces the turntable and still answers with sound. Change a colour, mute the Workshop and turn its sound back on. It chirps every time.
 - **Open it for the first time.** The desktop and phone drives check that nothing on the way to 3D makes the page wait for the graphics card. No drive looks at the change itself. Open `#/workshop` in a new browser profile. Her flat portrait shows first and fades into the turntable, and nothing else on the page moves. With `Reduced motion` it changes without a fade. Choose a colour before the 3D arrives. The portrait takes it at once, and she arrives wearing it.
 - **Leave and return.** The desktop and phone drives go to `Record` and back, and check that no part of her stage is built again. They don't compare her pose. Turn her, go to `Training`, open her cards there and come back a few times. Her last picture stands in until the turntable draws again, so she must appear at once, in the same pose and view, without a flash. Nothing in the game changes her look while the Workshop is closed. `Forget saved profile` keeps it until a reload, and a look saved in another tab isn't taken over. If that ever changes, the flat portrait must stand in instead of the old picture. `never shows her in an old look` in [Workshop.test.ts](../../../../frontend/src/workshop/Workshop.test.ts) covers it. Training's own view must keep its graphics.
-- **Preview a reward.** The desktop and phone drives only try the scarf on once at 320 by 640, and check that its label keeps to one line. No reward can be earned yet, with or without an account. Each card in `[data-testid="rewards"]` has `data-state="locked"` and says `Not available yet`. Choose `[data-testid="try-scarf"]`. Pip wears it under `Preview only` with a curious hum instead of a cheer, and `[data-action="save-look"]` still saves the real look. With accounts, a signed-in player with the guest bot open sees `locked` cards and a note that rewards are for private bots. `input[name="accessory"][value="scarf"]` never appears. A look that was saved with the scarf is drawn in her own red one and keeps the value. The red scarf is part of every starter look and has no card.
+- **Preview a reward.** The desktop and phone drives only try the scarf on once at 320 by 640, and check that the label keeps to one line above the model. No reward can be earned yet, with or without an account. Each card in `[data-testid="rewards"]` has `data-state="locked"` and says `Not available yet`. Choose `[data-testid="try-scarf"]`. Pip wears it under `Preview only` with a curious hum instead of a cheer, and `[data-action="save-look"]` still saves the real look. With accounts, a signed-in player with the guest bot open sees `locked` cards and a note that rewards are for private bots. `input[name="accessory"][value="scarf"]` never appears. An old saved look with the locked scarf keeps its value and shows a starter scarf. Raspberry, clover, violet and honey are free on every body.
 - **Read about accounts.** The same drive follows the invitation to `Profile`. There is no form to fill in.
 - **Use the look from Workshop.** The desktop and phone drives save a look and check that `[data-testid="wear-look"]` comes on screen below the save, beside the bot's name and `isn’t wearing it yet`. They don't press it. The memory journey presses it, and `[data-testid="hub-look"]` at the top. Try both by hand if you change them. The bot in the header changes, the status says that the bot is wearing the look, and Pip cheers. Edits that aren't saved hide the lower button. The button also works on a guest's free place, before the first bot exists. If that bot's name is empty or invalid, `[data-testid="wear-name"]` and `[data-testid="hub-name"]` replace both buttons and lead to the name. It is missing when the bot's save couldn't be opened.
 - **Remember and forget a profile.** No game drive does this. The [offline preview checks](../../../../preview-checks/README.md) cover the same editors on their standalone pages. Try it by hand in the game if you change it.
 - **Proof.** Check `finished: true` and the `look` text in `offline-desktop/journey/report.json`. The drive takes a Workshop picture in each window size and none of Profile, so open that one by hand after a visual change.
 
-## Pictures of Pip in 3D
+## Pictures of the four bots in 3D
 
 A unit test can't tell you whether she looks right. After a change to her shape, paint, poses or stage, take these pictures and open every one. Use a desktop window of 1280 by 800, and phones of 390 by 844 and 320 by 640 with touch and a pixel ratio of 3. Keep the script outside the checkout, and start Chromium as the other drives do.
+
+Start with the same paint and no hat. Compare each silhouette from the front, back and side. The body should be recognisable from its shape alone. Try each starter scarf and pin, and capture Miso listening, Zip racing and Luma turning her wings.
 
 Freeze the page's clock to catch an exact moment. Call `page.clock.install()` before you open the page and `page.clock.pauseAt()` once she is on the turntable, then step with `page.clock.runFor(ms)`. Mute the Workshop first, because her pose waits for the speaker. Replace `Math.random` with a seeded one so that the idles repeat.
 

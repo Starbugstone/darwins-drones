@@ -15,7 +15,7 @@ Read this index first, then the file for the feature you changed.
 | Training | `#/` | The cave, the playback controls and the dock, with the `Plan`, `Results` and `Bot` panels |
 | Brain | `#/bot` | The network of the saved champion |
 | Record | `#/bot/record` | Every score, the test caves and the recorded readings |
-| Workshop | `#/workshop` | Pip's look |
+| Workshop | `#/workshop` | Flight body, stats, outfits and reactions |
 | Profile | `#/profile` | The nickname, and what an account will add |
 
 The header links to `Training`, the bot by its name and `Profile`. The bot's page has the `Brain`, `Record` and `Workshop` tabs, and `Back to training` at the bottom. In a Workshop with two columns that link is at the top left instead.

@@ -97,6 +97,14 @@
   &.dw-trying .dw-halo { filter: grayscale(.85); opacity: .5; }
   &.dw-trying .dw-pad { box-shadow: inset 0 0 0 2px #071229; outline: 2px dashed var(--dw-amber); outline-offset: -2px; }
   &.dw-trying .dw-pad:focus-visible { outline: 3px solid white; outline-offset: -3px; }
+  /* The 44px button, border and label padding sit above the entire model.
+     Keep the plinth at the bottom and the drag target at its usual size. */
+  &.dw-live.dw-trying .dw-scene .dw-portrait {
+    top: auto;
+    bottom: 0;
+    transform: translateX(-50%);
+    width: calc(100% - 46px - 1.25em);
+  }
   & .dw-preview {
     position: absolute;
     z-index: 2;

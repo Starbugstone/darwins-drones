@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { resize } from './deck.mjs'
-import { fingerprint } from './guest.mjs'
+import { captureBot, fingerprint } from './guest.mjs'
 
 // The bot has a saved level. Choosing a different body must leave that
 // checkpoint alone, even if a player dresses the preview at the same time.
@@ -24,10 +24,16 @@ export async function tryBodies(page, run, selected, shot) {
     portraits.add(await page.locator('.dw-flat svg').evaluate(svg =>
       [...svg.querySelectorAll('path')].map(path => path.getAttribute('d')).join(' ')))
     if (body === 'acrobat') await shot(page, run, 'workshop-body')
-    await page.locator('.hub .who p').filter({ hasText: run.fr ? 'Enregistré ici' : 'Saved here' }).waitFor()
-    const saved = await fingerprint(page, selected.id)
-    assert.deepEqual(saved.checkpoint, control.checkpoint, body + ' changed the brain')
-    assert.equal(saved.levels, control.levels)
+    // The compact header hides its save status. Check what actually reached storage on both layouts.
+    await page.locator('.hub .who p').filter({ hasText: run.fr ? 'Enregistré ici' : 'Saved here' }).waitFor({ state: 'attached' })
+    const saved = await captureBot(page, selected.id)
+    try {
+      assert.equal(await saved.handle.evaluate(s => s.meta.look.chassis), body)
+      assert.deepEqual(saved.fingerprint.checkpoint, control.checkpoint, body + ' changed the brain')
+      assert.equal(saved.fingerprint.levels, control.levels)
+    } finally {
+      await saved.handle.dispose()
+    }
   }
   assert.equal(portraits.size, 4)
   await page.locator('[data-action=undo-look]').press('Enter')
@@ -120,7 +126,7 @@ async function pressAt(page, id, touch) {
   else await page.mouse.click(x, y)
 }
 
-// A second line in this label hides more of her ears. French on the smallest phone has the least room.
+// The label must leave the goggles, antenna and wing tips visible even in French.
 async function previewLabel(page, at) {
   await page.getByTestId('try-scarf').click()
   const label = page.getByTestId('try-on')
@@ -130,6 +136,11 @@ async function previewLabel(page, at) {
     return text.getClientRects().length
   }))
   assert.deepEqual(lines, [1, 1], at + ': the label over a reward on trial takes more than one line')
+  const clearance = await label.evaluate(pill => {
+    const canvas = pill.parentElement.querySelector('.dw-canvas canvas')
+    return canvas.getBoundingClientRect().top - pill.getBoundingClientRect().bottom
+  })
+  assert(clearance >= 0, at + ': the preview controls cover part of the 3D stage')
   await label.getByRole('button').click()
   await label.waitFor({ state: 'detached' })
 }
