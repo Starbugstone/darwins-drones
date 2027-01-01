@@ -81,7 +81,9 @@ Watch one flight and pick the thing you want Pip to do better. In **Plan**, open
 
 Each new level starts with the last saved plan and breeds from your trained pilots. Check the course above the cards. Pip suggests a goal for that course. Keep the goals you still want, or select **Clear cards** to choose new ones. This leaves your trained pilots in place. **Resume this level** always uses the saved course and rewards.
 
-For example, practise **Aim for the middle** in **Open chamber**. Next time, choose **Gentle turns**. If Pip hits walls while correcting her path, try **Protect HP** on **Strong** and **Calm moves** on **Light**. Select a card in a slot to set its strength. A light card changes the score about half as much. After the level, check HP lost, changes in jet power and how far she got.
+For example, practise **Aim for the middle** in **Open chamber**. Next time, choose **Gentle turns**. If Pip hits walls, try **Protect HP** on **Strong**. If she also zigzags, add **Calm moves** on **Light**. Select a card in a slot to set its strength. A light card changes the score about half as much.
+
+After the level, check HP lost, changes in jet power and how far she got. A quick correction can prevent a crash. If Pip makes fewer corrections but loses more HP, try the next level with **Protect HP** alone.
 
 Drag a card to a slot, or tap the two in either order. With a keyboard, use the arrows to find a card, press Enter, choose a slot and press Enter again. Escape cancels. Remove a card with its cross, by dragging it out or by pressing Delete.
 

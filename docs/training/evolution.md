@@ -227,6 +227,17 @@ High costs can teach a bot to crash early. In a small test, three bots with 15 g
 
 **Protect HP** reduced average HP loss from 53.1 to 40.0 per flight. It reduced loss on 17 of the 24 seeds, but mean progress fell from 89.84% to 86.96%. **Go further** raised mean progress from 89.84% to 90.35%, with gains on 11 seeds, losses on nine and four ties. **Be quick** reduced mean flight time from 9.94 to 9.25 seconds, including crashes. **Reach the flag** showed no consistent gain in finishes. A variant that also doubled checkpoint points reduced average progress, so gate points belong to **Aim for the middle** alone. That card improved mean accuracy on 13 seeds but the overall distance from the middle rose slightly, from 0.94 to 0.95 body widths. A separate detour penalty gave shorter paths on 12 seeds and longer ones on 12, so it remains a manual setting. These small trials test scoring choices. They give no guarantee of better flight.
 
+**Changing goals between levels.** A second test trained 24 bots on **Open chamber** with **Aim for the middle** at full strength. Each saved population then started four separate **Gentle turns** runs. The first level used the seeds above. The second kept the plan seed and used 24101 + 107 × index for practice. Both levels used 128 pilots and eight generations. Each row averages 16 unseen Gentle turns caves per bot. For each bot, all four comparisons used the same caves and the same previous champion.
+
+| Goals on Gentle turns | Mean progress | Mean HP lost | Mean changes of jet power |
+| --- | ---: | ---: | ---: |
+| Usual rewards | 96.52% | 52.8 | 2.30 |
+| Protect HP and Calm moves both Light | 96.30% | 57.3 | 2.12 |
+| Protect HP Strong, Calm moves Light | 97.13% | 50.6 | 1.83 |
+| Protect HP and Calm moves both Strong | 94.80% | 58.1 | 1.99 |
+
+With **Protect HP** strong and **Calm moves** light, 16 of 24 bots changed jet power less than with usual rewards. Only 12 lost less HP. Increasing both goals to full strength gave worse averages on all three measures than the mixed setting. Check the trade-off on your own bot before carrying a goal into the next level.
+
 **31 December 2026, original deck.** Eighteen cards were tried and 11 shipped. The results below refer to that version. For each card, three bots on each of three courses trained one level of ten generations. Then the bot from before and the bot from after flew the same 16 fresh caves, which makes 48 flights per card and course. Every training ended with the [final exam](#the-final-exam). The bots already mastered **Gentle turns** and **Open chamber**, but not **Fully random**. A card counts as working if its flights went further in its direction than those of the same bots trained without it.
 
 | Card | Measured | Went further than training without it |
