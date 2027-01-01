@@ -31,7 +31,7 @@ async function compare(first: number, last: number, generation = 10, inherited =
 }
 
 it('compares the two recorded champions with their denominators', async () => {
-  expect(await compare(3, 5)).toBe('More finishes Both champions tried the same 8 new caves. First · Gen 1 3 / 8 Latest · Gen 10 5 / 8')
+  expect(await compare(3, 5)).toBe('More finishes Same 8 new caves First · Gen 1 3 / 8 Latest · Gen 10 5 / 8')
   expect(await compare(6, 3, 4, true, true)).toContain('Previous 6 / 8 Recorded · Gen 4 3 / 8')
   expect(await compare(6, 3, 1, true)).toMatch(/^Fewer finishes/)
   expect(await compare(0, 0)).toMatch(/^Tied on finishes/)
