@@ -165,17 +165,27 @@ it.each([
   const before = await store.saveBot(bot())
   const wait = setTimeout
   const silences: number[] = []
-  // Shorten only the silence the page puts up with, never the work itself.
+  let expire!: () => void
   vi.stubGlobal('setTimeout', (run: () => void, ms: number) => {
     if (ms < 1000) return wait(run, ms)
     silences.push(ms)
-    return wait(() => { silences.push(db.bots.get('a')!.revision); run() }, 500)
+    expire = run
+    return wait(run, ms)
   })
-  lab.answer = answer
-  const second = await store.saveBot(next(before, 2))
-  // The page waited for the worker first. By then the save was already stored, or not.
+  const dropped = new Promise<void>(resolve => {
+    lab.answer = data => {
+      const reply = answer(data)
+      if (!reply) resolve()
+      return reply
+    }
+  })
+  const saving = store.saveBot(next(before, 2))
+  await dropped
   expect(silences.at(0)).toBe(15_000)
-  expect(silences.at(-1)).toBe(stored ? 2 : 1)
+  expect(db.bots.get('a')!.revision).toBe(stored ? 2 : 1)
+  expect(lab.workers.at(-1)!.stopped).toBe(false)
+  expire()
+  const second = await saving
   expect(second).toMatchObject({ revision: 2, bytes: Uint8Array.of(2) })
   expect(await store.loadBot('a')).toEqual(second)
   // This page has seen its worker fail, so it never waits for one again.
