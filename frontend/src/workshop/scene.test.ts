@@ -7,7 +7,7 @@ import { createScene } from './scene'
 import { sculptors as models } from './bodies'
 import { views } from './turntable'
 
-const drawn = vi.hoisted(() => ({}) as { scene: Scene; camera: Camera })
+const drawn = vi.hoisted(() => ({ count: 0 }) as { scene: Scene; camera: Camera; count: number })
 const prepared = vi.hoisted(() => new Set<unknown>())
 vi.mock('three', async original => {
   const three = await original<typeof import('three')>()
@@ -24,6 +24,7 @@ vi.mock('three', async original => {
       setSize() {}
       // The real one brings both up to date as well.
       render(scene: Scene, camera: Camera) {
+        drawn.count++
         scene.updateMatrixWorld()
         camera.updateMatrixWorld()
         Object.assign(drawn, { scene, camera })
@@ -54,6 +55,28 @@ function meshes(root: Object3D) {
   root.traverse(part => { if (part instanceof Mesh) found.push(part) })
   return found
 }
+
+it('draws a held reply once and redraws any change to the view, look, face or moving parts', async () => {
+  const scene = await open()
+  const player = performer({ say: () => 0 })
+  player.react('shine', false)
+  const start = drawn.count
+  function draw(pose: Pose, yaw = 0, elapsed = 0) {
+    scene.advance(elapsed, pose)
+    scene.pose(pose, yaw, 0)
+    scene.render()
+  }
+  for (let i = 0; i < 20; i++) draw(player.advance(16, now(0, false)))
+  expect(drawn.count - start).toBe(1)
+  draw(player.advance(1200, now(0, false)))
+  draw(resting, 45)
+  scene.dress({ ...wearing, chassis: 'racer', badge: 'gem' }, false)
+  draw(resting, 45)
+  scene.resize(240, 240, 1, false)
+  draw(resting, 45)
+  draw(resting, 45, 16)
+  expect(drawn.count - start).toBe(6)
+})
 
 it('prepares the current robot and accessories when switching to simpler shaders', async () => {
   const scene = await open()

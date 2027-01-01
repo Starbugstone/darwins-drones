@@ -275,6 +275,8 @@ async function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer, { look
   wardrobe.set('body/' + first, initial)
   const worn: Partial<Record<Slot, Kit>> = {}
   let model = first
+  let dirty = true
+  let lastPose: Pose | undefined, lastYaw = 0, lastPitch = 0
   let popping = 1, washing = 1, breeze = 0, whirl = 0
   let bouncing: Exclude<Slot, 'body'> = 'hat'
 
@@ -295,6 +297,7 @@ async function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer, { look
 
   /** Dress her. With `animate` the change is played, otherwise it is simply made. */
   function dress(look: Omit<Look, 'name' | 'expression'>, animate: boolean) {
+    dirty = true
     const body = bodyOf(look.chassis)
     const knit = look.accessory === 'scarf'
     const changed = wear('body', body, () => bodyParts(body))
@@ -326,6 +329,7 @@ async function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer, { look
 
   /** Moves everything that isn't part of her pose. Returns true until it settles. */
   function advance(ms: number, pose: Pose) {
+    if (ms) dirty = true
     breeze += ms / 1000 * (2.4 + 2.8 * pose.breeze)
     whirl += ms / 1000 * (.55 + 5 * pose.light)
     motes.uniforms.clock.value += ms / 1000
@@ -432,6 +436,15 @@ async function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer, { look
   }
 
   function pose(p: Pose, yaw: number, pitch: number) {
+    // Paused and reduced-motion replies hold one face for a moment. The
+    // clock keeps ticking, but the GPU only needs to draw that face once.
+    const previous = lastPose
+    if (!dirty && previous && lastYaw === yaw && lastPitch === pitch &&
+        (Object.keys(p) as (keyof Pose)[]).every(key => p[key] === previous[key])) return
+    dirty = true
+    lastPose = p
+    lastYaw = yaw
+    lastPitch = pitch
     const { body, head, tail, wrap, hat, pin, ringB } = joints
     tilt.rotation.x = pitch * Math.PI / 180
     turn.rotation.y = yaw * Math.PI / 180 + p.spin
@@ -509,6 +522,7 @@ async function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer, { look
 
   /** The badge is the small picture beside the phone form. Only her head, ears and hat fit in it. */
   function resize(width: number, height: number, density: number, badge: boolean) {
+    dirty = true
     renderer.setPixelRatio(density)
     renderer.setSize(width, height, false)
     camera.aspect = width / height
@@ -561,7 +575,11 @@ async function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer, { look
     dress, advance, pose, resize,
     /** Resolves once the picture just drawn is there to be shown. */
     drawn: pace.done,
-    render() { renderer.render(scene, camera) },
+    render() {
+      if (!dirty) return
+      renderer.render(scene, camera)
+      dirty = false
+    },
     /** A copy of the picture just drawn. Later the canvas may be empty again. */
     still() {
       const { domElement: drawn } = renderer
@@ -580,6 +598,7 @@ async function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer, { look
     /** Drops the extras for a slow device. Her finishes need other shaders then.
      * Drawing before it resolves would freeze the page until they are there. */
     lighten() {
+      dirty = true
       renderer.shadowMap.enabled = false
       key.castShadow = false
       compiled.clear()
@@ -594,6 +613,7 @@ async function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer, { look
     /** Keeps what took long to prepare, and gives back the memory of the picture
      * and its shadows. The next resize and render bring them back. */
     park() {
+      dirty = true
       renderer.setPixelRatio(1)
       renderer.setSize(1, 1, false)
       key.shadow.map?.dispose()
