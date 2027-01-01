@@ -3,6 +3,7 @@
 namespace App\Tests;
 
 use PHPUnit\Framework\Attributes\TestWith;
+use Symfony\Component\Uid\Uuid;
 
 /** What app:work does besides sending, and how the owner sees whether it runs. EmailsTest has the emails. */
 final class JobTest extends OnAHost
@@ -33,7 +34,7 @@ final class JobTest extends OnAHost
             self::fillIn($settings);
             [$exit, $text] = self::console('one', 'app:check');
 
-            return [$exit, strstr($text, "\nJob: ")];
+            return [$exit, preg_replace('/\nFlights: .*/', '', strstr($text, "\nJob: "))];
         };
         $missing = 'not there yet. It sends the emails, and it comes with newer control files. See "Update the controller" in docs/deployment.md.';
         self::assertSame([0, "\nJob: $missing\n  Nothing needs it until accounts open.\nReady."], $check($closed));
@@ -63,14 +64,15 @@ final class JobTest extends OnAHost
         }
         [$exit, $text] = self::console('one', 'app:check');
         self::assertSame(0, $exit);
-        self::assertStringEndsWith("\n  WARNING: Emails that wait for too long: 2. The last line of logs/job.log says why.\nReady, but ask about the warning first.", $text);
+        self::assertStringContainsString("\n  WARNING: Emails that wait for too long: 2. The last line of logs/job.log says why.\nFlights: ", $text);
+        self::assertStringEndsWith("\nReady, but ask about the warning first.", $text);
         self::assertStringNotContainsString('pip@', $text);
         // A wrong address is refused for a day. One or two of them are no reason to worry, but many can mean the site.
         self::database()->exec('UPDATE upgrades.waiting_email SET refusals = 1');
         $says = 'Emails that the mail server keeps refusing: %d. A few can have a wrong address. If it refuses all of them, ask the mail provider.';
-        self::assertStringEndsWith("\n  ".\sprintf($says, 2)."\nReady.", self::console('one', 'app:check')[1]);
+        self::assertMatchesRegularExpression("/\n  ".preg_quote(\sprintf($says, 2))."\nFlights: .*\nReady\.$/", self::console('one', 'app:check')[1]);
         self::database()->exec("INSERT INTO upgrades.waiting_email (id, kind, recipient, lang, created_at, next_try_at, refusals) SELECT UNHEX(MD5(seq)), 'later', 'pip@example.test', 'en', UTC_TIMESTAMP() - INTERVAL 2 HOUR, UTC_TIMESTAMP(), 1 FROM upgrades.seq_1_to_3");
-        self::assertStringEndsWith("\n  WARNING: ".\sprintf($says, 5)."\nReady, but ask about the warning first.", self::console('one', 'app:check')[1]);
+        self::assertMatchesRegularExpression("/\n  WARNING: ".preg_quote(\sprintf($says, 5))."\nFlights: .*\nReady, but ask about the warning first\.$/", self::console('one', 'app:check')[1]);
     }
 
     /** All of it is about players or visitors. So it goes even if the owner closes accounts again. */
@@ -140,6 +142,99 @@ final class JobTest extends OnAHost
         self::assertSame(['long over' => 'saved', 'open' => 'asks,not_saved', 'over' => 'not_saved,saved'], $states());
     }
 
+    /** FlightsTest has the flights. This is about when the job starts one, and what it leaves behind. */
+    public function testBotsFlyOnlyWhileTheChallengeIsOpenAndAfterTheEmails(): void
+    {
+        [$folder, $secret] = self::aRaceWith(['print', 'throw', 'refuse', 'finish']);
+        foreach ([['ACCOUNTS_ENABLED' => '0', 'CHALLENGE_ENABLED' => '1'], ['CHALLENGE_ENABLED' => '0'], []] as $closed) {
+            self::fillIn($closed + ['NODE_BIN' => __DIR__.'/engine/node'] + array_diff_key(self::settings(), $closed ? [] : ['CHALLENGE_ENABLED' => 1]));
+            self::assertSame([0, ''], self::console('one', 'app:work'));
+            self::assertSame(['waiting' => 4], self::states());
+        }
+        self::assertSame([], glob("$folder/*", \GLOB_ONLYDIR), 'Closed means that Node never starts.');
+
+        // These settings are from before NODE_BIN. The first bot stops the whole job, but the email is on its way.
+        self::fillIn(['CHALLENGE_ENABLED' => '1'] + array_diff_key(self::settings(), ['NODE_BIN' => 1]));
+        self::sends('kill', '2026-12-01');
+        (new Browser(server: self::address('one')))->signUp();
+        self::assertSame(1, self::emails());
+        self::assertSame(137, self::console('one', 'app:work')[0]);
+        self::assertSame(0, self::emails());
+        self::assertSame(['waiting' => 5], self::states());
+        self::assertSame('kill', self::database()->query('SELECT SUBSTRING_INDEX(brain, CHAR(0), 1) FROM upgrades.attempt WHERE starts = 1')->fetchColumn(), 'It counts, although nobody could say so.');
+
+        foreach ([2, 3] as $starts) {
+            [$exit, $text] = self::console('one', 'app:work');
+            self::assertSame(137, $exit, 'It stops the job again, but only after all others.');
+            self::assertSame(2, substr_count($text, ' broke off. It gets another turn.'), 'The log already has what came before.');
+            self::assertSame(['asks' => 1, 'could_not_fly' => 1, 'waiting' => 3], self::states());
+            self::assertSame($starts, self::database()->query('SELECT MAX(starts) FROM upgrades.attempt')->fetchColumn());
+        }
+        [$exit, $text] = self::console('one', 'app:work');
+        self::assertSame(1, $exit);
+        self::assertStringMatchesFormat(implode("\n", array_fill(0, 3, 'The flight of the entry %x-%x-%x-%x-%x broke off 3 times, so this try is used up.')), $text);
+        self::assertSame(['asks' => 1, 'could_not_fly' => 1, 'crashed' => 3], self::states());
+        self::assertSame([0, ''], self::console('one', 'app:work'));
+
+        // The site is in /tmp, with its logs. The cave is in the folder of the race, and nowhere else.
+        self::assertSame("$folder/cave.json\n", shell_exec("grep -rlsF $secret /tmp /var/tmp /dev/shm /app/var"));
+        foreach (self::database()->query('SELECT * FROM upgrades.attempt', \PDO::FETCH_NUM) as $row) {
+            self::assertStringNotContainsString($secret, implode(' ', $row));
+        }
+    }
+
+    public function testTheOwnerSeesWhetherBotsCanFly(): void
+    {
+        $check = static function (array $settings, string $around = ''): array {
+            self::fillIn($settings + self::settings());
+            exec('cd '.escapeshellarg(self::$site.'/releases/one')." && env -i PATH=\"\$PATH\" $around bin/console app:check 2>&1", $lines, $exit);
+            $text = implode("\n", $lines);
+
+            return [$exit, substr($text, strpos($text, "\nFlights: ") + 1)];
+        };
+        self::console('one', 'app:work');
+        $open = ['CHALLENGE_ENABLED' => '1'];
+        foreach ([[], $open] as $settings) {
+            [$exit, $says] = $check($settings, 'php');
+            self::assertSame(0, $exit, $says);
+            self::assertStringMatchesFormat("Flights: ok. Node v24.24.0 calculates exactly like the game. Three practice flights took %d.%d seconds and %d MB.\nReady.", $says);
+        }
+        // Nothing on this host may get around the limits. Not everything here can raise what the host has set lower.
+        $limits = "The host doesn't let the server limit the time and the memory of a flight. Without limits, none starts.";
+        foreach ([
+            'PHP may not start other programs here. See disable_functions in its settings.' => ['php -d disable_functions=proc_open', []],
+            $limits => ['prlimit --cpu=5:5 php', []],
+            "$limits " => ['prlimit --data=500000000:500000000 php', []],
+            "$limits  " => ['prlimit --core=0:0 php', []],
+            'There is no Node at NODE_BIN.' => ['php', ['NODE_BIN' => '/no/node']],
+        ] as $why => [$around, $settings]) {
+            $why = rtrim($why);
+            self::assertSame([0, "Flights: $why\n  Nothing needs it until the monthly challenge opens.\nReady."], $check($settings, $around));
+            self::assertSame([1, "Flights: NOT READY. $why\nNot ready. Do what it says above, then check again."], $check($settings + $open, $around));
+        }
+
+        file_put_contents($slow = self::$site.'/node', "#!/bin/bash\nsleep .5\nexec /opt/alt/alt-nodejs24/root/usr/bin/node \"\$@\"\n");
+        chmod($slow, 0755);
+        [$exit, $says] = $check(['NODE_BIN' => $slow], 'php');
+        self::assertSame(0, $exit);
+        self::assertStringContainsString("MB.\n  WARNING: That is slow. They usually take 0.2 seconds, and an official flight should end within one.", $says);
+        self::assertStringEndsWith("\nReady, but ask about the warning first.", $says);
+
+        self::aRaceWith(['finish', 'finish']);
+        self::assertStringEndsWith("MB.\nReady.", $check($open, 'php')[1], 'They have just come.');
+        self::database()->exec("UPDATE upgrades.attempt SET sent_at = UTC_TIMESTAMP() - INTERVAL '1:01' HOUR_MINUTE LIMIT 1");
+        self::assertStringEndsWith("MB.\n  WARNING: Bots that wait for too long: 1. The last line of logs/job.log says why.\nReady, but ask about the warning first.", $check($open, 'php')[1]);
+        self::assertStringEndsWith("MB.\nReady.", $check([], 'php')[1], 'While the challenge is closed, they have to wait.');
+        $engine = self::$site.'/releases/one/engine';
+        file_put_contents("$engine/practice.txt", hash('sha256', 'another flight'));
+        self::assertStringStartsWith("Flights: Node v24.24.0 doesn't calculate like the game.\n", $check([], 'php')[1]);
+        rename("$engine/dd_web.mjs", "$engine/gone");
+        self::assertStringStartsWith("Flights: Node starts, but it can't run the engine.\n", $check([], 'php')[1]);
+        exec('rm -r '.escapeshellarg($engine));
+        self::assertStringStartsWith("Flights: This server came without the engine.\n", $check([], 'php')[1]);
+        exec('cp -R '.escapeshellarg(__DIR__.'/engine').' '.escapeshellarg($engine));
+    }
+
     /** Otherwise the log would say that the disk is full, although it isn't. */
     public function testJobsThatStartAtTheSameMomentCanAllNoteIt(): void
     {
@@ -203,6 +298,42 @@ final class JobTest extends OnAHost
     protected static function settings(): array
     {
         return ['SITE_URL' => 'https://drones.example.test'] + parent::settings();
+    }
+
+    /**
+     * A race that is open now, with one bot for each of these brains. See tests/engine/dd_web.mjs.
+     *
+     * @param list<string> $brains in the order in which they came
+     *
+     * @return array{string, string} the folder of the race, and what its cave holds
+     */
+    private static function aRaceWith(array $brains): array
+    {
+        self::database()->exec('DELETE FROM upgrades.race');
+        $id = Uuid::v4();
+        self::database()->exec("INSERT INTO upgrades.race VALUES ({$id->toHex()}, UTC_TIMESTAMP() - INTERVAL 1 DAY, UTC_TIMESTAMP() + INTERVAL 1 DAY, 'usual')");
+        mkdir($folder = self::$site."/shared/challenge/$id", 0700, true);
+        exec('cp '.__DIR__."/engine/dd_web* $folder");
+        file_put_contents("$folder/cave.json", json_encode(['walls' => $secret = bin2hex(random_bytes(16))]));
+        foreach ($brains as $i => $brain) {
+            self::sends($brain, "UTC_TIMESTAMP() - INTERVAL 5 MINUTE + INTERVAL $i SECOND");
+        }
+
+        return [$folder, $secret];
+    }
+
+    /** One more player has sent a bot. */
+    private static function sends(string $brain, string $when): void
+    {
+        $player = '0x'.bin2hex(random_bytes(16));
+        self::database()->exec("INSERT INTO upgrades.player (id, email, password, created_at) VALUES ($player, HEX($player), 'none', UTC_TIMESTAMP())");
+        self::database()->exec("INSERT INTO upgrades.attempt (id, race_id, player_id, sent_at, drone, fingerprint, state, brain) SELECT UNHEX(MD5($player)), id, $player, ".(ctype_digit($when[0]) ? "'$when'" : $when).", 'pip', 'x', 'waiting', CONCAT('$brain', CHAR(0), 'the rest') FROM upgrades.race");
+    }
+
+    /** @return array<string, int> how many bots are in each state */
+    private static function states(): array
+    {
+        return self::database()->query('SELECT state, COUNT(*) FROM upgrades.attempt GROUP BY state ORDER BY state')->fetchAll(\PDO::FETCH_KEY_PAIR);
     }
 
     /** That wait. They go with their sign-up. */

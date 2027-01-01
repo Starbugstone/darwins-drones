@@ -18,10 +18,14 @@ FROM axllent/mailpit:v1.34@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038
 COPY --from=certificate /mail.key /mail.crt /
 CMD ["--smtp", "[::]:465", "--smtp-tls-cert", "/mail.crt", "--smtp-tls-key", "/mail.key", "--smtp-require-tls", "--smtp-auth-accept-any", "--disable-version-check"]
 
+FROM node:24.24.0-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS node
+
 FROM $PHP
 RUN docker-php-ext-install pdo_mysql && if command -v a2enmod; then a2enmod headers rewrite; fi
 COPY --from=certificate /mail.crt /usr/local/share/ca-certificates/mail.crt
 RUN update-ca-certificates
+# The version that Phase 0 found on the host, and its place there.
+COPY --from=node /usr/local/bin/node /opt/alt/alt-nodejs24/root/usr/bin/node
 COPY docker/php.ini /usr/local/etc/php/conf.d/server.ini
 COPY docker/apache.conf /etc/apache2/sites-available/000-default.conf
 WORKDIR /app

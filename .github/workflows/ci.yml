@@ -71,7 +71,7 @@ jobs:
           switch=$(cat scripts/server-release.txt)
           [[ "$switch" != off ]] || exit 0
           [[ "$switch" == on ]] || { echo 'scripts/server-release.txt must say on or off.' >&2; exit 1; }
-          bash scripts/build-server.sh "$RUNNER_TEMP/server"
+          bash scripts/build-server.sh "$RUNNER_TEMP/server" "$RUNNER_TEMP/game/one/frontend/generated"
           echo "sha256=$(sha256sum < "$RUNNER_TEMP/server/server.tar" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
       - name: Install the game behind Apache, play it, and rehearse saves across an upgrade and rollback
         if: env.PREPROD == 'true'

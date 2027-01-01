@@ -32,7 +32,8 @@ CONF
 
 # start_host SITE: serves the site's current release, at the same address inside and outside.
 start_host() {
-  local site=$1 php database
+  local site=$1 php node database
+  node=$(sed -nE 's/^FROM (node:[^ ]+@sha256:[a-f0-9]{64}) AS node$/\1/p' backend/Dockerfile)
   php=$(sed -nE 's/^ARG PHP=(php:[^ ]+@sha256:[a-f0-9]{64})$/\1/p' backend/Dockerfile)
   # The oldest version that the server supports. Its own tests use the one in backend/compose.yaml.
   database=${HOST_DATABASE:-mariadb:10.6.28@sha256:75079c0fb96894284d00d035bc4bef94234814f6f6c28b79877bc69d3285d760}
@@ -43,7 +44,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends git exim4-daemo
 RUN docker-php-ext-install pdo_mysql opcache && a2enmod headers rewrite
 RUN git init -q /apcu && cd /apcu && git fetch -q --depth=1 https://github.com/krakjoe/apcu 819fce90c469a5666b1706036cd66120af419f1f \
  && git checkout -q FETCH_HEAD && phpize && ./configure && make install && docker-php-ext-enable apcu && rm -r /apcu
-# Where the real host has PHP. The owner's block and the cron job name it. See host-php below.
+# Where the real host has Node and PHP.
+COPY --from=${node:?No Node image in backend/Dockerfile} /usr/local/bin/node /opt/alt/alt-nodejs24/root/usr/bin/node
+# The owner's block and the cron job name it. See host-php below.
 RUN mkdir -p /opt/alt/php83/usr/bin && ln -s $work/host-php /opt/alt/php83/usr/bin/php
 LABEL host=$work
 DOCKERFILE

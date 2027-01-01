@@ -6,7 +6,7 @@
 # Usage: server-site-test.sh SERVER_TAR     (from scripts/build-server.sh)
 # It starts with the server that preprod has at that moment. After a merge, that is another one, so what passes today can
 # fail then. With FIRST_SERVER=own in front, it starts with SERVER_TAR instead, as it will after the merge.
-# Needs Git, PHP and Docker. It reads preprod's present artifact and two old commits from origin.
+# Needs Git, PHP, Node and Docker. It reads preprod's present artifact and two old commits from origin.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 fail() { echo "FAIL: $*" >&2; exit 1; }
@@ -262,13 +262,14 @@ cron
 healthy 'the next release'
 second=$(online)
 must server check
-said 'Job: not there yet. It sends the emails, and it comes with newer control files. See "Update the controller" in docs/deployment.md. Nothing needs it until accounts open. Ready.'
+said 'Job: not there yet. It sends the emails, and it comes with newer control files. See "Update the controller" in docs/deployment.md. Nothing needs it until accounts open. Flights: ok. '
+said ' MB. Ready.'
 [[ ! -e "$root/logs/job.log" && ! -e "$root/shared/server/job" ]] || fail 'the old control files must not start the job'
 done_with 'a new server works with the control files of 31 December, and the check only notes that the job is missing'
 
 # The owner's blocks, word for word. An interactive shell gets them line by line, as a terminal does.
-# guide NUMBER: this block of "Update the controller".
-guide() { awk -v number="$1" '/^#/ && !inside { found = $0 == "### Update the controller" } found && $0 == "```bash" { inside = ++count == number; next } $0 == "```" { inside = 0 } inside' docs/deployment.md; }
+# guide NUMBER [TITLE]: this block of "Update the controller", or of another part.
+guide() { awk -v number="$1" -v title="### ${2:-Update the controller}" '/^#/ && !inside { found = $0 == title } found && $0 == "```bash" { inside = ++count == number; next } $0 == "```" { inside = 0 } inside' docs/deployment.md; }
 # paste EXPECTED_WORD [LINES]
 paste_in() {
   # One stream, because Docker mixes up two.
@@ -483,6 +484,100 @@ healthy 'the release that waited'
 leaves another
 done_with 'a player changes the password, reads everything about the account, and deletes it'
 
+# An official race with the game's own engine, in a cave that is made up here. No request sends a bot yet, so they go
+# straight into the database.
+on_host bash <<< "$(guide 1 'Before the first official flight')" > "$work/said.txt" 2>&1 || { cat "$work/said.txt"; fail "the owner's block about flights must work"; }
+said '/opt/alt/alt-nodejs24/root/usr/bin/node v24.24.0 == 2.'
+said 'disable_functions: none proc_open: yes proc_terminate: yes proc_close: yes == 3.'
+said 'yes, all of them RESOURCE DESCRIPTION SOFT HARD UNITS'
+said 'Programs of other accounts that this one sees: '
+said 'Flights: ok. Node v24.24.0 calculates exactly like the game. Three practice flights took '
+grep '^Flights: ' "$work/said.txt"
+if grep -qE '^NO$|: NO$' "$work/said.txt"; then cat "$work/said.txt"; fail 'this host allows everything'; fi
+races="$root/shared/challenge"
+# race NAME ENGINE: opens one. The variable NAME gets its ID.
+race() {
+  local -n its_id=$1
+  its_id=$(cat /proc/sys/kernel/random/uuid)
+  mkdir -p "$races"
+  mkdir -m 700 "$races/$its_id"
+  cp "$2"/dd_web* "$races/$its_id/"
+  host_sql "$database" -e "INSERT INTO race VALUES (0x${its_id//-/}, UTC_TIMESTAMP() - INTERVAL 1 DAY, UTC_TIMESTAMP() + INTERVAL 1 DAY, 'test')"
+}
+# enters NAME RACE BRAIN_HEX
+enters() {
+  local -n who=$1
+  host_sql "$database" <<< "INSERT INTO attempt (id, race_id, player_id, sent_at, drone, fingerprint, state, brain) SELECT 0x$(random), 0x${2//-/}, id, UTC_TIMESTAMP(), 'pip', SHA2(0x$3, 256), 'waiting', 0x$3 FROM player WHERE email = '${who[0]}'"
+}
+bot() { awk -v name="$1" '$1 == "bot" && $2 == name' "$work/race.txt" | cut -d ' ' -f "$2"; }
+# flew NAME RACE: how this player's bot did, in the words of official-race.mjs.
+flew() {
+  local -n who=$1
+  host_sql "$database" -e "SELECT CONCAT_WS(' ', state, outcome, hp, JSON_LENGTH(gates), IF(outcome IS NULL, NULL, IFNULL(ms, 'NULL')), IF(outcome IS NULL, NULL, IFNULL(reached, 'NULL')), SHA2(recording, 256)) FROM attempt a JOIN player p ON p.id = a.player_id WHERE p.email = '${who[0]}' AND a.race_id = 0x${2//-/} ORDER BY a.sent_at DESC, a.starts LIMIT 1"
+}
+# The cave may be in its own files only: in no log, answer, table, page or temporary file.
+keeps_the_cave_secret() {
+  local found
+  found=$(grep -rlF "${marks[@]}" "$root" "$work"/*.txt | grep -vxE "$races/[0-9a-f-]{36}/cave\.json|$work/race\.txt") || true
+  found+=$(docker exec --user root "$host_web" grep -rlsF "${marks[@]}" /tmp /var/tmp /dev/shm /var/log) || true
+  [[ -z "$host_lite" ]] || found+=$(docker exec --user root "$host_lite" grep -rlsF "${marks[@]}" /tmp /var/tmp /dev/shm /usr/local/lsws/logs) || true
+  [[ -z "$found" ]] || fail "$1: these hold the secret cave: $found"
+  # Without this table, the search would find nothing for another reason.
+  docker exec "$host_db" mariadb-dump --skip-extended-insert "$database" > "$work/dump.sql"
+  grep -aqE '^INSERT INTO .attempt. ' "$work/dump.sql" || fail 'the copy of the database lacks the attempts'
+  ! grep -aqF "${marks[@]}" "$work/dump.sql" || fail "$1: the database holds the secret cave"
+  for path in "/shared/challenge/$official/cave.json" "/../shared/challenge/$official/cave.json" "/api/..%2f..%2fshared/challenge/$official/cave.json" /engine/dd_web_bg.wasm /bin/fly.mjs; do
+    [[ "$(status "$path")" =~ ^40[0134]$ ]] || fail "$path answers $(status "$path")"
+  done
+}
+official='' pretend=''
+race official "$root/current/engine"
+node tests/o2switch/official-race.mjs "$root/current/engine" "$races/$official" > "$work/race.txt"
+marks=() # what only this cave has
+while read -r _ mark; do marks+=(-e "$mark"); done < <(grep '^secret ' "$work/race.txt")
+[[ ${#marks[@]} == 24 && $(grep -oF "${marks[@]}" "$races/$official/cave.json" | sort -u | wc -l) == 12 ]] || fail 'the search must know the cave'
+enters account "$official" "$(bot finish 3)"
+enters newcomer "$official" "$(bot hover 3)"
+enters patient "$official" "$(bot refused 3)"
+rm -f "$root/logs/job.log"
+cron
+[[ "$(flew account "$official")$(flew newcomer "$official")$(flew patient "$official")" == waitingwaitingwaiting ]] || fail 'while the challenge is closed, no bot may fly'
+# The settings file is from before this line.
+echo "CHALLENGE_ENABLED='1'" >> "$settings"
+cron
+[[ ! -s "$root/logs/job.log" ]] || { cat "$root/logs/job.log"; fail 'these flights have nothing to report'; }
+[[ "$(flew account "$official")" == "asks $(bot finish 4-)" ]] || fail "the host flew differently: $(flew account "$official")"
+[[ "$(flew newcomer "$official")" == "asks $(bot hover 4-)" ]] || fail "the host flew differently: $(flew newcomer "$official")"
+[[ "$(flew patient "$official")" == could_not_fly ]] || fail "the engine must refuse this: $(flew patient "$official")"
+player export "${account[@]}" > "$work/export.txt"
+grep -q '"outcome":"finished"' "$work/export.txt" || fail 'the player must see the result'
+keeps_the_cave_secret 'after three flights'
+done_with 'three bots fly as in Node here, and the cave stays secret'
+
+# The same cave with a pretend engine, because the real one has no brain that breaks it. See backend/tests/engine.
+race pretend backend/tests/engine
+cp "$races/$official/cave.json" "$races/$pretend/"
+hex() { printf '%s\0%s' "$1" "$(random)" | od -An -v -tx1 | tr -d ' \n'; }
+enters account "$pretend" "$(hex throw)"
+enters newcomer "$pretend" "$(hex kill)"
+enters patient "$pretend" "$(hex finish)"
+for _ in {1..5}; do cron; done
+[[ "$(flew account "$pretend") $(flew newcomer "$pretend")" == 'crashed crashed' ]] || fail 'three crashes must end a try'
+[[ "$(flew patient "$pretend")" == 'asks finished 90 2 '* ]] || fail "a crash must hold up nobody: $(flew patient "$pretend")"
+[[ $(grep -c ' broke off 3 times, so this try is used up.$' "$root/logs/job.log") == 2 ]] || { cat "$root/logs/job.log"; fail 'the log must name both'; }
+must server check
+said ' Ready.'
+keeps_the_cave_secret 'after the crashes'
+chmod 755 "$races/$pretend"
+enters account "$pretend" "$(hex finish)"
+cron
+tail -n 1 "$root/logs/job.log" | grep -qF "No bot can fly in the race $pretend, so its entries wait. Its folder in shared/challenge is missing, or others may open it." || { cat "$root/logs/job.log"; fail 'the log must name the folder'; }
+[[ "$(flew account "$pretend")" == waiting ]] || fail 'a fault of the host must cost no try'
+host_sql "$database" -e "DELETE FROM race WHERE id = 0x${pretend//-/}"
+rm "$root/logs/job.log"
+fill_in "$settings" CHALLENGE_ENABLED 0
+done_with 'a crash, a job that is stopped in the air and an open folder'
+
 # The game never waits for the server.
 unwell() {
   local seconds=$SECONDS answer
@@ -575,6 +670,14 @@ for release in "${older:?No other release with the server is left}" "$newest"; d
   healthy 'another release on LiteSpeed'
   comes_back 'another release on LiteSpeed'
 done
+fill_in "$settings" CHALLENGE_ENABLED 1
+enters account "$official" "$(bot hover 3)"
+cron
+[[ "$(flew account "$official")" == "asks $(bot hover 4-)" ]] || fail "a bot must fly here too: $(flew account "$official")"
+player export "${account[@]}" > "$work/export.txt"
+grep -q '"outcome":"timeout"' "$work/export.txt" || fail 'the player must see this result too'
+keeps_the_cave_secret LiteSpeed
+fill_in "$settings" CHALLENGE_ENABLED 0
 # The owner deletes a player while accounts are closed, with the two blocks from docs/opening-accounts.md, word for word.
 owners_block() { awk -v title="$1" '$0 == title { found = 1 } found && /^ *```$/ && inside { exit } inside { sub(/^   /, ""); print } found && /^ *```bash$/ { inside = 1 }' docs/opening-accounts.md; }
 fill_in "$settings" ACCOUNTS_ENABLED 0

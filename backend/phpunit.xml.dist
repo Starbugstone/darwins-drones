@@ -21,6 +21,10 @@
             <file>tests/OwnDataTest.php</file>
             <file>tests/CheckTest.php</file>
         </testsuite>
+        <testsuite name="challenge">
+            <file>tests/ChallengeTest.php</file>
+            <file>tests/FlightsTest.php</file>
+        </testsuite>
         <testsuite name="others">
             <directory>tests</directory>
             <exclude>tests/AccountsTest.php</exclude>
@@ -28,6 +32,8 @@
             <exclude>tests/PasswordsTest.php</exclude>
             <exclude>tests/OwnDataTest.php</exclude>
             <exclude>tests/CheckTest.php</exclude>
+            <exclude>tests/ChallengeTest.php</exclude>
+            <exclude>tests/FlightsTest.php</exclude>
         </testsuite>
     </testsuites>
 </phpunit>

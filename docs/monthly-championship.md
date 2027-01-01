@@ -53,7 +53,7 @@ Decided on 31 December 2026:
 - **The same bot sent twice costs no try.** The flight would be the same, so the game says so. The server keeps a fingerprint of each brain with its drone for this, also after it has deleted the brain.
 - **An open question comes before the next try.** It waits for the player's next visit.
 - **A new kind of brain waits for the next race.** The month's engine is frozen, so it can't fly a brain with other inputs or another size. The game says so. On preprod, the test race can end early and another one start.
-- **The run that isn't kept loses its brain and its recording at once.** For a worse run, that's as soon as it has flown. Its time and gates stay in the player's own list of attempts.
+- **The run that isn't kept loses its recording at once.** For a worse run, that's as soon as it has flown. Its time and gates stay in the player's own list of attempts.
 - **Attempts that weren't saved go one month after the race.** By then, only their results and fingerprints are left.
 - **A deleted account takes its results along.** The others keep their announced places, and the gap says "deleted account".
 
@@ -61,9 +61,11 @@ Proposed details:
 
 - The server keeps the frozen pilot, the drone and the recorded flight, with the engine and course it used. So the replay stays exact even after a game update.
 - The server decides what is better, and only offers a run that it flew itself.
+- The run that isn't kept loses its brain together with its recording. The fingerprint stays, as above.
 - If the month ends before the player answers, the better run counts. So nobody loses a result by closing the page.
 - Only one attempt of a player flies at a time.
 - If the server can't fly a brain at all, that costs no try, and the game says so. The player can send another one.
+- If a flight breaks off without a result, the server tries it again, a minute later at the earliest. After three starts, it costs the try, and the game says so. That only happens if another bot gets through the same cave, so nobody pays for a fault of the server.
 
 ### Two failed flights
 
@@ -153,6 +155,7 @@ The [admin section](project-brief.md#admin-section-approved-backlog) is the only
 - Once the month has closed, a player without an entry can open its real cave. Before that, the same request is refused.
 - After a better attempt, the saved run changes only once the player agrees, or when the month ends without an answer. A worse attempt never changes it. A repeated answer, or one given after the month ends, changes nothing.
 - Of two failed flights with the same number of gates, the one that got closer to the next gate along the way is ahead, also in a U-turn. No answer, export or log holds the distance.
+- Every result, refusal and crash appears after a full second or several, so nobody can tell how long the bot flew.
 - The same bot sent again costs no try and doesn't fly. An open question comes before the next try.
 - One month after a race, only its saved runs are left.
 - A saved run replays exactly as it flew, also after the game has been updated.

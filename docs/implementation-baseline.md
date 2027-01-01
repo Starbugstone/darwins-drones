@@ -125,7 +125,7 @@ Checkpoint locally at each generation boundary. Sync the latest complete checkpo
 | Shared engine | Rust for physics, neural networks, evolution, terrain, and simulation |
 | Browser | WebAssembly through wasm-bindgen, Web Workers, and IndexedDB |
 | Backend | Symfony, Symfony Security, Doctrine, MariaDB, and a JSON REST API |
-| Official runner | A single bounded Node.js worker under cron uses the same Rust-built Wasm module as the browser. Symfony manages the queue and results. See the [hosting decision](phase-0-results.md). |
+| Official runner | The server's job starts one bounded Node.js process at a time, with the same Rust-built Wasm module as the browser. Symfony manages the queue and results. See the [hosting decision](phase-0-results.md). |
 | Testing | Rust native tests, Vitest, Playwright, and PHPUnit |
 | Delivery | GitHub Actions, develop for preproduction and main for production. Use o2switch for initial hosting. Measure headroom with the real engine before ranked play. |
 
