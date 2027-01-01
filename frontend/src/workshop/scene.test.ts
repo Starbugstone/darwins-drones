@@ -1,4 +1,4 @@
-import { Group, Matrix4, Mesh, Vector3, Vector4, type Camera, type Object3D, type PerspectiveCamera, type Scene } from 'three'
+import { Group, Matrix4, Mesh, Raycaster, Vector3, Vector4, type Camera, type Object3D, type PerspectiveCamera, type Scene } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 import { bent, type Flex } from './finishes'
 import { headwear } from './outfits'
@@ -177,6 +177,34 @@ it('reties the scarf outside Miso’s bumper when switching from Pip', async () 
       return back
     }
     expect(depth('body') - depth('wrap')).toBeGreaterThan(.3)
+  }
+})
+
+it.each(['racer', 'acrobat'] as const)('keeps both eyes and the mouth clear of the %s wings during a peek', async chassis => {
+  const scene = await open()
+  scene.dress({ ...wearing, chassis }, false)
+  scene.pose(resting, 0, 0)
+  scene.render()
+  const sides = meshes(drawn.scene).filter(mesh => /^(wing|paw|ring)[LR]$/.test(mesh.parent!.name))
+  expect(sides.length).toBeGreaterThan(0)
+  for (const yaw of [120, 179, 180, 181, 240]) {
+    const player = performer({ say: () => 0 }, () => .1, () => chassis)
+    const view = now(yaw)
+    player.advance(2600, view)
+    expect(player.doing).toBe('peek')
+    for (let t = 50; t <= 1900; t += 50) {
+      const pose = player.advance(50, view)
+      scene.advance(50, pose)
+      if (t < 500 || t % 200) continue
+      scene.pose(pose, yaw, 0)
+      scene.render()
+      const from = drawn.camera.position
+      for (const joint of ['eyeL', 'eyeR', 'hum']) {
+        const to = drawn.scene.getObjectByName(joint)!.getWorldPosition(new Vector3()).sub(from)
+        const ray = new Raycaster(from, to.clone().normalize(), 0, to.length())
+        expect(ray.intersectObjects(sides, false).length, joint + ' at ' + yaw + '°, ' + t + ' ms').toBe(0)
+      }
+    }
   }
 })
 

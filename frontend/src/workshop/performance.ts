@@ -32,7 +32,7 @@ interface Act {
   at?: number
   /** The moment to hold when motion is off. */
   peak: number
-  play(t: number, p: Pose, side: 1 | -1, said: number): void
+  play(t: number, p: Pose, side: 1 | -1, said: number, chassis: Chassis, yaw: number): void
 }
 
 function squint(p: Pose, k: number) {
@@ -372,10 +372,27 @@ const acts = {
   } },
   // Her back is to the player. She looks over her shoulder, far enough to
   // show the face the player chose.
-  peek: { ms: 2500, line: 'curious', at: 520, peak: 0, play(t, p, side, said) {
+  peek: { ms: 2500, line: 'curious', at: 520, peak: 0, play(t, p, side, said, chassis, yaw) {
     const k = hold(t, 60, 2350, 440, 440)
-    p.spin = side * .6 * k
-    p.turn += side * 1.4 * k
+    const away = Math.acos(Math.cos(yaw * Math.PI / 180))
+    if (chassis === 'racer' || chassis === 'acrobat') {
+      // A glance over a stationary wing hides the screen. Bank the jet or
+      // fan the wings until the nearer one is clear of both eyes.
+      const jet = chassis === 'racer'
+      p.spin = side * Math.max(0, away - (jet ? 1 : 1.18)) * k
+      p.turn += side * (jet ? .54 : .74) * k
+      if (jet) {
+        p.leanZ -= side * .1 * k
+        trail(p, .32 * k)
+      } else {
+        ears(p, .25 * k)
+        p.lift += .13 * k
+      }
+    } else {
+      const swivel = Math.min(chassis === 'scout' ? 1.13 : 1, Math.max(.6, away - 1.65))
+      p.spin = side * swivel * k
+      p.turn += side * 1.4 * k
+    }
     p.leanZ -= side * .05 * k
     p.tail += .6 * Math.sin(t / 46) * hold(t, 600, 2000, 160, 260)
     p.gazeX += side * .7 * k
@@ -507,7 +524,7 @@ export function performer(voice: Voice, random: () => number = Math.random, body
       if (current.age < stillMs) {
         const { play, peak } = act(current.name)
         const sampled = { ...still }
-        play(peak, sampled, current.side, .7)
+        play(peak, sampled, current.side, .7, current.chassis, scene.yaw)
         for (const key of expression) p[key] = sampled[key]
         shown = p
         return p
@@ -571,7 +588,7 @@ export function performer(voice: Voice, random: () => number = Math.random, body
     if (current) {
       const { line, play } = act(current.name)
       const said = line ? mouthAt(line, current.age - current.spoke, current.chassis, current.take) : 0
-      play(Math.max(0, current.age), p, current.side, said)
+      play(Math.max(0, current.age), p, current.side, said, current.chassis, scene.yaw)
     }
     const calm = current ? 1 - Math.max(p.arcL, p.laugh, p.wow, p.hum, p.wide) : 1
     rest(p, scene.resting, ease(calm * 2 - .5))
@@ -613,10 +630,10 @@ export function performer(voice: Voice, random: () => number = Math.random, body
 
     if (blendFrom) {
       blendAge += ms
-      // Her head takes longer to come back from over her shoulder, and a paw from further out.
-      const { turn, pawLX, pawLY, pawLZ, pawRX, pawRY, pawRZ } = blendFrom
+      // Blend a longer turn or reach back to rest more gently when interrupted.
+      const { turn, spin, pawLX, pawLY, pawLZ, pawRX, pawRY, pawRZ } = blendFrom
       const far = Math.max(Math.hypot(pawLX, pawLY, pawLZ), Math.hypot(pawRX, pawRY, pawRZ))
-      const k = ease(blendAge / (110 + 140 * Math.abs(turn) + 60 * far))
+      const k = ease(blendAge / (110 + Math.max(140 * Math.abs(turn), 95 * Math.abs(spin)) + 60 * far))
       for (const key of Object.keys(p) as (keyof Pose)[]) p[key] = blendFrom[key] + (p[key] - blendFrom[key]) * k
       if (k === 1) blendFrom = undefined
     }

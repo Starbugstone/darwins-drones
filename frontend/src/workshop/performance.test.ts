@@ -132,9 +132,25 @@ it.each([120, 180, 240])('shows her face when she peeks with the turntable at %i
     fastest = Math.max(fastest, Math.abs(pose.turn - last))
     last = pose.turn
   })
-  expect(away).toBeLessThan(70)
+  expect(away).toBeLessThan(45)
   // She turns her head. It never snaps round between two frames.
   expect(fastest).toBeLessThan(.12)
+})
+
+it.each(['pip', 'scout', 'racer', 'acrobat'] as const)('lets the player interrupt a %s peek without snapping back', body => {
+  const player = performer({ say: () => 0 }, () => .1, () => body)
+  const rear = scene({ yaw: 180 })
+  player.advance(2600, rear)
+  expect(player.doing).toBe('peek')
+  let last = player.advance(700, rear)
+  expect(last.spin + last.turn).toBeLessThan(-2.3)
+  player.touch()
+  play(player, 500, rear, pose => {
+    expect(Math.abs(pose.spin - last.spin)).toBeLessThan(.18)
+    expect(Math.abs(pose.turn - last.turn)).toBeLessThan(.12)
+    last = pose
+  })
+  expect(last.spin).toBe(0)
 })
 
 it('looks towards the cursor only while she faces the player', () => {
