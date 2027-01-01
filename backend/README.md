@@ -1,6 +1,6 @@
 # The server
 
-Every official attempt at the [monthly challenge](../docs/monthly-championship.md) will run on this server. So far it has a health check, accounts, a gate that every request and answer passes, and [the rules and flights of the challenge](#the-monthly-challenge), which no request reaches yet. It uses Symfony 7.4, PHP 8.3 and MariaDB 10.6 or newer.
+Every official attempt at the [monthly challenge](../docs/monthly-championship.md) will run on this server. So far it has a health check, accounts, a gate that every request and answer passes, and [the monthly challenge](#the-monthly-challenge) itself, which is closed. It uses Symfony 7.4, PHP 8.3 and MariaDB 10.6 or newer.
 
 **It runs on preprod since 31 December 2026, with accounts closed.** So only the health check answers there, and the game never calls the server. Each merge that changes this folder [sends the new server to that host](../docs/deployment.md#the-server-beside-the-game). Production has none.
 
@@ -23,7 +23,7 @@ A local database from before the end of 2026 doesn't say which site it belongs t
 
 Two rules make the challenge fair: official attempts run on the server only, and no player sees the cave until the month ends. [Gate.php](src/Http/Gate.php) enforces both for every route.
 
-- **In:** a request may hold only the fields that [PlayerFields.php](src/Http/PlayerFields.php) lists for its route, and values in the path count too. A flight result is on no list, so the server refuses it with `unexpected_input` before any other code runs. A GET request may not have a body. Any other request must say that it sends JSON, even without a body, and may hold at most 16 KB. The route then reads only what was checked.
+- **In:** a request may hold only the fields that [PlayerFields.php](src/Http/PlayerFields.php) lists for its route, and values in the path count too. A flight result is on no list, so the server refuses it with `unexpected_input` before any other code runs. A GET request may not have a body. Any other request must say that it sends JSON, even without a body, and may hold at most 16 KB. Only [the one that sends a bot](#the-three-requests) may hold 40 KB, because a brain has about 36 KB as text. The route then reads only what was checked.
 - **Out:** an answer may hold only the listed fields, each with a value that fits its pattern. The gate builds a new answer from those fields. If anything else is in the original, the visitor gets `server_error` and the server's log names the route.
 - **Past the gate:** [Answer.php](src/Http/Answer.php) makes PHP throw away everything that isn't the gate's answer: printed text, headers, every cookie except the session's, and what is left when a script stops halfway. So a forgotten `var_dump()` shows nothing. Use the log instead. [AnswerTest.php](tests/AnswerTest.php) tries this with PHP inside Apache and with PHP-FPM.
 
@@ -38,8 +38,6 @@ The tests fail until you do all of this. They also send flight results to every 
 The gate says which fields may be there, not which ones must. Each route checks that it has what it needs.
 
 **A number passes only in the form that its list gives**, such as `number [0-9]{1,3}(?:\.[0-9])?` for the time at a gate. So a finer time can't leave by mistake. A list says how long it may be.
-
-16 KB is too small for a brain, which has about 36 KB as text. The request that sends one needs a larger limit of its own.
 
 ## API
 
@@ -56,6 +54,9 @@ The gate says which fields may be there, not which ones must. Each route checks 
 | `POST /api/account/deletion` | `{password}` | Deletes the signed-in player at once and for good, and signs out |
 | `POST /api/session` | `{email, password}` | Signs in |
 | `DELETE /api/session` | | Signs out this browser |
+| `GET /api/challenge` | | [What the signed-in player sees](#the-three-requests) of the monthly challenge |
+| `POST /api/challenge/attempts` | `{brain, brainKind, drone}` | Sends a bot, then the same as above. `brain` is Base64, and `drone` can only be `pip` so far. |
+| `POST /api/challenge/choice` | `{attempt, keep}` | Keeps the `new` run or the `saved` one, then the same as above. `attempt` is the ID of the new one. |
 
 Whenever someone signs in or out, after a changed password or a deletion, and for `GET /api/session`, the answer is `{user: {id, email} | null, csrfToken}`. After signing out, `user` is always null. Send the latest `csrfToken` as `X-CSRF-Token` with every request except the first two in the table. It changes at each of these, so an old tab gets `invalid_csrf` and can't act for another player.
 
@@ -67,14 +68,14 @@ Every error has the form `{"error": {"code", "message"}}`. Choose what to tell t
 | --- | --- |
 | 400 | `invalid_request`, `unexpected_input` |
 | 401 | `invalid_credentials`. `not_signed_in`: only a signed-in player can do this. |
-| 403 | `invalid_csrf`, also for a request from another site. `wrong_password` |
+| 403 | `invalid_csrf`, also for a request from another site. `wrong_password`. `admins_cannot_enter`, also for someone who was an admin during this race. |
 | 404, 405 | `not_found`, `method_not_allowed` |
-| 409 | `last_admin`: the only admin account can't be deleted. |
+| 409 | `last_admin`: the only admin account can't be deleted. `no_race`, `other_brain_kind`, `same_bot`, `still_flying`, `answer_first`, `no_tries_left`: [why a bot can't enter](#the-monthly-challenge). None of them costs a try. `nothing_to_choose` |
 | 410 | `link_expired`: the link was already used, is too old or isn't complete. For a new password, also if the password has changed since. |
 | 422 | `invalid_email`, `password_too_short` |
 | 429 | `too_many_attempts`. `Retry-After` says how many seconds to wait. |
 | 500 | `server_error` |
-| 503 | `accounts_disabled`. `unavailable`: the server or its database is away for a moment. Whoever was signed in stays signed in. While only the database is away, signing out still works, although it gets this answer too. |
+| 503 | `accounts_disabled`. `challenge_closed`. `unavailable`: the server or its database is away for a moment. Whoever was signed in stays signed in. While only the database is away, signing out still works, although it gets this answer too. |
 
 ## Accounts
 
@@ -236,7 +237,7 @@ It comes in a later release. These parts are ready for it:
 
 ## The monthly challenge
 
-**Closed.** The server has the [rules for entries](../docs/monthly-championship.md), and its job can fly a bot. But no request leads here, no race exists, and nothing makes a cave yet. `CHALLENGE_ENABLED` is 0 if it's missing. With 1, a race also needs open accounts.
+**Closed.** The server has the [rules for entries](../docs/monthly-championship.md) and three requests for players, and its job can fly a bot. But the game sends none of these requests, no race exists, and nothing makes a cave yet. `CHALLENGE_ENABLED` is 0 if it's missing. Then all three answer `challenge_closed`. With 1, a race also needs open accounts.
 
 [Attempts.php](src/Challenge/Attempts.php) holds every rule about entries, and [Result.php](src/Challenge/Result.php) the order of two flights.
 
@@ -248,11 +249,39 @@ It comes in a later release. These parts are ready for it:
 
 **One run of the job settles at most 1,000 questions and deletes at most 1,000 attempts.** The rest waits for the next minute, because the emails leave only after that.
 
+### The three requests
+
+[ChallengeController.php](src/Controller/ChallengeController.php) has them. Each one answers with the whole view, so the page never has to put it together. **None of them takes a result.** A time, HP or a gate gets `unexpected_input`.
+
+| Field of the view | What it holds |
+| --- | --- |
+| `race` | The race that is open now, or null |
+| `lastRace` | The one that ended last, or null. Both are there, because a new race opens while the last bots of the old one still fly. |
+| `triesLeft` | How many [tries](#the-tries-of-a-day) the player has today, or null if no race is open |
+
+Each race has its `state`, `opensAt`, `closesAt`, the `brainKind` that it takes, and the player's `latest` attempt and `saved` run. The state is `open`, `last_flights` or `over`. **Only after `over` is a place in it final.** An attempt has its state and, once it has flown, the outcome, the HP, the gates and the word for the comparison. A finish also has its time.
+
+- **`POST /api/challenge/choice` has one error for everything:** `nothing_to_choose`. So nobody learns anything about the attempt of someone else. If the answer was already given in another tab, look again.
+- **A player can send and choose ten times a minute,** both together. Looking has no limit.
+- **Only the engine decides whether a brain can fly.** The gate just checks that it's Base64 and has a possible length.
+
+**A result shows only from a full minute on,** whether it's a run, a refusal or a crash. Otherwise someone could ask again and again, and measure how long a bot flew. The job picks that minute before the flight begins: the first one that is at least 25 seconds away, because the longest turn takes less. So a longer flight never shows later. Until then, the attempt looks as if it still flew, in five places:
+
+| Where | What it would give away |
+| --- | --- |
+| The view | The result |
+| `race.state` and `lastRace.state` | `over` comes as soon as the last bot has flown. |
+| `triesLeft` | It goes up again if the engine refuses a brain. |
+| Sending the next bot, and choosing | Both work as soon as the flight is over. |
+| [The export](#a-players-own-data) | The state and the result |
+
+[State::seen()](src/Challenge/State.php) decides it for all of them. A new place that reads `attempt.state` has to ask it too. **Never show a place in the queue or a waiting time.** Both would count the seconds of each flight.
+
 ### The tries of a day
 
 [Tries.php](src/Challenge/Tries.php) counts them, from midnight to midnight UTC.
 
-- **They count for the mailbox, not for the account.** Otherwise someone could delete the account and sign up again, or sign up as `pip+1@example.com`, for five more tries each time. So two people who share a mailbox also share its five tries, and the page has to say so. This holds for the count only. Signing in never treats the two addresses as one.
+- **They count for the mailbox, not for the account.** Otherwise someone could delete the account and sign up again, or sign up as `pip+1@example.com`, for five more tries each time. So two people who share a mailbox also share its five tries, and the page has to say so: "Five tries a day for each email address. `pip+1@example.com` counts as `pip@example.com`." This holds for the count only. Signing in never treats the two addresses as one.
 - **A try is used in the same step that keeps the attempt.** So two accounts of one mailbox can't both send the fifth.
 - **If the engine refuses a brain, its try comes back.** After five such brains on one day, the mailbox can send nothing more until the next. The game never sends one. Without a limit, someone could fill the queue and their own data with them.
 - **The table `tries_of_a_day` names nobody.** Its key is the race, the day and the mailbox, scrambled together with `APP_SECRET`. The row stays when the account goes. The job deletes it at the end of the next day.
@@ -271,16 +300,16 @@ It comes in a later release. These parts are ready for it:
 
 - **A crash counts only if a harmless brain then gets through the same cave.** Otherwise the host is to blame. That brain is all zeros. It flies at most once for each race in a run of the job.
 - **A start counts before it happens.** So a bot that takes the whole job down with it can't do that forever.
-- **Every answer comes after a full second.** The next one starts only then. A flight really needs about 0.2 seconds. Without the pause, someone could ask again and again, measure how long a bot flew, and work out how far away a wall is.
+- **Every flight of a race takes the same number of full seconds,** whatever its end is. The next one starts only then. `race.flight_seconds` has the number, and one is the default. A flight really needs about 0.2 seconds. Without the pause, a second account could measure how long the flight before its own took, and work out how far away a wall is. The [full minute](#the-three-requests) alone doesn't hide that.
 
-**The queue.** Whoever has waited longest flies first. A bot that broke off gets its next turn in a later minute, after all that haven't flown yet. The job flies up to 35 bots a minute, and the rest keep their place. Nobody can fill the queue, because a player has at most one bot in it:
+**The queue.** Whoever has waited longest flies first. A bot that broke off gets its next turn in a later minute, after all that haven't flown yet. One run of the job has 30 seconds of flights, or less if the emails need more than five. So 30 bots fly each minute, or 15 or 10 if the race gives each flight two or three seconds. The rest keep their place. If the next one doesn't fit anymore, nobody overtakes it, so the order alone decides who flies when. Nobody can fill the queue, because a player has at most one bot in it:
 
 | 200 players in the last hour of a race | Time |
 | --- | --- |
-| All send a bot at the same moment | Under 6 minutes until the last one has its result |
-| All use their five tries | 29 minutes of flights, spread over the hour |
-| All send one in the last minute | The results are complete about 6 minutes after the end |
-| 20 of the 200 send a bot that never ends, before all others | Those 20 take 10 seconds each, so the queue takes about 11 minutes instead of 6. Their second and third starts come after everyone else. |
+| All send a bot at the same moment | Under 8 minutes until the last one has its result |
+| All use their five tries | 34 minutes of flights, spread over the hour |
+| All send one in the last minute | The results are complete about 8 minutes after the end |
+| 20 of the 200 send a bot that never ends, before all others | Those 20 take 11 seconds each, so the queue takes about 14 minutes instead of 8. Their second and third starts come after everyone else. |
 
 `app:check` warns about bots that wait for more than an hour.
 
