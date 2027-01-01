@@ -2,7 +2,7 @@ import type { Chassis } from '../bot-ui/chassis'
 import { buzz, takes, timbres } from '../sound/timbre'
 import { makeClip } from '../sound/clips'
 import { useSpeaker } from '../sound/speaker'
-import { libraries, lineMs, swell, type Line, type Vowel } from './lines'
+import { lineMs, swell, utterance, type Line, type Vowel } from './lines'
 
 const rate = 24000
 const turn = Math.PI * 2
@@ -17,9 +17,8 @@ const harmonics = 9
 export function speak(line: Line, variation = 0, body: Chassis = 'pip') {
   const timbre = timbres[body]
   const samples = new Float32Array(Math.ceil((lineMs(line, body) + 20) * rate / 1000))
-  const tune = [1, .945, 1.06][variation % 3]
   let seed = 593, air = 0
-  for (const { at, ms, pitch: [from, bend, to], vowel, shake = 0 } of libraries[body][line]) {
+  for (const { at, ms, pitch: [from, bend, to], vowel, shake = 0 } of utterance(line, body, variation)) {
     const length = ms * rate / 1000, start = Math.round(at * rate / 1000)
     const [a, b] = vowel.map(v => formants[v])
     const weights = new Float32Array(harmonics)
@@ -27,7 +26,7 @@ export function speak(line: Line, variation = 0, body: Chassis = 'pip') {
     for (let i = 0; i < length; i++) {
       const t = i / length
       const glide = t < .32 ? from + (bend - from) * t / .32 : bend + (to - bend) * (t - .32) / .68
-      const hz = tune * glide * (1 + timbre.flutter * Math.sin(turn * (3 + variation) * t) + (shake ? .055 * Math.sin(turn * shake * t) : 0))
+      const hz = glide * (1 + timbre.flutter * Math.sin(turn * (3 + variation) * t) + (shake ? .055 * Math.sin(turn * shake * t) : 0))
       if (i % 96 === 0) {
         const [low, high, gain] = a.map((v, k) => v + (b[k] - v) * t)
         sum = .6
@@ -54,9 +53,9 @@ export function speak(line: Line, variation = 0, body: Chassis = 'pip') {
  * so nothing is left to catch up on. Call it from a component's setup. */
 export function createVoice(getBody: () => Chassis = () => 'pip') {
   const speaker = useSpeaker()
-  const words = new Map<Line, ReturnType<typeof takes>>()
+  const words = new Map<string, ReturnType<typeof takes>>()
   const chimes = takes(4)
-  let asked = 0
+  let asked = 0, take = 0
   const clips = new Map<string, AudioBuffer>()
   const live = new Set<{ context: AudioContext; source: AudioBufferSourceNode; gain: GainNode }>()
 
@@ -103,12 +102,15 @@ export function createVoice(getBody: () => Chassis = () => 'pip') {
 
   function say(line: Line, startIn: number, idle: boolean) {
     const context = speaker.output()
+    take = 0
     // Idle chatter never waits for the speaker.
     if (!speaker.on || !speaker.levels.voice || (idle && !context)) return 0
     hush()
-    if (!words.has(line)) words.set(line, takes(3))
-    const body = getBody(), index = words.get(line)!(), strength = idle ? .5 : .95
-    const key = body + '/' + line + index
+    const body = getBody(), wordId = body + '/' + line
+    if (!words.has(wordId)) words.set(wordId, takes(3))
+    const index = words.get(wordId)!(), strength = idle ? .5 : .95
+    take = index
+    const key = wordId + index
     if (context) {
       begin(context, key, word(context, body, line, index), startIn / 1000, 0, strength)
       return (context.outputLatency || context.baseLatency || 0) * 1000
@@ -135,5 +137,5 @@ export function createVoice(getBody: () => Chassis = () => 'pip') {
     begin(context, 'gate' + index, () => makeClip(context, 'gate', index), Math.max(0, startIn / 1000 - (context.outputLatency || 0)), 0, .8)
   }
 
-  return { say, chime, hush() { hush() } }
+  return { say, chime, get take() { return take }, hush() { hush() } }
 }

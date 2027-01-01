@@ -46,6 +46,24 @@ it.each(reactions)('speaks once during %s, and her mouth follows the words', nam
   expect(pip.doing).toBeUndefined()
 })
 
+it('uses the take the speaker chose for every new phrase and pause', () => {
+  for (const body of ['pip', 'scout', 'racer', 'acrobat'] as const) {
+    const timings = new Set<string>()
+    for (const take of [0, 1, 2]) {
+      const pip = performer({ say: () => 0, take }, dice(), () => body)
+      pip.react('wow', true)
+      const shapes: number[] = []
+      play(pip, 625, scene(), (pose, t) => {
+        if (t <= 200) return
+        expect(pose.open).toBeCloseTo(mouthAt('wow', t - 70, body, take), 5)
+        shapes.push(pose.open)
+      })
+      timings.add(shapes.join(','))
+    }
+    expect(timings.size).toBe(3)
+  }
+})
+
 it('sounds delighted by every real change, and only curious about a locked reward', () => {
   const plain = { palette: 'mint', expression: 'smile', accessory: 'none' }, crowned = { ...plain, accessory: 'crown' }
   const changes = [reactionTo(plain, crowned), reactionTo(crowned, plain), reactionTo(plain, { ...plain, palette: 'orchid' }),

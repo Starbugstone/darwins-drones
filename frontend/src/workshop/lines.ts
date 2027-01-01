@@ -106,6 +106,86 @@ export function lineMs(line: Line, body: Chassis = 'pip') {
   return Math.max(...libraries[body][line].map(({ at, ms }) => at + ms))
 }
 
+// Two more readings of each word. Times are percentages of that robot's
+// original word. The first is a softer reply, the second is more excited.
+// This leaves the animation free to put its next beat at the same instant.
+const readings: Record<Line, [Syllable[], Syllable[]]> = {
+  wow: [
+    [syllable(0, 100, 'o', 'a', [401, 548, 908], 2)],
+    [syllable(0, 23, 'i', 'o', [781, 1055, 800]), syllable(29, 21, 'o', 'i', [574, 827, 723]), syllable(56, 44, 'a', 'u', [768, 1051, 494])],
+  ],
+  happy: [
+    [syllable(0, 100, 'm', 'i', [380, 893, 646], 2)],
+    [syllable(0, 28, 'i', 'a', [600, 830, 765]), syllable(32, 27, 'o', 'i', [725, 976, 892]), syllable(65, 35, 'i', 'i', [792, 1127, 987])],
+  ],
+  giggle: [
+    [syllable(0, 42, 'o', 'i', [480, 740, 412], 2), syllable(51, 49, 'o', 'a', [480, 732, 317])],
+    [syllable(0, 15, 'i', 'i', [640, 882, 786]), syllable(19, 16, 'i', 'a', [770, 1085, 804]), syllable(41, 59, 'i', 'o', [876, 972, 467], 5)],
+  ],
+  proud: [
+    [syllable(0, 100, 'u', 'a', [364, 505, 963], 3)],
+    [syllable(0, 34, 'm', 'i', [375, 804, 915]), syllable(37, 19, 'a', 'o', [947, 721, 580]), syllable(65, 35, 'o', 'i', [661, 1097, 938])],
+  ],
+  curious: [
+    [syllable(0, 54, 'm', 'o', [337, 606, 456]), syllable(67, 33, 'm', 'u', [480, 693, 799])],
+    [syllable(0, 100, 'u', 'i', [680, 424, 1018], 3)],
+  ],
+  content: [
+    [syllable(0, 100, 'u', 'm', [350, 479, 288], 5)],
+    [syllable(0, 24, 'm', 'o', [485, 690, 585]), syllable(31, 69, 'o', 'm', [607, 823, 489], 2)],
+  ],
+  yawn: [
+    [syllable(0, 66, 'm', 'a', [237, 693, 391]), syllable(70, 30, 'o', 'm', [386, 332, 230], 3)],
+    [syllable(0, 33, 'u', 'o', [498, 747, 653]), syllable(37, 63, 'a', 'u', [681, 924, 278], 6)],
+  ],
+  boop: [
+    [syllable(0, 100, 'i', 'u', [1053, 644, 382])],
+    [syllable(0, 44, 'i', 'o', [596, 1062, 710]), syllable(57, 43, 'o', 'i', [703, 867, 1146])],
+  ],
+  whoa: [
+    [syllable(0, 54, 'o', 'a', [465, 893, 583]), syllable(57, 43, 'a', 'u', [488, 531, 224], 3)],
+    [syllable(0, 100, 'a', 'i', [746, 388, 1082], 7)],
+  ],
+  hiccup: [
+    [syllable(0, 100, 'm', 'o', [345, 920, 438])],
+    [syllable(0, 100, 'a', 'i', [724, 561, 1141], 2)],
+  ],
+  coo: [
+    [syllable(0, 100, 'm', 'o', [235, 574, 373], 3)],
+    [syllable(0, 22, 'o', 'u', [396, 528, 487]), syllable(28, 32, 'u', 'o', [452, 697, 575]), syllable(68, 32, 'o', 'm', [417, 541, 324])],
+  ],
+  rev: [
+    [syllable(0, 100, 'u', 'a', [275, 334, 914], 9)],
+    [syllable(0, 31, 'm', 'i', [294, 479, 940], 4), syllable(42, 58, 'o', 'i', [399, 859, 1150], 5)],
+  ],
+  trill: [
+    [syllable(0, 100, 'i', 'o', [763, 982, 458], 7)],
+    [syllable(0, 23, 'u', 'i', [502, 944, 778]), syllable(28, 34, 'i', 'a', [857, 654, 739], 3), syllable(68, 32, 'a', 'i', [727, 1003, 1120])],
+  ],
+}
+
+const accents = {
+  pip: { pitch: 1, timing: 1, flutter: 1 },
+  scout: { pitch: .665, timing: .86, flutter: .69 },
+  racer: { pitch: 1.105, timing: 1.17, flutter: 1.29 },
+  acrobat: { pitch: 1.068, timing: .918, flutter: 1.62 },
+}
+
+const spoken = new Map<string, readonly Syllable[]>()
+export function utterance(line: Line, body: Chassis, take: number): readonly Syllable[] {
+  if (!take) return libraries[body][line]
+  const key = body + '/' + line + take
+  const known = spoken.get(key)
+  if (known) return known
+  const { pitch, timing, flutter } = accents[body]
+  const time = (beat: number) => Math.round(lineMs(line, body) * (beat / 100) ** timing)
+  const score = readings[line][take - 1].map(({ at, ms, vowel, pitch: [a, b, c], shake }) =>
+    syllable(time(at), time(at + ms) - time(at), vowel[0], vowel[1],
+      [a * pitch, b * pitch, c * pitch], shake && Math.max(1, Math.round(shake * flutter))))
+  spoken.set(key, score)
+  return score
+}
+
 /** Loudness through one syllable, from 0 to 1. */
 export function swell(t: number) {
   return t <= 0 || t >= 1 ? 0 : Math.min(1, t * 8, (1 - t) * 2.6)
@@ -114,9 +194,9 @@ export function swell(t: number) {
 const opening: Record<Vowel, number> = { a: 1, o: .8, u: .5, i: .62, m: .08 }
 
 /** How far her mouth is open, `t` ms into a line. */
-export function mouthAt(line: Line, t: number, body: Chassis = 'pip') {
+export function mouthAt(line: Line, t: number, body: Chassis = 'pip', take = 0) {
   let open = 0
-  for (const { at, ms, vowel: [from, to] } of libraries[body][line]) {
+  for (const { at, ms, vowel: [from, to] } of utterance(line, body, take)) {
     const s = (t - at) / ms
     if (s > 0 && s < 1) open = Math.max(open, swell(s) * (opening[from] + (opening[to] - opening[from]) * s))
   }

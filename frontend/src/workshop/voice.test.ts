@@ -179,3 +179,20 @@ it.each(Object.keys(lines) as Line[])('gives each body its own %s with matching 
   }
   expect(heard.size).toBe(12)
 })
+
+it('remembers the takes each body has used when the player switches between them', async () => {
+  let body: 'racer' | 'scout' = 'racer'
+  const voice = scope.run(() => createVoice(() => body))!
+  await browser.gesture()
+  const heard = { racer: [] as number[], scout: [] as number[] }
+  for (let i = 0; i < 12; i++) {
+    body = body === 'racer' ? 'scout' : 'racer'
+    voice.say('giggle', 0, false)
+    expect(voice.take).not.toBe(heard[body].at(-1))
+    heard[body].push(voice.take)
+  }
+  for (const choices of Object.values(heard)) {
+    expect(new Set(choices.slice(0, 3)).size).toBe(3)
+    expect(new Set(choices.slice(3)).size).toBe(3)
+  }
+})

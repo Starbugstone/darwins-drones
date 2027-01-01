@@ -407,6 +407,8 @@ export interface Scene {
 }
 
 export interface Voice {
+  /** Which timing to follow for the word just begun. */
+  readonly take?: number
   /** Speaks if sound is on, and returns the delay in ms until it is heard. */
   say(line: Line, startIn: number, idle: boolean): number
 }
@@ -432,7 +434,7 @@ function rest(p: Pose, resting: string, k = 1) {
  * or paused page stops her where she is and nothing queues up behind it. */
 export function performer(voice: Voice, random: () => number = Math.random, body: () => Chassis = () => 'pip') {
   let clock = 0
-  let current: { name: ActName; age: number; side: 1 | -1; spoke: number; idle: boolean; chassis: Chassis } | undefined
+  let current: { name: ActName; age: number; side: 1 | -1; spoke: number; take: number; idle: boolean; chassis: Chassis } | undefined
   let nextIdle = 2600, quietUntil = 0, sinceTouch = 0
   let nextBlink = 1400, again = false
   let previous: ActName | undefined
@@ -452,7 +454,7 @@ export function performer(voice: Voice, random: () => number = Math.random, body
     const speaks = line && (!idle || clock >= quietUntil)
     const delay = speaks ? Math.min(140, Math.max(0, voice.say(line, animated ? at : 0, idle))) : 0
     if (speaks) quietUntil = clock + 24000 + 16000 * random()
-    current = { name, age: -delay, side, spoke: at, idle, chassis: body() }
+    current = { name, age: -delay, side, spoke: at, take: speaks ? voice.take ?? 0 : 0, idle, chassis: body() }
     leave()
     previous = name
   }
@@ -568,7 +570,7 @@ export function performer(voice: Voice, random: () => number = Math.random, body
 
     if (current) {
       const { line, play } = act(current.name)
-      const said = line ? mouthAt(line, current.age - current.spoke, current.chassis) : 0
+      const said = line ? mouthAt(line, current.age - current.spoke, current.chassis, current.take) : 0
       play(Math.max(0, current.age), p, current.side, said)
     }
     const calm = current ? 1 - Math.max(p.arcL, p.laugh, p.wow, p.hum, p.wide) : 1
