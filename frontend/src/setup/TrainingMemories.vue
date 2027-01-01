@@ -7,6 +7,8 @@ import { undoOnEscape } from '../shell/escape'
 import { useSession } from '../session'
 import type { Config, Lang } from '../types'
 import { courseOf, type CourseName } from './course'
+import { blueprint, names } from './roomBuilder'
+import RoomArt from './RoomArt.vue'
 import FlightStrip from './FlightStrip.vue'
 import { places } from './places'
 
@@ -14,6 +16,7 @@ const props = defineProps<{ lang: Lang; config: Config; compact?: boolean; disab
 const session = useSession()
 const pictures: Partial<Record<CourseName, string>> = places
 const choices = computed(() => session.earlier.map(({ total, config }) => ({
+  rooms: blueprint(config.route) ? config.route.plan : undefined,
   total, course: courseOf(config), label: courseLabel(config, props.lang),
   cards: placed(cardsOf(config)).map(card => cardName(card, props.lang)).join(' + '),
 })))
@@ -101,6 +104,7 @@ const t = computed(() => props.lang === 'fr' ? {
               @click="available.length && toggle(i)">
               <template v-if="plan">
                 <img v-if="pictures[plan.course]" :src="pictures[plan.course]" alt="">
+                <RoomArt v-else-if="plan.rooms" :kind="plan.rooms[0].kind" />
                 <Icon v-else name="cave" />
                 <b>{{ plan.label }}</b><span>{{ lang === 'fr' ? 'Sauvegarde' : 'Saved' }} · {{ t.gen }} {{ plan.total }}</span>
                 <strong>{{ plan.cards }}</strong>
@@ -116,8 +120,12 @@ const t = computed(() => props.lang === 'fr' ? {
           <b>{{ t.slot }} {{ editing + 1 }}</b>
           <button v-for="one in available" :key="one.total" type="button" :data-plan="one.total" @click="choose(editing, one.total)">
             <img v-if="pictures[one.course]" :src="pictures[one.course]" alt="">
+            <RoomArt v-else-if="one.rooms" :kind="one.rooms[0].kind" />
             <Icon v-else name="cave" />
-            <span>{{ one.label }} · {{ t.gen }} {{ one.total }}<strong>{{ one.cards }}</strong></span>
+            <span>{{ one.label }} · {{ t.gen }} {{ one.total }}
+              <span v-if="one.rooms" class="sequence">{{ one.rooms.map(card => names[lang][card.kind]).join(' → ') }}</span>
+              <strong>{{ one.cards }}</strong>
+            </span>
           </button>
         </div>
         <p v-if="!available.length && memories.length === 1">{{ t.more }}</p>
@@ -155,6 +163,7 @@ button:focus-visible { outline: 2px solid white; outline-offset: 2px; }
 .pick b + span { font-size: .8rem; color: var(--muted); }
 strong { margin-top: .2rem; }
 .remove { border: 0; background: none; color: var(--amber); text-decoration: underline; }
+.sequence { display: block; color: var(--muted); font-size: .79rem; }
 .library { display: grid; gap: .4rem; margin-top: .4rem; }
 .library button, .alternate { display: flex; gap: .5rem; align-items: center; text-align: left; }
 .library img, .library svg { flex: none; border-radius: .4rem; width: 24%; height: 3rem; object-fit: cover; }

@@ -29,7 +29,7 @@ const en = {
   // The "?" of a card.
   counts: 'What counts', learn: 'What she could learn', cheat: 'How she could cheat', nerds: 'For nerds: the exact points', apart: 'Pulls apart from', give: 'Give it to her', known: 'Works best on a course she already knows.',
   open: 'First flight has full-height gates. This card scores zero there.',
-  length: (long: number, rooms: boolean) => `Points for a cave of ${long} ${rooms ? 'rooms' : 'screens'}. In a longer one, each second, change or hop counts for less.${rooms ? ' Each cave of rooms has its own time limit, so they vary a little.' : ''}`,
+  length: (long: number, rooms: boolean) => `Points for a cave of ${long} ${rooms ? 'rooms' : 'screens'}. In a longer one, each second, change or hop counts for less.${rooms ? ' Each cave of rooms has its own time limit, so the points vary.' : ''}`,
   longer: (long: number, rooms: boolean) => `Points for a cave of ${long} ${rooms ? 'rooms' : 'screens'}. A longer one takes more time, so it can cost more.`,
   slider: 'Reward', usual: 'Off', withCard: 'With this card', ranking: 'Cards shape training only. The monthly ranking never sees them.',
   // The sliders.
@@ -77,7 +77,7 @@ export const words: Record<Lang, Words> = {
     flying: 'Attendez, je vous montre !', sorry: 'Hum, ça n’a pas marché.',
     counts: 'Ce qui compte', learn: 'Ce qu’elle pourrait apprendre', cheat: 'Comment elle pourrait tricher', nerds: 'Pour les curieux : les points exacts', apart: 'S’oppose à', give: 'La lui donner', known: 'Fonctionne mieux sur un parcours qu’elle connaît déjà.',
     open: 'Premier vol n’a pas de cible centrale. Cette carte ne rapporte aucun point.',
-    length: (long, rooms) => `Points pour une grotte de ${long} ${rooms ? 'salles' : 'écrans'}. Dans une plus longue, chaque seconde, changement ou saut compte moins.${rooms ? ' Chaque grotte à salles a sa propre limite de temps, donc ils varient un peu.' : ''}`,
+    length: (long, rooms) => `Points pour une grotte de ${long} ${rooms ? 'salles' : 'écrans'}. Dans une plus longue, chaque seconde, changement ou saut compte moins.${rooms ? ' Chaque grotte à salles a sa propre limite de temps, donc les points varient.' : ''}`,
     longer: (long, rooms) => `Points pour une grotte de ${long} ${rooms ? 'salles' : 'écrans'}. Une plus longue prend plus de temps et peut donc coûter plus.`,
     slider: 'Récompense', usual: 'Sans carte', withCard: 'Avec cette carte', ranking: 'Les cartes ne servent qu’à l’entraînement. Le classement du mois n’en tient jamais compte.',
     undo: value => `Revenir à ${value}`, undoAll: 'Annuler mes modifications', hands: n => `Ce plan avait ${n} récompense${plural(n)} avec ${n > 1 ? 'leurs propres valeurs' : 'sa propre valeur'}.`,

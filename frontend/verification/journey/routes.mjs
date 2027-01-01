@@ -45,7 +45,12 @@ export function observeRoutes(offsets) {
   }
   const course = ({ length, height, screenWidth, timeLimitMs, gate, gateWindow, checkpoints, finish, finishWindow, hazards, level }) =>
     ({ length, height, screenWidth, timeLimitMs, gate, gateWindow, checkpoints, finish, finishWindow, hazards,
-      ...level && { rooms: level.rooms.map(room => room.kind) } })
+      ...level && {
+        rooms: level.rooms.map(room => room.kind),
+        cards: level.rooms.map(({ kind, difficulty, hazard }) => [kind, difficulty, hazard]),
+        spikes: level.hazards.map(({ room, kind }) => [room, kind]),
+        gates: level.gates.length, size: level.size, timeLimitMs: level.timeLimitMs,
+      } })
   Worker.prototype.postMessage = function (request, ...rest) {
     if (request?.inspect instanceof Uint8Array) {
       const checkpointBytes = request.inspect.byteLength

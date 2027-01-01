@@ -303,6 +303,11 @@ it('round trips a custom room course alongside both kinds of Custom memory in gu
   const plans = memoryPlans(copy.practice).map(json => JSON.parse(json))
   expect(plans).toEqual([descent, first.config].map(({ cards: _, ...plan }) => plan))
 
+  const malformed = structuredClone(copy)
+  if (malformed.config.route?.version !== 5) throw Error('Missing current room plan')
+  malformed.config.route.plan![0].stamp = 0
+  expect(() => unpack(archive(malformed), first.name)).toThrow()
+
   // Neither reader may restore a malformed course from the memory menu.
   const history = copy.practice!.recent[0].config.route!
   if (history.version !== 5) throw Error('Missing remembered room plan')

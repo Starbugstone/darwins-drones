@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import RoomBuilder from './setup/RoomBuilder.vue'
+import type { Blueprint } from './setup/roomBuilder'
 import TrainingMemories from './setup/TrainingMemories.vue'
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, toRef, watch } from 'vue'
 import { storeToRefs } from 'pinia'
@@ -63,6 +65,12 @@ const session = useSession()
 const { config, visible } = storeToRefs(session)
 const controls = ref<InstanceType<typeof RunControls>>()
 const setup = ref<InstanceType<typeof Setup>>()
+const building = ref<Blueprint>()
+function applyRooms(route: Blueprint) {
+  setup.value?.applyRooms(route)
+  building.value = undefined
+}
+watch(() => session.draftKey, () => { building.value = undefined })
 async function recover() {
   await session.start(plan.value, 'resume')
   if (session.active) setup.value?.clearSetupDrafts()
@@ -95,6 +103,7 @@ onActivated(() => {
   refreshVisibility()
 })
 onDeactivated(() => {
+  building.value = undefined
   open.value = false
   refreshVisibility()
 })
@@ -296,7 +305,7 @@ const planText = computed(() => {
   const rules = [names.join(', ') || !own && cardWords[props.lang].normal, own && cardWords[props.lang].byHand(own), memories].filter(Boolean).join(' · ')
   return {
     place: words.styles[course].name,
-    course: words.styles[course].name + (plan.route ? ' · ' + routeLength(plan.route) + ' ' + (course === 'vertical' ? words.plan.rooms : words.plan).screens : ''),
+    course: words.styles[course].name + (plan.route ? ' · ' + routeLength(plan.route) + ' ' + (plan.route.version === 5 ? words.plan.rooms : words.plan).screens : ''),
     cards: rules,
     picture: places[course as Place] as string | undefined,
     rules: rules + ' · ' + plan.population + ' × ' + plan.generations,
@@ -335,7 +344,7 @@ const t = computed(() => props.lang === 'fr' ? {
   sample: 'Vol enregistré', trails: 'Tracés', rays: 'Capteurs',
   views: 'Vue du vol',
   how: 'Comment les pilotes apprennent', learn: 'Voir comment Pip apprend, pas à pas',
-  gates: 'Le centre du bot doit franchir les points de contrôle lumineux dans l’ordre, puis l’arrivée, toujours de gauche à droite.',
+  gates: 'Le centre du bot doit franchir les points de contrôle lumineux dans l’ordre, dans le sens des flèches, puis l’arrivée.',
   reactions: 'Le portrait suit le premier pilote du groupe. Les signes + et − indiquent si l’événement rapporte ou coûte des points selon les réglages de ce vol. En comparaison, le portrait suit le champion en trait plein, sans attribution de points.',
   guide: 'Chaque génération explore trois nouvelles grottes. Les meilleurs pilotes et leurs variantes rejoignent la génération suivante. Tous participent, même hors écran. À la fin du niveau, les 16 meilleurs pilotes passent un examen final dans 16 nouvelles grottes, et le meilleur devient le champion. Les autres vols de test ne comptent pas dans la sélection.',
 } : {
@@ -358,7 +367,7 @@ const t = computed(() => props.lang === 'fr' ? {
   sample: 'Recorded flight', trails: 'Trails', rays: 'Sensors',
   views: 'Flight view',
   how: 'How pilots learn', learn: 'See how Pip learns, step by step',
-  gates: 'The centre of the bot must cross each glowing band from left to right, passing all checkpoints in order before the finish.',
+  gates: 'The centre of the bot must cross each glowing band in the direction of its arrow, passing all checkpoints in order before the finish.',
   reactions: 'The portrait follows the first pilot in the group. A + or − shows whether the event earns or costs points under that flight’s reward settings. In Compare, the portrait follows the champion with the solid line. Test flights earn no points.',
   guide: 'Every generation tries three fresh caves. Top pilots and their variants join the next generation. All pilots take part, even off screen. At the end of the level, the 16 best pilots take a final exam in 16 new caves, and the best of them becomes the champion. Other test flights never affect selection.',
 })
@@ -367,6 +376,8 @@ const t = computed(() => props.lang === 'fr' ? {
 <template>
   <div class="flightdeck" :class="{ compact, 'goes-on': compact && more }" :data-panel="shownPanel">
     <CardShapes />
+    <RoomBuilder v-if="building && !session.active" :initial="building" :limit="session.maxScreens" :earlier="session.earlier" :lang
+      @apply="applyRooms" @close="building = undefined" />
     <section class="cave flight" :class="{ 'dark-view': !showStage }" :aria-label="t.cave" :inert="covered">
       <RouterLink v-if="canChooseBody" to="/workshop" class="first-body" data-testid="preview-body">
         <b>{{ t.chooseBody }} <span aria-hidden="true">→</span></b>
@@ -471,7 +482,7 @@ const t = computed(() => props.lang === 'fr' ? {
         <div v-show="shownPanel === 'plan'" id="panel-plan" :role="compact ? undefined : 'tabpanel'" :aria-labelledby="compact ? undefined : 'tab-plan'">
           <p v-if="session.active" class="locked">{{ t.locked }}</p>
           <Setup v-if="!session.active || session.plan?.route" :key="session.draftKey" ref="setup"
-            v-model="config" :lang :look :name="session.name" :max-screens="session.maxScreens" @cards="openCards"
+            v-model="config" :lang :look :name="session.name" :max-screens="session.maxScreens" @cards="openCards" @build="building = $event"
             :disabled="controls?.starting || choosing || session.active || ['loading', 'failed'].includes(session.memory.status)">
             <TrainingMemories :lang :config="planned" />
           </Setup>
@@ -534,7 +545,7 @@ const t = computed(() => props.lang === 'fr' ? {
     </Sheet>
 
     <ChoiceSheet v-if="compact && setup" :open="asking" :config="setup.course" :lang :look :disabled="controls?.starting || choosing || ['loading', 'failed'].includes(session.memory.status)"
-      :pending-setup="setup.pendingSetup" :invalid-rewards="setup.invalidRewards" @place="setup.selectCourse" @length="setup.selectLength"
+      :pending-setup="setup.pendingSetup" :invalid-rewards="setup.invalidRewards" @build="setup.build" @place="setup.selectCourse" @length="setup.selectLength"
       @close="hide" @train="train" @cards="show('cards')" @plan="show('plan')" @open-bot="openBot" @fix-name="nameBot" @fix-setup="fix('setup')" @fix-rewards="fix('rewards')" />
 
     <CardPage v-if="setup" :page :about :config="setup.course" :lang :look :compact :reduced :use2d :disabled="controls?.starting || choosing || ['loading', 'failed'].includes(session.memory.status)"

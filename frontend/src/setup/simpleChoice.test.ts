@@ -13,6 +13,7 @@ import { chooseCourse, chooseLength, courses, nextUnlock, validCourse } from './
 import CoursePlanner from './CoursePlanner.vue'
 import { labels } from './labels'
 import PlanControls from './PlanControls.vue'
+import { startRooms } from './roomBuilder'
 import { places } from './places'
 import SimpleChoice from './SimpleChoice.vue'
 
@@ -355,5 +356,25 @@ it('drops manual rewards when an old plan switches to cards and blocks an empty 
   await nextTick()
   expect(page.setup().invalidRewards).toBe(true)
   expect(Object.values(page.config.value.weights)).toEqual(Array(8).fill(0))
+  page.close()
+})
+
+it('keeps a room course separate from the vertical preset and the older screen editor', async () => {
+  const page = await both(handmade(), 6)
+  const prior = page.config.value
+  const route = startRooms(731)
+  page.setup().applyRooms(route)
+  await nextTick()
+  expect(page.config.value.route).toEqual(route)
+  expect(page.config.value.sections).toBeUndefined()
+  expect(page.chosen('plan', '-style')).toEqual(['custom'])
+  expect(page.chosen('cards', '-length')).toEqual([])
+  await page.press('cards', '-place', 'vertical')
+  expect(page.config.value.route).toEqual({ version: 5, rooms: 2, seed: 731 })
+  await page.press('plan', '-style', 'custom')
+  expect(page.config.value.route).toEqual(route)
+  page.setup().selectCourse('custom')
+  await nextTick()
+  expect(page.config.value).toEqual(prior)
   page.close()
 })

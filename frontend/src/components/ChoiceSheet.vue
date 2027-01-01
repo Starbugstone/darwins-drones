@@ -15,7 +15,7 @@ const props = defineProps<{
   open: boolean; config: Config; lang: Lang; look?: Look; disabled: boolean; pendingSetup?: 'seed' | 'budget'; invalidRewards?: boolean
 }>()
 const emit = defineEmits<{
-  close: []; train: []; plan: []; cards: []; openBot: []; fixName: []; fixSetup: []; fixRewards: []
+  build: []; close: []; train: []; plan: []; cards: []; openBot: []; fixName: []; fixSetup: []; fixRewards: []
   place: [place: Place]; length: [length: number]
 }>()
 const session = useSession()
@@ -31,8 +31,8 @@ const t = computed(() => props.lang === 'fr' ? {
   <Sheet :open :title="returning ? t.again : t.first" :lang opener="open-plan" @close="emit('close')">
     <SaveNotice :lang data-testid="sheet-save-notice" class="edge" @open-bot="emit('openBot')" />
     <TrainingMemories v-if="returning" compact :config :lang :disabled />
-    <SimpleChoice :config :lang :look :disabled :name="session.name" :limit="returning ? session.maxScreens : undefined"
-      @place="emit('place', $event)" @length="emit('length', $event)" @cards="emit('cards')" />
+    <SimpleChoice :pending-seed="pendingSetup === 'seed'" :config :lang :look :disabled :name="session.name" :limit="returning ? session.maxScreens : undefined"
+      @build="emit('build')" @place="emit('place', $event)" @length="emit('length', $event)" @cards="emit('cards')" />
     <TrainingMemories v-if="!returning" :config :lang :disabled />
     <template #foot>
       <StartLevel :lang :disabled :pending-setup :invalid-rewards @train="emit('train')" @fix-name="emit('fixName')" @fix-setup="emit('fixSetup')" @fix-rewards="emit('fixRewards')" />
