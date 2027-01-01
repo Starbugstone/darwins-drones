@@ -103,11 +103,11 @@ final class Attempts
      *
      * @param Uuid ...$without attempts and races that have had their turn
      *
-     * @return array{id: Uuid, race: Uuid, starts: int, size: int}|null with the size of the brain in bytes
+     * @return array{id: Uuid, race: Uuid, seconds: int, starts: int, size: int}|null with the seconds that a flight takes there, and the size of the brain in bytes
      */
     public function next(Uuid ...$without): ?array
     {
-        $query = $this->entities->createQuery('SELECT a.id, r.id AS race, a.starts, LENGTH(a.brain) AS size FROM App\Entity\Attempt a JOIN a.race r WHERE a.state = :waiting'
+        $query = $this->entities->createQuery('SELECT a.id, r.id AS race, r.flightSeconds AS seconds, a.starts, LENGTH(a.brain) AS size FROM App\Entity\Attempt a JOIN a.race r WHERE a.state = :waiting'
             .($without ? ' AND a.id NOT IN (:without) AND r.id NOT IN (:without)' : '').' ORDER BY a.starts, a.sentAt, a.id')->setParameter('waiting', State::Waiting);
         if ($without) {
             $query->setParameter('without', array_map(static fn (Uuid $one): string => $one->toBinary(), $without), ArrayParameterType::BINARY);

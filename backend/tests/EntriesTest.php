@@ -79,6 +79,7 @@ final class EntriesTest extends OnAHost
         self::assertSame($latest, $saved);
         self::assertSame(['saved', 'destroyed', [['time' => 8.3, 'hp' => 100]], 'first'], [$saved['state'], $saved['outcome'], $saved['gates'], $saved['verdict']]);
 
+        self::sql('UPDATE attempt SET sent_at = sent_at - INTERVAL 1 HOUR'); // A real one takes until a full minute.
         $second = $player->sendBot(random_bytes(self::BRAIN_BYTES))->data['race']['latest']['id'];
         self::lands($second, 'asks', "'finished', 82, '[[8392,100],[17992,82]]', 26117, NULL, 'better'");
         $chosen = $player->chooseRun($second, 'saved')->data;

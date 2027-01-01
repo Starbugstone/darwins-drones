@@ -502,7 +502,7 @@ race() {
   mkdir -p "$races"
   mkdir -m 700 "$races/$its_id"
   cp "$2"/dd_web* "$races/$its_id/"
-  host_sql "$database" -e "INSERT INTO race VALUES (0x${its_id//-/}, UTC_TIMESTAMP() - INTERVAL 1 DAY, UTC_TIMESTAMP() + INTERVAL 1 DAY, 'test')"
+  host_sql "$database" -e "INSERT INTO race (id, opens_at, closes_at, brain_kind) VALUES (0x${its_id//-/}, UTC_TIMESTAMP() - INTERVAL 1 DAY, UTC_TIMESTAMP() + INTERVAL 1 DAY, 'test')"
 }
 # enters NAME RACE BRAIN_HEX
 enters() {

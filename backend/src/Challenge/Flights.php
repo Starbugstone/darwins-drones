@@ -8,14 +8,20 @@ use Symfony\Component\Uid\Uuid;
  * Flies the entries that wait, one after the other. The emails have had their turn by then.
  *
  * A player may never learn how long a flight took, because the time until a crash tells how far away a wall is. So
- * every answer comes after a full second, whatever it is.
+ * every flight takes a fixed number of full seconds, whatever its end is. Its race sets that number. It also means that
+ * the order of the entries alone decides who flies in which minute. Otherwise a second account could measure the first.
  */
 final class Flights
 {
     /** Seconds after the job began. No flight starts later, so the job is over before the next minute. */
     private const UNTIL = 35;
-    /** Seconds that one turn can take: a flight, a harmless brain, and what is missing to a full second after each. */
+    /** Seconds of flights in one run. The emails before them can only take from it. */
+    private const AT_MOST = 30;
+    /** Seconds that one turn can take: a flight, a harmless brain, and what each of them lacks to its full seconds. */
     private const LONGEST_TURN = 25;
+
+    /** Seconds of this run that no flight has used. */
+    private int $left = 0;
 
     /** @var array<string, bool> whether a harmless brain got through the cave of this race. It flies once per run. */
     private array $harmless = [];
@@ -32,8 +38,10 @@ final class Flights
     public function flyWaiting(int $began): iterable
     {
         $this->harmless = [];
+        $this->left = min(self::AT_MOST, $began + self::UNTIL - time());
         $done = [];
-        while (time() < $began + self::UNTIL && $next = $this->attempts->next(...$done)) {
+        // If the next one doesn't fit anymore, a shorter one from another race doesn't overtake it.
+        while ($this->left > 0 && ($next = $this->attempts->next(...$done)) && $next['seconds'] <= $this->left) {
             $done[] = $next['id']; // One that breaks off tries again in another minute, when the host may have more room.
             try {
                 if ($trouble = $this->turn(...$next)) {
@@ -54,7 +62,7 @@ final class Flights
      *
      * @throws CantFly
      */
-    private function turn(Uuid $id, Uuid $race, int $starts, int $size): ?string
+    private function turn(Uuid $id, Uuid $race, int $seconds, int $starts, int $size): ?string
     {
         $began = time();
         $shownAt = static fn (): \DateTimeImmutable => self::shownAt($began, time());
@@ -64,7 +72,7 @@ final class Flights
                 return null; // The player has just deleted the account.
             }
             ++$starts;
-            $flight = $this->fly($race, $brain);
+            $flight = $this->fly($race, $seconds, $brain);
             if ($flight instanceof Flight) {
                 $this->attempts->record($id, $flight->result, $flight->recording, $shownAt());
 
@@ -77,7 +85,7 @@ final class Flights
             }
         }
         // Nobody pays for a fault of the host. This brain is all zeros, so it runs every jet at half power.
-        $this->harmless[(string) $race] ??= $this->fly($race, str_repeat("\0", $size)) instanceof Flight;
+        $this->harmless[(string) $race] ??= $this->fly($race, $seconds, str_repeat("\0", $size)) instanceof Flight;
         if (!$this->harmless[(string) $race]) {
             throw new CantFly('Even a harmless brain breaks off there.');
         }
@@ -99,14 +107,22 @@ final class Flights
         return new \DateTimeImmutable('@'.(intdiv(max($began + self::LONGEST_TURN, $ended), 60) + 1) * 60);
     }
 
-    /** @throws CantFly */
-    private function fly(Uuid $race, #[\SensitiveParameter] string $brain): Flight|NoFlight
+    /**
+     * @param int $seconds that it takes at least. A longer flight takes as many again.
+     *
+     * @throws CantFly
+     */
+    private function fly(Uuid $race, int $seconds, #[\SensitiveParameter] string $brain): Flight|NoFlight
     {
         $this->attempts->hangUp();
         $began = hrtime(true);
-        $flight = $this->engine->fly($race, $brain);
-        usleep(1_000_000 - intdiv(hrtime(true) - $began, 1000) % 1_000_000);
-
-        return $flight;
+        try {
+            return $this->engine->fly($race, $brain);
+        } finally {
+            $took = intdiv(hrtime(true) - $began, 1000);
+            $takes = (intdiv($took, $seconds * 1_000_000) + 1) * $seconds;
+            $this->left -= $takes;
+            usleep($takes * 1_000_000 - $took);
+        }
     }
 }

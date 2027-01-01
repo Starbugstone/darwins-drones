@@ -178,9 +178,12 @@ final class FlightsTest extends TestCase
     #[TestWith(['refuse', 1])]
     #[TestWith(['throw', 2])] // The harmless one takes its own.
     #[TestWith(['sleep 1100', 2])]
-    public function testEveryAnswerComesAfterAFullSecond(string $brain, int $seconds): void
+    #[TestWith(['finish', 2, 2])]
+    #[TestWith(['sleep 1100', 2, 2])]
+    #[TestWith(['throw', 4, 2])]
+    public function testEveryFlightTakesTheFullSecondsOfItsRace(string $brain, int $seconds, int $each = 1): void
     {
-        $id = $this->send($brain);
+        $id = $this->send($brain, race: $this->race(opens: '2031-04-01', seconds: $each));
         $this->entities->getConnection()->executeStatement('UPDATE attempt SET starts = 2');
         $began = microtime(true);
         $this->fly(new Engine($this->site, \dirname(__DIR__)));
@@ -227,6 +230,23 @@ final class FlightsTest extends TestCase
         $second = $this->send('finish');
         $this->fly(began: time() - 34);
         self::assertSame([1, 'waiting'], [$this->flown(), $this->row($second)['state']], 'The rest of the queue keeps its place.');
+    }
+
+    /** Otherwise a second account could measure the flight before its own. */
+    public function testTheOrderAloneDecidesWhoFliesInThisRun(): void
+    {
+        $race = $this->race(opens: '2031-04-01', seconds: 2);
+        $ids = array_map(fn (string $brain): Uuid => $this->send($brain, race: $race), ['finish', 'sleep 1000', 'refuse', 'finish']);
+        $short = $this->send('finish');
+        $this->fly(new Engine($this->site, \dirname(__DIR__)), time() - 28); // Seven seconds are left, or six.
+        self::assertSame(['asks', 'asks', 'could_not_fly', 'waiting', 'waiting'], array_map(fn (Uuid $id): string => $this->row($id)['state'], [...$ids, $short]), 'The short one overtakes nobody.');
+    }
+
+    public function testOneRunHasThirtySecondsOfFlights(): void
+    {
+        $this->send('finish', race: $race = $this->race(opens: '2031-04-01', seconds: 31));
+        $this->fly(began: time() + 60);
+        self::assertSame(0, $this->flown('finish', $race));
     }
 
     /** For example app:check, which the owner can start at any time. */
@@ -346,10 +366,10 @@ final class FlightsTest extends TestCase
     }
 
     /** @param ?int $size of its brains in bytes. Any will do without it. */
-    private function race(bool $breaks = false, string $opens = '2031-05-01', ?int $size = null): Race
+    private function race(bool $breaks = false, string $opens = '2031-05-01', ?int $size = null, int $seconds = 1): Race
     {
         $opens = new \DateTimeImmutable($opens);
-        $this->entities->persist($race = new Race($opens, $opens->modify('+1 month'), 'usual'));
+        $this->entities->persist($race = new Race($opens, $opens->modify('+1 month'), 'usual', $seconds));
         $this->entities->flush();
         mkdir($folder = "{$this->site->races}/$race->id", 0700, true);
         exec('cp '.__DIR__."/engine/dd_web* $folder");

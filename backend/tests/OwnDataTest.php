@@ -566,8 +566,8 @@ final class OwnDataTest extends EmailTestCase
         self::sql("UPDATE sign_up SET created_at = '2027-01-04 03:04:05' WHERE email = '$player->email'");
         self::sql("UPDATE waiting_email SET created_at = '2027-01-05 03:04:05' + INTERVAL FIND_IN_SET(kind, 'new_password,password_changed,sign_up') DAY WHERE recipient = '$player->email'");
 
-        // No request can send a brain yet. A finish has a time, a failed flight has a distance, one hasn't flown yet, and two never will.
-        self::database()->exec("INSERT INTO own_data.race SELECT UNHEX(REPLACE(UUID(), '-', '')), '2027-01-01', '2027-02-01', 'usual' WHERE NOT EXISTS (SELECT 1 FROM own_data.race)");
+        // A finish has a time, a failed flight has a distance, one hasn't flown yet, and two never will.
+        self::database()->exec("INSERT INTO own_data.race (id, opens_at, closes_at, brain_kind) SELECT UNHEX(REPLACE(UUID(), '-', '')), '2027-01-01', '2027-02-01', 'usual' WHERE NOT EXISTS (SELECT 1 FROM own_data.race)");
         foreach ([
             ['2027-01-10 03:04:05', 'saved', "'finished', 82, '[[8392,100],[17992,82]]', 26100, NULL, 'first', 'the flight', '2026-12-10 03:06'"],
             ['2027-01-11 03:04:05', 'not_saved', "'destroyed', 0, '[[92,91]]', NULL, 7654321, 'worse', NULL, '2026-12-11 03:06'"],
