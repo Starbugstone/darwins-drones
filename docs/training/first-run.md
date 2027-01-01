@@ -21,6 +21,16 @@ The game saves your language and display choices in this browser without an acco
 
 You can clear **Reduced motion** even when your device requests it. The game turns it back on at the next request or if you reload while the system setting is on.
 
+## Follow the first training guide
+
+With an empty guest slot, a short guide appears under the cave. Select **Cards** to change what earns points or keep **Explorer** to reward distance. Choose a body before training. The brain stays with that body.
+
+Start training. The pilots steer. The guide uses pictures to show how the game keeps the best pilots and makes copies with small changes. Higher scores give a pilot more chances to pass on its brain. The pictures are examples. The cave shows the recorded flight.
+
+Select a lit step to see it again. **Skip guide** hides the guide without stopping training. To bring it back, open **Plan** and select **Replay first training guide**. On a phone, open the full plan first. Returning players can revisit the guide without starting a new level.
+
+One replay can be lucky. After at least two generations, **Test 16 new caves** opens **What changed**. Both champions try the same caves. On the first level with Explorer, look below **Average distance**. Each arrow shows whether the latest champion got further or stopped sooner in one cave. An equals sign means about the same distance. Mixed results can leave the answer unclear even if the average went up. **How Pip learns** takes you to the chapter on generations.
+
 ## Find the three panels
 
 The cave and its timeline show recorded flights. The bar at the bottom controls training. On a computer, that bar also opens three panels beside the cave: your bot's name, **Plan**, and **Results**. This guide calls the panel behind your bot's name **Bot**.
