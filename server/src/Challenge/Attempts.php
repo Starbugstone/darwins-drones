@@ -8,6 +8,7 @@ use App\Entity\Attempt;
 use App\Entity\Player;
 use App\Entity\Race;
 use App\Settings;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Query;
@@ -16,7 +17,7 @@ use Symfony\Component\Uid\Uuid;
 
 /**
  * The rules for entries in docs/monthly-championship.md: five tries a day, one saved run, and the question which run to
- * keep. No request reaches this yet, and nothing flies.
+ * keep. No request reaches this yet.
  *
  * Every change locks the player first. So of two requests at the same moment, the second one sees what the first has done.
  */
@@ -24,6 +25,8 @@ final class Attempts
 {
     /** In a race, from midnight to midnight UTC. */
     private const A_DAY = 5;
+    /** A flight that has broken off so often gets no other turn. */
+    public const STARTS = 3;
     /** What one run of the job may settle or delete. The rest waits for the next minute, so that emails always leave. */
     private const AT_ONCE = 1000;
 
@@ -67,9 +70,9 @@ final class Attempts
     /**
      * How the attempt flew. Only the server may say so. The same attempt again changes nothing.
      *
-     * @param string $recording the whole flight, for the replay
+     * @param string $recording the whole flight, for the replay. It shows the cave.
      */
-    public function record(Uuid $id, Result $result, string $recording, \DateTimeImmutable $now = new \DateTimeImmutable()): void
+    public function record(Uuid $id, Result $result, #[\SensitiveParameter] string $recording, \DateTimeImmutable $now = new \DateTimeImmutable()): void
     {
         $attempt = $this->find($id);
         if (null === $attempt) {
@@ -96,16 +99,64 @@ final class Attempts
         });
     }
 
+    /**
+     * The one that flies next. Whoever has waited longest comes first, but a flight that has broken off gets its next
+     * turn after all others.
+     *
+     * @param Uuid ...$without attempts and races that have had their turn
+     *
+     * @return array{id: Uuid, race: Uuid, starts: int, size: int}|null with the size of the brain in bytes
+     */
+    public function next(Uuid ...$without): ?array
+    {
+        $query = $this->entities->createQuery('SELECT a.id, r.id AS race, a.starts, LENGTH(a.brain) AS size FROM App\Entity\Attempt a JOIN a.race r WHERE a.state = :waiting'
+            .($without ? ' AND a.id NOT IN (:without) AND r.id NOT IN (:without)' : '').' ORDER BY a.starts, a.sentAt, a.id')->setParameter('waiting', State::Waiting);
+        if ($without) {
+            $query->setParameter('without', array_map(static fn (Uuid $one): string => $one->toBinary(), $without), ArrayParameterType::BINARY);
+        }
+
+        return $query->setMaxResults(1)->getOneOrNullResult();
+    }
+
+    /**
+     * Counts a start, right before it.
+     *
+     * @return ?string the brain, or null if it doesn't wait anymore
+     */
+    public function start(Uuid $id): ?string
+    {
+        return $this->whileItWaits($id, function () use ($id): string {
+            $this->count($id, 1);
+
+            return $this->entities->createQuery('SELECT a.brain FROM App\Entity\Attempt a WHERE a.id = :id')->setParameter('id', $id, UuidType::NAME)->getSingleScalarResult();
+        });
+    }
+
+    /**
+     * Before each flight. The database can hang up on a connection that waits for too long. Then the result of a good
+     * flight would be lost, and three of those cost the try. The next question connects again by itself.
+     */
+    public function hangUp(): void
+    {
+        $this->entities->getConnection()->close();
+    }
+
+    /** That start wasn't the brain's fault, so it doesn't count. */
+    public function putBack(Uuid $id): void
+    {
+        $this->whileItWaits($id, fn () => $this->count($id, -1));
+    }
+
     /** The engine doesn't take this brain. Without this, it would fly forever, and the player could send no other one. */
     public function couldNotFly(Uuid $id): void
     {
-        if ($attempt = $this->find($id)) {
-            $this->locked($attempt['player'], function () use ($id): void {
-                if ($this->is($id, State::Waiting)) {
-                    $this->drop($id, State::CouldNotFly);
-                }
-            });
-        }
+        $this->whileItWaits($id, fn () => $this->drop($id, State::CouldNotFly));
+    }
+
+    /** It has broken off too often. See State::Crashed. */
+    public function crashed(Uuid $id): void
+    {
+        $this->whileItWaits($id, fn () => $this->drop($id, State::Crashed));
     }
 
     /**
@@ -144,11 +195,14 @@ final class Attempts
         }
     }
 
-    /** One month after a race, only its saved runs stay. They go one by one, for the same reason as in SignUps::removeOld(). */
+    /**
+     * One month after a race, only its saved runs stay. The others go one by one, for the same reason as in SignUps::removeOld().
+     * A question that is still open waits for answerForTheAbsent(), because it can hold the player's best run.
+     */
     public function removeOld(\DateTimeImmutable $now = new \DateTimeImmutable()): void
     {
-        $old = $this->entities->createQuery("SELECT a.id FROM App\Entity\Attempt a JOIN a.race r WHERE a.state <> :saved AND DATE_ADD(r.closesAt, 1, 'MONTH') <= :now")
-            ->setMaxResults($this->atOnce)->execute(['saved' => State::Saved, 'now' => $now]);
+        $old = $this->entities->createQuery("SELECT a.id FROM App\Entity\Attempt a JOIN a.race r WHERE a.state NOT IN (:kept) AND DATE_ADD(r.closesAt, 1, 'MONTH') <= :now")
+            ->setMaxResults($this->atOnce)->execute(['kept' => [State::Saved, State::Asks], 'now' => $now]);
         foreach ($old as ['id' => $id]) {
             Deadlock::retry(fn () => $this->entities->createQuery('DELETE FROM App\Entity\Attempt a WHERE a.id = :id')->setParameter('id', $id, UuidType::NAME)->execute());
         }
@@ -173,6 +227,26 @@ final class Attempts
     {
         return [] !== $this->entities->createQuery('SELECT a.id FROM App\Entity\Attempt a WHERE a.id = :id AND a.state = :state')
             ->setParameter('id', $id, UuidType::NAME)->setParameter('state', $state)->getResult();
+    }
+
+    /**
+     * @template T
+     *
+     * @param \Closure(): T $change
+     *
+     * @return T|null null if it's gone, or doesn't wait anymore
+     */
+    private function whileItWaits(Uuid $id, \Closure $change): mixed
+    {
+        $attempt = $this->find($id);
+
+        return $attempt ? $this->locked($attempt['player'], fn (): mixed => $this->is($id, State::Waiting) ? $change() : null) : null;
+    }
+
+    private function count(Uuid $id, int $starts): void
+    {
+        $this->entities->createQuery('UPDATE App\Entity\Attempt a SET a.starts = a.starts + :starts WHERE a.id = :id')
+            ->setParameter('id', $id, UuidType::NAME)->setParameter('starts', $starts)->execute();
     }
 
     /** @return list<mixed> */
