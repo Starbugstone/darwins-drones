@@ -163,7 +163,7 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
     while (poses.length < n) poses.push(emptyPose())
     for (let i = 0; i < n; i++) {
       const track = sample ? sample.tracks[i]! : (i ? runs!.early : runs!.latest).tape.frames
-      const events = !i || (!sample && sharedRecording) ? terrain.leadEvents : undefined
+      const events = !i || (!sample && sharedRecording) ? terrain.leadEvents : sample?.otherEvents?.[i - 1]
       readFlightPose(poses[i]!, track, timeMs, smooth, terrain, events)
     }
     const { camera } = scene
@@ -190,7 +190,19 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
     }
     const level = 'level' in terrain ? terrain.level : undefined
     const next = level ? nextRoomGate(terrain.leadEvents, timeMs) : -1
-    scene.draw(ctx, follow && !reduced ? focus : lead, follow, effects && !reduced, timeMs, full, next)
+    let target = follow && !reduced ? focus : lead
+    let pullback = 0
+    const pan = props.transition
+    if (sample && pan && !reduced && !full && pan.from > 0 && pan.from < n) {
+      const from = poses[pan.from], t = pan.fraction
+      const ease = t * t * (3 - 2 * t)
+      const dx = from.x - target.x, dy = from.y - target.y
+      const { base } = camera
+      const gap = Math.hypot((base.x(dx) - base.x(0)) / w, (base.y(dy) - base.y(0)) / h)
+      pullback = Math.sin(Math.PI * t) ** 2 * clamp((gap - .22) / .55, 0, 1)
+      target = { ...target, x: target.x + dx * (1 - ease), y: target.y + dy * (1 - ease) }
+    }
+    scene.draw(ctx, target, follow, effects && !reduced, timeMs, full, next, pullback)
     const radius = flightRadius(view)
     const crowd = !!sample && n > 1 && camera.scrolling && lead.index >= 0
     if (crowd) {
@@ -205,7 +217,7 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
       // One recording in both roles was hit once. A second set of marks
       // would start its poof behind Pip while she is still gasping.
       if (i && !sample && sharedRecording) continue
-      if (i) damage.add(readDamage(track, terrain))
+      if (i) damage.add(readDamage(track, terrain, sample?.otherEvents?.[i - 1]))
       else damage.add(readDamage(track, terrain, terrain.leadEvents), performance)
     }
     const dim = crowd ? opacity : undefined
@@ -267,6 +279,16 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
         ctx.globalAlpha = alpha * (p.ended ? .54 : othersAlpha(n))
         stamp(ctx, smaller(fleet[(i - 1) % fleet.length]!, size * ratio), x, y, size, p.angle, 'low')
         ctx.globalAlpha = alpha
+        if (i === props.highlight && !reduced) {
+          ctx.save()
+          ctx.globalAlpha = .8
+          ctx.strokeStyle = amber
+          ctx.lineWidth = 2
+          ctx.beginPath()
+          ctx.arc(x, y, radius + 5, 0, Math.PI * 2)
+          ctx.stroke()
+          ctx.restore()
+        }
       } else {
         const shared = lead.index >= 0 && Math.hypot(view.x(lead.x) - x, view.y(lead.y) - y) < 3
         marker(ctx, x, y, radius, shared ? 'overlap' : 'early', reduced)
@@ -292,7 +314,7 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
     if (lead.index < 0) gpu?.clear()
     if (camera.zoom > 1 || camera.scrolling) {
       inset ??= overview(terrain, camera)
-      const label = inset(ctx, poses, n, !sample, props.lang)
+      const label = inset(ctx, poses, n, !sample, props.lang, props.highlight)
       if (cue) drawGateCue(ctx, cue)
       if (label) return cue ? `${label}. ${cue.description}` : `${label}.`
     }

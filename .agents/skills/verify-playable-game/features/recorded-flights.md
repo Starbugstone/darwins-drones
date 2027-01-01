@@ -8,14 +8,15 @@ The game plays back flights that the worker recorded: a group from training, or 
 - `flight-compare` plays the first or previous champion beside the latest one.
 - `flight-controls` plays, pauses, seeks and changes speed.
 - `flight-camera` follows a pilot or shows the full course, with trails and sensors.
-- `flight-reaction` shows how the first pilot, or the latest champion, feels about the flight.
+- `flight-reaction` shows how the selected pilot, or the latest champion, feels about the flight.
 - `flight-pin` keeps the comparison you opened while training makes newer ones.
-- Pip’s portrait follows the first pilot in Group and the solid-line champion in Compare. It shows the reaction and remaining HP.
+- Pip’s portrait follows the selected pilot in Group and the solid-line champion in Compare. It shows the reaction and remaining HP.
 - Flight audio includes Pip’s voice, impacts, gates, cave ambience and the engine in Follow.
 
 ## How to get to it (user POV)
 
 - Watch the group in `Training` once the scene reads `Recorded flight · Gen`.
+- Under the portrait, pin the pilot to keep watching this flight. When at least three other active pilots are ahead, `Watch leader` follows the leader at the same time. `Display settings` has `Switch pilots automatically`. Reduced motion turns it off.
 - Choose `Compare flights` after a run, or `Compare` as soon as it is available.
 - Use the play button, `Playback position` and `Playback speed` below the cave. Tap a checkpoint, finish, impact or zero HP mark to seek to it. Arrow keys move up to 100 ms and stop at intervening marks.
 - Choose `Follow`, `Whole cave` or `Animated effects` on the cave. In a comparison, choose `Trails` or `Sensors` below it.
@@ -29,6 +30,7 @@ The game plays back flights that the worker recorded: a group from training, or 
 Preconditions: the baseline. Each drive trains its own bot first.
 
 - **Play on the web.** Run `"$G" web "$RUN" replay`. It pauses, chooses `Show latest group` if a newer one is waiting, and checks that the same recording stays open to the end. For the group and then the comparison, `Play flight` moves the position and changes the cave, `Pause playback` holds both still, and at 2× speed it reaches the end and offers `Replay flight`. The compared pictures leave out the portrait. With `Animated effects` off, only the flight is left to change the picture, and it still does.
+- **Switch pilots.** The web replay pins a pilot for the duration check. When three pilots get ahead, it also checks the leader’s number, HP, time and duration against the worker. Inspect `watch-leader` and `following-leader` when present.
 - **Name the champions.** The same drive opens `Results` and checks `Same unseen cave`, `First champion · Gen 1` and `Latest champion · Gen 2`.
 - **Check readings and cameras.** Run `"$G" offline "$RUN" desktop`. Commands and HP match the worker's recording at three times, and `Follow`, `Whole cave`, `Trails` and `Sensors` each change the scene.
 - **Check the reaction.** The same drive compares the portrait at launch and at the end with the recorded ending and HP.
@@ -42,7 +44,7 @@ Preconditions: the baseline. Each drive trains its own bot first.
 - Recordings are not saved. After a reload, `Compare` is unavailable until the bot trains again. That is correct.
 - In generation 1 of a new bot both champions are the same pilot. A continued level compares with the champion it inherited, so its first generation can show two different pilots.
 - With group graphics off, a new comparison may arrive only when the level ends.
-- Moving the position slider pauses playback. Group playback ends with the first pilot and Compare ends with the solid-line champion, even if another pilot is still flying.
+- Moving the position slider pauses playback. Group can change pilots after a three-second stall or after the crash reaction. Compare always ends with the solid-line champion.
 - Seeking to the last frame shows the final expression. Play through the ending to see the motion. If the last tick includes a hit, Pip gasps before reacting to the outcome.
 - Training signs follow the selected reward settings. Compare is unscored. Older single-room saves can only show a drop in HP once a pose records it.
 - Sound is on unless the player turned it off, here or in the Workshop. That choice and the volume sliders are kept when local storage is available. The flight must be visible and playing to hear it.

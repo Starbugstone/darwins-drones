@@ -781,6 +781,20 @@ fn lead_events_are_optional_and_leave_replies_and_saves_intact() {
         let mut actual: Value = serde_json::from_str(&display.advance(8)).unwrap();
         if generation == 1 {
             let sample = &mut actual["sample"];
+            let others = take_field(sample, "otherEvents");
+            let progress = take_field(sample, "trackProgress");
+            assert_eq!(others.as_array().unwrap().len(), 4);
+            for (i, track) in sample["tracks"].as_array().unwrap().iter().enumerate() {
+                let track = track.as_array().unwrap();
+                let distances = progress[i].as_array().unwrap();
+                assert_eq!(distances.len(), track.len());
+                assert_eq!(distances[0], 0);
+                assert!(distances.windows(2).all(|p| p[0].as_u64() <= p[1].as_u64()));
+                if i > 0 {
+                    let end = others[i - 1].as_array().unwrap().last().unwrap();
+                    assert_eq!(end["t"].as_f64(), track.last().unwrap()[0].as_f64());
+                }
+            }
             let events = take_field(sample, "leadEvents");
             let terminal = events.as_array().unwrap().last().unwrap();
             let last = sample["tracks"][0].as_array().unwrap().last().unwrap();
@@ -812,7 +826,11 @@ fn lead_events_are_optional_and_leave_replies_and_saves_intact() {
     }
     let mut legacy = session(1, 1);
     legacy.enable_lead_events();
-    assert!(!legacy.sampling.record_lead);
+    let shown: Value = serde_json::from_str(&legacy.advance(16)).unwrap();
+    assert!(shown["sample"]["leadEvents"].is_array());
+    assert!(shown["comparison"]["latest"]["tape"]
+        .get("leadEvents")
+        .is_none());
 }
 
 #[test]

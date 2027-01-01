@@ -10,10 +10,16 @@ Try several hats in a row. The bot mixes up its reactions and returns to the fac
 
 | View | Pilot in the portrait | Reward signs |
 | --- | --- | --- |
-| **Group** | The first pilot in the recorded group | Shown |
+| **Group** | The selected pilot, starting with the first in the group | Shown |
 | **Compare** | The champion drawn with the solid line | Never shown. Test flights earn no points. |
 
-The replay ends with this pilot's flight. Anyone still flying stops where they are, so they look neither crashed nor finished. In **Compare**, the line under the timeline still gives both results. If the first champion flew on after the replay, it adds **the replay is shorter**.
+In **Group**, the number under the portrait identifies the pilot. If three or more visible pilots are further along, choose **Watch leader** (**Suivre la tête**) to follow the one furthest ahead. Only pilots still flying in this recording are in the running. Changing pilots keeps the same moment in the cave. HP, reactions, sounds and timeline marks change to match the new pilot.
+
+If your pilot stalls, look for a gold ring around a pilot making progress ahead. After three seconds of flight without progress, the camera follows that pilot. It gives each new pilot at least five seconds. A crash is the exception. After the reaction, the camera can follow a survivor. A finish ends the replay.
+
+Select the pin beside the number to stay with this pilot for this group. To keep choosing for yourself across groups, turn off **Switch pilots automatically** (**Changer de pilote automatiquement**) in **Display settings**. With **Reduced motion** on, switching is always manual. Pausing or moving the slider lets you inspect a flight without changing pilots.
+
+When playback ends, anyone still flying stops where they are, so they look neither crashed nor finished. In **Compare**, the line under the timeline still gives both results. If the first champion flew on after the replay, it adds **the replay is shorter**.
 
 The portrait, the flight, and the sound share one clock. Pause or move **Playback position** and the portrait shows the expression for that moment.
 
@@ -88,7 +94,7 @@ Pip has four jets on her ring. Each one is named after the way it pushes her, an
 
 - A longer, wider, brighter puff means more power. A weak jet leaves only a small, faint puff, and a jet at rest leaves none.
 - In **Compare**, the champion with the solid line has whole puffs. The one with the dashed line has puffs in three beads, so you can tell them apart without colour.
-- In **Group**, every pilot has her own puffs. Those of the first pilot are the brightest. With more than 128 visible pilots, only the first pilot and 127 others across the group have puffs. They stay the same for the whole flight.
+- In **Group**, every pilot has her own puffs. The pilot you’re watching has the brightest puffs. With more than 128 visible pilots, only this pilot and 127 others across the group have puffs.
 
 All four jets are equally strong. Pip flies as if in space, so she keeps drifting after a puff ends. To slow down, she fires against her own drift: a puff in front of her means that she brakes. Pip leans a little into a sideways push. Neither the lean nor the puffs change the flight.
 

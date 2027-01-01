@@ -25,6 +25,20 @@ const layouts = [[280, 270], [335, 270], [968, 533], [1400, 480]] as const
 const pose = (x: number, y = 22) => ({ ...emptyPose(), index: 0, x, y })
 
 describe('section camera', () => {
+  it('pulls back within the moving wall cache and restores the selected zoom', () => {
+    const camera = makeCamera(fitCave(968, 557, route(4)))
+    for (const follow of [true, false]) {
+      camera.focus(pose(48), follow)
+      const normal = camera.zoom
+      camera.focus(pose(90), follow, false, 1)
+      expect(camera.zoom).toBeLessThan(normal)
+      expect(camera.scrolling).toBe(true)
+      expect(camera.zoom).toBeGreaterThanOrEqual(.8)
+      camera.focus(pose(132), follow)
+      expect(camera.zoom).toBe(normal)
+    }
+  })
+
   it('keeps badge 01 on the same bank while passing the camera controls and reversing', () => {
     const camera = makeCamera(fitCave(968, 557, route(2)))
     const badge = camera.view.badges[0]!

@@ -25,6 +25,8 @@ The [account build](../frontend/verification/accounts/README.md) has English and
 
 ## Local training in this build
 
+[Group playback](training/pip-reactions.md#which-pilot-the-portrait-follows) lets players watch the leader or pin the current pilot. Automatic switching after stalls and crashes is on by default unless motion is reduced. These controls affect only the recorded flight.
+
 The [room builder](training/levels.md#build-a-cave-with-room-cards) is ready for review. Players can combine eight room types and mystery rooms with difficulty and static obstacles, preview fresh layouts, save a course and reuse earlier designs. Training unlocks up to six rooms. Each hairpin and zigzag adds two checkpoints beyond the joins. The finish is separate. Before releasing the editor, put the compatible save reader in the rollback build so it accepts room courses in training history.
 
 Choose one of [four flight bodies](project-brief.md#launch-roster) in the [Workshop](training/README.md#look-at-pip-in-the-workshop) before training. Pip stays the default. Miso, Zip and Luma have different handling, 3D models, voices and gestures. Each brain stays with its body. Guests must [erase their bot and brain](training/bot-memory.md#start-fresh-with-a-blank-brain) to train a new one. Account testers can keep five bots in separate slots. Outfits stay editable on every body. Before any competitive use, compare the bodies over longer training runs and agree on the rules for the closed challenge.

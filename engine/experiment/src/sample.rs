@@ -1,4 +1,4 @@
-//! Live tracks share one outline and optionally annotate the first pilot.
+//! Live tracks share one outline and optionally annotate each visible pilot.
 
 use crate::game::{FlightEvent, Level, LevelView};
 use serde::{Serialize, Serializer};
@@ -61,6 +61,9 @@ fn outline<S: Serializer>(points: &[[f32; 2]], serializer: S) -> Result<S::Ok, S
 #[cfg_attr(test, derive(serde::Deserialize))]
 pub(super) struct Pose {
     pub t: u32,
+    // Sent separately from the fixed nine-number pose, only for group playback.
+    #[cfg_attr(test, serde(skip))]
+    pub progress: u16,
     pub x: f32,
     pub y: f32,
     pub a: f32,
@@ -105,13 +108,20 @@ pub(super) struct Sample {
     tracks: Vec<Vec<Pose>>,
     #[serde(rename = "leadEvents", skip_serializing_if = "Vec::is_empty")]
     lead_events: Vec<FlightEvent>,
+    #[serde(rename = "otherEvents", skip_serializing_if = "Vec::is_empty")]
+    other_events: Vec<Vec<FlightEvent>>,
+    #[serde(rename = "trackProgress", skip_serializing_if = "Vec::is_empty")]
+    track_progress: Vec<Vec<u16>>,
 }
 
 #[derive(Default)]
 pub(super) struct Sampling {
     pub visible: usize,
     pub record_lead: bool,
+    events: Vec<FlightEvent>,
     lead_events: Vec<FlightEvent>,
+    other_events: Vec<Vec<FlightEvent>>,
+    track_progress: Vec<Vec<u16>>,
     course: Option<Geometry>,
     tracks: Vec<Vec<Pose>>,
     poses: Vec<Pose>,
@@ -142,8 +152,10 @@ impl Sampling {
             self.course = Some(course());
             self.tracks.reserve(self.visible);
         }
-        let lead = self.record_lead && self.tracks.is_empty();
-        (&mut self.poses, lead.then_some(&mut self.lead_events))
+        (
+            &mut self.poses,
+            self.record_lead.then_some(&mut self.events),
+        )
     }
 
     pub fn finish(&mut self, generation: usize) -> Option<Sample> {
@@ -157,12 +169,24 @@ impl Sampling {
             Some(Geometry::Screens(course)) if course.screen_width.is_none() => stride,
             _ => stride.min(3),
         };
-        let track = earlier
+        let track: Vec<_> = earlier
             .iter()
             .step_by(stride)
             .chain([last])
             .copied()
             .collect();
+        if self.record_lead {
+            let events = std::mem::take(&mut self.events);
+            if self.tracks.is_empty() {
+                self.lead_events = events;
+            } else {
+                self.other_events.push(events);
+            }
+            if self.visible > 1 {
+                self.track_progress
+                    .push(track.iter().map(|p| p.progress).collect());
+            }
+        }
         self.poses.clear();
         self.tracks.push(track);
         (self.tracks.len() == self.visible).then(|| Sample {
@@ -170,6 +194,8 @@ impl Sampling {
             course: self.course.take().expect("recorded course geometry"),
             tracks: std::mem::take(&mut self.tracks),
             lead_events: std::mem::take(&mut self.lead_events),
+            other_events: std::mem::take(&mut self.other_events),
+            track_progress: std::mem::take(&mut self.track_progress),
         })
     }
 }

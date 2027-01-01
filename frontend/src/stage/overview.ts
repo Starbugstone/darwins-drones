@@ -87,7 +87,7 @@ export function overview(course: Tape | Sample, camera: Camera) {
     else ink.fillRect(g.x * scale - 1, g.top * scale, 2, (g.bottom - g.top) * scale)
   }
 
-  return (ctx: CanvasRenderingContext2D, poses: Pose[], n: number, comparison: boolean, lang: Lang) => {
+  return (ctx: CanvasRenderingContext2D, poses: Pose[], n: number, comparison: boolean, lang: Lang, highlight?: number) => {
     let label = ''
     ctx.save()
     ctx.translate(pad, base.height - h - pad)
@@ -123,8 +123,8 @@ export function overview(course: Tape | Sample, camera: Camera) {
       const pose = poses[i]!
       if (pose.index < 0) continue
       const x = base.x(pose.x) * scale, y = base.y(pose.y) * scale
-      const radius = i === 0 ? 3.25 : comparison ? 3 : n > 48 ? 1 : 1.8
-      ctx.fillStyle = i === 0 ? cyan : comparison ? amber : pose.ended ? '#ffdb91' : '#f5f4ff'
+      const radius = i === highlight ? 3.5 : i === 0 ? 3.25 : comparison ? 3 : n > 48 ? 1 : 1.8
+      ctx.fillStyle = i === 0 ? cyan : comparison || i === highlight ? amber : pose.ended ? '#ffdb91' : '#f5f4ff'
       if (i && (pose.ended || comparison)) ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2)
       else {
         ctx.beginPath()

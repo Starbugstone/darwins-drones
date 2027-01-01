@@ -230,9 +230,10 @@ impl Pip {
         }
     }
 
-    fn pose(&self, t: u32) -> Pose {
+    fn pose(&self, trial: &Trial) -> Pose {
         Pose {
-            t,
+            t: trial.ms,
+            progress: (trial.progress * 10_000.0).round() as u16,
             x: self.x,
             y: self.y,
             a: self.a,
@@ -425,8 +426,8 @@ fn play(craft: Craft<'_>, cave: Cave, record: Recording<'_>) -> Trial {
         Recording::Live(sampling) => {
             let (poses, events) = sampling.begin(|| cave.course());
             poses.reserve_exact(capacity);
-            record_flight(craft, &cave, events, |pip, t, _, _| {
-                poses.push(pip.pose(t));
+            record_flight(craft, &cave, events, |pip, trial, _, _| {
+                poses.push(pip.pose(trial));
             })
         }
         Recording::Comparison | Recording::LeadComparison(_) => {
@@ -435,8 +436,8 @@ fn play(craft: Craft<'_>, cave: Cave, record: Recording<'_>) -> Trial {
                 _ => None,
             };
             let mut frames = Vec::with_capacity(capacity);
-            let mut result = record_flight(craft, &cave, events, |pip, t, state, choices| {
-                frames.push(pip.frame(&cave, t, state, choices));
+            let mut result = record_flight(craft, &cave, events, |pip, trial, state, choices| {
+                frames.push(pip.frame(&cave, trial.ms, state, choices));
             });
             let mut tape = json!(cave.course());
             tape["frames"] = Value::Array(frames);
@@ -450,7 +451,7 @@ fn record_flight(
     craft: Craft<'_>,
     cave: &Cave,
     events: Option<&mut Vec<FlightEvent>>,
-    capture: impl FnMut(&Pip, u32, &State, Jets),
+    capture: impl FnMut(&Pip, &Trial, &State, Jets),
 ) -> Trial {
     let Some(events) = events else {
         return simulate(craft, cave, ignore_tick, capture);
@@ -472,7 +473,7 @@ fn simulate<'n>(
     craft: impl Into<Craft<'n>>,
     cave: &Cave,
     mut observe: impl FnMut(u32, &Pip, Jets, &Trial, usize),
-    mut capture: impl FnMut(&Pip, u32, &State, Jets),
+    mut capture: impl FnMut(&Pip, &Trial, &State, Jets),
 ) -> Trial {
     let Craft { network, chassis } = craft.into();
     let mut pip = Pip::new(cave);
@@ -487,7 +488,7 @@ fn simulate<'n>(
         let done = result.finished || pip.hp == 0 || tick == timeout;
         if tick % FRAME_TICKS == 0 || done {
             // Report the choices that produced this pose, still zero at tick 0.
-            capture(&pip, result.ms, &state, choices);
+            capture(&pip, &result, &state, choices);
         }
         if done {
             break;

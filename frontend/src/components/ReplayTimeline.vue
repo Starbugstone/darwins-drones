@@ -29,7 +29,7 @@ const t = computed(() => props.lang === 'fr' ? {
   play: 'Play flight', pause: 'Pause playback', replay: 'Replay flight',
   key: 'Marks in this flight', checkpoint: 'Checkpoint', finish: 'Finish', impact: 'Impact', loss: 'Out of HP', at: ' at ', colon: ': ',
 })
-const ended = computed(() => props.time >= props.duration)
+const ended = computed(() => !props.playing && props.time >= props.duration)
 const playLabel = computed(() => ended.value ? t.value.replay : props.playing ? t.value.pause : t.value.play)
 
 const marks = computed(() => flightMarks(props.events))

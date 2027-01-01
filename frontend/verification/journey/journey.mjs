@@ -1936,7 +1936,10 @@ async function runDetails(page, run, { pilots, completed, workers, group }, capt
 async function chamber(page, run) {
   // Keep the factory population and display count. Limit this first run to
   // one generation so both columns must show the same first champion.
-  const initial = await finishTrial(page, run, 256, 1)
+  // The recorded HP, jet and sound checks below inspect slot zero throughout.
+  const pin = button(page, 'Pin pilot #1')
+  const [initial] = await Promise.all([finishTrial(page, run, 256, 1), run.fr ? undefined : pin.click()])
+  if (!run.fr) assert.equal(await pin.getAttribute('aria-pressed'), 'true')
   assert.equal(initial.plan.weights.finish, 0)
   assert.equal(initial.plan.weights.loss, 0)
   assert.equal(initial.plan.weights.progress, 0.3)

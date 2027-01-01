@@ -114,3 +114,12 @@ it('keeps failed edits in memory and leaves the last durable settings intact', (
   expect([view.lang.value, view.use2d.value, view.reduced.value]).toEqual(['fr', true, true])
   expect(saved()).toEqual({ lang: 'fr' })
 })
+
+it('switches pilots by default and remembers opting out across visits', () => {
+  const { saved } = storage()
+  const view = useDisplayPreferences('en', false)
+  expect(view.autoSwitch.value).toBe(true)
+  view.autoSwitch.value = false
+  expect(saved()).toEqual({ autoSwitch: false })
+  expect(useDisplayPreferences('fr', false).autoSwitch.value).toBe(false)
+})
