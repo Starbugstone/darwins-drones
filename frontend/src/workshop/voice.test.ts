@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { effectScope, type EffectScope } from 'vue'
 import { fakeBrowser, settle } from '../sound/testSpeaker'
-import { lineMs, lines, type Line } from './lines'
+import { lineMs, lines, mouthAt, type Line } from './lines'
 import { readSettings, saveSettings } from './settings'
 import { createVoice, speak } from './voice'
 
@@ -160,4 +160,22 @@ it('saves sound and pause without touching the other one', () => {
   browser.blocked = true
   expect(readSettings()).toEqual({ muted: false, paused: false })
   saveSettings({ muted: true, paused: true })
+})
+
+it.each(Object.keys(lines) as Line[])('gives each body its own %s with matching mouth timing', line => {
+  const heard = new Set<string>()
+  for (const body of ['pip', 'scout', 'racer', 'acrobat'] as const) {
+    for (const variation of [0, 1, 2]) {
+      const audio = speak(line, variation, body)
+      expect(audio.every(sample => Math.abs(sample) < .6)).toBe(true)
+      expect(audio.length).toBe((lineMs(line, body) + 20) * 24)
+      expect(audio[0]).toBe(0)
+      expect(audio.at(-1)).toBe(0)
+      expect(audio.slice(0, 480).some(sample => Math.abs(sample) > .005)).toBe(true)
+      heard.add(audio.filter((_, i) => i % 169 === 1).join(','))
+    }
+    expect(mouthAt(line, lineMs(line, body), body)).toBe(0)
+    expect(mouthAt(line, 30, body)).toBeGreaterThan(0)
+  }
+  expect(heard.size).toBe(12)
 })

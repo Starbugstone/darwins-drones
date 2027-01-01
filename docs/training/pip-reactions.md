@@ -2,7 +2,9 @@
 
 Pip shows how her flight is going. Her portrait sits in the top left corner of the cave, beside her HP and the latest event. Sound is on until you turn it off.
 
-If you named your bot Nova, the portrait shows Nova with the look you gave her.
+If you named your bot Nova, the portrait shows Nova with the look you gave her. Each [flight body](README.md#look-at-pip-in-the-workshop) has its own voice, even after you rename it. Miso coos, Zip revs and Luma trills. Their screens show the same cues as Pip's.
+
+Try several hats in a row. The bot mixes up its reactions and returns to the face you picked. Changing a scarf can earn a snuggle, and a new pin can bring stars to the screen. In 2D the portrait answers briefly with a still expression. Choosing a face shows your choice immediately in 2D.
 
 ## Which pilot the portrait follows
 
@@ -62,7 +64,7 @@ Browsers keep a page silent until you use it. The first sound comes after your f
 
 | Volume | What you hear |
 | --- | --- |
-| **Pip's voice** | Short chirps for her reactions, also in the **Workshop** |
+| **Pip’s voice** (or the other body's name) | Short calls in flight and longer replies in the **Workshop**. The one volume controls all four voices. |
 | **Impacts** | A soft bonk at a wall |
 | **Checkpoints and finish** | A chime |
 | **Engine in Follow view** | A motor hum while **Follow** is on. It gets louder with the power of the four jets, and it is silent while they all rest. |
@@ -70,7 +72,7 @@ Browsers keep a page silent until you use it. The first sound comes after your f
 
 The browser remembers your choice and your volumes if it allows saves. If you turned off **Workshop sound** in an earlier version, sound is off in the whole game until you turn it on.
 
-Flight sound stops when you pause, leave **Training**, switch to another window or tab, open **Display settings** or **Menu**, or scroll the replay out of view. Moving the slider plays nothing. In **Compare**, Pip still chirps happily at progress and checkpoints, although they earn no points there.
+Flight sound stops when you pause, leave **Training**, switch to another window or tab, open **Display settings** or **Menu**, or scroll the replay out of view. Moving the slider plays nothing. In **Compare**, Pip still chirps happily at progress and checkpoints, although they earn no points there. Each reaction, impact and chime has four versions. The game plays all four before repeating one. A replay can sound different each time while following the same flight.
 
 | Message | What to do |
 | --- | --- |

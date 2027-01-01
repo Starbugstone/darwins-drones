@@ -4,8 +4,7 @@ import { createGuestAccess } from './guest'
 import { saveInWorker } from './saver'
 import { checksum, writeBot, type StoredMeta } from './write'
 import type { Config, Snapshot, Stats } from '../types'
-
-type Look = { name: string; palette: string; expression: string; accessory: string }
+import type { Look } from '../guest'
 
 export interface BotMeta {
   id: string

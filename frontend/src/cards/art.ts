@@ -1,4 +1,5 @@
 import { drawPortrait } from '../stage/pipPortrait'
+import { appearanceKey } from '../bot-ui/look'
 import type { PipMood } from '../stage/reaction'
 import type { Look } from '../guest'
 import { groups } from './list'
@@ -14,7 +15,7 @@ let worn = ''
 /** Her portrait as an address, drawn once for each look. Empty where nothing can be drawn. */
 export function pose(look: Look | undefined, mood: Mood, expression = look?.expression) {
   if (typeof document === 'undefined') return ''
-  const style = [look?.palette, look?.accessory].join()
+  const style = appearanceKey(look)
   if (style !== worn) { poses.clear(); worn = style }
   const key = mood + ' ' + expression, known = poses.get(key)
   if (known !== undefined) return known

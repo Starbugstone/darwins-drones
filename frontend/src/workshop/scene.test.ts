@@ -1,10 +1,10 @@
 import { Group, Matrix4, Mesh, Vector3, Vector4, type Camera, type Object3D, type PerspectiveCamera, type Scene } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 import { bent, type Flex } from './finishes'
-import { outfit } from './outfits'
+import { headwear } from './outfits'
 import { performer, reactions, type ActName, type Pose, type Reaction } from './performance'
 import { createScene } from './scene'
-import { sculptors } from './sculpt'
+import { sculptors as models } from './bodies'
 import { views } from './turntable'
 
 const drawn = vi.hoisted(() => ({}) as { scene: Scene; camera: Camera })
@@ -55,6 +55,7 @@ function meshes(root: Object3D) {
 }
 
 it('lets the page answer between any two parts of her while it builds them', async () => {
+  const sculptors = models.pip
   const order: string[] = [], real = [...sculptors], frame = requestAnimationFrame
   // Each part takes longer than a step may.
   let clock = 0
@@ -112,7 +113,8 @@ function samples(root: Object3D, every: number) {
 /** How far her ears and scarf reach, where 1 is the top edge of the picture. */
 function reach(edge = ({ y }: Vector3) => y) {
   const spot = new Vector3()
-  const ears = samples(groups()[1], 7).filter(({ part }) => part.geometry.attributes.along)
+  const ears = samples(groups()[1], 7).filter(({ part }) =>
+    part.geometry.attributes.along || part.parent?.name.startsWith('ear') || part.parent?.name === 'hat')
   return () => {
     let top = -1
     for (const { part, flex, spots } of ears) {
@@ -124,6 +126,33 @@ function reach(edge = ({ y }: Vector3) => y) {
 }
 
 describe('her ears stay in the picture', () => {
+  it.each(['scout', 'racer', 'acrobat'] as const)('frames the %s antennae with hats and in motion', async chassis => {
+    const scene = await open()
+    for (const accessory of ['none', 'crown', 'beret', 'bow', 'sprout', 'daisy', 'goggles', 'laurel', 'scarf']) {
+      scene.dress({ ...wearing, chassis, accessory }, false)
+      scene.pose(resting, 0, 0)
+      scene.render()
+      const extent = reach(({ x, y }) => Math.max(Math.abs(x), y))
+      for (const [yaw, pitch] of Object.values(views)) {
+        scene.pose(resting, yaw, pitch)
+        expect(extent(), `${accessory} at ${yaw}°, ${pitch}°`).toBeLessThan(.99)
+      }
+    }
+    scene.dress({ ...wearing, chassis, scarf: 'honey', badge: 'gem', accessory: 'daisy' }, false)
+    const edge = reach(({ x, y }) => Math.max(Math.abs(x), y))
+    for (const name of reactions) {
+      const player = performer({ say: () => 0 }, () => .2, () => chassis)
+      player.react(name, true)
+      while (player.doing) {
+        const pose = player.advance(80, now(0))
+        for (const yaw of [0, 125, 180]) {
+          scene.pose(pose, yaw, 0)
+          expect(edge(), name + ' at ' + yaw).toBeLessThan(1)
+        }
+      }
+    }
+  }, 15_000)
+
   // The named views, and the diagonals that leave the least room above her.
   const angles: [number, number][] = [...Object.values(views).map(([yaw, pitch]): [number, number] => [yaw, pitch]),
     [90, -15], [135, -20], [225, -45], [270, 20], [315, 45], [90, 45]]
@@ -209,6 +238,7 @@ function solid(shapes: Iterable<Shape>) {
 }
 
 const acts: Record<ActName, true> = {
+  listen: true, dash: true, flourish: true, snuggle: true, shine: true,
   wow: true, cheer: true, admire: true, bare: true, wish: true, twirl: true, boop: true, dizzy: true, glance: true,
   twitch: true, wonder: true, show: true, wiggle: true, wave: true, stretch: true, hiccup: true, peek: true,
 }
@@ -281,8 +311,8 @@ describe('her scarf', () => {
     const ears = ['earL', 'earR'].flatMap(name => own(name, 1))
     const solids = parts.map(shape)
     // The locked scarf takes the place of a hat.
-    for (const hat of accessory === 'none' ? ['beret', 'bow', 'crown', 'goggles', 'laurel'] : []) {
-      solids.push({ name: hat, joint: joint('hat'), inside: solid(outfit(hat).find(piece => piece.joint === 'hat')!.parts.values()) })
+    for (const hat of accessory === 'none' ? ['beret', 'bow', 'crown', 'sprout', 'daisy', 'goggles', 'laurel'] : []) {
+      solids.push({ name: hat, joint: joint('hat'), inside: solid(headwear(hat).find(piece => piece.joint === 'hat')!.parts.values()) })
     }
     const through: Record<string, string> = {}
     const local = new Vector3(), spot = new Vector3(), into = new Matrix4(), toNeck = new Matrix4()
@@ -356,7 +386,7 @@ describe('her paws and their hover rings', () => {
     const camera = drawn.camera as PerspectiveCamera, half = Math.tan(camera.fov * Math.PI / 360)
     const through: Record<string, string> = {}
     const local = new Vector3()
-    let widest = 0
+    const widths: Record<string, number> = {}
     for (const [doing, pose, ms] of poses()) {
       scene.advance(ms, pose)
       scene.pose(pose, 0, 0)
@@ -372,10 +402,12 @@ describe('her paws and their hover rings', () => {
         }
         if (!arm) continue
         // The furthest a spot comes to the side as she is turned all the way round, where 1 is the edge.
+        let widest = widths[doing] ?? 0
         for (const { x, z } of spots) widest = Math.max(widest, Math.hypot(x, z) / Math.sqrt(camera.position.z ** 2 - x * x - z * z) / half)
+        widths[doing] = widest
       }
     }
     expect(through).toEqual({})
-    expect(widest).toBeLessThan(1)
+    expect(Object.keys(widths).filter(name => widths[name] >= 1)).toEqual([])
   }, 30_000)
 })

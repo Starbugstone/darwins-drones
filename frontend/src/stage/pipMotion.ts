@@ -26,6 +26,15 @@ function beat(t: number, peak: number, span: number) {
   return ease(1 - Math.abs(t - peak) / span)
 }
 
+// Only the little joints and the portrait move. The recorded centre,
+// heading and timing still come from the engine on every body.
+const motions = {
+  pip: { pace: 1, ear: 1, bounce: 1, kick: 1, tilt: .023, hop: 94 },
+  scout: { pace: .7, ear: .36, bounce: .6, kick: .57, tilt: .045, hop: 136 },
+  racer: { pace: 1.35, ear: .43, bounce: .84, kick: 1.18, tilt: .016, hop: 61 },
+  acrobat: { pace: 1.14, ear: .69, bounce: 1.25, kick: 1.12, tilt: .066, hop: 112 },
+}
+
 // All beats are sampled from the tape, including secondary motion. Seeking,
 // repeating a frame and switching renderers never advance an animation.
 export function posePip(model: PipMesh, expression: string | undefined, frame: PipPerformance) {
@@ -34,22 +43,24 @@ export function posePip(model: PipMesh, expression: string | undefined, frame: P
   const age = moving ? frame.ageMs : 120
   // Ease the last syllable into the same still expression seen on a seek.
   const settle = frame.ended && moving ? ease((age - 450) / (outcomeMs - 450)) : 0
-  const t = moving ? frame.timeMs * (1 - settle) : 0
+  const motion = motions[model.chassis]
+  const t = moving ? frame.timeMs * (1 - settle) * motion.pace : 0
   const joy = mood === 'happy' || mood === 'proud'
   const win = mood === 'proud', impact = mood === 'surprised'
   const sad = mood === 'sad', tired = mood === 'tired'
   const focus = mood === 'focus'
   const wow = focus && expression === 'wow', wink = focus && expression === 'wink'
+  const grin = focus && expression === 'grin'
   const strength = .62 + .38 * intensity
   const recovery = moving && !frame.ended ? ease((age - 390) / 275) : 0
   const lift = joy ? strength * (1 - .68 * recovery) : 0
   const sink = sad || tired ? strength * (1 - .86 * recovery) : 0
   const recoil = impact ? strength * (moving ? .42 + .58 * beat(age, 48, 132) : .65) : 0
-  const hop = joy && moving ? beat(age, 94, 122) + .58 * beat(age, 264, 98) : 0
+  const hop = joy && moving ? motion.bounce * (beat(age, motion.hop, 122) + .58 * beat(age, 264, 98)) : 0
   const flutter = moving ? Math.sin(t / 144) : 0
   const bob = moving ? Math.sin(t / 275) : 0
   const nod = 2.5 * sink - 1.6 * lift - 1.9 * hop + .75 * bob
-  const head = pivot(52, 53, -2.8 * recoil, nod + 1.2 * recoil, .092 * sink - .065 * lift - .14 * recoil + .023 * bob, 1.055)
+  const head = pivot(52, 53, -2.8 * recoil, nod + 1.2 * recoil, .092 * sink - .065 * lift - .14 * recoil + motion.tilt * bob, 1.055)
   const face = (x: number, y: number, dx: number, dy: number, angle: number, w: number, h = w) =>
     attach(head, pivot(x, y, dx, dy, angle, w, h))
   const pose: PipPose = {
@@ -63,12 +74,12 @@ export function posePip(model: PipMesh, expression: string | undefined, frame: P
   // still, opening into two tails on the second syllable of the cheer.
   const flick = (delay: number) => moving ? beat(age, 118 + delay, 102) - .42 * beat(age, 252 + delay, 123) : 0
   const perk = .38 * lift + .28 * recoil
-  pose.earL = face(40, 35, 0, 0, perk - .77 * sink + .085 * flutter + .3 * flick(45) * (lift + recoil), 1)
-  pose.earR = face(65, 34, 0, 0, -.62 * perk + 1.25 * sink - .08 * bob - .2 * flick(0) * (lift + recoil), 1)
+  pose.earL = face(40, 35, 0, 0, motion.ear * (perk - .77 * sink + .085 * flutter + .3 * flick(45) * (lift + recoil)), 1)
+  pose.earR = face(65, 34, 0, 0, motion.ear * (-.62 * perk + 1.25 * sink - .08 * bob - .2 * flick(0) * (lift + recoil)), 1)
   pose.tail = pivot(39, 67, 1.6, 0, -.12 + .12 * flutter - .23 * sink - .18 * hop, .96)
   pose.scarf = pivot(39, 67, 1, 0, .1 * bob - .51 * sink + .22 * lift + .14 * recoil, .96)
   for (const sign of [-1, 1]) {
-    const kick = joy && moving ? beat(age, sign < 0 ? 231 : 100, 160) : 0
+    const kick = joy && moving ? motion.kick * beat(age, sign < 0 ? 231 : motion.hop, 160) : 0
     pose[sign < 0 ? 'pawL' : 'pawR'] = pivot(50 + 25 * sign, 78,
       -sign * (2 * sink + 3 * recoil), -1.3 + sign * 1.4 * flutter - 8 * kick - 3.8 * recoil + 2.7 * sink,
       sign * (.21 * sink - .44 * kick + .08 * bob))
@@ -80,7 +91,7 @@ export function posePip(model: PipMesh, expression: string | undefined, frame: P
   const glance = ease((cycle - 530) / 115) - ease((cycle - 1020) / 136)
   const gazeX = focus ? 1.2 * bob + 1.1 - 3.3 * glance : impact ? -1.1 : 0
   const gazeY = focus ? .85 * flutter + 1.3 * glance : 2.2 * sink - .7 * lift
-  const laugh = win ? moving && age > 260 && age < 465 : joy && (!moving || frame.ended || age < 338)
+  const laugh = grin || (win ? moving && age > 260 && age < 465 : joy && (!moving || frame.ended || age < 338))
   const squeeze = (impact && moving && age > 124) ? beat(age, 162, 46) : 0
   for (const left of [true, false]) {
     const x = left ? 49 : 70, sign = left ? -1 : 1
@@ -112,9 +123,11 @@ export function posePip(model: PipMesh, expression: string | undefined, frame: P
     }
   }
 
-  // Syllable centres follow the short voice envelopes in sound/clips.ts.
-  // The expressions remain readable when the voice is muted or throttled.
-  if (joy) {
+  // Keep the expression tied to the event even when a different take plays
+  // or the voice is muted. A still frame never depends on audio playback.
+  if (grin) {
+    pose.laugh = face(59.5, 55, 0, 0, 0, 1, .9 + .09 * flutter)
+  } else if (joy) {
     const chirp = !moving ? .68 : win
       ? beat(age, 28, 41) + beat(age, 93, 34) + beat(age, 172, 65)
       : beat(age, 30, 50) + beat(age, 127, 67)

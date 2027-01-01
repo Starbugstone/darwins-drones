@@ -19,8 +19,9 @@
   }
 
   function normalizeLook(look) {
-    if (!exact(look, ["name", "palette", "accessory", "expression"])
-      || !wellFormed(look.palette) || !wellFormed(look.accessory) || !wellFormed(look.expression)) return null;
+    const optional = ["scarf", "badge"].filter(slot => look && Object.hasOwn(look, slot));
+    const slots = ["palette", "accessory", "expression", ...optional];
+    if (!exact(look, ["name", ...slots]) || !slots.every(slot => wellFormed(look[slot]))) return null;
     const name = normalizeName(look.name);
     // Workshop rejects all format characters, including those trim() removes.
     if (!name || /\p{Cf}/u.test(look.name)) return null;
@@ -32,8 +33,10 @@
     return {
       name: look.name,
       palette: ["sunrise", "lagoon", "orchid", "mint"].includes(look.palette) ? look.palette : DEFAULT_LOOK.palette,
-      accessory: ["none", "beret", "bow", "crown"].includes(look.accessory) ? look.accessory : DEFAULT_LOOK.accessory,
-      expression: ["smile", "wink", "wow"].includes(look.expression) ? look.expression : DEFAULT_LOOK.expression
+      accessory: ["none", "beret", "bow", "crown", "sprout", "daisy"].includes(look.accessory) ? look.accessory : DEFAULT_LOOK.accessory,
+      expression: ["smile", "wink", "wow", "grin"].includes(look.expression) ? look.expression : DEFAULT_LOOK.expression,
+      scarf: ["clover", "violet", "honey"].includes(look.scarf) ? look.scarf : "raspberry",
+      badge: ["heart", "bolt", "gem"].includes(look.badge) ? look.badge : "star"
     };
   }
 
@@ -203,6 +206,9 @@
       sunrise: "Sunrise", lagoon: "Lagoon", orchid: "Orchid", mint: "Mint",
       none: "None", beret: "Beret", bow: "Bow", crown: "Crown",
       scarf: "Blue striped scarf", goggles: "Flight goggles", laurel: "Laurel wreath",
+      sprout: "Sprout", daisy: "Daisy", grin: "Grin",
+      neckwear: "Scarf", raspberry: "Berry", clover: "Clover", violet: "Violet", honey: "Honey",
+      badge: "Scarf pin", star: "Star", heart: "Heart", bolt: "Bolt", gem: "Gem",
       smile: "Smile", wink: "Wink", wow: "Surprise"
     },
     fr: {
@@ -229,6 +235,9 @@
       sunrise: "Aurore", lagoon: "Lagon", orchid: "Orchidée", mint: "Menthe",
       none: "Aucun", beret: "Béret", bow: "Nœud", crown: "Couronne",
       scarf: "Écharpe bleue rayée", goggles: "Lunettes de vol", laurel: "Couronne de laurier",
+      sprout: "Pousse", daisy: "Marguerite", grin: "Rire",
+      neckwear: "Écharpe", raspberry: "Framboise", clover: "Trèfle", violet: "Violette", honey: "Miel",
+      badge: "Broche", star: "Étoile", heart: "Cœur", bolt: "Éclair", gem: "Diamant",
       smile: "Sourire", wink: "Clin d’œil", wow: "Surprise"
     }
   };
@@ -272,6 +281,8 @@
             <dl>
               <div><dt data-copy="palette"></dt><dd><span class="dp-swatch" aria-hidden="true"></span><span class="dp-palette"></span></dd></div>
               <div><dt data-copy="accessory"></dt><dd class="dp-accessory"></dd></div>
+              <div><dt data-copy="neckwear"></dt><dd class="dp-scarf"></dd></div>
+              <div><dt data-copy="badge"></dt><dd class="dp-badge"></dd></div>
               <div><dt data-copy="expression"></dt><dd class="dp-expression"></dd></div>
             </dl>
           </section>
@@ -328,7 +339,7 @@
       status.classList.toggle("dp-error", Boolean(warning));
       status.textContent = t[warning] || t[message] || "";
 
-      const look = (ctx.shownLook || starterLook)(profile.look || DEFAULT_LOOK);
+      const look = (ctx.shownLook || starterLook)(profile.look || DEFAULT_LOOK, !profile.look);
       const illustrated = typeof globalThis.DDLook?.render === "function";
       find("section").dataset.palette = look.palette;
       find(".dp-caption bdi").textContent = look.name;
@@ -336,6 +347,8 @@
       find("[data-copy=portrait]").hidden = illustrated || !profile.look;
       find(".dp-palette").textContent = t[look.palette];
       find(".dp-accessory").textContent = t[look.accessory];
+      find(".dp-scarf").textContent = t[look.accessory === "scarf" ? "scarf" : look.scarf ?? "raspberry"];
+      find(".dp-badge").textContent = t[look.badge ?? "star"];
       find(".dp-expression").textContent = t[look.expression];
       // Keep user text out of decorative HTML, even if a renderer includes a title.
       portrait.innerHTML = illustrated ? globalThis.DDLook.render({ ...look, name: DEFAULT_LOOK.name }, look.accessory)

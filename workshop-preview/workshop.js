@@ -3,8 +3,10 @@
 
   const choices = {
     palette: ['sunrise', 'lagoon', 'orchid', 'mint'],
-    accessory: ['none', 'beret', 'bow', 'crown'],
-    expression: ['smile', 'wink', 'wow'],
+    accessory: ['none', 'beret', 'bow', 'crown', 'sprout', 'daisy'],
+    scarf: ['raspberry', 'clover', 'violet', 'honey'],
+    badge: ['star', 'heart', 'bolt', 'gem'],
+    expression: ['smile', 'wink', 'wow', 'grin'],
   };
   const initial = { name: 'Pip', palette: 'sunrise', accessory: 'none', expression: 'smile' };
   const words = {
@@ -13,7 +15,10 @@
       accessory: 'Accessory', expression: 'Expression',
       sunrise: 'Sunrise', lagoon: 'Lagoon', orchid: 'Orchid', mint: 'Mint',
       none: 'None', beret: 'Beret', bow: 'Bow', crown: 'Crown',
-      smile: 'Smile', wink: 'Wink', wow: 'Surprise',
+      sprout: 'Sprout', daisy: 'Daisy',
+      neckwear: 'Scarf', raspberry: 'Berry', clover: 'Clover', violet: 'Violet', honey: 'Honey',
+      badge: 'Scarf pin', star: 'Star', heart: 'Heart', bolt: 'Bolt', gem: 'Gem',
+      smile: 'Smile', wink: 'Wink', wow: 'Surprise', grin: 'Grin',
       scarf: 'Blue striped scarf', goggles: 'Flight goggles', laurel: 'Laurel wreath',
       apply: 'Apply look', save: 'Save look', undo: 'Undo edits',
       empty: 'Enter a name.', long: 'Choose a name of up to 24 characters.',
@@ -32,7 +37,10 @@
       accessory: 'Accessoire', expression: 'Expression',
       sunrise: 'Aurore', lagoon: 'Lagon', orchid: 'Orchidée', mint: 'Menthe',
       none: 'Aucun', beret: 'Béret', bow: 'Nœud', crown: 'Couronne',
-      smile: 'Sourire', wink: 'Clin d’œil', wow: 'Surprise',
+      sprout: 'Pousse', daisy: 'Marguerite',
+      neckwear: 'Écharpe', raspberry: 'Framboise', clover: 'Trèfle', violet: 'Violette', honey: 'Miel',
+      badge: 'Broche', star: 'Étoile', heart: 'Cœur', bolt: 'Éclair', gem: 'Diamant',
+      smile: 'Sourire', wink: 'Clin d’œil', wow: 'Surprise', grin: 'Rire',
       scarf: 'Écharpe bleue rayée', goggles: 'Lunettes de vol', laurel: 'Couronne de laurier',
       apply: 'Appliquer', save: 'Enregistrer', undo: 'Annuler les modifications',
       empty: 'Saisissez un nom.', long: 'Choisissez un nom de 24 caractères maximum.',
@@ -61,6 +69,7 @@
   function starterLook(look) {
     const shown = { ...look };
     for (const [key, [fallback, ...rest]] of Object.entries(choices)) {
+      if (!(key in look) && !(key in initial)) continue;
       if (!rest.includes(look[key])) shown[key] = fallback;
     }
     return shown;
@@ -70,9 +79,10 @@
   // application advances it. The draft keeps the raw text and caret intact.
   // The host decides which accessories were earned and how to show a saved
   // look that this player can't wear. The saved value itself stays put.
-  function editor(store, { earned = () => [], shownLook = starterLook } = {}) {
+  function editor(store, { earned = () => [], shownLook = starterLook, defaultName = () => initial.name } = {}) {
     const profile = store?.read();
-    let baseline = { ...(profile?.look ?? initial) };
+    let baseline = { ...(profile?.look ?? { ...initial, name: defaultName() }) };
+    let named = false;
     let applied = Boolean(profile?.look);
     let persistent = Boolean(profile?.persistent);
     let failed = false;
@@ -82,7 +92,8 @@
     function state(lang) {
       const t = words[lang];
       const { name, count, error } = checkName(draft.name);
-      const dirty = Object.keys(initial).some(key => draft[key] !== baseline[key]);
+      const dirty = draft.name !== baseline.name || Object.entries(choices).some(([key, [fallback]]) =>
+        (draft[key] ?? fallback) !== (baseline[key] ?? fallback));
       const canSave = !error && (dirty || !applied);
       let status = t.ready;
       // A host with a profile still has a bot to dress, so nothing is applied yet.
@@ -96,7 +107,8 @@
       const displayName = error ? baseline.name : name;
       const identity = t.preview + ', ' + displayName + ', ';
       const visible = shownLook({ ...draft });
-      const appearance = Object.keys(choices).map(key => t[key] + ' · ' + t[visible[key]]).join(', ');
+      const appearance = Object.entries(choices).filter(([key]) => key !== 'scarf' || visible.accessory !== 'scarf')
+        .map(([key, [fallback]]) => t[key === 'scarf' ? 'neckwear' : key] + ' · ' + t[visible[key] ?? fallback]).join(', ');
       return {
         dirty, canSave, count, failed, settled: applied && !dirty && !failed, status, scope, identity, appearance, visible,
         description: identity + appearance,
@@ -107,7 +119,9 @@
 
     function edit(key, value) {
       if (key !== 'name' && !offered(key, value)) return;
-      draft[key] = value;
+      if (key === 'name') named = true;
+      if (!(key in initial) && value === choices[key][0]) delete draft[key];
+      else draft[key] = value;
       failed = false;
     }
 
@@ -132,11 +146,17 @@
     }
 
     function undo() {
+      for (const key of Object.keys(choices)) delete draft[key];
       Object.assign(draft, baseline);
+      named = false;
       failed = false;
     }
 
     function refreshScope() {
+      if (!applied) {
+        baseline.name = defaultName();
+        if (!named) draft.name = baseline.name;
+      }
       if (!store) return;
       const next = store.read().persistent;
       // Profile can restore device storage without saving the Workshop draft.
@@ -153,6 +173,8 @@
   }
 
   const paths = {
+    scarf: 'M3 6q9 5 18 0v7q-9 5-18 0ZM12 15l4 7 6-2-4-6M7 8v6',
+    badge: 'm4 8 4-5h8l4 5-8 13ZM4 8h16M9 8l3 13 3-13-3-5Z',
     name: 'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM6 10h4m-5 5c0-3 6-3 6 0m3-5h4m-4 4h3',
     palette: 'M12 2a10 10 0 0 0 0 20c4 0 1.2-4.1 3-5.8C17 14.5 22 17 22 11c0-5-4.6-9-10-9ZM7 9h.3M12 6.7h.3M17 9h.3M6.5 14h.3',
     accessory: 'm12 2 2.9 6.6 7.1.8-5.3 4.9 1.5 7-6.2-3.6-6.2 3.6 1.5-7L2 9.4l7.1-.8Z',
@@ -167,6 +189,16 @@
 
   // Small illustrations stay legible even with the colours overridden.
   const accessories = {
+    sprout: `<path d="M32 36Q32 17 20 12" stroke="#81f989" stroke-width="5" fill="none"/>
+      <path d="M30 23Q12 28 7 6 31 3 30 23M33 26Q32 5 57 5 55 27 33 26" fill="#6edd74" stroke="#d7ff9a" stroke-width="2"/>
+      <path d="M34 25 48 13M29 22 17 13" stroke="#16916a" stroke-width="2.5"/>`,
+    daisy: `<g transform="translate(32 21)">${Array.from({ length: 8 }, (_, i) =>
+      `<ellipse cy="-11" ry="9" rx="5.5" transform="rotate(${i * 45})" fill="#fff7dc" stroke="#e4b7f2"/>`).join('')}
+      <circle r="8" fill="#ffb534" stroke="#fff491" stroke-width="2"/></g>`,
+    star: '<path d="m32 3 6 12 14 2-10 10 2 13-12-6-12 6 2-13-10-10 14-2Z" fill="#ffc437" stroke="#fff593" stroke-width="2"/><path d="M32 5 27 17 15 18 32 23Z" fill="#fff491"/>',
+    heart: '<path d="M32 38C-7 14 22-6 32 12 42-6 71 14 32 38Z" fill="#ff437e" stroke="#ffd0ca" stroke-width="3"/><path d="M18 16q0-5 5-5" stroke="white" fill="none" stroke-width="3"/>',
+    bolt: '<path d="M31 3 15 24h13l-6 15 27-24H35l7-12Z" stroke="#fff5a2" stroke-width="2" fill="#ff953b"/>',
+    gem: '<path d="M11 16 21 5h22l10 11-21 22Z" fill="#4ab7ff" stroke="#a1ffff" stroke-width="2"/><path d="M11 16h42M32 38l-8-22 8-11 8 11Z" fill="#82f9ff" stroke="#cdfaff" stroke-width="2"/>',
     none: '<g fill="none" stroke="#afc7f5" stroke-width="3"><circle cx="32" cy="21" r="16"/><path d="m21 32 22-22"/></g>',
     beret: `<g transform="rotate(-10 34 30)" fill="none">
       <path d="M11 25l2 11q20-4 41 0l3-11Z" fill="#4542b8" stroke="#241344" stroke-width="2"/>
@@ -202,7 +234,13 @@
 
   function artwork(group, value) {
     if (group === 'palette') return `<span aria-hidden="true" class="dw-swatch dw-${value}"></span>`;
-    const eyes = value === 'wink'
+    if (group === 'scarf') {
+      const colors = { raspberry: '#f63769', clover: '#22cf93', violet: '#ae7cff', honey: '#ffac28' };
+      return `<svg aria-hidden="true" class="dw-art" viewBox="0 0 64 42" stroke="#311954" stroke-width="2" fill="${colors[value]}">
+        <path d="M30 24Q47 27 51 18L60 35Q43 43 33 32Z"/><path d="M6 7Q28 19 54 7L56 22Q29 36 7 22Z"/>
+        <path d="M11 12Q30 21 49 12M46 26l4 9m2-11 4 9" stroke="#fff6c4" stroke-width="2.5" fill="none"/></svg>`;
+    }
+    const eyes = value === 'wink' || value === 'grin'
       ? '<path d="M39 18q4-8 9 0" fill="none" stroke="#72ffff" stroke-width="3.5"/>'
       : '<ellipse cx="43" cy="17" rx="3.3" ry="5.5" fill="#72ffff"/>';
     const mouth = value === 'wow'
@@ -210,7 +248,8 @@
       : '<path d="M26 23q6 3 12 0-5 12-12 0Z" fill="#fc5975" stroke="#ffad86" stroke-width="1.5"/>';
     return `<svg aria-hidden="true" class="dw-art" viewBox="0 0 64 42">
       ${accessories[value] ?? `<rect x="3" y="3" width="58" height="36" rx="17" fill="#130f46" stroke="#7773d9" stroke-width="2"/>
-        <ellipse cx="21" cy="17" rx="3.3" ry="5.5" fill="#72ffff"/>${eyes}${mouth}
+        ${value === 'grin' ? '<path d="M16 18q4-8 9 0" fill="none" stroke="#72ffff" stroke-width="3.5"/>' :
+          '<ellipse cx="21" cy="17" rx="3.3" ry="5.5" fill="#72ffff"/>'}${eyes}${mouth}
         <path d="M14 25h4m28 0h4" stroke="#ff748e" stroke-width="3"/>`}
     </svg>`;
   }
@@ -227,7 +266,7 @@
 
   function group(key) {
     return `<fieldset>
-      <legend><span class="dw-label">${icon(key)}<span data-word="${key}"></span></span></legend>
+      <legend><span class="dw-label">${icon(key)}<span data-word="${key === 'scarf' ? 'neckwear' : key}"></span></span></legend>
       <div class="dw-options dw-${key}">${choices[key].map(value => option(key, value)).join('')}
       </div>
     </fieldset>${key === 'accessory' ? '<div class="dw-rewards"></div>' : ''}`;
@@ -250,7 +289,7 @@
   let instance = 0;
   function mount(root, ctx) {
     const earned = () => (ctx.earned ?? []).filter(value => Object.hasOwn(accessories, value));
-    const model = editor(ctx.store, { earned, shownLook: look => (ctx.shownLook ?? starterLook)(look) });
+    const model = editor(ctx.store, { earned, defaultName: ctx.defaultName, shownLook: look => (ctx.shownLook ?? starterLook)(look) });
     const id = 'dw-' + ++instance;
     const view = document.createElement('div');
     view.className = 'dd-workshop';
@@ -274,6 +313,7 @@
         </figure>
 
         <form class="dw-console" novalidate autocomplete="off">
+          <div class="dw-roster"></div>
           <div>
             <label class="dw-label" for="${id}-name">${icon('name')}<span data-word="name"></span></label>
             <div class="dw-input">
@@ -331,14 +371,16 @@
     function paint(change) {
       const state = model.state(ctx.lang);
       const look = model.draft;
-      const { palette, accessory, expression } = state.visible;
-      const art = [palette, accessory, expression].join('/');
+      const { palette, accessory, expression, scarf, badge, chassis } = state.visible;
+      const art = [palette, accessory, expression, scarf, badge, chassis].join('/');
       if (lastArt !== art) {
-        flat.innerHTML = globalThis.DDLook.render({ palette, accessory, expression, name: state.displayName }, accessory);
+        flat.innerHTML = globalThis.DDLook.render({ ...state.visible, name: state.displayName }, accessory);
         lastArt = art;
       }
       if (change) ctx.onLook?.(state.visible, change);
-      for (const radio of form.querySelectorAll('[type="radio"]')) radio.checked = radio.value === look[radio.name];
+      for (const radio of form.querySelectorAll('[type="radio"]')) {
+        radio.checked = radio.value === (look[radio.name] ?? choices[radio.name]?.[0]);
+      }
       if (name.value !== look.name) name.value = look.name;
       name.setAttribute('aria-invalid', String(Boolean(state.error)));
       setText(find('.dw-error'), state.error);
@@ -407,7 +449,7 @@
       // Empty elements for a host that adds a turntable, a reward shelf and a bot to dress.
       places: {
         view, scene, portrait, controls: find('.dw-controls'), rewards: find('.dw-rewards'),
-        nameNote: find('.dw-name-note'), save, wearing, wear,
+        roster: find('.dw-roster'), nameNote: find('.dw-name-note'), save, wearing, wear,
       },
       refresh() {
         model.refreshScope();

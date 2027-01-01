@@ -1,6 +1,6 @@
 import { angles, clay, cross, oval, plus, through, unit, type Clay, type Paint, type Placement, type Point } from './clay'
 import {
-  around, berry, butter, custard, gold, ice, knitScarf, onHead, origins, outward, ownScarf, paint, pivot, plum, star, type Piece,
+  around, berry, butter, custard, gold, ice, onHead, origins, outward, paint, pivot, plum, star, type Piece,
 } from './sculpt'
 
 // Accessories sit on the head's own surface, clear of the ears, and are
@@ -161,10 +161,37 @@ function laurel() {
   return c
 }
 
-const hats: Record<string, () => Clay> = { beret, bow, crown, goggles, laurel }
+function sprout() {
+  const c = hat()
+  const stem = paint('satin', 0x168558)
+  const leaf = paint('satin', [[0, 0x009465], [.5, 0x62db58], [1, 0xddff87]])
+  c.bean([0, -.77, 1.65], [.39, .31, .12], gold, [18, 0, 0])
+  c.bean([-.04, -.77, 1.88], [.068, .068, .3], stem, [3, -9, 0])
+  for (const side of [-1, 1]) {
+    const place: Placement = { at: [-.075, -.78, 2.03], turn: [side * 8, side < 0 ? -62 : 51, 0], scale: side < 0 ? .85 : 1 }
+    c.bean([0, 0, .47], [.28, .14, .54], leaf, [0, 0, 0], place)
+    c.bean([0, -.108, .39], [.03, .04, .35], stem, [0, 0, 0], place)
+    c.bean([-.13, -.125, .64], [.035, .019, .13], custard, [0, 3, 0], place)
+  }
+  return c
+}
 
-/** What Pip wears for one accessory. Callers pass a value that the player may see. */
-export function outfit(accessory: string): Piece[] {
+function daisy() {
+  const c = hat()
+  const petal = paint('satin', [[0, 0xffc7d8], [.4, 0xffefd8], [1, 0xfffef3]], .1)
+  const centre: Placement = { at: [0, -.99, 1.91], turn: [-16, 11, 0] }
+  c.bean([0, -.82, 1.64], [.29, .23, .29], gold)
+  for (let k = 0; k < 8; k++) {
+    c.bean([0, k % 2 ? .05 : -.05, .43], [.209, .134, .365], petal, [0, 0, 0], [{ turn: [0, k * 45, 0] }, centre])
+  }
+  c.bean([0, -.14, 0], [.345, .185, .345], gold, [0, 0, 0], centre)
+  c.bean([-.117, -.3, .11], [.079, .023, .044], custard, [0, 19, 0], centre)
+  return c
+}
+
+const hats: Record<string, () => Clay> = { beret, bow, crown, sprout, daisy, goggles, laurel }
+
+export function headwear(accessory: string): Piece[] {
   const make = Object.hasOwn(hats, accessory) ? hats[accessory] : undefined
-  return [...accessory === 'scarf' ? knitScarf() : ownScarf(), ...make ? [{ joint: 'hat' as const, parts: make().parts }] : []]
+  return make ? [{ joint: 'hat', parts: make().parts }] : []
 }

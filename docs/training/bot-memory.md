@@ -21,11 +21,17 @@ Name a new bot before its first run, in **Bot name** in the **Bot** panel. If th
 
 The bot keeps its ID, levels, and progress. **Name** in the **Workshop** belongs to your profile, so changing it doesn't rename the bot.
 
+### Change the flight body
+
+Open **Workshop** and choose **Pip**, **Miso**, **Zip** or **Luma** under **Flight body**. This changes which [body](README.md#look-at-pip-in-the-workshop) flies your next level. A new bot starts as Pip and takes the suggested name until you give it your own. The first checkpoint saves the body. An existing bot keeps its name, ID, outfit, pilots, history and unlocked courses when you switch.
+
+If training is running or paused, finish the level or select **Stop** before switching. **Resume this level** always uses the body that started it. **Next level** brings the pilots over to the selected body, where they can learn how its jets respond. You still have one guest bot. You can change bodies as often as you like.
+
 ### Change its look
 
 To change the look, select your bot's name in the header to open the **Workshop**. Choose **Apply look** or **Save look** after your edits. The workshop keeps this look in your profile. It then tells you that your bot isn't wearing it yet. Select **Put this look on**, followed by your bot's name, to make the bot wear it. The button is under the one that saved the look, and at the top of the page. A new bot needs a valid name first, so **Fix the bot’s name** takes the button's place until it has one. **Use workshop look** in the **Bot** panel does the same.
 
-Copying a look keeps the bot's name and ID. A new bot saves its look with its first checkpoint. Later workshop edits affect the bot only when you copy the look again.
+Copying a look keeps the bot's name, ID and flight body. A new bot saves its look with its first checkpoint. Later workshop edits affect the bot only when you copy the look again. The profile preview shows your saved outfit on the selected body. **Undo edits** restores the outfit and profile name while keeping your body selection.
 
 ## One bot without an account
 

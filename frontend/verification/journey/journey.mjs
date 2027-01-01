@@ -31,7 +31,7 @@ import {
 } from './routes.mjs'
 import { verticalCaves } from './vertical.mjs'
 import { observeSaves, onWorker, running, saveWorkers } from './workers.mjs'
-import { observePipStage, workshopLayout } from './workshop.mjs'
+import { observePipStage, tryBodies, workshopLayout } from './workshop.mjs'
 
 const [file, out, flag, ...extra] = process.argv.slice(2)
 const { PLAYWRIGHT_ROOT, CHROME_BIN, BUILD_REVISION } = process.env
@@ -677,7 +677,7 @@ async function puffs(page, run, name, { jets }, champion) {
   run.puffs = { ...run.puffs, [name]: { ms: jets.ms, powers: jets.powers, sides: jets.sides, mixed: jets.mixed } }
 }
 
-// Match the attack of the actual source, including the three pitch variants.
+// Match the attack of the actual source, including every call and physical effect.
 // An unrelated progress chirp must never pass the ending or impact check.
 function clipAttacks() {
   const context = { createBuffer(_, length) {
@@ -685,7 +685,7 @@ function clipAttacks() {
     return { getChannelData: () => data }
   } }
   return ['bonk', 'gate', 'happy', 'surprised', 'proud', 'sad', 'tired'].flatMap(name =>
-    (['bonk', 'gate'].includes(name) ? [0] : [0, 1, 2]).map(variant => ({
+    [0, 1, 2, 3].map(variant => ({
       name, samples: Array.from(makeClip(context, name, variant).getChannelData(0).subarray(0, 256)),
     })))
 }
@@ -2666,6 +2666,7 @@ async function editors(page, run) {
   run.workshopGraphics = await menu.read(false)
   await menu.close()
   await forcedLock(page, run)
+  await tryBodies(page, run, selected, shot)
   await page.locator('input[name=name]').fill('Nova')
   await page.locator('input[name=palette][value=lagoon]').check()
   const save = page.locator('[data-action=save-look]')

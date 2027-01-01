@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import type { Preferences } from '../guest'
+import { useSession } from '../session'
 import Editor from '../Editor.vue'
 import AccountBenefits from '../shell/AccountBenefits.vue'
 
 defineProps<Preferences>()
+const session = useSession()
 </script>
 
 <template>
   <div class="profile">
     <h1>{{ lang === 'fr' ? 'Profil' : 'Profile' }}</h1>
     <AccountBenefits :lang />
-    <Editor :lang :large :reduced />
+    <Editor :lang :large :reduced :chassis="session.look.chassis" />
   </div>
 </template>
 

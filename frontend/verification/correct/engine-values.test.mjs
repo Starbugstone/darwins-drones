@@ -123,3 +123,12 @@ describe('values copied from the engine', () => {
       `Give the limit from powers() in ${motion} in frontend/src/inspector/copy.ts.`).toBe(1 / slope)
   })
 })
+
+it('offers exactly the bodies and handling values that fly in Rust', async () => {
+  const { robots } = await import('../../src/bot-ui/chassis.ts')
+  const rows = [...read('engine/experiment/src/game/motion.rs').matchAll(/Self::(\w+) => \(([\d.]+), ([\d.]+), ([\d.]+)\),/g)]
+  expect(rows).toHaveLength(Object.keys(robots).length)
+  for (const [, id, push, response, harm] of rows) {
+    expect(robots[id.toLowerCase()]).toMatchObject({ push: +push, response: +response, harm: +harm })
+  }
+})

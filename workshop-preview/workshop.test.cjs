@@ -7,6 +7,26 @@ const { editor, choices, checkName, useBadge, optionScroll } = require('./worksh
 const pip = { name: 'Pip', palette: 'sunrise', accessory: 'none', expression: 'smile' };
 const custom = { name: 'Étoile', palette: 'orchid', accessory: 'beret', expression: 'wink' };
 
+test('switching bodies suggests a name until the player types or saves one', () => {
+  let bot = 'Miso';
+  const model = editor(undefined, { defaultName: () => bot });
+  assert.equal(model.draft.name, bot);
+  bot = 'Zip';
+  model.refreshScope();
+  assert.equal(model.draft.name, 'Zip');
+  assert.equal(model.state('en').dirty, false);
+  model.edit('name', 'Comet');
+  bot = 'Luma';
+  model.refreshScope();
+  assert.equal(model.draft.name, 'Comet');
+  model.undo();
+  assert.equal(model.draft.name, 'Luma');
+  assert.equal(model.save(), true);
+  bot = 'Pip';
+  model.refreshScope();
+  assert.equal(model.draft.name, 'Luma');
+});
+
 test('standalone uses the primary locale and restores manual motion choices after device changes', () => {
   const html = readFileSync(require.resolve('./index.html'), 'utf8');
   const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
@@ -98,14 +118,37 @@ test('every option has a distinct description in each language', () => {
           view.edit('palette', palette);
           view.edit('accessory', accessory);
           view.edit('expression', expression);
-          const { description } = view.state(lang);
-          assert.doesNotMatch(description, /undefined/);
-          descriptions.add(description);
+          for (const scarf of choices.scarf) {
+            for (const badge of choices.badge) {
+              view.edit('scarf', scarf);
+              view.edit('badge', badge);
+              const { description } = view.state(lang);
+              assert.doesNotMatch(description, /undefined/);
+              descriptions.add(description);
+            }
+          }
         }
       }
     }
-    assert.equal(descriptions.size, 48);
+    assert.equal(descriptions.size, 1536);
   }
+});
+
+test('a scarf and pin can be changed and undone independently of the hat', () => {
+  const view = editor();
+  view.edit('scarf', 'clover');
+  view.edit('badge', 'heart');
+  view.undo();
+  assert.deepEqual(view.draft, pip);
+  view.edit('accessory', 'daisy');
+  view.edit('scarf', 'violet');
+  view.edit('badge', 'bolt');
+  assert.ok(view.save());
+  view.edit('scarf', 'raspberry');
+  view.edit('badge', 'star');
+  assert.deepEqual(view.draft, { ...pip, accessory: 'daisy' });
+  view.undo();
+  assert.deepEqual(view.draft, { ...pip, accessory: 'daisy', scarf: 'violet', badge: 'bolt' });
 });
 
 test('typing changes the accessible name without changing the live appearance text', () => {

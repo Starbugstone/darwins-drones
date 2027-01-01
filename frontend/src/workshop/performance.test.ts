@@ -169,3 +169,40 @@ it('closes her mouth before and after each line', () => {
     }
   }
 })
+
+it('responds to a scarf, a pin and a change of body independently', () => {
+  const look = { palette: 'sunrise', expression: 'grin', accessory: 'daisy' }
+  expect(reactionTo(look, { ...look, scarf: 'honey' })).toBe('snuggle')
+  expect(reactionTo(look, { ...look, badge: 'gem' })).toBe('shine')
+  expect(reactionTo(look, { ...look, scarf: 'raspberry', badge: 'star', chassis: 'pip' })).toBeUndefined()
+  expect(reactionTo(look, { ...look, chassis: 'scout' })).toBe('listen')
+  expect(reactionTo(look, { ...look, chassis: 'racer' })).toBe('dash')
+  expect(reactionTo(look, { ...look, chassis: 'acrobat' })).toBe('flourish')
+})
+
+it('keeps three gestures and three words between repeats, even when changing hats quickly', () => {
+  for (const body of ['pip', 'scout', 'racer', 'acrobat'] as const) {
+    const heard: Line[] = [], seen: string[] = []
+    const pip = performer({ say(line) { heard.push(line); return 0 } }, dice(), () => body)
+    for (let i = 0; i < 25; i++) {
+      pip.react(i % 5 ? 'wow' : 'cheer', true)
+      seen.push(pip.doing!)
+      play(pip, 120)
+      const distinct = Math.min(4, i + 1)
+      expect(new Set(seen.slice(-4)).size).toBe(distinct)
+      expect(new Set(heard.slice(-4)).size).toBe(distinct)
+    }
+  }
+})
+
+it('gives each body a different idle and returns to a still grin with both smiling eyes', () => {
+  const poses = new Set<string>()
+  for (const body of ['pip', 'scout', 'racer', 'acrobat'] as const) {
+    const pip = performer({ say: () => 0 }, dice(), () => body)
+    poses.add(JSON.stringify(pip.advance(510, scene())))
+    const still = pip.advance(250, scene({ animated: false, resting: 'grin' }))
+    expect(still).toMatchObject({ arcL: 1, arcR: 1, laugh: 1 })
+    for (const key of moving) expect(still[key]).toBe(0)
+  }
+  expect(poses.size).toBe(4)
+})

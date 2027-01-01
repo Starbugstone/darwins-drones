@@ -1,4 +1,4 @@
-// Pip, drawn in the 1152 × 1152 square of arcade/art/pip.webp.
+// The four bodies share Pip's face and the 1152 × 1152 portrait frame.
 (() => {
   'use strict';
 
@@ -21,6 +21,7 @@
     const tones = typeof key === 'string' && Object.hasOwn(palettes, key)
       ? palettes[key] : palettes.sunrise;
     const wink = look?.expression === 'wink';
+    const grin = look?.expression === 'grin';
     const wow = look?.expression === 'wow';
     const ink = '#241344';
     const prefix = 'dd-pip-' + ++instance + '-';
@@ -41,8 +42,11 @@
     const honey = radial(.38, -.12, 1.16, ...tones);
     const cheek = radial(.44, -.12, 1.13, ...tones);
     const inside = radial(.4, 0, 1, 'ffc196', 'ff7a66', 'ec3c58');
-    const berry = knit ? radial(.55, -.08, 1.1, '4597ca', '285890', '132e60', '0a1643')
-      : radial(.55, -.08, 1.1, 'ffb49a', 'ff476b', 'ee084b', 'a60049', '570747');
+    const berry = radial(.55, -.08, 1.1, 'ffb49a', 'ff476b', 'ee084b', 'a60049', '570747');
+    const cloth = knit ? radial(.55, -.08, 1.1, '4597ca', '285890', '132e60', '0a1643')
+      : look?.scarf === 'clover' ? radial(.55, -.08, 1.1, 'd5ffb3', '30e59f', '00a786', '074267')
+      : look?.scarf === 'violet' ? radial(.55, -.08, 1.1, 'ffe1ff', 'c48bff', '834aea', '3b197c')
+      : look?.scarf === 'honey' ? radial(.55, -.08, 1.1, 'ffffab', 'ffcc30', 'eb7309', '982947') : berry;
     const gold = linear('ffffbf', 'ffdb4b', 'ffae14', 'eb6910');
     const ice = linear('ecffff', '6efffa', '35eaff', '518aff');
     const glass = radial(.48, .54, .62, '040333', '100747', '20106b', '573097');
@@ -65,7 +69,43 @@
       </g>`;
     }
 
-    const ears = `
+    function pin() {
+      const shape = look?.badge === 'heart'
+        ? `<path fill="${pink}" d="M0 72C-149-17-48-104 0-48 48-104 149-17 0 72Z"/>
+           <path stroke="white" fill="none" d="M-54-16Q-52-43-30-42"/>`
+        : look?.badge === 'bolt'
+        ? `<path fill="${gold}" d="M-12-79H47L11-20H69L-40 83-16 13H-64Z"/>
+           <path fill="#fff394" stroke="none" d="M-7-68H26L-25 3H-47Z"/>`
+        : look?.badge === 'gem'
+        ? `<path fill="${ice}" d="M-80-21-46-63H46L80-21 0 77Z"/>
+           <path stroke="#bfffff" stroke-width="7" fill="#42a7fe" d="M-73-21H73M0 68-34-21 0-56 34-21Z"/>` : '';
+      return shape ? `<g transform="translate(568 851) rotate(-14)" stroke="${ink}" stroke-width="10">
+        ${shape}${glint(37, -40, .7, 'white')}</g>` : star(568, 851, .96, -14);
+    }
+
+    function antennae() {
+      let ear;
+      if (look?.chassis === 'scout') {
+        ear = `<circle r="141" fill="${honey}" stroke="${ink}" stroke-width="13"/>
+          <circle r="102" fill="${glass}" stroke="#fff3cd" stroke-width="8"/>
+          <circle r="81" fill="#25bfad" stroke="#80ffec" stroke-width="9"/>
+          <circle cy="3" r="52" fill="${ice}" stroke="#167389" stroke-width="10"/>
+          <path stroke="white" stroke-width="12" d="M-27-6Q-20-30 6-27"/>`;
+      } else if (look?.chassis === 'racer') {
+        ear = `<path fill="${honey}" stroke="${ink}" stroke-width="14" d="M-133 104Q-43-90 188-198 202-203 195-174L98 150Z"/>
+          <path fill="${glass}" stroke="#fff4b1" stroke-width="9" d="M-73 98Q6-40 143-132L63 121Z"/>
+          <path stroke="#ff6f68" stroke-width="24" d="M-19 53 89-62 55 58M-41 110 67 28 51 115"/>`;
+      } else if (look?.chassis === 'acrobat') {
+        ear = [-18, 19, 57].map((angle, i) => `<g transform="translate(-36 121) rotate(${angle})">
+          <path stroke="${ink}" stroke-width="13" fill="${honey}" d="M-49 14C-137-310 109-354 54-59Q43 1 0 39Z"/>
+          <path fill="${i === 1 ? ice : pink}" stroke="#ffcded" stroke-width="9" d="M-12-22Q-85-231 2-217 52-167-12-22Z"/>
+          <ellipse cx="-23" cy="-180" rx="8" ry="15" fill="white"/></g>`).join('');
+      } else return pipEars;
+      return `<g transform="translate(225 305) scale(-.91 .95) rotate(3)">${ear}</g>
+        <g transform="translate(688 263) rotate(8)">${ear}</g>`;
+    }
+
+    const pipEars = `
       <path fill="${honey}" stroke="${ink}" stroke-width="12"
         d="M283 404C230 285 233 240 186 187 107 99 180 38 257 61 364 91 352 251 379 367Z"/>
       <path fill="${inside}" stroke="#${tones[0]}" stroke-width="9"
@@ -88,13 +128,13 @@
     }
 
     const scarf = `
-      <path stroke="${ink}" stroke-width="12" fill="${berry}"
+      <path stroke="${ink}" stroke-width="12" fill="${cloth}"
         d="M690 790C815 716 847 796 997 759L1046 717C910 757 977 635 817 652L687 700Z"/>${knit ? `
       <path fill="${ice}" d="M832 651Q867 696 853 760L890 765Q905 699 870 655Z"/>
       <path fill="${shine}" d="M909 672Q931 710 924 767L949 766Q957 727 935 696Z"/>
       ${pom(1026, 742)}` : `
       <path fill="#ffb84d" d="M921 710Q945 752 959 765L980 761Q940 730 938 718ZM952 725L991 758 1002 750 965 727Z"/>`}
-      <path stroke="${ink}" stroke-width="12" fill="${berry}"
+      <path stroke="${ink}" stroke-width="12" fill="${cloth}"
         d="M732 624C789 538 883 529 939 560 988 588 1013 509 1076 494 1121 639 1000 719 922 690 859 667 825 638 745 703Z"/>${knit ? `
       <path fill="${ice}" d="M848 549Q823 600 830 658L875 669Q862 607 891 548ZM971 568Q978 624 1009 675L1047 640Q1014 598 1010 543Z"/>
       <path fill="${shine}" d="M917 555Q894 624 912 686L943 693Q923 635 946 564Z"/>
@@ -112,7 +152,7 @@
         <ellipse cx="539" cy="1044" rx="91" ry="20" stroke="${ice}" stroke-width="13"/>
       </g>
       ${glint(510, 1063, .92)}
-      <path stroke="${ink}" stroke-width="12" fill="${berry}"
+      <path stroke="${ink}" stroke-width="12" fill="${cloth}"
         d="M375 803C340 805 332 842 350 859 340 940 548 894 641 870 709 899 762 820 687 757Z"/>${knit ? `
       <path stroke="${ice}" stroke-width="24" d="M359 847Q492 870 712 818"/>
       <path stroke="${shine}" stroke-width="13" d="M372 877Q501 899 693 845"/>` : `
@@ -142,7 +182,10 @@
     function eye(x, y, tilt, closed) {
       return `<g transform="translate(${x} ${y}) rotate(${tilt})">
         <ellipse rx="94" ry="${closed ? 70 : 119}" fill="${glow}"/>
-        ${closed ? `
+        ${grin ? `
+          <path stroke="#11bfff" opacity=".24" stroke-width="46" d="M-47 10Q-4-78 47 10"/>
+          <path stroke="${ice}" stroke-width="29" d="M-47 10Q-4-78 47 10"/>
+        ` : closed ? `
           <path stroke="#11bfff" opacity=".24" stroke-width="40" d="M37-26Q-11-18-43 13 4 3 39 24"/>
           <path stroke="${ice}" stroke-width="24" d="M37-26Q-11-18-43 13 4 3 39 24"/>
           ${glint(75, -44, .8)}
@@ -170,6 +213,9 @@
         ${wow ? `
           <ellipse rx="35" ry="45" fill="#390535" stroke="#ff986f" stroke-width="12"/>
           <path fill="${pink}" d="M-24 21Q-9 5 24 18C17 44-12 47-24 21"/>
+        ` : grin ? `
+          <path fill="#430732" stroke="#ff956e" stroke-width="12" d="M-72-19Q0 3 72-19 58 61 0 63T-72-19Z"/>
+          <path fill="${pink}" d="M-40 30Q-3 7 44 29 10 84-40 30Z"/>
         ` : wink ? `
           <path fill="#430732" stroke="#ff956e" stroke-width="11"
             d="M-59-14Q-22 8 57-30C45 54-31 63-59-14Z"/>
@@ -184,7 +230,15 @@
       </g>`;
 
     function paw(x, y, angle, side) {
+      const rim = look?.chassis === 'scout'
+        ? `<ellipse cy="-5" rx="128" ry="93" fill="#36dfb8" stroke="${ink}" stroke-width="13"/>`
+        : look?.chassis === 'racer'
+        ? `<path fill="${glass}" stroke="${ink}" stroke-width="11" d="M-86-52V62Q0 106 86 62V-52Z"/>
+           <path stroke="#ff805f" stroke-width="16" d="M-76 53Q0 89 76 53"/>`
+        : look?.chassis === 'acrobat'
+        ? `<path fill="${pink}" stroke="${ink}" stroke-width="10" transform="scale(${side} 1)" d="M46 8Q182 65 155-97 92-61 46-54Z"/>` : '';
       return `<g transform="translate(${x} ${y}) rotate(${angle})">
+        ${rim}
         <path fill="${honey}" stroke="${ink}" stroke-width="12"
           d="M-106 0C-108-101 101-110 105-7Q107 54 0 57T-106 0Z"/>
         <path fill="${glass}" d="M-99 18Q0 42 100 12C81 66-70 74-99 18"/>
@@ -239,6 +293,17 @@
         </g>`;
       }
       switch (look?.accessory) {
+        case 'sprout':
+          return `<g transform="translate(415 337) rotate(-8)" stroke="${ink}" stroke-width="11">
+            <path stroke-width="33" d="M0 0Q5-90-53-114"/><path stroke="#a4eb75" stroke-width="17" d="M0 0Q5-90-53-114"/>
+            <path fill="#6edd74" d="M-9-67Q-143-47-153-184-18-194-9-67M-3-69Q-3-202 165-209 150-59-3-69"/>
+            <path stroke="#12876a" stroke-width="14" d="M-4-54Q61-135 110-153M-24-77-106-145"/>
+            <ellipse cy="-2" rx="61" ry="21" fill="${gold}"/>${glint(41,-164,.92)}</g>`;
+        case 'daisy':
+          return `<g transform="translate(417 275) rotate(-9)" stroke="${ink}" stroke-width="10">
+            ${Array.from({ length: 8 }, (_, i) =>
+              `<ellipse cy="-66" ry="56" rx="38" fill="${shine}" transform="rotate(${i * 45})"/>`).join('')}
+            <circle r="54" fill="${gold}"/><path stroke="white" d="M-29-8Q-21-32-3-30"/></g>`;
         case 'beret': {
           const velvet = radial(.38, -.2, 1.15, 'b1b8ff', '7069f7', '4542b8', '21134e');
           return `<g transform="translate(429 336) rotate(-10)">
@@ -293,8 +358,8 @@
     }
 
     const portrait = `
-      ${ears}${scarf}${head}${expression}
-      ${star(568, 851, .96, -14)}${accessory()}
+      ${antennae()}${scarf}${head}${expression}
+      ${pin()}${accessory()}
       ${wow ? paw(166, 966, 22, -1) : paw(184, 970, 12, -1)}
       ${wow ? paw(900, 958, -22, 1) : wink ? paw(914, 946, 10, 1) : paw(870, 970, -15, 1)}
       ${glint(325, 975, .8)}${glint(722, 964, .85)}

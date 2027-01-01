@@ -1,11 +1,20 @@
 import { expect, it } from 'vitest'
 import type { Parts } from './clay'
 import { rewards, starters } from './entitlements'
-import { outfit } from './outfits'
-import { onHead, origins, pivot, sculptPip, skeleton, type Joint, type Piece } from './sculpt'
+import { bodyParts } from './bodies'
+import { chassis } from '../bot-ui/chassis'
+import { headwear } from './outfits'
+import { knitScarf, onHead, origins, ownScarf, pin, pivot, sharedParts, skeleton, type Joint, type Piece } from './sculpt'
 
 const accessories = [...starters.accessory, ...rewards.filter(({ slot }) => slot === 'accessory').map(({ value }) => value)]
-const everything: [string, Piece[]][] = [['her body', sculptPip()], ...accessories.map((name): [string, Piece[]] => [name, outfit(name)])]
+const pip = [...sharedParts(), ...bodyParts('pip')]
+const everything: [string, Piece[]][] = [
+  ['Pip', pip], ['striped scarf', knitScarf()],
+  ...chassis.slice(1).map((id): [string, Piece[]] => [id, bodyParts(id)]),
+  ...accessories.filter(id => id !== 'none' && id !== 'scarf').map((id): [string, Piece[]] => [id, headwear(id)]),
+  ...starters.scarf.map((id): [string, Piece[]] => [id, ownScarf(id)]),
+  ...starters.badge.map((id): [string, Piece[]] => [id, [pin(id)]]),
+]
 
 /** Joins vertices that share a place, whatever they are painted with. */
 function weld(parts: Parts, light = true) {
@@ -43,7 +52,7 @@ it.each(everything)('models %s with usable numbers', (_, pieces) => {
 
 // The illustration shows neither side, so each needs details of its own.
 it('puts glowing vents and a tail on her back, and lights underneath her', () => {
-  const pieces = new Map(sculptPip().map(({ joint, parts }) => [joint, parts]))
+  const pieces = new Map(pip.map(({ joint, parts }) => [joint, parts]))
   // Three's axes: 1 points up and 2 towards the player.
   function lit(joint: Joint, axis: 1 | 2, beyond: number) {
     const { positions, normals } = pieces.get(joint)!.get('gloss')!
@@ -55,7 +64,7 @@ it('puts glowing vents and a tail on her back, and lights underneath her', () =>
 })
 
 it('keeps the dark vent panel on her back clear of the shell', () => {
-  const { positions, indices } = sculptPip().find(({ joint }) => joint === 'head')!.parts.get('satin')!
+  const { positions, indices } = pip.find(({ joint }) => joint === 'head')!.parts.get('satin')!
   const [px, py, pz] = pivot('head', origins.head)
   const gaps: number[] = []
   for (let i = 0; i < indices.length; i += 3) {
@@ -68,12 +77,12 @@ it('keeps the dark vent panel on her back clear of the shell', () => {
   expect(Math.min(...gaps)).toBeGreaterThan(.004)
 })
 
-// Pip always wears a red scarf of her own. The locked one must not pass for it.
+// Pip starts with a red scarf of her own. The locked one must not pass for it.
 it.each<[string, number[]]>([
   ['front', [0, 0, 1]], ['back', [0, 0, -1]], ['left', [-1, 0, 0]], ['right', [1, 0, 0]], ['underside', [0, -1, 0]],
 ])('keeps her own scarf red and the locked one blue on the %s', (_, [x, y, z]) => {
   /** Whether each painted point that faces this way is more blue than red. */
-  const blue = (accessory: string) => [...outfit(accessory).find(({ joint }) => joint === 'wrap')!.parts.values()]
+  const blue = (accessory: string) => [...(accessory === 'scarf' ? knitScarf() : ownScarf()).find(({ joint }) => joint === 'wrap')!.parts.values()]
     .flatMap(({ normals: n, colors }) => Array.from({ length: n.length / 3 }, (_, i) => i * 3)
       .filter(i => n[i] * x + n[i + 1] * y + n[i + 2] * z > .5)
       .map(i => colors[i + 2] > colors[i]))

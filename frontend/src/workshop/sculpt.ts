@@ -1,4 +1,5 @@
 import { angles, clay, cross, oval, plus, through, unit, type Clay, type Paint, type Parts, type Placement, type Point } from './clay'
+import type { Chassis } from '../bot-ui/chassis'
 
 // Pip in the round. The front follows arcade-source/pip/pip.py section by
 // section. The back, sides, crown and underside use the same materials for
@@ -207,7 +208,8 @@ const flop: EarKey[] = [
   [3.161, -.24, 1.615, -.018, -.025, .04],
 ]
 
-function ear(joint: 'earL' | 'earR', keys: EarKey[]): Piece {
+export function pipEar(joint: 'earL' | 'earR'): Piece {
+  const keys = joint === 'earL' ? hiccup : flop
   const c = clay(pivot(joint, origins.head))
   const point = (a: number, t: number, d = 0) => {
     const [x, y, z, u, v, r] = through(keys, t)
@@ -239,7 +241,7 @@ function mouthPiece(joint: 'smile' | 'laugh', wide: number, deep: number, curl: 
   return { joint, parts: c.parts }
 }
 
-function face(): Piece[] {
+export function sharedParts(): Piece[] {
   const pieces: Piece[] = []
   const on = (joint: Joint, shape: (c: Clay, x: number, z: number) => void) => {
     const [x, , z] = pivot(joint, origins.head)
@@ -278,7 +280,7 @@ function face(): Piece[] {
   return [...pieces, mouthPiece('smile', .398, .24, .137), mouthPiece('laugh', .5, .38, .1)]
 }
 
-function head(): Piece {
+export function pipHead(): Piece {
   const c = clay(pivot('head', origins.head))
   const outline = angles(72).map(a => oval(a, 2.5))
   const glass = [.012, .12, .23, .35, .45, .55, .65, .75, .85, .91, .96, .987, 1]
@@ -327,7 +329,7 @@ function head(): Piece {
   return { joint: 'head', parts: c.parts }
 }
 
-function torso(): Piece[] {
+export function pipTorso(): Piece[] {
   const c = clay()
   turnedShape(c, [
     [-.814, .04, frost], [-.791, .296, mint], [-.74, .478, ocean], [-.695, .547, blackberry], [-.654, .676, blackberry],
@@ -344,22 +346,35 @@ function torso(): Piece[] {
   halo(ring, .613, .054, [])
   sparkle(ring, .164, { at: [-.159, -.6, -.02], turn: [6, 6, 7] })
 
-  // Round the back, a bobtail in the colour of her ear trim.
-  const tail = clay(pivot('tail', origins.body))
-  tail.bean([0, 1.2, .03], [.33, .27, .32], custard)
-  for (const a of angles(7)) tail.bean([.2 * Math.cos(a), 1.23 + .05 * Math.cos(3 * a), .03 + .2 * Math.sin(a)], [.17, .19, .17], custard)
-  tail.bean([0, 1.4, .06], [.17, .13, .16], custard)
-  return [{ joint: 'body', parts: c.parts }, { joint: 'ringB', parts: ring.parts }, { joint: 'tail', parts: tail.parts }]
+  return [{ joint: 'body', parts: c.parts }, { joint: 'ringB', parts: ring.parts }]
 }
 
-function paw(side: -1 | 1): Piece[] {
+/** The paw lights are the family crest, even on Zip's larger turbine. */
+export function paw(side: -1 | 1, body: Chassis, accent: Paint): Piece[] {
   const c = clay()
   const pod: Placement = { turn: [6, 0, -side * 9] }
-  turnedShape(c, [
+  turnedShape(c, body === 'racer' ? [
+    [-.72, .03, frost], [-.72, .34, accent], [-.7, .45, plum], [-.72, .55, plum], [-.65, .61, accent],
+    [-.56, .64, plum], [-.53, .64, plum], [-.48, .65, accent], [-.4, .65, plum], [-.35, .63, copper],
+    [-.3, .64, honey], [-.23, .73, sun], [.08, .74, sun], [.4, .65, sun], [.6, .34, sun], [.63, .05, sun],
+  ] : [
     [-.524, .045, frost], [-.492, .257, mint], [-.438, .388, ocean], [-.396, .435, blackberry], [-.386, .485, blackberry],
     [-.31, .586, blackberry], [-.227, .647, honey], [-.171, .698, sun], [-.069, .742, sun], [.057, .74, sun], [.235, .68, sun],
     [.398, .56, sun], [.58, .341, sun], [.634, .071, sun],
   ], 40, pod)
+  if (body === 'scout') {
+    // A soft shock ring projects past the housing. The paw print sits above its lip.
+    turnedShape(c, [
+      [-.38, .48, plum], [-.38, .71, plum], [-.31, .84, accent], [-.23, .88, accent],
+      [-.1, .87, accent], [-.06, .81, custard], [-.04, .72, custard], [-.04, .52, sun],
+    ], 36, pod)
+  } else if (body === 'acrobat') {
+    for (const [x, z, turn] of [[.72, .17, 52], [.76, -.1, 89]]) {
+      const fin: Placement = { at: [side * x, .03, z], turn: [0, side * turn, 0] }
+      c.bean([0, 0, 0], [.17, .19, .38], accent, [0, 0, 0], [fin, pod])
+      c.bean([0, -.16, .08], [.055, .033, .17], frost, [0, 0, 0], [fin, pod])
+    }
+  }
   const crest: Placement = { at: [0, -.673, .095], turn: [-18, 0, 0] }
   c.bean([0, 0, 0], [.342, .107, .308], plum, [0, 0, 0], [crest, pod])
   c.bean([0, -.109, -.073], [.146, .029, .12], ice, [0, 0, 0], [crest, pod])
@@ -374,12 +389,6 @@ function paw(side: -1 | 1): Piece[] {
     { joint: side < 0 ? 'ringL' : 'ringR', parts: ring.parts },
   ]
 }
-
-/** Everything the player can't take off, one part at a time. */
-export const sculptors: (() => Piece[])[] = [
-  () => [head()], () => [ear('earL', hiccup)], () => [ear('earR', flop)], face, torso, () => paw(-1), () => paw(1),
-]
-export const sculptPip = () => sculptors.flatMap(sculpt => sculpt())
 
 // Middle of the ribbon, then half its width, half its thickness and its twist.
 // Both tails leave the knot low, pass under the back of her head and only
@@ -425,21 +434,43 @@ export function collar(c: Clay, sections: [z: number, rx: number, ry: number][],
   })), p, { refine: ribs ? 1 : 2 })
 }
 
-function pin(): Piece {
+export function pin(badge = 'star'): Piece {
   const c = clay()
-  star(c, .54, { turn: [2, -8, 16] })
-  c.bean([-.2, -.12, .17], [.068, .026, .03], glint, [-12, 14, -13])
+  const place: Placement = { turn: [2, -8, 16] }
+  const outline = badge === 'heart' ? angles(40).map(a => [-.46 * Math.sin(a) ** 3,
+    .026 * (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a) + 1)])
+    : badge === 'gem' ? [[-.28, .34], [-.48, .09], [0, -.45], [.48, .09], [.28, .34]]
+    : badge === 'bolt' ? [[-.08, .5], [-.36, -.08], [-.08, -.08], [-.26, -.52], [.38, .11], [.09, .11], [.32, .5]] : undefined
+  if (outline) {
+    const enamel = badge === 'heart' ? pink : badge === 'gem' ? ice : gold
+    c.patch(outline, (u, v, d) => [u, -d, v], [
+      [1, -.17, plum], [1.05, -.06, gold], [1.04, .02, gold], [.98, .075, butter],
+      [.87, .082, butter], [.8, .075, enamel], [.71, .105, enamel], [.15, .16, enamel],
+    ], { place, round: badge === 'heart' ? 1 : 0 })
+    sparkle(c, .093, [{ at: [badge === 'bolt' ? .06 : -.19, -.145, .15] }, place])
+  } else {
+    star(c, .54, place)
+    c.bean([-.2, -.12, .17], [.068, .026, .03], glint, [-12, 14, -13])
+  }
   return { joint: 'pin', parts: c.parts }
 }
 
-/** Her own raspberry scarf, part of every starter look. */
-export function ownScarf(): Piece[] {
+const scarves: Record<string, [Paint, Paint, Paint]> = {
+  raspberry: [raspberry, berry, stripe],
+  clover: [paint('satin', [[0, 0x134958], [.5, 0x069676], [1, 0x4defa6]]), paint('satin', 0x007e69), paint('satin', 0xceff89)],
+  violet: [paint('satin', [[0, 0x441478], [.5, 0x8744ed], [1, 0xc28bff]]), paint('satin', 0x6527ae), paint('satin', 0xffc7ea)],
+  honey: [paint('satin', [[0, 0xba4200], [.45, 0xff9a0a], [1, 0xffe235]]), paint('satin', 0xe8750d), paint('satin', 0xfffcd4)],
+}
+
+/** Free scarves share the same two overlapping folds and contrasting stripes. */
+export function ownScarf(name = 'raspberry'): Piece[] {
+  const [fabric, shadow, trim] = Object.hasOwn(scarves, name) ? scarves[name] : scarves.raspberry
   const c = clay()
-  collar(c, [[-.407, .69, .66], [-.401, .94, .893], [-.331, 1.097, 1.014], [-.215, 1.155, 1.068], [-.073, 1.17, 1.124], [.123, 1.13, 1.06], [.163, .78, .68]], berry, .09, 1.7)
-  collar(c, [[-.217, .813, .865], [-.176, 1.052, 1.124], [-.095, 1.153, 1.188], [.066, 1.21, 1.239], [.228, 1.167, 1.184], [.306, 1.06, 1.056], [.361, .807, .738]], raspberry, -.032, -.12)
-  c.bean([.76, .92, -.18], [.42, .38, .36], raspberry, [10, 8, -40])
-  const striped = (base: Paint) => (t: number) => (t > .7375 && t < .7875) || (t > .825 && t < .85) ? stripe : base
-  return [{ joint: 'wrap', parts: c.parts }, pin(), ribbon('flutter', flutter, striped(raspberry)), ribbon('curl', curl, striped(berry))]
+  collar(c, [[-.407, .69, .66], [-.401, .94, .893], [-.331, 1.097, 1.014], [-.215, 1.155, 1.068], [-.073, 1.17, 1.124], [.123, 1.13, 1.06], [.163, .78, .68]], shadow, .09, 1.7)
+  collar(c, [[-.217, .813, .865], [-.176, 1.052, 1.124], [-.095, 1.153, 1.188], [.066, 1.21, 1.239], [.228, 1.167, 1.184], [.306, 1.06, 1.056], [.361, .807, .738]], fabric, -.032, -.12)
+  c.bean([.76, .92, -.18], [.42, .38, .36], fabric, [10, 8, -40])
+  const striped = (base: Paint) => (t: number) => (t > .7375 && t < .7875) || (t > .825 && t < .85) ? trim : base
+  return [{ joint: 'wrap', parts: c.parts }, ribbon('flutter', flutter, striped(fabric)), ribbon('curl', curl, striped(shadow))]
 }
 
 /** The locked reward. Blue ribbed knit with cyan and cream bands, and a pompom on each end. */
@@ -453,5 +484,5 @@ export function knitScarf(): Piece[] {
     [navy, navy, cream, cream, navy, navy], -.03, -.12, 36)
   c.bean([.78, .95, -.2], [.43, .39, .37], navy, [10, 8, -40])
   const stripes = (t: number) => [navy, cyan, navy, cream][Math.floor(t * 11) % 4]
-  return [{ joint: 'wrap', parts: c.parts }, pin(), ribbon('flutter', flutter, stripes, cream), ribbon('curl', curl, stripes, cream)]
+  return [{ joint: 'wrap', parts: c.parts }, ribbon('flutter', flutter, stripes, cream), ribbon('curl', curl, stripes, cream)]
 }

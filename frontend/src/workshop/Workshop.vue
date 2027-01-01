@@ -7,11 +7,13 @@ import { useAccess } from './entitlements'
 import RewardShelf from './RewardShelf.vue'
 import Turntable from './Turntable.vue'
 import { useWardrobe } from './wardrobe'
+import { bodyOf, robots, type Chassis } from '../bot-ui/chassis'
 import './workshop.css'
 
 const props = defineProps<Preferences & {
   /** The selected bot. A preview never follows the player to another one. */
   bot?: string
+  chassis?: Chassis
   use2d?: boolean
 }>()
 const emit = defineEmits<{ saved: []; live: [on?: boolean] }>()
@@ -60,7 +62,10 @@ function onlyMeant(event: MouseEvent) {
   blink(places.value?.wear.querySelector('button'))
 }
 
+const visibleLook = hooks.shownLook
 const context: WorkshopContext = Object.assign(hooks, {
+  defaultName: () => robots[bodyOf(props.chassis)].name,
+  shownLook: (look: Look) => visibleLook(props.chassis ? { ...look, chassis: props.chassis } : look),
   lang: props.lang, large: props.large, reduced: props.reduced,
   // The bot page offers the accepted look at once, so it needs to hear about a save.
   store: Object.assign(Object.create(profile) as typeof profile, {
@@ -89,6 +94,7 @@ watch(() => [props.lang, props.large, props.reduced], () => {
 })
 watch(access, () => mounted?.refresh(), { deep: true })
 watch(() => props.bot, () => tryOn())
+watch(() => props.chassis, () => mounted?.refresh())
 watch(live, on => { if (!on) tryOn() })
 watch([places, live, coming, trying], () => {
   const list = places.value?.view.classList
@@ -118,6 +124,7 @@ function stage(on?: boolean) {
     <div ref="root" />
     <template v-if="places && outfit">
       <Turntable :places :outfit :lang :reduced :use2d :coming @live="stage" />
+      <Teleport v-if="places.roster" :to="places.roster"><slot name="roster" /></Teleport>
       <Teleport :to="places.rewards"><RewardShelf :lang :access :live :coming :trying @try-on="show" /></Teleport>
       <Teleport :to="places.nameNote">{{ t.name }}</Teleport>
       <!-- What the page says about the bot, and its button to dress it. Both

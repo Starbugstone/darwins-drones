@@ -6,6 +6,8 @@ import { posePip } from './pipMotion'
 import { drawPortrait, pipActor } from './pipPortrait'
 import { projection } from './projection'
 import { pipSheet } from './pipSheet'
+import { chassis } from '../bot-ui/chassis'
+import { starters } from '../workshop/entitlements'
 import type { PipMood, PipPerformance } from './reaction'
 
 const moods: PipMood[] = ['focus', 'happy', 'surprised', 'sad', 'tired', 'proud']
@@ -24,10 +26,11 @@ it('gives each new accessory its own relief without changing the face', () => {
   for (const eye of eyes) expect(eye).toEqual(eyes[0])
 })
 
-it('keeps animated ears, paws, scarf and accessories inside the measured disc at every roll', () => {
-  for (const accessory of ['none', 'bow', 'crown', 'beret', 'scarf', 'goggles', 'laurel']) {
-    for (const expression of ['smile', 'wow', 'wink']) {
-      const model = makePip({ ...look, accessory, expression }, true, true)
+it.each(chassis)('keeps animated %s ears, paws, scarf and accessories inside the measured disc at every roll', body => {
+  for (const accessory of [...starters.accessory, 'scarf', 'goggles', 'laurel']) {
+    for (const [i, expression] of starters.expression.entries()) {
+      const model = makePip({ ...look, chassis: body, accessory, expression,
+        scarf: starters.scarf[i], badge: starters.badge[i] }, true, true)
       const xyz = model.positions
       let smallest = Infinity, largest = 0
       for (const mood of moods) {
@@ -53,6 +56,23 @@ it('keeps animated ears, paws, scarf and accessories inside the measured disc at
       expect(smallest).toBeGreaterThan(45 ** 2)
     }
   }
+})
+
+it('draws the selected body, pin and scarf independently, with the same grinning expression', () => {
+  const poses = new Set<string>()
+  for (const body of chassis) {
+    const dressed = { ...look, chassis: body, expression: 'grin' }
+    const actor = pipActor(dressed), pose = actor.frame(frame('focus', 0))
+    expect(actor.model.chassis).toBe(body)
+    expect(pose.lidL).toBeDefined()
+    expect(pose.lidR).toBeDefined()
+    expect(pose.laugh).toBeDefined()
+    expect(pose.smile).toBeUndefined()
+    expect(pipActor({ ...dressed, badge: 'gem' })).not.toBe(actor)
+    expect(pipActor({ ...dressed, badge: 'gem', scarf: 'honey' }).model.colors).not.toEqual(actor.model.colors)
+    poses.add(JSON.stringify(pose))
+  }
+  expect(poses.size).toBe(chassis.length)
 })
 
 it('preserves the base faces, blinks and looks around between reactions', () => {

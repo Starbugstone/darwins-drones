@@ -1,11 +1,7 @@
 import type { Comparison, Course, Frame, Geometry, LevelView, Sample, Tape } from '../types'
+import type { Look } from '../guest'
 
-export interface Look {
-  name: string
-  palette: string
-  expression: string
-  accessory: string
-}
+export type { Look }
 
 export interface StageProps {
   comparison?: Comparison

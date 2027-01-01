@@ -12,6 +12,7 @@ import { useSession } from './session'
 import { usePlayback } from './playback'
 import { replayLabels, stillFlying } from './replayLabels'
 import { useFlightSound } from './sound'
+import { bodyOf } from './bot-ui/chassis'
 import { watchFlightAudio } from './stage/flightAudio'
 import type { StageRenderer } from './stage/stage'
 import Setup from './components/Setup.vue'
@@ -74,6 +75,7 @@ watch(() => config.value.population, population => {
 
 const savedLook = ref(profile.read().look)
 const { look, matchesWorkshop, applyWorkshop } = useTrainingLook(session, savedLook, useAccess())
+const flightLook = computed(() => session.plan ? { ...look.value, chassis: session.plan.chassis } : look.value)
 const portraitAlt = computed(() => portraitLabel(look.value, props.lang))
 const showRays = ref(false)
 const showTrail = ref(true)
@@ -111,7 +113,7 @@ useReplay().link({
 // edits and later worker messages belong to different flights.
 const leadTime = computed(() => Math.min(timeMs.value, timeline.value?.end ?? 0))
 const lead = computed(() => timeline.value?.at(leadTime.value, camera.value.effects && !props.reduced, endingAge.value))
-const sound = useFlightSound()
+const sound = useFlightSound(() => bodyOf(flightLook.value.chassis))
 const mixerOpen = ref(false)
 const scene = ref<HTMLElement>()
 const inView = ref(false)
@@ -359,9 +361,9 @@ const t = computed(() => props.lang === 'fr' ? {
       <div v-if="comparison || (visible && (sample || session.active || !session.plan))" ref="scene" class="scene">
         <Stage v-if="onScreen" :key="use2d ? '2d' : 'auto'" :use2d :compact @renderer="emit('renderer', $event)"
           v-model:camera="camera" :comparison :sample :visible="sample ? shown : visible"
-          :time-ms :secondary-time-ms :lang :reduced :show-rays :show-trail :look :performance="lead" :inherited="session.origin > 0"
+          :time-ms :secondary-time-ms :lang :reduced :show-rays :show-trail :look="flightLook" :performance="lead" :inherited="session.origin > 0"
           :earlier-replay :replay-generation="replayGeneration" :pinned="!!pendingReplayGeneration" />
-        <FlightPortrait v-if="lead && onScreen" :frame="lead" :lang :look :comparing :health>
+        <FlightPortrait v-if="lead && onScreen" :frame="lead" :lang :look="flightLook" :comparing :health>
           <span v-if="comparison" class="scene-label">{{ t.test }}</span>
           <span v-else-if="sample" class="scene-label">{{ t.sample }} · {{ t.generation }} {{ sample.generation }}</span>
         </FlightPortrait>
@@ -379,7 +381,7 @@ const t = computed(() => props.lang === 'fr' ? {
 
     <section v-if="compact" ref="stripRoot" class="strip" :aria-label="t.strip" :inert="covered">
       <div v-if="duration || session.active || session.plan || !visible" class="row controls">
-        <ReplayTimeline v-if="duration" v-model:speed="speed" compact :time="timeMs" :duration :playing :frozen :lang :look :format="formatTime"
+        <ReplayTimeline v-if="duration" v-model:speed="speed" compact :time="timeMs" :duration :playing :frozen :lang :look="flightLook" :format="formatTime"
           :events="(comparison?.latest.tape ?? sample)?.leadEvents" @toggle="toggle" @seek="seek">
           <button id="open-flight" type="button" class="options-button" :aria-label="t.options" :title="t.options" aria-haspopup="dialog" @click="show('flight')"><Icon name="settings" /></button>
         </ReplayTimeline>
@@ -401,7 +403,7 @@ const t = computed(() => props.lang === 'fr' ? {
           <button ref="compareButton" :aria-pressed="comparing" :disabled="!session.snapshot?.comparison" data-testid="compare"
             :class="{ available: !comparing && session.snapshot?.comparison }" @click="comparing = true">{{ t.compare }}</button>
         </div>
-        <ReplayTimeline v-if="duration" v-model:speed="speed" :look :time="timeMs" :duration :playing :frozen :lang :format="formatTime"
+        <ReplayTimeline v-if="duration" v-model:speed="speed" :look="flightLook" :time="timeMs" :duration :playing :frozen :lang :format="formatTime"
           :events="(comparison?.latest.tape ?? sample)?.leadEvents" @toggle="toggle" @seek="seek" />
         <div v-else-if="session.active" class="timeline waits" />
         <div class="tools">
@@ -411,7 +413,7 @@ const t = computed(() => props.lang === 'fr' ? {
             <button class="toggle" :title="t.trails" :aria-pressed="showTrail" @click="showTrail = !showTrail"><Icon name="trail" />{{ t.trails }}</button>
             <button class="toggle" :title="t.rays" :aria-pressed="showRays" @click="showRays = !showRays"><Icon name="rays" />{{ t.rays }}</button>
           </template>
-          <SoundControls :lang @open="mixerOpen = $event" />
+          <SoundControls :lang :chassis="flightLook.chassis" @open="mixerOpen = $event" />
         </div>
       </div>
       <SoundNote :lang />

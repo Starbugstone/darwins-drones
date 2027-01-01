@@ -6,6 +6,8 @@ import { makePip } from './pip'
 import { projection } from './projection'
 import { emptyPose, fitCave, makeCamera, type Camera, type Pose } from './replay'
 import { createStage } from './stage'
+import { chassis } from '../bot-ui/chassis'
+import { starters } from '../workshop/entitlements'
 
 // The flat launch in the 968 × 557 recording, followed by sloped banks.
 const room: Sample = {
@@ -15,10 +17,11 @@ const room: Sample = {
   tracks: [[[0, 62.4, 5.25, 0, 100]], [[0, 62.4, 5.25, 1.1, 100]]],
 }
 
-it('keeps the complete flight silhouette in the round hitbox at every roll', () => {
-  for (const expression of ['smile', 'wink', 'wow']) {
-    for (const accessory of ['none', 'bow', 'crown', 'beret', 'scarf', 'goggles', 'laurel']) {
-      const { positions } = makePip({ name: 'Pip', palette: 'sunrise', expression, accessory }, true)
+it.each(chassis)('keeps the complete %s silhouette in the round hitbox at every roll', body => {
+  for (const [i, expression] of starters.expression.entries()) {
+    for (const accessory of [...starters.accessory, 'scarf', 'goggles', 'laurel']) {
+      const { positions } = makePip({ name: '', palette: 'sunrise', expression, accessory,
+        chassis: body, scarf: starters.scarf[i], badge: starters.badge[i] }, true)
       let outer = 0
       for (let i = 0; i < positions.length; i += 3) {
         outer = Math.max(outer, Math.hypot(positions[i]! - 50, positions[i + 1]! - 50))

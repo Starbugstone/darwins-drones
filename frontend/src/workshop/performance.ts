@@ -1,4 +1,5 @@
 import type { Look } from '../guest'
+import { bodyOf, type Chassis } from '../bot-ui/chassis'
 import { mouthAt, type Line } from './lines'
 
 // Every number is an offset from the sculpt's rest pose. Lengths use the
@@ -69,6 +70,92 @@ function raise(p: Pose, side: 1 | -1, k: number, up: number, out: number, lean =
 }
 
 const acts = {
+  // Miso listens with one whole ear, then answers with a warm double nod.
+  listen: { ms: 1690, line: 'coo', at: 470, peak: 720, play(t, p, side, said) {
+    const hear = hold(t, 0, 840, 240, 260), answer = hold(t, 490, 1660, 190, 350)
+    const nod = beat(t, 730, 170) + .75 * beat(t, 1110, 180)
+    p.turn += side * .31 * hear
+    p.tilt += side * (.18 * hear - .09 * answer)
+    p.gazeX -= side * .57 * hear
+    p.nod += .13 * nod
+    p[side > 0 ? 'earL' : 'earR'] += side * .22 * hear
+    p.brow = hear
+    p.lift += .14 * answer - .15 * nod
+    squint(p, answer)
+    p.laugh = answer
+    p.open = said
+    p.light = Math.max(nod, said)
+    raise(p, side, hear, .75, .36, .27)
+  } },
+  // Zip winds up the turbines, shoots forward and gives a single wink.
+  dash: { ms: 1310, line: 'rev', at: 80, peak: 580, play(t, p, side, said) {
+    const rev = hold(t, 0, 420, 120, 110), go = hold(t, 300, 1270, 130, 310)
+    p.stretch -= .052 * rev
+    p.leanX += .12 * rev - .08 * go
+    p.tilt += side * .1 * go
+    p.brow = rev
+    p.sway += side * (.29 * beat(t, 530, 220) - .1 * beat(t, 800, 170))
+    p.lift += .27 * beat(t, 560, 260)
+    p.pawLY += .06 * Math.sin(t / 19) * rev
+    p.pawRY -= .06 * Math.sin(t / 19) * rev
+    p.breeze += 1.1 * go
+    p.light = .75 * rev + .24 * go
+    p[side > 0 ? 'arcL' : 'arcR'] = go
+    p.wide = .47 * rev
+    p.laugh = go
+    p.hum = rev
+    p.open = said
+    trail(p, .49 * go)
+  } },
+  // Luma draws two loops with her paws, fanning the tips of her ears.
+  flourish: { ms: 1620, line: 'trill', at: 130, peak: 550, play(t, p, side, said) {
+    const k = hold(t, 0, 1620, 180, 400), w = t / 140, sweep = side * Math.sin(w) * k
+    p.sway += .14 * sweep
+    p.tilt -= .12 * sweep
+    p.leanZ -= .038 * sweep
+    p.lift += (.13 - .13 * Math.cos(2 * w)) * k
+    p.gazeX += sweep * .68
+    p.wide = k
+    p.stars = hold(t, 80, 1070, 100, 160)
+    p.laugh = k
+    p.open = said
+    squint(p, hold(t, 930, 1560, 130, 250))
+    ears(p, .12 * Math.cos(2 * w) * k)
+    for (const paw of [-1, 1] as const) {
+      raise(p, paw, (.54 + paw * .42 * side * Math.cos(w)) * k, .77, .44, .32, .12)
+    }
+    p.light = .7 * k
+    p.tail += .46 * sweep
+  } },
+  // Hug the scarf, or lower her eyes to the new pin before looking up.
+  snuggle: { ms: 1560, line: 'content', at: 300, peak: 580, play(t, p, side, said) {
+    const k = hold(t, 0, 1500, 245, 380)
+    p.nod += .13 * k
+    p.tilt += .1 * side * k * Math.sin(t / 210)
+    p.lift += .12 * k - .09 * said
+    squint(p, k)
+    p.hum = hold(t, 90, 810)
+    p.laugh = hold(t, 790, 1440)
+    p.open = said
+    for (const paw of [-1, 1] as const) raise(p, paw, k, .55, -.7, .15, 1.88)
+    p.tail += .47 * Math.sin(t / 95) * k
+    ears(p, .11 * k)
+  } },
+  shine: { ms: 1360, line: 'trill', at: 180, peak: 560, play(t, p, side, said) {
+    const spot = hold(t, 0, 660, 120, 220), shine = hold(t, 260, 1340, 140, 280)
+    p.nod += .18 * spot - .08 * shine
+    p.gazeY -= .9 * spot
+    p.gazeX += .36 * spot
+    p.wow = spot
+    p.wide = .7 * shine
+    p.stars = shine
+    p.laugh = hold(t, 520, 1340, 160, 280)
+    p.open = said
+    p.tilt += .1 * side * shine
+    p.light = shine
+    p.lift += .18 * beat(t, 710, 300)
+    ears(p, .1 * beat(t, 420, 170) + .09 * beat(t, 790, 160))
+  } },
   // A new accessory drops in. She looks up at it, gasps, then beams.
   wow: { ms: 1450, line: 'wow', at: 70, peak: 330, play(t, p, side, said) {
     const awe = hold(t, 30, 880, 90, 160), joy = hold(t, 800, 1450, 130, 260)
@@ -300,8 +387,11 @@ const acts = {
 export type ActName = keyof typeof acts
 const act = (name: ActName): Act => acts[name]
 
-export const reactions = ['wow', 'cheer', 'admire', 'bare', 'wish', 'twirl', 'boop', 'dizzy'] as const satisfies readonly ActName[]
+export const reactions = ['wow', 'cheer', 'admire', 'bare', 'wish', 'twirl', 'boop', 'dizzy',
+  'listen', 'dash', 'flourish', 'snuggle', 'shine'] as const satisfies readonly ActName[]
 export type Reaction = typeof reactions[number]
+
+const signature = { pip: 'cheer', scout: 'listen', racer: 'dash', acrobat: 'flourish' } as const
 
 export interface Scene {
   /** The expression the player chose. She always returns to it. */
@@ -325,6 +415,10 @@ export interface Voice {
 const stillMs = 1100
 
 function rest(p: Pose, resting: string, k = 1) {
+  if (resting === 'grin') {
+    squint(p, k)
+    p.laugh = Math.max(p.laugh, k)
+  }
   if (resting === 'wink') p.arcR = Math.max(p.arcR, k)
   if (resting === 'wow') {
     p.wide = Math.max(p.wide, .8 * k)
@@ -336,12 +430,13 @@ function rest(p: Pose, resting: string, k = 1) {
 
 /** Decides what Pip is doing on each frame. It holds no timers, so a hidden
  * or paused page stops her where she is and nothing queues up behind it. */
-export function performer(voice: Voice, random: () => number = Math.random) {
+export function performer(voice: Voice, random: () => number = Math.random, body: () => Chassis = () => 'pip') {
   let clock = 0
-  let current: { name: ActName; age: number; side: 1 | -1; spoke: number; idle: boolean } | undefined
+  let current: { name: ActName; age: number; side: 1 | -1; spoke: number; idle: boolean; chassis: Chassis } | undefined
   let nextIdle = 2600, quietUntil = 0, sinceTouch = 0
   let nextBlink = 1400, again = false
   let previous: ActName | undefined
+  const recent: ActName[] = []
   let shown: Pose = { ...still }, blendFrom: Pose | undefined, blendAge = 0
   let gazeX = 0, gazeY = 0, drag = 0
 
@@ -357,7 +452,7 @@ export function performer(voice: Voice, random: () => number = Math.random) {
     const speaks = line && (!idle || clock >= quietUntil)
     const delay = speaks ? Math.min(140, Math.max(0, voice.say(line, animated ? at : 0, idle))) : 0
     if (speaks) quietUntil = clock + 24000 + 16000 * random()
-    current = { name, age: -delay, side, spoke: at, idle }
+    current = { name, age: -delay, side, spoke: at, idle, chassis: body() }
     leave()
     previous = name
   }
@@ -367,6 +462,7 @@ export function performer(voice: Voice, random: () => number = Math.random) {
     const pool: ActName[] = away ? ['peek', 'peek', 'wiggle', 'twitch']
       : ['glance', 'glance', 'twitch', 'wonder', 'wiggle', 'wave', 'hiccup', 'stretch']
     if (!away && scene.accessory !== 'none' && scene.accessory !== 'scarf') pool.push('show', 'show')
+    if (!away && body() !== 'pip') pool.push(signature[body()], signature[body()])
     const fresh = pool.filter(name => name !== previous)
     return fresh[Math.min(fresh.length - 1, Math.floor(random() * fresh.length))]
   }
@@ -375,6 +471,18 @@ export function performer(voice: Voice, random: () => number = Math.random) {
     // A poke or a spin never interrupts her delight at a new outfit.
     const busy = current && !current.idle && current.age < act(current.name).ms * .6
     if (busy && (name === 'boop' || name === 'dizzy')) return false
+    if (['wow', 'cheer', 'admire', 'bare', 'twirl', 'shine', 'snuggle'].includes(name)) {
+      // Avoid both a repeated gesture and a repeated word. The first pick
+      // keeps the response that belongs to the item they just touched.
+      const fresh = (gesture: ActName) => !recent.some(last => gesture === last || act(gesture).line === act(last).line)
+      if (!fresh(name)) {
+        const favourites: ActName[] = ['cheer', 'admire', 'wow', 'shine', 'snuggle', signature[body()], signature[body()]]
+        const choices = favourites.filter(fresh)
+        name = choices[Math.floor(random() * choices.length)]
+      }
+      recent.unshift(name)
+      recent.length = Math.min(3, recent.length)
+    }
     start(name, false, animated)
     touch()
     return true
@@ -427,7 +535,8 @@ export function performer(voice: Voice, random: () => number = Math.random) {
     }
 
     const p = { ...still }
-    const breath = clock / 1000
+    const chassis = body()
+    const breath = clock / 1000 * ({ pip: 1, scout: .72, racer: 1.28, acrobat: 1.1 })[chassis]
     p.lift = .085 * Math.sin(breath * 2.1)
     p.sway = .035 * Math.sin(breath * 1.3)
     p.leanZ = .012 * Math.sin(breath * 1.3 + .8)
@@ -438,10 +547,28 @@ export function performer(voice: Voice, random: () => number = Math.random) {
     p.earR = .022 * Math.sin(breath * 1.5 + 1)
     p.tail = .05 * Math.sin(breath * 2.6)
     p.breeze = .28 + .08 * Math.sin(breath * .9)
+    if (chassis === 'scout') {
+      p.turn += .1 * Math.sin(breath * 1.6)
+      p.earL += .085 * Math.sin(breath * 2.4)
+      p.earR += .085 * Math.sin(breath * 2.4 + 1)
+      p.tilt += .055 * Math.sin(breath * 1.6 - .4)
+    } else if (chassis === 'racer') {
+      p.leanX += .035
+      p.breeze += .25
+      p.pawLY += .025 * Math.sin(breath * 7.5)
+      p.pawRY -= .025 * Math.sin(breath * 7.5)
+      p.tail += .12 * Math.sin(breath * 4.1)
+    } else if (chassis === 'acrobat') {
+      p.sway += .097 * Math.sin(breath * 1.8)
+      p.leanZ += .034 * Math.sin(breath * 1.8 + .5)
+      p.pawLY += .08 * Math.sin(breath * 2.4)
+      p.pawRY -= .08 * Math.sin(breath * 2.4)
+      ears(p, .074 * Math.sin(breath * 3.6))
+    }
 
     if (current) {
       const { line, play } = act(current.name)
-      const said = line ? mouthAt(line, current.age - current.spoke) : 0
+      const said = line ? mouthAt(line, current.age - current.spoke, current.chassis) : 0
       play(Math.max(0, current.age), p, current.side, said)
     }
     const calm = current ? 1 - Math.max(p.arcL, p.laugh, p.wow, p.hum, p.wide) : 1
@@ -509,7 +636,10 @@ export type Outfit = Appearance & { reaction?: Reaction }
 
 /** Which reaction suits an edit. Undefined when nothing visible changed. */
 export function reactionTo(before: Appearance, after: Appearance): Reaction | undefined {
+  if (bodyOf(before.chassis) !== bodyOf(after.chassis)) return signature[bodyOf(after.chassis)]
   if (before.accessory !== after.accessory) return after.accessory === 'none' ? 'bare' : 'wow'
+  if ((before.scarf ?? 'raspberry') !== (after.scarf ?? 'raspberry') && after.accessory !== 'scarf') return 'snuggle'
+  if ((before.badge ?? 'star') !== (after.badge ?? 'star')) return 'shine'
   if (before.palette !== after.palette) return 'admire'
   if (before.expression !== after.expression) return after.expression === 'wow' ? 'wow' : 'cheer'
 }

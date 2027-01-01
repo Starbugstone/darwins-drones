@@ -5,9 +5,19 @@ import '../../profile-preview/profile.js'
 import '../../profile-preview/profile.css'
 
 import type { Lang } from './types'
+import type { Chassis } from './bot-ui/chassis'
 export type { Lang }
 export type Preferences = { lang: Lang; large: boolean; reduced: boolean }
-export type Look = { name: string; palette: string; expression: string; accessory: string }
+export interface Look {
+  name: string
+  palette: string
+  expression: string
+  accessory: string
+  scarf?: string
+  badge?: string
+  /** The selected body belongs to a bot. A profile stores cosmetics alone. */
+  chassis?: Chassis
+}
 
 type Profile = { saveLook(look: Look): unknown; read(): { look: Look | null; alias: string; persistent: boolean } }
 type Editor = {
@@ -24,6 +34,7 @@ export interface WorkshopPlaces {
   portrait: HTMLElement
   controls: HTMLElement
   rewards: HTMLElement
+  roster?: HTMLElement
   /** Under the name field, and part of its description. */
   nameNote: HTMLElement
   /** The button that saves the look. */
@@ -35,6 +46,8 @@ export interface WorkshopPlaces {
 }
 export interface WorkshopContext extends Preferences {
   store: Profile
+  /** A suggestion for a new profile, never part of a stored flight plan. */
+  defaultName?(): string
   /** Accessories this player was granted. */
   earned?: readonly string[]
   /** The look to draw. Without it only starter looks appear. */

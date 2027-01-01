@@ -4,6 +4,8 @@
   & .dw-canvas { width: 100%; aspect-ratio: 1; }
   & .dw-canvas:empty { display: none; }
   & .dw-canvas canvas { display: block; width: 100%; height: 100%; }
+  & .dw-reply { display: contents; }
+  & .dw-portrait:has(.dw-reply) .dw-flat { display: none; }
 
   /* The 3D stage brings its own plinth and shadow. */
   &.dw-live :is(.dw-flat, .dw-plinth) { display: none; }

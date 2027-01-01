@@ -1,5 +1,39 @@
 import assert from 'node:assert/strict'
 import { resize } from './deck.mjs'
+import { fingerprint } from './guest.mjs'
+
+// The bot has a saved level. Choosing a different body must leave that
+// checkpoint alone, even if a player dresses the preview at the same time.
+export async function tryBodies(page, run, selected, shot) {
+  const control = await fingerprint(page, selected.id)
+  const picker = page.getByTestId('body-picker')
+  const choose = id => picker.getByTestId('body-' + id)
+  const pick = (slot, value) => page.locator(`input[name="${slot}"][value="${value}"]`)
+  assert.equal(await choose('pip').getAttribute('aria-pressed'), 'true')
+  const outfit = { accessory: 'sprout', scarf: 'clover', badge: 'bolt', expression: 'grin' }
+  for (const [slot, value] of Object.entries(outfit)) await pick(slot, value).check()
+  const portraits = new Set()
+  for (const [body, model, stat] of [['scout', 'Miso', 80], ['racer', 'Zip', 125], ['acrobat', 'Luma', 180], ['pip', 'Pip', 100]]) {
+    await choose(body).press('Enter')
+    await choose(body).and(page.locator('[aria-pressed=true]')).waitFor()
+    const info = await page.getByTestId('body-stats').innerText()
+    assert(info.includes(model) && info.includes(stat + '%'), info)
+    assert.equal(await picker.locator('button[aria-pressed=true]').count(), 1)
+    assert.equal(await page.locator('.hub .who h1').innerText(), selected.name)
+    for (const [slot, value] of Object.entries(outfit)) assert(await pick(slot, value).isChecked())
+    portraits.add(await page.locator('.dw-flat svg').evaluate(svg =>
+      [...svg.querySelectorAll('path')].map(path => path.getAttribute('d')).join(' ')))
+    if (body === 'acrobat') await shot(page, run, 'workshop-body')
+    await page.locator('.hub .who p').filter({ hasText: run.fr ? 'Enregistré ici' : 'Saved here' }).waitFor()
+    const saved = await fingerprint(page, selected.id)
+    assert.deepEqual(saved.checkpoint, control.checkpoint, body + ' changed the brain')
+    assert.equal(saved.levels, control.levels)
+  }
+  assert.equal(portraits.size, 4)
+  await page.locator('[data-action=undo-look]').press('Enter')
+  for (const [slot, value] of Object.entries(outfit)) assert(!await pick(slot, value).isChecked())
+  run.bodies = { portraits: portraits.size, checkpointUnchanged: true }
+}
 
 // The desktop journey is in English and the phone's is in French, so together
 // they cover every size in both languages. `stage` is the width in CSS pixels

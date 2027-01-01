@@ -5,9 +5,12 @@ import {
 } from 'three'
 import { angles, clay, oval, type Finish, type Paint, type Part } from './clay'
 import { bent, createBurst, createFinishes, createGlow, createMotes, type Flex } from './finishes'
-import { outfit } from './outfits'
+import type { Look } from '../guest'
+import { bodyOf } from '../bot-ui/chassis'
+import { bodyParts, sculptors } from './bodies'
+import { headwear } from './outfits'
 import { ease, type Pose } from './performance'
-import { faceSlope, nearHead, paint, sculptors, skeleton, type Joint, type Piece } from './sculpt'
+import { faceSlope, knitScarf, nearHead, ownScarf, paint, pin, sharedParts, skeleton, type Joint, type Piece } from './sculpt'
 import { pacer, type Pacer } from './steps'
 
 const ground = -3.95, perch = .02
@@ -99,7 +102,7 @@ function release(gl: WebGL2RenderingContext, renderer?: WebGLRenderer) {
 }
 
 export interface Plan {
-  look: { palette: string; accessory: string }
+  look: Omit<Look, 'name' | 'expression'>
   /** Without the extras, for a device that was too slow for them before. */
   light?: boolean
   /** False once nobody waits for the scene any more. The work then stops. */
@@ -212,22 +215,15 @@ async function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer, { look
       await pace.step()
     }
   }
-  const sculpture: Piece[] = []
-  for (const sculpt of sculptors) {
-    await pace.step()
-    const pieces = sculpt()
-    sculpture.push(...pieces)
-    const made = pieces.flatMap(assemble)
-    for (const { joint, mesh } of made) joints[joint].add(mesh)
-    await compile(made.map(({ mesh }) => mesh))
+  for (const { joint, mesh } of sharedParts().flatMap(assemble)) joints[joint].add(mesh)
+  // Sample the shell of each antenna when we build it. The ceiling follows
+  // both a rigid sensor dish and Pip's ears as they bend towards the camera.
+  function samples(pieces: Piece[]) {
+    return (['earL', 'earR'] as const).map(joint => {
+      const { positions: at, along } = pieces.find(piece => piece.joint === joint)!.parts.get('coat')!
+      return { joint, spots: along.flatMap((w, i) => i % 17 ? [] : [new Vector4(at[3 * i], at[3 * i + 1], at[3 * i + 2], w)]) }
+    })
   }
-  // Enough points of each ear to know how high it reaches.
-  const ears = (['earL', 'earR'] as const).map(joint => {
-    const { positions: at, along } = sculpture.find(piece => piece.joint === joint)!.parts.get('coat')!
-    return { joint, spots: along.flatMap((w, i) => i % 17 ? [] : [new Vector4(at[3 * i], at[3 * i + 1], at[3 * i + 2], w)]) }
-  })
-  // Her meshes have a copy of their own, and she may stay in memory for long.
-  sculpture.length = 0
   for (const { mesh } of assemble({ joint: 'body', parts: plinth() })) {
     mesh.castShadow = false
     base.add(mesh)
@@ -244,23 +240,55 @@ async function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer, { look
   sparks.visible = false
   scene.add(sparks, dust)
 
-  const wardrobe = new Map<string, ReturnType<typeof assemble>>()
-  let wearing: string | undefined
+  // A separate cache per slot keeps the cost proportional to the number
+  // of individual parts, even after trying thousands of different outfits.
+  type Slot = 'body' | 'hat' | 'wrap' | 'pin'
+  type Kit = { pieces: ReturnType<typeof assemble>; ears?: ReturnType<typeof samples> }
+  const wardrobe = new Map<string, Kit>()
+  // Yield between pieces of the first model. A later body change can reuse
+  // its meshes immediately, even after the stage has moved between pages.
+  const first = bodyOf(look.chassis)
+  const initial: Kit = { pieces: [] }
+  const sculpture: Piece[] = []
+  for (const sculpt of sculptors[first]) {
+    await pace.step()
+    const parts = sculpt()
+    sculpture.push(...parts)
+    const made = parts.flatMap(assemble)
+    initial.pieces.push(...made)
+    await compile(made.map(({ mesh }) => mesh))
+  }
+  initial.ears = samples(sculpture)
+  sculpture.length = 0
+  wardrobe.set('body/' + first, initial)
+  const worn: Partial<Record<Slot, Kit>> = {}
   let popping = 1, washing = 1, breeze = 0, whirl = 0
+  let bouncing: Exclude<Slot, 'body'> = 'hat'
 
-  function wear(accessory: string) {
-    if (wearing === accessory) return false
-    for (const { joint, mesh } of wardrobe.get(wearing ?? '') ?? []) joints[joint].remove(mesh)
-    let pieces = wardrobe.get(accessory)
-    if (!pieces) wardrobe.set(accessory, pieces = outfit(accessory).flatMap(assemble))
-    for (const { joint, mesh } of pieces) joints[joint].add(mesh)
-    wearing = accessory
+  function wear(slot: Slot, value: string, make: () => Piece[]) {
+    const key = slot + '/' + value
+    let kit = wardrobe.get(key)
+    if (!kit) {
+      const parts = make()
+      kit = { pieces: parts.flatMap(assemble), ears: slot === 'body' ? samples(parts) : undefined }
+      wardrobe.set(key, kit)
+    }
+    if (worn[slot] === kit) return false
+    for (const { joint, mesh } of worn[slot]?.pieces ?? []) joints[joint].remove(mesh)
+    for (const { joint, mesh } of kit.pieces) joints[joint].add(mesh)
+    worn[slot] = kit
     return true
   }
 
   /** Dress her. With `animate` the change is played, otherwise it is simply made. */
-  function dress(look: { palette: string; accessory: string }, animate: boolean) {
-    const swapped = wear(look.accessory), painted = finishes.paint(look.palette)
+  function dress(look: Omit<Look, 'name' | 'expression'>, animate: boolean) {
+    const body = bodyOf(look.chassis)
+    const knit = look.accessory === 'scarf'
+    const changed = wear('body', body, () => bodyParts(body))
+    const hat = wear('hat', knit ? 'none' : look.accessory, () => headwear(look.accessory))
+    const scarf = wear('wrap', knit ? 'striped' : look.scarf ?? 'raspberry', () => knit ? knitScarf() : ownScarf(look.scarf))
+    const badge = wear('pin', look.badge ?? 'star', () => [pin(look.badge)])
+    const painted = finishes.paint(look.palette)
     if (!animate) {
       popping = washing = 1
       finishes.wash.value = 100
@@ -268,11 +296,14 @@ async function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer, { look
       return
     }
     if (painted) washing = 0
-    if (swapped) popping = 0
-    if (!painted && (!swapped || look.accessory === 'none')) return
+    if (hat || scarf || badge) {
+      bouncing = scarf ? 'wrap' : badge ? 'pin' : 'hat'
+      popping = 0
+    }
+    if (!painted && !changed && !scarf && !badge && !(hat && look.accessory !== 'none')) return
     burst.uniforms.first.value.copy(painted ? finishes.trim() : new Color(0xffdf75))
     burst.uniforms.second.value.setHex(painted ? 0xffffff : 0x74f6ff)
-    burst.uniforms.from.value = painted ? [0, -.6, 0] : look.accessory === 'scarf' ? [0, -1.7, 0] : [0, 1.75, .6]
+    burst.uniforms.from.value = painted || changed ? [0, -.6, 0] : scarf || badge ? [0, -1.7, 1.2] : [0, 1.75, .6]
     burst.uniforms.age.value = painted ? -.1 : -.16
     sparks.visible = true
   }
@@ -304,7 +335,7 @@ async function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer, { look
   /** How far she comes down for her ears to stay in the picture. It eases in, so she never bumps. */
   function duck() {
     let over = -knee
-    for (const { joint, spots } of ears) {
+    for (const { joint, spots } of worn.body?.ears ?? []) {
       joints[joint].updateWorldMatrix(true, false)
       for (const at of spots) over = Math.max(over, ceiling.distanceToPoint(bent(at, bends[joint].value, spot).applyMatrix4(joints[joint].matrixWorld)))
     }
@@ -409,9 +440,10 @@ async function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer, { look
     const squash = popping === 1 ? 1 : after < 0 ? 1.1 : 1 - .3 * Math.exp(-7 * after) * Math.cos(20 * after)
     hat.scale.setScalar(1)
     wrap.scale.setScalar(1)
-    const [item, give] = wearing === 'scarf' ? [wrap, .2] : [hat, .6], puff = 1 + give * (1 - squash)
-    item.scale.set(puff, squash, puff)
-    hat.position.y = home.hat.y + 1.1 * (1 - ease(popping / .28))
+    pin.scale.setScalar(1)
+    const puff = 1 + (bouncing === 'wrap' ? .2 : .6) * (1 - squash)
+    joints[bouncing].scale.set(puff, squash, puff)
+    hat.position.y = home.hat.y + (bouncing === 'hat' ? 1.1 * (1 - ease(popping / .28)) : 0)
     hat.rotation.z = p.hat
 
     joints.flutter.rotation.set(0, -.04 * p.breeze, .09 * p.breeze)
@@ -513,7 +545,10 @@ async function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer, { look
     },
     dispose() {
       strip(scene)
-      for (const pieces of wardrobe.values()) for (const { mesh } of pieces) mesh.geometry.dispose()
+      for (const { pieces } of wardrobe.values()) {
+        for (const { mesh } of pieces) if (!mesh.parent) mesh.geometry.dispose()
+      }
+      wardrobe.clear()
       finishes.dispose()
       for (const material of [halo, burst, motes]) material.dispose()
       reflections.dispose()
