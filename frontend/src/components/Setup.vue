@@ -36,6 +36,7 @@ const course = computed(() => {
 })
 const picked = computed(() => courseOf(props.modelValue))
 const draft = shallowRef<Config>()
+const rooms = computed(() => course.value.route?.version === 5 && course.value.route.plan ? course.value.route : undefined)
 watch(() => course.value.route?.seed, () => { draft.value = undefined })
 
 // Screens and rooms are counted apart, so neither choice changes the other's length.
@@ -157,13 +158,14 @@ defineExpose({
         </label>
       </div>
       <p :id="id + '-course-hint'" aria-live="polite">
-        {{ picked === 'starter' ? copy.gates.fullHeight : picked === 'vertical' ? copy.gates.arrows : copy.gates.bands }}
-        <span class="course-hint">{{ copy.styles[picked].hint }}</span>
+        {{ picked === 'starter' ? copy.gates.fullHeight : course.route?.version === 5 ? copy.gates.arrows : copy.gates.bands }}
+        <span v-if="!rooms" class="course-hint">{{ copy.styles[picked].hint }}</span>
       </p>
       <p v-if="restored && disabled && course.route" role="status" class="course-hint">
         {{ copy.plan.restored }} {{ course.route.seed }}.
       </p>
-      <CoursePlanner v-if="course.route" :key="plannerKey" v-model:seed-text="seedText"
+      <p v-if="rooms" data-testid="route-length">{{ rooms.rooms }} {{ copy.plan.rooms.screens }} · {{ copy.plan.seed }} {{ rooms.seed }}</p>
+      <CoursePlanner v-else-if="course.route" :key="plannerKey" v-model:seed-text="seedText"
         :route="course.route" :sections="course.sections"
         :max-screens="limit" :lang @change="changeRoute" />
       <p v-else>{{ copy.plan.legacy }}</p>

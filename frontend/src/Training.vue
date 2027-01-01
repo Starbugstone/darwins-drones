@@ -296,7 +296,7 @@ const planText = computed(() => {
   const rules = [names.join(', ') || !own && cardWords[props.lang].normal, own && cardWords[props.lang].byHand(own), memories].filter(Boolean).join(' · ')
   return {
     place: words.styles[course].name,
-    course: words.styles[course].name + (plan.route ? ' · ' + routeLength(plan.route) + ' ' + (course === 'vertical' ? words.plan.rooms : words.plan).screens : ''),
+    course: words.styles[course].name + (plan.route ? ' · ' + routeLength(plan.route) + ' ' + (plan.route.version === 5 ? words.plan.rooms : words.plan).screens : ''),
     cards: rules,
     picture: places[course as Place] as string | undefined,
     rules: rules + ' · ' + plan.population + ' × ' + plan.generations,

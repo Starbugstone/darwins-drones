@@ -604,7 +604,6 @@ async function ending(page, run, recording, test) {
   assert.deepEqual(new Set(named), new Set(marks), 'The key names other marks than the timeline shows')
   assert.deepEqual(marks.filter(mark => mark === 'finish' || mark === 'loss'), kind === 'timeout' ? [] : [kind])
   if (kind === 'loss') assert(impact, 'Zero HP without a final impact')
-  const sign = test || kind === 'timeout' ? 0 : kind === 'loss' ? -1 : 1
   const face = page.locator('.flight-portrait')
   const paint = async () => digest(await face.locator('canvas').evaluate(canvas => canvas.toDataURL()))
   // Group left health hidden. Show it again before reading HP around each hit.
@@ -631,7 +630,8 @@ async function ending(page, run, recording, test) {
   }
   await seek(page, ms)
   assert.equal(await face.getAttribute('data-event'), kind)
-  assert.equal(await face.getAttribute('data-sign'), String(sign))
+  // The starter card rewards progress alone. The comparison is unscored.
+  assert.equal(await face.getAttribute('data-sign'), '0', 'Unexpected points for ' + kind)
   assert.equal(await face.getAttribute('data-mood'), { loss: 'sad', timeout: 'tired', finish: 'proud' }[kind])
   assert(await face.locator('.meter').isVisible())
   assert.equal(await face.locator('.hp').innerText(), String(hp))
@@ -1935,6 +1935,9 @@ async function chamber(page, run) {
   // Keep the factory population and display count. Limit this first run to
   // one generation so both columns must show the same first champion.
   const initial = await finishTrial(page, run, 256, 1)
+  assert.equal(initial.plan.weights.finish, 0)
+  assert.equal(initial.plan.weights.loss, 0)
+  assert.equal(initial.plan.weights.progress, 0.3)
   // A new player hears the first flight without touching Sound. Reduced motion leaves it paused.
   if (!run.fr) await page.waitForFunction(() => window.journeySound.starts > 0)
   run.firstScenery = await page.evaluate(() => window.journeyScenery)

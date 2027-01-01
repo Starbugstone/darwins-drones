@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { defaultConfig, type Config, type CourseSection, type RoutePlan } from '../types'
+import { roomKinds, turnCheckpoints } from '../rooms'
+import { defaultConfig, type Config, type CourseSection, type RoomPlan, type RoutePlan } from '../types'
 import {
   arrange, chooseCourse, difficulties, hazardFor, hazards, initialSections, normalizePlan, parseSeed,
-  courseOf, routeLength, sectionChoices, shapes, styles, validCourse, validSections,
+  courseOf, roomCard, roomCourse, routeLength, sectionChoices, shapes, styles, validCourse, validSections,
 } from './course'
 import { labels } from './labels'
 
@@ -98,6 +99,62 @@ describe('one-cave planner', () => {
     }
     expect(validSections(plan)).toBe(true)
     expect(arrange(plan, 0, 'add')).toBeUndefined()
+  })
+})
+
+describe('room cards', () => {
+  it('accepts each fixed clearance and obstacle on every kind, including a fresh draw each flight', () => {
+    const config = defaultConfig()
+    for (const kind of [...roomKinds, 'random'] as const) {
+      const card = roomCard(kind)
+      expect(card).toMatchObject({ kind, difficulty: 'easy', hazard: 'none', mover: 'none' })
+      for (const difficulty of ['easy', 'medium', 'hard'] as const) {
+        for (const hazard of ['ice', 'magma', 'thorns', 'none'] as const) {
+          expect(validCourse(roomCourse(config, [card, { ...card, difficulty, hazard }]))).toBe(true)
+        }
+      }
+    }
+    expect(roomKinds.filter(turnCheckpoints)).toEqual(['hook-up', 'hook-down', 'zigzag'])
+    expect(turnCheckpoints('hook-up')).toBe(2)
+  })
+
+  it('keeps the room order and stamps when copying a level, even with 17 checkpoints', () => {
+    const old = chooseCourse(defaultConfig(), 'custom')
+    const plan = Array.from({ length: 6 }, (_, i) => ({ ...roomCard('hook-up'), stamp: i + 1 }))
+    const custom = roomCourse(old, plan)
+    const saved = structuredClone(custom)
+    expect(courseOf(custom)).toBe('custom')
+    expect(custom).not.toHaveProperty('sections')
+    expect(custom.route).toStrictEqual({ version: 5, seed: old.route!.seed, rooms: 6, plan })
+    expect(chooseCourse(custom, 'vertical').route).toStrictEqual({ version: 5, seed: old.route!.seed, rooms: 6 })
+    expect(chooseCourse(custom, 'chamber')).toEqual({ ...defaultConfig(), route: { version: 4, seed: old.route!.seed, screens: 2 } })
+    plan[0].stamp = 123
+    for (let limit = 2; limit <= 6; limit++) {
+      const next = normalizePlan(custom, limit)
+      expect(validCourse(next)).toBe(true)
+      const route = next.route as RoomPlan
+      expect(route).toStrictEqual({ ...saved.route, rooms: limit, plan: (saved.route as RoomPlan).plan!.slice(0, limit) })
+      route.plan![0].hazard = 'ice'
+      expect(custom).toStrictEqual(saved)
+    }
+  })
+
+  it('rejects mixed generators, malformed records and obstacles the player cannot see', () => {
+    const card = roomCard('passage')
+    const base = roomCourse(defaultConfig(), [card, roomCard('random')])
+    expect(validCourse({ ...base, style: 'random' })).toBe(false)
+    expect(validCourse({ ...base, sections: initialSections() })).toBe(false)
+    const route = base.route as RoomPlan
+    const check = (fields: object) => validCourse({ ...base, route: { ...route, ...fields } as RoomPlan })
+    for (const fields of [
+      { plan: undefined }, { plan: null }, { plan: [card] }, { plan: Array(2) }, { screens: 2 }, { picks: [] },
+      { rooms: 1, plan: [card] }, { rooms: 7, plan: Array(7).fill(card) },
+    ]) expect(check(fields)).toBe(false)
+    for (const invalid of [
+      null, [], {}, { ...card, kind: 'spiral' }, { ...card, extra: true }, { ...card, difficulty: 'random' },
+      { ...card, hazard: 'random' }, { ...card, mover: 'shutter' }, { ...card, mover: undefined },
+      ...[0, -1, 1.5, '1', 0x1_0000_0000].map(stamp => ({ ...card, stamp })),
+    ]) expect(check({ plan: [card, invalid] })).toBe(false)
   })
 })
 

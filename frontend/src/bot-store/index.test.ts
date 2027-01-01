@@ -1,6 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { defaultConfig, type RoutePlan } from '../types'
 import { parameterCount } from '../brain-data/shape'
+import { archive, unpack } from '../accounts/garage'
+import { deal } from '../cards/plan'
+import { chooseCourse, roomCard, roomCourse } from '../setup/course'
+import { memoryPlans, remember } from '../setup/memories'
 import { firstBrainMark } from './firstBrain'
 import { storage, seedLegacy } from './storage.fixture'
 import { guest, listBots, loadBot, saveBot, type BotSave } from './index'
@@ -282,9 +286,34 @@ it('rejects a stored level label that disagrees with the verified flight', async
   await expect(loadBot('a')).rejects.toMatchObject({ name: 'DataError' })
 })
 
+it('round trips a custom room course alongside both kinds of Custom memory in guest and garage saves', async () => {
+  const { db } = storage()
+  const first = await saveBot({ ...bot(), config: chooseCourse(defaultConfig(), 'custom') })
+  const descent = roomCourse(deal(first.config, ['far:flip', 'safe']), [
+    roomCard('shaft-down'), { ...roomCard('passage'), hazard: 'ice', difficulty: 'hard' },
+  ])
+  const second = await saveBot({ ...first, config: descent, total: 2, practice: remember(first, [1, null]) })
+  const latest = roomCourse(defaultConfig(), [roomCard('random'), roomCard('zigzag')])
+  const third = await saveBot({ ...second, config: latest, total: 3, practice: remember(second, [2, 1]) })
+  const loaded = (await loadBot(first.id))!
+  expect(loaded).toStrictEqual(third)
+  expect(db.levels.map(level => level.config)).toEqual([first.config, descent])
+  const copy = unpack(archive(loaded), first.name)
+  expect(copy).toEqual(loaded)
+  const plans = memoryPlans(copy.practice).map(json => JSON.parse(json))
+  expect(plans).toEqual([descent, first.config].map(({ cards: _, ...plan }) => plan))
+
+  // Neither reader may restore a malformed course from the memory menu.
+  const history = copy.practice!.recent[0].config.route!
+  if (history.version !== 5) throw Error('Missing remembered room plan')
+  history.plan![0].stamp = 0
+  expect(() => unpack(archive(copy), first.name)).toThrow()
+  db.bots.get(first.id)!.practice = copy.practice
+  await expect(loadBot(first.id)).rejects.toMatchObject({ name: 'DataError' })
+})
+
 it('keeps active memories beyond the recent levels and excludes manual or duplicate choices', async () => {
   storage()
-  const { remember, memoryPlans } = await import('../setup/memories')
   let saved = await saveBot(bot())
   expect(remember({ ...saved, config: { ...saved.config, cards: [] } }, [1, null])).toBeUndefined()
   expect(remember(saved, [1, 1])?.slots).toEqual([1, null])

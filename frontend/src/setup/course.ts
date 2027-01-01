@@ -1,4 +1,5 @@
-import type { Config, CourseSection, RoomPlan, RoutePlan } from '../types'
+import { validRoomCard } from '../rooms'
+import type { Config, CourseSection, RoomCard, RoomPlan, RoutePlan } from '../types'
 
 export const styles = ['chamber', 'starter', 'breeze', 'gentle', 'random', 'custom'] as const
 /** The courses as the player chooses them. Vertical caves fly in the random style, on a route made of rooms. */
@@ -13,7 +14,7 @@ export const maxScreens = 6
 const cardCount = 5
 
 export function courseOf({ style, route }: Pick<Config, 'style' | 'route'>): CourseName {
-  return route?.version === 5 ? 'vertical' : style
+  return route?.version === 5 && style === 'random' ? 'vertical' : style
 }
 
 /** How many screens or rooms long. */
@@ -47,6 +48,20 @@ export function newSeed(previous?: number) {
   const seed = crypto.getRandomValues(new Uint32Array(1))[0] || 1
   if (seed !== previous) return seed
   return seed === 0xffff_ffff ? 1 : seed + 1
+}
+
+export function roomCard(kind: RoomCard['kind']): RoomCard {
+  return { kind, difficulty: 'easy', hazard: 'none', mover: 'none', stamp: newSeed() }
+}
+
+/** Copy the cards so editing a new course cannot change the remembered one. */
+export function roomCourse(config: Config, plan: RoomCard[]): Config {
+  const { sections: _, ...next } = config
+  const seed = config.route?.seed ?? newSeed()
+  return {
+    ...next, style: 'custom',
+    route: { version: 5, seed, rooms: plan.length, plan: plan.map(card => ({ ...card })) },
+  }
 }
 
 // Each position has its own Mulberry32 stream. Editing a neighbour or
@@ -97,13 +112,18 @@ export function validSections(sections: unknown, limit = maxSections): sections 
   return true
 }
 
-export function validCourse({ style, sections, route }: Config): boolean {
+export function validCourse({ style, sections, route }: Pick<Config, 'style' | 'route' | 'sections'>): boolean {
   if (!styles.includes(style)) return false
   if (route === undefined) return style === 'custom' ? validSections(sections) : sections === undefined
   if (!route || typeof route !== 'object' || Array.isArray(route)) return false
   if (route.version === 5) {
-    return style === 'random' && sections === undefined && validSeed(route.seed) && route.rooms === screenLimit(route.rooms) &&
-      Object.keys(route).every(key => ['version', 'seed', 'rooms'].includes(key))
+    const { seed, rooms, plan } = route
+    if (sections !== undefined || !validSeed(seed) || rooms !== screenLimit(rooms) ||
+        Object.keys(route).some(key => !['version', 'seed', 'rooms', 'plan'].includes(key))) return false
+    if (style === 'random') return !('plan' in route)
+    if (style !== 'custom' || !Array.isArray(plan) || rooms !== plan.length) return false
+    for (const card of plan) if (!validRoomCard(card)) return false
+    return true
   }
   if (route.version !== 4) return false
   if (Object.keys(route).some(key => !['version', 'seed', 'screens', 'picks'].includes(key))) return false
@@ -154,7 +174,9 @@ export function normalizePlan(config: Config, maxScreens: number): Config {
   const course = courseOf(config), { route } = config
   const requested = route ? routeLength(route) : config.sections?.length ?? minScreens
   const length = Math.min(screenLimit(maxScreens), screenLimit(requested))
-  const next = { ...config, weights: { ...config.weights }, route: makeRoute(course === 'vertical' ? 5 : 4, route?.seed ?? newSeed(), length) }
+  const next = { ...config, weights: { ...config.weights } }
+  if (route?.version === 5 && route.plan) return roomCourse(next, route.plan.slice(0, length))
+  next.route = makeRoute(course === 'vertical' ? 5 : 4, route?.seed ?? newSeed(), length)
   return chooseCourse(next, course, config.sections, route?.picks)
 }
 
