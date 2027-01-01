@@ -12,7 +12,7 @@ const suite = /\.(?:test|spec)\.[cm]?[jt]sx?$|\.node\.mjs$/
 const harness = /-test\.(?:sh|php)$|(?:^|\/)test_[^/]+\.py$/
 
 const vitest = steps.some(step => !step.paths && step.folder === 'frontend' &&
-  step.commands.some(words => /^npm (?:run )?test$/.test(words.join(' '))))
+  step.commands.some(words => words.join(' ') === 'npm run test:full'))
 
 function reached() {
   const found = new Set(sources.filter(path => suite.test(path) &&
@@ -50,7 +50,9 @@ function documented(path) {
 // The app branch has no game workflow until the engine pull request lands. CI always checks.
 describe.skipIf(!workflows.includes(game) && !process.env.CI)('pull request checks', () => {
   it('run these checks', () => {
-    expect(vitest, `Run npm test with working-directory: frontend in ${game}.`).toBe(true)
+    expect(vitest, `Run npm run test:full with working-directory: frontend in ${game}.`).toBe(true)
+    const { scripts } = JSON.parse(read('frontend/package.json'))
+    expect(scripts['test:full'], 'Keep filters out of the full Vitest run.').toBe('vitest run')
   })
 
   it('run every JavaScript and Vue test file', () => {

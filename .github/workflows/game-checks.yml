@@ -163,7 +163,7 @@ jobs:
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           npm run typecheck
-          npm test
+          npm run test:full
           npm run build
           npm run build:offline
           npm run build:accounts

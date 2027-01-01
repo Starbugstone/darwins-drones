@@ -31,7 +31,8 @@ While you work, repeat only the checks your change affects. Leave the full set t
 
 | When | Run | What to expect |
 | --- | --- | --- |
-| After each edit | `npm --prefix frontend test` | All unit tests, in 19 to 27 seconds on GitHub's runner. It needs `npm ci --prefix frontend --ignore-scripts` once, but no browser or engine build. |
+| After each edit | `npm --prefix frontend test` | The everyday unit tests. Install once with `npm ci --prefix frontend --ignore-scripts`. They need no browser or engine build. |
+| After a Workshop scene, model or animation change | `npm --prefix frontend run test:heavy` | Checks the 3D models throughout their poses and transitions. The [full suite](docs/training/build.md#build-the-frontend) runs these checks on every pull request. |
 | After an edit in `engine/` | `cargo +1.85.0 test --manifest-path engine/experiment/Cargo.toml --locked --release` | 3 to 4 seconds of tests after compiling. The same tests take 50 to 91 seconds, one at a time, in the debug build, which also checks for overflow. Pull requests run both. |
 | After an edit in `backend/` | `bash backend/bin/local test` | About two minutes once Docker has the images. Some tests wait for a slow mail server on purpose. It needs Docker with Compose, and removes its containers afterwards. |
 | Before review | Push the pull request | [Game checks](.github/workflows/game-checks.yml) runs every suite. Its `game` check passes only if all the others did. To run them yourself, follow the [build guide](docs/training/build.md). |
