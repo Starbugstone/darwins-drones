@@ -21,11 +21,17 @@ Name a new bot before its first run, in **Bot name** in the **Bot** panel. If th
 
 The bot keeps its ID, levels, and progress. **Name** in the **Workshop** belongs to your profile, so changing it doesn't rename the bot.
 
+### Change the flight body
+
+Open **Workshop** and choose **Pip**, **Miso**, **Zip** or **Luma** under **Flight body**. This changes which [body](README.md#look-at-pip-in-the-workshop) flies your next level. A new bot starts as Pip and takes the suggested name until you give it your own. The first checkpoint saves the body. An existing bot keeps its name, ID, outfit, pilots, history and unlocked courses when you switch.
+
+If training is running or paused, finish the level or select **Stop** before switching. **Resume this level** always uses the body that started it. **Next level** brings the pilots over to the selected body, where they can learn how its jets respond. You still have one guest bot. You can change bodies as often as you like.
+
 ### Change its look
 
 To change the look, select your bot's name in the header to open the **Workshop**. Choose **Apply look** or **Save look** after your edits. The workshop keeps this look in your profile. It then tells you that your bot isn't wearing it yet. Select **Put this look on**, followed by your bot's name, to make the bot wear it. The button is under the one that saved the look, and at the top of the page. A new bot needs a valid name first, so **Fix the bot’s name** takes the button's place until it has one. **Use workshop look** in the **Bot** panel does the same.
 
-Copying a look keeps the bot's name and ID. A new bot saves its look with its first checkpoint. Later workshop edits affect the bot only when you copy the look again.
+Copying a look keeps the bot's name, ID and flight body. A new bot saves its look with its first checkpoint. Later workshop edits affect the bot only when you copy the look again. The profile preview shows your saved outfit on the selected body. **Undo edits** restores the outfit and profile name while keeping your body selection.
 
 ## One bot without an account
 
@@ -236,15 +242,20 @@ If you close the tab during a save, the browser keeps either the whole new save 
 
 The game stores bot details and checkpoint bytes separately in version 2 of its IndexedDB database. A digest links the bytes to the bot ID, revision, update time, size, plan, seed, progress, and history. The digest excludes the name, look, and visible count in the bot details. Version 1 entries lack the digest. They stay in the browser but can't load or accept new writes.
 
+The checkpoint records which body flew the level. The Workshop choice can already be different. The browser [keeps the recorded body beside the plan](../../frontend/src/bot-store/metadata.ts) so an older game can still read the plan and explain why it can't fly that body. Opening the save in the newer game restores the recorded body even if an older game dropped the label during a rename.
+
 The engine checks the binary checkpoint separately on resume and continuation. It requires the `PIPS` version 5 format and the matching game build, `dd-experiment@0.1.0`. The engine also checks the network dimensions, parameter count, record lengths, checksum, and pilot values.
 
 | Rules in the checkpoint | Required version |
 | --- | --- |
 | Single room without `route` | Generator 3 |
-| Scrolling plan with `route` | Generator 4 |
+| Scrolling cave | Generator 4 |
+| Vertical cave | Generator 5 |
 | Plan with [extra rewards](evolution.md#rewards-for-how-she-flies), or with `time` above 3 | Rewards 7 |
 | Every other plan | Rewards 6 |
-| All | Motion 7, input order 3, network layout 3, seed schedule 1, and evolution 1 |
+| Pip | Motion 7, with no `chassis` field |
+| Miso, Zip or Luma | Motion 8, including the matching [body identifier](../../engine/experiment/README.md#flight-bodies) |
+| All | Input order 3, network layout 3, seed schedule 1, and evolution 1 |
 
 Formats 1 to 3 have [the smaller memory](#a-bot-with-a-smaller-memory), and formats 1 and 2 also come from before the four jets. Format 4 has the same memory as today, but no [copy of the first brain](#her-first-brain). The game recognizes them by the version number at the start of the save, sets the bot aside, and never sends its brain to the engine. An older game does the opposite: it refuses a version 5 save and leaves it as it is.
 

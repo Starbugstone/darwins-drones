@@ -1,3 +1,5 @@
+import type { Chassis } from './bot-ui/chassis'
+
 export type Lang = 'en' | 'fr'
 export type Pace = 'eco' | 'balanced' | 'performance' | 'maximum'
 
@@ -57,6 +59,8 @@ export interface RoomPlan {
 }
 
 export interface Config {
+  /** Omitted for Pip, including every level saved before body selection. */
+  chassis?: Chassis
   population: number
   generations: number
   visible?: number

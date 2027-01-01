@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { defineAsyncComponent } from 'vue'
 import type { Preferences } from '../guest'
+import { useSession } from '../session'
 import Editor from '../Editor.vue'
 import AccountBenefits from '../shell/AccountBenefits.vue'
 
 defineProps<Preferences>()
 const Accounts = import.meta.env.MODE === 'accounts'
   ? defineAsyncComponent(() => import('../accounts/Accounts.vue')) : undefined
+const session = useSession()
 </script>
 
 <template>
@@ -15,7 +17,7 @@ const Accounts = import.meta.env.MODE === 'accounts'
     <Accounts v-if="Accounts" :lang />
     <AccountBenefits v-else :lang />
     <h2 v-if="Accounts">{{ lang === 'fr' ? 'Profil invité sur cet appareil' : 'Guest profile on this device' }}</h2>
-    <Editor :lang :large :reduced />
+    <Editor :lang :large :reduced :chassis="session.look.chassis" />
   </div>
 </template>
 

@@ -33,7 +33,7 @@ export function useWardrobe(access: Readonly<Ref<Access>>) {
       const before = worn
       worn = look
       // A new language or text size redraws her as she is.
-      if (change === 'open' || !before) return dress()
+      if (!before || (change === 'open' && before.chassis === look.chassis)) return dress()
       trying.value = undefined
       dress(change === 'save' ? 'twirl' : reactionTo(before, look))
     },

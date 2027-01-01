@@ -3,15 +3,17 @@ import { computed } from 'vue'
 import type { Lang } from '../types'
 import { channels } from '../sound/mixer'
 import { useSpeaker } from '../sound/speaker'
+import { bodyOf, robots, type Chassis } from '../bot-ui/chassis'
 
-const props = defineProps<{ lang: Lang }>()
+const props = defineProps<{ lang: Lang; chassis?: Chassis }>()
 const speaker = useSpeaker()
+const voice = computed(() => robots[bodyOf(props.chassis)].name)
 const t = computed(() => props.lang === 'fr' ? {
-  voice: 'Voix de Pip', impacts: 'Chocs', gates: 'Points de contrôle et arrivée',
+  voice: 'Voix de ' + voice.value, impacts: 'Chocs', gates: 'Points de contrôle et arrivée',
   engine: 'Moteur en mode Suivre', cave: 'Ambiance de la grotte',
   visit: 'Le bouton Son vaut pour tout le jeu, atelier compris. Ce navigateur retient votre choix et vos volumes s’il autorise la sauvegarde.',
 } : {
-  voice: 'Pip’s voice', impacts: 'Impacts', gates: 'Checkpoints and finish',
+  voice: voice.value + '’s voice', impacts: 'Impacts', gates: 'Checkpoints and finish',
   engine: 'Engine in Follow view', cave: 'Cave ambience',
   visit: 'The Sound button covers the whole game, including the Workshop. This browser remembers your choice and your volumes if it allows saves.',
 })

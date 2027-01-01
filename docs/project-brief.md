@@ -89,18 +89,16 @@ Players can train several types of drone, try different styles of randomly gener
 
 ### Launch roster
 
-**Not built, and it has to be redesigned.** The table is from 29 December 2026, when a drone had two engines and could turn. Since then, Pip has [four jets and doesn't turn](#flight-and-collision-rules), and she is the only drone.
+Every bot uses four jets, the same sensors, a 1.25-unit contact radius and 100 HP. All four bodies are free in local training. The body determines handling. Outfits change appearance alone.
 
-Use a common sensor interface. Give each chassis distinct handling. Keep visual customisation separate from performance.
-
-| Drone | Strength | Trade-off |
+| Flight body | Strength | Trade-off |
 | --- | --- | --- |
-| Scout | A narrow frame fits through tight gaps. | A short distance between engines gives less turning leverage. |
-| Racer | High thrust gives rapid acceleration. | Greater rotational inertia makes it slower to change pitch. |
-| Acrobat | Widely spaced engines give fast turns. | The wide frame leaves less room for error in tight passages. |
-| Trainer | Moderate thrust and angular damping make it easier to stabilise. | Damping slows aggressive turns. |
+| Pip, Trainer | Balanced thrust, response and protection. Pip is the default. | Other bodies specialise in a particular skill. |
+| Miso, Scout | The rover suspension softens hits. | Weaker jets take longer to build speed. |
+| Zip, Racer | Large turbines give the strongest sustained push. | Jet power takes longer to follow a change of command. |
+| Luma, Acrobat | Four articulated wings respond quickly to a change in direction. | The light frame takes more damage. |
 
-All four launch drones have 100 HP, identical sensor interfaces, and equal access. Players personalise appearance while chassis physics remain fixed. Later additions are Titan, a heavy chassis that resists external forces, and Wasp, an extremely agile drone that is hard to stabilise. Test completion rates and times across different terrain styles before fixing the handling values. Compare pilots under equal training budgets. Check for a single drone that wins across every style.
+Players can switch bodies between levels without erasing their pilot population. Resuming a level keeps its recorded body. The [motion rules](../engine/experiment/README.md#flight-bodies) give the values for each body. Test completion rates and times across different terrain styles with equal budgets before choosing competitive rules. The closed official runner still uses the reference body. Titan and Wasp remain future ideas.
 
 ### Launch training styles
 
@@ -152,7 +150,7 @@ The clearest demonstration of progress would put an early pilot, an intermediate
 
 Launch stationary from a platform. Pass every checkpoint in order and cross the finish within the course time limit with positive HP. Backward flight is allowed. Fuel is unlimited and automatic stabilisation is off. There are no respawns. Manual sandbox flight and Human vs AI races aren't built. If they come, they use practice terrain only.
 
-**30 December 2026.** Pip has four jets: up, down, left, and right, each with variable power. The replay shows a puff at each working jet. She doesn't rotate, and her left jet can fly her backwards. The [first design](implementation-baseline.md#flight-model) had gravity, and two thrusters that could turn the drone.
+**30 December 2026.** Pip has four jets: up, down, left, and right, each with variable power. The replay shows a puff at each working jet. She doesn't rotate, and her left jet can fly her backwards. The [first design](implementation-baseline.md#flight-model) had gravity, and two thrusters that could turn the drone. Every body in the [launch roster](#launch-roster) uses Pip’s four controls.
 
 **30 December 2026.** Pip's memory grows from 16 to 32 cells, to leave room for harder caves. Every bot starts again with a fresh brain.
 
@@ -325,7 +323,7 @@ The [player guides](training/README.md) were written from the source of this ver
 - Leave space for player personalization: palettes, expressive faces, decals, hats, scarves and decorative accessories. Preserve the signature silhouettes so character types remain distinguishable after customization.
 - Give guests the starter looks only. Once accounts and rewards exist, signed-in players can earn more through [server-confirmed rewards](#what-can-unlock-a-reward). Every reward stays cosmetic.
 - Plan a reusable Blender character rig for expressive facial gestures, ears and cartoon limbs, squash-and-stretch and cosmetic accessory attachment. Preserve editable artist source and reusable visual animations. This is a purely decorative animation requirement, not a physical or flight-control model.
-- Pip's [flight reactions](training/pip-reactions.md) are a first step. Her ears, scarf, paws, and face move in code on her existing model. The Blender rig and the wider roster remain in the backlog.
+- The [flight reactions](training/pip-reactions.md) and Workshop gestures run in code. The rover rocks on its suspension, the racing turbines spin and the four wings open and close. A shared screen shows the same emotions on every body.
 - Treat the remaining items as a future visual-art backlog. Schedule implementation when the visual asset workflow is ready; avoid interrupting the current teaser and interface work.
 
 ## Guest play and free accounts (approved backlog)

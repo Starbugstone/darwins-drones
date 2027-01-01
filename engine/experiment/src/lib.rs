@@ -29,6 +29,8 @@ use showcase::{spread, Live, Shown};
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Config {
+    #[serde(default)]
+    chassis: game::Chassis,
     #[serde(default = "default_population")]
     population: usize,
     generations: usize,
@@ -63,6 +65,9 @@ fn plan_object(bytes: &[u8]) -> Result<Value, String> {
     let input: Value = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
     if !input.is_object() {
         return Err("plan must be an object".into());
+    }
+    if input.get("chassis").is_some_and(|v| !v.is_string()) {
+        return Err("chassis must be a name".into());
     }
     if let Some(route) = input.get("route") {
         game::PlanRoute::check_shape(route)?;
@@ -171,19 +176,21 @@ fn flyer<'a>(
 ) -> impl FnMut(&Network, u32, &str, Recording<'_>) -> game::Trial + 'a {
     let sections = config.sections.clone();
     let route = config.route.clone();
+    let chassis = config.chassis;
     move |network, seed, style, record| {
+        let craft = game::Craft { network, chassis };
         let sections = sections.as_deref();
         match &route {
             Some(game::PlanRoute::Screens(route)) => {
-                game::trial_route(network, seed, style, record, sections, route)
+                game::trial_route(craft, seed, style, record, sections, route)
             }
             Some(game::PlanRoute::Rooms(plan)) => {
                 let level = levels
                     .entry(seed)
                     .or_insert_with(|| game::Level::build(style, plan, seed));
-                game::play_level(network, level, record)
+                game::play_level(craft, level, record)
             }
-            None => game::trial_planned(network, seed, style, record, sections),
+            None => game::trial_planned(craft, seed, style, record, sections),
         }
     }
 }

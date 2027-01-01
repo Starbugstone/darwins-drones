@@ -5,6 +5,7 @@ import { defaultConfig, defaultVisible, examAhead, type Config, type Pace, type 
 import * as storage from './bot-store'
 import { botName, compact, createMemory, newBotId, nextPlan, plainConfig, screensFor, type MemoryView, type Storage } from './bot-ui/memory'
 import { namedLook, sameAppearance } from './bot-ui/look'
+import { bodyOf, robots, type Chassis } from './bot-ui/chassis'
 import { newSeed, normalizePlan } from './setup/course'
 import { createBrainSource } from './brain-data/source'
 import type { Look } from './guest'
@@ -187,12 +188,22 @@ export const useSession = defineStore('session', () => {
     library.write({ ...bot, name: next, look: namedLook(next, bot.look) })
   }
 
-  function applyLook(accepted: Look) {
-    if (!available.value || sameAppearance(look.value, accepted)) return
+  function wear(next: Look) {
+    if (!available.value || sameAppearance(look.value, next)) return
     const bot = library.current()
-    const next = namedLook(name.value, accepted)
     if (bot) library.write({ ...bot, look: next })
     else draftLook.value = next
+  }
+
+  function applyLook(accepted: Look) {
+    wear(namedLook(name.value, { ...accepted, chassis: look.value.chassis }))
+  }
+
+  function chooseChassis(id: Chassis) {
+    if (active.value || !available.value || bodyOf(id) !== id || bodyOf(look.value.chassis) === id) return
+    const previous = robots[bodyOf(look.value.chassis)]
+    if (!memory.value.selected && draftName.value === previous.name) draftName.value = robots[id].name
+    wear({ ...look.value, chassis: id })
   }
 
   function finish(state: Phase, message = '') {
@@ -246,6 +257,11 @@ export const useSession = defineStore('session', () => {
       const label = name.value
       // Detach the plan before the slot check yields to another UI event.
       const level = recovery ? plainConfig(recovery.config) : normalizePlan(nextPlan(settings), maxScreens.value)
+      if (!recovery) {
+        const body = bodyOf(look.value.chassis)
+        if (body === 'pip') delete level.chassis
+        else level.chassis = body
+      }
       const count = settings.visible ?? defaultVisible
       if (guestSlot.value && !guestSlot.value.memoryOnly) {
         if (!await library.admit(id, label) || token !== revision) return
@@ -351,6 +367,6 @@ export const useSession = defineStore('session', () => {
     retrySave: () => { if (!incompatibleSave.value) return library.retrySave() },
     available, canStart, incompatibleSave, origin, checkpointMissed,
     brainCheckpoint: brain.checkpoint, inspectChampion: brain.inspect, measureChanges: brain.measureChanges,
-    start, pace, setPace, setVisible, pause, resume, cancel, look, applyLook,
+    start, pace, setPace, setVisible, pause, resume, cancel, look, applyLook, chooseChassis,
   }
 })

@@ -33,6 +33,7 @@ export function checkSaveRules(bytes, scrolling, label, child, expected = curren
   assert.equal(rules?.generator, scrolling ? 4 : 3, label + ' generator version')
   assert.equal(rules?.rewards, expected.rewards, label + ' rewards version')
   assert.equal(rules?.motion, expected.motion, label + ' motion version')
+  assert.equal(header.chassis, expected.chassis, label + ' saved body')
   if (child) {
     assert(header.continued === true && header.generation === child.generation, label + ' continued generation')
     assert(header.preset === child.preset, label + ' continued preset')

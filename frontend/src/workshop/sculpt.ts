@@ -1,3 +1,4 @@
+import type { Chassis } from '../bot-ui/chassis'
 import { angles, clay, cross, oval, plus, through, unit, type Clay, type Paint, type Parts, type Placement, type Point } from './clay'
 
 // Pip in the round. The front follows arcade-source/pip/pip.py section by
@@ -11,7 +12,7 @@ export const paint = (finish: Fixed['finish'], color: number | Fixed['ramp'], gl
 
 export const sun = coat('body'), honey = coat('honey'), copper = coat('copper'), custard = coat('custard')
 const petal = paint('satin', [[0, 0xe0363a], [.65, 0xff7355], [1, 0xffb877]])
-const midnight = paint('glass', [[0, 0x5041a1], [.42, 0x141545], [.68, 0x180f47], [1, 0x6851b4]], .1)
+export const midnight = paint('glass', [[0, 0x5041a1], [.42, 0x141545], [.68, 0x180f47], [1, 0x6851b4]], .1)
 export const plum = paint('satin', 0x190c37)
 export const ice = paint('gloss', [[0, 0x17abff], [.58, 0x35ffff], [1, 0xa5ffff]], .95)
 const shine = paint('gloss', 0xf9ffff, 1.1)
@@ -26,8 +27,8 @@ const stripe = paint('satin', 0xffad69)
 export const gold = paint('gold', [[0, 0xf08a0a], [.6, 0xffb31c], [1, 0xffe05c]], .05)
 export const butter = paint('gold', 0xffe349, .08)
 const glint = paint('gloss', 0xfff9d6, .5)
-const lilac = paint('gloss', 0x9ea5ff, .32)
-const gleam = paint('gloss', 0xffeda6, .32)
+export const lilac = paint('gloss', 0x9ea5ff, .32)
+export const gleam = paint('gloss', 0xffeda6, .32)
 const blackberry = paint('satin', [[0, 0x28115f], [.34, 0x302475], [.77, 0x5543aa], [1, 0x6e66ff]], .06)
 const ocean = paint('gloss', 0x079be8, .55)
 const mint = paint('gloss', 0x2afaff, 1)
@@ -44,13 +45,15 @@ const at = {
   browL: [-.87, -1.7, .66], browR: [.87, -1.7, .66],
   cheekL: [-1.26, -1.7, -.5], cheekR: [1.26, -1.7, -.5],
   smile: [0, -1.78, -.44], laugh: [0, -1.78, -.42], wow: [0, -1.78, -.46], hum: [0, -1.78, -.46],
+  aerial: [1.57, .14, 1.53],
+  wingL: [-1.23, .65, -.72], wingR: [1.23, .65, -.72],
   pawL: [-2.36, -.55, -2.6], pawR: [2.36, -.55, -2.6],
   ringL: [-2.36, -.55, -1.88], ringR: [2.36, -.55, -1.88],
 } satisfies Record<string, Point>
 export type Joint = keyof typeof at
 
 const parents: Partial<Record<Joint, Joint>> = {
-  ringB: 'body', tail: 'body', pin: 'wrap', flutter: 'wrap', curl: 'wrap', ringL: 'pawL', ringR: 'pawR',
+  aerial: 'head', ringB: 'body', tail: 'body', pin: 'wrap', flutter: 'wrap', curl: 'wrap', ringL: 'pawL', ringR: 'pawR',
 }
 for (const joint of Object.keys(at) as Joint[]) {
   if (/^(ear|eye|aura|star|arc|brow|cheek)|^(hat|smile|laugh|wow|hum)$/.test(joint)) parents[joint] = 'head'
@@ -68,7 +71,7 @@ export interface Piece { joint: Joint; parts: Parts; /** Bends along its length 
 export const origins = { head: [0, 0, .04], body: at.body, wrap: at.wrap } satisfies Record<string, Point>
 export const pivot = (joint: Joint, from: Point) => at[joint].map((v, i) => v - from[i])
 
-const faceY = (x: number, z: number) =>
+export const faceY = (x: number, z: number) =>
   -1.8 + .34 * (Math.abs(x / 1.885) ** 2.5 + Math.abs((z + .125) / 1.16) ** 2.5) ** .8
 const onFace = (x: number, z: number, offset = 0): Point => [x, faceY(x, z) - offset, z]
 
@@ -79,7 +82,7 @@ export function faceSlope(joint: Joint, dx: number, dy: number) {
 }
 
 interface Feature { roll?: number; depth?: number; offset?: number; power?: number }
-function feature(c: Clay, x: number, z: number, rx: number, rz: number, p: Paint, o: Feature = {}) {
+export function feature(c: Clay, x: number, z: number, rx: number, rz: number, p: Paint, o: Feature = {}) {
   const { roll = 0, depth = .053, offset = 0, power = 2 } = o
   const cos = Math.cos(roll * Math.PI / 180), sin = Math.sin(roll * Math.PI / 180)
   c.patch(angles(36).map(a => oval(a, power)),
@@ -107,7 +110,7 @@ export function star(c: Clay, radius: number, place: Placement | Placement[]) {
 }
 
 /** Turned like a sweet on a lathe, from its lowest band to the top. */
-function turnedShape(c: Clay, sections: [z: number, r: number, p: Paint][], n: number, place: Placement | Placement[] = []) {
+export function turnedShape(c: Clay, sections: [z: number, r: number, p: Paint][], n: number, place: Placement | Placement[] = []) {
   c.weave(sections.map(([z, r]) => angles(n).map(a => [r * Math.cos(a), r * Math.sin(a), z])),
     sections.slice(0, -1).map(section => section[2]), { refine: 2, place })
 }
@@ -123,7 +126,8 @@ function halo(c: Clay, radius: number, weight: number, place: Placement[]) {
 }
 
 // Half width, half height, middle height, depth and cheek fullness.
-const shell: [rx: number, rz: number, h: number, y: number, full: number, p: Paint][] = [
+export type Section = [rx: number, rz: number, h: number, y: number, full: number, p: Paint]
+const shell: Section[] = [
   [1.90, 1.17, -.125, -1.429, 0, plum], [1.92, 1.19, -.125, -1.416, 0, copper], [1.95, 1.22, -.125, -1.458, 0, honey],
   [1.98, 1.25, -.125, -1.477, 0, sun], [2.04, 1.31, -.12, -1.479, 0, sun], [2.15, 1.43, -.08, -1.407, .01, sun],
   [2.27, 1.58, -.02, -1.22, .028, sun], [2.36, 1.67, .005, -.92, .048, sun], [2.405, 1.725, .02, -.53, .052, sun],
@@ -131,49 +135,70 @@ const shell: [rx: number, rz: number, h: number, y: number, full: number, p: Pai
   [1.92, 1.41, .07, 1.3, .035, sun], [1.41, 1.05, .08, 1.57, .025, sun], [.8, .61, .09, 1.72, .01, sun],
   [.18, .16, .09, 1.78, 0, sun], [.04, .04, .09, 1.78, 0, sun],
 ]
-// The smoothed surface passes through these rows, not the drawn ones.
-const skin = shell.slice(4).map((row, i, rows) => {
-  const a = rows[Math.max(0, i - 1)], b = rows[Math.min(rows.length - 1, i + 1)]
-  return [0, 1, 2, 3, 4].map(k => ((a[k] as number) + 4 * (row[k] as number) + (b[k] as number)) / 6)
-})
+/** Fit straps, ribbons and leaves to the particular cross sections of a
+ * chassis, including the taper of the cockpit and the corners of the rover. */
+export function surfaceOf(sections: Section[], power: number) {
+  // The smoothed surface passes through these rows, not the drawn ones.
+  const skin = sections.map((row, i, rows) => {
+    const a = rows[Math.max(0, i - 1)], b = rows[Math.min(rows.length - 1, i + 1)]
+    return [0, 1, 2, 3, 4].map(k => ((a[k] as number) + 4 * (row[k] as number) + (b[k] as number)) / 6)
+  })
 
-function inHead(x: number, y: number, z: number) {
-  let i = 0
-  while (i < skin.length && skin[i][3] < y) i++
-  if (!i || i === skin.length) return false
-  const a = skin[i - 1], b = skin[i]
-  const f = (y - a[3]) / (b[3] - a[3])
-  const v = (z - a[2] - f * (b[2] - a[2])) / (a[1] + f * (b[1] - a[1]))
-  const width = (a[0] + f * (b[0] - a[0])) * (1 - (a[4] + f * (b[4] - a[4])) * v)
-  return Math.abs(x / width) ** 2.5 + Math.abs(v) ** 2.5 < 1
+  function inHead(x: number, y: number, z: number) {
+    let i = 0
+    while (i < skin.length && skin[i][3] < y) i++
+    if (!i || i === skin.length) return false
+    const a = skin[i - 1], b = skin[i]
+    const f = (y - a[3]) / (b[3] - a[3])
+    const v = (z - a[2] - f * (b[2] - a[2])) / (a[1] + f * (b[1] - a[1]))
+    const width = (a[0] + f * (b[0] - a[0])) * (1 - (a[4] + f * (b[4] - a[4])) * v)
+    return Math.abs(x / width) ** power + Math.abs(v) ** power < 1
+  }
+
+  /** The point on the head's shell seen from inside in one direction. */
+  function onHead(direction: Point, from: Point = [0, 0, 0]): Point {
+    const d = unit(direction)
+    let near = 0, far = 4.5
+    for (let i = 0; i < 24; i++) {
+      const t = (near + far) / 2
+      if (inHead(from[0] + d[0] * t, from[1] + d[1] * t, from[2] + d[2] * t)) near = t
+      else far = t
+    }
+    return plus(from, d, near)
+  }
+
+  function outward(direction: Point, from: Point = [0, 0, 0]) {
+    const d = unit(direction)
+    const side = unit(cross(Math.abs(d[2]) > .8 ? [0, 1, 0] : [0, 0, 1], d)), up = cross(d, side)
+    const e = .04
+    const span = (axis: Point) => plus(onHead(plus(d, axis, e), from), onHead(plus(d, axis, -e), from), -1)
+    return unit(cross(span(side), span(up)))
+  }
+
+  /** A level path around the head that rises by `slope` towards the back. */
+  function around(theta: number, height: number, slope: number) {
+    const ray: Point = [Math.cos(theta), Math.sin(theta), 0]
+    let z = height, spot: Point = [0, 0, height]
+    for (let i = 0; i < 6; i++) {
+      spot = onHead(ray, [0, 0, z])
+      z = height + slope * spot[1]
+    }
+    return { spot, normal: outward(ray, [0, 0, z]) }
+  }
+
+  return { onHead, outward, around, inHead, front: skin[0][3] }
 }
+
+export const pipShell = surfaceOf(shell.slice(4), 2.5)
+const { outward } = pipShell
+export const { onHead } = pipShell
 
 const [, neckY, neckZ] = pivot('head', origins.head)
 /** Whether a spot, in Three's axes from her head's joint, is inside her head or
  * close to it. The visor bulges out in front of the shell. */
 export function nearHead(x: number, up: number, front: number) {
   const [a, y, z] = [x, neckY - front, neckZ + up].map(v => v / 1.07)
-  return y < skin[0][3] ? faceY(a, z) < y : inHead(a, y, z)
-}
-
-/** The point on the head's shell seen from inside in one direction. */
-export function onHead(direction: Point, from: Point = [0, 0, 0]): Point {
-  const d = unit(direction)
-  let near = 0, far = 4.5
-  for (let i = 0; i < 24; i++) {
-    const t = (near + far) / 2
-    if (inHead(from[0] + d[0] * t, from[1] + d[1] * t, from[2] + d[2] * t)) near = t
-    else far = t
-  }
-  return plus(from, d, near)
-}
-
-export function outward(direction: Point, from: Point = [0, 0, 0]) {
-  const d = unit(direction)
-  const side = unit(cross(Math.abs(d[2]) > .8 ? [0, 1, 0] : [0, 0, 1], d)), up = cross(d, side)
-  const e = .04
-  const span = (axis: Point) => plus(onHead(plus(d, axis, e), from), onHead(plus(d, axis, -e), from), -1)
-  return unit(cross(span(side), span(up)))
+  return y < pipShell.front ? faceY(a, z) < y : pipShell.inHead(a, y, z)
 }
 
 /** Lays an embossed motif over the shell. (u, v) reads right and up from outside. */
@@ -181,17 +206,6 @@ function decal(c: Clay, direction: Point, curve: Point[], layers: Parameters<Cla
   const d = unit(direction), middle = onHead(d), out = outward(d)
   const side = unit(cross(Math.abs(d[2]) > .8 ? [0, 1, 0] : [0, 0, 1], d)), up = cross(d, side)
   c.patch(curve, (u, v, depth) => plus(onHead(plus(plus(middle, side, u + u0), up, v + v0)), out, depth), layers)
-}
-
-/** A level path around the head that rises by `slope` towards the back. */
-export function around(theta: number, height: number, slope: number) {
-  const ray: Point = [Math.cos(theta), Math.sin(theta), 0]
-  let z = height, spot: Point = [0, 0, height]
-  for (let i = 0; i < 6; i++) {
-    spot = onHead(ray, [0, 0, z])
-    z = height + slope * spot[1]
-  }
-  return { spot, normal: outward(ray, [0, 0, z]) }
 }
 
 type EarKey = Point
@@ -207,7 +221,8 @@ const flop: EarKey[] = [
   [3.161, -.24, 1.615, -.018, -.025, .04],
 ]
 
-function ear(joint: 'earL' | 'earR', keys: EarKey[]): Piece {
+export function pipEar(joint: 'earL' | 'earR'): Piece {
+  const keys = joint === 'earL' ? hiccup : flop
   const c = clay(pivot(joint, origins.head))
   const point = (a: number, t: number, d = 0) => {
     const [x, y, z, u, v, r] = through(keys, t)
@@ -239,7 +254,7 @@ function mouthPiece(joint: 'smile' | 'laugh', wide: number, deep: number, curl: 
   return { joint, parts: c.parts }
 }
 
-function face(): Piece[] {
+export function sharedParts(): Piece[] {
   const pieces: Piece[] = []
   const on = (joint: Joint, shape: (c: Clay, x: number, z: number) => void) => {
     const [x, , z] = pivot(joint, origins.head)
@@ -278,7 +293,7 @@ function face(): Piece[] {
   return [...pieces, mouthPiece('smile', .398, .24, .137), mouthPiece('laugh', .5, .38, .1)]
 }
 
-function head(): Piece {
+export function pipHead(): Piece {
   const c = clay(pivot('head', origins.head))
   const outline = angles(72).map(a => oval(a, 2.5))
   const glass = [.012, .12, .23, .35, .45, .55, .65, .75, .85, .91, .96, .987, 1]
@@ -327,7 +342,7 @@ function head(): Piece {
   return { joint: 'head', parts: c.parts }
 }
 
-function torso(): Piece[] {
+export function pipTorso(): Piece[] {
   const c = clay()
   turnedShape(c, [
     [-.814, .04, frost], [-.791, .296, mint], [-.74, .478, ocean], [-.695, .547, blackberry], [-.654, .676, blackberry],
@@ -344,15 +359,10 @@ function torso(): Piece[] {
   halo(ring, .613, .054, [])
   sparkle(ring, .164, { at: [-.159, -.6, -.02], turn: [6, 6, 7] })
 
-  // Round the back, a bobtail in the colour of her ear trim.
-  const tail = clay(pivot('tail', origins.body))
-  tail.bean([0, 1.2, .03], [.33, .27, .32], custard)
-  for (const a of angles(7)) tail.bean([.2 * Math.cos(a), 1.23 + .05 * Math.cos(3 * a), .03 + .2 * Math.sin(a)], [.17, .19, .17], custard)
-  tail.bean([0, 1.4, .06], [.17, .13, .16], custard)
-  return [{ joint: 'body', parts: c.parts }, { joint: 'ringB', parts: ring.parts }, { joint: 'tail', parts: tail.parts }]
+  return [{ joint: 'body', parts: c.parts }, { joint: 'ringB', parts: ring.parts }]
 }
 
-function paw(side: -1 | 1): Piece[] {
+export function pipPaw(side: -1 | 1): Piece[] {
   const c = clay()
   const pod: Placement = { turn: [6, 0, -side * 9] }
   turnedShape(c, [
@@ -375,12 +385,6 @@ function paw(side: -1 | 1): Piece[] {
   ]
 }
 
-/** Everything the player can't take off, one part at a time. */
-export const sculptors: (() => Piece[])[] = [
-  () => [head()], () => [ear('earL', hiccup)], () => [ear('earR', flop)], face, torso, () => paw(-1), () => paw(1),
-]
-export const sculptPip = () => sculptors.flatMap(sculpt => sculpt())
-
 // Middle of the ribbon, then half its width, half its thickness and its twist.
 // Both tails leave the knot low, pass under the back of her head and only
 // rise once they are behind it.
@@ -395,6 +399,20 @@ const curl: TailKey[] = [
   [1.68, 2.42, -.2, .3, .1, .09], [2.06, 2.6, .02, .28, .09, .11], [2.38, 2.63, .01, .2, .08, .09],
   [2.62, 2.58, .11, .12, .06, .05], [2.86, 2.5, .35, .03, .02, .01],
 ]
+
+// Thread the ends between Zip's exhausts and behind Luma's wing roots.
+// A knot and both loose ends still move independently on all four bodies.
+const tucked = [
+  [[.76, .97, -.08, .2, .1, 0], [.72, 1.36, -.12, .261, .105, -.14], [.55, 1.915, -.34, .334, .104, -.02],
+    [.48, 2.364, -.29, .346, .089, .1], [.64, 2.711, -.042, .283, .085, .06], [1.035, 2.945, .148, .206, .073, -.06],
+    [1.317, 3.065, .541, .03, .03, -.025]],
+  [[.76, .97, -.18, .18, .09, 0], [.59, 1.379, -.362, .197, .085, .085], [.37, 1.881, -.655, .258, .09, .12],
+    [.29, 2.236, -.77, .248, .088, .09], [.43, 2.554, -.691, .21, .08, .048],
+    [.667, 2.846, -.472, .143, .075, -.047], [.826, 2.943, -.199, .034, .032, -.01]],
+]
+function ends(body: Chassis) {
+  return body === 'racer' || body === 'acrobat' ? tucked : [flutter, curl]
+}
 
 function ribbon(joint: 'flutter' | 'curl', keys: TailKey[], colour: (t: number) => Paint, end?: Paint): Piece {
   const c = clay(pivot(joint, origins.wrap))
@@ -425,25 +443,56 @@ export function collar(c: Clay, sections: [z: number, rx: number, ry: number][],
   })), p, { refine: ribs ? 1 : 2 })
 }
 
-function pin(): Piece {
+export function pin(badge = 'star'): Piece {
   const c = clay()
-  star(c, .54, { turn: [2, -8, 16] })
-  c.bean([-.2, -.12, .17], [.068, .026, .03], glint, [-12, 14, -13])
+  const place: Placement = { turn: [2, -8, 16] }
+  const outline = badge === 'heart' ? angles(40).map(a => [-.46 * Math.sin(a) ** 3,
+    .026 * (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a) + 1)])
+    : badge === 'gem' ? [[-.28, .34], [-.48, .09], [0, -.45], [.48, .09], [.28, .34]]
+    : badge === 'bolt' ? [[-.08, .5], [-.36, -.08], [-.08, -.08], [-.26, -.52], [.38, .11], [.09, .11], [.32, .5]] : undefined
+  if (outline) {
+    const enamel = badge === 'heart' ? pink : badge === 'gem' ? ice : gold
+    c.patch(outline, (u, v, d) => [u, -d, v], [
+      [1, -.17, plum], [1.05, -.06, gold], [1.04, .02, gold], [.98, .075, butter],
+      [.87, .082, butter], [.8, .075, enamel], [.71, .105, enamel], [.15, .16, enamel],
+    ], { place, round: badge === 'heart' ? 1 : 0 })
+    sparkle(c, .093, [{ at: [badge === 'bolt' ? .06 : -.19, -.145, .15] }, place])
+  } else {
+    star(c, .54, place)
+    c.bean([-.2, -.12, .17], [.068, .026, .03], glint, [-12, 14, -13])
+  }
   return { joint: 'pin', parts: c.parts }
 }
 
-/** Her own raspberry scarf, part of every starter look. */
-export function ownScarf(): Piece[] {
+const scarves: Record<string, [Paint, Paint, Paint]> = {
+  raspberry: [raspberry, berry, stripe],
+  clover: [paint('satin', [[0, 0x134958], [.5, 0x069676], [1, 0x4defa6]]), paint('satin', 0x007e69), paint('satin', 0xceff89)],
+  violet: [paint('satin', [[0, 0x441478], [.5, 0x8744ed], [1, 0xc28bff]]), paint('satin', 0x6527ae), paint('satin', 0xffc7ea)],
+  honey: [paint('satin', [[0, 0xba4200], [.45, 0xff9a0a], [1, 0xffe235]]), paint('satin', 0xe8750d), paint('satin', 0xfffcd4)],
+}
+
+// Miso's padded bumper is deeper than the collar. Tie the tails on the
+// outside of the case so the knot stays visible as the suspension moves.
+function knot(c: Clay, body: Chassis, fabric: Paint, knit = false) {
+  const at = body === 'scout' ? [.76, 1.423, -.045] : knit ? [.78, .95, -.2] : [.76, .92, -.18]
+  c.bean(at, knit ? [.43, .39, .37] : [.42, .38, .36], fabric, [10, 8, -40])
+}
+
+/** Free scarves share the same two overlapping folds and contrasting stripes. */
+export function ownScarf(name = 'raspberry', body: Chassis = 'pip'): Piece[] {
+  const [long, short] = ends(body)
+  const [fabric, shadow, trim] = Object.hasOwn(scarves, name) ? scarves[name] : scarves.raspberry
   const c = clay()
-  collar(c, [[-.407, .69, .66], [-.401, .94, .893], [-.331, 1.097, 1.014], [-.215, 1.155, 1.068], [-.073, 1.17, 1.124], [.123, 1.13, 1.06], [.163, .78, .68]], berry, .09, 1.7)
-  collar(c, [[-.217, .813, .865], [-.176, 1.052, 1.124], [-.095, 1.153, 1.188], [.066, 1.21, 1.239], [.228, 1.167, 1.184], [.306, 1.06, 1.056], [.361, .807, .738]], raspberry, -.032, -.12)
-  c.bean([.76, .92, -.18], [.42, .38, .36], raspberry, [10, 8, -40])
-  const striped = (base: Paint) => (t: number) => (t > .7375 && t < .7875) || (t > .825 && t < .85) ? stripe : base
-  return [{ joint: 'wrap', parts: c.parts }, pin(), ribbon('flutter', flutter, striped(raspberry)), ribbon('curl', curl, striped(berry))]
+  collar(c, [[-.407, .69, .66], [-.401, .94, .893], [-.331, 1.097, 1.014], [-.215, 1.155, 1.068], [-.073, 1.17, 1.124], [.123, 1.13, 1.06], [.163, .78, .68]], shadow, .09, 1.7)
+  collar(c, [[-.217, .813, .865], [-.176, 1.052, 1.124], [-.095, 1.153, 1.188], [.066, 1.21, 1.239], [.228, 1.167, 1.184], [.306, 1.06, 1.056], [.361, .807, .738]], fabric, -.032, -.12)
+  knot(c, body, fabric)
+  const striped = (base: Paint) => (t: number) => (t > .7375 && t < .7875) || (t > .825 && t < .85) ? trim : base
+  return [{ joint: 'wrap', parts: c.parts }, ribbon('flutter', long, striped(fabric)), ribbon('curl', short, striped(shadow))]
 }
 
 /** The locked reward. Blue ribbed knit with cyan and cream bands, and a pompom on each end. */
-export function knitScarf(): Piece[] {
+export function knitScarf(body: Chassis = 'pip'): Piece[] {
+  const [long, short] = ends(body)
   const navy = paint('satin', [[0, 0x15215f], [1, 0x35509f]]), cyan = paint('satin', [[0, 0x1596c4], [1, 0x5fe4ee]], .08)
   const cream = paint('satin', [[0, 0xe6cfa8], [1, 0xfff6df]], .04)
   const c = clay()
@@ -451,7 +500,7 @@ export function knitScarf(): Piece[] {
     [navy, navy, cyan, cyan, navy, navy], .07, 1.7, 36)
   collar(c, [[-.12, .84, .88], [-.09, 1.08, 1.13], [0, 1.2, 1.23], [.12, 1.27, 1.29], [.24, 1.24, 1.25], [.34, 1.1, 1.1], [.38, .82, .76]],
     [navy, navy, cream, cream, navy, navy], -.03, -.12, 36)
-  c.bean([.78, .95, -.2], [.43, .39, .37], navy, [10, 8, -40])
+  knot(c, body, navy, true)
   const stripes = (t: number) => [navy, cyan, navy, cream][Math.floor(t * 11) % 4]
-  return [{ joint: 'wrap', parts: c.parts }, pin(), ribbon('flutter', flutter, stripes, cream), ribbon('curl', curl, stripes, cream)]
+  return [{ joint: 'wrap', parts: c.parts }, ribbon('flutter', long, stripes, cream), ribbon('curl', short, stripes, cream)]
 }

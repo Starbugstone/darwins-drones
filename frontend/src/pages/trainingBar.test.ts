@@ -48,7 +48,8 @@ it('moves the bar exactly when the editor puts its form beside Pip and holds her
   expect(beside).toHaveLength(1)
   expect(found(host, /@container dw-studio \(width >= ([\d.]+em)\)/g)).toEqual(beside)
 
-  const held = found(editor, /@media \(height < ([\d.]+em)\) \{\s*& \.dw-plate, & \.dw-display \{ position: static; \}/g)
+  // Both scroll away in a short window. The caption still anchors the button that restores the big picture.
+  const held = found(editor, /@media \(height < ([\d.]+em)\) \{\s*& \.dw-plate \{ position: relative; \}\s*& \.dw-display \{ position: static; \}/g)
   expect(held).toHaveLength(1)
   expect(found(host, /@media \(height >= ([\d.]+em)\)/g)).toEqual(held)
 

@@ -1,6 +1,7 @@
 import type { InjectionKey, Ref } from 'vue'
 import type { Look } from '../guest'
 import { drawPortrait } from '../stage/pipPortrait'
+import { appearanceKey } from '../bot-ui/look'
 import type { PipMood, PipPerformance } from '../stage/reaction'
 import type { Cave, Flight, Point } from './lesson'
 
@@ -15,14 +16,16 @@ export const ink = {
 }
 
 const faces = new Map<string, HTMLCanvasElement>()
+let worn = ''
 export function face(context: CanvasRenderingContext2D, look: Look, mood: PipMood, x: number, y: number, size: number) {
-  const key = [look.palette, look.expression, look.accessory, mood].join()
-  let image = faces.get(key)
+  const style = appearanceKey(look)
+  if (style !== worn) { faces.clear(); worn = style }
+  let image = faces.get(mood)
   if (!image) {
     image = document.createElement('canvas')
     image.width = image.height = 192
     drawPortrait(image, look, still(mood))
-    faces.set(key, image)
+    faces.set(mood, image)
   }
   context.drawImage(image, x - size / 2, y - size * .52, size, size)
 }

@@ -101,7 +101,9 @@ export function createFinishes() {
         }\n` + shader.fragmentShader
         .replace('#include <color_fragment>', `#include <color_fragment>
           float washed = smoothstep(-.32, .32, wash - vHeight);
-          vec3 tint = mix(paintAt(0), paintAt(${tints}), washed);
+          // A finished coat is independent of the last palette, even after rounding.
+          vec3 tint = paintAt(${tints});
+          if (washed < 1.0) tint = mix(paintAt(0), tint, washed);
           diffuseColor.rgb *= tint;`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
           float crest = 1.0 - abs(2.0 * washed - 1.0);

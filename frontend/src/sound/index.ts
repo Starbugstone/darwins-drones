@@ -1,20 +1,24 @@
 import { computed, watch } from 'vue'
 import { channels, createMixer, type Cue, type Sign } from './mixer'
 import { useSpeaker } from './speaker'
+import type { Chassis } from '../bot-ui/chassis'
 
 /** What the player hears of the flight on screen. */
-export function useFlightSound() {
+export function useFlightSound(body: () => Chassis = () => 'pip') {
   const speaker = useSpeaker()
   let mixer: ReturnType<typeof createMixer> | undefined
   let played: AudioContext | undefined
+  let heard: Chassis | undefined
 
   // After an interruption the speaker opens a new context.
   function current() {
     const context = speaker.output()
     if (!context) return undefined
-    if (context !== played) {
+    if (context !== played || heard !== body()) {
+      mixer?.stop(true)
       played = context
-      mixer = createMixer(context, speaker.levels)
+      heard = body()
+      mixer = createMixer(context, speaker.levels, heard)
     }
     return mixer
   }

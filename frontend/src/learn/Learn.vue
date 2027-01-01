@@ -30,7 +30,11 @@ const lesson = computed(() => state.value.status === 'loading' ? undefined : sta
 const own = computed(() => state.value.status === 'own')
 const thoughts = computed(() => lesson.value ? flightOfThought(lesson.value.weights, lesson.value.inputs) : [])
 const access = useAccess()
-provide(wornLook, computed(() => own.value ? shownLook(session.look, session.guestSlot ? noAccounts : access.value) : namedLook('Pip')))
+provide(wornLook, computed(() => {
+  if (!own.value) return namedLook('Pip')
+  const recorded = { ...session.look, chassis: session.memory.selected?.config.chassis }
+  return shownLook(recorded, session.guestSlot ? noAccounts : access.value)
+}))
 
 /** Which brains chapter 6 can compare. */
 const pair = computed(() => !own.value ? 'none' : lesson.value!.earlier?.kind ?? 'only')

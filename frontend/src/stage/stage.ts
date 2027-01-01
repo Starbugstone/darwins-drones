@@ -1,4 +1,5 @@
 import { toRaw } from 'vue'
+import { appearanceKey } from '../bot-ui/look'
 import { paintCavern, sceneryKey } from './cavern'
 import { readDamage } from './damage'
 import { crashScale, damageEffects } from './damageEffects'
@@ -47,7 +48,7 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
   let actor: ReturnType<typeof pipActor> | undefined
   const fleet: HTMLCanvasElement[][] = []
   let flight: boolean | undefined
-  let palette: string | undefined, accessory: string | undefined, expression: string | undefined
+  let style: string | undefined
 
   try {
     if (!options.use2d) gpu = projection(surface)
@@ -122,8 +123,8 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
     }
     const look = props.look
     const acting = !!terrain && !!performance
-    const changed = flight !== !!terrain || acting !== !!actor || palette !== look?.palette
-      || accessory !== look?.accessory || expression !== look?.expression
+    const appearance = appearanceKey(look)
+    const changed = flight !== !!terrain || acting !== !!actor || style !== appearance
     // The comparison ghost keeps the chosen base face, independent of
     // anything happening to the lead. All crowd sprites stay on their cache.
     const needsPortrait = (!gpu && !acting) || !!runs
@@ -131,9 +132,7 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
       const still = !acting || needsPortrait ? makePip(look, !!terrain) : undefined
       if (changed) {
         flight = !!terrain
-        palette = look?.palette
-        expression = look?.expression
-        accessory = look?.accessory
+        style = appearance
         actor = acting ? pipActor(look) : undefined
         gpu?.model(actor?.model ?? still!)
         ghost = undefined
@@ -153,8 +152,8 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
     const n = sample ? pilots : 2
     if (sample && n > 1 && !fleet.length) {
       for (const [tone, rim] of [['orchid', '#d2bcff'], ['mint', '#7effcf'], ['lagoon', '#89f1ff'], ['sunrise', '#ffe494']] as const) {
-        if (tone === (palette ?? 'sunrise')) continue
-        const avatar = makePip({ name: '', palette: tone, expression: expression ?? 'smile', accessory: accessory ?? 'none' }, true)
+        if (tone === (look?.palette ?? 'sunrise')) continue
+        const avatar = makePip({ name: '', expression: 'smile', accessory: 'none', ...look, palette: tone }, true)
         fleet.push([sprite(rasterize(avatar, 100, 100, 1.28), rim, fleet.length)])
       }
     }

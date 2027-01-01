@@ -2,10 +2,10 @@ import { incompatible, read, transaction } from './database'
 import { withoutFirstBrain } from './firstBrain'
 import { createGuestAccess } from './guest'
 import { saveInWorker } from './saver'
-import { checksum, writeBot, type StoredMeta } from './write'
+import { checksum, writeBot } from './write'
+import { loadedMeta, publicMeta, type StoredMeta } from './metadata'
 import type { Config, Snapshot, Stats } from '../types'
-
-type Look = { name: string; palette: string; expression: string; accessory: string }
+import type { Look } from '../guest'
 
 export interface BotMeta {
   id: string
@@ -47,10 +47,6 @@ function compactHistory({ generation, evaluated, population, done, summary, vali
   return entry
 }
 
-function publicMeta({ integrity: _, ...meta }: StoredMeta): BotMeta {
-  return meta
-}
-
 export async function listBots(): Promise<BotMeta[]> {
   const bots: StoredMeta[] = await transaction(['bots'], 'readonly', tx => read(tx.objectStore('bots').getAll()))
   return bots.map(publicMeta).sort((a, b) => b.updated - a.updated)
@@ -67,7 +63,7 @@ export async function loadBot(id: string): Promise<BotSave | undefined> {
     throw incompatible()
   }
   if (meta.integrity !== await checksum(meta, bytes)) throw incompatible()
-  return { ...publicMeta(meta), bytes }
+  return { ...loadedMeta(meta, bytes), bytes }
 }
 
 // Set when the page stored a save that its worker didn't. From then on, this page saves without one.

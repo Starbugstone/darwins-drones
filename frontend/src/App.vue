@@ -189,7 +189,7 @@ watch(pageKey, async (_, previous) => {
       </div>
       <DisplaySettings v-model:large="large" v-model:reduced="reduced" v-model:health="health" v-model:use2d="use2d" :lang :renderer />
       <h3>{{ t.levels }}</h3>
-      <SoundLevels :lang />
+      <SoundLevels :lang :chassis="pageKey === 'training' && session.plan ? session.plan.chassis : session.look.chassis" />
       <RouterLink replace :to="{ name: 'profile', hash: creditsHash }" class="more">{{ t.credits }}</RouterLink>
     </div>
   </Sheet>

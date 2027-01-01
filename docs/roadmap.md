@@ -22,6 +22,10 @@ Everything below runs on [preprod](https://preprod.darwins-drones.starbugstone.c
 
 The [account build](../frontend/verification/accounts/README.md) has English and French sign-up, confirmation, sign-in, password recovery, export and deletion. Players can edit or remove a private nickname and keep five bots across devices, including the complete training checkpoint for each. The 100 MB limit covers all five together. The [privacy text](privacy-draft.md) uses public settings and still has gaps. Guest saves, locked rewards and official results stay separate.
 
+## Local training in this build
+
+The [Workshop](training/README.md#look-at-pip-in-the-workshop) offers [four flight bodies](project-brief.md#launch-roster) for the same guest bot. Pip stays the default. Miso, Zip and Luma have different handling, 3D models, voices and gestures. Outfits work across all four. Before any competitive use, compare the bodies over longer training runs and agree on the rules for the closed challenge.
+
 ## What the challenge still needs
 
 In this order. Each step goes to preprod on its own, and accounts and the challenge stay closed there until the owner opens them.
@@ -86,5 +90,5 @@ Smaller things: an accessory that is put on for the first time should appear wit
 ## Paused, or not decided
 
 - **Moving obstacles:** paused. The engine has three, but it isn't proven that Pip can learn to avoid them.
-- **Other drones** ([launch roster](project-brief.md#launch-roster)), **wind** and **other kinds of brains:** ideas from the first plan. Nothing is approved to build. A new brain would reset every bot.
+- **Titan and Wasp**, **wind** and **other kinds of brains:** ideas from the first plan. Nothing is approved to build. A new brain would reset every bot.
 - **Blender rig and music:** in the [art backlog](project-brief.md#character-art-and-animation-approved-backlog), without a date.

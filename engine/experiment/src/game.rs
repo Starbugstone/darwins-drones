@@ -1,4 +1,4 @@
-//! Pip's practice game uses motion v7 with dd-neural layout 3.
+//! Pip uses motion v7, the other chassis use v8. All use dd-neural layout 3.
 //! One trial owns its cave, inputs, memory and clock. All distances are
 //! in illustration units.
 //!
@@ -46,6 +46,7 @@ use cave::{Cave, HEIGHT, RADIUS};
 use dd_neural::{Network, State, INPUTS, OUTPUTS};
 pub(crate) use events::FlightEvent;
 pub(crate) use habits::Habits;
+pub(crate) use motion::Chassis;
 pub(crate) use room_trial::play_level;
 pub use room_trial::{OfficialCave, OfficialFlight};
 pub(crate) use rooms::{valid_plan, Level, LevelView, RoomPlan};
@@ -179,7 +180,25 @@ impl Trial {
     }
 }
 
+/// A pilot and the body it drives in this level. The synthetic and official
+/// fixtures that supply just a network always fly the reference body.
+#[derive(Clone, Copy)]
+pub(crate) struct Craft<'a> {
+    pub(crate) network: &'a Network,
+    pub(crate) chassis: Chassis,
+}
+
+impl<'a> From<&'a Network> for Craft<'a> {
+    fn from(network: &'a Network) -> Self {
+        Self {
+            network,
+            chassis: Chassis::Pip,
+        }
+    }
+}
+
 struct Pip {
+    handling: motion::Handling,
     x: f32,
     y: f32,
     /// The lean on screen. No rule of flight, sensing or contact reads it.
@@ -198,6 +217,7 @@ impl Pip {
 
     fn at([x, y]: [f32; 2]) -> Self {
         Self {
+            handling: Chassis::Pip.handling(),
             x,
             y,
             a: 0.0,
@@ -356,8 +376,8 @@ pub(crate) enum Recording<'a> {
 }
 
 /// Session input must pass `valid_course` before reaching a trial.
-pub(crate) fn trial_planned<'a>(
-    network: &Network,
+pub(crate) fn trial_planned<'a, 'n>(
+    craft: impl Into<Craft<'n>>,
     seed: u32,
     style: &str,
     record: impl Into<Recording<'a>>,
@@ -365,27 +385,32 @@ pub(crate) fn trial_planned<'a>(
 ) -> Trial {
     assert!(valid_course(style, sections), "invalid cave plan");
     match style {
-        "chamber" | "gentle" | "starter" | "breeze" => trial(network, seed, style, record),
-        _ => play(network, Cave::planned(seed, sections), record.into()),
+        "chamber" | "gentle" | "starter" | "breeze" => trial(craft, seed, style, record),
+        _ => play(craft.into(), Cave::planned(seed, sections), record.into()),
     }
 }
 
-fn trial<'a>(network: &Network, seed: u32, style: &str, record: impl Into<Recording<'a>>) -> Trial {
-    play(network, Cave::new(seed, style), record.into())
+fn trial<'a, 'n>(
+    craft: impl Into<Craft<'n>>,
+    seed: u32,
+    style: &str,
+    record: impl Into<Recording<'a>>,
+) -> Trial {
+    play(craft.into(), Cave::new(seed, style), record.into())
 }
 
 // Ordinary play specializes the loop with an empty tick observer.
 fn ignore_tick(_: u32, _: &Pip, _: Jets, _: &Trial, _: usize) {}
 
-fn play(network: &Network, cave: Cave, record: Recording<'_>) -> Trial {
+fn play(craft: Craft<'_>, cave: Cave, record: Recording<'_>) -> Trial {
     let capacity = cave.timeout_ticks().div_ceil(FRAME_TICKS) as usize + 1;
     match record {
-        Recording::None => simulate(network, &cave, ignore_tick, |_, _, _, _| {}),
+        Recording::None => simulate(craft, &cave, ignore_tick, |_, _, _, _| {}),
         Recording::Inputs(seen) => {
             seen.push(Pip::new(&cave).inputs(&cave, 0usize, [0.0; OUTPUTS]));
             let last = cave.timeout_ticks();
             simulate(
-                network,
+                craft,
                 &cave,
                 |tick, pip, choices, trial, passed| {
                     let ended = trial.finished || pip.hp == 0 || tick == last;
@@ -399,7 +424,7 @@ fn play(network: &Network, cave: Cave, record: Recording<'_>) -> Trial {
         Recording::Live(sampling) => {
             let (poses, events) = sampling.begin(|| cave.course());
             poses.reserve_exact(capacity);
-            record_flight(network, &cave, events, |pip, t, _, _| {
+            record_flight(craft, &cave, events, |pip, t, _, _| {
                 poses.push(pip.pose(t));
             })
         }
@@ -409,7 +434,7 @@ fn play(network: &Network, cave: Cave, record: Recording<'_>) -> Trial {
                 _ => None,
             };
             let mut frames = Vec::with_capacity(capacity);
-            let mut result = record_flight(network, &cave, events, |pip, t, state, choices| {
+            let mut result = record_flight(craft, &cave, events, |pip, t, state, choices| {
                 frames.push(pip.frame(&cave, t, state, choices));
             });
             let mut tape = json!(cave.course());
@@ -421,17 +446,17 @@ fn play(network: &Network, cave: Cave, record: Recording<'_>) -> Trial {
 }
 
 fn record_flight(
-    network: &Network,
+    craft: Craft<'_>,
     cave: &Cave,
     events: Option<&mut Vec<FlightEvent>>,
     capture: impl FnMut(&Pip, u32, &State, Jets),
 ) -> Trial {
     let Some(events) = events else {
-        return simulate(network, cave, ignore_tick, capture);
+        return simulate(craft, cave, ignore_tick, capture);
     };
     let mut lead = events::Lead::new(events);
     let trial = simulate(
-        network,
+        craft,
         cave,
         |_, pip, _, trial, passed| lead.observe(trial, passed, pip),
         capture,
@@ -442,13 +467,15 @@ fn record_flight(
 
 /// Carry one clock, pilot and gate cursor from launch to finish. Both
 /// recordings sample before alternate decisions, plus the exact last tick.
-fn simulate(
-    network: &Network,
+fn simulate<'n>(
+    craft: impl Into<Craft<'n>>,
     cave: &Cave,
     mut observe: impl FnMut(u32, &Pip, Jets, &Trial, usize),
     mut capture: impl FnMut(&Pip, u32, &State, Jets),
 ) -> Trial {
+    let Craft { network, chassis } = craft.into();
     let mut pip = Pip::new(cave);
+    pip.handling = chassis.handling();
     let mut state = State::default();
     let mut choices = [0.0; OUTPUTS];
     let mut result = Trial::default();

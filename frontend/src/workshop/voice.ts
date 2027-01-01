@@ -1,6 +1,8 @@
+import type { Chassis } from '../bot-ui/chassis'
+import { buzz, takes, timbres } from '../sound/timbre'
 import { makeClip } from '../sound/clips'
 import { useSpeaker } from '../sound/speaker'
-import { lineMs, lines, swell, type Line, type Syllable, type Vowel } from './lines'
+import { lineMs, swell, utterance, type Line, type Vowel } from './lines'
 
 const rate = 24000
 const turn = Math.PI * 2
@@ -12,11 +14,11 @@ const formants: Record<Vowel, readonly [number, number, number]> = {
 const harmonics = 9
 
 /** Pip's servo chirp from the flight sounds, shaped into short words. */
-export function speak(line: Line, variation = 0) {
-  const samples = new Float32Array(Math.ceil((lineMs(line) + 20) * rate / 1000))
-  const tune = [1, .945, 1.06][variation % 3]
+export function speak(line: Line, variation = 0, body: Chassis = 'pip') {
+  const timbre = timbres[body]
+  const samples = new Float32Array(Math.ceil((lineMs(line, body) + 20) * rate / 1000))
   let seed = 593, air = 0
-  for (const { at, ms, pitch: [from, bend, to], vowel, shake = 0 } of lines[line] as readonly Syllable[]) {
+  for (const { at, ms, pitch: [from, bend, to], vowel, shake = 0 } of utterance(line, body, variation)) {
     const length = ms * rate / 1000, start = Math.round(at * rate / 1000)
     const [a, b] = vowel.map(v => formants[v])
     const weights = new Float32Array(harmonics)
@@ -24,13 +26,13 @@ export function speak(line: Line, variation = 0) {
     for (let i = 0; i < length; i++) {
       const t = i / length
       const glide = t < .32 ? from + (bend - from) * t / .32 : bend + (to - bend) * (t - .32) / .68
-      const hz = tune * glide * (1 + .021 * Math.sin(turn * (3 + variation) * t) + (shake ? .055 * Math.sin(turn * shake * t) : 0))
+      const hz = glide * (1 + timbre.flutter * Math.sin(turn * (3 + variation) * t) + (shake ? .055 * Math.sin(turn * shake * t) : 0))
       if (i % 96 === 0) {
         const [low, high, gain] = a.map((v, k) => v + (b[k] - v) * t)
         sum = .6
         loud = gain
         for (let h = 0; h < harmonics; h++) {
-          const f = hz * (h + 1)
+          const f = hz * (h + 1) / timbre.resonance
           weights[h] = 1 / (1 + ((f - low) / 150) ** 2) + .6 / (1 + ((f - high) / 230) ** 2) + .03
           sum += weights[h]
         }
@@ -38,11 +40,10 @@ export function speak(line: Line, variation = 0) {
       phase += turn * hz / rate
       let tone = 0
       for (let h = 0; h < harmonics; h++) tone += weights[h] * Math.sin((h + 1) * phase)
-      const buzz = Math.sin(phase + (.19 + .52 * (1 - t) ** 4) * Math.sin(2.06 * phase))
       seed = Math.imul(seed, 1664525) + 1013904223 | 0
-      air += .42 * (seed / 2147483648 - air)
+      air += timbre.air * (seed / 2147483648 - air)
       const breath = air * (.3 * (1 - t) ** 8 + .16 * t ** 3)
-      samples[start + i] += .24 * loud * swell(t) * (.5 * buzz * (1 - .38 * t) + .95 * tone / sum + breath)
+      samples[start + i] += .24 * loud * swell(t) * (.5 * buzz(body, phase, t) * (1 - .38 * t) + .95 * tone / sum + breath)
     }
   }
   return samples
@@ -50,9 +51,11 @@ export function speak(line: Line, variation = 0) {
 
 /** Pip's words in the Workshop. Lines are played as they happen or not at all,
  * so nothing is left to catch up on. Call it from a component's setup. */
-export function createVoice() {
+export function createVoice(getBody: () => Chassis = () => 'pip') {
   const speaker = useSpeaker()
-  let variation = 0, asked = 0
+  const words = new Map<string, ReturnType<typeof takes>>()
+  const chimes = takes(4)
+  let asked = 0, take = 0
   const clips = new Map<string, AudioBuffer>()
   const live = new Set<{ context: AudioContext; source: AudioBufferSourceNode; gain: GainNode }>()
 
@@ -88,9 +91,9 @@ export function createVoice() {
     source.start(context.currentTime + startIn, offset)
   }
 
-  function word(context: AudioContext, line: Line, index: number) {
+  function word(context: AudioContext, body: Chassis, line: Line, index: number) {
     return () => {
-      const samples = speak(line, index)
+      const samples = speak(line, index, body)
       const buffer = context.createBuffer(1, samples.length, rate)
       buffer.getChannelData(0).set(samples)
       return buffer
@@ -99,12 +102,17 @@ export function createVoice() {
 
   function say(line: Line, startIn: number, idle: boolean) {
     const context = speaker.output()
+    take = 0
     // Idle chatter never waits for the speaker.
     if (!speaker.on || !speaker.levels.voice || (idle && !context)) return 0
     hush()
-    const index = variation++ % 3, strength = idle ? .5 : .95
+    const body = getBody(), wordId = body + '/' + line
+    if (!words.has(wordId)) words.set(wordId, takes(3))
+    const index = words.get(wordId)!(), strength = idle ? .5 : .95
+    take = index
+    const key = wordId + index
     if (context) {
-      begin(context, line + index, word(context, line, index), startIn / 1000, 0, strength)
+      begin(context, key, word(context, body, line, index), startIn / 1000, 0, strength)
       return (context.outputLatency || context.baseLatency || 0) * 1000
     }
     // The gesture that changed her look may also be the one that opens the
@@ -115,8 +123,8 @@ export function createVoice() {
     void speaker.opened().then(open => {
       const late = performance.now() - from - startIn
       if (!open || open !== speaker.output() || mine !== asked || late > 1200) return
-      const missed = late > Math.min(220, lineMs(line) / 2) ? 0 : Math.max(0, late)
-      begin(open, line + index, word(open, line, index), Math.max(0, -late) / 1000, missed / 1000, strength)
+      const missed = late > Math.min(220, lineMs(line, body) / 2) ? 0 : Math.max(0, late)
+      begin(open, key, word(open, body, line, index), Math.max(0, -late) / 1000, missed / 1000, strength)
     })
     return 0
   }
@@ -125,8 +133,9 @@ export function createVoice() {
   function chime(startIn: number) {
     const context = speaker.output()
     if (!context || !speaker.levels.voice) return
-    begin(context, 'gate', () => makeClip(context, 'gate'), Math.max(0, startIn / 1000 - (context.outputLatency || 0)), 0, .8)
+    const index = chimes()
+    begin(context, 'gate' + index, () => makeClip(context, 'gate', index), Math.max(0, startIn / 1000 - (context.outputLatency || 0)), 0, .8)
   }
 
-  return { say, chime, hush() { hush() } }
+  return { say, chime, get take() { return take }, hush() { hush() } }
 }

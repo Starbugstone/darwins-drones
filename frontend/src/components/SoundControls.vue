@@ -2,11 +2,12 @@
 import { computed, onBeforeUnmount, onDeactivated, ref } from 'vue'
 import { PopoverRoot, PopoverTrigger, PopoverContent, PopoverClose, PopoverPortal } from 'reka-ui'
 import type { Lang } from '../types'
+import type { Chassis } from '../bot-ui/chassis'
 import Icon from './Icon.vue'
 import SoundButton from './SoundButton.vue'
 import SoundLevels from './SoundLevels.vue'
 
-const props = defineProps<{ lang: Lang }>()
+const props = defineProps<{ lang: Lang; chassis?: Chassis }>()
 const emit = defineEmits<{ open: [value: boolean] }>()
 const open = ref(false)
 function show(value: boolean) {
@@ -33,7 +34,7 @@ const t = computed(() => props.lang === 'fr' ? { mixer: 'Réglages du son', clos
             <strong>{{ t.mixer }}</strong>
             <PopoverClose :aria-label="t.close" class="display-button"><Icon name="close" /></PopoverClose>
           </div>
-          <SoundLevels :lang />
+          <SoundLevels :lang :chassis />
         </PopoverContent>
       </PopoverPortal>
     </PopoverRoot>

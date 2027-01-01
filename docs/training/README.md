@@ -52,7 +52,20 @@ A new bot has no earlier champion to compare until generation 2. **Brain** leave
 
 ## Look at Pip in the Workshop
 
-Select your bot's name at the top. **Workshop** (**Atelier**) opens first. Pip stands there in 3D and wears the look you're editing. On your first visit she may be a flat drawing for a moment, while the game prepares the 3D. You can already change her look.
+Select your bot's name at the top, or open **Bot** and choose **Choose body** (**Choisir le châssis**). The **Workshop** (**Atelier**) opens with a 3D preview. Pick a **Flight body** (**Châssis**) and try the same outfit on each one. You can already change the outfit while the first 3D view loads.
+
+| Body | How it flies | How it reacts |
+| --- | --- | --- |
+| **Pip** · Trainer | Starts selected. Balanced thrust and response. | Flops her ears and bounces twice. |
+| **Miso** · Scout | A padded rover chassis reduces damage by 20%. The jets give 20% less thrust. | Leans in, bobs on the suspension and coos. |
+| **Zip** · Racer | The twin turbines give 25% more thrust. They take longer to power up and slow down. | Winks and revs up for a dash. |
+| **Luma** · Acrobat | Light wings respond fastest. Hits cost 20% more HP. | Beats four wings and spins a crystal. |
+
+Everyone starts with **100 HP** and takes up the same space in flight. The bars compare each body to Pip at 100%. **Response** measures how quickly a jet changes power. A shorter **Hit damage** bar means a softer landing. [Switch bodies between levels](bot-memory.md#change-the-flight-body) to keep training the same brain.
+
+Try a sprout or daisy, choose a scarf colour, then swap the star for a heart, lightning bolt or gem. The headwear, scarf, pin, colours and screen expression work together on all four bodies. They leave the flight settings alone.
+
+On a phone, scroll down to the choices. Your robot moves beside its name so you can still see the whole outfit. Tap that strip to return to the full-size view.
 
 | To do this | Follow these steps | In French |
 | --- | --- | --- |

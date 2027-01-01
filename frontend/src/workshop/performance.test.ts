@@ -46,6 +46,24 @@ it.each(reactions)('speaks once during %s, and her mouth follows the words', nam
   expect(pip.doing).toBeUndefined()
 })
 
+it('uses the take the speaker chose for every new phrase and pause', () => {
+  for (const body of ['pip', 'scout', 'racer', 'acrobat'] as const) {
+    const timings = new Set<string>()
+    for (const take of [0, 1, 2]) {
+      const pip = performer({ say: () => 0, take }, dice(), () => body)
+      pip.react('wow', true)
+      const shapes: number[] = []
+      play(pip, 625, scene(), (pose, t) => {
+        if (t <= 200) return
+        expect(pose.open).toBeCloseTo(mouthAt('wow', t - 70, body, take), 5)
+        shapes.push(pose.open)
+      })
+      timings.add(shapes.join(','))
+    }
+    expect(timings.size).toBe(3)
+  }
+})
+
 it('sounds delighted by every real change, and only curious about a locked reward', () => {
   const plain = { palette: 'mint', expression: 'smile', accessory: 'none' }, crowned = { ...plain, accessory: 'crown' }
   const changes = [reactionTo(plain, crowned), reactionTo(crowned, plain), reactionTo(plain, { ...plain, palette: 'orchid' }),
@@ -114,9 +132,25 @@ it.each([120, 180, 240])('shows her face when she peeks with the turntable at %i
     fastest = Math.max(fastest, Math.abs(pose.turn - last))
     last = pose.turn
   })
-  expect(away).toBeLessThan(70)
+  expect(away).toBeLessThan(45)
   // She turns her head. It never snaps round between two frames.
   expect(fastest).toBeLessThan(.12)
+})
+
+it.each(['pip', 'scout', 'racer', 'acrobat'] as const)('lets the player interrupt a %s peek without snapping back', body => {
+  const player = performer({ say: () => 0 }, () => .1, () => body)
+  const rear = scene({ yaw: 180 })
+  player.advance(2600, rear)
+  expect(player.doing).toBe('peek')
+  let last = player.advance(700, rear)
+  expect(last.spin + last.turn).toBeLessThan(-2.3)
+  player.touch()
+  play(player, 500, rear, pose => {
+    expect(Math.abs(pose.spin - last.spin)).toBeLessThan(.18)
+    expect(Math.abs(pose.turn - last.turn)).toBeLessThan(.12)
+    last = pose
+  })
+  expect(last.spin).toBe(0)
 })
 
 it('looks towards the cursor only while she faces the player', () => {
@@ -168,4 +202,41 @@ it('closes her mouth before and after each line', () => {
       expect(open >= 0 && open <= 1).toBe(true)
     }
   }
+})
+
+it('responds to a scarf, a pin and a change of body independently', () => {
+  const look = { palette: 'sunrise', expression: 'grin', accessory: 'daisy' }
+  expect(reactionTo(look, { ...look, scarf: 'honey' })).toBe('snuggle')
+  expect(reactionTo(look, { ...look, badge: 'gem' })).toBe('shine')
+  expect(reactionTo(look, { ...look, scarf: 'raspberry', badge: 'star', chassis: 'pip' })).toBeUndefined()
+  expect(reactionTo(look, { ...look, chassis: 'scout' })).toBe('listen')
+  expect(reactionTo(look, { ...look, chassis: 'racer' })).toBe('dash')
+  expect(reactionTo(look, { ...look, chassis: 'acrobat' })).toBe('flourish')
+})
+
+it('keeps three gestures and three words between repeats, even when changing hats quickly', () => {
+  for (const body of ['pip', 'scout', 'racer', 'acrobat'] as const) {
+    const heard: Line[] = [], seen: string[] = []
+    const pip = performer({ say(line) { heard.push(line); return 0 } }, dice(), () => body)
+    for (let i = 0; i < 25; i++) {
+      pip.react(i % 5 ? 'wow' : 'cheer', true)
+      seen.push(pip.doing!)
+      play(pip, 120)
+      const distinct = Math.min(4, i + 1)
+      expect(new Set(seen.slice(-4)).size).toBe(distinct)
+      expect(new Set(heard.slice(-4)).size).toBe(distinct)
+    }
+  }
+})
+
+it('gives each body a different idle and returns to a still grin with both smiling eyes', () => {
+  const poses = new Set<string>()
+  for (const body of ['pip', 'scout', 'racer', 'acrobat'] as const) {
+    const pip = performer({ say: () => 0 }, dice(), () => body)
+    poses.add(JSON.stringify(pip.advance(510, scene())))
+    const still = pip.advance(250, scene({ animated: false, resting: 'grin' }))
+    expect(still).toMatchObject({ arcL: 1, arcR: 1, laugh: 1 })
+    for (const key of moving) expect(still[key]).toBe(0)
+  }
+  expect(poses.size).toBe(4)
 })

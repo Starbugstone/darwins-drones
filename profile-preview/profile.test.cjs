@@ -113,6 +113,19 @@ function fixture(t, raw = null) {
 function denied() { throw new Error("storage denied"); }
 const { openStore } = DDProfile;
 
+test("the optional scarf and pin survive a v1 round trip without storing a bot or accepting getters", t => {
+  fixture(t, JSON.stringify(saved));
+  const profile = openStore();
+  const next = { ...look, accessory: "sprout", expression: "grin", scarf: "clover", badge: "gem" };
+  assert.deepEqual(profile.saveLook(next), stored);
+  assert.deepEqual(openStore().read().look, next);
+  for (const extra of [{ chassis: "racer" }, { scarf: "" }, { badge: "<img>" }]) {
+    assert.equal(profile.saveLook({ ...next, ...extra }).ok, false);
+  }
+  assert.equal(profile.saveLook({ ...next, get badge() { throw new Error("read"); } }).ok, false);
+  assert.deepEqual(openStore().read().look, next);
+});
+
 test("fresh guests are anonymous, with no writes until explicit consent", t => {
   const { calls } = fixture(t);
   const profile = openStore();

@@ -1,16 +1,17 @@
 import { pipSheet } from './pipSheet'
+import { appearanceKey } from '../bot-ui/look'
 import { makePip } from './pip'
 import { posePip, type PipPose } from './pipMotion'
 import type { PipPerformance } from './reaction'
 import type { Look } from './replay'
 
 function createActor(look?: Look) {
-  const { palette, expression, accessory } = look ?? {}
+  const expression = look?.expression
   const model = makePip(look, true, true)
   let last: PipPerformance | undefined, pose: PipPose
   let image: HTMLCanvasElement | undefined, painted: PipPose | undefined
   return {
-    palette, expression, accessory, model,
+    style: appearanceKey(look), model,
     frame(p: PipPerformance) {
       // Sample at 30 fps relative to the cue, starting on its first frame.
       // The camera and recorded flight still update on every animation frame.
@@ -57,8 +58,7 @@ function createActor(look?: Look) {
 // The course and the close-up share a single current look and sampled pose.
 let current: ReturnType<typeof createActor> | undefined
 export function pipActor(look?: Look) {
-  if (!current || current.palette !== look?.palette || current.expression !== look?.expression
-    || current.accessory !== look?.accessory) current = createActor(look)
+  if (!current || current.style !== appearanceKey(look)) current = createActor(look)
   return current
 }
 

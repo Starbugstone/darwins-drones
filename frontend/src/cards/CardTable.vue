@@ -64,9 +64,9 @@ const { dragging, press, stop, justDropped } = useDrag(root, {
     else table.announce(t.value.dropped)
   },
 })
-/** A drop can end in a click on what lies under it. That click isn't meant. */
+/** A drop can end in a pointer click on what lies under it. A key press is a new choice. */
 function mute(event: MouseEvent) {
-  if (!justDropped()) return
+  if (byKey(event) || !justDropped()) return
   event.stopPropagation()
   event.preventDefault()
 }

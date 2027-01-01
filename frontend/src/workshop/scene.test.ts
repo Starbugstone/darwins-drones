@@ -1,13 +1,14 @@
-import { Group, Matrix4, Mesh, Vector3, Vector4, type Camera, type Object3D, type PerspectiveCamera, type Scene } from 'three'
+import { Group, Matrix4, Mesh, Raycaster, Vector3, Vector4, type Camera, type Object3D, type PerspectiveCamera, type Scene } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 import { bent, type Flex } from './finishes'
-import { outfit } from './outfits'
+import { headwear } from './outfits'
 import { performer, reactions, type ActName, type Pose, type Reaction } from './performance'
 import { createScene } from './scene'
-import { sculptors } from './sculpt'
+import { sculptors as models } from './bodies'
 import { views } from './turntable'
 
-const drawn = vi.hoisted(() => ({}) as { scene: Scene; camera: Camera })
+const drawn = vi.hoisted(() => ({ count: 0 }) as { scene: Scene; camera: Camera; count: number })
+const prepared = vi.hoisted(() => new Set<unknown>())
 vi.mock('three', async original => {
   const three = await original<typeof import('three')>()
   return {
@@ -18,11 +19,12 @@ vi.mock('three', async original => {
       info = { programs: [] }
       setClearColor() {}
       setRenderTarget() {}
-      compile() {}
+      compile(item: Mesh) { prepared.add(item.material) }
       setPixelRatio() {}
       setSize() {}
       // The real one brings both up to date as well.
       render(scene: Scene, camera: Camera) {
+        drawn.count++
         scene.updateMatrixWorld()
         camera.updateMatrixWorld()
         Object.assign(drawn, { scene, camera })
@@ -54,7 +56,39 @@ function meshes(root: Object3D) {
   return found
 }
 
+it('draws a held reply once and redraws any change to the view, look, face or moving parts', async () => {
+  const scene = await open()
+  const player = performer({ say: () => 0 })
+  player.react('shine', false)
+  const start = drawn.count
+  function draw(pose: Pose, yaw = 0, elapsed = 0) {
+    scene.advance(elapsed, pose)
+    scene.pose(pose, yaw, 0)
+    scene.render()
+  }
+  for (let i = 0; i < 20; i++) draw(player.advance(16, now(0, false)))
+  expect(drawn.count - start).toBe(1)
+  draw(player.advance(1200, now(0, false)))
+  draw(resting, 45)
+  scene.dress({ ...wearing, chassis: 'racer', badge: 'gem' }, false)
+  draw(resting, 45)
+  scene.resize(240, 240, 1, false)
+  draw(resting, 45)
+  draw(resting, 45, 16)
+  expect(drawn.count - start).toBe(6)
+})
+
+it('prepares the current robot and accessories when switching to simpler shaders', async () => {
+  const scene = await open()
+  scene.dress({ ...wearing, chassis: 'acrobat', accessory: 'goggles' }, false)
+  scene.render()
+  prepared.clear()
+  await scene.lighten()
+  for (const mesh of meshes(drawn.scene)) expect(prepared.has(mesh.material)).toBe(true)
+})
+
 it('lets the page answer between any two parts of her while it builds them', async () => {
+  const sculptors = models.pip
   const order: string[] = [], real = [...sculptors], frame = requestAnimationFrame
   // Each part takes longer than a step may.
   let clock = 0
@@ -110,9 +144,10 @@ function samples(root: Object3D, every: number) {
 }
 
 /** How far her ears and scarf reach, where 1 is the top edge of the picture. */
-function reach(edge = ({ y }: Vector3) => y) {
+function reach(edge = ({ y }: Vector3) => y, whole = false) {
   const spot = new Vector3()
-  const ears = samples(groups()[1], 7).filter(({ part }) => part.geometry.attributes.along)
+  const ears = samples(groups()[1], whole ? 29 : 7).filter(({ part }) =>
+    whole || part.geometry.attributes.along || part.parent?.name.startsWith('ear') || part.parent?.name === 'hat')
   return () => {
     let top = -1
     for (const { part, flex, spots } of ears) {
@@ -123,7 +158,85 @@ function reach(edge = ({ y }: Vector3) => y) {
   }
 }
 
+it('reties the scarf outside Miso’s bumper when switching from Pip', async () => {
+  const scene = await open()
+  for (const accessory of ['none', 'scarf']) {
+    scene.dress({ ...wearing, accessory }, false)
+    scene.dress({ ...wearing, accessory, chassis: 'scout' }, false)
+    scene.pose(resting, 0, 0)
+    scene.render()
+    const depth = (joint: string) => {
+      let back = Infinity
+      for (const mesh of meshes(drawn.scene).filter(item => item.parent?.name === joint)) {
+        const { position } = mesh.geometry.attributes
+        const point = new Vector3()
+        for (let i = 0; i < position.count; i++) {
+          back = Math.min(back, point.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld).z)
+        }
+      }
+      return back
+    }
+    expect(depth('body') - depth('wrap')).toBeGreaterThan(.3)
+  }
+})
+
+it.each(['racer', 'acrobat'] as const)('keeps both eyes and the mouth clear of the %s wings during a peek', async chassis => {
+  const scene = await open()
+  scene.dress({ ...wearing, chassis }, false)
+  scene.pose(resting, 0, 0)
+  scene.render()
+  const sides = meshes(drawn.scene).filter(mesh => /^(wing|paw|ring)[LR]$/.test(mesh.parent!.name))
+  expect(sides.length).toBeGreaterThan(0)
+  for (const yaw of [120, 179, 180, 181, 240]) {
+    const player = performer({ say: () => 0 }, () => .1, () => chassis)
+    const view = now(yaw)
+    player.advance(2600, view)
+    expect(player.doing).toBe('peek')
+    for (let t = 50; t <= 1900; t += 50) {
+      const pose = player.advance(50, view)
+      scene.advance(50, pose)
+      if (t < 500 || t % 200) continue
+      scene.pose(pose, yaw, 0)
+      scene.render()
+      const from = drawn.camera.position
+      for (const joint of ['eyeL', 'eyeR', 'hum']) {
+        const to = drawn.scene.getObjectByName(joint)!.getWorldPosition(new Vector3()).sub(from)
+        const ray = new Raycaster(from, to.clone().normalize(), 0, to.length())
+        expect(ray.intersectObjects(sides, false).length, joint + ' at ' + yaw + '°, ' + t + ' ms').toBe(0)
+      }
+    }
+  }
+})
+
 describe('her ears stay in the picture', () => {
+  it.each(['scout', 'racer', 'acrobat'] as const)('frames the entire %s body with hats and in motion', async chassis => {
+    const scene = await open()
+    for (const accessory of ['none', 'crown', 'beret', 'bow', 'sprout', 'daisy', 'goggles', 'laurel', 'scarf']) {
+      scene.dress({ ...wearing, chassis, accessory }, false)
+      scene.pose(resting, 0, 0)
+      scene.render()
+      const extent = reach(({ x, y }) => Math.max(Math.abs(x), Math.abs(y)), true)
+      for (const [yaw, pitch] of Object.values(views)) {
+        scene.pose(resting, yaw, pitch)
+        expect(extent(), `${accessory} at ${yaw}°, ${pitch}°`).toBeLessThan(.99)
+      }
+    }
+    scene.dress({ ...wearing, chassis, scarf: 'honey', badge: 'gem', accessory: 'daisy' }, false)
+    const edge = reach(({ x, y }) => Math.max(Math.abs(x), Math.abs(y)), true)
+    for (const name of reactions) {
+      const player = performer({ say: () => 0 }, () => .2, () => chassis)
+      player.react(name, true)
+      while (player.doing) {
+        const pose = player.advance(80, now(0))
+        scene.advance(80, pose)
+        for (const yaw of [0, 25, 125, 180, 203]) {
+          scene.pose(pose, yaw, 0)
+          expect(edge(), name + ' at ' + yaw).toBeLessThan(1)
+        }
+      }
+    }
+  }, 15_000)
+
   // The named views, and the diagonals that leave the least room above her.
   const angles: [number, number][] = [...Object.values(views).map(([yaw, pitch]): [number, number] => [yaw, pitch]),
     [90, -15], [135, -20], [225, -45], [270, 20], [315, 45], [90, 45]]
@@ -149,6 +262,22 @@ describe('her ears stay in the picture', () => {
     scene.pose(resting, yaw, pitch)
     scene.render()
     expect(reach(({ x, y }) => Math.max(Math.abs(x), y))()).toBeLessThan(.985)
+  })
+
+  it.each(['pip', 'scout', 'racer', 'acrobat'] as const)('shows all of %s in the badge beside the phone form', async chassis => {
+    const scene = await open(80, true)
+    scene.dress({ ...wearing, chassis, accessory: 'sprout', badge: 'bolt' }, false)
+    scene.pose(resting, 0, 0)
+    scene.render()
+    const extent = reach(({ x, y }) => Math.max(Math.abs(x), Math.abs(y)), true)
+    for (const [view, [yaw, pitch]] of Object.entries(views)) {
+      scene.pose(resting, yaw, pitch)
+      expect(extent(), view).toBeLessThan(.99)
+    }
+    expect(groups()[0].visible).toBe(false)
+    scene.resize(320, 320, 1, false)
+    scene.render()
+    expect(groups()[0].visible).toBe(true)
   })
 
   it('without moving her while she stands, or taking the hop out of her', async () => {
@@ -209,6 +338,7 @@ function solid(shapes: Iterable<Shape>) {
 }
 
 const acts: Record<ActName, true> = {
+  listen: true, dash: true, flourish: true, snuggle: true, shine: true,
   wow: true, cheer: true, admire: true, bare: true, wish: true, twirl: true, boop: true, dizzy: true, glance: true,
   twitch: true, wonder: true, show: true, wiggle: true, wave: true, stretch: true, hiccup: true, peek: true,
 }
@@ -281,8 +411,8 @@ describe('her scarf', () => {
     const ears = ['earL', 'earR'].flatMap(name => own(name, 1))
     const solids = parts.map(shape)
     // The locked scarf takes the place of a hat.
-    for (const hat of accessory === 'none' ? ['beret', 'bow', 'crown', 'goggles', 'laurel'] : []) {
-      solids.push({ name: hat, joint: joint('hat'), inside: solid(outfit(hat).find(piece => piece.joint === 'hat')!.parts.values()) })
+    for (const hat of accessory === 'none' ? ['beret', 'bow', 'crown', 'sprout', 'daisy', 'goggles', 'laurel'] : []) {
+      solids.push({ name: hat, joint: joint('hat'), inside: solid(headwear(hat).find(piece => piece.joint === 'hat')!.parts.values()) })
     }
     const through: Record<string, string> = {}
     const local = new Vector3(), spot = new Vector3(), into = new Matrix4(), toNeck = new Matrix4()
@@ -356,7 +486,7 @@ describe('her paws and their hover rings', () => {
     const camera = drawn.camera as PerspectiveCamera, half = Math.tan(camera.fov * Math.PI / 360)
     const through: Record<string, string> = {}
     const local = new Vector3()
-    let widest = 0
+    const widths: Record<string, number> = {}
     for (const [doing, pose, ms] of poses()) {
       scene.advance(ms, pose)
       scene.pose(pose, 0, 0)
@@ -372,10 +502,12 @@ describe('her paws and their hover rings', () => {
         }
         if (!arm) continue
         // The furthest a spot comes to the side as she is turned all the way round, where 1 is the edge.
+        let widest = widths[doing] ?? 0
         for (const { x, z } of spots) widest = Math.max(widest, Math.hypot(x, z) / Math.sqrt(camera.position.z ** 2 - x * x - z * z) / half)
+        widths[doing] = widest
       }
     }
     expect(through).toEqual({})
-    expect(widest).toBeLessThan(1)
+    expect(Object.keys(widths).filter(name => widths[name] >= 1)).toEqual([])
   }, 30_000)
 })
