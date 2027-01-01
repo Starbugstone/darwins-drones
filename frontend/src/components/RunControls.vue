@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { playable } from '../cards/plan'
 import { computed, nextTick, ref, useId, watch } from 'vue'
 import type { Config } from '../types'
 import type { Lang } from '../guest'
@@ -105,7 +106,7 @@ const t = computed(() => props.lang === 'fr' ? {
 })
 const offerComparison = computed(() => !props.comparing && !session.active && !!session.snapshot?.comparison)
 // An interrupted level is the likeliest thing to continue, so it takes the main button.
-const interrupted = computed(() => !session.active && session.canStart && !session.incompatibleSave && !!session.memory.selected && !session.memory.selected.done)
+const interrupted = computed(() => !session.active && session.canStart && !session.incompatibleSave && !!session.memory.selected && !session.memory.selected.done && playable(session.memory.selected.config))
 // A new bot can't start until its name is valid. The field may be in a closed panel.
 const nameless = computed(() => !session.active && !session.name)
 const blocked = computed(() => !session.canStart || !!props.pendingSetup || !!props.invalidRewards)

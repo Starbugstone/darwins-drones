@@ -52,7 +52,7 @@ final class OwnData
     /** @return list<array<string, mixed>> the server's own notes about each attempt are left out, because they tell something about the cave */
     private function attempts(Player $player, \DateTimeImmutable $now): array
     {
-        $attempts = $this->entities->createQuery('SELECT r.opensAt, a.sentAt, a.drone, a.brain, a.fingerprint, a.state, a.shownAt, a.outcome, a.hp, a.gates, a.ms, a.reached, a.verdict FROM App\Entity\Attempt a JOIN a.race r WHERE a.player = :player ORDER BY a.sentAt')
+        $attempts = $this->entities->createQuery('SELECT r.opensAt, a.sentAt, a.drone, a.division, a.brain, a.fingerprint, a.state, a.shownAt, a.outcome, a.hp, a.gates, a.ms, a.reached, a.verdict FROM App\Entity\Attempt a JOIN a.race r WHERE a.player = :player ORDER BY a.sentAt')
             ->setParameter('player', $player->getId(), UuidType::NAME)->toIterable();
         $shown = [];
         foreach ($attempts as $attempt) {
@@ -61,6 +61,7 @@ final class OwnData
                 'raceOpensAt' => self::time($attempt['opensAt']),
                 'sentAt' => self::time($attempt['sentAt']),
                 'drone' => $attempt['drone'],
+                'division' => $attempt['division']->value,
                 // Most brains go when their flight is over. So as long as nobody may notice that, this says nothing about them.
                 ...State::Waiting->value === $result['state'] ? [] : ['brain' => null === $attempt['brain'] ? null : base64_encode(stream_get_contents($attempt['brain']))],
                 'fingerprint' => $attempt['fingerprint'],

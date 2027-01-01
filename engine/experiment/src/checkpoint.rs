@@ -54,6 +54,7 @@ fn rules_for(
     weights: &Terms,
     extras: Option<&Extras>,
 ) -> Rules {
+    let techniques = extras.is_some_and(|e| e.technique() != [0.0; 7]);
     let newer = extras.is_some() || weights.values()[Terms::TIME] > USUAL_REWARD;
     let generator = match route {
         None => 3,
@@ -63,14 +64,20 @@ fn rules_for(
     Rules {
         motion: if chassis.is_pip() { RULES.motion } else { 8 },
         generator,
-        rewards: if newer { 7 } else { 6 },
+        rewards: if techniques {
+            8
+        } else if newer {
+            7
+        } else {
+            6
+        },
         ..RULES
     }
 }
 
 // Every generator and every version of the rewards that `rules_for` can name.
 const GENERATORS: [u8; 3] = [3, 4, 5];
-const REWARDS: [u8; 2] = [6, 7];
+const REWARDS: [u8; 3] = [6, 7, 8];
 const INCOMPATIBLE_RULES: &str = "incompatible Pip checkpoint rules, input order or pilot layout";
 
 #[derive(Serialize, Deserialize, PartialEq, Eq)]
@@ -123,6 +130,8 @@ struct Header {
     weights: [u64; 8],
     #[serde(skip_serializing_if = "Option::is_none")]
     extras: Option<[u64; 12]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    technique: Option<[u64; 7]>,
 }
 
 impl Header {
@@ -165,6 +174,13 @@ impl Header {
         let extras = self
             .extras
             .map(|bits| Extras::from_values(bits.map(f64::from_bits)));
+        let extras = match (extras, self.technique) {
+            (Some(e), Some(bits)) if self.rules.rewards == 8 => {
+                Some(e.with_technique(bits.map(f64::from_bits)))
+            }
+            (e, None) => e,
+            _ => return Err(INCOMPATIBLE_RULES.into()),
+        };
         if self.rules != rules_for(self.chassis, self.route.as_ref(), &weights, extras.as_ref()) {
             return Err(INCOMPATIBLE_RULES.into());
         }
@@ -374,6 +390,12 @@ impl Session {
             route: self.config.route.clone(),
             preset: self.config.preset.clone(),
             weights: self.config.weights.values().map(f64::to_bits),
+            technique: self
+                .config
+                .extras
+                .map(Extras::technique)
+                .filter(|v| *v != [0.0; 7])
+                .map(|v| v.map(f64::to_bits)),
             extras: self.config.extras.map(|e| e.values().map(f64::to_bits)),
         };
         let metadata = serde_json::to_vec(&header).map_err(|e| e.to_string())?;

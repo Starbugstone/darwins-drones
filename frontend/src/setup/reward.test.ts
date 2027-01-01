@@ -1,3 +1,4 @@
+import { applyPreset } from './config'
 import { expect, it, vi } from 'vitest'
 import { plainConfig } from '../bot-ui/memory'
 import { startTraining } from '../runtime'
@@ -38,7 +39,7 @@ it.each([
   { inputs: ['0', '0.', '0.5'], expected: 0.5 },
   { inputs: ['2', '2.', '2.7'], expected: 2.7 },
 ])('keeps the typed text until commit and submits $expected for elapsed time', ({ inputs, expected }) => {
-  const initial = defaultConfig()
+  const initial = legacyPlan()
   let config = initial
   for (const raw of inputs) {
     const draft = type(config, 'time', raw, false)
@@ -68,7 +69,7 @@ it.each([
   '', ' ', '-', '-0e', '-0.', '-0,', '-.', '0,,5', '0..5', '-0,5.5', '-0.5,', '1e0', '--1',
   '0x1', '1 2', 'NaN', 'Infinity', '-05', '10.1', '-3,1', '-0.76', '-9', '0.50000000000000001',
 ])('keeps invalid text %j visible on input and commit without changing the last valid plan', raw => {
-  const prior = type(defaultConfig(), 'time', '-0.7', false).config
+  const prior = type(legacyPlan(), 'time', '-0.7', false).config
   for (const commit of [false, true]) {
     const result = type(prior, 'time', raw, commit)
     expect(result).toEqual({ config: prior, text: raw, valid: false })
@@ -77,7 +78,7 @@ it.each([
 })
 
 it('resolves negative zero only on commit', () => {
-  const prior = type(defaultConfig(), 'time', '-0.7', false).config
+  const prior = type(legacyPlan(), 'time', '-0.7', false).config
   const partial = type(prior, 'time', '-0', false)
   expect(partial).toEqual({ config: prior, text: '-0', valid: false })
   const zero = type(partial.config, 'time', partial.text, true)
@@ -88,7 +89,7 @@ it('resolves negative zero only on commit', () => {
 })
 
 it('toggles the sign without a minus key, including fractions entered after zero', () => {
-  const config = defaultConfig()
+  const config = legacyPlan()
   for (const lang of ['en', 'fr'] as const) {
     const fraction = lang === 'fr' ? '0,5' : '0.5'
     expect(displayMultiplier(-0.5, lang)).toBe('-' + fraction)
@@ -117,7 +118,7 @@ it('steps both ways in exact tenths without leaving the slider range', () => {
 
 it('retains each error across edits and isolates newly mounted bot editors', () => {
   const editor = useRewardDrafts()
-  const initial = defaultConfig()
+  const initial = legacyPlan()
   editor.change(initial, 'time', '0,,5', true)
   editor.change(initial, 'health', '9', true)
   const changed = editor.change(initial, 'time', '-0,5', false)
@@ -140,7 +141,7 @@ it('retains each error across edits and isolates newly mounted bot editors', () 
 })
 
 it('replaces a negative draft with a new value or a slider change, and clears it for cards', () => {
-  const initial = defaultConfig()
+  const initial = legacyPlan()
   const typed = type(initial, 'time', '-0.5', false).config
   const partial = type(typed, 'time', '-0', false)
   const replacement = type(partial.config, 'time', '0.4', false)
@@ -149,5 +150,9 @@ it('replaces a negative draft with a new value or a slider change, and clears it
   expect(slider.text).toBe('-0.4')
   expect(slider.config.weights.time).toBe(-0.4)
   expect(ownRewards(slider.config)).toEqual(['time'])
-  expect(deal(slider.config, ['calm', null, null]).weights).toEqual(initial.weights)
+  expect(Object.values(deal(slider.config, ['calm']).weights)).toEqual(Array(8).fill(0))
 })
+
+function legacyPlan(): ReturnType<typeof defaultConfig> {
+  return { ...applyPreset(defaultConfig(), 'balanced'), cards: [] as (string | null)[] }
+}

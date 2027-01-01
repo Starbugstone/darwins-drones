@@ -1,6 +1,7 @@
 import type { Changes, Measured } from '../types'
 
 const caves = 16
+const techniques = ['impact', 'speed', 'launch', 'glide', 'turn', 'clean', 'fast'] as const
 const shares = ['progress'] as const
 const amounts = [
   'gates', 'gateCount', 'missed', 'back', 'lost', 'time', 'near', 'still',
@@ -15,6 +16,7 @@ const isAmount = (value: unknown) => typeof value === 'number' && Number.isFinit
 function isMeasured(value: unknown): value is Measured {
   return isObject(value) && typeof value.finished === 'boolean' &&
     shares.every(key => isAmount(value[key]) && Number(value[key]) <= 1) &&
+    techniques.every(key => value[key] === undefined || isAmount(value[key]) && Number(value[key]) <= 1.000001) &&
     amounts.every(key => isAmount(value[key])) &&
     optional.every(key => value[key] === null || isAmount(value[key]))
 }

@@ -53,7 +53,9 @@ final class View
     /** @return array<string, mixed> */
     private function race(Race $race, string $state, ?array $latest, Player $player, \DateTimeImmutable $now): array
     {
-        $saved = $this->attempt($race, $player, 'AND a.state = :saved', ['saved' => State::Saved]);
+        $division = $latest['division'] ?? Division::Advanced;
+        $saved = $this->attempt($race, $player, 'AND a.state = :saved AND a.division = :division', ['saved' => State::Saved, 'division' => $division]);
+        $standings = new Standings($this->entities->getConnection());
 
         return [
             'state' => $state,
@@ -62,19 +64,21 @@ final class View
             'brainKind' => $race->brainKind,
             'latest' => $latest ? self::shown($latest, $now) : null,
             'saved' => $saved ? self::shown($saved, $now) : null,
+            'normal' => $standings->top($race, Division::Normal, $now, 'over' === $state),
+            'advanced' => $standings->top($race, Division::Advanced, $now, 'over' === $state),
         ];
     }
 
     /** @return array<string, mixed> */
     private static function shown(array $attempt, \DateTimeImmutable $now): array
     {
-        return ['id' => $attempt['id']->toRfc4122(), 'sentAt' => self::time($attempt['sentAt']), 'drone' => $attempt['drone'], ...self::result($attempt, $now)];
+        return ['id' => $attempt['id']->toRfc4122(), 'sentAt' => self::time($attempt['sentAt']), 'drone' => $attempt['drone'], 'division' => $attempt['division']->value, ...self::result($attempt, $now)];
     }
 
     /** @return ?array<string, mixed> */
     private function attempt(Race $race, Player $player, string $which, array $values = []): ?array
     {
-        $query = $this->entities->createQuery("SELECT a.id, a.sentAt, a.drone, a.state, a.shownAt, a.outcome, a.hp, a.gates, a.ms, a.reached, a.verdict FROM App\Entity\Attempt a WHERE a.race = :race AND a.player = :player $which")
+        $query = $this->entities->createQuery("SELECT a.id, a.sentAt, a.drone, a.division, a.state, a.shownAt, a.outcome, a.hp, a.gates, a.ms, a.reached, a.verdict FROM App\Entity\Attempt a WHERE a.race = :race AND a.player = :player $which")
             ->setParameter('race', $race->id, UuidType::NAME)->setParameter('player', $player->getId(), UuidType::NAME);
         foreach ($values as $name => $value) {
             $query->setParameter($name, $value);

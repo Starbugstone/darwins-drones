@@ -35,6 +35,13 @@ interface Slider {
   both?: true
 }
 export const sliders: Record<Reward, Slider> = {
+  impact: { group: 'safety', per: ['at most · worst hit', 'au plus · choc maximal'] },
+  speed: { group: 'speed', per: ['at most · mean speed', 'au plus · vitesse moyenne'] },
+  launch: { group: 'speed', per: ['at most · time left at gate one', 'au plus · temps restant à la première porte'] },
+  glide: { group: 'jets', per: ['at most · coasting speed', 'au plus · vitesse en roue libre'] },
+  turn: { group: 'jets', per: ['at most · heading changes', 'au plus · changements de cap'] },
+  clean: { group: 'safety', per: ['at most · undamaged sections', 'au plus · sections sans dégâts'] },
+  fast: { group: 'gates', per: ['at most · checkpoint speed', 'au plus · vitesse aux portes'] },
   checkpoint: { group: 'gates', points: 200, per: ['shared between all gates', 'à partager entre toutes les portes'] },
   centre: { group: 'gates', per: ['at most, the closer to the middle the more', 'au maximum, selon sa précision'] },
   damage: { group: 'safety', points: -.5, per: ['per health point lost', 'par PV perdu'] },
@@ -57,11 +64,11 @@ export const sliders: Record<Reward, Slider> = {
 export const cardsIn = (part: Part) => cards.filter(card => (parts[part].groups as readonly Group[]).includes(card.group))
 export const slidersOf = (group: Group) => rewards.filter(key => sliders[key].group === group)
 
-export type Measure = 'far' | 'finished' | 'gates' | 'middle' | 'lost' | 'near' | 'time' | 'jets' | 'jumpy'
+export type Measure = 'destroyed' | 'still' | 'bobs' | 'detour' | 'impact' | 'speed' | 'launch' | 'glide' | 'turn' | 'clean' | 'fast' | 'far' | 'finished' | 'gates' | 'middle' | 'lost' | 'near' | 'time' | 'jets' | 'jumpy'
 type Sign = readonly [Measure, 1 | -1]
 
 export interface Face {
-  /** Steps from the usual value. The steps of all cards add up. */
+  /** One signed multiplier. All other terms stay at zero. */
   moves: Partial<Record<Reward, number>>
   short: Text
   say: Text
@@ -88,127 +95,108 @@ export interface Card {
   compact: Text
   /** Pip after a training that did what the card asks for. */
   after: Text
+  flippedAfter: Text
   face: Face
+  reverse: Text
+}
+
+// What Pip can say after a clear change in the requested direction, front and reverse.
+const reports = {
+  far: [['I got further!', 'Je suis allée plus loin !'], ['I got less far.', 'Je suis allée moins loin.']],
+  finished: [['I reached more flags!', 'J’ai atteint plus de drapeaux !'], ['I reached fewer flags.', 'J’ai atteint moins de drapeaux.']],
+  time: [['My flights were shorter.', 'Mes vols ont duré moins longtemps.'], ['I stayed in the air longer.', 'Je suis restée en vol plus longtemps.']],
+  speed: [['I flew faster!', 'J’ai volé plus vite !'], ['I flew more slowly.', 'J’ai volé moins vite.']],
+  launch: [['I had more time left at gate one.', 'Il me restait plus de temps à la première porte.'], ['I had less time left at gate one.', 'Il me restait moins de temps à la première porte.']],
+  still: [['I spent less time standing still.', 'J’ai fait moins de sur-place.'], ['I spent more time standing still.', 'J’ai fait plus de sur-place.']],
+  detour: [['I took a more direct route.', 'J’ai fait moins de détours.'], ['I took more detours.', 'J’ai fait plus de détours.']],
+  lost: [['I lost fewer HP!', 'J’ai perdu moins de PV !'], ['I lost more HP.', 'J’ai perdu plus de PV.']],
+  destroyed: [['I ran out of HP less often.', 'J’ai moins souvent perdu tous mes PV.'], ['I ran out of HP more often.', 'J’ai plus souvent perdu tous mes PV.']],
+  near: [['I spent less time near walls.', 'J’ai passé moins de temps près des parois.'], ['I spent more time near walls.', 'J’ai passé plus de temps près des parois.']],
+  impact: [['My hardest hit hurt less.', 'Mon pire choc a fait moins mal.'], ['My hardest hit hurt more.', 'Mon pire choc a fait plus mal.']],
+  clean: [['I cleared more sections without a scratch!', 'J’ai franchi plus de sections sans dégâts !'], ['I cleared fewer sections without a scratch.', 'J’ai franchi moins de sections sans dégâts.']],
+  gates: [['I passed more gates!', 'J’ai franchi plus de portes !'], ['I passed fewer gates.', 'J’ai franchi moins de portes.']],
+  middle: [['I flew closer to the middle.', 'Je suis passée plus près du centre.'], ['I flew further from the middle.', 'Je suis passée plus loin du centre.']],
+  fast: [['My gate speed measure went up.', 'Ma vitesse mesurée aux portes a augmenté.'], ['My gate speed measure went down.', 'Ma vitesse mesurée aux portes a baissé.']],
+  jumpy: [['I changed jet power less.', 'J’ai moins varié la poussée.'], ['I changed jet power more.', 'J’ai plus varié la poussée.']],
+  glide: [['I got more speed on low thrust.', 'J’ai gagné en vitesse à faible poussée.'], ['I got less speed on low thrust.', 'J’ai perdu en vitesse à faible poussée.']],
+  turn: [['My turns were gentler.', 'Mes virages étaient plus doux.'], ['My turns were sharper.', 'Mes virages étaient plus brusques.']],
+  bobs: [['I bobbed up and down more!', 'J’ai fait plus de petits bonds !'], ['I bobbed up and down less.', 'J’ai fait moins de petits bonds.']],
+} as const satisfies Record<Exclude<Measure, 'jets'>, readonly [Text, Text]>
+
+// Each face names the quantity the player can check after a run. Reversing it
+// reverses both the signed points and the expected direction of that measure.
+function card(id: string, key: Reward, amount: number, measure: keyof typeof reports, want: 1 | -1,
+  name: Text, short: Text, reverse: Text, cheat: Text, react: Card['react'] = 'cheer'): Card {
+  const group = key === 'dance' ? 'jets' : sliders[key].group
+  return {
+    id, group, name, compact: name, react, reverse,
+    after: reports[measure][0], flippedAfter: reports[measure][1],
+    face: {
+      moves: { [key]: amount }, short, say: short, pays: short, learn: short, cheat, you: short, measure, want,
+      gate: key === 'centre' || undefined,
+      trick: key === 'near' ? { signs: [['near', -1], ['lost', 1]], what: cheat } : undefined,
+    },
+  }
 }
 
 export const cards: readonly Card[] = [
-  {
-    id: 'far', group: 'speed', react: 'stretch',
-    name: ['Go further', 'Aller plus loin'],
-    compact: ['Further', 'Trajet'],
-    after: ['Look how far I got!', 'Vous avez vu jusqu’où je suis allée ?'],
-    face: {
-      moves: { progress: 2, idle: .5 },
-      short: ['Reward progress even on a failed run', 'Chaque mètre compte, même en cas d’échec'],
-      say: ['A little further each time!', 'Un peu plus loin à chaque fois !'],
-      pays: ['Increases the points for progress and charges for standing still.', 'Augmente les points de progression et fait payer le sur-place.'],
-      learn: ['Try this when she gets stuck early. Even a small gain helps a pilot become a parent.', 'À essayer si elle bloque au début. Même un petit progrès aide un pilote à être choisi.'],
-      cheat: ['She can race ahead and crash. She keeps the points for the ground she covered.', 'Elle peut foncer puis s’écraser. Elle garde les points du trajet parcouru.'],
-      you: ['You rewarded progress and charged for standing still.', 'Vous avez récompensé la progression et fait payer le sur-place.'],
-      measure: 'far', want: 1,
-    },
-  },
-  {
-    id: 'flag', group: 'speed', react: 'cheer',
-    name: ['Reach the flag', 'Viser le drapeau'],
-    compact: ['Flag', 'But'],
-    after: ['More flags!', 'Encore des drapeaux !'],
-    face: {
-      moves: { finish: 2 },
-      short: ['Reward reaching the flag', 'Favoriser les arrivées'],
-      say: ['One gate at a time, all the way!', 'Porte après porte, jusqu’au bout !'],
-      pays: ['A flight that passes every gate in order and reaches the flag earns a larger finish bonus.', 'Un vol qui passe toutes les portes dans l’ordre et atteint le drapeau gagne un bonus d’arrivée plus élevé.'],
-      learn: ['Try this when she gets close but misses the flag. A pilot who finishes can beat one who nearly makes it every time.', 'À essayer si elle rate le drapeau de peu. Un pilote qui termine peut battre celui qui y arrive presque à chaque fois.'],
-      cheat: ['A slow finish with one health point still earns the whole bonus.', 'Même en finissant lentement avec un seul PV, elle gagne tout le bonus.'],
-      you: ['You increased the finish bonus.', 'Vous avez augmenté le bonus d’arrivée.'],
-      measure: 'finished', want: 1,
-    },
-  },
-  {
-    id: 'quick', group: 'speed', react: 'twirl',
-    name: ['Be quick', 'Gagner du temps'],
-    compact: ['Time', 'Temps'],
-    after: ['Whoosh! Was that my best time?', 'Zoum ! C’était mon meilleur temps ?'],
-    face: {
-      moves: { time: 9 },
-      short: ['Cut time on familiar caves', 'Chaque seconde coûte plus cher'],
-      say: ['Hold on to your ears!', 'Accrochez-vous à vos oreilles !'],
-      pays: ['Every second in the air costs more points.', 'Chaque seconde de vol coûte plus de points.'],
-      learn: ['To push early, let herself glide and brake late.', 'À pousser tôt, à se laisser glisser et à freiner tard.'],
-      cheat: ['She may fly too fast. The clock also stops when she crashes.', 'Elle peut voler trop vite. Le temps s’arrête aussi quand elle s’écrase.'],
-      you: ['You charged more for time.', 'Vous avez fait payer le temps plus cher.'],
-      measure: 'time', want: -1, known: true,
-      trick: { signs: [['time', -1], ['far', -1]], what: ['The clock also stops when she crashes. Her flights are shorter now, and she gets less far.', 'Le temps s’arrête aussi quand elle s’écrase. Ses vols sont plus courts, et elle va moins loin.'] },
-    },
-  },
-  {
-    id: 'safe', group: 'safety', react: 'wave',
-    name: ['Protect HP', 'Garder ses PV'],
-    compact: ['HP', 'PV'],
-    after: ['Fewer scratches!', 'Moins de bosses !'],
-    face: {
-      moves: { damage: 2, loss: 2, health: 2 },
-      short: ['Make hard hits cost more', 'Les gros chocs coûtent plus cher'],
-      say: ['Stuck before the first gate? Try Light.', 'Bloquée avant la première porte ? Essayez Léger.'],
-      pays: ['Increases the cost of damage and running out of health, and the bonus for health left at the flag.', 'Augmente le coût des dégâts et de la perte du dernier PV, ainsi que le bonus de PV à l’arrivée.'],
-      learn: ['Start on Light until she passes the first gate regularly. If she barely moves, try Go further.', 'Commencez sur Léger jusqu’à ce qu’elle passe régulièrement la première porte. Si elle bouge à peine, essayez Aller plus loin.'],
-      cheat: ['She can avoid damage by barely moving. Check how far she got, too.', 'Elle peut éviter les dégâts en bougeant à peine. Vérifiez aussi sa progression.'],
-      you: ['You rewarded keeping health and charged more for damage.', 'Vous avez récompensé les PV restants et fait payer les dégâts plus cher.'],
-      measure: 'lost', want: -1,
-      trick: { signs: [['lost', -1], ['far', -1]], what: ['She loses less health but covers less ground.', 'Elle perd moins de PV mais va moins loin.'] },
-    },
-  },
-  {
-    id: 'distance', group: 'safety', react: 'boop',
-    name: ['Keep your distance', 'Éviter les parois'],
-    compact: ['Walls', 'Parois'],
-    after: ['The walls keep coming closer. Or is that me?', 'Les parois se rapprochent. Ou alors, c’est moi ?'],
-    face: {
-      moves: { near: 1 },
-      short: ['Spend less time near rock', 'Moins de temps près des parois'],
-      say: ['Hello, rock. You stay over there.', 'Bonjour, la roche. Restez là-bas.'],
-      pays: ['Every second near a wall costs points.', 'Chaque seconde près d’une paroi coûte des points.'],
-      learn: ['To trust her sensors early and fly in the open.', 'À écouter ses capteurs tôt et à voler au large.'],
-      cheat: ['She may hurry past the walls, so the bill stays small. Then she bumps harder.', 'Elle peut passer vite près des parois pour payer moins. Et là, elle tape plus fort.'],
-      you: ['You charged for flying near walls.', 'Vous avez fait payer le vol près des parois.'],
-      measure: 'near', want: -1,
-      trick: { signs: [['near', -1], ['lost', 1]], what: ['Hurrying past a wall keeps the bill small. She spends less time near walls now, but loses more health.', 'Passer vite près d’une paroi coûte moins. Elle reste moins longtemps près des parois, mais elle perd plus de PV.'] },
-    },
-  },
-  {
-    id: 'aim', group: 'gates', react: 'admire',
-    name: ['Aim for the middle', 'Bien viser'],
-    compact: ['Aim', 'Visée'],
-    after: ['Bullseye! Well, nearly.', 'En plein dans le mille ! Enfin, presque.'],
-    face: {
-      moves: { checkpoint: 1, centre: 1 },
-      short: ['Reward gates and accurate crossings', 'Plus de points au centre des portes'],
-      say: ['Right in the middle, like a dart!', 'Bien viser, comme une fléchette !'],
-      pays: ['Gates pay more. Passing near the middle earns extra points.', 'Les portes rapportent plus. Passer près du milieu donne un bonus.'],
-      learn: ['To line up early. That leaves room on both sides.', 'À s’aligner tôt. Il reste alors de la place des deux côtés.'],
-      cheat: ['She may crawl towards each gate to aim.', 'Elle peut avancer à tout petits pas vers chaque porte pour viser.'],
-      you: ['You rewarded gates and accurate crossings.', 'Vous avez récompensé les portes et la précision.'],
-      measure: 'middle', want: -1, known: true, gate: true,
-      trick: { signs: [['time', 1], ['far', -1]], what: ['Aiming pays, and arriving can wait. She flies longer now, and gets less far.', 'Viser rapporte, et l’arrivée peut attendre. Elle vole plus longtemps, et va moins loin.'] },
-    },
-  },
-  {
-    id: 'calm', group: 'jets', react: 'admire',
-    name: ['Calm moves', 'Gestes calmes'],
-    compact: ['Calm', 'Calme'],
-    after: ['Did you feel that? Me neither!', 'Vous avez senti quelque chose ? Moi non plus !'],
-    face: {
-      moves: { jumpy: 1 },
-      short: ['Make fewer jet adjustments', 'Moins de coups de propulseur'],
-      say: ['Smooth as moss!', 'Doux comme de la mousse !'],
-      pays: ['Each time a jet changes its power, it costs a little.', 'Chaque fois qu’un propulseur change de puissance, cela coûte un peu.'],
-      learn: ['To plan ahead, instead of correcting herself all the time.', 'À prévoir, au lieu de se corriger tout le temps.'],
-      cheat: ['She may leave one jet on all the time. No change, no cost!', 'Elle peut laisser un propulseur toujours allumé. Pas de changement, rien à payer !'],
-      you: ['You charged for changes of power.', 'Vous avez fait payer les changements de puissance.'],
-      measure: 'jumpy', want: -1,
-      trick: { signs: [['jumpy', -1], ['jets', 1]], what: ['A jet that stays on never changes, so there is nothing to pay. Her jets work more now, and change less.', 'Un propulseur toujours allumé ne change jamais, donc il n’y a rien à payer. Ses propulseurs travaillent plus, et changent moins.'] },
-    },
-  },
+  card('far', 'progress', .3, 'far', 1, ['Explorer', 'Exploration'],
+    ['Reward distance gained', 'Récompenser le trajet parcouru'], ['Penalise progress', 'Pénaliser la progression'],
+    ['I keep my best distance even if I crash.', 'Je garde ma distance record même si je m’écrase.'], 'stretch'),
+  card('flag', 'finish', .2, 'finished', 1, ['Finish Line', 'Arrivée'],
+    ['Reward reaching the flag', 'Récompenser l’arrivée'], ['Penalise finishing', 'Pénaliser l’arrivée'],
+    ['Two pilots who miss the flag both get zero.', 'Deux pilotes qui ratent le drapeau ont tous deux zéro.']),
+  card('quick', 'time', 3, 'time', -1, ['Against the Clock', 'Contre la montre'],
+    ['Charge for every second', 'Pénaliser chaque seconde'], ['Reward time in flight', 'Récompenser la durée du vol'],
+    ['Crashing ends the clock too.', 'Un accident arrête aussi le chrono.'], 'twirl'),
+  card('speed', 'speed', 1, 'speed', 1, ['Full Throttle', 'Plein gaz'],
+    ['Reward average speed', 'Récompenser la vitesse moyenne'], ['Penalise speed', 'Pénaliser la vitesse'],
+    ['I can fly fast in the wrong direction.', 'Je peux foncer dans le mauvais sens.']),
+  card('launch', 'launch', 1, 'launch', 1, ['Flying Start', 'Départ lancé'],
+    ['Reward time left at gate one', 'Gagner du temps à la porte 1'], ['Penalise an early first gate', 'Pénaliser un départ rapide'],
+    ['What happens after gate one earns nothing.', 'Après la première porte, rien ne rapporte.'], 'stretch'),
+  card('idle', 'idle', 1, 'still', -1, ['No Loitering', 'En mouvement'],
+    ['Charge for standing still', 'Pénaliser le sur-place'], ['Reward standing still', 'Récompenser le sur-place'],
+    ['Circling counts as movement.', 'Tourner en rond compte aussi.']),
+  card('detour', 'detour', 1, 'detour', -1, ['Straight Ahead', 'Trajet direct'],
+    ['Penalise extra distance', 'Pénaliser les détours'], ['Reward detours', 'Récompenser les détours'],
+    ['A direct route can run into rock. Staying still costs nothing.', 'Le chemin direct peut mener au mur. Rester immobile ne coûte rien.']),
+  card('safe', 'damage', 3, 'lost', -1, ['Armour', 'Blindage'],
+    ['Charge for each HP lost', 'Pénaliser chaque PV perdu'], ['Reward damage taken', 'Récompenser les dégâts subis'],
+    ['Staying at the start keeps all my HP.', 'Au départ, je garde tous mes PV.'], 'wave'),
+  card('survive', 'loss', 2.5, 'destroyed', -1, ['Survival', 'Survie'],
+    ['Penalise running out of HP', 'Pénaliser la perte du dernier PV'], ['Reward destruction', 'Récompenser la destruction'],
+    ['One HP is as good as a hundred.', 'Un PV vaut autant que cent.']),
+  card('distance', 'near', 1, 'near', -1, ['Personal Space', 'À distance'],
+    ['Charge for time near walls', 'Pénaliser le temps près des parois'], ['Reward time near walls', 'Récompenser le temps près des parois'],
+    ['A fast impact can cost more HP but less time near the wall.', 'Un choc rapide peut coûter plus de PV mais moins de temps près du mur.'], 'boop'),
+  card('impact', 'impact', 1, 'impact', -1, ['Soft Touch', 'En douceur'],
+    ['Penalise the hardest hit', 'Pénaliser le pire choc'], ['Reward a hard hit', 'Récompenser un choc violent'],
+    ['Only my biggest loss of HP in a single tick counts.', 'Seule la plus grosse perte de PV en un instant compte.']),
+  card('clean', 'clean', 1, 'clean', 1, ['Clean Run', 'Sans dégâts'],
+    ['Reward undamaged sections', 'Récompenser les sections intactes'], ['Penalise clean sections', 'Pénaliser les sections intactes'],
+    ['I have to reach the next gate or flag to earn a section.', 'Je dois atteindre la prochaine porte ou le drapeau.']),
+  card('gates', 'checkpoint', .8, 'gates', 1, ['Gatekeeper', 'Portes'],
+    ['Reward each gate in order', 'Récompenser les portes dans l’ordre'], ['Penalise gate passes', 'Pénaliser les passages de portes'],
+    ['The flag earns no gate points.', 'Le drapeau ne vaut pas de point de porte.']),
+  card('aim', 'centre', 1, 'middle', -1, ['Bullseye', 'Dans le mille'],
+    ['Reward centred crossings', 'Viser le centre des passages'], ['Penalise centred crossings', 'Pénaliser les passages au centre'],
+    ['I can take my time lining up with each opening.', 'Je peux prendre mon temps pour viser.'], 'admire'),
+  card('fast', 'fast', 1, 'fast', 1, ['Fast Gates', 'Portes express'],
+    ['Reward speed at gates', 'Récompenser la vitesse aux portes'], ['Penalise speed at gates', 'Pénaliser la vitesse aux portes'],
+    ['After crossing at speed I may have no room to brake.', 'Après la porte, je peux manquer de place pour freiner.']),
+  card('calm', 'jumpy', 1, 'jumpy', -1, ['Gentle Hands', 'Doigts de fée'],
+    ['Penalise jet adjustments', 'Pénaliser les changements de poussée'], ['Reward jet adjustments', 'Récompenser les changements de poussée'],
+    ['A jet left on full never changes power.', 'Un propulseur à fond ne change jamais de puissance.'], 'admire'),
+  card('glide', 'glide', 1, 'glide', 1, ['Glider', 'Planeur'],
+    ['Reward speed on low thrust', 'Aller vite avec peu de poussée'], ['Penalise coasting', 'Pénaliser le vol en roue libre'],
+    ['I can coast away from the flag.', 'Je peux planer dans la mauvaise direction.']),
+  card('turn', 'turn', 1, 'turn', -1, ['Steady Flight', 'Vol stable'],
+    ['Penalise sharp turns', 'Pénaliser les virages brusques'], ['Reward sharp turns', 'Récompenser les virages brusques'],
+    ['Avoiding a turn can mean missing a gate.', 'Éviter un virage peut me faire rater une porte.']),
+  card('dance', 'dance', .3, 'bobs', 1, ['Bouncing Bean', 'Petits bonds'],
+    ['Reward rising and falling', 'Récompenser les petits bonds'], ['Penalise hops', 'Pénaliser les petits bonds'],
+    ['I can bob up and down in one spot.', 'Je peux faire des bonds sur place.'], 'twirl'),
 ]
 
 /** Trade-offs to flag before training. Neither goal cancels the other. */

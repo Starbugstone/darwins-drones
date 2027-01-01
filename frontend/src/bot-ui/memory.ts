@@ -1,3 +1,4 @@
+import { cardsOf, deal, manual } from '../cards/plan'
 import type { BotMeta, BotSave } from '../bot-store'
 import type { Before, GuestLibrary } from '../bot-store/guest'
 import type { Config, Snapshot } from '../types'
@@ -77,9 +78,9 @@ export function plainConfig(config: Config): Config {
   return JSON.parse(JSON.stringify(config))
 }
 
-/** The plan for a new level, from the plan of an earlier one. Carry over the active mode and its settings. */
+/** The plan for a new level, from the plan of an earlier one. Keep the old bytes for playback. Retired training plans get a visible Explorer card. */
 export function nextPlan(config: Config): Config {
-  return plainConfig(config)
+  return deal(plainConfig(config), manual(config) ? ['far'] : cardsOf(config))
 }
 
 interface Entry {

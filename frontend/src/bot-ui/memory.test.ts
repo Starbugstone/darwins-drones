@@ -220,11 +220,8 @@ it('recovers the exact level with current visibility and continues using its own
 })
 
 it('goes on with her cards and every reward, in this level and in the next one', async () => {
-  const cards: Config = {
-    ...config, weights: { ...config.weights, time: 10, damage: 2 },
-    extras: { near: 1, idle: -3 }, cards: ['quick', null, 'distance'],
-  }
-  saves.set('a', { ...record('a', 8), config: cards })
+  const cards = deal(config, ['quick', 'distance:flip:2'])
+  saves.set('a', { ...record('a', 8), config: cards, training: 'normal' })
   const session = useSession()
   await session.chooseBot()
   expect(session.config).toEqual(cards)
@@ -238,7 +235,7 @@ it('goes on with her cards and every reward, in this level and in the next one',
 
   // Other cards for the next level change only the plan. The save keeps the ones that she trained with until then.
   const next = deal(session.config, ['calm', null, null, null, null])
-  expect(next).toMatchObject({ weights: { time: 1, damage: 1 }, extras: { jumpy: 1 }, cards: ['calm', null, null, null, null] })
+  expect(next).toMatchObject({ weights: { time: 0, damage: 0 }, extras: { jumpy: 1 }, cards: ['calm', null] })
   await session.start(next)
   expect(start.mock.calls.at(-1)![0]).toEqual(next)
   expect(start.mock.calls.at(-1)![4]?.from?.mode).toBe('continue')
@@ -246,6 +243,7 @@ it('goes on with her cards and every reward, in this level and in the next one',
   complete(1, 10)
   await vi.waitFor(() => expect(saves.get('a')!.bytes).toEqual(Uint8Array.of(10)))
   expect(saves.get('a')!.config).toEqual(next)
+  expect(saves.get('a')!.training).toBe('normal')
 })
 
 // The numbers are written out on purpose: the goals may leave the game, but not the bots that trained with them.
@@ -253,26 +251,23 @@ it.each([
   ['Pass every gate', 'precision', { checkpoint: 2 }],
   ['Stay safe', 'safety', { damage: 2, health: 2, loss: 1.5 }],
   ['Be fast', 'speed', { time: 2, progress: 1.5 }],
-] as const)('keeps the rewards of a bot that trained with the goal %s', async (_goal, preset, changed) => {
+] as const)('preserves the old %s save but continues only with cards', async (_goal, preset, changed) => {
   const weights = { ...config.weights, ...changed }
   const trained: Config = { ...config, preset, weights }
   saves.set('a', { ...record('a', 8), config: trained })
   const session = useSession()
   await session.chooseBot()
-  expect(session.config.weights).toEqual(weights)
-
-  await session.start(session.config, 'resume')
-  expect(start.mock.calls.at(-1)![0]).toEqual(trained)
-  complete(3, 9, true)
-  await vi.waitFor(() => expect(session.memory.status).toBe('saved'))
+  expect(session.config.cards).toEqual(['far', null])
+  await session.start(trained, 'resume')
+  await session.start(trained)
+  expect(start).not.toHaveBeenCalled()
   expect(saves.get('a')!.config.weights).toEqual(weights)
-
   await session.start(session.config)
-  expect(start.mock.calls.at(-1)![0].weights).toEqual(weights)
+  expect(start.mock.calls.at(-1)![0].weights).toEqual(defaultConfig().weights)
   expect(start.mock.calls.at(-1)![4]?.from?.mode).toBe('continue')
   complete(1, 10)
   await vi.waitFor(() => expect(saves.get('a')!.bytes).toEqual(Uint8Array.of(10)))
-  expect(saves.get('a')!.config.weights).toEqual(weights)
+  expect(saves.get('a')!.training).toBe('advanced')
 })
 
 it('separates duplicate names, renames by identity, and ignores a cancelled worker’s late checkpoint', async () => {

@@ -13,7 +13,7 @@ function checkpoint(): BotSave {
   const bytes = Uint8Array.from({ length: 821009 }, (_, i) => (i * 13 + 19) & 255)
   bytes.set(firstBrainMark, bytes.length - 26764)
   return {
-    id: 'test', name: 'Étoile', seed: 7, revision: 1, total: 14, updated: 42, generation: 1, done: false,
+    id: 'test', training: 'advanced', name: 'Étoile', seed: 7, revision: 1, total: 14, updated: 42, generation: 1, done: false,
     history: [{ generation: 1, done: false, evaluated: 0, population: 16 }],
     config: { ...defaultConfig(), population: 16, cards: ['up+', null, 'calm'] },
     look: { name: 'Étoile', palette: 'mint', expression: 'wink', accessory: 'bow' }, size: bytes.length, bytes,

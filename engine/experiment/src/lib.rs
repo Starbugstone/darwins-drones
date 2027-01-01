@@ -138,7 +138,7 @@ impl Config {
             return Err("reward multipliers must be in -3..=3, and time in -3..=10".into());
         }
         let extras = self.extras.take().and_then(Extras::used);
-        if !extras.is_none_or(|e| e.values().iter().all(|v| usual.contains(v))) {
+        if !extras.is_none_or(|e| e.all().all(|v| usual.contains(&v))) {
             return Err("extra rewards must be in -3..=3".into());
         }
         self.extras = extras;

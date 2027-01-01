@@ -12,7 +12,7 @@ Everything below runs on [preprod](https://preprod.darwins-drones.starbugstone.c
 | --- | --- |
 | [Training](training/README.md) | Works. One guest bot, seven courses up to vertical caves, up to six screens or rooms, final exam, replays, comparison |
 | [Pip's flight](project-brief.md#flight-and-collision-rules) | Works. Four jets, no gravity, harsh damage, 32 memory cells |
-| [Reward cards](training/first-run.md#give-pip-cards) | Seven training goals, five optional slots, two strengths per goal for each level and a separate fine-tuning mode. |
+| [Reward cards](training/first-run.md#give-pip-cards) | Two slots, [19 reversible cards](training/card-audit.md) and five balance positions. Only selected cards score. Advanced training is disabled. |
 | [How Pip learns](training/how-pip-learns.md) and the [Brain page](training/network-inspector.md) | Work |
 | Workshop | All four bodies can mix 16 starter paints and eight scarf colours with the same pins, headwear and expressions. Rewards stay locked. |
 | [Accounts](../backend/README.md#accounts) | Guest play by default. [Private testing](opening-accounts.md#test-with-one-mailbox) is available under Profile once the owner enables it. |
@@ -25,6 +25,8 @@ The [account build](../frontend/verification/accounts/README.md) has English and
 ## Local training in this build
 
 Choose one of [four flight bodies](project-brief.md#launch-roster) in the [Workshop](training/README.md#look-at-pip-in-the-workshop) before training. Pip stays the default. Miso, Zip and Luma have different handling, 3D models, voices and gestures. Each brain stays with its body. Guests must [erase their bot and brain](training/bot-memory.md#start-fresh-with-a-blank-brain) to train a new one. Account testers can keep five bots in separate slots. Outfits stay editable on every body. Before any competitive use, compare the bodies over longer training runs and agree on the rules for the closed challenge.
+
+The server keeps separate Normal and Advanced top tens and saved runs. Connected players see the distinction in the garage. The challenge stays closed. Before Normal entry opens, the server needs a trusted record of card-only training. A raw brain can enter Advanced only. The leaderboard screens and advanced editor are unavailable.
 
 ## What the challenge still needs
 

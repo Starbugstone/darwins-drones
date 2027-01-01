@@ -94,6 +94,7 @@ describe('values copied from the engine', () => {
     const points = name => engine(score, new RegExp(`\\bconst ${name}: f64 = (-?[\\d.]+);`, 'g'))
     const jet = { points: points('JET'), limit: points('LIMIT') }
     const expected = {
+      impact: { points: -points('TECHNIQUE') }, speed: { points: points('TECHNIQUE') }, launch: { points: points('TECHNIQUE') }, glide: { points: points('TECHNIQUE') }, turn: { points: -points('TECHNIQUE') }, clean: { points: points('TECHNIQUE') }, fast: { points: points('TECHNIQUE') },
       miss: { points: points('MISS') }, centre: { points: points('CENTRE') },
       near: { points: points('NEAR'), limit: points('LIMIT') }, idle: { points: points('IDLE'), limit: points('LIMIT') },
       detour: { points: points('DETOUR') }, up: jet, down: jet, left: jet, right: jet,

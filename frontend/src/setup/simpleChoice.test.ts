@@ -248,20 +248,20 @@ it.each([
 })
 
 it.each([
-  ['en', 'Pip’s cards', 'No card: she trains with the usual rewards.', 'Choose cards. Usual rewards', 'Choose cards. Aim for the middle, Calm moves'],
-  ['fr', 'Les cartes de Pip', 'Sans carte : elle s’entraîne avec les récompenses habituelles.', 'Choisir des cartes. Récompenses habituelles', 'Choisir des cartes. Bien viser, Gestes calmes'],
-] as const)('shows her five slots as the way to her cards in %s', async (lang, title, none, empty, two) => {
+  ['en', 'Pip’s cards', 'Choose at least one card.', 'Choose cards. No cards', 'Choose cards. Bullseye, Gentle Hands'],
+  ['fr', 'Les cartes de Pip', 'Choisissez au moins une carte.', 'Choisir des cartes. Aucune carte', 'Choisir des cartes. Dans le mille, Doigts de fée'],
+] as const)('shows her two slots as the way to her cards in %s', async (lang, title, none, empty, two) => {
   const trio = (html: string) => html.match(/<button id="open-cards"[^>]*aria-label="([^"]*)"/)![1].replace(/\s/g, ' ')
-  const plain = await render(lang, defaultConfig())
+  const plain = await render(lang, deal(defaultConfig(), []))
   expect(words(plain)).toContain(title)
   expect(words(plain)).toContain(none)
   expect(trio(plain)).toBe(empty)
-  expect(plain.match(/class="mini none"/g)).toHaveLength(5)
+  expect(plain.match(/class="mini none"/g)).toHaveLength(2)
   const config = deal(defaultConfig(), ['aim', 'calm']), html = await render(lang, config)
   expect(trio(html)).toBe(two)
-  expect(html.match(/class="mini none"/g)).toHaveLength(3)
+  expect(html).not.toContain('class="mini none"')
   expect(words(html)).not.toContain(words(cardWords[lang].byHand(1)))
-  expect(words(await render(lang, setReward(config, 'damage', 3)))).toContain(words(cardWords[lang].byHand(1)))
+  expect(trio(await render(lang, setReward(config, 'damage', 3)))).toBe(empty)
 })
 
 it.each([
@@ -325,42 +325,6 @@ it.each([
   expect(await render(lang, chooseCourse(defaultConfig(), 'vertical'), 3)).toContain(lang === 'en' ? 'aria-label="4 rooms, locked"' : 'aria-label="4 salles, verrouillées"')
 })
 
-it('switches between independent drafts without reverting the course or restoring a hidden weight', async () => {
-  const page = await both(deal(defaultConfig(), ['quick', 'calm']))
-  await page.press('plan', '-mode', 'manual')
-  expect(page.config.value.weights.time).toBe(1)
-  expect(page.config.value.extras).toBeUndefined()
-  page.type('Elapsed time', '-2')
-  await nextTick()
-  await page.press('plan', '-style', 'gentle')
-  await page.press('plan', '-mode', 'cards')
-  expect(page.config.value).toMatchObject({ style: 'gentle', cards: ['quick', 'calm', null, null, null], weights: { time: 10 }, extras: { jumpy: 1 } })
-  await page.press('plan', '-mode', 'manual')
-  expect(page.config.value).toMatchObject({ style: 'gentle', cards: [], weights: { time: -2 } })
-  expect(page.config.value.extras).toBeUndefined()
-  page.type('Elapsed time', 'oops')
-  await nextTick()
-  expect(page.setup().invalidRewards).toBe(true)
-  await page.press('plan', '-mode', 'cards')
-  expect(page.setup().invalidRewards).toBe(false)
-  page.close()
-})
-
-it('keeps the group open where the player takes a change back', async () => {
-  const page = await both(setReward(defaultConfig(), 'time', 2))
-  const open = () => ['gates', 'speed', 'jets'].map(group => !!page.by('data-group', group)!.props.open)
-  expect(open()).toEqual([true, true, false])
-  page.by('data-testid', 'reward-undo-time')!.props.onClick()
-  await nextTick()
-  expect(page.config.value.weights.time).toBe(1)
-  expect(open()).toEqual([true, true, false])
-  page.config.value = setReward(page.config.value, 'jumpy', 1)
-  await nextTick()
-  await nextTick()
-  expect(open()).toEqual([true, true, true])
-  page.close()
-})
-
 it('makes every length a valid plan and keeps the rest of it', () => {
   for (const course of courses) for (const length of [2, 4, 6]) {
     // Its length is part of a custom cave.
@@ -380,18 +344,16 @@ it('ships small pictures, one for each card', () => {
   for (const place of Object.keys(places)) expect(statSync(new URL(`places/${place}.webp`, import.meta.url)).size, place).toBeLessThan(20_000)
 })
 
-it('keeps a legacy manual draft through trying and removing a card on a new course', async () => {
-  const old = { ...defaultConfig(), cards: ['up+', null, null], extras: { up: 1 } }
-  const page = await both(old)
-  expect(page.setup().canRestoreTuning).toBe(false)
+it('drops manual rewards when an old plan switches to cards and blocks an empty hand', async () => {
+  const page = await both({ ...defaultConfig(), cards: [], extras: { up: 1 } })
+  expect(page.setup().invalidRewards).toBe(true)
   page.setup().dealCards(['safe'])
   await nextTick()
-  await page.press('cards', '-place', 'gentle')
+  expect(page.setup().invalidRewards).toBe(false)
+  expect(page.config.value.extras).toBeUndefined()
   page.setup().dealCards([])
   await nextTick()
-  expect(page.setup().canRestoreTuning).toBe(true)
-  await page.press('plan', '-mode', 'manual')
-  expect(page.config.value).toMatchObject({ style: 'gentle', cards: [], extras: { up: 1 }, weights: old.weights })
-  expect(page.setup().canRestoreTuning).toBe(false)
+  expect(page.setup().invalidRewards).toBe(true)
+  expect(Object.values(page.config.value.weights)).toEqual(Array(8).fill(0))
   page.close()
 })

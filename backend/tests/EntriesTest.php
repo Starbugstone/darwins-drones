@@ -55,7 +55,7 @@ final class EntriesTest extends OnAHost
         self::assertSame('{"race":null,"lastRace":null,"triesLeft":null}', $player->challenge()->body);
         self::race();
         self::assertSame(
-            '{"race":{"state":"open","opensAt":"2026-12-01T00:00:00Z","closesAt":"2099-02-01T00:00:00Z","brainKind":"motion 7, inputs 3, network 3","latest":null,"saved":null},"lastRace":null,"triesLeft":5}',
+            '{"race":{"state":"open","opensAt":"2026-12-01T00:00:00Z","closesAt":"2099-02-01T00:00:00Z","brainKind":"motion 7, inputs 3, network 3","latest":null,"saved":null,"normal":[],"advanced":[]},"lastRace":null,"triesLeft":5}',
             $player->challenge()->body,
         );
     }
@@ -69,7 +69,7 @@ final class EntriesTest extends OnAHost
         self::assertSame(200, $sent->status, $sent->body);
         self::assertSame($player->challenge()->body, $sent->body);
         ['race' => ['latest' => $first, 'saved' => $saved], 'triesLeft' => $left] = $sent->data;
-        self::assertSame([['id', 'sentAt', 'drone', 'state'], 'pip', 'waiting', null, 4], [array_keys($first), $first['drone'], $first['state'], $saved, $left]);
+        self::assertSame([['id', 'sentAt', 'drone', 'division', 'state'], 'pip', 'waiting', null, 4], [array_keys($first), $first['drone'], $first['state'], $saved, $left]);
         self::assertSame([[$brain, 0]], self::database()->query('SELECT brain, starts FROM '.self::DATABASE.'.attempt')->fetchAll(\PDO::FETCH_NUM));
 
         self::lands($first['id'], 'asks', "'destroyed', 0, '[[8392,100]]', NULL, 1234567, 'first'");
@@ -122,7 +122,7 @@ final class EntriesTest extends OnAHost
         $bot = random_bytes(self::BRAIN_BYTES);
         foreach ([
             '400 invalid_request' => [['brain' => null], ['brainKind' => null], ['drone' => null], ['brain' => str_repeat('a', 1001)]],
-            '400 unexpected_input' => [['brain' => 'aaaa'], ['brain' => base64_encode(random_bytes(29_300))], ['brain' => str_repeat('-', 2000)], ['drone' => 'pip2'], ['time' => 1], ['gates' => [[1, 100]]]],
+            '400 unexpected_input' => [['brain' => 'aaaa'], ['brain' => base64_encode(random_bytes(29_300))], ['brain' => str_repeat('-', 2000)], ['division' => 'normal'], ['drone' => 'pip2'], ['time' => 1], ['gates' => [[1, 100]]]],
         ] as $outcome => $faults) {
             foreach ($faults as $fault) {
                 self::assertSame($outcome, $player->sendBot($bot, $fault)->outcome(), json_encode($fault, \JSON_PARTIAL_OUTPUT_ON_ERROR));

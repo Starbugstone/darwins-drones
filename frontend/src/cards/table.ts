@@ -2,7 +2,7 @@ import { computed, ref } from 'vue'
 import type { Config, Lang } from '../types'
 import type { ActName } from '../workshop/performance'
 import { cards, inLang, type Card } from './list'
-import { cardName, cardRef, cardsOf, noCards, place, pullOf, type Slots } from './plan'
+import { balanceOf, cardName, cardRef, cardsOf, noCards, place, pullOf, type Slots } from './plan'
 import { words } from './words'
 import { courseHint } from './level'
 
@@ -120,14 +120,25 @@ export function useTable({ config, lang, deal, focus, say, react, landed }: Hand
     announce(t.value.first)
     if (keys) focus({ card: current.value })
   }
-  function strength(slot: number, light: boolean) {
+  function flip(slot: number) {
     const one = place(slots.value[slot])
     if (!one) return
-    change(next => { next[slot] = cardRef(one.card.id, light) })
+    const ref = cardRef(one.card.id, !one.reversed, one.divisor)
+    const next = change(next => { next[slot] = ref })
     focus({ slot })
-    const text = inLang(one.card.name, lang()) + ' · ' + (light ? t.value.light : t.value.strong)
-    say(text)
-    announce(text)
+    greet(ref, slot, next)
+  }
+  const ratio = computed(() => {
+    const value = balanceOf(slots.value)
+    return (1 + Math.max(0, -value)) + ' ∶ ' + (1 + Math.max(0, value))
+  })
+  function balance(value: number) {
+    if (!slots.value.every(Boolean)) return
+    change(next => next.forEach((ref, i) => {
+      const one = place(ref)!
+      next[i] = cardRef(one.card.id, one.reversed, 1 + Math.max(0, i ? -value : value))
+    }))
+    announce(t.value.balance + ' ' + ratio.value)
   }
   function clear() {
     cancel(false)
@@ -138,6 +149,6 @@ export function useTable({ config, lang, deal, focus, say, react, landed }: Hand
   }
   function hello() { say(courseHint(config(), lang())) }
 
-  return { slots, picked, target, current, news, announce, slotOf, pick, cancel, lay, takeOut, tapCard, tapSlot, strength, clear, hello }
+  return { slots, picked, target, current, news, announce, slotOf, pick, cancel, lay, takeOut, tapCard, tapSlot, flip, balance, ratio, clear, hello }
 }
 export type Table = ReturnType<typeof useTable>

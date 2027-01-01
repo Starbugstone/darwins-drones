@@ -1401,3 +1401,31 @@ fn a_plan_cannot_supply_handling_or_an_unknown_chassis() {
         assert!(Session::new(&config.to_string(), 42).is_err());
     }
 }
+
+#[test]
+fn techniques_resume_exactly_and_require_rewards_eight() {
+    let mut plan = routed(3);
+    plan["extras"] = json!({"turn": -1.0 / 3.0, "near": 1.0});
+    let mut run = Session::new(&plan.to_string(), 9).unwrap();
+    run.advance_with(16, play_with_habits);
+    let saved = run.checkpoint().unwrap();
+    let header = saved_header(&saved);
+    assert_eq!(header["rules"]["rewards"], 8);
+    assert_eq!(header["technique"][4], (-1.0f64 / 3.0).to_bits());
+    let mut resumed = reload(&run);
+    run.advance(16);
+    resumed.advance(16);
+    assert_eq!(run.checkpoint().unwrap(), resumed.checkpoint().unwrap());
+    for name in ["technique", "extras"] {
+        let lost = edit_header(&saved, |h| {
+            h.as_object_mut().unwrap().remove(name);
+        });
+        reject_all(&lost, "incompatible Pip checkpoint rules");
+    }
+    let old = edit_header(&saved, |h| h["rules"]["rewards"] = json!(7));
+    reject_all(&old, "incompatible Pip checkpoint rules");
+    for bad in [3.1f64, -3.1, f64::INFINITY, f64::NAN] {
+        let corrupted = edit_header(&saved, |h| h["technique"][1] = json!(bad.to_bits()));
+        reject_all(&corrupted, "extra rewards must be in -3..=3");
+    }
+}

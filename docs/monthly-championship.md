@@ -32,7 +32,7 @@ The course's seed never leaves the server, even after the month ends. [What reac
 | Practice | Offer unlimited fresh layouts in the player's chosen styles, including caves built section by section. Publish the theme and challenges. Reserve every official seed for competition permanently. |
 | Eligibility | Signed-in account with a verified email, any eligible chassis, new or previously saved pilot. [Guests](project-brief.md#guest-play-and-free-accounts-approved-backlog) can't enter, and neither can an [admin](project-brief.md#admin-section-approved-backlog), who can see the cave, unless a setting allows it for testing. The player can enter another trained bot from a different slot on the next attempt. If the game gets a new kind of brain during a month, such a bot [waits for the next race](#details-of-the-saved-run). |
 | Attempts | Five per UTC day across all pilots and chassis. They count for the mailbox, so a new account with the same address [brings no new tries](../backend/README.md#the-tries-of-a-day). Rewatching a result costs no attempt, and neither does sending the same bot again. |
-| Saved run | One per account and month. It's the player's only entry in the ranking. After an attempt, the game says whether the bot did better, and [asks before it replaces the saved run](#one-saved-run-per-player). |
+| Saved run | One per account, division and month. After an attempt, the game says whether the bot did better, and [asks before it replaces the saved run](#one-saved-run-per-player). |
 | Simulation | Freeze the pilot weights, chassis specification, engine, rules, course, and environmental events. Reset recurrent memory. Run each entry independently without contact between drones. |
 | Finish | Pass all checkpoints in order and cross the finish within the course time limit with positive HP. No respawn. |
 | Ranking | Fastest finish wins. Break ties by higher remaining HP, then the attempt submitted first. Use official simulation time, independent of playback speed. |
@@ -40,6 +40,10 @@ The course's seed never leaves the server, even after the month ends. [What reac
 | Rewards | Cosmetic items and profile achievements for signed-in accounts. The server grants them only from results it has verified as eligible. Past guest play and importing a guest save earn nothing. Training rewards never affect race scoring. |
 
 ## One saved run per player
+
+Normal and Advanced each have their own leaderboard. Each account keeps one best run per division each month. All subsequent comparisons and replacements apply within that division. The five daily attempts, waiting period and duplicate-brain rule apply across both. Official flight scoring is identical.
+
+Normal is reserved for verified card-only training. Advanced covers manual settings, legacy bots and unverified brains. During private testing the editor is disabled. The server assigns raw submissions to Advanced. A client label cannot prove training history. The challenge stays closed pending trusted admission and the player-facing race screens.
 
 **Decided on 31 December 2026.** Each player has at most one active entry in a month's challenge.
 
@@ -94,7 +98,7 @@ Proposed details:
 | During the month | On the [straight line](#watching-an-official-attempt), from gate to gate | The top 10 and any single bot, on the line or in the real cave |
 | After the month ends | Flying through the real cave | The same |
 
-The top 10 comes from the saved runs. Proposed: each bot appears with its look and its name on the board. During the month, the same limits apply to these bots as to the player's own: gate numbers, times and HP, never a position or a distance.
+Each division’s top 10 comes from its own saved runs. Proposed: each bot appears with its look and its name on the board. During the month, the same limits apply to these bots as to the player's own: gate numbers, times and HP, never a position or a distance.
 
 **Whoever competes accepts that their flight is shown to others.** There is no separate choice for it. The game says so before a player's first attempt. Others see the name that the player chose for the board, never an email address.
 

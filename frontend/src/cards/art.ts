@@ -47,6 +47,18 @@ const arrow = (d: string, color = '#fff', width = 4) => `<path d="${d}" fill="no
 const rock = (d: string, color: string) => `<path d="${d}" fill="#0d1636" stroke="${color}" stroke-opacity=".55" stroke-width="1.600" stroke-linejoin="round"/>`
 const star = (x: number, y: number, scale = 1) => `<path transform="translate(${x} ${y}) scale(${scale})" d="M0-6Q1-1 6 0 1 1 0 6-1 1-6 0-1-1 0-6z" fill="#fff"/>`
 const pictures: Record<string, (pip: Pip, color: string) => string> = {
+  gates: pip => gate(23, 12, 72) + gate(96, 12, 72) + pip('proud', 60, 42, 52),
+  speed: pip => puff(45, 43, 180, .55) + pip('focus', 69, 43, 54) + bolt(105, 41),
+  launch: pip => flag(15, 57) + pip('happy', 65, 36, 44) + arrow('M41 70L98 18M81 18H98V35'),
+  idle: pip => pip('surprised', 61, 43, 54) + arrow('M16 28V56M104 28V56', '#ffc95c', 7),
+  detour: pip => pip('focus', 31, 44, 44) + arrow('M56 42H107M94 30L107 42 94 54'),
+  survive: pip => pip('proud', 43, 43, 55) + '<path d="M75 36h11V25h12v11h11v12H98v11H86V48H75z" fill="#ff91ad" stroke="white" stroke-width="2"/>',
+  impact: (pip, color) => rock('M95 0H120V84H98L86 64 97 48 88 17Z', color) + pip('surprised', 48, 42, 49) + bolt(78, 40, 1.4),
+  clean: pip => pip('proud', 55, 42, 58) + star(96, 28, 2) + star(21, 56, 1.5) + star(79, 63),
+  fast: pip => gate(75, 7, 77) + pip('focus', 47, 42, 54) + bolt(94, 41, 1.5),
+  glide: pip => arrow('M8 62Q58 76 112 27', '#7affcf', 3) + pip('happy', 52, 33, 48),
+  turn: pip => arrow('M12 69Q56 72 88 17L76 19M88 17L92 32') + pip('focus', 39, 36, 45),
+  dance: pip => arrow('M10 56Q24 6 39 56T70 56T104 56', '#7affcf', 3) + pip('happy', 58, 34, 39),
   far: pip => puff(36, 45, 180, .35) + pip('happy', 52, 43, 52) + arrow('M79 33l10 10-10 10M94 33l10 10-10 10', '#ffc95c'),
   flag: pip => gate(23, 18, 68) + pip('proud', 55, 45, 54) + flag(83, 60) + star(85, 16),
   safe: pip => '<path d="M60 6L94 18Q94 64 60 79Q26 64 26 18Z" fill="#712f66" stroke="#ff9db4" stroke-width="4"/>' + pip('proud', 60, 39, 50) + star(24, 21) + star(97, 52),

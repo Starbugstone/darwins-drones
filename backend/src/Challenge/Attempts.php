@@ -15,7 +15,7 @@ use Symfony\Bridge\Doctrine\Types\UuidType;
 use Symfony\Component\Uid\Uuid;
 
 /**
- * The rules for entries in docs/monthly-championship.md: five tries a day, one saved run, and the question which run to
+ * The rules for entries in docs/monthly-championship.md: five tries a day, one saved run per division, and the question which run to
  * keep.
  *
  * Every change locks the player first. So of two requests at the same moment, the second one sees what the first has done.
@@ -37,15 +37,15 @@ final class Attempts
     }
 
     /** Keeps the brain until it has flown. This uses one of the player's tries. */
-    public function enter(Player $player, string $brainKind, string $brain, string $drone, \DateTimeImmutable $now = new \DateTimeImmutable()): Attempt|Refusal
+    public function enter(Player $player, string $brainKind, string $brain, string $drone, \DateTimeImmutable $now = new \DateTimeImmutable(), Division $division = Division::Advanced): Attempt|Refusal
     {
         $race = $this->races->open($now);
         if (null === $race) {
             return Refusal::Closed;
         }
 
-        return $this->locked($player->getId(), function (Role $role, ?\DateTimeImmutable $roleChangedAt) use ($race, $player, $brainKind, $now, $drone, $brain): Attempt|Refusal {
-            $attempt = new Attempt($race, $player, $now, $drone, $brain);
+        return $this->locked($player->getId(), function (Role $role, ?\DateTimeImmutable $roleChangedAt) use ($race, $player, $brainKind, $now, $drone, $brain, $division): Attempt|Refusal {
+            $attempt = new Attempt($race, $player, $now, $drone, $brain, $division);
             $earlier = $this->ofPlayer('a.fingerprint, a.state, a.shownAt', $race->id, $player->getId(), ...State::cases());
             $states = array_map(static fn (array $one): State => $one['state']->seen($one['shownAt'], $now), $earlier);
             $refusal = match (true) {
@@ -82,7 +82,7 @@ final class Attempts
             if (!$this->is($id, State::Waiting)) {
                 return;
             }
-            $saved = $this->ofPlayer('NEW App\Challenge\Result(a.outcome, a.hp, a.gates, a.ms, a.reached)', $attempt['race'], $attempt['player'], State::Saved)[0] ?? null;
+            $saved = $this->saved('NEW App\Challenge\Result(a.outcome, a.hp, a.gates, a.ms, a.reached)', $attempt['race'], $attempt['player'], $attempt['division'])[0] ?? null;
             $this->entities->createQuery(<<<'DQL'
                 UPDATE App\Entity\Attempt a
                 SET a.state = :state, a.outcome = :outcome, a.hp = :hp, a.gates = :gates, a.ms = :ms, a.reached = :reached, a.verdict = :verdict, a.recording = :recording, a.shownAt = :shownAt
@@ -176,7 +176,7 @@ final class Attempts
             if (!$this->is($id, State::Asks, $now)) {
                 return false;
             }
-            $save ? $this->save($id, $attempt['race'], $attempt['player']) : $this->drop($id);
+            $save ? $this->save($id, $attempt['race'], $attempt['player'], $attempt['division']) : $this->drop($id);
 
             return true;
         }) ?? false;
@@ -188,12 +188,12 @@ final class Attempts
      */
     public function answerForTheAbsent(\DateTimeImmutable $now = new \DateTimeImmutable()): void
     {
-        $open = $this->entities->createQuery('SELECT a.id, r.id AS race, p.id AS player FROM App\Entity\Attempt a JOIN a.race r JOIN a.player p WHERE a.state = :asks AND r.closesAt <= :now AND (a.shownAt IS NULL OR a.shownAt <= :now)')
+        $open = $this->entities->createQuery('SELECT a.id, r.id AS race, p.id AS player, a.division FROM App\Entity\Attempt a JOIN a.race r JOIN a.player p WHERE a.state = :asks AND r.closesAt <= :now AND (a.shownAt IS NULL OR a.shownAt <= :now)')
             ->setMaxResults($this->atOnce)->execute(['asks' => State::Asks, 'now' => $now]);
-        foreach ($open as ['id' => $id, 'race' => $race, 'player' => $player]) {
-            $this->locked($player, function () use ($id, $race, $player): void {
+        foreach ($open as ['id' => $id, 'race' => $race, 'player' => $player, 'division' => $division]) {
+            $this->locked($player, function () use ($id, $race, $player, $division): void {
                 if ($this->is($id, State::Asks)) {
-                    $this->save($id, $race, $player);
+                    $this->save($id, $race, $player, $division);
                 }
             });
         }
@@ -212,10 +212,10 @@ final class Attempts
         }
     }
 
-    /** @return array{player: Uuid, email: string, race: Uuid, closesAt: \DateTimeImmutable, sentAt: \DateTimeImmutable}|null null if there is none, or not anymore */
+    /** @return array{player: Uuid, email: string, race: Uuid, closesAt: \DateTimeImmutable, sentAt: \DateTimeImmutable, division: Division}|null null if there is none, or not anymore */
     private function find(Uuid $id): ?array
     {
-        return $this->entities->createQuery('SELECT p.id AS player, p.email, r.id AS race, r.closesAt, a.sentAt FROM App\Entity\Attempt a JOIN a.race r JOIN a.player p WHERE a.id = :id')
+        return $this->entities->createQuery('SELECT p.id AS player, p.email, r.id AS race, r.closesAt, a.sentAt, a.division FROM App\Entity\Attempt a JOIN a.race r JOIN a.player p WHERE a.id = :id')
             ->setParameter('id', $id, UuidType::NAME)->getOneOrNullResult();
     }
 
@@ -230,7 +230,7 @@ final class Attempts
     /**
      * @template T
      *
-     * @param \Closure(array{race: Uuid, email: string, sentAt: \DateTimeImmutable}): T $change
+     * @param \Closure(array{race: Uuid, email: string, sentAt: \DateTimeImmutable, division: Division}): T $change
      *
      * @return T|null null if it's gone, or doesn't wait anymore
      */
@@ -254,10 +254,18 @@ final class Attempts
             ->setParameter('race', $race, UuidType::NAME)->setParameter('player', $player, UuidType::NAME)->setParameter('states', $states)->getResult();
     }
 
-    /** The run that was saved before keeps only its result. */
-    private function save(Uuid $id, Uuid $race, Uuid $player): void
+    /** @return list<mixed> */
+    private function saved(string $what, Uuid $race, Uuid $player, Division $division): array
     {
-        array_map($this->drop(...), array_column($this->ofPlayer('a.id', $race, $player, State::Saved), 'id'));
+        return $this->entities->createQuery("SELECT $what FROM App\Entity\Attempt a WHERE a.race = :race AND a.player = :player AND a.division = :division AND a.state = :saved")
+            ->setParameter('race', $race, UuidType::NAME)->setParameter('player', $player, UuidType::NAME)
+            ->setParameter('division', $division)->setParameter('saved', State::Saved)->getResult();
+    }
+
+    /** The run that was saved before keeps only its result. */
+    private function save(Uuid $id, Uuid $race, Uuid $player, Division $division): void
+    {
+        array_map($this->drop(...), array_column($this->saved('a.id', $race, $player, $division), 'id'));
         $this->entities->createQuery('UPDATE App\Entity\Attempt a SET a.state = :saved WHERE a.id = :id')
             ->setParameter('id', $id, UuidType::NAME)->setParameter('saved', State::Saved)->execute();
     }

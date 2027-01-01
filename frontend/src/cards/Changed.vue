@@ -62,7 +62,7 @@ watch(result, () => {
   if (once.value) return say(t.value.same)
   if (!told.value) return
   const kept = told.value.cards.find(one => one.kept), better = told.value.far?.clear && told.value.far.way > 0
-  say(tricks.value.length ? t.value.clever : kept ? inLang(kept.card.after, props.lang) : better ? t.value.better : t.value.same)
+  say(tricks.value.length ? t.value.clever : kept ? inLang(kept.reversed ? kept.card.flippedAfter : kept.card.after, props.lang) : better ? t.value.better : t.value.same)
   react(tricks.value.length ? 'wiggle' : kept || better ? 'cheer' : 'wave')
 })
 watch(() => props.lang, () => { if (!told.value) props.pip.say(t.value.flying) })

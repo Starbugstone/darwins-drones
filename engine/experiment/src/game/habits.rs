@@ -24,6 +24,20 @@ const USUAL_SECONDS: f32 = 18.0;
 /// What the extra rewards and the comparison after a training read.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Habits {
+    /// Largest one-tick HP loss as a fraction of starting health.
+    pub impact: f32,
+    /// Mean fraction of top speed at decision time.
+    pub speed: f32,
+    /// Fraction of flight time left at the first gate, zero if missed.
+    pub launch: f32,
+    /// Mean speed discounted by the share of jet power in use.
+    pub glide: f32,
+    /// Cumulative changes of heading, in units of four right angles, capped at one.
+    pub turn: f32,
+    /// Share of sections completed without damage.
+    pub clean: f32,
+    /// Sum of speeds through checkpoints divided by all checkpoints.
+    pub fast: f32,
     /// Seconds at full power for the up, down, left and right jets.
     pub jets: Jets,
     /// Seconds within one unit of a wall.
@@ -108,6 +122,10 @@ impl Layout for Cave {
 /// tick that crossed an opening, and `end` once.
 #[derive(Default)]
 pub(super) struct Watch {
+    velocity: [f32; 2],
+    decisions: u32,
+    lost_at_gate: u8,
+    tick: u32,
     seen: Habits,
     last: Option<[f32; 2]>,
     path: f32,
@@ -122,6 +140,14 @@ pub(super) struct Watch {
 }
 
 impl Watch {
+    pub fn tick(&mut self, tick: u32, before: u8, after: u8) {
+        self.tick = tick;
+        self.seen.impact = self
+            .seen
+            .impact
+            .max(f32::from(before.saturating_sub(after)) / 100.0);
+    }
+
     /// `along` is her place on the way from the launch to the finish.
     pub fn look(
         &mut self,
@@ -132,6 +158,19 @@ impl Watch {
         near: &[f32],
     ) {
         let step = self.follow(cave, pip, opening, along, near);
+        let speed = (pip.dx * pip.dx + pip.dy * pip.dy).sqrt();
+        let [dx, dy] = self.velocity;
+        let previous = (dx * dx + dy * dy).sqrt();
+        self.decisions += 1;
+        self.seen.speed += speed / super::motion::TOP_SPEED;
+        self.seen.glide +=
+            speed / super::motion::TOP_SPEED * (1.0 - pip.jets.iter().sum::<f32>() / 4.0);
+        // Ignore noise at rest. The cosine measures how abruptly the heading changed.
+        if previous > 0.01 && speed > 0.01 {
+            let cosine = (dx * pip.dx + dy * pip.dy) / (previous * speed);
+            self.seen.turn += (1.0 - cosine).clamp(0.0, 2.0);
+        }
+        self.velocity = [pip.dx, pip.dy];
         if step.is_some_and(|s| s < STILL) {
             self.seen.idle += LOOK;
         }
@@ -150,6 +189,20 @@ impl Watch {
 
     /// `from` and `pip` lie on either side of this opening.
     pub fn pass(&mut self, cave: &impl Layout, from: [f32; 2], pip: &Pip, opening: usize) {
+        let count = cave.openings();
+        if opening == 0 {
+            self.seen.launch = 1.0 - self.tick as f32 / cave.time_ticks() as f32;
+        }
+        let lost = 100 - pip.hp;
+        if self.lost_at_gate == lost {
+            self.seen.clean += 1.0 / count as f32;
+        }
+        self.lost_at_gate = lost;
+        if opening + 1 < count {
+            self.seen.fast += (pip.dx * pip.dx + pip.dy * pip.dy).sqrt()
+                / super::motion::TOP_SPEED
+                / (count - 1) as f32;
+        }
         self.seen.missed = 0;
         self.seen.back += u32::from(opening < self.flown_past);
         let Some([away, half]) = cave.aside(opening, from, [pip.x, pip.y]) else {
@@ -227,6 +280,9 @@ impl Watch {
             }
         }
         let way = cave.way();
+        self.seen.speed /= self.decisions.max(1) as f32;
+        self.seen.glide /= self.decisions.max(1) as f32;
+        self.seen.turn = (self.seen.turn / 4.0).min(1.0);
         let ahead = trial.progress * way;
         self.seen.high /= way;
         self.seen.low /= way;

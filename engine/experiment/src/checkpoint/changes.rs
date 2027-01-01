@@ -29,6 +29,13 @@ struct Measured {
     detour: Option<f32>,
     high: Option<f32>,
     bobs: u32,
+    impact: f32,
+    speed: f32,
+    launch: f32,
+    glide: f32,
+    turn: f32,
+    clean: f32,
+    fast: f32,
     missed: u32,
     back: u32,
 }
@@ -59,6 +66,13 @@ impl Measured {
             detour: habits.detour,
             high: (covered > 0.0).then(|| habits.high / covered),
             bobs: habits.hops,
+            impact: habits.impact,
+            speed: habits.speed,
+            launch: habits.launch,
+            glide: habits.glide,
+            turn: habits.turn,
+            clean: habits.clean,
+            fast: habits.fast,
             missed: habits.missed,
             back: habits.back,
         }
@@ -204,12 +218,14 @@ mod tests {
                 high: 0.125,
                 low: 0.375,
                 pace: 15.5,
+                ..Habits::default()
             },
             ..Default::default()
         };
         let expected = json!({
             "finished":true, "progress":0.75, "gates":3, "gateCount":4, "lost":40, "time":2.5,
             "near":5.5, "still":6.5, "up":1.5, "down":2.5, "left":3.5, "right":4.5, "jumpy":7.5,
+            "impact":0.0, "speed":0.0, "launch":0.0, "glide":0.0, "turn":0.0, "clean":0.0, "fast":0.0,
             "middle":12.5, "detour":14.5, "high":0.25, "bobs":8, "missed":9, "back":10
         });
         assert_eq!(json!(Measured::of(&trial)), expected);

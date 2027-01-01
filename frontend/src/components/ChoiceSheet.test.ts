@@ -128,7 +128,7 @@ it('keeps Train off while something is missing, and offers the one thing to fix'
   const session = selectBot(true), saved = session.memory
   expect(train(await render('en'))).not.toMatch(disabled)
   for (const [props, fix] of [
-    [{ pendingSetup: 'seed' }, 'data-pending="seed"'], [{ pendingSetup: 'budget', invalidRewards: true }, 'data-pending="budget"'], [{ invalidRewards: true }, 'Fix reward values before starting'],
+    [{ pendingSetup: 'seed' }, 'data-pending="seed"'], [{ pendingSetup: 'budget', invalidRewards: true }, 'data-pending="budget"'], [{ invalidRewards: true }, 'Choose a training card'],
   ] as const) {
     const html = await render('en', props)
     expect(train(html)).toMatch(disabled)

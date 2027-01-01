@@ -1,3 +1,4 @@
+import { applyPreset } from '../setup/config'
 import { readFileSync } from 'node:fs'
 import { expect, it, vi } from 'vitest'
 import { effectScope, h, nextTick, ref, shallowRef } from 'vue'
@@ -8,7 +9,7 @@ import { watchFlightAudio } from './flightAudio'
 import { flightTimeline } from './flightTimeline'
 import { surpriseMs } from './reaction'
 
-const weights = defaultConfig().weights
+const weights = applyPreset(defaultConfig(), 'balanced').weights
 const cave = { length: 128, height: 44, gate: 64, finish: 123, roof: [], floor: [] }
 const lead = [
   [0, 5, 0, 0, 100], [1000, 25, 0, 0, 100], [1200, 27, 0, 0, 74],

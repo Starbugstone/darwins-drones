@@ -91,7 +91,13 @@ const DANCE: f64 = 600.0;
 /// No other amount that grows with time gives or takes more.
 const LIMIT: f64 = 150.0;
 
-/// Twelve more rewards, for how Pip flies. A plan leaves out the ones at zero,
+const TECHNIQUE: f64 = 150.0;
+
+fn zero(value: &f64) -> bool {
+    *value == 0.0
+}
+
+/// More rewards, for how Pip flies. A plan leaves out the ones at zero,
 /// and a plan without any scores exactly as it did before they existed.
 #[derive(Clone, Copy, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
@@ -108,6 +114,20 @@ pub(super) struct Extras {
     jumpy: f64,
     height: f64,
     dance: f64,
+    #[serde(skip_serializing_if = "zero")]
+    impact: f64,
+    #[serde(skip_serializing_if = "zero")]
+    speed: f64,
+    #[serde(skip_serializing_if = "zero")]
+    launch: f64,
+    #[serde(skip_serializing_if = "zero")]
+    glide: f64,
+    #[serde(skip_serializing_if = "zero")]
+    turn: f64,
+    #[serde(skip_serializing_if = "zero")]
+    clean: f64,
+    #[serde(skip_serializing_if = "zero")]
+    fast: f64,
 }
 
 impl Extras {
@@ -127,6 +147,7 @@ impl Extras {
             jumpy,
             height,
             dance,
+            ..Self::default()
         }
     }
 
@@ -145,6 +166,36 @@ impl Extras {
             self.height,
             self.dance,
         ]
+    }
+
+    // Keep the twelve original fields in their existing save order.
+    pub fn technique(self) -> [f64; 7] {
+        [
+            self.impact,
+            self.speed,
+            self.launch,
+            self.glide,
+            self.turn,
+            self.clean,
+            self.fast,
+        ]
+    }
+
+    pub fn with_technique(mut self, values: [f64; 7]) -> Self {
+        [
+            self.impact,
+            self.speed,
+            self.launch,
+            self.glide,
+            self.turn,
+            self.clean,
+            self.fast,
+        ] = values;
+        self
+    }
+
+    pub fn all(self) -> impl Iterator<Item = f64> {
+        self.values().into_iter().chain(self.technique())
     }
 
     /// What each of these multipliers earns, as a mean over all caves.
@@ -179,13 +230,20 @@ impl Extras {
             } else {
                 share(self.height, HEIGHT, |h| h.high)
             },
+            impact: share(self.impact, -TECHNIQUE, |h| h.impact),
+            speed: share(self.speed, TECHNIQUE, |h| h.speed),
+            launch: share(self.launch, TECHNIQUE, |h| h.launch),
+            glide: share(self.glide, TECHNIQUE, |h| h.glide),
+            turn: share(self.turn, -TECHNIQUE, |h| h.turn),
+            clean: share(self.clean, TECHNIQUE, |h| h.clean),
+            fast: share(self.fast, TECHNIQUE, |h| h.fast),
             dance: over_time(self.dance, HOP, DANCE, |h| h.hops as f32),
         }
     }
 
     /// Nothing when every value is zero, so such a plan is the same as one without them.
     pub fn used(self) -> Option<Self> {
-        self.values().iter().any(|&v| v != 0.0).then_some(self)
+        self.all().any(|v| v != 0.0).then_some(self)
     }
 }
 
@@ -259,7 +317,7 @@ impl Score {
         let extras = extras.map(|weights| weights.earned(|value| mean_of(trials, value)));
         let mut total = terms.values().iter().sum();
         if let Some(extras) = extras {
-            total += extras.values().iter().sum::<f64>();
+            total += extras.all().sum::<f64>();
         }
         Self {
             total,

@@ -223,10 +223,6 @@ async function openRewards() {
   await nextTick()
   setup.value?.showRewards()
 }
-async function restoreTuning() {
-  await openRewards()
-  await setup.value?.restoreTuning()
-}
 async function openPanel(next: Panel) {
   if (compact.value) return show(next === 'plan' && canAsk.value ? 'choose' : next)
   if (panel.value === next) return closePanel()
@@ -273,11 +269,15 @@ async function train() {
   controls.value?.focus()
 }
 async function fix(kind: 'setup' | 'rewards') {
+  if (kind === 'rewards') {
+    if (page.value !== 'cards') await openCards()
+    document.querySelector<HTMLElement>('[data-slot="0"] button')?.focus()
+    return
+  }
   if (page.value && !compact.value) await clear()
   await show('plan')
   await nextTick()
-  if (kind === 'setup') setup.value?.focusPendingSetup()
-  else setup.value?.focusInvalidReward()
+  setup.value?.focusPendingSetup()
 }
 const finishes = computed(() => completedScores(session.history, session.snapshot).map(({ summary, flights }) => ({ rate: summary.completion, flights })))
 const lastFinishes = computed(() => finishes.value.at(-1))
@@ -532,7 +532,7 @@ const t = computed(() => props.lang === 'fr' ? {
       :pending-setup="setup.pendingSetup" :invalid-rewards="setup.invalidRewards" @place="setup.selectCourse" @length="setup.selectLength"
       @close="hide" @train="train" @cards="show('cards')" @plan="show('plan')" @open-bot="openBot" @fix-name="nameBot" @fix-setup="fix('setup')" @fix-rewards="fix('rewards')" />
 
-    <CardPage v-if="setup" :can-restore-tuning="setup.canRestoreTuning" @restore-tuning="restoreTuning" :page :about :config="setup.course" :lang :look :compact :reduced :use2d :disabled="controls?.starting || choosing || ['loading', 'failed'].includes(session.memory.status)"
+    <CardPage v-if="setup" :page :about :config="setup.course" :lang :look :compact :reduced :use2d :disabled="controls?.starting || choosing || ['loading', 'failed'].includes(session.memory.status)"
       :pending-setup="setup.pendingSetup" :invalid-rewards="setup.invalidRewards" @close="hide" @deal="setup.dealCards" @ask="show('about', $event)" @plan="openRewards" @cards="openCards"
       @train="train" @open-bot="openBot" @fix-name="nameBot" @fix-setup="fix('setup')" @fix-rewards="fix('rewards')" />
 

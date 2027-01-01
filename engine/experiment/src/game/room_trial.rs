@@ -279,7 +279,9 @@ fn fly<'n>(
             choices = next;
         }
         let from = [pip.x, pip.y];
+        let hp = pip.hp;
         pip.step_level(level, tick, choices, &mut movers);
+        watch.tick(tick + 1, hp, pip.hp);
         let opening = leg.passed;
         leg.advance(
             level,

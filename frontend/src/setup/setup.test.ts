@@ -93,32 +93,12 @@ for (const lang of ['en', 'fr'] as const) {
       : 'Certains pilotes terminent ce parcours sans entraînement.')
   })
 
-  it(`keeps both elapsed-time controls and their effect in sync in ${lang}`, async () => {
-    const copy = labels[lang]
-    const signed = setReward(defaultConfig(), 'time', -.5)
-    for (const config of [signed, giveBack(signed, ['time'])]) {
-      const html = await render(lang, config)
-      const row = html.split('<div class="term"').find(part => part.includes('>' + copy.terms.time + '</label>'))!
-      const inputs = row.match(/<input\b[^>]*>/g) ?? []
-      expect(inputs).toHaveLength(2)
-      expect(inputs[0]).toContain(`aria-label="${copy.terms.time}"`)
-      expect(inputs[0]).toContain('type="range"')
-      expect(inputs[1]).toContain('type="text"')
-      expect(inputs[1]).toContain('inputmode="decimal"')
-      expect(inputs[1]).toContain('role="spinbutton"')
-      expect(inputs[1]).toContain('aria-valuemin="-3"')
-      expect(inputs[1]).toContain('aria-valuemax="10"')
-      expect(inputs[1]).toContain(`aria-valuenow="${config.weights.time}"`)
-      expect(row).toContain(`aria-label="${copy.decrease} ${copy.terms.time}"`)
-      expect(row).toContain(`aria-label="${copy.increase} ${copy.terms.time}"`)
-      expect(row).toContain('data-testid="reward-sign-time"')
-      expect(row).toContain(`aria-label="${copy.sign} ${copy.terms.time}"`)
-      expect(inputs[0]).toContain(`value="${config.weights.time}"`)
-      const text = lang === 'fr' && config === signed ? '-0,5' : String(config.weights.time)
-      expect(inputs[1]).toContain(`value="${text}"`)
-      expect(row).toContain(config === signed ? copy.reward : copy.penalty)
-      expect(html.includes(copy.delay)).toBe(config === signed)
-    }
+  it(`offers only cards even when loading old manual weights in ${lang}`, async () => {
+    const old = setReward(defaultConfig(), 'time', -1)
+    const html = await render(lang, old)
+    expect(html).toContain('id="plan-cards"')
+    expect(html).not.toMatch(/type="range"|value="manual"|reward-sign-|class="tune"/)
+    expect(old.weights.time).toBe(-1)
   })
 
   it(`explains conflicting progress and checkpoint rewards with finishing off in ${lang}`, async () => {
@@ -129,33 +109,7 @@ for (const lang of ['en', 'fr'] as const) {
     expect(html).toContain(lang === 'en'
       ? 'Check the signs for progress, checkpoints and the finish.'
       : 'Vérifiez les signes pour la progression, les points de contrôle et l’arrivée.')
-    expect(config.weights).toMatchObject({ finish: 0, progress: 1, checkpoint: -1 })
-  })
-
-  // Each first pass earns an equal share, even if the flight fails later.
-  it(`explains how checkpoints share their reward in ${lang}`, async () => {
-    const [name, share, points, by] = lang === 'en'
-      ? ['First pass of each checkpoint', 'the checkpoints in each cave share 200 points equally', '+400 shared between all gates', 'set by you']
-      : ['Premier passage à chaque point de contrôle', 'les points de contrôle de chaque grotte se partagent 200 points à parts égales', '+400 à partager entre toutes les portes', 'réglé par vous']
-    const html = await render(lang, setReward(defaultConfig(), 'checkpoint', 2))
-    expect(html.match(/<label for="[^"]*checkpoint"[^>]*>([^<]+)/)?.[1]).toBe(name)
-    expect(html).toContain(`aria-label="${name}"`)
-    expect(html).toContain(share)
-    expect(html).toContain(points)
-    expect(html).toContain(by)
-  })
-
-  it(`offers every reward once, with its own limits, and opens the parts that count in ${lang}`, async () => {
-    const parts = (html: string) => [...html.matchAll(/<details class="part" data-group="(\w+)"( open)?/g)].filter(part => part[2]).map(part => part[1])
-    const html = await render(lang, { ...defaultConfig(), cards: [] })
-    expect(parts(html)).toEqual(['gates'])
-    for (const key of rewards) {
-      const name = labels[lang].terms[key], ranges = html.match(new RegExp(`<input type="range"[^>]*aria-label="${name}"[^>]*>`, 'g'))
-      expect(ranges, key).toHaveLength(1)
-      expect(ranges![0]).toContain(`min="-3" max="${multiplier(key).max}" step="0.1"`)
-    }
-    expect(parts(await render(lang, setReward(defaultConfig(), 'jumpy', 1)))).toEqual(['gates', 'jets'])
-    expect(await render(lang, deal(defaultConfig(), ['calm']))).not.toContain('type="range"')
+    expect(config.weights).toMatchObject({ finish: 0, progress: .3, checkpoint: -1 })
   })
 
   it(`renders five labelled offers at the first screen and honours the saved pick in ${lang}`, async () => {

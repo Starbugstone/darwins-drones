@@ -988,7 +988,7 @@ it.each([2, 3, 4])('starts a fresh bot with the name, look and plan of one saved
     expect(player.memory.selected).toBeUndefined()
     expect([player.name, player.look, player.canStart]).toEqual(['Nova', look, true])
     // Screens unlock from zero again.
-    expect(player.config).toMatchObject({ population: 40, generations: 7, route: { seed: 9, screens: 2 }, weights: { time: 3 } })
+    expect(player.config).toMatchObject({ population: 40, generations: 7, route: { seed: 9, screens: 2 }, weights: { time: 0 }, cards: ['far', null] })
   }
   expect(transaction.mock.calls.every(([, mode]) => mode === 'readonly')).toBe(true)
   expect(db.guest.get(slotKey)).toEqual({ state: 'occupied', id: 'a' })

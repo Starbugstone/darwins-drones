@@ -181,6 +181,8 @@ function reload() { location.reload() }
             <span>{{ (used / 1e6).toFixed(1) }} / 100 {{ lang === 'fr' ? 'Mo' : 'MB' }}</span>
             <button :disabled="!!game.memory.saving" @click="refresh">{{ t.refresh }}</button>
           </div>
+          <p v-if="lang === 'fr'">Les bots normaux utilisent uniquement les cartes. Les anciens bots et ceux réglés à la main restent en catégorie Avancé. Les réglages avancés sont désactivés. Le défi mensuel est fermé et aura un classement par catégorie.</p>
+          <p v-else>Normal bots train with cards only. Older bots and bots trained with manual settings stay in Advanced. Advanced settings are disabled. The monthly challenge is closed and will have a separate leaderboard for each division.</p>
           <meter :value="used" max="100000000" :aria-label="t.garage" />
           <p v-if="!garage.bots.length">{{ t.empty }}</p>
           <ul>

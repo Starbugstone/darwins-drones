@@ -20,7 +20,7 @@ Public registration and the monthly challenge are closed. The [preprod test buil
 | Terrain | Generate varied courses procedurally. Show what each drone detects as it flies. |
 | Damage | Use one health bar. Collisions cost health. Exclude soft bodies, structural damage, and component failures. |
 | Training load | Let players choose how many agents train and how many appear on screen. Account for the device's available resources. |
-| Player control | Let players choose a drone type and a training level style independently. All players, including guests, can adjust the [reward weights](#reward-editor) used in training. |
+| Player control | Let players choose a drone type and a training level style independently. All players, including guests, can choose and balance [reward cards](#reward-editor) for each level. |
 | Appearance | Guests choose from the [starter looks](#guest-play-and-free-accounts-approved-backlog). Signed-in players can earn more. |
 | Persistence | Guests keep [one bot](#guest-play-and-free-accounts-approved-backlog) in their browser. Accounts will save training runs on the server. Keep multiple trained pilots so players can compare them. |
 
@@ -36,8 +36,8 @@ The game teaches how an AI brain works. It should be very nerdy for players who 
 
 | Level | Who it is for | What it offers |
 | --- | --- | --- |
-| **Play** | Everyone, from the first minute | Choose a cave and up to five reward cards in plain words, train, watch Pip improve, compare her first and latest flights |
-| **Tune** | Players who want to steer the learning | The full course planner, every reward weight, population, generations and pace |
+| **Play** | Everyone, from the first minute | Choose a cave and one or two reward cards in plain words, train, watch Pip improve, compare her first and latest flights |
+| **Tune** | Players who want to steer the learning | The full course planner, card balance, population, generations and pace |
 | **Understand** | Curious and nerdy players | Pip's senses, network, memory and decisions, how evolution chooses pilots, the numbers behind each flight |
 
 **Pip stays Pip.** Her cute look, her reactions and her sounds are what makes the game warm, and simplifying must never cost any of them. She is visible and expressive on the base screen. Her [reactions](training/pip-reactions.md) tell a beginner how a flight went before any number does. Any change to her look, voice or reactions needs the owner's agreement.
@@ -81,7 +81,7 @@ Months can have themes. Later updates can introduce obstacles and events. Player
 
 Use separate seed ranges for training, validation, and official races. The training generator accepts only training seeds, including on resume. Official seeds stay on the server permanently. The client never receives, displays, or uses them. Keep official course data out of practice tools, downloadable saves, and client-side race simulation.
 
-Players get five submissions per UTC day, and keep [one saved run per month](monthly-championship.md#one-saved-run-per-player). If a new attempt does better, the game asks before it replaces that run. A checkpoint replay shows their drone against their saved run, with time gaps and health at each gate. They can also watch the [top 10](monthly-championship.md#the-top-10). The visual uses evenly spaced markers independent of the hidden course. After the month closes, every player can see the real course, and the full replays of their saved run and the top 10 unlock. See [the championship rules](monthly-championship.md) for ranking, incomplete flights, and replay visibility.
+Players get five submissions per UTC day, and keep [one saved run per division per month](monthly-championship.md#one-saved-run-per-player). If a new attempt does better, the game asks before it replaces that run. A checkpoint replay shows their drone against their saved run, with time gaps and health at each gate. They can also watch the [top 10](monthly-championship.md#the-top-10). The visual uses evenly spaced markers independent of the hidden course. After the month closes, every player can see the real course, and the full replays of their saved run and the top 10 unlock. See [the championship rules](monthly-championship.md) for ranking, incomplete flights, and replay visibility.
 
 ## Drone choice and training styles
 
@@ -138,7 +138,7 @@ Each bot keeps its own [training progress across levels](training/bot-memory.md#
 The planned launch experience includes six stages. Stages 1 to 3 and 5 exist for a guest's one bot. The garage is in local testing. The arena is still planned.
 
 1. **Workshop.** Compare drone specifications, choose a type, name the drone, and customise its appearance. Guests choose from the starter looks. Inspect the jets and sensor directions.
-2. **Training setup.** Choose a training style or mix. Roll a random cave or build it section by section. Set a training budget. Choose up to five [reward cards](training/first-run.md#give-pip-cards) or tune individual reward weights.
+2. **Training setup.** Choose a course, a budget and one or two [reward cards](training/first-run.md#give-pip-cards). A player can also build a course section by section.
 3. **Training grounds.** Watch a sample of the population. Track progress, inspect one pilot, or turn off rendering.
 4. **Garage.** Save a trained pilot, resume a session, or start a new experiment from an earlier pilot. A guest has [one bot](#guest-play-and-free-accounts-approved-backlog). An account has five garage slots.
 5. **Testing grounds.** Compare pilots on identical courses, including caves they have never encountered.
@@ -218,7 +218,7 @@ Whether the player rolls a cave or builds one, draw a fresh batch of layouts eac
 
 ### Reward editor
 
-Offer [reward cards](training/first-run.md#give-pip-cards) in plain words. Let players choose up to five distinct goals or tune weights by hand. Only the selected mode affects the score. Empty slots are fine. Every card is open from the start. Give players controls for progress, checkpoints, completion, time, collisions, health loss, and control smoothness too. Leave fuel efficiency out of the cards.
+Offer one or two different [reward cards](training/first-run.md#give-pip-cards) per level. Start every score term at zero. Each card controls a single term. Let players flip either card and adjust their balance. Keep advanced weight editing off. Only card-trained bots belong in Normal. The Advanced leaderboard is separate.
 
 Show each reward's contribution to the total. In local training, divide the [200 base points](training/evolution.md#how-a-cave-contributes-to-the-score) equally among intermediate checkpoints. Credit each once, on its first valid passage in order. Keep that credit if the flight later fails. Reward only new maximum progress. Check for pilots that farm points by hovering, oscillating around a checkpoint, or sliding along a wall. Save the reward configuration with each run.
 
@@ -309,7 +309,7 @@ The [player guides](training/README.md) were written from the source of this ver
 1. **Older bots.** Open a browser profile that holds several bots, one of them unreadable. Check that nothing is selected in advance and that every bot keeps its progress and look. Choose the unreadable one. Check that you can set it aside and then open another.
 2. **One active bot.** Check that you can't switch bots while one is active. Erase it. Check the warning, **Cancel**, and the choice between a new bot and one older bot. Repeat with a second address in the same profile.
 3. **Saves at risk.** Block browser storage, then make a later check of a good save fail. Check that the bar, **Bot**, **Brain**, and **Profile** never call an unchecked bot saved. Where the browser hides why it refused, check [both choices](training/bot-memory.md#play-without-saving), **Try again** and **Play without saving**. Make a save fail in one tab, change or erase the bot in another, then retry in the first. Check that it offers **Reload** and warns about the loss. While saving fails, put a new look on the bot and check that closing the tab asks first.
-4. **Looks and rewards.** Check that a guest can use every starter look and every reward weight, and that no page offers a reward to earn now.
+4. **Looks and rewards.** Check that a guest can use every starter look and every training card, and that no page offers a reward to earn now.
 5. **Accounts.** Check that guest play sends no saves and shows no sign-up form. On preprod, use **Open test accounts** for the [private trial](opening-accounts.md#test-with-one-mailbox). Read each invitation against the [rules](#inviting-a-guest-to-register).
 6. **Brain.** Read a weight, a change, and a recorded flight. Repeat with the column and row buttons on a phone. Open a memory block on the map and check that the grid shows the same block. Reload, then choose **Next level**. Check each reference name against the [guide](training/network-inspector.md#check-which-champion-is-the-reference).
 7. **Reactions and sound.** Watch a natural ending, a hit just before a checkpoint, a seek to the end, and an interrupted sound. Repeat with reduced motion and a screen reader.

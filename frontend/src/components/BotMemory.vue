@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { playable } from '../cards/plan'
 import { computed, nextTick, ref, useId, watch } from 'vue'
 import { useSession } from '../session'
 import { botName, canRetrySave, needsReload, screensFor } from '../bot-ui/memory'
@@ -198,6 +199,7 @@ watch([() => session.active, () => bot.value?.id], () => { editing.value = false
   <section v-else class="memory" data-testid="bot-memory" :data-slot="guest.status" aria-labelledby="memory-title">
     <h3 v-if="session.accountSlot" id="memory-title">
       <RouterLink :to="{ name: 'profile' }">Garage · {{ session.accountSlot }}</RouterLink> · <bdi>{{ session.name }}</bdi>
+      · {{ bot && (bot.training !== 'normal' || !playable(bot.config)) ? (lang === 'fr' ? 'Avancé' : 'Advanced') : 'Normal' }}
     </h3>
     <BotLibrary v-else-if="!slot" :lang @select="select" @create="newBot" />
     <h3 v-else id="memory-title">{{ guest.status === 'empty' ? t.fresh : t.yours }}</h3>
@@ -259,7 +261,7 @@ watch([() => session.active, () => bot.value?.id], () => { editing.value = false
       {{ levelOrigin ? t.prior + ' · ' + levelOrigin : t.first }}
       · {{ t.seed }} {{ session.active ? session.seed : bot?.seed }} ({{ t.training }})
     </p>
-    <template v-if="bot && !bot.done && !session.active && !editing && !session.incompatibleSave">
+    <template v-if="bot && !bot.done && playable(bot.config) && !session.active && !editing && !session.incompatibleSave">
       <button class="recover" data-testid="bot-resume" :disabled="!session.canStart" @click="emit('resume')">{{ t.resume }}</button>
       <p>{{ t.left }} · {{ bot.config.generations - bot.generation }}<br>{{ t.plan }}</p>
     </template>

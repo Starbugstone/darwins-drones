@@ -59,39 +59,23 @@ Between levels, **Plan** and **Next level** ask the same questions. Each answer 
 | --- | --- |
 | **Where?**, or **Where next?** for a trained bot | The [training course](levels.md): **First flight**, **Open chamber**, **Gentle turns**, **Fully random**, or [**Vertical caves**](levels.md#climb-through-vertical-caves) |
 | **How many screens long?**, or **How many rooms?** in vertical caves, for a trained bot | The [length](levels.md#choose-the-length). A lock marks each length that needs more generations. For a **Custom** cave this question is missing, because fewer screens would cut what you made. Change its length in the full plan. |
-| **Pip’s cards**, or **Your cards** for a bot with another name | What earns and costs points. The five slots open [the card page](#give-pip-cards). |
+| **Pip’s cards**, or **Your cards** for a bot with another name | What earns and costs points. The two slots open [the card page](#give-pip-cards). |
 
-**Full plan: every setting** opens the rest: **Wide bend**, **Custom**, the budget, the seed, each reward, and **Training pace**. The arrow at the top leads back. If you picked a cave that has no picture, no picture is marked. A line above the pictures says what they would replace, and it stays in sight while you scroll past them.
+**Full plan: every setting** opens the rest: **Wide bend**, **Custom**, the budget, the seed, and **Training pace**. The arrow at the top leads back. If you picked a cave that has no picture, no picture is marked. A line above the pictures says what they would replace, and it stays in sight while you scroll past them.
 
 Read the warning above **Train** before you select it. It says what the next level replaces. On a first visit there's nothing to replace, and the button reads **Teach Pip to fly**.
 
 ### Give Pip cards
 
-Watch one flight and pick the thing you want Pip to do better. In **Plan**, open the five slots. On a phone they’re in the simple choice. Leave them empty for the usual rewards, or choose up to five different goals.
+Watch one flight. If Pip flies straight into rock, you might care more about the hardest hit than her fastest time. Open **Pip’s cards** in **Plan**. You can pick one or two of the [19 cards](evolution.md#what-a-card-changes) for this level. Only those cards affect training points.
 
-| What you see | Try | What earns a better score |
-| --- | --- | --- |
-| Pip stalls early | **Go further** | More progress, less time standing still |
-| She gets close but misses the flag | **Reach the flag** | Finishing after passing every gate in order |
-| She finishes but takes too long | **Be quick** | Less time in flight. Check that she still finishes. |
-| Hard impacts cost her the run | **Protect HP** | Less damage, surviving and keeping HP at the flag |
-| She skims the rock | **Keep your distance** | Less time near walls |
-| She clips gate edges | **Aim for the middle** | Passing gates, with a bonus near the middle. On **First flight** only the passage counts. |
-| She constantly corrects her jets | **Calm moves** | Smaller or fewer changes in jet power |
+**Explorer** starts in the first slot. It rewards getting further, even if Pip crashes. In **Open chamber**, **Armour** can discourage damage. **Finish Line** only helps distinguish pilots once someone reaches the flag. You choose when to swap. Each new level starts from the pilots you kept, even if you change the cave.
 
-Each new level starts with the last saved plan and breeds from your trained pilots. Check the course above the cards. Pip suggests a goal for that course. Keep the goals you still want, or select **Clear cards** to choose new ones. This leaves your trained pilots in place. **Resume this level** always uses the saved course and rewards.
+Drag a card to a slot or tap the two in either order. With the keyboard, press Enter to pick up a card, choose a slot with the arrows and press Enter again. Use **?** for its trade-offs and exact points. Select a placed card to flip its effect. **Balance** can halve one card or reduce it to one third. Clearing both slots pauses your choice until you pick a card.
 
-For example, practise **Aim for the middle** in **Open chamber**. Next time, choose **Gentle turns**. If Pip hits walls, start **Protect HP** on **Light**. Try **Strong** once she regularly gets past the first gate. If she also zigzags, add **Calm moves** on **Light**. Select a card in a slot to set its strength. A light card changes the score about half as much.
+Advanced reward settings are disabled. An older manually trained bot keeps its pilots and starts its next plan with Explorer. It stays in the Advanced division. New card-trained bots are Normal. The monthly challenge is closed.
 
-After the level, check HP lost, changes in jet power and how far she got. A quick correction can prevent a crash. If Pip makes fewer corrections but loses more HP, try the next level with **Protect HP** alone.
-
-Drag a card to a slot, or tap the two in either order. With a keyboard, use the arrows to find a card, press Enter, choose a slot and press Enter again. Escape cancels. Remove a card with its cross, by dragging it out or by pressing Delete.
-
-Choose **?** for a card’s advice, trade-offs and [exact points](evolution.md#what-a-card-changes). **Be quick** and **Protect HP** can pull in different directions. Braking takes time but can save HP. You can try both.
-
-**Fine-tuning** in the full plan turns off cards. It starts with the usual weights. Switching back and forth in the editor recalls each mode’s settings separately. Select **Back to fine-tuning** on the card screen to recover your manual changes. Only the active settings go into the level. Reloading discards the other draft. Placing a card from the phone’s simple choice also turns off fine-tuning. Older plans that combined cards and manual edits or used retired cards keep their saved weights under **Fine-tuning**.
-
-After a level, select **What changed**. Your bot from before this level and your bot as it is now fly the same 16 new caves, and the page shows both side by side. After its first level, a bot is compared with its first champion. For finishes and single gates, it counts caves where she succeeded only after training or only before it. For progress and multiple gates, it sets aside caves where she reached 100% both times. Five gains with no losses can be clear, as can 12 gains against four losses. Other measures always need at least 12 of 16 caves to agree. Training changes a bot even without cards, so the page never says that a card caused it.
+After a level, select **What changed**. Your bot from before this level and your bot as it is now fly the same 16 new caves, and the page shows both side by side. After its first level, a bot is compared with its first champion. For finishes and single gates, it counts caves where she succeeded only after training or only before it. For progress and multiple gates, it sets aside caves where she reached 100% both times. Five gains with no losses can be clear, as can 12 gains against four losses. Other measures always need at least 12 of 16 caves to agree. The page shows what changed across the level. It cannot say which card caused the change.
 
 Cards shape training only. They don't change the official score of the [monthly challenge](../monthly-championship.md).
 
@@ -103,7 +87,7 @@ These steps are for a new bot. Open **Training**, then **Bot**. If you see **New
 
 1. Under **New bot**, enter `Nova` in **Bot name**. Check that **Lifetime generations** reads 0.
 2. Open **Plan** and find **Training course**. On a phone, select **Change**, then **Full plan: every setting**. Choose **Open chamber**, marked **Start here**. Leave the length at two screens.
-3. Leave the three card slots empty, so that the usual rewards count. Select **Default · 256 × 10** for a [training budget](levels.md#set-the-training-budget) of 256 pilots per generation and ten generations.
+3. Keep **Explorer** in the first slot. Add **Armour** if you want to discourage collisions. Select **Default · 256 × 10** for a [training budget](levels.md#set-the-training-budget) of 256 pilots per generation and ten generations.
 4. In **Group**, set **Visible pilots** to 12. Choose **Eco** under **Pace** in the bottom bar to give yourself time to pause. On a phone, both are in the full plan until the first flight.
 5. Select **Start training**, or **Teach Nova to fly** on a phone. At the end of generation 1, look for **Recorded flight · Gen 1** and **12 fresh**. The recording shows 12 pilots on the first of three training caves.
 6. If you see **Includes this bot’s first-ever pilot**, set **Visible pilots** to 1 to watch that pilot alone. If **Reduced motion** paused the recording, select **Play flight**. **Show latest group** skips to the newest recording.
@@ -171,16 +155,7 @@ These tests and validation do not affect pilot selection. If neither champion fi
 
 ## Try a negative reward multiplier
 
-After training ends, change [how the game scores flight time](evolution.md#what-a-card-changes) for Nova's next level.
-
-1. In **Plan**, select **Fine-tuning** and open **Tune rewards** if it is closed. On a phone, it's in the full plan. Open **Speed and distance** and find **Elapsed time**. By default, the value is `1` and the label reads **Penalty**.
-2. Replace `1` with `-0.5` or `-0,5`. If your keypad lacks a minus key, enter `0.5` and tap **±**. Press Enter or leave the field. English displays `-0.5` and French displays `-0,5`.
-3. Look for **Reward** and the warning that pilots may learn to wait. Each second of average flight time now earns 0.25 points.
-4. Use the up and down arrow keys to adjust the value in tenths. **Elapsed time** goes from `-3` to `10`, every other slider from `-3` to `3`. Return to `-0.5` for the next level, or choose **Undo all my changes** to restore the usual weights.
-
-You can start training with a reward warning. For example, opposite signs for **New best progress** and **First pass of each checkpoint** trigger a warning even with **Finish** set to `0`. Another hint appears when the costs of one flight can add up to more than the whole way and the finish earn, because pilots may then learn to crash early. Cards alone never bring it up.
-
-An invalid value such as `-0.55` blocks a new run. Select **Fix reward values before starting** to focus the first invalid field. Correct each entry until **Check values** disappears.
+Keep **Explorer**, add **Against the Clock** and select that card. Each second now costs 1.5 points, even when a flight fails. Choose **Flip card** to reward time in the air instead. Move **Balance** to 2:1 to halve that reward. Nova now earns 0.75 per second and may learn to wait. Try a level, then inspect **What changed**.
 
 ## Explore Nova's network
 
@@ -236,7 +211,7 @@ Use these labels when you select **FR**.
 | **Teach Pip to fly**, **Change** | **Entraînez Pip**, **Modifier** |
 | **Where?**, **Where next?** | **Où ?**, **Où aller ensuite ?** |
 | **How many screens long?**, **What changed** | **Combien d’écrans ?**, **Ce qui a changé** |
-| **Cards**, **Fine-tuning**, **For nerds: the exact points** | **Cartes**, **Réglage fin**, **Pour les curieux : les points exacts** |
+| **Cards**, **Flip card**, **For nerds: the exact points** | **Cartes**, **Inverser**, **Pour les curieux : les points exacts** |
 | **Train**, **Full plan: every setting** | **Entraîner**, **Plan complet : tous les réglages** |
 | **Stop**, **Training stopped** | **Arrêter**, **Entraînement arrêté** |
 | **Saved here**, **Resume this level** | **Enregistré ici**, **Reprendre ce niveau** |
@@ -269,12 +244,9 @@ Use these labels when you select **FR**.
 | **Whole cave**, **Follow**, **Sensors** | **Toute la grotte**, **Suivre**, **Capteurs** |
 | **Flight options**, **One screen at a time** | **Options du vol**, **Un écran à la fois** |
 | **Replay memory**, **Score breakdown** | **Mémoire en rediffusion**, **Détail du score** |
-| **Tune rewards**, **Speed and distance**, **Elapsed time**, **Flight time** | **Régler les récompenses**, **Vitesse et distance**, **Temps écoulé**, **Durée du vol** |
 | **New best progress**, **First pass of each checkpoint**, **Finish** | **Record de progression**, **Premier passage à chaque point de contrôle**, **Arrivée** |
 | **Change sign for Elapsed time** | **Changer le signe de Temps écoulé** |
-| **Penalty**, **Reward**, **Check values** | **Malus**, **Bonus**, **Valeurs à vérifier** |
 | **Fix the bot’s name** | **Corriger le nom du bot** |
-| **Fix reward values before starting** | **Corriger les récompenses avant de démarrer** |
 | **set by you**, **Back to**, **Undo all my changes** | **réglé par vous**, **Revenir à**, **Annuler mes modifications** |
 | **Latest validation**, **Starting population** | **Dernière validation**, **Population de départ** |
 | **Beret**, **Apply look**, **Save look** | **Béret**, **Appliquer**, **Enregistrer** |
