@@ -9,6 +9,24 @@
   &.dw-live :is(.dw-flat, .dw-plinth) { display: none; }
   &.dw-live .dw-portrait { top: 50%; width: 100%; filter: none; }
   &.dw-live .dw-mini .dw-portrait { width: 80px; }
+  /* Buttons that need 3D keep their room while it's on its way. */
+  & .dw-coming { visibility: hidden; }
+  /* As the stage arrives, her flat portrait fades out where it was. The badge beside
+     the form just changes: there the portrait would lie over the fields. */
+  @media (prefers-reduced-motion: no-preference) {
+    &.dw-live.dw-arriving .dw-scene .dw-plinth { display: block; animation: dw-arrive .3s linear reverse both; }
+    &.dw-live.dw-arriving .dw-scene .dw-flat {
+      position: absolute;
+      top: 45%;
+      left: 50%;
+      display: block;
+      width: min(88%, 550px);
+      aspect-ratio: 1;
+      transform: translate(-50%, -50%);
+      animation: dw-arrive .3s linear reverse both;
+    }
+    &.dw-arriving .dw-scene .dw-canvas { position: relative; animation: dw-arrive .3s linear both; }
+  }
   &.dw-live .dw-scene { scroll-margin-top: calc(var(--dd-workshop-top, 0px) + .5em); }
 
   & .dw-pad {
@@ -152,7 +170,7 @@
     & .dw-shelf button { grid-column: 2; justify-self: start; }
   }
   @container dw-view (width < 53em) {
-    &.dw-live .dw-scene { width: min(94%, 25em, 50svh); }
+    &.dw-stage .dw-scene { width: min(94%, 25em, 50svh); }
     & .dw-controls { justify-self: center; }
   }
   /* Each button starts from its own label, or "Dessous" breaks in two on a small phone. */
@@ -169,6 +187,8 @@
     & .dw-lock { color: CanvasText; }
   }
 }
+
+@keyframes dw-arrive { from { opacity: 0; } }
 
 /* The page around the editor, with the way back to training in it. These widths
    are the editor's own: its display and its form sit side by side from 53em. */
