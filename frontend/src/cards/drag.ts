@@ -27,6 +27,8 @@ export function useDrag(root: Ref<HTMLElement | undefined>, rules: Rules) {
   const buzz = (ms: number) => { if (held?.finger) navigator.vibrate?.(ms) }
   function press(event: PointerEvent) {
     if (!event.isPrimary || event.button || held) return
+    // A fresh press ends the previous drop, even on a very quick tap.
+    quiet = -Infinity
     const what = rules.at(event.target as Element)
     if (!what) return
     const { clientX: x, clientY: y } = event, finger = event.pointerType === 'touch'
