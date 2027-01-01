@@ -488,11 +488,17 @@ done_with 'a player changes the password, reads everything about the account, an
 on_host bash <<< "$(guide 1 'Before the first official flight')" > "$work/said.txt" 2>&1 || { cat "$work/said.txt"; fail "the owner's block about flights must work"; }
 said '/opt/alt/alt-nodejs24/root/usr/bin/node v24.24.0 == 2.'
 said 'disable_functions: none proc_open: yes proc_terminate: yes proc_close: yes == 3.'
-said 'yes, all of them RESOURCE DESCRIPTION SOFT HARD UNITS'
+said '== 3. What limits does the host set? RESOURCE DESCRIPTION SOFT HARD UNITS'
 said 'Programs of other accounts that this one sees: '
 said 'Flights: ok. Node v24.24.0 calculates exactly like the game. Three practice flights took '
 grep '^Flights: ' "$work/said.txt"
 if grep -qE '^NO$|: NO$' "$work/said.txt"; then cat "$work/said.txt"; fail 'this host allows everything'; fi
+# Run the short check as the owner does on a host that forbids raising the core limit.
+on_host /usr/bin/prlimit --core=0:0 bash <<< "$(guide 1 'Check a production release')" > "$work/said.txt" 2>&1 || { cat "$work/said.txt"; fail 'the server check must work with a zero hard core limit'; }
+said 'Site: darwins-drones-preprod'
+said 'Flights: ok. Node v24.24.0 calculates exactly like the game. Three practice flights took '
+said 'The host sets a zero core limit. It can still receive a filtered crash report.'
+done_with 'the server check runs practice flights with a zero hard core limit'
 races="$root/shared/challenge"
 # race NAME ENGINE: opens one. The variable NAME gets its ID.
 race() {

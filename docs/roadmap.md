@@ -30,7 +30,7 @@ The [Workshop](training/README.md#look-at-pip-in-the-workshop) offers [four flig
 
 In this order. Each step goes to preprod on its own, and accounts and the challenge stay closed there until the owner opens them.
 
-1. **Test the host.** The owner pastes [one block](deployment.md#before-the-first-official-flight) that shows whether the engine runs there. Also still unproven on the real host: whether it accepts a request as large as a bot (about 36 KB), how long a flight takes, and whether emails arrive.
+1. **Test the host.** Preprod caps core dumps at zero. Run the [host check](deployment.md#before-the-first-official-flight) to confirm that the crash report filter works there and the three practice flights match the game. The same check applies to production. Also still unproven on the real host: whether it accepts a request as large as a bot (about 36 KB), how long a flight takes, and whether emails arrive.
 2. **Make the secret cave, and open a race.** One command on the host, for the owner.
    - The cave comes from a random key of 256 bits that never leaves the host. It's longer and harder than any training cave, and its gates aren't evenly spaced.
    - The command checks that Pip can fly the cave, and refuses the fixed caves of the tests.
