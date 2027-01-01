@@ -130,6 +130,12 @@ const statusText = computed(() => {
     if (slot.value.full) return t.value.full
     return offered.value ? t.value.offered : t.value.blocked
   }
+  if (session.accountSlot && !issue && status === 'local') return props.lang === 'fr' ? 'Au garage dès la première génération.' : 'Saves to your garage after the first generation.'
+  if (session.accountSlot && status === 'tab') {
+    if (issue === 'quota') return props.lang === 'fr' ? 'Garage plein (100 Mo).' : 'Garage full (100 MB).'
+    if (issue === 'conflict') return props.lang === 'fr' ? 'Ce bot a changé. Consultez le garage dans Profil.' : 'This bot changed. Check the garage in Profile.'
+    return props.lang === 'fr' ? 'Envoi impossible. Vérifiez la connexion et votre compte dans Profil.' : 'Upload failed. Check your connection and account in Profile.'
+  }
   if (list) return list === 'retrying' ? t.value.loading : t.value.list
   if (slot.value?.memoryOnly && !issue) return t.value[slot.value.tabOnly ? slot.value.full ? 'tabOnlyFull' : 'tabOnly' : slot.value.unverified ? 'unverified' : 'memoryOnly']
   if (issue) return t.value[issue]
@@ -189,7 +195,10 @@ watch([() => session.active, () => bot.value?.id], () => { editing.value = false
 <template>
   <BotChooser v-if="guest.status === 'choose'" :lang />
   <section v-else class="memory" data-testid="bot-memory" :data-slot="guest.status" aria-labelledby="memory-title">
-    <BotLibrary v-if="!slot" :lang @select="select" @create="newBot" />
+    <h3 v-if="session.accountSlot" id="memory-title">
+      <RouterLink :to="{ name: 'profile' }">Garage · {{ session.accountSlot }}</RouterLink> · <bdi>{{ session.name }}</bdi>
+    </h3>
+    <BotLibrary v-else-if="!slot" :lang @select="select" @create="newBot" />
     <h3 v-else id="memory-title">{{ guest.status === 'empty' ? t.fresh : t.yours }}</h3>
     <div v-if="slot && bot" class="bot" data-testid="bot-current" :data-id="bot.id">
       <!-- Phones hide the dock's portrait, so this one carries the description there. -->
@@ -252,7 +261,7 @@ watch([() => session.active, () => bot.value?.id], () => { editing.value = false
     <StartOver v-if="slot" place="panel" :lang />
     <details>
       <summary>{{ t.help }}</summary>
-      <p>{{ t.info }}</p><p>{{ savesStay(session, guest.status) ? t.privacy + ' ' + t.wear : t.wear }}</p>
+      <p>{{ t.info }}</p><p>{{ slot && savesStay(session, guest.status) ? t.privacy + ' ' + t.wear : t.wear }}</p>
     </details>
     <p v-if="slot?.archived && (bot || slot.retired && guest.status === 'empty')" data-testid="bots-archived">{{ t.archived(slot.archived) }}{{ slot.retired ? ' ' + t.retired : '' }}</p>
     <BotChooser v-if="guest.status === 'empty' && !bot && slot?.choices.length" optional :lang class="older" />

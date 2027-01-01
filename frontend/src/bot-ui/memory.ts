@@ -3,7 +3,7 @@ import type { Before, GuestLibrary } from '../bot-store/guest'
 import type { Config, Snapshot } from '../types'
 
 type Store = typeof import('../bot-store')
-type Storage = Pick<Store, 'listBots' | 'loadBot' | 'saveBot'> & Partial<Pick<Store, 'guest'>>
+export type Storage = Pick<Store, 'listBots' | 'loadBot' | 'saveBot'> & Partial<Pick<Store, 'guest'>> & { waitForSync?(): Promise<void> }
 interface GuestView {
   status: 'checking' | 'empty' | 'choose' | 'occupied' | 'blocked'
   choices: BotMeta[]
@@ -434,6 +434,8 @@ export function createMemory(storage: Storage, show: (view: MemoryView) => void)
         }
       }
       while (entry.bytes) {
+        // While a private upload waits, newer generations replace the queued one.
+        if ('waitForSync' in storage && storage.waitForSync) await storage.waitForSync()
         if (entry.writing !== entry.meta) {
           entry.writing = entry.meta
           publish()

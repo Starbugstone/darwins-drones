@@ -7,8 +7,9 @@ const words = {
 }
 
 /** The short save status beside the bot's name. An earlier write doesn't count as saved once a later check fails. */
-export function saveLabel(session: Saves, slot: Slot, lang: Lang) {
+export function saveLabel(session: Saves & { accountSlot?: number }, slot: Slot, lang: Lang) {
   const { status } = session.memory
   const shown = status === 'saved' && !verified(session, slot) ? 'check' : status
+  if (session.accountSlot && shown === 'saved') return { text: lang === 'fr' ? 'Au garage' : 'Saved in garage', alert: false }
   return { text: words[lang][shown], alert: ['tab', 'failed', 'check'].includes(shown) }
 }

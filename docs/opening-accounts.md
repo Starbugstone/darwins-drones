@@ -6,8 +6,8 @@ Three things have to be there before step 8. Someone else builds the first and t
 
 | What is missing | State on 1 January 2027 |
 | --- | --- |
-| The pages of the game to sign up, sign in, choose a new password and manage the account | Not built. You see a design first. |
-| [The text about privacy](privacy-draft.md), complete, checked and approved, with a link to it on those pages | A draft with gaps |
+| The pages of the game to sign up, sign in, choose a new password and manage the account | Available in the [account test build](../frontend/verification/accounts/README.md). Still to release on preprod. |
+| [The text about privacy](privacy-draft.md), complete, checked and approved, with a link to it on those pages | Linked in the test build. Public settings still have placeholders. |
 | For production only: a release that takes the game and the server there | Not built. [Production](#production) says more. |
 
 You can do steps 1 to 7 now, on any day. Keep to the order.
@@ -23,7 +23,7 @@ You can do steps 1 to 7 now, on any day. Keep to the order.
 
 ### 1. Fill the gaps in the text about privacy
 
-1. Read [the table with the gaps](privacy-draft.md#what-only-the-owner-can-fill-in). Decide who is named, from what age someone may have an account, how soon you delete returned emails, and how soon you delete what people write to you. Write your answers down. Someone else puts them into the text.
+1. Read [the table with the gaps](privacy-draft.md#what-only-the-owner-can-fill-in). The owner chose no minimum age. Decide who is named, how soon you delete returned emails and how soon you delete what people write to you. Put these details and the host’s answers in the [public privacy settings](../frontend/verification/accounts/README.md#public-privacy-settings).
 2. For the public contact address, open **Email Accounts** in cPanel and select **Create**. Don't use your private address, because everyone will see this one.
 
 **It worked if** you write to the new address from your private one, and can read that email under **Check Email**. If it doesn't arrive within an hour, ask the host.
@@ -157,7 +157,9 @@ If you see something else, ask the host to let `PUT` and `DELETE` through for th
 
 ## Open preprod
 
-**Anyone who knows preprod's address can sign up there.** So start only when whoever builds the pages tells you that they're online on preprod, with a link to the finished text about privacy.
+**The normal web archive excludes the account client.** A separate release must put the reviewed pages on preprod and test a full private save, including 513 KiB requests, before public use. Changing the server switch alone would expose direct sign-ups without a working page.
+
+**Anyone who knows preprod's address can sign up there once accounts open.** So start only when whoever builds the pages tells you that they're online on preprod, with a link to the finished text about privacy.
 
 ### 8. Open accounts on preprod
 
@@ -182,7 +184,7 @@ Use two email addresses of your own from different companies, such as one from y
 | Sign up | An email arrives within about two minutes, and not in the spam folder. After you open its link and type your password, you're signed in. |
 | Sign out, and say that you have forgotten the password | An email with a link arrives. The new password works, and the old one doesn't. A second email says that the password has changed. |
 | Sign in with the same account on the phone and the computer, then change the password on the computer | The computer stays signed in. The phone is signed out as soon as you do something there. The email about the change arrives. |
-| Ask for your data | You get a file with your email address and no password. |
+| Ask for your data | You get a file with your email address, nickname and all private bots, with no password. |
 | Delete the account | You're signed out, and can't sign in anymore. You can sign up again with the same address. |
 | Look at the mailbox of `MAIL_FROM` | No email came back. |
 | In the Terminal, after [the block for preprod](#prepare-preprod), run `tail "$project_root/logs/job.log"` | It prints nothing, or only lines from before today. |

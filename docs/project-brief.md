@@ -8,7 +8,7 @@ A player trains an autonomous drone to navigate procedural caves and watches it 
 
 You can [train Pip offline](training/first-run.md), save one bot in your browser, and compare champions on unseen caves. The [implementation baseline](implementation-baseline.md#local-practice-and-the-original-plan) distinguishes the scrolling game from the [original single-room experiment](first-experiment.md).
 
-The monthly challenge, accounts and cloud saves aren't in the game yet. The server for the first two exists, and is closed. This brief says what the game should become. The [roadmap](roadmap.md) says what is done and what is still needed, and the [training guides](training/README.md) describe the controls you can use now.
+Hosted accounts and the monthly challenge are closed. A [separate test build](../frontend/verification/accounts/README.md) supports accounts and private saves. This brief says what the game should become. The [roadmap](roadmap.md) says what is done and what is still needed, and the [training guides](training/README.md) describe the controls you can use now.
 
 ## Confirmed scope
 
@@ -135,7 +135,7 @@ A transfer experiment could copy a saved network to a different chassis with com
 
 Each bot keeps its own [training progress across levels](training/bot-memory.md#how-experience-changes-the-next-level). In local practice, a bot starts with two screens and can [unlock longer caves](training/levels.md#choose-the-length) up to six screens. Training one bot leaves the others' progress and course lengths unchanged.
 
-The planned launch experience includes six stages. Stages 1 to 3 and 5 exist for a guest's one bot. The garage and the arena don't yet.
+The planned launch experience includes six stages. Stages 1 to 3 and 5 exist for a guest's one bot. The garage is in local testing. The arena is still planned.
 
 1. **Workshop.** Compare drone specifications, choose a type, name the drone, and customise its appearance. Guests choose from the starter looks. Inspect the jets and sensor directions.
 2. **Training setup.** Choose a training style or mix. Roll a random cave or build it section by section. Choose up to three [reward cards](training/first-run.md#give-pip-cards) and a training budget. Tune individual reward weights.
@@ -272,7 +272,7 @@ Benchmark on desktop and mobile with zero, a few, and many visible drones. Recor
 
 The local game runs the shared Rust engine in a WebAssembly worker. Vue manages the interface. Three.js and Canvas draw the [side view](training/architecture.md#how-the-side-view-works). IndexedDB stores bot progress. Closing the browser stops training.
 
-The [server](../backend/README.md) uses Symfony and MariaDB. Under the [hosting decision](phase-0-results.md), it queues official attempts and returns results later. Its job, which cron starts every minute, runs the shared Wasm module in one Node.js process at a time. This is built, and closed. Syncing training between devices isn't built. See the [implementation baseline](implementation-baseline.md) for the stack, tests, storage, access, accessibility, audio, and commercial decisions.
+The [server](../backend/README.md) uses Symfony and MariaDB. Under the [hosting decision](phase-0-results.md), it queues official attempts and returns results later. Its job, which cron starts every minute, runs the shared Wasm module in one Node.js process at a time. This is built, and closed. The account test build also syncs private training saves between devices. See the [implementation baseline](implementation-baseline.md) for the stack, tests, storage, access, accessibility, audio, and commercial decisions.
 
 ## Saves and competition
 
@@ -332,7 +332,7 @@ The [player guides](training/README.md) were written from the source of this ver
 
 **Decided on 30 December 2026.** Guest play is the demo. Registration is free. Training and the championship never require payment.
 
-This is policy, not a description of the current build. Players can't use accounts, a garage, or the championship yet, and nobody can earn a reward. The game now [limits a guest to one active bot](#what-exists-and-what-is-planned). Every starter look stays open to everyone. The Workshop also shows the three planned rewards as locked. Anyone can try one on there, but can't save it or wear it in flight.
+The hosted game is guest-only. The account test build includes a private garage. The championship stays closed and nobody can earn a reward. The game now [limits a guest to one active bot](#what-exists-and-what-is-planned). Every starter look stays open to everyone. The Workshop also shows the three planned rewards as locked. Anyone can try one on there, but can't save it or wear it in flight.
 
 | | Guest | Free account, planned |
 | --- | --- | --- |
@@ -382,8 +382,9 @@ The Workshop shows these rewards as locked, and nothing can grant one yet. The r
 | --- | --- |
 | The game | [One active guest bot](training/bot-memory.md#one-bot-without-an-account), with older bots kept inactive, every starter look, and three locked rewards to try on |
 | Preprod | The [newest game on `develop`](deployment.md#how-a-game-reaches-preprod) that passed its checks, which can differ from this source. [Check the site itself](training/README.md#which-version-you-are-playing) before you say what it serves. |
-| Built on the server, closed, without pages in the game | [Accounts](../backend/README.md#accounts), and [entries to the championship](../backend/README.md#the-monthly-challenge): sending a bot, its flight, and one saved run |
-| Planned, not built | The secret cave, the board and top 10, the admin section, private saves across devices, five garage slots, and cosmetics granted by the server |
+| Separate account build, closed on the host | [Accounts](../backend/README.md#accounts), private nicknames and five garage slots with cross-device saves |
+| Built on the server, closed, without pages in the game | [Entries to the championship](../backend/README.md#the-monthly-challenge): sending a bot, its flight, and one saved run |
+| Planned, not built | The secret cave, the board and top 10, the admin section and cosmetics granted by the server |
 
 ### Inviting a guest to register
 
@@ -426,7 +427,7 @@ Proposed rules for building it:
 
 - Limit each account's fictional garage to five occupied slots at launch. Guests have one bot and no extra slots.
 - Provide a clearly labelled reset or release action for an occupied slot, with explicit confirmation before clearing it. The resulting empty slot can be reused for a new fictional garage entry. Past competition results remain visible and unchanged.
-- This is a player-facing product requirement for the backlog, not a new implementation task. Defer implementation until the existing garage frontend and backend are ready; do not interrupt the current milestone.
+- The [account test build](../frontend/verification/accounts/README.md) implements these limits and asks for confirmation before releasing a slot.
 
 ## Delivery order
 

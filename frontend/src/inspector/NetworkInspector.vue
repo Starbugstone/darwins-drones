@@ -18,7 +18,7 @@ const fmt = computed(() => formats(props.lang))
 const ready = computed(() => {
   if (state.value.status !== 'ready') return
   const { storage } = state.value
-  return { ...state.value, storage: storage === 'browser' && !verified(session, guest.status) ? 'unverified' as const : storage }
+  return { ...state.value, storage: storage === 'browser' && !verified(session, guest.status) ? 'unverified' as const : storage === 'browser' && session.accountSlot ? 'garage' as const : storage }
 })
 
 /** Everything except a champion on screen. Bot memory owns the retry for a save it could not open. */
@@ -52,7 +52,7 @@ const message = computed(() => {
         :data-total="ready.bot.total" :data-storage="ready.storage">
         <bdi>{{ ready.bot.name }}</bdi>
         <span>#{{ ready.bot.id.slice(-6) }}</span>
-        <span class="tag">{{ ready.storage === 'browser' ? text.champion : text.groups.champion }}</span>
+        <span class="tag">{{ ['browser', 'garage'].includes(ready.storage) ? text.champion : text.groups.champion }}</span>
         <span>{{ text.generation(ready.champion.generation, ready.champion.generations) }}</span>
         <span>{{ text.lifetime(ready.bot.total) }}</span>
         <span>{{ text.rank(ready.champion.population) }}</span>

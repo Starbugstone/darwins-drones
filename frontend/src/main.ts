@@ -1,6 +1,7 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import { createRouter, createWebHashHistory } from 'vue-router'
+import { takeLink } from './accounts/mail'
 import App from './App.vue'
 import Training from './Training.vue'
 import Profile from './pages/Profile.vue'
@@ -10,6 +11,9 @@ import { creditsHash } from './shell/credits'
 import { useSpeaker } from './sound/speaker'
 import 'virtual:uno.css'
 import './style.css'
+
+// Mail programs may fetch these links. Only a submitted password can use one.
+if (import.meta.env.MODE === 'accounts') takeLink()
 
 const router = createRouter({
   history: createWebHashHistory(),

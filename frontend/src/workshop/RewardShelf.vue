@@ -45,7 +45,7 @@ const t = computed(() => props.lang === 'fr' ? {
 
 const standing = computed(() => {
   const { account, entitlements } = props.access
-  if (!account) return props.access === noAccounts ? 'closed' : 'guest'
+  if (!account) return props.access === noAccounts && import.meta.env.MODE !== 'accounts' ? 'closed' : 'guest'
   // Signed in, but playing with the guest's bot. Nothing is being checked.
   if (entitlements.status === 'guest') return 'guestBot'
   // An answer about someone else means this user's own is still on its way.

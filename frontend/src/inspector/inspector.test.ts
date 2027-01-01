@@ -499,7 +499,7 @@ for (const lang of ['en', 'fr'] as const) {
     for (const storage of Object.keys(text.storage)) {
       const html = await render({ ...ready(), storage } as InspectionState, lang)
       expect(html).toContain(`data-storage="${storage}"`)
-      expect(tag(html), storage).toBe(storage === 'browser' ? text.champion : text.groups.champion)
+      expect(tag(html), storage).toBe(['browser', 'garage'].includes(storage) ? text.champion : text.groups.champion)
     }
     for (const newer of ['waiting', 'loading', 'failed'] as const) {
       expect(tag(await render(ready({ newer }), lang)), newer).toBe(text.groups.champion)

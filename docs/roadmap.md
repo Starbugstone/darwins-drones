@@ -15,8 +15,12 @@ Everything below runs on [preprod](https://preprod.darwins-drones.starbugstone.c
 | [Reward cards](training/first-run.md#give-pip-cards) | On trial since 1 January 2027. The owner decides whether they stay. |
 | [How Pip learns](training/how-pip-learns.md) and the [Brain page](training/network-inspector.md) | Work |
 | Workshop | Works with the starter looks. Rewards are shown, and stay locked. |
-| [Accounts](../backend/README.md#accounts) | The server part is built, and closed. The game has no pages for it. |
+| [Accounts](../backend/README.md#accounts) | Closed. Preprod still serves the guest game. |
 | [Monthly challenge](../backend/README.md#the-monthly-challenge) | The server can take a bot, fly it, compare the run with the saved one and ask which to keep. It's closed: nothing makes the secret cave yet, and the game has no pages for it. |
+
+## Accounts in local testing
+
+The [account build](../frontend/verification/accounts/README.md) has English and French sign-up, confirmation, sign-in, password recovery, export and deletion. Players can edit or remove a private nickname and keep five bots across devices, including the complete training checkpoint for each. The 100 MB limit covers all five together. The [privacy text](privacy-draft.md) uses public settings and still has gaps. Guest saves, locked rewards and official results stay separate.
 
 ## What the challenge still needs
 
@@ -28,7 +32,7 @@ In this order. Each step goes to preprod on its own, and accounts and the challe
    - The command checks that Pip can fly the cave, and refuses the fixed caves of the tests.
    - It measures the slowest bot that is allowed there, and gives every flight of the race the same two or three seconds.
    - The race keeps its own copy of the engine and of the program that calls it, so a game update can't change a running race.
-3. **Pages for accounts.** Sign up, confirm the email, sign in, choose a new password, read or delete one's data. The owner sees a design first.
+3. **Prepare the account release.** Review the test build and privacy text. Verify 513 KiB requests, upload times and storage capacity on the host. The current [archive rules](deployment.md#what-reaches-the-host) keep the test build out of preprod.
 4. **Pages for the challenge.** Choose a bot, send it, watch the [straight line](monthly-championship.md#watching-an-official-attempt), answer whether to save the run. Before the first try, the game says that others can see the flight. The owner sees the final design first.
 5. **Board and top 10.** The ranking during the month, then the final places.
 6. **The end of the month.** Close the race, settle open questions, publish the real cave with the full replays, open the next race.
@@ -37,7 +41,7 @@ In this order. Each step goes to preprod on its own, and accounts and the challe
 9. **Checks before anything counts.** See [Before opening ranked play](phase-0-results.md#before-opening-ranked-play) and the [acceptance checks](monthly-championship.md#acceptance-checks).
 10. **Production.** A release that takes the game and the server there, only with the owner's approval.
 
-**After the first race:** [saves across devices and five garage slots](project-brief.md#garage-capacity-approved-backlog), and [cosmetics that the server grants](project-brief.md#what-can-unlock-a-reward).
+**After the first race:** [cosmetics that the server grants](project-brief.md#what-can-unlock-a-reward).
 
 ## What training still needs
 
@@ -75,7 +79,7 @@ Smaller things: an accessory that is put on for the first time should appear wit
 | --- | --- |
 | Do the reward cards stay? | Their final points, then the training path |
 | Is the mockup of the room editor right? | The **room editor**, where players build a vertical cave from rooms. Not started. |
-| [Who is named in the text about privacy, which address, what age?](opening-accounts.md#1-fill-the-gaps-in-the-text-about-privacy) | Opening accounts |
+| [Who is named in the text about privacy, which address and which retention periods?](opening-accounts.md#1-fill-the-gaps-in-the-text-about-privacy) | Opening accounts |
 | [Questions to the host](opening-accounts.md#2-ask-the-host) about emails, backups and logs | Opening accounts |
 | The proposed details in the [rules](monthly-championship.md#details-of-the-saved-run), such as what happens if nobody answers before the month ends | Opening a real race |
 

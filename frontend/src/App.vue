@@ -165,7 +165,7 @@ watch(pageKey, async (_, previous) => {
   <SoundNote v-if="compact && !['training', 'workshop'].includes(String(route.name))" :lang />
   <main id="content" ref="main" :class="{ shell: !['training', 'learn'].includes(pageKey) }" tabindex="-1" :inert="menu">
     <RouterView v-slot="{ Component }">
-      <KeepAlive>
+      <KeepAlive :key="session.libraryKey">
         <component :is="Component" :key="pageKey" :lang :reduced :large
           v-bind="route.name === 'training' ? { use2d, health, displayOpen: displayOpen || menu, onRenderer: showTraining } : pageKey === 'hub' ? { use2d, onRenderer: showHub } : {}" />
       </KeepAlive>

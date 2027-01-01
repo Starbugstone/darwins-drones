@@ -9,6 +9,7 @@
     "typecheck": "vue-tsc --noEmit",
     "test": "vitest run --maxWorkers=1",
     "build": "vite build",
+    "build:accounts": "vite build --mode accounts",
     "build:offline": "vite build --mode offline"
   },
   "dependencies": {

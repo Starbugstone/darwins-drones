@@ -10,6 +10,7 @@ const id = useId()
 // The bot can be selected before its first checkpoint has finished saving.
 // Only the Bot panel keeps the invitation during training.
 const shown = computed(() => {
+  if (import.meta.env.MODE === 'accounts') return false
   const slot = session.guestSlot
   if (slot?.status !== 'occupied' || slot.incompatible || unsavedReason(session)) return false
   const { selected, status } = session.memory
