@@ -18,6 +18,10 @@ Everything below runs on [preprod](https://preprod.darwins-drones.starbugstone.c
 | [Accounts](../backend/README.md#accounts) | The server part is built, and closed. The game has no pages for it. |
 | [Monthly challenge](../backend/README.md#the-monthly-challenge) | The server can take a bot, fly it, compare the run with the saved one and ask which to keep. It's closed: nothing makes the secret cave yet, and the game has no pages for it. |
 
+## Local training in this build
+
+The [Workshop](training/README.md#look-at-pip-in-the-workshop) offers [four flight bodies](project-brief.md#launch-roster) for the same guest bot. Pip stays the default. Miso, Zip and Luma have different handling, 3D models, voices and gestures. Outfits work across all four. Before any competitive use, compare the bodies over longer training runs and agree on the rules for the closed challenge.
+
 ## What the challenge still needs
 
 In this order. Each step goes to preprod on its own, and accounts and the challenge stay closed there until the owner opens them.
@@ -82,5 +86,5 @@ Smaller things: an accessory that is put on for the first time should appear wit
 ## Paused, or not decided
 
 - **Moving obstacles:** paused. The engine has three, but it isn't proven that Pip can learn to avoid them.
-- **Other drones** ([launch roster](project-brief.md#launch-roster)), **wind** and **other kinds of brains:** ideas from the first plan. Nothing is approved to build. A new brain would reset every bot.
+- **Titan and Wasp**, **wind** and **other kinds of brains:** ideas from the first plan. Nothing is approved to build. A new brain would reset every bot.
 - **Blender rig and music:** in the [art backlog](project-brief.md#character-art-and-animation-approved-backlog), without a date.

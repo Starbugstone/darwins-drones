@@ -94,9 +94,9 @@ Every bot uses four jets, the same sensors, a 1.25-unit contact radius and 100 H
 | Flight body | Strength | Trade-off |
 | --- | --- | --- |
 | Pip, Trainer | Balanced thrust, response and protection. Pip is the default. | Other bodies specialise in a particular skill. |
-| Miso, Scout | Soft bumpers absorb more of a hit. | Weaker jets take longer to build speed. |
+| Miso, Scout | The rover suspension softens hits. | Weaker jets take longer to build speed. |
 | Zip, Racer | Large turbines give the strongest sustained push. | Jet power takes longer to follow a change of command. |
-| Luma, Acrobat | Quick pulse jets and petal fins respond to a change in direction. | Light pods take more damage. |
+| Luma, Acrobat | Four articulated wings respond quickly to a change in direction. | The light frame takes more damage. |
 
 Players can switch bodies between levels without erasing their pilot population. Resuming a level keeps its recorded body. The [motion rules](../engine/experiment/README.md#flight-bodies) give the values for each body. Test completion rates and times across different terrain styles with equal budgets before choosing competitive rules. The closed official runner still uses the reference body. Titan and Wasp remain future ideas.
 
@@ -323,7 +323,7 @@ The [player guides](training/README.md) were written from the source of this ver
 - Leave space for player personalization: palettes, expressive faces, decals, hats, scarves and decorative accessories. Preserve the signature silhouettes so character types remain distinguishable after customization.
 - Give guests the starter looks only. Once accounts and rewards exist, signed-in players can earn more through [server-confirmed rewards](#what-can-unlock-a-reward). Every reward stays cosmetic.
 - Plan a reusable Blender character rig for expressive facial gestures, ears and cartoon limbs, squash-and-stretch and cosmetic accessory attachment. Preserve editable artist source and reusable visual animations. This is a purely decorative animation requirement, not a physical or flight-control model.
-- Pip's [flight reactions](training/pip-reactions.md) are a first step. Her ears, scarf, paws, and face move in code on her existing model. The Blender rig and the wider roster remain in the backlog.
+- The [flight reactions](training/pip-reactions.md) and Workshop gestures run in code. The rover rocks on its suspension, the racing turbines spin and the four wings open and close. A shared screen shows the same emotions on every body.
 - Treat the remaining items as a future visual-art backlog. Schedule implementation when the visual asset workflow is ready; avoid interrupting the current teaser and interface work.
 
 ## Guest play and free accounts (approved backlog)

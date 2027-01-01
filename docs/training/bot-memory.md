@@ -247,10 +247,13 @@ The engine checks the binary checkpoint separately on resume and continuation. I
 | Rules in the checkpoint | Required version |
 | --- | --- |
 | Single room without `route` | Generator 3 |
-| Scrolling plan with `route` | Generator 4 |
+| Scrolling cave | Generator 4 |
+| Vertical cave | Generator 5 |
 | Plan with [extra rewards](evolution.md#rewards-for-how-she-flies), or with `time` above 3 | Rewards 7 |
 | Every other plan | Rewards 6 |
-| All | Motion 7, input order 3, network layout 3, seed schedule 1, and evolution 1 |
+| Pip | Motion 7, with no `chassis` field |
+| Miso, Zip or Luma | Motion 8, including the matching [body identifier](../../engine/experiment/README.md#flight-bodies) |
+| All | Input order 3, network layout 3, seed schedule 1, and evolution 1 |
 
 Formats 1 to 3 have [the smaller memory](#a-bot-with-a-smaller-memory), and formats 1 and 2 also come from before the four jets. Format 4 has the same memory as today, but no [copy of the first brain](#her-first-brain). The game recognizes them by the version number at the start of the save, sets the bot aside, and never sends its brain to the engine. An older game does the opposite: it refuses a version 5 save and leaves it as it is.
 
