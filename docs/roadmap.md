@@ -24,7 +24,7 @@ The [account build](../frontend/verification/accounts/README.md) has English and
 
 ## Local training in this build
 
-The [Workshop](training/README.md#look-at-pip-in-the-workshop) offers [four flight bodies](project-brief.md#launch-roster) for the same guest bot. Pip stays the default. Miso, Zip and Luma have different handling, 3D models, voices and gestures. Outfits work across all four. Before any competitive use, compare the bodies over longer training runs and agree on the rules for the closed challenge.
+Choose one of [four flight bodies](project-brief.md#launch-roster) in the [Workshop](training/README.md#look-at-pip-in-the-workshop) before training. Pip stays the default. Miso, Zip and Luma have different handling, 3D models, voices and gestures. Each brain stays with its body. Guests must [erase their bot and brain](training/bot-memory.md#start-fresh-with-a-blank-brain) to train a new one. Account testers can keep five bots in separate slots. Outfits stay editable on every body. Before any competitive use, compare the bodies over longer training runs and agree on the rules for the closed challenge.
 
 ## What the challenge still needs
 

@@ -1,6 +1,6 @@
 import { incompatible, read, transaction, tryRead } from './database'
 import type { BotMeta, BotSave } from './index'
-import { publicMeta, type StoredMeta } from './metadata'
+import { publicMeta, recordedBody, type StoredMeta } from './metadata'
 
 const stores = ['checkpoints', 'bots', 'levels']
 // The v2 checkpoint store has out-of-line keys. Earlier clients use only
@@ -89,8 +89,11 @@ async function inspect(tx: IDBTransaction): Promise<GuestLibrary> {
   for (const bot of bots) {
     const request = tx.objectStore('checkpoints').get(bot.id)
     // Only the bot in the slot has to be readable. Another one stays on offer, and choosing it says what is wrong.
-    const bytes = slot?.state === 'occupied' && slot.id === bot.id ? read(request) : tryRead(request)
-    if (retired(await bytes)) old.add(bot)
+    const bytes = await (slot?.state === 'occupied' && slot.id === bot.id ? read(request) : tryRead(request))
+    if (retired(bytes)) old.add(bot)
+    // A legacy chooser draws its portraits before the chosen save is opened.
+    const body = bytes instanceof Uint8Array && recordedBody(bytes)
+    if (body && !bot.config?.chassis) bot.config = { ...bot.config, chassis: body }
   }
   const able = bots.filter(bot => !old.has(bot))
   const active = slot?.state === 'occupied' ? able.find(bot => bot.id === slot.id)

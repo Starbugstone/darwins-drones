@@ -458,12 +458,15 @@ impl Session {
         Ok(run)
     }
 
-    /// Start a new plan from this bot's ranked population. The supplied seed
+    /// Start a new plan with this bot's body and ranked population. The supplied seed
     /// chooses the new caves and draws. The old bytes remain untouched. The new
     /// level keeps a copy of the bot's very first champion, if this save has it.
     pub fn continue_on(bytes: &[u8], config_json: &str, seed: u32) -> Result<Self, String> {
         let config = Config::parse(config_json)?;
         let saved = Checkpoint::read(bytes)?;
+        if config.chassis != saved.config.chassis {
+            return Err("a trained bot cannot change its flight body".into());
+        }
         let mut run = Self::start(config, seed);
         run.parents = read_pilots(saved.ranked).collect();
         run.first = saved

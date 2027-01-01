@@ -1,4 +1,6 @@
 import type { BotSave } from '../bot-store'
+import { loadedMeta, recordedBody } from '../bot-store/metadata'
+import { bodyOf } from '../bot-ui/chassis'
 import { botName, type Storage } from '../bot-ui/memory'
 import { readChampion } from '../brain-data/reader'
 import { AccountError, type Request } from './api'
@@ -28,7 +30,8 @@ export function unpack(data: Uint8Array, name: string): BotSave {
       !Array.isArray(meta.history) || meta.history.length !== meta.generation ||
       !meta.history.every((item: { generation: number }, i: number) => item?.generation === i + 1) ||
       !meta.config?.weights || meta.size !== data.length - end - 1) throw invalid()
-  return { ...meta, bytes: data.slice(end + 1) }
+  const bytes = data.slice(end + 1)
+  return { ...loadedMeta(meta, bytes), bytes }
 }
 
 async function digest(bytes: Uint8Array<ArrayBuffer>) {
@@ -89,7 +92,9 @@ export async function openSlot(request: Request, slot: number, current: Slot | u
     },
     async loadBot(id) { return saved?.id === id ? saved : undefined },
     async saveBot(bot) {
-      if (saved && saved.id !== bot.id || bot.revision !== (saved?.revision ?? 0)) throw invalid()
+      if (bot.revision !== (saved?.revision ?? 0)) throw invalid()
+      if (bodyOf(bot.config.chassis) !== bodyOf(recordedBody(bot.bytes))) throw invalid()
+      if (saved && (saved.id !== bot.id || bodyOf(saved.config.chassis) !== bodyOf(bot.config.chassis))) throw invalid()
       const next = { ...bot, size: bot.bytes.length, updated: Date.now(), revision: bot.revision + 1 }
       try {
         const view = await upload(request, slot, revision, next)

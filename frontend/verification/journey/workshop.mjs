@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict'
 import { resize } from './deck.mjs'
-import { captureBot, fingerprint } from './guest.mjs'
+import { fingerprint } from './guest.mjs'
 
-// The bot has a saved level. Choosing a different body must leave that
-// checkpoint alone, even if a player dresses the preview at the same time.
-export async function tryBodies(page, run, selected, shot) {
-  const control = await fingerprint(page, selected.id)
+// The previous guest was erased through the confirmation dialog. A fresh
+// bot can try every body without losing a custom name or a draft outfit.
+export async function tryBodies(page, run, name, shot) {
   const picker = page.getByTestId('body-picker')
   const choose = id => picker.getByTestId('body-' + id)
   const pick = (slot, value) => page.locator(`input[name="${slot}"][value="${value}"]`)
+  await picker.waitFor()
+  assert.equal(await picker.locator('button:enabled').count(), 4)
+  assert.match(await page.getByTestId('body-hint').innerText(), run.fr ? /avant l’entraînement/ : /before training/)
   assert.equal(await choose('pip').getAttribute('aria-pressed'), 'true')
   assert.equal(await page.locator('input[name=palette]').count(), 16)
   assert.equal(await page.locator('input[name=scarf]').count(), 8)
@@ -21,28 +23,39 @@ export async function tryBodies(page, run, selected, shot) {
     const info = await page.getByTestId('body-stats').innerText()
     assert(info.includes(model) && info.includes(stat + '%'), info)
     assert.equal(await picker.locator('button[aria-pressed=true]').count(), 1)
-    assert.equal(await page.locator('.hub .who h1').innerText(), selected.name)
+    assert.equal(await page.locator('.hub .who h1').innerText(), name)
     for (const [slot, value] of Object.entries(outfit)) assert(await pick(slot, value).isChecked())
     const details = await page.locator('.dw-appearance').textContent()
     assert(details.includes('Onyx') && details.includes(run.fr ? 'Ciel' : 'Sky'), details)
     portraits.add(await page.locator('.dw-flat svg').evaluate(svg =>
       [...svg.querySelectorAll('path')].map(path => path.getAttribute('d')).join(' ')))
     if (body === 'acrobat') await shot(page, run, 'workshop-body')
-    // The compact header hides its save status. Check what actually reached storage on both layouts.
-    await page.locator('.hub .who p').filter({ hasText: run.fr ? 'Enregistré ici' : 'Saved here' }).waitFor({ state: 'attached' })
-    const saved = await captureBot(page, selected.id)
-    try {
-      assert.equal(await saved.handle.evaluate(s => s.meta.look.chassis), body)
-      assert.deepEqual(saved.fingerprint.checkpoint, control.checkpoint, body + ' changed the brain')
-      assert.equal(saved.fingerprint.levels, control.levels)
-    } finally {
-      await saved.handle.dispose()
-    }
   }
   assert.equal(portraits.size, 4)
   await page.locator('[data-action=undo-look]').press('Enter')
   for (const [slot, value] of Object.entries(outfit)) assert(!await pick(slot, value).isChecked())
-  run.bodies = { portraits: portraits.size, checkpointUnchanged: true }
+  run.bodies = { portraits: portraits.size }
+}
+
+export async function lockedBody(page, run, selected, shot, body = 'pip') {
+  const before = await fingerprint(page, selected.id)
+  assert(before)
+  const picker = page.getByTestId('body-picker')
+  await picker.waitFor()
+  assert.equal(await picker.locator('button:disabled').count(), 4)
+  assert.match(await page.getByTestId('body-hint').innerText(), run.fr ? /Repartir avec un cerveau vierge/ : /Start with a blank brain/)
+  for (const id of ['pip', 'scout', 'racer', 'acrobat']) {
+    const choice = picker.getByTestId('body-' + id)
+    assert(await choice.isDisabled())
+    await choice.evaluate(button => button.click())
+    assert.equal(await picker.getByTestId('body-' + body).getAttribute('aria-pressed'), 'true')
+  }
+  assert.equal(await page.locator('.hub .who h1').innerText(), selected.name)
+  assert(await page.locator('input[name=palette]').first().isEnabled())
+  await picker.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+  await shot(page, run, 'workshop-locked')
+  assert.deepEqual(await fingerprint(page, selected.id), before, 'A body choice changed a trained bot')
+  run.bodies = { ...run.bodies, locked: body, checkpointUnchanged: true }
 }
 
 // The desktop journey is in English and the phone's is in French, so together

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Lang } from '../guest'
-import { namedLook } from '../bot-ui/look'
+import { trainedLook } from '../bot-ui/look'
 import { screensFor } from '../bot-ui/memory'
 import { useSession } from '../session'
 import { lifetimeWords } from './lifetime'
@@ -25,7 +25,7 @@ const t = computed(() => props.lang === 'fr'
     <li v-for="bot in session.memory.bots" :key="bot.id">
       <button type="button" data-testid="bot-option" :data-id="bot.id" :aria-pressed="bot.id === session.memory.id"
         :disabled="session.active" @click="emit('select', bot.id)">
-        <Portrait :look="namedLook(bot.name, bot.look)" />
+        <Portrait :look="trainedLook(bot)" />
         <span><strong><bdi>{{ bot.name }}</bdi></strong> <code>#{{ bot.id.slice(-6) }}</code>
           <small>{{ bot.total }} {{ lifetimeWords(bot.total, lang, true) }} · {{ screensFor(bot.total) }} {{ t.screens }}<em v-if="session.memory.unsaved?.includes(bot.id)"> · {{ t.unsaved }}</em></small></span>
       </button>

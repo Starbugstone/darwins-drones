@@ -31,7 +31,7 @@ import {
 } from './routes.mjs'
 import { verticalCaves } from './vertical.mjs'
 import { observeSaves, onWorker, running, saveWorkers } from './workers.mjs'
-import { observePipStage, tryBodies, workshopLayout } from './workshop.mjs'
+import { lockedBody, observePipStage, tryBodies, workshopLayout } from './workshop.mjs'
 
 const [file, out, flag, ...extra] = process.argv.slice(2)
 const { PLAYWRIGHT_ROOT, CHROME_BIN, BUILD_REVISION } = process.env
@@ -2037,6 +2037,13 @@ async function chamber(page, run) {
   await release(page, run, run.initialBot, run.id === 'desktop' ? 'dock' : 'panel')
   await fixName(page, run)
   await bot(page, 'name').fill('Kite')
+  // Fix the bot’s name just opened a sheet. Let it accept the next press.
+  await settled(page)
+  const chooseBody = page.getByTestId('choose-body')
+  if (run.fr) await chooseBody.tap()
+  else await chooseBody.press('Enter')
+  await tryBodies(page, run, 'Kite', shot)
+  await trainingPage(page)
   if (!run.fallback) {
     await brainPage(page, run, 'Kite')
     await emptyBrain(page, run.fr)
@@ -2666,7 +2673,7 @@ async function editors(page, run) {
   run.workshopGraphics = await menu.read(false)
   await menu.close()
   await forcedLock(page, run)
-  await tryBodies(page, run, selected, shot)
+  await lockedBody(page, run, selected, shot)
   await page.locator('input[name=name]').fill('Nova')
   const paint = run.fr ? 'cherry' : 'lagoon'
   const scarf = run.fr ? 'bubble' : 'sky'
@@ -3220,6 +3227,7 @@ async function savedBots(page, run) {
   await radio(page, 'First flight').check()
   const starter = await finishTrial(page, run, 16, 4)
   const pip = await checkpoint(page)
+  assert.equal(await page.getByTestId('preview-body').count(), 0)
   assert.equal(pip.name, 'Pip')
   assert.equal(pip.total, 4)
   assert.equal(pip.style, 'starter')
@@ -3247,11 +3255,21 @@ async function savedBots(page, run) {
   try {
     await release(page, run, first, 'brain')
     await bot(page, 'name').fill('Mistral')
+    await closePanel(page)
+    await page.getByTestId('preview-body').press('Enter')
+    await page.getByTestId('body-racer').press('Enter')
+    await trainingPage(page)
     assert.equal((await history(page)).length, 0)
     await openPanel(page, 'plan')
     await radio(page, 'Wide bend').check()
     breeze = await finishTrial(page, run, 16, 3)
+    assert.equal(breeze.plan.chassis, 'racer')
     run.second = await checkpoint(page)
+    await openPanel(page, 'bot')
+    assert.equal(await page.getByTestId('choose-body').count(), 0)
+    await page.getByTestId('edit-look').press('Enter')
+    await lockedBody(page, run, run.second, shot, 'racer')
+    await trainingPage(page)
     await legacyLibrary(page, handle)
   } finally {
     await handle.dispose()
@@ -3657,6 +3675,9 @@ async function journey(page, run) {
   await page.goto(url)
   await action(page).waitFor()
   run.landing = await landing(page)
+  const choice = page.getByTestId('preview-body')
+  assert.match(await choice.innerText(), run.fr ? /Fixé dès l’entraînement/ : /Training locks this choice/)
+  assert.equal(await choice.getAttribute('href'), '#/workshop')
   if (run.id === 'desktop' || run.fr) await shot(page, run, 'landing')
   assert.equal(await page.locator('html').getAttribute('lang'), run.fr ? 'fr' : 'en')
   assert.equal(await page.locator('html[data-reduced]').count(), Number(run.fr))

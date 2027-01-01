@@ -4,7 +4,7 @@ import { startTraining, type TrainingMemory, type TrainingSession } from './runt
 import { defaultConfig, defaultVisible, examAhead, type Config, type Pace, type Snapshot } from './types'
 import * as storage from './bot-store'
 import { botName, compact, createMemory, newBotId, nextPlan, plainConfig, screensFor, type MemoryView, type Storage } from './bot-ui/memory'
-import { namedLook, sameAppearance } from './bot-ui/look'
+import { namedLook, sameAppearance, trainedLook } from './bot-ui/look'
 import { bodyOf, robots, type Chassis } from './bot-ui/chassis'
 import { newSeed, normalizePlan } from './setup/course'
 import { createBrainSource } from './brain-data/source'
@@ -62,9 +62,11 @@ export const useSession = defineStore('session', () => {
 
   const maxScreens = computed(() => screensFor(memory.value.selected?.total ?? 0))
   const name = computed(() => memory.value.selected?.name ?? botName(draftName.value))
+  // The first checkpoint belongs to this body even while it is saving or only lives in this tab.
+  const bodyLocked = computed(() => active.value || !!memory.value.selected)
   const look = computed<Look>(previous => {
     const bot = memory.value.selected
-    const next = namedLook(name.value || 'Pip', bot ? bot.look : draftLook.value)
+    const next = bot ? trainedLook(bot) : namedLook(name.value || 'Pip', draftLook.value)
     return previous?.name === next.name && sameAppearance(previous, next) ? previous : next
   })
   // Only the engine can validate the rules in a save. Keep the bot selected
@@ -122,7 +124,7 @@ export const useSession = defineStore('session', () => {
   }
 
   async function chooseBot(id?: string) {
-    if (active.value || !library.canSelect(id)) return false
+    if (active.value || (accountSlot.value && memory.value.selected) || !library.canSelect(id)) return false
     const token = ++revision
     clearLevel()
     if (!await library.select(id) || token !== revision) return false
@@ -187,25 +189,22 @@ export const useSession = defineStore('session', () => {
     const next = botName(input)
     const bot = library.current()
     if (active.value || !available.value || !bot || !next || next === bot.name) return
-    library.write({ ...bot, name: next, look: namedLook(next, bot.look) })
+    library.write({ ...bot, name: next, look: namedLook(next, look.value) })
   }
 
-  function wear(next: Look) {
+  function applyLook(accepted: Look) {
+    const next = namedLook(name.value, { ...accepted, chassis: look.value.chassis })
     if (!available.value || sameAppearance(look.value, next)) return
     const bot = library.current()
     if (bot) library.write({ ...bot, look: next })
     else draftLook.value = next
   }
 
-  function applyLook(accepted: Look) {
-    wear(namedLook(name.value, { ...accepted, chassis: look.value.chassis }))
-  }
-
   function chooseChassis(id: Chassis) {
-    if (active.value || !available.value || bodyOf(id) !== id || bodyOf(look.value.chassis) === id) return
+    if (bodyLocked.value || !available.value || bodyOf(id) !== id || bodyOf(look.value.chassis) === id) return
     const previous = robots[bodyOf(look.value.chassis)]
-    if (!memory.value.selected && draftName.value === previous.name) draftName.value = robots[id].name
-    wear({ ...look.value, chassis: id })
+    if (draftName.value === previous.name) draftName.value = robots[id].name
+    draftLook.value = { ...look.value, chassis: id }
   }
 
   function finish(state: Phase, message = '') {
@@ -260,7 +259,7 @@ export const useSession = defineStore('session', () => {
       // Detach the plan before the slot check yields to another UI event.
       const level = recovery ? plainConfig(recovery.config) : normalizePlan(nextPlan(settings), maxScreens.value)
       if (!recovery) {
-        const body = bodyOf(look.value.chassis)
+        const body = bodyOf(prior ? prior.config.chassis : look.value.chassis)
         if (body === 'pip') delete level.chassis
         else level.chassis = body
       }
@@ -369,6 +368,6 @@ export const useSession = defineStore('session', () => {
     retrySave: () => { if (!incompatibleSave.value) return library.retrySave() },
     available, canStart, incompatibleSave, origin, checkpointMissed,
     brainCheckpoint: brain.checkpoint, inspectChampion: brain.inspect, measureChanges: brain.measureChanges,
-    start, pace, setPace, setVisible, pause, resume, cancel, look, applyLook, chooseChassis,
+    start, pace, setPace, setVisible, pause, resume, cancel, look, applyLook, bodyLocked, chooseChassis,
   }
 })

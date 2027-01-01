@@ -103,6 +103,10 @@ export async function olderFormat(page, id) {
         read(saves.objectStore('bots').get(id)), read(saves.objectStore('checkpoints').get(id)),
       ])
       if (bytes?.[4] !== format || meta.integrity !== await checksum(meta, bytes)) throw Error('Expected a save of this game')
+      // Format 3 predates the roster. A flightBody label would make this an
+      // inconsistent modern record instead of a readable retired Pip.
+      delete meta.flightBody
+      if (meta.look) delete meta.look.chassis
       bytes[4] = 3
       const integrity = await checksum(meta, bytes)
       await new Promise((resolve, reject) => {

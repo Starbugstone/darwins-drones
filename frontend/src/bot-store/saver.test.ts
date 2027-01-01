@@ -132,12 +132,12 @@ it('keeps the first committed save and refuses a stale one from another tab', as
   expect(db.checkpoints.get('a')).toEqual(Uint8Array.of(2))
 })
 
-it('commits exactly one body and its matching bytes when two workers race from the same revision', async () => {
+it('commits one outfit with its matching bytes when two workers race from the same revision', async () => {
   const first = await store.saveBot(bot())
   // Each worker computes its digest before opening a transaction. Either can get there first.
-  const inputs = (['racer', 'scout'] as const).map((chassis, i) => ({
+  const inputs = (['mint', 'orchid'] as const).map((palette, i) => ({
     ...next(first, i ? 9 : 2),
-    look: { name: 'Pip', chassis, palette: 'mint', accessory: 'none', expression: 'grin' },
+    look: { name: 'Pip', palette, accessory: 'none', expression: 'grin' },
   }))
   const results = await Promise.allSettled(inputs.map(store.saveBot))
   expect(results.filter(result => result.status === 'rejected')).toMatchObject([{

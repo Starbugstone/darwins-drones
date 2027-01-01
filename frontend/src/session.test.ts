@@ -69,9 +69,15 @@ afterEach(() => vi.unstubAllGlobals())
 
 it('starts with Pip, keeps cosmetics and a chosen name, and locks the body during training', async () => {
   const session = useSession()
+  expect(session.bodyLocked).toBe(false)
   await session.start({ ...defaultConfig(), chassis: 'racer' })
   expect(start.mock.lastCall![0]).not.toHaveProperty('chassis')
+  expect(session.bodyLocked).toBe(true)
+  session.chooseChassis('scout')
+  expect(session.name).toBe('Pip')
   session.cancel()
+  // Stopping before the first checkpoint leaves no pilots to carry over.
+  expect(session.bodyLocked).toBe(false)
   session.chooseChassis('scout')
   expect(session.name).toBe('Miso')
   session.draftName = 'Skipper'
@@ -87,7 +93,7 @@ it('starts with Pip, keeps cosmetics and a chosen name, and locks the body durin
   expect(session.look.chassis).toBe('acrobat')
 })
 
-it('keeps a saved brain, name and previous handling when changing the body for the next level', async () => {
+it('keeps a tab-only brain with its own body through stop, resume, changes of outfit and the next level', async () => {
   const session = useSession()
   session.chooseChassis('racer')
   await session.start(defaultConfig())
@@ -97,17 +103,22 @@ it('keeps a saved brain, name and previous handling when changing the body for t
   send(update)
   session.cancel()
   const id = session.memory.selected!.id
+  expect(session.bodyLocked).toBe(true)
+  const saved = session.memory.selected
   session.chooseChassis('scout')
+  expect(session.memory.selected).toBe(saved)
+  session.applyLook({ ...session.look, chassis: 'acrobat', palette: 'onyx', accessory: 'bow', badge: 'gem', scarf: 'sky' })
   expect(session.memory.selected).toMatchObject({
-    id, name: 'Zip', generation: 1, total: 1, look: { chassis: 'scout' }, config: { chassis: 'racer' },
+    id, name: 'Zip', generation: 1, total: 1, config: { chassis: 'racer' },
+    look: { chassis: 'racer', palette: 'onyx', accessory: 'bow', badge: 'gem', scarf: 'sky' },
   })
   expect(session.plan?.chassis).toBe('racer')
   await session.start(session.config, 'resume')
   expect(start.mock.lastCall![0].chassis).toBe('racer')
   expect(start.mock.lastCall![4]!.from).toMatchObject({ mode: 'resume', generation: 1, bytes })
   session.cancel()
-  await session.start(session.config)
-  expect(start.mock.lastCall![0].chassis).toBe('scout')
+  await session.start({ ...session.config, chassis: 'scout' })
+  expect(start.mock.lastCall![0].chassis).toBe('racer')
   expect(start.mock.lastCall![4]!.from).toMatchObject({ mode: 'continue', bytes })
 })
 

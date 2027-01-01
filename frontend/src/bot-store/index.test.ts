@@ -3,7 +3,7 @@ import { defaultConfig, type RoutePlan } from '../types'
 import { parameterCount } from '../brain-data/shape'
 import { firstBrainMark } from './firstBrain'
 import { storage, seedLegacy } from './storage.fixture'
-import { listBots, loadBot, saveBot, type BotSave } from './index'
+import { guest, listBots, loadBot, saveBot, type BotSave } from './index'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -236,7 +236,7 @@ it.each(['scout', 'racer', 'acrobat'] as const)('leaves a plan older games can r
   const input = bot()
   const plan = input.config
   input.config = { ...plan, chassis }
-  // The chosen body for the next level can already be different.
+  // An older version could leave an unused body choice in the outfit.
   input.look = { name: 'Pip', chassis: 'pip', palette: 'mint', accessory: 'none', expression: 'smile' }
   const header = new TextEncoder().encode(JSON.stringify({ rules: { motion: 8 }, chassis }))
   input.bytes = Uint8Array.of(80, 73, 80, 83, 5, header.length, 0, ...header, 1, 2, 3)
@@ -253,9 +253,25 @@ it.each(['scout', 'racer', 'acrobat'] as const)('leaves a plan older games can r
   Reflect.deleteProperty(record, 'flightBody')
   record.name = 'Rocket'
   expect(await loadBot('a')).toStrictEqual({ ...saved, name: 'Rocket' })
-  const next = await saveBot({ ...saved, name: 'Rocket', total: 2, config: defaultConfig(), bytes: bot().bytes })
+  expect((await guest.inspect()).active?.config.chassis).toBe(chassis)
+  await expect(saveBot({ ...saved, total: 2, config: defaultConfig(), bytes: bot().bytes })).rejects.toMatchObject({ name: 'DataError' })
+  expect(db.levels).toHaveLength(0)
+  const next = await saveBot({ ...saved, name: 'Rocket', total: 2 })
   expect(await loadBot('a')).toStrictEqual(next)
-  expect(next.config).not.toHaveProperty('chassis')
+  expect(db.bots.get('a')).toHaveProperty('flightBody', chassis)
+  await expect(saveBot({ ...next, config: defaultConfig(), bytes: bot().bytes })).rejects.toMatchObject({ name: 'DataError' })
+  expect(await loadBot('a')).toStrictEqual(next)
+})
+
+it('cannot replace a Pip checkpoint with another body under the same ID', async () => {
+  const { db } = storage()
+  const first = await saveBot(bot())
+  const header = new TextEncoder().encode(JSON.stringify({ chassis: 'racer' }))
+  const bytes = Uint8Array.of(80, 73, 80, 83, 5, header.length, 0, ...header, 1)
+  await expect(saveBot({ ...first, bytes })).rejects.toMatchObject({ name: 'DataError' })
+  await expect(saveBot({ ...first, seed: 87, bytes, config: { ...first.config, chassis: 'racer' } })).rejects.toMatchObject({ name: 'DataError' })
+  expect(await loadBot(first.id)).toStrictEqual(first)
+  expect(db.levels).toHaveLength(0)
 })
 
 it('rejects a stored level label that disagrees with the verified flight', async () => {

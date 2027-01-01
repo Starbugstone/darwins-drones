@@ -52,7 +52,7 @@ A new bot has no earlier champion to compare until generation 2. **Brain** leave
 
 ## Look at Pip in the Workshop
 
-Select your bot's name at the top, or open **Bot** and choose **Choose body** (**Choisir le châssis**). The **Workshop** (**Atelier**) opens with a 3D preview. Pick a **Flight body** (**Châssis**) and try the same outfit on each one. You can already change the outfit while the first 3D view loads.
+Before you train, select **Choose body** (**Choisir le châssis**) in the training preview or the **Bot** panel. You can also select your bot's name at the top. The **Workshop** (**Atelier**) opens with a 3D preview. Try each **Flight body** (**Châssis**) with the same outfit. You can already change the outfit while the first 3D view loads.
 
 | Body | How it flies | How it reacts |
 | --- | --- | --- |
@@ -61,7 +61,9 @@ Select your bot's name at the top, or open **Bot** and choose **Choose body** (*
 | **Zip** · Racer | The twin turbines give 25% more thrust. They take longer to power up and slow down. | Winks and revs up for a dash. |
 | **Luma** · Acrobat | Light wings respond fastest. Hits cost 20% more HP. | Beats four wings and spins a crystal. |
 
-Everyone starts with **100 HP** and takes up the same space in flight. The bars compare each body to Pip at 100%. **Response** measures how quickly a jet changes power. A shorter **Hit damage** bar means a softer landing. [Switch bodies between levels](bot-memory.md#change-the-flight-body) to keep training the same brain.
+Everyone starts with **100 HP** and takes up the same space in flight. The bars compare each body to Pip at 100%. **Response** measures how quickly a jet changes power. A shorter **Hit damage** bar means a softer landing.
+
+**Training locks the body to its brain.** [A different body needs a new bot](bot-memory.md#change-the-flight-body). You can still select **Edit look** (**Modifier le style**) to change your bot’s outfit.
 
 Mix any of the **16 body colours** with any of the **eight scarf colours**. Try **Onyx** with a **Sky** scarf (**Ciel**), or **Cherry** with **Snow** (**Cerise** and **Neige**). Add a sprout or daisy, then swap the star for a heart, lightning bolt or gem. The whole outfit and screen expression work on all four bodies and leave the flight settings alone.
 

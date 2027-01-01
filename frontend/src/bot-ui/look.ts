@@ -1,4 +1,5 @@
 import type { Lang, Look } from '../guest'
+import type { BotMeta } from '../bot-store'
 import { shownLook } from '../workshop/entitlements'
 import { colours } from './colours'
 import { bodyOf, modelLabel } from './chassis'
@@ -15,6 +16,15 @@ export function namedLook(name: string, look?: Look): Look {
     ...(look?.badge && { badge: look.badge }),
     ...(look?.chassis && { chassis: bodyOf(look.chassis) }),
   }
+}
+
+// Older games let players pick a different body for the next level. Keep
+// their outfit, but show the body that actually trained the saved pilots.
+export function trainedLook(bot: BotMeta): Look {
+  const look = namedLook(bot.name, bot.look)
+  const body = bodyOf(bot.config?.chassis)
+  if (bodyOf(look.chassis) !== body) look.chassis = body
+  return look
 }
 
 /** A stable key for the portrait, including the defaults absent from an old save. */

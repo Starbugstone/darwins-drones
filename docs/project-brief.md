@@ -98,7 +98,9 @@ Every bot uses four jets, the same sensors, a 1.25-unit contact radius and 100 H
 | Zip, Racer | Large turbines give the strongest sustained push. | Jet power takes longer to follow a change of command. |
 | Luma, Acrobat | Four articulated wings respond quickly to a change in direction. | The light frame takes more damage. |
 
-Players can switch bodies between levels without erasing their pilot population. Resuming a level keeps its recorded body. The [motion rules](../engine/experiment/README.md#flight-bodies) give the values for each body. Test completion rates and times across different terrain styles with equal budgets before choosing competitive rules. The closed official runner still uses the reference body. Titan and Wasp remain future ideas.
+Choose a body before training. Each trained brain stays with its body across levels. To reuse a place for a different body, the player must confirm deletion of the bot, brain and history. A guest has one place. An account has five separate garage slots, so a player can train another bot in a free slot and keep the first one. Names and outfits remain editable.
+
+The [motion rules](../engine/experiment/README.md#flight-bodies) give the values for each body. Test completion rates and times across different terrain styles with equal budgets before choosing competitive rules. The closed official runner still uses the reference body. Titan and Wasp remain future ideas.
 
 ### Launch training styles
 
@@ -127,7 +129,7 @@ Keep the chosen sections in order as a training plan. Vary the layout on each dr
 
 Save the drone type, its specification version, and the training style or mix with every run. Compare two training plans on the same chassis, then compare chassis with the same plan. Evaluate both on a separate batch of unseen monthly practice courses. Show completion rate, median finish time, and remaining HP side by side. Keep the official course out of all comparisons during training.
 
-A transfer experiment could copy a saved network to a different chassis with compatible inputs and outputs. Preserve the original pilot, record the parent, and compare the copy against a fresh pilot on the new chassis.
+For a comparison across bodies, start each one with a fresh population and give it the same training budget.
 
 ## Player experience
 

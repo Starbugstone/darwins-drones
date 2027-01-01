@@ -1297,7 +1297,7 @@ fn a_bot_trained_with_cards_loads_trains_and_saves_without_them() {
 }
 
 #[test]
-fn a_level_freezes_its_chassis_and_the_next_one_can_switch() {
+fn a_brain_keeps_its_chassis_on_resume_and_every_new_level() {
     // Rank the same pilots in every body. Only handling can account for a
     // different path when we fly the actual champion and replay the save.
     let advance = |session: &mut Session| session.advance_with(16, play_with_habits);
@@ -1360,12 +1360,27 @@ fn a_level_freezes_its_chassis_and_the_next_one_can_switch() {
             advance(&mut again);
             again.set_visible(1);
             assert!(session.checkpoint().unwrap() == again.checkpoint().unwrap());
-            let mut switched = Session::continue_on(&legacy, &config.to_string(), 43).unwrap();
-            assert!(switched.parents == control.parents);
-            assert_eq!(switched.config.chassis, session.config.chassis);
-            advance(&mut switched);
+            for other in ["pip", "scout", "racer", "acrobat"] {
+                if other == body {
+                    continue;
+                }
+                let mut changed = config.clone();
+                if other == "pip" {
+                    changed.as_object_mut().unwrap().remove("chassis");
+                } else {
+                    changed["chassis"] = json!(other);
+                }
+                assert_eq!(
+                    Session::continue_on(&saved, &changed.to_string(), 43).err(),
+                    Some("a trained bot cannot change its flight body".into())
+                );
+            }
+            let mut next = Session::continue_on(&saved, &config.to_string(), 43).unwrap();
+            assert!(next.parents == control.parents);
+            assert_eq!(next.config.chassis, session.config.chassis);
+            advance(&mut next);
             assert_eq!(
-                saved_header(&switched.checkpoint().unwrap())["chassis"],
+                saved_header(&next.checkpoint().unwrap())["chassis"],
                 header["chassis"]
             );
         }

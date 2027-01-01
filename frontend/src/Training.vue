@@ -316,6 +316,7 @@ const t = computed(() => props.lang === 'fr' ? {
   finishRate: 'Arrivées', locked: 'Plan en cours. Vous pourrez le modifier après l’arrêt.',
   outcome: { finished: 'Arrivé en', lost: 'À court de PV,', unfinished: 'Inachevé,' },
   group: 'Groupe', compare: 'Comparer', preview: 'Aperçu', test: 'Grotte inédite', generation: 'Gén.',
+  chooseBody: 'Choisir le châssis', bodyLock: 'Fixé dès l’entraînement',
   show: 'visibles sur', hidden: 'hors écran', awaiting: 'En attente d’un vol enregistré',
   waitingGroup: 'Les groupes de plusieurs pilotes apparaissent en fin de génération.',
   off: 'Affichage du groupe désactivé', explain: 'Tous les pilotes participent, même hors écran. Augmentez le nombre de pilotes visibles pour suivre un groupe.',
@@ -338,6 +339,7 @@ const t = computed(() => props.lang === 'fr' ? {
   finishRate: 'Finishes', locked: 'This plan is running. You can edit it after you stop.',
   outcome: { finished: 'Finished in', lost: 'Out of HP,', unfinished: 'Unfinished,' },
   group: 'Group', compare: 'Compare', preview: 'Preview', test: 'Unseen cave', generation: 'Gen',
+  chooseBody: 'Choose body', bodyLock: 'Training locks this choice',
   show: 'shown of', hidden: 'off screen', awaiting: 'Waiting for a recorded flight',
   waitingGroup: 'Groups of two or more appear at the end of a generation.',
   off: 'Group graphics off', explain: 'All pilots participate, even off screen. Increase visible pilots to watch a group.',
@@ -368,6 +370,10 @@ const t = computed(() => props.lang === 'fr' ? {
           <span v-else-if="sample" class="scene-label">{{ t.sample }} · {{ t.generation }} {{ sample.generation }}</span>
         </FlightPortrait>
         <div v-else-if="!lead" class="scene-label preview"><Icon name="cave" />{{ t.preview }}</div>
+        <RouterLink v-if="!session.plan && session.available && !session.bodyLocked" to="/workshop" class="first-body" data-testid="preview-body">
+          <strong>{{ t.chooseBody }} <span aria-hidden="true">→</span></strong>
+          <small>{{ t.bodyLock }}</small>
+        </RouterLink>
       </div>
       <div v-else class="dark-view">
         <Icon name="hidden" />
@@ -585,6 +591,16 @@ const t = computed(() => props.lang === 'fr' ? {
   border-radius: .5em; background: #051329e6; color: #effbff; font-weight: 800; font-size: .84rem;
 }
 .preview svg { color: var(--cyan); }
+.first-body {
+  position: absolute; inset: 1rem 1rem auto auto; display: grid; gap: .15em; padding: .5em .9em;
+  border: 1px solid #477ca1; border-radius: .65rem; background: #051329ed; text-align: center;
+  color: var(--cyan); font-size: .9rem; line-height: 1.25; text-decoration: none;
+}
+.first-body small { color: var(--muted); }
+.first-body:hover { border-color: var(--cyan); background: #142c4d; }
+@container flight (max-width: 21rem) {
+  .preview:has(+ .first-body) { display: none; }
+}
 .dark-view {
   display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; gap: .7rem; padding: 1.25rem;
   text-align: center; background: radial-gradient(ellipse at 50% 30%, #193555, #081630);

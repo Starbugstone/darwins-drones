@@ -1,32 +1,38 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, useId } from 'vue'
 import { chassis, modelLabel, robots, type Chassis } from '../bot-ui/chassis'
 import { namedLook } from '../bot-ui/look'
 import type { Lang } from '../types'
 import Portrait from '../shell/Portrait.vue'
+import Icon from '../components/Icon.vue'
 
 const props = defineProps<{
   lang: Lang
   selected: Chassis
-  saved?: Chassis
-  resumable: boolean
   disabled: boolean
-  active: boolean
+  locked: boolean
+  trained: boolean
+  garage: boolean
 }>()
 defineEmits<{ choose: [id: Chassis] }>()
+const hint = useId()
 const robot = computed(() => robots[props.selected])
 const t = computed(() => props.lang === 'fr' ? {
   title: 'Châssis', hp: '100 PV', push: 'Poussée', response: 'Réactivité', harm: 'Dégâts reçus',
   scale: 'Par rapport à Pip. Moins de dégâts, c’est mieux.',
-  active: 'Le châssis reste fixe pendant l’entraînement.',
-  next: 'Le prochain niveau garde votre cerveau et utilise ce châssis.',
-  resume: 'Reprendre ce niveau conserve le châssis de',
+  choose: 'Choisissez avant l’entraînement. Le cerveau de ce bot restera lié à ce châssis.',
+  locked: 'Verrouillé',
+  training: 'Le châssis reste fixe pendant l’entraînement.',
+  guest: 'Pour changer de châssis, ouvrez Bot et choisissez « Repartir avec un cerveau vierge… ». Vous effacerez ce bot et son cerveau.',
+  garage: 'Pour un autre châssis, créez un bot dans une place libre du garage. Pour réutiliser cette place, supprimez d’abord ce bot et son cerveau.',
 } : {
   title: 'Flight body', hp: '100 HP', push: 'Thrust', response: 'Response', harm: 'Hit damage',
   scale: 'Compared with Pip. Lower damage is better.',
-  active: 'Finish or stop training to change bodies.',
-  next: 'Your next level keeps your brain and uses this body.',
-  resume: 'Resuming this level keeps the body of',
+  choose: 'Choose before training. Your bot’s brain will stay with this body.',
+  locked: 'Locked',
+  training: 'This body is locked during training.',
+  guest: 'For a different body, open Bot and choose “Start with a blank brain…”. This erases the bot and its brain.',
+  garage: 'For a different body, start a new bot in a free garage slot. To reuse this slot, delete this bot and its brain first.',
 })
 const stats = computed(() => (['push', 'response', 'harm'] as const).map(key => ({
   key, label: t.value[key], value: Math.round(100 * robot.value[key] / robots.pip[key]),
@@ -35,11 +41,13 @@ const portraits = chassis.map(id => ({ ...namedLook(robots[id].name), chassis: i
 </script>
 
 <template>
-  <fieldset class="roster" data-testid="body-picker" :disabled>
+  <fieldset class="roster" data-testid="body-picker" :disabled="disabled || locked" :aria-describedby="hint">
     <legend class="dw-label">
       <svg class="dw-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="6" /><path d="M12 3v3M8 11v2m8-2v2m-6 3h4" /></svg>
       {{ t.title }}
+      <span v-if="locked" class="lock"><Icon name="lock" />{{ t.locked }}</span>
     </legend>
+    <p :id="hint" class="hint" data-testid="body-hint">{{ trained ? (garage ? t.garage : t.guest) : locked ? t.training : t.choose }}</p>
     <div class="bodies">
       <button v-for="look in portraits" :key="look.chassis" type="button" class="body" :data-testid="'body-' + look.chassis"
         :aria-label="modelLabel(look.chassis, lang)" :aria-pressed="selected === look.chassis" @click="$emit('choose', look.chassis)">
@@ -58,16 +66,15 @@ const portraits = chassis.map(id => ({ ...namedLook(robots[id].name), chassis: i
         </div>
       </dl>
       <p class="note">{{ t.scale }}</p>
-      <p v-if="active" class="note">{{ t.active }}</p>
-      <p v-else-if="saved && saved !== selected" class="note">
-        {{ t.next }} <template v-if="resumable">{{ t.resume }} {{ robots[saved].name }}.</template>
-      </p>
     </div>
   </fieldset>
 </template>
 
 <style scoped>
 .roster { padding-bottom: 1.15em; border-bottom: 1px solid #6079ad80; }
+.dw-label { width: 100%; flex-wrap: wrap; }
+.lock { display: inline-flex; gap: .25em; align-items: center; margin-left: auto; font-size: .83em; color: var(--dw-amber); }
+.hint { margin-bottom: .85em; font-size: .9em; color: var(--dw-muted); }
 .bodies { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .55em; }
 .bodies .body {
   --portrait: min(4.5em, 100%);
@@ -77,6 +84,7 @@ const portraits = chassis.map(id => ({ ...namedLook(robots[id].name), chassis: i
 .body[aria-pressed="true"] { border-color: var(--dw-cyan); background: linear-gradient(#1b6173, #113654); box-shadow: inset 0 0 0 1px var(--dw-cyan); }
 .body:enabled:hover { border-color: white; }
 .body:disabled { cursor: default; }
+.body:disabled[aria-pressed="false"] { opacity: .58; filter: grayscale(.65); }
 .body .check { position: absolute; top: -.25em; right: -.25em; background: var(--dw-cyan); color: #05293f; stroke-width: 3; border-radius: 50%; }
 .spec { display: grid; gap: .42em; padding: .85em 1em; margin-top: .8em; background: #0a1837c9; border-radius: 1em; font-size: .9em; }
 .role { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3em; }

@@ -63,6 +63,36 @@ it('rejects swapped names and truncated or incompatible archives', () => {
   expect(() => unpack(archive({ ...bot, history: [] }), bot.name)).toThrow()
 })
 
+it('checks the garage plan against the body in the checkpoint, independently of the outfit', () => {
+  const bot = checkpoint()
+  const header = new TextEncoder().encode(JSON.stringify({ chassis: 'racer' }))
+  bot.bytes.set([80, 73, 80, 83, 5, header.length, 0, ...header])
+  bot.look!.chassis = 'scout'
+  bot.config.chassis = 'racer'
+  expect(unpack(archive(bot), bot.name).config.chassis).toBe('racer')
+  delete bot.config.chassis
+  expect(unpack(archive(bot), bot.name).config.chassis).toBe('racer')
+  bot.config.chassis = 'scout'
+  expect(() => unpack(archive(bot), bot.name)).toThrow()
+})
+
+it('rejects a different body or bot in an occupied slot before starting an upload', async () => {
+  const send = vi.fn(async (path, method) => {
+    if (path === 'garage/commit') return { bots: [{ slot: 3, revision: 'one' }] }
+    return method === 'POST' ? { upload: 'one' } : { status: 'received' }
+  })
+  const slot = await openSlot(send as Request, 3, undefined, vi.fn())
+  const first = await slot.saveBot({ ...checkpoint(), revision: 0 })
+  send.mockClear()
+  const header = new TextEncoder().encode(JSON.stringify({ chassis: 'scout' }))
+  const bytes = Uint8Array.of(80, 73, 80, 83, 5, header.length, 0, ...header, 1)
+  await expect(slot.saveBot({ ...first, bytes })).rejects.toMatchObject({ name: 'DataError' })
+  await expect(slot.saveBot({ ...first, bytes, config: { ...first.config, chassis: 'scout' } })).rejects.toMatchObject({ name: 'DataError' })
+  await expect(slot.saveBot({ ...first, id: 'another' })).rejects.toMatchObject({ name: 'DataError' })
+  expect(send).not.toHaveBeenCalled()
+  expect(await slot.loadBot(first.id)).toBe(first)
+})
+
 it('never commits a partial upload or adopts another session after a token rejection', async () => {
   const fetch = vi.fn().mockResolvedValueOnce(Response.json({ upload: 'new' }))
     .mockResolvedValueOnce(Response.json({ error: { code: 'invalid_csrf' } }, { status: 403 }))

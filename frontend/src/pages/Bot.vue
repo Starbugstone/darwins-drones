@@ -132,8 +132,8 @@ onDeactivated(() => { active.value = false })
       <Workshop v-if="tab === 'workshop'" ref="workshop" :lang :large :reduced :use2d :bot="meta?.id" :chassis="wearing.chassis" @live="live = $event" @saved="savedLook = profile.read().look">
         <TrainingBar :lang class="corner" />
         <template #roster>
-          <ChassisPicker :lang :selected="bodyOf(wearing.chassis)" :disabled="!session.available || session.active"
-            :active="session.active" :saved="meta && bodyOf(meta.config?.chassis)" :resumable="!!meta && !meta.done" @choose="session.chooseChassis" />
+          <ChassisPicker :lang :selected="bodyOf(wearing.chassis)" :disabled="!session.available"
+            :locked="session.bodyLocked" :trained="!!meta" :garage="!!session.accountSlot" @choose="session.chooseChassis" />
         </template>
         <template #wearing>
           <template v-if="next && dressable && nameless">{{ t.unnamed }}</template>
