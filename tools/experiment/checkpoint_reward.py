@@ -38,6 +38,16 @@ def load(directory):
     return flights
 
 
+def sign_flip_p(deltas):
+    """Two-sided test under independent, sign-symmetric population differences."""
+    observed = abs(sum(deltas))
+    totals = [0]
+    for delta in deltas:
+        if delta:
+            totals = [total + change for total in totals for change in (delta, -delta)]
+    return sum(abs(total) >= observed for total in totals) / len(totals)
+
+
 def paired(deltas, attempts):
     """Resample whole populations, keeping every plan and cave together."""
     rng = random.Random(731)
@@ -80,19 +90,21 @@ def report(flights, name, plans):
         seconds = f"{statistics.median(times) / 1000:.2f}" if times else "—"
         delta = [a - b for a, b in zip(counts[base], counts[0])]
         print(f"{base / 10:.1f} {early:4} {len(times):4} {100 * gates:7.2f} "
-              f"{100 * progress:8.2f} {hp:5.1f} {seconds:>7} {changes:10.2f}   "
+              f"{100 * progress:8.2f} {hp:5.1f} {seconds:>7} {changes:10.3f}   "
               f"{paired(delta, len(rows)) if base else ''}")
         if base:
+            print(f"  G6 finish differences vs 0 by population {delta}, "
+                  f"sign-flip p = {sign_flip_p(delta):.4f}")
             gate_delta = [a - b for a, b in zip(gate_counts[base], gate_counts[0])]
             print("  Gate share vs 0 in pp", paired(gate_delta, 5 * len(rows)))
         if len(plans) == 1:
             failures = [r for r in rows if r["finished"] == "0"]
             timeouts = sum(int(r["hp"]) > 0 for r in failures)
             stops = Counter(int(r["passed"]) for r in failures)
-            print(f"  {timeouts} timeouts, {len(failures) - timeouts} crashes. "
+            damaged = sum(int(r["hp"]) < 100 for r in rows)
+            print(f"  {damaged} flights with damage, {timeouts} timeouts, "
+                  f"{len(failures) - timeouts} crashes. "
                   f"Failures by gates passed {dict(sorted(stops.items()))}")
-    print("Finishes at 0.3 vs 0.2 in pp",
-          paired([a - b for a, b in zip(counts[3], counts[2])], len(rows)))
 
 
 def main(directory):
