@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import type { Changes, Measured } from '../types'
 import { cards } from './list'
-import { compare, sure, tell } from './changes'
+import { compare, progressOf, sure, tell } from './changes'
 
 const flight: Measured = {
   finished: false, progress: .5, gates: 1, gateCount: 3, missed: 0, back: 0, middle: 1, lost: 40, time: 10, near: 2, still: 1, detour: .2,
@@ -121,4 +121,16 @@ it('judges both faces by their measured direction, including the seven new habit
     expect(tell(changes, [id]).cards[0].kept).toBe(positive)
     expect(tell(changes, [id + ':flip:3']).cards[0].kept).toBe(!positive)
   }
+})
+
+it('summarises only what the paired flights show, in the chosen card direction', () => {
+  const status = (changes: Changes, card = 'safe') => progressOf(tell(changes, [card]).cards[0])
+  expect(status(caves(16, { lost: 10 }))).toBe('better')
+  expect(status(caves(16, { lost: 10 }), 'safe:flip')).toBe('worse')
+  expect(status(caves(16, {}))).toBe('steady')
+  expect(status(caves(16, { progress: .504 }), 'far')).toBe('mixed')
+  expect(status(caves(8, { lost: 10 }, { lost: 70 }))).toBe('mixed')
+  expect(status(caves(15, {}, { middle: null }), 'aim')).toBe('mixed')
+  expect(status(caves(16, { middle: null }), 'aim')).toBe('missing')
+  expect(status(caves(16, { near: 1, lost: 60 }), 'distance')).toBe('tradeoff')
 })

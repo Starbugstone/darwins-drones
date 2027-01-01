@@ -473,7 +473,7 @@ const t = computed(() => props.lang === 'fr' ? {
           <Setup v-if="!session.active || session.plan?.route" :key="session.draftKey" ref="setup"
             v-model="config" :lang :look :name="session.name" :max-screens="session.maxScreens" @cards="openCards"
             :disabled="controls?.starting || choosing || session.active || ['loading', 'failed'].includes(session.memory.status)">
-            <TrainingMemories :lang />
+            <TrainingMemories :lang :config="planned" />
           </Setup>
           <PaceControl v-if="!paceInDock" class="pace-row" :lang :pace="session.pace" @change="session.setPace" />
           <!-- The flight options hold this, but a small screen has no button for them before the first flight. -->

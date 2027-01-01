@@ -79,6 +79,14 @@ export async function learnPage(page, run, bot, job, kind) {
     await activate(lesson.locator('#learn-4 .seg button').first(), fr)
   }
 
+  const demo = part(page, 'practice-demo')
+  assert.equal(await demo.locator('.ahead b').innerText(), 'Pip A')
+  await activate(demo.locator('button').last(), fr)
+  assert.equal(await demo.locator('.ahead b').innerText(), 'Pip B')
+  assert.match(await demo.innerText(), fr ? /deux vols sur Virages doux et un dans une nouvelle Salle ouverte/ : /two flights in Gentle turns and one in a fresh Open chamber/)
+  await activate(demo.locator('button').first(), fr)
+  assert.equal(await demo.locator('.ahead b').innerText(), 'Pip A')
+
   // Five steps lead to the next generation. After the last one the round starts again.
   const round = part(page, 'learn-round'), first = await round.innerText()
   for (let i = 0; i < 5; i++) await activate(part(page, 'learn-next'), fr)

@@ -18,7 +18,7 @@ A player picks a cave, rewards and a budget, then watches generations of pilots 
 - Choose `Start training` in the dock below the cave. On a phone it reads `Teach Pip to fly`, with the bot's name. With a saved bot choose `Next level`. On a phone this opens `Where next?`, then `Train`. Pause before choosing `Stop` on a phone.
 - Open `Plan` to change the course, rewards, `Pilots per generation` and `Generations`. On a phone start with `Change` and choose `Full plan: every setting`. The plan is locked while pilots train.
 - Open the two card slots. Drag a card into a slot or select both in turn. Use `?` for help. Select a placed card to flip it. Adjust Balance when both slots are full.
-- In `Plan` or `Where next?`, look below the cards after training. Choose an earlier level in either of the two `Training memories` slots. Choose `None` to clear it.
+- After training, look below the cards in `Plan` or tap `Training memories` at the top of `Where next?`. Use `Add memory` to pick two earlier levels. Check the third flight changes between the two generation previews. Use `Remove` to clear each slot.
 - Change `Visible pilots` beside the playback controls. On a phone it is in `Flight options`, and in `Plan` until the first flight. Look for `Pace` in the dock on a wide screen or `Training pace` in the plan on a narrower one.
 - Watch the generation count in the dock, and open `Results` for the finishes and where the points came from.
 

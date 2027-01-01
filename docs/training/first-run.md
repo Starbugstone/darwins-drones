@@ -82,7 +82,9 @@ Cards shape training only. They don't change the official score of the [monthly 
 
 ### Keep practising an earlier level
 
-After your bot has trained with cards, look under the cards in **Plan** or **Where next?**. Leave both **Training memories** empty for three flights on the current course.
+After training with cards, open **Plan** and look below your cards. On a phone, tap **Training memories** at the top of **Where next?**. The three pictures show where each pilot will fly. Leave both slots empty to spend all three flights on the current course.
+
+Choose **Add memory** and pick a course picture. Check the generation and cards if you have practised there more than once. The gold border marks the memory used on flight 3. With two memories, switch between **Gen. 1** and **Gen. 2** to preview the pattern. This only changes the preview. Try the example in chapter 5 of **How Pip learns** to see how changing the third flight can change which pilot scores higher.
 
 Suppose Pip has learnt to cross **Open chamber** with **Explorer**. Now you want her to take **Gentle turns** without hitting the walls. Pick that Open chamber level in a memory slot. Each pilot gets two flights on Gentle turns and one in a fresh Open chamber. Explorer still rewards distance on that third flight. The three scores decide which pilots pass on their skills. The final exam uses Gentle turns alone.
 
@@ -90,6 +92,8 @@ Suppose Pip has learnt to cross **Open chamber** with **Explorer**. Now you want
 - With two memories, the first gets the third flight in generation 1, the second in generation 2, and so on. In a one-generation level only the first gets a turn.
 - **Remove** stops that practice for the next level. It leaves the bot's brain intact. Starting a level saves your choices with the first completed generation. **Resume this level** keeps the original choices.
 - The menu keeps the latest 12 levels plus any older active memories. An existing bot starts with its latest eligible card plan. Older manual plans cannot become memories.
+
+In **What changed**, **Improved** means a clear change in the direction your card asks for, even when flipped. **Slipped** means the opposite. **Steady** means all 16 comparisons stayed within the measurement thresholds and the averages match. **Unclear** means the evidence is mixed or limited. A **Trade-off** flags a downside to check.
 
 Open **What changed** to see how the champions before and after the level fly on each remembered course. Both try the same 16 new layouts per course. Look for habits you want to keep and habits you would rather drop. Repeating an earlier course can also reinforce mistakes.
 

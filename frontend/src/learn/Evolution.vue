@@ -4,6 +4,7 @@ import type { Lang } from '../types'
 import { copy } from './copy'
 import CrowdFlight from './CrowdFlight.vue'
 import { trainingCaves, type Crowd, type Lesson } from './lesson'
+import FlightStrip from '../setup/FlightStrip.vue'
 import Rich from './Rich'
 
 const props = defineProps<{ lang: Lang, lesson: Lesson, own: boolean, sample: Lesson }>()
@@ -15,6 +16,8 @@ const keep = computed(() => Math.max(1, Math.floor((population.value + 10) / 20)
 const flights = computed(() => population.value * trainingCaves)
 const columns = computed(() => population.value > 256 ? 32 : 16)
 
+const practice = ref(0)
+const points = computed<number[][]>(() => [[9, 9, practice.value ? 0 : 9], [8, 8, 8]])
 const step = ref(0)
 const round = ref(0)
 watch(() => props.lesson, () => { step.value = round.value = 0 })
@@ -81,10 +84,25 @@ const pictures = computed(() => {
   </div>
   <h3>{{ t.practice.title }}</h3>
   <p><Rich :text="t.practice.example" /></p>
-  <div class="two">
-    <div v-for="[choice, flights] in t.practice.choices" :key="choice" class="box">
-      <h4>{{ choice }}</h4>
-      <p><Rich :text="flights" /></p>
+  <div class="box example" data-testid="practice-demo">
+    <strong>{{ t.practice.try }}</strong>
+    <div class="seg">
+      <button v-for="([choice], i) in t.practice.choices" :key="i" type="button" :aria-pressed="practice === i" @click="practice = i">{{ choice }}</button>
+    </div>
+    <div class="two" aria-live="polite">
+      <div>
+        <FlightStrip :lang current="gentle" :memory="practice ? 'chamber' : undefined" />
+        <p><Rich :text="t.practice.choices[practice][1]" /></p>
+      </div>
+      <div>
+        <p class="soft">{{ t.practice.scores }}</p>
+        <div v-for="(scores, i) in points" :key="i" class="score" :class="{ ahead: practice === i }">
+          <b>Pip {{ i ? 'B' : 'A' }}</b>
+          <span>{{ scores.join(' + ') }}</span>
+          <strong>{{ scores.reduce((sum, score) => sum + score, 0) / 3 }}</strong>
+        </div>
+        <p>{{ t.practice.outcome[practice] }}</p>
+      </div>
     </div>
   </div>
   <p>{{ t.practice.slots }}</p>
@@ -129,7 +147,11 @@ const pictures = computed(() => {
 .crowd .out { background: #273b5e; scale: .6; }
 .text { min-height: 9rem; margin-block: .6rem; }
 .text h3 { margin-bottom: .2rem; }
-h4 { margin: 0; color: var(--cyan); }
+.example .two > div { display: grid; align-content: start; gap: .6rem; }
+.score { display: flex; justify-content: space-between; gap: .4rem; padding: .5rem .75rem; background: #112747; border-radius: .5rem; font-variant-numeric: tabular-nums; }
+.ahead { box-shadow: inset 3px 0 var(--cyan); color: var(--cyan); }
+.score strong { min-width: 1.6rem; text-align: center; }
+.example .seg button { flex-basis: 50%; padding: .5rem; overflow-wrap: anywhere; }
 .bars { display: grid; grid-template-columns: repeat(var(--bars), minmax(0, 5rem)); align-items: end; gap: 4px; height: 170px; padding: 0; list-style: none; }
 .bars li { display: grid; grid-template-rows: 1fr auto; height: 100%; text-align: center; color: var(--muted); font-size: .76rem; font-variant-numeric: tabular-nums; }
 .bars b { color: white; font-size: min(.8rem, 3.5cqi); }

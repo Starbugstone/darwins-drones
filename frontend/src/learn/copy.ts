@@ -115,6 +115,9 @@ const en = {
     next: 'Next step', nextRound: 'Next generation', again: 'Start again',
     practice: {
       title: 'How can I help Pip keep a skill?',
+      try: 'Try both plans. Which Pip scores higher?',
+      scores: 'Example points for each flight and the average',
+      outcome: ['Pip A leads on turns. Forgetting how to cross Open chamber costs her nothing here.', 'Pip A scores zero in Open chamber. Pip B takes the lead by doing well on both courses.'],
       example: 'Imagine you taught Pip to cross **Open chamber** with Explorer. Now she’s learning to take **Gentle turns**. She might get better at turns but stop reaching the finish in Open chamber.',
       choices: [
         ['Leave both memory slots empty', 'Each Pip gets **three flights** in Gentle turns. Only her scores there decide how likely she is to pass on her brain.'],
@@ -323,6 +326,9 @@ const fr: typeof en = {
     next: 'Étape suivante', nextRound: 'Génération suivante', again: 'Recommencer',
     practice: {
       title: 'Comment aider Pip à garder ses acquis ?',
+      try: 'Essayez les deux plans. Quelle Pip gagne le plus de points ?',
+      scores: 'Exemple de points par vol et moyenne',
+      outcome: ['Pip A domine dans les virages. Oublier la Salle ouverte ne lui coûte rien ici.', 'Pip A marque zéro dans la Salle ouverte. Pip B prend la tête en réussissant les deux parcours.'],
       example: 'Imaginez que vous avez appris à Pip à traverser la **Salle ouverte** avec Exploration. Elle s’entraîne maintenant sur **Virages doux**. Elle pourrait mieux négocier les virages, mais ne plus atteindre l’arrivée dans la Salle ouverte.',
       choices: [
         ['Laisser les deux emplacements vides', 'Chaque Pip fait **trois vols** sur Virages doux. Seuls ses scores sur ce parcours déterminent ses chances de transmettre son cerveau.'],

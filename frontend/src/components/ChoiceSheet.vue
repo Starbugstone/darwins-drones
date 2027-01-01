@@ -30,9 +30,10 @@ const t = computed(() => props.lang === 'fr' ? {
 <template>
   <Sheet :open :title="returning ? t.again : t.first" :lang opener="open-plan" @close="emit('close')">
     <SaveNotice :lang data-testid="sheet-save-notice" class="edge" @open-bot="emit('openBot')" />
+    <TrainingMemories v-if="returning" compact :config :lang :disabled />
     <SimpleChoice :config :lang :look :disabled :name="session.name" :limit="returning ? session.maxScreens : undefined"
       @place="emit('place', $event)" @length="emit('length', $event)" @cards="emit('cards')" />
-    <TrainingMemories :lang :disabled />
+    <TrainingMemories v-if="!returning" :config :lang :disabled />
     <template #foot>
       <StartLevel :lang :disabled :pending-setup :invalid-rewards @train="emit('train')" @fix-name="emit('fixName')" @fix-setup="emit('fixSetup')" @fix-rewards="emit('fixRewards')" />
       <button id="open-full-plan" type="button" class="all" aria-haspopup="dialog" @click="emit('plan')">{{ t.plan }}</button>
