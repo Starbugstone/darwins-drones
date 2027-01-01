@@ -85,6 +85,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
@@ -164,14 +165,10 @@ it.each([
 ] as const)('saves on the page when the worker falls silent %s', async (_, answer, stored) => {
   const before = await store.saveBot(bot())
   const wait = setTimeout
-  const silences: number[] = []
-  let expire!: () => void
-  vi.stubGlobal('setTimeout', (run: () => void, ms: number) => {
-    if (ms < 1000) return wait(run, ms)
-    silences.push(ms)
-    expire = run
-    return wait(run, ms)
-  })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  // Let the database commit on its own turn, but control the worker's silence.
+  const schedule = setTimeout
+  vi.stubGlobal('setTimeout', (run: () => void, ms: number) => ms ? schedule(run, ms) : wait(run, 0))
   const dropped = new Promise<void>(resolve => {
     lab.answer = data => {
       const reply = answer(data)
@@ -181,10 +178,12 @@ it.each([
   })
   const saving = store.saveBot(next(before, 2))
   await dropped
-  expect(silences.at(0)).toBe(15_000)
+  const worker = lab.workers.at(-1)!
+  vi.advanceTimersByTime(14_999)
+  expect(worker.stopped).toBe(false)
   expect(db.bots.get('a')!.revision).toBe(stored ? 2 : 1)
-  expect(lab.workers.at(-1)!.stopped).toBe(false)
-  expire()
+  vi.advanceTimersByTime(1)
+  expect(worker.stopped).toBe(true)
   const second = await saving
   expect(second).toMatchObject({ revision: 2, bytes: Uint8Array.of(2) })
   expect(await store.loadBot('a')).toEqual(second)
