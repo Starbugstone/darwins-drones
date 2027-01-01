@@ -14,7 +14,8 @@ The game trains Pip pilots in a browser worker, saves them in IndexedDB, plays b
 | The web version starts its worker, trains, saves and reloads | `web saves` | Playback, French or phones |
 | The web version plays recorded flights, shows the saved network and trains a reloaded bot further | `web replay` | French or phones |
 | Once open, the web version trains, saves and opens Brain, Workshop and Profile while the host refuses all requests. After a refused reload, the same saved bot returns and gains exactly one generation | `web requests` | Playback or the real host |
-| The offline file works across desktop, phone, no WebGL and older saves | `offline` | The web version's page and script |
+| Reward cards reach the worker and What changed compares the two pilots | `offline cards` | Resuming with cards, which needs `offline memory` |
+| The offline file works across desktop, phone, no WebGL, cards and older saves | `offline` | The web version's page and script |
 | Node and Chromium get the same results on the scrolling courses that new bots fly | `parity --routes` | Older one-room saves, or anything on screen |
 | They also agree on vertical caves | `parity --rooms` | The other courses, or anything on screen |
 | They also agree on one-room bots, their saves and resuming them | `parity --recovery` | **Scrolling courses**, or anything on screen |
@@ -22,6 +23,8 @@ The game trains Pip pilots in a browser worker, saves them in IndexedDB, plays b
 | The preprod package installs, plays and rolls back | [The disposable hosting test](../../../docs/deployment.md#test-locally) | Uncommitted changes, because it builds a commit |
 
 `arcade/`, `replay-preview/` and `presentation-preview/` show invented results. A page that says `Mock data` or `Scripted replay` is not the game.
+
+Both builds here are for guests. For sign-in and the five private slots, use the [local account check](../../../frontend/verification/accounts/README.md#run-locally). It needs Docker and builds a separate version.
 
 The web and offline versions share their screens but load differently, and they keep separate saves. The web version is a page and one script, which starts the training worker from its own copy. The offline version is one file. For a game change, run both.
 
@@ -63,18 +66,18 @@ A pass describes your checkout. It says nothing about Apache or the live site. P
 
 ```sh
 "$G" web "$RUN"                  # or one of: saves replay requests
-"$G" offline "$RUN"              # or one of: desktop mobile fallback memory vertical
+"$G" offline "$RUN"              # or one of: desktop mobile fallback memory vertical cards
 "$G" parity "$RUN" --routes      # scrolling courses
 "$G" parity "$RUN" --rooms       # vertical caves
 "$G" parity "$RUN" --recovery    # one-room saves
 ```
 
-Without a name, `web` and `offline` run all their parts. With eight or more processors the parts run side by side. All of `offline` took about two minutes on such a machine.
+Without a name, `web` and `offline` run all their parts. With eight or more processors the parts run side by side. To limit the load, run one named part at a time.
 
 - `web saves` runs [play-preprod.mjs](../../../tests/o2switch/play-preprod.mjs), the check that guards the preprod package.
 - `web replay` runs [replay.mjs](scripts/replay.mjs), which covers what the others leave out on the web: playback, Record, Brain and a second level.
 - `web requests` runs the [request check](../../../frontend/verification/web/README.md) on its own server, which counts requests and then refuses them. `replay` also fails if anything after opening asks for a file, but it turns off the browser's cache, so only `requests` can show what a returning visitor asks for.
-- `offline` runs the [player journey](../../../frontend/verification/journey/README.md).
+- `offline` runs the [player journey](../../../frontend/verification/journey/README.md). The `cards` part runs twice, once in English with a mouse and keyboard and once in French with touch.
 - `parity` runs the [engine comparison](../../../frontend/verification/parity/README.md). Every new bot flies a scrolling course, and only `--routes` covers those. Vertical caves need `--rooms`. A `--recovery` pass alone says nothing about either. Run them separately, because the runner refuses to combine them.
 
 Read the [feature map](features/README.md) to choose parts for a change. For a full proof, run `web` and `offline` without a name. For an engine change, add the three parity commands.
@@ -83,7 +86,7 @@ Every drive uses Playwright's own Chromium, as [AGENTS.md](../../../AGENTS.md#re
 
 | Drive | Graphics | A pass shows |
 | --- | --- | --- |
-| `web`, `offline desktop`, `mobile`, `memory`, `parity` | Playwright's defaults, with no rendering flags. The three offline drives fail without WebGL2 | The game in the default browser |
+| `web`, `offline desktop`, `mobile`, `memory`, `vertical`, `cards`, `parity` | Playwright's defaults, with no rendering flags. Use a browser with WebGL2 for these offline drives | The game in the default browser |
 | `offline fallback` | WebGL turned off on purpose | Only that the 2D version works when WebGL is missing. It is not a default-rendering pass |
 
 To explore by hand, open the URL that launch printed. Saves belong to the whole address, including the port, so a new port starts empty. Two pages on the same address share their saves.
@@ -96,7 +99,7 @@ Evidence goes to `~/.cache/darwins-drones-verify/`, outside the checkout. Set `G
 | --- | --- |
 | `source.txt` | Revision, uncommitted files, versions and SHA-256 of every source and built file |
 | `run.txt` | Paths and URL |
-| `web-*/`, `offline-*/`, `parity-routes/`, `parity-recovery/` | `console.log` for each attempt. Without a final `exit` line the attempt is incomplete |
+| `web-*/`, `offline-*/`, `parity-routes/`, `parity-rooms/`, `parity-recovery/` | `console.log` for each attempt. Without a final `exit` line the attempt is incomplete |
 | `web-replay/` | Screenshots. The full-window ones also have an accessibility snapshot of the same tab. The four `-start` and `-playing` pictures show only the cave and have none. `record` and the three `brain` captures show the bot pages |
 | `offline-*/journey/` | Screenshots and `report.json` with every check |
 
