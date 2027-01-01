@@ -227,6 +227,15 @@
     text-shadow: 0 .08em #25417d, 0 .15em .24em #08122c;
   }
   & .dw-moniker bdi { min-width: 0; }
+  /* The taller console puts a bright part of the cave behind the name. */
+  @container dw-view (width >= 53em) {
+    & .dw-moniker {
+      width: fit-content;
+      max-width: 100%;
+      background: linear-gradient(90deg, transparent, #081736c9 1.5em calc(100% - 1.5em), transparent);
+      border-radius: 1em;
+    }
+  }
   & .dw-moniker::before, & .dw-moniker::after {
     content: "";
     width: 1.6em;
@@ -380,13 +389,15 @@
     stroke-linejoin: round;
     filter: drop-shadow(0 2px 2px #02042566);
   }
-  & .dw-sunrise { --base: #ffb142; --accent: #ff4764; --light: #fff098; }
-  & .dw-lagoon { --base: #2edfed; --accent: #3564eb; --light: #adffff; }
-  & .dw-orchid { --base: #b083ff; --accent: #ff62a9; --light: #f5ceff; }
-  & .dw-mint { --base: #54ebb0; --accent: #188377; --light: #ddffaf; }
+  & :is(.dw-palette, .dw-scarf) .dw-option {
+    gap: .22em;
+    padding-block: .45em .35em;
+    min-height: max(46px, 3.8em);
+  }
+  & .dw-scarf .dw-art { height: 2em; }
   & .dw-swatch {
-    width: min(82%, 4.4em);
-    height: 2.2em;
+    width: min(82%, 4.6em);
+    height: 1.65em;
     border-radius: .7em;
     border: 1px solid #ffffff85;
     background:
@@ -507,8 +518,23 @@
   @container dw-form (width < 24em) {
     & .dw-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
+  /* At larger text sizes on a phone, keep the full name under the swatch. */
+  @container dw-form (15.5em <= width < 24em) {
+    & :is(.dw-palette, .dw-scarf) .dw-option {
+      flex-direction: row;
+      justify-content: flex-start;
+      padding: .3em .65em;
+      gap: .55em;
+      min-height: max(46px, 3em);
+    }
+    & .dw-swatch, & .dw-scarf .dw-art { width: 2.6em; flex: none; }
+  }
   @container dw-form (width < 22em) {
     &:lang(fr) .dw-actions { grid-template-columns: minmax(0, 1fr); }
+  }
+  @container dw-form (15.5em <= width < 19em) {
+    & :is(.dw-palette, .dw-scarf) .dw-option { padding-inline: .33em; gap: .34em; }
+    & .dw-swatch, & .dw-scarf .dw-art { width: 2em; }
   }
   @container dw-form (width < 19em) {
     & .dw-actions { grid-template-columns: minmax(0, 1fr); }

@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
 const test = require("node:test");
 const { runInNewContext } = require("node:vm");
+require("../workshop-preview/colours.js");
 require("./profile.js");
 
 const KEY = "darwins-drones.profile.v1";
@@ -201,7 +202,7 @@ function mountProfile(t, store) {
   const nodes = new Map();
   function node(selector) {
     if (!nodes.has(selector)) nodes.set(selector, {
-      classList: { toggle() {} }, dataset: {}, listeners: {},
+      classList: { toggle() {} }, dataset: {}, style: { setProperty(key, value) { this[key] = value; } }, listeners: {},
       addEventListener(type, listener) { this.listeners[type] = listener; },
       focus() { document.activeElement = this; }
     });
@@ -400,6 +401,29 @@ test("invalid character names fail on save and reload without overwriting storag
     assert.equal(values.get(KEY), raw);
     values.set(KEY, JSON.stringify(saved));
   }
+});
+
+test("the profile remembers every paint and scarf independently and names them in both languages", t => {
+  fixture(t, JSON.stringify(saved));
+  const store = openStore();
+  const { node, ctx, view } = mountProfile(t, store);
+  const swatches = new Set();
+  for (const palette of DDColours.palette) {
+    for (const scarf of DDColours.scarf) {
+      const current = { ...look, palette, scarf, badge: "gem" };
+      assert.deepEqual(store.saveLook(current), stored);
+      assert.deepEqual(openStore().read().look, current);
+      for (const lang of ["en", "fr"]) {
+        ctx.lang = lang;
+        view.refresh();
+        assert.equal(node("section").dataset.palette, palette);
+        assert.equal(node(".dp-palette").textContent, DDColours[lang][palette]);
+        assert.equal(node(".dp-scarf").textContent, DDColours[lang][scarf]);
+        swatches.add(node("section").style["--dp-base"]);
+      }
+    }
+  }
+  assert.equal(swatches.size, 16);
 });
 
 test("the guest profile shows starters while alias edits and refreshes preserve opaque choices", t => {

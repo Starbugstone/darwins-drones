@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { createSSRApp, h, shallowRef } from 'vue'
 import { renderToString } from 'vue/server-renderer'
+import '../bot-ui/colours'
 import '../../../workshop-preview/portrait.js'
 import { guestLook, portraitLabel } from '../bot-ui/look'
 import { provideAccess, type Access } from '../workshop/entitlements'

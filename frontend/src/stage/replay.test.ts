@@ -4,6 +4,8 @@ import {
   describeReplay, emptyPose, fitCave, frameIndex, gateScale, makeCamera, readPose, replayTags, visibleCount, wallAt,
 } from './replay'
 import { makePip } from './pip'
+import { chassis } from '../bot-ui/chassis'
+import { colours } from '../bot-ui/colours'
 import { insetFit } from './overview'
 import { comparisonTags, labelX } from './markers'
 
@@ -55,6 +57,23 @@ describe('measured stage', () => {
       expect(view.y(11)).toBeGreaterThan(40)
       expect(view.y(1)).toBeLessThan(h - 40)
       expect(view.x(2) - view.x(1)).toBeCloseTo(view.y(1) - view.y(2))
+    }
+  })
+
+  it.each(chassis)('shows every colour on %s in flight without reshaping the bot', body => {
+    const look = { name: 'Pip', chassis: body, palette: 'sunrise', expression: 'smile', accessory: 'none' }
+    const reference = makePip(look, true, true)
+    expect(reference.parts.map(part => part.joint)).toEqual(expect.arrayContaining(['tail', 'scarf', 'pin']))
+    for (const slot of ['palette', 'scarf'] as const) {
+      const paints = new Set<string>()
+      for (const value of colours[slot]) {
+        const mesh = makePip({ ...look, [slot]: value }, true, true)
+        expect(mesh.parts).toEqual(reference.parts)
+        expect(mesh.positions.length).toBe(reference.positions.length)
+        expect(mesh.positions.every((point, i) => point === reference.positions[i])).toBe(true)
+        paints.add(Buffer.from(mesh.colors).toString('base64'))
+      }
+      expect(paints.size).toBe(colours[slot].length)
     }
   })
 

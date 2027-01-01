@@ -155,15 +155,10 @@
 
 /* The summary always names the look, even with no renderer or no colour. */
 .dd-profile section {
-  --dp-tint: #ffbf53;
-  --dp-shade: #fa7763;
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
-.dd-profile [data-palette=lagoon] { --dp-tint: #58e6ff; --dp-shade: #4787f9; }
-.dd-profile [data-palette=orchid] { --dp-tint: #ff92e5; --dp-shade: #a585ff; }
-.dd-profile [data-palette=mint] { --dp-tint: #91ffd0; --dp-shade: #26c9ad; }
 .dd-profile .dp-scene {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -214,7 +209,7 @@
 .dd-profile .dp-swatch {
   width: 1.65em;
   height: 1em;
-  background: linear-gradient(115deg, var(--dp-tint) 50%, var(--dp-shade) 50%);
+  background: linear-gradient(115deg, var(--dp-tint) 22%, var(--dp-base) 23% 64%, var(--dp-shade) 65%);
   border-radius: .5em;
   border: 1px solid #fff8;
 }

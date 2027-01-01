@@ -10,7 +10,7 @@ This preview has no account, network service, history or garage. It never uses t
 
 ## Integration
 
-Load [profile.css](profile.css) and [profile.js](profile.js). Mount in a dedicated empty container on a page where `../arcade/art/` resolves. The shell owns settings and shares a single store across views.
+Load [profile.css](profile.css), then the [shared colour catalogue](../workshop-preview/colours.js) before [profile.js](profile.js). Mount in a dedicated empty container on a page where `../arcade/art/` resolves. The shell owns settings and shares a single store across views.
 
 ```js
 const ctx = { lang: "en", large: false, reduced: false, store: DDProfile.openStore() };
@@ -25,7 +25,7 @@ The synchronous store uses only `localStorage["darwins-drones.profile.v1"]` with
 
 - `read()` returns a snapshot `{ alias, look, persistent }`. A fresh guest has `""`, `null` and `false`. On refresh, Profile uses `read({ checkStorage: true })` to detect another tab’s changes even while editing in memory.
 - `saveAlias(value, remember)` trims and normalizes to NFC. Use an empty string for anonymous or 1–24 Unicode code points without controls, bidi marks or line separators. Only explicit `true` enables persistence. To revoke consent use `forget()`.
-- `saveLook(look)` takes a copy of the four fields in `{ name: "Pip", palette: "sunrise", accessory: "none", expression: "smile" }` (the defaults). The character name is required and follows the nickname rules for trimming, NFC and length. Workshop and Profile also reject all Unicode format characters in character names, even at the edges before trimming. Reload accepts only names already in that form. The other palettes are `lagoon`, `orchid`, `mint`, accessories are `beret`, `bow`, `crown`, and expressions are `wink`, `wow`.
+- `saveLook(look)` copies the fields in `{ name: "Pip", palette: "sunrise", accessory: "none", expression: "smile" }` (the defaults) and the optional `scarf` and `badge`. An omitted scarf or pin displays as `raspberry` or `star`. The shared catalogue lists starter paint and scarf IDs in `DDColours.palette` and `DDColours.scarf`. The character name is required and follows the nickname rules for trimming, NFC and length. Workshop and Profile also reject all Unicode format characters in character names, even at the edges before trimming. Reload accepts only names already in that form.
 - `forget()` must follow user confirmation. `status()` returns `{ warning, canForget }` for the UI.
 
 Mutations return `{ ok, persistent }`. An ordinary in-memory save succeeds. Invalid input fails without changing state. A failed browser write flags a warning and stops automatic writes in the current tab. To retry, tick **Remember me in this browser** again and select **Save profile**. Automatic writes resume after a successful retry.

@@ -155,6 +155,8 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
         if (tone === (look?.palette ?? 'sunrise')) continue
         const avatar = makePip({ name: '', expression: 'smile', accessory: 'none', ...look, palette: tone }, true)
         fleet.push([sprite(rasterize(avatar, 100, 100, 1.28), rim, fleet.length)])
+        // One sprite per marker shape, even when the lead wears a different paint.
+        if (fleet.length === 3) break
       }
     }
     const smooth = !reduced && (!!sample || !showRays)

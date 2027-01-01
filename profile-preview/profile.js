@@ -1,6 +1,7 @@
 (() => {
   "use strict";
 
+  const colours = globalThis.DDColours;
   const KEY = "darwins-drones.profile.v1";
   const DEFAULT_LOOK = { name: "Pip", palette: "sunrise", accessory: "none", expression: "smile" };
 
@@ -32,10 +33,10 @@
   function starterLook(look) {
     return {
       name: look.name,
-      palette: ["sunrise", "lagoon", "orchid", "mint"].includes(look.palette) ? look.palette : DEFAULT_LOOK.palette,
+      palette: colours.palette.includes(look.palette) ? look.palette : DEFAULT_LOOK.palette,
       accessory: ["none", "beret", "bow", "crown", "sprout", "daisy"].includes(look.accessory) ? look.accessory : DEFAULT_LOOK.accessory,
       expression: ["smile", "wink", "wow", "grin"].includes(look.expression) ? look.expression : DEFAULT_LOOK.expression,
-      scarf: ["clover", "violet", "honey"].includes(look.scarf) ? look.scarf : "raspberry",
+      scarf: colours.scarf.includes(look.scarf) ? look.scarf : "raspberry",
       badge: ["heart", "bolt", "gem"].includes(look.badge) ? look.badge : "star"
     };
   }
@@ -203,11 +204,11 @@
       removeFailed: "Couldn’t confirm removal. The saved copy may still be in this browser. Automatic saving is off in this tab. Try “Forget saved profile” again before reloading.",
       look: "Current look", defaultLook: "Default look", portrait: "Standard portrait • look details below",
       palette: "Palette", accessory: "Accessory", expression: "Expression",
-      sunrise: "Sunrise", lagoon: "Lagoon", orchid: "Orchid", mint: "Mint",
+      ...colours.en,
       none: "None", beret: "Beret", bow: "Bow", crown: "Crown",
       scarf: "Blue striped scarf", goggles: "Flight goggles", laurel: "Laurel wreath",
       sprout: "Sprout", daisy: "Daisy", grin: "Grin",
-      neckwear: "Scarf", raspberry: "Berry", clover: "Clover", violet: "Violet", honey: "Honey",
+      neckwear: "Scarf",
       badge: "Scarf pin", star: "Star", heart: "Heart", bolt: "Bolt", gem: "Gem",
       smile: "Smile", wink: "Wink", wow: "Surprise"
     },
@@ -232,11 +233,11 @@
       removeFailed: "Suppression non confirmée. La copie est peut-être encore dans ce navigateur. L’enregistrement automatique est désactivé dans cet onglet. Avant de recharger la page, sélectionnez à nouveau « Oublier le profil enregistré ».",
       look: "Style actuel", defaultLook: "Style par défaut", portrait: "Portrait standard • détails du style ci-dessous",
       palette: "Palette", accessory: "Accessoire", expression: "Expression",
-      sunrise: "Aurore", lagoon: "Lagon", orchid: "Orchidée", mint: "Menthe",
+      ...colours.fr,
       none: "Aucun", beret: "Béret", bow: "Nœud", crown: "Couronne",
       scarf: "Écharpe bleue rayée", goggles: "Lunettes de vol", laurel: "Couronne de laurier",
       sprout: "Pousse", daisy: "Marguerite", grin: "Rire",
-      neckwear: "Écharpe", raspberry: "Framboise", clover: "Trèfle", violet: "Violette", honey: "Miel",
+      neckwear: "Écharpe",
       badge: "Broche", star: "Étoile", heart: "Cœur", bolt: "Éclair", gem: "Diamant",
       smile: "Sourire", wink: "Clin d’œil", wow: "Surprise"
     }
@@ -341,7 +342,12 @@
 
       const look = (ctx.shownLook || starterLook)(profile.look || DEFAULT_LOOK, !profile.look);
       const illustrated = typeof globalThis.DDLook?.render === "function";
-      find("section").dataset.palette = look.palette;
+      const summary = find("section");
+      const [light, , base, shadow] = colours.paint(look.palette).portrait;
+      summary.dataset.palette = look.palette;
+      summary.style.setProperty("--dp-tint", "#" + light);
+      summary.style.setProperty("--dp-base", "#" + base);
+      summary.style.setProperty("--dp-shade", "#" + shadow);
       find(".dp-caption bdi").textContent = look.name;
       find(".dp-caption strong").textContent = profile.look ? t.look : t.defaultLook;
       find("[data-copy=portrait]").hidden = illustrated || !profile.look;
@@ -351,8 +357,12 @@
       find(".dp-badge").textContent = t[look.badge ?? "star"];
       find(".dp-expression").textContent = t[look.expression];
       // Keep user text out of decorative HTML, even if a renderer includes a title.
-      portrait.innerHTML = illustrated ? globalThis.DDLook.render({ ...look, name: DEFAULT_LOOK.name }, look.accessory)
-        : '<img src="../arcade/art/pip.webp" alt="" width="1152" height="1152">';
+      if (illustrated) {
+        portrait.innerHTML = globalThis.DDLook.render({ ...look, name: DEFAULT_LOOK.name }, look.accessory);
+      } else if (portrait.firstElementChild?.localName !== "img") {
+        // A nickname or colour change mustn't restart the standalone image request.
+        portrait.innerHTML = '<img src="../arcade/art/pip.webp" alt="" width="1152" height="1152">';
+      }
     }
 
     form.addEventListener("focusin", ({ target }) => {

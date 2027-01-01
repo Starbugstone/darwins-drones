@@ -2,14 +2,7 @@
 (() => {
   'use strict';
 
-  // From the sunlit edge to the deepest shade. The scarf, pin and paw prints
-  // keep their own colours so they read across all four looks.
-  const palettes = {
-    sunrise: ['fff3af', 'ffcb5b', 'ff9331', 'e2540d', '942129'],
-    lagoon:  ['caffff', '45ebff', '0eaeff', '1952d9', '2b166e'],
-    orchid:  ['ffe2ff', 'ee96ff', 'c65af7', '842cce', '481679'],
-    mint:    ['e2ffbc', '78ffbd', '25deae', '009491', '114375'],
-  };
+  const colours = globalThis.DDColours;
   let instance = 0;
 
   // Only game callers pass the accessory approved for display. A saved
@@ -17,9 +10,7 @@
   function render(look, allowedAccessory) {
     const reward = allowedAccessory === look?.accessory ? allowedAccessory : undefined;
     const knit = reward === 'scarf';
-    const key = look?.palette;
-    const tones = typeof key === 'string' && Object.hasOwn(palettes, key)
-      ? palettes[key] : palettes.sunrise;
+    const tones = colours.paint(look?.palette).portrait;
     const wink = look?.expression === 'wink';
     const grin = look?.expression === 'grin';
     const wow = look?.expression === 'wow';
@@ -42,11 +33,10 @@
     const honey = radial(.38, -.12, 1.16, ...tones);
     const cheek = radial(.44, -.12, 1.13, ...tones);
     const inside = radial(.4, 0, 1, 'ffc196', 'ff7a66', 'ec3c58');
-    const berry = radial(.55, -.08, 1.1, 'ffb49a', 'ff476b', 'ee084b', 'a60049', '570747');
+    const raspberry = colours.cloth('raspberry'), scarf = colours.cloth(look?.scarf);
+    const berry = radial(.55, -.08, 1.1, ...raspberry.portrait);
     const cloth = knit ? radial(.55, -.08, 1.1, '4597ca', '285890', '132e60', '0a1643')
-      : look?.scarf === 'clover' ? radial(.55, -.08, 1.1, 'd5ffb3', '30e59f', '00a786', '074267')
-      : look?.scarf === 'violet' ? radial(.55, -.08, 1.1, 'ffe1ff', 'c48bff', '834aea', '3b197c')
-      : look?.scarf === 'honey' ? radial(.55, -.08, 1.1, 'ffffab', 'ffcc30', 'eb7309', '982947') : berry;
+      : scarf === raspberry ? berry : radial(.55, -.08, 1.1, ...scarf.portrait);
     const gold = linear('ffffbf', 'ffdb4b', 'ffae14', 'eb6910');
     const ice = linear('ecffff', '6efffa', '35eaff', '518aff');
     const glass = radial(.48, .54, .62, '040333', '100747', '20106b', '573097');

@@ -4,6 +4,7 @@ import { rewards, starters } from './entitlements'
 import { bodyParts } from './bodies'
 import { chassis } from '../bot-ui/chassis'
 import { surfaces } from './hulls'
+import { createFinishes } from './finishes'
 import { headwear } from './outfits'
 import { knitScarf, onHead, origins, ownScarf, pin, pivot, sharedParts, skeleton, type Joint, type Piece } from './sculpt'
 
@@ -115,6 +116,20 @@ it('keeps the dark vent panel on her back clear of the shell', () => {
   }
   expect(gaps.length).toBeGreaterThan(100)
   expect(Math.min(...gaps)).toBeGreaterThan(.004)
+})
+
+it('gives every starter a distinct coat and scarf on the turntable', () => {
+  const finishes = createFinishes()
+  const paints = starters.palette.map(palette => {
+    finishes.paint(palette)
+    return finishes.trim().getHex()
+  })
+  expect(new Set(paints).size).toBe(16)
+  finishes.paint('future-coat')
+  expect(finishes.trim().getHex()).toBe(paints[0])
+  const collars = starters.scarf.map(id => ownScarf(id)[0].parts.get('satin')!.colors.join())
+  expect(new Set(collars).size).toBe(8)
+  finishes.dispose()
 })
 
 // Pip starts with a red scarf of her own. The locked one must not pass for it.

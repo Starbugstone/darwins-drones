@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = realpathSync(fileURLToPath(new URL('../', import.meta.url)));
 const scripts = [
+  'workshop-preview/colours.js',
   'workshop-preview/portrait.js',
   'profile-preview/profile.js',
   'workshop-preview/workshop.js',

@@ -14,7 +14,7 @@ Everything below runs on [preprod](https://preprod.darwins-drones.starbugstone.c
 | [Pip's flight](project-brief.md#flight-and-collision-rules) | Works. Four jets, no gravity, harsh damage, 32 memory cells |
 | [Reward cards](training/first-run.md#give-pip-cards) | On trial since 1 January 2027. The owner decides whether they stay. |
 | [How Pip learns](training/how-pip-learns.md) and the [Brain page](training/network-inspector.md) | Work |
-| Workshop | Works with the starter looks. Rewards are shown, and stay locked. |
+| Workshop | All four bodies can mix 16 starter paints and eight scarf colours with the same pins, headwear and expressions. Rewards stay locked. |
 | [Accounts](../backend/README.md#accounts) | Guest play by default. [Private testing](opening-accounts.md#test-with-one-mailbox) is available under Profile once the owner enables it. |
 | [Monthly challenge](../backend/README.md#the-monthly-challenge) | The server can take a bot, fly it, compare the run with the saved one and ask which to keep. It's closed: nothing makes the secret cave yet, and the game has no pages for it. |
 

@@ -4,7 +4,7 @@ After separate review, assemble the cosmetic Workshop, local guest Profile and s
 
 | Directory | Required files |
 | --- | --- |
-| `workshop-preview/` | `portrait.js`, `workshop.js`, `workshop.css` |
+| `workshop-preview/` | `colours.js`, `portrait.js`, `workshop.js`, `workshop.css` |
 | `profile-preview/` | `profile.js`, `profile.css` |
 | `replay-preview/` | `replay.js`, `replay.css` |
 | `arcade/art/` | `mark.svg`, `pip.webp`, `grotto.svg` |

@@ -3,7 +3,8 @@ const { readFileSync } = require('node:fs');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 
-const page = {};
+require('./colours.js');
+const page = { DDColours: globalThis.DDColours };
 runInNewContext(readFileSync(require.resolve('./portrait.js'), 'utf8'), page);
 const { render } = page.DDLook;
 
@@ -21,7 +22,7 @@ function* looks() {
 const artwork = (look, allowedAccessory) => render(look, allowedAccessory).replaceAll(/dd-pip-\d+-/g, 'pip-');
 
 test('only approved choices affect the picture', () => {
-  assert.deepEqual(Object.keys(page), ['DDLook']);
+  assert.deepEqual(Object.keys(page), ['DDColours', 'DDLook']);
   const original = artwork({ name: 'Pip', palette: 'sunrise', accessory: 'none', expression: 'smile' });
   assert.equal(artwork(), original);
   assert.equal(artwork(null), original);

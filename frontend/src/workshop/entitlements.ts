@@ -1,5 +1,6 @@
 import { inject, provide, shallowRef, type InjectionKey, type Ref } from 'vue'
 import type { Look } from '../guest'
+import { colours } from '../bot-ui/colours'
 
 /** A cosmetic the server recorded for one account. The API sends source and
  * reason as one string, `source:reason`. */
@@ -30,10 +31,10 @@ export interface Reward {
 
 // Everyone has these, with or without an account.
 export const starters: Record<Slot, readonly [fallback: string, ...rest: string[]]> = {
-  palette: ['sunrise', 'lagoon', 'orchid', 'mint'],
+  palette: colours.palette,
   expression: ['smile', 'wink', 'wow', 'grin'],
   accessory: ['none', 'beret', 'bow', 'crown', 'sprout', 'daisy'],
-  scarf: ['raspberry', 'clover', 'violet', 'honey'],
+  scarf: colours.scarf,
   badge: ['star', 'heart', 'bolt', 'gem'],
 }
 

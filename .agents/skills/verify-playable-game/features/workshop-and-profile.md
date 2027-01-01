@@ -25,7 +25,7 @@ Workshop selects the body for the next level. Pip starts as the default. Miso, Z
 Preconditions: the baseline.
 
 - **Choose a body.** The desktop, phone and fallback drives cycle all four bodies with the same outfit. They check the stats, four distinct portraits and that the stored brain stays intact. For a live check, start training Zip, stop after a save, then select Miso. Resume should keep Zip and the next level should fly Miso, using the same bot and brain. The choice is locked during training.
-- **Edit a look and nickname.** Run `"$G" offline "$RUN" desktop`. It saves the look `Nova` with the `Lagoon` palette and the nickname `Orion`, and both headings update.
+- **Edit a look and nickname.** Run `"$G" offline "$RUN" desktop`. It counts 16 paints and eight scarf colours and tries Onyx and Sky on all four bodies. It saves the look `Nova` with the `Lagoon` palette and `Sky` scarf and the nickname `Orion`, and both headings update. The French phone drive saves `Cerise` and `Bulle`.
 - **Use the look.** The same drive returns to `Training` and chooses `Use workshop look` in the `Bot` panel. The portrait changes. The bot keeps its name, ID, scores and open recording.
 - **Reach every view.** `"$G" offline "$RUN" desktop` and `mobile` press all six views in eight window sizes and check that `Back to training` leaves each button in reach. The desktop drive reads English and the phone drive French. At 320 by 640, all three Workshop drives check that the robot stays visible beside the name as the stage scrolls away. Tap the strip to see the full-size robot again. After a layout change, open the `workshop-*` pictures too.
 - **Turn Pip.** No drive drags or flicks her. Open `#/workshop` in a browser with WebGL 2 and check these by hand.
@@ -50,7 +50,7 @@ Freeze the page's clock to catch an exact moment. Call `page.clock.install()` be
 
 | Set | Pictures | Look for |
 | --- | --- | --- |
-| Looks at rest | Each starter accessory in `Sunrise` from `view-front`, `view-side`, `view-back`, `view-top` and `view-under`. The other three colours from the front, back and below. Each expression from the front on both phones | Eyes and mouth read at arm's length. Every accessory and colour can be told apart from behind. Nothing floats, flickers or cuts through her head or ears |
+| Looks at rest | Each starter accessory in `Sunrise` from `view-front`, `view-side`, `view-back`, `view-top` and `view-under`. The other 15 colours from the front, back and below. Each expression from the front on both phones | Eyes and mouth read at arm's length. Every accessory and colour can be told apart from behind. Nothing floats, flickers or cuts through her head or ears |
 | Rewards on trial | `try-goggles` and `try-laurel` from the front and back. `try-scarf` from all five views, each beside accessory `None` from the same view | The dashed frame and `Preview only` leave her face and the reward in view. Her own red scarf and the locked blue one can't be mistaken for each other |
 | Reactions | The ages below, from the front. Repeat accessory at 330 ms and save at 980 ms from the back | Her face matches the sound. Hats land on her head |
 | Idles | One picture every 500 ms for two minutes, from the front and again from the back | At least five different idles. From behind she looks over her shoulder far enough to show her face |

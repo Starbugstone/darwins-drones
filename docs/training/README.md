@@ -63,7 +63,7 @@ Select your bot's name at the top, or open **Bot** and choose **Choose body** (*
 
 Everyone starts with **100 HP** and takes up the same space in flight. The bars compare each body to Pip at 100%. **Response** measures how quickly a jet changes power. A shorter **Hit damage** bar means a softer landing. [Switch bodies between levels](bot-memory.md#change-the-flight-body) to keep training the same brain.
 
-Try a sprout or daisy, choose a scarf colour, then swap the star for a heart, lightning bolt or gem. The headwear, scarf, pin, colours and screen expression work together on all four bodies. They leave the flight settings alone.
+Mix any of the **16 body colours** with any of the **eight scarf colours**. Try **Onyx** with a **Sky** scarf (**Ciel**), or **Cherry** with **Snow** (**Cerise** and **Neige**). Add a sprout or daisy, then swap the star for a heart, lightning bolt or gem. The whole outfit and screen expression work on all four bodies and leave the flight settings alone.
 
 On a phone, scroll down to the choices. Your robot moves beside its name so you can still see the whole outfit. Tap that strip to return to the full-size view.
 

@@ -2668,7 +2668,10 @@ async function editors(page, run) {
   await forcedLock(page, run)
   await tryBodies(page, run, selected, shot)
   await page.locator('input[name=name]').fill('Nova')
-  await page.locator('input[name=palette][value=lagoon]').check()
+  const paint = run.fr ? 'cherry' : 'lagoon'
+  const scarf = run.fr ? 'bubble' : 'sky'
+  await page.locator(`input[name=palette][value=${paint}]`).check()
+  await page.locator(`input[name=scarf][value=${scarf}]`).check()
   const save = page.locator('[data-action=save-look]')
   if (page.viewportSize().width >= 960) {
     const [bar, button] = await Promise.all([page.getByTestId('back-to-training').boundingBox(), save.boundingBox()])
@@ -2699,9 +2702,16 @@ async function editors(page, run) {
   await bot(page, 'look').click()
   await saved(page)
   assert.deepEqual(await selectedBot(page), selected)
-  const palette = run.fr ? 'Lagon' : 'Lagoon'
+  const palette = run.fr ? 'Cerise' : 'Lagoon'
   const art = bot(page, 'current').getByRole('img', { name: selected.name + ', ' + palette + ',' })
   assert(await art.locator('svg').isVisible())
+  assert((await art.getAttribute('aria-label')).includes(run.fr ? 'écharpe bulle' : 'sky scarf'))
+  const { handle } = await captureBot(page, selected.id)
+  try {
+    assert.deepEqual(await handle.evaluate(({ meta }) => [meta.look.palette, meta.look.scarf]), [paint, scarf])
+  } finally {
+    await handle.dispose()
+  }
   // The dock beside a large cave shows the same portrait.
   if (!run.fr) assert.equal(await art.getAttribute('aria-label'), await bot(page, 'portrait').getAttribute('aria-label'))
   await flightOptions(page)

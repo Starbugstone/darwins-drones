@@ -1,19 +1,11 @@
 import { mesh, mix, vertex } from './mesh'
 import { clamp, type Look } from './replay'
+import { colours } from '../bot-ui/colours'
 import { bodyOf } from '../bot-ui/chassis'
 import { flightBody, hubs } from './flightBody'
 
-const sunrise = [0x982134, 0xe5500b, 0xff921f, 0xffc545, 0xffed96]
-const palettes: Record<string, number[]> = {
-  sunrise,
-  lagoon: [0x2b166e, 0x1952d9, 0x0eaeff, 0x45ebff, 0xcaffff],
-  orchid: [0x481679, 0x842cce, 0xc65af7, 0xee96ff, 0xffe2ff],
-  mint: [0x114375, 0x009491, 0x25deae, 0x78ffbd, 0xe2ffbc],
-}
-const berry = [0x590740, 0xb00043, 0xee144e, 0xff4868, 0xffad98]
-const clover = [0x054254, 0x007e69, 0x1ecc91, 0x7dffb4, 0xe2ffbc]
-const violet = [0x461878, 0x7935b5, 0x9953f7, 0xcd93ff, 0xfad7ff]
-const amber = [0x982713, 0xe47100, 0xffaa0c, 0xffdb2f, 0xffffac]
+const berry = colours.cloth('raspberry').flight
+const clover = colours.cloth('clover').flight
 const rose = [0x632baa, 0xcc48d3, 0xff78ca, 0xffd0ed]
 const glass = [0x5634a3, 0x261366, 0x080536, 0x0a0636, 0x2b1d68]
 const ice = [0x488eff, 0x44daff, 0x70fffb, 0xf0ffff]
@@ -127,15 +119,14 @@ function relief() {
 export type Relief = ReturnType<typeof relief>
 
 export function makePip(look?: Look, flight = false, articulated = false) {
-  const palette = palettes[look?.palette ?? 'sunrise']
-  const body = Array.isArray(palette) ? palette : sunrise
+  const body = colours.paint(look?.palette).flight
   const chassis = bodyOf(look?.chassis)
   const tools = relief()
   const { m, parts, part, surface, dome, ribbon, star, ornament, halo } = tools
   const alternate = flightBody(chassis, body, tools)
 
   const knit = look?.accessory === 'scarf'
-  const cloth = look?.scarf === 'clover' ? clover : look?.scarf === 'honey' ? amber : look?.scarf === 'violet' ? violet : berry
+  const cloth = colours.cloth(look?.scarf).flight
   part('tail')
   if (knit) {
     const stripes = [navy, wool, ice, navy, wool, ice, navy, ice]
