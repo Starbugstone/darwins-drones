@@ -45,6 +45,13 @@ it('has a section of the project documents for every folder and page', async () 
   expect([...folders(sources, read), ...pages(added)].sort(), help).toEqual(Object.values(asked).flat().sort())
 })
 
+it('maps each game page to its address in the verification guide', async () => {
+  await import('../../src/main.ts')
+  const guide = '.agents/skills/verify-playable-game/features/README.md'
+  const addresses = [...read(guide).matchAll(/^\|[^|]*\| *`#(\/[^`]*)` *\|/gm)].map(match => match[1])
+  expect(addresses.sort(), `Update the page table in ${guide} to match the router.`).toEqual(pages(added).sort())
+})
+
 it('names sections that exist', () => {
   expect(Object.keys(asked).filter(link => {
     const [path, anchor] = link.split('#')
