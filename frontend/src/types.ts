@@ -48,12 +48,23 @@ export interface RoutePlan {
   picks?: number[]
 }
 
-/** A cave made of rooms, with shafts and passages that double back. The engine draws the rooms from the seed. */
+/** A room's stamp travels with it when reordered. The flight seed varies its walls. */
+export type RoomCard = {
+  kind: LevelView['rooms'][number]['kind'] | 'random'
+  difficulty: LevelView['rooms'][number]['difficulty']
+  hazard: LevelView['rooms'][number]['hazard']
+  mover: 'none'
+  stamp: number
+}
+
+/** A cave made of rooms, with shafts and passages that double back. */
 export interface RoomPlan {
   version: 5
   /** Nonzero uint32 for the plan, independent of the level's training seed. */
   seed: number
   rooms: number
+  /** One card per room in Custom. The Vertical caves preset omits this. */
+  plan?: RoomCard[]
   /** Only a route made of screens has these. */
   screens?: undefined
   picks?: undefined

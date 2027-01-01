@@ -1,7 +1,8 @@
-import type { LevelView, Point } from './types'
+import type { LevelView, Point, RoomCard } from './types'
 
-const kinds: LevelView['rooms'][number]['kind'][] =
-  ['hall', 'passage', 'shaft-up', 'shaft-down', 'hook-up', 'hook-down', 'zigzag', 'cavern']
+type Kind = LevelView['rooms'][number]['kind']
+export const roomKinds: readonly Kind[] =
+  ['passage', 'hall', 'shaft-up', 'shaft-down', 'hook-up', 'hook-down', 'zigzag', 'cavern']
 const difficulties = ['easy', 'medium', 'hard']
 const hazards = ['none', 'ice', 'magma', 'thorns']
 
@@ -21,8 +22,19 @@ function axis(value: unknown) {
   return point(value) && ((value[0] === 0 && Math.abs(value[1]) === 1) || (value[1] === 0 && Math.abs(value[0]) === 1))
 }
 
-function oneOf(values: string[], value: unknown) {
-  return typeof value === 'string' && values.includes(value)
+function oneOf<T extends string>(values: readonly T[], value: unknown): value is T {
+  return typeof value === 'string' && values.some(option => option === value)
+}
+
+export function turnCheckpoints(kind: Kind) {
+  return kind === 'hook-up' || kind === 'hook-down' || kind === 'zigzag' ? 2 : 0
+}
+
+/** Only the kind can vary from flight to flight. Never accept invisible moving obstacles. */
+export function validRoomCard(value: unknown): value is RoomCard {
+  return record(value) && Object.keys(value).every(key => ['kind', 'difficulty', 'hazard', 'mover', 'stamp'].includes(key)) &&
+    (value.kind === 'random' || oneOf(roomKinds, value.kind)) && oneOf(difficulties, value.difficulty) &&
+    oneOf(hazards, value.hazard) && value.mover === 'none' && integer(value.stamp, 1, 0xffff_ffff)
 }
 
 /** Check the bounded drawing of a cave made of rooms. Only the engine
@@ -52,11 +64,10 @@ export function validLevelView(value: unknown): value is LevelView {
 
   let next = 0
   for (const [i, room] of rooms.entries()) {
-    if (!record(room) || !oneOf(kinds, room.kind) || !oneOf(difficulties, room.difficulty) || !oneOf(hazards, room.hazard) ||
+    if (!record(room) || !oneOf(roomKinds, room.kind) || !oneOf(difficulties, room.difficulty) || !oneOf(hazards, room.hazard) ||
         !extent(room.x0, room.x1, size[0]) || !extent(room.y0, room.y1, size[1]) ||
         !Array.isArray(room.gates) || room.gates.length !== 2 || room.gates[0] !== next) return false
-    const turns = room.kind === 'hook-up' || room.kind === 'hook-down' || room.kind === 'zigzag'
-    const end = next + (turns ? 3 : 1)
+    const end = next + 1 + turnCheckpoints(room.kind)
     if (room.gates[1] !== end || end > gates.length) return false
     for (; next < end; next++) {
       const gate: unknown = gates[next]
