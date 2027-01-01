@@ -8,7 +8,7 @@ A player trains an autonomous drone to navigate procedural caves and watches it 
 
 You can [train Pip offline](training/first-run.md), save one bot in your browser, and compare champions on unseen caves. The [implementation baseline](implementation-baseline.md#local-practice-and-the-original-plan) distinguishes the scrolling game from the [original single-room experiment](first-experiment.md).
 
-The monthly challenge, accounts and cloud saves aren't in the game yet. See the [training guides](training/README.md) for the controls you can use now.
+The monthly challenge, accounts and cloud saves aren't in the game yet. The server for the first two exists, and is closed. This brief says what the game should become. The [roadmap](roadmap.md) says what is done and what is still needed, and the [training guides](training/README.md) describe the controls you can use now.
 
 ## Confirmed scope
 
@@ -22,7 +22,7 @@ The monthly challenge, accounts and cloud saves aren't in the game yet. See the 
 | Training load | Let players choose how many agents train and how many appear on screen. Account for the device's available resources. |
 | Player control | Let players choose a drone type and a training level style independently. All players, including guests, can adjust the [reward weights](#reward-editor) used in training. |
 | Appearance | Guests choose from the [starter looks](#guest-play-and-free-accounts-approved-backlog). Signed-in players can earn more. |
-| Persistence | Guests keep [one bot](#guest-play-and-free-accounts-approved-backlog) in their browser. Accounts will save training runs on a backend. Keep multiple trained pilots so players can compare them. |
+| Persistence | Guests keep [one bot](#guest-play-and-free-accounts-approved-backlog) in their browser. Accounts will save training runs on the server. Keep multiple trained pilots so players can compare them. |
 
 Full 3D flight has no planned milestone. A 3D workshop camera remains compatible with 2.5D flight.
 
@@ -52,7 +52,7 @@ The game teaches how an AI brain works. It should be very nerdy for players who 
 6. Opening details never stops training or loses the flight on screen. Closing them returns to the same place.
 7. Phones come first, at 360 px and with Larger text. Keyboard and screen reader users reach the same details, in English and French.
 
-The [training guides](training/README.md) describe the screens that exist today. The simpler base screen is planned and not built yet.
+The [training guides](training/README.md) describe the screens that exist today. Phones have the calm screen and the simple choice. Computers have only the reward cards so far. The [roadmap](roadmap.md#what-the-screens-still-need) lists the remaining steps.
 
 ## Monthly competition rules
 
@@ -89,7 +89,9 @@ Players can train several types of drone, try different styles of randomly gener
 
 ### Launch roster
 
-Use a common sensor interface and two throttle outputs. Give each chassis distinct handling. Keep visual customisation separate from performance.
+**Not built, and it has to be redesigned.** The table is from 29 December 2026, when a drone had two engines and could turn. Since then, Pip has [four jets and doesn't turn](#flight-and-collision-rules), and she is the only drone.
+
+Use a common sensor interface. Give each chassis distinct handling. Keep visual customisation separate from performance.
 
 | Drone | Strength | Trade-off |
 | --- | --- | --- |
@@ -98,9 +100,11 @@ Use a common sensor interface and two throttle outputs. Give each chassis distin
 | Acrobat | Widely spaced engines give fast turns. | The wide frame leaves less room for error in tight passages. |
 | Trainer | Moderate thrust and angular damping make it easier to stabilise. | Damping slows aggressive turns. |
 
-All four launch drones have two engines, 100 HP, identical sensor interfaces, and equal access. Players personalise appearance while chassis physics remain fixed. Later additions are Titan, a heavy chassis that resists external forces, and Wasp, an extremely agile drone that is hard to stabilise. Test completion rates and times across different terrain styles before fixing the handling values. Compare pilots under equal training budgets. Check for a single drone that wins across every style.
+All four launch drones have 100 HP, identical sensor interfaces, and equal access. Players personalise appearance while chassis physics remain fixed. Later additions are Titan, a heavy chassis that resists external forces, and Wasp, an extremely agile drone that is hard to stabilise. Test completion rates and times across different terrain styles before fixing the handling values. Compare pilots under equal training budgets. Check for a single drone that wins across every style.
 
 ### Launch training styles
+
+The plan from 29 December 2026. The [course guide](training/levels.md) has the courses that exist: **Open chamber** and three others without obstacles, **Fully random**, **Custom**, and **Vertical caves**. Monthly practice, speed runs, and mixing styles by percentage aren't built.
 
 | Style | What the generator varies | Skill |
 | --- | --- | --- |
@@ -119,7 +123,7 @@ Players can roll a fully random cave or build one section at a time, from start 
 
 Keep the chosen sections in order as a training plan. Vary the layout on each draw while preserving each section's shape, difficulty, and hazard.
 
-A later extension is a progressive curriculum. Start with open chambers, introduce checkpoint navigation, then practise precision and speed before switching to monthly practice. The progression criteria are open. Compare this approach with a mixed training plan under the same evaluation budget.
+**The owner asked for extensive, step-by-step training on 31 December 2026,** because the challenge is hard. Start with open chambers, introduce checkpoint navigation, then practise precision and speed before switching to monthly practice. It should guide players and lock no course. The [roadmap](roadmap.md#what-training-still-needs) says what is missing.
 
 ### Comparing pilots
 
@@ -131,9 +135,9 @@ A transfer experiment could copy a saved network to a different chassis with com
 
 Each bot keeps its own [training progress across levels](training/bot-memory.md#how-experience-changes-the-next-level). In local practice, a bot starts with two screens and can [unlock longer caves](training/levels.md#choose-the-length) up to six screens. Training one bot leaves the others' progress and course lengths unchanged.
 
-The planned launch experience includes six stages.
+The planned launch experience includes six stages. Stages 1 to 3 and 5 exist for a guest's one bot. The garage and the arena don't yet.
 
-1. **Workshop.** Compare drone specifications, choose a type, name the drone, and customise its appearance. Guests choose from the starter looks. Inspect the thrusters and sensor directions.
+1. **Workshop.** Compare drone specifications, choose a type, name the drone, and customise its appearance. Guests choose from the starter looks. Inspect the jets and sensor directions.
 2. **Training setup.** Choose a training style or mix. Roll a random cave or build it section by section. Choose up to three [reward cards](training/first-run.md#give-pip-cards) and a training budget. Tune individual reward weights.
 3. **Training grounds.** Watch a sample of the population. Track progress, inspect one pilot, or turn off rendering.
 4. **Garage.** Save a trained pilot, resume a session, or start a new experiment from an earlier pilot. A guest has [one bot](#guest-play-and-free-accounts-approved-backlog). An account has five garage slots.
@@ -146,11 +150,9 @@ The clearest demonstration of progress would put an early pilot, an intermediate
 
 ### Flight and collision rules
 
-Launch stationary from a platform. Pass every checkpoint in order and cross the finish within the course time limit with positive HP. Backward flight and full rotation are allowed. Fuel is unlimited and automatic stabilisation is off. There are no respawns. Manual sandbox flight and Human vs AI races use practice terrain only.
+Launch stationary from a platform. Pass every checkpoint in order and cross the finish within the course time limit with positive HP. Backward flight is allowed. Fuel is unlimited and automatic stabilisation is off. There are no respawns. Manual sandbox flight and Human vs AI races aren't built. If they come, they use practice terrain only.
 
-A rigid drone translates horizontally and vertically and rotates in the flight plane. Gravity pulls it down. Two independently controlled thrusters provide lift and torque. Each pilot learns to balance thrust. Use one reference chassis for the first physics test, then add selectable drone types before competitive play.
-
-**30 December 2026.** Pip has four jets instead of two thrusters: up, down, left, and right, each with variable power. The replay shows a puff at each working jet. She no longer rotates, but her left jet can still fly her backwards. The chassis in the launch roster still have to be redesigned around this.
+**30 December 2026.** Pip has four jets: up, down, left, and right, each with variable power. The replay shows a puff at each working jet. She doesn't rotate, and her left jet can fly her backwards. The [first design](implementation-baseline.md#flight-model) had gravity, and two thrusters that could turn the drone.
 
 **30 December 2026.** Pip's memory grows from 16 to 32 cells, to leave room for harder caves. Every bot starts again with a fresh brain.
 
@@ -189,7 +191,7 @@ Generate the collision outline and visible cave walls from the same seed and geo
 
 In group and comparison replays, Pip's visible body must match her in-game contact boundary at every zoom level. Keep the selection ring and glow decorative. Neither should make Pip look buried in the terrain.
 
-Give beginners a spacious chamber and a short cave with a gentle bend and a checkpoint. Increase difficulty through narrower gaps, vertical shafts, and sharper turns. Check clearance against the drone's size and reject impossible layouts. Wind and moving obstacles are candidates for later experiments.
+Give beginners a spacious chamber and a short cave with a gentle bend and a checkpoint. Increase difficulty through narrower gaps, vertical shafts, and sharper turns. [Vertical caves](training/levels.md#climb-through-vertical-caves) have shafts and U-turns since 31 December 2026. Check clearance against the drone's size and reject impossible layouts. Moving obstacles are [paused](roadmap.md#paused-or-not-decided), and wind is only an idea.
 
 Make procedural caves look distinct and illustrated. Each course now takes one of [eight illustrated places](training/levels.md#read-the-scenery), chosen from its own seed and obstacles. Keep Pip, the gates, and the walls easy to see against the art. New art must leave the contact outline, recorded flights, and training results unchanged.
 
@@ -199,7 +201,7 @@ The setting is a cave system deep under an alien planet, with an abandoned resea
 
 ### Sensors and control
 
-The [pilot interface](implementation-baseline.md#pilot-interface) defines the 32 sensor inputs, fixed GRU network, and two throttle outputs. Keep memory private to each pilot and reset it before each independent flight.
+The [pilot interface](implementation-baseline.md#pilot-interface) defines the 31 inputs, the fixed GRU network with 32 memory cells, and the four jet outputs. Keep memory private to each pilot and reset it before each independent flight.
 
 ## Learning and experiments
 
@@ -216,7 +218,7 @@ Whether the player rolls a cave or builds one, draw a fresh batch of layouts eac
 
 ### Reward editor
 
-Offer [reward cards](training/first-run.md#give-pip-cards) in plain words. The owner is trying them on preprod since 31 December 2026, in place of the four presets for speed, safety, precision, and balanced flight. There are always three slots, and none has to be filled. Every card is open from the start. Give players controls for progress, checkpoints, completion, time, collisions, health loss, and control smoothness too. Leave fuel efficiency out of the cards.
+Offer [reward cards](training/first-run.md#give-pip-cards) in plain words. The owner is trying them on preprod since 1 January 2027, in place of the four presets for speed, safety, precision, and balanced flight. There are always three slots, and none has to be filled. Every card is open from the start. Give players controls for progress, checkpoints, completion, time, collisions, health loss, and control smoothness too. Leave fuel efficiency out of the cards.
 
 Show each reward's contribution to the total. In local training, divide the [200 base points](training/evolution.md#how-a-cave-contributes-to-the-score) equally among intermediate checkpoints. Credit each once, on its first valid passage in order. Keep that credit if the flight later fails. Reward only new maximum progress. Check for pilots that farm points by hovering, oscillating around a checkpoint, or sliding along a wall. Save the reward configuration with each run.
 
@@ -270,7 +272,7 @@ Benchmark on desktop and mobile with zero, a few, and many visible drones. Recor
 
 The local game runs the shared Rust engine in a WebAssembly worker. Vue manages the interface. Three.js and Canvas draw the [side view](training/architecture.md#how-the-side-view-works). IndexedDB stores bot progress. Closing the browser stops training.
 
-The launch plan calls for browser play without installation and account sync with Symfony and MariaDB. Under the [hosting decision](phase-0-results.md), Symfony would queue official attempts and return results asynchronously. The server's job on o2switch, which cron starts every minute, would run the shared Wasm module in one Node.js process at a time. See the [implementation baseline](implementation-baseline.md) for the stack, tests, storage, access, accessibility, audio, and commercial decisions.
+The [server](../backend/README.md) uses Symfony and MariaDB. Under the [hosting decision](phase-0-results.md), it queues official attempts and returns results later. Its job, which cron starts every minute, runs the shared Wasm module in one Node.js process at a time. This is built, and closed. Syncing training between devices isn't built. See the [implementation baseline](implementation-baseline.md) for the stack, tests, storage, access, accessibility, audio, and commercial decisions.
 
 ## Saves and competition
 
@@ -330,7 +332,7 @@ The [player guides](training/README.md) were written from the source of this ver
 
 **Decided on 30 December 2026.** Guest play is the demo. Registration is free. Training and the championship never require payment.
 
-This is policy, not a description of the current build. The game has no accounts, garage, or championship yet, and nobody can earn a reward. The game now [limits a guest to one active bot](#what-exists-and-what-is-planned). Every starter look stays open to everyone. The Workshop also shows the three planned rewards as locked. Anyone can try one on there, but can't save it or wear it in flight.
+This is policy, not a description of the current build. Players can't use accounts, a garage, or the championship yet, and nobody can earn a reward. The game now [limits a guest to one active bot](#what-exists-and-what-is-planned). Every starter look stays open to everyone. The Workshop also shows the three planned rewards as locked. Anyone can try one on there, but can't save it or wear it in flight.
 
 | | Guest | Free account, planned |
 | --- | --- | --- |
@@ -374,13 +376,14 @@ The Workshop shows these rewards as locked, and nothing can grant one yet. The r
 
 ### What exists and what is planned
 
-**30 December 2026.** From the source of this version.
+**1 January 2027.** The [roadmap](roadmap.md) has more detail.
 
 | Status | What it covers |
 | --- | --- |
 | The game | [One active guest bot](training/bot-memory.md#one-bot-without-an-account), with older bots kept inactive, every starter look, and three locked rewards to try on |
 | Preprod | The [newest game on `develop`](deployment.md#how-a-game-reaches-preprod) that passed its checks, which can differ from this source. [Check the site itself](training/README.md#which-version-you-are-playing) before you say what it serves. |
-| Planned, not built | Accounts, private saves across devices, five garage slots, cosmetics granted by the server, and the championship |
+| Built on the server, closed, without pages in the game | [Accounts](../backend/README.md#accounts), and [entries to the championship](../backend/README.md#the-monthly-challenge): sending a bot, its flight, and one saved run |
+| Planned, not built | The secret cave, the board and top 10, the admin section, private saves across devices, five garage slots, and cosmetics granted by the server |
 
 ### Inviting a guest to register
 
@@ -406,7 +409,7 @@ The section needs accounts. The bots area also needs bots saved on the server, a
 
 Decided by the owner:
 
-- **An admin can't compete, unless a setting allows it.** The admin can see the cave, so the server normally refuses every official attempt from an admin account. A switch in the site's private settings file can allow it, so that the owner can test the challenge on preprod with one account. It's off by default.
+- **An admin can't compete, unless a setting allows it.** The admin can see the cave, so the server normally refuses every official attempt from an admin account. A switch in the site's private settings file can allow it, so that the owner can test the challenge on preprod with one account. It's off by default. The switch exists: [`ADMIN_CAN_COMPETE`](../backend/README.md#the-monthly-challenge).
 - **A bot's brain stays private.** The admin sees a bot's look, progress and runs, but never its weights.
 
 Proposed rules for building it:
@@ -426,6 +429,8 @@ Proposed rules for building it:
 - This is a player-facing product requirement for the backlog, not a new implementation task. Defer implementation until the existing garage frontend and backend are ready; do not interrupt the current milestone.
 
 ## Delivery order
+
+This is the original order. **The [roadmap](roadmap.md) says where each step stands and what comes next.** On 1 January 2027, step 1 was done, step 2 was done except for other drone types, and the server's part of steps 4 and 5 was under way.
 
 The monthly challenge is the goal of this order. Judge each step by how much closer it brings players to entering a bot. The challenge [needs a server](monthly-championship.md#the-race-runs-on-the-server-and-the-cave-stays-secret), so the server and accounts come before the first official race.
 

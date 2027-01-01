@@ -1,6 +1,8 @@
 # The monthly challenge
 
-This is the main game. Training is how players get ready for it. Other documents also call it the monthly championship. It isn't built yet.
+This is the main game. Training is how players get ready for it. Other documents also call it the monthly championship.
+
+**It isn't open yet.** On 1 January 2027, [the server](../backend/README.md#the-monthly-challenge) can take a bot, fly it, compare two runs and keep the better one. Nothing makes the secret cave yet, and the pages, the board, the end of the month and the admin section are missing. The [roadmap](roadmap.md#what-the-challenge-still-needs) has the order.
 
 One course per calendar month. Players train against fresh random terrain and submit a frozen pilot and drone.
 
@@ -29,7 +31,7 @@ The course's seed never leaves the server, even after the month ends. [What reac
 | Course | Make the monthly course harder than the toughest training cave and substantially longer than the longest training cave available to any bot. |
 | Practice | Offer unlimited fresh layouts in the player's chosen styles, including caves built section by section. Publish the theme and challenges. Reserve every official seed for competition permanently. |
 | Eligibility | Signed-in account with a verified email, any eligible chassis, new or previously saved pilot. [Guests](project-brief.md#guest-play-and-free-accounts-approved-backlog) can't enter, and neither can an [admin](project-brief.md#admin-section-approved-backlog), who can see the cave, unless a setting allows it for testing. The player can enter a different pairing on the next attempt. If the game gets a new kind of brain during a month, such a bot [waits for the next race](#details-of-the-saved-run). |
-| Attempts | Five per account per UTC day across all pilots and chassis. Rewatching a result costs no attempt, and neither does sending the same bot again. |
+| Attempts | Five per UTC day across all pilots and chassis. They count for the mailbox, so a new account with the same address [brings no new tries](../backend/README.md#the-tries-of-a-day). Rewatching a result costs no attempt, and neither does sending the same bot again. |
 | Saved run | One per account and month. It's the player's only entry in the ranking. After an attempt, the game says whether the bot did better, and [asks before it replaces the saved run](#one-saved-run-per-player). |
 | Simulation | Freeze the pilot weights, chassis specification, engine, rules, course, and environmental events. Reset recurrent memory. Run each entry independently without contact between drones. |
 | Finish | Pass all checkpoints in order and cross the finish within the course time limit with positive HP. No respawn. |

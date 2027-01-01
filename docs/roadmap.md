@@ -1,0 +1,86 @@
+# Roadmap
+
+What is done, what is being built and what is still missing. Status: 1 January 2027.
+
+**The goal is the [monthly challenge](monthly-championship.md).** Steps that bring players closer to entering a bot come first. Whoever merges a change updates this page in the same pull request.
+
+## Where the project stands
+
+Everything below runs on [preprod](https://preprod.darwins-drones.starbugstone.com/). Production still shows a holding page.
+
+| Part | State |
+| --- | --- |
+| [Training](training/README.md) | Works. One guest bot, seven courses up to vertical caves, up to six screens or rooms, final exam, replays, comparison |
+| [Pip's flight](project-brief.md#flight-and-collision-rules) | Works. Four jets, no gravity, harsh damage, 32 memory cells |
+| [Reward cards](training/first-run.md#give-pip-cards) | On trial since 1 January 2027. The owner decides whether they stay. |
+| [How Pip learns](training/how-pip-learns.md) and the [Brain page](training/network-inspector.md) | Work |
+| Workshop | Works with the starter looks. Rewards are shown, and stay locked. |
+| [Accounts](../backend/README.md#accounts) | The server part is built, and closed. The game has no pages for it. |
+| [Monthly challenge](../backend/README.md#the-monthly-challenge) | The server can take a bot, fly it, compare the run with the saved one and ask which to keep. It's closed: nothing makes the secret cave yet, and the game has no pages for it. |
+
+## What the challenge still needs
+
+In this order. Each step goes to preprod on its own, and accounts and the challenge stay closed there until the owner opens them.
+
+1. **Test the host.** The owner pastes [one block](deployment.md#before-the-first-official-flight) that shows whether the engine runs there. Also still unproven on the real host: whether it accepts a request as large as a bot (about 36 KB), how long a flight takes, and whether emails arrive.
+2. **Make the secret cave, and open a race.** One command on the host, for the owner.
+   - The cave comes from a random key of 256 bits that never leaves the host. It's longer and harder than any training cave, and its gates aren't evenly spaced.
+   - The command checks that Pip can fly the cave, and refuses the fixed caves of the tests.
+   - It measures the slowest bot that is allowed there, and gives every flight of the race the same two or three seconds.
+   - The race keeps its own copy of the engine and of the program that calls it, so a game update can't change a running race.
+3. **Pages for accounts.** Sign up, confirm the email, sign in, choose a new password, read or delete one's data. The owner sees a design first.
+4. **Pages for the challenge.** Choose a bot, send it, watch the [straight line](monthly-championship.md#watching-an-official-attempt), answer whether to save the run. Before the first try, the game says that others can see the flight. The owner sees the final design first.
+5. **Board and top 10.** The ranking during the month, then the final places.
+6. **The end of the month.** Close the race, settle open questions, publish the real cave with the full replays, open the next race.
+7. **[Admin section](project-brief.md#admin-section-approved-backlog).** View and manage players and their bots, watch any bot in the real cave, and give back a try that was lost to a crash.
+8. **A test race on preprod.** The owner plays it with one account, with `ADMIN_CAN_COMPETE` on. Before that, [accounts have to open](opening-accounts.md), which needs the finished [text about privacy](privacy-draft.md).
+9. **Checks before anything counts.** See [Before opening ranked play](phase-0-results.md#before-opening-ranked-play) and the [acceptance checks](monthly-championship.md#acceptance-checks).
+10. **Production.** A release that takes the game and the server there, only with the owner's approval.
+
+**After the first race:** [saves across devices and five garage slots](project-brief.md#garage-capacity-approved-backlog), and [cosmetics that the server grants](project-brief.md#what-can-unlock-a-reward).
+
+## What training still needs
+
+The challenge will be hard, and most bots won't finish it. So training has to lead up to it step by step, for weeks.
+
+- **A path to follow.** One "Next" line suggests the next step: a course, a length or a refresher of an older skill. It's advice, and locks nothing.
+- **Mixed caves and a practice challenge.** Long caves that mix all skills, and a practice race that looks like the real one. Training ends at six screens today.
+- **Settle the reward cards** after the trial: how many points each card moves, and larger **Less** and **More** buttons on phones.
+- **Vertical caves with six rooms.** A test with 12 fresh bots is running. It decides whether the step becomes gentler or gets the label "very hard".
+- **Missed checkpoints.** Pip rarely turns back. A test with 24 bots will show whether a gate that also counts backwards helps. The rule changes only if the owner agrees.
+
+## What the screens still need
+
+[Simple first, nerdy on demand](project-brief.md#simple-first-nerdy-on-demand) is built in small releases.
+
+| Step | State |
+| --- | --- |
+| Timeline that explains itself, calm phone screen, simple choice on phones, reward cards | Done |
+| Pip leads: one speech bubble and one action on the main screen | Next. It waits for a screenshot from a real phone. |
+| Pip's brain in four steps, with the player's own bot | Partly done with **How Pip learns** |
+| Full plan and results, tidied | Not started |
+| The same calm on a computer | Not started. Only the cards are there. |
+
+Smaller things: an accessory that is put on for the first time should appear without a stutter, and Pip should get her shadows back once a slow device has recovered.
+
+## Checks that nobody has done yet
+
+- A real phone, Safari, Firefox and a real screen reader. All tests so far use Chromium, with a phone's screen size.
+- The list [before the first release](project-brief.md#before-the-first-release), by hand, in both languages.
+- A Content-Security-Policy, which tells browsers to run only the game's own code.
+
+## Waiting for the owner
+
+| Question | What waits for it |
+| --- | --- |
+| Do the reward cards stay? | Their final points, then the training path |
+| Is the mockup of the room editor right? | The **room editor**, where players build a vertical cave from rooms. Not started. |
+| [Who is named in the text about privacy, which address, what age?](opening-accounts.md#1-fill-the-gaps-in-the-text-about-privacy) | Opening accounts |
+| [Questions to the host](opening-accounts.md#2-ask-the-host) about emails, backups and logs | Opening accounts |
+| The proposed details in the [rules](monthly-championship.md#details-of-the-saved-run), such as what happens if nobody answers before the month ends | Opening a real race |
+
+## Paused, or not decided
+
+- **Moving obstacles:** paused. The engine has three, but it isn't proven that Pip can learn to avoid them.
+- **Other drones** ([launch roster](project-brief.md#launch-roster)), **wind** and **other kinds of brains:** ideas from the first plan. Nothing is approved to build. A new brain would reset every bot.
+- **Blender rig and music:** in the [art backlog](project-brief.md#character-art-and-animation-approved-backlog), without a date.
