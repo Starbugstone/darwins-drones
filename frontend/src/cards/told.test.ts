@@ -32,7 +32,7 @@ it('claims nothing that the numbers don’t show', () => {
   expect(read('lost', caves(1, { lost: 20 }), 'fr')[3]).toBe('Pas de changement net. Seulement 1 grotte sur 16 va dans ce sens.')
   expect(read('middle', caves(12, { middle: .5 }, { middle: 9 }))[3]).toBe('No clear change.')
   expect(read('lost', caves(0, {}))[3]).toBe('No change.')
-  expect(read('finished', caves(0, {}))[3]).toBe(words.en.unmeasured)
+  expect(read('finished', caves(0, {}))[3]).toBe('Gained 0 · Lost 0 · Unchanged 16')
   // A champion who never passed a gate has no middle to compare.
   expect(compare(caves(16, { middle: null }), 'middle')).toBeUndefined()
   const middle = place('aim')!.face
@@ -76,4 +76,19 @@ it('shows a clear change in green only if it goes the way the card asks', () => 
     return tone(!!quick.change?.clear, quick.kept)
   }
   expect([colour(8), colour(12), colour(10)]).toEqual(['sure good', 'sure', 'unsure'])
+})
+
+it('distinguishes gains and losses from a clear trend in both languages', () => {
+  const finishes = caves(16, { finished: true, progress: 1 })
+  finishes.before.slice(0, 12).forEach(f => { f.finished = true; f.progress = 1 })
+  expect(read('finished', finishes)[3]).toBe('No clear change. Gained 4 · Lost 0 · Unchanged 12')
+  expect(read('finished', finishes, 'fr')[3]).toBe('Pas de changement net. Gagné 4 · Perdu 0 · Identique 12')
+  finishes.before[11].finished = false
+  finishes.before[11].progress = .5
+  expect(read('finished', finishes)[3]).toBe('Gained 5 · Lost 0 · Unchanged 11')
+  expect(read('far', finishes)[3]).toBe('Already at 100% both times in 11 caves. Further in 5 of the other 5.')
+  const backwards = { ...finishes, before: finishes.after, after: finishes.before }
+  const [flag] = tell(backwards, ['flag']).cards
+  expect(read('finished', backwards)[3]).toBe('Gained 0 · Lost 5 · Unchanged 11')
+  expect(tone(flag.change!.clear, flag.kept)).toBe('sure')
 })

@@ -379,3 +379,19 @@ it('makes every length a valid plan and keeps the rest of it', () => {
 it('ships small pictures, one for each card', () => {
   for (const place of Object.keys(places)) expect(statSync(new URL(`places/${place}.webp`, import.meta.url)).size, place).toBeLessThan(20_000)
 })
+
+it('keeps a legacy manual draft through trying and removing a card on a new course', async () => {
+  const old = { ...defaultConfig(), cards: ['up+', null, null], extras: { up: 1 } }
+  const page = await both(old)
+  expect(page.setup().canRestoreTuning).toBe(false)
+  page.setup().dealCards(['safe'])
+  await nextTick()
+  await page.press('cards', '-place', 'gentle')
+  page.setup().dealCards([])
+  await nextTick()
+  expect(page.setup().canRestoreTuning).toBe(true)
+  await page.press('plan', '-mode', 'manual')
+  expect(page.config.value).toMatchObject({ style: 'gentle', cards: [], extras: { up: 1 }, weights: old.weights })
+  expect(page.setup().canRestoreTuning).toBe(false)
+  page.close()
+})

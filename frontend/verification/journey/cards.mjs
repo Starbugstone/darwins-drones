@@ -185,6 +185,22 @@ async function chooseCards(page, run, picture) {
   await setup.locator('input[value=cards]').check()
   assert.equal(await setup.getByTestId('card-count').innerText(), names)
   assert.equal(await setup.locator('.tune:visible').count(), 0)
+  await open(page, small)
+  const restore = root.getByTestId('restore-tuning')
+  await (small ? restore.tap() : restore.press('Enter'))
+  await root.waitFor({ state: 'hidden' })
+  await focused(page, '.setup input[value=manual]')
+  assert.equal(await checkpoint.inputValue(), '-2')
+  await setup.locator('input[value=cards]').check()
+  assert.equal(await setup.getByTestId('card-count').innerText(), names)
+  if (small) {
+    // On a phone the full plan opened over the cards, which are still over the simple choice.
+    await page.locator('.sheet:visible .sheet-close').press('Escape')
+    await focused(page, '#cards-plan')
+    await settled(page)
+    await hold(['far', 'aim', 'safe', 'calm', 'flag'])
+    await leave(page, small)
+  }
 }
 
 /** Gives her one card with the keyboard, on a large screen. */
@@ -224,7 +240,25 @@ async function whatChanged(page, run, picture) {
   assert.deepEqual(told.counts, told.finished.map(count => fr ? count + ' sur 16' : count + ' of 16'))
   assert.deepEqual(told.cards.map(({ card }) => card), ['far', 'aim', 'safe', 'calm', 'flag'])
   assert.doesNotMatch(told.text, /NaN|undefined|Infinity|because|parce que|grâce/i)
-  for (const { clear, text } of told.cards) {
+  // Minimum wins for the exact two-sided sign test at 8%, indexed by number of eligible caves.
+  const needed = [Infinity, Infinity, Infinity, Infinity, Infinity, 5, 6, 7, 7, 8, 9, 9, 10, 11, 11, 12, 12]
+  for (const { card, clear, text } of told.cards) {
+    if (card === 'flag') {
+      const counts = text.match(/(?:Gained|Gagné) (\d+) · (?:Lost|Perdu) (\d+) · (?:Unchanged|Identique) (\d+)/)
+      assert(counts, text)
+      const [gained, lost, same] = counts.slice(1).map(Number)
+      assert.equal(gained + lost + same, 16)
+      assert.equal(gained - lost, told.finished[1] - told.finished[0])
+      assert.equal(clear, Math.max(gained, lost) >= needed[gained + lost])
+      continue
+    }
+    if (card === 'far' && text.includes('100') && /Already at|Déjà à/.test(text)) {
+      if (clear) {
+        const [agreed, remaining] = text.match(/(\d+) (?:of the other|des) (\d+)/).slice(1).map(Number)
+        assert(agreed >= needed[remaining], text)
+      }
+      continue
+    }
     const agreed = Number(/(\d+) (?:of|grottes sur) 16/.exec(text)?.[1] ?? 0)
     if (clear) assert(agreed >= 12, 'Called clear without 12 of 16 caves: ' + text)
     else assert.match(text, fr ? /Aucun changement|Pas de changement net|Rien à (?:mesurer|comparer)/ : /No (?:clear )?change|nothing here|Nothing to compare/, text)

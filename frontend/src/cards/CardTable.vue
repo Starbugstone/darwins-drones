@@ -14,10 +14,10 @@ import { words } from './words'
 
 /** The slots and the hand. It has two roots, one for each side of the page. */
 const props = defineProps<{
-  config: Config; lang: Lang; look: Look; wide: boolean; reduced: boolean
+  canRestoreTuning: boolean; config: Config; lang: Lang; look: Look; wide: boolean; reduced: boolean
   pip: { say: (text: string) => void; react: (act: ActName) => void; watchOut: (x: number, y: number) => void; touch: () => void; chime: () => void }
 }>()
-const emit = defineEmits<{ deal: [slots: Slots]; ask: [card: string] }>()
+const emit = defineEmits<{ restoreTuning: []; deal: [slots: Slots]; ask: [card: string] }>()
 const t = computed(() => words[props.lang])
 const slotsRoot = ref<HTMLElement>(), hand = ref<HTMLElement>()
 const page = () => slotsRoot.value?.closest<HTMLElement>('.card-page') ?? undefined
@@ -206,11 +206,12 @@ defineExpose({ table })
       </template>
       <template v-else-if="target !== undefined"><span>{{ t.first }}</span><button type="button" class="link" @click="table.cancel(true)">{{ t.cancel }}</button></template>
       <template v-else-if="slots.some(Boolean)">
-        <span v-if="pull"><b class="amber"><Icon name="apart" />{{ t.pull(inLang(pull.one.card.name, lang), inLang(pull.other.card.name, lang)) }}</b> {{ inLang(pull.why, lang) }} <span class="try">{{ t.both }}</span></span>
+        <span v-if="pull"><b class="amber"><Icon name="apart" />{{ t.pull(inLang(pull.one.card.name, lang), inLang(pull.other.card.name, lang)) }}</b> {{ inLang(pull.why, lang) }} {{ t.both }}</span>
         <span v-else>{{ t.adjust }}</span>
         <button type="button" class="link" data-testid="clear-cards" @click="table.clear">{{ t.clearCards }}</button>
       </template>
-      <span v-else>{{ manual(config) ? t.switchHint : t.guide }}</span>
+      <span v-else-if="!canRestoreTuning">{{ manual(config) ? t.switchHint : t.guide }}</span>
+      <button v-if="canRestoreTuning && !picked && target === undefined" type="button" class="link" data-testid="restore-tuning" @click="emit('restoreTuning')">{{ t.restoreTuning }}</button>
     </div>
     <p class="unseen" role="status" aria-live="polite" data-testid="cards-news">{{ news }}</p>
   </section>
@@ -378,7 +379,6 @@ defineExpose({ table })
   .fan ul { height: 8.9rem; }
   .card small { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
   .card .face b { min-height: 4.4rem; }
-  .try { display: none; }
 }
 /* The hand still scrolls. */
 @container cards (max-height: 33rem) and (max-width: 34rem) { .table { padding-top: .2rem; } .tabs { display: none; } .status { min-height: 2.55rem; } .status .link { min-height: 1.5rem; } }
@@ -397,7 +397,6 @@ defineExpose({ table })
   .slot { --art: 3.1rem; }
   .status { min-height: 2.2rem; font-size: .8rem; }
   .slot.lit .face em { top: 1.8rem; }
-  .try { display: none; }
 }
 .slot .brief { display: none; }
 @media (max-width: 33.99rem), (min-width: 34rem) and (max-height: 33rem) {

@@ -121,6 +121,8 @@ export function costly(config: Config) {
   const costs = rewards.reduce((sum, key) => {
     const value = valueOf(config, key), extra = isExtra(key) ? extraPoints[key] : undefined
     if (effect(key, value) !== 'penalty') return sum
+    if (key === 'damage') return sum + 100 * Math.abs(value * sliders.damage.points!)
+    if (key === 'loss') return sum + Math.abs(value * sliders.loss.points!)
     if (key === 'time') return sum + Math.abs(value * sliders.time.points!) * flightSeconds(config.route)
     return extra ? sum + Math.abs(value * (extra.limit ?? extra.points)) : sum
   }, 0)

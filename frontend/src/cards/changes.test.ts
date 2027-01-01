@@ -13,7 +13,7 @@ const caves = (n: number, change: Partial<Measured>, rest: Partial<Measured> = {
   before: Array.from({ length: 16 }, () => ({ ...flight })), after: Array.from({ length: 16 }, (_, i) => ({ ...flight, ...i < n ? change : rest })),
 })
 
-it('reports a change only if 12 of the 16 caves agree', () => {
+it('needs 12 of the 16 caves to agree for HP loss', () => {
   expect(sure).toBe(12)
   expect(compare(caves(12, { lost: 20 }), 'lost')).toEqual({ measure: 'lost', before: 40, after: 25, way: -1, agree: 12, caves: 16, clear: true })
   expect(compare(caves(11, { lost: 20 }), 'lost')).toMatchObject({ way: -1, agree: 11, clear: false })
@@ -67,4 +67,47 @@ it('uses gate passes on First flight, where there is no centre to aim for', () =
   const changes = caves(16, { gates: 2, middle: null })
   expect(tell(changes, ['aim'], true).cards[0]).toMatchObject({ kept: true, change: { measure: 'gates' } })
   expect(tell(changes, ['aim']).cards[0].change).toBeUndefined()
+})
+
+it.each([
+  [5, 0, true], [4, 0, false], [7, 1, true], [6, 1, false], [9, 2, true],
+  [2, 2, false], [0, 5, true], [12, 4, true], [11, 5, false],
+] as const)('compares %i new finishes against %i lost finishes', (gained, lost, clear) => {
+  const runs = caves(gained, { finished: true })
+  runs.before.forEach((f, i) => { f.finished = i >= gained && i < gained + lost })
+  const card = tell(runs, ['flag']).cards[0]
+  expect(card.change).toMatchObject({ switched: { gained, lost }, clear })
+  expect(card.kept).toBe(clear && gained > lost)
+})
+
+it.each([5, 8, 11, 12, 16])('recognises the ceiling when both pilots finish %i caves', common => {
+  const runs = caves(16, { progress: 1, gates: 1, gateCount: 1, finished: true })
+  runs.before.forEach((f, i) => {
+    f.gateCount = 1
+    f.gates = Number(i < common)
+    f.finished = i < common
+    f.progress = f.finished ? 1 : .25
+  })
+  const [flag, aim, far] = tell(runs, ['flag', 'aim', 'far'], true).cards
+  for (const one of [flag, aim, far]) expect(one.kept).toBe(common <= 11)
+  expect(far.change?.atLimit).toBe(common)
+  for (const f of [...runs.before, ...runs.after]) { f.gateCount = 3; f.gates = f.finished ? 3 : 1 }
+  expect(compare(runs, 'gates')).toMatchObject({ atLimit: common, clear: common <= 11 })
+})
+
+it('counts progress below the ceiling conservatively and still checks the mean', () => {
+  const runs = caves(16, { progress: 1 })
+  runs.before.slice(0, 8).forEach(f => { f.progress = 1 })
+  runs.before.slice(8).forEach(f => { f.progress = .99 })
+  runs.after[8].progress = 0
+  expect(compare(runs, 'far')).toMatchObject({ agree: 7, atLimit: 8, clear: false })
+  runs.after[8].progress = .991
+  runs.after[9].progress = .991
+  expect(compare(runs, 'far')).toMatchObject({ agree: 6, atLimit: 8, clear: false })
+})
+
+it('gives credit for getting further even when reaching the flag costs HP', () => {
+  const runs = caves(16, { progress: 1, lost: 15, finished: true })
+  runs.before.forEach(f => { f.progress = .1; f.lost = 0 })
+  expect(tell(runs, ['far']).cards[0]).toMatchObject({ kept: true, tricked: false })
 })

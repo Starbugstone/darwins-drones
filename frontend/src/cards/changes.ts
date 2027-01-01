@@ -3,7 +3,7 @@ import type { Measure } from './list'
 import { placed, type Placed, type Slots } from './plan'
 import { measures } from './words'
 
-/** A change counts only if it points the same way in at least this many of the 16 caves. Luck alone does that, one way or the other, about 8 times in 100. */
+/** With 16 comparisons, 12 in one direction gives a two-sided probability of about 8% under a fair split. */
 export const sure = 12
 
 /** What nobody could see in the numbers on screen is no change: half a percent of a share, or .05 of anything else. */
@@ -31,10 +31,24 @@ export interface Change {
   way: 1 | -1
   agree: number
   caves: number
+  /** Pass/fail outcomes only count caves that switched. Other shares can be at their limit in both flights. */
+  switched?: { gained: number; lost: number }
+  atLimit?: number
   clear: boolean
 }
 
 const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length
+
+/** Exact two-sided sign test. Count both tails of the binomial distribution for at most 16 pairs. */
+function convincing(agree: number, total: number) {
+  if (agree * 2 <= total) return false
+  let combinations = 1, tail = 1
+  for (let k = 1; k <= total - agree; k++) {
+    combinations = combinations * (total - k + 1) / k
+    tail += combinations
+  }
+  return 2 * tail <= .08 * 2 ** total
+}
 
 /** One measure before and after. Nothing if no cave has both. */
 export function compare({ before, after }: Pick<Changes, 'before' | 'after'>, measure: Measure): Change | undefined {
@@ -47,7 +61,17 @@ export function compare({ before, after }: Pick<Changes, 'before' | 'after'>, me
   const way = more >= less ? 1 : -1, agree = Math.max(more, less)
   const [was, is] = [0, 1].map(i => mean(pairs.map(pair => pair[i])))
   // A few caves can outweigh the many. Then the mean would tell the opposite, and nothing is clear.
-  return { measure, before: was, after: is, way, agree, caves: pairs.length, clear: agree >= sure && (is - was) * way > 0 }
+  const sameWay = (is - was) * way > 0
+  const result = { measure, before: was, after: is, way, agree, caves: pairs.length } as const
+  if (measure === 'finished' || measure === 'gates' && [...before, ...after].every(flight => flight.gateCount === 1)) {
+    return { ...result, switched: { gained: more, lost: less }, clear: convincing(agree, more + less) }
+  }
+  if (measure === 'far' || measure === 'gates') {
+    // A perfect flight cannot go further. Keep every other tie in the denominator, even a tiny change.
+    const atLimit = pairs.filter(([a, b]) => a === 1 && b === 1).length
+    if (atLimit) return { ...result, atLimit, clear: sameWay && convincing(agree, pairs.length - atLimit) }
+  }
+  return { ...result, clear: sameWay && agree >= sure }
 }
 
 const shows = (changes: Changes, [measure, way]: readonly [Measure, 1 | -1]) => {

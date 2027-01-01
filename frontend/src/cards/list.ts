@@ -106,7 +106,6 @@ export const cards: readonly Card[] = [
       cheat: ['She can race ahead and crash. She keeps the points for the ground she covered.', 'Elle peut foncer puis s’écraser. Elle garde les points du trajet parcouru.'],
       you: ['You rewarded progress and charged for standing still.', 'Vous avez récompensé la progression et fait payer le sur-place.'],
       measure: 'far', want: 1,
-      trick: { signs: [['far', 1], ['lost', 1]], what: ['She gets further but loses more health.', 'Elle va plus loin mais perd plus de PV.'] },
     },
   },
   {
@@ -150,9 +149,9 @@ export const cards: readonly Card[] = [
     face: {
       moves: { damage: 2, loss: 2, health: 2 },
       short: ['Make hard hits cost more', 'Les gros chocs coûtent plus cher'],
-      say: ['Easy does it!', 'Tout en douceur !'],
+      say: ['Stuck before the first gate? Try Light.', 'Bloquée avant la première porte ? Essayez Léger.'],
       pays: ['Increases the cost of damage and running out of health, and the bonus for health left at the flag.', 'Augmente le coût des dégâts et de la perte du dernier PV, ainsi que le bonus de PV à l’arrivée.'],
-      learn: ['Try this after a hard crash. Braking before a bend can save health.', 'À essayer après un gros choc. Freiner avant un virage peut sauver des PV.'],
+      learn: ['Start on Light until she passes the first gate regularly. If she barely moves, try Go further.', 'Commencez sur Léger jusqu’à ce qu’elle passe régulièrement la première porte. Si elle bouge à peine, essayez Aller plus loin.'],
       cheat: ['She can avoid damage by barely moving. Check how far she got, too.', 'Elle peut éviter les dégâts en bougeant à peine. Vérifiez aussi sa progression.'],
       you: ['You rewarded keeping health and charged more for damage.', 'Vous avez récompensé les PV restants et fait payer les dégâts plus cher.'],
       measure: 'lost', want: -1,

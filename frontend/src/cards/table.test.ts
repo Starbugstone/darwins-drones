@@ -151,3 +151,11 @@ it.each(['en', 'fr'] as const)('suggests a goal for the selected level without c
     expect(page.config.value.extras).toEqual({ jumpy: .5 })
   }
 })
+
+it('offers Light for hard hits and notices a goal that is already in play', () => {
+  const plan = chooseCourse(defaultConfig(), 'random')
+  expect(courseHint(plan, 'en')).toContain('on Light')
+  expect(courseHint(plan, 'fr')).toContain('sur Léger')
+  expect(courseHint(deal(plan, ['safe:light']), 'en')).toContain('is in a slot')
+  expect(courseHint(deal(plan, ['safe']), 'fr')).toContain('déjà en jeu')
+})

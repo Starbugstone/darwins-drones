@@ -170,3 +170,11 @@ describe('the list', () => {
     expect(long(withValues(plan, { finish: 0, progress: 0 })).some(costly)).toBe(false)
   })
 })
+
+it('counts damage and loss once in the maximum cost of a failed flight', () => {
+  // Three penalties of 450 plus nine for time. Usual damage and loss add 110.
+  const close = withValues(plan, { near: 3, idle: 3, detour: 3 })
+  expect(costly(close)).toBe(false)
+  expect(costly(withValues(close, { damage: 2 }))).toBe(true)
+  expect(costly(withValues(close, { loss: 2 }))).toBe(true)
+})

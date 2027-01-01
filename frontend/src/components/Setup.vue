@@ -85,7 +85,7 @@ function focusPendingSetup() {
 function clearSetupDrafts() {
   // Resuming can replace a draft with a saved plan that has the same seed.
   previousCards = noCards
-  previousTuning = undefined
+  previousTuning.value = undefined
   reset()
   clearRewardDrafts()
   draft.value = undefined
@@ -131,13 +131,14 @@ const tuning = computed(() => manual(course.value))
 const rewardMode = ref<HTMLElement>()
 // The inactive draft lives only in this editor. Never copy a course or budget back with it.
 let previousCards: Slots = noCards
-let previousTuning: Pick<Config, 'weights' | 'extras' | 'preset'> | undefined
+const previousTuning = shallowRef<Pick<Config, 'weights' | 'extras' | 'preset'>>()
+const canRestoreTuning = computed(() => !tuning.value && !!previousTuning.value)
 async function selectMode(tune: boolean) {
   if (props.disabled || tune === tuning.value) return
   if (!tune) return dealCards(previousCards)
   previousCards = slots.value
   const base = deal(course.value, noCards)
-  update({ ...base, ...previousTuning, cards: [] })
+  update({ ...base, ...previousTuning.value, cards: [] })
   await nextTick()
   if (rewardsPanel.value) rewardsPanel.value.open = true
 }
@@ -159,6 +160,12 @@ function invalid(key: Reward) {
   return rewardDrafts.value[key]?.valid === false
 }
 
+async function restoreTuning() {
+  if (!canRestoreTuning.value) return
+  await selectMode(true)
+  rewardMode.value?.querySelector<HTMLInputElement>('input[value=manual]')?.focus()
+}
+
 async function showRewards() {
   await nextTick()
   rewardMode.value?.scrollIntoView({ block: 'start' })
@@ -176,7 +183,7 @@ async function focusInvalidReward() {
 function dealCards(next: Slots) {
   if (tuning.value) {
     const { weights, extras, preset } = course.value
-    previousTuning = { weights, extras, preset }
+    previousTuning.value = own.value.length || extras?.miss ? { weights, extras, preset } : undefined
   }
   clearRewardDrafts()
   update(deal(course.value, next))
@@ -192,7 +199,7 @@ function undoAll() {
 }
 
 defineExpose({
-  invalidRewards, focusInvalidReward, showRewards, clearRewardDrafts, pendingSetup, focusPendingSetup, clearSetupDrafts,
+  invalidRewards, focusInvalidReward, showRewards, canRestoreTuning, restoreTuning, clearRewardDrafts, pendingSetup, focusPendingSetup, clearSetupDrafts,
   // The simple choice and the cards show this plan and change it in these three ways, so they can't differ.
   course, selectCourse, dealCards, selectLength,
 })

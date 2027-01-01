@@ -81,7 +81,7 @@ Watch one flight and pick the thing you want Pip to do better. In **Plan**, open
 
 Each new level starts with the last saved plan and breeds from your trained pilots. Check the course above the cards. Pip suggests a goal for that course. Keep the goals you still want, or select **Clear cards** to choose new ones. This leaves your trained pilots in place. **Resume this level** always uses the saved course and rewards.
 
-For example, practise **Aim for the middle** in **Open chamber**. Next time, choose **Gentle turns**. If Pip hits walls, try **Protect HP** on **Strong**. If she also zigzags, add **Calm moves** on **Light**. Select a card in a slot to set its strength. A light card changes the score about half as much.
+For example, practise **Aim for the middle** in **Open chamber**. Next time, choose **Gentle turns**. If Pip hits walls, start **Protect HP** on **Light**. Try **Strong** once she regularly gets past the first gate. If she also zigzags, add **Calm moves** on **Light**. Select a card in a slot to set its strength. A light card changes the score about half as much.
 
 After the level, check HP lost, changes in jet power and how far she got. A quick correction can prevent a crash. If Pip makes fewer corrections but loses more HP, try the next level with **Protect HP** alone.
 
@@ -89,9 +89,9 @@ Drag a card to a slot, or tap the two in either order. With a keyboard, use the 
 
 Choose **?** for a card’s advice, trade-offs and [exact points](evolution.md#what-a-card-changes). **Be quick** and **Protect HP** can pull in different directions. Braking takes time but can save HP. You can try both.
 
-**Fine-tuning** in the full plan turns off cards. It starts with the usual weights. Switching back and forth in the editor recalls each mode’s settings separately. Only the active settings go into the level. Placing a card from the phone’s simple choice also turns off fine-tuning. Older plans that combined cards and manual edits or used retired cards keep their saved weights under **Fine-tuning**.
+**Fine-tuning** in the full plan turns off cards. It starts with the usual weights. Switching back and forth in the editor recalls each mode’s settings separately. Select **Back to fine-tuning** on the card screen to recover your manual changes. Only the active settings go into the level. Reloading discards the other draft. Placing a card from the phone’s simple choice also turns off fine-tuning. Older plans that combined cards and manual edits or used retired cards keep their saved weights under **Fine-tuning**.
 
-After a level, select **What changed**. Your bot from before this level and your bot as it is now fly the same 16 new caves, and the page shows both side by side. After its first level, a bot is compared with its first champion. It reports a change only if at least 12 of the 16 caves agree. Training changes a bot even without cards, so the page never says that a card caused it.
+After a level, select **What changed**. Your bot from before this level and your bot as it is now fly the same 16 new caves, and the page shows both side by side. After its first level, a bot is compared with its first champion. For finishes and single gates, it counts caves where she succeeded only after training or only before it. For progress and multiple gates, it sets aside caves where she reached 100% both times. Five gains with no losses can be clear, as can 12 gains against four losses. Other measures always need at least 12 of 16 caves to agree. Training changes a bot even without cards, so the page never says that a card caused it.
 
 Cards shape training only. They don't change the official score of the [monthly challenge](../monthly-championship.md).
 
