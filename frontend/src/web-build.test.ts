@@ -101,7 +101,7 @@ it('leaves other builds alone', async () => {
 })
 
 it.each([
-  ['build', 'production', 3], ['build', 'offline', 0], ['build', 'accounts', 0], ['serve', 'production', 0], ['serve', 'development', 0],
+  ['build', 'production', 3], ['build', 'offline', 0], ['build', 'accounts', 3], ['serve', 'production', 0], ['serve', 'development', 0],
 ] as [ConfigEnv['command'], string, number][])('sets %s in %s mode to use it %i times', (command, mode, count) => {
   const { plugins } = config({ command, mode })
   const own = (plugins as Plugin[]).flat().filter(item => item && typeof item.apply === 'function' && ['vite:singlefile', 'web-build-fonts', 'web-build'].includes(item.name))

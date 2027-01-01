@@ -10,7 +10,7 @@ This is what you train for. Each month brings one secret cave, longer and harder
 
 After each try, you watch your bot advance along a straight line from gate to gate, next to your saved run, with its time and HP at each gate. The line shows how far it got, never the real map. If your bot did better than before, you choose whether to save the new run. You can also follow the ten best bots. Once the month is over, everyone can see the real cave and watch the ten best bots fly through it. You can watch your own saved run there too. The [rules](docs/monthly-championship.md) are decided.
 
-**It isn't open yet.** The server can already fly an entry. The secret cave and the challenge pages are missing. Accounts and five private bot slots are available in a [separate test build](frontend/verification/accounts/README.md). The [roadmap](docs/roadmap.md) lists what is left. What you can play today is the preparation: choose caves and rewards, train, and test your bot on caves it has never seen.
+**It isn't open yet.** The server can already fly an entry. The secret cave and the challenge pages are missing. Accounts and five private bot slots are available for [private testing on preprod](docs/opening-accounts.md#test-with-one-mailbox). The [roadmap](docs/roadmap.md) lists what is left. What you can play today is the preparation: choose caves and rewards, train, and test your bot on caves it has never seen.
 
 ## Play in your browser
 

@@ -74,14 +74,14 @@ fi
 # Each build has its own sources, crates, packages, npm cache and output. Only the checked tools are shared.
 build() {
   mkdir "$game/$1"
-  git archive "$commit" -- engine frontend arcade profile-preview workshop-preview | tar -xf - -C "$game/$1"
+  git archive "$commit" -- engine frontend arcade profile-preview workshop-preview docs/privacy-draft.md | tar -xf - -C "$game/$1"
   cd "$game/$1"
   export CARGO_HOME="$PWD/cargo-home" CARGO_TARGET_DIR="$PWD/target" CARGO_BUILD_JOBS=2 npm_config_cache="$PWD/npm-cache"
   cargo fetch --locked --manifest-path engine/web/Cargo.toml --target wasm32-unknown-unknown
   bash engine/web/build.sh
   npm ci --prefix frontend --ignore-scripts --no-audit --no-fund
-  # Accounts are opt-in for local tests only. Package the ordinary web build.
-  npm --prefix frontend run build -- --mode production
+  # The host controls access. A guest makes no session request until opening test accounts.
+  npm --prefix frontend run build:accounts -- --outDir dist
 }
 # The folder names differ in length, so a path that leaks into the output also shows as a difference.
 (build one 2>&1 | sed -u 's/^/[one] /') & one=$!

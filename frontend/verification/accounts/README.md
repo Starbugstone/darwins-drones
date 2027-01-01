@@ -1,6 +1,6 @@
 # Test accounts and the private garage
 
-The normal web and offline builds still play as guests. Only the separate account build asks for a session, when someone opens **Profile** or follows an email link. Keep both switches off on the host. A merge ships the database migration and the closed API. It does not publish this client.
+Preprod serves the account build. Guests can open Profile without contacting the server. **Open test accounts** or an email link requests a session. The [private trial](../../../docs/opening-accounts.md#test-with-one-mailbox) uses one registration mailbox. The normal local web and offline builds still play as guests.
 
 ## Run locally
 
@@ -25,11 +25,11 @@ project="dd-server-$(cd backend && pwd -P | sha256sum | cut -c1-8)"
 docker cp frontend/dist-accounts/. "$(docker ps -q --filter "label=com.docker.compose.project=$project" --filter label=com.docker.compose.service=api)":/app/public/
 ```
 
-Open [Profile on localhost](http://localhost:8787/#/profile) in Chromium. Use an address ending in `@example.test` and the mailbox address printed by the server. With a custom port, use it in the game address too. Run `bash backend/bin/local stop` afterwards. It keeps the local accounts. The [server guide](../../../backend/README.md#run-it) explains how to remove them.
+Open [Profile on localhost](http://localhost:8787/#/profile?accounts=1) in Chromium. Use an address ending in `@example.test` and the mailbox address printed by the server. With a custom port, use it in the game address too. Run `bash backend/bin/local stop` afterwards. It keeps the local accounts. The [server guide](../../../backend/README.md#run-it) explains how to remove them.
 
 ## Public privacy settings
 
-Copy [the example](../../.env.example) to `frontend/.env` and edit the copy. All the named fields appear in the account build. Keep backend settings and passwords out of this file. The file is ignored by Git. Run `npm --prefix frontend run build:accounts` again after changes. Missing details appear as bracketed placeholders in both languages. `PRIVACY_MINIMUM_AGE=0` says there is no minimum age. The game asks for no birth date. The [privacy draft](../../../docs/privacy-draft.md) supplies the player text, with the review notes excluded. The site's domain and the hosting company's name and address are separate settings.
+Copy [the example](../../.env.example) to `frontend/.env` and edit the copy. All the named fields appear in the account build. Keep backend settings and passwords out of this file. The file is ignored by Git. Run `npm --prefix frontend run build:accounts` again after changes. The release build runs in a clean checkout. The domain defaults to the current hostname and the minimum age defaults to zero. Missing details appear as bracketed placeholders in both languages. `PRIVACY_MINIMUM_AGE=0` says there is no minimum age. The game asks for no birth date. The [privacy draft](../../../docs/privacy-draft.md) supplies the player text, with the review notes excluded. The site's domain and the hosting company's name and address are separate settings.
 
 ## What is saved
 

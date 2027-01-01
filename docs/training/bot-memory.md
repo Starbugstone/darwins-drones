@@ -51,7 +51,7 @@ If the game can't open your choice, it changes no saves. The **Bot** panel shows
 
 If the browser allows no saves, or you choose to [play without saving](#play-without-saving), your bot lasts as long as the tab. The **Bot** panel and **Profile** both say so. **Profile** also warns you when your latest progress isn't saved, or when the game couldn't check your save.
 
-Accounts aren't open yet. An account will be free, and training never needs one. **Free accounts**, in **Profile**, marks what an account may add as **Planned**. Nothing there is open, and playing as a guest earns nothing towards it. The hosted and offline games have no sign-up form and send your saves nowhere. The [separate test build](../../frontend/verification/accounts/README.md#what-is-saved) has five private slots. Signing in leaves your guest bot on this device.
+Public registration isn't open yet. An account will be free, and training never needs one. **Free accounts**, in **Profile**, marks what an account may add as **Planned**. Nothing there is open, and playing as a guest earns nothing towards it. Guest play sends your saves nowhere. The [preprod test build](../../frontend/verification/accounts/README.md#what-is-saved) has five private slots. Signing in leaves your guest bot on this device.
 
 ### A bot that learned to fly with gravity
 

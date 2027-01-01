@@ -6,7 +6,7 @@ import { viteSingleFile } from 'vite-plugin-singlefile'
 import { wasm } from './notices/plugin.ts'
 
 const local = (path: string) => fileURLToPath(new URL(path, import.meta.url))
-const apply = (_: UserConfig, { command, mode }: ConfigEnv) => command === 'build' && mode === 'production'
+const apply = (_: UserConfig, { command, mode }: ConfigEnv) => command === 'build' && (mode === 'production' || mode === 'accounts')
 
 // Each font a stylesheet loads: its rule, name as written, file, and everything else that affects the text.
 const fonts = (css: string, file: string) => [...css.matchAll(/@font-face\s*\{([^}]*)\}\s*/g)].map(([rule, body]) => {

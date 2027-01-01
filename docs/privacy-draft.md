@@ -59,7 +59,7 @@ These times are for our server. Our host's backups can hold the same data for lo
 
 We keep the counts to protect the game and its players, and the rest because you asked us for an account, or opened a page for one.
 
-**One cookie.** You get it when you open Profile in the account build or follow an account email link, even before you sign in. It keeps you signed in, and helps us refuse what another site sends in your name. It stops working 12 hours after your last visit, and most browsers delete it when you close them. The game has no ads, no visitor statistics and nothing from other companies.
+**One cookie.** You get it when you open the test account panel in Profile or follow an account email link, even before you sign in. It keeps you signed in, and helps us refuse what another site sends in your name. It stops working 12 hours after your last visit, and most browsers delete it when you close them. The game has no ads, no visitor statistics and nothing from other companies.
 
 **Our emails.** We only write to you about your account: to confirm your address, to tell you that you already have an account, to let you choose a new password, or to say that your password has changed.
 
@@ -129,7 +129,7 @@ Ces délais valent pour notre serveur. Les sauvegardes de notre hébergeur peuve
 
 Nous gardons le nombre de tentatives pour protéger le jeu et ses joueurs, et le reste parce que vous nous avez demandé un compte, ou ouvert une page de compte.
 
-**Un seul cookie.** Vous le recevez en ouvrant Profil dans la version avec comptes ou en suivant un lien de compte reçu par e-mail, même avant de vous connecter. Il garde votre connexion ouverte et nous aide à refuser ce qu'un autre site enverrait en votre nom. Il ne fonctionne plus 12 heures après votre dernière visite, et la plupart des navigateurs le suppriment quand vous les fermez. Le jeu ne contient ni publicité, ni statistiques de visite, ni rien qui vienne d'autres entreprises.
+**Un seul cookie.** Vous le recevez en ouvrant les comptes de test dans Profil ou en suivant un lien de compte reçu par e-mail, même avant de vous connecter. Il garde votre connexion ouverte et nous aide à refuser ce qu'un autre site enverrait en votre nom. Il ne fonctionne plus 12 heures après votre dernière visite, et la plupart des navigateurs le suppriment quand vous les fermez. Le jeu ne contient ni publicité, ni statistiques de visite, ni rien qui vienne d'autres entreprises.
 
 **Nos e-mails.** Nous vous écrivons uniquement au sujet de votre compte : pour confirmer votre adresse, pour vous dire que vous avez déjà un compte, pour vous laisser choisir un nouveau mot de passe, ou pour vous dire que votre mot de passe a changé.
 

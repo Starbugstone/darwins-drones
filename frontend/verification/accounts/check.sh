@@ -11,6 +11,8 @@ cleanup() {
 }
 trap cleanup EXIT
 export SERVER_PORT="${SERVER_PORT:-18763}"
+export ACCOUNT_TEST_EMAIL
+ACCOUNT_TEST_EMAIL="pilot-$(node -p 'crypto.randomUUID()')@example.test"
 bash "$server" up | tee "$scratch/started"
 mail=$(sed -n 's/^Every email that it sends: //p' "$scratch/started")
 project="dd-server-$(cd "$scratch/backend" && pwd -P | sha256sum | cut -c1-8)"

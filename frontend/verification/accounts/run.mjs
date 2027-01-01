@@ -10,9 +10,9 @@ assert.match(site, /^http:\/\/localhost:\d+$/)
 assert.match(inbox, /^http:\/\/127\.0\.0\.1:\d+$/)
 const { chromium } = createRequire(process.env.PLAYWRIGHT_ROOT + '/package.json')('playwright')
 const browser = await chromium.launch()
-const email = randomUUID() + '@example.test'
+const email = process.env.ACCOUNT_TEST_EMAIL
 const password = randomUUID()
-const profile = site + '/#/profile'
+const profile = site + '/#/profile?accounts=1'
 
 async function mailLink(action) {
   const api = async path => (await fetch(inbox + '/api/v1/' + path)).json()
@@ -90,11 +90,25 @@ async function exported(page) {
 
 try {
   let page = await device()
-  await page.goto(profile)
+  const requests = []
+  page.on('request', request => { if (request.url().startsWith(site + '/api/')) requests.push(request.method()) })
+  await page.goto(site + '/#/profile')
+  await page.getByRole('link', { name: 'Open test accounts' }).waitFor()
+  assert.deepEqual(requests, [], 'A guest opened a server session')
+  await page.getByRole('link', { name: 'Open test accounts' }).click()
+  await button(page, 'Create a free account').click()
+  assert.deepEqual(requests, ['GET'])
+  // A direct registration for a different mailbox gets the same generic response, but no email.
+  const refused = randomUUID() + '@example.test'
+  await page.locator('.accounts [type=email]').fill(refused)
+  await page.locator('.accounts [type=password]').fill(randomUUID())
+  await page.getByTestId('account-submit').click()
   await button(page, 'Create a free account').click()
   await submit(page)
   await button(page, 'Sign in').waitFor()
   page = await openLink(page, 'confirm')
+  const mail = await (await fetch(inbox + '/api/v1/messages')).json()
+  assert.ok(mail.messages.every(message => message.To.every(to => to.Address === email)))
   await submit(page)
   const nickname = page.locator('[autocomplete=nickname]')
   for (const name of ['Lune', 'Voyager']) {

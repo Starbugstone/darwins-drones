@@ -1,12 +1,12 @@
 # Before accounts open
 
-This list is for the owner. You need cPanel, a phone and a browser, and no knowledge of programming. Accounts are closed today, and **nothing before [step 8](#8-open-accounts-on-preprod) changes anything for players.**
+This list is for the owner. You need cPanel, a phone and a browser, and no knowledge of programming. Use [one test mailbox](#test-with-one-mailbox) for a private trial. Steps 1 to 7 prepare for public registration.
 
 Three things have to be there before step 8. Someone else builds the first and the last:
 
 | What is missing | State on 1 January 2027 |
 | --- | --- |
-| The pages of the game to sign up, sign in, choose a new password and manage the account | Available in the [account test build](../frontend/verification/accounts/README.md). Still to release on preprod. |
+| The pages of the game to sign up, sign in, choose a new password and manage the account | Available in the [account test build](../frontend/verification/accounts/README.md). Preprod includes this build. |
 | [The text about privacy](privacy-draft.md), complete, checked and approved, with a link to it on those pages | Linked in the test build. Public settings still have placeholders. |
 | For production only: a release that takes the game and the server there | Not built. [Production](#production) says more. |
 
@@ -157,14 +157,24 @@ If you see something else, ask the host to let `PUT` and `DELETE` through for th
 
 ## Open preprod
 
-**The normal web archive excludes the account client.** A separate release must put the reviewed pages on preprod and test a full private save, including 513 KiB requests, before public use. Changing the server switch alone would expose direct sign-ups without a working page.
+### Test with one mailbox
 
-**Anyone who knows preprod's address can sign up there once accounts open.** So start only when whoever builds the pages tells you that they're online on preprod, with a link to the finished text about privacy.
+After deployment, visit [the test panel](https://preprod.darwins-drones.starbugstone.com/#/profile?accounts=1) or choose **Profile → Open test accounts**. With the switch off, the page says that accounts are closed.
+
+1. In cPanel File Manager edit `apps/darwins-drones-preprod/shared/.env.local`. Enable **Show Hidden Files** if needed. Set `ACCOUNT_TEST_EMAIL='tester@example.test'` with your own working address instead of the example. Add the line if missing. In the same edit set `ACCOUNTS_ENABLED=1` and leave `CHALLENGE_ENABLED=0`. Keep just one line for each setting. Save once.
+2. Run `control server check` after the [Terminal setup](#prepare-preprod). If it does not end with `Ready.`, restore `ACCOUNTS_ENABLED=0` first. The mail settings and the job must work for confirmation links to arrive.
+3. Reload the test panel. Create an account with the exact address you configured and confirm it from the email. Other addresses see the same reply but cannot register. This restriction also covers direct sign-up requests. Existing accounts keep their access.
+4. Choose **New bot**, train two generations with 16 pilots, wait for **Saved in garage**, then sign in on a second device and open the same bot. Verify its Brain and download the data. Test a full save including 513 KiB requests before public use.
+5. To end the trial, restore `ACCOUNTS_ENABLED=0`. This preserves saved bots. Keep the mailbox restriction in place until the public opening checks pass.
+
+### Public registration
+
+**With accounts enabled and ACCOUNT_TEST_EMAIL empty, anyone who knows preprod's address can sign up.** So start only when whoever builds the pages tells you that they're online on preprod, with a link to the finished text about privacy.
 
 ### 8. Open accounts on preprod
 
 1. In **File Manager**, open `apps/darwins-drones-preprod/shared/.env.local` with **Edit**.
-2. Change `ACCOUNTS_ENABLED=0` to `ACCOUNTS_ENABLED=1`, and save. It counts at once, without a new release.
+2. Clear `ACCOUNT_TEST_EMAIL` for public registration, set `ACCOUNTS_ENABLED=1`, and save. It counts at once, without a new release.
 3. In a new Terminal, first paste [the block for preprod](#prepare-preprod). Then run `control server check`.
 
 **It worked if** the first line is `Site: darwins-drones-preprod`, the last line is `Ready.`, and the game lets you sign up.

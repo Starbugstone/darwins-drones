@@ -2,7 +2,7 @@
 
 Every official attempt at the [monthly challenge](../docs/monthly-championship.md) will run on this server. So far it has a health check, accounts, a [private garage](#private-profiles-and-training-saves), a gate that every request and answer passes, and [the monthly challenge](#the-monthly-challenge) itself, which is closed. It uses Symfony 7.4, PHP 8.3 and MariaDB 10.6 or newer.
 
-**It runs on preprod since 31 December 2026, with accounts closed.** Only the health check answers there. The default guest game never calls the server. Each merge that changes this folder [sends the new server to that host](../docs/deployment.md#the-server-beside-the-game). Production has none.
+**It runs on preprod since 31 December 2026.** With accounts disabled, only the health check answers. The default guest game never calls the server. Each merge that changes this folder [sends the new server to that host](../docs/deployment.md#the-server-beside-the-game). Production has none.
 
 ## Run it
 
@@ -120,7 +120,7 @@ php bin/console app:player:role player@example.test admin
 
 **Deleting a player, or changing their role or password, ends all their sessions at once.** A session only says who signed in, and the server reads that player again on every request.
 
-Keep accounts closed on the host until the owner approves the [privacy text](../docs/privacy-draft.md) and completes [Before accounts open](../docs/opening-accounts.md). The server checks `ACCOUNTS_ENABLED` even for direct requests. The game has a separate account build.
+For a [private preprod trial](../docs/opening-accounts.md#test-with-one-mailbox), set `ACCOUNT_TEST_EMAIL` to one exact registration address. Other sign-ups get the same reply but no confirmation mail. Removing the restriction while accounts are enabled opens registration to everyone. Keep public registration closed until the owner approves the [privacy text](../docs/privacy-draft.md) and completes [Before accounts open](../docs/opening-accounts.md). The server checks `ACCOUNTS_ENABLED` even for direct requests. Preprod includes the account build.
 
 ### Private profiles and training saves
 

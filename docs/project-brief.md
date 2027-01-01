@@ -8,7 +8,7 @@ A player trains an autonomous drone to navigate procedural caves and watches it 
 
 You can [train Pip offline](training/first-run.md), save one bot in your browser, and compare champions on unseen caves. The [implementation baseline](implementation-baseline.md#local-practice-and-the-original-plan) distinguishes the scrolling game from the [original single-room experiment](first-experiment.md).
 
-Hosted accounts and the monthly challenge are closed. A [separate test build](../frontend/verification/accounts/README.md) supports accounts and private saves. This brief says what the game should become. The [roadmap](roadmap.md) says what is done and what is still needed, and the [training guides](training/README.md) describe the controls you can use now.
+Public registration and the monthly challenge are closed. The [preprod test build](../frontend/verification/accounts/README.md) supports accounts and private saves. This brief says what the game should become. The [roadmap](roadmap.md) says what is done and what is still needed, and the [training guides](training/README.md) describe the controls you can use now.
 
 ## Confirmed scope
 
@@ -308,7 +308,7 @@ The [player guides](training/README.md) were written from the source of this ver
 2. **One active bot.** Check that you can't switch bots while one is active. Erase it. Check the warning, **Cancel**, and the choice between a new bot and one older bot. Repeat with a second address in the same profile.
 3. **Saves at risk.** Block browser storage, then make a later check of a good save fail. Check that the bar, **Bot**, **Brain**, and **Profile** never call an unchecked bot saved. Where the browser hides why it refused, check [both choices](training/bot-memory.md#play-without-saving), **Try again** and **Play without saving**. Make a save fail in one tab, change or erase the bot in another, then retry in the first. Check that it offers **Reload** and warns about the loss. While saving fails, put a new look on the bot and check that closing the tab asks first.
 4. **Looks and rewards.** Check that a guest can use every starter look and every reward weight, and that no page offers a reward to earn now.
-5. **Accounts.** Check that the web build and the offline file say that accounts aren't open, show no sign-up form, and send no saves. Read each invitation against the [rules](#inviting-a-guest-to-register).
+5. **Accounts.** Check that guest play sends no saves and shows no sign-up form. On preprod, use **Open test accounts** for the [private trial](opening-accounts.md#test-with-one-mailbox). Read each invitation against the [rules](#inviting-a-guest-to-register).
 6. **Brain.** Read a weight, a change, and a recorded flight. Repeat with the column and row buttons on a phone. Open a memory block on the map and check that the grid shows the same block. Reload, then choose **Next level**. Check each reference name against the [guide](training/network-inspector.md#check-which-champion-is-the-reference).
 7. **Reactions and sound.** Watch a natural ending, a hit just before a checkpoint, a seek to the end, and an interrupted sound. Repeat with reduced motion and a screen reader.
 8. **Health and damage.** Hide and show the health display with animated effects on and off. Check that scores and recordings stay the same. Compare a flight that ends at zero HP with one that runs out of time. Rewind past a hit, and check that a harmless touch leaves no mark.
@@ -330,7 +330,7 @@ The [player guides](training/README.md) were written from the source of this ver
 
 **Decided on 30 December 2026.** Guest play is the demo. Registration is free. Training and the championship never require payment.
 
-The hosted game is guest-only. The account test build includes a private garage. The championship stays closed and nobody can earn a reward. The game now [limits a guest to one active bot](#what-exists-and-what-is-planned). Every starter look stays open to everyone. The Workshop also shows the three planned rewards as locked. Anyone can try one on there, but can't save it or wear it in flight.
+The hosted game starts in guest mode. The account test build includes a private garage. The championship stays closed and nobody can earn a reward. The game now [limits a guest to one active bot](#what-exists-and-what-is-planned). Every starter look stays open to everyone. The Workshop also shows the three planned rewards as locked. Anyone can try one on there, but can't save it or wear it in flight.
 
 | | Guest | Free account, planned |
 | --- | --- | --- |
@@ -380,7 +380,7 @@ The Workshop shows these rewards as locked, and nothing can grant one yet. The r
 | --- | --- |
 | The game | [One active guest bot](training/bot-memory.md#one-bot-without-an-account), with older bots kept inactive, every starter look, and three locked rewards to try on |
 | Preprod | The [newest game on `develop`](deployment.md#how-a-game-reaches-preprod) that passed its checks, which can differ from this source. [Check the site itself](training/README.md#which-version-you-are-playing) before you say what it serves. |
-| Separate account build, closed on the host | [Accounts](../backend/README.md#accounts), private nicknames and five garage slots with cross-device saves |
+| Account build for private testing | [Accounts](../backend/README.md#accounts), private nicknames and five garage slots with cross-device saves |
 | Built on the server, closed, without pages in the game | [Entries to the championship](../backend/README.md#the-monthly-challenge): sending a bot, its flight, and one saved run |
 | Planned, not built | The secret cave, the board and top 10, the admin section and cosmetics granted by the server |
 

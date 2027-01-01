@@ -4,7 +4,7 @@ import type { Lang } from '../types'
 
 declare const __PRIVACY__: Record<Lang, string>
 const props = defineProps<{ lang: Lang }>()
-const lines = computed(() => __PRIVACY__[props.lang].split('\n').filter(line => line && !line.startsWith('| ---')))
+const lines = computed(() => __PRIVACY__[props.lang].replaceAll('[DOMAIN]', location.hostname).split('\n').filter(line => line && !line.startsWith('| ---')))
 </script>
 
 <template>
