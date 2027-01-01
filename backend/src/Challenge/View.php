@@ -29,7 +29,7 @@ final class View
         return [
             'race' => $open ? $this->race($open, 'open', $latest, $player, $now) : null,
             'lastRace' => $closed ? $this->race($closed, $this->races->isOver($closed, $now) ? 'over' : 'last_flights', $this->attempt($closed, $player, 'ORDER BY a.sentAt DESC'), $player, $now) : null,
-            'triesLeft' => $open ? $this->tries->left($open->id, $player->getUserIdentifier(), $now, $latest && self::hides($latest, $now)) : null,
+            'triesLeft' => $open ? $this->tries->left($open->id, $player->getUserIdentifier(), $now) : null,
         ];
     }
 
@@ -69,12 +69,6 @@ final class View
     private static function shown(array $attempt, \DateTimeImmutable $now): array
     {
         return ['id' => $attempt['id']->toRfc4122(), 'sentAt' => self::time($attempt['sentAt']), 'drone' => $attempt['drone'], ...self::result($attempt, $now)];
-    }
-
-    /** Whether the engine has refused this brain, and the player may not know it yet. */
-    private static function hides(array $attempt, \DateTimeImmutable $now): bool
-    {
-        return State::CouldNotFly === $attempt['state'] && State::CouldNotFly !== $attempt['state']->seen($attempt['shownAt'], $now);
     }
 
     /** @return ?array<string, mixed> */

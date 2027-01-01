@@ -35,29 +35,32 @@ final class Tries
     public function take(Uuid $race, string $email, \DateTimeImmutable $now): bool
     {
         return 0 < $this->entities->getConnection()->executeStatement(<<<'SQL'
-            INSERT INTO tries_of_a_day (whose, day, used, refused) VALUES (:whose, :day, 1, 0)
-            ON DUPLICATE KEY UPDATE used = used + IF(used < :most AND refused < :most_refused, 1, 0)
-            SQL, ['whose' => $this->whose($race, $email, $now), 'day' => $now, 'most' => self::A_DAY, 'most_refused' => self::REFUSED_A_DAY], ['day' => Types::DATE_IMMUTABLE]);
+            INSERT INTO tries_of_a_day (whose, day, used, refused, unseen) VALUES (:whose, :day, 1, 0, 0)
+            ON DUPLICATE KEY UPDATE used = used + IF(used + IF(unseen_until > :now, unseen, 0) < :most AND refused - IF(unseen_until > :now, unseen, 0) < :most_refused, 1, 0)
+            SQL, ['whose' => $this->whose($race, $email, $now), 'day' => $now, 'now' => $now, 'most' => self::A_DAY, 'most_refused' => self::REFUSED_A_DAY], ['day' => Types::DATE_IMMUTABLE, 'now' => Types::DATETIME_IMMUTABLE]);
     }
 
-    /** The engine didn't take the brain, so the player has this try again. */
-    public function giveBack(Uuid $race, string $email, \DateTimeImmutable $sentAt): void
+    /** The engine didn't take the brain, so the player has this try again from that minute on. See State::seen(). */
+    public function giveBack(Uuid $race, string $email, \DateTimeImmutable $sentAt, \DateTimeImmutable $shownAt, \DateTimeImmutable $now): void
     {
+        // If an earlier one is still unseen, both wait for the later minute.
         $this->entities->getConnection()->executeStatement(
-            'UPDATE tries_of_a_day SET used = used - 1, refused = refused + 1 WHERE whose = :whose AND used > 0',
-            ['whose' => $this->whose($race, $email, $sentAt)],
+            'UPDATE tries_of_a_day SET used = used - 1, refused = refused + 1, unseen = IF(unseen_until > :now, unseen, 0) + 1, unseen_until = :shown_at WHERE whose = :whose AND used > 0',
+            ['whose' => $this->whose($race, $email, $sentAt), 'shown_at' => $shownAt, 'now' => $now],
+            ['shown_at' => Types::DATETIME_IMMUTABLE, 'now' => Types::DATETIME_IMMUTABLE],
         );
     }
 
-    /** @param bool $hidden whether the player may not know yet that the last brain was refused, so that its try has come back */
-    public function left(Uuid $race, string $email, \DateTimeImmutable $now, bool $hidden = false): int
+    public function left(Uuid $race, string $email, \DateTimeImmutable $now): int
     {
-        $row = $this->entities->createQuery('SELECT t.used, t.refused FROM App\Entity\TriesOfADay t WHERE t.whose = :whose')
-            ->setParameter('whose', $this->whose($race, $email, $now))->getOneOrNullResult() ?? ['used' => 0, 'refused' => 0];
-        // A refused one from before midnight isn't in today's row.
-        $hidden = $hidden && 0 < $row['refused'] ? 1 : 0;
+        $row = $this->entities->createQuery('SELECT t.used, t.refused, t.unseen, t.unseenUntil FROM App\Entity\TriesOfADay t WHERE t.whose = :whose')
+            ->setParameter('whose', $this->whose($race, $email, $now))->getOneOrNullResult();
+        if (null === $row) {
+            return self::A_DAY;
+        }
+        $unseen = $row['unseenUntil'] > $now ? $row['unseen'] : 0;
 
-        return $row['refused'] - $hidden < self::REFUSED_A_DAY ? self::A_DAY - $row['used'] - $hidden : 0;
+        return $row['refused'] - $unseen < self::REFUSED_A_DAY ? self::A_DAY - $row['used'] - $unseen : 0;
     }
 
     public function removeOld(\DateTimeImmutable $now): void

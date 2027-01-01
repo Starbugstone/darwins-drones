@@ -22,6 +22,9 @@ class TriesOfADay
         #[ORM\Column(type: Types::SMALLINT)] public readonly int $used,
         /** Brains that the engine didn't take. They cost no try, but their number is limited too. */
         #[ORM\Column(type: Types::SMALLINT)] public readonly int $refused,
+        /** How many of those nobody may notice before that minute. See State::seen(). Another account of the mailbox sees the count too. */
+        #[ORM\Column(type: Types::SMALLINT)] public readonly int $unseen,
+        #[ORM\Column(nullable: true)] public readonly ?\DateTimeImmutable $unseenUntil,
     ) {
     }
 }

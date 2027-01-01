@@ -20,6 +20,8 @@ final class Version20270101010000 extends AbstractMigration
                 day DATE NOT NULL,
                 used SMALLINT NOT NULL,
                 refused SMALLINT NOT NULL,
+                unseen SMALLINT NOT NULL,
+                unseen_until DATETIME DEFAULT NULL,
                 PRIMARY KEY (whose)
             ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin
             SQL);

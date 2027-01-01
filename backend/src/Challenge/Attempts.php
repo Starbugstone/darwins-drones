@@ -146,11 +146,11 @@ final class Attempts
     }
 
     /** The engine doesn't take this brain. Without this, it would fly forever, and the player could send no other one. */
-    public function couldNotFly(Uuid $id, \DateTimeImmutable $shownAt): void
+    public function couldNotFly(Uuid $id, \DateTimeImmutable $shownAt, \DateTimeImmutable $now = new \DateTimeImmutable()): void
     {
-        $this->whileItWaits($id, function (array $attempt) use ($id, $shownAt): void {
+        $this->whileItWaits($id, function (array $attempt) use ($id, $shownAt, $now): void {
             $this->end($id, State::CouldNotFly, $shownAt);
-            $this->tries->giveBack($attempt['race'], $attempt['email'], $attempt['sentAt']);
+            $this->tries->giveBack($attempt['race'], $attempt['email'], $attempt['sentAt'], $shownAt, $now);
         });
     }
 

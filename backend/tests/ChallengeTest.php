@@ -345,6 +345,26 @@ final class ChallengeTest extends TestCase
         self::assertSame($page['lastRace']['latest']['state'], (new OwnData($this->entities))->export($this->player, $minute)['attempts'][1]['state']);
     }
 
+    /** It has the same tries, so they could tell it sooner. */
+    public function testAnotherAccountOfTheMailboxWaitsForTheMinuteToo(): void
+    {
+        $pip = 'pip-'.bin2hex(random_bytes(8));
+        [$first, $second, $third] = array_map($this->player(...), ["$pip@example.test", "$pip+1@example.test", "$pip+2@example.test"]);
+        for ($i = 0; $i < 3; ++$i) {
+            $this->fly(self::failed(0), player: $first, answer: 0 === $i ? true : null);
+        }
+        [$one, $two] = [$this->send(player: $first)->id, $this->send(player: $second)->id];
+        $left = fn (string $when): int => $this->view()->of($third, self::at("2031-05-10 $when"))['triesLeft'];
+        $this->attempts->couldNotFly($one, self::at('2031-05-10 12:01:00'), self::at('2031-05-10 12:00:20'));
+        self::assertSame([0, 1], [$left('12:00:59'), $left('12:01:00')]);
+        self::assertSame(Refusal::NoTriesLeft, $this->send('2031-05-10 12:00:59', player: $third));
+        $this->attempts->couldNotFly($two, self::at('2031-05-10 12:02:00'), self::at('2031-05-10 12:00:40'));
+        self::assertSame([0, 2], [$left('12:01:59'), $left('12:02:00')]);
+        self::assertInstanceOf(Attempt::class, $last = $this->send('2031-05-10 12:02:00', player: $third));
+        $this->attempts->couldNotFly($last->id, self::at('2031-05-10 12:04:00'), self::at('2031-05-10 12:03:10'));
+        self::assertSame([1, 2], [$left('12:03:59'), $left('12:04:00')], 'Only the last one is new.');
+    }
+
     /** The bots that were sent in the last minutes can still change every place. */
     public function testARaceIsOverOnlyWhenTheLastResultIsThere(): void
     {

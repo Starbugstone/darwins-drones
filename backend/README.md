@@ -271,7 +271,7 @@ Each race has its `state`, `opensAt`, `closesAt`, the `brainKind` that it takes,
 | --- | --- |
 | The view | The result |
 | `race.state` and `lastRace.state` | `over` comes as soon as the last bot has flown. |
-| `triesLeft` | It goes up again if the engine refuses a brain. |
+| `triesLeft`, also for another account of the same mailbox | It goes up again if the engine refuses a brain. |
 | Sending the next bot, and choosing | Both work as soon as the flight is over. |
 | [The export](#a-players-own-data) | The state and the result |
 
