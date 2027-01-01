@@ -76,7 +76,7 @@ export function plainConfig(config: Config): Config {
   return JSON.parse(JSON.stringify(config))
 }
 
-/** The plan for a new level, from the plan of an earlier one. Her cards and the player's own values come along. */
+/** The plan for a new level, from the plan of an earlier one. Carry over the active mode and its settings. */
 export function nextPlan(config: Config): Config {
   return plainConfig(config)
 }

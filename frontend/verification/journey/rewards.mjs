@@ -45,7 +45,8 @@ export async function elapsedEditor(page, run) {
   const setup = page.locator('.setup')
   const panel = setup.locator('details.tune')
   const toggle = panel.locator(':scope > summary')
-  await toggle.press('Enter')
+  await setup.locator('input[value=manual]').check()
+  if (await panel.getAttribute('open') === null) await toggle.press('Enter')
   assert.match(await toggle.innerText(), fr ? /^Régler les récompenses/ : /^Tune rewards/)
   await openPart(panel, 'speed')
   const label = { name: fr ? 'Temps écoulé' : 'Elapsed time', exact: true }

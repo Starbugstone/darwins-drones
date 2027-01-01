@@ -24,9 +24,19 @@ export function line(change: Change, lang: Lang): Line {
   const percent = Math.round(100 * Math.abs(after - before) / before)
   const plain = m.share || !(before > .05) || (after - before) * way <= 0 || percent < 1 || percent > 100
   const what = plain ? text(way > 0 ? m.more ?? [words.en.more, words.fr.more] : m.less ?? [words.en.less, words.fr.less]) : w.percent(number(percent, lang, 0), way > 0)
+  let said: string
+  if (change.switched) {
+    const { gained, lost } = change.switched
+    said = (clear ? '' : gained || lost ? w.vague + ' ' : '') + w.switches(gained, lost, change.caves - gained - lost)
+  } else if (change.atLimit) {
+    const remaining = change.caves - change.atLimit
+    said = w.atLimit(change.atLimit) + (remaining ? ' ' + (clear ? w.remaining(what, agree, remaining) : w.vague) : '')
+  } else {
+    said = clear ? w.clear(what, agree) : agree ? agree < sure ? w.unclear(agree) : w.vague : before || after ? w.equal : w.unmeasured
+  }
   return {
     name: text(m.name), before: show(before), after: show(after), bars: [bar(before), bar(after)], clear,
-    said: clear ? w.clear(what, agree) : agree ? agree < sure ? w.unclear(agree) : w.vague : before || after ? w.equal : w.unmeasured,
+    said,
   }
 }
 

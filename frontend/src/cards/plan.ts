@@ -3,14 +3,21 @@ import { extraPoints, flightSeconds, spread } from '../setup/extras'
 import type { Config, Lang } from '../types'
 import { cards, inLang, pulls, sliders, type Card, type Face, type Text } from './list'
 
-/** Always three. None has to be filled. */
-export const slotCount = 3
-/** What lies in the slots, by the names that a plan stores, such as 'calm' or 'up+'. */
+export const slotCount = 5
 export type Slots = readonly (string | null)[]
 export const noCards: Slots = Array.from({ length: slotCount }, () => null)
 
-export interface Placed { ref: string; card: Card; face: Face }
-const known = new Map<string, Placed>(cards.flatMap(card => card.faces.map(face => [card.id + face.mark, { ref: card.id + face.mark, card, face }] as const)))
+export interface Placed { ref: string; card: Card; face: Face; light: boolean }
+export const cardRef = (id: string, light: boolean) => light ? id + ':light' : id
+const known = new Map<string, Placed>()
+for (const card of cards) {
+  // Light halves the extra incentive, rounded to the nearest supported tenth.
+  const moves = Object.fromEntries(Object.entries(card.face.moves).map(([key, step]) => [key, Math.round(step * 5) / 10]))
+  for (const light of [false, true]) {
+    const ref = cardRef(card.id, light)
+    known.set(ref, { ref, card, light, face: light ? { ...card.face, moves } : card.face })
+  }
+}
 export const place = (ref: string | null | undefined) => ref ? known.get(ref) : undefined
 export const placed = (slots: Slots) => slots.flatMap(ref => place(ref) ?? [])
 
@@ -21,25 +28,30 @@ export function made(key: Reward, slots: Slots) {
   const { min, max } = multiplier(key)
   return tenth(Math.min(max, Math.max(min, placed(slots).reduce((sum, { face }) => sum + (face.moves[key] ?? 0), usual(key)))))
 }
-export const setBy = (key: Reward, slots: Slots) => placed(slots).filter(({ face }) => face.moves[key])
 
-/** The cards of a plan. One from before the cards has none, so what differs from the usual rewards is the player's own. */
-export function cardsOf(config: Config): Slots {
-  if (!Array.isArray(config.cards)) return noCards
-  // A card that no longer ships leaves its slot. Its values stay, as the player's own.
-  const seen = new Set<Card>()
+function clean(slots: Slots): Slots {
+  const seen = new Set<string>()
   return noCards.map((_, i) => {
-    const found = place(config.cards![i])
-    if (!found || seen.has(found.card)) return null
-    seen.add(found.card)
-    return found.ref
+    const one = place(slots[i])
+    if (!one || seen.has(one.card.id)) return null
+    seen.add(one.card.id)
+    return one.ref
   })
 }
 
-/** The rewards that the player set by hand: the ones that differ from what the cards make of them. */
+/** Old mixed plans and retired cards keep their exact saved score as manual tuning. */
+export function manual(config: Config) {
+  const slots = Array.isArray(config.cards) ? clean(config.cards) : noCards
+  return config.cards?.length === 0 || !!config.extras?.miss ||
+    rewards.some(key => valueOf(config, key) !== made(key, slots))
+}
+
+export function cardsOf(config: Config): Slots {
+  return !manual(config) && Array.isArray(config.cards) ? clean(config.cards) : noCards
+}
+
 export function ownRewards(config: Config): Reward[] {
-  const slots = cardsOf(config)
-  return rewards.filter(key => valueOf(config, key) !== made(key, slots))
+  return manual(config) ? rewards.filter(key => valueOf(config, key) !== usual(key)) : []
 }
 
 /** Earlier versions of the game read only the preset and the eight weights. They get the closest true name for them. */
@@ -48,28 +60,31 @@ function named(config: Config): Config {
   return { ...config, preset }
 }
 
-/** Puts these cards in the slots. A value set by hand stays until the player takes it back. */
-export function deal(config: Config, slots: Slots): Config {
-  const own = ownRewards(config)
-  const values = Object.fromEntries(rewards.filter(key => !own.includes(key)).map(key => [key, made(key, slots)]))
-  return named({ ...withValues(config, values), cards: [...slots] })
+// Start each deal from the usual score. No previous weight, including a retired extra, can override a card.
+export function deal(config: Config, requested: Slots): Config {
+  const slots = clean(requested)
+  const values = Object.fromEntries(rewards.map(key => [key, made(key, slots)]))
+  const { extras: _, ...base } = config
+  return named(withValues({ ...base, cards: [...slots] }, values))
 }
 
 export function setReward(config: Config, key: Reward, value: number): Config {
-  return named({ ...withValues(config, { [key]: value }), cards: [...cardsOf(config)] })
+  const base = manual(config) ? config : deal(config, noCards)
+  return named({ ...withValues(base, { [key]: value }), cards: [] })
 }
 
-/** Gives these rewards back to the cards. */
 export function giveBack(config: Config, keys: readonly Reward[]): Config {
-  const slots = cardsOf(config)
-  return named({ ...withValues(config, Object.fromEntries(keys.map(key => [key, made(key, slots)]))), cards: [...slots] })
+  return named({ ...withValues(config, Object.fromEntries(keys.map(key => [key, usual(key)]))), cards: [] })
 }
 
 /** The card among these that pulls apart from this one, and why. */
 export function pullOf(ref: string, slots: Slots): { other: Placed; why: Text } | undefined {
+  const id = place(ref)?.card.id
   for (const [a, b, why] of pulls) {
-    const other = a === ref ? b : b === ref ? a : undefined
-    if (other && slots.includes(other)) return { other: place(other)!, why }
+    const target = a === id ? b : b === id ? a : undefined
+    if (!target) continue
+    const other = placed(slots).find(one => one.card.id === target)
+    if (other) return { other, why }
   }
 }
 export function pullIn(slots: Slots) {
@@ -97,18 +112,17 @@ export function points(key: Reward, value: number, lang: Lang, route: Config['ro
 }
 export const times = (value: number, lang: Lang) => (value < 0 ? '−' : '') + '×' + displayMultiplier(Math.abs(value), lang)
 
-/** "Left jet: more", or just the name of a card with one side. */
-export function cardName({ card, face }: Pick<Placed, 'card' | 'face'>, lang: Lang) {
-  const name = inLang(card.name, lang)
-  return face.side ? name + (lang === 'fr' ? '\u00a0: ' : ': ') + inLang(face.side, lang).toLowerCase() : name
-}
+export const cardName = ({ card, light }: Placed, lang: Lang) =>
+  inLang(card.name, lang) + (light ? lang === 'fr' ? ' (léger)' : ' (light)' : '')
 
 /** Whether the costs of one flight can add up to more than the whole way and the finish earn. Trained bots that got such costs
- * on six screens crashed earlier. No three cards come near it. */
+ * on six screens crashed earlier. The card combinations stay below it. */
 export function costly(config: Config) {
   const costs = rewards.reduce((sum, key) => {
     const value = valueOf(config, key), extra = isExtra(key) ? extraPoints[key] : undefined
     if (effect(key, value) !== 'penalty') return sum
+    if (key === 'damage') return sum + 100 * Math.abs(value * sliders.damage.points!)
+    if (key === 'loss') return sum + Math.abs(value * sliders.loss.points!)
     if (key === 'time') return sum + Math.abs(value * sliders.time.points!) * flightSeconds(config.route)
     return extra ? sum + Math.abs(value * (extra.limit ?? extra.points)) : sum
   }, 0)

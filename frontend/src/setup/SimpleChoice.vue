@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue'
 import Icon from '../components/Icon.vue'
-import CardTrio from '../cards/CardTrio.vue'
+import CardSlots from '../cards/CardSlots.vue'
 import { words } from '../cards/words'
 import type { Look } from '../guest'
 import type { Config, Lang } from '../types'
@@ -32,7 +32,7 @@ const still = useSettled(() => 'choice ' + [elsewhere.value, handmade.value])
 function press(event: MouseEvent) {
   if (!event.detail || still()) return
   event.preventDefault()
-  blink((event.target as Element | null)?.closest('.card, .card-trio button'))
+  blink((event.target as Element | null)?.closest('.card, .card-slots button'))
 }
 // Only a new player still has to start somewhere.
 const about = computed(() => ({ ...copy.value.about, starter: copy.value.intro.starter, ...!props.limit && { chamber: copy.value.intro.chamber, vertical: copy.value.intro.vertical } }))
@@ -81,7 +81,7 @@ const t = computed(() => props.lang === 'fr' ? {
     </fieldset>
     <fieldset :disabled>
       <legend>{{ words[lang].title(name) }} <small>{{ words[lang].optional }}</small></legend>
-      <CardTrio id="open-cards" :config :lang :look @open="emit('cards')" />
+      <CardSlots id="open-cards" :config :lang :look @open="emit('cards')" />
     </fieldset>
   </div>
 </template>
