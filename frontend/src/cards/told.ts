@@ -1,5 +1,5 @@
 import type { Config, Lang } from '../types'
-import { sure, type Change } from './changes'
+import { steady, sure, type Change } from './changes'
 import { inLang, type Face, type Text } from './list'
 import { measures, words } from './words'
 
@@ -28,11 +28,13 @@ export function line(change: Change, lang: Lang): Line {
   if (change.switched) {
     const { gained, lost } = change.switched
     said = (clear ? '' : gained || lost ? w.vague + ' ' : '') + w.switches(gained, lost, change.caves - gained - lost)
+  } else if (steady(change)) {
+    said = before === after ? w.equal : w.small
   } else if (change.atLimit) {
     const remaining = change.caves - change.atLimit
     said = w.atLimit(change.atLimit) + (remaining ? ' ' + (clear ? w.remaining(what, agree, remaining) : w.vague) : '')
   } else {
-    said = clear ? w.clear(what, agree) : agree ? agree < sure ? w.unclear(agree) : w.vague : before || after ? w.equal : w.unmeasured
+    said = clear ? w.clear(what, agree) : agree && agree < sure ? w.unclear(agree) : w.vague
   }
   return {
     name: text(m.name), before: show(before), after: show(after), bars: [bar(before), bar(after)], clear,

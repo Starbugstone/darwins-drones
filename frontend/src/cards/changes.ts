@@ -109,3 +109,12 @@ export function tell(changes: Changes, slots: Slots, fullHeight = false) {
   const finished = (flights: Measured[]) => flights.filter(flight => flight.finished).length
   return { cards: told, far: compare(changes, 'far'), finished: [finished(changes.before), finished(changes.after)] as const }
 }
+
+export const steady = (change: Change) => change.caves === 16 && !change.agree
+
+export function progressOf({ change, kept, tricked }: Told) {
+  if (!change) return 'missing'
+  if (tricked) return 'tradeoff'
+  if (change.clear) return kept ? 'better' : 'worse'
+  return steady(change) ? 'steady' : 'mixed'
+}

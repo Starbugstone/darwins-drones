@@ -11,7 +11,7 @@ Everything below runs on [preprod](https://preprod.darwins-drones.starbugstone.c
 | Part | State |
 | --- | --- |
 | [Training](training/README.md) | Works. One guest bot, seven courses up to vertical caves, up to six screens or rooms, final exam, replays, comparison |
-| [Training memories](training/first-run.md#keep-practising-an-earlier-level) | Two optional slots. One of three flights revisits an earlier course with its own cards. **What changed** compares both champions on each selected course. |
+| [Training memories](training/first-run.md#keep-practising-an-earlier-level) | Two optional course cards and a three-flight preview. **What changed** shows progress for each goal. Chapter 5 of the brain guide lets players try both training plans. |
 | [Pip's flight](project-brief.md#flight-and-collision-rules) | Works. Four jets, no gravity, harsh damage, 32 memory cells |
 | [Reward cards](training/first-run.md#give-pip-cards) | Two slots, [19 reversible cards](training/card-audit.md) and five balance positions. Only selected cards score. Advanced training is disabled. |
 | [How Pip learns](training/how-pip-learns.md) and the [Brain page](training/network-inspector.md) | Work |

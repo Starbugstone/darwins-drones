@@ -7,6 +7,7 @@ import { useSession } from '../session'
 import type { Lang } from '../types'
 import type { ActName } from '../workshop/performance'
 import { pose } from './art'
+import GoalStatus from './GoalStatus.vue'
 import CardArt from './CardArt.vue'
 import { chosen } from '../setup/memories'
 import { courseLabel } from './level'
@@ -60,7 +61,7 @@ const remembered = computed(() => {
   return chosen(practice).map(({ config, total }, i) => {
     const { cards, finished } = tell(reports[i], cardsOf(config), config.style === 'starter')
     return { total, course: courseLabel(config, props.lang), finished, cards: cards.map(one => ({
-      name: cardName(one, props.lang), line: one.change && line(one.change, props.lang),
+      goal: one, name: cardName(one, props.lang), line: one.change && line(one.change, props.lang),
       missing: missing(one.face, config.style, props.lang),
     })) }
   })
@@ -121,23 +122,24 @@ watch(() => props.lang, () => { if (!told.value) props.pip.say(t.value.flying) }
           <button type="button" class="ask" :data-ask="one.card.id" :aria-label="t.ask(inLang(one.card.name, lang))" @click="emit('ask', one.card.id)">?</button>
         </header>
         <template v-if="one.line">
-          <h4>{{ one.line.name }}</h4>
+          <h4>{{ one.line.name }} <GoalStatus :goal="one" :lang /></h4>
           <div class="duo" :class="{ dull: !one.line.clear }">
             <span class="before">{{ t.before }}</span><i class="bar before"><u :style="{ width: 100 * one.line.bars[0] + '%' }" /></i><b>{{ one.line.before }}</b>
             <span class="after">{{ t.after }}</span><i class="bar after"><u :style="{ width: 100 * one.line.bars[1] + '%' }" /></i><b>{{ one.line.after }}</b>
           </div>
-          <p :class="tone(one.line.clear, one.kept)">{{ one.line.said }}</p>
+          <p :class="tone(one.line.clear, one.kept && !one.tricked)">{{ one.line.said }}</p>
         </template>
-        <p v-else class="unsure">{{ missing(one.face, bot!.config.style, lang) }}</p>
+        <p v-else class="unsure"><GoalStatus :goal="one" :lang /> {{ missing(one.face, bot!.config.style, lang) }}</p>
       </article>
       <section v-for="memory in remembered" :key="memory.total" class="main" data-testid="memory-result">
-        <h3>{{ lang === 'fr' ? 'Souvenir' : 'Memory' }} · {{ memory.course }}</h3>
+        <h3>{{ lang === 'fr' ? 'Souvenir' : 'Memory' }} · {{ memory.course }} · {{ lang === 'fr' ? 'Gén.' : 'Gen.' }} {{ memory.total }}</h3>
         <p>{{ t.finished }} · {{ t.before }} {{ t.of16(memory.finished[0]) }} · {{ t.after }} {{ t.of16(memory.finished[1]) }}</p>
         <div v-for="card in memory.cards" :key="card.name">
-          <h4>{{ card.name }}</h4>
+          <h4>{{ card.name }} <GoalStatus :goal="card.goal" :lang /></h4>
           <template v-if="card.line">
+            <p v-if="card.goal.tricked && card.goal.face.trick" class="warning">{{ inLang(card.goal.face.trick.what, lang) }}</p>
             <p>{{ card.line.name }} · {{ t.before }} {{ card.line.before }} · {{ t.after }} {{ card.line.after }}</p>
-            <p class="lead">{{ card.line.said }}</p>
+            <p :class="tone(card.line.clear, card.goal.kept && !card.goal.tricked)">{{ card.line.said }}</p>
           </template>
           <p v-else class="lead">{{ card.missing }}</p>
         </div>
@@ -157,7 +159,7 @@ div.lead { display: grid; gap: .7rem; justify-items: start; }
 progress { width: 100%; height: .5rem; accent-color: var(--cyan); }
 .again { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem; padding: .3rem .9rem; border: 1px solid #58749a; border-radius: .6rem; background: #0d1d38; color: white; font-weight: 800; }
 h3 { margin: 0; font: italic 900 1.05rem/1.2 var(--display); }
-h4 { margin: 0; font: 800 .88rem/1.3 var(--body); }
+h4 { margin: 0; font: 800 .88rem/1.3 var(--body); display: flex; align-items: center; flex-wrap: wrap; gap: .3rem; justify-content: space-between; }
 .main { display: grid; gap: .5rem; padding: .75rem .8rem; border: 1px solid var(--edge); border-radius: .8rem; background: #0a1730; }
 .main .duo + h3 { margin-top: .3rem; }
 .duo { display: grid; grid-template-columns: auto minmax(2.5rem, 1fr) auto; align-items: center; gap: .3rem .55rem; font-size: .86rem; font-weight: 800; font-variant-numeric: tabular-nums; }
@@ -174,6 +176,7 @@ h4 { margin: 0; font: 800 .88rem/1.3 var(--body); }
 .dots.before .on { border-color: var(--amber); background: var(--amber); }
 .dots.after .on { border-color: var(--cyan); background: var(--cyan); }
 .sure { font-size: .84rem; font-weight: 700; }
+.warning { color: var(--amber); }
 .good { color: #7affcf; }
 .unsure { color: var(--muted); font-size: .84rem; }
 article { display: grid; gap: .45rem; padding: .6rem .8rem .75rem; border: 1px solid color-mix(in srgb, var(--tone) 40%, #14264a); border-radius: .8rem; background: #0a1730; }
