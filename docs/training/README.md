@@ -65,6 +65,8 @@ Everyone starts with **100 HP** and takes up the same space in flight. The bars 
 
 Try a sprout or daisy, choose a scarf colour, then swap the star for a heart, lightning bolt or gem. The headwear, scarf, pin, colours and screen expression work together on all four bodies. They leave the flight settings alone.
 
+On a phone, scroll down to the choices. Your robot moves beside its name so you can still see the whole outfit. Tap that strip to return to the full-size view.
+
 | To do this | Follow these steps | In French |
 | --- | --- | --- |
 | Turn her | Drag her, or focus her and use the arrow keys. Hold Shift for bigger steps. Home returns to the front. | Same keys |

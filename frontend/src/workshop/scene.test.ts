@@ -264,6 +264,22 @@ describe('her ears stay in the picture', () => {
     expect(reach(({ x, y }) => Math.max(Math.abs(x), y))()).toBeLessThan(.985)
   })
 
+  it.each(['pip', 'scout', 'racer', 'acrobat'] as const)('shows all of %s in the badge beside the phone form', async chassis => {
+    const scene = await open(80, true)
+    scene.dress({ ...wearing, chassis, accessory: 'sprout', badge: 'bolt' }, false)
+    scene.pose(resting, 0, 0)
+    scene.render()
+    const extent = reach(({ x, y }) => Math.max(Math.abs(x), Math.abs(y)), true)
+    for (const [view, [yaw, pitch]] of Object.entries(views)) {
+      scene.pose(resting, yaw, pitch)
+      expect(extent(), view).toBeLessThan(.99)
+    }
+    expect(groups()[0].visible).toBe(false)
+    scene.resize(320, 320, 1, false)
+    scene.render()
+    expect(groups()[0].visible).toBe(true)
+  })
+
   it('without moving her while she stands, or taking the hop out of her', async () => {
     const scene = await open()
     scene.pose(resting, 0, 0)

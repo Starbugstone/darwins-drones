@@ -169,13 +169,16 @@ test('typing changes the accessible name without changing the live appearance te
   }
 });
 
-test('only a full-size scene scrolled above the viewport moves Pip to the badge', () => {
+test('moves the portrait beside the picker when the eyes would scroll off the top', () => {
   const entry = (height, bottom, isIntersecting = false) => ({
     boundingClientRect: { height, bottom }, isIntersecting,
   });
   assert.equal(useBadge(entry(300, -1)), true);
   assert.equal(useBadge(entry(0, 0)), false);
-  assert.equal(useBadge(entry(300, 180, true)), false);
+  assert.equal(useBadge(entry(300, 200, true)), false);
+  assert.equal(useBadge(entry(300, 199, true)), true);
+  assert.equal(useBadge(entry(300, 80, true)), true);
+  assert.equal(useBadge(entry(300, 860, true)), false);
   assert.equal(useBadge(entry(300, 1200)), false);
 });
 

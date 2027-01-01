@@ -236,8 +236,29 @@
     transform: skew(-25deg);
   }
   & .dw-moniker::after { transform: skew(-25deg) scaleX(-1); }
-  & .dw-mini:empty { display: none; }
-  & .dw-mini .dw-portrait { position: static; transform: none; width: 80px; }
+  & .dw-plate {
+    --dw-badge: clamp(80px, 15svh, 120px);
+    position: relative;
+  }
+  & .dw-mini:empty, & .dw-mini:empty ~ .dw-expand { display: none; }
+  & .dw-expand {
+    position: absolute;
+    inset: 0;
+    justify-content: flex-end;
+    padding: 0 .65em;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  & .dw-expand .dw-icon {
+    width: 2em;
+    height: 2em;
+    padding: .38em;
+    background: #233d6a;
+    border: 1px solid #536e9a;
+    border-radius: 50%;
+  }
+  & .dw-mini .dw-portrait { position: static; transform: none; width: var(--dw-badge); }
 
   /* The console */
   & .dw-console {
@@ -466,16 +487,18 @@
       position: sticky;
       top: var(--dd-workshop-top, 0px);
       z-index: 1;
-      min-height: calc(80px + .5em);
+      min-height: calc(var(--dw-badge) + .5em);
       padding: .25em .6em;
       border-radius: 1em;
       background: linear-gradient(90deg, #091327d9, #162957, #091327ed);
       box-shadow: 0 .25em .75em #09132777;
     }
-    & .dw-plate:where(:has(.dw-mini:not(:empty))) { background: #122143; }
+    & .dw-plate:has(.dw-mini:not(:empty)) { gap: .45em; padding-right: 3.2em; background: #122143; }
     & .dw-mini:not(:empty) + .dw-moniker { font-size: 1.25em; }
-    & .dw-mini:not(:empty) + .dw-moniker::before,
-    & .dw-mini:not(:empty) + .dw-moniker::after { display: none; }
+    /* Leave room for a 24-character name both before and after the robot moves in. */
+    & .dw-plate.dw-long .dw-moniker { font-size: clamp(1rem, 5.6cqi, 1em); }
+    & .dw-plate:is(.dw-long, :has(.dw-mini:not(:empty))) .dw-moniker::before,
+    & .dw-plate:is(.dw-long, :has(.dw-mini:not(:empty))) .dw-moniker::after { display: none; }
     & .dw-console { padding: clamp(.85em, 4cqi, 1.5em); }
     & .dw-console :is(input, button) { scroll-margin-block-start: calc(var(--dd-workshop-top, 0px) + 8em); }
   }
@@ -502,7 +525,8 @@
     & .dw-options { grid-template-columns: minmax(0, 1fr); }
   }
   @media (height < 30em) {
-    & .dw-plate, & .dw-display { position: static; }
+    & .dw-plate { position: relative; }
+    & .dw-display { position: static; }
   }
 
   @media (forced-colors: active) {

@@ -126,10 +126,41 @@ async function pressAt(page, id, touch) {
   else await page.mouse.click(x, y)
 }
 
+// The picker is already in reach while the bottom of the stage is still visible.
+// Keep a single portrait on screen and let the player bring it back to full size.
+async function phonePortrait(page, fallback) {
+  const stage = page.locator('.dw-scene')
+  const portrait = page.getByTestId('portrait')
+  const original = await portrait.elementHandle()
+  try {
+    await stage.evaluate(scene => {
+      const box = scene.getBoundingClientRect()
+      scrollBy({ top: box.top + box.height / 2, behavior: 'instant' })
+    })
+    await page.locator('.dw-mini [data-testid=portrait]').waitFor()
+    const box = await portrait.boundingBox()
+    assert(box && box.y >= 0 && box.y + box.height <= page.viewportSize().height)
+    await page.getByTestId('full-robot').click()
+    await stage.getByTestId('portrait').waitFor()
+    assert(await portrait.evaluate((node, before) => node === before, original))
+    const focus = fallback ? page.locator('.dw-display h1') : page.getByTestId('turntable')
+    assert(await focus.evaluate(node => node === document.activeElement))
+  } finally {
+    await original.dispose()
+  }
+}
+
 // The label must leave the goggles, antenna and wing tips visible even in French.
 async function previewLabel(page, at) {
   await page.getByTestId('try-scarf').click()
   const label = page.getByTestId('try-on')
+  // While the page scrolls up from the shelf the canvas is still beside
+  // the name. Measure the label only after the stage has it back.
+  await page.waitForFunction(() => {
+    const scene = document.querySelector('.dw-scene')
+    const box = scene.getBoundingClientRect()
+    return scene.querySelector('.dw-canvas canvas') && box.top >= -1 && box.bottom <= innerHeight + 1
+  })
   const lines = await label.evaluate(pill => [...pill.querySelectorAll('span, button')].map(part => {
     const text = document.createRange()
     text.selectNodeContents(part)
@@ -233,6 +264,7 @@ export async function workshopLayout(page, run, shot) {
     assert(layout.overflow <= 0, at + ': the page scrolls sideways')
     if (beside) assert.deepEqual(layout.covered, {}, at + ': Back to training covers part of the Workshop')
     else assert(Math.abs(layout.bar - layout.page) <= 1, at + ': Back to training covers half a row')
+    if (name === 'small-phone') await phonePortrait(page, fallback)
     if (fallback) continue
     assert(layout.stage >= stage - 1, `${at}: Pip has only ${layout.stage} px`)
 

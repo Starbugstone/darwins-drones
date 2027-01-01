@@ -11,7 +11,7 @@
   const initial = { name: 'Pip', palette: 'sunrise', accessory: 'none', expression: 'smile' };
   const words = {
     en: {
-      title: 'Workshop', preview: 'Preview', name: 'Name', palette: 'Colour palette',
+      title: 'Workshop', preview: 'Preview', expand: 'See the full-size robot', name: 'Name', palette: 'Colour palette',
       accessory: 'Accessory', expression: 'Expression',
       sunrise: 'Sunrise', lagoon: 'Lagoon', orchid: 'Orchid', mint: 'Mint',
       none: 'None', beret: 'Beret', bow: 'Bow', crown: 'Crown',
@@ -33,7 +33,7 @@
       session: 'This session only. See Profile for save options.',
     },
     fr: {
-      title: 'Atelier', preview: 'Aperçu', name: 'Nom', palette: 'Palette de couleurs',
+      title: 'Atelier', preview: 'Aperçu', expand: 'Voir le robot en grand', name: 'Nom', palette: 'Palette de couleurs',
       accessory: 'Accessoire', expression: 'Expression',
       sunrise: 'Aurore', lagoon: 'Lagon', orchid: 'Orchidée', mint: 'Menthe',
       none: 'Aucun', beret: 'Béret', bow: 'Nœud', crown: 'Couronne',
@@ -179,6 +179,7 @@
     palette: 'M12 2a10 10 0 0 0 0 20c4 0 1.2-4.1 3-5.8C17 14.5 22 17 22 11c0-5-4.6-9-10-9ZM7 9h.3M12 6.7h.3M17 9h.3M6.5 14h.3',
     accessory: 'm12 2 2.9 6.6 7.1.8-5.3 4.9 1.5 7-6.2-3.6-6.2 3.6 1.5-7L2 9.4l7.1-.8Z',
     expression: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM8.5 9v1.5m7-1.5v1.5M8 14a4.5 4.5 0 0 0 8 0',
+    expand: 'M4 10V4h6M14 4h6v6M20 14v6h-6M10 20H4v-6M4 4l5 5m6 6 5 5',
     check: 'm4.5 12 5 5 10-10',
     undo: 'M9 5 3 11l6 6M4 11h10c5 0 7 3 7 8',
     edit: 'M4 15 16 3c1-1 6 3.5 5 5L9 20l-6 1ZM13 6l5 5',
@@ -272,9 +273,12 @@
     </fieldset>${key === 'accessory' ? '<div class="dw-rewards"></div>' : ''}`;
   }
 
-  function useBadge({ isIntersecting, boundingClientRect }) {
+  // The eyes start about a third of the way down the stage. Bring the
+  // robot beside the name before a player scrolling to the body picker loses them.
+  const badgeAt = 2 / 3;
+  function useBadge({ boundingClientRect: { height, bottom } }) {
     // Hidden views have an empty rectangle at the origin, even without scrolling.
-    return !isIntersecting && boundingClientRect.height > 0 && boundingClientRect.bottom <= 0;
+    return height > 0 && bottom < badgeAt * height;
   }
 
   function optionScroll(option, plate, top, bottom) {
@@ -306,6 +310,9 @@
           <figcaption class="dw-plate">
             <div class="dw-mini" aria-hidden="true"></div>
             <span class="dw-moniker" aria-hidden="true"><bdi data-testid="preview-name"></bdi></span>
+            <button type="button" class="dw-expand" data-testid="full-robot">
+              <span class="dw-sr" data-word="expand"></span>${icon('expand')}
+            </button>
             <span class="dw-sr" data-testid="description">
               <span class="dw-identity"></span><span class="dw-appearance" aria-live="polite" aria-atomic="true"></span>
             </span>
@@ -386,6 +393,7 @@
       setText(find('.dw-error'), state.error);
       setText(find('[data-testid="count"]'), state.count + '/24');
       setText(find('bdi'), state.displayName);
+      plate.classList.toggle('dw-long', [...state.displayName].length > 12);
       // The input already speaks typing. Only the appearance is a live region.
       setText(find('.dw-identity'), state.identity);
       setText(find('.dw-appearance'), state.appearance);
@@ -437,13 +445,18 @@
       paint('undo');
     });
 
-    // Keep the same portrait visible beside the name when the full-size
-    // display has scrolled out of view. Its square stays in the layout.
+    // Move the live portrait, leaving its full-size square in the layout.
     const observer = globalThis.IntersectionObserver && new IntersectionObserver(entries => {
       const slot = useBadge(entries.at(-1)) ? mini : scene;
       if (portrait.parentNode !== slot) slot.append(portrait);
-    });
+    }, { threshold: badgeAt });
     observer?.observe(scene);
+    find('.dw-expand').addEventListener('click', () => {
+      // The button disappears once the portrait is back on stage.
+      const target = view.classList.contains('dw-live') ? find('.dw-pad') : find('h1');
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: 'start', behavior: 'instant' });
+    });
     updateView();
     return {
       // Empty elements for a host that adds a turntable, a reward shelf and a bot to dress.

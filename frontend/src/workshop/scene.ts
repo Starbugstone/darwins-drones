@@ -520,23 +520,23 @@ async function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer, { look
     uplight.intensity = 16 + 16 * p.light
   }
 
-  /** The badge is the small picture beside the phone form. Only her head, ears and hat fit in it. */
+  /** Keep the whole outfit in the phone badge, including the pin, wheels and wingtips. */
   function resize(width: number, height: number, density: number, badge: boolean) {
     dirty = true
     renderer.setPixelRatio(density)
     renderer.setSize(width, height, false)
     camera.aspect = width / height
-    const half = (badge ? 3.75 : 4.45) / Math.min(1, camera.aspect)
+    const half = 4.45 / Math.min(1, camera.aspect)
     const distance = half / Math.tan(camera.fov * Math.PI / 360)
-    camera.position.set(0, badge ? 1.3 : 1.9, distance)
-    camera.lookAt(0, badge ? .95 : -.2, 0)
+    camera.position.set(0, 1.9, distance)
+    camera.lookAt(0, -.2, 0)
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     // Just under the top edge of the picture. Its distance to a point is straight up.
     const up = new Vector3().setFromMatrixColumn(camera.matrixWorld, 1)
       .addScaledVector(spot.setFromMatrixColumn(camera.matrixWorld, 2), .97 * Math.tan(camera.fov * Math.PI / 360))
     ceiling.setFromNormalAndCoplanarPoint(up.divideScalar(up.y), camera.position)
-    dust.visible = !badge
+    stand.visible = dust.visible = !badge
     burst.uniforms.size.value = motes.uniforms.size.value = 1.1 * height * density / (2 * Math.tan(camera.fov * Math.PI / 360))
   }
 

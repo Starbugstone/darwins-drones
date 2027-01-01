@@ -8,9 +8,10 @@
   & .dw-portrait:has(.dw-reply) .dw-flat { display: none; }
 
   /* The 3D stage brings its own plinth and shadow. */
-  &.dw-live :is(.dw-flat, .dw-plinth) { display: none; }
+  &.dw-live .dw-flat, &.dw-live .dw-plinth:has(~ .dw-portrait) { display: none; }
+  & .dw-scene:not(:has(.dw-portrait)) .dw-hint { display: none; }
   &.dw-live .dw-portrait { top: 50%; width: 100%; filter: none; }
-  &.dw-live .dw-mini .dw-portrait { width: 80px; }
+  &.dw-live .dw-mini .dw-portrait { width: var(--dw-badge); }
   /* Buttons that need 3D keep their room while it's on its way. */
   & .dw-coming { visibility: hidden; }
   /* As the stage arrives, her flat portrait fades out where it was. The badge beside
