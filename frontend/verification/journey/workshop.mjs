@@ -166,7 +166,14 @@ export async function workshopLayout(page, run, shot) {
   const { fr, fallback, viewport } = run
   if (!fallback) {
     await page.getByTestId('view-front').waitFor()
-    run.pipStageUse = { first: await stageOpens(page) }
+    const first = await stageOpens(page)
+    await page.locator('.hub nav a[href="#/bot/record"]').press('Enter')
+    await page.waitForFunction(() => !document.querySelector('.dw-canvas'))
+    await page.locator('.hub nav a[href="#/workshop"]').press('Enter')
+    const again = await stageOpens(page)
+    run.pipStageUse = { first, again }
+    // Each stage needs a context of its own.
+    assert.equal(again.contexts, first.contexts, 'Opening the Workshop again builds Pip’s stage again')
   }
   run.workshop = []
   for (const { name, width, height, stage, beside } of sizes) {

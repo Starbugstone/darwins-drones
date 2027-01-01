@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { h, nextTick, reactive, ssrContextKey } from 'vue'
+import { h, nextTick, reactive, ssrContextKey, watch } from 'vue'
 import { useBrowserTemplate } from '../workshop/browserTemplate'
 import type { Pose } from '../workshop/performance'
 import { createScene, type Plan, type WorkshopScene } from '../workshop/scene'
+import { dropStage, spareStages } from '../workshop/stages'
 import { Item, renderer } from '../workshop/testPage'
 import PipStage from './PipStage.vue'
 
@@ -16,6 +17,7 @@ function scene() {
   return {
     canvas: new Item('canvas'), dress: vi.fn(), advance: () => false, pose: vi.fn((_pose: Pose, _yaw: number) => {}), resize: vi.fn(), render: vi.fn(),
     face: () => ({ x: .5, y: .4 }), lighten: vi.fn(async () => {}), dispose: vi.fn(), drawn: vi.fn(async () => {}),
+    light: false, ready: async () => {}, lost: () => false, park: vi.fn(),
   }
 }
 let frames: FrameRequestCallback[], clock: number, close: (() => void) | undefined
@@ -43,6 +45,7 @@ beforeEach(() => {
 afterEach(() => {
   close?.()
   close = undefined
+  dropStage()
   vi.unstubAllGlobals()
 })
 
@@ -55,11 +58,18 @@ async function play(ms: number, step = 16) {
 }
 async function open(reduced = false) {
   const props = reactive({ look: { name: 'Pip', palette: 'mint', expression: 'smile', accessory: 'none' }, label: 'Pip', reduced, use2d: false })
-  const root = new Item(), app = renderer.createApp({ render: () => h(PipStage, { ...props }) })
+  const root = new Item(), app = renderer.createApp({
+    setup() {
+      // As App.vue does.
+      watch(() => props.use2d, on => spareStages(!on), { immediate: true })
+      return () => h(PipStage, { ...props })
+    },
+  })
   app.provide(ssrContextKey, {})
   app.mount(root)
   close = () => app.unmount()
   await play(200)
+  for (let i = 0; i < 9; i++) await nextTick()
   const stage = root.find(item => item.props['data-testid'] === 'cards-pip')!
   const [host] = stage.children
   const hand = (name: string, clientX: number, timeStamp: number) => stage.props['onPointer' + name]({
@@ -140,25 +150,41 @@ it('tries again when the player comes back to the tab after a failure, and only 
   look(true)
   expect(plan.wanted()).toBe(false)
   look(false)
+  // This one was finished just then, so it is the one she gets.
   await arrive()
   await play(200)
-  await arrive()
-  expect(view.host.children).toEqual([made.canvas])
-  expect(createScene).toHaveBeenCalledTimes(3)
+  for (let i = 0; i < 9; i++) await nextTick()
+  expect(view.host.children[0]).toBe(made.canvas)
+  expect(createScene).toHaveBeenCalledTimes(2)
 })
 
 it.each([
-  ['closes her cards', () => { close!(); close = undefined }],
-  ['chooses 2D', ({ props }: Awaited<ReturnType<typeof open>>) => { props.use2d = true }],
-])('stops building her stage when the player %s', async (_, go) => {
+  ['closes her cards', true, () => { close!(); close = undefined }],
+  ['chooses 2D', false, ({ props }: Awaited<ReturnType<typeof open>>) => { props.use2d = true }],
+])('stops building her stage when the player %s', async (_, keeps, go) => {
   const view = await open()
   expect(plan.wanted()).toBe(true)
   go(view)
   await nextTick()
   expect(plan.wanted()).toBe(false)
   await arrive()
-  expect(made.dispose).toHaveBeenCalledTimes(1)
+  // One that was finished just then waits for the next page. In 2D there is none.
+  expect([made.park.mock.calls.length, made.dispose.mock.calls.length]).toEqual(keeps ? [1, 0] : [0, 1])
   expect(view.host.children).toEqual([])
+})
+
+it('opens her cards again with the same stage, which drew nothing meanwhile', async () => {
+  await open()
+  await arrive()
+  const first = made, drawn = first.render.mock.calls.length
+  close!()
+  expect([first.park.mock.calls.length, first.dispose.mock.calls.length, frames.length]).toEqual([1, 0, 0])
+  const view = await open()
+  expect(view.host.children).toEqual([first.canvas])
+  await faded()
+  expect(view.flat()).toBe(false)
+  expect(first.render.mock.calls.length).toBeGreaterThan(drawn)
+  expect(createScene).toHaveBeenCalledTimes(1)
 })
 
 it('keeps her flat portrait when 3D fails, now or later', async () => {

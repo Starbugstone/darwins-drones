@@ -24,6 +24,7 @@ import { useDisplayPreferences } from './displayPreferences'
 import { useSession } from './session'
 import { useTabWarning } from './bot-ui/tabWarning'
 import type { StageRenderer } from './stage/stage'
+import { spareStages } from './workshop/stages'
 import mark from '../../arcade/art/mark.svg'
 
 const session = useSession()
@@ -38,6 +39,8 @@ const displayOpen = ref(false)
 const compact = useCompact()
 // The other layout has no such popover, so it couldn't say that it closed. The flight would stay silent.
 watch(compact, () => { displayOpen.value = false })
+// A device that needs 2D gets the memory of the kept stage at once.
+watch(use2d, on => spareStages(!on), { immediate: true })
 const { menu, open: sheetOpen, show, hide, clear, toggleMenu } = usePanel(compact)
 const saved = computed(() => saveLabel(session, guest.status, lang.value))
 const main = ref<HTMLElement>()

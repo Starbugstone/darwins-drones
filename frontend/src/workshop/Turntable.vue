@@ -7,7 +7,7 @@ import { soundWords } from '../sound/words'
 import { performer, reactionTo, type Outfit } from './performance'
 import type { WorkshopScene } from './scene'
 import { readSettings, saveSettings } from './settings'
-import { openStage } from './stages'
+import { dropStage, endStage, keepStage, openStage } from './stages'
 import { turntable, type View } from './turntable'
 import { createVoice } from './voice'
 
@@ -75,7 +75,7 @@ function tell(on?: boolean) {
   if (on !== told) emit('live', told = on)
 }
 
-/** Builds her stage while the player already uses the page. Until it's ready
+/** Brings her stage while the player already uses the page. Until it's ready
  * they see her flat portrait, or the picture of her that stayed. */
 async function start() {
   if (scene || making || props.use2d || !open || document.hidden) return
@@ -85,13 +85,14 @@ async function start() {
   let { outfit } = props
   const made = await openStage({ look: outfit, light, wanted }, stage => {
     if (!live.value) pip = performer(voice)
+    light = stage.light
     outfit = props.outfit
     stage.dress(outfit, false)
     const { clientWidth: width, clientHeight: height } = props.places.scene
     sized = ''
     size(width, height, false, stage)
   })
-  if (!wanted()) return made?.dispose()
+  if (!wanted()) return made && keepStage(made)
   if (!made) return stop(true)
   made.canvas.addEventListener('webglcontextlost', lost)
   scene = made
@@ -110,8 +111,8 @@ async function start() {
 }
 function lost({ target }: Event) { if (target === scene?.canvas) stop(true) }
 
-// While the player is on another page, only a picture of her stays. A phone
-// needs the memory for the flights, and allows few WebGL contexts at a time.
+// While the player is on another page, a picture of her stays in this one. A phone
+// needs the memory for the flights, so the kept stage is small.
 function leave() {
   // Without her simpler shaders her picture would freeze the page. She leaves once they are ready.
   if (open || !scene || changing === scene) return
@@ -124,7 +125,7 @@ function leave() {
   const old = scene
   scene = undefined
   host.value?.replaceChildren(picture)
-  old.dispose()
+  keepStage(old)
 }
 
 /** The flat portrait takes over. Her voice still answers each change. */
@@ -138,7 +139,8 @@ function stop(failed = false) {
   const old = scene
   scene = making = undefined
   flat(failed)
-  old?.dispose()
+  endStage(old)
+  dropStage()
 }
 
 function rest() {
@@ -216,6 +218,8 @@ async function lighten() {
   if (changing === slow) changing = undefined
   if (scene !== slow) return
   if (!open) return leave()
+  // Her cards may have left one here while this page was away.
+  dropStage()
   fit()
   wake()
 }

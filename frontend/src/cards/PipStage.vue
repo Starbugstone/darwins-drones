@@ -4,7 +4,7 @@ import type { Look } from '../guest'
 import { drawPortrait } from '../stage/pipPortrait'
 import { performer, type ActName } from '../workshop/performance'
 import type { WorkshopScene } from '../workshop/scene'
-import { openStage } from '../workshop/stages'
+import { endStage, keepStage, openStage } from '../workshop/stages'
 import { turntable } from '../workshop/turntable'
 import { createVoice } from '../workshop/voice'
 
@@ -37,15 +37,16 @@ async function start() {
   const made = await openStage({ look, light, wanted }, stage => {
     // What she did as a flat portrait is over.
     pip = performer(voice)
+    light = stage.light
     look = props.look
     stage.dress(look, false)
     sized = ''
     fit(stage)
   })
-  if (!wanted()) return made?.dispose()
+  if (!wanted()) return made && keepStage(made)
   making = undefined
   if (!made) return
-  made.canvas.addEventListener('webglcontextlost', () => { if (scene === made) stop() }, { signal: listening.signal })
+  made.canvas.addEventListener('webglcontextlost', () => { if (scene === made) endStage(stop()) }, { signal: listening.signal })
   scene = made
   if (look !== props.look) {
     scene.dress(props.look, false)
@@ -67,7 +68,7 @@ function stop() {
   frame = last = 0
   host.value?.replaceChildren()
   live.value = false
-  old?.dispose()
+  return old
 }
 function fit(on = scene) {
   const { clientWidth: width = 0, clientHeight: height = 0 } = host.value ?? {}, density = light ? 1 : Math.min(2, devicePixelRatio)
@@ -179,7 +180,7 @@ function drawFlat() {
 }
 watch([flat, () => props.look], drawFlat, { flush: 'post' })
 watch(() => props.look, look => { scene?.dress(look, animated.value); wake() })
-watch(() => props.use2d, use2d => { use2d ? stop() : void start() })
+watch(() => props.use2d, use2d => { use2d ? endStage(stop()) : void start() })
 watch(animated, wake)
 
 let sizes: ResizeObserver | undefined
@@ -199,7 +200,9 @@ onBeforeUnmount(() => {
   clearTimeout(turning)
   sizes?.disconnect()
   voice.hush()
-  stop()
+  // Her Workshop, or her cards the next time, get the same stage.
+  const old = stop()
+  if (old) keepStage(old)
   host.value = undefined
 })
 defineExpose({ react, watchOut, touch: () => pip.touch(), chime: () => voice.chime(0) })

@@ -226,6 +226,8 @@ async function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer, { look
     const { positions: at, along } = sculpture.find(piece => piece.joint === joint)!.parts.get('coat')!
     return { joint, spots: along.flatMap((w, i) => i % 17 ? [] : [new Vector4(at[3 * i], at[3 * i + 1], at[3 * i + 2], w)]) }
   })
+  // Her meshes have a copy of their own, and she may stay in memory for long.
+  sculpture.length = 0
   for (const { mesh } of assemble({ joint: 'body', parts: plinth() })) {
     mesh.castShadow = false
     base.add(mesh)
@@ -466,6 +468,7 @@ async function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer, { look
   shade.dispose()
   print.dispose()
 
+  let settled = Promise.resolve()
   return {
     canvas: renderer.domElement,
     dress, advance, pose, resize,
@@ -489,12 +492,24 @@ async function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer, { look
     },
     /** Drops the extras for a slow device. Her finishes need other shaders then.
      * Drawing before it resolves would freeze the page until they are there. */
-    async lighten() {
+    lighten() {
       renderer.shadowMap.enabled = false
       key.castShadow = false
       compiled.clear()
-      await compile(everything)
-      await pace.done()
+      return settled = compile(everything).then(pace.done)
+    },
+    /** True without the extras. */
+    get light() { return !key.castShadow },
+    /** Resolves once drawing no longer waits for the simpler shaders. */
+    ready: () => settled,
+    lost: () => gl.isContextLost(),
+    /** Keeps what took long to prepare, and gives back the memory of the picture
+     * and its shadows. The next resize and render bring them back. */
+    park() {
+      renderer.setPixelRatio(1)
+      renderer.setSize(1, 1, false)
+      key.shadow.map?.dispose()
+      key.shadow.map = null
     },
     dispose() {
       strip(scene)
