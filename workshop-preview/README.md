@@ -4,7 +4,7 @@ Open [index.html](index.html) directly after the companion portrait script is in
 
 ## Embed the editor
 
-Load `workshop.css`, then `portrait.js` and `workshop.js`. The host supplies the header, navigation and settings. Give the editor an empty element of its own.
+Load `workshop.css`, then [colours.js](colours.js), `portrait.js` and `workshop.js` in that order. The shared catalogue supplies the 16 starter paints and eight scarf colours for every body. The host supplies the header, navigation and settings. Give the editor an empty element of its own.
 
 ```js
 const ctx = { lang: 'en', reduced: false, large: false, store };
@@ -15,7 +15,7 @@ workshop.refresh();
 
 Keep the root mounted and toggle its `hidden` property when navigating. After changing language, text size, motion or profile storage preferences, call `refresh()`. It updates the existing controls and preserves the draft. Call `destroy()` when permanently removing the editor. A host with a sticky header can set `--dd-workshop-top` to the header height.
 
-The optional store exposes synchronous `read() → { alias, look, persistent }` and `saveLook(look) → { ok, persistent }`. An empty profile has `look: null`. The default look is `{ name: 'Pip', palette: 'sunrise', accessory: 'none', expression: 'smile' }`. Only a successful explicit save changes the undo point. The editor never writes storage directly.
+The optional store exposes synchronous `read() → { alias, look, persistent }` and `saveLook(look) → { ok, persistent }`. An empty profile has `look: null`. The default look is `{ name: 'Pip', palette: 'sunrise', accessory: 'none', expression: 'smile' }`. An omitted `scarf` or `badge` shows the Berry scarf or star pin. Only a successful explicit save changes the undo point. The editor never writes storage directly.
 
 If saving fails, the preview stays intact. Profile shows the on-device save options. If the store falls back to session mode, the player must choose **Apply look** to use the preview in that session. With a store, the status then says **Look kept in your profile**. Only the standalone page, which has no bot, says **Look applied**.
 
@@ -25,7 +25,7 @@ Starter looks need no host support. The game adds the rest through optional cont
 
 | Field | Use |
 | --- | --- |
-| `earned` | Accessories the server granted to this player. Only these join the four starter choices. The game's list is empty until a reward can be earned. |
+| `earned` | Accessories the server granted to this player. Only these join the six starter choices. The game's list is empty until a reward can be earned. |
 | `shownLook(look)` | Returns the look to draw. Without it, a rewarded or unknown value is drawn as the starter for its slot. The saved value stays as it is. |
 | `onLook(look, change)` | Called with the drawn look. `change` is `open`, `edit`, `undo` or `save`. Typing a name doesn't call it. |
 
@@ -55,4 +55,4 @@ The wildcard runs both the workshop and portrait tests in the assembled checkout
 - At 320 CSS pixels and 200% zoom, try enlarged French text, a long name and the compact preview. Check that **Annuler les modifications** fits and the nameplate leaves focused fields visible.
 - In the host, hide and show the root with a pending edit. Confirm the full-size portrait appears on return at the top. Change the locale while the name field has a selection. Confirm focus, selection and edits survive. Exercise session storage, persistent storage, a failed save of the default look and retry.
 
-Useful selectors include `[name="name"]`, radio groups named `palette`, `accessory` and `expression`, `[data-action="save-look"]`, `[data-action="undo-look"]`, and `data-testid` values `portrait`, `preview-name`, `description`, `count`, `status` and `scope`.
+Useful selectors include `[name="name"]`, radio groups named `palette`, `accessory`, `scarf`, `badge` and `expression`, `[data-action="save-look"]`, `[data-action="undo-look"]`, and `data-testid` values `portrait`, `preview-name`, `description`, `count`, `status` and `scope`.

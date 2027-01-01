@@ -10,7 +10,9 @@ export async function tryBodies(page, run, selected, shot) {
   const choose = id => picker.getByTestId('body-' + id)
   const pick = (slot, value) => page.locator(`input[name="${slot}"][value="${value}"]`)
   assert.equal(await choose('pip').getAttribute('aria-pressed'), 'true')
-  const outfit = { accessory: 'sprout', scarf: 'clover', badge: 'bolt', expression: 'grin' }
+  assert.equal(await page.locator('input[name=palette]').count(), 16)
+  assert.equal(await page.locator('input[name=scarf]').count(), 8)
+  const outfit = { palette: 'onyx', accessory: 'sprout', scarf: 'sky', badge: 'bolt', expression: 'grin' }
   for (const [slot, value] of Object.entries(outfit)) await pick(slot, value).check()
   const portraits = new Set()
   for (const [body, model, stat] of [['scout', 'Miso', 80], ['racer', 'Zip', 125], ['acrobat', 'Luma', 180], ['pip', 'Pip', 100]]) {
@@ -21,6 +23,8 @@ export async function tryBodies(page, run, selected, shot) {
     assert.equal(await picker.locator('button[aria-pressed=true]').count(), 1)
     assert.equal(await page.locator('.hub .who h1').innerText(), selected.name)
     for (const [slot, value] of Object.entries(outfit)) assert(await pick(slot, value).isChecked())
+    const details = await page.locator('.dw-appearance').textContent()
+    assert(details.includes('Onyx') && details.includes(run.fr ? 'Ciel' : 'Sky'), details)
     portraits.add(await page.locator('.dw-flat svg').evaluate(svg =>
       [...svg.querySelectorAll('path')].map(path => path.getAttribute('d')).join(' ')))
     if (body === 'acrobat') await shot(page, run, 'workshop-body')

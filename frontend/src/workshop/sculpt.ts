@@ -469,6 +469,10 @@ const scarves: Record<string, [Paint, Paint, Paint]> = {
   clover: [paint('satin', [[0, 0x134958], [.5, 0x069676], [1, 0x4defa6]]), paint('satin', 0x007e69), paint('satin', 0xceff89)],
   violet: [paint('satin', [[0, 0x441478], [.5, 0x8744ed], [1, 0xc28bff]]), paint('satin', 0x6527ae), paint('satin', 0xffc7ea)],
   honey: [paint('satin', [[0, 0xba4200], [.45, 0xff9a0a], [1, 0xffe235]]), paint('satin', 0xe8750d), paint('satin', 0xfffcd4)],
+  sky: [paint('satin', [[0, 0x14569a], [.5, 0x02b8e3], [1, 0x7effff]]), paint('satin', 0x007eae), paint('satin', 0xfaff8c)],
+  bubble: [paint('satin', [[0, 0xb53278], [.5, 0xff78bd], [1, 0xffccdc]]), paint('satin', 0xd74796), paint('satin', 0xfff0af)],
+  snow: [paint('satin', [[0, 0x867a9f], [.5, 0xfff1de], [1, 0xffffff]]), paint('satin', 0xbca7b4), paint('satin', 0xf79723)],
+  ink: [paint('satin', [[0, 0x0d0926], [.5, 0x29294a], [1, 0x595c90]]), paint('satin', 0x161530), paint('satin', 0xf174bc)],
 }
 
 // Miso's padded bumper is deeper than the collar. Tie the tails on the

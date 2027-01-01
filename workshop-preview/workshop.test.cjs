@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { runInNewContext } = require('node:vm');
+require('./colours.js');
 const { editor, choices, checkName, useBadge, optionScroll } = require('./workshop.js');
 
 const pip = { name: 'Pip', palette: 'sunrise', accessory: 'none', expression: 'smile' };
@@ -130,7 +131,7 @@ test('every option has a distinct description in each language', () => {
         }
       }
     }
-    assert.equal(descriptions.size, 1536);
+    assert.equal(descriptions.size, 16 * 6 * 4 * 8 * 4);
   }
 });
 

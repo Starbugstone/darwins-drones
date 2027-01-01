@@ -1,10 +1,11 @@
 (() => {
   'use strict';
 
+  const colours = globalThis.DDColours;
   const choices = {
-    palette: ['sunrise', 'lagoon', 'orchid', 'mint'],
+    palette: colours.palette,
     accessory: ['none', 'beret', 'bow', 'crown', 'sprout', 'daisy'],
-    scarf: ['raspberry', 'clover', 'violet', 'honey'],
+    scarf: colours.scarf,
     badge: ['star', 'heart', 'bolt', 'gem'],
     expression: ['smile', 'wink', 'wow', 'grin'],
   };
@@ -13,10 +14,10 @@
     en: {
       title: 'Workshop', preview: 'Preview', expand: 'See the full-size robot', name: 'Name', palette: 'Colour palette',
       accessory: 'Accessory', expression: 'Expression',
-      sunrise: 'Sunrise', lagoon: 'Lagoon', orchid: 'Orchid', mint: 'Mint',
+      ...colours.en,
       none: 'None', beret: 'Beret', bow: 'Bow', crown: 'Crown',
       sprout: 'Sprout', daisy: 'Daisy',
-      neckwear: 'Scarf', raspberry: 'Berry', clover: 'Clover', violet: 'Violet', honey: 'Honey',
+      neckwear: 'Scarf',
       badge: 'Scarf pin', star: 'Star', heart: 'Heart', bolt: 'Bolt', gem: 'Gem',
       smile: 'Smile', wink: 'Wink', wow: 'Surprise', grin: 'Grin',
       scarf: 'Blue striped scarf', goggles: 'Flight goggles', laurel: 'Laurel wreath',
@@ -35,10 +36,10 @@
     fr: {
       title: 'Atelier', preview: 'Aperçu', expand: 'Voir le robot en grand', name: 'Nom', palette: 'Palette de couleurs',
       accessory: 'Accessoire', expression: 'Expression',
-      sunrise: 'Aurore', lagoon: 'Lagon', orchid: 'Orchidée', mint: 'Menthe',
+      ...colours.fr,
       none: 'Aucun', beret: 'Béret', bow: 'Nœud', crown: 'Couronne',
       sprout: 'Pousse', daisy: 'Marguerite',
-      neckwear: 'Écharpe', raspberry: 'Framboise', clover: 'Trèfle', violet: 'Violette', honey: 'Miel',
+      neckwear: 'Écharpe',
       badge: 'Broche', star: 'Étoile', heart: 'Cœur', bolt: 'Éclair', gem: 'Diamant',
       smile: 'Sourire', wink: 'Clin d’œil', wow: 'Surprise', grin: 'Rire',
       scarf: 'Écharpe bleue rayée', goggles: 'Lunettes de vol', laurel: 'Couronne de laurier',
@@ -234,10 +235,13 @@
   });
 
   function artwork(group, value) {
-    if (group === 'palette') return `<span aria-hidden="true" class="dw-swatch dw-${value}"></span>`;
+    if (group === 'palette') {
+      const [light, , base, accent] = colours.paint(value).portrait;
+      return `<span aria-hidden="true" class="dw-swatch" style="--light:#${light};--base:#${base};--accent:#${accent}"></span>`;
+    }
     if (group === 'scarf') {
-      const colors = { raspberry: '#f63769', clover: '#22cf93', violet: '#ae7cff', honey: '#ffac28' };
-      return `<svg aria-hidden="true" class="dw-art" viewBox="0 0 64 42" stroke="#311954" stroke-width="2" fill="${colors[value]}">
+      const base = colours.cloth(value).flight[2].toString(16).padStart(6, '0');
+      return `<svg aria-hidden="true" class="dw-art" viewBox="0 0 64 42" stroke="#311954" stroke-width="2" fill="#${base}">
         <path d="M30 24Q47 27 51 18L60 35Q43 43 33 32Z"/><path d="M6 7Q28 19 54 7L56 22Q29 36 7 22Z"/>
         <path d="M11 12Q30 21 49 12M46 26l4 9m2-11 4 9" stroke="#fff6c4" stroke-width="2.5" fill="none"/></svg>`;
     }

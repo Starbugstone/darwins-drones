@@ -24,6 +24,7 @@ function fixture(t) {
     writeFileSync(join(root, path), text);
   }
   function panels() {
+    put('workshop-preview/colours.js', 'globalThis.DDColours = {};');
     put('workshop-preview/portrait.js', 'globalThis.DDLook = { url: "../arcade/art/pip.webp" };\r\n');
     put('workshop-preview/workshop.js', 'globalThis.DDWorkshop = {};');
     put('workshop-preview/workshop.css', '.dd-workshop { background: url(../arcade/art/grotto.svg); }');
@@ -44,7 +45,7 @@ test('absent panels fail with the required path and leave no partial HTML', t =>
   const { run, output } = fixture(t);
   const result = run(output);
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /Missing workshop-preview\/portrait\.js/);
+  assert.match(result.stderr, /Missing workshop-preview\/colours\.js/);
   assert.ok(!existsSync(output));
 });
 
@@ -94,7 +95,7 @@ test('the offline document is deterministic with all assets, notices and matchin
   const policy = html.match(/Content-Security-Policy" content="([^"]+)"/)[1];
   assert.match(policy, /default-src 'none'; base-uri 'none'; form-action 'none'; img-src data:; font-src data:/);
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
-  assert.equal(scripts.length, 5);
+  assert.equal(scripts.length, 6);
   const hashes = scripts.map(([, source]) => "'sha256-" + createHash('sha256').update(source).digest('base64') + "'");
   assert.equal(policy.split('script-src ')[1], hashes.join(' '));
 });

@@ -341,7 +341,7 @@ The hosted game starts in guest mode. The account test build includes a private 
 | Account rewards | None | Cosmetics granted by the server |
 | Monthly championship | No entry | Entry with a verified email, once it opens |
 
-The starter looks include everything a bot could wear before, so nobody loses a look. They are four colour schemes, three expressions, and four accessory choices, including none. Future ads or paid cosmetics never add looks for guests.
+All four bodies share 16 starter paints, eight scarf colours, four pins, four expressions and six headwear choices including none. Players can mix these freely. Earlier looks stay available. Future ads or paid cosmetics never add looks for guests.
 
 Encourage guests to register for private progress across devices and future championship access. Say plainly when either one isn't open yet.
 
@@ -354,7 +354,7 @@ Encourage guests to register for private progress across devices and future cham
 | **Blue striped scarf** | A flight milestone that the server runs and verifies | The milestone isn't defined. |
 | Championship cosmetics | Verified official results and a month's final standings. One cosmetic needs a finish. Another also needs a high place. | There are no official races. The cutoff for a high place isn't decided. |
 
-The Workshop shows these rewards as locked, and nothing can grant one yet. The red scarf Pip already wears belongs to every starter look.
+The Workshop shows these rewards as locked, and nothing can grant one yet. Pip's red Berry scarf and the other seven plain scarf colours are starter choices.
 
 - Grant a reward only to an eligible signed-in account, and only from the server. The server must have run and verified the flight itself.
 - Keep every reward locked until its own condition exists and an eligible account meets it. Add no demo or temporary unlock.
