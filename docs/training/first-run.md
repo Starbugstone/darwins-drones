@@ -57,8 +57,8 @@ Between levels, **Plan** and **Next level** ask the same questions. Each answer 
 
 | Question | What an answer sets |
 | --- | --- |
-| **Where?**, or **Where next?** for a trained bot | The [training course](levels.md): **First flight**, **Open chamber**, **Gentle turns**, **Fully random**, or [**Vertical caves**](levels.md#climb-through-vertical-caves) |
-| **How many screens long?**, or **How many rooms?** in vertical caves, for a trained bot | The [length](levels.md#choose-the-length). A lock marks each length that needs more generations. For a **Custom** cave this question is missing, because fewer screens would cut what you made. Change its length in the full plan. |
+| **Where?**, or **Where next?** for a trained bot | The [training course](levels.md): **First flight**, **Open chamber**, **Gentle turns**, **Fully random**, [**Vertical caves**](levels.md#climb-through-vertical-caves) or [**Build a cave**](levels.md#build-a-cave-with-room-cards) |
+| **How many screens long?**, or **How many rooms?** in vertical caves, for a trained bot | The [length](levels.md#choose-the-length). A lock marks each length that needs more generations. For a **Custom** cave this question is missing, because fewer screens would cut what you made. Change its length in the room builder or the full plan. |
 | **Pip’s cards**, or **Your cards** for a bot with another name | What earns and costs points. The two slots open [the card page](#give-pip-cards). |
 | **Training memories**, after training with cards | Choose up to two [earlier levels to keep practising](#keep-practising-an-earlier-level). |
 
