@@ -116,7 +116,7 @@ once. Free it on failure or cancellation too.
 | `practice.setVisible(count)` | Caps the count at the population and applies it at the next generation start. |
 | `practice.checkpoint()` | An opaque `Uint8Array` after any complete generation, including the last. |
 | `Practice.resume(bytes)` | A new instance at the saved boundary. A completed plan stays complete. |
-| `Practice.continueOn(bytes, configJson, seed)` | A new plan at generation zero with the saved ranks as parents and the previous winner as the early pilot. |
+| `Practice.continueOn(bytes, configJson, seed)` | A new plan at generation zero with the saved ranks as parents and the previous winner as the early pilot. The plan must use the saved body. |
 | `inspectChampion(bytes)` | JSON for the first ranked pilot of the saved generation and any earlier comparison winner. This module function creates no session. |
 | `measureChanges(bytes)` | JSON that compares the saved champion with the bot from before this plan in [16 fresh caves](../experiment/README.md#extra-rewards-v7). This module function creates no session. |
 | `replayChampion(bytes)` | JSON with the saved champion's test flight, what she sensed, and pilots of her generation. This module function creates no session. |

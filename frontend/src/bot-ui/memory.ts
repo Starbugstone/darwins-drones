@@ -1,6 +1,7 @@
 import type { BotMeta, BotSave } from '../bot-store'
 import type { Before, GuestLibrary } from '../bot-store/guest'
 import type { Config, Snapshot } from '../types'
+import type { Chassis } from './chassis'
 
 type Store = typeof import('../bot-store')
 export type Storage = Pick<Store, 'listBots' | 'loadBot' | 'saveBot'> & Partial<Pick<Store, 'guest'>> & { waitForSync?(): Promise<void> }
@@ -298,14 +299,14 @@ export function createMemory(storage: Storage, show: (view: MemoryView) => void)
 
   // Always recheck the slot before a worker can run, including old tabs
   // where another player has released the active bot in the meantime.
-  async function admit(id: string, name: string) {
+  async function admit(id: string, name: string, chassis: Chassis) {
     if (!guest || memoryOnly || busy || blocked || !initialized || catalogue.needsChoice) return false
     busy = true
     resetError = undefined
     publish()
     try {
       if (selected) await guest.check(selected.meta.id, selected.revision)
-      else catalogue = await guest.reserve(id, name, catalogue.version)
+      else catalogue = await guest.reserve(id, name, catalogue.version, chassis)
       return true
     } catch (error) {
       refused(error)

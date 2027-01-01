@@ -74,8 +74,7 @@ watch(() => config.value.population, population => {
 })
 
 const savedLook = ref(profile.read().look)
-const { look, matchesWorkshop, applyWorkshop } = useTrainingLook(session, savedLook, useAccess())
-const flightLook = computed(() => session.plan ? { ...look.value, chassis: session.plan.chassis } : look.value)
+const { look, flightLook, matchesWorkshop, applyWorkshop } = useTrainingLook(session, savedLook, useAccess())
 const portraitAlt = computed(() => portraitLabel(look.value, props.lang))
 const showRays = ref(false)
 const showTrail = ref(true)
@@ -105,6 +104,8 @@ const {
   comparing, comparison, sample, pending, latest, timeMs, secondaryTimeMs, duration, playing, speed, fps, toggle, seek, frozen, held,
   replayGeneration, earlierReplay, activitySnapshot, pendingReplayGeneration, loadLatestComparison, camera, timeline, endingAge,
 } = usePlayback(session, visible, toRef(props, 'reduced'), onScreen, compact.value)
+const showStage = computed(() => !!comparison.value || (visible.value > 0 && (!!sample.value || session.active || !session.plan)))
+const canChooseBody = computed(() => session.available && !session.bodyLocked && !comparison.value && !sample.value)
 useReplay().link({
   snapshot: activitySnapshot, timeMs: computed(() => comparison.value ? timeMs.value : 0), earlierReplay, generation: replayGeneration,
 })
@@ -320,6 +321,7 @@ const t = computed(() => props.lang === 'fr' ? {
   finishRate: 'Arrivées', locked: 'Plan en cours. Vous pourrez le modifier après l’arrêt.',
   outcome: { finished: 'Arrivé en', lost: 'À court de PV,', unfinished: 'Inachevé,' },
   group: 'Groupe', compare: 'Comparer', preview: 'Aperçu', test: 'Grotte inédite', generation: 'Gén.',
+  chooseBody: 'Choisir le châssis', bodyLock: 'Fixé dès l’entraînement',
   show: 'visibles sur', hidden: 'hors écran', awaiting: 'En attente d’un vol enregistré',
   waitingGroup: 'Les groupes de plusieurs pilotes apparaissent en fin de génération.',
   off: 'Affichage du groupe désactivé', explain: 'Tous les pilotes participent, même hors écran. Augmentez le nombre de pilotes visibles pour suivre un groupe.',
@@ -342,6 +344,7 @@ const t = computed(() => props.lang === 'fr' ? {
   finishRate: 'Finishes', locked: 'This plan is running. You can edit it after you stop.',
   outcome: { finished: 'Finished in', lost: 'Out of HP,', unfinished: 'Unfinished,' },
   group: 'Group', compare: 'Compare', preview: 'Preview', test: 'Unseen cave', generation: 'Gen',
+  chooseBody: 'Choose body', bodyLock: 'Training locks this choice',
   show: 'shown of', hidden: 'off screen', awaiting: 'Waiting for a recorded flight',
   waitingGroup: 'Groups of two or more appear at the end of a generation.',
   off: 'Group graphics off', explain: 'All pilots participate, even off screen. Increase visible pilots to watch a group.',
@@ -361,8 +364,12 @@ const t = computed(() => props.lang === 'fr' ? {
 <template>
   <div class="flightdeck" :class="{ compact, 'goes-on': compact && more }" :data-panel="shownPanel">
     <CardShapes />
-    <section class="cave flight" :aria-label="t.cave" :inert="covered">
-      <div v-if="comparison || (visible && (sample || session.active || !session.plan))" ref="scene" class="scene">
+    <section class="cave flight" :class="{ 'dark-view': !showStage }" :aria-label="t.cave" :inert="covered">
+      <RouterLink v-if="canChooseBody" to="/workshop" class="first-body" data-testid="preview-body">
+        <b>{{ t.chooseBody }} <span aria-hidden="true">→</span></b>
+        <small>{{ t.bodyLock }}</small>
+      </RouterLink>
+      <div v-if="showStage" ref="scene" class="scene">
         <Stage v-if="onScreen" :key="use2d ? '2d' : 'auto'" :use2d :compact @renderer="emit('renderer', $event)"
           v-model:camera="camera" :comparison :sample :visible="sample ? shown : visible"
           :time-ms :secondary-time-ms :lang :reduced :show-rays :show-trail :look="flightLook" :performance="lead" :inherited="session.origin > 0"
@@ -373,14 +380,14 @@ const t = computed(() => props.lang === 'fr' ? {
         </FlightPortrait>
         <div v-else-if="!lead" class="scene-label preview"><Icon name="cave" />{{ t.preview }}</div>
       </div>
-      <div v-else class="dark-view">
-        <Icon name="hidden" />
+      <template v-else>
+        <Icon v-if="!canChooseBody" name="hidden" />
         <strong>{{ visible ? t.noSample : t.off }}</strong>
         <p v-if="!visible">{{ t.explain }}</p>
         <span v-if="!visible && session.plan">0 {{ t.show }} {{ measuredPopulation }} · {{ measuredPopulation }} {{ t.hidden }}</span>
         <p v-if="!visible && (session.active || !session.plan)">{{ t.deferred }}</p>
         <p v-else-if="!session.snapshot?.comparison">{{ t.compareHint }}</p>
-      </div>
+      </template>
     </section>
 
     <section v-if="compact" ref="stripRoot" class="strip" :aria-label="t.strip" :inert="covered">
@@ -503,7 +510,7 @@ const t = computed(() => props.lang === 'fr' ? {
     <Sheet v-if="compact" low :open="panel === 'flight'" :title="t.options" :lang opener="open-flight" @close="hide">
       <SaveNotice :lang data-testid="sheet-save-notice" class="edge" @open-bot="openBot" />
       <FlightOptions v-model:comparing="comparing" v-model:camera="camera" v-model:speed="speed" v-model:trails="showTrail" v-model:rays="showRays"
-        :visible @update:visible="session.setVisible" :lang :reduced :name="look.name || 'Pip'" :sections :population="config.population" :comparable="!!session.snapshot?.comparison">
+        :visible @update:visible="session.setVisible" :lang :reduced :name="flightLook.name || 'Pip'" :sections :population="config.population" :comparable="!!session.snapshot?.comparison">
         <template #newest>
           <LatestReplay v-if="comparison" :lang :generation="pendingReplayGeneration" @load="loadLatestComparison" />
           <LatestReplay v-else-if="sample" group :lang :generation="pending ? session.sample?.generation : undefined" @load="latest" />
@@ -579,7 +586,7 @@ const t = computed(() => props.lang === 'fr' ? {
   grid-template: 'cave panel' minmax(256px, 1fr) 'strip panel' auto 'notice notice' auto 'dock dock' auto / minmax(0, 1fr) auto;
   height: calc(100dvh - var(--mast)); min-height: 30rem;
 }
-.cave { grid-area: cave; container: flight / inline-size; min-width: 0; min-height: 0; background: #071027; }
+.cave { position: relative; grid-area: cave; container: flight / inline-size; min-width: 0; min-height: 0; background: #071027; }
 .scene { position: relative; isolation: isolate; width: 100%; height: 100%; overflow: hidden; }
 @supports (overflow: clip) { .scene { overflow: clip; } }
 /* The stage is at least 270 px high unless told otherwise. A shorter cave would cut off the floor. */
@@ -589,10 +596,22 @@ const t = computed(() => props.lang === 'fr' ? {
   border-radius: .5em; background: #051329e6; color: #effbff; font-weight: 800; font-size: .84rem;
 }
 .preview svg { color: var(--cyan); }
+.first-body {
+  position: absolute; z-index: 1; inset: 1rem 1rem auto auto; display: grid; gap: .15em; padding: .5em .9em;
+  border: 1px solid #477ca1; border-radius: .65rem; background: #051329ed; text-align: center;
+  color: var(--cyan); font-size: .9rem; line-height: 1.25; text-decoration: none;
+}
+.first-body small { color: var(--muted); }
+.first-body:hover { border-color: var(--cyan); background: #142c4d; }
+@container flight (max-width: 21rem) {
+  .first-body + .scene .preview { display: none; }
+}
 .dark-view {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; gap: .7rem; padding: 1.25rem;
+  display: flex; flex-direction: column; align-items: center; justify-content: safe center; overflow: auto; gap: .7rem; padding: 1.25rem;
   text-align: center; background: radial-gradient(ellipse at 50% 30%, #193555, #081630);
 }
+.dark-view .first-body { position: static; }
+.dark-view:has(.first-body) { padding: .65rem; gap: .45rem; }
 .dark-view > svg { font-size: 2rem; color: var(--cyan); }
 .dark-view strong { font: italic 900 1.45rem var(--display); }
 .dark-view p { margin: 0; font-size: .9rem; color: var(--muted); max-width: 50ch; }

@@ -55,9 +55,27 @@ async function openLink(page, action) {
 }
 
 const saved = page => page.locator('[data-testid=bot-status][data-state=saved]').waitFor({ state: 'attached' })
-async function train(page) {
+async function checkBody(page, body) {
+  await page.getByTestId('edit-look').press('Enter')
+  const picker = page.getByTestId('body-picker')
+  await picker.waitFor()
+  assert.equal(await picker.locator('button:disabled').count(), 4)
+  assert.equal(await picker.getByTestId('body-' + body).getAttribute('aria-pressed'), 'true')
+  assert.match(await page.getByTestId('body-hint').innerText(), /free garage slot.*delete this bot and its brain/)
+  assert(await page.locator('input[name=scarf]').first().isEnabled())
+  await page.goto(profile)
+}
+
+async function train(page, name, body) {
   await button(page, '+ New bot').click()
-  await page.getByTestId('bot-name').fill('Voyager')
+  await page.getByTestId('bot-name').fill(name)
+  await page.getByTestId('choose-body').press('Enter')
+  const picker = page.getByTestId('body-picker')
+  await picker.waitFor()
+  assert.equal(await picker.locator('button:enabled').count(), 4)
+  assert.equal(await picker.getByTestId('body-pip').getAttribute('aria-pressed'), 'true')
+  await picker.getByTestId('body-' + body).press('Enter')
+  await page.getByTestId('back-to-training').press('Enter')
   await panel(page, 'plan')
   await page.getByRole('spinbutton', { name: 'Pilots per generation' }).fill('16')
   const length = page.getByRole('spinbutton', { name: 'Generations' })
@@ -67,7 +85,28 @@ async function train(page) {
   await page.getByRole('button', { name: 'Start training', exact: true }).click()
   await page.getByRole('heading', { name: 'Training complete', exact: true }).waitFor()
   await saved(page)
-  await page.goto(profile)
+  await panel(page, 'bot')
+  await checkBody(page, body)
+}
+
+// Fill all five places, including two independent bots with the same model.
+// Reopening the first one must never inherit the last one's draft or brain.
+async function fiveSlots(page) {
+  const extras = [['Scout', 'scout'], ['Comet', 'acrobat'], ['Star', 'pip'], ['Rover', 'scout']]
+  for (const [name, body] of extras) await train(page, name, body)
+  await page.getByText('5 / 5 slots used', { exact: true }).waitFor()
+  assert.equal(await button(page, '+ New bot').count(), 0)
+  const row = name => page.locator('.accounts li').filter({ has: page.getByText(name, { exact: true }) })
+  await row('Pioneer').getByRole('button', { name: 'Train' }).click()
+  await saved(page)
+  await checkBody(page, 'racer')
+  for (const [name] of extras) {
+    page.once('dialog', dialog => dialog.accept())
+    await row(name).getByRole('button', { name: 'Delete bot…' }).click()
+    await row(name).waitFor({ state: 'hidden' })
+  }
+  await page.getByText('1 / 5 slots used', { exact: true }).waitFor()
+  assert(await button(page, '+ New bot').isEnabled())
 }
 
 async function exported(page) {
@@ -84,6 +123,7 @@ async function exported(page) {
   const { meta } = JSON.parse(bytes.subarray(0, split))
   assert.equal(meta.generation, 2)
   assert.equal(meta.config.population, 16)
+  assert.equal(meta.config.chassis, 'racer')
   assert.equal(bytes.subarray(split + 1, split + 5).toString(), 'PIPS')
   return bytes.subarray(split + 1)
 }
@@ -117,7 +157,7 @@ try {
     await button(page, 'Remove nickname…').waitFor()
   }
   await button(page, 'Refresh').click()
-  await train(page)
+  await train(page, 'Voyager', 'racer')
   const brain = await exported(page)
   await button(page, 'Sign out').click()
   await button(page, 'Sign in').waitFor()
@@ -130,6 +170,7 @@ try {
   await button(page, 'Train').click()
   await saved(page)
   assert.equal(await page.getByTestId('bot-total').locator('b').textContent(), '2')
+  await checkBody(page, 'racer')
   await page.goto(site + '/#/bot')
   await page.locator('[data-testid=network-identity][data-storage=garage]').waitFor()
   await page.goto(profile)
@@ -140,6 +181,7 @@ try {
   await saved(page)
   await page.goto(profile)
   await page.locator('.accounts li').getByText('Pioneer', { exact: true }).waitFor()
+  await fiveSlots(page)
   assert.equal(brain.compare(await exported(page)), 0, 'Renaming changed the engine checkpoint')
   page.once('dialog', dialog => dialog.dismiss())
   await button(page, 'Delete bot…').click()
@@ -172,7 +214,7 @@ try {
   assert.match(await phone.locator('.accounts details').innerText(), /cerveaux/)
   assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 320)
   assert.deepEqual(errors, [])
-  console.log('Confirmed, trained, opened the network in a fresh browser, renamed, verified all ' + brain.length +
+  console.log('Confirmed, trained five bots with locked bodies, opened the network in a fresh browser, renamed, verified all ' + brain.length +
     ' checkpoint bytes, released the bot, reset the password and deleted the account.')
 } finally {
   await browser.close()

@@ -23,9 +23,12 @@ The bot keeps its ID, levels, and progress. **Name** in the **Workshop** belongs
 
 ### Change the flight body
 
-Open **Workshop** and choose **Pip**, **Miso**, **Zip** or **Luma** under **Flight body**. This changes which [body](README.md#look-at-pip-in-the-workshop) flies your next level. A new bot starts as Pip and takes the suggested name until you give it your own. The first checkpoint saves the body. An existing bot keeps its name, ID, outfit, pilots, history and unlocked courses when you switch.
+Select **Choose body** in the training preview to open **Workshop**. Choose **Pip**, **Miso**, **Zip** or **Luma** under **Flight body**. A new bot starts as Pip and takes the suggested name until you give it your own. Compare the [four bodies](README.md#look-at-pip-in-the-workshop) before starting.
 
-If training is running or paused, finish the level or select **Stop** before switching. **Resume this level** always uses the body that started it. **Next level** brings the pilots over to the selected body, where they can learn how its jets respond. You still have one guest bot. You can change bodies as often as you like.
+Starting training locks the body. If you stop before the first checkpoint, the bot has no brain to keep and you can choose again. If you reload at that point, the browser remembers the name and body you last started training. Once the bot has a brain, **Stop**, **Resume this level**, **Next level** and reloading all keep the same body. You can still change its name and outfit.
+
+- **Guest.** To train a different body, [erase your bot and its brain](#start-fresh-with-a-blank-brain). Once you confirm, **Choose body** returns in the **Bot** panel.
+- **Private garage.** Each of the five slots keeps a separate bot. Choose **New bot** in **Profile** to use a free slot. To reuse an occupied slot, select **Delete bot…** and confirm. Only that bot, its brain and its history are erased.
 
 ### Change its look
 
@@ -242,7 +245,7 @@ If you close the tab during a save, the browser keeps either the whole new save 
 
 The game stores bot details and checkpoint bytes separately in version 2 of its IndexedDB database. A digest links the bytes to the bot ID, revision, update time, size, plan, seed, progress, and history. The digest excludes the name, look, and visible count in the bot details. Version 1 entries lack the digest. They stay in the browser but can't load or accept new writes.
 
-The checkpoint records which body flew the level. The Workshop choice can already be different. The browser [keeps the recorded body beside the plan](../../frontend/src/bot-store/metadata.ts) so an older game can still read the plan and explain why it can't fly that body. Opening the save in the newer game restores the recorded body even if an older game dropped the label during a rename.
+The checkpoint records which body flew the level. If an earlier game let you pick another body without training it, your bot keeps the body from its last checkpoint and the outfit you applied. The browser [keeps the recorded body beside the plan](../../frontend/src/bot-store/metadata.ts) so an older game can still read the plan and explain why it can't fly that body. Opening the save restores the recorded body even if an older game dropped the label during a rename.
 
 The engine checks the binary checkpoint separately on resume and continuation. It requires the `PIPS` version 5 format and the matching game build, `dd-experiment@0.1.0`. The engine also checks the network dimensions, parameter count, record lengths, checksum, and pilot values.
 

@@ -31,7 +31,7 @@ Select your bot's name in the header for its own pages: **Workshop**, **Brain**,
 
 A phone shows the cave, the timeline, and what you can do next. The rest is one tap away. A small window on a computer looks the same.
 
-On a first visit, Pip waves above the training course and one button, **Teach Pip to fly**. It starts training at once. To choose a cave or cards first, select **Change** beside the course.
+On a first visit, Pip waves above the training course. **Teach Pip to fly** starts training at once. To train Miso, Zip or Luma, select [**Choose body**](bot-memory.md#change-the-flight-body) in the preview first. The brain stays with the body you train. To choose a cave or cards first, select **Change** beside the course.
 
 | Where to tap | What you find there |
 | --- | --- |

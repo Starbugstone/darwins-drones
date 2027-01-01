@@ -1,10 +1,10 @@
 # Workshop and profile
 
-Workshop selects the body for the next level. Pip starts as the default. Miso, Zip and Luma have different thrust, response and impact costs. Clothing, colours and the nickname in Profile have no effect on flight.
+In Workshop a new bot can choose a body before training. Pip starts as the default. Miso, Zip and Luma have different thrust, response and impact costs. A trained brain keeps its body across levels. Clothing, colours and the nickname in Profile have no effect on flight.
 
 ## Sub-features
 
-- The Flight body selector changes the chassis of the current bot.
+- The training preview offers **Choose body** before the first flight and warns that training locks the choice. A trained brain keeps its body.
 - `look-edit` edits and applies a look.
 - `look-turn` shows the selected bot in 3D. Each bot turns, idles, looks at the cursor and reacts to changes.
 - `look-rewards` lists the rewards. A locked one can only be previewed.
@@ -25,7 +25,7 @@ Workshop selects the body for the next level. Pip starts as the default. Miso, Z
 
 Preconditions: the baseline.
 
-- **Choose a body.** The desktop, phone and fallback drives cycle all four bodies with the same outfit. They check the stats, four distinct portraits and that the stored brain stays intact. For a live check, start training Zip, stop after a save, then select Miso. Resume should keep Zip and the next level should fly Miso, using the same bot and brain. The choice is locked during training.
+- **Choose a body.** The desktop, phone and fallback drives cycle all four bodies after the previous bot is erased. They check the stats, four distinct portraits and that the selector locks once the bot trains. The memory drive trains Zip. For a manual check, stop after a save and reload. All four body choices must stay disabled. Resume and the next level must both fly Zip. Cancel an erase and check that Zip stays locked. Confirm in a disposable guest profile and pick Miso for the new bot. In the account build, another free slot can train Miso while Zip keeps its brain.
 - **Edit a look and nickname.** Run `"$G" offline "$RUN" desktop`, `mobile` or `fallback`. Each drive counts 16 paints and eight scarf colours and tries Onyx and Sky on all four bodies. Each applies the look `Nova` and the nickname `Orion` and checks both headings. The English drives use `Lagoon` with `Sky`. The French phone drive uses `Cerise` with `Bulle`.
 - **Use the look.** The same drive returns to `Training` and chooses `Use workshop look` in the `Bot` panel. The portrait changes. The bot keeps its name, ID, scores and open recording.
 - **Reach every view.** `"$G" offline "$RUN" desktop` and `mobile` press all six views in eight window sizes and check that `Back to training` leaves each button in reach. The desktop drive reads English and the phone drive French. At 320 by 640, all three Workshop drives check that the robot stays visible beside the name as the stage scrolls away. Tap the strip to see the full-size robot again. After a layout change, open the `workshop-*` pictures too.

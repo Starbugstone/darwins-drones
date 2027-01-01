@@ -75,9 +75,9 @@ export function observeRoutes(offsets) {
       }, { capture: true, once: true })
     }
     if (typeof request?.configJson === 'string') {
-      const { style, route, sections, population, preset, weights, extras } = JSON.parse(request.configJson)
+      const { style, route, sections, population, preset, weights, extras, chassis } = JSON.parse(request.configJson)
       const recording = {
-        plan: { style, route, sections, preset, weights, extras }, trainingSeed: request.seed, population,
+        plan: { style, route, sections, preset, weights, extras, chassis }, trainingSeed: request.seed, population,
         mode: request.memory?.mode, fromGeneration: request.memory?.generation ?? 0,
         groups: [], comparisons: [], saveSizes: {},
       }

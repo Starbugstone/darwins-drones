@@ -33,7 +33,9 @@ Copy [the example](../../.env.example) to `frontend/.env` and edit the copy. All
 
 ## What is saved
 
-Sign-in opens the garage in Profile. **New bot** starts a separate training session. The first complete generation fills a slot. To open another, finish or stop training, wait for **Saved in garage**, then choose **Train** in Profile. Use **Bot** to rename a bot or resume a level. The Workshop's draft stays on this device. The look worn by a private bot travels with its save. A guest bot never moves into the garage.
+Sign-in opens the garage in Profile. **New bot** starts a separate training session. Pick its body before training. The first complete generation fills a slot. That bot keeps the same body and brain, including on another device. To train a different body, use **New bot** in a free slot. To reuse an occupied slot, choose **Delete bot…** and confirm the loss of that bot, its brain and history.
+
+To open another existing bot, finish or stop training, wait for **Saved in garage**, then choose **Train** in Profile. Use **Bot** to rename a bot or resume a level. The Workshop's draft stays on this device. The look worn by a private bot travels with its save. A guest bot never moves into the garage.
 
 The account build keeps the latest complete generation in the open tab, uploads the first one, then syncs at five-minute intervals during training and when training pauses or stops. Until the server confirms the save, closing the tab can lose recent progress. A failed transfer preserves the last complete server copy. Retry from **Bot**. A conflicting device cannot silently overwrite it. **Refresh** in Profile reads the current garage. Discarding an unsaved change requires confirmation.
 

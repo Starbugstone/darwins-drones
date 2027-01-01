@@ -1,6 +1,7 @@
 import { incompatible, read, transaction, tryRead } from './database'
 import type { BotMeta, BotSave } from './index'
-import { publicMeta, type StoredMeta } from './metadata'
+import { bodyOf, type Chassis } from '../bot-ui/chassis'
+import { publicMeta, recordedBody, type StoredMeta } from './metadata'
 
 const stores = ['checkpoints', 'bots', 'levels']
 // The v2 checkpoint store has out-of-line keys. Earlier clients use only
@@ -20,11 +21,15 @@ export function markOccupied(tx: IDBTransaction, id: string) {
   setMarker(tx, { state: 'occupied', id })
 }
 
+// Older drafts saved only a name and ID. This is a reminder of the last
+// choice, never a constraint on which tab can save its first checkpoint.
+type Draft = { id: string; name: string; chassis?: Chassis }
+
 // An absent marker is a pre-limit database. An explicit vacancy after a
 // release must survive reload, even with exactly one archived bot remaining.
 type Marker =
   | { state: 'empty'; version: string; before?: string }
-  | { state: 'draft'; id: string; name: string; before?: string }
+  | ({ state: 'draft'; before?: string } & Draft)
   | { state: 'occupied'; id: string }
 
 // Every save starts with "PIPS" and its format. Format 3 came with Pip's four jets, format 4 with her
@@ -42,7 +47,7 @@ export type Before = Omit<BotMeta, 'config'> & Partial<Pick<BotMeta, 'config'>>
 export interface GuestLibrary {
   version: string
   active?: BotMeta
-  draft?: { id: string; name: string }
+  draft?: Draft
   choices: BotMeta[]
   needsChoice: boolean
   /** Bots that can't fly any more. They stay stored, and are never offered. */
@@ -89,8 +94,11 @@ async function inspect(tx: IDBTransaction): Promise<GuestLibrary> {
   for (const bot of bots) {
     const request = tx.objectStore('checkpoints').get(bot.id)
     // Only the bot in the slot has to be readable. Another one stays on offer, and choosing it says what is wrong.
-    const bytes = slot?.state === 'occupied' && slot.id === bot.id ? read(request) : tryRead(request)
-    if (retired(await bytes)) old.add(bot)
+    const bytes = await (slot?.state === 'occupied' && slot.id === bot.id ? read(request) : tryRead(request))
+    if (retired(bytes)) old.add(bot)
+    // A legacy chooser draws its portraits before the chosen save is opened.
+    const body = bytes instanceof Uint8Array && recordedBody(bytes)
+    if (body && !bot.config?.chassis) bot.config = { ...bot.config, chassis: body }
   }
   const able = bots.filter(bot => !old.has(bot))
   const active = slot?.state === 'occupied' ? able.find(bot => bot.id === slot.id)
@@ -102,7 +110,9 @@ async function inspect(tx: IDBTransaction): Promise<GuestLibrary> {
     : !able.length ? bots[0]?.id : undefined
   return {
     active, version: slot ? (slot.state === 'empty' ? slot.version : slot.id) : '',
-    draft: slot?.state === 'draft' ? { id: slot.id, name: slot.name } : undefined,
+    draft: slot?.state === 'draft' ? {
+      id: slot.id, name: slot.name, ...slot.chassis !== undefined && { chassis: bodyOf(slot.chassis) },
+    } : undefined,
     choices: able.filter(bot => bot !== active),
     needsChoice: !slot && able.length > 1,
     retired: [...old], before: [...old].find(bot => bot.id === last),
@@ -166,16 +176,16 @@ export function createGuestAccess(loadBot: (id: string) => Promise<BotSave | und
     // Reserve the identity before the first worker starts. If it never
     // checkpoints, another visit can reuse that same draft or recover an
     // archive. A reservation is never mistaken for a saved population.
-    reserve(id: string, name: string, version: string) {
+    reserve(id: string, name: string, version: string, chassis: Chassis = 'pip') {
       return transaction(stores, 'readwrite', async tx => {
         const state = await inspect(tx)
         checkVersion(state, version)
         if (state.needsChoice || (state.draft && state.draft.id !== id) ||
             state.choices.some(item => item.id === id)) conflict()
         if (!validKey(id) || !validKey(name)) throw incompatible()
-        // Without a value there is no such field, exactly as in earlier games.
-        setMarker(tx, { state: 'draft', id, name, ...state.before && { before: state.before.id } })
-        return { ...state, version: id, draft: { id, name } }
+        const draft = { id, name, chassis }
+        setMarker(tx, { state: 'draft', ...draft, ...state.before && { before: state.before.id } })
+        return { ...state, version: id, draft }
       })
     },
 

@@ -45,6 +45,14 @@ const t = computed(() => props.lang === 'fr' ? {
 })
 const replay = useReplay()
 const meta = computed(() => session.memory.selected)
+const bodyHint = computed(() => {
+  if (session.active) return 'training'
+  if (guest.status === 'checking' || session.memory.status === 'loading') return 'loading'
+  if (guest.status === 'blocked' || session.incompatibleSave || session.memory.status === 'failed' || session.memory.issue) return 'blocked'
+  if (!session.name) return 'nameless'
+  if (!meta.value) return 'choose'
+  return session.accountSlot ? 'garage' : 'guest'
+})
 const saved = computed(() => saveLabel(session, guest.status, props.lang))
 // A save that did not open has no name to show, unless the store could read it.
 const title = computed(() => meta.value?.name ?? session.guestSlot?.incompatible?.name
@@ -132,8 +140,8 @@ onDeactivated(() => { active.value = false })
       <Workshop v-if="tab === 'workshop'" ref="workshop" :lang :large :reduced :use2d :bot="meta?.id" :chassis="wearing.chassis" @live="live = $event" @saved="savedLook = profile.read().look">
         <TrainingBar :lang class="corner" />
         <template #roster>
-          <ChassisPicker :lang :selected="bodyOf(wearing.chassis)" :disabled="!session.available || session.active"
-            :active="session.active" :saved="meta && bodyOf(meta.config?.chassis)" :resumable="!!meta && !meta.done" @choose="session.chooseChassis" />
+          <ChassisPicker :lang :selected="bodyOf(wearing.chassis)" :disabled="!session.available"
+            :locked="session.bodyLocked" :guidance="bodyHint" @choose="session.chooseChassis" />
         </template>
         <template #wearing>
           <template v-if="next && dressable && nameless">{{ t.unnamed }}</template>

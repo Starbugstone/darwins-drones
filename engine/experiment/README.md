@@ -564,8 +564,9 @@ variety in the first generation of the new plan.
 Both loaders check the whole [PIPS v5 container](src/checkpoint.rs).
 Motion 7 saves omit `chassis`, keeping Pip's bytes intact. Motion 8 requires
 a known [flight body](#flight-bodies) other than Pip. Older games reject
-these rules. Resume keeps the original body. A new level may choose another
-body while carrying over the same population.
+these rules. Resume keeps the original body. `continue_on` rejects a plan
+whose body differs from the saved one, even when both use motion 8.
+Omitting `chassis` still means Pip. A different body needs a new population.
 A plan with [extra rewards](#extra-rewards-v7) or a
 `time` multiplier above 3 writes rewards 7, every other plan rewards 6. The
 brains are the same, so a bot can change between the two with each new plan. A
