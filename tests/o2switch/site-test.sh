@@ -96,6 +96,10 @@ if [[ "$target" == preprod ]]; then
   if ((${#server[@]})); then
     mkdir "$work/expected/server"
     tar -xf "${server[0]}" -C "$work/expected/server"
+    # An official flight has to be the same as in the browser, so the server must fly with the game's own engine. The page
+    # holds that as text.
+    grep -ohE 'application/wasm;base64,[A-Za-z0-9+/=]+' "$work/expected/public/assets/"*.js | sort -u | cut -d , -f 2 | base64 -d \
+      | cmp - "$work/expected/server/engine/dd_web_bg.wasm" || fail "the server's engine isn't the game's"
     server_tree=$(tree_of server)
     # Both parts bring an .htaccess, and the release takes the server's.
     cp "$work/expected/server/public/"{.htaccess,index.php} "$work/expected/public/"

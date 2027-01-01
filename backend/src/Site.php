@@ -20,6 +20,8 @@ final class Site
     public readonly string $name;
     /** For what has to outlive a release, such as sessions and the counts of the limits. */
     public readonly string $shared;
+    /** Where each race has a folder with its secret cave. Nothing on the web leads there, and no release touches it. */
+    public readonly string $races;
     /** Where the site is on the web, or null if the folder is none of the above. */
     public readonly ?string $address;
 
@@ -29,6 +31,7 @@ final class Site
         $onHost = preg_match('~/([\w.-]+)/(?:releases|builds)/[^/]+$~D', $project, $folders);
         $this->name = $onHost ? $folders[1] : 'local';
         $this->shared = $onHost ? \dirname($project, 2).'/shared/server' : $project.'/var/share';
+        $this->races = $onHost ? \dirname($project, 2).'/shared/challenge' : $project.'/var/share/challenge';
         $this->address = self::ADDRESSES[$this->name] ?? null;
     }
 }

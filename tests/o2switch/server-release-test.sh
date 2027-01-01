@@ -99,7 +99,7 @@ publish "$sha" '' "$work/changed.tar" "$(hash_of "$work/changed.tar")" > /dev/nu
 [[ "$(deployed ':server/vendor')" == "$(git -C "$origin" rev-parse "$server:vendor")" ]] || fail 'the packages have not changed'
 echo "A night with one changed file of the server adds $(added "$before" deploy-preprod) bytes."
 
-for fault in link settings hidden package tests developer secret url unnamed elsewhere missing executable; do
+for fault in link settings hidden package tests developer secret url unnamed elsewhere missing engine digest cave executable; do
   bad="$work/unpacked" undo=
   case "$fault" in
     link) ln -s /etc/passwd "$bad/src/link"; undo="$bad/src/link" reason='Unexpected entry' ;;
@@ -113,6 +113,9 @@ for fault in link settings hidden package tests developer secret url unnamed els
     unnamed) echo 'marmalade' >> "$bad/.env"; reason='a line without a name' ;;
     elsewhere) touch "$bad/config/settings.env"; undo="$bad/config/settings.env" reason='settings file' ;;
     missing) mv "$bad/public/index.php" "$work/index.php"; reason='public/index.php is missing' ;;
+    engine) mv "$bad/engine/dd_web_bg.wasm" "$work/engine"; reason='engine/dd_web_bg.wasm is missing' ;;
+    digest) mv "$bad/engine/practice.txt" "$work/practice.txt"; : > "$bad/engine/practice.txt"; reason='engine/practice.txt has no digest' ;;
+    cave) touch "$bad/engine/cave.json"; undo="$bad/engine/cave.json" reason='Unexpected name' ;; # It belongs to one race, on the host.
     executable) chmod +x "$bad/bin/console"; reason='Unexpected entry' ;;
   esac
   repack bad
@@ -122,6 +125,8 @@ for fault in link settings hidden package tests developer secret url unnamed els
   case "$fault" in
     secret|url|unnamed) cp "$work/env" "$bad/.env" ;;
     missing) mv "$work/index.php" "$bad/public/index.php" ;;
+    engine) mv "$work/engine" "$bad/engine/dd_web_bg.wasm" ;;
+    digest) mv "$work/practice.txt" "$bad/engine/practice.txt" ;;
     executable) chmod -x "$bad/bin/console" ;;
     *) rm -r "$undo" ;;
   esac

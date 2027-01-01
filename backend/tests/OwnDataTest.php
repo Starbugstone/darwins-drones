@@ -52,6 +52,7 @@ final class OwnDataTest extends EmailTestCase
         'waiting_email.refusals' => 'The same.',
         'waiting_email.unfinished' => 'The same.',
         'attempt.id' => 'It only tells two attempts apart.',
+        'attempt.starts' => 'How often the server had to start this flight. It says something about the server, not about the player.',
         'attempt.reached' => 'It would tell where the walls of the secret cave are. The rules of the challenge keep it on the server.',
         'attempt.recording' => 'It shows the secret cave. After the race, the game shows this flight itself.',
     ];
@@ -198,7 +199,7 @@ final class OwnDataTest extends EmailTestCase
         $player = self::withSomethingEverywhere();
         $export = $player->export();
         self::assertSame(200, $export->status, $export->body);
-        [$saved, $failed, $waiting, $refused] = $export->data['attempts'];
+        [$saved, $failed, $waiting, $refused, $crashed] = $export->data['attempts'];
         self::assertSame(self::BRAIN_BYTES, \strlen($brain = base64_decode($saved['brain'], true)));
         self::assertSame([
             'raceOpensAt' => '2027-01-01T00:00:00Z', 'sentAt' => '2027-01-10T03:04:05Z', 'drone' => 'pip', 'brain' => base64_encode($brain), 'fingerprint' => hash('sha256', "pip\0$brain"), 'state' => 'saved',
@@ -206,7 +207,7 @@ final class OwnDataTest extends EmailTestCase
         ], $saved);
         self::assertSame(['not_saved', null, 'destroyed', null, 0, [['time' => 0, 'hp' => 91]], 'worse'], [$failed['state'], $failed['brain'], $failed['outcome'], $failed['time'], $failed['hp'], $failed['gates'], $failed['verdict']]);
         self::assertSame(['raceOpensAt', 'sentAt', 'drone', 'brain', 'fingerprint', 'state'], array_keys($waiting));
-        self::assertSame(['could_not_fly', null], [$refused['state'], $refused['brain']]);
+        self::assertSame(['could_not_fly', null, 'crashed', null], [$refused['state'], $refused['brain'], $crashed['state'], $crashed['brain']]);
         self::assertStringNotContainsString('7654321', $export->body);
     }
 
@@ -555,16 +556,17 @@ final class OwnDataTest extends EmailTestCase
         self::sql("UPDATE sign_up SET created_at = '2027-01-04 03:04:05' WHERE email = '$player->email'");
         self::sql("UPDATE waiting_email SET created_at = '2027-01-05 03:04:05' + INTERVAL FIND_IN_SET(kind, 'new_password,password_changed,sign_up') DAY WHERE recipient = '$player->email'");
 
-        // No request can send a brain yet. A finish has a time, a failed flight has a distance, one hasn't flown yet, and one never will.
+        // No request can send a brain yet. A finish has a time, a failed flight has a distance, one hasn't flown yet, and two never will.
         self::database()->exec("INSERT INTO own_data.race SELECT UNHEX(REPLACE(UUID(), '-', '')), '2027-01-01', '2027-02-01', 'usual' WHERE NOT EXISTS (SELECT 1 FROM own_data.race)");
         foreach ([
             ['2027-01-10 03:04:05', 'saved', "'finished', 82, '[[8392,100],[17992,82]]', 26100, NULL, 'first', 'the flight'"],
             ['2027-01-11 03:04:05', 'not_saved', "'destroyed', 0, '[[92,91]]', NULL, 7654321, 'worse', NULL"],
             ['2027-01-12 03:04:05', 'waiting', 'NULL, NULL, NULL, NULL, NULL, NULL, NULL'],
             ['2027-01-13 03:04:05', 'could_not_fly', 'NULL, NULL, NULL, NULL, NULL, NULL, NULL'],
+            ['2027-01-14 03:04:05', 'crashed', 'NULL, NULL, NULL, NULL, NULL, NULL, NULL'],
         ] as [$sent, $state, $flight]) {
             $brain = random_bytes(self::BRAIN_BYTES);
-            self::sql("INSERT INTO attempt (id, race_id, player_id, sent_at, drone, fingerprint, state, brain, outcome, hp, gates, ms, reached, verdict, recording) SELECT UNHEX(REPLACE(UUID(), '-', '')), race.id, player.id, '$sent', 'pip', '".hash('sha256', "pip\0$brain")."', '$state', ".(\in_array($state, ['not_saved', 'could_not_fly'], true) ? 'NULL' : '0x'.bin2hex($brain)).", $flight FROM race, player WHERE email = '$player->email'");
+            self::sql("INSERT INTO attempt (id, race_id, player_id, sent_at, drone, fingerprint, state, brain, outcome, hp, gates, ms, reached, verdict, recording) SELECT UNHEX(REPLACE(UUID(), '-', '')), race.id, player.id, '$sent', 'pip', '".hash('sha256', "pip\0$brain")."', '$state', ".(\in_array($state, ['saved', 'waiting'], true) ? '0x'.bin2hex($brain) : 'NULL').", $flight FROM race, player WHERE email = '$player->email'");
         }
 
         return $player;

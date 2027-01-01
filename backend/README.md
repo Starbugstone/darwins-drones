@@ -1,6 +1,6 @@
 # The server
 
-Every official attempt at the [monthly challenge](../docs/monthly-championship.md) will run on this server. So far it has a health check, accounts, a gate that every request and answer passes, and [the rules for entries](#the-monthly-challenge), which no request reaches yet. It uses Symfony 7.4, PHP 8.3 and MariaDB 10.6 or newer.
+Every official attempt at the [monthly challenge](../docs/monthly-championship.md) will run on this server. So far it has a health check, accounts, a gate that every request and answer passes, and [the rules and flights of the challenge](#the-monthly-challenge), which no request reaches yet. It uses Symfony 7.4, PHP 8.3 and MariaDB 10.6 or newer.
 
 **It runs on preprod since 31 December 2026, with accounts closed.** So only the health check answers there, and the game never calls the server. Each merge that changes this folder [sends the new server to that host](../docs/deployment.md#the-server-beside-the-game). Production has none.
 
@@ -196,8 +196,9 @@ The server notes each try before it sends, so this also holds if the computer is
 1. It notes that it runs, in `shared/server/job`. `app:check` reads that note and says whether the job runs. If the note can't be written, the disk may be full. The limits couldn't count then, so no email leaves. It's the same if only the counts can't be written.
 2. It deletes sign-ups that are older than a day, and emails about passwords that are no longer of use. It saves the better run of whoever hasn't answered when a race ends, and deletes [old attempts](#what-stays-and-for-how-long). Once an hour, it also deletes the counts and sessions that have ended, and files that a stopped run has left behind. All of these are about players or visitors, so they go while accounts are closed too.
 3. If accounts are open, it sends the emails.
+4. If the challenge is open too, it [flies the bots that wait](#how-a-bot-flies). Each start comes within 35 seconds of the job's own, so the emails of the next minute aren't late.
 
-No answer of the database may take longer than ten seconds. The host stops a run after 110 seconds, so two runs never have the same email. `app:check` also warns about emails that wait for more than an hour, and about links for a new password after 15 minutes, because they go after an hour.
+No answer of the database may take longer than ten seconds. The host stops a run after 110 seconds, so two runs never have the same email. Each line for the log goes out at once, because the host can stop a run at any moment. `app:check` also warns about emails that wait for more than an hour, and about links for a new password after 15 minutes, because they go after an hour.
 
 An earlier release leaves emails of a kind that it doesn't know. After a rollback to one from before the links for a new password, `app:check` can warn about them although `logs/job.log` says nothing. Nothing is wrong then, and the newer release sends or deletes them.
 
@@ -234,17 +235,65 @@ It comes in a later release. These parts are ready for it:
 
 ## The monthly challenge
 
-**Closed, and nothing flies yet.** The server has only the [rules for entries](../docs/monthly-championship.md), and its tests give them made-up results. No request leads here, and no race exists. `CHALLENGE_ENABLED` is 0 if it's missing. With 1, a race also needs open accounts.
+**Closed.** The server has the [rules for entries](../docs/monthly-championship.md), and its job can fly a bot. But no request leads here, no race exists, and nothing makes a cave yet. `CHALLENGE_ENABLED` is 0 if it's missing. With 1, a race also needs open accounts.
 
 [Attempts.php](src/Challenge/Attempts.php) holds every rule about entries, and [Result.php](src/Challenge/Result.php) the order of two flights.
 
 1. **`send()` takes a brain, or says why not.** The reasons are, in this order: no race is open, the account has just been deleted, the player is or was an admin during this race, the brain is of a kind that this race doesn't know, it has flown before, another one still flies, a question is open, or the five tries of the day are used. A refused brain costs no try.
-2. **`record()` takes the result.** It compares the flight with the saved run, and keeps the word that the player will read. A better run becomes a question. The same result twice changes nothing, so a job that was stopped can simply try again. If the engine takes the brain for none, `couldNotFly()` says so instead. That costs no try, and the player can send another one.
+2. **`record()` takes the result.** It compares the flight with the saved run, and keeps the word that the player will read. A better run becomes a question. The same result twice changes nothing, so a job that was stopped can simply try again. Without a result, `couldNotFly()` or `crashed()` ends the attempt. See [below](#how-a-bot-flies).
 3. **`answer()` saves the new run or keeps the old one.** Once the race is over, it changes nothing. The job then saves the better run.
 
-**Each change locks the player's row first.** So two requests at the same moment can't both be the fifth try, and nobody gets two saved runs. Do the same for every new change to `attempt`. Only `removeOld()` doesn't need it. It deletes single attempts of a race that ended a month ago, and nobody can answer for those anymore.
+**Each change locks the player's row first.** So two requests at the same moment can't both be the fifth try, and nobody gets two saved runs. Do the same for every new change to `attempt`. Only `removeOld()` doesn't need it. It deletes single attempts of a race that ended a month ago, and nobody can answer for those anymore. It leaves open questions alone until `answerForTheAbsent()` has settled them.
 
 **One run of the job settles at most 1,000 questions and deletes at most 1,000 attempts.** The rest waits for the next minute, because the emails leave only after that.
+
+### How a bot flies
+
+[Flights.php](src/Challenge/Flights.php) chooses who is next and what the end of a flight means. [Engine.php](src/Challenge/Engine.php) starts Node, and [fly.mjs](bin/fly.mjs) flies one bot there and ends. So each bot has a Node of its own, and only one is in the air at any time.
+
+**There are three ways to have no result, and they stay apart up to the database:**
+
+| What happens | How the server knows | What it keeps |
+| --- | --- | --- |
+| **The host is to blame.** Node, a limit, the engine or the cave can't be used. | Node never says that it's ready. | Nothing changes. The race's bots wait for the next minute, and the log says why. |
+| **The engine refuses the brain.** | Node says so before the first step, and only the brain decides it. | `could_not_fly`, which costs no try |
+| **A crash.** The flight breaks off, or needs too much time or memory. | Node was ready, and then no result came. | The start stays counted. After three, `crashed`, which costs the try. |
+
+- **A crash counts only if a harmless brain then gets through the same cave.** Otherwise the host is to blame. That brain is all zeros. It flies at most once for each race in a run of the job.
+- **A start counts before it happens.** So a bot that takes the whole job down with it can't do that forever.
+- **Every answer comes after a full second.** The next one starts only then. A flight really needs about 0.2 seconds. Without the pause, someone could ask again and again, measure how long a bot flew, and work out how far away a wall is.
+
+**The queue.** Whoever has waited longest flies first. A bot that broke off gets its next turn in a later minute, after all that haven't flown yet. The job flies up to 35 bots a minute, and the rest keep their place. Nobody can fill the queue, because a player has at most one bot in it:
+
+| 200 players in the last hour of a race | Time |
+| --- | --- |
+| All send a bot at the same moment | Under 6 minutes until the last one has its result |
+| All use their five tries | 29 minutes of flights, spread over the hour |
+| All send one in the last minute | The results are complete about 6 minutes after the end |
+| 20 of the 200 send a bot that never ends, before all others | Those 20 take 10 seconds each, so the queue takes about 11 minutes instead of 6. Their second and third starts come after everyone else. |
+
+`app:check` warns about bots that wait for more than an hour.
+
+**The limits.** `prlimit` sets them and then becomes Node. If the host doesn't allow one, nothing starts. All of them are the system's own, so they also hold if something kills PHP during a flight.
+
+| | Limit | A flight needs |
+| --- | --- | --- |
+| Computing time | 10 seconds | 0.2 seconds |
+| Time by the clock | 10 seconds. PHP ends the flight then. If PHP is gone, `timeout` does it one second later. | 0.2 seconds |
+| Memory for data | 1 GB. Node reserves 600 MB of that at its start and hardly uses them. Before Linux 4.7, this limit leaves out most of what Node takes. | 60 MB in all |
+| Memory for JavaScript and for the engine | 64 MB each | |
+| Bytes that Node may write into a file | None | None |
+| A report about a crash, which would hold the cave | One byte. With zero, a system that hands its reports to a program would still write one. | |
+
+**What Node can reach.** It inherits no lock, no connection and no open file, only the pipes. PHP closes its connection to the database before each flight anyway, because the database could hang up meanwhile and lose the result. `--permission` lets Node open only `fly.mjs` and the folder of the race. So it can't read the settings, make or empty a file, or start a program. That's a cheap second layer, in case that a brain ever gets the engine to do something else. **It doesn't cover the network,** and Node can still end other programs of this account.
+
+**The cave** is in `shared/challenge/RACE/cave.json`, beside the engine that the race began with. `RACE` is the ID in the table `race`. So neither a release nor a rollback changes a running race. The folder needs the mode 700, or nothing flies.
+
+- PHP never reads the cave, and the folder isn't among Node's arguments. Node gets no setting either.
+- The brain and the flight go through pipes, so there are no temporary files.
+- What Node says about an error is thrown away. The log has the server's own sentences, with the ID of the attempt or the race.
+
+**Try it.** `app:check` flies the engine's three practice flights, which hold no secret, and compares their digest with the one from CI. If they're the same, this computer calculates exactly like the game. It warns if they take more than half a second together. Most of that is Node's start, so an official flight takes about as long. While the challenge is closed, only this command starts Node. The local server from `bin/local up` has no engine, so it says that it came without one. The tests use [a pretend engine](tests/engine/dd_web.mjs), in which a brain says what happens.
 
 ### What the server knows and the player doesn't
 
@@ -253,10 +302,11 @@ It comes in a later release. These parts are ready for it:
 | `reached` | How far a failed flight got after its last gate, along the way through the cave. A player who learns it can measure the cave. They only hear [further, not as far or just as far](../docs/monthly-championship.md#two-failed-flights). |
 | `ms`, `gates` | The exact times. The player gets tenths of a second for a gate, and hundredths for the finish. |
 | `recording` | The whole flight, so also the cave |
+| `starts` | How often the flight has begun. It only says something about the server. |
 
 - **`reached` is a whole number,** in ten-thousandths of a unit. The engine calculates with fractions, and PHP and the database can each write one with another last digit. The same distance would then look further. The engine rounds once, and everything after that is exact.
 - **The server doesn't keep when a failed flight ended.** Somebody could send a brain that flies straight on, and measure from that time how far away the wall is.
-- **A race's cave is never in the database.** It will be a file in `shared/challenge/`, on the host only.
+- **A race's cave is never in the database.** It's [a file on the host](#how-a-bot-flies).
 
 ### What stays, and for how long
 
@@ -265,7 +315,7 @@ It comes in a later release. These parts are ready for it:
 | A question is open | Stay. When the race ends, the better run is saved. | Stay |
 | Not flown yet | Stays, but not for good. If it never flies, it goes one month after the race. | The same |
 | The saved run | Stay with the account | Stay with the account |
-| Any other attempt | Gone as soon as it isn't the better run, the player chose the other one, or it can't fly | Gone one month after the race |
+| Any other attempt | Gone as soon as it isn't the better run, the player chose the other one, or it has no result | Gone one month after the race |
 
 The fingerprint tells whether the player has sent the same brain before. It's in the export, with the brain and what the player sees of each attempt.
 
@@ -304,7 +354,7 @@ If you add a setting, give it a line in `.env.example` and a safe default in [.e
 
 A release changes the database just before it goes online, and nothing ever changes it back. Every migration therefore keeps three rules:
 
-- **Earlier releases still work.** The host keeps three, and its owner can go back to any of them. Add a table, or a column that has a default or may be empty. Don't rename, remove or tighten anything that one of those three uses. Wait until they are gone. If a new table points to `player`, give it an `ON DELETE` rule, because older code would otherwise fail to delete that player. [Everything about a player has to go with them](#a-players-own-data). Older code can also fail on a new value in a column that it reads, such as another role.
+- **Earlier releases still work.** The host keeps three, and its owner can go back to any of them. Add a table, or a column that has a default or may be empty. Don't rename, remove or tighten anything that one of those three uses. Wait until they are gone. If a new table points to `player`, give it an `ON DELETE` rule, because older code would otherwise fail to delete that player. [Everything about a player has to go with them](#a-players-own-data). Older code can also fail on a new value in a column that it reads, such as another role. For example, a release from before `crashed` can't read an attempt in that state.
 - **It makes one change, and that can run again.** MariaDB can't undo a change to a table. If a release stops before Doctrine notes that a migration ran, the next try runs it again. Use `IF NOT EXISTS` and `IF EXISTS`, so that it skips what is already done. An `INSERT` or `UPDATE` must give the same result the second time.
 - **It never changes after a release.** Each database runs a migration once. A corrected `CREATE TABLE IF NOT EXISTS` would do nothing where the table is already there, and nobody would notice. Add a new migration instead. The [publisher](../scripts/publish-artifact.sh) refuses a changed one. **One that has never worked anywhere is the exception.** It would run first each time and stop all later ones. Delete it, and add it corrected under a new name. It may have stopped halfway on preprod, so the new one has to go on from there.
 
@@ -318,7 +368,7 @@ If a migration fails on the host, `logs/cron.log` names the file with the detail
 
 Errors go to `var/error.log`, outside the public folder. A visitor never sees PHP's own error page, with one exception below. Sessions, the counts of the limits and their locks are in the site's `shared/server/`, so they outlive a release. [Site.php](src/Site.php) finds that folder by itself. If one of the three can't be written, nobody can sign up or sign in, but the health check still passes, because no other release would help. `app:check` names the folder then. The server counts time in UTC, whatever the host's clock says.
 
-- **The secret cave has a place outside the web folder.** Release 6 can keep it in `shared/challenge/`, beside `.env.local`. Only the site's own account can open `shared/`, no web address leads there, and it's in no release and no Git branch. It must never go into the repository, a release, a log or an answer to a player.
+- **The secret cave is outside the web folder,** in `shared/challenge/`, beside `.env.local`. Only the site's own account can open `shared/`, no web address leads there, and it's in no release and no Git branch. It must never go into the repository, a release, a log or an answer to a player.
 - **If the host forces `display_errors` on, the server doesn't start.** It switches that off itself, but `php_admin_value` overrules it, and PHP would then show a file path when memory runs out. The release goes back by itself, and its details name the setting.
 - **A request waits at most five seconds for each answer of the database, but only if PHP reaches it through mysqlnd.** A database that hangs then can't use up the host's processes. PHP can also be built with another driver, which ignores this limit: such a request was still waiting after 25 seconds. cPanel can offer both, as `nd_pdo_mysql` and `pdo_mysql`. `server check` names the driver of the command line and warns if it isn't mysqlnd. The game never waits for the database. Commands have no such limit, because a migration can take longer.
 - **The settings never name MariaDB's version.** Doctrine asks the database, because nobody knew the host's when this was written. With a wrong version, the first release worked and the second failed. The server's own tests run on 10.11, and [the rehearsal](../docs/deployment.md#test-the-servers-releases) on 10.6. It also passed on 11.8 by hand.

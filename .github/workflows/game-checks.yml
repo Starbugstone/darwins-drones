@@ -198,10 +198,12 @@ jobs:
           node-version: '24.19.0'
           package-manager-cache: false
 
+      # GitHub's Ubuntu image has the libraries that Chromium needs. With --with-deps, each job also got fonts
+      # that the game doesn't use, and a slow package server once took 8 minutes for them.
       - name: Install locked Playwright and headless Chromium
         run: |
           npm ci --prefix arcade-tests --ignore-scripts --no-audit --no-fund
-          arcade-tests/node_modules/.bin/playwright install --with-deps --only-shell chromium
+          arcade-tests/node_modules/.bin/playwright install --only-shell chromium
 
       # Keep this last. Right after an upload, GitHub can still answer that the artifact is missing.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -236,7 +238,7 @@ jobs:
       - name: Install locked Playwright and headless Chromium
         run: |
           npm ci --prefix arcade-tests --ignore-scripts --no-audit --no-fund
-          arcade-tests/node_modules/.bin/playwright install --with-deps --only-shell chromium
+          arcade-tests/node_modules/.bin/playwright install --only-shell chromium
 
       # Keep this last. Right after an upload, GitHub can still answer that the artifact is missing.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -264,7 +266,9 @@ jobs:
         timeout-minutes: 3
         run: node frontend/verification/web/run.mjs "$PWD/frontend/dist"
 
+  # The server's package needs the engine of this build.
   server:
+    needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -272,21 +276,33 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6
+        with:
+          node-version: '24.19.0'
+          package-manager-cache: false
+
       - name: Lint the server's script
         run: shellcheck backend/bin/local
 
       - name: Test the server with MariaDB
         run: bash backend/bin/local test
 
+      # Keep this after a longer step. Right after an upload, GitHub can still answer that the artifact is missing.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: game
+          path: frontend
+
       # Nothing here reaches preprod. See "The server beside the game" in docs/deployment.md.
       - name: Package the server without its tests and development packages, twice
-        run: bash scripts/build-server.sh "$RUNNER_TEMP/server"
+        run: bash scripts/build-server.sh "$RUNNER_TEMP/server" frontend/generated
 
       - name: Publish that package to disposable hosts with today's and older scripts
         run: bash tests/o2switch/server-release-test.sh "$RUNNER_TEMP/server/server.tar"
 
   # Nothing here reaches preprod either. Both switches are on in this test.
   server-rehearsal:
+    needs: build
     strategy:
       fail-fast: false
       matrix:
@@ -300,8 +316,24 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6
+        with:
+          node-version: '24.19.0'
+          package-manager-cache: false
+
+      - name: Fetch the images for the host
+        run: |
+          grep -ohE '[a-z./]+:[^ @]+@sha256:[a-f0-9]{64}' tests/o2switch/server-host.sh backend/Dockerfile \
+            | grep -vE '^axllent/|-fpm@' | sort -u | xargs -P 4 -n 1 docker pull --quiet
+
+      # Keep this after a longer step, as above.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: game
+          path: frontend
+
       - name: Package the server
-        run: bash scripts/build-server.sh "$RUNNER_TEMP/server"
+        run: bash scripts/build-server.sh "$RUNNER_TEMP/server" frontend/generated
 
       - name: Install that package on a disposable host with Apache, PHP and MariaDB, and try what can go wrong
         run: FIRST_SERVER="${{ matrix.first-server }}" bash tests/o2switch/server-site-test.sh "$RUNNER_TEMP/server/server.tar"
