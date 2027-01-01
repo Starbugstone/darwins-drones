@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { createSSRApp, h, type Component } from 'vue'
-import { renderToString } from 'vue/server-renderer'
+import type { Component } from 'vue'
+import { renderWithLinks } from './testLinks'
 import type { BotMeta } from '../bot-store'
 import BotMemory from '../components/BotMemory.vue'
 import RunControls from '../components/RunControls.vue'
@@ -40,10 +40,8 @@ function slot(status: Guest['status'], options: Partial<Guest> & { selected?: Bo
   }
   return session
 }
-// Links keep their words and page name, without a router.
-const RouterLink = { props: ['to'], render() { return h('a', { href: '#' + this.to?.name }, this.$slots.default?.()) } } as Component
 const render = (page: Component, lang: string, props = {}) =>
-  renderToString(createSSRApp(page, { lang, ...props }).component('RouterLink', RouterLink))
+  renderWithLinks(page, { lang, ...page === Bot && { large: false, reduced: false }, ...props })
 // The entry to start over: its button, then the reason when it is off.
 const startOver = (html: string) => html.match(/<span[^>]*data-testid="start-over".*?<\/button>(?:<span[^>]*>[^<]*<\/span>)?/s)![0]
 const dock = (lang: string) => render(RunControls, lang, { config: defaultConfig(), comparing: false })

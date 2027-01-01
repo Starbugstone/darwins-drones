@@ -7,7 +7,10 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "vue-tsc --noEmit",
-    "test": "vitest run --maxWorkers=1",
+    "test": "vitest run --exclude src/workshop/scene.test.ts",
+    "test:watch": "vitest watch --exclude src/workshop/scene.test.ts",
+    "test:heavy": "vitest run src/workshop/scene.test.ts",
+    "test:full": "vitest run",
     "build": "vite build",
     "build:accounts": "vite build --mode accounts",
     "build:offline": "vite build --mode offline"
