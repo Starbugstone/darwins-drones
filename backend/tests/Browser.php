@@ -136,6 +136,24 @@ final class Browser
         return $this->remember($this->send('POST', '/api/account/deletion', ['password' => $password ?? $this->password]));
     }
 
+    /** How the monthly challenge stands for this player. */
+    public function challenge(): Reply
+    {
+        return $this->send('GET', '/api/challenge');
+    }
+
+    /** @param array<string, mixed> $changes to the fields of a good bot */
+    public function sendBot(string $brain, array $changes = []): Reply
+    {
+        return $this->send('POST', '/api/challenge/attempts', $changes + ['brain' => base64_encode($brain), 'brainKind' => 'motion 7, inputs 3, network 3', 'drone' => 'pip']);
+    }
+
+    /** @param string $keep "new" or "saved" */
+    public function chooseRun(string $attempt, string $keep): Reply
+    {
+        return $this->send('POST', '/api/challenge/choice', ['attempt' => $attempt, 'keep' => $keep]);
+    }
+
     public function signIn(array $changes = []): Reply
     {
         return $this->remember($this->send('POST', '/api/session', $changes + $this->credentials()));
@@ -163,7 +181,7 @@ final class Browser
         return [$this->curl, [
             \CURLOPT_URL => 'http://localhost'.$address,
             \CURLOPT_CUSTOMREQUEST => $method,
-            \CURLOPT_POSTFIELDS => null === $body ? '' : json_encode($body),
+            \CURLOPT_POSTFIELDS => null === $body ? '' : json_encode($body, \JSON_UNESCAPED_SLASHES), // As a real browser does. Otherwise a brain could be twice as long.
             \CURLOPT_HTTPHEADER => ['X-CSRF-Token: '.$this->token, 'Content-Type: application/json', ...$headers],
         ]];
     }

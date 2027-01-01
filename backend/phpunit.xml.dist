@@ -24,6 +24,7 @@
         <testsuite name="challenge">
             <file>tests/ChallengeTest.php</file>
             <file>tests/FlightsTest.php</file>
+            <file>tests/EntriesTest.php</file>
         </testsuite>
         <testsuite name="others">
             <directory>tests</directory>
@@ -34,6 +35,7 @@
             <exclude>tests/CheckTest.php</exclude>
             <exclude>tests/ChallengeTest.php</exclude>
             <exclude>tests/FlightsTest.php</exclude>
+            <exclude>tests/EntriesTest.php</exclude>
         </testsuite>
     </testsuites>
 </phpunit>

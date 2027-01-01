@@ -484,8 +484,7 @@ healthy 'the release that waited'
 leaves another
 done_with 'a player changes the password, reads everything about the account, and deletes it'
 
-# An official race with the game's own engine, in a cave that is made up here. No request sends a bot yet, so they go
-# straight into the database.
+# An official race with the game's own engine, in a cave that is made up here.
 on_host bash <<< "$(guide 1 'Before the first official flight')" > "$work/said.txt" 2>&1 || { cat "$work/said.txt"; fail "the owner's block about flights must work"; }
 said '/opt/alt/alt-nodejs24/root/usr/bin/node v24.24.0 == 2.'
 said 'disable_functions: none proc_open: yes proc_terminate: yes proc_close: yes == 3.'
@@ -502,9 +501,22 @@ race() {
   mkdir -p "$races"
   mkdir -m 700 "$races/$its_id"
   cp "$2"/dd_web* "$races/$its_id/"
-  host_sql "$database" -e "INSERT INTO race VALUES (0x${its_id//-/}, UTC_TIMESTAMP() - INTERVAL 1 DAY, UTC_TIMESTAMP() + INTERVAL 1 DAY, 'test')"
+  host_sql "$database" -e "INSERT INTO race (id, opens_at, closes_at, brain_kind) VALUES (0x${its_id//-/}, UTC_TIMESTAMP() - INTERVAL 1 DAY, UTC_TIMESTAMP() + INTERVAL 1 DAY, 'motion 7, inputs 3, network 3')"
 }
-# enters NAME RACE BRAIN_HEX
+# challenge NAME look|send|choose ...: what the server answers this player. Each answer stays in a file, which the search for the cave reads too.
+challenge() {
+  local -n asker=$1
+  player "$2" "${asker[@]}" "${@:3}" | tee -a "$work/answers.txt"
+}
+# sees NAME TEXT: whether the player finds this in the monthly challenge.
+sees() {
+  local view
+  view=$(challenge "$1" look)
+  [[ "$view" == *"$2"* ]] || { echo "$view"; fail "$1 must see $2"; }
+}
+# The full minute from which on the results show. Nobody waits for it here.
+minute_comes() { host_sql "$database" -e 'UPDATE attempt SET shown_at = shown_at - INTERVAL 2 MINUTE; UPDATE tries_of_a_day SET unseen_until = unseen_until - INTERVAL 2 MINUTE'; }
+# enters NAME RACE BRAIN_HEX: straight into the database. No request takes the small brains of the pretend engine.
 enters() {
   local -n who=$1
   host_sql "$database" <<< "INSERT INTO attempt (id, race_id, player_id, sent_at, drone, fingerprint, state, brain) SELECT 0x$(random), 0x${2//-/}, id, UTC_TIMESTAMP(), 'pip', SHA2(0x$3, 256), 'waiting', 0x$3 FROM player WHERE email = '${who[0]}'"
@@ -536,23 +548,41 @@ node tests/o2switch/official-race.mjs "$root/current/engine" "$races/$official" 
 marks=() # what only this cave has
 while read -r _ mark; do marks+=(-e "$mark"); done < <(grep '^secret ' "$work/race.txt")
 [[ ${#marks[@]} == 24 && $(grep -oF "${marks[@]}" "$races/$official/cave.json" | sort -u | wc -l) == 12 ]] || fail 'the search must know the cave'
+[[ "$(challenge account look) $(challenge account send "$(bot finish 3)")" == '503 challenge_closed 503 challenge_closed' ]] || fail 'the challenge must be closed'
 enters account "$official" "$(bot finish 3)"
-enters newcomer "$official" "$(bot hover 3)"
-enters patient "$official" "$(bot refused 3)"
 rm -f "$root/logs/job.log"
 cron
-[[ "$(flew account "$official")$(flew newcomer "$official")$(flew patient "$official")" == waitingwaitingwaiting ]] || fail 'while the challenge is closed, no bot may fly'
+[[ "$(flew account "$official")" == waiting ]] || fail 'while the challenge is closed, no bot may fly'
+host_sql "$database" -e 'DELETE FROM attempt'
 # The settings file is from before this line.
 echo "CHALLENGE_ENABLED='1'" >> "$settings"
+for pair in 'account finish' 'newcomer hover' 'patient refused'; do
+  challenge "${pair% *}" send "$(bot "${pair#* }" 3)" | grep -q '"state":"waiting"}' || { tail -n 1 "$work/answers.txt"; fail "the server must take this bot: $pair"; }
+done
+[[ "$(challenge account send "$(bot hover 3)")" == '409 still_flying' ]] || fail 'one bot at a time'
 cron
 [[ ! -s "$root/logs/job.log" ]] || { cat "$root/logs/job.log"; fail 'these flights have nothing to report'; }
 [[ "$(flew account "$official")" == "asks $(bot finish 4-)" ]] || fail "the host flew differently: $(flew account "$official")"
 [[ "$(flew newcomer "$official")" == "asks $(bot hover 4-)" ]] || fail "the host flew differently: $(flew newcomer "$official")"
 [[ "$(flew patient "$official")" == could_not_fly ]] || fail "the engine must refuse this: $(flew patient "$official")"
+for name in account newcomer patient; do sees "$name" '"state":"waiting"}'; done
+sees patient '"triesLeft":4'
+if player export "${account[@]}" | grep '"outcome"'; then fail 'no result may show before its minute'; fi
+minute_comes
+sees account '"state":"asks","outcome":"finished"'
+sees newcomer '"state":"asks","outcome":"'
+sees patient '"state":"could_not_fly"}'
+sees patient '"triesLeft":5'
+challenge account choose new > /dev/null
+sees account '"saved":{"id":"'
+challenge newcomer choose saved > /dev/null
+sees newcomer '"state":"not_saved"'
+sees newcomer '"saved":null'
+[[ "$(challenge newcomer choose new)" == '409 nothing_to_choose' ]] || fail 'an answer must be final'
 player export "${account[@]}" > "$work/export.txt"
 grep -q '"outcome":"finished"' "$work/export.txt" || fail 'the player must see the result'
 keeps_the_cave_secret 'after three flights'
-done_with 'three bots fly as in Node here, and the cave stays secret'
+done_with 'three players send a bot, which flies as in Node here, and the cave stays secret'
 
 # The same cave with a pretend engine, because the real one has no brain that breaks it. See backend/tests/engine.
 race pretend backend/tests/engine
@@ -671,11 +701,13 @@ for release in "${older:?No other release with the server is left}" "$newest"; d
   comes_back 'another release on LiteSpeed'
 done
 fill_in "$settings" CHALLENGE_ENABLED 1
-enters account "$official" "$(bot hover 3)"
+challenge newcomer send "$(bot finish 3)" > /dev/null
 cron
-[[ "$(flew account "$official")" == "asks $(bot hover 4-)" ]] || fail "a bot must fly here too: $(flew account "$official")"
-player export "${account[@]}" > "$work/export.txt"
-grep -q '"outcome":"timeout"' "$work/export.txt" || fail 'the player must see this result too'
+[[ "$(flew newcomer "$official")" == "asks $(bot finish 4-)" ]] || fail "a bot must fly here too: $(flew newcomer "$official")"
+sees newcomer '"state":"waiting"}'
+minute_comes
+challenge newcomer choose new > /dev/null
+sees newcomer '"state":"saved","outcome":"finished"'
 keeps_the_cave_secret LiteSpeed
 fill_in "$settings" CHALLENGE_ENABLED 0
 # The owner deletes a player while accounts are closed, with the two blocks from docs/opening-accounts.md, word for word.

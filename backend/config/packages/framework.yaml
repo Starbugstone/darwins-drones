@@ -38,6 +38,8 @@ framework:
         new_password_address_day: { policy: sliding_window, limit: 10, interval: '1 day' }
         link_visitor: { policy: fixed_window, limit: 25, interval: '1 minute' }
         link_password: { policy: fixed_window, limit: 5, interval: '1 minute' }
+        challenge_player: { policy: fixed_window, limit: 10, interval: '1 minute' }
+        challenge_look: { policy: fixed_window, limit: 60, interval: '1 minute' }
         own_password: { policy: fixed_window, limit: 5, interval: '1 minute' }
         new_session_visitor: { policy: sliding_window, limit: 300, interval: '1 hour' }
         emails: { policy: sliding_window, limit: '%env(int:EMAILS_PER_HOUR)%', interval: '1 hour' }

@@ -155,7 +155,8 @@ The [admin section](project-brief.md#admin-section-approved-backlog) is the only
 - Once the month has closed, a player without an entry can open its real cave. Before that, the same request is refused.
 - After a better attempt, the saved run changes only once the player agrees, or when the month ends without an answer. A worse attempt never changes it. A repeated answer, or one given after the month ends, changes nothing.
 - Of two failed flights with the same number of gates, the one that got closer to the next gate along the way is ahead, also in a U-turn. No answer, export or log holds the distance.
-- Every result, refusal and crash appears after a full second or several, so nobody can tell how long the bot flew.
+- Every result, refusal and crash appears from a full minute on that the server chose before the flight. Until then, nothing shows that the flight is over: not the page, the next try, the tries left, the state of the race or the player's data. So nobody can tell how long the bot flew.
+- All flights of a race take the same number of full seconds on the server, so the order of the entries alone decides who flies in which minute.
 - The same bot sent again costs no try and doesn't fly. An open question comes before the next try.
 - One month after a race, only its saved runs are left.
 - A saved run replays exactly as it flew, also after the game has been updated.

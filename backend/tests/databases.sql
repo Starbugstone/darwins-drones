@@ -1,8 +1,9 @@
--- ReleaseTest, EmailsTest, PasswordsTest and OwnDataTest each make a database of their own.
+-- ReleaseTest, EmailsTest, PasswordsTest, OwnDataTest and EntriesTest each make a database of their own.
 GRANT ALL ON upgrades.* TO 'drones'@'%';
 GRANT ALL ON emails.* TO 'drones'@'%';
 GRANT ALL ON passwords.* TO 'drones'@'%';
 GRANT ALL ON own_data.* TO 'drones'@'%';
+GRANT ALL ON entries.* TO 'drones'@'%';
 -- For CheckTest: someone added the user to the database, but ticked too little.
 CREATE DATABASE too_few_rights;
 GRANT SELECT ON `too\_few\_rights`.* TO 'drones'@'%';

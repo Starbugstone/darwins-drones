@@ -13,6 +13,9 @@ doctrine:
         options:
             # Seconds to wait for a connection. The deploy controller gives the health check ten.
             !php/const PDO::ATTR_TIMEOUT: 3
+            # Since 11.6.2, MariaDB refuses a change (error 1020) if another visitor has just changed the same row. The locks
+            # here expect to wait instead, as in older versions. Those don't all know this setting, and skip the comment.
+            !php/const PDO::MYSQL_ATTR_INIT_COMMAND: 'SET @version_matters = 1 /*M!110602 , SESSION innodb_snapshot_isolation = OFF */'
     orm:
         naming_strategy: doctrine.orm.naming_strategy.underscore_number_aware
         controller_resolver: { auto_mapping: false }

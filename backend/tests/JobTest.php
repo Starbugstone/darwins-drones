@@ -131,7 +131,7 @@ final class JobTest extends OnAHost
         $database->exec('DELETE FROM race');
         $database->exec("INSERT IGNORE INTO player (id, email, password, created_at) VALUES (REPEAT('p', 16), 'racer@example.test', 'none', UTC_TIMESTAMP())");
         foreach (['over' => '- INTERVAL 1 MINUTE', 'open' => '+ INTERVAL 1 HOUR', 'long over' => '- INTERVAL 32 DAY'] as $race => $closes) {
-            $database->exec("INSERT INTO race VALUES (RPAD('$race', 16, ' '), '2026-12-01', UTC_TIMESTAMP() $closes, 'usual')");
+            $database->exec("INSERT INTO race (id, opens_at, closes_at, brain_kind) VALUES (RPAD('$race', 16, ' '), '2026-12-01', UTC_TIMESTAMP() $closes, 'usual')");
             foreach (['asks', 'not_saved'] as $state) {
                 $database->exec("INSERT INTO attempt (id, race_id, player_id, sent_at, drone, fingerprint, state) VALUES (UNHEX(MD5(RAND())), RPAD('$race', 16, ' '), REPEAT('p', 16), '2026-12-02', 'pip', '$state', '$state')");
             }
@@ -311,7 +311,7 @@ final class JobTest extends OnAHost
     {
         self::database()->exec('DELETE FROM upgrades.race');
         $id = Uuid::v4();
-        self::database()->exec("INSERT INTO upgrades.race VALUES ({$id->toHex()}, UTC_TIMESTAMP() - INTERVAL 1 DAY, UTC_TIMESTAMP() + INTERVAL 1 DAY, 'usual')");
+        self::database()->exec("INSERT INTO upgrades.race (id, opens_at, closes_at, brain_kind) VALUES ({$id->toHex()}, UTC_TIMESTAMP() - INTERVAL 1 DAY, UTC_TIMESTAMP() + INTERVAL 1 DAY, 'usual')");
         mkdir($folder = self::$site."/shared/challenge/$id", 0700, true);
         exec('cp '.__DIR__."/engine/dd_web* $folder");
         file_put_contents("$folder/cave.json", json_encode(['walls' => $secret = bin2hex(random_bytes(16))]));

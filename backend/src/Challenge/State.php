@@ -19,4 +19,18 @@ enum State: string
      * try. Otherwise a brain that breaks off only at a certain wall could look for that wall for nothing.
      */
     case Crashed = 'crashed';
+
+    /**
+     * What the player may know by now. A result shows only from a full minute on, and that minute was chosen before the
+     * flight. Otherwise its time would tell how long the bot flew, and so how far away a wall is.
+     *
+     * Everything that a player can ask has to go through here. If only the page kept quiet, the player could still find
+     * out by sending the next bot, answering a question, or reading the export.
+     *
+     * @param ?\DateTimeImmutable $shownAt null if an earlier release has stored the result
+     */
+    public function seen(?\DateTimeImmutable $shownAt, \DateTimeImmutable $now): self
+    {
+        return $shownAt > $now ? self::Waiting : $this;
+    }
 }

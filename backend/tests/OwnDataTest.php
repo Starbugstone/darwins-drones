@@ -10,8 +10,11 @@ final class OwnDataTest extends EmailTestCase
 {
     protected const DATABASE = 'own_data';
     protected const WEB_PORT = 8400;
-    /** These hold nothing about players: the site's name, the changes to the database that have run, and when a race is open. */
-    private const NOT_ABOUT_PLAYERS = ['site', 'doctrine_migration_versions', 'race'];
+    /**
+     * These hold nothing about players: the site's name, the changes to the database that have run, when a race is open,
+     * and how many tries somebody has used. ChallengeTest shows that the last one names nobody, and goes after two days.
+     */
+    private const NOT_ABOUT_PLAYERS = ['site', 'doctrine_migration_versions', 'race', 'tries_of_a_day'];
     /** Every column is in one of these three lists. This one says where the export shows it. */
     private const EXPORTED = [
         'player.id' => 'account.id',
@@ -53,6 +56,7 @@ final class OwnDataTest extends EmailTestCase
         'waiting_email.unfinished' => 'The same.',
         'attempt.id' => 'It only tells two attempts apart.',
         'attempt.starts' => 'How often the server had to start this flight. It says something about the server, not about the player.',
+        'attempt.shown_at' => 'From which minute on the player may see the result. It says something about the server, not about the player.',
         'attempt.reached' => 'It would tell where the walls of the secret cave are. The rules of the challenge keep it on the server.',
         'attempt.recording' => 'It shows the secret cave. After the race, the game shows this flight itself.',
     ];
@@ -206,9 +210,15 @@ final class OwnDataTest extends EmailTestCase
             'outcome' => 'finished', 'time' => 26.1, 'hp' => 82, 'gates' => [['time' => 8.3, 'hp' => 100], ['time' => 17.9, 'hp' => 82]], 'verdict' => 'first',
         ], $saved);
         self::assertSame(['not_saved', null, 'destroyed', null, 0, [['time' => 0, 'hp' => 91]], 'worse'], [$failed['state'], $failed['brain'], $failed['outcome'], $failed['time'], $failed['hp'], $failed['gates'], $failed['verdict']]);
-        self::assertSame(['raceOpensAt', 'sentAt', 'drone', 'brain', 'fingerprint', 'state'], array_keys($waiting));
+        self::assertSame(['raceOpensAt', 'sentAt', 'drone', 'fingerprint', 'state'], array_keys($waiting));
         self::assertSame(['could_not_fly', null, 'crashed', null], [$refused['state'], $refused['brain'], $crashed['state'], $crashed['brain']]);
         self::assertStringNotContainsString('7654321', $export->body);
+
+        self::sql("UPDATE attempt SET shown_at = '2099-01-01' WHERE state IN ('not_saved', 'could_not_fly', 'crashed')");
+        [, $failed, , $refused, $crashed] = $player->export()->data['attempts'];
+        foreach ([$failed, $refused, $crashed] as $landed) {
+            self::assertSame([array_keys($waiting), 'waiting'], [array_keys($landed), $landed['state']], 'Its minute has not come, so it looks as if it still flew.');
+        }
     }
 
     /** Searches every column of every table and every file of the site, so it also finds what a later table forgets. */
@@ -266,10 +276,10 @@ final class OwnDataTest extends EmailTestCase
         self::assertStringContainsString('"time": 8.3,', $said, 'Not 8.3000000000000007, as some hosts would write it.');
         // Nobody can read a brain, so the owner doesn't get them either.
         $brains = array_filter(array_column($export['attempts'], 'brain'));
-        self::assertCount(2, $brains);
+        self::assertCount(1, $brains);
         self::assertStringNotContainsString(substr($brains[0], 0, 100), $said);
         self::assertStringContainsString("\nThe brains of the player's bots are left out.", $said);
-        $export['attempts'] = array_map(static fn (array $attempt) => ['brain' => null === $attempt['brain'] ? null : 'Left out here. The download on the account page has it.'] + $attempt, $export['attempts']);
+        $export['attempts'] = array_map(static fn (array $attempt) => (isset($attempt['brain']) ? ['brain' => 'Left out here. The download on the account page has it.'] : []) + $attempt, $export['attempts']);
         self::assertEquals(['exportedAt' => $shown['exportedAt']] + $export, $shown, 'Otherwise the same as on the account page.');
         $number = static fn (string $said): string => preg_match('/\nThe number for this player is ([1-9]\d{5})\. /', $said, $found) ? $found[1] : self::fail($said);
         self::assertSame($number($said), $number(self::owner($player->email)[1]), 'The answer can come days later.');
@@ -556,17 +566,17 @@ final class OwnDataTest extends EmailTestCase
         self::sql("UPDATE sign_up SET created_at = '2027-01-04 03:04:05' WHERE email = '$player->email'");
         self::sql("UPDATE waiting_email SET created_at = '2027-01-05 03:04:05' + INTERVAL FIND_IN_SET(kind, 'new_password,password_changed,sign_up') DAY WHERE recipient = '$player->email'");
 
-        // No request can send a brain yet. A finish has a time, a failed flight has a distance, one hasn't flown yet, and two never will.
-        self::database()->exec("INSERT INTO own_data.race SELECT UNHEX(REPLACE(UUID(), '-', '')), '2027-01-01', '2027-02-01', 'usual' WHERE NOT EXISTS (SELECT 1 FROM own_data.race)");
+        // A finish has a time, a failed flight has a distance, one hasn't flown yet, and two never will.
+        self::database()->exec("INSERT INTO own_data.race (id, opens_at, closes_at, brain_kind) SELECT UNHEX(REPLACE(UUID(), '-', '')), '2027-01-01', '2027-02-01', 'usual' WHERE NOT EXISTS (SELECT 1 FROM own_data.race)");
         foreach ([
-            ['2027-01-10 03:04:05', 'saved', "'finished', 82, '[[8392,100],[17992,82]]', 26100, NULL, 'first', 'the flight'"],
-            ['2027-01-11 03:04:05', 'not_saved', "'destroyed', 0, '[[92,91]]', NULL, 7654321, 'worse', NULL"],
-            ['2027-01-12 03:04:05', 'waiting', 'NULL, NULL, NULL, NULL, NULL, NULL, NULL'],
-            ['2027-01-13 03:04:05', 'could_not_fly', 'NULL, NULL, NULL, NULL, NULL, NULL, NULL'],
-            ['2027-01-14 03:04:05', 'crashed', 'NULL, NULL, NULL, NULL, NULL, NULL, NULL'],
+            ['2027-01-10 03:04:05', 'saved', "'finished', 82, '[[8392,100],[17992,82]]', 26100, NULL, 'first', 'the flight', '2026-12-10 03:06'"],
+            ['2027-01-11 03:04:05', 'not_saved', "'destroyed', 0, '[[92,91]]', NULL, 7654321, 'worse', NULL, '2026-12-11 03:06'"],
+            ['2027-01-12 03:04:05', 'waiting', 'NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL'],
+            ['2027-01-13 03:04:05', 'could_not_fly', "NULL, NULL, NULL, NULL, NULL, NULL, NULL, '2026-12-13 03:06'"],
+            ['2027-01-14 03:04:05', 'crashed', "NULL, NULL, NULL, NULL, NULL, NULL, NULL, '2026-12-14 03:06'"],
         ] as [$sent, $state, $flight]) {
             $brain = random_bytes(self::BRAIN_BYTES);
-            self::sql("INSERT INTO attempt (id, race_id, player_id, sent_at, drone, fingerprint, state, brain, outcome, hp, gates, ms, reached, verdict, recording) SELECT UNHEX(REPLACE(UUID(), '-', '')), race.id, player.id, '$sent', 'pip', '".hash('sha256', "pip\0$brain")."', '$state', ".(\in_array($state, ['saved', 'waiting'], true) ? '0x'.bin2hex($brain) : 'NULL').", $flight FROM race, player WHERE email = '$player->email'");
+            self::sql("INSERT INTO attempt (id, race_id, player_id, sent_at, drone, fingerprint, state, brain, outcome, hp, gates, ms, reached, verdict, recording, shown_at) SELECT UNHEX(REPLACE(UUID(), '-', '')), race.id, player.id, '$sent', 'pip', '".hash('sha256', "pip\0$brain")."', '$state', ".(\in_array($state, ['saved', 'waiting'], true) ? '0x'.bin2hex($brain) : 'NULL').", $flight FROM race, player WHERE email = '$player->email'");
         }
 
         return $player;

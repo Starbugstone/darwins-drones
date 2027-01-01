@@ -6,6 +6,8 @@ use App\Challenge\Attempts;
 use App\Challenge\CantFly;
 use App\Challenge\Engine;
 use App\Challenge\Flights;
+use App\Challenge\Races;
+use App\Challenge\Tries;
 use App\Entity\Attempt;
 use App\Entity\Player;
 use App\Entity\Race;
@@ -42,7 +44,8 @@ final class FlightsTest extends TestCase
         $this->entities = $kernel->getContainer()->get('doctrine')->getManager();
         $this->folder = sys_get_temp_dir().'/flights-'.bin2hex(random_bytes(6));
         $this->site = new Site("$this->folder/releases/one");
-        $this->attempts = new Attempts($this->entities, new Settings('prod', false, '1', [], ['SITE_URL' => ''], $this->site, '1'));
+        $settings = new Settings('prod', false, '1', [], ['SITE_URL' => ''], $this->site, '1');
+        $this->attempts = new Attempts($this->entities, $settings, new Races($this->entities, $settings), new Tries($this->entities, 'a secret'));
         $this->secret = bin2hex(random_bytes(16));
         $this->race = $this->race();
     }
@@ -50,6 +53,7 @@ final class FlightsTest extends TestCase
     protected function tearDown(): void
     {
         $this->entities->getConnection()->executeStatement('DELETE FROM race');
+        $this->entities->getConnection()->executeStatement('DELETE FROM tries_of_a_day');
         exec('chmod -R u+rwX '.escapeshellarg($this->folder).' && rm -r '.escapeshellarg($this->folder));
     }
 
@@ -174,9 +178,12 @@ final class FlightsTest extends TestCase
     #[TestWith(['refuse', 1])]
     #[TestWith(['throw', 2])] // The harmless one takes its own.
     #[TestWith(['sleep 1100', 2])]
-    public function testEveryAnswerComesAfterAFullSecond(string $brain, int $seconds): void
+    #[TestWith(['finish', 2, 2])]
+    #[TestWith(['sleep 1100', 2, 2])]
+    #[TestWith(['throw', 4, 2])]
+    public function testEveryFlightTakesTheFullSecondsOfItsRace(string $brain, int $seconds, int $each = 1): void
     {
-        $id = $this->send($brain);
+        $id = $this->send($brain, race: $this->race(opens: '2031-04-01', seconds: $each));
         $this->entities->getConnection()->executeStatement('UPDATE attempt SET starts = 2');
         $began = microtime(true);
         $this->fly(new Engine($this->site, \dirname(__DIR__)));
@@ -184,6 +191,34 @@ final class FlightsTest extends TestCase
         $took = microtime(true) - $began;
         self::assertGreaterThanOrEqual($seconds, $took);
         self::assertLessThan($seconds + .5, $took);
+    }
+
+    /** The minute is chosen before the flight, so a longer one shows no later. */
+    #[TestWith(['12:00:00', '12:00:01', '12:01'])]
+    #[TestWith(['12:00:34', '12:00:35', '12:01'])]
+    #[TestWith(['12:00:34', '12:00:56', '12:01'])]
+    #[TestWith(['12:00:58', '12:00:59', '12:02'])]
+    #[TestWith(['12:00:58', '12:01:00', '12:02'])]
+    #[TestWith(['12:00:58', '12:01:20', '12:02'])]
+    #[TestWith(['12:00:35', '12:00:36', '12:02'])]
+    #[TestWith(['12:00:34', '12:01:00', '12:02'])]
+    #[TestWith(['12:00:00', '12:07:30', '12:08'])]
+    public function testAResultShowsFromTheNextFullMinuteOn(string $began, string $ended, string $shown): void
+    {
+        self::assertEquals(new \DateTimeImmutable("2031-05-10 $shown"), Flights::shownAt(strtotime("2031-05-10 $began"), strtotime("2031-05-10 $ended")));
+    }
+
+    #[TestWith(['finish'])]
+    #[TestWith(['refuse'])]
+    public function testThePlayerNoticesNothingBeforeThatMinute(string $brain): void
+    {
+        $id = $this->send($brain);
+        $before = time();
+        $this->fly();
+        $shown = strtotime($this->row($id)['shown_at']);
+        self::assertSame(0, $shown % 60);
+        self::assertGreaterThan(time(), $shown);
+        self::assertLessThanOrEqual($before + 86, $shown);
     }
 
     /** The next minute has its own emails first. */
@@ -195,6 +230,40 @@ final class FlightsTest extends TestCase
         $second = $this->send('finish');
         $this->fly(began: time() - 34);
         self::assertSame([1, 'waiting'], [$this->flown(), $this->row($second)['state']], 'The rest of the queue keeps its place.');
+    }
+
+    /** The thirty seconds of flights don't count how long the database needs between them. */
+    public function testAfterASlowDatabaseNoFlightStartsLateEither(): void
+    {
+        $ids = [$this->send('finish'), $this->send('finish')];
+        $slow = proc_open(['php', '-r', <<<'PHP'
+            $database = new PDO('mysql:host='.getenv('DATABASE_HOST').';dbname='.getenv('DATABASE_NAME'), getenv('DATABASE_USER'), getenv('DATABASE_PASSWORD'));
+            $database->beginTransaction();
+            $database->query('SELECT id FROM player FOR UPDATE')->fetchAll();
+            echo "locked\n";
+            sleep(3);
+            PHP], [1 => ['pipe', 'w']], $pipes);
+        self::assertSame("locked\n", fgets($pipes[1]));
+        $this->fly(began: time() - 32); // Three seconds are left.
+        proc_close($slow);
+        self::assertSame(['asks', 'waiting'], array_map(fn (Uuid $id): string => $this->row($id)['state'], $ids));
+    }
+
+    /** Otherwise a second account could measure the flight before its own. */
+    public function testTheOrderAloneDecidesWhoFliesInThisRun(): void
+    {
+        $race = $this->race(opens: '2031-04-01', seconds: 2);
+        $ids = array_map(fn (string $brain): Uuid => $this->send($brain, race: $race), ['finish', 'sleep 1000', 'refuse', 'finish']);
+        $short = $this->send('finish');
+        $this->fly(new Engine($this->site, \dirname(__DIR__)), time() - 28); // Seven seconds are left, or six.
+        self::assertSame(['asks', 'asks', 'could_not_fly', 'waiting', 'waiting'], array_map(fn (Uuid $id): string => $this->row($id)['state'], [...$ids, $short]), 'The short one overtakes nobody.');
+    }
+
+    public function testOneRunHasThirtySecondsOfFlights(): void
+    {
+        $this->send('finish', race: $race = $this->race(opens: '2031-04-01', seconds: 31));
+        $this->fly(began: time() + 60);
+        self::assertSame(0, $this->flown('finish', $race));
     }
 
     /** For example app:check, which the owner can start at any time. */
@@ -307,17 +376,17 @@ final class FlightsTest extends TestCase
         $this->entities->persist($player = new Player(new SignUp('racer-'.bin2hex(random_bytes(8)).'@example.test', 'none')));
         $this->entities->flush();
         $race ??= $this->race;
-        $attempt = $this->attempts->send($player, 'usual', str_pad("$brain\0", $size, 'x'), 'pip', $race->opensAt->modify('+'.++$second.' seconds'));
+        $attempt = $this->attempts->enter($player, 'usual', str_pad("$brain\0", $size, 'x'), 'pip', $race->opensAt->modify('+'.++$second.' seconds'));
         self::assertInstanceOf(Attempt::class, $attempt);
 
         return $attempt->id;
     }
 
     /** @param ?int $size of its brains in bytes. Any will do without it. */
-    private function race(bool $breaks = false, string $opens = '2031-05-01', ?int $size = null): Race
+    private function race(bool $breaks = false, string $opens = '2031-05-01', ?int $size = null, int $seconds = 1): Race
     {
         $opens = new \DateTimeImmutable($opens);
-        $this->entities->persist($race = new Race($opens, $opens->modify('+1 month'), 'usual'));
+        $this->entities->persist($race = new Race($opens, $opens->modify('+1 month'), 'usual', $seconds));
         $this->entities->flush();
         mkdir($folder = "{$this->site->races}/$race->id", 0700, true);
         exec('cp '.__DIR__."/engine/dd_web* $folder");
