@@ -27,7 +27,7 @@ const router = createRouter({
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
   // Opening a panel changes only the query. Keep the page where it is. The credits scroll into view by themselves.
-  scrollBehavior: (to, from) => to.name === from.name || to.hash === creditsHash ? false : { top: 0 },
+  scrollBehavior: (to, from) => to.name === from.name || to.hash === creditsHash || to.name === 'learn' && to.hash === '#learn-5' ? false : { top: 0 },
 })
 
 const pinia = createPinia()

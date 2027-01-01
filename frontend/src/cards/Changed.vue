@@ -11,7 +11,7 @@ import GoalStatus from './GoalStatus.vue'
 import CardArt from './CardArt.vue'
 import { chosen } from '../setup/memories'
 import { courseLabel } from './level'
-import { tell } from './changes'
+import { distances, tell } from './changes'
 import { groups, inLang } from './list'
 import { cardName, cardsOf, ownRewards } from './plan'
 import { line, missing, share, tone } from './told'
@@ -67,6 +67,11 @@ const remembered = computed(() => {
   })
 })
 const far = computed(() => told.value?.far && line(told.value.far, props.lang))
+const first = computed(() => changes.value?.from === 'first')
+const before = computed(() => first.value ? (props.lang === 'fr' ? 'Gén. 1' : 'Gen 1') : t.value.before)
+const after = computed(() => first.value ? (props.lang === 'fr' ? 'Gén. ' : 'Gen ') + bot.value!.generation : t.value.after)
+const tiles = computed(() => changes.value && first.value && each.value.some(goal => goal.face.measure === 'far')
+  ? distances(changes.value) : [])
 const tricks = computed(() => told.value?.cards.filter(one => one.tricked) ?? [])
 const each = computed(() => told.value?.cards.map(one => ({ ...one, line: one.change && line(one.change, props.lang) })) ?? [])
 
@@ -106,11 +111,11 @@ watch(() => props.lang, () => { if (!told.value) props.pip.say(t.value.flying) }
             <b>{{ t.of16(count) }}</b>
           </template>
         </div>
-        <template v-if="far">
-          <h3>{{ t.far }}</h3>
+        <template v-if="far && !tiles.length">
+          <h3>{{ lang === 'fr' ? 'Distance moyenne' : 'Average distance' }}</h3>
           <div class="duo">
-            <span class="before">{{ t.before }}</span><i class="bar before"><u :style="{ width: 100 * far.bars[0] + '%' }" /></i><b>{{ far.before }}</b>
-            <span class="after">{{ t.after }}</span><i class="bar after"><u :style="{ width: 100 * far.bars[1] + '%' }" /></i><b>{{ far.after }}</b>
+            <span class="before">{{ before }}</span><i class="bar before"><u :style="{ width: 100 * far.bars[0] + '%' }" /></i><b>{{ far.before }}</b>
+            <span class="after">{{ after }}</span><i class="bar after"><u :style="{ width: 100 * far.bars[1] + '%' }" /></i><b>{{ far.after }}</b>
           </div>
           <p :class="tone(far.clear, told.far!.way > 0)" data-testid="far-said">{{ far.said }}</p>
         </template>
@@ -122,15 +127,26 @@ watch(() => props.lang, () => { if (!told.value) props.pip.say(t.value.flying) }
           <button type="button" class="ask" :data-ask="one.card.id" :aria-label="t.ask(inLang(one.card.name, lang))" @click="emit('ask', one.card.id)">?</button>
         </header>
         <template v-if="one.line">
-          <h4>{{ one.line.name }} <GoalStatus :goal="one" :lang /></h4>
+          <h4>{{ tiles.length && one.face.measure === 'far' ? (lang === 'fr' ? 'Distance moyenne' : 'Average distance') : one.line.name }} <GoalStatus :goal="one" :lang /></h4>
           <div class="duo" :class="{ dull: !one.line.clear }">
-            <span class="before">{{ t.before }}</span><i class="bar before"><u :style="{ width: 100 * one.line.bars[0] + '%' }" /></i><b>{{ one.line.before }}</b>
-            <span class="after">{{ t.after }}</span><i class="bar after"><u :style="{ width: 100 * one.line.bars[1] + '%' }" /></i><b>{{ one.line.after }}</b>
+            <span class="before">{{ before }}</span><i class="bar before"><u :style="{ width: 100 * one.line.bars[0] + '%' }" /></i><b>{{ one.line.before }}</b>
+            <span class="after">{{ after }}</span><i class="bar after"><u :style="{ width: 100 * one.line.bars[1] + '%' }" /></i><b>{{ one.line.after }}</b>
           </div>
+          <template v-if="tiles.length && one.face.measure === 'far'">
+            <div class="tiles" aria-hidden="true" data-testid="distance-pairs">
+              <i v-for="(way, index) in tiles" :key="index" :data-way="way">{{ way > 0 ? '↑' : way < 0 ? '↓' : '=' }}</i>
+            </div>
+            <div class="key">
+              <b v-for="(label, i) of lang === 'fr' ? ['plus loin', 'à égalité', 'moins loin'] : ['further', 'tied', 'shorter']" :key="i" :data-way="1 - i">
+                {{ ['↑', '=', '↓'][i] }} {{ tiles.filter(way => way === 1 - i).length }} {{ label }}
+              </b>
+            </div>
+          </template>
           <p :class="tone(one.line.clear, one.kept && !one.tricked)">{{ one.line.said }}</p>
         </template>
         <p v-else class="unsure"><GoalStatus :goal="one" :lang /> {{ missing(one.face, bot!.config.style, lang) }}</p>
       </article>
+      <RouterLink v-if="first" class="learn" to="/learn#learn-5">{{ lang === 'fr' ? 'Comment Pip apprend' : 'How Pip learns' }} →</RouterLink>
       <section v-for="memory in remembered" :key="memory.total" class="main" data-testid="memory-result">
         <h3>{{ lang === 'fr' ? 'Souvenir' : 'Memory' }} · {{ memory.course }} · {{ lang === 'fr' ? 'Gén.' : 'Gen.' }} {{ memory.total }}</h3>
         <p>{{ t.finished }} · {{ t.before }} {{ t.of16(memory.finished[0]) }} · {{ t.after }} {{ t.of16(memory.finished[1]) }}</p>
@@ -171,6 +187,14 @@ h4 { margin: 0; font: 800 .88rem/1.3 var(--body); display: flex; align-items: ce
 .bar.before u { background: repeating-linear-gradient(90deg, var(--amber) 0 7px, #ffce7566 7px 11px); }
 .bar.after u { background: var(--cyan); }
 .dull u { opacity: .55; }
+.tiles { display: grid; grid-template-columns: repeat(8, 1fr); gap: .25rem; }
+.tiles i { text-align: center; padding: .25rem; border-radius: .3rem; background: #243552; font-style: normal; font-weight: 900; }
+.key { display: flex; flex-wrap: wrap; gap: .3rem; justify-content: space-between; font-size: .8rem; }
+[data-way="1"], .learn { color: var(--cyan); }
+[data-way="-1"] { color: #ffb1b8; }
+.tiles [data-way="1"] { background: #164457; }
+.tiles [data-way="-1"] { background: #492c43; }
+.learn { font-size: .9rem; font-weight: 800; padding-block: .4rem; }
 .dots { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 3px; }
 .dots i { aspect-ratio: 1; max-height: .8rem; border: 1px solid #3a5480; border-radius: 50%; background: #1d2f52; }
 .dots.before .on { border-color: var(--amber); background: var(--amber); }

@@ -183,6 +183,9 @@ async function whatChanged(page, run, picture) {
   const { fr } = run, small = await compact(page), root = table(page)
   await deck(page)
   await settled(page)
+  const guide = page.getByTestId('first-training')
+  await guide.and(page.locator('[data-step="5"]')).waitFor()
+  await picture('guide-test')
   const button = page.locator('#open-changed'), result = root.getByTestId('changed')
   await (small ? button.tap() : button.press('Enter'))
   await page.getByRole('dialog', { name: fr ? 'Ce qui a changé' : 'What changed', exact: true }).waitFor()
@@ -196,6 +199,8 @@ async function whatChanged(page, run, picture) {
     cards: [...el.querySelectorAll('[data-told]')].map(({ dataset, innerText }) => ({ card: dataset.told, clear: dataset.clear === 'true', text: innerText })),
     text: el.innerText,
   }))
+  assert.equal(await result.getByTestId('distance-pairs').locator('i').count(), 16)
+  assert.equal(await guide.count(), 0)
   assert.deepEqual(told.counts, told.finished.map(count => fr ? count + ' sur 16' : count + ' of 16'))
   assert.deepEqual(told.cards.map(({ card }) => card), ['far', 'aim'])
   assert.doesNotMatch(told.text, /NaN|undefined|Infinity|because|parce que|grâce/i)
@@ -235,6 +240,21 @@ async function whatChanged(page, run, picture) {
 /** A new bot gets two cards, trains for three short generations with them, and sees what changed. */
 export async function rewardCards(page, run, picture) {
   const { fr } = run, small = await compact(page)
+  const guide = page.getByTestId('first-training')
+  await guide.waitFor()
+  assert.equal(await guide.getAttribute('data-step'), '1')
+  assert(await page.getByTestId('preview-body').isVisible())
+  await picture('guide-start')
+  const skip = guide.getByRole('button', { name: fr ? 'Passer' : 'Skip guide', exact: true })
+  await (small ? skip.tap() : skip.click())
+  await guide.waitFor({ state: 'hidden' })
+  await page.reload()
+  await page.locator('[data-testid=bot-memory][data-slot=empty]').waitFor({ state: 'attached' })
+  assert.equal(await guide.count(), 0)
+  await panel(page, 'plan')
+  await page.locator('.replay-guide').click()
+  await guide.waitFor()
+  await settled(page)
   await panel(page, 'plan')
   for (const [name, value] of fr ? [['Pilotes par génération', '32'], ['Générations', '3']] : [['Pilots per generation', '32'], ['Generations', '3']]) {
     await page.getByRole('spinbutton', { name, exact: true }).fill(value)
@@ -247,6 +267,7 @@ export async function rewardCards(page, run, picture) {
 
   await page.reload()
   await page.locator('[data-testid=dock][data-generation="3"]').waitFor({ state: 'attached' })
+  assert.equal(await guide.count(), 0)
   await open(page, small)
   assert.deepEqual(await slots(page), ['far', 'aim'])
   await leave(page, small)
