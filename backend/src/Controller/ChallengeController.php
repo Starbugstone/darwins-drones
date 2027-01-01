@@ -28,13 +28,17 @@ final class ChallengeController
         private readonly Attempts $attempts,
         private readonly Limits $limits,
         #[Target('challenge_player')] private readonly RateLimiterFactoryInterface $changes,
+        #[Target('challenge_look')] private readonly RateLimiterFactoryInterface $looks,
     ) {
     }
 
     #[Route('/api/challenge', 'api_challenge', methods: 'GET')]
     public function look(#[CurrentUser] ?Player $player): Response
     {
-        return new JsonResponse($this->view->of($this->entrant($player)));
+        $player = $this->entrant($player);
+        $this->limits->refuseTooMany($this->looks, $player->getId()->toRfc4122());
+
+        return $this->view($player);
     }
 
     #[Route('/api/challenge/attempts', 'api_send_bot', methods: 'POST')]
@@ -45,7 +49,7 @@ final class ChallengeController
         $brain = base64_decode($input['brain'], true) ?: throw new ApiProblem(Problem::InvalidRequest);
         $sent = $this->attempts->enter($player, $input['brainKind'], $brain, $input['drone']);
 
-        return $sent instanceof Refusal ? throw new ApiProblem($sent->problem()) : $this->look($player);
+        return $sent instanceof Refusal ? throw new ApiProblem($sent->problem()) : $this->view($player);
     }
 
     /** One error for everything, so nobody learns anything about the attempt of someone else. */
@@ -57,7 +61,7 @@ final class ChallengeController
             throw new ApiProblem(Problem::NothingToChoose);
         }
 
-        return $this->look($player);
+        return $this->view($player);
     }
 
     /** @return array{Player, array<string, string>} */
@@ -69,6 +73,11 @@ final class ChallengeController
 
         // The gate lets a missing field through, or one that is null.
         return [$player, array_diff($fields, array_keys(array_filter($input, is_string(...)))) ? throw new ApiProblem(Problem::InvalidRequest) : $input];
+    }
+
+    private function view(Player $player): Response
+    {
+        return new JsonResponse($this->view->of($player));
     }
 
     private function entrant(?Player $player): Player

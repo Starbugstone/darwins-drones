@@ -262,8 +262,15 @@ It comes in a later release. These parts are ready for it:
 Each race has its `state`, `opensAt`, `closesAt`, the `brainKind` that it takes, and the player's `latest` attempt and `saved` run. The state is `open`, `last_flights` or `over`. **Only after `over` is a place in it final.** An attempt has its state and, once it has flown, the outcome, the HP, the gates and the word for the comparison. A finish also has its time.
 
 - **`POST /api/challenge/choice` has one error for everything:** `nothing_to_choose`. So nobody learns anything about the attempt of someone else. If the answer was already given in another tab, look again.
-- **A player can send and choose ten times a minute,** both together. Looking has no limit.
+- **A player can send and choose ten times a minute,** both together, and look sixty times.
 - **Only the engine decides whether a brain can fly.** The gate just checks that it's Base64 and has a possible length.
+
+**What the page has to get right:**
+
+- **Ask which run to keep only for `race`, never for `lastRace`.** Once a race is over, nobody can answer anymore. An attempt there can still say `asks` for a minute or two, until the job has saved the better run.
+- **The state `asks` also comes for the first run,** when `saved` is null. There is nothing to compare then, so the page needs other words, such as "Save this run?"
+- **Tell an admin from the start that they can't enter.** No field says so yet, and the server only answers `admins_cannot_enter` once the bot is sent. The field comes with the page.
+- **After `same_bot`, don't say that the bot has flown.** The engine may have refused it.
 
 **A result shows only from a full minute on,** whether it's a run, a refusal or a crash. Otherwise someone could ask again and again, and measure how long a bot flew. The job picks that minute before the flight begins: the first one that is at least 25 seconds away, because the longest turn takes less. So a longer flight never shows later. Until then, the attempt looks as if it still flew, in five places:
 
@@ -356,6 +363,8 @@ Each race has its `state`, `opensAt`, `closesAt`, the `brainKind` that it takes,
 | The saved run | Stay with the account | Stay with the account |
 | Any other attempt | Gone as soon as it isn't the better run, the player chose the other one, or it has no result | Gone one month after the race |
 
+**If the job is down for more than a month after a race, bots that never flew are deleted.** They get no flight and no result.
+
 The fingerprint tells whether the player has sent the same brain before. It's in the export, with the brain and what the player sees of each attempt.
 
 ## Set up a new server
@@ -411,6 +420,7 @@ Errors go to `var/error.log`, outside the public folder. A visitor never sees PH
 - **If the host forces `display_errors` on, the server doesn't start.** It switches that off itself, but `php_admin_value` overrules it, and PHP would then show a file path when memory runs out. The release goes back by itself, and its details name the setting.
 - **A request waits at most five seconds for each answer of the database, but only if PHP reaches it through mysqlnd.** A database that hangs then can't use up the host's processes. PHP can also be built with another driver, which ignores this limit: such a request was still waiting after 25 seconds. cPanel can offer both, as `nd_pdo_mysql` and `pdo_mysql`. `server check` names the driver of the command line and warns if it isn't mysqlnd. The game never waits for the database. Commands have no such limit, because a migration can take longer.
 - **The settings never name MariaDB's version.** Doctrine asks the database, because nobody knew the host's when this was written. With a wrong version, the first release worked and the second failed. The server's own tests run on 10.11, and [the rehearsal](../docs/deployment.md#test-the-servers-releases) on 10.6. It also passed on 11.8 by hand.
+- **Each connection turns `innodb_snapshot_isolation` off.** From MariaDB 11.6.2 on, it's on, and two requests at the same moment then end in error 1020 instead of waiting for each other. To try a newer version, name its image: `DATABASE_IMAGE=mariadb:11.8 backend/bin/local test --testsuite challenge`. Pull requests only use 10.11.
 - **LiteSpeed gives the same answers as Apache** in the rehearsal, also after a release, after a rollback and while the database hangs. That uses the free OpenLiteSpeed, which ignores the `Header` lines of `.htaccess`, so it can't show them. The gate also holds with PHP-FPM and CGI.
 - **Two sites can share PHP's memory.** Preprod and production keep separate names in APCu, and so does each release. That was tried by hand, with both sites in one Apache.
 - **Keep the logs private.** None of them holds a password, a player's email address or a link from an email. But after a failed connection, `var/error.log` and the file with a release's details in `logs/` can name the database, its user and its host. `var/error.log` can also name a player's session, and whoever has that name can use the session.

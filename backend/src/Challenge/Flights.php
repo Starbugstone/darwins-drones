@@ -40,8 +40,9 @@ final class Flights
         $this->harmless = [];
         $this->left = min(self::AT_MOST, $began + self::UNTIL - time());
         $done = [];
-        // If the next one doesn't fit anymore, a shorter one from another race doesn't overtake it.
-        while ($this->left > 0 && ($next = $this->attempts->next(...$done)) && $next['seconds'] <= $this->left) {
+        // If the next one doesn't fit anymore, a shorter one from another race doesn't overtake it. The clock only matters if
+        // the database is slow. It tells nothing about a flight, because each one takes its full seconds.
+        while ($this->left > 0 && time() < $began + self::UNTIL && ($next = $this->attempts->next(...$done)) && $next['seconds'] <= $this->left) {
             $done[] = $next['id']; // One that breaks off tries again in another minute, when the host may have more room.
             try {
                 if ($trouble = $this->turn(...$next)) {

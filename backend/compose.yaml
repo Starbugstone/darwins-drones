@@ -1,7 +1,7 @@
 # Start this through bin/local, which supplies the project name and secrets.
 services:
   db:
-    image: mariadb:10.11.14@sha256:dbe56e20372fc6d6b8e0e396866ba89c4c7f128c38c4f59aaa54d957db95790c
+    image: ${DATABASE_IMAGE:-mariadb:10.11.14@sha256:dbe56e20372fc6d6b8e0e396866ba89c4c7f128c38c4f59aaa54d957db95790c}
     environment:
       MARIADB_RANDOM_ROOT_PASSWORD: '1'
       MARIADB_DATABASE: drones

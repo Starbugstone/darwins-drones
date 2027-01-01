@@ -68,7 +68,7 @@ enum Problem: string
             self::NoRace => 'No race is open at the moment.',
             self::AdminsCannotEnter => 'Admins can see the cave, so they cannot enter.',
             self::OtherBrainKind => 'This bot has another kind of brain than this race. It can fly in the next one.',
-            self::SameBot => 'This bot has already flown in this race.',
+            self::SameBot => 'You have already sent this bot.',
             self::StillFlying => 'Your last bot is still flying.',
             self::AnswerFirst => 'First choose which run to keep.',
             self::NoTriesLeft => 'You have no tries left today.',

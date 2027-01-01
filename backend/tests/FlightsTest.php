@@ -232,6 +232,23 @@ final class FlightsTest extends TestCase
         self::assertSame([1, 'waiting'], [$this->flown(), $this->row($second)['state']], 'The rest of the queue keeps its place.');
     }
 
+    /** The thirty seconds of flights don't count how long the database needs between them. */
+    public function testAfterASlowDatabaseNoFlightStartsLateEither(): void
+    {
+        $ids = [$this->send('finish'), $this->send('finish')];
+        $slow = proc_open(['php', '-r', <<<'PHP'
+            $database = new PDO('mysql:host='.getenv('DATABASE_HOST').';dbname='.getenv('DATABASE_NAME'), getenv('DATABASE_USER'), getenv('DATABASE_PASSWORD'));
+            $database->beginTransaction();
+            $database->query('SELECT id FROM player FOR UPDATE')->fetchAll();
+            echo "locked\n";
+            sleep(3);
+            PHP], [1 => ['pipe', 'w']], $pipes);
+        self::assertSame("locked\n", fgets($pipes[1]));
+        $this->fly(began: time() - 32); // Three seconds are left.
+        proc_close($slow);
+        self::assertSame(['asks', 'waiting'], array_map(fn (Uuid $id): string => $this->row($id)['state'], $ids));
+    }
+
     /** Otherwise a second account could measure the flight before its own. */
     public function testTheOrderAloneDecidesWhoFliesInThisRun(): void
     {

@@ -155,7 +155,7 @@ final class EntriesTest extends OnAHost
         self::assertSame('asks', $other->challenge()->data['lastRace']['latest']['state'], 'The job settles it.');
     }
 
-    public function testAPlayerCanChangeSomethingTenTimesAMinute(): void
+    public function testAPlayerCanChangeSomethingTenTimesAMinuteAndLookSixtyTimes(): void
     {
         $player = self::player();
         for ($i = 0; $i < 10; ++$i) {
@@ -165,7 +165,10 @@ final class EntriesTest extends OnAHost
             self::assertSame('429 too_many_attempts', $reply->outcome());
             self::assertThat((int) $reply->headers['retry-after'], self::logicalAnd(self::greaterThan(0), self::lessThanOrEqual(60)));
         }
-        self::assertSame(200, $player->challenge()->status, 'Looking is free.');
+        for ($i = 0; $i < 60; ++$i) {
+            self::assertSame(200, $player->challenge()->status, 'Looking counts by itself.');
+        }
+        self::assertSame('429 too_many_attempts', $player->challenge()->outcome());
         self::assertSame('409 no_race', self::player()->sendBot(random_bytes(1000))->outcome());
     }
 
