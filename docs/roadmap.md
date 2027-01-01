@@ -12,7 +12,7 @@ Everything below runs on [preprod](https://preprod.darwins-drones.starbugstone.c
 | --- | --- |
 | [Training](training/README.md) | Works. One guest bot, seven courses up to vertical caves, up to six screens or rooms, final exam, replays, comparison |
 | [Pip's flight](project-brief.md#flight-and-collision-rules) | Works. Four jets, no gravity, harsh damage, 32 memory cells |
-| [Reward cards](training/first-run.md#give-pip-cards) | On trial since 1 January 2027. The owner decides whether they stay. |
+| [Reward cards](training/first-run.md#give-pip-cards) | Seven training goals, five optional slots, two strengths per goal for each level and a separate fine-tuning mode. |
 | [How Pip learns](training/how-pip-learns.md) and the [Brain page](training/network-inspector.md) | Work |
 | Workshop | All four bodies can mix 16 starter paints and eight scarf colours with the same pins, headwear and expressions. Rewards stay locked. |
 | [Accounts](../backend/README.md#accounts) | Guest play by default. [Private testing](opening-accounts.md#test-with-one-mailbox) is available under Profile once the owner enables it. |
@@ -53,7 +53,7 @@ The challenge will be hard, and most bots won't finish it. So training has to le
 
 - **A path to follow.** One "Next" line suggests the next step: a course, a length or a refresher of an older skill. It's advice, and locks nothing.
 - **Mixed caves and a practice challenge.** Long caves that mix all skills, and a practice race that looks like the real one. Training ends at six screens today.
-- **Settle the reward cards** after the trial: how many points each card moves, and larger **Less** and **More** buttons on phones.
+- **Check the training goals** with players. Can they pick a card from what they saw in a replay and tell whether the next pilot improved?
 - **Vertical caves with six rooms.** A test with 12 fresh bots is running. It decides whether the step becomes gentler or gets the label "very hard".
 - **Missed checkpoints.** Pip rarely turns back. A test with 24 bots will show whether a gate that also counts backwards helps. The rule changes only if the owner agrees.
 
@@ -81,7 +81,7 @@ Smaller things: an accessory that is put on for the first time should appear wit
 
 | Question | What waits for it |
 | --- | --- |
-| Do the reward cards stay? | Their final points, then the training path |
+| Which goals help at each stage? | How to introduce cards along the training path |
 | Is the mockup of the room editor right? | The **room editor**, where players build a vertical cave from rooms. Not started. |
 | [Who is named in the text about privacy, which address and which retention periods?](opening-accounts.md#1-fill-the-gaps-in-the-text-about-privacy) | Opening accounts |
 | [Questions to the host](opening-accounts.md#2-ask-the-host) about emails, backups and logs | Opening accounts |

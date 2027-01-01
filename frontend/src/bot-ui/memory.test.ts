@@ -237,8 +237,8 @@ it('goes on with her cards and every reward, in this level and in the next one',
   expect(saves.get('a')!.config).toEqual(cards)
 
   // Other cards for the next level change only the plan. The save keeps the ones that she trained with until then.
-  const next = deal(session.config, ['rest', null, null])
-  expect(next).toMatchObject({ weights: { time: 1, damage: 2 }, cards: ['rest', null, null] })
+  const next = deal(session.config, ['calm', null, null, null, null])
+  expect(next).toMatchObject({ weights: { time: 1, damage: 1 }, extras: { jumpy: 1 }, cards: ['calm', null, null, null, null] })
   await session.start(next)
   expect(start.mock.calls.at(-1)![0]).toEqual(next)
   expect(start.mock.calls.at(-1)![4]?.from?.mode).toBe('continue')

@@ -147,14 +147,15 @@ for (const lang of ['en', 'fr'] as const) {
 
   it(`offers every reward once, with its own limits, and opens the parts that count in ${lang}`, async () => {
     const parts = (html: string) => [...html.matchAll(/<details class="part" data-group="(\w+)"( open)?/g)].filter(part => part[2]).map(part => part[1])
-    const html = await render(lang, defaultConfig())
+    const html = await render(lang, { ...defaultConfig(), cards: [] })
     expect(parts(html)).toEqual(['gates'])
     for (const key of rewards) {
       const name = labels[lang].terms[key], ranges = html.match(new RegExp(`<input type="range"[^>]*aria-label="${name}"[^>]*>`, 'g'))
       expect(ranges, key).toHaveLength(1)
       expect(ranges![0]).toContain(`min="-3" max="${multiplier(key).max}" step="0.1"`)
     }
-    expect(parts(await render(lang, deal(defaultConfig(), ['up+', null, null])))).toEqual(['gates', 'jets'])
+    expect(parts(await render(lang, setReward(defaultConfig(), 'jumpy', 1)))).toEqual(['gates', 'jets'])
+    expect(await render(lang, deal(defaultConfig(), ['calm']))).not.toContain('type="range"')
   })
 
   it(`renders five labelled offers at the first screen and honours the saved pick in ${lang}`, async () => {

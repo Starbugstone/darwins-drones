@@ -5,20 +5,19 @@ import type { Look } from '../guest'
 import type { Config, Lang } from '../types'
 import type { ActName } from '../workshop/performance'
 import CardArt from './CardArt.vue'
-import CardSides from './CardSides.vue'
 import PartIcon from './PartIcon.vue'
 import { useDrag } from './drag'
 import { cards, cardsIn, groups, inLang, partNames, parts, type Card, type Part } from './list'
-import { cardName, ownRewards, place, pullIn, pullOf, type Slots } from './plan'
+import { cardName, manual, slotCount, place, pullIn, pullOf, type Slots } from './plan'
 import { useTable, type Spot } from './table'
 import { words } from './words'
 
-/** The three slots and the hand. It has two roots, one for each side of the page. */
+/** The slots and the hand. It has two roots, one for each side of the page. */
 const props = defineProps<{
-  config: Config; lang: Lang; look: Look; wide: boolean; reduced: boolean
+  canRestoreTuning: boolean; config: Config; lang: Lang; look: Look; wide: boolean; reduced: boolean
   pip: { say: (text: string) => void; react: (act: ActName) => void; watchOut: (x: number, y: number) => void; touch: () => void; chime: () => void }
 }>()
-const emit = defineEmits<{ deal: [slots: Slots]; ask: [card: string]; plan: [] }>()
+const emit = defineEmits<{ restoreTuning: []; deal: [slots: Slots]; ask: [card: string] }>()
 const t = computed(() => words[props.lang])
 const slotsRoot = ref<HTMLElement>(), hand = ref<HTMLElement>()
 const page = () => slotsRoot.value?.closest<HTMLElement>('.card-page') ?? undefined
@@ -49,7 +48,7 @@ const { dragging, press, stop, justDropped } = useDrag(root, {
       return ref ? { ref, from, item } : undefined
     }
     const card = cards.find(({ id }) => id === item?.dataset.card)
-    return card && item && table.slotOf(card.id) < 0 ? { ref: table.refOf(card), item } : undefined
+    return card && item && table.slotOf(card.id) < 0 ? { ref: card.id, item } : undefined
   },
   wide: () => props.wide, still: () => props.reduced,
   lifted() {
@@ -72,9 +71,6 @@ function mute(event: MouseEvent) {
 }
 
 const byKey = (event: MouseEvent) => !event.detail
-const own = computed(() => ownRewards(props.config))
-/** Whether one of this card's sliders has its own value, from the full plan or an old goal. */
-const edited = (ref: string | null) => own.value.some(key => place(ref)?.face.moves[key])
 const pull = computed(() => pullIn(slots.value))
 const heldPull = computed(() => picked.value && picked.value.from === undefined ? pullOf(picked.value.ref, slots.value) : undefined)
 const lit = (i: number) => !!dragging.value && dragging.value.from !== i || !!picked.value && picked.value.from !== i
@@ -86,10 +82,10 @@ function slotLabel(ref: string | null, i: number) {
   const one = place(ref)
   if (!one) return t.value.slot(i) + ', ' + (lit(i) ? t.value.put : t.value.free)
   const other = pullOf(one.ref, slots.value)
-  return t.value.slot(i) + (props.lang === 'fr' ? '\u00a0: ' : ': ') + cardName(one, props.lang) + (edited(ref) ? ', ' + t.value.edited : '') +
+  return t.value.slot(i) + (props.lang === 'fr' ? '\u00a0: ' : ': ') + inLang(one.card.name, props.lang) + ', ' + (one.light ? t.value.light : t.value.strong) +
     (other ? '. ' + t.value.pullShort(inLang(other.other.card.name, props.lang)) : '') + (lit(i) ? '. ' + t.value.swap : '')
 }
-const facing = (card: Card) => place(table.refOf(card))!
+const facing = (card: Card) => place(card.id)!
 
 /* The part of the hand in view, for the tabs. */
 const shown = ref<Part>('flight')
@@ -104,7 +100,7 @@ function spy() {
     const { top, left } = part.getBoundingClientRect()
     if (props.wide ? top - at.top < 60 : left - at.left < at.width * .4) here = part.dataset.part as Part
   }
-  shown.value = end ? 'fun' : here
+  shown.value = end && (props.wide ? box.scrollTop : box.scrollLeft) > 0 ? 'control' : here
 }
 function goTo(part: Part) {
   const box = hand.value, found = box?.querySelector<HTMLElement>(`[data-part="${part}"]`)
@@ -141,7 +137,7 @@ function key(event: KeyboardEvent) {
   const item = (event.target as Element).closest<HTMLElement>('[data-card], [data-slot]'), card = item?.dataset.card, slot = item?.dataset.slot === undefined ? undefined : Number(item.dataset.slot)
   const ref = slot === undefined ? undefined : slots.value[slot]
   if (event.key === '?' && (card || ref)) emit('ask', card ?? place(ref)!.card.id)
-  else if (slot !== undefined && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) void focus({ slot: (slot + (event.key === 'ArrowLeft' ? 2 : 1)) % 3 })
+  else if (slot !== undefined && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) void focus({ slot: (slot + (event.key === 'ArrowLeft' ? slotCount - 1 : 1)) % slotCount })
   else if (slot !== undefined && ref && (event.key === 'Delete' || event.key === 'Backspace')) table.takeOut(slot, 'slot')
   else if (card) {
     const next = step(event.key, card)
@@ -159,7 +155,7 @@ onMounted(() => {
   root.value?.addEventListener('keydown', key)
   addEventListener('keydown', escape, true)
   for (const type of ['contextmenu', 'dragstart']) root.value?.addEventListener(type, plain)
-  table.hello(props.wide)
+  table.hello()
   spy()
 })
 /** A long press on a card lifts it. The browser's own menu and picture drag would get in the way. */
@@ -180,18 +176,18 @@ defineExpose({ table })
   <section ref="slotsRoot" class="table" :class="{ dragging }" :aria-label="t.title(look.name)">
     <ol class="slots">
       <li v-for="(one, i) in slots" :key="i" class="slot" :data-slot="i" :data-ref="one ?? ''"
-        :class="{ full: one, lit: lit(i), over: dragging?.over === i, target: target === i, picked: picked?.from === i, pulls: pullsHere(one), lifted: dragging?.from === i, two: one && place(one)!.card.faces.length > 1 }"
+        :class="{ full: one, lit: lit(i), over: dragging?.over === i, target: target === i, picked: picked?.from === i, pulls: pullsHere(one), lifted: dragging?.from === i }"
         :style="one ? { '--tone': groups[place(one)!.card.group].color } : undefined">
         <button v-if="!one" type="button" class="well" :aria-label="slotLabel(one, i)" @click="table.tapSlot(i, byKey($event))">
-          <svg class="paw" aria-hidden="true"><use href="#card-paw" /></svg><em v-if="lit(i) || target === i">{{ lit(i) ? t.put : t.slot(i) }}</em>
+          <svg class="paw" aria-hidden="true"><use href="#card-paw" /></svg><em v-if="lit(i) || target === i">{{ i + 1 }}</em>
         </button>
         <template v-else>
           <button type="button" class="face" :aria-label="slotLabel(one, i)" :aria-pressed="picked?.from === i" @click="table.tapSlot(i, byKey($event))">
             <CardArt :of="place(one)!" :look /><b>{{ inLang(place(one)!.card.name, lang) }}</b>
-            <span v-if="edited(one)" class="mine"><Icon name="pencil" />{{ t.changed }}</span>
-            <em v-if="lit(i)">{{ t.swap }}</em>
+            <b class="brief">{{ inLang(place(one)!.card.compact, lang) }}</b>
+            <span v-if="!lit(i)" class="strength">{{ place(one)!.light ? t.light : t.strong }}</span>
+            <em v-if="lit(i)">{{ i + 1 }}</em>
           </button>
-          <CardSides :of="place(one)!" :lang @turn="table.turn(place(one)!.card, $event)" />
           <button type="button" class="ask" :data-ask="place(one)!.card.id" :aria-label="t.ask(inLang(place(one)!.card.name, lang))" @click="emit('ask', place(one)!.card.id)">?</button>
           <button type="button" class="cut" :aria-label="t.out(inLang(place(one)!.card.name, lang))" @click="table.takeOut(i, 'slot')"><Icon name="close" /></button>
         </template>
@@ -200,16 +196,22 @@ defineExpose({ table })
     <div class="status" data-testid="cards-status">
       <template v-if="picked">
         <span v-if="heldPull" class="amber"><Icon name="apart" />{{ t.pullShort(inLang(heldPull.other.card.name, lang)) }}.</span>
-        <span v-else>{{ picked.from === undefined ? t.now : t.other }}</span>
+        <span v-else-if="picked.from === undefined">{{ t.now }}</span>
+        <template v-else>
+          <button v-for="light in [true, false]" :key="String(light)" type="button" class="link power" :aria-pressed="place(picked.ref)!.light === light"
+            @click="table.strength(picked.from!, light)">{{ light ? t.light : t.strong }}</button>
+        </template>
         <button v-if="picked.from === undefined" type="button" class="link" @click="table.cancel(true)">{{ t.cancel }}</button>
         <button v-else type="button" class="link" @click="table.takeOut(picked.from, 'card')">{{ t.take }}</button>
       </template>
       <template v-else-if="target !== undefined"><span>{{ t.first }}</span><button type="button" class="link" @click="table.cancel(true)">{{ t.cancel }}</button></template>
-      <span v-else-if="pull"><b class="amber"><Icon name="apart" />{{ t.pull(inLang(pull.one.card.name, lang), inLang(pull.other.card.name, lang)) }}</b> {{ inLang(pull.why, lang) }} <span class="try">{{ t.both }}</span></span>
-      <template v-else>
-        <span>{{ slots.some(Boolean) ? t.plus(slots.filter(Boolean).length) : own.length ? t.noCard : t.none }}</span>
-        <button v-if="own.length" type="button" class="link own" @click="emit('plan')"><Icon name="pencil" />{{ t.byHand(own.length) }}</button>
+      <template v-else-if="slots.some(Boolean)">
+        <span v-if="pull"><b class="amber"><Icon name="apart" />{{ t.pull(inLang(pull.one.card.name, lang), inLang(pull.other.card.name, lang)) }}</b> {{ inLang(pull.why, lang) }} {{ t.both }}</span>
+        <span v-else>{{ t.adjust }}</span>
+        <button type="button" class="link" data-testid="clear-cards" @click="table.clear">{{ t.clearCards }}</button>
       </template>
+      <span v-else-if="!canRestoreTuning">{{ manual(config) ? t.switchHint : t.guide }}</span>
+      <button v-if="canRestoreTuning && !picked && target === undefined" type="button" class="link" data-testid="restore-tuning" @click="emit('restoreTuning')">{{ t.restoreTuning }}</button>
     </div>
     <p class="unseen" role="status" aria-live="polite" data-testid="cards-news">{{ news }}</p>
   </section>
@@ -224,16 +226,15 @@ defineExpose({ table })
         <h2>{{ inLang(parts[part].long, lang) }}</h2>
         <ul>
           <li v-for="card in cardsIn(part)" :key="card.id" class="card" :data-card="card.id" :style="{ '--tone': groups[card.group].color }"
-            :class="{ used: table.slotOf(card.id) >= 0, two: card.faces.length > 1, lifted: dragging?.ref === table.refOf(card) && dragging.from === undefined,
-              picked: picked?.from === undefined && picked?.ref === table.refOf(card), pulls: table.slotOf(card.id) < 0 && pullOf(table.refOf(card), slots) }"
+            :class="{ used: table.slotOf(card.id) >= 0, lifted: dragging?.ref === card.id && dragging.from === undefined,
+              picked: picked?.from === undefined && picked?.ref === card.id, pulls: table.slotOf(card.id) < 0 && pullOf(card.id, slots) }"
             @focusin="current = card.id">
-            <button type="button" class="face" :tabindex="current === card.id ? 0 : -1" :aria-pressed="picked?.from === undefined && picked?.ref === table.refOf(card)"
+            <button type="button" class="face" :tabindex="current === card.id ? 0 : -1" :aria-pressed="picked?.from === undefined && picked?.ref === card.id"
               :aria-describedby="table.slotOf(card.id) < 0 ? 'card-how' : undefined" @click="table.tapCard(card, byKey($event))">
-              <CardArt :of="facing(card)" :look /><b>{{ inLang(card.name, lang) }}</b><small>{{ inLang(facing(card).face.short, lang) }}</small>
+              <CardArt :of="facing(card)" :look /><b>{{ inLang(card.name, lang) }}</b><small>{{ card.face.gate && config.style === 'starter' ? t.gatesOnly : inLang(card.face.short, lang) }}</small>
               <span v-if="table.slotOf(card.id) >= 0" class="out"><Icon name="check" /><span class="unseen">{{ t.inSlot }}, </span>{{ t.tapOut }}</span>
             </button>
-            <span v-if="table.slotOf(card.id) < 0 && pullOf(table.refOf(card), slots)" class="tug" aria-hidden="true"><Icon name="apart" /></span>
-            <CardSides v-if="table.slotOf(card.id) < 0" :of="facing(card)" :lang :tab="current === card.id" @turn="table.turn(card, $event)" />
+            <span v-if="table.slotOf(card.id) < 0 && pullOf(card.id, slots)" class="tug" aria-hidden="true"><Icon name="apart" /></span>
             <button type="button" class="ask" :data-ask="card.id" :tabindex="current === card.id ? 0 : -1" :aria-label="t.ask(inLang(card.name, lang))" @click="emit('ask', card.id)">?</button>
           </li>
         </ul>
@@ -249,9 +250,9 @@ defineExpose({ table })
 .link:hover { text-decoration: underline; }
 .amber { color: var(--amber); }
 
-/* ---------- The three slots ---------- */
+/* ---------- The slots ---------- */
 .table { position: relative; z-index: 2; grid-area: slots; padding: .4rem .85rem .35rem; }
-.slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .7rem; margin: 0; padding: 0; list-style: none; }
+.slots { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .7rem; margin: 0; padding: 0; list-style: none; }
 .slot { position: relative; height: 7.7rem; border-radius: .8rem; }
 .well {
   position: relative; display: grid; place-items: center; width: 100%; height: 100%; padding: 0; border: 1px solid #7fb9e84d; border-radius: .8rem;
@@ -271,9 +272,11 @@ defineExpose({ table })
   color: #dceafe; font-size: .86rem; line-height: 1.32; text-align: center; text-wrap: balance;
 }
 .status .link { min-height: 2.1rem; }
+.power { padding: .2rem .65rem; border: 1px solid var(--edge); border-radius: .6rem; }
+.power[aria-pressed=true] { color: #071532; background: var(--cyan); }
+.slot .strength { position: absolute; top: calc(var(--art) - 1.15rem); left: 50%; translate: -50%; border-radius: .4rem; padding: 0 .32rem; font-size: .68rem; line-height: 1.45; color: var(--tone); background: #05142ee6; }
 .status svg { width: 1.1em; height: 1.1em; margin-right: .3em; vertical-align: -.2em; }
 .status b { font-weight: 800; }
-.status .own { color: var(--amber); font-size: .84rem; }
 
 /* ---------- A card ---------- */
 .card, .slot { --tone: var(--cyan); }
@@ -286,8 +289,6 @@ defineExpose({ table })
 .face b { display: grid; align-content: center; min-height: 2.3rem; padding: .22rem .3rem .05rem; font: 800 .89rem/1.14 var(--body); text-wrap: balance; }
 .face small { padding: 0 .35rem .4rem; color: var(--muted); font-size: .75rem; font-weight: 600; line-height: 1.24; text-wrap: balance; }
 .card:hover .face { border-color: var(--tone); }
-.card.two .face { padding-bottom: 2.55rem; }
-.card.two .face .card-art { height: 4.6rem; }
 :is(.card, .slot).picked .face { border-color: white; box-shadow: 0 0 0 2px white, 0 0 22px var(--tone); }
 .card.picked { translate: 0 -.35rem; }
 .card.used .face { border-style: dashed; box-shadow: none; cursor: pointer; }
@@ -305,28 +306,19 @@ defineExpose({ table })
 .ask, .cut { position: absolute; z-index: 3; top: -.1rem; right: -.1rem; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; padding: 0; border: 0; border-radius: .8rem; background: none; color: white; font: 800 1rem/1 var(--body); }
 :is(.ask, .cut)::before { content: ''; position: absolute; z-index: -1; inset: .45rem; border: 1.5px solid #bfe3ff; border-radius: 50%; background: #071532d9; }
 :is(.ask, .cut):hover::before { background: #1f5f8a; }
-:is(.card, .slot) > .card-sides { position: absolute; z-index: 2; left: .4rem; right: .4rem; bottom: .42rem; }
 .slot { --art: 4.3rem; }
 .slot .face .card-art { height: var(--art); }
 .slot .face b { flex: 1; min-height: 0; font-size: min(.84rem, 3.9cqw); }
-.slot.two .face { padding-bottom: 2.15rem; }
-.slot.two { --art: 3.15rem; }
-.slot.two .face b { padding-block: .1rem 0; font-size: min(.8rem, 3.7cqw); line-height: 1.08; }
-.slot > .card-sides { left: .3rem; right: .3rem; bottom: .32rem; }
-.slot > .card-sides :deep(button) { min-height: 1.65rem; padding: 0; font-size: min(.8rem, 3.5cqw); }
 .slot :is(.ask, .cut) { top: -.72rem; right: -.62rem; }
 .slot .ask { right: auto; left: -.62rem; font-size: .92rem; }
 .slot :is(.ask, .cut)::before { inset: .62rem; }
 .slot .cut svg { width: .85em; }
 .slot.lit .face em { bottom: auto; top: 3rem; }
-/* On the lower edge of the picture, so the name stays free. */
-.mine { position: absolute; left: 0; right: 0; top: var(--art); translate: 0 -100%; display: flex; align-items: center; justify-content: center; gap: .2rem; padding: .1rem; background: #2c2005e6; color: var(--amber); font: 800 .69rem/1.3 var(--body); }
-.mine svg { width: 1em; height: 1em; }
 
 /* The one in the air. */
 .ghost { position: fixed; z-index: 12; min-height: 0; margin: 0; pointer-events: none; }
 .ghost .face { box-shadow: 0 18px 34px #020617cc, 0 0 0 2px white; }
-.ghost > :is(.ask, .cut, .card-sides, .tug), .ghost em { display: none; }
+.ghost > :is(.ask, .cut, .tug), .ghost em { display: none; }
 .dragging, .dragging * { cursor: grabbing !important; }
 
 /* ---------- The hand ---------- */
@@ -361,25 +353,21 @@ defineExpose({ table })
   .card.picked { translate: -.35rem 0; }
 }
 @media (min-width: 60.01rem) and (min-height: 33.01rem) {
-  .table { justify-self: center; width: min(36rem, 100% - 2rem); padding: 0 0 .6rem; }
+  .table { justify-self: center; width: min(52rem, 100% - 2rem); padding: 0 0 .6rem; }
   .slots { gap: 1rem; }
   .slot { height: 11rem; }
   .slot { --art: 6.9rem; }
-  .slot.two { --art: 5.6rem; }
-  .slot .face b { font-size: 1rem; }
-  .slot > .card-sides :deep(button) { min-height: 1.9rem; font-size: .88rem; }
+  .slot .face b { font-size: clamp(.78rem, 1.25cqw, 1rem); }
   .paw { width: 3.8rem; height: 3.8rem; }
   .status { min-height: 3.1rem; font-size: .98rem; }
   .slot.lit .face em { top: 5.3rem; }
-  .mine { font-size: .8rem; }
 }
 
 /* Short phones and larger text: smaller pictures first, then the short text under a name. The "?" has it too. */
 @container cards ((max-height: 39.5rem) and (max-width: 34rem)) or ((max-height: 42rem) and (min-height: 29.6rem) and (min-width: 34rem) and (max-width: 60rem)) {
   .slot { height: 6.7rem; }
   .slot { --art: 3.3rem; }
-  .slot.two { --art: 2.45rem; }
-  .face .card-art, .card.two .face .card-art { height: 4.1rem; }
+  .face .card-art { height: 4.1rem; }
   .fan ul { height: 10.5rem; }
   .fan { padding-block: .5rem; }
   .out { top: 2.2rem; }
@@ -390,10 +378,7 @@ defineExpose({ table })
 @container cards ((max-height: 37.5rem) and (max-width: 34rem)) or ((max-height: 38rem) and (min-height: 29.6rem) and (min-width: 34rem) and (max-width: 60rem)) {
   .fan ul { height: 8.9rem; }
   .card small { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
-  .card .face b { min-height: 2.35rem; }
-  .card:not(.two) .face b { min-height: 4.4rem; }
-  .card.two .face .card-art { height: 3.5rem; }
-  .try { display: none; }
+  .card .face b { min-height: 4.4rem; }
 }
 /* The hand still scrolls. */
 @container cards (max-height: 33rem) and (max-width: 34rem) { .table { padding-top: .2rem; } .tabs { display: none; } .status { min-height: 2.55rem; } .status .link { min-height: 1.5rem; } }
@@ -410,17 +395,20 @@ defineExpose({ table })
   .tabs { display: none; }
   .slot { height: 6.4rem; }
   .slot { --art: 3.1rem; }
-  .slot.two { --art: 2.2rem; }
   .status { min-height: 2.2rem; font-size: .8rem; }
   .slot.lit .face em { top: 1.8rem; }
-  .try { display: none; }
 }
-@media (min-width: 34rem) and (max-width: 44rem) and (max-height: 33rem) {
-  .table { padding-inline: .6rem; }
-  .slots { gap: .45rem; }
-  .slot .face b, .slot.two .face b { padding-inline: .1rem; font-size: .69rem; }
-  .slot > .card-sides { left: .15rem; right: .15rem; }
-  .slot > .card-sides :deep(button) { font-size: .7rem; }
+.slot .brief { display: none; }
+@media (max-width: 33.99rem), (min-width: 34rem) and (max-height: 33rem) {
+  .table { padding-inline: .5rem; }
+  .slots { gap: .35rem; }
+  .slot { height: 5.2rem; --art: 3.4rem; }
+  .slot .face b:not(.brief), .slot .ask { display: none; }
+  .slot .face .brief { display: grid; padding: 0; font-size: clamp(.64rem, 3cqw, .78rem); }
+  .slot .cut { right: -.45rem; top: -.75rem; width: 2.2rem; height: 2.2rem; }
+  .slot .cut::before { inset: .38rem; }
+  .slot.lit .face em { top: 2rem; }
+  .paw { max-width: 80%; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .slot { transition: scale .12s; }

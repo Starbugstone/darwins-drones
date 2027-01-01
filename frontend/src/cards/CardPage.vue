@@ -17,18 +17,19 @@ import type { ActName } from '../workshop/performance'
 import CardHelp from './CardHelp.vue'
 import CardTable from './CardTable.vue'
 import Changed from './Changed.vue'
-import { cards, inLang, type Face } from './list'
-import { cardsOf, ownRewards, place, type Slots } from './plan'
+import { inLang } from './list'
+import { courseLabel } from './level'
+import { cardsOf, place, type Slots } from './plan'
 import PipStage from './PipStage.vue'
 import { words } from './words'
 
 /** Pip with her cards, or with what they changed. It covers the page, so only one 3D scene runs at a time. */
 const props = defineProps<{
-  page?: Page; about?: string; config: Config; lang: Lang; look: Look; compact: boolean; reduced: boolean; use2d?: boolean
+  canRestoreTuning: boolean; page?: Page; about?: string; config: Config; lang: Lang; look: Look; compact: boolean; reduced: boolean; use2d?: boolean
   disabled: boolean; pendingSetup?: 'seed' | 'budget'; invalidRewards?: boolean
 }>()
 const emit = defineEmits<{
-  close: []; deal: [slots: Slots]; ask: [card: string]; plan: []; cards: []; train: []; openBot: []; fixName: []; fixSetup: []; fixRewards: []
+  restoreTuning: []; close: []; deal: [slots: Slots]; ask: [card: string]; plan: []; cards: []; train: []; openBot: []; fixName: []; fixSetup: []; fixRewards: []
 }>()
 const session = useSession()
 const t = computed(() => words[props.lang])
@@ -50,17 +51,12 @@ const voice = {
 watch(() => props.page, () => { said.value = '' })
 function follow(event: PointerEvent) { if (event.pointerType !== 'touch') pip.value?.watchOut(event.clientX, event.clientY) }
 
-/** The card that the player asks about. After a training it shows the side that she trained with. */
 const told = computed(() => props.page === 'changed' && session.memory.selected ? session.memory.selected.config : props.config)
 const asked = computed(() => {
-  const card = cards.find(card => card.id === props.about)
-  if (!card) return
-  const slots = cardsOf(told.value)
-  const ref = slots.find(ref => place(ref)?.card === card) ?? (props.page === 'cards' ? table.value?.table.refOf(card) : undefined) ?? card.id + card.faces[0].mark
-  return place(ref)
+  const ref = cardsOf(told.value).find(ref => place(ref)?.card.id === props.about)
+  return place(ref ?? props.about)
 })
 const inSlot = computed(() => asked.value ? cardsOf(told.value).indexOf(asked.value.ref) : -1)
-const edited = computed(() => inSlot.value >= 0 && ownRewards(told.value).some(key => asked.value!.face.moves[key]))
 let askedFor: string | undefined, then: (() => void) | undefined
 watch(() => props.about, async (now, before) => {
   if (now) askedFor = now
@@ -69,9 +65,9 @@ watch(() => props.about, async (now, before) => {
   const next = then
   then = undefined
   if (next) return next()
-  root.value?.querySelector<HTMLElement>(`[data-ask="${askedFor}"]:not([tabindex="-1"]), [data-ask="${askedFor}"]`)?.focus({ preventScroll: true })
+  const buttons = root.value?.querySelectorAll<HTMLElement>(`[data-ask="${askedFor}"]`)
+  if (buttons) [...buttons].find(button => button.offsetWidth)?.focus({ preventScroll: true })
 })
-function turn(mark: Face['mark']) { if (asked.value) table.value?.table.turn(asked.value.card, mark) }
 /** The explanation goes first, so the player sees where the card lands. */
 function give() {
   const one = asked.value, at = inSlot.value
@@ -94,7 +90,10 @@ function give() {
         <img class="grotto" :src="grotto" alt="">
         <header class="head">
           <button type="button" class="sheet-close" :aria-label="t.back" :title="t.back" @click="emit('close')"><Icon name="back" /></button>
-          <h1 id="card-page-title" ref="heading" tabindex="-1">{{ page === 'cards' ? t.title(session.name) : t.result }}</h1>
+          <div class="title">
+            <h1 id="card-page-title" ref="heading" tabindex="-1" aria-describedby="card-level">{{ page === 'cards' ? t.title(session.name) : t.result }}</h1>
+            <p id="card-level"><span class="unseen">{{ page === 'cards' ? t.goals : t.last }} · </span>{{ courseLabel(told, lang) }}</p>
+          </div>
           <SoundButton v-if="!compact" class="sound" :lang />
         </header>
         <SaveNotice :lang class="save" data-testid="sheet-save-notice" @open-bot="emit('openBot')" />
@@ -102,7 +101,7 @@ function give() {
           <PipStage ref="pip" class="hero" :look :label="t.stage" :reduced :use2d />
           <p v-show="said" class="bubble" data-testid="pip-says"><span>{{ said }}</span></p>
         </div>
-        <CardTable v-if="page === 'cards'" ref="table" :config :lang :look :wide :reduced :pip="voice" @deal="emit('deal', $event)" @ask="emit('ask', $event)" @plan="emit('plan')" />
+        <CardTable v-if="page === 'cards'" ref="table" :can-restore-tuning @restore-tuning="emit('restoreTuning')" :config :lang :look :wide :reduced :pip="voice" @deal="emit('deal', $event)" @ask="emit('ask', $event)" />
         <Changed v-else class="body" :lang :look :pip="voice" @again="heading?.focus({ preventScroll: true })" @ask="emit('ask', $event)" />
         <footer class="foot page-foot">
           <StartLevel brief :lang :disabled :pending-setup :invalid-rewards @train="emit('train')" @fix-name="emit('fixName')" @fix-setup="emit('fixSetup')" @fix-rewards="emit('fixRewards')">
@@ -114,7 +113,7 @@ function give() {
     </section>
     <div class="card-about">
       <Sheet :open="!!asked" :title="asked ? inLang(asked.card.name, lang) : ''" :lang opener="card-page-title" @close="emit('close')">
-        <CardHelp v-if="asked" :of="asked" :lang :look :edited :fixed="page !== 'cards'" :plan="told" @turn="turn" @plan="emit('plan')" />
+        <CardHelp v-if="asked" :of="asked" :lang :look :plan="told" />
         <template v-if="page === 'cards'" #foot><button type="button" class="give" :class="{ out: inSlot >= 0 }" data-testid="card-give" @click="give">{{ inSlot >= 0 ? t.tapOut : t.give }}</button></template>
       </Sheet>
     </div>
@@ -130,7 +129,10 @@ function give() {
 .grotto { z-index: -1; grid-row: cave-start / cave-end; grid-column: 1; width: 100%; height: 100%; min-height: 0; object-fit: cover; object-position: 50% 60%; }
 .cards .grotto { grid-row-end: slots-end; }
 .head { grid-area: head; display: flex; align-items: center; gap: .3rem; min-height: 2.9rem; padding: 0 .75rem 0 .35rem; background: var(--deck); }
-.head h1 { flex: 1; min-width: 0; margin: 0; font: italic 900 1.35rem/1.15 var(--display); }
+.title { flex: 1; min-width: 0; padding-block: .2rem; }
+#card-level { margin: .1rem 0 0; color: var(--cyan); font-size: .81rem; line-height: 1.2; }
+#card-level .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.head h1 { min-width: 0; margin: 0; font: italic 900 1.35rem/1.15 var(--display); }
 .head h1:focus { outline: 0; box-shadow: none; }
 .sound { display: inline-flex; align-items: center; gap: .4rem; min-height: 2.5rem; padding: 0 .7rem; border: 1px solid var(--edge); border-radius: .6rem; background: none; color: var(--muted); font-weight: 800; font-size: .86rem; }
 .sound:hover { color: white; }

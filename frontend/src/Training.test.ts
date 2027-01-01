@@ -5,7 +5,7 @@ import { createRouter } from 'vue-router'
 import type { ChangesResult } from './brain-data/source'
 import CardPage from './cards/CardPage.vue'
 import CardTable from './cards/CardTable.vue'
-import CardTrio from './cards/CardTrio.vue'
+import CardSlots from './cards/CardSlots.vue'
 import Changed from './cards/Changed.vue'
 import { deal } from './cards/plan'
 import ChoiceSheet from './components/ChoiceSheet.vue'
@@ -24,7 +24,7 @@ import { Item, renderer } from './workshop/testPage'
 for (const [component, file] of [
   [Training, './Training.vue'], [RunControls, './components/RunControls.vue'], [ChoiceSheet, './components/ChoiceSheet.vue'], [Sheet, './components/Sheet.vue'],
   [Setup, './components/Setup.vue'], [SimpleChoice, './setup/SimpleChoice.vue'], [StartLevel, './components/StartLevel.vue'],
-  [CardTrio, './cards/CardTrio.vue'], [CardPage, './cards/CardPage.vue'], [CardTable, './cards/CardTable.vue'], [Changed, './cards/Changed.vue'],
+  [CardSlots, './cards/CardSlots.vue'], [CardPage, './cards/CardPage.vue'], [CardTable, './cards/CardTable.vue'], [Changed, './cards/Changed.vue'],
 ] as const) useBrowserTemplate(component, new URL(file, import.meta.url))
 
 beforeEach(() => {
@@ -195,14 +195,14 @@ it('covers the page with her cards, explains one over them, and leads back step 
   tap(hand.find(item => item.props.class === 'face'))
   await nextTick()
   tap(page.by('data-slot', 0 as never)!.find(item => item.props.class === 'well'))
-  await vi.waitFor(() => expect(session.config).toMatchObject({ cards: ['quick', null, null], weights: { time: 10 } }))
+  await vi.waitFor(() => expect(session.config).toMatchObject({ cards: ['quick', null, null, null, null], weights: { time: 10 } }))
   tap(page.by('data-ask', 'quick'))
   await page.until(['/', '/?panel=choose', '/?panel=cards', '/?panel=about&card=quick'])
   await vi.waitFor(() => expect(cards()!.props.inert).toBe(true))
   // Take out, from the explanation: it closes first, then the card goes.
   tap(page.by('data-testid', 'card-give'))
   await page.until(['/', '/?panel=choose', '/?panel=cards'])
-  await vi.waitFor(() => expect(session.config).toMatchObject({ cards: [null, null, null], weights: { time: 1 } }))
+  await vi.waitFor(() => expect(session.config).toMatchObject({ cards: [null, null, null, null, null], weights: { time: 1 } }))
   page.router.back()
   await page.until(['/', '/?panel=choose'])
   expect(cards()).toBeUndefined()

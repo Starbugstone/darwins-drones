@@ -36,7 +36,7 @@ The game teaches how an AI brain works. It should be very nerdy for players who 
 
 | Level | Who it is for | What it offers |
 | --- | --- | --- |
-| **Play** | Everyone, from the first minute | Choose a cave and up to three reward cards in plain words, train, watch Pip improve, compare her first and latest flights |
+| **Play** | Everyone, from the first minute | Choose a cave and up to five reward cards in plain words, train, watch Pip improve, compare her first and latest flights |
 | **Tune** | Players who want to steer the learning | The full course planner, every reward weight, population, generations and pace |
 | **Understand** | Curious and nerdy players | Pip's senses, network, memory and decisions, how evolution chooses pilots, the numbers behind each flight |
 
@@ -138,7 +138,7 @@ Each bot keeps its own [training progress across levels](training/bot-memory.md#
 The planned launch experience includes six stages. Stages 1 to 3 and 5 exist for a guest's one bot. The garage is in local testing. The arena is still planned.
 
 1. **Workshop.** Compare drone specifications, choose a type, name the drone, and customise its appearance. Guests choose from the starter looks. Inspect the jets and sensor directions.
-2. **Training setup.** Choose a training style or mix. Roll a random cave or build it section by section. Choose up to three [reward cards](training/first-run.md#give-pip-cards) and a training budget. Tune individual reward weights.
+2. **Training setup.** Choose a training style or mix. Roll a random cave or build it section by section. Set a training budget. Choose up to five [reward cards](training/first-run.md#give-pip-cards) or tune individual reward weights.
 3. **Training grounds.** Watch a sample of the population. Track progress, inspect one pilot, or turn off rendering.
 4. **Garage.** Save a trained pilot, resume a session, or start a new experiment from an earlier pilot. A guest has [one bot](#guest-play-and-free-accounts-approved-backlog). An account has five garage slots.
 5. **Testing grounds.** Compare pilots on identical courses, including caves they have never encountered.
@@ -218,7 +218,7 @@ Whether the player rolls a cave or builds one, draw a fresh batch of layouts eac
 
 ### Reward editor
 
-Offer [reward cards](training/first-run.md#give-pip-cards) in plain words. The owner is trying them on preprod since 1 January 2027, in place of the four presets for speed, safety, precision, and balanced flight. There are always three slots, and none has to be filled. Every card is open from the start. Give players controls for progress, checkpoints, completion, time, collisions, health loss, and control smoothness too. Leave fuel efficiency out of the cards.
+Offer [reward cards](training/first-run.md#give-pip-cards) in plain words. Let players choose up to five distinct goals or tune weights by hand. Only the selected mode affects the score. Empty slots are fine. Every card is open from the start. Give players controls for progress, checkpoints, completion, time, collisions, health loss, and control smoothness too. Leave fuel efficiency out of the cards.
 
 Show each reward's contribution to the total. In local training, divide the [200 base points](training/evolution.md#how-a-cave-contributes-to-the-score) equally among intermediate checkpoints. Credit each once, on its first valid passage in order. Keep that credit if the flight later fails. Reward only new maximum progress. Check for pilots that farm points by hovering, oscillating around a checkpoint, or sliding along a wall. Save the reward configuration with each run.
 

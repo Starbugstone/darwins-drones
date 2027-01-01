@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { h, nextTick, ref, ssrContextKey } from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import CardTrio from '../cards/CardTrio.vue'
+import CardSlots from '../cards/CardSlots.vue'
 import { startTraining } from '../runtime'
 import { useSession } from '../session'
 import SimpleChoice from '../setup/SimpleChoice.vue'
@@ -93,7 +93,7 @@ it.each([
 })
 
 it('hides no word of the choice on any screen', () => {
-  for (const file of ['./ChoiceSheet.vue', './StartFix.vue', './StartLevel.vue', '../setup/SimpleChoice.vue', '../cards/CardTrio.vue']) {
+  for (const file of ['./ChoiceSheet.vue', './StartFix.vue', './StartLevel.vue', '../setup/SimpleChoice.vue', '../cards/CardSlots.vue']) {
     expect(readFileSync(new URL(file, import.meta.url), 'utf8'), file).not.toMatch(/display:\s*none|visibility:\s*hidden/)
   }
 })
@@ -143,7 +143,7 @@ it('keeps Train off while something is missing, and offers the one thing to fix'
 })
 
 it('starts only with Train, and never with the tap that opened it', async () => {
-  for (const [component, file] of [[ChoiceSheet, './ChoiceSheet.vue'], [Sheet, './Sheet.vue'], [StartFix, './StartFix.vue'], [StartLevel, './StartLevel.vue'], [SimpleChoice, '../setup/SimpleChoice.vue'], [CardTrio, '../cards/CardTrio.vue']] as const) useBrowserTemplate(component, new URL(file, import.meta.url))
+  for (const [component, file] of [[ChoiceSheet, './ChoiceSheet.vue'], [Sheet, './Sheet.vue'], [StartFix, './StartFix.vue'], [StartLevel, './StartLevel.vue'], [SimpleChoice, '../setup/SimpleChoice.vue'], [CardSlots, '../cards/CardSlots.vue']] as const) useBrowserTemplate(component, new URL(file, import.meta.url))
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   const session = selectBot(true), clock = useClock(), root = new Item(), asked: string[] = [], open = ref(false)
   const app = renderer.createApp({ render: () => h(ChoiceSheet, {

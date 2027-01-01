@@ -235,7 +235,7 @@ async function doubleTap(page, target) {
 async function sameChoices(page, run, cards = !run.choices) {
   const sheet = await choice(page), plan = page.locator('.setup')
   const checked = (root, name) => root.locator(`input[name$="-${name}"]`).evaluateAll(all => all.filter(input => input.checked).map(input => input.value))
-  const cardsIn = async root => [await root.locator('.card-trio button').getAttribute('aria-label'), await root.getByTestId('card-count').textContent()]
+  const cardsIn = async root => [await root.locator('.card-slots button').getAttribute('aria-label'), await root.getByTestId('card-count').textContent()]
   const seen = { place: await checked(sheet, 'place'), cards: await cardsIn(sheet), length: await checked(sheet, 'length') }
   const [style, byHand] = [await checked(plan, 'style'), await plan.locator('.scale .origin[data-by=player]').count()]
   // A cave that only the full plan has leaves the question without an answer, and the sheet says so.
@@ -244,7 +244,7 @@ async function sameChoices(page, run, cards = !run.choices) {
   const length = style[0] === 'custom' ? [] : [String(await selectedLength(page))]
   assert.deepEqual(seen, { place: elsewhere ? [] : style, cards: await cardsIn(plan), length }, 'The choice differs from the full plan')
   assert.equal(await sheet.getByTestId('choice-elsewhere').count(), Number(elsewhere))
-  // Sliders that the player moved don't belong to a card, so they are named under the three.
+  // In manual mode the summary counts only the weights that differ from their defaults.
   assert.equal(Number(/(\d+) (?:récompense|reward)/.exec(seen.cards[1])?.[1] ?? 0), byHand)
   // What a card would replace is in sight for as long as any part of that card is.
   seen.unwarned = await sheet.evaluate(sheet => {
@@ -2966,7 +2966,8 @@ async function recover(page, run, first) {
   await openPanel(page, 'plan')
   await radio(page, 'Gentle turns').check()
   await chooseLength(page, 3)
-  await giveCard(page, 'middle')
+  await page.locator('.setup input[value=cards]').check()
+  await giveCard(page, 'aim')
   const editor = await elapsedEditor(page, run)
   await editor.apply('-0.5')
   await editor.close()
@@ -2998,8 +2999,10 @@ async function recover(page, run, first) {
 
     // Recovery must discard the draft budget and course but keep visibility.
     await openPanel(restored, 'plan')
-    assert.equal(await restored.locator('.setup').getByTestId('card-count').innerText(), 'Usual rewards + 1 card. 1 reward of your own')
-    assert.deepEqual(job.plan.extras, { centre: 1 })
+    assert(await restored.locator('.setup input[value=manual]').isChecked())
+    assert.equal(job.plan.extras, undefined)
+    assert.equal(job.plan.weights.checkpoint, 1)
+    assert.equal(await restored.locator('.setup #plan-cards').isVisible(), false)
     await fullyRandom(restored, false).check()
     await chooseLength(restored, 2)
     await setBudget(restored, 16, 1)

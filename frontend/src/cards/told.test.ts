@@ -30,27 +30,29 @@ it('says how much changed and in how many caves, in both languages', () => {
 it('claims nothing that the numbers don’t show', () => {
   expect(read('lost', caves(11, { lost: 20 }))[3]).toBe('No clear change. Only 11 of 16 caves agree.')
   expect(read('lost', caves(1, { lost: 20 }), 'fr')[3]).toBe('Pas de changement net. Seulement 1 grotte sur 16 va dans ce sens.')
-  expect(read('still', caves(12, { still: .5 }, { still: 9 }))[3]).toBe('No clear change.')
+  expect(read('middle', caves(12, { middle: .5 }, { middle: 9 }))[3]).toBe('No clear change.')
   expect(read('lost', caves(0, {}))[3]).toBe('No change.')
-  expect(read('bobs', caves(0, {}))[3]).toBe(words.en.unmeasured)
+  expect(read('finished', caves(0, {}))[3]).toBe('Gained 0 · Lost 0 · Unchanged 16')
   // A champion who never passed a gate has no middle to compare.
   expect(compare(caves(16, { middle: null }), 'middle')).toBeUndefined()
-  const middle = place('middle')!.face
-  expect([missing(middle, 'random', 'en'), missing(place('height+')!.face, 'random', 'fr')]).toEqual([words.en.gateless, words.fr.unmeasured])
+  const middle = place('aim')!.face
+  expect([missing(middle, 'random', 'en'), missing(place('safe')!.face, 'random', 'fr')]).toEqual([words.en.gateless, words.fr.unmeasured])
   // On First flight she passes the gates, but they have no middle.
-  expect([missing(middle, 'starter', 'en'), missing(place('height+')!.face, 'starter', 'fr')]).toEqual([words.en.open, words.fr.unmeasured])
+  expect([missing(middle, 'starter', 'en'), missing(place('safe')!.face, 'starter', 'fr')]).toEqual([words.en.open, words.fr.unmeasured])
   // Twice as much, or from nothing at all, isn’t a percentage that helps anybody.
-  expect(read('bobs', caves(16, { bobs: 4 }))[3]).not.toContain('%')
+  expect(read('finished', caves(16, { finished: true }))[3]).not.toContain('%')
   // Two numbers that look the same would hide a clear change.
-  expect(read('high', caves(16, { high: .6 })).slice(1, 3)).toEqual(['50%', '60%'])
-  expect(read('still', caves(16, { still: 1.04 }))[3]).toBe('No change.')
-  expect(read('high', caves(16, { high: .51 })).slice(1, 3)).toEqual(['50%', '51%'])
-  expect(read('up', caves(16, { up: .45 })).slice(1, 3)).toEqual(['0.50 s', '0.45 s'])
+  expect(read('far', caves(16, { progress: .6 })).slice(1, 3)).toEqual(['50%', '60%'])
+  expect(read('middle', caves(16, { middle: 1.04 }))[3]).toBe('No change.')
+  expect(read('far', caves(16, { progress: .51 })).slice(1, 3)).toEqual(['50%', '51%'])
+  const short = caves(16, { near: .45 })
+  short.before.forEach(f => { f.near = .5 })
+  expect(read('near', short).slice(1, 3)).toEqual(['0.50 s', '0.45 s'])
 })
 
 it('keeps every bar inside its frame', () => {
   // Next to a whole second, both are short.
-  expect(line(compare(caves(16, { up: .25 }), 'up')!, 'en').bars).toEqual([.5, .25])
+  expect(line(compare(caves(16, { near: 1 }), 'near')!, 'en').bars).toEqual([1, .5])
   for (const measure of Object.keys(measures) as Measure[]) for (const changes of [caves(16, {}), caves(16, { progress: 1, lost: 90, time: 0, middle: 0 })]) {
     const change = compare(changes, measure)
     if (!change) continue
@@ -61,10 +63,10 @@ it('keeps every bar inside its frame', () => {
 
 it('never says that a card was the reason, and marks nothing as an example', () => {
   for (const lang of ['en', 'fr'] as const) {
-    const texts = [...Object.values(words[lang]).filter(text => typeof text === 'string'), ...cards.flatMap(card => [card.after, ...card.faces.flatMap(({ you, trick }) => [you, ...trick ? [trick.what] : []])].map(text => inLang(text, lang)))]
+    const texts = [...Object.values(words[lang]).filter(text => typeof text === 'string'), ...cards.flatMap(card => [card.after, card.face.you, ...card.face.trick ? [card.face.trick.what] : []].map(text => inLang(text, lang)))]
     for (const text of texts) expect(text).not.toMatch(/\bbecause\b|\bthanks to\b|parce que|\bexample\b|\bexemple\b/i)
   }
-  expect(tell(caves(16, { middle: .5 }), ['middle']).cards[0]!.kept).toBe(true)
+  expect(tell(caves(16, { middle: .5 }), ['aim']).cards[0]!.kept).toBe(true)
 })
 
 it('shows a clear change in green only if it goes the way the card asks', () => {
@@ -74,4 +76,19 @@ it('shows a clear change in green only if it goes the way the card asks', () => 
     return tone(!!quick.change?.clear, quick.kept)
   }
   expect([colour(8), colour(12), colour(10)]).toEqual(['sure good', 'sure', 'unsure'])
+})
+
+it('distinguishes gains and losses from a clear trend in both languages', () => {
+  const finishes = caves(16, { finished: true, progress: 1 })
+  finishes.before.slice(0, 12).forEach(f => { f.finished = true; f.progress = 1 })
+  expect(read('finished', finishes)[3]).toBe('No clear change. Gained 4 · Lost 0 · Unchanged 12')
+  expect(read('finished', finishes, 'fr')[3]).toBe('Pas de changement net. Gagné 4 · Perdu 0 · Identique 12')
+  finishes.before[11].finished = false
+  finishes.before[11].progress = .5
+  expect(read('finished', finishes)[3]).toBe('Gained 5 · Lost 0 · Unchanged 11')
+  expect(read('far', finishes)[3]).toBe('Already at 100% both times in 11 caves. Further in 5 of the other 5.')
+  const backwards = { ...finishes, before: finishes.after, after: finishes.before }
+  const [flag] = tell(backwards, ['flag']).cards
+  expect(read('finished', backwards)[3]).toBe('Gained 0 · Lost 5 · Unchanged 11')
+  expect(tone(flag.change!.clear, flag.kept)).toBe('sure')
 })
