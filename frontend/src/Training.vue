@@ -295,7 +295,9 @@ const spark = computed(() => finishes.value.map(({ rate }, i, all) =>
   (all.length > 1 ? 60 * i / (all.length - 1) : 30) + ',' + (22 - 20 * rate)).join(' '))
 const percent = computed(() => share(props.lang, 0))
 // A small screen has no room for these beside the slider, so the flight options say them.
-const sections = computed(() => sectionCount(comparison.value?.latest.tape ?? sample.value))
+const displayed = computed(() => comparison.value?.latest.tape ?? sample.value)
+const sections = computed(() => sectionCount(displayed.value))
+const roomGates = computed(() => displayed.value ? 'level' in displayed.value : planned.value.route?.version === 5)
 const planned = computed(() => session.active && session.plan ? session.plan : config.value)
 const planText = computed(() => {
   const words = labels[props.lang], plan = planned.value, course = courseOf(plan), own = ownRewards(plan).length
@@ -344,7 +346,7 @@ const t = computed(() => props.lang === 'fr' ? {
   sample: 'Vol enregistré', trails: 'Tracés', rays: 'Capteurs',
   views: 'Vue du vol',
   how: 'Comment les pilotes apprennent', learn: 'Voir comment Pip apprend, pas à pas',
-  gates: planned.value.route?.version === 5
+  gates: roomGates.value
     ? 'Le centre du bot doit franchir les points de contrôle lumineux dans l’ordre, dans le sens des flèches, puis l’arrivée.'
     : 'Le centre du bot doit franchir les points de contrôle lumineux dans l’ordre, puis l’arrivée, toujours de gauche à droite.',
   reactions: 'Le portrait suit le premier pilote du groupe. Les signes + et − indiquent si l’événement rapporte ou coûte des points selon les réglages de ce vol. En comparaison, le portrait suit le champion en trait plein, sans attribution de points.',
@@ -369,7 +371,7 @@ const t = computed(() => props.lang === 'fr' ? {
   sample: 'Recorded flight', trails: 'Trails', rays: 'Sensors',
   views: 'Flight view',
   how: 'How pilots learn', learn: 'See how Pip learns, step by step',
-  gates: planned.value.route?.version === 5
+  gates: roomGates.value
     ? 'The centre of the bot must cross each glowing band in the direction of its arrow, passing all checkpoints in order before the finish.'
     : 'The centre of the bot must cross each glowing band from left to right, passing all checkpoints in order before the finish.',
   reactions: 'The portrait follows the first pilot in the group. A + or − shows whether the event earns or costs points under that flight’s reward settings. In Compare, the portrait follows the champion with the solid line. Test flights earn no points.',

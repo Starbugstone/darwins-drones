@@ -55,6 +55,7 @@ function applyRooms(route: Blueprint) {
   if (config.route?.version === 4 && config.style === 'custom') draft.value = config
   if (config.route && !rooms.value) lengths[config.route.version] = routeLength(config.route)
   previousRooms.value = route
+  seedText.value = String(route.seed)
   update(roomCourse({ ...config, route }, route.plan))
 }
 watch(() => course.value.route?.seed, () => {

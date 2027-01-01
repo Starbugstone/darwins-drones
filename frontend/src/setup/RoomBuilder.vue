@@ -76,8 +76,13 @@ function change(next?: Draft) {
   status.value = undefined
   inserting.value = false
 }
-function edit(action: Edit) {
+async function edit(action: Edit) {
+  const button = document.activeElement
   change(editRooms(draft.value, action, props.limit))
+  await nextTick()
+  if (button instanceof HTMLButtonElement && button.disabled) {
+    dialog.value?.querySelector<HTMLButtonElement>('.placed [aria-pressed=true]')?.focus()
+  }
 }
 function undo() {
   const prior = history.pop()
@@ -112,12 +117,11 @@ async function insert() {
   library.value?.querySelector('button')?.focus()
 }
 function place(kind: RoomCard['kind']) {
-  if (!inserting.value && active.value.kind === kind) return
   edit(inserting.value ? { insert: kind } : { kind })
 }
 let drag: number | RoomCard['kind'] | undefined
 function drop(i: number) {
-  if (typeof drag === 'number' && route.value.plan[drag]) {
+  if (typeof drag === 'number' && drag !== i && route.value.plan[drag]) {
     const plan = route.value.plan.slice()
     plan.splice(i, 0, ...plan.splice(drag, 1))
     change({ route: { ...route.value, plan }, index: i })

@@ -76,6 +76,9 @@ export function editRooms({ route, index }: Draft, action: Edit, limit: number):
     const next = action === 'duplicate' ? { ...current, stamp: newSeed(current.stamp) } : roomCard(action.insert)
     plan.splice(++index, 0, next)
   } else {
+    if ('kind' in action && action.kind === current.kind ||
+        'difficulty' in action && action.difficulty === current.difficulty ||
+        'hazard' in action && action.hazard === current.hazard) return
     plan[index] = { ...current, ...action }
   }
   return { route: { ...route, plan, rooms: plan.length }, index }

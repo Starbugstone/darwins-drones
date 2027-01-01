@@ -36,7 +36,7 @@ pub fn preview_rooms(route_json: &str, cave_seed: u32) -> Result<String, String>
         return Err("expected a custom plan without moving obstacles".into());
     }
     let level = Level::build("custom", &plan, cave_seed);
-    let path = super::guide::guide(&level).ok_or("no line through this example")?;
+    let path = super::guide::example_path(&level).ok_or("no line through this example")?;
     serde_json::to_string(&Example {
         level: level.view(),
         path: path.into_iter().map(wide).collect(),

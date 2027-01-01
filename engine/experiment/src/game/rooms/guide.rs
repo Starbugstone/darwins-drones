@@ -97,3 +97,49 @@ pub(in crate::game) fn guide(level: &Level) -> Option<Vec<Point>> {
     }
     Some(way.into_iter().map(|p| p.0).collect())
 }
+
+/// A detour around a spike can cut a nearby inside corner. Offset the
+/// closest point on that leg, leaving the route used for scoring alone.
+pub(super) fn example_path(level: &Level) -> Option<Vec<Point>> {
+    use crate::game::cave::RADIUS;
+    let mut path = guide(level)?;
+    for _ in 0..4 * super::MAX_ROOMS {
+        let mut adjusted = false;
+        'legs: for i in 1..path.len() {
+            let (a, b) = (path[i - 1], path[i]);
+            for wall in &level.walls {
+                let (c, d) = (wall.a, wall.b);
+                if (0..2).any(|k| {
+                    a[k].max(b[k]) + RADIUS < c[k].min(d[k])
+                        || a[k].min(b[k]) - RADIUS > c[k].max(d[k])
+                }) {
+                    continue;
+                }
+                let (at, rock) = [
+                    (a, nearest(a, c, d)),
+                    (b, nearest(b, c, d)),
+                    (nearest(c, a, b), c),
+                    (nearest(d, a, b), d),
+                ]
+                .into_iter()
+                .min_by(|(p, q), (r, s)| length(sub(*p, *q)).total_cmp(&length(sub(*r, *s))))?;
+                let (away, gap) = towards(rock, at);
+                if gap >= RADIUS {
+                    continue;
+                }
+                let clear = offset(rock, away, RADIUS + 0.3);
+                if at == a || at == b {
+                    path[if at == a { i - 1 } else { i }] = clear;
+                } else {
+                    path.insert(i, clear);
+                }
+                adjusted = true;
+                break 'legs;
+            }
+        }
+        if !adjusted {
+            break;
+        }
+    }
+    Some(path)
+}

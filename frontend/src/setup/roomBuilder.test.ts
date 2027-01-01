@@ -20,6 +20,9 @@ it('preserves the original when editing, and follows a moved room and its settin
   expect(editRooms(start, 'earlier', 6)).toBeUndefined()
   expect(editRooms(start, 'duplicate', 2)).toBeUndefined()
   expect(editRooms(start, { insert: 'hall' }, 2)).toBeUndefined()
+  expect(editRooms(start, { kind: 'shaft-down' }, 3)).toBeUndefined()
+  expect(editRooms(start, { difficulty: 'easy' }, 3)).toBeUndefined()
+  expect(editRooms(start, { hazard: 'none' }, 3)).toBeUndefined()
   const hard = editRooms(start, { difficulty: 'hard' }, 3)!
   const ice = editRooms(hard, { hazard: 'ice' }, 3)!
   const twin = editRooms(ice, 'duplicate', 3)!
