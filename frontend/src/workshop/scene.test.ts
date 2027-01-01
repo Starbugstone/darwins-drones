@@ -111,10 +111,10 @@ function samples(root: Object3D, every: number) {
 }
 
 /** How far her ears and scarf reach, where 1 is the top edge of the picture. */
-function reach(edge = ({ y }: Vector3) => y) {
+function reach(edge = ({ y }: Vector3) => y, whole = false) {
   const spot = new Vector3()
-  const ears = samples(groups()[1], 7).filter(({ part }) =>
-    part.geometry.attributes.along || part.parent?.name.startsWith('ear') || part.parent?.name === 'hat')
+  const ears = samples(groups()[1], whole ? 29 : 7).filter(({ part }) =>
+    whole || part.geometry.attributes.along || part.parent?.name.startsWith('ear') || part.parent?.name === 'hat')
   return () => {
     let top = -1
     for (const { part, flex, spots } of ears) {
@@ -126,26 +126,27 @@ function reach(edge = ({ y }: Vector3) => y) {
 }
 
 describe('her ears stay in the picture', () => {
-  it.each(['scout', 'racer', 'acrobat'] as const)('frames the %s antennae with hats and in motion', async chassis => {
+  it.each(['scout', 'racer', 'acrobat'] as const)('frames the entire %s body with hats and in motion', async chassis => {
     const scene = await open()
     for (const accessory of ['none', 'crown', 'beret', 'bow', 'sprout', 'daisy', 'goggles', 'laurel', 'scarf']) {
       scene.dress({ ...wearing, chassis, accessory }, false)
       scene.pose(resting, 0, 0)
       scene.render()
-      const extent = reach(({ x, y }) => Math.max(Math.abs(x), y))
+      const extent = reach(({ x, y }) => Math.max(Math.abs(x), Math.abs(y)), true)
       for (const [yaw, pitch] of Object.values(views)) {
         scene.pose(resting, yaw, pitch)
         expect(extent(), `${accessory} at ${yaw}°, ${pitch}°`).toBeLessThan(.99)
       }
     }
     scene.dress({ ...wearing, chassis, scarf: 'honey', badge: 'gem', accessory: 'daisy' }, false)
-    const edge = reach(({ x, y }) => Math.max(Math.abs(x), y))
+    const edge = reach(({ x, y }) => Math.max(Math.abs(x), Math.abs(y)), true)
     for (const name of reactions) {
       const player = performer({ say: () => 0 }, () => .2, () => chassis)
       player.react(name, true)
       while (player.doing) {
         const pose = player.advance(80, now(0))
-        for (const yaw of [0, 125, 180]) {
+        scene.advance(80, pose)
+        for (const yaw of [0, 25, 125, 180, 203]) {
           scene.pose(pose, yaw, 0)
           expect(edge(), name + ' at ' + yaw).toBeLessThan(1)
         }

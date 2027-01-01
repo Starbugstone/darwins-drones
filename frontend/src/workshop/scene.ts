@@ -215,14 +215,23 @@ async function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer, { look
       await pace.step()
     }
   }
-  for (const { joint, mesh } of sharedParts().flatMap(assemble)) joints[joint].add(mesh)
-  // Sample the shell of each antenna when we build it. The ceiling follows
-  // both a rigid sensor dish and Pip's ears as they bend towards the camera.
+  const face = sharedParts().flatMap(assemble)
+  for (const { joint, mesh } of face) joints[joint].add(mesh)
+  await compile(face.map(({ mesh }) => mesh))
+
+  // The ceiling follows Pip's bending ears, the rigid aerial, wing tips
+  // and each hat. Most of the time the whole model fits without ducking.
   function samples(pieces: Piece[]) {
-    return (['earL', 'earR'] as const).map(joint => {
-      const { positions: at, along } = pieces.find(piece => piece.joint === joint)!.parts.get('coat')!
-      return { joint, spots: along.flatMap((w, i) => i % 17 ? [] : [new Vector4(at[3 * i], at[3 * i + 1], at[3 * i + 2], w)]) }
-    })
+    const points: { joint: Joint; spots: Vector4[] }[] = []
+    for (const { joint, parts } of pieces) {
+      if (!['earL', 'earR', 'aerial', 'wingL', 'wingR', 'hat'].includes(joint)) continue
+      const spots: Vector4[] = []
+      for (const { positions: p, along } of parts.values()) {
+        for (let i = 0; i < along.length; i += 17) spots.push(new Vector4(p[3 * i], p[3 * i + 1], p[3 * i + 2], along[i]))
+      }
+      points.push({ joint, spots })
+    }
+    return points
   }
   for (const { mesh } of assemble({ joint: 'body', parts: plinth() })) {
     mesh.castShadow = false
@@ -231,8 +240,11 @@ async function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer, { look
 
   const pulse = { value: 1 }
   const halo = createGlow(0x1fb6ff, .62, pulse)
+  const glows: Mesh[] = []
   for (const [joint, radius] of [['ringL', .966], ['ringR', .966], ['ringB', .613]] as const) {
-    joints[joint].add(new Mesh(new TorusGeometry(radius, radius * .27, 14, 56).rotateX(Math.PI / 2), halo))
+    const glow = new Mesh(new TorusGeometry(radius, radius * .27, 14, 56).rotateX(Math.PI / 2), halo)
+    glows.push(glow)
+    joints[joint].add(glow)
   }
   const burst = createBurst(), motes = createMotes()
   const sparks = new Points(points(54), burst), dust = new Points(points(22), motes)
@@ -243,12 +255,12 @@ async function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer, { look
   // A separate cache per slot keeps the cost proportional to the number
   // of individual parts, even after trying thousands of different outfits.
   type Slot = 'body' | 'hat' | 'wrap' | 'pin'
-  type Kit = { pieces: ReturnType<typeof assemble>; ears?: ReturnType<typeof samples> }
+  type Kit = { pieces: ReturnType<typeof assemble>; tips: ReturnType<typeof samples> }
   const wardrobe = new Map<string, Kit>()
   // Yield between pieces of the first model. A later body change can reuse
   // its meshes immediately, even after the stage has moved between pages.
   const first = bodyOf(look.chassis)
-  const initial: Kit = { pieces: [] }
+  const initial: Kit = { pieces: [], tips: [] }
   const sculpture: Piece[] = []
   for (const sculpt of sculptors[first]) {
     await pace.step()
@@ -258,10 +270,11 @@ async function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer, { look
     initial.pieces.push(...made)
     await compile(made.map(({ mesh }) => mesh))
   }
-  initial.ears = samples(sculpture)
+  initial.tips = samples(sculpture)
   sculpture.length = 0
   wardrobe.set('body/' + first, initial)
   const worn: Partial<Record<Slot, Kit>> = {}
+  let model = first
   let popping = 1, washing = 1, breeze = 0, whirl = 0
   let bouncing: Exclude<Slot, 'body'> = 'hat'
 
@@ -270,7 +283,7 @@ async function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer, { look
     let kit = wardrobe.get(key)
     if (!kit) {
       const parts = make()
-      kit = { pieces: parts.flatMap(assemble), ears: slot === 'body' ? samples(parts) : undefined }
+      kit = { pieces: parts.flatMap(assemble), tips: samples(parts) }
       wardrobe.set(key, kit)
     }
     if (worn[slot] === kit) return false
@@ -285,8 +298,11 @@ async function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer, { look
     const body = bodyOf(look.chassis)
     const knit = look.accessory === 'scarf'
     const changed = wear('body', body, () => bodyParts(body))
-    const hat = wear('hat', knit ? 'none' : look.accessory, () => headwear(look.accessory))
-    const scarf = wear('wrap', knit ? 'striped' : look.scarf ?? 'raspberry', () => knit ? knitScarf() : ownScarf(look.scarf))
+    model = body
+    for (const glow of glows) glow.visible = body === 'pip'
+    const hat = wear('hat', knit ? 'none' : body + '/' + look.accessory, () => headwear(look.accessory, body))
+    const fit = body === 'racer' || body === 'acrobat' ? 'short/' : 'long/'
+    const scarf = wear('wrap', fit + (knit ? 'striped' : look.scarf ?? 'raspberry'), () => knit ? knitScarf(body) : ownScarf(look.scarf, body))
     const badge = wear('pin', look.badge ?? 'star', () => [pin(look.badge)])
     const painted = finishes.paint(look.palette)
     if (!animate) {
@@ -335,9 +351,13 @@ async function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer, { look
   /** How far she comes down for her ears to stay in the picture. It eases in, so she never bumps. */
   function duck() {
     let over = -knee
-    for (const { joint, spots } of worn.body?.ears ?? []) {
+    for (const kit of [worn.body, worn.hat]) for (const { joint, spots } of kit?.tips ?? []) {
       joints[joint].updateWorldMatrix(true, false)
-      for (const at of spots) over = Math.max(over, ceiling.distanceToPoint(bent(at, bends[joint].value, spot).applyMatrix4(joints[joint].matrixWorld)))
+      for (const at of spots) {
+        if (joint === 'earL' || joint === 'earR') bent(at, bends[joint].value, spot)
+        else spot.set(at.x, at.y, at.z)
+        over = Math.max(over, ceiling.distanceToPoint(spot.applyMatrix4(joints[joint].matrixWorld)))
+      }
     }
     return over > knee ? over : (over + knee) ** 2 / (4 * knee)
   }
@@ -376,16 +396,55 @@ async function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer, { look
     paw.position.addScaledVector(out, over ** 2 / (over + .04))
   }
 
+  // The same impulse that lifts Pip's paw works the suspension, banks
+  // an engine or opens the lower half of a wing on the other three rigs.
+  function rig(p: Pose, side: 'L' | 'R') {
+    const paw = joints[`paw${side}`], ring = joints[`ring${side}`], wing = joints[`wing${side}`]
+    const from = home[`paw${side}`], sign = side === 'L' ? -1 : 1
+    const x = p[`paw${side}X`], y = p[`paw${side}Y`], z = p[`paw${side}Z`], roll = p[`paw${side}R`]
+    const lean = p[`ear${side}`], fold = p[`fold${side}`]
+    if (model === 'pip') {
+      joints[`ear${side}`].rotation.set(.45 * fold, 0, .55 * lean)
+      bends[`ear${side}`].value.set(1.5 * lean, 1.4 * fold, 0, 0)
+      ring.position.copy(home[`ring${side}`])
+      ring.rotation.set(0, -sign * whirl, 0)
+      paw.position.set(from.x + x, from.y + y, from.z + z)
+      paw.rotation.set(0, 0, roll)
+      reachAround(side)
+      return
+    }
+    ring.position.set(0, 0, 0)
+    if (model === 'scout') {
+      paw.position.set(sign * 2.34 + .14 * x, -2.35 + .26 * y - .45 * p.lift + .22 * p.nod, .36 + .14 * z)
+      paw.rotation.set(.05 * p.nod, sign * .095 + .12 * p.turn, .36 * roll - .58 * p.leanZ)
+      ring.rotation.set(0, 0, sign * .19 * Math.sin(breeze) - 1.7 * p.sway + .6 * roll)
+    } else if (model === 'racer') {
+      paw.position.set(sign * 2.34 + .17 * x, -1.54 + .46 * y, .08 + .19 * z)
+      paw.rotation.set(.25 * p.nod + .13 * y, .32 * p.turn + .045 * sign, .4 * roll)
+      ring.rotation.set(0, 0, -sign * 6 * whirl)
+      wing.rotation.set(.4 * fold, sign * (.06 + .4 * fold), .36 * lean + .3 * roll)
+    } else {
+      const beat = Math.sin(2.4 * breeze + sign * .22)
+      paw.position.set(sign * 1.21, -.91 + .12 * y, -.53 + .06 * z)
+      paw.rotation.set(.1 * p.nod, sign * (.17 - .17 * beat + .21 * fold), .5 * roll + sign * (.08 * beat + .28 * y))
+      wing.rotation.set(.16 * fold, sign * (.14 + .26 * beat + .32 * fold), .35 * lean + sign * (.08 * beat + .1 * y))
+    }
+  }
+
   function pose(p: Pose, yaw: number, pitch: number) {
-    const { body, head, tail, wrap, hat, pin, ringL, ringR, ringB } = joints
+    const { body, head, tail, wrap, hat, pin, ringB } = joints
     tilt.rotation.x = pitch * Math.PI / 180
     turn.rotation.y = yaw * Math.PI / 180 + p.spin
     base.rotation.y = yaw * Math.PI / 180
     const tall = 1 + p.stretch, wide = 1 - .45 * p.stretch
-    figure.scale.set(wide, tall, wide)
-    figure.position.set(p.sway, -.12 + p.lift + 3.2 * p.stretch, 0)
+    const scale = model === 'racer' ? .956 : 1
+    figure.scale.set(wide * scale, tall * scale, wide * scale)
+    const altitude = { pip: -.12, scout: .16, racer: .28, acrobat: 0 }[model]
+    figure.position.set(p.sway, altitude + p.lift + 3.2 * p.stretch, 0)
     figure.rotation.set(p.leanX, 0, p.leanZ)
 
+    head.position.y = home.head.y + (model === 'scout' ? .19 : model === 'acrobat' ? .14 : 0)
+    wrap.position.z = home.wrap.z + (model === 'scout' ? .225 : model === 'acrobat' ? .16 : 0)
     head.rotation.set(p.nod, p.turn, p.tilt)
     head.updateMatrix()
     toHead.copy(head.matrix).invert()
@@ -395,19 +454,11 @@ async function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer, { look
     wrap.rotation.set(.35 * p.nod, .12 * Math.tanh(2.5 * p.turn), .3 * p.tilt)
     pin.rotation.z = .5 * p.tilt
     tail.rotation.set(0, .55 * p.tail, .2 * p.tail)
-    ringL.rotation.y = whirl
-    ringR.rotation.y = -whirl
-    ringB.rotation.y = .7 * whirl
+    joints.aerial.rotation.set(-.04 + .36 * p.foldR, 0, -.26 + .54 * p.earR - .38 * p.earL + .06 * Math.sin(breeze))
+    ringB.position.y = home.ringB.y + (model === 'acrobat' ? .205 + .074 * Math.sin(breeze) : 0)
+    ringB.rotation.set(0, .7 * whirl, 0)
     for (const side of ['L', 'R'] as const) {
-      const ear = joints[`ear${side}`], lean = p[`ear${side}`], fold = p[`fold${side}`]
-      ear.rotation.set(.45 * fold, 0, .55 * lean)
-      bends[`ear${side}`].value.set(1.5 * lean, 1.4 * fold, 0, 0)
-
-      const paw = joints[`paw${side}`], from = home[`paw${side}`]
-      paw.position.set(from.x + p[`paw${side}X`], from.y + p[`paw${side}Y`], from.z + p[`paw${side}Z`])
-      paw.rotation.z = p[`paw${side}R`]
-      reachAround(side)
-
+      rig(p, side)
       const dx = .12 * p.gazeX, dy = .1 * p.gazeY
       const arc = p[`arc${side}`] >= .5, shut = p[`shut${side}`]
       const eyeWide = 1 + .38 * p.wide, eyeTall = (1 + .13 * p.wide) * Math.max(.07, 1 - .96 * shut)

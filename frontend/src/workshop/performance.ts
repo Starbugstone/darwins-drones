@@ -70,7 +70,7 @@ function raise(p: Pose, side: 1 | -1, k: number, up: number, out: number, lean =
 }
 
 const acts = {
-  // Miso listens with one whole ear, then answers with a warm double nod.
+  // Miso leans in on one spring, then answers with a warm double nod.
   listen: { ms: 1690, line: 'coo', at: 470, peak: 720, play(t, p, side, said) {
     const hear = hold(t, 0, 840, 240, 260), answer = hold(t, 490, 1660, 190, 350)
     const nod = beat(t, 730, 170) + .75 * beat(t, 1110, 180)
@@ -107,7 +107,7 @@ const acts = {
     p.open = said
     trail(p, .49 * go)
   } },
-  // Luma draws two loops with her paws, fanning the tips of her ears.
+  // Luma draws two loops with her lower wings, fanning the upper pair.
   flourish: { ms: 1620, line: 'trill', at: 130, peak: 550, play(t, p, side, said) {
     const k = hold(t, 0, 1620, 180, 400), w = t / 140, sweep = side * Math.sin(w) * k
     p.sway += .14 * sweep

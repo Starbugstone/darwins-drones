@@ -1,11 +1,16 @@
+import type { Chassis } from '../bot-ui/chassis'
+import { surfaces } from './hulls'
 import { angles, clay, cross, oval, plus, through, unit, type Clay, type Paint, type Placement, type Point } from './clay'
 import {
-  around, berry, butter, custard, gold, ice, onHead, origins, outward, paint, pivot, plum, star, type Piece,
+  berry, butter, custard, gold, ice, origins, paint, pivot, plum, star, type Piece,
 } from './sculpt'
 
 // Accessories sit on the head's own surface, clear of the ears, and are
 // closed on every side for a player who turns Pip round or looks from above.
-const hat = () => clay(pivot('hat', origins.head))
+type Shell = typeof surfaces.pip
+const hat = (lift = 0) => clay(plus(pivot('hat', origins.head), [0, 0, -lift]))
+const crownHeight = (shell: Shell) => shell.onHead([0, 0, 1], [0, -.77, 0])[2]
+const height = crownHeight(surfaces.pip)
 
 /** Horizontal bands that can be oval and lean as they rise. */
 function turned(c: Clay, sections: [z: number, r: number, p: Paint][], depth: number, place: Placement, lean = 0) {
@@ -26,9 +31,9 @@ function sash(c: Clay, path: { spot: Point; normal: Point }[], lift: number, wid
   }), p, { refine: 0 })
 }
 
-function beret() {
+function beret(_: Shell, lift: number) {
   const velvet = paint('satin', [[0, 0x2b1f6e], [.5, 0x5b52dc], [1, 0xa8a4ff]], .05), shade = paint('satin', 0x21134e)
-  const c = hat()
+  const c = hat(lift)
   const place: Placement = { at: [-.1, -.76, 1.6], turn: [13, -9, 0] }
   turned(c, [
     [-.02, .4, shade], [-.05, .68, shade], [-.03, .76, gold], [.05, .78, gold], [.09, .78, velvet], [.13, .98, velvet],
@@ -39,9 +44,9 @@ function beret() {
   return c
 }
 
-function bow() {
+function bow({ onHead, outward }: Shell, lift: number) {
   const deep = paint('satin', 0x7a0840), silk = paint('satin', [[0, 0xa60049], [.45, 0xf4205f], [1, 0xff8fa0]], .05)
-  const c = hat()
+  const c = hat(lift)
   const place: Placement = { at: [-.6, -.9, 1.62], turn: [20, -13, -10] }
   // Distance from the knot, half height, half depth, and forward puff.
   const loop: Point[] = [[0, .11, .09, 0], [.16, .24, .16, -.02], [.42, .43, .23, -.05], [.68, .47, .23, -.05], [.88, .32, .17, -.02], [.95, .06, .05, 0]]
@@ -67,7 +72,7 @@ function bow() {
   for (const [lift, keys] of ends) {
     sash(c, Array.from({ length: 29 }, (_, i) => {
       const d = through(keys, i / 28)
-      return { spot: onHead(d), normal: outward(d) }
+      return { spot: plus(onHead(d), [0, 0, -lift]), normal: outward(d) }
     }), lift, t => .1 + .04 * t, silk)
   }
   c.bean([0, -.07, 0], [.2, .19, .23], berry, [0, 0, 0], place)
@@ -75,9 +80,9 @@ function bow() {
   return c
 }
 
-function crown() {
+function crown(_: Shell, lift: number) {
   const velvet = paint('satin', [[0, 0x7a0840], [1, 0xf0245e]], .05)
-  const c = hat()
+  const c = hat(lift)
   const place: Placement = { at: [0, -.66, 1.66], turn: [11, -4, 0] }
   const band: Point[] = [[.6, -.1], [.665, -.1], [.7, -.04], [.67, .02], [.68, .1], [.7, .15], [.66, .2], [.6, .2], [.585, .05]]
   c.weave(band.map(([r, z]) => angles(56).map(a => [r * Math.cos(a), r * Math.sin(a), z])), gold, { loop: true, place })
@@ -99,12 +104,14 @@ function crown() {
   return c
 }
 
-function goggles() {
+function goggles({ onHead, around }: Shell, lift: number) {
+  // The sphere's glass extends higher than the flatter three visors.
+  const brow = Math.max(0, lift)
   const leather = paint('satin', [[0, 0x4a1c33], [1, 0x8a3f3f]]), brass = paint('gold', [[0, 0xb8660c], [.6, 0xf2a52c], [1, 0xffdf86]], .03)
   const amber = paint('glass', [[0, 0xff5a1f], [.55, 0xffa62b], [1, 0xffeb9e]], .28), shine = paint('gloss', 0xfffbe6, .8)
   const c = hat()
   for (const side of [-1, 1]) {
-    const place: Placement = { at: plus(onHead([side * .5, -1.24, 1.34]), [0, -.02, .02]), turn: [-41, 0, side * 13] }
+    const place: Placement = { at: plus(onHead([side * .5, -1.24, 1.34 + brow]), [0, -.02 - .33 * brow, .02]), turn: [-41, 0, side * 13] }
     const rim: [number, number, Paint][] = [
       [1.02, -.12, leather], [1.14, -.03, leather], [1.12, .06, brass], [1.08, .16, brass], [1, .2, brass], [.9, .17, brass],
       [.85, .11, amber], [.6, .15, amber], [.3, .17, amber], [.04, .175, amber],
@@ -113,10 +120,10 @@ function goggles() {
     c.bean([-.14, -.17, .15], [.11, .02, .045], shine, [0, -28, 0], place)
     for (const a of [.6, 2.2, 3.8, 5.4]) c.bean([.46 * Math.cos(a), -.13, .43 * Math.sin(a)], [.034, .034, .034], butter, [0, 0, 0], place)
   }
-  c.bean(plus(onHead([0, -1.28, 1.3]), [0, -.08, .08]), [.15, .07, .07], brass, [-41, 0, 0])
+  c.bean(plus(onHead([0, -1.28, 1.3 + brow]), [0, -.08 - .2 * brow, .08]), [.15, .07, .07], brass, [-41, 0, 0])
 
   const n = 72
-  const path = angles(n).map(a => around(a, .98, -.3))
+  const path = angles(n).map(a => around(a, .98 + brow, -.3))
   const loop = (thick: number, width: number, lift: number, p: Paint) => c.weave(angles(8).map(s => path.map(({ spot, normal }, j) => {
     const along = unit(plus(path[(j + 1) % n].spot, path[(j + n - 1) % n].spot, -1))
     const [u, v] = oval(s, 3)
@@ -125,7 +132,7 @@ function goggles() {
   loop(.045, .12, .015, leather)
   loop(.012, .012, .064, custard)
   // The buckle at the back is the reason to turn her round.
-  const { spot, normal } = around(Math.PI / 2, .98, -.3)
+  const { spot, normal } = around(Math.PI / 2, .98 + brow, -.3)
   const tilt = Math.asin(normal[2]) * 180 / Math.PI
   c.patch(angles(40).map(a => oval(a, 4)), (u, v, d) => [.2 * u, -d, .16 * v],
     [[1, -.04, brass], [1, .07, brass], [.92, .1, brass], [.66, .1, brass], [.6, .06, plum], [.05, .06, plum]],
@@ -133,14 +140,15 @@ function goggles() {
   return c
 }
 
-function laurel() {
+function laurel({ around }: Shell, lift: number) {
+  const height = 1.04 + 1.43 * Math.max(0, lift)
   const leaf = paint('gold', [[0, 0xd98a10], [1, 0xffdf6a]], .06), pale = paint('gold', [[0, 0xf2b435], [1, 0xfff1a8]], .08)
   const c = hat()
   for (const side of [-1, 1]) {
     for (let i = 0; i < 9; i++) {
       const a = -Math.PI / 2 + side * (.2 + i * .235)
-      const { spot, normal } = around(a, 1.04, -.24)
-      const next = around(a + side * .03, 1.04, -.24).spot
+      const { spot, normal } = around(a, height, -.24)
+      const next = around(a + side * .03, height, -.24).spot
       const back = unit(plus(next, spot, -1)), up = unit(cross(normal, plus([0, 0, 0], back, side)))
       for (const row of i === 8 ? [0] : [-1, 1]) {
         const tip = unit(plus(plus(back, up, row * .62), normal, .34)), flat = unit(cross(tip, normal))
@@ -154,15 +162,15 @@ function laurel() {
     }
   }
   // A ribbon ties the two branches at the back, under her crest.
-  sash(c, Array.from({ length: 33 }, (_, i) => around(Math.PI / 2 + 1.1 * (i / 16 - 1), 1.04, -.24)), .015, () => .075, berry)
-  const front = around(-Math.PI / 2, 1.04, -.24)
+  sash(c, Array.from({ length: 33 }, (_, i) => around(Math.PI / 2 + 1.1 * (i / 16 - 1), height, -.24)), .015, () => .075, berry)
+  const front = around(-Math.PI / 2, height, -.24)
   c.bean(plus(front.spot, front.normal, .09), [.13, .1, .13], berry)
   for (const side of [-1, 1]) c.bean(plus(plus(front.spot, front.normal, .06), [side * .17, 0, .01]), [.06, .06, .06], butter)
   return c
 }
 
-function sprout() {
-  const c = hat()
+function sprout(_: Shell, lift: number) {
+  const c = hat(lift)
   const stem = paint('satin', 0x168558)
   const leaf = paint('satin', [[0, 0x009465], [.5, 0x62db58], [1, 0xddff87]])
   c.bean([0, -.77, 1.65], [.39, .31, .12], gold, [18, 0, 0])
@@ -176,8 +184,8 @@ function sprout() {
   return c
 }
 
-function daisy() {
-  const c = hat()
+function daisy(_: Shell, lift: number) {
+  const c = hat(lift)
   const petal = paint('satin', [[0, 0xffc7d8], [.4, 0xffefd8], [1, 0xfffef3]], .1)
   const centre: Placement = { at: [0, -.99, 1.91], turn: [-16, 11, 0] }
   c.bean([0, -.82, 1.64], [.29, .23, .29], gold)
@@ -189,9 +197,10 @@ function daisy() {
   return c
 }
 
-const hats: Record<string, () => Clay> = { beret, bow, crown, sprout, daisy, goggles, laurel }
+const hats: Record<string, (shell: Shell, lift: number) => Clay> = { beret, bow, crown, sprout, daisy, goggles, laurel }
 
-export function headwear(accessory: string): Piece[] {
+export function headwear(accessory: string, chassis: Chassis = 'pip'): Piece[] {
   const make = Object.hasOwn(hats, accessory) ? hats[accessory] : undefined
-  return make ? [{ joint: 'hat', parts: make().parts }] : []
+  const shell = surfaces[chassis]
+  return make ? [{ joint: 'hat', parts: make(shell, crownHeight(shell) - height).parts }] : []
 }

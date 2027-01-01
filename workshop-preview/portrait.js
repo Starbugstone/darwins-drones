@@ -83,28 +83,6 @@
         ${shape}${glint(37, -40, .7, 'white')}</g>` : star(568, 851, .96, -14);
     }
 
-    function antennae() {
-      let ear;
-      if (look?.chassis === 'scout') {
-        ear = `<circle r="141" fill="${honey}" stroke="${ink}" stroke-width="13"/>
-          <circle r="102" fill="${glass}" stroke="#fff3cd" stroke-width="8"/>
-          <circle r="81" fill="#25bfad" stroke="#80ffec" stroke-width="9"/>
-          <circle cy="3" r="52" fill="${ice}" stroke="#167389" stroke-width="10"/>
-          <path stroke="white" stroke-width="12" d="M-27-6Q-20-30 6-27"/>`;
-      } else if (look?.chassis === 'racer') {
-        ear = `<path fill="${honey}" stroke="${ink}" stroke-width="14" d="M-133 104Q-43-90 188-198 202-203 195-174L98 150Z"/>
-          <path fill="${glass}" stroke="#fff4b1" stroke-width="9" d="M-73 98Q6-40 143-132L63 121Z"/>
-          <path stroke="#ff6f68" stroke-width="24" d="M-19 53 89-62 55 58M-41 110 67 28 51 115"/>`;
-      } else if (look?.chassis === 'acrobat') {
-        ear = [-18, 19, 57].map((angle, i) => `<g transform="translate(-36 121) rotate(${angle})">
-          <path stroke="${ink}" stroke-width="13" fill="${honey}" d="M-49 14C-137-310 109-354 54-59Q43 1 0 39Z"/>
-          <path fill="${i === 1 ? ice : pink}" stroke="#ffcded" stroke-width="9" d="M-12-22Q-85-231 2-217 52-167-12-22Z"/>
-          <ellipse cx="-23" cy="-180" rx="8" ry="15" fill="white"/></g>`).join('');
-      } else return pipEars;
-      return `<g transform="translate(225 305) scale(-.91 .95) rotate(3)">${ear}</g>
-        <g transform="translate(688 263) rotate(8)">${ear}</g>`;
-    }
-
     const pipEars = `
       <path fill="${honey}" stroke="${ink}" stroke-width="12"
         d="M283 404C230 285 233 240 186 187 107 99 180 38 257 61 364 91 352 251 379 367Z"/>
@@ -127,7 +105,7 @@
       </g>`;
     }
 
-    const scarf = `
+    const tails = `
       <path stroke="${ink}" stroke-width="12" fill="${cloth}"
         d="M690 790C815 716 847 796 997 759L1046 717C910 757 977 635 817 652L687 700Z"/>${knit ? `
       <path fill="${ice}" d="M832 651Q867 696 853 760L890 765Q905 699 870 655Z"/>
@@ -142,7 +120,8 @@
       ${pom(1060, 532)}` : `
       <path fill="#ffb951" d="M998 549L1015 534Q1034 575 1071 610L1055 636Q1023 601 998 549ZM1024 526L1034 519Q1057 554 1084 578L1081 594Q1043 559 1024 526Z"/>
       <path fill="none" stroke="#ffb9ac" stroke-width="9" opacity=".72" d="M814 563Q874 534 934 566"/>
-      <path fill="#ffd7b1" d="M1037 528Q1054 512 1070 509 1064 520 1037 528"/>`}
+      <path fill="#ffd7b1" d="M1037 528Q1054 512 1070 509 1064 520 1037 528"/>`}`;
+    const pipMotor = `
       <path fill="${cheek}" stroke="${ink}" stroke-width="12"
         d="M371 865Q349 1019 525 1003 683 988 657 839Z"/>
       <path fill="${glass}" stroke="${ink}" stroke-width="9" d="M403 966Q487 923 650 932 632 990 521 1004 440 1011 403 966Z"/>
@@ -151,7 +130,8 @@
         <ellipse cx="539" cy="1050" rx="91" ry="20" stroke="#2f53c6" stroke-width="16"/>
         <ellipse cx="539" cy="1044" rx="91" ry="20" stroke="${ice}" stroke-width="13"/>
       </g>
-      ${glint(510, 1063, .92)}
+      ${glint(510, 1063, .92)}`;
+    const neck = `
       <path stroke="${ink}" stroke-width="12" fill="${cloth}"
         d="M375 803C340 805 332 842 350 859 340 940 548 894 641 870 709 899 762 820 687 757Z"/>${knit ? `
       <path stroke="${ice}" stroke-width="24" d="M359 847Q492 870 712 818"/>
@@ -230,15 +210,7 @@
       </g>`;
 
     function paw(x, y, angle, side) {
-      const rim = look?.chassis === 'scout'
-        ? `<ellipse cy="-5" rx="128" ry="93" fill="#36dfb8" stroke="${ink}" stroke-width="13"/>`
-        : look?.chassis === 'racer'
-        ? `<path fill="${glass}" stroke="${ink}" stroke-width="11" d="M-86-52V62Q0 106 86 62V-52Z"/>
-           <path stroke="#ff805f" stroke-width="16" d="M-76 53Q0 89 76 53"/>`
-        : look?.chassis === 'acrobat'
-        ? `<path fill="${pink}" stroke="${ink}" stroke-width="10" transform="scale(${side} 1)" d="M46 8Q182 65 155-97 92-61 46-54Z"/>` : '';
       return `<g transform="translate(${x} ${y}) rotate(${angle})">
-        ${rim}
         <path fill="${honey}" stroke="${ink}" stroke-width="12"
           d="M-106 0C-108-101 101-110 105-7Q107 54 0 57T-106 0Z"/>
         <path fill="${glass}" d="M-99 18Q0 42 100 12C81 66-70 74-99 18"/>
@@ -357,8 +329,128 @@
       }
     }
 
-    const portrait = `
-      ${antennae()}${scarf}${head}${expression}
+    // Centre the familiar expression on the three forward-facing screens.
+    // The scarf and hat use the same artwork as Pip, with their own mounts.
+    function display(y, scale) {
+      return `<g transform="translate(576 ${y}) scale(${scale}) rotate(8) translate(-375 -560)">${expression}</g>`;
+    }
+    function wear(y) {
+      return `<g transform="translate(34 -9) rotate(4 568 850)">${pin()}</g>
+        <g transform="translate(576 ${y}) rotate(8) translate(-431 -335)">${accessory()}</g>`;
+    }
+    const collar = `<g transform="translate(40 -6) rotate(4 540 833)">${neck}</g>`;
+    const pendants = `<g transform="translate(69 30) scale(.93)">${tails}</g>`;
+    const mirror = part => [-1, 1].map(side => `<g transform="translate(576 0) scale(${side} 1)">${part}</g>`).join('');
+
+    function miso() {
+      const pad = linear('abffdf', '1cd7b5', '027877');
+      const rubber = linear('716aa0', '28244a', '110d34');
+      const wheel = `<g transform="translate(342 898)">
+        <path stroke="${ink}" stroke-width="57" d="M-163-62Q0-287 163-62"/>
+        <path stroke="${honey}" stroke-width="40" d="M-163-62Q0-287 163-62"/>
+        <circle r="143" fill="${rubber}" stroke="${ink}" stroke-width="14"/>
+        <circle r="139" stroke="#625682" stroke-width="25" stroke-dasharray="31 31" stroke-linecap="butt"/>
+        <circle r="116" fill="${pad}" stroke="${ink}" stroke-width="10"/>
+        <circle r="87" fill="${glass}" stroke="#c5fff3" stroke-width="9"/>
+        <ellipse cy="21" rx="38" ry="30" fill="${ice}"/>
+        <ellipse cx="-39" cy="-25" rx="14" ry="18" fill="${ice}"/>
+        <ellipse cy="-41" rx="14" ry="18" fill="${ice}"/>
+        <ellipse cx="39" cy="-25" rx="14" ry="18" fill="${ice}"/>
+        <path d="M-77-68Q-56-99-9-102" stroke="white" stroke-width="7"/>
+      </g>`;
+      const ear = `<rect x="357" y="426" width="132" height="213" rx="59" stroke="${ink}" stroke-width="15" fill="${rubber}"/>
+        <rect x="423" y="444" width="61" height="177" rx="30" fill="${pad}"/>
+        <circle cx="347" cy="331" r="63" stroke="${ink}" stroke-width="12" fill="${pad}"/>`;
+      return `${pendants}
+        <g transform="translate(827 328) rotate(15)">
+          <path stroke="${ink}" stroke-width="39" d="M0 20V-159"/>
+          <path stroke="${gold}" stroke-width="20" d="M-29-49H29M-26-83H26M-23-117H23"/>
+          <circle cy="-177" r="64" fill="${pad}" stroke="${ink}" stroke-width="13"/>
+          <circle cy="-180" r="43" fill="${ice}"/>${glint(-14,-204,.74,'white')}
+        </g>
+        ${mirror(ear)}
+        <rect x="214" y="697" width="724" height="303" rx="78" fill="${cheek}" stroke="${ink}" stroke-width="15"/>
+        <rect x="311" y="901" width="530" height="112" rx="48" fill="${rubber}" stroke="${pad}" stroke-width="15"/>
+        ${mirror(`<circle cx="142" cy="956" r="29" fill="${gold}" stroke="${shine}" stroke-width="8"/>`)}
+        <path stroke="#756999" stroke-width="15" d="M518 942V972M552 942V972M586 942V972M620 942V972"/>
+        ${collar}
+        <rect x="174" y="293" width="804" height="491" rx="142" fill="${honey}" stroke="${ink}" stroke-width="15"/>
+        <rect x="232" y="351" width="688" height="388" rx="110" fill="${glass}" stroke="${pad}" stroke-width="24"/>
+        <rect x="249" y="367" width="654" height="354" rx="95" stroke="#170e42" stroke-width="12"/>
+        ${mirror(`<path stroke="${ink}" stroke-width="13" d="M366 496H377M366 535H377M366 574H377"/>`)}
+        <path d="M270 341Q342 313 522 321" stroke="${shine}" stroke-width="12"/>
+        <path stroke="#cdc8ff" stroke-width="14" d="M332 419Q367 402 423 409M455 408H464"/>
+        ${display(539,1.16)}${mirror(wheel)}${wear(315)}`;
+    }
+
+    function zip() {
+      const hot = linear('fff2ab', 'ff753a', 'ce0b39');
+      const foil = `<path fill="${cheek}" stroke="${ink}" stroke-width="16"
+        d="M162 715C315 654 468 516 476 234Q478 188 498 242 618 614 436 805 295 897 162 715Z"/>
+        <path stroke="${shine}" stroke-width="18" d="M452 382 516 366M439 431 525 411"/>
+        <path stroke="#e63133" stroke-width="26" d="M449 407 520 388"/>
+        <path stroke="white" stroke-width="14" d="M402 520Q434 486 436 458"/>`;
+      const engine = `<g transform="translate(348 791)">
+        <circle r="162" fill="${honey}" stroke="${ink}" stroke-width="17"/>
+        <circle r="137" fill="${glass}" stroke="${hot}" stroke-width="16"/>
+        ${Array.from({ length: 8 }, (_, i) =>
+          `<path fill="${hot}" stroke="#ffb786" stroke-width="5" transform="rotate(${i*45})" d="M-15-30Q-57-82-16-114L24-114Q1-69 15-30Z"/>`).join('')}
+        <circle r="48" fill="${gold}" stroke="${ink}" stroke-width="8"/>
+        <circle r="28" fill="${hot}"/>${glint(-7,-8,.55)}
+      </g>`;
+      const canopy = 'M266 503Q223 356 575 358T887 503C842 702 719 721 576 721S309 702 266 503Z';
+      return `${pendants}${mirror(foil)}
+        <path d="M504 356Q533 231 563 178T640 352Z" fill="${cheek}" stroke="${ink}" stroke-width="16"/>
+        <path d="M236 692 916 692Q846 855 611 1040 576 1071 541 1040 289 838 236 692Z" fill="${honey}" stroke="${ink}" stroke-width="17"/>
+        <path d="M361 803Q446 900 576 1003Q689 914 793 790" stroke="#dc2a39" stroke-width="34"/>
+        ${collar}
+        <path d="M220 517C166 343 343 284 576 284S984 347 932 517Q867 783 576 761 271 777 220 517Z"
+          fill="${honey}" stroke="${ink}" stroke-width="15"/>
+        <path d="M536 296 541 343M616 296 611 343" stroke="${shine}" stroke-width="33" stroke-linecap="butt"/>
+        <path d="${canopy}" fill="${glass}" stroke="${hot}" stroke-width="19"/>
+        <path d="${canopy}" stroke="#301439" stroke-width="8"/>
+        <path d="M330 451Q354 423 418 416M446 412H453" stroke="#c7c5ff" stroke-width="16"/>
+        ${display(536,1.12)}${mirror(engine)}${wear(307)}`;
+    }
+
+    function luma() {
+      const blue = linear('8afaff', '3397fa', '6036d4', '201664');
+      const pink = linear('ffc2f2', 'ef5dda', '8922bb', '48135c');
+      const top = 'M193 585C155 406 261 172 418 97Q476 69 507 145C560 279 540 343 512 409Q553 525 193 585Z';
+      const bottom = 'M186 621C506 584 586 734 432 866Q388 910 385 956Q300 995 248 853C222 798 202 703 186 621Z';
+      const lobes = `<path d="${top}" fill="${honey}" stroke="${ink}" stroke-width="14"/>
+        <path d="${top}" transform="translate(104 95) scale(.765)" stroke="${ink}" stroke-width="18" fill="${blue}"/>
+        <path d="${bottom}" fill="${honey}" stroke="${ink}" stroke-width="14"/>
+        <path d="${bottom}" transform="translate(83 171) scale(.762)" stroke="${ink}" stroke-width="16" fill="${pink}"/>
+        <ellipse cx="433" cy="275" rx="56" ry="73" transform="rotate(19 433 275)" fill="${pink}" stroke="#fffbe7" stroke-width="11"/>
+        ${glint(431,272,1.36)}
+        <circle cx="439" cy="385" r="13" fill="#fff"/><circle cx="405" cy="423" r="9" fill="#fff"/>
+        <circle cx="371" cy="781" r="46" fill="${blue}" stroke="#fffbe7" stroke-width="11"/>
+        ${glint(371,781,1.06)}`;
+      return `${pendants}${mirror(lobes)}
+        <g transform="translate(576 992)">
+          <ellipse rx="146" ry="44" stroke="${gold}" stroke-width="16" transform="rotate(15)"/>
+          <path fill="${blue}" stroke="${ink}" stroke-width="11" d="M-69-5-42-66H42L69-5 0 101Z"/>
+          <path fill="${ice}" d="M-65-5H58L0 90Z"/><path fill="${pink}" d="M-34-4-10-62 45-7Z"/>
+          <ellipse rx="123" ry="35" stroke="${ice}" stroke-width="12" transform="rotate(-20)"/>
+          <path stroke="${gold}" stroke-width="16" d="M-120-11Q-14 68 123 61"/>
+          <circle cx="125" cy="57" r="26" fill="${pink}" stroke="${ink}" stroke-width="7"/>${glint(-83,51,.9)}
+        </g>
+        <ellipse cx="576" cy="831" rx="133" ry="96" fill="${cheek}" stroke="${ink}" stroke-width="14"/>
+        ${collar}
+        ${mirror(`<ellipse cx="284" cy="515" rx="56" ry="69" fill="${pink}" stroke="${ink}" stroke-width="12"/>${glint(307,516,.81)}`)}
+        <circle cx="576" cy="518" r="294" fill="${honey}" stroke="${ink}" stroke-width="14"/>
+        <ellipse cx="576" cy="538" rx="263" ry="239" fill="${glass}" stroke="${gold}" stroke-width="16"/>
+        <path stroke="#cdc8ff" stroke-width="14" d="M385 420Q410 386 466 373M497 361H505"/>
+        <path stroke="${shine}" stroke-width="10" d="M420 297Q480 255 542 249"/>
+        ${display(543,1.04)}${wear(256)}`;
+    }
+
+    const portrait = look?.chassis === 'scout' ? miso()
+      : look?.chassis === 'racer' ? zip()
+      : look?.chassis === 'acrobat' ? luma()
+      : `
+      ${pipEars}${tails}${pipMotor}${neck}${head}${expression}
       ${pin()}${accessory()}
       ${wow ? paw(166, 966, 22, -1) : paw(184, 970, 12, -1)}
       ${wow ? paw(900, 958, -22, 1) : wink ? paw(914, 946, 10, 1) : paw(870, 970, -15, 1)}

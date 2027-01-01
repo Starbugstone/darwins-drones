@@ -19,11 +19,16 @@ function bake(model: PipMesh, project: typeof rasterize) {
   })
 
   const width = 128, scale = 4
-  let x = 0, y = 0, height = 0
-  for (const tile of parts.slice().sort((a, b) => b.height - a.height)) {
-    if (x + tile.width > width) {
-      x = 0
-      y = height + 2
+  // Put each tile on the lowest ledge it fits. The two-pixel gutters keep
+  // neighbours out of the texture filter when the fleet is tiny.
+  const skyline = new Uint16Array(width + 2)
+  let height = 0
+  for (const tile of parts.slice().sort((a, b) => b.height - a.height || b.width - a.width)) {
+    let x = 0, y = Infinity
+    for (let left = 0; left + tile.width <= width; left++) {
+      let top = 0
+      for (let j = left; j < left + tile.width + 2 && top < y; j++) top = Math.max(top, skyline[j]!)
+      if (top < y) { x = left; y = top }
     }
     tile.u = x
     tile.v = y
@@ -31,8 +36,8 @@ function bake(model: PipMesh, project: typeof rasterize) {
       positions[i] += x - tile.x
       positions[i + 1] += y - tile.y
     }
-    x += tile.width + 2
     height = Math.max(height, y + tile.height)
+    skyline.fill(y + tile.height + 2, x, x + tile.width + 2)
   }
   const image = project({ ...model, positions }, width, height, scale)
   return { image, parts, width, height, scale }

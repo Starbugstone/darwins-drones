@@ -7,14 +7,38 @@ import { headwear } from './outfits'
 import { knitScarf, onHead, origins, ownScarf, pin, pivot, sharedParts, skeleton, type Joint, type Piece } from './sculpt'
 
 const accessories = [...starters.accessory, ...rewards.filter(({ slot }) => slot === 'accessory').map(({ value }) => value)]
-const pip = [...sharedParts(), ...bodyParts('pip')]
+const models = chassis.map(bodyParts)
+const pip = [...sharedParts(), ...models[0]]
 const everything: [string, Piece[]][] = [
   ['Pip', pip], ['striped scarf', knitScarf()],
-  ...chassis.slice(1).map((id): [string, Piece[]] => [id, bodyParts(id)]),
+  ...chassis.slice(1).map((id, i): [string, Piece[]] => [id, models[i + 1]]),
   ...accessories.filter(id => id !== 'none' && id !== 'scarf').map((id): [string, Piece[]] => [id, headwear(id)]),
   ...starters.scarf.map((id): [string, Piece[]] => [id, ownScarf(id)]),
   ...starters.badge.map((id): [string, Piece[]] => [id, [pin(id)]]),
 ]
+
+// Compare the width along twelve axes in both views. Translation, uniform
+// scaling, paint, ears, wheels, wings and outfits cannot pass this check.
+it.each(['head', 'body'])('gives each bare %s its own outline', joint => {
+  const outlines = models.map(pieces => {
+    const { parts } = pieces.find(part => part.joint === joint)!
+    const widths = Array.from({ length: 24 }, (_, i) => {
+      const x = i < 12 ? 0 : 2, c = Math.cos(i * Math.PI / 12), s = Math.sin(i * Math.PI / 12)
+      let low = Infinity, high = -Infinity
+      for (const { positions: p } of parts.values()) for (let k = 0; k < p.length; k += 3) {
+        const d = c * p[k + x] + s * p[k + 1]
+        low = Math.min(d, low)
+        high = Math.max(d, high)
+      }
+      return high - low
+    })
+    return widths.map(w => w / Math.max(...widths))
+  })
+  for (const [i, outline] of outlines.entries()) for (let j = 0; j < i; j++) {
+    const differences = outline.map((v, k) => Math.abs(v - outlines[j][k]))
+    expect(Math.max(...differences), chassis[i] + ' and ' + chassis[j]).toBeGreaterThan(.08)
+  }
+})
 
 /** Joins vertices that share a place, whatever they are painted with. */
 function weld(parts: Parts, light = true) {

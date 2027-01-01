@@ -26,7 +26,7 @@ it('gives each new accessory its own relief without changing the face', () => {
   for (const eye of eyes) expect(eye).toEqual(eyes[0])
 })
 
-it.each(chassis)('keeps animated %s ears, paws, scarf and accessories inside the measured disc at every roll', body => {
+it.each(chassis)('keeps the moving %s body, scarf and accessories inside the measured disc at every roll', body => {
   for (const accessory of [...starters.accessory, 'scarf', 'goggles', 'laurel']) {
     for (const [i, expression] of starters.expression.entries()) {
       const model = makePip({ ...look, chassis: body, accessory, expression,

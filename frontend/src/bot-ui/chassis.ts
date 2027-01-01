@@ -11,8 +11,8 @@ export const robots = {
   },
   scout: {
     name: 'Miso', push: .0032, response: .11, harm: 360,
-    en: ['Scout', 'Miso takes gentle steps. Padded pods soften bumps, but the jets are weaker.'],
-    fr: ['Éclaireur', 'Miso avance à petits pas. Ses coussinets amortissent les chocs, mais ses jets poussent moins fort.'],
+    en: ['Scout', 'Miso lands gently. A padded rover body softens hits, but the jets are weaker.'],
+    fr: ['Éclaireur', 'Miso se pose en douceur. Sa suspension amortit les chocs, mais ses jets poussent moins fort.'],
   },
   racer: {
     name: 'Zip', push: .005, response: .07, harm: 450,
@@ -21,8 +21,8 @@ export const robots = {
   },
   acrobat: {
     name: 'Luma', push: .0038, response: .18, harm: 540,
-    en: ['Acrobat', 'Luma dances through turns. Light fins react fast but take more damage.'],
-    fr: ['Acrobate', 'Luma danse dans les virages. Ses ailettes réagissent vite, mais supportent moins bien les chocs.'],
+    en: ['Acrobat', 'Luma dances through turns. Four light wings react fast but take more damage.'],
+    fr: ['Acrobate', 'Luma danse dans les virages. Ses quatre ailes réagissent vite, mais supportent moins bien les chocs.'],
   },
 } as const
 

@@ -57,9 +57,9 @@ Select your bot's name at the top, or open **Bot** and choose **Choose body** (*
 | Body | How it flies | How it reacts |
 | --- | --- | --- |
 | **Pip** · Trainer | Starts selected. Balanced thrust and response. | Flops her ears and bounces twice. |
-| **Miso** · Scout | Cushioned pods reduce damage by 20%. The jets give 20% less thrust. | Tilts a listening dish and coos. |
-| **Zip** · Racer | The turbines give 25% more thrust. They take longer to power up and slow down. | Winks and revs up for a dash. |
-| **Luma** · Acrobat | The jets respond fastest. Hits cost 20% more HP. | Fans out the petals and dances. |
+| **Miso** · Scout | A padded rover chassis reduces damage by 20%. The jets give 20% less thrust. | Leans in, bobs on the suspension and coos. |
+| **Zip** · Racer | The twin turbines give 25% more thrust. They take longer to power up and slow down. | Winks and revs up for a dash. |
+| **Luma** · Acrobat | Light wings respond fastest. Hits cost 20% more HP. | Beats four wings and spins a crystal. |
 
 Everyone starts with **100 HP** and takes up the same space in flight. The bars compare each body to Pip at 100%. **Response** measures how quickly a jet changes power. A shorter **Hit damage** bar means a softer landing. [Switch bodies between levels](bot-memory.md#change-the-flight-body) to keep training the same brain.
 

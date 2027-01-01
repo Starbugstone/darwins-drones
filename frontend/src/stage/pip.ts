@@ -1,6 +1,7 @@
 import { mesh, mix, vertex } from './mesh'
 import { clamp, type Look } from './replay'
 import { bodyOf } from '../bot-ui/chassis'
+import { flightBody, hubs } from './flightBody'
 
 const sunrise = [0x982134, 0xe5500b, 0xff921f, 0xffc545, 0xffed96]
 const palettes: Record<string, number[]> = {
@@ -32,16 +33,13 @@ function shade(ramp: number[], light: number) {
 
 type Curve = [number, number, number, number, number, number, number, number]
 
-export type Joint = 'tail' | 'scarf' | 'earL' | 'earR' | 'motor' | 'shell' | 'hat' | 'pin' | 'pawL' | 'pawR'
+export type Joint = 'rotorL' | 'rotorR' | 'tail' | 'scarf' | 'earL' | 'earR' | 'motor' | 'shell' | 'hat' | 'pin' | 'pawL' | 'pawR'
   | 'eyeL' | 'eyeR' | 'irisL' | 'irisR' | 'glintL' | 'glintR' | 'lidL' | 'lidR' | 'browL' | 'browR' | 'cheekL' | 'cheekR'
   | 'wink' | 'tear' | 'smile' | 'laugh' | 'gasp' | 'frown' | 'shineL' | 'shineR'
 
 // Modelled in a 100 × 100 portrait box. Curved shells and swept ribbons
 // share a baked key light so the facial features stay legible at any roll.
-export function makePip(look?: Look, flight = false, articulated = false) {
-  const palette = palettes[look?.palette ?? 'sunrise']
-  const body = Array.isArray(palette) ? palette : sunrise
-  const chassis = bodyOf(look?.chassis)
+function relief() {
   const m = mesh()
   let z = 0
 
@@ -49,7 +47,6 @@ export function makePip(look?: Look, flight = false, articulated = false) {
   // still portraits (including the entire fleet) omit unused facial shapes.
   const parts: { joint: Joint; start: number; end: number }[] = []
   function part(joint: Joint) {
-    if (!articulated) return
     const start = m.positions.length
     parts.push({ joint, start, end: start })
   }
@@ -66,13 +63,13 @@ export function makePip(look?: Look, flight = false, articulated = false) {
     }
   }
 
-  function dome(x: number, y: number, w: number, h: number, ramp: number[], tilt = 0, power = 1) {
+  function dome(x: number, y: number, w: number, h: number, ramp: number[], tilt = 0, power = 1, taper = 0) {
     const n = Math.max(w, h) > 10 ? 48 : 20
     const cs = Math.cos(tilt), sn = Math.sin(tilt)
     surface(n, n / 4, (u, v) => {
       const a = u * turn, r = Math.sin(v * Math.PI / 2), nz = Math.cos(v * Math.PI / 2)
       const nx = Math.cos(a) * r, ny = Math.sin(a) * r
-      const dx = Math.sign(nx) * Math.abs(nx) ** power * w
+      const dx = Math.sign(nx) * Math.abs(nx) ** power * w * (1 - taper * ny)
       const dy = Math.sign(ny) * Math.abs(ny) ** power * h
       const color = shade(ramp, .32 + .3 * nz - .5 * ny - .21 * nx)
       const rim = Math.max(0, nx * .9 - ny * .1 - nz) ** 3
@@ -124,6 +121,19 @@ export function makePip(look?: Look, flight = false, articulated = false) {
     })
   }
 
+  return { m, parts, part, surface, dome, ribbon, star, ornament, halo, layer: () => z, ice, glass, clover, coral, gold, white, rose }
+}
+
+export type Relief = ReturnType<typeof relief>
+
+export function makePip(look?: Look, flight = false, articulated = false) {
+  const palette = palettes[look?.palette ?? 'sunrise']
+  const body = Array.isArray(palette) ? palette : sunrise
+  const chassis = bodyOf(look?.chassis)
+  const tools = relief()
+  const { m, parts, part, surface, dome, ribbon, star, ornament, halo } = tools
+  const alternate = flightBody(chassis, body, tools)
+
   const knit = look?.accessory === 'scarf'
   const cloth = look?.scarf === 'clover' ? clover : look?.scarf === 'honey' ? amber : look?.scarf === 'violet' ? violet : berry
   part('tail')
@@ -148,50 +158,31 @@ export function makePip(look?: Look, flight = false, articulated = false) {
     part('earR')
     ribbon([66, 34, 69, 24, 68, 5, 85, 7.5], 7.2, body, .03)
     ribbon([69, 29, 71, 21, 70, 8, 83.5, 8], 4.7, coral)
-  } else for (const sign of [-1, 1]) {
-    part(sign < 0 ? 'earL' : 'earR')
-    const x = 53 + sign * 21
-    if (chassis === 'scout') {
-      dome(x, 24, 13.5, 14, body)
-      dome(x + 1, 23, 10.1, 10.4, glass)
-      dome(x + 1, 23, 8.6, 8.8, clover)
-      dome(x + 1, 23, 6, 6, glass)
-      dome(x + 1, 23, 4.7, 4.7, ice)
-      star(x - 1, 21, 2.4)
-    } else if (chassis === 'racer') {
-      const ear: [number, number][] = [[-14 * sign, 9], [-9 * sign, -2], [12 * sign, -21], [10 * sign, 6], [7 * sign, 12]]
-      ornament(x, 26, ear, body)
-      ornament(x, 26, ear, glass, .75)
-      ornament(x, 26, ear, coral, .51)
-      dome(x + sign, 23, 1.1, 4.7, gold, .7 * sign)
-    } else {
-      for (const [i, tilt] of [.18, .79, 1.32].entries()) {
-        const a = tilt * sign, dx = Math.sin(a), dy = -Math.cos(a), h = i === 1 ? 14.5 : 12.5
-        const u = x + (h * dx - sign * 2), v = 31 + h * dy
-        dome(u, v, 5.2, h, body, a)
-        dome(u + dx, v + dy, 3.4, h * .74, i === 1 ? ice : rose, a)
-        dome(u + h * dx, v + h * dy, 1.65, 1.65, i === 1 ? ice : rose)
-      }
-    }
-  }
-  part('motor')
-  dome(50, 81, 13, 9, body)
-  dome(50, 87, 10, 3.2, glass)
-  dome(50, 89, 7.6, 1.5, ice)
-  halo(50, 94, 8.3, .04)
+    part('motor')
+    dome(50, 81, 13, 9, body)
+    dome(50, 87, 10, 3.2, glass)
+    dome(50, 89, 7.6, 1.5, ice)
+    halo(50, 94, 8.3, .04)
+  } else alternate.back()
   part('shell')
   if (knit) {
     dome(51, 74, 19, 6.4, navy, .03, .76)
     dome(51, 74, 18.5, 4, ice, .03, .76)
     dome(51, 73, 18.5, 2.4, wool, .03, .76)
   } else dome(51, 73, 18, 5.7, cloth, .03, .76)
-  dome(54, 50, 32, 23, body, .02, .87)
-  dome(59, 50, 24.9, 16.9, [0xffdb65, body[0]!, body[1]!], .015, .77)
-  dome(59, 49.6, 24.1, 16, glass, .015, .77)
-  dome(39, 30.8, 4.1, .9, white, -.29)
+  if (chassis === 'pip') {
+    dome(54, 50, 32, 23, body, .02, .87)
+    dome(59, 50, 24.9, 16.9, [0xffdb65, body[0]!, body[1]!], .015, .77)
+    dome(59, 49.6, 24.1, 16, glass, .015, .77)
+    dome(39, 30.8, 4.1, .9, white, -.29)
+  } else alternate.screen()
+  // The new visors look straight ahead. Pip keeps her original three-quarter
+  // view. Carry the offset to the rig so blinks still pivot about each eye.
+  const faceStart = m.positions.length
+  const screenX = chassis === 'pip' ? 0 : -5
   dome(45, 37.1, 3.8, .72, [0x8679d6, 0xe8e4ff], -.3)
   dome(50.2, 36, .86, .65, white)
-  star(28, 46, 2.45)
+  if (chassis === 'pip') star(28, 46, 2.45)
   const wow = look?.expression === 'wow'
   const grin = look?.expression === 'grin'
   for (const x of [49, 70]) {
@@ -250,7 +241,7 @@ export function makePip(look?: Look, flight = false, articulated = false) {
       surface(24, 12, (u, v) => {
         const x = 2 * u - 1, depth = 1 - x * x
         const y = 52 + (inner ? 1 : 0) + depth * (1.1 + v * (inner ? 6 : 8))
-        vertex(m, 59.5 + x * (inner ? 6.4 : 8), y, z, shade(inner ? ink : coral, .85 - .67 * v))
+        vertex(m, 59.5 + x * (inner ? 6.4 : 8), y, tools.layer(), shade(inner ? ink : coral, .85 - .67 * v))
       })
     }
     dome(59.8, 58.2, 3.5, 1.65, berry, -.1)
@@ -270,6 +261,7 @@ export function makePip(look?: Look, flight = false, articulated = false) {
     star(87, 52, 4)
     star(85, 60, 2.3)
   }
+  if (screenX) for (let i = faceStart; i < m.positions.length; i += 3) m.positions[i] += screenX
   part('pin')
   if (look?.badge === 'heart') {
     dome(43.6, 74, 4, 6.8, gold, -.71)
@@ -343,39 +335,42 @@ export function makePip(look?: Look, flight = false, articulated = false) {
     dome(52, 26.4, 1.3, .85, white, -.5)
   }
 
-  for (const sign of [-1, 1]) {
-    part(sign < 0 ? 'pawL' : 'pawR')
-    const x = 50 + 31 * sign
-    if (chassis === 'scout') dome(x, 87.3, 11, 6.8, clover, 0, .76)
-    if (chassis === 'racer') {
-      dome(x, 89.2, 8.7, 5.6, glass, 0, .46)
-      dome(x, 92, 8.4, 1.2, coral)
+  if (chassis === 'pip') {
+    for (const sign of [-1, 1]) {
+      part(sign < 0 ? 'pawL' : 'pawR')
+      const x = 50 + 31 * sign
+      dome(x, 85.4, 9.3, 6.4, body, -.18 * sign)
+      dome(x, 85.5, 4.7, 4.5, glass)
+      dome(x, 86.8, 2.16, 1.63, ice)
+      for (const i of [-1, 0, 1]) dome(x + i * 2.1, 83.3 + Math.abs(i), .84, 1.05, ice)
+      halo(x, 76.2, 12, -.22 * sign)
+      star(x + sign * 10, 75, 2.4)
     }
-    if (chassis === 'acrobat') {
-      for (const side of [-1, 1]) dome(x + 9.4 * sign, 85 + 2.5 * side, 5.3, 2.6, rose, sign * side * .53)
-    }
-    dome(x, 85.4, 9.3, 6.4, body, -.18 * sign)
-    dome(x, 85.5, 4.7, 4.5, glass)
-    dome(x, 86.8, 2.16, 1.63, ice)
-    for (const i of [-1, 0, 1]) dome(x + i * 2.1, 83.3 + Math.abs(i), .84, 1.05, ice)
-    halo(x, 76.2, 12, -.22 * sign)
-    star(x + sign * 10, 75, 2.4)
-  }
+  } else alternate.front()
   // Fit the square illustration into the round chassis once, before either
   // renderer caches it. Fold the corners in so the ears and feet stay inside
   // at every roll while the middle of the face keeps its full width.
-  if (flight) {
-    const p = m.positions
-    for (let i = 0; i < p.length; i += 3) {
-      const x = p[i]! - 50, y = p[i + 1]! - 50
-      p[i] = 50 + x * Math.sqrt(1 - .5 * (y / 50) ** 2)
-      p[i + 1] = 50 + y * Math.sqrt(1 - .5 * (x / 50) ** 2)
+  const p = m.positions
+  for (const [i, part] of parts.entries()) {
+    part.end = parts[i + 1]?.start ?? p.length
+    if (!flight) continue
+    const hub = (chassis === 'racer' || chassis === 'scout') && /^(paw|rotor)/.test(part.joint) ? hubs[chassis] : undefined
+    const sign = part.joint.endsWith('L') ? -1 : 1
+    for (let j = part.start; j < part.end; j += 3) {
+      const x = p[j]! - 50, y = p[j + 1]! - 50
+      if (hub) {
+        p[j] = 50 + sign * hub.radius + hub.scale * (x - sign * hub.x)
+        p[j + 1] = hub.height + hub.scale * (p[j + 1]! - hub.y)
+      } else if (chassis === 'scout' && part.joint === 'earR') {
+        p[j] = 72.5 + .94 * (x - 28)
+        p[j + 1] = 14 + .94 * (y + 40.5)
+      } else {
+        p[j] = 50 + x * Math.sqrt(1 - .5 * (y / 50) ** 2)
+        p[j + 1] = 50 + y * Math.sqrt(1 - .5 * (x / 50) ** 2)
+      }
     }
   }
-  for (const [i, part] of parts.entries()) {
-    part.end = parts[i + 1]?.start ?? m.positions.length
-  }
-  return { ...m, chassis, parts: parts.filter(p => p.end > p.start) }
+  return { ...m, chassis, screenX, parts: articulated ? parts.filter(p => p.end > p.start) : [] }
 }
 
 export type PipMesh = ReturnType<typeof makePip>
