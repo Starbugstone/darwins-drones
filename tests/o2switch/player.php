@@ -8,6 +8,9 @@
  *   php player.php sign-in HOST:PORT EMAIL PASSWORD
  *   php player.php export HOST:PORT EMAIL PASSWORD        prints everything about the account
  *   php player.php leave HOST:PORT EMAIL PASSWORD         changes the password, reads everything about the account, and deletes it
+ *   php player.php look HOST:PORT EMAIL PASSWORD          prints what the player sees of the monthly challenge, or the error
+ *   php player.php send HOST:PORT EMAIL PASSWORD BRAIN    sends this bot, which is a hexadecimal number. It prints the same.
+ *   php player.php choose HOST:PORT EMAIL PASSWORD KEEP   keeps the run that is new, or the one that was saved. It prints the same.
  * BOX is the file with all emails. Exim starts each with a line "From …", and mail-server.php ends each with a zero byte.
  */
 declare(strict_types=1);
@@ -42,6 +45,14 @@ if ($action === 'confirm' && is_file('src/Command/ConfirmSignUpCommand.php')) {
 } elseif ($action === 'export') {
     $browser->signIn();
     exit($browser->export()->body);
+} elseif (in_array($action, ['look', 'send', 'choose'], true)) {
+    $browser->signIn();
+    $reply = match ($action) {
+        'look' => $browser->challenge(),
+        'send' => $browser->sendBot(hex2bin($argv[5])),
+        'choose' => $browser->chooseRun($browser->challenge()->data['race']['latest']['id'] ?? 'none', $argv[5]),
+    };
+    exit(($reply->status === 200 ? $reply->body : $reply->outcome())."\n");
 } elseif ($action !== 'sign-in') {
     $emails = array_filter(preg_split('/\0|^From /m', file_get_contents($argv[5])), fn (string $email) => str_contains($email, "\r\nTo: $browser->email\r\n"));
     if (!preg_match("~^https://preprod\\.darwins-drones\\.starbugstone\\.com/#/$action/(\\S+)\r$~m", quoted_printable_decode((string) end($emails)), $link)) throw new RuntimeException('No email with a link has arrived.');

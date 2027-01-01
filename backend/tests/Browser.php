@@ -181,7 +181,7 @@ final class Browser
         return [$this->curl, [
             \CURLOPT_URL => 'http://localhost'.$address,
             \CURLOPT_CUSTOMREQUEST => $method,
-            \CURLOPT_POSTFIELDS => null === $body ? '' : json_encode($body),
+            \CURLOPT_POSTFIELDS => null === $body ? '' : json_encode($body, \JSON_UNESCAPED_SLASHES), // As a real browser does. Otherwise a brain could be twice as long.
             \CURLOPT_HTTPHEADER => ['X-CSRF-Token: '.$this->token, 'Content-Type: application/json', ...$headers],
         ]];
     }
