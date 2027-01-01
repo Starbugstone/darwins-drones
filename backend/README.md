@@ -1,8 +1,8 @@
 # The server
 
-Every official attempt at the [monthly challenge](../docs/monthly-championship.md) will run on this server. So far it has a health check, accounts, a gate that every request and answer passes, and [the monthly challenge](#the-monthly-challenge) itself, which is closed. It uses Symfony 7.4, PHP 8.3 and MariaDB 10.6 or newer.
+Every official attempt at the [monthly challenge](../docs/monthly-championship.md) will run on this server. So far it has a health check, accounts, a [private garage](#private-profiles-and-training-saves), a gate that every request and answer passes, and [the monthly challenge](#the-monthly-challenge) itself, which is closed. It uses Symfony 7.4, PHP 8.3 and MariaDB 10.6 or newer.
 
-**It runs on preprod since 31 December 2026, with accounts closed.** So only the health check answers there, and the game never calls the server. Each merge that changes this folder [sends the new server to that host](../docs/deployment.md#the-server-beside-the-game). Production has none.
+**It runs on preprod since 31 December 2026, with accounts closed.** Only the health check answers there. The default guest game never calls the server. Each merge that changes this folder [sends the new server to that host](../docs/deployment.md#the-server-beside-the-game). Production has none.
 
 ## Run it
 
@@ -23,7 +23,7 @@ A local database from before the end of 2026 doesn't say which site it belongs t
 
 Two rules make the challenge fair: official attempts run on the server only, and no player sees the cave until the month ends. [Gate.php](src/Http/Gate.php) enforces both for every route.
 
-- **In:** a request may hold only the fields that [PlayerFields.php](src/Http/PlayerFields.php) lists for its route, and values in the path count too. A flight result is on no list, so the server refuses it with `unexpected_input` before any other code runs. A GET request may not have a body. Any other request must say that it sends JSON, even without a body, and may hold at most 16 KB. Only [the one that sends a bot](#the-three-requests) may hold 40 KB, because a brain has about 36 KB as text. The route then reads only what was checked.
+- **In:** a request may hold only the fields that [PlayerFields.php](src/Http/PlayerFields.php) lists for its route, and values in the path count too. A flight result is on no list, so the server refuses it with `unexpected_input` before any other code runs. A GET request may not have a body. Any other request must say that it sends JSON, even without a body, and may hold at most 16 KB. Two requests can be larger. A [challenge entry](#the-three-requests) can hold 40 KiB for one brain and [part of a private save](#private-profiles-and-training-saves) can hold 513 KiB. The route then reads only what was checked.
 - **Out:** an answer may hold only the listed fields, each with a value that fits its pattern. The gate builds a new answer from those fields. If anything else is in the original, the visitor gets `server_error` and the server's log names the route.
 - **Past the gate:** [Answer.php](src/Http/Answer.php) makes PHP throw away everything that isn't the gate's answer: printed text, headers, every cookie except the session's, and what is left when a script stops halfway. So a forgotten `var_dump()` shows nothing. Use the log instead. [AnswerTest.php](tests/AnswerTest.php) tries this with PHP inside Apache and with PHP-FPM.
 
@@ -54,6 +54,14 @@ The gate says which fields may be there, not which ones must. Each route checks 
 | `POST /api/account/deletion` | `{password}` | Deletes the signed-in player at once and for good, and signs out |
 | `POST /api/session` | `{email, password}` | Signs in |
 | `DELETE /api/session` | | Signs out this browser |
+| `GET /api/garage` | | [Private nickname and five garage slots](#private-profiles-and-training-saves) |
+| `PUT /api/profile` | `{nickname, previous}` | Sets or changes the private nickname and returns the garage |
+| `DELETE /api/profile` | `{previous}` | Removes the nickname without touching bots and returns the garage |
+| `POST /api/garage/upload` | `{slot, revision, name, size, sha256}` | Starts a new save or replacement and returns `{upload}` |
+| `PUT /api/garage/upload` | `{upload, index, data}` | Appends one part and returns `{status: "received"}` |
+| `POST /api/garage/commit` | `{upload}` | Checks the whole save, publishes it to its owner and returns the garage |
+| `GET /api/garage/chunk?revision=…&index=…` | | `{data}` for one part of a complete save |
+| `DELETE /api/garage` | `{slot, revision}` | Releases one slot and returns the garage |
 | `GET /api/challenge` | | [What the signed-in player sees](#the-three-requests) of the monthly challenge |
 | `POST /api/challenge/attempts` | `{brain, brainKind, drone}` | Sends a bot, then the same as above. `brain` is Base64, and `drone` can only be `pip` so far. |
 | `POST /api/challenge/choice` | `{attempt, keep}` | Keeps the `new` run or the `saved` one, then the same as above. `attempt` is the ID of the new one. |
@@ -70,7 +78,7 @@ Every error has the form `{"error": {"code", "message"}}`. Choose what to tell t
 | 401 | `invalid_credentials`. `not_signed_in`: only a signed-in player can do this. |
 | 403 | `invalid_csrf`, also for a request from another site. `wrong_password`. `admins_cannot_enter`, also for someone who was an admin during this race. |
 | 404, 405 | `not_found`, `method_not_allowed` |
-| 409 | `last_admin`: the only admin account can't be deleted. `no_race`, `other_brain_kind`, `same_bot`, `still_flying`, `answer_first`, `no_tries_left`: [why a bot can't enter](#the-monthly-challenge). None of them costs a try. `nothing_to_choose` |
+| 409 | `save_conflict` if another device made a change or an upload expired, `storage_full` above 100 MB. `last_admin`: the only admin account can't be deleted. `no_race`, `other_brain_kind`, `same_bot`, `still_flying`, `answer_first`, `no_tries_left`: [why a bot can't enter](#the-monthly-challenge). None of them costs a try. `nothing_to_choose` |
 | 410 | `link_expired`: the link was already used, is too old or isn't complete. For a new password, also if the password has changed since. |
 | 422 | `invalid_email`, `password_too_short` |
 | 429 | `too_many_attempts`. `Retry-After` says how many seconds to wait. |
@@ -95,6 +103,7 @@ Every error has the form `{"error": {"code", "message"}}`. Choose what to tell t
 | A signed-in player's own password | 5 tries a minute for one player, in all browsers together |
 | Links | 25 tries a minute for one visitor, 5 passwords a minute for one link that confirms an address |
 | Emails | `EMAILS_PER_HOUR` for the whole site, 50 if it isn't set. Sign-ups can use four fifths of them. It isn't strict: at 50, almost 80 can leave within some hours. So set at most half of what the host allows. |
+| Profile and garage | 640 requests a minute per player, across devices. A full garage takes about 255 requests in each direction. |
 | Session | Ends when the browser closes, or 12 hours after its last use. One visitor can start 300 an hour, because each is a file. |
 
 A visitor is one IPv4 address, or one /64 network of IPv6 addresses. The counts go on after a new release.
@@ -111,7 +120,21 @@ php bin/console app:player:role player@example.test admin
 
 **Deleting a player, or changing their role or password, ends all their sessions at once.** A session only says who signed in, and the server reads that player again on every request.
 
-These parts are missing, so accounts must stay off on a host: every screen for the player, and the text about privacy. [Its draft](../docs/privacy-draft.md) still has gaps. The owner's list, [Before accounts open](../docs/opening-accounts.md), has every step from here to there.
+Keep accounts closed on the host until the owner approves the [privacy text](../docs/privacy-draft.md) and completes [Before accounts open](../docs/opening-accounts.md). The server checks `ACCOUNTS_ENABLED` even for direct requests. The game has a separate account build.
+
+### Private profiles and training saves
+
+Only the signed-in player can read or change their profile and garage. Send the session token even for reads. All the requests above use the player from that session. An account begins with an empty garage and no nickname. The player's guest bot stays separate in their browser. [Garage.php](src/Account/Garage.php) keeps private training data independent of the challenge. A save grants no rewards and makes no entry.
+
+`GET /api/garage` returns `{nickname, bots}`. The nickname is null until set. The list includes occupied slots only, ordered from 1 to 5. Each bot has `{slot, name, revision, size, sha256, updatedAt}`. The time is in UTC. The server prefixes each name and nickname in replies with `@`, and gives the size in bytes as text such as `123 B`. Remove one prefix or suffix when reading it. Requests take a numeric size and the name itself, 1 to 24 Unicode characters without control characters or outer spaces. To set a nickname send the old one in `previous`, or an empty string the first time.
+
+1. For a new bot send an empty `revision`. For a replacement send the exact revision the player opened. Give the byte count and lowercase SHA-256 digest of the complete file, including its metadata and every pilot. All five saves together can take 100,000,000 bytes. Reserve room on disk for an additional unfinished replacement per player.
+2. Use the returned `upload` to send consecutive parts numbered from zero. Each holds 393,216 bytes before Base64 encoding, except the last which may be shorter. Send plain standard Base64 in `data`. Starting another upload cancels the previous unfinished one. Each upload expires after one hour. The next job removes expired parts.
+3. Commit once. The server checks the bytes and their order against the digest before replacing the slot in a transaction. The upload ID becomes the new revision. A failed transfer leaves the previous bot intact. If a reply is lost, read the garage again to see which revision it holds.
+4. To resume, fetch the parts by revision and index. Each answer gives a data URL starting with `data:application/octet-stream;base64,`. Verify the size and digest before opening the file. A missing part or a stale revision calls for a fresh read of the garage. Never apply a stale edit to the new revision automatically.
+5. Ask before releasing a slot. Send its current revision to delete the save and any replacement in progress. That slot can take another bot immediately. Previous competition results stay as they were.
+
+[GarageTest.php](tests/GarageTest.php) exercises both devices, interrupted and concurrent writes, the five slots, expiry, quota and a 55 MB round trip. Before opening on a host, check the request limit, upload time, database capacity and backups there too.
 
 ### A forgotten password
 
@@ -132,9 +155,9 @@ Signed-in players can change their password, read everything that the server kee
 
 **A new password signs out every other browser.** This one gets a new session, in case someone has a copy of its cookie. **So the page has to block its button until the answer is there.** A second press would still send the old cookie. Its answer is `invalid_csrf`, and it can delete the new cookie in the browser. The player would see an error and be signed out, although the password has changed.
 
-**The export is one JSON answer with plain names.** The page saves it as a file, with indents and a clear name. It leaves out the password's hash, which could only help someone to guess the password, and what the server notes for itself, such as how often it tried an email.
+**The export is one JSON file.** The password-protected response includes the nickname and garage list. The page downloads and checks each listed revision separately, then includes its full archive as Base64 in the file. If a save changes in the meantime, request a new export. It leaves out the password's hash, which could only help someone to guess the password, and what the server notes for itself, such as how often it tried an email.
 
-**A deletion is at once and can't be undone.** The page has to say so first. No email follows. The address is free again, and a new account with it gets another ID. The bot in the player's browser stays, because the server never had it.
+**A deletion is at once and can't be undone.** The page has to say so first. No email follows. The address is free again, and a new account with it gets another ID. The private profile and every account save go too. A separate local guest bot stays.
 
 **The only admin can't be deleted.** Only a command on the host makes an admin, so nobody could look after the players anymore. The answer is `last_admin`. Make someone else an admin first, or take the role back with `app:player:role`. If two admins go at the same moment, the second one stays. An admin page that deletes players has to use the same method.
 
@@ -143,6 +166,8 @@ Signed-in players can change their password, read everything that the server kee
 | Where the server keeps something about a player | What it holds | After the deletion |
 | --- | --- | --- |
 | Table `player` | ID, address, password hash, role, when the account began, and when the role last changed | Gone at once |
+| Table `player_profile` | Optional private nickname | Gone at once |
+| Tables `garage_save` and `garage_chunk` | Names, slots, revisions, sizes, digests, timestamps and the full training files. Unfinished uploads expire after one hour. | Gone at once, including unfinished parts |
 | Table `sign_up` | Address, password hash and time of each sign-up that waits for this address, whoever made it | Gone at once |
 | Table `waiting_email` | Address, language, kind and times of each email that hasn't left yet | Gone at once. One that is leaving at that moment still arrives. |
 | Table `attempt` | Each entry in a monthly race: the brain with its drone and a fingerprint of both, the time, the result, and the recording of the flight. [Most of it goes earlier.](#what-stays-and-for-how-long) | Gone at once |
@@ -196,7 +221,7 @@ The server notes each try before it sends, so this also holds if the computer is
 `app:work` runs every minute, one run at a time. This is what it does, in this order:
 
 1. It notes that it runs, in `shared/server/job`. `app:check` reads that note and says whether the job runs. If the note can't be written, the disk may be full. The limits couldn't count then, so no email leaves. It's the same if only the counts can't be written.
-2. It deletes sign-ups that are older than a day, and emails about passwords that are no longer of use. It saves the better run of whoever hasn't answered when a race ends, and deletes [old attempts](#what-stays-and-for-how-long). Once an hour, it also deletes the counts and sessions that have ended, and files that a stopped run has left behind. All of these are about players or visitors, so they go while accounts are closed too.
+2. It deletes expired garage uploads, sign-ups older than a day and emails about passwords that are no longer of use. It saves the better run of whoever hasn't answered when a race ends, and deletes [old attempts](#what-stays-and-for-how-long). Once an hour, it also deletes the counts and sessions that have ended, and files that a stopped run has left behind. All of these are about players or visitors, so they go while accounts are closed too.
 3. If accounts are open, it sends the emails.
 4. If the challenge is open too, it [flies the bots that wait](#how-a-bot-flies). Each start comes within 35 seconds of the job's own, so the emails of the next minute aren't late.
 
@@ -208,7 +233,7 @@ An earlier release leaves emails of a kind that it doesn't know. After a rollbac
 
 ### The pages behind the links
 
-They come later, with the other screens. Until then, the game shows its start page for these addresses and drops the token. **Both pages have to remove the token from the address at once**, with `router.replace`, before they load or ask for anything. Otherwise the link stays in the browser's history. Keep the token in memory only.
+The account build handles both links. **Both pages have to remove the token from the address at once**, before they load or ask for anything. Otherwise the link stays in the browser's history. Keep the token in memory only.
 
 The page that confirms an address, `#/confirm/TOKEN`:
 

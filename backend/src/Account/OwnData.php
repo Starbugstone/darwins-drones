@@ -20,7 +20,7 @@ use Symfony\Bridge\Doctrine\Types\UuidType;
  */
 final class OwnData
 {
-    public function __construct(private readonly EntityManagerInterface $entities)
+    public function __construct(private readonly EntityManagerInterface $entities, private readonly Garage $garage)
     {
     }
 
@@ -45,6 +45,7 @@ final class OwnData
                 'createdAt' => self::time($email->createdAt),
             ], $about(WaitingEmail::class, 'recipient')),
             'attempts' => $this->attempts($player, $now),
+            ...$this->garage->view($player),
         ];
     }
 

@@ -13,6 +13,8 @@ enum Problem: string
     case NotSignedIn = 'not_signed_in';
     case InvalidCsrf = 'invalid_csrf';
     case InvalidEmail = 'invalid_email';
+    case SaveConflict = 'save_conflict';
+    case StorageFull = 'storage_full';
     case LastAdmin = 'last_admin';
     case LinkExpired = 'link_expired';
     case PasswordTooShort = 'password_too_short';
@@ -39,6 +41,7 @@ enum Problem: string
             self::InvalidCsrf, self::WrongPassword, self::AdminsCannotEnter => 403,
             self::NotFound => 404,
             self::MethodNotAllowed => 405,
+            self::SaveConflict, self::StorageFull => 409,
             self::LastAdmin, self::NoRace, self::OtherBrainKind, self::SameBot, self::StillFlying, self::AnswerFirst, self::NoTriesLeft, self::NothingToChoose => 409,
             self::LinkExpired => 410,
             self::InvalidEmail, self::PasswordTooShort => 422,
@@ -60,6 +63,8 @@ enum Problem: string
             self::NotSignedIn => 'You are not signed in anymore.',
             self::InvalidCsrf => 'Your session changed. Check who is signed in, then try again.',
             self::InvalidEmail => 'Enter a valid email address.',
+            self::SaveConflict => 'The save changed or the upload expired. Check your garage before trying again.',
+            self::StorageFull => 'This save would take your garage over 100 MB.',
             self::LastAdmin => 'This is the only admin account. Someone else has to become an admin first.',
             self::LinkExpired => 'This link no longer works. It was already used, or it is too old.',
             self::PasswordTooShort => 'Use at least 12 characters.',
