@@ -7,7 +7,7 @@ export type Panel = typeof panels[number]
 /** These cover the whole page, on every screen. */
 const pages = ['cards', 'changed'] as const
 export type Page = typeof pages[number]
-/** Only small screens have the last three. A larger one shows what they hold in its top bar, in the plan and under the cave.
+/** The simple choice is available everywhere. Flight and menu are sheets on small screens.
  * 'about' explains one card, over the page that asked. */
 const sheets = [...panels, ...pages, 'about', 'choose', 'flight', 'menu'] as const
 export type SheetName = typeof sheets[number]
@@ -32,12 +32,12 @@ export function usePanel(compact: Ref<boolean>) {
   const asked = computed(() => sheets.find(name => name === route.query.panel))
   const isPage = (name?: SheetName): name is Page => pages.some(page => page === name)
   /** Whether this one has a step of its own in the history, on every screen. */
-  const steps = (name?: SheetName) => isPage(name) || name === 'about'
+  const steps = (name?: SheetName) => isPage(name) || name === 'about' || name === 'choose'
   watch(() => [route.name, asked.value, compact.value] as const, ([name, panel, small]) => {
     // On a small screen the way back leads to the cave, never into a sheet over it.
     if (small) remembered.value = undefined
-    // A large screen has the plan itself in the place of the simple choice. A page over it leaves the panel as it is.
-    else if (name === 'training' && !steps(panel)) remembered.value = panel === 'choose' ? 'plan' : panels.find(item => item === panel)
+    // A page or the simple choice leaves the desktop panel underneath.
+    else if (name === 'training' && !steps(panel)) remembered.value = panels.find(item => item === panel)
   }, { immediate: true })
 
   const at = (panel?: SheetName, card?: string): RouteLocationRaw => {
@@ -54,7 +54,7 @@ export function usePanel(compact: Ref<boolean>) {
   async function show(panel: SheetName, card?: string) {
     // The step back would take the new sheet along.
     await closing
-    const step = !asked.value || steps(panel) || steps(asked.value) || asked.value === 'choose'
+    const step = !asked.value || steps(panel) || steps(asked.value)
     return asked.value !== panel && step && (compact.value || steps(panel)) ? router.push(at(panel, card)) : router.replace(at(panel, card))
   }
   /** Goes back over the step that opened the sheet, so Back never opens it again. */
@@ -77,7 +77,7 @@ export function usePanel(compact: Ref<boolean>) {
     await router.replace(at(under))
   }
   /** What Training shows beside or over its cave, also while another page is open. */
-  const panel = computed(() => compact.value ? route.name === 'training' ? asked.value : undefined : remembered.value)
+  const panel = computed(() => compact.value || asked.value === 'choose' ? route.name === 'training' ? asked.value : undefined : remembered.value)
   /** The page over everything else. The explanation of a card keeps the one that it belongs to. */
   const page = computed(() => route.name !== 'training' ? undefined
     : isPage(asked.value) ? asked.value : asked.value === 'about' ? over.value === 'changed' ? 'changed' : 'cards' : undefined)
@@ -97,5 +97,5 @@ export function usePanel(compact: Ref<boolean>) {
     if (!menu.value) await show('menu')
     else if (settled()) await hide()
   }
-  return { panel, page, about, clear, clearFor, menu, open: computed(() => !!asked.value && compact.value || !!page.value), over, show, hide, toggleMenu }
+  return { panel, page, about, clear, clearFor, menu, open: computed(() => !!asked.value && compact.value || panel.value === 'choose' || !!page.value), over, show, hide, toggleMenu }
 }

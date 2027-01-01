@@ -99,8 +99,8 @@ it('hides no word of the choice on any screen', () => {
 })
 
 it.each([
-  ['en', 'Let’s practise!', 'Teach Pip to fly', 'Start training', 'Where next?', 'Train', 'A new run starts fresh, with random brains, and replaces these results.'],
-  ['fr', 'On s’entraîne !', 'Entraînez Pip', 'Démarrer', 'Où aller ensuite ?', 'Entraîner', 'Un nouvel essai part de zéro, avec des cerveaux aléatoires, et remplace ces résultats.'],
+  ['en', 'Training plan', 'Teach Pip to fly', 'Start training', 'Where next?', 'Train', 'A new run starts fresh, with random brains, and replaces these results.'],
+  ['fr', 'Plan d’entraînement', 'Entraînez Pip', 'Démarrer', 'Où aller ensuite ?', 'Entraîner', 'Un nouvel essai part de zéro, avec des cerveaux aléatoires, et remplace ces résultats.'],
 ] as const)('has nothing to replace on a first visit in %s', async (lang, first, teach, start, again, more, fresh) => {
   const session = useSession()
   session.draftName = 'Pip'

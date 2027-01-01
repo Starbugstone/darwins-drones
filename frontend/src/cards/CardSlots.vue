@@ -5,12 +5,12 @@ import type { Look } from '../guest'
 import type { Config, Lang } from '../types'
 import CardArt from './CardArt.vue'
 import { groups } from './list'
-import { cardName, cardsOf, place, placed } from './plan'
+import { cardName, cardsOf, place, placed, scoringHint } from './plan'
 import { words } from './words'
 
 /** The two slots in small, as the way to the cards. */
 defineOptions({ inheritAttrs: false })
-const props = defineProps<{ config: Config; lang: Lang; look?: Look }>()
+const props = defineProps<{ config: Config; lang: Lang; look?: Look; summary?: boolean }>()
 const emit = defineEmits<{ open: [] }>()
 const t = computed(() => words[props.lang])
 const slots = computed(() => cardsOf(props.config).map(place))
@@ -18,15 +18,23 @@ const names = computed(() => placed(cardsOf(props.config)).map(one => cardName(o
 </script>
 
 <template>
-  <div class="card-slots">
+  <div class="card-slots" :class="{ summary }">
     <button v-bind="$attrs" type="button" aria-haspopup="dialog" :aria-label="t.choose + '. ' + (names.join(', ') || t.normal)" @click="emit('open')">
-      <template v-for="(one, i) in slots" :key="i">
+      <template v-if="summary">
+        <span v-if="slots[0] || slots[1]" class="mini"><CardArt :of="(slots[0] || slots[1])!" :look /></span>
+        <span class="copy">
+          <small>{{ lang === 'fr' ? 'Cartes de score' : 'Scoring cards' }}</small>
+          <span v-for="one in placed(cardsOf(config))" :key="one.ref">{{ cardName(one, lang) }} · <b>{{ scoringHint(one, lang) }}</b></span>
+          <span v-if="!names.length">{{ t.none }}</span>
+        </span>
+      </template>
+      <template v-else v-for="(one, i) in slots" :key="i">
         <span v-if="one" class="mini" :style="{ '--tone': groups[one.card.group].color }"><CardArt :of="one" :look /></span>
         <span v-else class="mini none"><svg aria-hidden="true"><use href="#card-paw" /></svg></span>
       </template>
       <Icon name="next" />
     </button>
-    <p data-testid="card-count">{{ names.length ? names.join(' · ') : t.none }}</p>
+    <p v-if="!summary" data-testid="card-count">{{ names.length ? names.join(' · ') : t.none }}</p>
   </div>
 </template>
 
@@ -46,4 +54,10 @@ button > svg { align-self: center; }
 .none svg { width: 2rem; height: 2rem; fill: #8fd3ff; opacity: .3; }
 p { margin: .4rem 0 0; color: var(--muted); font-size: .84rem; line-height: 1.4; }
 @media (forced-colors: active) { .none svg { fill: CanvasText; opacity: 1; } }
+.summary button { grid-template-columns: auto 1fr auto; text-align: left; gap: .65rem; padding: .4rem .7rem .4rem .4rem; border-color: #43648e; }
+.summary .mini { width: 4.25rem; align-self: center; border: 0; min-height: 0; }
+.copy { display: grid; align-content: center; color: white; font-size: .94rem; font-weight: 800; line-height: 1.32; overflow-wrap: anywhere; }
+.copy small { color: var(--muted); font-size: .82rem; }
+.copy b { color: var(--plus); }
+.summary button:not(:has(.mini)) { grid-template-columns: 1fr auto; }
 </style>

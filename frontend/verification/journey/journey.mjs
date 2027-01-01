@@ -91,7 +91,7 @@ const saved = page => page.locator('[data-testid=bot-status][data-state=saved]')
 const stageImage = page => page.locator('.scene').getByRole('img')
 const course = page => page.locator('.setup .options input[name$="-style"]:checked').inputValue()
 const elapsed = start => Math.round(performance.now() - start)
-const nextLabel = fr => fr ? 'Niveau suivant' : 'Next level'
+const nextLabel = fr => fr ? 'Modifier le plan' : 'Next level'
 const resumeLabel = fr => fr ? 'Reprendre ce niveau' : 'Resume this level'
 const trainingLabel = (fr, seed) => fr ? `Graine ${seed} (entraînement)` : `Seed ${seed} (training)`
 
@@ -1309,7 +1309,7 @@ async function checkCourses(page, run) {
   assert.equal(await population(page).inputValue(), '256')
   if (run.fr) {
     // Before the first flight there is one thing to do. The rest waits until there is something to show.
-    assert.equal(await page.locator('.dock button').count(), 2)
+    assert.equal(await page.locator('.dock button').count(), 4)
     assert.equal(await page.locator('.strip button, .door').count(), 0)
   } else assert(await page.getByTestId('compare').isDisabled())
   await checkLength(page, 0, 2)
@@ -3283,7 +3283,7 @@ async function smallerMemory(page, run, old) {
     assert.equal(await page.getByTestId('bots-archived').innerText(),
       'One older bot stays on this device, unchanged. Bots that learned to fly with gravity can’t fly any more.')
     assert.deepEqual(await history(page), [])
-    assert(await action(page).and(button(page, 'Start training')).isEnabled())
+    assert(await action(page).and(button(page, 'Teach ' + old.name + ' to fly')).isEnabled())
     assert.equal(await course(page), old.style)
     assert.equal(await population(page).inputValue(), String(old.pilots))
     assert.deepEqual(await fingerprint(page, old.id), kept, 'Opening the game changed an old save')

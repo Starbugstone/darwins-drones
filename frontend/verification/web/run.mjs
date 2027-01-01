@@ -132,6 +132,7 @@ async function train(page) {
 
 // Every training run starts a new worker. Give its result: trained or error.
 async function nextLevel(page) {
+  if (await page.locator('.flightdeck.simple').count()) await panel(page, 'plan')
   const total = Number(await page.getByTestId('bot-total').locator('b').textContent()) + 1
   await settled(page)
   const next = page.getByRole('button', { name: 'Next level', exact: true })

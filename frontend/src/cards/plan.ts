@@ -129,3 +129,10 @@ export const times = (value: number, lang: Lang) => (value < 0 ? '−' : '') + '
 export const cardName = ({ card, reversed, divisor }: Placed, lang: Lang) =>
   inLang(card.name, lang) + (reversed ? lang === 'fr' ? ' (inversée)' : ' (reversed)' : '') +
   (divisor === 2 ? ' ½' : divisor === 3 ? ' ⅓' : '')
+
+/** The effect always belongs to the selected face, including a reversed card. */
+export function scoringHint(one: Placed, lang: Lang) {
+  if (one.card.id === 'far') return (one.reversed ? '− ' : '+ ') + 'Distance'
+  if (one.card.id === 'safe') return (one.reversed ? '+ ' : '− ') + (lang === 'fr' ? 'Dégâts' : 'Damage')
+  return inLang(one.face.short, lang)
+}

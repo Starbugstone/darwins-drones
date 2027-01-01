@@ -249,8 +249,8 @@ it.each([
 })
 
 it.each([
-  ['en', 'Pip’s cards', 'Choose at least one card.', 'Choose cards. No cards', 'Choose cards. Bullseye, Gentle Hands'],
-  ['fr', 'Les cartes de Pip', 'Choisissez au moins une carte.', 'Choisir des cartes. Aucune carte', 'Choisir des cartes. Dans le mille, Doigts de fée'],
+  ['en', 'What earns points?', 'Choose at least one card.', 'Choose cards. No cards', 'Choose cards. Bullseye, Gentle Hands'],
+  ['fr', 'Qu’est-ce qui rapporte ?', 'Choisissez au moins une carte.', 'Choisir des cartes. Aucune carte', 'Choisir des cartes. Dans le mille, Doigts de fée'],
 ] as const)('shows her two slots as the way to her cards in %s', async (lang, title, none, empty, two) => {
   const trio = (html: string) => html.match(/<button id="open-cards"[^>]*aria-label="([^"]*)"/)![1].replace(/\s/g, ' ')
   const plain = await render(lang, deal(defaultConfig(), []))
@@ -258,6 +258,7 @@ it.each([
   expect(words(plain)).toContain(none)
   expect(trio(plain)).toBe(empty)
   expect(plain.match(/class="mini none"/g)).toHaveLength(2)
+  expect(words(await render(lang, defaultConfig()))).toContain('+ Distance')
   const config = deal(defaultConfig(), ['aim', 'calm']), html = await render(lang, config)
   expect(trio(html)).toBe(two)
   expect(html).not.toContain('class="mini none"')
@@ -291,7 +292,7 @@ it('keeps the line about work made by hand in sight while its cards scroll by', 
 it.each([
   ['en', ['Easy warm-up', 'Start here'], ['Easy warm-up', 'Gates high and low']], ['fr', ['Échauffement facile', 'Débuter ici'], ['Échauffement facile', 'Portes décalées']],
 ] as const)('tells only a new player where to start, and names the first flight as the full plan does, in %s', async (lang, first, again) => {
-  const about = (html: string) => [...html.matchAll(/<small[^>]*>([^<]*)/g)].slice(0, 2).map(match => match[1])
+  const about = (html: string) => [...html.matchAll(/<small id="[^"]*-(?:starter|chamber)"[^>]*>([^<]*)/g)].slice(0, 2).map(match => match[1])
   expect(about(await render(lang, defaultConfig()))).toEqual(first)
   // Nothing is locked, but nobody should start with the hardest one.
   const last = (html: string) => html.match(/<small id="[^"]*-vertical"[^>]*>([^<]*)/)![1]

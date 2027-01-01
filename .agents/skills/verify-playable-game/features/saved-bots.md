@@ -16,7 +16,7 @@ A guest has one active bot. The browser keeps its trained population and scores,
 ## How to get to it (user POV)
 
 - Open the `Bot` panel from the bot's button in the dock. Look for `Saved here`, then reload the page.
-- Choose `Next level` in the dock, or `Resume this level` for an unfinished one.
+- Choose `Change plan` then `Train` (`Next level` in the detailed desktop view), or `Resume this level` for an unfinished one.
 - On a phone open `Menu` and choose `Your bot`.
 - Choose `Rename` in the `Bot` panel.
 - Choose `Start with a blank brain…` on the `Brain` page, in the `Bot` panel or in the notice above `Next level`. Then choose `Erase and start fresh`.

@@ -186,7 +186,7 @@ async function whatChanged(page, run, picture) {
   const guide = page.getByTestId('first-training')
   await guide.and(page.locator('[data-step="5"]')).waitFor()
   await picture('guide-test')
-  const button = page.locator('#open-changed'), result = root.getByTestId('changed')
+  const button = small ? guide.locator('.test button') : page.locator('#open-changed'), result = root.getByTestId('changed')
   await (small ? button.tap() : button.press('Enter'))
   await page.getByRole('dialog', { name: fr ? 'Ce qui a changé' : 'What changed', exact: true }).waitFor()
   // One worker flies the caves, then it is gone.

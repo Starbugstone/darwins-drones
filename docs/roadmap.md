@@ -71,7 +71,7 @@ The challenge will be hard, and most bots won't finish it. So training has to le
 
 | Step | State |
 | --- | --- |
-| Timeline that explains itself, calm phone screen, simple choice on phones, reward cards | Done |
+| Cave and scoring choices on desktop and phones, generation breakdown and champion finish counts alongside recorded flights | Done |
 | Pip leads: one speech bubble and one action on the main screen | Next. It waits for a screenshot from a real phone. |
 | Pip's brain in four steps, with the player's own bot | Partly done with **How Pip learns** |
 | Full plan and results, tidied | Not started |

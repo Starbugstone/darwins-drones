@@ -47,6 +47,7 @@ const caption = computed(() => {
         <span v-if="event">{{ words[event.kind] }}</span>
         <bdi v-else>{{ look.name }}</bdi>
         <span v-if="health" class="hp">
+          <span v-if="comparing" class="solid" :title="words.champion" aria-hidden="true" />
           <svg aria-hidden="true" viewBox="0 0 20 18">
             <path d="M10 17C8 15 1 11 1 5.8 1 1 7-1 10 3c3-4 9-2 9 2.8C19 11 12 15 10 17Z" />
           </svg>
@@ -97,6 +98,7 @@ canvas {
   min-width: 0;
 }
 .caption { color: #e6f4ff; }
+.solid { width: 1.4em; border-top: 3px solid var(--cyan); }
 .reaction {
   display: flex;
   align-items: center;

@@ -29,6 +29,9 @@ import SaveNotice from './components/SaveNotice.vue'
 import ChoiceSheet from './components/ChoiceSheet.vue'
 import Sheet from './components/Sheet.vue'
 import FlightOptions from './components/FlightOptions.vue'
+import CardSlots from './cards/CardSlots.vue'
+import GenerationMix from './components/GenerationMix.vue'
+import ChampionTest from './components/ChampionTest.vue'
 import FirstTraining from './components/FirstTraining.vue'
 import RunControls from './components/RunControls.vue'
 import BotMemory from './components/BotMemory.vue'
@@ -45,7 +48,7 @@ import { labels } from './setup/labels'
 import { courseOf, routeLength } from './setup/course'
 import CardPage from './cards/CardPage.vue'
 import CardShapes from './cards/CardShapes.vue'
-import { cardName, cardsOf, ownRewards, placed } from './cards/plan'
+import { cardName, cardsOf, ownRewards, placed, scoringHint } from './cards/plan'
 import { words as cardWords } from './cards/words'
 import { places, type Place } from './setup/places'
 import { panels, usePanel, type Panel } from './shell/panel'
@@ -204,7 +207,22 @@ watch(() => guest.status, async (status, before) => {
 })
 // The news and the way on are on the calm screen.
 clearFor(() => session.phase === 'failed')
-const paceInDock = useMedia('(min-width: 78rem) and (min-height: 33.01rem)')
+// The full plan also exposes the detailed desktop controls. Simple view is always one click away.
+const detailed = ref(false)
+const flightTools = ref(false)
+watch(panel, name => { if (!compact.value && name === 'plan') detailed.value = true }, { immediate: true })
+const simple = computed(() => compact.value || !detailed.value)
+// In a short landscape column the extra row would push the controls below the cave.
+const shortColumn = useMedia('(min-width: 34rem) and (max-height: 26rem)')
+const mix = computed(() => session.active && !session.snapshot?.exam ? {
+  population: measuredPopulation.value, parents: session.origin > 0 || !!session.snapshot?.generation, cards: effects.value,
+} : undefined)
+const tested = computed(() => {
+  const pair = activitySnapshot.value?.comparison
+  return simple.value && session.phase === 'done' && !!pair?.earlyStats.trials && pair.earlyStats.trials === pair.latestStats.trials
+})
+const wide = useMedia('(min-width: 78rem) and (min-height: 33.01rem)')
+const paceInDock = computed(() => wide.value && !simple.value)
 const panelRoot = ref<HTMLElement>()
 const panelBody = ref<HTMLElement>()
 const botPanel = ref<InstanceType<typeof BotMemory>>()
@@ -214,8 +232,8 @@ watch(shownPanel, () => panelBody.value?.scrollTo(0, 0), { flush: 'post' })
 // Before a level, a small screen asks two questions and keeps the full plan behind them. A running plan can only be read, and
 // without a bot that can fly there is nothing to ask. Back, a link or another tab can still lead here then.
 const canAsk = computed(() => !session.active && !choosing.value && !session.incompatibleSave)
-const asking = computed(() => compact.value && panel.value === 'choose' && canAsk.value)
-watch(() => compact.value && panel.value === 'choose' && !canAsk.value, async stale => {
+const asking = computed(() => panel.value === 'choose' && canAsk.value)
+watch(() => panel.value === 'choose' && !canAsk.value, async stale => {
   if (!stale) return
   await clear()
   await nextTick()
@@ -242,6 +260,17 @@ async function openRewards() {
   if (panel.value !== 'plan') await show('plan')
   await nextTick()
   setup.value?.showRewards()
+}
+async function simplify() {
+  if (shownPanel.value) await closePanel()
+  detailed.value = flightTools.value = false
+  await nextTick()
+  controls.value?.focus()
+}
+async function fullPlan() {
+  if (compact.value) return show('plan')
+  if (asking.value) await hide()
+  if (panel.value !== 'plan') await openPanel('plan')
 }
 async function openPanel(next: Panel) {
   if (compact.value) return show(next === 'plan' && canAsk.value ? 'choose' : next)
@@ -318,11 +347,11 @@ const planText = computed(() => {
   return {
     place: words.styles[course].name,
     course: words.styles[course].name + (plan.route ? ' · ' + routeLength(plan.route) + ' ' + (plan.route.version === 5 ? words.plan.rooms : words.plan).screens : ''),
-    cards: rules,
     picture: places[course as Place] as string | undefined,
     rules: rules + ' · ' + plan.population + ' × ' + plan.generations,
   }
 })
+const effects = computed(() => placed(cardsOf(planned.value)).map(one => scoringHint(one, props.lang)).join(' · '))
 const saved = computed(() => saveLabel(session, guest.status, props.lang))
 const outcome = (run: Run) => {
   const w = t.value.outcome
@@ -390,12 +419,12 @@ const t = computed(() => props.lang === 'fr' ? {
 </script>
 
 <template>
-  <div class="flightdeck" :class="{ compact, 'goes-on': compact && more }" :data-panel="shownPanel">
+  <div class="flightdeck" :class="{ compact, simple, 'goes-on': compact && more }" :data-panel="shownPanel">
     <CardShapes />
     <RoomBuilder v-if="building && !session.active" :initial="building" :limit="session.maxScreens" :earlier="session.earlier" :lang
       @apply="applyRooms" @close="building = undefined" />
     <section class="cave flight" :class="{ 'dark-view': !showStage }" :aria-label="t.cave" :inert="covered">
-      <RouterLink v-if="canChooseBody" to="/workshop" class="first-body" data-testid="preview-body">
+      <RouterLink v-if="canChooseBody && (!simple || session.phase !== 'ready')" to="/workshop" class="first-body" data-testid="preview-body">
         <b>{{ t.chooseBody }} <span aria-hidden="true">→</span></b>
         <small>{{ t.bodyLock }}</small>
       </RouterLink>
@@ -411,6 +440,7 @@ const t = computed(() => props.lang === 'fr' ? {
           </FlightPortrait>
           <GroupControls v-if="pilot && !comparison" :pilot :lang :rank :switched :offer :reduced
             v-model:pinned="pinned" :auto-switch @watch-leader="watchLeader" />
+          <div v-if="comparison" class="example">{{ lang === 'fr' ? 'Exemple hors test' : 'Example outside the test' }}</div>
         </div>
         <div v-else-if="!lead" class="scene-label preview"><Icon name="cave" />{{ t.preview }}</div>
       </div>
@@ -441,8 +471,17 @@ const t = computed(() => props.lang === 'fr' ? {
         <span class="latest"><span class="pilot-line" aria-hidden="true" /><span class="name">{{ champions.latest }}</span><span class="tag" aria-hidden="true">{{ tags.latest }}</span> <b>{{ outcome(comparison.latest) }}</b></span>
       </div>
     </section>
-    <section v-else class="strip" :aria-label="t.strip">
-      <div class="row controls">
+    <section v-else ref="stripRoot" class="strip" :aria-label="t.strip" :inert="covered">
+      <div v-if="simple && !flightTools && (duration || session.active || session.plan || !visible)" class="row plain">
+        <b v-if="sample && !comparison">{{ t.sample }} · {{ t.generation }} {{ sample.generation }} · {{ shown }} {{ t.show }} {{ measuredPopulation }}</b>
+        <ReplayTimeline v-if="duration" v-model:speed="speed" compact :time="timeMs" :duration :playing="timelinePlaying" :changing-pilot :frozen :lang :look="flightLook" :format="formatTime"
+          :events="(comparison?.latest.tape ?? groupFlight)?.leadEvents" @toggle="toggle" @seek="seek" />
+        <span v-else-if="session.active && visible">{{ visible > 1 ? t.waitingGroup : t.awaiting }}</span>
+        <button type="button" class="options-button" @click="flightTools = true"><Icon name="settings" />{{ t.options }}</button>
+        <SoundControls :lang :chassis="flightLook.chassis" @open="mixerOpen = $event" />
+      </div>
+      <SoundControls v-else-if="simple && !flightTools" class="initial-sound" :lang :chassis="flightLook.chassis" @open="mixerOpen = $event" />
+      <div v-if="!simple || flightTools" class="row controls">
         <div class="switcher" role="group" :aria-label="t.views">
           <button :aria-pressed="!comparing" @click="comparing = false">{{ t.group }}</button>
           <button ref="compareButton" :aria-pressed="comparing" :disabled="!session.snapshot?.comparison" data-testid="compare"
@@ -468,18 +507,18 @@ const t = computed(() => props.lang === 'fr' ? {
         <LatestReplay :lang :generation="pendingReplayGeneration" :last="lastGeneration" @load="loadLatestComparison" />
         <span v-if="!visible && session.active" class="deferred">{{ t.deferred }}</span>
       </div>
-      <div v-else-if="sample" class="row facts">
+      <div v-else-if="(!simple || flightTools) && sample" class="row facts">
         <span data-testid="group-count">{{ shown }} {{ t.show }} {{ measuredPopulation }} · {{ measuredPopulation - shown }} {{ t.hidden }}</span>
         <span v-if="origins" class="origins" data-testid="group-origins" :data-generation="sample.generation">{{ origins }}</span>
         <LatestReplay group :lang :generation="pending ? session.sample?.generation : undefined" :last="lastGeneration" @load="latest">
           <span v-if="note" :class="{ hint: shown < visible }">{{ note }}</span>
         </LatestReplay>
       </div>
-      <div v-else-if="session.active" class="row facts"><span class="waiting">{{ session.plan?.route && visible > 1 ? t.waitingGroup : t.awaiting }}</span></div>
+      <div v-else-if="(!simple || flightTools) && session.active" class="row facts"><span class="waiting">{{ session.plan?.route && visible > 1 ? t.waitingGroup : t.awaiting }}</span></div>
     </section>
 
     <div v-if="compact && shownPanel" class="sheet-shade" aria-hidden="true" @mousedown.prevent @click="settled($event) && hide()" />
-    <aside v-show="shownPanel" id="deck-panel" :inert="!!page" ref="panelRoot" :class="compact ? 'sheet' : 'panel'" :role="compact ? 'dialog' : undefined" :tabindex="compact ? -1 : undefined"
+    <aside v-show="shownPanel" id="deck-panel" :inert="!!page || asking" ref="panelRoot" :class="compact ? 'sheet' : 'panel'" :role="compact ? 'dialog' : undefined" :tabindex="compact ? -1 : undefined"
       :aria-label="compact ? undefined : t.panel" :aria-labelledby="compact ? 'panel-title' : undefined" v-bind="guard" @keydown.esc="idleEscape($event) && closePanel()">
       <div v-if="compact" class="sheet-head">
         <button v-if="over" type="button" class="sheet-close" :aria-label="t.back" :title="t.back" @click="hide"><Icon name="back" /></button>
@@ -490,7 +529,7 @@ const t = computed(() => props.lang === 'fr' ? {
         <div class="tabs" role="tablist" :aria-label="t.panel" @keydown.right.prevent="moveTab(1)" @keydown.left.prevent="moveTab(-1)">
           <button v-for="name in panels" :id="'tab-' + name" :key="name" type="button" role="tab" :aria-selected="shownPanel === name"
             :aria-controls="'panel-' + name" :tabindex="shownPanel === name ? 0 : -1" @click="show(name)">
-            <span>{{ t.tabs[name] }}<em v-if="name === 'results' && lastFinishes">{{ percent(lastFinishes.rate) }}</em></span>
+            <span>{{ t.tabs[name] }}<em v-if="!simple && name === 'results' && lastFinishes">{{ percent(lastFinishes.rate) }}</em></span>
           </button>
         </div>
         <button v-if="panel || !choosing" type="button" class="close" :aria-label="t.closePanel" :title="t.closePanel" @click="closePanel"><Icon name="close" /></button>
@@ -518,12 +557,13 @@ const t = computed(() => props.lang === 'fr' ? {
         <div v-show="shownPanel === 'results'" id="panel-results" :role="compact ? undefined : 'tabpanel'" :aria-labelledby="compact ? undefined : 'tab-results'">
           <ResultsPanel :snapshot="activitySnapshot" :history="session.history" :lang :inherited="session.origin > 0"
             :earlier-replay :replay-generation="replayGeneration">
+            <GenerationMix v-if="mix && (!simple || shortColumn)" v-bind="mix" :lang />
             <button v-if="compared" id="results-changed" type="button" class="news" aria-haspopup="dialog" @click="show('changed')">{{ cardWords[lang].result }}<Icon name="next" /></button>
             <Results v-if="comparison" :comparison :generation="replayGeneration" :inherited="session.origin > 0"
               :earlier-replay :pinned="!!pendingReplayGeneration" :lang />
             <template #next><AccountInvite place="results" :lang /></template>
             <template #after>
-              <section v-if="compact && session.plan" class="level">
+              <section v-if="simple && session.plan" class="level">
                 <h3>{{ t.level }}</h3>
                 <dl>
                   <div><dt>{{ t.generations }}</dt><dd>{{ session.snapshot?.generation ?? 0 }} / {{ session.plan.generations }}</dd></div>
@@ -567,15 +607,19 @@ const t = computed(() => props.lang === 'fr' ? {
       </FlightOptions>
     </Sheet>
 
-    <ChoiceSheet v-if="compact && setup" :open="asking" :config="setup.course" :lang :look :disabled="controls?.starting || choosing || ['loading', 'failed'].includes(session.memory.status)"
+    <ChoiceSheet v-if="setup" :open="asking" :config="setup.course" :lang :look :disabled="controls?.starting || choosing || ['loading', 'failed'].includes(session.memory.status)"
       :pending-setup="setup.pendingSetup" :invalid-rewards="setup.invalidRewards" @build="setup.build" @place="setup.selectCourse" @length="setup.selectLength"
-      @close="hide" @train="train" @cards="show('cards')" @plan="show('plan')" @open-bot="openBot" @fix-name="nameBot" @fix-setup="fix('setup')" @fix-rewards="fix('rewards')" />
+      @close="hide" @train="train" @cards="show('cards')" @plan="fullPlan" @open-bot="openBot" @fix-name="nameBot" @fix-setup="fix('setup')" @fix-rewards="fix('rewards')">
+      <template #body>
+        <RouterLink v-if="canChooseBody" to="/workshop" class="body-choice" data-testid="preview-body">{{ t.bodyLock }}. <b>{{ t.chooseBody }} ›</b></RouterLink>
+      </template>
+    </ChoiceSheet>
 
     <CardPage v-if="setup" :page :about :config="setup.course" :lang :look :compact :reduced :use2d :disabled="controls?.starting || choosing || ['loading', 'failed'].includes(session.memory.status)"
       :pending-setup="setup.pendingSetup" :invalid-rewards="setup.invalidRewards" @close="hide" @deal="setup.dealCards" @ask="show('about', $event)" @plan="openRewards" @cards="openCards"
       @train="train" @open-bot="openBot" @fix-name="nameBot" @fix-setup="fix('setup')" @fix-rewards="fix('rewards')" />
 
-    <RunControls ref="controls" :config="plan" :lang :comparing :compact :inert="covered" @compare="openComparison" @choose="show('choose')" @recover="recover"
+    <RunControls ref="controls" :simple :tested :config="plan" :lang :comparing :compact :inert="covered" @compare="openComparison" @choose="show('choose')" @recover="recover"
       @fix-name="nameBot" :pending-setup="setup?.pendingSetup" @fix-setup="fix('setup')"
       :invalid-rewards="setup?.invalidRewards" @fix-rewards="fix('rewards')" :bot-open="!compact && shownPanel === 'bot'" @open-bot="openBot">
       <template #guide>
@@ -593,22 +637,32 @@ const t = computed(() => props.lang === 'fr' ? {
         </template>
       </button>
       <button id="open-plan" type="button" class="opener" :aria-expanded="shownPanel === 'plan'" aria-controls="deck-panel" @click="openPanel('plan')">
-        <span><strong>{{ t.tabs.plan }}</strong><small>{{ planText.course }}</small><small>{{ planText.rules }}</small></span>
+        <span><strong>{{ simple ? t.fullPlan : t.tabs.plan }}</strong><small v-if="!simple">{{ planText.course }}</small><small v-if="!simple">{{ planText.rules }}</small></span>
       </button>
-      <button id="open-results" type="button" class="opener" :aria-expanded="shownPanel === 'results'" aria-controls="deck-panel" @click="openPanel('results')">
-        <span><strong>{{ t.tabs.results }}</strong>
-          <small v-if="!lastFinishes">{{ t.none }}</small>
-          <small v-else>{{ t.finishRate }}<template v-if="lastFinishes.flights"> · {{ lastFinishes.flights.finished }} / {{ lastFinishes.flights.trials }}</template></small></span>
-        <span v-if="lastFinishes" class="rate"><b>{{ percent(lastFinishes.rate) }}</b>
+      <button v-if="!simple || session.active || session.snapshot" id="open-results" type="button" class="opener" :aria-expanded="shownPanel === 'results'" aria-controls="deck-panel" @click="openPanel('results')">
+        <span><strong>{{ tested ? lang === 'fr' ? 'Bilan' : 'Compare results' : t.tabs.results }}</strong>
+          <small v-if="!simple && !lastFinishes">{{ t.none }}</small>
+          <small v-else-if="!simple && lastFinishes">{{ t.finishRate }}<template v-if="lastFinishes.flights"> · {{ lastFinishes.flights.finished }} / {{ lastFinishes.flights.trials }}</template></small></span>
+        <span v-if="!simple && lastFinishes" class="rate"><b>{{ percent(lastFinishes.rate) }}</b>
           <svg v-if="finishes.length > 1" viewBox="0 0 60 24" aria-hidden="true"><path d="M0 22H60" /><polyline :points="spark" /></svg></span>
       </button>
-      <template #plan>
-        <button id="open-plan" type="button" class="first-plan" aria-haspopup="dialog" @click="openPanel('plan')">
-          <img v-if="planText.picture" :src="planText.picture" alt="" width="420" height="200"><Icon v-else name="cave" />
-          <span><strong>{{ planText.place }}</strong><small>{{ planText.cards }}</small></span><em>{{ t.change }}</em>
-        </button>
+      <button v-if="!simple || flightTools" class="simplify" type="button" @click="simplify">{{ lang === 'fr' ? 'Vue simple' : 'Simple view' }}</button>
+      <template #body>
+        <RouterLink v-if="canChooseBody" to="/workshop" class="body-choice" data-testid="preview-body">{{ t.bodyLock }}. <b>{{ t.chooseBody }} ›</b></RouterLink>
       </template>
-      <!-- A clear entry to the monthly challenge fits here later, as a row of its own above these three. -->
+      <template #plan>
+        <div class="quick">
+          <div class="intent">
+            <span><span class="scoring">{{ lang === 'fr' ? 'Vous fixez les points.' : 'You choose what scores.' }} </span>{{ lang === 'fr' ? 'Les pilotes dirigent le bot.' : 'Pilots steer.' }}</span>
+            <button v-if="compact" type="button" aria-haspopup="dialog" @click="fullPlan">{{ t.fullPlan }} ›</button>
+          </div>
+          <button :id="compact ? 'open-plan' : 'choose-course'" type="button" class="first-plan" aria-haspopup="dialog" @click="show('choose')">
+            <img v-if="planText.picture" :src="planText.picture" alt=""><Icon v-else name="cave" />
+            <span><small>{{ lang === 'fr' ? 'Grotte' : 'Cave' }}</small><strong>{{ planText.place }}</strong></span><Icon name="next" />
+          </button>
+          <CardSlots id="quick-cards" summary :config="planned" :lang :look @open="openCards" />
+        </div>
+      </template>
       <template #doors>
         <button id="open-plan" type="button" class="door" aria-haspopup="dialog" @click="openPanel('plan')"><Icon name="cave" />{{ t.tabs.plan }}</button>
         <button id="open-results" type="button" class="door" aria-haspopup="dialog" @click="openPanel('results')"><Icon name="results" />{{ t.tabs.results }}</button>
@@ -617,7 +671,12 @@ const t = computed(() => props.lang === 'fr' ? {
       <template #news>
         <button v-if="compared && ['done', 'cancelled'].includes(session.phase)" id="open-changed" type="button" class="news" aria-haspopup="dialog" @click="show('changed')">{{ cardWords[lang].result }}<Icon name="next" /></button>
       </template>
-      <template v-if="!compact" #after><AccountInvite v-if="shownPanel !== 'results' && session.phase === 'done'" place="dock" :lang /></template>
+      <template #after>
+        <GenerationMix v-if="simple && !shortColumn && mix" v-bind="mix" :lang />
+        <ChampionTest v-if="tested && activitySnapshot?.comparison" :lang :pair="activitySnapshot.comparison"
+          :generation="replayGeneration" :inherited="session.origin > 0" :earlier="earlierReplay" />
+        <AccountInvite v-if="!simple && shownPanel !== 'results' && session.phase === 'done'" place="dock" :lang />
+      </template>
       <template #pace><PaceControl v-if="paceInDock" compact :lang :pace="session.pace" @change="session.setPace" /></template>
     </RunControls>
   </div>
@@ -625,6 +684,7 @@ const t = computed(() => props.lang === 'fr' ? {
 
 <style scoped>
 .flightdeck {
+  position: relative;
   display: grid;
   /* The cave's least height is in pixels. With Larger text it would otherwise push the main button below a laptop's screen. */
   grid-template: 'cave panel' minmax(256px, 1fr) 'strip panel' auto 'notice notice' auto 'dock dock' auto / minmax(0, 1fr) auto;
@@ -664,6 +724,8 @@ const t = computed(() => props.lang === 'fr' ? {
 .dark-view strong { font: italic 900 1.45rem var(--display); }
 .dark-view p { margin: 0; font-size: .9rem; color: var(--muted); max-width: 50ch; }
 
+.strip:has(.initial-sound) { container-type: normal; }
+.initial-sound { position: absolute; inset: .8rem 1rem auto auto; z-index: 1; }
 .strip { grid-area: strip; container: flight / inline-size; min-width: 0; background: var(--void); color: var(--muted); font-size: .84rem; }
 .row { display: flex; align-items: center; gap: .5rem 1.1rem; padding: .45rem 1.25rem; }
 .controls { --pad: .45rem; padding-block: var(--pad); }
@@ -888,5 +950,42 @@ const t = computed(() => props.lang === 'fr' ? {
     border: solid var(--cyan); border-width: 0 3px 3px 0; transform: rotate(45deg); pointer-events: none;
   }
   .door svg, .first-plan img { display: none; }
+}
+
+/* The replay shows both outcomes. Keep the guide's test button beside the scores. */
+@media (max-width: 33.99rem) and (max-height: 52rem) {
+  .compact:has(.legend) :deep(.first-training .test > span) { display: none; }
+  .compact:has(.first-training) .legend { padding-bottom: .15rem; line-height: 1.2; }
+}
+/* The guide introduces scoring. Keep a single card picker underneath it. */
+.simple:has(.quick) :deep(.first-training .goal),
+.simple:has(.first-training[data-step="1"]) .scoring { display: none; }
+.quick { display: grid; gap: .55rem; }
+.intent { display: flex; gap: .4rem; align-items: center; justify-content: space-between; font-size: .88rem; font-weight: 800; }
+.intent button, .simplify { color: var(--cyan); background: none; border: 0; font-size: .87rem; font-weight: 800; padding: .3rem; min-height: 2.5rem; }
+.intent button { flex: none; }
+.body-choice { font-size: .84rem; color: var(--muted); line-height: 1.35; text-align: center; text-decoration: none; padding: .35rem; }
+.body-choice b { color: var(--cyan); white-space: nowrap; }
+.body-choice:hover b, .intent button:hover, .simplify:hover { text-decoration: underline; }
+.first-plan { border-color: #43648e; padding-left: .4rem; min-height: 3.75rem; }
+.simple .opener { padding: .42rem .6rem; border-radius: .55rem; }
+.simple .opener::after { display: none; }
+.simple .badge { --portrait: 2.75rem; }
+.simple .opener:not(.badge) strong { font: 800 .94rem var(--body); color: var(--cyan); }
+.simple .plain { flex-wrap: wrap; gap: .5rem; }
+.plain .timeline { min-width: min(16rem, 100%); }
+.plain .options-button { margin-left: auto; color: var(--cyan); }
+.example { font-size: .78rem; padding: .25rem .55rem; background: #051329e6; border-radius: .4rem; pointer-events: none; }
+@media (min-width: 60.01rem) and (min-height: 33.01rem) {
+  .quick { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: .7rem; }
+  .intent { grid-column: 1 / -1; font-size: 1rem; }
+  .quick :deep(.card-slots button) { height: 100%; }
+  .first-plan img { height: 3rem; }
+  .flightdeck :deep(.sheet:has(#open-full-plan)) { inset: var(--mast) 0 0 auto; width: clamp(25rem, 34vw, 32rem); max-height: none; border-radius: 0; }
+}
+@media (max-height: 42rem), (max-width: 22rem) {
+  .quick { gap: .25rem; }
+  .quick .first-plan { min-height: 2.75rem; }
+  .quick .intent { font-size: .8rem; }
 }
 </style>

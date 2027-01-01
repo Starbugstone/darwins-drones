@@ -2,6 +2,7 @@
 import { computed, useId } from 'vue'
 import Icon from '../components/Icon.vue'
 import CardSlots from '../cards/CardSlots.vue'
+import { cardsOf, placed } from '../cards/plan'
 import { words } from '../cards/words'
 import type { Look } from '../guest'
 import type { Config, Lang } from '../types'
@@ -56,7 +57,10 @@ const t = computed(() => props.lang === 'fr' ? {
 
 <template>
   <div class="choice" :class="{ again: limit }" @click.capture="press">
-    <p v-if="!limit" class="why">{{ t.why[0] }} <bdi>{{ name || t.someone }}</bdi> {{ t.why[1] }}</p>
+    <fieldset :disabled>
+      <legend>{{ lang === 'fr' ? 'Qu’est-ce qui rapporte ?' : 'What earns points?' }} <small>{{ words[lang].cardCount }}</small></legend>
+      <CardSlots id="open-cards" :summary="!limit && placed(cardsOf(config)).length === 1" :config :lang :look @open="emit('cards')" />
+    </fieldset>
     <fieldset :disabled>
       <!-- For a returning player the title of the sheet is this question. -->
       <legend :class="{ unseen: limit }">{{ t.where }}</legend>
@@ -91,10 +95,7 @@ const t = computed(() => props.lang === 'fr' ? {
       </div>
       <p v-if="vertical || limit < maxScreens">{{ vertical ? t.back : '' }} <template v-if="limit < maxScreens">{{ t.more }} {{ nextUnlock(limit) }} {{ t.generations }}</template></p>
     </fieldset>
-    <fieldset :disabled>
-      <legend>{{ words[lang].title(name) }} <small>{{ words[lang].cardCount }}</small></legend>
-      <CardSlots id="open-cards" :config :lang :look @open="emit('cards')" />
-    </fieldset>
+    <p v-if="!limit" class="why">{{ t.why[0] }} <bdi>{{ name || t.someone }}</bdi> {{ t.why[1] }}</p>
   </div>
 </template>
 
