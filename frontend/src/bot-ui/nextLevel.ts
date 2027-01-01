@@ -6,8 +6,8 @@ import { canRetrySave } from './memory'
 const words = {
   en: {
     // The bot's name comes first in these four.
-    onward: '’s pilots keep what they’ve learned. Next level continues from them with your current settings.',
-    resuming: '’s pilots keep what they’ve learned. Resuming continues this level from the last complete generation.',
+    onward: '’s trained pilots carry over. Next level continues from them with your current settings.',
+    resuming: '’s trained pilots carry over. Resuming continues this level from the last complete generation.',
     onwardMissed: '’s latest champion is lost. Next level continues from the last one that was kept, with your current settings.',
     resumingMissed: '’s latest champion is lost. Resuming continues this level from the last one that was kept.',
     overwrite: 'The first saved generation replaces the current pilots for good.',
@@ -18,8 +18,8 @@ const words = {
     interrupted: 'A new level replaces this save after one generation. You can also resume this level.',
   },
   fr: {
-    onward: ' garde ses acquis : le niveau suivant part de ses pilotes entraînés, avec vos réglages actuels.',
-    resuming: ' garde ses acquis. La reprise continue ce niveau après la dernière génération terminée.',
+    onward: ' garde ses pilotes entraînés. Le niveau suivant utilise vos réglages actuels.',
+    resuming: ' garde ses pilotes entraînés. La reprise continue ce niveau après la dernière génération terminée.',
     onwardMissed: ' a perdu sa dernière championne. Le niveau suivant part de la dernière qui a été gardée, avec vos réglages actuels.',
     resumingMissed: ' a perdu sa dernière championne. La reprise continue ce niveau après la dernière qui a été gardée.',
     overwrite: 'La première génération sauvegardée remplace définitivement les pilotes actuels.',

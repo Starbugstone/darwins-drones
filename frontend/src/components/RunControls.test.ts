@@ -121,9 +121,9 @@ it.each([
 })
 
 it.each([
-  ['en', 'Next level', 'pilots keep what they’ve learned', 'Next level continues from them with your current settings', 'first saved generation replaces the current pilots for good',
+  ['en', 'Next level', 'trained pilots carry over', 'Next level continues from them with your current settings', 'first saved generation replaces the current pilots for good',
     'Resuming continues this level from the last complete generation', 'you can’t get the current pilots back', 'Resume this level', 'in this tab only'],
-  ['fr', 'Niveau suivant', 'garde ses acquis', 'le niveau suivant part de ses pilotes entraînés, avec vos réglages actuels', 'première génération sauvegardée remplace définitivement les pilotes actuels',
+  ['fr', 'Niveau suivant', 'garde ses pilotes entraînés', 'Le niveau suivant utilise vos réglages actuels', 'première génération sauvegardée remplace définitivement les pilotes actuels',
     'La reprise continue ce niveau après la dernière génération terminée', 'les pilotes actuels seront perdus', 'Reprendre ce niveau', 'dans cet onglet uniquement'],
 ] as const)('explains what Next level builds on and replaces after completion, reload or failure in %s',
   async (lang, next, learned, onward, overwrite, resuming, lost, resume, tab) => {
@@ -164,8 +164,8 @@ it.each([
   })
 
 it.each([
-  ['en', 'Nova’s pilots keep what they’ve learned.', 'Kite starts fresh, with random brains.', 'Your bot starts fresh', /better|improve|smarter/i],
-  ['fr', 'Nova garde ses acquis', 'Kite part de zéro, avec des cerveaux aléatoires.', 'Votre bot part de zéro', /meilleur|progress|amélior/i],
+  ['en', 'Nova’s trained pilots carry over.', 'Kite starts fresh, with random brains.', 'Your bot starts fresh', /better|improve|smarter/i],
+  ['fr', 'Nova garde ses pilotes entraînés', 'Kite part de zéro, avec des cerveaux aléatoires.', 'Votre bot part de zéro', /meilleur|progress|amélior/i],
 ] as const)('says by name whether training starts from learned pilots or random brains, without promising more, in %s',
   async (lang, learned, fresh, unnamed, promise) => {
     const words = async () => (await render(lang)).replace(/<[^>]*>/g, '').replace(/\s+/g, ' ')
@@ -188,9 +188,9 @@ it.each([
 
 it.each([
   ['en', 'latest champion is lost. Resuming continues this level from the last one that was kept', 'latest champion is lost. Next level continues from the last one that was kept',
-    'keep what they’ve learned', 'last complete generation', 'The latest champion isn’t saved', 'you’ll lose it'],
+    'trained pilots carry over', 'last complete generation', 'The latest champion isn’t saved', 'you’ll lose it'],
   ['fr', 'a perdu sa dernière championne. La reprise continue ce niveau après la dernière qui a été gardée', 'a perdu sa dernière championne. Le niveau suivant part de la dernière qui a été gardée',
-    'garde ses acquis', 'dernière génération terminée', 'La dernière championne n’est pas sauvegardée', 'vous la perdrez'],
+    'garde ses pilotes entraînés', 'dernière génération terminée', 'La dernière championne n’est pas sauvegardée', 'vous la perdrez'],
 ] as const)('says that the latest champion is lost when training stops before the game could keep it in %s',
   async (lang, resuming, onward, learned, complete, unsaved, risk) => {
     for (const [done, words] of [[false, resuming], [true, onward]] as const) {

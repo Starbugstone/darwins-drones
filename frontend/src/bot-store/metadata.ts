@@ -1,3 +1,4 @@
+import { validPractice } from '../setup/memories'
 import type { BotMeta } from './index'
 import { bodyOf, type Chassis } from '../bot-ui/chassis'
 import { incompatible } from './database'
@@ -39,5 +40,7 @@ export function loadedMeta(record: StoredMeta, bytes: Uint8Array): BotMeta {
   if (record.flightBody !== undefined && flightBody !== record.flightBody) throw incompatible()
   // A garage archive carries the body inside the plan instead of beside it.
   if (record.config.chassis !== undefined && record.config.chassis !== bodyOf(flightBody)) throw incompatible()
-  return publicMeta({ ...record, flightBody })
+  const meta = publicMeta({ ...record, flightBody })
+  if (!validPractice(meta)) throw incompatible()
+  return meta
 }

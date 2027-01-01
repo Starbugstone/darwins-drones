@@ -8,6 +8,7 @@ A player picks a cave, rewards and a budget, then watches generations of pilots 
 - `train-pause` pauses, resumes and stops a run.
 - `train-course` chooses a course, its length and, in `Custom`, each section.
 - `train-rewards` offers one or two reversible goals for a level. Only the selected cards score. Advanced weights are disabled.
+- `train-memories` revisits earlier levels with their own cards on the third flight.
 - `train-exam` picks the champion at the end of the level. `What changed` compares the bot before and after the level in a separate set of 16 caves.
 - `train-visible` changes how many pilots are shown without changing the training.
 
@@ -17,6 +18,7 @@ A player picks a cave, rewards and a budget, then watches generations of pilots 
 - Choose `Start training` in the dock below the cave. On a phone it reads `Teach Pip to fly`, with the bot's name. With a saved bot choose `Next level`. On a phone this opens `Where next?`, then `Train`. Pause before choosing `Stop` on a phone.
 - Open `Plan` to change the course, rewards, `Pilots per generation` and `Generations`. On a phone start with `Change` and choose `Full plan: every setting`. The plan is locked while pilots train.
 - Open the two card slots. Drag a card into a slot or select both in turn. Use `?` for help. Select a placed card to flip it. Adjust Balance when both slots are full.
+- In `Plan` or `Where next?`, look below the cards after training. Choose an earlier level in either of the two `Training memories` slots. Choose `None` to clear it.
 - Change `Visible pilots` beside the playback controls. On a phone it is in `Flight options`, and in `Plan` until the first flight. Look for `Pace` in the dock on a wide screen or `Training pace` in the plan on a narrower one.
 - Watch the generation count in the dock, and open `Results` for the finishes and where the points came from.
 
@@ -31,6 +33,7 @@ Preconditions: the baseline.
 - **Fly a vertical cave.** Run `"$G" offline "$RUN" vertical`. It picks two rooms in the full plan of a desktop, then three in the simple choice of a phone. Every recording holds the rooms of that length, and a reload keeps the course.
 - **Check cards.** Run `"$G" offline "$RUN" cards`. Both desktop and touch train with Explorer and Bullseye. Compare the dots with the counts in each `what-changed` picture.
 - **Change the balance.** The next level checks Armour with reversed Steady Flight at half strength and reloads both slots.
+- **Keep practising.** The `cards` drive selects the first memory, reloads, adds a second and checks both reports after training. Compare `two-memories` and `memory-results` on desktop and touch.
 - **Hide the group.** `desktop` changes `Visible pilots` to 0 during training. `Group graphics off` appears and generations keep completing.
 - **Proof.** Look at `desktop-training.png`, `desktop-custom.png`, `desktop-graphics-off.png` and `cards-touch-next-goals.png`. For vertical caves, look at `vertical-group.png`, `vertical-whole-cave.png` and `vertical-phone.png`.
 

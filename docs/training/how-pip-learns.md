@@ -17,7 +17,7 @@
 | **One thought, step by step** | Play a test flight and follow each decision from the sensors to the jets. |
 | **Be a neuron** | Set two weights by hand until a practice neuron gives three right answers. |
 | **What she keeps and what she forgets** | Wipe her memory in the middle of a flight and see what she would do. |
-| **How she gets better** | Go through a generation in five steps, for each generation of the level. Then see how her champion did in the final exam. |
+| **How she gets better** | Go through a generation in five steps, for each generation of the level. See how [training memories](first-run.md#keep-practising-an-earlier-level) change the third flight and how her champion did in the final exam. |
 | **Her first brain and today's** | Fly two champions in the same cave and compare all their numbers. |
 | **Two ways an AI can learn** | Compare evolution with backpropagation. |
 | **True or false?** | Answer six questions. |

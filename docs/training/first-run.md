@@ -67,7 +67,7 @@ Read the warning above **Train** before you select it. It says what the next lev
 
 ### Give Pip cards
 
-Watch one flight. If Pip flies straight into rock, you might care more about the hardest hit than her fastest time. Open **Pip’s cards** in **Plan**. You can pick one or two of the [19 cards](evolution.md#what-a-card-changes) for this level. Only those cards affect training points.
+Watch one flight. If Pip flies straight into rock, you might care more about the hardest hit than her fastest time. Open **Pip’s cards** in **Plan**. You can pick one or two of the [19 cards](evolution.md#what-a-card-changes) for this level. Those cards score every flight on this course.
 
 **Explorer** starts in the first slot. It rewards getting further, even if Pip crashes. In **Open chamber**, **Armour** can discourage damage. **Finish Line** only helps distinguish pilots once someone reaches the flag. You choose when to swap. Each new level starts from the pilots you kept, even if you change the cave.
 
@@ -78,6 +78,19 @@ Advanced reward settings are disabled. An older manually trained bot keeps its p
 After a level, select **What changed**. Your bot from before this level and your bot as it is now fly the same 16 new caves, and the page shows both side by side. After its first level, a bot is compared with its first champion. For finishes and single gates, it counts caves where she succeeded only after training or only before it. For progress and multiple gates, it sets aside caves where she reached 100% both times. Five gains with no losses can be clear, as can 12 gains against four losses. Other measures always need at least 12 of 16 caves to agree. The page shows what changed across the level. It cannot say which card caused the change.
 
 Cards shape training only. They don't change the official score of the [monthly challenge](../monthly-championship.md).
+
+### Keep practising an earlier level
+
+After your bot has trained with cards, look under the cards in **Plan** or **Where next?**. Leave both **Training memories** empty for three flights on the current course.
+
+Suppose Pip has learnt to cross **Open chamber** with **Explorer**. Now you want her to take **Gentle turns** without hitting the walls. Pick that Open chamber level in a memory slot. Each pilot gets two flights on Gentle turns and one in a fresh Open chamber. Explorer still rewards distance on that third flight. The three scores decide which pilots pass on their skills. The final exam uses Gentle turns alone.
+
+- Each choice shows the course, the total generation reached and the original cards. A flipped card stays flipped and keeps its strength.
+- With two memories, the first gets the third flight in generation 1, the second in generation 2, and so on. In a one-generation level only the first gets a turn.
+- **Remove** stops that practice for the next level. It leaves the bot's brain intact. Starting a level saves your choices with the first completed generation. **Resume this level** keeps the original choices.
+- The menu keeps the latest 12 levels plus any older active memories. An existing bot starts with its latest eligible card plan. Older manual plans cannot become memories.
+
+Open **What changed** to see how the champions before and after the level fly on each remembered course. Both try the same 16 new layouts per course. Look for habits you want to keep and habits you would rather drop. Repeating an earlier course can also reinforce mistakes.
 
 ## Start in Open chamber
 
@@ -211,6 +224,7 @@ Use these labels when you select **FR**.
 | **Teach Pip to fly**, **Change** | **Entraînez Pip**, **Modifier** |
 | **Where?**, **Where next?** | **Où ?**, **Où aller ensuite ?** |
 | **How many screens long?**, **What changed** | **Combien d’écrans ?**, **Ce qui a changé** |
+| **Training memories**, **Remove** | **Souvenirs d’entraînement**, **Retirer** |
 | **Cards**, **Flip card**, **For nerds: the exact points** | **Cartes**, **Inverser**, **Pour les curieux : les points exacts** |
 | **Train**, **Full plan: every setting** | **Entraîner**, **Plan complet : tous les réglages** |
 | **Stop**, **Training stopped** | **Arrêter**, **Entraînement arrêté** |

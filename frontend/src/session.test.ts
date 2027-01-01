@@ -791,3 +791,35 @@ it('distinguishes a failed attempt from a finish on the shared cave in both lang
     expect(prior).toContain(lang === 'en' ? 'Gen 3' : 'Gén. 3')
   }
 })
+
+it('resumes with the saved memories and uses edited slots only for the next level', async () => {
+  const session = useSession()
+  const finish = (done: boolean) => {
+    const update = { ...partial, generation: 1, evaluated: 0, summary, done }
+    start.mock.lastCall![4]!.onCheckpoint(Uint8Array.of(42), update)
+    send(update)
+    session.cancel()
+  }
+  const plan = defaultConfig()
+  await session.start(plan)
+  expect(start.mock.lastCall![4]!.memories).toEqual([])
+  finish(true)
+  session.memorySlots = [1, null]
+  await session.start({ ...plan, style: 'gentle' })
+  finish(false)
+  const original = start.mock.lastCall![4]!.memories!
+  expect(original.map(raw => JSON.parse(raw).style)).toEqual(['chamber'])
+  session.memorySlots = [null, 2]
+  await session.start(plan, 'resume')
+  expect(start.mock.lastCall![4]!.memories).toEqual(original)
+  expect(session.memorySlots).toEqual([1, null])
+  session.cancel()
+  session.memorySlots = [2, 1]
+  await session.start(plan)
+  expect(start.mock.lastCall![4]!.memories!.map(raw => JSON.parse(raw).style)).toEqual(['gentle', 'chamber'])
+  finish(true)
+  session.memorySlots = [null, null]
+  await session.start(plan)
+  expect(start.mock.lastCall![4]!.memories).toEqual([])
+  session.cancel()
+})

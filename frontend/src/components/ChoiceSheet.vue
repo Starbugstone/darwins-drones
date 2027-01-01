@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TrainingMemories from '../setup/TrainingMemories.vue'
 import { computed } from 'vue'
 import type { Look } from '../guest'
 import { useSession } from '../session'
@@ -31,6 +32,7 @@ const t = computed(() => props.lang === 'fr' ? {
     <SaveNotice :lang data-testid="sheet-save-notice" class="edge" @open-bot="emit('openBot')" />
     <SimpleChoice :config :lang :look :disabled :name="session.name" :limit="returning ? session.maxScreens : undefined"
       @place="emit('place', $event)" @length="emit('length', $event)" @cards="emit('cards')" />
+    <TrainingMemories :lang :disabled />
     <template #foot>
       <StartLevel :lang :disabled :pending-setup :invalid-rewards @train="emit('train')" @fix-name="emit('fixName')" @fix-setup="emit('fixSetup')" @fix-rewards="emit('fixRewards')" />
       <button id="open-full-plan" type="button" class="all" aria-haspopup="dialog" @click="emit('plan')">{{ t.plan }}</button>

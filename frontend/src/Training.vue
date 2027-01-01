@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TrainingMemories from './setup/TrainingMemories.vue'
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, toRef, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { profile, type Preferences } from './guest'
@@ -290,7 +291,9 @@ const planned = computed(() => session.active && session.plan ? session.plan : c
 const planText = computed(() => {
   const words = labels[props.lang], plan = planned.value, course = courseOf(plan), own = ownRewards(plan).length
   const names = placed(cardsOf(plan)).map(one => cardName(one, props.lang))
-  const rules = [names.join(', ') || !own && cardWords[props.lang].normal, own && cardWords[props.lang].byHand(own)].filter(Boolean).join(' · ')
+  const count = session.memorySlots.filter(Boolean).length
+  const memories = count && (props.lang === 'fr' ? count + (count === 1 ? ' souvenir' : ' souvenirs') : count + (count === 1 ? ' memory' : ' memories'))
+  const rules = [names.join(', ') || !own && cardWords[props.lang].normal, own && cardWords[props.lang].byHand(own), memories].filter(Boolean).join(' · ')
   return {
     place: words.styles[course].name,
     course: words.styles[course].name + (plan.route ? ' · ' + routeLength(plan.route) + ' ' + (course === 'vertical' ? words.plan.rooms : words.plan).screens : ''),
@@ -469,7 +472,9 @@ const t = computed(() => props.lang === 'fr' ? {
           <p v-if="session.active" class="locked">{{ t.locked }}</p>
           <Setup v-if="!session.active || session.plan?.route" :key="session.draftKey" ref="setup"
             v-model="config" :lang :look :name="session.name" :max-screens="session.maxScreens" @cards="openCards"
-            :disabled="controls?.starting || choosing || session.active || ['loading', 'failed'].includes(session.memory.status)" />
+            :disabled="controls?.starting || choosing || session.active || ['loading', 'failed'].includes(session.memory.status)">
+            <TrainingMemories :lang />
+          </Setup>
           <PaceControl v-if="!paceInDock" class="pace-row" :lang :pace="session.pace" @change="session.setPace" />
           <!-- The flight options hold this, but a small screen has no button for them before the first flight. -->
           <VisibleBots v-if="compact && !duration && !session.active && !session.plan && panel !== 'flight'" class="pace-row" :model-value="visible"

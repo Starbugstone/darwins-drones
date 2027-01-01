@@ -281,3 +281,21 @@ it('rejects a stored level label that disagrees with the verified flight', async
   Object.assign(db.bots.get('a')!, { flightBody: 'racer' })
   await expect(loadBot('a')).rejects.toMatchObject({ name: 'DataError' })
 })
+
+it('keeps active memories beyond the recent levels and excludes manual or duplicate choices', async () => {
+  storage()
+  const { remember, memoryPlans } = await import('../setup/memories')
+  let saved = await saveBot(bot())
+  expect(remember({ ...saved, config: { ...saved.config, cards: [] } }, [1, null])).toBeUndefined()
+  expect(remember(saved, [1, 1])?.slots).toEqual([1, null])
+  for (let total = 2; total <= 18; total++) {
+    saved = await saveBot({ ...saved, total, practice: remember(saved, [null, 1]) })
+  }
+  const read = await loadBot(saved.id)
+  expect(read?.practice?.recent).toHaveLength(13)
+  expect(read?.practice?.slots).toEqual([null, 1])
+  const plans = memoryPlans(read?.practice)
+  expect(plans).toHaveLength(1)
+  expect(JSON.parse(plans[0])).not.toHaveProperty('cards')
+  expect(JSON.parse(plans[0]).weights).toEqual(saved.config.weights)
+})

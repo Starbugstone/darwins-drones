@@ -6,7 +6,7 @@ const plural = (n: number) => n > 1 ? 's' : ''
 const en = {
   title: (name: string): string => name === 'Pip' ? 'Pip’s cards' : 'Your cards', back: 'Back', plan: 'Full plan', cancel: 'Cancel', close: 'Close',
   gatesOnly: 'No centre on this course', mode: 'Training rewards', cards: 'Cards',
-  guide: 'Choose one or two cards. Only these cards score this level.',
+  guide: 'Choose one or two cards for this course.',
   adjust: 'Select a card to flip it.', flip: 'Flip card', restore: 'Flip back', normalFace: 'Front', flipped: 'Reversed', balance: 'Balance', clearCards: 'Clear cards',
   goals: 'Goals for this level', last: 'Level played',
   choose: 'Choose cards', optional: 'if you like',
@@ -56,7 +56,7 @@ export const words: Record<Lang, Words> = {
   fr: {
     title: name => name === 'Pip' ? 'Les cartes de Pip' : 'Vos cartes', back: 'Retour', plan: 'Plan complet', cancel: 'Annuler', close: 'Fermer',
     gatesOnly: 'Pas de centre ici', mode: 'Récompenses d’entraînement', cards: 'Cartes',
-    guide: 'Choisissez une ou deux cartes. Seules ces cartes comptent pour ce niveau.',
+    guide: 'Choisissez une ou deux cartes pour ce parcours.',
     adjust: 'Sélectionnez une carte pour l’inverser.', flip: 'Inverser', restore: 'Rétablir', normalFace: 'Recto', flipped: 'Verso', balance: 'Importance', clearCards: 'Tout retirer',
     goals: 'Objectifs du niveau', last: 'Niveau joué',
     choose: 'Choisir des cartes', optional: 'si vous voulez',
