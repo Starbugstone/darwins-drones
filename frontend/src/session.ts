@@ -148,8 +148,12 @@ export const useSession = defineStore('session', () => {
     }
     if (bot) showSavedLevel(bot)
     else {
-      draftName.value = library.draft()?.name ?? before?.name ?? (memory.value.bots.length ? 'Pip ' + (memory.value.bots.length + 1) : 'Pip')
+      const draft = library.draft()
+      draftName.value = draft?.name ?? before?.name ?? (memory.value.bots.length ? 'Pip ' + (memory.value.bots.length + 1) : 'Pip')
       draftLook.value = before?.look
+      if (draft?.chassis && draft.chassis !== bodyOf(before?.look?.chassis)) {
+        draftLook.value = { ...namedLook(draftName.value, before?.look), chassis: draft.chassis }
+      }
     }
   }
 
@@ -202,6 +206,8 @@ export const useSession = defineStore('session', () => {
 
   function chooseChassis(id: Chassis) {
     if (bodyLocked.value || !available.value || bodyOf(id) !== id || bodyOf(look.value.chassis) === id) return
+    // An early stop can leave an abandoned plan controlling the preview and voice.
+    if (plan.value && !history.value.length) clearLevel()
     const previous = robots[bodyOf(look.value.chassis)]
     if (draftName.value === previous.name) draftName.value = robots[id].name
     draftLook.value = { ...look.value, chassis: id }
@@ -265,7 +271,7 @@ export const useSession = defineStore('session', () => {
       }
       const count = settings.visible ?? defaultVisible
       if (guestSlot.value && !guestSlot.value.memoryOnly) {
-        if (!await library.admit(id, label) || token !== revision) return
+        if (!await library.admit(id, label, bodyOf(level.chassis)) || token !== revision) return
       }
       clearLevel()
       phase.value = 'running'

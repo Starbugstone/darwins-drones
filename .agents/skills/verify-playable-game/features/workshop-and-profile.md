@@ -1,6 +1,6 @@
 # Workshop and profile
 
-Workshop selects the body for the next level. Pip starts as the default. Miso, Zip and Luma have different thrust, response and impact costs. Clothing, colours and the nickname in Profile have no effect on flight.
+In Workshop a new bot can choose a body before training. Pip starts as the default. Miso, Zip and Luma have different thrust, response and impact costs. A trained brain keeps its body across levels. Clothing, colours and the nickname in Profile have no effect on flight.
 
 ## Sub-features
 

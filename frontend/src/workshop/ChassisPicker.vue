@@ -11,8 +11,7 @@ const props = defineProps<{
   selected: Chassis
   disabled: boolean
   locked: boolean
-  trained: boolean
-  garage: boolean
+  guidance: 'choose' | 'training' | 'loading' | 'blocked' | 'nameless' | 'guest' | 'garage'
 }>()
 defineEmits<{ choose: [id: Chassis] }>()
 const hint = useId()
@@ -23,6 +22,9 @@ const t = computed(() => props.lang === 'fr' ? {
   choose: 'Choisissez avant l’entraînement. Le cerveau de ce bot restera lié à ce châssis.',
   locked: 'Verrouillé',
   training: 'Le châssis reste fixe pendant l’entraînement.',
+  loading: 'Ouverture du bot…',
+  blocked: 'Ouvrez le panneau Bot dans Entraînement pour vérifier votre sauvegarde.',
+  nameless: 'Donnez un nom valide à votre bot dans le panneau Bot pour choisir un châssis.',
   guest: 'Pour changer de châssis, ouvrez Bot et choisissez « Repartir avec un cerveau vierge… ». Vous effacerez ce bot et son cerveau.',
   garage: 'Pour un autre châssis, créez un bot dans une place libre du garage. Pour réutiliser cette place, supprimez d’abord ce bot et son cerveau.',
 } : {
@@ -31,6 +33,9 @@ const t = computed(() => props.lang === 'fr' ? {
   choose: 'Choose before training. Your bot’s brain will stay with this body.',
   locked: 'Locked',
   training: 'This body is locked during training.',
+  loading: 'Opening your bot…',
+  blocked: 'Open the Bot panel in Training to check your save.',
+  nameless: 'Give your bot a valid name in the Bot panel to choose a body.',
   guest: 'For a different body, open Bot and choose “Start with a blank brain…”. This erases the bot and its brain.',
   garage: 'For a different body, start a new bot in a free garage slot. To reuse this slot, delete this bot and its brain first.',
 })
@@ -47,7 +52,7 @@ const portraits = chassis.map(id => ({ ...namedLook(robots[id].name), chassis: i
       {{ t.title }}
       <span v-if="locked" class="lock"><Icon name="lock" />{{ t.locked }}</span>
     </legend>
-    <p :id="hint" class="hint" data-testid="body-hint">{{ trained ? (garage ? t.garage : t.guest) : locked ? t.training : t.choose }}</p>
+    <p :id="hint" class="hint" data-testid="body-hint">{{ t[guidance] }}</p>
     <div class="bodies">
       <button v-for="look in portraits" :key="look.chassis" type="button" class="body" :data-testid="'body-' + look.chassis"
         :aria-label="modelLabel(look.chassis, lang)" :aria-pressed="selected === look.chassis" @click="$emit('choose', look.chassis)">

@@ -25,7 +25,7 @@ The bot keeps its ID, levels, and progress. **Name** in the **Workshop** belongs
 
 Select **Choose body** in the training preview to open **Workshop**. Choose **Pip**, **Miso**, **Zip** or **Luma** under **Flight body**. A new bot starts as Pip and takes the suggested name until you give it your own. Compare the [four bodies](README.md#look-at-pip-in-the-workshop) before starting.
 
-Starting training locks the body. If you stop before the first checkpoint, the bot has no brain to keep and you can choose again. Once it has a brain, **Stop**, **Resume this level**, **Next level** and reloading all keep the same body. You can still change its name and outfit.
+Starting training locks the body. If you stop before the first checkpoint, the bot has no brain to keep and you can choose again. If you reload at that point, the browser remembers the name and body you last started training. Once the bot has a brain, **Stop**, **Resume this level**, **Next level** and reloading all keep the same body. You can still change its name and outfit.
 
 - **Guest.** To train a different body, [erase your bot and its brain](#start-fresh-with-a-blank-brain). Once you confirm, **Choose body** returns in the **Bot** panel.
 - **Private garage.** Each of the five slots keeps a separate bot. Choose **New bot** in **Profile** to use a free slot. To reuse an occupied slot, select **Delete bot…** and confirm. Only that bot, its brain and its history are erased.

@@ -7,6 +7,7 @@ import { useSession } from '../session'
 import { defaultConfig } from '../types'
 import { useBrowserTemplate } from '../workshop/browserTemplate'
 import { Item, renderer } from '../workshop/testPage'
+import ChassisPicker from '../workshop/ChassisPicker.vue'
 import Bot from './Bot.vue'
 
 // The player saves a look at the end of the editor, far below the page's own
@@ -25,7 +26,7 @@ vi.mock('../workshop/Workshop.vue', () => ({ default: {
   setup(_: unknown, { emit, expose, slots }: SetupContext<['saved']>) {
     editor.saved = () => emit('saved')
     expose({ celebrate: editor.celebrate })
-    return () => ['wearing', 'wear'].map(name => h('section', { 'data-testid': name }, slots[name]?.()))
+    return () => ['roster', 'wearing', 'wear'].map(name => h('section', { 'data-testid': name }, slots[name]?.()))
   },
 } }))
 const { nothing } = vi.hoisted(() => ({ nothing: () => ({ default: { render: () => null } }) }))
@@ -34,6 +35,7 @@ vi.mock('../shell/Portrait.vue', nothing)
 vi.mock('../shell/TrainingBar.vue', nothing)
 vi.mock('../components/Icon.vue', nothing)
 useBrowserTemplate(Bot, new URL('./Bot.vue', import.meta.url))
+useBrowserTemplate(ChassisPicker, new URL('../workshop/ChassisPicker.vue', import.meta.url))
 
 const plain: Look = { name: 'Pip', palette: 'sunrise', expression: 'smile', accessory: 'none' }
 const beret: Look = { ...plain, name: 'Étoile', accessory: 'beret' }
@@ -82,6 +84,29 @@ async function open(memory: Session['memory'], lang: Lang = 'en') {
     },
   }
 }
+
+it.each([
+  ['en', 'check your save', 'before training', 'valid name', 'Start with a blank brain'],
+  ['fr', 'vérifier votre sauvegarde', 'avant l’entraînement', 'nom valide', 'Repartir avec un cerveau vierge'],
+] as const)('explains why the body picker is unavailable without offering an impossible reset (%s)', async (lang, blocked, choose, name, erase) => {
+  const { session, by } = await open({ ...free, guest: { ...free.guest, status: 'blocked' }, status: 'failed' }, lang)
+  const hint = () => by('body-hint')!.content
+  expect(hint()).toContain(blocked)
+  expect(by('body-picker')!.props.disabled).toBe(true)
+  session.memory = free
+  await nextTick()
+  expect(hint()).toContain(choose)
+  session.draftName = ''
+  await nextTick()
+  expect(hint()).toContain(name)
+  session.memory = owning(plain)
+  await nextTick()
+  expect(hint()).toContain(erase)
+  session.error = 'incompatible Pip checkpoint rules'
+  await nextTick()
+  expect(hint()).toContain(blocked)
+  expect(hint()).not.toContain(erase)
+})
 
 it.each([
   ['en', 'Pip isn’t wearing it yet.', 'Put this look on Pip', 'Pip is wearing it.', 'Look worn by Pip'],
