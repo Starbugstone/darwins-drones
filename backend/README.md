@@ -241,7 +241,7 @@ It comes in a later release. These parts are ready for it:
 
 [Attempts.php](src/Challenge/Attempts.php) holds every rule about entries, and [Result.php](src/Challenge/Result.php) the order of two flights.
 
-1. **`send()` takes a brain, or says why not.** The reasons are, in this order: no race is open, the account has just been deleted, the player is or was an admin during this race (unless `ADMIN_CAN_COMPETE` is 1), the brain is of a kind that this race doesn't know, it has flown before, another one still flies, a question is open, or [the five tries of the day](#the-tries-of-a-day) are used. A refused brain costs no try.
+1. **`enter()` takes a brain, or says why not.** The reasons are, in this order: no race is open, the account has just been deleted, the player is or was an admin during this race (unless `ADMIN_CAN_COMPETE` is 1), the brain is of a kind that this race doesn't know, it has flown before, another one still flies, a question is open, or [the five tries of the day](#the-tries-of-a-day) are used. A refused brain costs no try.
 2. **`record()` takes the result.** It compares the flight with the saved run, and keeps the word that the player will read. A better run becomes a question. The same result twice changes nothing, so a job that was stopped can simply try again. Without a result, `couldNotFly()` or `crashed()` ends the attempt. See [below](#how-a-bot-flies).
 3. **`answer()` saves the new run or keeps the old one.** Once the race is over, it changes nothing. The job then saves the better run.
 

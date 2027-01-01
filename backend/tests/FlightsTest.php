@@ -359,7 +359,7 @@ final class FlightsTest extends TestCase
         $this->entities->persist($player = new Player(new SignUp('racer-'.bin2hex(random_bytes(8)).'@example.test', 'none')));
         $this->entities->flush();
         $race ??= $this->race;
-        $attempt = $this->attempts->send($player, 'usual', str_pad("$brain\0", $size, 'x'), 'pip', $race->opensAt->modify('+'.++$second.' seconds'));
+        $attempt = $this->attempts->enter($player, 'usual', str_pad("$brain\0", $size, 'x'), 'pip', $race->opensAt->modify('+'.++$second.' seconds'));
         self::assertInstanceOf(Attempt::class, $attempt);
 
         return $attempt->id;

@@ -37,7 +37,7 @@ final class Attempts
     }
 
     /** Keeps the brain until it has flown. This uses one of the player's tries. */
-    public function send(Player $player, string $brainKind, string $brain, string $drone, \DateTimeImmutable $now = new \DateTimeImmutable()): Attempt|Refusal
+    public function enter(Player $player, string $brainKind, string $brain, string $drone, \DateTimeImmutable $now = new \DateTimeImmutable()): Attempt|Refusal
     {
         $race = $this->races->open($now);
         if (null === $race) {

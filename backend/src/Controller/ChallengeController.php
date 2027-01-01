@@ -43,7 +43,7 @@ final class ChallengeController
         [$player, $input] = $this->change($request, $player, 'brain', 'brainKind', 'drone');
         // Only the engine knows what a brain looks like inside. So the rule about that exists once.
         $brain = base64_decode($input['brain'], true) ?: throw new ApiProblem(Problem::InvalidRequest);
-        $sent = $this->attempts->send($player, $input['brainKind'], $brain, $input['drone']);
+        $sent = $this->attempts->enter($player, $input['brainKind'], $brain, $input['drone']);
 
         return $sent instanceof Refusal ? throw new ApiProblem($sent->problem()) : $this->look($player);
     }

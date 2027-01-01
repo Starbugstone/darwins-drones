@@ -319,7 +319,7 @@ final class ChallengeTest extends TestCase
             return [
                 'the page' => $this->view()->of($this->player, $now),
                 'the export' => [$export[0], $export[1]],
-                'the next bot' => $this->attempts->send($this->player, 'motion 7', 'the next', 'pip', $now),
+                'the next bot' => $this->attempts->enter($this->player, 'motion 7', 'the next', 'pip', $now),
                 'a choice' => $this->attempts->answer($this->player, $id, false, $now),
             ];
         };
@@ -720,7 +720,7 @@ final class ChallengeTest extends TestCase
 
     private function send(string $when = '2031-05-10', ?string $brain = null, string $drone = 'pip', string $kind = 'motion 7', ?Player $player = null): Attempt|Refusal
     {
-        $attempt = $this->attempts->send($player ?? $this->player, $kind, $brain ?? random_bytes(100), $drone, self::at($when));
+        $attempt = $this->attempts->enter($player ?? $this->player, $kind, $brain ?? random_bytes(100), $drone, self::at($when));
         if ($attempt instanceof Attempt) {
             $this->sent[] = $attempt->id->toBinary();
         }
