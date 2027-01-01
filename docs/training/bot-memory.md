@@ -242,6 +242,8 @@ If you close the tab during a save, the browser keeps either the whole new save 
 
 The game stores bot details and checkpoint bytes separately in version 2 of its IndexedDB database. A digest links the bytes to the bot ID, revision, update time, size, plan, seed, progress, and history. The digest excludes the name, look, and visible count in the bot details. Version 1 entries lack the digest. They stay in the browser but can't load or accept new writes.
 
+The checkpoint records which body flew the level. The Workshop choice can already be different. The browser [keeps the recorded body beside the plan](../../frontend/src/bot-store/metadata.ts) so an older game can still read the plan and explain why it can't fly that body. Opening the save in the newer game restores the recorded body even if an older game dropped the label during a rename.
+
 The engine checks the binary checkpoint separately on resume and continuation. It requires the `PIPS` version 5 format and the matching game build, `dd-experiment@0.1.0`. The engine also checks the network dimensions, parameter count, record lengths, checksum, and pilot values.
 
 | Rules in the checkpoint | Required version |

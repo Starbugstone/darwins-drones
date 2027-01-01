@@ -230,3 +230,37 @@ it('distinguishes missing data, failed commits and unavailable verification or s
   vi.stubGlobal('indexedDB', undefined)
   await expect(listBots()).rejects.toThrow(/unavailable/i)
 })
+
+it.each(['scout', 'racer', 'acrobat'] as const)('leaves a plan older games can read and restores %s from the flight', async chassis => {
+  const { db } = storage()
+  const input = bot()
+  const plan = input.config
+  input.config = { ...plan, chassis }
+  // The chosen body for the next level can already be different.
+  input.look = { name: 'Pip', chassis: 'pip', palette: 'mint', accessory: 'none', expression: 'smile' }
+  const header = new TextEncoder().encode(JSON.stringify({ rules: { motion: 8 }, chassis }))
+  input.bytes = Uint8Array.of(80, 73, 80, 83, 5, header.length, 0, ...header, 1, 2, 3)
+  const saved = await saveBot(input)
+  const record = db.bots.get('a')!
+  // The old engine checks the plan before the checkpoint. An unknown
+  // option here would hide its incompatible-save warning.
+  expect(record.config).toStrictEqual(plan)
+  expect(saved.config.chassis).toBe(chassis)
+  expect((await listBots())[0]?.config.chassis).toBe(chassis)
+  expect(record).toHaveProperty('flightBody', chassis)
+  expect(await loadBot('a')).toStrictEqual(saved)
+  // Older games can rename a bot and drop details they don't know.
+  Reflect.deleteProperty(record, 'flightBody')
+  record.name = 'Rocket'
+  expect(await loadBot('a')).toStrictEqual({ ...saved, name: 'Rocket' })
+  const next = await saveBot({ ...saved, name: 'Rocket', total: 2, config: defaultConfig(), bytes: bot().bytes })
+  expect(await loadBot('a')).toStrictEqual(next)
+  expect(next.config).not.toHaveProperty('chassis')
+})
+
+it('rejects a stored level label that disagrees with the verified flight', async () => {
+  const { db } = storage()
+  await saveBot(bot())
+  Object.assign(db.bots.get('a')!, { flightBody: 'racer' })
+  await expect(loadBot('a')).rejects.toMatchObject({ name: 'DataError' })
+})
