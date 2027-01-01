@@ -89,6 +89,15 @@ final class FlightsTest extends TestCase
         }
     }
 
+    /** Otherwise Node would start with the lock and the connection to the database still open. */
+    public function testWithoutAListOfTheOpenFilesNothingStarts(): void
+    {
+        $alone = (new \ReflectionClassConstant(Engine::class, 'ALONE'))->getValue();
+        $start = static fn (array $command): array => [exec(implode(' ', array_map(escapeshellarg(...), [...$command, '/bin/echo', 'started'])).' 2> /dev/null', result_code: $exit), $exit];
+        self::assertSame(['started', 0], $start($alone));
+        self::assertSame(['', 1], $start(str_replace('/proc/self/fd', '/no/such/folder', $alone)));
+    }
+
     /** A second layer, in case that a brain ever gets the engine to run something else. */
     public function testNodeOpensNothingButTheScriptAndTheFolderOfTheRace(): void
     {

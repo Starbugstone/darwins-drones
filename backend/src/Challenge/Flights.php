@@ -38,6 +38,8 @@ final class Flights
                     yield $trouble;
                 }
             } catch (CantFly $failure) {
+                // Also after three starts without a verdict, when this turn has counted none. If even a harmless brain can't
+                // fly there, the host may have been to blame for those too. So the player's bot gets one more flight.
                 $this->attempts->putBack($next['id']);
                 $done[] = $next['race'];
                 yield "No bot can fly in the race {$next['race']}, so its entries wait. {$failure->getMessage()}";
