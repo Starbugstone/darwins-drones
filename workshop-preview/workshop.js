@@ -393,7 +393,7 @@
       setText(find('.dw-error'), state.error);
       setText(find('[data-testid="count"]'), state.count + '/24');
       setText(find('bdi'), state.displayName);
-      plate.classList.toggle('dw-long', [...state.displayName].length > 12);
+      plate.classList.toggle('dw-long', [...state.displayName].length > 8);
       // The input already speaks typing. Only the appearance is a live region.
       setText(find('.dw-identity'), state.identity);
       setText(find('.dw-appearance'), state.appearance);
@@ -446,14 +446,18 @@
     });
 
     // Move the live portrait, leaving its full-size square in the layout.
+    const expand = find('.dw-expand');
+    const stageControl = () => view.classList.contains('dw-live') ? find('.dw-pad') : find('h1');
     const observer = globalThis.IntersectionObserver && new IntersectionObserver(entries => {
       const slot = useBadge(entries.at(-1)) ? mini : scene;
-      if (portrait.parentNode !== slot) slot.append(portrait);
+      if (portrait.parentNode === slot) return;
+      // Scrolling can hide the button while it still has keyboard focus.
+      if (slot === scene && document.activeElement === expand) stageControl().focus({ preventScroll: true });
+      slot.append(portrait);
     }, { threshold: badgeAt });
     observer?.observe(scene);
-    find('.dw-expand').addEventListener('click', () => {
-      // The button disappears once the portrait is back on stage.
-      const target = view.classList.contains('dw-live') ? find('.dw-pad') : find('h1');
+    expand.addEventListener('click', () => {
+      const target = stageControl();
       target.focus({ preventScroll: true });
       target.scrollIntoView({ block: 'start', behavior: 'instant' });
     });

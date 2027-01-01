@@ -237,7 +237,7 @@
   }
   & .dw-moniker::after { transform: skew(-25deg) scaleX(-1); }
   & .dw-plate {
-    --dw-badge: clamp(80px, 15svh, 120px);
+    --dw-badge: clamp(84px, 15svh, 120px);
     position: relative;
   }
   & .dw-mini:empty, & .dw-mini:empty ~ .dw-expand { display: none; }
@@ -494,9 +494,11 @@
       box-shadow: 0 .25em .75em #09132777;
     }
     & .dw-plate:has(.dw-mini:not(:empty)) { gap: .45em; padding-right: 3.2em; background: #122143; }
+    & .dw-moniker { font-size: min(1.85em, 8cqi); }
     & .dw-mini:not(:empty) + .dw-moniker { font-size: 1.25em; }
     /* Leave room for a 24-character name both before and after the robot moves in. */
-    & .dw-plate.dw-long .dw-moniker { font-size: clamp(1rem, 5.6cqi, 1em); }
+    & .dw-plate.dw-long { --dw-badge: clamp(6em, 15svh, 120px); }
+    & .dw-plate.dw-long .dw-moniker { font-size: clamp(1rem, 5cqi, 1em); }
     & .dw-plate:is(.dw-long, :has(.dw-mini:not(:empty))) .dw-moniker::before,
     & .dw-plate:is(.dw-long, :has(.dw-mini:not(:empty))) .dw-moniker::after { display: none; }
     & .dw-console { padding: clamp(.85em, 4cqi, 1.5em); }
