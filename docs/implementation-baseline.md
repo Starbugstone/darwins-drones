@@ -6,7 +6,7 @@ See the [project brief](project-brief.md) for gameplay and the [championship rul
 
 ## Local practice and the original plan
 
-The [training guides](training/README.md) describe the local game. The sections below this comparison preserve the original design and starting values. Paragraphs marked 30 or 31 December 2026 record later decisions.
+The [training guides](training/README.md) describe the local game. The sections below this comparison preserve the original design and starting values. Paragraphs with a later date record later decisions. The [roadmap](roadmap.md) says what is still missing.
 
 | Area | Local practice |
 | --- | --- |
@@ -17,7 +17,7 @@ The [training guides](training/README.md) describe the local game. The sections 
 | Jets | Pip has [four jets](training/pip-reactions.md#read-the-four-jets) that push her up, down, left, and right on the screen, each with its own power. She doesn't turn. She flies as if in space: nothing pulls her down and nothing slows her. All caves use motion v7. |
 | Course choices | The [planner](training/levels.md) offers five paths per custom section. Each bot starts with two screens and gains one more for every five completed lifetime generations, up to six. These local practice settings can change independently of the championship rules. |
 | Rewards | All caves use rewards v6, which no longer score rotation. On generators v4 and v5, the [200 base points](training/evolution.md#how-a-cave-contributes-to-the-score) are split equally among intermediate checkpoints. Each first passage in order earns its share, even if the flight later fails. The game sums whole passes across the three training caves before dividing by the total available checkpoints. The engine can also score [twelve habits of flight](training/evolution.md#rewards-for-how-she-flies), marked as rewards v7. The page offers eleven of them as [cards and sliders](training/evolution.md#what-a-card-changes). |
-| Workload and saves | One worker runs training, even with no visible bots. The browser stores [each bot's checkpoint](training/bot-memory.md) locally. Cloud saves and ranked submissions remain planned. |
+| Workload and saves | One worker runs training, even with no visible bots. The browser stores [each bot's checkpoint](training/bot-memory.md) locally. Cloud saves are planned. The [server can take ranked submissions](../backend/README.md#the-monthly-challenge), but it's closed and the game has no page for them. |
 | Reactions and sound | A portrait of the watched pilot shows [her expression, HP, and latest event](training/pip-reactions.md). **Group** marks events as rewards or penalties. **Compare** is unscored. One sound setting covers flights and the Workshop. It's on for a new player and remembers one who turns it off. Sound has five volumes. |
 | Guest bots | A guest trains [one bot for each browser profile and address](training/bot-memory.md#one-bot-without-an-account). Older bots stay on the device, unchanged and inactive. If the browser allows no saves, the bot lasts as long as the tab. If the saves may exist but can't be opened, the game [asks before it plays without them](training/bot-memory.md#play-without-saving). The game says that accounts aren't open yet. It has no sign-up form and uploads no saves. |
 | Network view | The [Brain page](training/network-inspector.md) reads the saved champion's 6,688 weights and biases with the shared engine. It can't change, export, or upload them. It also shows changes since an earlier champion, and recorded sensors, memory, and jets while the tab holds that flight. |
@@ -57,7 +57,7 @@ The generator exposes course length, clearance bounds, vertical variation, turn 
 
 ## Pilot interface
 
-All chassis share the same 32 inputs and two outputs. Use drone-relative sensor orientation, disable sensor noise initially, and let players toggle each drone's visible rays. Never supply absolute world coordinates, a map, a seed, or future checkpoint locations.
+In the original design, all chassis share the same 32 inputs and two outputs. Use drone-relative sensor orientation, disable sensor noise initially, and let players toggle each drone's visible rays. Never supply absolute world coordinates, a map, a seed, or future checkpoint locations.
 
 | Input indices, starting at zero | Count | Meaning |
 | --- | ---: | --- |
@@ -133,7 +133,7 @@ Plan a monorepo with frontend, backend, engine, assets, docs, and infrastructure
 
 ## Accounts and access
 
-**30 December 2026.** Guest play is the demo. A guest trains one bot for each browser profile and origin, with starter looks only. The browser saves it when storage is available. Guests can adjust training reward weights. They can't enter the championship or earn account rewards. The [guest policy](project-brief.md#guest-play-and-free-accounts-approved-backlog) also covers older saves and imports. Accounts and rewards aren't built. The game now limits a guest to one active bot. See [what exists and what is planned](project-brief.md#what-exists-and-what-is-planned).
+**30 December 2026.** Guest play is the demo. A guest trains one bot for each browser profile and origin, with starter looks only. The browser saves it when storage is available. Guests can adjust training reward weights. They can't enter the championship or earn account rewards. The [guest policy](project-brief.md#guest-play-and-free-accounts-approved-backlog) also covers older saves and imports. The server has accounts since 31 December 2026, but they are closed and have no pages in the game. Rewards aren't built. The game now limits a guest to one active bot. See [what exists and what is planned](project-brief.md#what-exists-and-what-is-planned).
 
 Only the server can grant a reward, from a flight it ran and verified itself. The Blue striped scarf waits for a flight milestone, which isn't defined yet. Championship cosmetics are separate. They need verified official results and a month's final standings. Neither exists today, so no reward can be granted. Backups, restores, sign-ins, and client state never count. If the server can't confirm a claim, deny it. The [reward rules](project-brief.md#what-can-unlock-a-reward) record the decision.
 

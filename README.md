@@ -10,7 +10,7 @@ This is what you train for. Each month brings one secret cave, longer and harder
 
 After each try, you watch your bot advance along a straight line from gate to gate, next to your saved run, with its time and HP at each gate. The line shows how far it got, never the real map. If your bot did better than before, you choose whether to save the new run. You can also follow the ten best bots. Once the month is over, everyone can see the real cave and watch the ten best bots fly through it. You can watch your own saved run there too. The [rules](docs/monthly-championship.md) are decided.
 
-**It isn't open yet.** It needs accounts and a server that flies every entry. What you can play today is the preparation: choose caves and rewards, train, and test your bot on caves it has never seen.
+**It isn't open yet.** The server can already fly an entry, but the secret cave, the pages for accounts and those for the challenge are missing. The [roadmap](docs/roadmap.md) lists what is left. What you can play today is the preparation: choose caves and rewards, train, and test your bot on caves it has never seen.
 
 ## Play in your browser
 
@@ -35,17 +35,18 @@ You train [one bot](docs/training/bot-memory.md#one-bot-without-an-account) as a
 | Document | What it covers |
 | --- | --- |
 | [Monthly challenge](docs/monthly-championship.md) | The main game: rules for entries, ranking and what players see. Not open yet. |
+| [Roadmap](docs/roadmap.md) | What is done, what is still needed, what is paused and what waits for the owner. |
 | [Training guides](docs/training/README.md) | Plan a cave, [compare flights during training](docs/training/first-run.md#compare-while-training-continues), [explore your champion's network](docs/training/network-inspector.md), and [recover a bot](docs/training/bot-memory.md#how-to-return-to-a-level). |
 | [Verify the game](.agents/skills/verify-playable-game/SKILL.md) | Build the web and offline games in a disposable folder, then check play, saves and recorded flights. The [mock arcade](.agents/skills/verify-arcade-ui/SKILL.md) has its own checks, which say nothing about the game. After changing how either one launches or cleans up, run `bash .agents/skills/verify-playable-game/scripts/run-folder-test.sh`. |
 | [Training results](docs/training/results.md) | [First attempts on two screens](docs/training/scrolling-study.md), [single-room studies](docs/training/single-room-study.md), and comparisons on unseen caves. |
 | [Reproduce the two-screen study](tools/experiment/README.md#choose-the-commit) | Use the study tools at `7d2aa33e7d72ae670a2aab3f523e1a14eaffd11d` with Node 24.19.0. See the [engine guide](engine/experiment/README.md) for the single-room studies. |
 | [Story](docs/story.md) | Who Darwin and Pip are, and why she has to learn to fly. |
-| [Project brief](docs/project-brief.md) | Current local practice, planned roster, training styles, and delivery order. |
+| [Project brief](docs/project-brief.md) | What the game should be: rules, training, screens, guests and accounts. |
 | [Implementation baseline](docs/implementation-baseline.md) | Flight, 31 inputs, GRU evolution, browser workload, stack, accounts, and presentation. |
 | [Phase 0 results](docs/phase-0-results.md) | Measurements, hosting constraints, worker architecture and ranked release checks. |
 | [Phase 0 runbook](docs/phase-0.md) | Reproduction steps and the synthetic test scripts. |
 | [First experiment](docs/first-experiment.md) | Original single-room protocol, [results to record](docs/first-experiment.md#record-the-results), and [handoff evidence](AGENTS.md#handoff-evidence). |
-| [Server](backend/README.md) | The frame of the server that will fly every official entry. It runs on preprod with accounts closed, and the game doesn't use it. You can also run it on your own computer. |
+| [Server](backend/README.md) | Accounts and the monthly challenge. It runs on preprod with both closed, and the game doesn't use it yet. You can also run it on your own computer. |
 | [Before accounts open](docs/opening-accounts.md) | The owner's list, with [a draft of the text about privacy](docs/privacy-draft.md). |
 | [Deployment](docs/deployment.md) | Hosting the playable preview on preprod and the holding page on production, with installation and rollback instructions. |
 
@@ -65,7 +66,7 @@ The check prints JSON for six repeated flights. It exercises Wasm vector operati
 - Use recurrent neural networks from the first experiment.
 - Give each drone one health bar. Collisions cost health without changing handling.
 - Let players control training load and visible drone count separately.
-- Give guests one bot. Keep each bot's progress separate. The game has no accounts, cloud saves, or ranked races yet.
+- Give guests one bot. Keep each bot's progress separate. Players can't use accounts, cloud saves, or ranked races yet.
 - Rotate the official course monthly. Keep player-defined training rewards separate from competition scoring.
 
-The local game uses Vue, Three.js, and Rust compiled to WebAssembly. The planned account service uses Symfony and MariaDB. For official races, Symfony would queue attempts and return an ID. A short-lived Node.js worker would run the shared Wasm module on o2switch under cron.
+The local game uses Vue, Three.js, and Rust compiled to WebAssembly. The server uses Symfony and MariaDB. For official races, it queues attempts, and a job that cron starts every minute flies them one at a time, each in a short-lived Node.js process with the shared Wasm module.

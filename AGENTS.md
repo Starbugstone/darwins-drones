@@ -1,6 +1,6 @@
 # Darwin's Drones development handoff
 
-The repository contains the Rust game engine, its shared Wasm build and a Vue game that trains one guest bot and saves it in the player's browser. [`backend/`](backend/README.md) has only the frame of the server that will run the monthly challenge. It runs on preprod with accounts closed, and the game never calls it. Accounts have no screens yet. Official races and the monthly championship are still specifications. Each bot has **Brain**, **Record** and **Workshop** pages. **Brain** [reads the saved champion's network](docs/training/network-inspector.md) and never changes it. The [player guides](docs/training/README.md) describe the game as players see it. Start with the [project brief](docs/project-brief.md), [implementation baseline](docs/implementation-baseline.md) and [first experiment](docs/first-experiment.md).
+The repository contains the Rust game engine, its shared Wasm build and a Vue game that trains one guest bot and saves it in the player's browser. [`backend/`](backend/README.md) is the server for accounts and the monthly challenge. It can register players, take a bot, fly it and keep the better run. It runs on preprod with both closed, and the game never calls it. Still missing are the maker of the secret cave and every page for accounts and the challenge. The [roadmap](docs/roadmap.md) says what is done, what comes next and what is paused. Update it in the pull request that changes any of that. Each bot has **Brain**, **Record** and **Workshop** pages. **Brain** [reads the saved champion's network](docs/training/network-inspector.md) and never changes it. The [player guides](docs/training/README.md) describe the game as players see it. Start with the [project brief](docs/project-brief.md), [implementation baseline](docs/implementation-baseline.md) and [first experiment](docs/first-experiment.md).
 
 ## What the game is about
 
@@ -8,7 +8,7 @@ The main game is the [monthly challenge](docs/monthly-championship.md): players'
 
 ## First development tasks
 
-These tasks define the first playable version. Much of the code exists. Check the evidence for each one before you call it complete.
+These tasks defined the first playable version, which now exists. They stay here as the standard for its evidence. For new work, start with the [roadmap](docs/roadmap.md).
 
 1. Close the [browser comparison](docs/first-experiment.md#phase-01-browser-and-node-comparison) for the existing fixture. Add a repeatable Playwright and Node comparison to CI. Work on the engine can proceed in parallel.
 2. Build the Rust flight model and a fixed-step test harness with one reference chassis, four jets (up, down, left and right, each with variable power) and one HP bar. Keep the seeded single-room fixture with one checkpoint and a finish. In scrolling caves, place a checkpoint between each pair of adjacent sections. Pilots must pass all checkpoints in order before crossing the finish. Test impact and sensor behaviour before training.

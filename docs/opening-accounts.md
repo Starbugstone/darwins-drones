@@ -4,7 +4,7 @@ This list is for the owner. You need cPanel, a phone and a browser, and no knowl
 
 Three things have to be there before step 8. Someone else builds the first and the last:
 
-| What is missing | State on 31 December 2026 |
+| What is missing | State on 1 January 2027 |
 | --- | --- |
 | The pages of the game to sign up, sign in, choose a new password and manage the account | Not built. You see a design first. |
 | [The text about privacy](privacy-draft.md), complete, checked and approved, with a link to it on those pages | A draft with gaps |
