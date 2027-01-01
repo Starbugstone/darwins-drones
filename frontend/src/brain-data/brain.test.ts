@@ -5,6 +5,9 @@ import { defaultConfig, type Changes, type Comparison, type Measured, type Snaps
 import { listBots, loadBot, saveBot, type BotSave } from '../bot-store'
 import { useSession } from '../session'
 import { useBrainInspection } from './index'
+import drawn from '../../../engine/experiment/src/game/rooms/drawn.json'
+import { validFlown } from './comparison'
+import { validLevelView } from '../rooms'
 import { parseChampion } from './champion'
 import { readChampion, type InspectionRequest } from './reader'
 import { memoryCells } from './shape'
@@ -361,6 +364,16 @@ function run(ms: number) {
 }
 const stats = { trials: 8, completion: 0, progress: .4, meanHp: 0, medianMs: null }
 const comparison = { seed: 56, early: run(500), latest: run(750), earlyStats: stats, latestStats: stats }
+
+it('allows a longer median finish in other room draws without extending the replay clock', () => {
+  const level: unknown = drawn[0]
+  if (!validLevelView(level)) throw Error('Invalid room fixture')
+  const result = { ...stats, completion: 1, medianMs: level.timeLimitMs + 1 }
+  const flight = (ms: number) => ({ ...run(ms), tape: { level, frames: run(ms).tape.frames } })
+  expect(validFlown(flight(750), result)).toBe(true)
+  expect(validFlown(flight(level.timeLimitMs + 1), result)).toBe(false)
+  expect(validFlown(flight(750), { ...result, medianMs: level.rooms.length * 18000 + 1 })).toBe(false)
+})
 
 function hide(hidden: boolean) {
   Object.assign(document, { hidden })

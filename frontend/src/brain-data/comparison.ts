@@ -59,7 +59,9 @@ function recorded(run: Run) {
 
 /** One pilot's recorded flight, and her results in the eight test caves. */
 export function validFlown(run: Run, results: Stats) {
-  return recorded(run) && stats(results, limit(run.tape))
+  if (!recorded(run)) return false
+  // Other caves can draw longer rooms than the one in the replay.
+  return stats(results, 'level' in run.tape ? run.tape.level.rooms.length * 18000 : longestMs)
 }
 
 // A damaged or absent replay does not prevent reading the winning pilot's weights.
