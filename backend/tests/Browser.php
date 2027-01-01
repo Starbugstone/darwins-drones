@@ -142,6 +142,18 @@ final class Browser
         return $this->send('GET', '/api/challenge');
     }
 
+    /** @param array<string, mixed> $changes to the fields of a good bot */
+    public function sendBot(string $brain, array $changes = []): Reply
+    {
+        return $this->send('POST', '/api/challenge/attempts', $changes + ['brain' => base64_encode($brain), 'brainKind' => 'motion 7, inputs 3, network 3', 'drone' => 'pip']);
+    }
+
+    /** @param string $keep "new" or "saved" */
+    public function chooseRun(string $attempt, string $keep): Reply
+    {
+        return $this->send('POST', '/api/challenge/choice', ['attempt' => $attempt, 'keep' => $keep]);
+    }
+
     public function signIn(array $changes = []): Reply
     {
         return $this->remember($this->send('POST', '/api/session', $changes + $this->credentials()));

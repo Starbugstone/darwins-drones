@@ -43,12 +43,13 @@ final class PlayerFields
         'verdict' => 'first|better|equal|worse|further|just_as_far|not_as_far',
     ];
 
+    /** Such as "motion 7, inputs 3, network 3". The game compares it with its own. */
+    private const BRAIN_KIND = '[a-z]{1,12} [0-9]{1,3}(?:, [a-z]{1,12} [0-9]{1,3}){0,3}';
     private const RACE = [
         'state' => 'open|last_flights|over',
         'opensAt' => self::WHEN,
         'closesAt' => self::WHEN,
-        // Such as "motion 7, inputs 3, network 3". The game compares it with its own.
-        'brainKind' => '[a-z]{1,12} [0-9]{1,3}(?:, [a-z]{1,12} [0-9]{1,3}){0,3}',
+        'brainKind' => self::BRAIN_KIND,
         'latest' => self::ATTEMPT,
         'saved' => self::ATTEMPT,
     ];
@@ -71,6 +72,9 @@ final class PlayerFields
         'api_export_account' => ['password' => self::TEXT],
         'api_delete_account' => ['password' => self::TEXT],
         'api_challenge' => [],
+        // Only the bot itself. Its result never comes from outside. Any other name for Pip would make her a new bot.
+        'api_send_bot' => ['brain' => '[A-Za-z0-9+/]{1000,39000}={0,2}', 'brainKind' => self::BRAIN_KIND, 'drone' => 'pip'],
+        'api_choose_run' => ['attempt' => self::ID, 'keep' => 'new|saved'],
     ];
 
     /** Errors have one form for every route. See Problem. */
@@ -101,5 +105,7 @@ final class PlayerFields
         ],
         'api_delete_account' => self::SIGNED_OUT,
         'api_challenge' => self::CHALLENGE,
+        'api_send_bot' => self::CHALLENGE,
+        'api_choose_run' => self::CHALLENGE,
     ];
 }

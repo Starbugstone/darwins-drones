@@ -16,7 +16,7 @@ use Symfony\Component\Uid\Uuid;
 
 /**
  * The rules for entries in docs/monthly-championship.md: five tries a day, one saved run, and the question which run to
- * keep. No request reaches this yet.
+ * keep.
  *
  * Every change locks the player first. So of two requests at the same moment, the second one sees what the first has done.
  */

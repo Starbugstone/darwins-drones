@@ -2,6 +2,8 @@
 
 namespace App\Challenge;
 
+use App\Http\Problem;
+
 /** Why the server doesn't take a brain. None of these costs a try. */
 enum Refusal
 {
@@ -19,4 +21,18 @@ enum Refusal
     /** The player first has to say which run to keep. */
     case AnswerFirst;
     case NoTriesLeft;
+
+    public function problem(): Problem
+    {
+        return match ($this) {
+            self::Closed => Problem::NoRace,
+            self::NoAccount => Problem::NotSignedIn,
+            self::Admin => Problem::AdminsCannotEnter,
+            self::OtherBrainKind => Problem::OtherBrainKind,
+            self::SameBrain => Problem::SameBot,
+            self::StillFlying => Problem::StillFlying,
+            self::AnswerFirst => Problem::AnswerFirst,
+            self::NoTriesLeft => Problem::NoTriesLeft,
+        };
+    }
 }
