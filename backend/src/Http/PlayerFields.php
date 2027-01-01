@@ -81,7 +81,7 @@ final class PlayerFields
                 // The player's own, as bytes in Base64.
                 'brain' => '[A-Za-z0-9+/]{1000,60000}={0,2}',
                 'fingerprint' => '[0-9a-f]{64}',
-                'state' => 'waiting|asks|saved|not_saved|could_not_fly',
+                'state' => 'waiting|asks|saved|not_saved|could_not_fly|crashed',
             ] + self::FLIGHT],
         ],
         'api_delete_account' => self::SIGNED_OUT,

@@ -2,6 +2,7 @@
 
 namespace App\Command;
 
+use App\Challenge\Flights;
 use App\Cleanup;
 use App\Database\WrongDatabase;
 use App\Email\Outbox;
@@ -18,7 +19,7 @@ use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
  * For a job that runs every minute. scripts/o2switch/run.sh starts it on a host, and looks for this file by its name.
  * It says nothing unless something is wrong, and it never names an address.
  */
-#[AsCommand('app:work', 'Send the emails that wait, and delete what is too old. No email leaves while accounts are closed.')]
+#[AsCommand('app:work', 'Send the emails that wait, delete what is too old, and fly the bots that wait. No email leaves while accounts are closed, and no bot flies while the challenge is.')]
 final class WorkCommand
 {
     /** @param \Closure(): Outbox $outbox a wrong setting must not stop this before faults() can name it */
@@ -26,6 +27,7 @@ final class WorkCommand
         private readonly Job $job,
         private readonly Settings $settings,
         private readonly Cleanup $cleanup,
+        private readonly Flights $flights,
         #[AutowireServiceClosure(Outbox::class)] private readonly \Closure $outbox,
     ) {
     }
@@ -34,29 +36,44 @@ final class WorkCommand
     {
         // Seconds to wait for each answer of the database. A table can be locked, or the whole database can hang.
         ini_set('mysqlnd.net_read_timeout', '10');
-        $trouble = $this->work();
-        $output->writeln($trouble);
+        $code = Command::SUCCESS;
+        // Each one at once, because the host may stop this at any moment.
+        foreach ($this->work() as $trouble) {
+            $output->writeln($trouble);
+            $code = Command::FAILURE;
+        }
 
-        return $trouble ? Command::FAILURE : Command::SUCCESS;
+        return $code;
     }
 
-    /** @return list<string> */
-    private function work(): array
+    /** @return iterable<string> */
+    private function work(): iterable
     {
+        $began = time();
         if (!$this->job->begins()) {
-            return ["The server can't write in its shared folder. The disk may be full. No email leaves until it can."];
+            yield "The server can't write in its shared folder. The disk may be full. No email leaves until it can.";
+
+            return;
         }
         if ($faults = $this->settings->faults()) {
-            return $faults;
+            yield from $faults;
+
+            return;
         }
         try {
             $this->cleanup->run();
 
-            return $this->settings->accountsEnabled ? array_filter([($this->outbox)()->sendWaiting()]) : [];
+            if ($this->settings->accountsEnabled && $trouble = ($this->outbox)()->sendWaiting()) {
+                yield $trouble;
+            }
+            // Last, so that no flight keeps an email waiting.
+            if ($this->settings->challengeEnabled) {
+                yield from $this->flights->flyWaiting($began);
+            }
         } catch (DatabaseFailure|WrongDatabase) {
-            return ['The database gives no answer, or not the right one. "control server check" says more.'];
+            yield 'The database gives no answer, or not the right one. "control server check" says more.';
         } catch (NotCounted $failure) {
-            return [$failure->getMessage()];
+            yield $failure->getMessage();
         }
     }
 }

@@ -82,9 +82,11 @@ case "${1:-}" in
       # Each test uses its own players and network addresses, so the classes can share the server.
       run php vendor/bin/phpunit --testsuite accounts & accounts=$!
       run php vendor/bin/phpunit --testsuite emails & emails=$!
+      run php vendor/bin/phpunit --testsuite challenge & challenge=$!
       run php vendor/bin/phpunit --testsuite others || failed=1
       wait "$accounts" || failed=1
       wait "$emails" || failed=1
+      wait "$challenge" || failed=1
     fi
     if ((failed)); then run sh -c 'cat var/error.log || true' | tail -n 40 >&2; exit 1; fi
     # The rest belongs to the full test.

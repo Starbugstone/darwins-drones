@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
 # Build the server's part of a release twice from clean copies of one commit, and package it only if
 # every byte matches. It has no tests and no development packages. Run only in a read-only job.
-# Needs Docker, for the Composer that backend/Dockerfile names.
-# Usage: build-server.sh NEW_DIRECTORY [COMMIT]
+# ENGINE is the folder with the game's own dd_web.js and dd_web_bg.wasm, such as frontend/generated. The server flies
+# official attempts with exactly these files, so take them from the same build as the game.
+# Needs Node, and Docker for the Composer that backend/Dockerfile names.
+# Usage: build-server.sh NEW_DIRECTORY ENGINE [COMMIT]
 set -euo pipefail
 cd "$(dirname "$0")/.."
-out=${1:?Usage: build-server.sh NEW_DIRECTORY [COMMIT]}
-commit=$(git rev-parse --verify "${2:-HEAD}^{commit}")
+usage='Usage: build-server.sh NEW_DIRECTORY ENGINE [COMMIT]'
+out=${1:?$usage}
+engine=$(realpath "${2:?$usage}")
+commit=$(git rev-parse --verify "${3:-HEAD}^{commit}")
 composer=$(git show "$commit:backend/Dockerfile" | sed -nE 's/^FROM (composer:[^ ]+@sha256:[a-f0-9]{64}) AS vendor$/\1/p')
 umask 022
 mkdir -- "$out"
@@ -21,8 +25,13 @@ build() {
   docker run --rm --user "$(id -u):$(id -g)" --env COMPOSER_HOME=/tmp/composer --env COMPOSER_ROOT_VERSION=1.0.0 \
     --volume "$PWD/backend:/app" --workdir /app "${composer:?No Composer image in backend/Dockerfile}" \
     composer install --no-dev --no-scripts --prefer-dist --optimize-autoloader --ignore-platform-req=ext-pdo_mysql --no-interaction --no-progress
-  mkdir server/bin
-  cp backend/bin/console server/bin/ # bin/local is for a developer's computer.
+  mkdir server/bin server/engine
+  cp backend/bin/{console,fly.mjs} server/bin/ # bin/local is for a developer's computer.
+  # Node takes a file for a module only by this ending.
+  cp "$engine/dd_web.js" server/engine/dd_web.mjs
+  cp "$engine/dd_web_bg.wasm" server/engine/
+  # What the practice flights must give on the host too. See Engine::practice().
+  (cd server/engine && node ../bin/fly.mjs practice) | sed -nE 's/.*"digest":"([a-f0-9]{64})".*/\1/p' > server/engine/practice.txt
   cp -R backend/{.env,composer.json,config,migrations,public,src,vendor} server/
   # The packages' own hidden files and folders are for their developers, and so are the tools in vendor/bin.
   find server/vendor -name '.*' -prune -exec rm -r {} +

@@ -270,7 +270,7 @@ Benchmark on desktop and mobile with zero, a few, and many visible drones. Recor
 
 The local game runs the shared Rust engine in a WebAssembly worker. Vue manages the interface. Three.js and Canvas draw the [side view](training/architecture.md#how-the-side-view-works). IndexedDB stores bot progress. Closing the browser stops training.
 
-The launch plan calls for browser play without installation and account sync with Symfony and MariaDB. Under the [hosting decision](phase-0-results.md), Symfony would queue official attempts and return results asynchronously. A single cron-triggered Node.js worker on o2switch would run the shared Wasm module and exit after a bounded batch. See the [implementation baseline](implementation-baseline.md) for the stack, tests, storage, access, accessibility, audio, and commercial decisions.
+The launch plan calls for browser play without installation and account sync with Symfony and MariaDB. Under the [hosting decision](phase-0-results.md), Symfony would queue official attempts and return results asynchronously. The server's job on o2switch, which cron starts every minute, would run the shared Wasm module in one Node.js process at a time. See the [implementation baseline](implementation-baseline.md) for the stack, tests, storage, access, accessibility, audio, and commercial decisions.
 
 ## Saves and competition
 
