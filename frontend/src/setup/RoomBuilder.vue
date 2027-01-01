@@ -76,9 +76,12 @@ function change(next?: Draft) {
   status.value = undefined
   inserting.value = false
 }
-async function edit(action: Edit) {
-  const button = document.activeElement
+function edit(action: Edit) {
   change(editRooms(draft.value, action, props.limit))
+  keepFocus()
+}
+async function keepFocus() {
+  const button = document.activeElement
   await nextTick()
   if (button instanceof HTMLButtonElement && button.disabled) {
     dialog.value?.querySelector<HTMLButtonElement>('.placed [aria-pressed=true]')?.focus()
@@ -87,6 +90,7 @@ async function edit(action: Edit) {
 function undo() {
   const prior = history.pop()
   if (prior) draft.value = prior
+  keepFocus()
   status.value = undefined
   inserting.value = false
 }
@@ -103,7 +107,14 @@ function save() {
   status.value = 'saved'
 }
 function load(course?: Blueprint) {
-  if (course && course.rooms <= props.limit) change({ route: course, index: 0 })
+  if (!course || course.rooms > props.limit) return
+  const current = route.value
+  if (course.seed === current.seed && course.rooms === current.rooms && course.plan.every((card, i) => {
+    const other = current.plan[i]
+    return card.stamp === other.stamp && card.kind === other.kind &&
+      card.difficulty === other.difficulty && card.hazard === other.hazard
+  })) return
+  change({ route: course, index: 0 })
 }
 function reuse(event: Event) {
   const select = event.target as HTMLSelectElement

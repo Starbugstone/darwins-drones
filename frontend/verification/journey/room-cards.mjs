@@ -114,6 +114,7 @@ export async function roomCards(page, run, picture) {
     await picture('room-library')
   }
   await press(tool('undo'))
+  if (!small) assert(await dialog.locator('[data-room-index="0"]').evaluate(el => el === document.activeElement))
   await kind('random')
   await ready()
   assert.match(await tool('counts').innerText(), /1–3/)
@@ -147,6 +148,10 @@ export async function roomCards(page, run, picture) {
   assert.notEqual(await preview.getAttribute('data-example'), example)
   assert.notEqual(await shape(), before)
   await press(tool('save'))
+  await press(tool('load'))
+  await press(tool('undo'))
+  await ready()
+  assert.deepEqual(await hazards(), ['ice'])
   await page.reload()
   await saved(page)
   assert.equal(await generation(page), 3)
