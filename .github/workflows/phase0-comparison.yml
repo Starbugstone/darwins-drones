@@ -27,6 +27,6 @@ jobs:
           package-manager-cache: false
       - run: node tools/phase0/compare.test.cjs
       - run: npm ci --prefix arcade-tests --ignore-scripts --no-audit --no-fund
-      - run: arcade-tests/node_modules/.bin/playwright install --with-deps --only-shell chromium
+      - run: arcade-tests/node_modules/.bin/playwright install --only-shell chromium
       - name: Report stock Chromium first, then require a match with --no-use-libm-trig-functions
         run: node tools/phase0/compare.cjs --check-baseline

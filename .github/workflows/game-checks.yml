@@ -198,10 +198,12 @@ jobs:
           node-version: '24.19.0'
           package-manager-cache: false
 
+      # GitHub's Ubuntu image has the libraries that Chromium needs. With --with-deps, each job also got fonts
+      # that the game doesn't use, and a slow package server once took 8 minutes for them.
       - name: Install locked Playwright and headless Chromium
         run: |
           npm ci --prefix arcade-tests --ignore-scripts --no-audit --no-fund
-          arcade-tests/node_modules/.bin/playwright install --with-deps --only-shell chromium
+          arcade-tests/node_modules/.bin/playwright install --only-shell chromium
 
       # Keep this last. Right after an upload, GitHub can still answer that the artifact is missing.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -236,7 +238,7 @@ jobs:
       - name: Install locked Playwright and headless Chromium
         run: |
           npm ci --prefix arcade-tests --ignore-scripts --no-audit --no-fund
-          arcade-tests/node_modules/.bin/playwright install --with-deps --only-shell chromium
+          arcade-tests/node_modules/.bin/playwright install --only-shell chromium
 
       # Keep this last. Right after an upload, GitHub can still answer that the artifact is missing.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
