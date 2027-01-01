@@ -376,5 +376,8 @@ it('keeps a room course separate from the vertical preset and the older screen e
   page.setup().selectCourse('custom')
   await nextTick()
   expect(page.config.value).toEqual(prior)
+  await page.press('cards', '-place', 'chamber')
+  await page.press('plan', '-style', 'custom')
+  expect(page.config.value).toEqual(prior)
   page.close()
 })

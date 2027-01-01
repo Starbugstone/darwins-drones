@@ -40,6 +40,7 @@ const picked = computed(() => courseOf(props.modelValue))
 const draft = shallowRef<Config>()
 const rooms = computed(() => blueprint(course.value.route) ? course.value.route : undefined)
 const previousRooms = shallowRef<Blueprint>()
+let restoreRooms = false
 const { seedText, budgetText, pendingSetup, editBudget, reset } = useSetupDrafts(course)
 
 function build() {
@@ -65,9 +66,11 @@ const lengths = { 4: minScreens, 5: minScreens }
 
 function selectCourse(name: CourseName) {
   const config = course.value, { route } = config
+  // Custom returns to the editor the player last used. Build always opens rooms.
+  if (config.style === 'custom') restoreRooms = !!rooms.value
   if (rooms.value) previousRooms.value = rooms.value
   else if (config.style === 'custom') draft.value = config
-  if (name === 'custom' && !rooms.value && previousRooms.value) return applyRooms(previousRooms.value)
+  if (name === 'custom' && !rooms.value && restoreRooms && previousRooms.value) return applyRooms(previousRooms.value)
   if (!route) return update(chooseCourse(config, name))
   if (!rooms.value) lengths[route.version] = routeLength(route)
   const version = name === 'vertical' ? 5 : 4

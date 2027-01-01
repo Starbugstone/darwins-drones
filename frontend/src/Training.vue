@@ -344,7 +344,9 @@ const t = computed(() => props.lang === 'fr' ? {
   sample: 'Vol enregistré', trails: 'Tracés', rays: 'Capteurs',
   views: 'Vue du vol',
   how: 'Comment les pilotes apprennent', learn: 'Voir comment Pip apprend, pas à pas',
-  gates: 'Le centre du bot doit franchir les points de contrôle lumineux dans l’ordre, dans le sens des flèches, puis l’arrivée.',
+  gates: planned.value.route?.version === 5
+    ? 'Le centre du bot doit franchir les points de contrôle lumineux dans l’ordre, dans le sens des flèches, puis l’arrivée.'
+    : 'Le centre du bot doit franchir les points de contrôle lumineux dans l’ordre, puis l’arrivée, toujours de gauche à droite.',
   reactions: 'Le portrait suit le premier pilote du groupe. Les signes + et − indiquent si l’événement rapporte ou coûte des points selon les réglages de ce vol. En comparaison, le portrait suit le champion en trait plein, sans attribution de points.',
   guide: 'Chaque génération explore trois nouvelles grottes. Les meilleurs pilotes et leurs variantes rejoignent la génération suivante. Tous participent, même hors écran. À la fin du niveau, les 16 meilleurs pilotes passent un examen final dans 16 nouvelles grottes, et le meilleur devient le champion. Les autres vols de test ne comptent pas dans la sélection.',
 } : {
@@ -367,7 +369,9 @@ const t = computed(() => props.lang === 'fr' ? {
   sample: 'Recorded flight', trails: 'Trails', rays: 'Sensors',
   views: 'Flight view',
   how: 'How pilots learn', learn: 'See how Pip learns, step by step',
-  gates: 'The centre of the bot must cross each glowing band in the direction of its arrow, passing all checkpoints in order before the finish.',
+  gates: planned.value.route?.version === 5
+    ? 'The centre of the bot must cross each glowing band in the direction of its arrow, passing all checkpoints in order before the finish.'
+    : 'The centre of the bot must cross each glowing band from left to right, passing all checkpoints in order before the finish.',
   reactions: 'The portrait follows the first pilot in the group. A + or − shows whether the event earns or costs points under that flight’s reward settings. In Compare, the portrait follows the champion with the solid line. Test flights earn no points.',
   guide: 'Every generation tries three fresh caves. Top pilots and their variants join the next generation. All pilots take part, even off screen. At the end of the level, the 16 best pilots take a final exam in 16 new caves, and the best of them becomes the champion. Other test flights never affect selection.',
 })

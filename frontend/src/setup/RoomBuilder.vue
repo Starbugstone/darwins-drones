@@ -35,7 +35,7 @@ const obstacles = ['none', 'ice', 'magma', 'thorns'] as const
 const words = computed(() => labels[props.lang].plan)
 const t = computed(() => props.lang === 'fr' ? {
   title: 'Construire une grotte', cancel: 'Fermer sans appliquer', apply: 'Utiliser ce parcours', finish: 'Arrivée',
-  fresh: 'Même ordre, nouvelles parois à chaque vol. La salle mystère change aussi de forme.',
+  fresh: 'Les cartes fixent le parcours. Les parois et les salles mystères varient à chaque vol.',
   example: 'Autre exemple', zoom: 'Voir la salle', whole: 'Toute la grotte',
   failed: 'Aperçu indisponible. Essayez un autre exemple.', wait: 'Dessin de la grotte…',
   room: 'Salle', duplicate: 'Dupliquer', remove: 'Retirer', earlier: 'Avancer', later: 'Reculer',
@@ -47,7 +47,7 @@ const t = computed(() => props.lang === 'fr' ? {
   reuse: 'Reprendre un niveau', gen: 'Gén.', choose: 'Choisissez une salle', locked: 'salles requises', stop: 'Annuler l’insertion',
 } : {
   title: 'Build a cave', cancel: 'Close without applying', apply: 'Use this course', finish: 'Finish',
-  fresh: 'Same order, fresh walls every flight. Mystery rooms change shape too.',
+  fresh: 'The cards set the route. Walls and mystery rooms vary each flight.',
   example: 'Another example', zoom: 'Zoom to room', whole: 'Whole cave',
   failed: 'Preview unavailable. Try another example.', wait: 'Drawing the cave…',
   room: 'Room', duplicate: 'Duplicate', remove: 'Remove', earlier: 'Move earlier', later: 'Move later',
@@ -248,6 +248,10 @@ button:disabled { opacity: .48; }
 button:enabled:hover { border-color: var(--cyan); }
 button[aria-pressed=true] { border-color: var(--cyan); box-shadow: inset 0 0 0 1px var(--cyan); color: var(--cyan); background: #164762; }
 button:focus-visible { outline-offset: 1px; }
+@media (forced-colors: active) {
+  button[aria-pressed=true] { border: 3px solid Highlight; }
+  button:disabled { opacity: 1; color: GrayText; }
+}
 button.exit { border: none; width: 2.75rem; background: #0c1931; }
 .counts strong { color: var(--cyan); }
 .counts b { display: flex; gap: .15rem; color: var(--amber); }
