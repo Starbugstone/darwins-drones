@@ -193,6 +193,10 @@ it('gives the meter an outline, a fill and a solid panel in forced colours', () 
 it('prioritises a terminal loss over the last impact, and never charges a timeout as a loss', () => {
   const fatal: Sample = { ...group, tracks: [[...lead.slice(0, -1), [3600, 60, 2, 0, 0]]],
     leadEvents: [{ t: 3600, kind: 'impact' }, { t: 3600, kind: 'loss' }] }
+  expect(flightTimeline(fatal, undefined, defaultConfig().weights)!.at(3600, true))
+    .toMatchObject({ mood: 'sad', event: { kind: 'loss', sign: 0, simultaneousImpact: true } })
+  expect(flightTimeline(fatal, undefined, weights)!.at(3600, true))
+    .toMatchObject({ mood: 'sad', event: { kind: 'loss', sign: -1, simultaneousImpact: true } })
   expect(flightTimeline(fatal, undefined, { ...weights, loss: -1 })!.at(3600, true))
     .toMatchObject({ mood: 'happy', event: { kind: 'loss', sign: 1, simultaneousImpact: true } })
   const timeout: Sample = { ...group, leadEvents: [{ t: 3600, kind: 'timeout' }] }
