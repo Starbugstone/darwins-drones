@@ -471,6 +471,13 @@ const scarves: Record<string, [Paint, Paint, Paint]> = {
   honey: [paint('satin', [[0, 0xba4200], [.45, 0xff9a0a], [1, 0xffe235]]), paint('satin', 0xe8750d), paint('satin', 0xfffcd4)],
 }
 
+// Miso's padded bumper is deeper than the collar. Tie the tails on the
+// outside of the case so the knot stays visible as the suspension moves.
+function knot(c: Clay, body: Chassis, fabric: Paint, knit = false) {
+  const at = body === 'scout' ? [.76, 1.423, -.045] : knit ? [.78, .95, -.2] : [.76, .92, -.18]
+  c.bean(at, knit ? [.43, .39, .37] : [.42, .38, .36], fabric, [10, 8, -40])
+}
+
 /** Free scarves share the same two overlapping folds and contrasting stripes. */
 export function ownScarf(name = 'raspberry', body: Chassis = 'pip'): Piece[] {
   const [long, short] = ends(body)
@@ -478,7 +485,7 @@ export function ownScarf(name = 'raspberry', body: Chassis = 'pip'): Piece[] {
   const c = clay()
   collar(c, [[-.407, .69, .66], [-.401, .94, .893], [-.331, 1.097, 1.014], [-.215, 1.155, 1.068], [-.073, 1.17, 1.124], [.123, 1.13, 1.06], [.163, .78, .68]], shadow, .09, 1.7)
   collar(c, [[-.217, .813, .865], [-.176, 1.052, 1.124], [-.095, 1.153, 1.188], [.066, 1.21, 1.239], [.228, 1.167, 1.184], [.306, 1.06, 1.056], [.361, .807, .738]], fabric, -.032, -.12)
-  c.bean([.76, .92, -.18], [.42, .38, .36], fabric, [10, 8, -40])
+  knot(c, body, fabric)
   const striped = (base: Paint) => (t: number) => (t > .7375 && t < .7875) || (t > .825 && t < .85) ? trim : base
   return [{ joint: 'wrap', parts: c.parts }, ribbon('flutter', long, striped(fabric)), ribbon('curl', short, striped(shadow))]
 }
@@ -493,7 +500,7 @@ export function knitScarf(body: Chassis = 'pip'): Piece[] {
     [navy, navy, cyan, cyan, navy, navy], .07, 1.7, 36)
   collar(c, [[-.12, .84, .88], [-.09, 1.08, 1.13], [0, 1.2, 1.23], [.12, 1.27, 1.29], [.24, 1.24, 1.25], [.34, 1.1, 1.1], [.38, .82, .76]],
     [navy, navy, cream, cream, navy, navy], -.03, -.12, 36)
-  c.bean([.78, .95, -.2], [.43, .39, .37], navy, [10, 8, -40])
+  knot(c, body, navy, true)
   const stripes = (t: number) => [navy, cyan, navy, cream][Math.floor(t * 11) % 4]
   return [{ joint: 'wrap', parts: c.parts }, ribbon('flutter', long, stripes, cream), ribbon('curl', short, stripes, cream)]
 }

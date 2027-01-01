@@ -135,6 +135,28 @@ function reach(edge = ({ y }: Vector3) => y, whole = false) {
   }
 }
 
+it('reties the scarf outside Miso’s bumper when switching from Pip', async () => {
+  const scene = await open()
+  for (const accessory of ['none', 'scarf']) {
+    scene.dress({ ...wearing, accessory }, false)
+    scene.dress({ ...wearing, accessory, chassis: 'scout' }, false)
+    scene.pose(resting, 0, 0)
+    scene.render()
+    const depth = (joint: string) => {
+      let back = Infinity
+      for (const mesh of meshes(drawn.scene).filter(item => item.parent?.name === joint)) {
+        const { position } = mesh.geometry.attributes
+        const point = new Vector3()
+        for (let i = 0; i < position.count; i++) {
+          back = Math.min(back, point.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld).z)
+        }
+      }
+      return back
+    }
+    expect(depth('body') - depth('wrap')).toBeGreaterThan(.3)
+  }
+})
+
 describe('her ears stay in the picture', () => {
   it.each(['scout', 'racer', 'acrobat'] as const)('frames the entire %s body with hats and in motion', async chassis => {
     const scene = await open()

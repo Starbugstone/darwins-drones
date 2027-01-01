@@ -301,7 +301,7 @@ async function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer, { look
     model = body
     for (const glow of glows) glow.visible = body === 'pip'
     const hat = wear('hat', knit ? 'none' : body + '/' + look.accessory, () => headwear(look.accessory, body))
-    const fit = body === 'racer' || body === 'acrobat' ? 'short/' : 'long/'
+    const fit = body === 'racer' || body === 'acrobat' ? 'short/' : body + '/'
     const scarf = wear('wrap', fit + (knit ? 'striped' : look.scarf ?? 'raspberry'), () => knit ? knitScarf(body) : ownScarf(look.scarf, body))
     const badge = wear('pin', look.badge ?? 'star', () => [pin(look.badge)])
     const painted = finishes.paint(look.palette)
