@@ -36,7 +36,7 @@ The game teaches how an AI brain works. It should be very nerdy for players who 
 
 | Level | Who it is for | What it offers |
 | --- | --- | --- |
-| **Play** | Everyone, from the first minute | Choose a cave and a goal in plain words, train, watch Pip improve, compare her first and latest flights |
+| **Play** | Everyone, from the first minute | Choose a cave and up to three reward cards in plain words, train, watch Pip improve, compare her first and latest flights |
 | **Tune** | Players who want to steer the learning | The full course planner, every reward weight, population, generations and pace |
 | **Understand** | Curious and nerdy players | Pip's senses, network, memory and decisions, how evolution chooses pilots, the numbers behind each flight |
 
@@ -134,7 +134,7 @@ Each bot keeps its own [training progress across levels](training/bot-memory.md#
 The planned launch experience includes six stages.
 
 1. **Workshop.** Compare drone specifications, choose a type, name the drone, and customise its appearance. Guests choose from the starter looks. Inspect the thrusters and sensor directions.
-2. **Training setup.** Choose a training style or mix. Roll a random cave or build it section by section. Select a reward preset and a training budget. Tune individual reward weights.
+2. **Training setup.** Choose a training style or mix. Roll a random cave or build it section by section. Choose up to three [reward cards](training/first-run.md#give-pip-cards) and a training budget. Tune individual reward weights.
 3. **Training grounds.** Watch a sample of the population. Track progress, inspect one pilot, or turn off rendering.
 4. **Garage.** Save a trained pilot, resume a session, or start a new experiment from an earlier pilot. A guest has [one bot](#guest-play-and-free-accounts-approved-backlog). An account has five garage slots.
 5. **Testing grounds.** Compare pilots on identical courses, including caves they have never encountered.
@@ -210,13 +210,13 @@ Whether the player rolls a cave or builds one, draw a fresh batch of layouts eac
 | Experiment | What it tests |
 | --- | --- |
 | Replay a flight and reset memory at a chosen point | Whether previous observations influence the pilot's next actions. |
-| Compare a speed preset with a cautious preset | Whether faster times justify additional crashes or lost health. |
+| Compare a speed card with a cautious one | Whether faster times justify additional crashes or lost health. |
 | Compare early and late pilots on unseen caves | Whether progress transfers to unfamiliar layouts. |
 | Change the number of visible drones | Whether rendering affects throughput or results. |
 
 ### Reward editor
 
-Offer presets for speed, safety, precision, and balanced flight. Give players controls for progress, checkpoints, completion, time, collisions, health loss, and control smoothness. Leave fuel efficiency out of the launch presets.
+Offer [reward cards](training/first-run.md#give-pip-cards) in plain words. The owner is trying them on preprod since 31 December 2026, in place of the four presets for speed, safety, precision, and balanced flight. There are always three slots, and none has to be filled. Every card is open from the start. Give players controls for progress, checkpoints, completion, time, collisions, health loss, and control smoothness too. Leave fuel efficiency out of the cards.
 
 Show each reward's contribution to the total. In local training, divide the [200 base points](training/evolution.md#how-a-cave-contributes-to-the-score) equally among intermediate checkpoints. Credit each once, on its first valid passage in order. Keep that credit if the flight later fails. Reward only new maximum progress. Check for pilots that farm points by hovering, oscillating around a checkpoint, or sliding along a wall. Save the reward configuration with each run.
 

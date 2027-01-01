@@ -1,0 +1,238 @@
+import assert from 'node:assert/strict'
+import { asked, choice, compact, deck, nothingLost, panel, resize, settled } from './deck.mjs'
+import { running } from './workers.mjs'
+
+const wait = ms => new Promise(done => setTimeout(done, ms))
+const table = page => page.locator('.card-page')
+const slots = page => table(page).locator('[data-slot]').evaluateAll(all => all.map(slot => slot.dataset.ref || null))
+const door = small => small ? '#open-cards' : '#plan-cards'
+const focused = (page, selector) => page.locator(selector).and(page.locator(':focus')).waitFor()
+const middle = async part => {
+  const { x, y, width, height } = await part.boundingBox()
+  return [x + width / 2, y + height / 2]
+}
+
+/** Runs in the page. What is wider than its window, and words that end before their last letter. */
+function cut() {
+  const page = document.querySelector('.card-page'), found = []
+  if (document.documentElement.scrollWidth > innerWidth || page.scrollWidth > page.clientWidth) found.push('the page')
+  for (const part of page.querySelectorAll('h1, h2, h3, p, b, em, button')) {
+    // Words for screen readers only lie in a box of one pixel.
+    if (part.clientWidth < 2) continue
+    if (getComputedStyle(part).overflowX !== 'visible' && part.scrollWidth > part.clientWidth + 1) found.push(part.innerText)
+  }
+  return found
+}
+
+async function open(page, small) {
+  await (small ? choice(page) : panel(page, 'plan'))
+  await settled(page)
+  const button = page.locator(door(small))
+  await (small ? button.tap() : button.press('Enter'))
+  await table(page).waitFor()
+  assert.equal(asked(page), 'cards')
+  await focused(page, '#card-page-title')
+  await settled(page)
+}
+
+async function leave(page, small) {
+  const back = table(page).locator('.sheet-close').first()
+  await (small ? back.tap() : back.press('Enter'))
+  await table(page).waitFor({ state: 'hidden' })
+  await focused(page, door(small))
+}
+
+/** Drags as a hand does, in steps. A finger needs the protocol, because Playwright's touchscreen only taps.
+ * With `held`, the finger first rests until the card lifts, then starts along the hand, where it would scroll otherwise. */
+async function drag(page, small, from, to, held = false) {
+  await from.scrollIntoViewIfNeeded()
+  const [start, end] = [await middle(from), await middle(to)]
+  const first = held ? [start[0] + (start[0] > 180 ? -70 : 70), start[1]] : start
+  const line = (a, b) => Array.from({ length: 8 }, (_, i) => a.map((at, axis) => at + (b[axis] - at) * (i + 1) / 8))
+  const steps = held ? [...line(start, first), ...line(first, end)] : line(start, end)
+  if (small) {
+    const client = await page.context().newCDPSession(page)
+    const finger = (type, place) => client.send('Input.dispatchTouchEvent', { type, touchPoints: place ? [{ x: place[0], y: place[1] }] : [] })
+    await finger('touchStart', start)
+    if (held) await page.locator('.card-page > .ghost').waitFor()
+    for (const place of steps) await finger('touchMove', place)
+    await finger('touchEnd')
+    await client.detach()
+  } else {
+    await page.mouse.move(...start)
+    await page.mouse.down()
+    for (const place of steps) await page.mouse.move(...place)
+    await page.mouse.up()
+  }
+}
+
+// Her cards open under the finger that asked for them. The second tap of a double tap must take none.
+async function secondTap(page, run) {
+  await choice(page)
+  await settled(page)
+  // A small screen has to scroll to her cards.
+  await page.locator(door(true)).scrollIntoViewIfNeeded()
+  const place = await middle(page.locator(door(true)))
+  await page.touchscreen.tap(...place)
+  await wait(200)
+  await page.touchscreen.tap(...place)
+  await wait(300)
+  run.cardTaps = [asked(page), await slots(page), await table(page).locator('[aria-pressed=true].face, .picked, .sheet').count()]
+  assert.deepEqual(run.cardTaps, ['cards', [null, null, null], 0], 'The second tap took a card')
+  await settled(page)
+  await leave(page, true)
+}
+
+/** Puts two cards in the slots for the next level, with a mouse and the keyboard on a large screen and with a finger on a
+ * phone. The third slot stays empty. The next training must get exactly these. */
+async function chooseCards(page, run, picture) {
+  const { fr } = run, small = await compact(page), root = table(page), viewport = page.viewportSize()
+  const card = id => root.locator(`[data-card=${id}] .face`), slot = i => root.locator(`[data-slot="${i}"]`)
+  const face = i => slot(i).locator(':scope > button').first()
+  const hold = async expected => {
+    await page.waitForFunction(all => JSON.stringify([...document.querySelectorAll('.card-page [data-slot]')].map(slot => slot.dataset.ref || null)) === all, JSON.stringify(expected))
+  }
+  if (small) await secondTap(page, run)
+  await open(page, small)
+  await page.getByRole('dialog', { name: fr ? 'Les cartes de Pip' : 'Pip’s cards', exact: true }).waitFor()
+  assert.deepEqual(await slots(page), [null, null, null])
+  assert.equal(await root.locator('[data-card]').count(), 11)
+  assert.equal(await root.locator('[data-card] :disabled').count(), 0, 'Every card is open from the start')
+
+  await drag(page, small, card('middle'), slot(1))
+  await hold([null, 'middle', null])
+  if (small) {
+    await card('up').tap()
+    await face(0).tap()
+  } else {
+    // Enter picks a card up and shows the slots. The next one lays it down.
+    await card('up').press('Enter')
+    await focused(page, '.card-page [data-slot="0"] > button')
+    await page.keyboard.press('Enter')
+  }
+  await hold(['up-', 'middle', null])
+  const more = slot(0).locator('[data-side="up+"]')
+  await (small ? more.tap() : more.press('Enter'))
+  await hold(['up+', 'middle', null])
+
+  // A third one goes in and comes out again. No slot has to be filled.
+  if (small) {
+    await face(2).tap()
+    await card('distance').tap()
+  } else await drag(page, small, card('distance'), slot(2))
+  await hold(['up+', 'middle', 'distance'])
+  const out = slot(2).locator('.cut')
+  await (small ? out.tap() : out.press('Enter'))
+  await hold(['up+', 'middle', null])
+
+  if (small) {
+    // A card that was held until it lifts follows the finger along the hand too. The hand must not scroll it away.
+    await drag(page, small, card('distance'), slot(2), true)
+    await hold(['up+', 'middle', 'distance'])
+    await out.tap()
+    await hold(['up+', 'middle', null])
+  }
+
+  // What a card does lies over the page. Escape closes only that, back onto its "?".
+  await settled(page)
+  await slot(1).locator('.ask').press('Enter')
+  const help = page.locator('.sheet:visible')
+  await help.getByRole('heading', { name: fr ? 'Bien au milieu' : 'Through the middle', exact: true }).waitFor()
+  assert(await help.evaluate(sheet => sheet.contains(document.activeElement)), 'The keyboard stayed under the help')
+  await settled(page)
+  await help.locator('summary').press('Enter')
+  assert.match(await help.locator('table').innerText(), /×0[\s\S]*×1/)
+  await page.keyboard.press('Escape')
+  await help.waitFor({ state: 'hidden' })
+  await focused(page, '.card-page [data-slot="1"] .ask')
+
+  await nothingLost(page, run, 'her cards')
+  if (run.fr) assert.equal(await root.evaluate(el => el.getAnimations({ subtree: true }).length), 0, 'Something moves although motion is reduced')
+  await picture('cards')
+  const sizes = small ? [[320, 568], [568, 320]] : [[1024, 640]]
+  for (const [width, height] of sizes) {
+    await resize(page, { width, height })
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
+    assert.deepEqual(await page.evaluate(cut), [], `Cut on her cards at ${width} × ${height}`)
+  }
+  await resize(page, viewport)
+  await leave(page, small)
+  assert.match(await page.getByTestId('card-count').filter({ visible: true }).innerText(), fr ? /^Récompenses habituelles \+ 2 cartes\.$/ : /^Usual rewards \+ 2 cards\.$/)
+  await panel(page, 'plan')
+  assert.deepEqual(await page.locator('.scale li:has(.origin[data-by=card]) .effect').allInnerTexts(), fr ? ['Bonus ×1', 'Bonus ×1'] : ['Reward ×1', 'Reward ×1'])
+}
+
+/** Gives her one card with the keyboard, on a large screen. */
+export async function giveCard(page, id) {
+  await open(page, false)
+  await table(page).locator(`[data-card=${id}] .face`).press('Enter')
+  await focused(page, '.card-page [data-slot] > button')
+  await page.keyboard.press('Enter')
+  await table(page).locator(`[data-ref^=${id}]`).waitFor()
+  await leave(page, false)
+}
+
+/** The worker gets the cards as multipliers only. */
+function checkCards({ plan }) {
+  assert.deepEqual(plan.extras, { centre: 1, up: 1 })
+  assert(Object.values(plan.weights).every(value => value === 1), 'A card moved more than its own sliders')
+}
+
+/** After the level the player sees what changed, measured in 16 new caves. Every number on the page belongs to this bot. */
+async function whatChanged(page, run, picture) {
+  const { fr } = run, small = await compact(page), root = table(page)
+  await deck(page)
+  await settled(page)
+  const button = page.locator('#open-changed'), result = root.getByTestId('changed')
+  await (small ? button.tap() : button.press('Enter'))
+  await page.getByRole('dialog', { name: fr ? 'Ce qui a changé' : 'What changed', exact: true }).waitFor()
+  // One worker flies the caves, then it is gone.
+  run.lessonWorkers = (run.lessonWorkers ?? 0) + 1
+  await result.and(page.locator('[data-state=ready]')).waitFor({ timeout: 60_000 })
+  assert.equal(running(page).length, 0)
+  const told = run.whatChanged = await result.evaluate(el => ({
+    finished: [...el.querySelectorAll('.main .dots')].map(dots => dots.querySelectorAll('.on').length),
+    counts: [...el.querySelectorAll('.main .dots + b')].map(count => count.innerText),
+    cards: [...el.querySelectorAll('[data-told]')].map(({ dataset, innerText }) => ({ card: dataset.told, clear: dataset.clear === 'true', text: innerText })),
+    text: el.innerText,
+  }))
+  assert.deepEqual(told.counts, told.finished.map(count => fr ? count + ' sur 16' : count + ' of 16'))
+  assert.deepEqual(told.cards.map(({ card }) => card), ['up+', 'middle'])
+  assert.doesNotMatch(told.text, /NaN|undefined|Infinity|because|parce que|grâce/i)
+  for (const { clear, text } of told.cards) {
+    const agreed = Number(/(\d+) (?:of|grottes sur) 16/.exec(text)?.[1] ?? 0)
+    if (clear) assert(agreed >= 12, 'Called clear without 12 of 16 caves: ' + text)
+    else assert.match(text, fr ? /Aucun changement|Pas de changement net|Rien à (?:mesurer|comparer)/ : /No (?:clear )?change|nothing here|Nothing to compare/, text)
+  }
+  await nothingLost(page, run, 'what changed')
+  await picture('what-changed')
+  assert.deepEqual(await page.evaluate(cut), [])
+  // Escape leads back to the cave, onto the button.
+  await settled(page)
+  await page.keyboard.press('Escape')
+  await root.waitFor({ state: 'hidden' })
+  await focused(page, '#open-changed')
+}
+
+/** A new bot gets two cards, trains for three short generations with them, and sees what changed. */
+export async function rewardCards(page, run, picture) {
+  const { fr } = run, small = await compact(page)
+  await panel(page, 'plan')
+  for (const [name, value] of fr ? [['Pilotes par génération', '32'], ['Générations', '3']] : [['Pilots per generation', '32'], ['Generations', '3']]) {
+    await page.getByRole('spinbutton', { name, exact: true }).fill(value)
+  }
+  await page.keyboard.press('Tab')
+  await chooseCards(page, run, picture)
+  if (small) {
+    await choice(page)
+    await settled(page)
+    await page.getByTestId('choice-train').tap()
+  } else {
+    await deck(page)
+    await page.getByTestId('training-action').press('Enter')
+  }
+  await page.locator('[data-testid=dock][data-phase=done][data-generation="3"]').waitFor({ timeout: 60_000 })
+  await page.locator('[data-testid=bot-status][data-state=saved]').waitFor({ state: 'attached' })
+  checkCards(await page.evaluate(() => window.journeyRoute))
+  await whatChanged(page, run, picture)
+}

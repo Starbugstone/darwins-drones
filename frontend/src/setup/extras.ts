@@ -30,9 +30,12 @@ export const extraPoints: Record<Extra, Points> = {
 /** Seconds that a flight may take. A cave made of rooms has its own time, within a tenth of this. */
 const seconds = { usual: 18, single: 10, screen: 9, room: 11 }
 
+type Course = { screens?: number, rooms?: number }
+
+/** The longest flight in seconds. For a cave made of rooms, say "about". */
+export const flightSeconds = (route?: Course) =>
+  route?.rooms ? seconds.room * route.rooms : route?.screens ? seconds.screen * route.screens : seconds.single
+
 /** Longer flights spread the points per second, change or hop, so a whole flight weighs the same.
  * For a cave made of rooms, say "about". */
-export function spread(route?: { screens?: number, rooms?: number }): number {
-  if (route?.rooms) return seconds.usual / (seconds.room * route.rooms)
-  return seconds.usual / (route?.screens ? seconds.screen * route.screens : seconds.single)
-}
+export const spread = (route?: Course) => seconds.usual / flightSeconds(route)

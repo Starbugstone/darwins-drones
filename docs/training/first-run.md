@@ -31,11 +31,11 @@ Select your bot's name in the header for its own pages: **Workshop**, **Brain**,
 
 A phone shows the cave, the timeline, and what you can do next. The rest is one tap away. A small window on a computer looks the same.
 
-On a first visit, Pip waves above the training course and one button, **Teach Pip to fly**. It starts training at once. To choose a cave and a goal first, select **Change** beside the course.
+On a first visit, Pip waves above the training course and one button, **Teach Pip to fly**. It starts training at once. To choose a cave or cards first, select **Change** beside the course.
 
 | Where to tap | What you find there |
 | --- | --- |
-| **Plan** | Between levels, a [simple choice](#choose-a-cave-and-a-goal-on-a-phone) with the full plan behind it. During a level, the plan in use and **Training pace** |
+| **Plan** | Between levels, a [simple choice](#choose-a-cave-and-cards-on-a-phone) with the full plan behind it. During a level, the plan in use and **Training pace** |
 | **Results** | Finish rates with their counts, **Run details**, and the way to **Record** |
 | **Brain** | Your bot's network |
 | **Flight options**, the sliders beside the timeline | **Group** and **Compare**, the camera, **Playback speed**, **Visible pilots**, **Trails**, **Sensors**, **Animated effects**, and which recording you are watching |
@@ -45,13 +45,13 @@ On a first visit, Pip waves above the training course and one button, **Teach Pi
 
 **Plan**, **Results**, and **Brain** appear when training starts. When a step in this guide says to open **Bot**, open **Menu** and select **Your bot**.
 
-These details open in a sheet over the cave. Training and the flight go on behind it. To close it, use the cross, tap outside it, press Escape, or go back. A second tap in the same place counts only after half a second, so a double tap on **Plan** can't change your goal or rewards.
+These details open in a sheet over the cave. Training and the flight go on behind it. To close it, use the cross, tap outside it, press Escape, or go back. A second tap in the same place counts only after half a second, so a double tap on **Plan** can't change your cards or rewards.
 
 A phone follows Pip up close from the start, unless **Reduced motion** is on. **Whole cave** shows the full route.
 
 In **Compare**, the two results are under the timeline. A narrow screen calls the pilots by the short names in the cave, such as **First** and **Latest**. If a small arrow shows above the buttons, there is more under them. Scroll to see it.
 
-### Choose a cave and a goal on a phone
+### Choose a cave and cards on a phone
 
 Between levels, **Plan** and **Next level** ask the same questions. Each answer sets values that are also in the full plan, so you can switch between the two at any time.
 
@@ -59,11 +59,32 @@ Between levels, **Plan** and **Next level** ask the same questions. Each answer 
 | --- | --- |
 | **Where?**, or **Where next?** for a trained bot | The [training course](levels.md): **First flight**, **Open chamber**, **Gentle turns**, **Fully random**, or [**Vertical caves**](levels.md#climb-through-vertical-caves) |
 | **How many screens long?**, or **How many rooms?** in vertical caves, for a trained bot | The [length](levels.md#choose-the-length). A lock marks each length that needs more generations. For a **Custom** cave this question is missing, because fewer screens would cut what you made. Change its length in the full plan. |
-| **What matters most?** | The [reward preset](evolution.md#what-a-reward-preset-changes). The line below the goals says what it changed. |
+| **Pip’s cards**, or **Your cards** for a bot with another name | What earns and costs points. The three slots open [the card page](#give-pip-cards). |
 
-**Full plan: every setting** opens the rest: **Wide bend**, **Custom**, the budget, the seed, each reward, and **Training pace**. The arrow at the top leads back. If you picked a cave or rewards that have no card, no card is marked. A line above the cards says what they would replace, and it stays in sight while you scroll past them.
+**Full plan: every setting** opens the rest: **Wide bend**, **Custom**, the budget, the seed, each reward, and **Training pace**. The arrow at the top leads back. If you picked a cave that has no picture, no picture is marked. A line above the pictures says what they would replace, and it stays in sight while you scroll past them.
 
 Read the warning above **Train** before you select it. It says what the next level replaces. On a first visit there's nothing to replace, and the button reads **Teach Pip to fly**.
+
+### Give Pip cards
+
+Cards change what earns and costs points in training, so they shape what the pilots learn. Every card is open from the start. There are always three slots, and you can leave any of them empty. Without a card she trains with the usual rewards.
+
+1. In **Plan**, select the three slots. On a phone they are in the simple choice, and on a computer in the plan itself.
+2. Drag a card into a slot. You can also tap the card and then the slot, or the other way round. With a keyboard, move to a card with the arrow keys, press Enter, choose a slot and press Enter again. Escape puts the card back.
+3. Some cards have two sides, such as **More** and **Less** for a jet. Choose one on the card.
+4. Select **?** on a card to read what counts, what Pip could learn and how she could cheat. **For nerds: the exact points** lists the sliders that the card moves.
+5. If two cards pull apart, the page says so. You can still use both.
+6. To take a card out, use its cross, drag it out of the slot, or press Delete.
+
+Each card moves one or more of the sliders under **Tune rewards**, and [the steps of all cards add up](evolution.md#what-a-card-changes). If you move a slider yourself, your value counts and the plan marks it **set by you**. **Back to** gives one slider back to the cards, and **Undo all my changes** gives back all of them.
+
+After a level, select **What changed**. Your bot from before this level and your bot as it is now fly the same 16 new caves, and the page shows both side by side. After its first level, a bot is compared with its first champion. It reports a change only if at least 12 of the 16 caves agree. Training changes a bot even without cards, so the page never says that a card caused it.
+
+Every card changed how trained bots flew in a [test](evolution.md#how-the-cards-were-tested). None of them made bots finish more often. **Through the middle**, **Be quick**, **Lazy day**, **Little dance** and the **More** side of **Right jet** and **Down jet** work best on a course that your bot already knows. On **First flight**, **Through the middle** does nothing, because the gates are as high as the cave.
+
+If you chose a goal such as **Pass every gate** before the cards came, your bot keeps its rewards. The plan shows them as **set by you**.
+
+Cards shape training only. They don't change the official score of the [monthly challenge](../monthly-championship.md).
 
 ## Start in Open chamber
 
@@ -73,7 +94,7 @@ These steps are for a new bot. Open **Training**, then **Bot**. If you see **New
 
 1. Under **New bot**, enter `Nova` in **Bot name**. Check that **Lifetime generations** reads 0.
 2. Open **Plan** and find **Training course**. On a phone, select **Change**, then **Full plan: every setting**. Choose **Open chamber**, marked **Start here**. Leave the length at two screens.
-3. Choose **Balanced** under **Reward preset**. Select **Default · 256 × 10** for a [training budget](levels.md#set-the-training-budget) of 256 pilots per generation and ten generations.
+3. Leave the three card slots empty, so that the usual rewards count. Select **Default · 256 × 10** for a [training budget](levels.md#set-the-training-budget) of 256 pilots per generation and ten generations.
 4. In **Group**, set **Visible pilots** to 12. Choose **Eco** under **Pace** in the bottom bar to give yourself time to pause. On a phone, both are in the full plan until the first flight.
 5. Select **Start training**, or **Teach Nova to fly** on a phone. At the end of generation 1, look for **Recorded flight · Gen 1** and **12 fresh**. The recording shows 12 pilots on the first of three training caves.
 6. If you see **Includes this bot’s first-ever pilot**, set **Visible pilots** to 1 to watch that pilot alone. If **Reduced motion** paused the recording, select **Play flight**. **Show latest group** skips to the newest recording.
@@ -141,14 +162,14 @@ These tests and validation do not affect pilot selection. If neither champion fi
 
 ## Try a negative reward multiplier
 
-After training ends, change [how the game scores flight time](evolution.md#what-a-reward-preset-changes) for Nova's next level.
+After training ends, change [how the game scores flight time](evolution.md#what-a-card-changes) for Nova's next level.
 
-1. In **Plan**, open **Tune rewards**. On a phone, it's in the full plan. Find **Elapsed time**. With **Balanced**, the value is `1` and the label reads **Penalty**.
+1. In **Plan**, open **Tune rewards**. On a phone, it's in the full plan. Open **Speed and distance** and find **Elapsed time**. Without a card, the value is `1` and the label reads **Penalty**.
 2. Replace `1` with `-0.5` or `-0,5`. If your keypad lacks a minus key, enter `0.5` and tap **±**. Press Enter or leave the field. English displays `-0.5` and French displays `-0,5`.
 3. Look for **Reward** and the warning that pilots may learn to wait. Each second of average flight time now earns 0.25 points.
-4. Use the up and down arrow keys to adjust the value in tenths between `-3` and `3`. Return to `-0.5` for the next level or choose **Restore preset · Balanced** to reset all multipliers.
+4. Use the up and down arrow keys to adjust the value in tenths. **Elapsed time** goes from `-3` to `10`, every other slider from `-3` to `3`. Return to `-0.5` for the next level, or choose **Undo all my changes** to go back to what the cards make.
 
-You can start training with a reward warning. For example, opposite signs for **New best progress** and **First pass of each checkpoint** trigger a warning even with **Finish** set to `0`.
+You can start training with a reward warning. For example, opposite signs for **New best progress** and **First pass of each checkpoint** trigger a warning even with **Finish** set to `0`. Another hint appears when the costs of one flight can add up to more than the whole way and the finish earn, because pilots may then learn to crash early. Cards alone never bring it up.
 
 An invalid value such as `-0.55` blocks a new run. Select **Fix reward values before starting** to focus the first invalid field. Correct each entry until **Check values** disappears.
 
@@ -199,13 +220,14 @@ Use these labels when you select **FR**.
 | **Open the full record** | **Ouvrir le bilan complet** |
 | **Compare winners**, **Short-term memory** | **Comparer les vainqueurs**, **Mémoire à court terme** |
 | **Open chamber**, **Start here**, **Default** | **Salle ouverte**, **Débuter ici**, **Par défaut** |
-| **First flight**, **Reward preset**, **Balanced** | **Premier vol**, **Profil de récompenses**, **Équilibre** |
+| **First flight**, **Pip’s cards**, **Your cards** | **Premier vol**, **Les cartes de Pip**, **Vos cartes** |
 | **Visible pilots**, **Training pace**, **Pace**, **Eco** | **Pilotes visibles**, **Rythme d’entraînement**, **Rythme**, **Éco** |
 | **1 unchanged**, **10 mutated**, **1 fresh** | **1 inchangé**, **10 mutés**, **1 nouveau** |
 | **Start training**, **Pause training**, **Resume** | **Démarrer**, **Pause**, **Reprendre** |
 | **Teach Pip to fly**, **Change** | **Entraînez Pip**, **Modifier** |
 | **Where?**, **Where next?** | **Où ?**, **Où aller ensuite ?** |
-| **How many screens long?**, **What matters most?** | **Combien d’écrans ?**, **Qu’est-ce qui compte le plus ?** |
+| **How many screens long?**, **What changed** | **Combien d’écrans ?**, **Ce qui a changé** |
+| **More**, **Less**, **For nerds: the exact points** | **Plus**, **Moins**, **Pour les curieux : les points exacts** |
 | **Train**, **Full plan: every setting** | **Entraîner**, **Plan complet : tous les réglages** |
 | **Stop**, **Training stopped** | **Arrêter**, **Entraînement arrêté** |
 | **Saved here**, **Resume this level** | **Enregistré ici**, **Reprendre ce niveau** |
@@ -238,13 +260,13 @@ Use these labels when you select **FR**.
 | **Whole cave**, **Follow**, **Sensors** | **Toute la grotte**, **Suivre**, **Capteurs** |
 | **Flight options**, **One screen at a time** | **Options du vol**, **Un écran à la fois** |
 | **Replay memory**, **Score breakdown** | **Mémoire en rediffusion**, **Détail du score** |
-| **Tune rewards**, **Elapsed time**, **Flight time** | **Régler les récompenses**, **Temps écoulé**, **Durée du vol** |
+| **Tune rewards**, **Speed and distance**, **Elapsed time**, **Flight time** | **Régler les récompenses**, **Vitesse et distance**, **Temps écoulé**, **Durée du vol** |
 | **New best progress**, **First pass of each checkpoint**, **Finish** | **Record de progression**, **Premier passage à chaque point de contrôle**, **Arrivée** |
 | **Change sign for Elapsed time** | **Changer le signe de Temps écoulé** |
 | **Penalty**, **Reward**, **Check values** | **Malus**, **Bonus**, **Valeurs à vérifier** |
 | **Fix the bot’s name** | **Corriger le nom du bot** |
 | **Fix reward values before starting** | **Corriger les récompenses avant de démarrer** |
-| **Restore preset · Balanced** | **Rétablir le profil · Équilibre** |
+| **set by you**, **Back to**, **Undo all my changes** | **réglé par vous**, **Revenir à**, **Annuler mes modifications** |
 | **Latest validation**, **Starting population** | **Dernière validation**, **Population de départ** |
 | **Beret**, **Apply look**, **Save look** | **Béret**, **Appliquer**, **Enregistrer** |
 | **Put this look on Nova**, **Look worn by Nova** | **Mettre ce style sur Nova**, **Style porté par Nova** |

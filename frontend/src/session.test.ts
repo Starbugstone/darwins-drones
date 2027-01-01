@@ -603,7 +603,7 @@ it('labels the training and replay cave seeds separately from the plan seed', as
   for (const phase of ['done', 'cancelled', 'failed'] as const) for (const lang of ['en', 'fr'] as const) {
     session.phase = phase
     const report = await renderToString(h(RunControls, { config, lang, comparing: false }))
-    expect(report.match(/<div class="report".*?<\/div>/s)![0]).toContain(labels[lang])
+    expect(report.match(/<div class="report".*?<div class="actions"/s)![0]).toContain(labels[lang])
     expect(report).not.toContain('872191819')
     const cards = await renderToString(h(Results, { comparison, generation: 1, lang }))
     expect(cards).toContain(lang === 'en' ? '#1 (cave seed)' : '#1 (graine de la grotte)')

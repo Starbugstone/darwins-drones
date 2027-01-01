@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { deck, panel as openPanel, settled } from './deck.mjs'
+import { deck, openPart, panel as openPanel, settled } from './deck.mjs'
 import { running } from './workers.mjs'
 
 export const testRewards = run => run.id === 'desktop' || run.id === 'mobile'
@@ -43,17 +43,18 @@ export async function elapsedEditor(page, run) {
   await openPanel(page, 'plan')
   const { fr } = run
   const setup = page.locator('.setup')
-  const panel = setup.locator('details').filter({ hasText: fr ? 'Régler les récompenses' : 'Tune rewards' })
-  const toggle = panel.locator('summary')
+  const panel = setup.locator('details.tune')
+  const toggle = panel.locator(':scope > summary')
   await toggle.press('Enter')
+  assert.match(await toggle.innerText(), fr ? /^Régler les récompenses/ : /^Tune rewards/)
+  await openPart(panel, 'speed')
   const label = { name: fr ? 'Temps écoulé' : 'Elapsed time', exact: true }
   const field = panel.getByRole('spinbutton', label)
   const slider = panel.getByRole('slider', label)
   const step = verb => panel.getByRole('button', { name: verb + ' ' + label.name, exact: true })
   const increase = step(fr ? 'Augmenter' : 'Increase')
   const decrease = step(fr ? 'Diminuer' : 'Decrease')
-  const balanced = fr ? 'Équilibre' : 'Balanced'
-  const reset = panel.getByRole('button', { name: fr ? /^Rétablir le profil · / : /^Restore preset · / })
+  const reset = panel.getByRole('button', { name: fr ? 'Annuler mes modifications' : 'Undo all my changes', exact: true })
   const primary = page.getByTestId('training-action')
   run.rewardEdits ??= []
 
@@ -102,8 +103,8 @@ export async function elapsedEditor(page, run) {
     assert.equal(edit.display, text, 'Invalid draft changed on ' + commit)
     assert.equal(edit.invalid, 'true', text)
     assert(!edit.valid && edit.blocked, 'Training must be blocked by ' + JSON.stringify(text))
-    const message = fr ? 'Entrez une valeur de −3 à 3 par pas de 0,1. Utilisez une seule virgule ou un seul point.'
-      : 'Enter −3 to 3 in steps of 0.1. Use one decimal point or comma.'
+    const message = fr ? 'Entrez une valeur de −3 à 10 par pas de 0,1. Utilisez une seule virgule ou un seul point.'
+      : 'Enter −3 to 10 in steps of 0.1. Use one decimal point or comma.'
     assert.equal(edit.error, message)
     assert.equal(edit.validation, message)
     assert(await increase.isDisabled() && await decrease.isDisabled())
@@ -151,7 +152,7 @@ export async function elapsedEditor(page, run) {
     },
     async restore() {
       await reset.press('Enter')
-      await record('Restore preset', 1)
+      await record('Undo all my changes', 1)
     },
     async courseWarning() {
       const reward = name => panel.getByRole('spinbutton', { name, exact: true })
@@ -162,6 +163,7 @@ export async function elapsedEditor(page, run) {
       const warning = fr
         ? 'Certains objectifs du parcours rapportent des points, d’autres en retirent. Vérifiez les signes pour la progression, les points de contrôle et l’arrivée.'
         : 'Some course goals add points while others deduct them. Check the signs for progress, checkpoints and the finish.'
+      await openPart(panel, 'gates')
       await finish.fill('0')
       await finish.press('Tab')
       run.courseWarnings = []
@@ -192,10 +194,8 @@ export async function elapsedEditor(page, run) {
       await slider.press('ArrowRight')
       await record('Correct with slider', 1.1)
       await invalid('', 'type')
-      for (const [name, expected] of [[fr ? 'Vitesse' : 'Speed', 2], [balanced, 1]]) {
-        await setup.getByRole('radio', { name, exact: true }).check()
-        await record(name, expected, { preset: true })
-      }
+      await panel.getByTestId('reward-undo-time').press('Enter')
+      await record('Undo this change', 1)
     },
   }
 }
@@ -221,6 +221,6 @@ export function checkRewardFields(run) {
     const effect = expected < 0 ? (run.fr ? 'Bonus' : 'Reward') : (run.fr ? 'Malus' : 'Penalty')
     assert.equal(edit.effect, effect, action)
     assert.equal(edit.warning, expected < 0 ? warning : '', action)
-    assert.equal(edit.canReset, !edit.preset && expected !== 1, action)
+    assert.equal(edit.canReset, expected !== 1, action)
   }
 }

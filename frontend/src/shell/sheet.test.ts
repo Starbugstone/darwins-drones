@@ -19,8 +19,9 @@ const browser = vi.hoisted(() => {
 class Part {
   isConnected = true
   hidden = false
+  inert = false
   constructor(readonly name: string, readonly inSheet = false) {}
-  closest() { return this.inSheet ? this : null }
+  closest(selector: string) { return (selector === '[inert]' ? this.inert : this.inSheet) ? this : null }
   focus() { if (!this.hidden && this.isConnected) page.activeElement = this }
 }
 const body = new Part('body')
@@ -31,7 +32,7 @@ const page = {
   /** The buttons of the calm screen and under the simple choice, as [left, top, right, bottom]. */
   covered: [] as number[][],
   querySelectorAll: (selector: string) => {
-    expect(selector).toBe(':is(.dock, .sheet-foot) :is(a, button), #open-flight')
+    expect(selector).toBe(':is(.dock, .sheet-foot, .page-foot) :is(a, button), #open-flight')
     return page.covered.map(([left, top, right, bottom]) => ({ getBoundingClientRect: () => ({ left, top, right, bottom }) }))
   },
 }
@@ -60,6 +61,23 @@ it('moves the focus into the sheet and back to its button', async () => {
   await plan.set(false)
   expect(page.activeElement).toBe(page.buttons['open-plan'])
   plan.scope.stop()
+})
+
+it('takes the focus from a page that it covers, and gives it back to the button that opened the page', async () => {
+  const cards = sheet('open-plan'), about = sheet('title of open-plan'), ask = new Part('?', true)
+  page.buttons['open-plan'].focus()
+  await cards.set(true)
+  ask.focus()
+  // The page under the explanation is out of reach now. Its button can still have the focus for a moment.
+  ask.inert = true
+  await about.set(true)
+  expect(page.activeElement).toBe(about.title)
+  ask.inert = false
+  await about.set(false)
+  ask.focus()
+  await cards.set(false)
+  expect(page.activeElement).toBe(page.buttons['open-plan'])
+  for (const { scope } of [cards, about]) scope.stop()
 })
 
 it('still gives the focus back after a tablet was turned with a sheet open', async () => {
@@ -268,7 +286,7 @@ it('blinks when Train is pressed too early, and nothing else does', async () => 
   clock.pass(settling)
   press('click', 'train')
   expect(blinks).toHaveBeenCalledOnce()
-  expect(readFileSync('src/components/ChoiceSheet.vue', 'utf8')).toContain('class="train"')
+  expect(readFileSync('src/components/StartLevel.vue', 'utf8')).toContain('class="train"')
   close()
 })
 

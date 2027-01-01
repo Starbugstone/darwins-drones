@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { nextTick, ref } from 'vue'
-import { defaultConfig } from '../types'
-import { applyPreset, budgets, effect, isEdited, multiplier, presets, readNumber, terms, warnings } from './config'
+import { ownRewards } from '../cards/plan'
+import { defaultConfig, type Weights } from '../types'
+import { applyPreset, budgets, effect, extras, multiplier, presets, readNumber, rewards, stepMultiplier, terms, usual, valueOf, warnings as check, withValues } from './config'
 import { parseBudget, useSetupDrafts } from './setupDrafts'
+
+const warnings = (weights: Weights) => check({ weights })
 
 describe('training setup', () => {
   it('keeps new levels blocked until the typed seed is applied or reverted', async () => {
@@ -70,7 +73,7 @@ describe('training setup', () => {
     expect(editor.pendingSetup.value).toBeUndefined()
   })
 
-  it('starts on the balanced baseline and leaves other choices intact when switching presets', () => {
+  it('starts on the usual rewards and leaves other choices intact with each goal of earlier games', () => {
     const initial = defaultConfig()
     expect(initial.population).toBe(256)
     expect(initial.generations).toBe(10)
@@ -82,43 +85,56 @@ describe('training setup', () => {
       const result = applyPreset(trial, preset)
       expect(result).toEqual({ ...trial, preset, weights: result.weights })
       expect(warnings(result.weights)).toEqual([])
-      expect(isEdited(result)).toBe(false)
       for (const key of terms) {
         const value = result.weights[key]
-        expect(readNumber(value, multiplier, false)).toBe(value)
+        expect(readNumber(value, multiplier(key), false)).toBe(value)
       }
     }
   })
 
-  it('replaces edits only on preset selection or reset, without sharing weights', () => {
-    const initial = defaultConfig()
-    const speed = applyPreset(initial, 'speed')
-    expect(speed.weights).toEqual({ ...initial.weights, progress: 1.5, time: 2 })
-    speed.weights.finish = -1
-    expect(isEdited(speed)).toBe(true)
-    expect(applyPreset(speed, 'speed').weights.finish).toBe(1)
-    expect(applyPreset(speed, 'safety').weights).toEqual({
-      ...initial.weights, health: 2, damage: 2, loss: 1.5,
-    })
-    expect(applyPreset(speed, 'precision').weights).toEqual({
-      ...initial.weights, checkpoint: 2,
-    })
-    expect(applyPreset(speed, 'balanced')).toEqual(initial)
-    expect(speed.weights.finish).toBe(-1)
+  // The cards took their place. A saved plan can still hold them, and they name the closest one for a game without cards.
+  it('keeps the values that the goals of earlier games had', () => {
+    const { weights } = defaultConfig()
+    expect(presets.map(preset => applyPreset(defaultConfig(), preset).weights)).toEqual([
+      weights, { ...weights, progress: 1.5, time: 2 }, { ...weights, health: 2, damage: 2, loss: 1.5 }, { ...weights, checkpoint: 2 },
+    ])
+  })
+
+  it('leaves no trace of a reward for how she flies while it is off', () => {
+    const config = defaultConfig()
+    expect(config).not.toHaveProperty('extras')
+    for (const key of extras) {
+      expect([usual(key), valueOf(config, key)]).toEqual([0, 0])
+      const on = withValues(config, { [key]: -1.5, finish: 2 })
+      expect(on).toEqual({ ...config, weights: { ...config.weights, finish: 2 }, extras: { [key]: -1.5 } })
+      expect(valueOf(on, key)).toBe(-1.5)
+      expect(withValues(on, { [key]: 0, finish: 1 })).toEqual(config)
+      expect(withValues(on, { [key]: 0, finish: 1 })).not.toHaveProperty('extras')
+    }
+    expect(rewards).toEqual([...terms, ...extras])
+    // No card or slider offers it: bots haven't learned to turn back to a missed gate yet.
+    expect(rewards).not.toContain('miss')
+  })
+
+  it('lets only time go up to ten', () => {
+    for (const key of rewards) {
+      expect(multiplier(key)).toEqual({ min: -3, max: key === 'time' ? 10 : 3, step: .1 })
+      expect(stepMultiplier(key, 3, 1)).toBe(key === 'time' ? 3.1 : 3)
+    }
   })
 
   // Pip stopped turning with her four jets, so nothing can set this weight any more. Older plans still hold it.
-  it('leaves the old rotation weight alone without a warning or an edited preset', () => {
+  it('leaves the old rotation weight alone without a warning or a change by the player', () => {
     expect(terms).not.toContain('spin')
-    const old = applyPreset(defaultConfig(), 'precision')
+    const old = defaultConfig()
     old.weights.spin = 2
-    expect(isEdited(old)).toBe(false)
+    expect(ownRewards(old)).toEqual([])
     expect(warnings(old.weights)).toEqual([])
     expect(warnings({ finish: 0, progress: 0, checkpoint: 0, health: 0, time: 0, damage: 0, spin: 2, loss: 0 })).toEqual(['noScore'])
   })
 
   it('allows partial typing without publishing invalid values and corrects on blur', () => {
-    for (const bounds of [budgets.population, budgets.generations, multiplier]) {
+    for (const bounds of [budgets.population, budgets.generations, multiplier('finish'), multiplier('time')]) {
       const { min, max } = bounds
       expect(readNumber(min, bounds, false)).toBe(min)
       expect(readNumber(max, bounds, false)).toBe(max)
@@ -131,16 +147,17 @@ describe('training setup', () => {
     }
     expect(readNumber(17.5, budgets.population, false)).toBeUndefined()
     expect(readNumber(17.5, budgets.population, true)).toBe(18)
-    expect(readNumber(-0, multiplier, false)).toBeUndefined()
-    expect(readNumber(-0.5, multiplier, false)).toBe(-0.5)
-    expect(readNumber(-0.52, multiplier, true)).toBe(-0.5)
+    expect(readNumber(-0, multiplier('time'), false)).toBeUndefined()
+    expect(readNumber(-0.5, multiplier('time'), false)).toBe(-0.5)
+    expect(readNumber(-0.52, multiplier('time'), true)).toBe(-0.5)
   })
 
   it('describes the actual direction of signed rewards', () => {
-    for (const key of terms) {
-      const positive = ['finish', 'progress', 'checkpoint', 'health'].includes(key)
+    for (const key of rewards) {
+      const positive = ['finish', 'progress', 'checkpoint', 'health', 'centre', 'up', 'down', 'left', 'right', 'height', 'dance'].includes(key)
       expect(effect(key, 1)).toBe(positive ? 'reward' : 'penalty')
-      expect(effect(key, -1)).toBe(positive ? 'penalty' : 'reward')
+      // The lower half pays too.
+      expect(effect(key, -1)).toBe(positive && key !== 'height' ? 'penalty' : 'reward')
       expect(effect(key, 0)).toBe('off')
     }
   })
@@ -168,5 +185,7 @@ describe('training setup', () => {
     expect(warnings({ ...weights, damage: -1, health: 0 })).toEqual(['survival'])
     for (const key of terms) weights[key] = 0
     expect(warnings(weights)).toEqual(['noScore'])
+    // Any reward makes a score.
+    expect(check({ weights, extras: { dance: 1 } })).toEqual([])
   })
 })

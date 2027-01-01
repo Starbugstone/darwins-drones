@@ -36,8 +36,11 @@ import Portrait from './shell/Portrait.vue'
 import ResultsPanel from './shell/ResultsPanel.vue'
 import { completedScores, share } from './activity/measurements'
 import { labels } from './setup/labels'
-import { isEdited } from './setup/config'
 import { courseOf, routeLength } from './setup/course'
+import CardPage from './cards/CardPage.vue'
+import CardShapes from './cards/CardShapes.vue'
+import { cardName, cardsOf, ownRewards, placed } from './cards/plan'
+import { words as cardWords } from './cards/words'
 import { places, type Place } from './setup/places'
 import { panels, usePanel, type Panel } from './shell/panel'
 import { idleEscape } from './shell/escape'
@@ -75,9 +78,14 @@ const portraitAlt = computed(() => portraitLabel(look.value, props.lang))
 const showRays = ref(false)
 const showTrail = ref(true)
 const open = ref(true)
-const onScreen = ref(!document.hidden)
-function refreshVisibility() { onScreen.value = open.value && !document.hidden }
+const onScreen = ref(false)
+// One layout for this page and the top bar. Her cards cover the cave, and Pip needs the device's 3D for herself there.
+const compact = useCompact()
+const { panel, page, about, open: covered, over, clear, clearFor, show, hide } = usePanel(compact)
+function refreshVisibility() { onScreen.value = open.value && !page.value && !document.hidden }
+watch(page, refreshVisibility)
 document.addEventListener('visibilitychange', refreshVisibility)
+refreshVisibility()
 onBeforeUnmount(() => document.removeEventListener('visibilitychange', refreshVisibility))
 onActivated(() => {
   open.value = true
@@ -90,7 +98,7 @@ onDeactivated(() => {
 })
 
 // Phones, upright tablets and short windows get one calm screen. It starts beside Pip, and the details open over it.
-const compact = useCompact(), more = useMoreBelow()
+const more = useMoreBelow()
 const {
   comparing, comparison, sample, pending, latest, timeMs, secondaryTimeMs, duration, playing, speed, fps, toggle, seek, frozen, held,
   replayGeneration, earlierReplay, activitySnapshot, pendingReplayGeneration, loadLatestComparison, camera, timeline, endingAge,
@@ -158,7 +166,6 @@ const tags = computed(() => replayTags({
   inherited: session.origin > 0, earlierReplay: earlierReplay.value, replayGeneration: replayGeneration.value,
 }, copy[props.lang]))
 // The panel stands beside the cave on a large screen and opens as a sheet over it on a small one.
-const { panel, open: covered, overChoice, clear, clearFor, show, hide } = usePanel(compact)
 // Nothing can train until the player picks a bot or the saves can be read.
 const guest = useGuestView()
 const choosing = computed(() => guest.status === 'choose' || guest.status === 'blocked')
@@ -192,12 +199,27 @@ watch(() => compact.value && panel.value === 'choose' && !canAsk.value, async st
   // The choice goes while the buttons under it still take no focus. By now they do, and Try again is the way on.
   if (document.activeElement === document.body) controls.value?.focus()
 })
-// Closing the full plan leads back to the choice, onto the button that opened it.
+// Closing the full plan or her cards leads back to the sheet under it, onto the button that opened it.
 watch(panel, async (now, before) => {
-  if (now !== 'choose' || before !== 'plan') return
+  const id = now === 'choose' ? before === 'plan' ? 'open-full-plan' : before === 'cards' ? 'open-cards' : '' : now === 'plan' && before === 'cards' ? 'plan-cards' : now === 'cards' && before === 'plan' ? 'cards-plan' : ''
+  if (!id) return
   await nextTick()
-  document.getElementById('open-full-plan')?.focus({ preventScroll: true })
+  document.getElementById(id)?.focus({ preventScroll: true })
 })
+/** What the last training changed can only be measured once it has ended, with a bot that was saved. */
+const canCompare = computed(() => !session.active && !choosing.value && !session.incompatibleSave && !!session.memory.selected)
+/** A level that was stopped before its first save left nothing to compare. The save is still the one of the level before. */
+const compared = computed(() => canCompare.value && session.memory.selected!.total > 1 && session.memory.selected!.seed === session.seed)
+watch(() => page.value === 'cards' ? !canAsk.value : page.value === 'changed' && !canCompare.value, stale => { if (stale) void clear() }, { immediate: true })
+const openCards = () => over.value === 'cards' ? hide() : show('cards')
+/** The full plan at the rewards. The cards can lie over it already. */
+async function openRewards() {
+  if (panel.value === 'about' || page.value && about.value) await hide()
+  if (over.value === 'plan' || !compact.value) await hide()
+  if (panel.value !== 'plan') await show('plan')
+  await nextTick()
+  setup.value?.showRewards()
+}
 async function openPanel(next: Panel) {
   if (compact.value) return show(next === 'plan' && canAsk.value ? 'choose' : next)
   if (panel.value === next) return closePanel()
@@ -207,12 +229,14 @@ async function openPanel(next: Panel) {
 }
 // The panel has the details and the retry.
 async function openBot() {
+  if (page.value && !compact.value) await clear()
   await show('bot')
   await nextTick()
   botPanel.value?.showStatus()
 }
 // The place is free again, or the new bot's name isn't valid. Open the Bot panel on the name.
 async function nameBot() {
+  if (page.value && !compact.value) await clear()
   await show('bot')
   await nextTick()
   botPanel.value?.nameBot()
@@ -242,6 +266,7 @@ async function train() {
   controls.value?.focus()
 }
 async function fix(kind: 'setup' | 'rewards') {
+  if (page.value && !compact.value) await clear()
   await show('plan')
   await nextTick()
   if (kind === 'setup') setup.value?.focusPendingSetup()
@@ -256,13 +281,15 @@ const percent = computed(() => share(props.lang, 0))
 const sections = computed(() => sectionCount(comparison.value?.latest.tape ?? sample.value))
 const planned = computed(() => session.active && session.plan ? session.plan : config.value)
 const planText = computed(() => {
-  const words = labels[props.lang], plan = planned.value, course = courseOf(plan)
+  const words = labels[props.lang], plan = planned.value, course = courseOf(plan), own = ownRewards(plan).length
+  const names = placed(cardsOf(plan)).map(one => cardName(one, props.lang))
+  const rules = [names.join(', ') || !own && cardWords[props.lang].normal, own && cardWords[props.lang].byHand(own)].filter(Boolean).join(' · ')
   return {
     place: words.styles[course].name,
     course: words.styles[course].name + (plan.route ? ' · ' + routeLength(plan.route) + ' ' + (course === 'vertical' ? words.plan.rooms : words.plan).screens : ''),
-    goal: isEdited(plan) ? words.own : words.goals[plan.preset],
+    cards: rules,
     picture: places[course as Place] as string | undefined,
-    rules: words.presets[plan.preset].name + (isEdited(plan) ? ' (' + words.modified.toLowerCase() + ')' : '') + ' · ' + plan.population + ' × ' + plan.generations,
+    rules: rules + ' · ' + plan.population + ' × ' + plan.generations,
   }
 })
 const saved = computed(() => saveLabel(session, guest.status, props.lang))
@@ -327,6 +354,7 @@ const t = computed(() => props.lang === 'fr' ? {
 
 <template>
   <div class="flightdeck" :class="{ compact, 'goes-on': compact && more }" :data-panel="shownPanel">
+    <CardShapes />
     <section class="cave flight" :aria-label="t.cave" :inert="covered">
       <div v-if="comparison || (visible && (sample || session.active || !session.plan))" ref="scene" class="scene">
         <Stage v-if="onScreen" :key="use2d ? '2d' : 'auto'" :use2d :compact @renderer="emit('renderer', $event)"
@@ -404,12 +432,12 @@ const t = computed(() => props.lang === 'fr' ? {
     </section>
 
     <div v-if="compact && shownPanel" class="sheet-shade" aria-hidden="true" @mousedown.prevent @click="settled($event) && hide()" />
-    <aside v-show="shownPanel" id="deck-panel" ref="panelRoot" :class="compact ? 'sheet' : 'panel'" :role="compact ? 'dialog' : undefined" :tabindex="compact ? -1 : undefined"
+    <aside v-show="shownPanel" id="deck-panel" :inert="!!page" ref="panelRoot" :class="compact ? 'sheet' : 'panel'" :role="compact ? 'dialog' : undefined" :tabindex="compact ? -1 : undefined"
       :aria-label="compact ? undefined : t.panel" :aria-labelledby="compact ? 'panel-title' : undefined" v-bind="guard" @keydown.esc="idleEscape($event) && closePanel()">
       <div v-if="compact" class="sheet-head">
-        <button v-if="overChoice" type="button" class="sheet-close" :aria-label="t.back" :title="t.back" @click="hide"><Icon name="back" /></button>
+        <button v-if="over" type="button" class="sheet-close" :aria-label="t.back" :title="t.back" @click="hide"><Icon name="back" /></button>
         <h2 id="panel-title" ref="panelTitle" tabindex="-1">{{ shownPanel === 'plan' && !session.active ? t.fullPlan : shownPanel && t.tabs[shownPanel] }}</h2>
-        <button v-if="!overChoice" type="button" class="sheet-close" :aria-label="t.closePanel" :title="t.closePanel" @click="hide"><Icon name="close" /></button>
+        <button v-if="!over" type="button" class="sheet-close" :aria-label="t.closePanel" :title="t.closePanel" @click="hide"><Icon name="close" /></button>
       </div>
       <div v-else class="panel-head">
         <div class="tabs" role="tablist" :aria-label="t.panel" @keydown.right.prevent="moveTab(1)" @keydown.left.prevent="moveTab(-1)">
@@ -427,7 +455,7 @@ const t = computed(() => props.lang === 'fr' ? {
         <div v-show="shownPanel === 'plan'" id="panel-plan" :role="compact ? undefined : 'tabpanel'" :aria-labelledby="compact ? undefined : 'tab-plan'">
           <p v-if="session.active" class="locked">{{ t.locked }}</p>
           <Setup v-if="!session.active || session.plan?.route" :key="session.draftKey" ref="setup"
-            v-model="config" :lang :max-screens="session.maxScreens"
+            v-model="config" :lang :look :name="session.name" :max-screens="session.maxScreens" @cards="openCards"
             :disabled="controls?.starting || choosing || session.active || ['loading', 'failed'].includes(session.memory.status)" />
           <PaceControl v-if="!paceInDock" class="pace-row" :lang :pace="session.pace" @change="session.setPace" />
           <!-- The flight options hold this, but a small screen has no button for them before the first flight. -->
@@ -438,6 +466,7 @@ const t = computed(() => props.lang === 'fr' ? {
         <div v-show="shownPanel === 'results'" id="panel-results" :role="compact ? undefined : 'tabpanel'" :aria-labelledby="compact ? undefined : 'tab-results'">
           <ResultsPanel :snapshot="activitySnapshot" :history="session.history" :lang :inherited="session.origin > 0"
             :earlier-replay :replay-generation="replayGeneration">
+            <button v-if="compared" id="results-changed" type="button" class="news" aria-haspopup="dialog" @click="show('changed')">{{ cardWords[lang].result }}<Icon name="next" /></button>
             <Results v-if="comparison" :comparison :generation="replayGeneration" :inherited="session.origin > 0"
               :earlier-replay :pinned="!!pendingReplayGeneration" :lang />
             <template #next><AccountInvite place="results" :lang /></template>
@@ -486,9 +515,13 @@ const t = computed(() => props.lang === 'fr' ? {
       </FlightOptions>
     </Sheet>
 
-    <ChoiceSheet v-if="compact && setup" :open="asking" :config="setup.course" :lang :disabled="controls?.starting || choosing || ['loading', 'failed'].includes(session.memory.status)"
-      :pending-setup="setup.pendingSetup" :invalid-rewards="setup.invalidRewards" @place="setup.selectCourse" @goal="setup.selectPreset" @length="setup.selectLength"
-      @close="hide" @train="train" @plan="show('plan')" @open-bot="openBot" @fix-name="nameBot" @fix-setup="fix('setup')" @fix-rewards="fix('rewards')" />
+    <ChoiceSheet v-if="compact && setup" :open="asking" :config="setup.course" :lang :look :disabled="controls?.starting || choosing || ['loading', 'failed'].includes(session.memory.status)"
+      :pending-setup="setup.pendingSetup" :invalid-rewards="setup.invalidRewards" @place="setup.selectCourse" @length="setup.selectLength"
+      @close="hide" @train="train" @cards="show('cards')" @plan="show('plan')" @open-bot="openBot" @fix-name="nameBot" @fix-setup="fix('setup')" @fix-rewards="fix('rewards')" />
+
+    <CardPage v-if="setup" :page :about :config="setup.course" :lang :look :compact :reduced :use2d :disabled="controls?.starting || choosing || ['loading', 'failed'].includes(session.memory.status)"
+      :pending-setup="setup.pendingSetup" :invalid-rewards="setup.invalidRewards" @close="hide" @deal="setup.dealCards" @ask="show('about', $event)" @plan="openRewards" @cards="openCards"
+      @train="train" @open-bot="openBot" @fix-name="nameBot" @fix-setup="fix('setup')" @fix-rewards="fix('rewards')" />
 
     <RunControls ref="controls" :config="plan" :lang :comparing :compact :inert="covered" @compare="openComparison" @choose="show('choose')" @recover="recover"
       @fix-name="nameBot" :pending-setup="setup?.pendingSetup" @fix-setup="fix('setup')"
@@ -515,7 +548,7 @@ const t = computed(() => props.lang === 'fr' ? {
       <template #plan>
         <button id="open-plan" type="button" class="first-plan" aria-haspopup="dialog" @click="openPanel('plan')">
           <img v-if="planText.picture" :src="planText.picture" alt="" width="420" height="200"><Icon v-else name="cave" />
-          <span><strong>{{ planText.place }}</strong><small>{{ planText.goal }}</small></span><em>{{ t.change }}</em>
+          <span><strong>{{ planText.place }}</strong><small>{{ planText.cards }}</small></span><em>{{ t.change }}</em>
         </button>
       </template>
       <!-- A clear entry to the monthly challenge fits here later, as a row of its own above these three. -->
@@ -523,6 +556,9 @@ const t = computed(() => props.lang === 'fr' ? {
         <button id="open-plan" type="button" class="door" aria-haspopup="dialog" @click="openPanel('plan')"><Icon name="cave" />{{ t.tabs.plan }}</button>
         <button id="open-results" type="button" class="door" aria-haspopup="dialog" @click="openPanel('results')"><Icon name="results" />{{ t.tabs.results }}</button>
         <RouterLink id="open-brain" class="door" :to="{ name: 'bot' }"><Icon name="brain" />{{ t.brain }}</RouterLink>
+      </template>
+      <template #news>
+        <button v-if="compared && ['done', 'cancelled'].includes(session.phase)" id="open-changed" type="button" class="news" aria-haspopup="dialog" @click="show('changed')">{{ cardWords[lang].result }}<Icon name="next" /></button>
       </template>
       <template v-if="!compact" #after><AccountInvite v-if="shownPanel !== 'results' && session.phase === 'done'" place="dock" :lang /></template>
       <template #pace><PaceControl v-if="paceInDock" compact :lang :pace="session.pace" @change="session.setPace" /></template>
@@ -722,6 +758,9 @@ const t = computed(() => props.lang === 'fr' ? {
 .first-plan strong { font-weight: 800; }
 .first-plan small { color: var(--muted); font-size: .82rem; font-weight: 600; }
 .first-plan em { color: var(--cyan); font-style: normal; font-weight: 800; font-size: .88rem; }
+.news { display: inline-flex; align-items: center; gap: .3rem; min-height: 2.5rem; padding: .2rem .7rem; border: 1px solid var(--edge); border-radius: .55rem; background: #0a1730; color: var(--cyan); font-weight: 800; font-size: .92rem; }
+.news:hover { background: #1a2f51; }
+.news svg { width: 1em; height: 1em; }
 .door {
   flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: .4rem; min-width: min-content; min-height: 3.1rem; padding: .3rem .35rem;
   border: 1px solid var(--edge); border-radius: .55rem; background: none; color: var(--muted); font-weight: 800; font-size: .86rem; line-height: 1.15; text-decoration: none;

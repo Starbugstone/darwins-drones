@@ -168,7 +168,7 @@ node frontend/verification/journey/journey.mjs \
 	"$PWD/frontend/dist-offline/index.html" "$scratch/journey" --memory
 ```
 
-Check `journey/report.json` for English desktop, French touch emulation, desktop without WebGL, and saved bots.
+Check `journey/report.json` for English desktop, French touch emulation, desktop without WebGL, reward cards, and saved bots.
 Compare the fresh and inherited groups. Check that the resumed level matches the uninterrupted scores and champion comparison.
 Compare the scrolling, **Whole cave**, and **Follow** captures at the same replay time. Inspect the narrow English and French views for overlapping labels. Confirm that each browser closed without errors.
 

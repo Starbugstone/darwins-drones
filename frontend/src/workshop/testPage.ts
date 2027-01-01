@@ -32,6 +32,8 @@ export class Item extends EventTarget {
   querySelector(selector: string) {
     return this.find(item => selector.startsWith('.') ? item.props.class === selector.slice(1) : item.tag === selector)
   }
+  /** Nothing has a place here, so code that measures many elements finds none. */
+  querySelectorAll(): Item[] { return [] }
   find(test: (item: Item) => boolean): Item | undefined {
     for (const child of this.children) {
       const found = test(child) ? child : child.find(test)
