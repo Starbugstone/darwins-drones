@@ -15,8 +15,8 @@ use Symfony\Component\HttpKernel\KernelEvents;
 final class Gate
 {
     private const MAX_BODY = 16_384;
-    /** A brain has 36 KB as text. */
-    private const LARGER_BODY = ['api_send_bot' => 40_960];
+    /** A race brain has 36 KB as text. A training save travels in parts of 512 KiB as text. */
+    private const LARGER_BODY = ['api_send_bot' => 40_960, 'api_upload_chunk' => 525_312];
     private const UNCHECKED = '_unchecked_answer';
     /** The one cookie that may leave. config/packages/framework.yaml names it. */
     private const SESSION_COOKIE = '__Host-dd_session';

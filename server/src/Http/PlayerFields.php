@@ -29,6 +29,26 @@ final class PlayerFields
     /** When the server noted something about the account, in UTC. Never how long something took. */
     private const WHEN = '20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z';
 
+    /** A private name in the player's own garage. Outgoing names, sizes and file data have explicit units or prefixes. */
+    private const NAME = '(?!\\s)[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,24}(?<!\\s)';
+    private const REVISION = '[0-9a-f]{32}';
+    private const SLOT = Fields::NUMBER.'[1-5]';
+    private const SIZE = '[1-9][0-9]{0,8}';
+    private const INDEX = '0|[1-9][0-9]{0,2}';
+    /** The gate bounds the request as a whole. Garage checks the exact length and canonical encoding of each part. */
+    private const CHUNK = '[A-Za-z0-9+/]++={0,2}';
+    private const GARAGE = [
+        'nickname' => '@'.self::NAME,
+        'bots' => [5 => [
+            'slot' => self::SLOT,
+            'name' => '@'.self::NAME,
+            'revision' => self::REVISION,
+            'size' => self::SIZE.' B',
+            'sha256' => '[0-9a-f]{64}',
+            'updatedAt' => self::WHEN,
+        ]],
+    ];
+
     private const HP = Fields::NUMBER.'(?:100|[0-9]{1,2})';
     /**
      * How an official attempt went. The gates are only numbered, and their times are coarse. Never add when a failed
@@ -71,6 +91,20 @@ final class PlayerFields
         'api_change_password' => ['currentPassword' => self::TEXT, 'newPassword' => self::TEXT, 'lang' => self::LANG],
         'api_export_account' => ['password' => self::TEXT],
         'api_delete_account' => ['password' => self::TEXT],
+        'api_garage' => [],
+        'api_profile' => ['nickname' => self::NAME, 'previous' => '(?:'.self::NAME.')?'],
+        'api_clear_profile' => ['previous' => self::NAME],
+        'api_begin_upload' => [
+            'slot' => self::SLOT,
+            'revision' => '(?:'.self::REVISION.')?',
+            'name' => self::NAME,
+            'size' => Fields::NUMBER.self::SIZE,
+            'sha256' => '[0-9a-f]{64}',
+        ],
+        'api_upload_chunk' => ['upload' => self::REVISION, 'index' => Fields::NUMBER.self::INDEX, 'data' => self::CHUNK],
+        'api_commit_upload' => ['upload' => self::REVISION],
+        'api_download_chunk' => ['revision' => self::REVISION, 'index' => self::INDEX],
+        'api_release_bot' => ['slot' => self::SLOT, 'revision' => self::REVISION],
         'api_challenge' => [],
         // Only the bot itself. Its result never comes from outside. Any other name for Pip would make her a new bot.
         'api_send_bot' => ['brain' => '[A-Za-z0-9+/]{1000,39000}={0,2}', 'brainKind' => self::BRAIN_KIND, 'drone' => 'pip'],
@@ -102,8 +136,16 @@ final class PlayerFields
                 'brain' => '[A-Za-z0-9+/]{1000,60000}={0,2}',
                 'fingerprint' => '[0-9a-f]{64}',
             ] + self::FLIGHT],
-        ],
+        ] + self::GARAGE,
         'api_delete_account' => self::SIGNED_OUT,
+        'api_garage' => self::GARAGE,
+        'api_profile' => self::GARAGE,
+        'api_clear_profile' => self::GARAGE,
+        'api_begin_upload' => ['upload' => self::REVISION],
+        'api_upload_chunk' => ['status' => 'received'],
+        'api_commit_upload' => self::GARAGE,
+        'api_download_chunk' => ['data' => 'data:application/octet-stream;base64,'.self::CHUNK],
+        'api_release_bot' => self::GARAGE,
         'api_challenge' => self::CHALLENGE,
         'api_send_bot' => self::CHALLENGE,
         'api_choose_run' => self::CHALLENGE,

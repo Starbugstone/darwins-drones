@@ -76,7 +76,7 @@ final class PlayerDataCommand
         $output->writeln([
             json_encode($data, \JSON_PRETTY_PRINT | \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_THROW_ON_ERROR),
             '',
-            ...array_filter(array_column($data['attempts'], 'brain')) ? ["The brains of the player's bots are left out. Only the player can download them, on the account page."] : [],
+            ...$data['bots'] || array_filter(array_column($data['attempts'], 'brain')) ? ["The brains of the player's bots are left out. Only the player can download them, on the account page."] : [],
             "The number for this player is {$this->number($player)}. Ask the player for it, as the list in docs/opening-accounts.md says.",
             "To delete this account for good, type this: delete $email",
         ], OutputInterface::OUTPUT_RAW);

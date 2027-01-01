@@ -6,6 +6,7 @@ $vendorDir = dirname(__DIR__);
 $baseDir = dirname($vendorDir);
 
 return array(
+    'App\\Account\\Garage' => $baseDir . '/src/Account/Garage.php',
     'App\\Account\\NewPasswords' => $baseDir . '/src/Account/NewPasswords.php',
     'App\\Account\\OwnData' => $baseDir . '/src/Account/OwnData.php',
     'App\\Account\\Role' => $baseDir . '/src/Account/Role.php',
@@ -34,6 +35,7 @@ return array(
     'App\\Command\\WorkCommand' => $baseDir . '/src/Command/WorkCommand.php',
     'App\\Controller\\AccountController' => $baseDir . '/src/Controller/AccountController.php',
     'App\\Controller\\ChallengeController' => $baseDir . '/src/Controller/ChallengeController.php',
+    'App\\Controller\\GarageController' => $baseDir . '/src/Controller/GarageController.php',
     'App\\Controller\\HealthController' => $baseDir . '/src/Controller/HealthController.php',
     'App\\Controller\\OwnAccountController' => $baseDir . '/src/Controller/OwnAccountController.php',
     'App\\Controller\\PasswordController' => $baseDir . '/src/Controller/PasswordController.php',
@@ -44,7 +46,10 @@ return array(
     'App\\Email\\LinkToken' => $baseDir . '/src/Email/LinkToken.php',
     'App\\Email\\Outbox' => $baseDir . '/src/Email/Outbox.php',
     'App\\Entity\\Attempt' => $baseDir . '/src/Entity/Attempt.php',
+    'App\\Entity\\GarageChunk' => $baseDir . '/src/Entity/GarageChunk.php',
+    'App\\Entity\\GarageSave' => $baseDir . '/src/Entity/GarageSave.php',
     'App\\Entity\\Player' => $baseDir . '/src/Entity/Player.php',
+    'App\\Entity\\PlayerProfile' => $baseDir . '/src/Entity/PlayerProfile.php',
     'App\\Entity\\Race' => $baseDir . '/src/Entity/Race.php',
     'App\\Entity\\SignUp' => $baseDir . '/src/Entity/SignUp.php',
     'App\\Entity\\TriesOfADay' => $baseDir . '/src/Entity/TriesOfADay.php',

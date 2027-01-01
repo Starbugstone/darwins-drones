@@ -11,6 +11,7 @@ use App\Http\Problem;
 use App\Http\SessionView;
 use App\Http\Typed;
 use App\Http\Visitor;
+use App\Settings;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\DependencyInjection\Attribute\Target;
@@ -24,7 +25,7 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
 final class AccountController
 {
-    public function __construct(private readonly Limits $limits)
+    public function __construct(private readonly Limits $limits, private readonly Settings $settings)
     {
     }
 
@@ -59,7 +60,7 @@ final class AccountController
         $this->limits->refuseTooMany($visitors, Visitor::of($request));
         $mailbox = Typed::mailbox($email);
         // An error for the address would tell a stranger that somebody has just tried to sign up with it.
-        $signUps->add($email, $password, $lang, keep: $this->limits->accepts($hour, $mailbox) && $this->limits->accepts($day, $mailbox));
+        $signUps->add($email, $password, $lang, keep: $this->limits->accepts($hour, $mailbox) && $this->limits->accepts($day, $mailbox) && $this->settings->acceptsRegistration($email));
 
         return new JsonResponse(['status' => 'unconfirmed'], 202);
     }
@@ -83,6 +84,9 @@ final class AccountController
         $this->limits->refuseTooMany($visitors, Visitor::of($request));
         $id = $tokens->read(LinkToken::CONFIRM, $input['token'] ?? '');
         $signUp = ($id ? $signUps->find($id) : null) ?? throw new ApiProblem(Problem::LinkExpired);
+        if (!$this->settings->acceptsRegistration($signUp->email)) {
+            throw new ApiProblem(Problem::LinkExpired);
+        }
         $this->limits->refuseTooMany($guesses, $id->toRfc4122());
         if (!$hashers->getPasswordHasher(Player::class)->verify($signUp->password, $input['password'] ?? '')) {
             throw new ApiProblem(Problem::WrongPassword);

@@ -400,6 +400,7 @@ class ComposerStaticInitecd0247f1ab4b2db0ab06942a210ce35
     );
 
     public static $classMap = array (
+        'App\\Account\\Garage' => __DIR__ . '/../..' . '/src/Account/Garage.php',
         'App\\Account\\NewPasswords' => __DIR__ . '/../..' . '/src/Account/NewPasswords.php',
         'App\\Account\\OwnData' => __DIR__ . '/../..' . '/src/Account/OwnData.php',
         'App\\Account\\Role' => __DIR__ . '/../..' . '/src/Account/Role.php',
@@ -428,6 +429,7 @@ class ComposerStaticInitecd0247f1ab4b2db0ab06942a210ce35
         'App\\Command\\WorkCommand' => __DIR__ . '/../..' . '/src/Command/WorkCommand.php',
         'App\\Controller\\AccountController' => __DIR__ . '/../..' . '/src/Controller/AccountController.php',
         'App\\Controller\\ChallengeController' => __DIR__ . '/../..' . '/src/Controller/ChallengeController.php',
+        'App\\Controller\\GarageController' => __DIR__ . '/../..' . '/src/Controller/GarageController.php',
         'App\\Controller\\HealthController' => __DIR__ . '/../..' . '/src/Controller/HealthController.php',
         'App\\Controller\\OwnAccountController' => __DIR__ . '/../..' . '/src/Controller/OwnAccountController.php',
         'App\\Controller\\PasswordController' => __DIR__ . '/../..' . '/src/Controller/PasswordController.php',
@@ -438,7 +440,10 @@ class ComposerStaticInitecd0247f1ab4b2db0ab06942a210ce35
         'App\\Email\\LinkToken' => __DIR__ . '/../..' . '/src/Email/LinkToken.php',
         'App\\Email\\Outbox' => __DIR__ . '/../..' . '/src/Email/Outbox.php',
         'App\\Entity\\Attempt' => __DIR__ . '/../..' . '/src/Entity/Attempt.php',
+        'App\\Entity\\GarageChunk' => __DIR__ . '/../..' . '/src/Entity/GarageChunk.php',
+        'App\\Entity\\GarageSave' => __DIR__ . '/../..' . '/src/Entity/GarageSave.php',
         'App\\Entity\\Player' => __DIR__ . '/../..' . '/src/Entity/Player.php',
+        'App\\Entity\\PlayerProfile' => __DIR__ . '/../..' . '/src/Entity/PlayerProfile.php',
         'App\\Entity\\Race' => __DIR__ . '/../..' . '/src/Entity/Race.php',
         'App\\Entity\\SignUp' => __DIR__ . '/../..' . '/src/Entity/SignUp.php',
         'App\\Entity\\TriesOfADay' => __DIR__ . '/../..' . '/src/Entity/TriesOfADay.php',
