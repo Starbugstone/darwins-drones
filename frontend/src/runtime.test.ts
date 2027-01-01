@@ -486,7 +486,7 @@ it('resumes a single-room save from a copy at the saved generation with live vis
   const update = { ...partial, generation: 3 }
   deliver(update)
   expect(resume).toHaveBeenCalledExactlyOnceWith(bytes)
-  expect(enableLeadEvents).not.toHaveBeenCalled()
+  expect(enableLeadEvents).toHaveBeenCalledBefore(advance)
   expect(resume.mock.calls[0]?.[0].buffer).not.toBe(bytes.buffer)
   expect(setVisible).toHaveBeenCalledExactlyOnceWith(0)
   expect(setVisible).toHaveBeenCalledBefore(advance)

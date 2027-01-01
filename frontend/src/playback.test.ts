@@ -4,6 +4,8 @@ import { effectScope, h, nextTick, ref, toRef } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { frameAt } from './activity/measurements'
 import Activity from './components/Activity.vue'
+import GroupControls from './components/GroupControls.vue'
+import ReplayTimeline from './components/ReplayTimeline.vue'
 import LatestReplay from './components/LatestReplay.vue'
 import Results from './components/Results.vue'
 import Stage from './components/Stage.vue'
@@ -60,7 +62,8 @@ function setup() {
   })
   const reduced = ref(false)
   const screen = ref(true)
-  const view = scope.run(() => usePlayback(session, toRef(session, 'visible'), reduced, screen))!
+  const auto = ref(true)
+  const view = scope.run(() => usePlayback(session, toRef(session, 'visible'), reduced, screen, false, auto))!
   session.start(defaultConfig())
   const send = (generation: number, comparison?: Comparison, done = false) => {
     vi.mocked(startTraining).mock.lastCall![2]({
@@ -71,7 +74,7 @@ function setup() {
   const first = pair(1000, 72)
   send(2, first)
   view.comparing.value = true
-  return { view, session, first, send, tick, screen, reduced, scope, queued: () => !!frame }
+  return { view, session, first, send, tick, screen, reduced, auto, scope, queued: () => !!frame }
 }
 
 function group(generation: number) {
@@ -694,7 +697,7 @@ it.each(['en', 'fr'] as const)('explains the crash puff in %s only when a displa
   crowd.tracks[0] = flight(0)
   expect(await show({ sample: crowd, visible: 25 })).toContain(puff)
   // The replay ends with the first pilot, before this crash.
-  const ends = lang === 'fr' ? 'La rediffusion s’arrête à la fin du vol de la première pilote.' : 'The replay ends with the first pilot’s flight.'
+  const ends = lang === 'fr' ? 'La rediffusion suit le pilote sélectionné.' : 'The replay follows the selected pilot.'
   const later = { ...group, tracks: [flight(20), [...flight(20), [901, 9, 4, 0, 0]]] }
   expect(await show({ sample: later, visible: 2 })).not.toContain(puff)
   expect(await show({ sample: later, visible: 2 })).toContain(ends)
@@ -703,8 +706,8 @@ it.each(['en', 'fr'] as const)('explains the crash puff in %s only when a displa
   // The jets of everyone, up to 128 pilots. In a larger group nobody can see the others' puffs.
   const jets = { ...group, tracks: Array.from({ length: 129 }, () => flight(20).map(row => [...row, 50, 0, 0, 20])) }
   const everyone = lang === 'fr' ? 'Des bouffées montrent chaque propulseur actif et sa puissance.' : 'Puffs show each working jet and its power.'
-  const across = lang === 'fr' ? 'Des bouffées montrent les propulseurs actifs de la première pilote et de 127 autres dans tout le groupe.'
-    : 'Puffs show the working jets of the first pilot and 127 others across the group.'
+  const across = lang === 'fr' ? 'Des bouffées montrent les propulseurs actifs du pilote suivi et de 127 autres dans tout le groupe.'
+    : 'Puffs show the working jets of the followed pilot and 127 others across the group.'
   expect(await show({ sample: jets, visible: 128 })).toContain(everyone)
   const large = await show({ sample: jets, visible: 129 })
   expect(large).toContain(across)
@@ -764,4 +767,269 @@ it('says that an earlier champion flies on only when her flight outlasts the rep
   expect(stillFlying('en', flights(4000, 3999))).toBe('the replay is shorter')
   expect(stillFlying('fr', flights(12_000, 4000))).toBe('rediffusion plus courte')
   for (const lang of ['en', 'fr'] as const) for (const early of [4000, 900]) expect(stillFlying(lang, flights(early, 4000))).toBeUndefined()
+})
+
+// Pilot 1 jitters at launch, 4 stalls in front, 3 is catching up. The
+// horizontal position deliberately disagrees with valid course progress.
+function race() {
+  const ticks = Array.from({ length: 101 }, (_, i) => i * 100)
+  const tracks = [0, 1, 2, 3].map(i => ticks.map(t => [t, 80 - i, 5, 0, i === 2 && t >= 2900 ? 63 : 100]))
+  return {
+    ...group(3), tracks, pilots: tracks.map((_, i) => ({ slot: i * 5, origin: 'fresh' as const })),
+    leadEvents: [{ t: 10_000, kind: 'timeout' as const }],
+    otherEvents: [[], [{ t: 2870, kind: 'impact' as const, hp: 63 }], []],
+    trackProgress: [ticks.map(t => Math.floor(t / 500)), ticks.map(t => t / 10),
+      ticks.map(t => Math.min(t, 3000) / 5), ticks.map(t => Math.min(t, 1000))],
+  }
+}
+
+async function startRace() {
+  const playback = await openGroup()
+  const { session, view } = playback
+  session.sample = race()
+  session.setVisible(4)
+  view.latest()
+  await nextTick()
+  return playback
+}
+
+it('previews the moving contender and hands over at three seconds on the same clock', async () => {
+  const { view, tick, session } = await startRace()
+  const { focus } = view
+  tick(0)
+  for (const ms of [500, 1000, 1500, 1999]) tick(ms)
+  expect(focus.offer.value).toBe(true)
+  expect(focus.highlight.value).toBeUndefined()
+  tick(2000)
+  expect(focus.highlight.value).toBe(2)
+  tick(2500)
+  tick(2999)
+  expect(focus.number.value).toBe(1)
+  tick(3000)
+  expect(focus.number.value).toBe(11)
+  expect(focus.rank.value).toBe(2)
+  expect(view.timeMs.value).toBe(3000)
+  expect(view.timeline.value!.at(3000, true).hp).toBe(63)
+  expect(view.timeline.value!.track).toBe(session.sample!.tracks[2])
+  expect(focus.focused.value!.leadEvents).toBe(session.sample!.otherEvents![1])
+  expect(focus.transition.value).toEqual({ from: 2, fraction: 0 })
+  tick(3300)
+  expect(focus.transition.value?.fraction).toBe(.5)
+  tick(3600)
+  expect(focus.transition.value).toBeUndefined()
+  for (let ms = 4000; ms < 8000; ms += 500) tick(ms)
+  expect(focus.number.value).toBe(11)
+  tick(8000)
+  expect(focus.number.value).toBe(6)
+  view.seek(4000)
+  expect(focus.transition.value).toBeUndefined()
+  expect(focus.number.value).toBe(6)
+})
+
+it('offers the visible leader only outside the top three and can switch while inspecting a frame', async () => {
+  const { view, session } = await startRace()
+  view.seek(2200)
+  const { focus } = view
+  expect(focus.offer.value).toBe(true)
+  session.setVisible(3)
+  expect(focus.offer.value).toBe(false)
+  session.setVisible(4)
+  view.watchLeader()
+  expect(focus.number.value).toBe(16)
+  expect(view.timeMs.value).toBe(2200)
+  expect(view.playing.value).toBe(false)
+  expect(focus.transition.value).toBeUndefined()
+  session.setVisible(2)
+  expect(focus.number.value).toBe(16)
+  expect(focus.focused.value?.trackProgress?.[0]).toBe(session.sample!.trackProgress![3])
+  session.setVisible(1)
+  expect(focus.number.value).toBeUndefined()
+  expect(view.timeline.value?.track).toBe(session.sample!.tracks[0])
+})
+
+it.each(['pin', 'motion', 'checkpoint', 'no progress', 'seek', 'disabled'])('respects %s before an automatic switch', async reason => {
+  const { view, tick, reduced, session, auto } = await startRace()
+  if (reason === 'pin') view.focus.pinned.value = true
+  if (reason === 'motion') {
+    reduced.value = true
+    view.toggle()
+  }
+  if (reason === 'checkpoint') session.sample!.leadEvents!.unshift({ t: 1050, kind: 'checkpoint' })
+  if (reason === 'no progress') session.sample!.trackProgress!.forEach(values => values.fill(0))
+  if (reason === 'seek') {
+    view.seek(3000)
+    await nextTick()
+    expect(view.focus.number.value).toBe(1)
+    expect(view.playing.value).toBe(false)
+    view.toggle()
+    await nextTick()
+    tick(0)
+    tick(500)
+    expect(view.focus.number.value).toBe(1)
+    return
+  }
+  if (reason === 'disabled') auto.value = false
+  await nextTick()
+  for (let ms = 0; ms <= 3000; ms += 500) tick(ms)
+  expect(view.focus.number.value).toBe(1)
+  expect(view.focus.highlight.value).toBeUndefined()
+})
+
+async function startCrash() {
+  const playback = await startRace()
+  const { view, session } = playback
+  const current = race()
+  current.tracks[0] = [[0, 0, 1, 0, 100], [1000, 7, 1, 0, 0]]
+  session.sample = { ...current, leadEvents: [{ t: 1000, kind: 'impact', hp: 0 }, { t: 1000, kind: 'loss' }] }
+  view.latest()
+  await nextTick()
+  return playback
+}
+
+it('lets the crash play out before following a survivor in the same generation', async () => {
+  const { view, session, tick } = await startCrash()
+  session.sample = group(4)
+  for (const ms of [0, 500, 1000, 1250, 1500, 1750, 1819]) tick(ms)
+  expect(view.focus.number.value).toBe(1)
+  expect(view.timeMs.value).toBe(1000)
+  expect(view.changingPilot.value).toBe(true)
+  tick(1820)
+  expect(view.changingPilot.value).toBe(false)
+  await nextTick()
+  expect(view.sample.value?.generation).toBe(3)
+  expect(view.focus.number.value).toBe(16)
+  expect(view.duration.value).toBe(10000)
+  expect(view.timeMs.value).toBe(1000)
+  expect(view.playing.value).toBe(true)
+})
+
+it('settles the camera before a short remaining flight ends, even at double speed', async () => {
+  const { view, session, tick } = await startRace()
+  const current = race()
+  current.tracks[2] = current.tracks[2].slice(0, 35)
+  session.sample = { ...current, otherEvents: [[], [{ t: 3400, kind: 'finish' }], []] }
+  view.latest()
+  await nextTick()
+  for (let ms = 0; ms <= 3000; ms += 500) tick(ms)
+  view.speed.value = 2
+  tick(3080)
+  expect(view.focus.transition.value?.fraction).toBeCloseTo(.5)
+  tick(3160)
+  expect(view.focus.transition.value).toBeUndefined()
+  tick(3200)
+  expect(view.timeMs.value).toBe(3400)
+  expect(view.focus.switched.value).toBe(false)
+  for (const ms of [3400, 3600, 3800]) tick(ms)
+  expect(view.focus.number.value).toBe(11)
+  expect(view.playing.value).toBe(false)
+})
+
+it.each(['playback', 'training', 'tab'])('resumes a crash handoff after interrupting %s', async reason => {
+  const { view, session, screen, tick, queued } = await startCrash()
+  session.sample = group(4)
+  for (const ms of [0, 500, 1000, 1200]) tick(ms)
+  if (reason === 'playback') view.toggle()
+  if (reason === 'training') session.pause()
+  if (reason === 'tab') screen.value = false
+  await nextTick()
+  expect(queued()).toBe(false)
+  expect(view.changingPilot.value).toBe(true)
+  expect(view.endingAge.value).toBe(200)
+  if (reason === 'playback') {
+    const html = await renderToString(h(ReplayTimeline, {
+      time: 1000, duration: 1000, playing: false, changingPilot: true, speed: 1, frozen: false, lang: 'en', format: String,
+    }))
+    expect(html).toContain('aria-label="Play flight"')
+    view.toggle()
+  }
+  if (reason === 'training') session.resume()
+  if (reason === 'tab') screen.value = true
+  await nextTick()
+  for (const ms of [9000, 9250, 9500, 9619]) tick(ms)
+  expect(view.focus.number.value).toBe(1)
+  tick(9620)
+  await nextTick()
+  expect(view.sample.value?.generation).toBe(3)
+  expect(view.timeMs.value).toBe(1000)
+  expect(view.focus.number.value).toBe(16)
+  expect(view.playing.value).toBe(true)
+})
+
+it('eases a manual switch after a pinned crash and settles immediately on pause', async () => {
+  const { view, tick } = await startCrash()
+  view.focus.pinned.value = true
+  for (const ms of [0, 500, 1000]) tick(ms)
+  expect(view.playing.value).toBe(false)
+  view.watchLeader()
+  expect(view.playing.value).toBe(true)
+  tick(1300)
+  expect(view.focus.transition.value?.fraction).toBe(.5)
+  view.toggle()
+  expect(view.focus.transition.value).toBeUndefined()
+  expect(view.focus.number.value).toBe(16)
+  view.toggle()
+  expect(view.focus.transition.value).toBeUndefined()
+})
+
+it('switches again after a crash within the cooldown without replaying the new pilot’s earlier impact', async () => {
+  const { view, tick, session, scope } = await startRace()
+  const current = race()
+  current.tracks[2] = current.tracks[2].slice(0, 36)
+  current.tracks[2].at(-1)![4] = 0
+  session.sample = { ...current, otherEvents: [[], [...current.otherEvents[1], { t: 3500, kind: 'loss' }], []] }
+  view.latest()
+  const sound = { flight: vi.fn(), stop: vi.fn(), play: vi.fn() }
+  scope.run(() => watchFlightAudio(sound, () => ({
+    track: view.timeline.value!.track, frame: view.timeline.value!.at(view.timeMs.value, true, view.endingAge.value),
+    follow: false, speed: 1,
+  })))
+  await nextTick()
+  for (let ms = 0; ms <= 3000; ms += 500) {
+    tick(ms)
+    await nextTick()
+  }
+  expect(view.focus.number.value).toBe(11)
+  expect(sound.stop).toHaveBeenCalledOnce()
+  expect(sound.play).not.toHaveBeenCalled()
+  for (const ms of [3500, 3750, 4000, 4100]) tick(ms)
+  expect(view.focus.number.value).toBe(16)
+  expect(view.timeMs.value).toBe(3500)
+})
+
+it('keeps the spectator controls out of Compare', async () => {
+  const { view, tick, send } = await startRace()
+  send(4, pair(5000, 80))
+  view.comparing.value = true
+  await nextTick()
+  for (let ms = 0; ms <= 3500; ms += 500) tick(ms)
+  expect(view.focus.number.value).toBeUndefined()
+  expect(view.focus.offer.value).toBe(false)
+  expect(view.focus.highlight.value).toBeUndefined()
+  expect(view.changingPilot.value).toBe(false)
+  expect(view.timeMs.value).toBe(3500)
+})
+
+it('numbers a group without slots and highlights the original lead after a manual switch', async () => {
+  const { view, tick, session } = await startRace()
+  const current = race()
+  current.trackProgress[0] = current.trackProgress[0].map((_, i) => Math.max(0, i - 10) * 50)
+  session.sample = { ...current, pilots: undefined }
+  view.latest()
+  await nextTick()
+  for (const ms of [0, 500, 1000]) tick(ms)
+  view.watchLeader()
+  expect(view.focus.number.value).toBe(4)
+  for (let ms = 1500; ms <= 5000; ms += 500) tick(ms)
+  expect(view.focus.highlight.value).toBe(3)
+  expect(view.focus.focused.value?.tracks[3]).toBe(session.sample.tracks[0])
+})
+
+it('keeps Watch leader available when pinning is hidden', async () => {
+  for (const reduced of [true, false]) for (const autoSwitch of [true, false]) {
+    const html = await renderToString(h(GroupControls, {
+      pilot: 256, rank: 4, pinned: false, switched: false, offer: true, reduced, autoSwitch, lang: 'fr',
+    }))
+    expect(html).toContain('Suivre la tête')
+    expect(html.includes('Épingler le pilote 256')).toBe(autoSwitch && !reduced)
+  }
 })

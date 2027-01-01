@@ -25,6 +25,20 @@ const layouts = [[280, 270], [335, 270], [968, 533], [1400, 480]] as const
 const pose = (x: number, y = 22) => ({ ...emptyPose(), index: 0, x, y })
 
 describe('section camera', () => {
+  it('pulls back within the moving wall cache and restores the selected zoom', () => {
+    const camera = makeCamera(fitCave(968, 557, route(4)))
+    for (const follow of [true, false]) {
+      camera.focus(pose(48), follow)
+      const normal = camera.zoom
+      camera.focus(pose(90), follow, false, 1)
+      expect(camera.zoom).toBeLessThan(normal)
+      expect(camera.scrolling).toBe(true)
+      expect(camera.zoom).toBeGreaterThanOrEqual(.8)
+      camera.focus(pose(132), follow)
+      expect(camera.zoom).toBe(normal)
+    }
+  })
+
   it('keeps badge 01 on the same bank while passing the camera controls and reversing', () => {
     const camera = makeCamera(fitCave(968, 557, route(2)))
     const badge = camera.view.badges[0]!
@@ -36,6 +50,16 @@ describe('section camera', () => {
       expect(badge.y).toBeCloseTo(y)
       expect(badge.x).toBeCloseTo(camera.view.x(64))
       if (x === 49) expect(badge.opacity).toBe(1)
+    }
+  })
+
+  it('keeps scrolling badges on the roof and fades them under controls during pullback', () => {
+    const camera = makeCamera(fitCave(968, 557, route(2)))
+    for (const amount of [0, .01, .5, 1, .5, .01, 0]) {
+      camera.focus(pose(48), false, false, amount)
+      expect(camera.view.badges[0].y).toBeLessThan(camera.view.gates[0].floor)
+      camera.focus(pose(31, 14), false, false, amount)
+      if (amount <= .01) expect(camera.view.badges[0].opacity).toBe(0)
     }
   })
 

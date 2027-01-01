@@ -74,7 +74,7 @@ function start({ configJson, seed, memory, memories }: TrainingStart) {
     practice = new Practice(configJson, seed)
   }
   if (memories?.length) practice.setMemories(memories)
-  if (config.route) practice.enableLeadEvents()
+  practice.enableLeadEvents()
 }
 
 function advance(current: Practice): Snapshot {

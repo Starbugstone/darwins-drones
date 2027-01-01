@@ -247,7 +247,7 @@ fn fly<'n>(
     events: Option<&mut Vec<FlightEvent>>,
     mut decide: impl FnMut(&[f32; INPUTS]),
     mut observe: impl FnMut(&Trial, &Leg, &Pip),
-    mut capture: impl FnMut(&Pip, u32, u32, &State, Jets),
+    mut capture: impl FnMut(&Pip, u32, &Trial, &State, Jets),
 ) -> Trial {
     let Craft { network, chassis } = craft.into();
     let mut pip = Pip::at(level.start);
@@ -262,7 +262,7 @@ fn fly<'n>(
     for tick in 0..=level.time_ticks {
         let done = trial.finished || pip.hp == 0 || tick == level.time_ticks;
         if tick % FRAME_TICKS == 0 || done {
-            capture(&pip, tick, trial.ms, &state, choices);
+            capture(&pip, tick, &trial, &state, choices);
         }
         if done {
             break;
@@ -330,7 +330,7 @@ pub(crate) fn play_level<'n>(
         Recording::Live(sampling) => {
             let (poses, events) = sampling.begin_level(level);
             poses.reserve_exact(capacity);
-            let capture = |pip: &Pip, _, t, _: &State, _| poses.push(pip.pose(t));
+            let capture = |pip: &Pip, _, trial: &Trial, _: &State, _| poses.push(pip.pose(trial));
             fly(craft, level, events, |_| {}, |_, _, _| {}, capture)
         }
         Recording::Comparison | Recording::LeadComparison(_) => {
@@ -339,7 +339,7 @@ pub(crate) fn play_level<'n>(
                 _ => None,
             };
             let mut frames = Vec::with_capacity(capacity);
-            let capture = |pip: &Pip, tick, t, state: &State, choices| {
+            let capture = |pip: &Pip, tick, trial: &Trial, state: &State, choices| {
                 // Moving obstacles stand where they are on this exact tick,
                 // whatever its rounded time says.
                 let rays = pip
@@ -351,7 +351,7 @@ pub(crate) fn play_level<'n>(
                         ]
                     })
                     .collect();
-                frames.push(pip.observation(t, state, choices, rays));
+                frames.push(pip.observation(trial.ms, state, choices, rays));
             };
             let mut trial = fly(craft, level, events, |_| {}, |_, _, _| {}, capture);
             let mut tape = json!({ "level": level.view() });

@@ -19,6 +19,7 @@ import { bodyOf } from './bot-ui/chassis'
 import { watchFlightAudio } from './stage/flightAudio'
 import type { StageRenderer } from './stage/stage'
 import Setup from './components/Setup.vue'
+import GroupControls from './components/GroupControls.vue'
 import Stage from './components/Stage.vue'
 import FlightPortrait from './components/FlightPortrait.vue'
 import ReplayTimeline from './components/ReplayTimeline.vue'
@@ -60,7 +61,7 @@ import AccountInvite from './shell/AccountInvite.vue'
 import { useGuestView } from './shell/guestView'
 import { saveLabel } from './shell/saveLabel'
 
-const props = withDefaults(defineProps<Preferences & { use2d?: boolean; health?: boolean; displayOpen?: boolean }>(), { health: true })
+const props = withDefaults(defineProps<Preferences & { use2d?: boolean; health?: boolean; autoSwitch?: boolean; displayOpen?: boolean }>(), { health: true, autoSwitch: true })
 const emit = defineEmits<{ renderer: [mode?: StageRenderer] }>()
 const session = useSession()
 const { config, visible } = storeToRefs(session)
@@ -119,8 +120,10 @@ onDeactivated(() => {
 const more = useMoreBelow()
 const {
   comparing, comparison, sample, pending, latest, timeMs, secondaryTimeMs, duration, playing, speed, fps, toggle, seek, frozen, held,
-  replayGeneration, earlierReplay, activitySnapshot, pendingReplayGeneration, loadLatestComparison, camera, timeline, endingAge,
-} = usePlayback(session, visible, toRef(props, 'reduced'), onScreen, compact.value)
+  replayGeneration, earlierReplay, activitySnapshot, pendingReplayGeneration, loadLatestComparison, camera, timeline, endingAge, focus, watchLeader, changingPilot,
+} = usePlayback(session, visible, toRef(props, 'reduced'), onScreen, compact.value, toRef(props, 'autoSwitch'))
+const { focused: groupFlight, number: pilot, pinned, transition, highlight, rank, switched, offer } = focus
+const timelinePlaying = computed(() => playing.value || (changingPilot.value && !held.value))
 const showStage = computed(() => !!comparison.value || (visible.value > 0 && (!!sample.value || session.active || !session.plan)))
 const canChooseBody = computed(() => session.available && !session.bodyLocked && !comparison.value && !sample.value)
 useReplay().link({
@@ -356,7 +359,7 @@ const t = computed(() => props.lang === 'fr' ? {
   gates: roomGates.value
     ? 'Le centre du bot doit franchir les points de contrôle lumineux dans l’ordre, dans le sens des flèches, puis l’arrivée.'
     : 'Le centre du bot doit franchir les points de contrôle lumineux dans l’ordre, puis l’arrivée, toujours de gauche à droite.',
-  reactions: 'Le portrait suit le premier pilote du groupe. Les signes + et − indiquent si l’événement rapporte ou coûte des points selon les réglages de ce vol. En comparaison, le portrait suit le champion en trait plein, sans attribution de points.',
+  reactions: 'Le portrait montre le pilote que vous suivez. Les signes + et − indiquent si l’événement rapporte ou coûte des points selon les réglages de ce vol. En comparaison, le portrait suit le champion en trait plein, sans attribution de points.',
   guide: 'Chaque génération explore trois nouvelles grottes. Les meilleurs pilotes et leurs variantes rejoignent la génération suivante. Tous participent, même hors écran. À la fin du niveau, les 16 meilleurs pilotes passent un examen final dans 16 nouvelles grottes, et le meilleur devient le champion. Les autres vols de test ne comptent pas dans la sélection.',
 } : {
   fullPlan: 'Full plan', back: 'Back', options: 'Flight options', change: 'Change', brain: 'Brain', level: 'This level',
@@ -381,7 +384,7 @@ const t = computed(() => props.lang === 'fr' ? {
   gates: roomGates.value
     ? 'The centre of the bot must cross each glowing band in the direction of its arrow, passing all checkpoints in order before the finish.'
     : 'The centre of the bot must cross each glowing band from left to right, passing all checkpoints in order before the finish.',
-  reactions: 'The portrait follows the first pilot in the group. A + or − shows whether the event earns or costs points under that flight’s reward settings. In Compare, the portrait follows the champion with the solid line. Test flights earn no points.',
+  reactions: 'The portrait shows the pilot you’re watching. A + or − shows whether the event earns or costs points under that flight’s reward settings. In Compare, the portrait follows the champion with the solid line. Test flights earn no points.',
   guide: 'Every generation tries three fresh caves. Top pilots and their variants join the next generation. All pilots take part, even off screen. At the end of the level, the 16 best pilots take a final exam in 16 new caves, and the best of them becomes the champion. Other test flights never affect selection.',
 })
 </script>
@@ -398,13 +401,17 @@ const t = computed(() => props.lang === 'fr' ? {
       </RouterLink>
       <div v-if="showStage" ref="scene" class="scene">
         <Stage v-if="onScreen" :key="use2d ? '2d' : 'auto'" :use2d :compact @renderer="emit('renderer', $event)"
-          v-model:camera="camera" :comparison :sample :visible="sample ? shown : visible"
+          v-model:camera="camera" :comparison :sample="groupFlight" :transition :highlight="playing ? highlight : undefined" :visible="sample ? shown : visible"
           :time-ms :secondary-time-ms :lang :reduced :show-rays :show-trail :look="flightLook" :performance="lead" :inherited="session.origin > 0"
           :earlier-replay :replay-generation="replayGeneration" :pinned="!!pendingReplayGeneration" />
-        <FlightPortrait v-if="lead && onScreen" :frame="lead" :lang :look="flightLook" :comparing :health>
-          <span v-if="comparison" class="scene-label">{{ t.test }}</span>
-          <span v-else-if="sample" class="scene-label">{{ t.sample }} · {{ t.generation }} {{ sample.generation }}</span>
-        </FlightPortrait>
+        <div v-if="lead && onScreen" class="flight-hud">
+          <FlightPortrait :frame="lead" :pilot :lang :look="flightLook" :comparing :health>
+            <span v-if="comparison" class="scene-label">{{ t.test }}</span>
+            <span v-else-if="sample" class="scene-label">{{ t.sample }} · {{ t.generation }} {{ sample.generation }}</span>
+          </FlightPortrait>
+          <GroupControls v-if="pilot && !comparison" :pilot :lang :rank :switched :offer :reduced
+            v-model:pinned="pinned" :auto-switch @watch-leader="watchLeader" />
+        </div>
         <div v-else-if="!lead" class="scene-label preview"><Icon name="cave" />{{ t.preview }}</div>
       </div>
       <template v-else>
@@ -419,8 +426,8 @@ const t = computed(() => props.lang === 'fr' ? {
 
     <section v-if="compact" ref="stripRoot" class="strip" :aria-label="t.strip" :inert="covered">
       <div v-if="duration || session.active || session.plan || !visible" class="row controls">
-        <ReplayTimeline v-if="duration" v-model:speed="speed" compact :time="timeMs" :duration :playing :frozen :lang :look="flightLook" :format="formatTime"
-          :events="(comparison?.latest.tape ?? sample)?.leadEvents" @toggle="toggle" @seek="seek">
+        <ReplayTimeline v-if="duration" v-model:speed="speed" compact :time="timeMs" :duration :playing="timelinePlaying" :changing-pilot :frozen :lang :look="flightLook" :format="formatTime"
+          :events="(comparison?.latest.tape ?? groupFlight)?.leadEvents" @toggle="toggle" @seek="seek">
           <button id="open-flight" type="button" class="options-button" :aria-label="t.options" :title="t.options" aria-haspopup="dialog" @click="show('flight')"><Icon name="settings" /></button>
         </ReplayTimeline>
         <div v-else class="timeline waits">
@@ -441,8 +448,8 @@ const t = computed(() => props.lang === 'fr' ? {
           <button ref="compareButton" :aria-pressed="comparing" :disabled="!session.snapshot?.comparison" data-testid="compare"
             :class="{ available: !comparing && session.snapshot?.comparison }" @click="comparing = true">{{ t.compare }}</button>
         </div>
-        <ReplayTimeline v-if="duration" v-model:speed="speed" :look="flightLook" :time="timeMs" :duration :playing :frozen :lang :format="formatTime"
-          :events="(comparison?.latest.tape ?? sample)?.leadEvents" @toggle="toggle" @seek="seek" />
+        <ReplayTimeline v-if="duration" v-model:speed="speed" :look="flightLook" :time="timeMs" :duration :playing="timelinePlaying" :changing-pilot :frozen :lang :format="formatTime"
+          :events="(comparison?.latest.tape ?? groupFlight)?.leadEvents" @toggle="toggle" @seek="seek" />
         <div v-else-if="session.active" class="timeline waits" />
         <div class="tools">
           <VisibleBots v-if="!comparing" :model-value="visible" :population="config.population"
@@ -624,6 +631,10 @@ const t = computed(() => props.lang === 'fr' ? {
   height: calc(100dvh - var(--mast)); min-height: 30rem;
 }
 .cave { position: relative; grid-area: cave; container: flight / inline-size; min-width: 0; min-height: 0; background: #071027; }
+.flight-hud {
+  position: absolute; inset: 5px 8px auto; pointer-events: none;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 5px;
+}
 .scene { position: relative; isolation: isolate; width: 100%; height: 100%; overflow: hidden; }
 @supports (overflow: clip) { .scene { overflow: clip; } }
 /* The stage is at least 270 px high unless told otherwise. A shorter cave would cut off the floor. */

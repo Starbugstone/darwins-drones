@@ -33,7 +33,7 @@ const route = useRoute()
 const router = useRouter()
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
 const browserLang = /^fr(?:-|$)/i.test(navigator.language) ? 'fr' : 'en'
-const { lang, large, reduced, use2d, health, syncMotion } = useDisplayPreferences(browserLang, motion.matches)
+const { lang, large, reduced, use2d, health, autoSwitch, syncMotion } = useDisplayPreferences(browserLang, motion.matches)
 const displayOpen = ref(false)
 // Small screens get a short top bar. Its menu is a sheet, which every page can open.
 const compact = useCompact()
@@ -154,7 +154,7 @@ watch(pageKey, async (_, previous) => {
               <strong>{{ t.settings }}</strong>
               <PopoverClose :aria-label="t.close" class="display-button"><Icon name="close" /></PopoverClose>
             </div>
-            <DisplaySettings v-model:large="large" v-model:reduced="reduced" v-model:health="health" v-model:use2d="use2d" :lang :renderer />
+            <DisplaySettings v-model:large="large" v-model:reduced="reduced" v-model:health="health" v-model:auto-switch="autoSwitch" v-model:use2d="use2d" :lang :renderer />
             <PopoverClose as-child><RouterLink :to="{ name: 'profile', hash: creditsHash }">{{ t.credits }}</RouterLink></PopoverClose>
           </PopoverContent>
         </PopoverPortal>
@@ -167,7 +167,7 @@ watch(pageKey, async (_, previous) => {
     <RouterView v-slot="{ Component }">
       <KeepAlive :key="session.libraryKey">
         <component :is="Component" :key="pageKey" :lang :reduced :large
-          v-bind="route.name === 'training' ? { use2d, health, displayOpen: displayOpen || menu, onRenderer: showTraining } : pageKey === 'hub' ? { use2d, onRenderer: showHub } : {}" />
+          v-bind="route.name === 'training' ? { use2d, health, autoSwitch, displayOpen: displayOpen || menu, onRenderer: showTraining } : pageKey === 'hub' ? { use2d, onRenderer: showHub } : {}" />
       </KeepAlive>
     </RouterView>
   </main>
@@ -187,7 +187,7 @@ watch(pageKey, async (_, previous) => {
         <button v-for="locale in (['en', 'fr'] as const)" :key="locale" :lang="locale" :aria-pressed="lang === locale"
           @click="lang = locale">{{ locale === 'en' ? 'English' : 'Français' }}</button>
       </div>
-      <DisplaySettings v-model:large="large" v-model:reduced="reduced" v-model:health="health" v-model:use2d="use2d" :lang :renderer />
+      <DisplaySettings v-model:large="large" v-model:reduced="reduced" v-model:health="health" v-model:auto-switch="autoSwitch" v-model:use2d="use2d" :lang :renderer />
       <h3>{{ t.levels }}</h3>
       <SoundLevels :lang :chassis="pageKey === 'training' && session.plan ? session.plan.chassis : session.look.chassis" />
       <RouterLink replace :to="{ name: 'profile', hash: creditsHash }" class="more">{{ t.credits }}</RouterLink>

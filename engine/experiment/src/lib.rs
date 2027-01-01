@@ -273,10 +273,10 @@ impl Session {
         self.config.visible = (count as usize).min(self.config.population);
     }
 
-    /// Opt in to tick annotations for scrolling recordings. A new or
+    /// Opt in to group annotations and scrolling comparison events. A new or
     /// restored session starts with this display option off.
     pub fn enable_lead_events(&mut self) {
-        self.sampling.record_lead = self.config.route.is_some();
+        self.sampling.record_lead = true;
     }
 
     /// Evaluate up to `count` training candidates, yielding at each generation
@@ -356,7 +356,7 @@ impl Session {
                     baseline,
                     &self.parents[0],
                     (&mut self.early, &mut latest),
-                    self.sampling.record_lead,
+                    self.sampling.record_lead && self.config.route.is_some(),
                 ));
             }
             return serde_json::to_string(&update).unwrap();
@@ -448,7 +448,7 @@ impl Session {
                 baseline(&self.prior, &self.archive, round),
                 best,
                 (&mut self.early, &mut latest),
-                self.sampling.record_lead,
+                self.sampling.record_lead && self.config.route.is_some(),
             ));
         } else {
             // Release any cached tape. The archive still retains round one.

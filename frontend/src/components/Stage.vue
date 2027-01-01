@@ -94,8 +94,8 @@ const description = computed(() => {
   const recorded = props.sample?.tracks[0] ?? props.comparison?.latest.tape.frames
   const crowded = !!props.sample && visibleCount(props.sample, props.visible) > puffCrowd
   const jets = !recorded || !hasJets(recorded) ? ''
-    : crowded ? fr.value ? ` Des bouffées montrent les propulseurs actifs de la première pilote et de ${puffCrowd - 1} autres dans tout le groupe.`
-      : ` Puffs show the working jets of the first pilot and ${puffCrowd - 1} others across the group.`
+    : crowded ? fr.value ? ` Des bouffées montrent les propulseurs actifs du pilote suivi et de ${puffCrowd - 1} autres dans tout le groupe.`
+      : ` Puffs show the working jets of the followed pilot and ${puffCrowd - 1} others across the group.`
     : fr.value ? ' Des bouffées montrent chaque propulseur actif et sa puissance.' : ' Puffs show each working jet and its power.'
   if (props.sample) {
     const n = visibleCount(props.sample, props.visible)
@@ -106,7 +106,7 @@ const description = computed(() => {
       const last = track.at(-1)
       return restingPuffOpacity(i, n) && last?.[4] === 0 && last[0]! <= end
     })
-    const until = n < 2 ? '' : fr.value ? ' La rediffusion s’arrête à la fin du vol de la première pilote.' : ' The replay ends with the first pilot’s flight.'
+    const until = n < 2 ? '' : fr.value ? ' La rediffusion suit le pilote sélectionné.' : ' The replay follows the selected pilot.'
     return (fr.value
       ? `Entraînement, génération ${generation}. ${n} ${n === 1 ? 'pilote visible' : 'pilotes visibles'}. Un carré indique la fin du vol.`
       : `Training, generation ${generation}. Showing ${n} ${n === 1 ? 'pilot' : 'pilots'}. A square marks a stopped flight.`) + until + jets + (crash ? puff : '') + gates + framing.value

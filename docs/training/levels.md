@@ -173,7 +173,7 @@ The three seeds have different roles.
 
 Select the map button, **Whole cave** or **Toute la grotte**, to see the entire route. Each join has a dashed checkpoint. The finish has a chequered band.
 
-Return to the scrolling view. The inset tracks the first group pilot or the champion with the solid trail in [the selected comparison](first-run.md#compare-while-training-continues). **Screen 2/3** or **Écran 2/3** means the pilot reached the second screen. Check **Checkpoints passed** separately. A pilot can miss the gate.
+Return to the scrolling view. The inset tracks the selected group pilot or the champion with the solid trail in [the selected comparison](first-run.md#compare-while-training-continues). **Screen 2/3** or **Écran 2/3** means the pilot reached the second screen. Check **Checkpoints passed** separately. A pilot can miss the gate.
 
 In a close view, an arrow points to the nearest opening ahead when it is off screen. A narrow display can show just its number, such as **01**. The arrow cannot tell you whether the pilot missed an earlier checkpoint.
 

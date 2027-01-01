@@ -158,8 +158,8 @@ export function paintCavern(vista: Context, walls: Context, w: number, h: number
     const still = { x: 0, y: 0 }
     return {
       camera,
-      draw(ctx: Context, target: Pose, follow: boolean, effects: boolean, ms: number, full = false, next = -1) {
-        camera.focus(target, follow, full)
+      draw(ctx: Context, target: Pose, follow: boolean, effects: boolean, ms: number, full = false, next = -1, pullback = 0) {
+        camera.focus(target, follow, full, pullback)
         backdrop(effects, ms * .001, still)
         gates(ctx, next)
         rock(ctx, ms, effects)
@@ -203,8 +203,8 @@ export function paintCavern(vista: Context, walls: Context, w: number, h: number
 
   // All layers use the same replay clock. Pausing and seeking need no
   // separate animation or particle simulation.
-  function draw(ctx: Context, target: Pose, follow: boolean, effects: boolean, ms: number, full = false) {
-    camera.focus(target, follow, full)
+  function draw(ctx: Context, target: Pose, follow: boolean, effects: boolean, ms: number, full = false, _next = -1, pullback = 0) {
+    camera.focus(target, follow, full, pullback)
     const { left, top, zoom } = camera
     if (scroll) scroll()
     else layer(walls.canvas, zoom, left, top)

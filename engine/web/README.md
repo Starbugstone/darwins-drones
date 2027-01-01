@@ -113,7 +113,7 @@ once. Free it on failure or cancellation too.
 | `previewRooms(routeJson, caveSeed)` | An example of a [custom practice course](../experiment/README.md#caves-made-of-rooms-v5). Pass only its JSON `route` with `mover` set to `none` in every room. The result is a JSON string containing the replay geometry and an extra `path` of suggested [x, y] points. It creates no session. |
 | `new Practice(configJson, seed)` | A fresh plan using the [session configuration](../experiment/README.md#session-configuration). |
 | `practice.advance(count)` | A [JSON report](../experiment/README.md#updates-and-recordings) string for up to `count` pilots. Stops at a generation boundary. |
-| `practice.enableLeadEvents()` | Enables scrolling playback annotations for this instance. Call before the first batch, including after loading a save. |
+| `practice.enableLeadEvents()` | Enables group and scrolling comparison annotations for this instance. Call before the first batch, including after loading a save. |
 | `practice.setVisible(count)` | Caps the count at the population and applies it at the next generation start. |
 | `practice.checkpoint()` | An opaque `Uint8Array` after any complete generation, including the last. |
 | `Practice.resume(bytes)` | A new instance at the saved boundary. A completed plan stays complete. |
@@ -195,8 +195,11 @@ the `random` style. The sample then has `level` instead of `roof` and `floor`.
 
 ### Optional lead events
 
-The local training worker opts in. Each scrolling group then carries
-`sample.leadEvents` for `tracks[0]`. Each comparison carries
+The local training worker opts in. Each group then carries `sample.leadEvents` for `tracks[0]`.
+With several pilots, `sample.otherEvents[i - 1]` holds the events for `tracks[i]` after the first.
+`sample.trackProgress[i][j]` gives the best valid progress at pose `j` of track `i`, rounded to ten-thousandths of the course. Use it to compare pilots at the same replay time. Both extra arrays are omitted with one pilot.
+
+Each scrolling comparison carries
 `comparison.latest.tape.leadEvents` for the latest champion. The early
 tape stays unchanged even when both champions share their first flight.
 
@@ -213,7 +216,7 @@ The last entry is `finish`,
 order, including an impact followed by a loss at the same time.
 
 These are observations. They carry no points or reward signs. Saves omit
-them. Older recordings, single rooms and calls without opt-in omit the
+them. Older recordings, single-room comparisons and calls without opt-in omit the
 arrays. Treat missing annotations as unknown. Poses alone cannot establish
 which openings the game credited.
 

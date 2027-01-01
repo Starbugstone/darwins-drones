@@ -112,7 +112,7 @@ impl OfficialCave {
                 }
                 reached = leg.peak;
             },
-            |pip, _, t, _, _| poses.push(pip.pose(t)),
+            |pip, _, trial, _, _| poses.push(pip.pose(trial)),
         );
         let summary = Summary {
             outcome: match trial.hp {

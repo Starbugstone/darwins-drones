@@ -194,8 +194,11 @@ export type Sample = Geometry & {
    * recordings end at hp. */
   generation: number
   tracks: number[][][]
-  /** Scrolling group lead (tracks[0]) only. */
+  /** Tick events for tracks[0], followed by a list for each remaining pilot. */
   leadEvents?: FlightEvent[]
+  otherEvents?: FlightEvent[][]
+  /** Best valid course progress at each pose, in ten-thousandths. */
+  trackProgress?: number[][]
   /** One per recorded track in ascending slot order. Legacy samples omit this. */
   pilots?: { slot: number, origin: 'unchanged' | 'mutated' | 'fresh' }[]
 }
