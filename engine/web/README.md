@@ -110,6 +110,7 @@ once. Free it on failure or cancellation too.
 
 | Call | Result |
 | --- | --- |
+| `previewRooms(routeJson, caveSeed)` | An example of a [custom practice course](../experiment/README.md#caves-made-of-rooms-v5). Pass only its JSON `route` with `mover` set to `none` in every room. The result is a JSON string containing the replay geometry and an extra `path` of suggested [x, y] points. It creates no session. |
 | `new Practice(configJson, seed)` | A fresh plan using the [session configuration](../experiment/README.md#session-configuration). |
 | `practice.advance(count)` | A [JSON report](../experiment/README.md#updates-and-recordings) string for up to `count` pilots. Stops at a generation boundary. |
 | `practice.enableLeadEvents()` | Enables scrolling playback annotations for this instance. Call before the first batch, including after loading a save. |

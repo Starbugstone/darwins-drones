@@ -21,7 +21,7 @@ use evolution::{next_pilot, Candidate, Caves, Origin, Pilot, Random, VALIDATE_EV
 use exam::Exam;
 pub use game::fixtures::practice_fixtures;
 use game::Recording;
-pub use game::{OfficialCave, OfficialFlight};
+pub use game::{preview_rooms, OfficialCave, OfficialFlight};
 use sample::Sampling;
 use score::{Extras, Score, Summary, Terms};
 use showcase::{spread, Live, Shown};

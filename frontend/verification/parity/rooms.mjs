@@ -4,17 +4,30 @@ import { caveFile, longHall, readRecording, straightOn } from './official.mjs'
 import { examPilots, sameCheckpoint } from './play.mjs'
 
 // Two rooms are the first cave, four turn back and go down, six are the longest.
-// No drawn cave has spikes. The engine's own tests cover them.
 const lengths = [2, 4, 6]
 const seed = 731
 const vertical = rooms => ({ style: 'random', route: { version: 5, seed: 4729, rooms } })
+
+function custom(kinds) {
+  const plan = kinds.map((kind, i) => ({
+    kind, stamp: i + 1, mover: 'none', difficulty: ['easy', 'hard', 'medium'][i % 3],
+    hazard: ['none', 'ice', 'magma', 'thorns'][i % 4],
+  }))
+  return { style: 'custom', route: { version: 5, seed: 4729, rooms: plan.length, plan } }
+}
+
+// Opposite signs on elapsed time make the two alternating memories observable.
+function memory(course, time) {
+  return { ...course, preset: 'balanced', generations: 1, population: 16,
+    weights: { finish: 0, progress: 0, checkpoint: 0, health: 0, time, damage: 0, spin: 0, loss: 0 } }
+}
 
 // The engine's own tests cover walls and gates, and the page's tests what it
 // draws. Here it's enough to know that these replies hold real cave flights.
 function checkLevel(level, rooms, label) {
   assert.equal(level.layout, 5, label + ' layout')
   assert.equal(level.rooms.length, rooms, label + ' rooms')
-  assert(!('screenWidth' in level) && !('route' in level), label + ' shows the way through')
+  assert(!('screenWidth' in level) && !('route' in level) && !('path' in level), label + ' shows the way through')
   assert.equal(level.rooms.at(-1).x1, level.gates.at(-1).a[0], label + ' finish')
   return JSON.stringify(level.rings)
 }
@@ -78,23 +91,47 @@ async function checkRefusals(official, save) {
     ['not a brain that can fly', 'not a brain that can fly', 'another version of the file', 'not a Pip checkpoint'])
 }
 
-export async function verifyRooms(compare, plan, official) {
+export async function verifyRooms(compare, plan, official, example) {
   const cases = []
   let trained
-  for (const rooms of lengths) {
-    const label = `rooms=${rooms}`
-    // The final exam flies far more than these two generations. One course is enough for it, and for a reward card.
-    const exam = rooms === lengths[0]
-    const run = plan({ ...vertical(rooms), seed, generations: 2, ...(exam && { extras: { near: 1 } }) }, 8, [5])
+  const built = custom(['shaft-down', 'passage', 'hall', 'hook-up', 'random', 'zigzag'])
+  const turns = custom(Array(6).fill('hook-down'))
+  assert.equal((await example(turns.route, seed)).gates.length - 1, 17)
+  for (const course of [...lengths.map(vertical), built]) {
+    const { rooms } = course.route
+    const label = course.style + ` rooms=${rooms}`
+    const exam = rooms === lengths[0] || course === built
+    const run = plan({ ...course, seed, generations: 2, ...(exam && { extras: { near: 1 } }) }, 8, [5])
+    if (course === built) {
+      run.parent = trained
+      run.memories = [memory(vertical(2), 1), memory(turns, -1)]
+    }
     const control = await compare(label, [run], { compareSaves: true, exam })
     const resumed = await compare(label + ' resume', [run], { checkpointAt: 1, compareSaves: true, exam })
     sameTrace(control.traces[0], resumed.traces[0], label + ' resume')
     sameCheckpoint(control.checkpoints[0], resumed.checkpoints[1], label + ' resumed final')
     checkRules(control.checkpoints[0], exam ? 7 : 6, label)
     // The exam comes last, and can put another pilot first.
-    const { latest } = control.traces[0].map(reply => JSON.parse(reply)).findLast(reply => reply.comparison).comparison
+    const replies = control.traces[0].map(reply => JSON.parse(reply))
+    const { latest, seed: replay } = replies.findLast(reply => reply.comparison).comparison
+    if (course === built) {
+      const { path, ...view } = await example(course.route, replay)
+      assert.deepEqual(path[0], view.start)
+      assert.deepEqual(view, latest.tape.level, 'custom preview differs from replay')
+      assert.deepEqual(replies.filter(r => r.summary).map(r => Math.sign(r.summary.terms.memory)), [-1, 1])
+      for (const { sample } of replies.filter(r => r.sample)) {
+        const { level } = sample
+        assert.equal(level.hazards.length, 4)
+        course.route.plan.forEach(({ kind, difficulty, hazard }, i) => {
+          const room = level.rooms[i]
+          if (kind === 'random') assert.notEqual(room.kind, kind)
+          else assert.equal(room.kind, kind)
+          assert.deepEqual([room.difficulty, room.hazard, room.mover], [difficulty, hazard, 'none'])
+        })
+      }
+    }
     const [flown] = await official(label + ' official', [{ cave: caveFile(latest.tape.level), save: control.checkpoints[0] }])
-    if (exam) {
+    if (rooms === lengths[0]) {
       await checkRefusals(official, control.checkpoints[0])
       trained = control.checkpoints[0]
     }

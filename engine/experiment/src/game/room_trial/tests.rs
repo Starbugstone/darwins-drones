@@ -41,6 +41,7 @@ fn choices_must_be_named_strings() {
     ] {
         let mut route = custom(&["hall", "shaft-down"]);
         route["plan"][0][field] = json!({ (name): null });
+        assert!(crate::preview_rooms(&route.to_string(), PRACTICE).is_err());
         let config = json!({"generations":1,"style":"custom","route":route,"preset":"speed"});
         assert!(Session::new(&config.to_string(), 9).is_err());
     }
@@ -263,6 +264,56 @@ fn every_kind_of_recording_observes_the_same_flight() {
             }
         }
     }
+}
+
+#[test]
+fn an_example_uses_the_same_geometry_as_training_and_replay() {
+    let mut route = custom(&[
+        "shaft-down",
+        "passage",
+        "hall",
+        "hook-up",
+        "random",
+        "zigzag",
+    ]);
+    for (i, hazard) in ["none", "ice", "magma", "none", "thorns", "ice"]
+        .iter()
+        .enumerate()
+    {
+        route["plan"][i]["hazard"] = json!(hazard);
+    }
+    route["plan"][1]["difficulty"] = json!("hard");
+    let config = json!({
+        "style":"custom", "preset":"balanced", "population":16, "visible":1, "generations":1, "route":route
+    });
+    let mut run = Session::new(&config.to_string(), 24).unwrap();
+    let shown: Value = serde_json::from_str(&run.advance(16)).unwrap();
+    let example = |seed| {
+        let json = crate::preview_rooms(&route.to_string(), seed).unwrap();
+        let mut view: Value = serde_json::from_str(&json).unwrap();
+        let path = view.as_object_mut().unwrap().remove("path").unwrap();
+        assert_eq!(path[0], view["start"]);
+        assert_eq!(
+            path.as_array().unwrap().last().unwrap()[0],
+            view["rooms"][5]["x1"]
+        );
+        view
+    };
+    let samples = run.caves.training[0].map(example);
+    assert_eq!(samples[0], shown["sample"]["level"]);
+    assert_eq!(
+        example(run.caves.replay),
+        shown["comparison"]["latest"]["tape"]["level"]
+    );
+    for i in 0..3 {
+        assert_ne!(samples[i]["rings"], samples[(i + 1) % 3]["rings"]);
+        assert_eq!(samples[i]["hazards"].as_array().unwrap().len(), 4);
+        assert_ne!(samples[i]["rooms"][4]["kind"], "random");
+    }
+    let kinds: std::collections::HashSet<_> = (1..=16)
+        .map(|seed| example(seed)["rooms"][4]["kind"].clone())
+        .collect();
+    assert!(kinds.len() > 1);
 }
 
 #[test]

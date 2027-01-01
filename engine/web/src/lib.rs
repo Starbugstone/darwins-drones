@@ -7,6 +7,15 @@ pub fn practice_fixtures() -> String {
     dd_experiment::practice_fixtures()
 }
 
+/// Illustrate one custom practice plan without creating a training session.
+#[wasm_bindgen(js_name = previewRooms)]
+pub fn preview_rooms(
+    #[wasm_bindgen(js_name = routeJson)] route_json: &str,
+    #[wasm_bindgen(js_name = caveSeed)] cave_seed: u32,
+) -> Result<String, String> {
+    dd_experiment::preview_rooms(route_json, cave_seed)
+}
+
 /// Inspect the current champion and any earlier comparison winner as JSON.
 #[wasm_bindgen(js_name = inspectChampion)]
 pub fn inspect_champion(bytes: &[u8]) -> Result<String, String> {
