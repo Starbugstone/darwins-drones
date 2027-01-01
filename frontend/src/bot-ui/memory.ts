@@ -76,11 +76,9 @@ export function plainConfig(config: Config): Config {
   return JSON.parse(JSON.stringify(config))
 }
 
-/** The plan for a new level, from the plan of an earlier one. These screens can't show the extra
- * rewards, the cards or a time reward above 3, so the next level trains without them. */
+/** The plan for a new level, from the plan of an earlier one. Her cards and the player's own values come along. */
 export function nextPlan(config: Config): Config {
-  const { extras: _extras, cards: _cards, ...plan } = plainConfig(config)
-  return { ...plan, weights: { ...plan.weights, time: Math.min(3, plan.weights.time) } }
+  return plainConfig(config)
 }
 
 interface Entry {

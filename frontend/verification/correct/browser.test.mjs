@@ -69,7 +69,9 @@ describe('browser runs', () => {
   const parityModes = commands.filter(words => words[1] === parity).map(words => words.slice(2))
   const runs = [
     ...['desktop', 'mobile', 'memory', 'vertical'].map(mode => [journey, mode, () => [page(), join(folder, mode), '--only=' + mode]]),
-    [journey, 'all', () => [page(), join(folder, 'all'), '--memory'], [stock, stock, fallback, stock, stock]],
+    [journey, 'all', () => [page(), join(folder, 'all'), '--memory'], [stock, stock, fallback, stock, stock, stock, stock]],
+    // Once with a mouse and once with a finger.
+    [journey, 'cards', () => [page(), join(folder, 'cards'), '--only=cards'], [stock, stock]],
     [performance, 'default', () => [page()]],
     [performance, 'phone', () => [page(), '--mobile']],
     ...['workshop', 'profile', 'replay'].map(mode =>

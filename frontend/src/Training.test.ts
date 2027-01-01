@@ -1,22 +1,30 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { h, nextTick, ssrContextKey } from 'vue'
+import { h, nextTick, shallowRef, ssrContextKey } from 'vue'
 import { createRouter } from 'vue-router'
+import type { ChangesResult } from './brain-data/source'
+import CardPage from './cards/CardPage.vue'
+import CardTable from './cards/CardTable.vue'
+import CardTrio from './cards/CardTrio.vue'
+import Changed from './cards/Changed.vue'
+import { deal } from './cards/plan'
 import ChoiceSheet from './components/ChoiceSheet.vue'
 import RunControls from './components/RunControls.vue'
 import Setup from './components/Setup.vue'
 import Sheet from './components/Sheet.vue'
+import StartLevel from './components/StartLevel.vue'
 import { useSession } from './session'
 import SimpleChoice from './setup/SimpleChoice.vue'
 import { browserHistory } from './shell/browserHistory'
 import Training from './Training.vue'
-import { defaultConfig } from './types'
+import { defaultConfig, type Changes, type Measured } from './types'
 import { useBrowserTemplate } from './workshop/browserTemplate'
 import { Item, renderer } from './workshop/testPage'
 
 for (const [component, file] of [
   [Training, './Training.vue'], [RunControls, './components/RunControls.vue'], [ChoiceSheet, './components/ChoiceSheet.vue'], [Sheet, './components/Sheet.vue'],
-  [Setup, './components/Setup.vue'], [SimpleChoice, './setup/SimpleChoice.vue'],
+  [Setup, './components/Setup.vue'], [SimpleChoice, './setup/SimpleChoice.vue'], [StartLevel, './components/StartLevel.vue'],
+  [CardTrio, './cards/CardTrio.vue'], [CardPage, './cards/CardPage.vue'], [CardTable, './cards/CardTable.vue'], [Changed, './cards/Changed.vue'],
 ] as const) useBrowserTemplate(component, new URL(file, import.meta.url))
 
 beforeEach(() => {
@@ -38,6 +46,7 @@ async function phone(path = '/') {
   const session = useSession(), selected = { id: 'a', name: 'Pip', seed: 8, total: 14, revision: 5, updated: 500, done: true, config: defaultConfig(), generation: 10, history: [], size: 1 }
   session.memory = { guest: { status: 'occupied', choices: [], archived: 0, memoryOnly: false }, selected, id: 'a', bots: [selected], status: 'saved', unsaved: [] }
   session.phase = 'done'
+  session.seed = selected.seed
   const { history, entries } = browserHistory(), page = { render: () => null }
   const router = createRouter({ history, routes: [{ path: '/', name: 'training', component: page }, ...['bot', 'record', 'workshop', 'profile'].map(name => ({ path: '/' + name, name, component: page }))] })
   await router.replace(path)
@@ -167,5 +176,115 @@ it('opens the full plan instead of the choice for a save that the engine refuses
   await nextTick()
   open()
   await page.until(['/', '/?panel=plan'])
+  page.close()
+})
+
+/** A press anywhere on the page. A fresh sheet takes none for a moment, so these tests wait for that. */
+const tap = (item: Item | undefined) => item!.props.onClick({ detail: 1 })
+
+it('covers the page with her cards, explains one over them, and leads back step by step', async () => {
+  const page = await phone(), { session } = page
+  await page.go('/?panel=choose')
+  tap(page.by('id', 'open-cards'))
+  await page.until(['/', '/?panel=choose', '/?panel=cards'])
+  const cards = () => page.by('data-page', 'cards')
+  await vi.waitFor(() => expect(cards()).toBeTruthy())
+  // Only one 3D scene at a time. The flight waits behind the cards.
+  expect(page.by('id', 'deck-panel')!.props.inert).toBe(true)
+  const hand = page.by('data-card', 'quick')!
+  tap(hand.find(item => item.props.class === 'face'))
+  await nextTick()
+  tap(page.by('data-slot', 0 as never)!.find(item => item.props.class === 'well'))
+  await vi.waitFor(() => expect(session.config).toMatchObject({ cards: ['quick', null, null], weights: { time: 10 } }))
+  tap(page.by('data-ask', 'quick'))
+  await page.until(['/', '/?panel=choose', '/?panel=cards', '/?panel=about&card=quick'])
+  await vi.waitFor(() => expect(cards()!.props.inert).toBe(true))
+  // Take out, from the explanation: it closes first, then the card goes.
+  tap(page.by('data-testid', 'card-give'))
+  await page.until(['/', '/?panel=choose', '/?panel=cards'])
+  await vi.waitFor(() => expect(session.config).toMatchObject({ cards: [null, null, null], weights: { time: 1 } }))
+  page.router.back()
+  await page.until(['/', '/?panel=choose'])
+  expect(cards()).toBeUndefined()
+  page.close()
+})
+
+it('shows no cards while a level runs, and no comparison before a second generation or without a bot', async () => {
+  const page = await phone('/?panel=cards'), { session } = page
+  await vi.waitFor(() => expect(page.by('data-page', 'cards')).toBeTruthy())
+  session.phase = 'running'
+  await page.until(['/'])
+  await page.go('/?panel=changed')
+  await page.until(['/'])
+  session.phase = 'done'
+  await nextTick()
+  const news = () => page.by('id', 'open-changed')
+  expect(news()).toBeTruthy()
+  const { selected } = session.memory
+  // Stopped before its first save, a level leaves only the save of the level before.
+  session.memory = { ...session.memory, selected: { ...selected!, seed: selected!.seed + 1 } }
+  await nextTick()
+  expect(news()).toBeUndefined()
+  session.memory = { ...session.memory, selected: { ...selected!, total: 1 } }
+  await nextTick()
+  expect(news()).toBeUndefined()
+  // Its own address still says why.
+  await page.go('/?panel=changed')
+  await vi.waitFor(() => expect(page.by('data-state', 'once')).toBeTruthy())
+  session.memory = { ...session.memory, selected: undefined }
+  await page.until(['/'])
+  page.close()
+})
+
+const flown = (progress: number, near: number): Measured => ({
+  finished: progress === 1, progress, gates: 1, gateCount: 1, missed: 0, back: 0, middle: .5, lost: 10, time: 9, near, still: 0, detour: .1, up: 1, down: 1, left: 1, right: 1, jumpy: 2, high: .5, bobs: 0,
+})
+
+it('says what changed only from the measured flights, and asks again after a new save', async () => {
+  const page = await phone(), { session } = page, { selected } = session.memory, answers: ((result: ChangesResult) => void)[] = []
+  session.measureChanges = vi.fn((_signal, receive) => { answers.push(receive) })
+  // The bytes of the save live in the library, which has none here.
+  const save = shallowRef(Symbol())
+  Object.defineProperty(session, 'brainCheckpoint', { get: () => save.value })
+  session.memory = { ...session.memory, selected: { ...selected!, config: deal(defaultConfig(), ['distance', null, 'quick']) } }
+  tap(page.by('id', 'open-changed'))
+  await vi.waitFor(() => expect(answers).toHaveLength(1))
+  const changed = () => page.by('data-testid', 'changed')!, says = () => page.by('data-testid', 'pip-says')!.content
+  expect(changed().props['data-state']).toBe('measuring')
+  expect(says()).toBe('Wait, I’ll show you!')
+  const changes: Changes = { from: 'previous', earned: {}, before: Array(16).fill(flown(.5, 3)), after: [...Array(13).fill(flown(.5, 1)), ...Array(3).fill(flown(.5, 4))] }
+  answers[0]!({ status: 'ready', changes })
+  await nextTick()
+  await nextTick()
+  expect(changed().props['data-state']).toBe('ready')
+  const told = (ref: string) => page.by('data-told', ref)!
+  expect(told('distance').props['data-clear']).toBe(true)
+  expect(told('distance').content).toContain('in 13 of 16 caves')
+  expect(told('quick').props['data-clear']).toBe(false)
+  expect(page.by('data-testid', 'far-said')!.content).toBe('No change.')
+  expect(page.by('data-testid', 'trick')).toBeUndefined()
+  expect(says()).toBe('The walls keep coming closer. Or is that me?')
+  // Before and after are the same bot. Two equal bars would say that the training did nothing.
+  save.value = Symbol()
+  await vi.waitFor(() => expect(answers).toHaveLength(2))
+  answers[1]!({ status: 'ready', changes: { ...changes, from: 'none', after: changes.before } })
+  await nextTick()
+  await nextTick()
+  expect(changed().props['data-state']).toBe('once')
+  expect(page.by('data-told', 'distance')).toBeUndefined()
+  expect(says()).toBe('That was fun! Once more?')
+  // Failing says so, and offers another go.
+  save.value = Symbol()
+  await vi.waitFor(() => expect(answers).toHaveLength(3))
+  expect(changed().props['data-state']).toBe('measuring')
+  // An answer about the older save comes too late.
+  answers[0]!({ status: 'ready', changes })
+  await nextTick()
+  expect(changed().props['data-state']).toBe('measuring')
+  answers[2]!({ status: 'error' })
+  await nextTick()
+  expect(changed().props['data-state']).toBe('error')
+  tap(changed().find(item => item.props.class === 'again'))
+  expect(answers).toHaveLength(4)
   page.close()
 })

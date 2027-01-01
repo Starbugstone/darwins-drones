@@ -371,7 +371,7 @@ export function performer(voice: Voice, random: () => number = Math.random) {
     return fresh[Math.min(fresh.length - 1, Math.floor(random() * fresh.length))]
   }
 
-  function react(name: Reaction, animated: boolean) {
+  function react(name: ActName, animated: boolean) {
     // A poke or a spin never interrupts her delight at a new outfit.
     const busy = current && !current.idle && current.age < act(current.name).ms * .6
     if (busy && (name === 'boop' || name === 'dizzy')) return false

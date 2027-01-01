@@ -3,8 +3,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { h, nextTick, ref, ssrContextKey } from 'vue'
 import { renderToString } from 'vue/server-renderer'
+import CardTrio from '../cards/CardTrio.vue'
 import { startTraining } from '../runtime'
 import { useSession } from '../session'
+import SimpleChoice from '../setup/SimpleChoice.vue'
 import { settling } from '../shell/settled'
 import { useClock } from '../shell/testClock'
 import { defaultConfig, type Lang } from '../types'
@@ -13,6 +15,7 @@ import { Item, renderer } from '../workshop/testPage'
 import ChoiceSheet from './ChoiceSheet.vue'
 import Sheet from './Sheet.vue'
 import StartFix from './StartFix.vue'
+import StartLevel from './StartLevel.vue'
 
 vi.mock('../runtime', () => ({ startTraining: vi.fn() }))
 
@@ -90,7 +93,7 @@ it.each([
 })
 
 it('hides no word of the choice on any screen', () => {
-  for (const file of ['./ChoiceSheet.vue', './StartFix.vue', '../setup/SimpleChoice.vue']) {
+  for (const file of ['./ChoiceSheet.vue', './StartFix.vue', './StartLevel.vue', '../setup/SimpleChoice.vue', '../cards/CardTrio.vue']) {
     expect(readFileSync(new URL(file, import.meta.url), 'utf8'), file).not.toMatch(/display:\s*none|visibility:\s*hidden/)
   }
 })
@@ -121,12 +124,6 @@ it.each([
   expect(words(train(returning))).toBe(more)
 })
 
-it('says above the goals that one replaces rewards the player hasn’t finished', async () => {
-  selectBot(true)
-  expect(await render('en')).not.toContain('data-testid="choice-own"')
-  expect(await render('en', { invalidRewards: true })).toContain('data-testid="choice-own"')
-})
-
 it('keeps Train off while something is missing, and offers the one thing to fix', async () => {
   const session = selectBot(true), saved = session.memory
   expect(train(await render('en'))).not.toMatch(disabled)
@@ -146,11 +143,11 @@ it('keeps Train off while something is missing, and offers the one thing to fix'
 })
 
 it('starts only with Train, and never with the tap that opened it', async () => {
-  for (const [component, file] of [[ChoiceSheet, './ChoiceSheet.vue'], [Sheet, './Sheet.vue'], [StartFix, './StartFix.vue']] as const) useBrowserTemplate(component, new URL(file, import.meta.url))
+  for (const [component, file] of [[ChoiceSheet, './ChoiceSheet.vue'], [Sheet, './Sheet.vue'], [StartFix, './StartFix.vue'], [StartLevel, './StartLevel.vue'], [SimpleChoice, '../setup/SimpleChoice.vue'], [CardTrio, '../cards/CardTrio.vue']] as const) useBrowserTemplate(component, new URL(file, import.meta.url))
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   const session = selectBot(true), clock = useClock(), root = new Item(), asked: string[] = [], open = ref(false)
   const app = renderer.createApp({ render: () => h(ChoiceSheet, {
-    open: open.value, lang: 'en', config: session.config, disabled: false, onTrain: () => { asked.push('train') }, onPlan: () => { asked.push('plan') }, onClose: () => { asked.push('close') },
+    open: open.value, lang: 'en', config: session.config, disabled: false, onTrain: () => { asked.push('train') }, onPlan: () => { asked.push('plan') }, onCards: () => { asked.push('cards') }, onClose: () => { asked.push('close') },
   }) })
   app.provide(ssrContextKey, {})
   app.mount(root)
@@ -169,7 +166,8 @@ it('starts only with Train, and never with the tap that opened it', async () => 
   clock.pass(100)
   press(button)
   press(root.find(item => item.props.id === 'open-full-plan')!)
-  expect(asked).toEqual(['train', 'plan'])
+  press(root.find(item => item.props.id === 'open-cards')!)
+  expect(asked).toEqual(['train', 'plan', 'cards'])
   // Training.vue closes the sheet and starts the level.
   expect(startTraining).not.toHaveBeenCalled()
   app.unmount()

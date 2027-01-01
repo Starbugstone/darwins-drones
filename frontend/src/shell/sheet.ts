@@ -18,9 +18,9 @@ export function placeOf(event: Event): { page: Place; glass: Place } | undefined
   const { scale = 1, offsetLeft = 0, offsetTop = 0 } = globalThis.visualViewport ?? {}
   return { page: [clientX, clientY], glass: [(clientX - offsetLeft) * scale, (clientY - offsetTop) * scale] }
 }
-/** The buttons that a new sheet can cover: those of the calm screen, and Train under the simple choice. A quick tap in their
- * place was most likely meant for them. */
-const buttons = () => [...document.querySelectorAll(':is(.dock, .sheet-foot) :is(a, button), #open-flight')].map(button => button.getBoundingClientRect())
+/** The buttons that a new sheet can cover: those of the calm screen, and Train under the simple choice and the cards. A quick
+ * tap in their place was most likely meant for them. */
+const buttons = () => [...document.querySelectorAll(':is(.dock, .sheet-foot, .page-foot) :is(a, button), #open-flight')].map(button => button.getBoundingClientRect())
 const within = ([x, y]: Place, places: DOMRect[]) => places.some(({ left, top, right, bottom }) => x >= left && x < right && y >= top && y < bottom)
 let last: ReturnType<typeof placeOf>, covered: DOMRect[] = []
 // Before the press opens anything. A key, Back and Forward open a sheet without a place. When a press closes one sheet
@@ -33,7 +33,7 @@ if (typeof window !== 'undefined') {
   window.addEventListener('popstate', () => { if (!goingBack()) last = undefined }, true)
 }
 
-const inSheet = (element: Element | null) => !!element?.closest('.sheet')
+const inSheet = (element: Element | null) => !!element?.closest('.sheet, .card-page')
 
 /** Moves the focus into a sheet when it opens and back to its button when it closes.
  * `home` is that button's id, for a sheet that opened by its address or for a browser that doesn't focus buttons on tap.
@@ -57,7 +57,8 @@ export function useSheet(open: () => boolean, title: Ref<HTMLElement | undefined
       if (active && active !== document.body && !inSheet(active)) opener = active as HTMLElement
       await nextTick()
       // Someone may already have moved it to the field that needs an answer.
-      if (open() && !inSheet(document.activeElement)) title.value?.focus({ preventScroll: true })
+      // What lies under this sheet can still have it for a moment after it went out of reach.
+      if (open() && (!inSheet(document.activeElement) || document.activeElement?.closest('[inert]'))) title.value?.focus({ preventScroll: true })
       return
     }
     if (!before) return

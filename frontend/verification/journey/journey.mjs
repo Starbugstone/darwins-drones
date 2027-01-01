@@ -9,6 +9,7 @@ import { pathToFileURL } from 'node:url'
 import { memoryCells } from '../../src/brain-data/shape.ts'
 import { makeClip } from '../../src/sound/clips.ts'
 import { emptyBrain, inspectBrain, offsets } from './brain.mjs'
+import { giveCard, rewardCards } from './cards.mjs'
 import {
   cardsInView, choice, closePanel, compact, controlsFit, deck, doubleTaps, flightOptions, focusInView, generation, insist, landing, nothingLost, panel as openPanel, record, resize, revertDraft, ripe, rows, settled,
   visibleCount as visible,
@@ -34,11 +35,11 @@ import { workshopLayout } from './workshop.mjs'
 
 const [file, out, flag, ...extra] = process.argv.slice(2)
 const { PLAYWRIGHT_ROOT, CHROME_BIN, BUILD_REVISION } = process.env
-const scenarios = ['desktop', 'mobile', 'fallback', 'vertical']
-const only = flag?.match(/^--only=(desktop|mobile|fallback|memory|vertical)$/)?.[1]
+const scenarios = ['desktop', 'mobile', 'fallback', 'vertical', 'cards']
+const only = flag?.match(/^--only=(desktop|mobile|fallback|memory|vertical|cards)$/)?.[1]
 assert(isAbsolute(file ?? '') && /\.html?$/i.test(file) && isAbsolute(out ?? '') &&
   !extra.length && (flag === undefined || flag === '--memory' || only),
-  'Usage: node journey.mjs /absolute/index.html /absolute/new-directory [--memory | --only=desktop|mobile|fallback|memory|vertical]')
+  'Usage: node journey.mjs /absolute/index.html /absolute/new-directory [--memory | --only=desktop|mobile|fallback|memory|vertical|cards]')
 assert(isAbsolute(PLAYWRIGHT_ROOT ?? ''), 'Set PLAYWRIGHT_ROOT to the directory containing node_modules')
 const require = createRequire(import.meta.url)
 const pkg = join(PLAYWRIGHT_ROOT, 'node_modules/playwright')
@@ -52,6 +53,7 @@ const report = {
   }).stdout?.trim() || null,
   htmlSha256: digest(await readFile(file)), scriptSha256: digest(await readFile(new URL(import.meta.url))),
   brainSha256: digest(await readFile(new URL('./brain.mjs', import.meta.url))),
+  cardsSha256: digest(await readFile(new URL('./cards.mjs', import.meta.url))),
   deckSha256: digest(await readFile(new URL('./deck.mjs', import.meta.url))),
   guestSha256: digest(await readFile(new URL('./guest.mjs', import.meta.url))),
   graphicsSha256: digest(await readFile(new URL('./graphics.mjs', import.meta.url))),
@@ -233,28 +235,29 @@ async function doubleTap(page, target) {
 async function sameChoices(page, run, cards = !run.choices) {
   const sheet = await choice(page), plan = page.locator('.setup')
   const checked = (root, name) => root.locator(`input[name$="-${name}"]`).evaluateAll(all => all.filter(input => input.checked).map(input => input.value))
-  const seen = { place: await checked(sheet, 'place'), goal: await checked(sheet, 'goal'), length: await checked(sheet, 'length') }
-  const [style, preset, modified] = [await checked(plan, 'style'), await checked(plan, 'preset'), await plan.locator('.origin[data-by=player]').count()]
-  // A cave or rewards that only the full plan has leave their question without an answer, and the sheet says so.
+  const cardsIn = async root => [await root.locator('.card-trio button').getAttribute('aria-label'), await root.getByTestId('card-count').textContent()]
+  const seen = { place: await checked(sheet, 'place'), cards: await cardsIn(sheet), length: await checked(sheet, 'length') }
+  const [style, byHand] = [await checked(plan, 'style'), await plan.locator('.scale .origin[data-by=player]').count()]
+  // A cave that only the full plan has leaves the question without an answer, and the sheet says so.
   const elsewhere = !['starter', 'chamber', 'gentle', 'random', 'vertical'].includes(style[0])
   // The length of a custom cave is part of its sections, so only the full plan changes it.
   const length = style[0] === 'custom' ? [] : [String(await selectedLength(page))]
-  assert.deepEqual(seen, { place: elsewhere ? [] : style, goal: modified ? [] : preset, length }, 'The choice differs from the full plan')
+  assert.deepEqual(seen, { place: elsewhere ? [] : style, cards: await cardsIn(plan), length }, 'The choice differs from the full plan')
   assert.equal(await sheet.getByTestId('choice-elsewhere').count(), Number(elsewhere))
-  const own = await sheet.getByTestId('choice-own').allInnerTexts()
-  assert.deepEqual(own.map(text => text.includes(run.fr ? 'vos propres récompenses' : 'your own rewards')), modified ? [true] : [])
+  // Sliders that the player moved don't belong to a card, so they are named under the three.
+  assert.equal(Number(/(\d+) (?:récompense|reward)/.exec(seen.cards[1])?.[1] ?? 0), byHand)
   // What a card would replace is in sight for as long as any part of that card is.
   seen.unwarned = await sheet.evaluate(sheet => {
     const box = sheet.classList.contains('whole') ? sheet : sheet.querySelector('.sheet-body'), found = []
     const { top } = box.getBoundingClientRect(), bottom = () => Math.min(box.getBoundingClientRect().bottom, box === sheet ? innerHeight : sheet.querySelector('.sheet-foot').getBoundingClientRect().top)
-    for (const [line, cards] of [['choice-elsewhere', '.place'], ['choice-own', '.goal']]) {
-      const text = sheet.querySelector(`[data-testid=${line}]`)
-      if (text) for (let y = 0; y <= box.scrollHeight - box.clientHeight; y += 8) {
+    const text = sheet.querySelector('[data-testid=choice-elsewhere]')
+    if (text) {
+      for (let y = 0; y <= box.scrollHeight - box.clientHeight; y += 8) {
         box.scrollTop = y
         const at = text.getBoundingClientRect(), over = document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2)
         if (at.top >= top - 1 && at.bottom <= bottom() + 1 && text.contains(over)) continue
-        const open = [...sheet.querySelectorAll(cards)].map(card => card.getBoundingClientRect()).some(card => Math.min(card.bottom, bottom()) - Math.max(card.top, at.bottom, top) > 2)
-        if (open) found.push([line, y])
+        const open = [...sheet.querySelectorAll('.place')].map(card => card.getBoundingClientRect()).some(card => Math.min(card.bottom, bottom()) - Math.max(card.top, at.bottom, top) > 2)
+        if (open) found.push(y)
       }
     }
     box.scrollTop = 0
@@ -2015,7 +2018,7 @@ async function chamber(page, run) {
     for (const value of ['-1.5', '-0.7', '-.5']) await editor.apply(value)
     await editor.steps()
     await editor.keypad()
-    await editor.invalid('3,1')
+    await editor.invalid('10,1')
     await editor.restore()
     await editor.invalid('--0.5', 'type')
     await editor.close()
@@ -2945,6 +2948,7 @@ async function recover(page, run, first) {
   await openPanel(page, 'plan')
   await radio(page, 'Gentle turns').check()
   await chooseLength(page, 3)
+  await giveCard(page, 'middle')
   const editor = await elapsedEditor(page, run)
   await editor.apply('-0.5')
   await editor.close()
@@ -2976,6 +2980,8 @@ async function recover(page, run, first) {
 
     // Recovery must discard the draft budget and course but keep visibility.
     await openPanel(restored, 'plan')
+    assert.equal(await restored.locator('.setup').getByTestId('card-count').innerText(), 'Usual rewards + 1 card. 1 reward of your own')
+    assert.deepEqual(job.plan.extras, { centre: 1 })
     await fullyRandom(restored, false).check()
     await chooseLength(restored, 2)
     await setBudget(restored, 16, 1)
@@ -3776,6 +3782,9 @@ async function scenario(id, fr, fallback) {
     if (id === 'vertical') {
       await page.goto(url)
       await verticalCaves(page, run, name => shot(page, run, name))
+    } else if (id.startsWith('cards')) {
+      await page.goto(url)
+      await rewardCards(page, run, name => shot(page, run, name))
     } else await journey(page, run)
     if (id === 'desktop') {
       await context.close()
@@ -3802,7 +3811,11 @@ async function scenario(id, fr, fallback) {
 }
 
 if (flag === '--memory') scenarios.push('memory')
-for (const id of only ? [only] : scenarios) await scenario(id, id === 'mobile', id === 'fallback')
+for (const id of only ? [only] : scenarios) {
+  await scenario(id, id === 'mobile', id === 'fallback')
+  // Again with a finger, in French and with reduced motion.
+  if (id === 'cards') await scenario('cards-touch', true, false)
+}
 console.log(join(out, 'report.json'))
 for (const error of report.errors) console.error(error)
 if (report.errors.length) process.exitCode = 1

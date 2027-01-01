@@ -1,0 +1,77 @@
+import { expect, it } from 'vitest'
+import type { Changes, Measured } from '../types'
+import { compare, tell } from './changes'
+import { cards, inLang, type Measure } from './list'
+import { place } from './plan'
+import { line, missing, tone } from './told'
+import { measures, words } from './words'
+
+const flight: Measured = {
+  finished: false, progress: .5, gates: 1, gateCount: 2, missed: 0, back: 0, middle: 1, lost: 40, time: 10, near: 2, still: 1, detour: .2,
+  up: .5, down: .5, left: .2, right: .8, jumpy: 3, high: .5, bobs: 0,
+}
+const caves = (n: number, change: Partial<Measured>, rest: Partial<Measured> = {}): Changes => ({
+  from: 'previous', earned: {},
+  before: Array.from({ length: 16 }, () => ({ ...flight })), after: Array.from({ length: 16 }, (_, i) => ({ ...flight, ...i < n ? change : rest })),
+})
+const read = (measure: Measure, changes: Changes, lang: 'en' | 'fr' = 'en') => {
+  const { name, before, after, said } = line(compare(changes, measure)!, lang)
+  return [name, before, after, said].map(text => text.replace(/\s/g, ' '))
+}
+
+it('says how much changed and in how many caves, in both languages', () => {
+  expect(read('near', caves(14, { near: .5 }))).toEqual(['Time near a wall', '2.0 s', '0.7 s', '66% less, in 14 of 16 caves'])
+  expect(read('near', caves(14, { near: .5 }), 'fr')).toEqual(['Temps près d’une paroi', '2,0 s', '0,7 s', '66 % de moins, dans 14 grottes sur 16'])
+  expect(read('lost', caves(16, { lost: 60 }))[3]).toBe('50% more, in 16 of 16 caves')
+  // A share has a percent of its own.
+  expect(read('far', caves(12, { progress: .75 })).slice(1, 3)).toEqual(['50%', '69%'])
+})
+
+it('claims nothing that the numbers don’t show', () => {
+  expect(read('lost', caves(11, { lost: 20 }))[3]).toBe('No clear change. Only 11 of 16 caves agree.')
+  expect(read('lost', caves(1, { lost: 20 }), 'fr')[3]).toBe('Pas de changement net. Seulement 1 grotte sur 16 va dans ce sens.')
+  expect(read('still', caves(12, { still: .5 }, { still: 9 }))[3]).toBe('No clear change.')
+  expect(read('lost', caves(0, {}))[3]).toBe('No change.')
+  expect(read('bobs', caves(0, {}))[3]).toBe(words.en.unmeasured)
+  // A champion who never passed a gate has no middle to compare.
+  expect(compare(caves(16, { middle: null }), 'middle')).toBeUndefined()
+  const middle = place('middle')!.face
+  expect([missing(middle, 'random', 'en'), missing(place('height+')!.face, 'random', 'fr')]).toEqual([words.en.gateless, words.fr.unmeasured])
+  // On First flight she passes the gates, but they have no middle.
+  expect([missing(middle, 'starter', 'en'), missing(place('height+')!.face, 'starter', 'fr')]).toEqual([words.en.open, words.fr.unmeasured])
+  // Twice as much, or from nothing at all, isn’t a percentage that helps anybody.
+  expect(read('bobs', caves(16, { bobs: 4 }))[3]).not.toContain('%')
+  // Two numbers that look the same would hide a clear change.
+  expect(read('high', caves(16, { high: .6 })).slice(1, 3)).toEqual(['50%', '60%'])
+  expect(read('still', caves(16, { still: 1.04 }))[3]).toBe('No change.')
+  expect(read('high', caves(16, { high: .51 })).slice(1, 3)).toEqual(['50%', '51%'])
+  expect(read('up', caves(16, { up: .45 })).slice(1, 3)).toEqual(['0.50 s', '0.45 s'])
+})
+
+it('keeps every bar inside its frame', () => {
+  // Next to a whole second, both are short.
+  expect(line(compare(caves(16, { up: .25 }), 'up')!, 'en').bars).toEqual([.5, .25])
+  for (const measure of Object.keys(measures) as Measure[]) for (const changes of [caves(16, {}), caves(16, { progress: 1, lost: 90, time: 0, middle: 0 })]) {
+    const change = compare(changes, measure)
+    if (!change) continue
+    for (const bar of line(change, 'en').bars) expect(bar, measure).toBeGreaterThan(0)
+    for (const bar of line(change, 'en').bars) expect(bar, measure).toBeLessThanOrEqual(1)
+  }
+})
+
+it('never says that a card was the reason, and marks nothing as an example', () => {
+  for (const lang of ['en', 'fr'] as const) {
+    const texts = [...Object.values(words[lang]).filter(text => typeof text === 'string'), ...cards.flatMap(card => [card.after, ...card.faces.flatMap(({ you, trick }) => [you, ...trick ? [trick.what] : []])].map(text => inLang(text, lang)))]
+    for (const text of texts) expect(text).not.toMatch(/\bbecause\b|\bthanks to\b|parce que|\bexample\b|\bexemple\b/i)
+  }
+  expect(tell(caves(16, { middle: .5 }), ['middle']).cards[0]!.kept).toBe(true)
+})
+
+it('shows a clear change in green only if it goes the way the card asks', () => {
+  // Quick asks for shorter flights. In a test they got longer.
+  const colour = (time: number) => {
+    const [quick] = tell(caves(16, { time }), ['quick', null, null]).cards
+    return tone(!!quick.change?.clear, quick.kept)
+  }
+  expect([colour(8), colour(12), colour(10)]).toEqual(['sure good', 'sure', 'unsure'])
+})

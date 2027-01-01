@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { effectScope, h, reactive, shallowRef } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { defaultConfig, type Config, type Snapshot } from '../types'
+import { deal } from '../cards/plan'
 import { startTraining } from '../runtime'
 import { listBots, loadBot, saveBot, type BotMeta, type BotSave } from '../bot-store'
 import { useSession } from '../session'
@@ -217,40 +218,33 @@ it('recovers the exact level with current visibility and continues using its own
   expect(saves.get('a')?.config.visible).toBe(9)
 })
 
-// These screens stay if the owner takes the reward cards back. A bot that trained with cards must
-// then go on, with the eight rewards that these screens show.
-it('finishes a level with cards exactly as saved, then trains the next one with the rewards it can show', async () => {
+it('goes on with her cards and every reward, in this level and in the next one', async () => {
   const cards: Config = {
     ...config, weights: { ...config.weights, time: 10, damage: 2 },
     extras: { near: 1, idle: -3 }, cards: ['quick', null, 'distance'],
   }
-  const { extras: _extras, cards: _cards, ...known } = cards
-  const plain = { ...known, weights: { ...cards.weights, time: 3 } }
   saves.set('a', { ...record('a', 8), config: cards })
   const session = useSession()
   await session.chooseBot()
-  expect(session.config).toEqual(plain)
+  expect(session.config).toEqual(cards)
 
   await session.start(session.config, 'resume')
   expect(start.mock.calls.at(-1)![0]).toEqual(cards)
   expect(start.mock.calls.at(-1)![4]?.from).toEqual({ mode: 'resume', bytes: Uint8Array.of(8), generation: 2 })
-  expect(session.config).toEqual(plain)
   complete(3, 9, true)
   await vi.waitFor(() => expect(session.memory.status).toBe('saved'))
-  // The finished level still says how it was trained.
   expect(saves.get('a')!.config).toEqual(cards)
 
-  // Even a plan from an older tab can't bring them back.
-  for (const plan of [session.config, cards]) {
-    await session.start(plan)
-    expect(start.mock.calls.at(-1)![0]).toEqual(plain)
-    expect(start.mock.calls.at(-1)![4]?.from?.mode).toBe('continue')
-    session.cancel()
-  }
-  await session.start(session.config)
+  // Other cards for the next level change only the plan. The save keeps the ones that she trained with until then.
+  const next = deal(session.config, ['rest', null, null])
+  expect(next).toMatchObject({ weights: { time: 1, damage: 2 }, cards: ['rest', null, null] })
+  await session.start(next)
+  expect(start.mock.calls.at(-1)![0]).toEqual(next)
+  expect(start.mock.calls.at(-1)![4]?.from?.mode).toBe('continue')
+  expect(saves.get('a')!.config).toEqual(cards)
   complete(1, 10)
   await vi.waitFor(() => expect(saves.get('a')!.bytes).toEqual(Uint8Array.of(10)))
-  expect(saves.get('a')!.config).toEqual(plain)
+  expect(saves.get('a')!.config).toEqual(next)
 })
 
 // The numbers are written out on purpose: the goals may leave the game, but not the bots that trained with them.

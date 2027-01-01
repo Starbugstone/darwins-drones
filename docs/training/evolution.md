@@ -32,7 +32,7 @@ flowchart TD
 
 `Session` in `engine/experiment/src/lib.rs` ranks the population once every pilot has completed all three trials. The highest mean score wins. A stable sort keeps the earlier slot first when the full `f64` totals tie. Two scores that look equal after rounding can still rank differently. A pilot cannot become a parent during its own generation.
 
-The player influences selection through the course plan and the seven [reward multipliers](#what-a-reward-preset-changes) on the page. The game measures progress, crossings, health, and time during each trial. The score uses those outcomes after the trial. A pilot never receives its score as an input.
+The player influences selection through the course plan and the seven [reward multipliers](#what-a-card-changes) on the page. The game measures progress, crossings, health, and time during each trial. The score uses those outcomes after the trial. A pilot never receives its score as an input.
 
 Validation, replay, and the eight held-out test caves measure frozen pilots. None contributes points, changes a parent, or stops training early. The plan ends after its chosen generation count and the final exam, unless the player stops it.
 
@@ -169,11 +169,11 @@ The game checks crossings first. A valid checkpoint crossing guarantees at least
 
 Under the [first-passage rule](../implementation-baseline.md#evolution-and-rewards), only the first valid crossing of each checkpoint in order earns its share. The finish has a separate reward. A single room has one checkpoint, which earns all 200 base points.
 
-On a three-screen generator 4 route, the checkpoints at 64 and 128 each earn 100 base points. Suppose Pip crosses the first twice, then times out or loses all HP before the second. The checkpoint term is 100 with **Balanced** or 200 with the **Precision** multiplier of 2. Clearing both earns 200 base points even if Pip misses the finish.
+On a three-screen generator 4 route, the checkpoints at 64 and 128 each earn 100 base points. Suppose Pip crosses the first twice, then times out or loses all HP before the second. The checkpoint term is 100 with the usual rewards or 200 with **Loves gates**, which sets the multiplier to 2. Clearing both earns 200 base points even if Pip misses the finish.
 
 On scrolling routes, the game sums the integer passes and available checkpoints across all three caves. The game divides once, then multiplies the fraction by `weights.checkpoint × 200`. All three caves have the same number of checkpoints. The other terms use the mean over the three trials.
 
-On six screens, `[4, 1, 1]` and `[1, 1, 4]` both give six passes out of 15. Each earns exactly 80 points with **Balanced**. Adding rounded fractions for each cave could break that tie.
+On six screens, `[4, 1, 1]` and `[1, 1, 4]` both give six passes out of 15. Each earns exactly 80 points with the usual rewards. Adding rounded fractions for each cave could break that tie.
 
 Rewards v6 retired the `spin` term when Pip got her four jets. The report and the saved plan keep all eight terms in the same order, so an older plan that sets `spin` still loads. The page no longer shows it.
 
@@ -189,28 +189,68 @@ Three identical trials give the pilot a mean of 1,728.
 
 ### Rewards for how she flies
 
-The engine can also score twelve habits, such as flying close to a wall or using one jet. A plan lists them in `extras`, each with a multiplier from −3 to 3. The [engine guide](../../engine/experiment/README.md#extra-rewards-v7) gives their points. No page of the game offers them yet, and `nextPlan` in `frontend/src/bot-ui/memory.ts` leaves them out when the page prepares a new level. An unfinished level keeps the rewards it started with.
+The engine also scores twelve habits, such as flying close to a wall or using one jet. A plan lists them in `extras`, each with a multiplier from −3 to 3. The [engine guide](../../engine/experiment/README.md#extra-rewards-v7) gives their points. The page offers eleven of them, through [cards](#what-a-card-changes) and sliders. The page leaves out `miss`, because bots haven't learned to turn back to a missed gate yet. An unfinished level keeps the rewards it started with.
 
 The engine counts these habits in every training flight, even if the plan doesn't use them. Without extra rewards, scores and saves stay exactly as they were.
 
-## What a reward preset changes
+## What a card changes
 
-Players see seven multipliers on the page. The plan's `weights` object supplies an eighth to `Score::new`, the retired `spin`, which changes nothing. A multiplier can change which pilots become parents without changing any pilot's 6,688 network weights.
+A plan holds a multiplier for each reward. A multiplier can change which pilots become parents without changing any pilot's 6,688 network weights. The seven usual rewards start at 1, and the [rewards for how she flies](#rewards-for-how-she-flies) at 0, so without a card they count nothing. The plan's `weights` object supplies an eighth usual one to `Score::new`, the retired `spin`, which changes nothing.
 
-Each multiplier ranges from −3 to 3 on the page. The engine accepts up to 10 for `time`, whose points are small. Zero disables a term. A negative multiplier reverses its sign. In the four-second example, a `time` multiplier of −1 changes the contribution from −2 to +2 points.
+Each multiplier ranges from −3 to 3, and `time` up to 10, because its points are small. Zero disables a term. A negative multiplier reverses its sign. In the four-second example, a `time` multiplier of −1 changes the contribution from −2 to +2 points.
 
-`applyPreset` in `frontend/src/setup/config.ts` resets all multipliers to 1 before it applies the changes below. **Edited** marks a preset when any multiplier differs. Choosing another preset replaces your edits.
+[A card](first-run.md#give-pip-cards) moves one or more multipliers by a step. The steps of the three slots add up from the usual value and stop at the ends of the range. `made` in `frontend/src/cards/plan.ts` does that sum. This table repeats `frontend/src/cards/list.ts`, and a test compares the two.
 
-| Preset | Goal on the card | Changes |
+| Card | Group | Steps |
 | --- | --- | --- |
-| `balanced` | **Reach the flag** | None |
-| `speed` | **Be fast** | `time` = 2, `progress` = 1.5 |
-| `safety` | **Stay safe** | `health` = 2, `damage` = 2, `loss` = 1.5 |
-| `precision` | **Pass every gate** | `checkpoint` = 2 |
+| **Through the middle** | Gates | `centre` +1 |
+| **Keep your distance** | Safety | `near` +1 |
+| **Be quick** | Speed and distance | `time` +9 |
+| **Up jet** | Jets | Less: `up` −1. More: `up` +1 |
+| **Down jet** | Jets | Less: `down` −1. More: `down` +1 |
+| **Right jet** | Jets | Less: `right` −1. More: `right` +2 |
+| **Rests her jets** | Jets | `up` −0.4, `down` −0.4, `left` −0.4, `right` −0.4 |
+| **Calm moves** | Jets | `jumpy` +1 |
+| **Flies high or low** | Just for fun | High: `height` +1. Low: `height` −1 |
+| **Lazy day** | Just for fun | `idle` −3 |
+| **Little dance** | Just for fun | `dance` +1 |
 
-On a phone, the [simple choice](first-run.md#choose-a-cave-and-a-goal-on-a-phone) offers the same four presets as goals, and the line below them says what changed. The plan names who changed a multiplier: **set by “Be fast”** or **changed by you**. If you changed one, no goal is marked, and choosing a goal replaces your edits.
+A multiplier that differs from what the cards make of it is the player's own. The plan marks it **set by you**, and choosing other cards leaves it alone.
 
-Rust checks the preset name and uses the supplied multipliers. Each omitted multiplier defaults to 1. Passing the name `speed` alone leaves every term at its balanced value.
+The save keeps the names of the cards beside the multipliers. A plan from before the cards has no names. The game shows its multipliers as the player's own, with the effect they had before. The engine reads only the multipliers. Each omitted usual multiplier defaults to 1.
+
+The plan also keeps one of the older preset names: `balanced`, `speed`, `safety` or `precision`. It names the preset that has the same usual multipliers, or `balanced` if none has, so a version of the game from before the cards can still open the save. Rust checks that name and doesn't score with it.
+
+High costs can teach a bot to crash early. In a small test, three bots with 15 generations trained six more on six screens. With every cost at its highest value they flew 43% to 55% of the way. With the usual rewards it was 66% to 85%. On two screens, two new bots with the same costs still learned to finish. The full plan shows a hint when the costs of one flight can outweigh the whole way and the finish.
+
+### How the cards were tested
+
+**31 December 2026.** Eighteen cards were tried, and 11 ship. For each card, three bots on each of three courses trained one level of ten generations. Then the bot from before and the bot from after flew the same 16 fresh caves, which makes 48 flights per card and course. Every training ended with the [final exam](#the-final-exam). The bots already mastered **Gentle turns** and **Open chamber**, but not **Fully random**. A card counts as working if its flights went further in its direction than those of the same bots trained without it.
+
+| Card | Measured | Went further than training without it |
+| --- | --- | ---: |
+| **Calm moves** | Changes of power | 88% |
+| **Flies high or low** | Way flown in the upper half | High 83%, low 77% |
+| **Lazy day** | Time standing still | 80% |
+| **Up jet** | Time at full power | Less 78%, more 74% |
+| **Right jet** | Time at full power | Less 74%, more 78% |
+| **Down jet** | Time at full power | Less 74%, more 72% |
+| **Little dance** | Hops | 77% |
+| **Rests her jets** | Time of all jets at full power | 76% |
+| **Be quick** | Flight time | 76% |
+| **Through the middle** | Distance from the middle of gates | 67% |
+
+Luck alone gives 50%. Luck reaches 67% in about 4 of 100 tries, and the other values in about 1 of 100 or fewer.
+
+**Keep your distance** got new points later and a test of its own, with six bots. In 14 of 18 trainings on scrolling courses and 11 of 12 in vertical caves, the bot then spent less time near a wall than after a level without the card. It finished 79% of its flights, against 83% without the card.
+
+- **Known courses only.** **Through the middle**, **Be quick**, **Lazy day**, **Little dance** and more of the right or down jet did nothing clear on **Fully random**. The **?** of these cards says so.
+- **Vertical caves.** The same test ran with three bots that had already learned caves of two rooms, an easy shaft and an easy passage. With **Keep your distance** from its own test, 14 of the 15 settings did what the card asks for. More of the up jet did so in two of three bots, so it's likely but not sure. Caves with more rooms weren't tested.
+- **No more finishes.** With a card, 42.8 of 48 flights finished on **Gentle turns** and 43.9 of 48 on **Open chamber**, on average. Without a card it was 46 and 47, in only one training per bot, so the gap may be luck. Before the training it was 42 and 46. In the vertical caves, 42 to 48 of 48 flights finished with one of the other cards, and 48 without one.
+- **Not shipped.** Cards for passing gates, softer flying, distance, never standing still, short ways, the left jet, and turning back to a missed gate had no reliable effect. Their rewards are sliders in the full plan, except the last one.
+- **What changed.** A change that 12 of 16 caves agree on also came up in 4% to 48% of trainings without the card in question, depending on what was measured. So the page says what changed and never why.
+
+Three bots per course are few, and a single bot can go the other way.
 
 ## How a pilot passes on its weights
 

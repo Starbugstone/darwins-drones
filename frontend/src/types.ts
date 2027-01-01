@@ -69,7 +69,7 @@ export interface Config {
   weights: Weights
   /** Only the values that aren't 0, from -3 to 3. Left out if there are none. */
   extras?: Partial<Record<Extra, number>>
-  /** What lies in the three card slots, such as ['soft', null, 'left+']. Only the screens read it. */
+  /** What lies in the three card slots, such as ['calm', null, 'up+']. Only the screens read it. */
   cards?: (string | null)[]
 }
 

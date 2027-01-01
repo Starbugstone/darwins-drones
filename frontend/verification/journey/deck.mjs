@@ -11,7 +11,7 @@ export async function resize(page, size) {
   await page.locator(`.masthead${small ? '.compact' : ':not(.compact)'}`).waitFor()
 }
 const sheet = page => page.locator('.sheet:visible')
-const asked = page => new URLSearchParams(new URL(page.url()).hash.split('?')[1]).get('panel')
+export const asked = page => new URLSearchParams(new URL(page.url()).hash.split('?')[1]).get('panel')
 // The button that opened each sheet. The bot's is in the menu, so its sheet leads back to the menu's button.
 // Between levels, Plan opens the simple choice first. The full plan lies over it and closes back to it.
 const doors = { plan: '#open-plan', choose: '#open-plan', results: '#open-results', bot: '#open-menu', menu: '#open-menu', flight: '#open-flight' }
@@ -52,14 +52,14 @@ export async function insist(target, press, done) {
   return again
 }
 
-/** Waits until Train takes a tap, which can be later than `settled` on a slow page. Then a tap that starts nothing is a
- * fault. A mouse button that goes down in the same place asks without pressing anything. */
+/** Waits until Train or a sheet takes a tap, which can be later than `settled` on a slow page. Then a tap that does nothing
+ * is a fault. A mouse button that goes down in the same place asks without pressing anything. */
 export async function ripe(target) {
   await target.evaluate(async button => {
     const until = performance.now() + 5000, { left, top, width, height } = button.getBoundingClientRect()
     const place = { bubbles: true, cancelable: true, detail: 1, clientX: left + width / 2, clientY: top + height / 2 }
     while (!button.dispatchEvent(new MouseEvent('mousedown', place))) {
-      if (performance.now() > until) throw Error('The button took no tap for five seconds')
+      if (performance.now() > until) throw Error('It took no tap for five seconds')
       await new Promise(next => setTimeout(next, 50))
     }
   })
@@ -119,6 +119,8 @@ async function openSheet(page, name) {
   }
   await sheet(page).waitFor()
   await settled(page)
+  // On a slow page the sheet can refuse taps for longer. Opened by a key, it takes all of them from the same moment.
+  await ripe(sheet(page))
 }
 
 /** What a large screen shows under and in the cave: camera, speed, paths, recordings and visible pilots. */
@@ -157,6 +159,12 @@ export async function panel(page, name) {
   }
   await tab.and(page.locator('[aria-selected=true]')).waitFor()
   await body.and(page.locator('[role=tabpanel]')).waitFor()
+}
+
+/** The sliders stand in groups that open one by one. The ones that a card or the player moved are open already. */
+export async function openPart(panel, group) {
+  const part = panel.locator(`details[data-group=${group}]`)
+  if (await part.getAttribute('open') === null) await part.locator('summary').press('Enter')
 }
 
 export async function closePanel(page, from = page.locator('#deck-panel [role=tab][aria-selected=true], .sheet:visible .sheet-close')) {
@@ -443,7 +451,7 @@ export async function cardsInView(page, run) {
       await resize(page, { width, height })
       // The sheet measures itself after the page has its new size.
       await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
-      const seen = await sheet(page).evaluate(sheet => [...sheet.querySelectorAll('label:has(input), .sheet-foot button')].map(card => {
+      const seen = await sheet(page).evaluate(sheet => [...sheet.querySelectorAll('label:has(input), .card-trio button, .sheet-foot button')].map(card => {
         card.scrollIntoView({ block: 'nearest', behavior: 'instant' })
         const { left, top, right, bottom } = card.getBoundingClientRect(), box = card.closest('.sheet-foot, .sheet-body').getBoundingClientRect(), whole = sheet.getBoundingClientRect()
         const over = [[(left + right) / 2, top + 6], [(left + right) / 2, (top + bottom) / 2], [(left + right) / 2, bottom - 6]].map(place => document.elementFromPoint(...place))
@@ -465,12 +473,13 @@ export async function cardsInView(page, run) {
 // press nothing there.
 export async function doubleTaps(page, run) {
   const viewport = page.viewportSize(), wait = ms => new Promise(done => setTimeout(done, ms)), taps = run.doubleTaps = []
-  const goals = page.locator('.sheet:visible label:has(input[name$="-goal"])'), full = page.locator('#open-full-plan')
-  const reward = page.locator('.setup details').getByRole('spinbutton', { name: run.fr ? 'Temps écoulé' : 'Elapsed time', exact: true })
-  const choices = () => page.locator('.sheet:visible').evaluate(sheet => [...sheet.querySelectorAll('input, select, [aria-pressed]')]
-    .map(part => part.getAttribute('aria-pressed') ?? (/radio|checkbox/.test(part.type) ? part.checked : part.value)))
+  const cards = page.locator('.sheet:visible #open-cards'), full = page.locator('#open-full-plan'), tune = page.locator('.setup details.tune')
+  const reward = tune.getByRole('spinbutton', { name: run.fr ? 'Temps écoulé' : 'Elapsed time', exact: true })
+  const choices = () => page.locator('.sheet:visible').evaluate(sheet => [...sheet.querySelectorAll('input, select, [aria-pressed], .card-trio button')]
+    .map(part => part.getAttribute(part.closest('.card-trio') ? 'aria-label' : 'aria-pressed') ?? (/radio|checkbox/.test(part.type) ? part.checked : part.value)))
   async function edit(text) {
-    if (!await reward.isVisible()) await page.locator('.setup details summary').press('Enter')
+    if (await tune.getAttribute('open') === null) await tune.locator(':scope > summary').press('Enter')
+    await openPart(tune, 'speed')
     const before = await reward.inputValue()
     if (text) {
       await reward.fill(text)
@@ -487,8 +496,7 @@ export async function doubleTaps(page, run) {
   // What a press there would reach, once the sheet is open.
   const reached = point => page.evaluate(([x, y]) => {
     const part = document.elementFromPoint(x, y).closest('.sheet-shade, .sheet label:has(input), .sheet :is(button, input, select, a)')
-    const goals = [...document.querySelectorAll('.sheet label:has(input[name$="-goal"])')]
-    return part && { goal: goals.indexOf(part), link: part.localName === 'a', foot: !!part.closest('.sheet-foot'), name: part.className === 'sheet-shade' ? 'outside the sheet' : part.innerText || part.getAttribute('aria-label') || part.type }
+    return part && { cards: part.id === 'open-cards', link: part.localName === 'a', foot: !!part.closest('.sheet-foot'), name: part.className === 'sheet-shade' ? 'outside the sheet' : part.innerText || part.getAttribute('aria-label') || part.type }
   }, point)
   // What a sheet holds depends on the level. This finds the height of the window that puts one of these under the button.
   // The foot of the choice stays at the bottom, so Train or the full plan can lie there at any height. A tap on either does more.
@@ -499,22 +507,21 @@ export async function doubleTaps(page, run) {
       const point = await finger(door)
       await show[door](page)
       const target = await reached(point), { y, height: tall } = await parts.first().boundingBox()
-      if (target?.goal >= 0 || target?.link || target?.foot) return { target, size: [width, height] }
+      if (target?.cards || target?.link || target?.foot) return { size: [width, height] }
       height = Math.round(height + y + tall / 2 - point[1])
     }
     assert.fail(`Nothing to press under ${door}, up to a height of ${height}`)
   }
   await panel(page, 'plan')
-  const original = await choices(), presets = page.locator('.sheet:visible label:has(input[name$="-preset"])'), courses = page.locator('.sheet:visible input[name$="-style"]'), sections = page.locator('.sheet:visible [data-testid="route-section"]')
+  const original = await choices(), courses = page.locator('.sheet:visible input[name$="-style"]'), sections = page.locator('.sheet:visible [data-testid="route-section"]')
   const course = await courses.evaluateAll(all => all.findIndex(style => style.checked))
-  const chosen = await presets.evaluateAll(all => all.findIndex(preset => preset.control.checked)), before = await edit()
+  const before = await edit()
   const section = await sections.evaluateAll(all => all.findIndex(part => part.ariaPressed === 'true'))
-  // The course that the game starts with. The parts of a custom one push the goals far below the button.
+  // The course that the game starts with. The parts of a custom one push the cards far below the button.
   await page.locator('.sheet:visible input[value="chamber"]').check()
   const results = await aim('results', [430, 932], page.locator('.sheet a:visible'))
-  const { target, size } = await aim('choose', [360, 740], goals)
-  // A tap on the goal that is already chosen changes nothing, so another one is chosen first if a goal lies there. Then a reward is set by hand.
-  await goals.nth(target.goal ? 0 : 1).tap()
+  // A second tap on her cards would open a whole page.
+  const { size } = await aim('choose', [360, 740], cards)
   await panel(page, 'plan')
   await edit(run.fr ? '1,7' : '1.7')
   try {
@@ -607,7 +614,6 @@ export async function doubleTaps(page, run) {
   } finally {
     await resize(page, { width: size[0], height: size[1] })
     await panel(page, 'plan')
-    await presets.nth(chosen).tap()
     await edit(before)
     await courses.nth(course).check()
     // The planner opens on its first section again.

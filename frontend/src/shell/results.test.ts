@@ -66,7 +66,7 @@ it.each([
   expect(plain(share(lang, 0)(1))).toBe(whole)
 })
 
-// A level that began with reward cards can end on a page without them.
+// The full plan has a slider, and so a name, for every reward except missed gates.
 it.each([['en', 'Other rewards', 'Destruction'], ['fr', 'Autres récompenses', 'Destruction']] as const)('adds rewards without a name up in one line in %s', async (lang, other, last) => {
   const old = { finish: 500, progress: 400, checkpoint: 100, health: 20, time: -5, damage: -10, spin: 0, loss: -20 }
   const lines = async (page: Component, terms: Record<string, number>) => {
@@ -82,12 +82,12 @@ it.each([['en', 'Other rewards', 'Destruction'], ['fr', 'Autres récompenses', '
     expect(plainRun.names).toHaveLength(7)
     expect(plainRun.names.at(-1)).toBe(last)
     expect(plainRun.sum).toBe(985)
-    const cards = await lines(page, { ...old, centre: 90, near: -60 })
+    const cards = await lines(page, { ...old, later: 90, miss: -60 })
     expect(cards.names).toEqual([...plainRun.names, other])
     expect(cards.last).toMatch(/^\+30/)
     expect(cards.sum).toBe(1015)
     // No bar is longer than its box, also if the new rewards together weigh most.
-    const heavy = await lines(page, { ...old, centre: 400, dance: 600 })
+    const heavy = await lines(page, { ...old, miss: 400, later: 600 })
     const ratios = [...heavy.list.matchAll(/--r(?:atio)?: ?([\d.e-]+)/g)].map(found => Math.abs(Number(found[1])))
     expect(Math.max(...ratios)).toBe(1)
   }
@@ -113,4 +113,17 @@ it('shows the rate alone when a save doesn’t say how many pilots flew', async 
   const panel = await render(ResultsPanel, { snapshot: old, history: [old], lang: 'en', inherited: false, earlierReplay: false, replayGeneration: 0 })
   expect(panel).toContain('finish-rate')
   expect(panel).not.toContain('finish-count')
+})
+
+it('lists the points for how she flies only if they counted, on both pages', async () => {
+  const usual = generation(0, 32), cards = generation(0, 32)
+  Object.assign(usual.summary!.terms, { finish: 1000, time: -5 })
+  Object.assign(cards.summary!.terms, { finish: 1000, time: -5, near: -62.5, dance: 0 })
+  for (const [lang, near, dance, idle] of [['en', 'Close to a wall', 'Little hops', 'Standing still'], ['fr', 'Près d’une paroi', 'Petits sauts', 'Sur place']] as const) for (const page of [ResultsPanel, Activity]) {
+    const read = async (snapshot: Snapshot) => plain(await render(page, { snapshot, history: [snapshot], lang, inherited: false, earlierReplay: false, replayGeneration: 0, timeMs: 0, reduced: true }))
+    const terms = (html: string) => [...html.matchAll(/<dt[^>]*>([^<]*)<\/dt>/g)].map(match => match[1]!.trim())
+    expect(terms(await read(usual))).not.toEqual(expect.arrayContaining([near]))
+    expect(terms(await read(cards))).toEqual(expect.arrayContaining([near, dance]))
+    expect(terms(await read(cards))).not.toContain(idle)
+  }
 })

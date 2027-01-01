@@ -2,7 +2,7 @@
 
 Open **Training**, then **Plan**, and find **Training course**. In French, look for **Parcours d’entraînement** in **Plan**. The plan stays locked while a run is active or paused.
 
-On a phone, [a simple choice of five caves](first-run.md#choose-a-cave-and-a-goal-on-a-phone) comes first. The courses, budget, and seed on this page are behind **Full plan: every setting**, or **Plan complet : tous les réglages** in French.
+On a phone, [a simple choice of five caves](first-run.md#choose-a-cave-and-cards-on-a-phone) comes first. The courses, budget, and seed on this page are behind **Full plan: every setting**, or **Plan complet : tous les réglages** in French.
 
 ## Choose the length
 
@@ -155,6 +155,6 @@ Select **Follow** for a close view. Use the bot's round body to judge wall conta
 
 ### Check the score
 
-On your bot's **Record** page, open **Score breakdown** and find **Checkpoints**. In French, open **Bilan** and look for **Points de contrôle** under **Détail du score**. With **Balanced**, the [scrolling rule](evolution.md#how-a-cave-contributes-to-the-score) divides 200 points equally among the checkpoints before the finish. On a three-screen cave, passing the first checkpoint earns 100 points. Passing it again adds nothing. The pilot keeps those points even if it crashes or times out before the second checkpoint.
+On your bot's **Record** page, open **Score breakdown** and find **Checkpoints**. In French, open **Bilan** and look for **Points de contrôle** under **Détail du score**. With the usual rewards, the [scrolling rule](evolution.md#how-a-cave-contributes-to-the-score) divides 200 points equally among the checkpoints before the finish. On a three-screen cave, passing the first checkpoint earns 100 points. Passing it again adds nothing. The pilot keeps those points even if it crashes or times out before the second checkpoint.
 
-The game counts passes across all three training caves. For example, passing one, two, and zero checkpoints gives three out of six, worth 100 points with **Balanced**. The separate replay cave contributes no points. Each valid checkpoint also sets a minimum for that flight's [progress score](evolution.md#how-the-game-measures-progress).
+The game counts passes across all three training caves. For example, passing one, two, and zero checkpoints gives three out of six, worth 100 points with the usual rewards. The separate replay cave contributes no points. Each valid checkpoint also sets a minimum for that flight's [progress score](evolution.md#how-the-game-measures-progress).

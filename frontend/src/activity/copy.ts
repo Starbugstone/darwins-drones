@@ -1,4 +1,6 @@
 import { memoryCells } from '../brain-data/shape'
+import { extras } from '../setup/config'
+import { labels } from '../setup/labels'
 import type { Lang } from '../types'
 
 export const copy = {
@@ -101,7 +103,9 @@ export const copy = {
 /** The parts of a score with their names, in the order of the page. Rewards without a name here share
  * one last line, so the lines always add up to the score. A part that is missing has no value. */
 export function scoreTerms(terms: Record<string, number>, lang: Lang): { key: string, label: string, value?: number }[] {
-  const names: Record<string, string> = copy[lang].terms
+  // The rewards for how she flies appear only if they counted.
+  const flown = extras.filter(key => key in terms).map(key => [key, labels[lang].terms[key]])
+  const names: Record<string, string> = { ...copy[lang].terms, ...Object.fromEntries(flown) }
   const named = Object.entries(names).map(([key, label]) => ({ key, label, value: terms[key] }))
   const other = Object.entries(terms).reduce((sum, [key, value]) => key in names ? sum : sum + value, 0)
   return other ? [...named, { key: 'other', label: copy[lang].otherTerms, value: other }] : named

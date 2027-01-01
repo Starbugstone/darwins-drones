@@ -3,8 +3,9 @@ import { renderToString } from 'vue/server-renderer'
 import { expect, it } from 'vitest'
 import Setup from '../components/Setup.vue'
 import PlanControls from './PlanControls.vue'
+import { deal, giveBack, setReward } from '../cards/plan'
 import { defaultConfig, type Config, type Lang, type RoutePlan } from '../types'
-import { applyPreset, editMultiplier } from './config'
+import { multiplier, rewards } from './config'
 import { arrange, chooseCourse, courses, initialSections, sectionChoices, shapes } from './course'
 import { labels } from './labels'
 
@@ -94,8 +95,8 @@ for (const lang of ['en', 'fr'] as const) {
 
   it(`keeps both elapsed-time controls and their effect in sync in ${lang}`, async () => {
     const copy = labels[lang]
-    const signed = editMultiplier(defaultConfig(), 'time', '-0.5', true).config
-    for (const config of [signed, applyPreset(signed, 'balanced')]) {
+    const signed = setReward(defaultConfig(), 'time', -.5)
+    for (const config of [signed, giveBack(signed, ['time'])]) {
       const html = await render(lang, config)
       const row = html.split('<div class="term"').find(part => part.includes('>' + copy.terms.time + '</label>'))!
       const inputs = row.match(/<input\b[^>]*>/g) ?? []
@@ -106,7 +107,7 @@ for (const lang of ['en', 'fr'] as const) {
       expect(inputs[1]).toContain('inputmode="decimal"')
       expect(inputs[1]).toContain('role="spinbutton"')
       expect(inputs[1]).toContain('aria-valuemin="-3"')
-      expect(inputs[1]).toContain('aria-valuemax="3"')
+      expect(inputs[1]).toContain('aria-valuemax="10"')
       expect(inputs[1]).toContain(`aria-valuenow="${config.weights.time}"`)
       expect(row).toContain(`aria-label="${copy.decrease} ${copy.terms.time}"`)
       expect(row).toContain(`aria-label="${copy.increase} ${copy.terms.time}"`)
@@ -133,14 +134,27 @@ for (const lang of ['en', 'fr'] as const) {
 
   // Each first pass earns an equal share, even if the flight fails later.
   it(`explains how checkpoints share their reward in ${lang}`, async () => {
-    const [name, share, hint] = lang === 'en'
-      ? ['First pass of each checkpoint', 'the checkpoints in each cave share 200 points equally', 'Double points for every checkpoint passed in order.']
-      : ['Premier passage à chaque point de contrôle', 'les points de contrôle de chaque grotte se partagent 200 points à parts égales', 'Chaque point de contrôle franchi dans l’ordre rapporte deux fois plus.']
-    const html = await render(lang, applyPreset(defaultConfig(), 'precision'))
+    const [name, share, points, by] = lang === 'en'
+      ? ['First pass of each checkpoint', 'the checkpoints in each cave share 200 points equally', '+400 shared between all gates', 'set by you']
+      : ['Premier passage à chaque point de contrôle', 'les points de contrôle de chaque grotte se partagent 200 points à parts égales', '+400 à partager entre toutes les portes', 'réglé par vous']
+    const html = await render(lang, setReward(defaultConfig(), 'checkpoint', 2))
     expect(html.match(/<label for="[^"]*checkpoint"[^>]*>([^<]+)/)?.[1]).toBe(name)
     expect(html).toContain(`aria-label="${name}"`)
     expect(html).toContain(share)
-    expect(html).toContain(hint)
+    expect(html).toContain(points)
+    expect(html).toContain(by)
+  })
+
+  it(`offers every reward once, with its own limits, and opens the parts that count in ${lang}`, async () => {
+    const parts = (html: string) => [...html.matchAll(/<details class="part" data-group="(\w+)"( open)?/g)].filter(part => part[2]).map(part => part[1])
+    const html = await render(lang, defaultConfig())
+    expect(parts(html)).toEqual(['gates'])
+    for (const key of rewards) {
+      const name = labels[lang].terms[key], ranges = html.match(new RegExp(`<input type="range"[^>]*aria-label="${name}"[^>]*>`, 'g'))
+      expect(ranges, key).toHaveLength(1)
+      expect(ranges![0]).toContain(`min="-3" max="${multiplier(key).max}" step="0.1"`)
+    }
+    expect(parts(await render(lang, deal(defaultConfig(), ['up+', null, null])))).toEqual(['gates', 'jets'])
   })
 
   it(`renders five labelled offers at the first screen and honours the saved pick in ${lang}`, async () => {

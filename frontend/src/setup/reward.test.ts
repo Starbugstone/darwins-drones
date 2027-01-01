@@ -1,8 +1,9 @@
 import { expect, it, vi } from 'vitest'
 import { plainConfig } from '../bot-ui/memory'
 import { startTraining } from '../runtime'
-import { defaultConfig } from '../types'
-import { applyPreset, displayMultiplier, editMultiplier, effect, isEdited, stepMultiplier, toggleSign, warnings } from './config'
+import { deal, noCards, ownRewards } from '../cards/plan'
+import { defaultConfig, type Config } from '../types'
+import { displayMultiplier, effect, readMultiplier, stepMultiplier, toggleSign, valueOf, warnings, type Reward } from './config'
 import { normalizePlan } from './course'
 import { useRewardDrafts } from './rewardDrafts'
 
@@ -13,6 +14,12 @@ vi.mock('../training.worker.ts?worker&inline', () => ({
     terminate() {}
   },
 }))
+
+/** One keystroke or a whole paste in the field, as the full plan handles it. */
+function type(config: Config, key: Reward, raw: string, commit: boolean) {
+  const editor = useRewardDrafts(), next = editor.change(config, key, raw, commit), draft = editor.drafts.value[key]
+  return { config: next, text: draft?.text ?? displayMultiplier(valueOf(next, key), 'en'), valid: draft?.valid ?? true }
+}
 
 // The text editor receives each keystroke or an entire paste, including commas.
 it.each([
@@ -34,44 +41,46 @@ it.each([
   const initial = defaultConfig()
   let config = initial
   for (const raw of inputs) {
-    const draft = editMultiplier(config, 'time', raw, false)
+    const draft = type(config, 'time', raw, false)
     expect(draft.text).toBe(raw)
     if (!draft.valid) expect(draft.config).toBe(config)
     config = draft.config
   }
   expect(config.weights.time).toBe(expected)
   expect(effect('time', config.weights.time)).toBe(expected < 0 ? 'reward' : 'penalty')
-  expect(warnings(config.weights).includes('delay')).toBe(expected < 0)
-  const committed = editMultiplier(config, 'time', inputs.at(-1)!, true)
+  expect(warnings(config).includes('delay')).toBe(expected < 0)
+  const committed = type(config, 'time', inputs.at(-1)!, true)
   expect(committed.valid).toBe(true)
   expect(committed.text).toBe(String(expected))
   expect(committed.config).toBe(config)
   const plan = normalizePlan(plainConfig(committed.config), 2)
-  const wanted = { ...initial, weights: { ...initial.weights, time: expected } }
+  const wanted = { ...initial, weights: { ...initial.weights, time: expected }, cards: [...noCards] }
   expect(plan).toEqual(wanted)
   send.mockClear()
   const run = startTraining(plan, 7, vi.fn(), vi.fn())
-  expect(send).toHaveBeenCalledExactlyOnceWith({ configJson: JSON.stringify(wanted), seed: 7 })
+  // The engine doesn't know the cards, only what they make of the rewards.
+  const { cards: _, ...engine } = wanted
+  expect(send).toHaveBeenCalledExactlyOnceWith({ configJson: JSON.stringify(engine), seed: 7 })
   run.stop()
 })
 
 it.each([
   '', ' ', '-', '-0e', '-0.', '-0,', '-.', '0,,5', '0..5', '-0,5.5', '-0.5,', '1e0', '--1',
-  '0x1', '1 2', 'NaN', 'Infinity', '-05', '3.1', '-3,1', '-0.76', '-9', '0.50000000000000001',
+  '0x1', '1 2', 'NaN', 'Infinity', '-05', '10.1', '-3,1', '-0.76', '-9', '0.50000000000000001',
 ])('keeps invalid text %j visible on input and commit without changing the last valid plan', raw => {
-  const prior = editMultiplier(defaultConfig(), 'time', '-0.7', false).config
+  const prior = type(defaultConfig(), 'time', '-0.7', false).config
   for (const commit of [false, true]) {
-    const result = editMultiplier(prior, 'time', raw, commit)
+    const result = type(prior, 'time', raw, commit)
     expect(result).toEqual({ config: prior, text: raw, valid: false })
     expect(result.config).toBe(prior)
   }
 })
 
 it('resolves negative zero only on commit', () => {
-  const prior = editMultiplier(defaultConfig(), 'time', '-0.7', false).config
-  const partial = editMultiplier(prior, 'time', '-0', false)
+  const prior = type(defaultConfig(), 'time', '-0.7', false).config
+  const partial = type(prior, 'time', '-0', false)
   expect(partial).toEqual({ config: prior, text: '-0', valid: false })
-  const zero = editMultiplier(partial.config, 'time', partial.text, true)
+  const zero = type(partial.config, 'time', partial.text, true)
   expect(zero.valid).toBe(true)
   expect(zero.text).toBe('0')
   expect(zero.config.weights.time).toBe(0)
@@ -97,9 +106,12 @@ it('toggles the sign without a minus key, including fractions entered after zero
 })
 
 it('steps both ways in exact tenths without leaving the slider range', () => {
-  for (let tick = -30; tick <= 30; tick++) {
-    expect(stepMultiplier(tick / 10, 1)).toBe(Math.min(30, tick + 1) / 10)
-    expect(stepMultiplier(tick / 10, -1)).toBe(Math.max(-30, tick - 1) / 10)
+  for (const [key, top] of [['health', 30], ['time', 100], ['jumpy', 30]] as const) {
+    for (let tick = -30; tick <= top; tick++) {
+      expect(stepMultiplier(key, tick / 10, 1)).toBe(Math.min(top, tick + 1) / 10)
+      expect(stepMultiplier(key, tick / 10, -1)).toBe(Math.max(-30, tick - 1) / 10)
+    }
+    expect([readMultiplier(key, String(top / 10), true), readMultiplier(key, String(top / 10 + .1), true)]).toEqual([top / 10, undefined])
   }
 })
 
@@ -127,18 +139,15 @@ it('retains each error across edits and isolates newly mounted bot editors', () 
   expect(editor.invalidRewards.value).toBe(false)
 })
 
-it('replaces a negative draft with a new value, slider change, preset or reset', () => {
+it('replaces a negative draft with a new value or a slider change, and keeps it when cards change', () => {
   const initial = defaultConfig()
-  const typed = editMultiplier(initial, 'time', '-0.5', false).config
-  const partial = editMultiplier(typed, 'time', '-0', false)
-  const replacement = editMultiplier(partial.config, 'time', '0.4', false)
+  const typed = type(initial, 'time', '-0.5', false).config
+  const partial = type(typed, 'time', '-0', false)
+  const replacement = type(partial.config, 'time', '0.4', false)
   expect(replacement.config.weights.time).toBe(0.4)
-  const slider = editMultiplier(partial.config, 'time', '-0.4', true)
+  const slider = type(partial.config, 'time', '-0.4', true)
   expect(slider.text).toBe('-0.4')
   expect(slider.config.weights.time).toBe(-0.4)
-  expect(isEdited(slider.config)).toBe(true)
-  expect(applyPreset(slider.config, 'balanced')).toEqual(initial)
-  const speed = applyPreset(partial.config, 'speed')
-  expect(speed.weights.time).toBe(2)
-  expect(isEdited(speed)).toBe(false)
+  expect(ownRewards(slider.config)).toEqual(['time'])
+  expect(deal(slider.config, ['calm', null, null]).weights).toEqual({ ...initial.weights, time: -0.4 })
 })

@@ -1,4 +1,4 @@
-import type { Config, Lang, Weights } from '../types'
+import type { Config, Extra, Lang, Weights } from '../types'
 
 export const presets = ['balanced', 'speed', 'safety', 'precision'] as const
 
@@ -7,8 +7,31 @@ const balanced: Weights = {
   time: 1, damage: 1, spin: 1, loss: 1,
 }
 export type Term = Exclude<keyof Weights, 'spin'>
-/** The rewards a player can tune. */
+/** The rewards that every plan has. */
 export const terms = Object.keys(balanced).filter(key => key !== 'spin') as Term[]
+/** Rewards for how she flies. They are off until a card or the player turns them on. "miss" has no slider: bots haven't learned to turn back to a missed gate yet. */
+export const extras = ['centre', 'near', 'idle', 'detour', 'up', 'down', 'left', 'right', 'jumpy', 'height', 'dance'] as const satisfies readonly Extra[]
+export type Reward = Term | typeof extras[number]
+/** Everything a player can tune. */
+export const rewards: readonly Reward[] = [...terms, ...extras]
+
+const isTerm = (key: Reward): key is Term => key in balanced
+export const usual = (key: Reward) => isTerm(key) ? balanced[key] : 0
+export const valueOf = ({ weights, extras }: Pick<Config, 'weights' | 'extras'>, key: Reward) => isTerm(key) ? weights[key] : extras?.[key] ?? 0
+
+/** The same plan with these values. Rewards that are off leave no trace in it. */
+export function withValues(config: Config, values: Partial<Record<Reward, number>>): Config {
+  const weights = { ...config.weights }, more: Config['extras'] = { ...config.extras }
+  for (const key of rewards) {
+    const value = values[key]
+    if (value === undefined) continue
+    if (isTerm(key)) weights[key] = value
+    else if (value) more[key] = value
+    else delete more[key]
+  }
+  const { extras: _, ...next } = { ...config, weights }
+  return Object.keys(more).length ? { ...next, extras: more } : next
+}
 
 const adjustments: Record<Config['preset'], Partial<Weights>> = {
   balanced: {},
@@ -21,23 +44,12 @@ export function applyPreset(config: Config, preset: Config['preset']): Config {
   return { ...config, preset, weights: { ...balanced, ...adjustments[preset] } }
 }
 
-export function isEdited(config: Config): boolean {
-  const { weights } = applyPreset(config, config.preset)
-  return terms.some(key => config.weights[key] !== weights[key])
-}
-
-/** Who gave a reward its value, if it isn't the usual one: the goal that the player picked, or the player. */
-export function changedBy({ preset, weights }: Config, key: Term): 'goal' | 'player' | undefined {
-  const goal = { ...balanced, ...adjustments[preset] }[key]
-  if (weights[key] !== goal) return 'player'
-  if (goal !== balanced[key]) return 'goal'
-}
-
 export const budgets = {
   population: { min: 16, max: 1024, step: 1 },
   generations: { min: 1, max: 100, step: 1 },
 }
-export const multiplier = { min: -3, max: 3, step: 0.1 }
+/** One second costs little, so time may count more than the others. */
+export const multiplier = (key: Reward) => ({ min: -3, max: key === 'time' ? 10 : 3, step: 0.1 })
 
 export function displayMultiplier(value: number, lang: Lang) {
   return lang === 'fr' ? String(value).replace('.', ',') : String(value)
@@ -51,7 +63,7 @@ export function toggleSign(text: string) {
 // Keep incomplete input local while typing. Resolve it on blur before leaving the field.
 export function readNumber(
   value: number,
-  { min, max, step }: typeof multiplier,
+  { min, max, step }: ReturnType<typeof multiplier>,
   commit: boolean,
 ): number | undefined {
   if (!Number.isFinite(value)) return undefined
@@ -65,39 +77,32 @@ export function readNumber(
 
 // Read the whole text before the browser can drop a comma or the sign of -0.
 // Extra decimal places are only safe when they leave the exact tenth unchanged.
-export function editMultiplier(config: Config, key: Term, raw: string, commit: boolean) {
+export function readMultiplier(key: Reward, raw: string, commit: boolean): number | undefined {
   const text = raw.trim().replace(/^−/, '-').replace(',', '.')
-  const value = Number(text)
-  if (!/^[+-]?(?:\d+|\d*\.\d0*)$/.test(text) || value < multiplier.min || value > multiplier.max ||
-      (!commit && Object.is(value, -0))) {
-    return { text: raw, valid: false, config }
-  }
-  const next = value === 0 ? 0 : value
-  return {
-    text: commit ? String(next) : raw,
-    valid: true,
-    config: next === config.weights[key] ? config : { ...config, weights: { ...config.weights, [key]: next } },
-  }
+  const value = Number(text), { min, max } = multiplier(key)
+  if (!/^[+-]?(?:\d+|\d*\.\d0*)$/.test(text) || value < min || value > max || (!commit && Object.is(value, -0))) return
+  return value === 0 ? 0 : value
 }
 
-export function stepMultiplier(value: number, direction: -1 | 1) {
-  const { min, max, step } = multiplier
+export function stepMultiplier(key: Reward, value: number, direction: -1 | 1) {
+  const { min, max, step } = multiplier(key)
   const scale = 1 / step
   const ticks = Math.round(value * scale) + direction
   return Math.max(min, Math.min(max, ticks / scale))
 }
 
-// These three terms already deduct points in the game's score.
-const penalties: Term[] = ['time', 'damage', 'loss']
+// Above zero, these deduct points in the game's score.
+const penalties: Reward[] = ['time', 'damage', 'loss', 'near', 'idle', 'detour', 'jumpy']
 
-export function effect(key: Term, value: number) {
+export function effect(key: Reward, value: number) {
   if (value === 0) return 'off'
-  return penalties.includes(key) === (value > 0) ? 'penalty' : 'reward'
+  // The lower half pays as well as the upper one.
+  return key !== 'height' && penalties.includes(key) === (value > 0) ? 'penalty' : 'reward'
 }
 
-export function warnings(weights: Weights) {
-  const flags: ('noScore' | 'route' | 'survival' | 'delay')[] = []
-  if (terms.every(key => weights[key] === 0)) flags.push('noScore')
+export function warnings(config: Pick<Config, 'weights' | 'extras'>) {
+  const flags: ('noScore' | 'route' | 'survival' | 'delay')[] = [], { weights } = config
+  if (rewards.every(key => valueOf(config, key) === 0)) flags.push('noScore')
   if (weights.finish * weights.progress < 0 || weights.finish * weights.checkpoint < 0 ||
       weights.progress * weights.checkpoint < 0) {
     flags.push('route')

@@ -264,15 +264,18 @@ watch(() => session.phase, async phase => {
       </div>
       <div v-else class="pod">
         <div class="report">
-          <h1 ref="heading" tabindex="-1" :class="{ unseen: compact && (first || session.active), told: comparing }" :aria-live="session.phase === 'ready' ? 'off' : 'polite'" aria-atomic="true">
-            <template v-if="session.phase === 'ready' && nameless">{{ t.nameless }}</template>
-            <template v-else-if="session.phase === 'ready'">
-              {{ session.memory.selected ? t.returning : t.ready }} <bdi>{{ session.name }}</bdi>
-              {{ session.memory.selected ? '' : t.suffix }}
-            </template>
-            <template v-else-if="session.active">{{ t[session.phase] }} · <bdi>{{ session.name }}</bdi></template>
-            <template v-else>{{ t[session.phase] }}</template>
-          </h1>
+          <div class="title">
+            <h1 ref="heading" tabindex="-1" :class="{ unseen: compact && (first || session.active), told: comparing }" :aria-live="session.phase === 'ready' ? 'off' : 'polite'" aria-atomic="true">
+              <template v-if="session.phase === 'ready' && nameless">{{ t.nameless }}</template>
+              <template v-else-if="session.phase === 'ready'">
+                {{ session.memory.selected ? t.returning : t.ready }} <bdi>{{ session.name }}</bdi>
+                {{ session.memory.selected ? '' : t.suffix }}
+              </template>
+              <template v-else-if="session.active">{{ t[session.phase] }} · <bdi>{{ session.name }}</bdi></template>
+              <template v-else>{{ t[session.phase] }}</template>
+            </h1>
+            <slot name="news" />
+          </div>
           <span class="unseen" role="status" data-testid="exam-said">{{ said }}</span>
           <slot v-if="compact && first" name="plan" />
           <p v-if="session.active && !session.snapshot">{{ t.loading }}</p>
@@ -349,6 +352,9 @@ progress::-moz-progress-bar { background: var(--cyan); }
 }
 /* The buttons take their own row before they squeeze the report. */
 .report { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+/* What to read next stands beside the heading while there's room. */
+.title { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem 1rem; }
+.compact .title { column-gap: .5rem; }
 h1 { margin: 0; font: italic 900 1.42rem/1.1 var(--display); text-wrap: balance; }
 h1:focus { outline: none; box-shadow: none; }
 bdi { color: var(--amber); }
@@ -427,6 +433,8 @@ button:disabled { opacity: .55; box-shadow: none; }
 @media (max-width: 33.99rem) and (max-height: 52rem) {
   :root[data-large] .notices:has(.notice) ~ .dock h1.told { position: absolute; width: 1px; height: 1px; min-height: 0; overflow: hidden; clip-path: inset(50%); }
 }
+/* Beside what changed, a narrow phone has no room for a title that the buttons repeat. */
+@media (max-width: 24rem) { .compact .title:has(> button) h1 { position: absolute; width: 1px; height: 1px; min-height: 0; overflow: hidden; clip-path: inset(50%); } }
 /* On a very short phone stacked buttons would hide the flight. */
 @media (max-width: 33.99rem) and (max-height: 42rem) {
   .compact .actions:has(> :nth-child(2)):not(:has(> :nth-child(3))) button { flex: 1 1 min(7.5rem, 46%); padding-inline: .4em; font-size: .95rem; line-height: 1.15; }
@@ -461,6 +469,8 @@ button:disabled { opacity: .55; box-shadow: none; }
     border: solid var(--cyan); border-width: 0 3px 3px 0; transform: rotate(45deg); pointer-events: none;
   }
 }
+/* The buttons say that the level is over, so what changed can take the title's line. */
+@container run (max-height: 26rem) { .title:has(> button) h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 /* This column has a fixed height, so everything in it tightens before the last button leaves the screen. Larger text counts here too. */
 @container run (max-height: 20rem) {
   .compact .notice { padding-block: .35rem; line-height: 1.3; }
@@ -469,8 +479,9 @@ button:disabled { opacity: .55; box-shadow: none; }
   .compact .actions button, .compact .actions .launch, .compact .actions .hold { min-height: 44px; padding-block: .25em; line-height: 1.15; }
   .doors { padding-bottom: .35rem; }
 }
-/* The buttons say the same as the title. */
+/* The buttons say the same as the title. What changed is at the top of Results too. */
 @container run (max-height: 17.5rem) {
+  .title :slotted(button) { display: none; }
   .report h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .compact .pod { gap: .2rem; padding-block: .3rem; }
 }

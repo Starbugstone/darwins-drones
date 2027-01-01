@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, useId, watch } from 'vue'
+import CardTrio from '../cards/CardTrio.vue'
+import { groupNames, groups, inLang, slidersOf, type Group } from '../cards/list'
+import { cardName, cardsOf, costly, deal, giveBack, made, ownRewards, points, setBy, times, type Slots } from '../cards/plan'
+import { words } from '../cards/words'
+import type { Look } from '../guest'
 import { defaultConfig, type Config, type Lang, type RoomPlan, type RoutePlan } from '../types'
 import {
-  applyPreset, budgets, changedBy, displayMultiplier, editMultiplier, effect, isEdited, multiplier, presets,
-  stepMultiplier, terms, toggleSign, warnings, type Term,
+  budgets, displayMultiplier, effect, multiplier, readMultiplier, rewards, stepMultiplier, toggleSign, usual, valueOf, warnings, type Reward,
 } from '../setup/config'
 import CoursePlanner from '../setup/CoursePlanner.vue'
 import {
@@ -15,13 +19,12 @@ import { parseBudget, preserveRows, useSetupDrafts, vValidity, type BudgetKey } 
 import { undoOnEscape } from '../shell/escape'
 
 const props = withDefaults(defineProps<{
-  modelValue: Config; lang: Lang; disabled: boolean; maxScreens?: number
+  modelValue: Config; lang: Lang; disabled: boolean; maxScreens?: number; name?: string; look?: Look
 }>(), { maxScreens: 2 })
-const emit = defineEmits<{ 'update:modelValue': [config: Config] }>()
+const emit = defineEmits<{ 'update:modelValue': [config: Config]; cards: [] }>()
 const id = useId()
 const copy = computed(() => labels[props.lang])
-const edited = computed(() => isEdited(props.modelValue))
-const alerts = computed(() => warnings(props.modelValue.weights))
+const alerts = computed(() => [...warnings(props.modelValue), ...costly(props.modelValue) ? ['costly' as const] : []])
 const defaults = defaultConfig()
 const trial = { population: 32, generations: 3 }
 
@@ -119,49 +122,86 @@ function stepBudget(key: BudgetKey, direction: -1 | 1) {
   update({ ...course.value, [key]: next })
 }
 
+const cardWords = computed(() => words[props.lang])
+const slots = computed(() => cardsOf(course.value))
+const own = computed(() => ownRewards(course.value))
 const rewardsPanel = ref<HTMLDetailsElement>()
 const { drafts: rewardDrafts, invalidRewards, change, clearRewardDrafts } = useRewardDrafts()
-const canReset = computed(() => edited.value || Object.keys(rewardDrafts.value).length > 0)
+const canUndo = computed(() => own.value.length > 0 || Object.keys(rewardDrafts.value).length > 0)
+const moved = (group: Group) => slidersOf(group).filter(key => valueOf(course.value, key) !== usual(key)).length
+/** The parts that the player opened or closed. The others open when something in them moves, and stay open when it goes back. */
+const parts = ref<Partial<Record<Group, boolean>>>({})
+const opened = ref<Group[]>(['gates'])
+watch(() => groupNames.filter(moved).join(), () => { opened.value = groupNames.filter(group => opened.value.includes(group) || moved(group)) }, { immediate: true })
+const partOpen = (group: Group) => parts.value[group] ?? opened.value.includes(group)
+function togglePart(event: Event, group: Group) {
+  const { open } = event.currentTarget as HTMLDetailsElement
+  if (open !== partOpen(group)) parts.value[group] = open
+}
 
-function invalid(key: Term) {
+function invalid(key: Reward) {
   return rewardDrafts.value[key]?.valid === false
 }
 
-function focusInvalidReward() {
+async function showRewards() {
+  if (rewardsPanel.value) rewardsPanel.value.open = true
+  await nextTick()
+  rewardsPanel.value?.scrollIntoView({ block: 'start' })
+}
+
+async function focusInvalidReward() {
   if (!rewardsPanel.value) return
   rewardsPanel.value.open = true
+  for (const group of groupNames) if (slidersOf(group).some(invalid)) parts.value[group] = true
+  await nextTick()
   rewardsPanel.value.querySelector<HTMLInputElement>('input[aria-invalid="true"]')?.focus()
 }
 
+/** Puts these cards in the slots. What the player typed and couldn't be used goes with the old ones. */
+function dealCards(next: Slots) {
+  clearRewardDrafts()
+  update(deal(course.value, next))
+}
+
+function undoRewards(keys: readonly Reward[]) {
+  for (const key of keys) delete rewardDrafts.value[key]
+  update(giveBack(course.value, keys))
+}
+function undoAll() {
+  clearRewardDrafts()
+  undoRewards(own.value)
+}
+
 defineExpose({
-  invalidRewards, focusInvalidReward, clearRewardDrafts, pendingSetup, focusPendingSetup, clearSetupDrafts,
-  // The simple choice shows this plan and changes it in these three ways, so the two can't differ.
-  course, selectCourse, selectPreset, selectLength,
+  invalidRewards, focusInvalidReward, showRewards, clearRewardDrafts, pendingSetup, focusPendingSetup, clearSetupDrafts,
+  // The simple choice and the cards show this plan and change it in these three ways, so they can't differ.
+  course, selectCourse, dealCards, selectLength,
 })
 
-function changeReward(key: Term, raw: string, commit: boolean) {
+function changeReward(key: Reward, raw: string, commit: boolean) {
   if (props.disabled) return
   const current = course.value
   const config = change(current, key, raw, commit)
   if (config !== current) update(config)
 }
 
-function editReward(event: Event, key: Term) {
+function editReward(event: Event, key: Reward) {
   const input = event.currentTarget as HTMLInputElement
   changeReward(key, input.value, input.type === 'range' || event.type !== 'input')
 }
 
-/** Says which goal set a reward, or that the player did. */
-function origin(key: Term) {
-  const by = changedBy(course.value, key), { changed, quotes, goals } = copy.value
-  return by === 'goal' ? changed.goal + ' ' + quotes.join(goals[course.value.preset]) : by && changed.player
+/** Says which cards set a reward, or that the player did. */
+function origin(key: Reward) {
+  if (own.value.includes(key)) return cardWords.value.self
+  const by = setBy(key, slots.value).map(one => cardName(one, props.lang))
+  return by.length ? cardWords.value.setBy + ' ' + by.join(', ') : undefined
 }
 
-function rewardText(key: Term) {
-  return rewardDrafts.value[key]?.text ?? displayMultiplier(props.modelValue.weights[key], props.lang)
+function rewardText(key: Reward) {
+  return rewardDrafts.value[key]?.text ?? displayMultiplier(valueOf(props.modelValue, key), props.lang)
 }
 
-async function changeSign(key: Term) {
+async function changeSign(key: Reward) {
   // Some mobile decimal keyboards have no minus. Leave the caret ready for
   // a fraction after changing a zero to "-0".
   const input = document.getElementById(id + key) as HTMLInputElement | null
@@ -171,19 +211,12 @@ async function changeSign(key: Term) {
   input?.setSelectionRange(input.value.length, input.value.length)
 }
 
-function stepReward(key: Term, direction: -1 | 1) {
+function stepReward(key: Reward, direction: -1 | 1) {
   // Resolve a pending -0 as zero, never step from a hidden previous value.
-  const current = course.value
   const draft = rewardDrafts.value[key]
-  const parsed = draft && editMultiplier(current, key, draft.text, true)
-  if (parsed && !parsed.valid) return
-  const value = stepMultiplier((parsed?.config ?? current).weights[key], direction)
-  changeReward(key, String(value), true)
-}
-
-function selectPreset(preset: Config['preset']) {
-  clearRewardDrafts()
-  update(applyPreset(course.value, preset))
+  const value = draft ? readMultiplier(key, draft.text, true) : valueOf(course.value, key)
+  if (value === undefined) return
+  changeReward(key, String(stepMultiplier(key, value, direction)), true)
 }
 </script>
 
@@ -221,67 +254,64 @@ function selectPreset(preset: Config['preset']) {
     </fieldset>
 
     <fieldset>
-      <legend>{{ copy.preset }} <small v-if="edited">{{ copy.modified }}</small></legend>
-      <div class="options">
-        <label v-for="preset in presets" :key="preset">
-          <input
-            type="radio" :name="id + '-preset'" :value="preset" :checked="modelValue.preset === preset"
-            :aria-label="copy.presets[preset].name" :aria-describedby="id + '-goal-' + preset"
-            @change="selectPreset(preset)"
-          />
-          <span>{{ copy.presets[preset].name }} <span :id="id + '-goal-' + preset" class="intro">{{ copy.goals[preset] }}</span></span>
-        </label>
-      </div>
-      <p>{{ edited ? copy.replace : copy.presets[modelValue.preset].hint }}</p>
+      <legend>{{ cardWords.title(name || '') }} <small class="optional">{{ cardWords.optional }}</small></legend>
+      <CardTrio id="plan-cards" :config="course" :lang :look @open="emit('cards')" />
     </fieldset>
 
     <!-- Multipliers, not points. The sign comes from the engine's own direction for each term. -->
-    <ul class="scale" :aria-label="copy.preset">
-      <li v-for="key in terms" :key="key" :data-effect="effect(key, course.weights[key])">
-        <span>{{ copy.terms[key] }} <small v-if="origin(key)" class="origin" :data-by="changedBy(course, key)">{{ origin(key) }}</small></span>
-        <i aria-hidden="true"><b :style="{ '--m': Math.abs(course.weights[key]) / 3 }" /></i>
-        <span class="effect">{{ copy[effect(key, course.weights[key])] }}<template v-if="course.weights[key]"> ×{{ displayMultiplier(Math.abs(course.weights[key]), lang) }}</template></span>
-      </li>
+    <ul class="scale" :aria-label="copy.counts">
+      <template v-for="key in rewards" :key="key">
+        <li v-if="valueOf(course, key) || origin(key)" :data-effect="effect(key, valueOf(course, key))">
+          <span>{{ copy.terms[key] }} <small v-if="origin(key)" class="origin" :data-by="own.includes(key) ? 'player' : 'card'">{{ origin(key) }}</small></span>
+          <i aria-hidden="true"><b :style="{ '--m': Math.abs(valueOf(course, key)) / multiplier(key).max }" /></i>
+          <span class="effect">{{ copy[effect(key, valueOf(course, key))] + (valueOf(course, key) ? ' ' + times(Math.abs(valueOf(course, key)), lang) : '') }}</span>
+        </li>
+      </template>
     </ul>
-    <details ref="rewardsPanel">
+    <details ref="rewardsPanel" class="tune">
       <summary>{{ copy.advanced }} <small v-if="invalidRewards">{{ copy.invalid }}</small></summary>
       <p>{{ copy.guide }}</p>
-      <div v-for="key in terms" :key="key" class="term">
-        <label :for="id + key">{{ copy.terms[key] }}</label>
-        <span :id="id + key + '-effect'">{{ copy[effect(key, modelValue.weights[key])] }}</span>
-        <div class="multiplier">
-          <input
-            type="range" v-bind="multiplier" :value="modelValue.weights[key]"
-            :aria-label="copy.terms[key]" :aria-describedby="id + key + '-effect'"
-            @input="editReward($event, key)"
-          />
-          <button type="button" :data-testid="'reward-sign-' + key" :aria-label="copy.sign + ' ' + copy.terms[key]"
-            @pointerdown.prevent @click="changeSign(key)">±</button>
-          <button type="button" :aria-label="copy.decrease + ' ' + copy.terms[key]"
-            :disabled="invalid(key) || modelValue.weights[key] <= multiplier.min"
-            @click="stepReward(key, -1)">−</button>
-          <input
-            :id="id + key" type="text" role="spinbutton" inputmode="decimal" required autocomplete="off"
-            :value="rewardText(key)"
-            :aria-valuemin="multiplier.min" :aria-valuemax="multiplier.max" :aria-valuenow="modelValue.weights[key]"
-            :aria-invalid="invalid(key)"
-            :aria-describedby="id + key + (invalid(key) ? '-error' : '-effect')"
-            v-validity="invalid(key) ? copy.invalidMultiplier : ''"
-            @paste="preserveRows"
-            @input="editReward($event, key)" @blur="editReward($event, key)" @keydown.enter="editReward($event, key)"
-            @keydown.up.exact.prevent="stepReward(key, 1)" @keydown.down.exact.prevent="stepReward(key, -1)"
-          />
-          <button type="button" :aria-label="copy.increase + ' ' + copy.terms[key]"
-            :disabled="invalid(key) || modelValue.weights[key] >= multiplier.max"
-            @click="stepReward(key, 1)">+</button>
+      <details v-for="group in groupNames" :key="group" class="part" :data-group="group" :open="partOpen(group)" @toggle="togglePart($event, group)">
+        <summary><span>{{ inLang(groups[group].long, lang) }}</span><i v-if="moved(group)">{{ moved(group) }}<span class="unseen"> {{ cardWords.changed }}</span></i></summary>
+        <div v-for="key in slidersOf(group)" :key="key" class="term">
+          <label :for="id + key">{{ copy.terms[key] }}</label>
+          <span :id="id + key + '-effect'">{{ copy[effect(key, valueOf(modelValue, key))] }}</span>
+          <div class="multiplier">
+            <input
+              type="range" v-bind="multiplier(key)" :value="valueOf(modelValue, key)"
+              :aria-label="copy.terms[key]" :aria-describedby="id + key + '-effect ' + id + key + '-points'"
+              @input="editReward($event, key)"
+            />
+            <button type="button" :data-testid="'reward-sign-' + key" :aria-label="copy.sign + ' ' + copy.terms[key]"
+              @pointerdown.prevent @click="changeSign(key)">±</button>
+            <button type="button" :aria-label="copy.decrease + ' ' + copy.terms[key]"
+              :disabled="invalid(key) || valueOf(modelValue, key) <= multiplier(key).min"
+              @click="stepReward(key, -1)">−</button>
+            <input
+              :id="id + key" type="text" role="spinbutton" inputmode="decimal" required autocomplete="off"
+              :value="rewardText(key)"
+              :aria-valuemin="multiplier(key).min" :aria-valuemax="multiplier(key).max" :aria-valuenow="valueOf(modelValue, key)"
+              :aria-invalid="invalid(key)"
+              :aria-describedby="id + key + (invalid(key) ? '-error' : '-effect')"
+              v-validity="invalid(key) ? copy.invalidMultiplier(multiplier(key).max) : ''"
+              @paste="preserveRows"
+              @input="editReward($event, key)" @blur="editReward($event, key)" @keydown.enter="editReward($event, key)"
+              @keydown.up.exact.prevent="stepReward(key, 1)" @keydown.down.exact.prevent="stepReward(key, -1)"
+            />
+            <button type="button" :aria-label="copy.increase + ' ' + copy.terms[key]"
+              :disabled="invalid(key) || valueOf(modelValue, key) >= multiplier(key).max"
+              @click="stepReward(key, 1)">+</button>
+          </div>
+          <p v-if="invalid(key)" :id="id + key + '-error'" class="error">
+            {{ copy.invalidMultiplier(multiplier(key).max) }}
+          </p>
+          <p :id="id + key + '-points'" class="points">{{ points(key, valueOf(modelValue, key), lang, course.route) }}</p>
+          <p v-if="origin(key)" class="by" :data-by="own.includes(key) ? 'player' : 'card'">{{ origin(key) }}
+            <button v-if="own.includes(key)" type="button" class="undo" :data-testid="'reward-undo-' + key" @click="undoRewards([key])">{{ cardWords.undo(times(made(key, slots), lang)) }}</button>
+          </p>
         </div>
-        <p v-if="invalid(key)" :id="id + key + '-error'" class="error">
-          {{ copy.invalidMultiplier }}
-        </p>
-      </div>
-      <button type="button" :disabled="!canReset" @click="selectPreset(modelValue.preset)">
-        {{ copy.reset }} · {{ copy.presets[modelValue.preset].name }}
-      </button>
+      </details>
+      <button type="button" data-testid="rewards-undo" :disabled="!canUndo" @click="undoAll">{{ cardWords.undoAll }}</button>
     </details>
     <div class="budget">
       <label v-for="(bounds, key) in budgets" :key="key">
@@ -390,6 +420,22 @@ input { margin: 0; min-inline-size: 0; }
 input[type="radio"] { flex: none; inline-size: 1rem; block-size: 1rem; }
 input[type="range"], input[role="spinbutton"] { inline-size: 100%; }
 input[role="spinbutton"] { background: #0a1623; font-size: 1rem; font-weight: 700; }
+.tune > p, .tune > button { margin-block-start: .75rem; }
+.tune > button { width: 100%; }
+.optional { color: var(--muted); font: 600 .84rem var(--body); }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.part { border-block-end: 1px solid var(--line); }
+.part > summary { display: flex; align-items: center; gap: .5rem; min-block-size: 2.75rem; color: inherit; font-size: 1.02rem; list-style: none; }
+.part > summary::-webkit-details-marker { display: none; }
+.part > summary > span { flex: 1; }
+.part > summary::after { content: ''; inline-size: .5rem; block-size: .5rem; margin-inline: .3rem; border: solid var(--muted); border-width: 0 2px 2px 0; rotate: 45deg; }
+.part[open] > summary::after { rotate: 225deg; }
+.part > summary i { display: grid; place-items: center; min-inline-size: 1.5rem; block-size: 1.5rem; padding-inline: .3rem; border-radius: 1rem; background: #1f4d6e; font: 800 .8rem var(--body); }
+.points { grid-column: 1 / -1; margin-block-start: 0; color: #e4eeff; }
+.by { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 0 .6rem; margin-block-start: 0; }
+.by[data-by=player] { color: var(--notice); }
+.undo { min-block-size: 2.2rem; padding: 0 .3rem; border: 0; background: none; text-decoration: underline; }
+.part > .term:last-child { padding-block-end: .9rem; }
 input:invalid { border-color: var(--notice); }
 .budget label {
   display: grid;
@@ -412,10 +458,9 @@ button:disabled, input:disabled:not([type="radio"]), .options label:has(:disable
 details { padding-block-start: 0; }
 summary { color: var(--accent); }
 .term { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .2rem .75rem; }
-.term, details > button { margin-block-start: .75rem; }
+.term { margin-block-start: .75rem; }
 .term span { text-align: center; color: var(--muted); font-size: .8125rem; }
 .term input[type="range"] { block-size: 2.25rem; }
-details > button { width: 100%; }
 .multiplier {
   grid-column: 1 / -1;
   display: grid;
