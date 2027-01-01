@@ -250,6 +250,7 @@ async function smoke(page, { train, inspect }) {
     await stale.close()
     await page.bringToFront()
     await page.getByRole('link', { name: 'Profile', exact: true }).click()
+    await page.getByRole('link', { name: 'Open test accounts', exact: true }).waitFor()
     assert.match(await page.getByTestId('account-benefits').innerText(), /Accounts aren’t open yet/)
     assert.equal(await page.locator('input[type=email], input[type=password], [data-testid=account-submit]').count(), 0)
     await page.getByRole('link', { name: 'Training', exact: true }).click()

@@ -1,0 +1,105 @@
+import { readFileSync } from 'node:fs'
+import { afterEach, expect, it, vi } from 'vitest'
+import { AccountError, client, type Request } from './api'
+import { archive, download, exportData, openSlot, unpack, upload, type Garage } from './garage'
+import { privacy } from './privacy'
+import { defaultConfig } from '../types'
+import { firstBrainMark } from '../bot-store/firstBrain'
+import type { BotSave } from '../bot-store'
+
+afterEach(() => vi.unstubAllGlobals())
+
+function checkpoint(): BotSave {
+  const bytes = Uint8Array.from({ length: 821009 }, (_, i) => (i * 13 + 19) & 255)
+  bytes.set(firstBrainMark, bytes.length - 26764)
+  return {
+    id: 'test', name: 'Étoile', seed: 7, revision: 1, total: 14, updated: 42, generation: 1, done: false,
+    history: [{ generation: 1, done: false, evaluated: 0, population: 16 }],
+    config: { ...defaultConfig(), population: 16, cards: ['up+', null, 'calm'] },
+    look: { name: 'Étoile', palette: 'mint', expression: 'wink', accessory: 'bow' }, size: bytes.length, bytes,
+  }
+}
+
+it('round trips the whole population, first brain, look and plan through multiple chunks and the account export', async () => {
+  const bot = checkpoint()
+  const buffers: Buffer[] = []
+  const garage: Garage = { nickname: '@Pip', bots: [] }
+  const request = vi.fn(async (path, method, body) => {
+    if (path === 'garage/upload' && method === 'POST') {
+      expect(body).toMatchObject({ name: bot.name, slot: 4, revision: '' })
+      garage.bots = [{ ...body, revision: 'new', name: '@' + bot.name, size: body.size + ' B' }]
+      return { upload: 'new' }
+    }
+    if (path === 'garage/upload') {
+      expect(body.index).toBe(buffers.length)
+      buffers.push(Buffer.from(body.data, 'base64'))
+      return { status: 'received' }
+    }
+    if (path.startsWith('garage/chunk?revision=new&index=')) {
+      return { data: 'data:application/octet-stream;base64,' + buffers[Number(path.split('=').at(-1))].toString('base64') }
+    }
+    if (path === 'account/export') return { account: { email: 'pilot@example.test' }, ...garage }
+    expect(path).toBe('garage/commit')
+    return garage
+  }) as Request
+  const { bots } = await upload(request, 4, '', bot)
+  expect(buffers).toHaveLength(3)
+  const { bytes, ...meta } = unpack(await download(request, bots[0]), bot.name)
+  const { bytes: original, ...expected } = bot
+  expect(meta).toEqual(expected)
+  expect(Buffer.compare(bytes, original)).toBe(0)
+  const file = JSON.parse(await (await exportData(request, 'secret')).text())
+  expect(file.account.email).toBe('pilot@example.test')
+  expect(Buffer.compare(Buffer.from(file.bots[0].archiveBase64, 'base64'), archive(bot))).toBe(0)
+  buffers[1][10] ^= 1
+  await expect(download(request, bots[0])).rejects.toMatchObject({ name: 'DataError' })
+  await expect(exportData(request, 'secret')).rejects.toMatchObject({ name: 'DataError' })
+})
+
+it('rejects swapped names and truncated or incompatible archives', () => {
+  const bot = checkpoint()
+  expect(() => unpack(archive(bot), 'Other')).toThrow()
+  expect(() => unpack(archive(bot).slice(0, -1), bot.name)).toThrow()
+  expect(() => unpack(archive({ ...bot, history: [] }), bot.name)).toThrow()
+})
+
+it('never commits a partial upload or adopts another session after a token rejection', async () => {
+  const fetch = vi.fn().mockResolvedValueOnce(Response.json({ upload: 'new' }))
+    .mockResolvedValueOnce(Response.json({ error: { code: 'invalid_csrf' } }, { status: 403 }))
+  vi.stubGlobal('fetch', fetch)
+  const update = vi.fn()
+  const store = await openSlot(client('original'), 1, undefined, update)
+  await expect(store.saveBot({ ...checkpoint(), revision: 0 })).rejects.toEqual(new AccountError('invalid_csrf'))
+  expect(fetch).toHaveBeenCalledTimes(2)
+  for (const [url, init] of fetch.mock.calls) {
+    expect(url).toBe('/api/garage/upload')
+    expect(init.headers.get('X-CSRF-Token')).toBe('original')
+    expect(init.mode).toBe('same-origin')
+  }
+  expect(update).not.toHaveBeenCalled()
+  expect(await store.listBots()).toEqual([])
+})
+
+it('only displays public settings from the requested language and supports no minimum age', () => {
+  const draft = readFileSync(new URL('../../../docs/privacy-draft.md', import.meta.url), 'utf8')
+  const env = { PRIVACY_DOMAIN: 'example.test', PRIVACY_MINIMUM_AGE: '0', PRIVACY_SECRET: 'must-never-appear' }
+  const { en, fr } = privacy(draft, env)
+  expect(en).toContain('no minimum age')
+  expect(fr).toContain('pas d’âge minimum')
+  expect(en).toContain('their brains')
+  expect(fr).toContain('leurs cerveaux')
+  for (const page of [en, fr]) {
+    expect(page).toContain('example.test')
+    expect(page).toContain('[CONTACT]')
+    expect(page).not.toContain('Notes for the person')
+    expect(page).not.toContain('[AGE]')
+    expect(page).not.toContain('must-never-appear')
+  }
+  const example = readFileSync(new URL('../../.env.example', import.meta.url), 'utf8')
+  const complete = Object.fromEntries([...example.matchAll(/^(PRIVACY_\w+)=/gm)].map(([, key]) => [key, key === 'PRIVACY_MINIMUM_AGE' ? '0' : key]))
+  for (const page of Object.values(privacy(draft, complete))) {
+    expect(page).not.toMatch(/\[[A-Z ]+\]/)
+    for (const key of Object.keys(complete)) if (key !== 'PRIVACY_MINIMUM_AGE') expect(page).toContain(key)
+  }
+  expect(privacy(draft, { ...env, PRIVACY_MINIMUM_AGE: '16' }).fr).toContain('16 ans')
+})

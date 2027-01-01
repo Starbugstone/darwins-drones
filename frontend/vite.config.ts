@@ -1,6 +1,8 @@
 /// <reference types="vitest/config" />
 import { fileURLToPath } from 'node:url'
-import { defineConfig, type Plugin } from 'vite'
+import { readFileSync } from 'node:fs'
+import { privacy } from './src/accounts/privacy.ts'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import UnoCSS from '@unocss/vite'
 import presetWind3 from '@unocss/preset-wind3'
@@ -31,6 +33,11 @@ const profileArt: Plugin = {
 
 export default defineConfig(({ mode }) => ({
   base: './',
+  define: {
+    __PRIVACY__: mode === 'accounts'
+      ? JSON.stringify(privacy(readFileSync(local('../docs/privacy-draft.md'), 'utf8'), loadEnv(mode, local('.'), 'PRIVACY_')))
+      : 'null',
+  },
   plugins: [
     profileArt,
     engine.client,
@@ -49,7 +56,7 @@ export default defineConfig(({ mode }) => ({
   },
   build: {
     target: 'es2022',
-    outDir: mode === 'offline' ? 'dist-offline' : 'dist',
+    outDir: mode === 'offline' ? 'dist-offline' : mode === 'accounts' ? 'dist-accounts' : 'dist',
     modulePreload: false,
   },
   test: { setupFiles: './src/testFrames.ts' },

@@ -18,6 +18,12 @@ final class OwnDataTest extends EmailTestCase
     /** Every column is in one of these three lists. This one says where the export shows it. */
     private const EXPORTED = [
         'player.id' => 'account.id',
+        'player_profile.id' => 'account.id',
+        'garage_save.player_id' => 'account.id',
+        'garage_save.id' => 'bots.revision',
+        'garage_save.sha256' => 'bots.sha256',
+        'garage_save.updated_at' => 'bots.updatedAt',
+        'garage_chunk.save_id' => 'bots.revision',
         'player.email' => 'account.email',
         'player.role' => 'account.role',
         'player.role_changed_at' => 'account.roleChangedAt',
@@ -37,8 +43,14 @@ final class OwnDataTest extends EmailTestCase
         'attempt.hp' => 'attempts.hp',
         'attempt.verdict' => 'attempts.verdict',
     ];
-    /** These have another form there. testTheExportShowsAttemptsAsThePlayerSeesThem() looks at each. */
+    /** These have another form there. The export tests compare these with the database or the player's view. */
     private const EXPORTED_DIFFERENTLY = [
+        'player_profile.nickname' => 'nickname',
+        'garage_save.slot' => 'bots.slot',
+        'garage_save.name' => 'bots.name',
+        'garage_save.size' => 'bots.size',
+        'garage_chunk.bytes' => 'GET /api/garage/chunk',
+        'garage_chunk.part' => 'GET /api/garage/chunk?index',
         'attempt.race_id' => 'attempts.raceOpensAt',
         'attempt.brain' => 'attempts.brain',
         'attempt.ms' => 'attempts.time',
@@ -46,6 +58,7 @@ final class OwnDataTest extends EmailTestCase
     ];
     /** And this one says why the export leaves it out. */
     private const NOT_EXPORTED = [
+        'garage_save.pending' => 'Only complete saves enter the export. An unfinished upload expires after one hour.',
         'player.password' => 'A hash. The player knows the password, and nobody else should have a hash to guess it from.',
         'sign_up.password' => 'The same. It can also be the password of a stranger who typed this address.',
         'sign_up.id' => 'A working link is made from it.',
@@ -167,7 +180,7 @@ final class OwnDataTest extends EmailTestCase
         $player = self::withSomethingEverywhere();
         $reply = $player->export();
         self::assertSame(200, $reply->status, $reply->body);
-        self::assertSame(['exportedAt', 'account', 'signUps', 'waitingEmails', 'attempts'], array_keys($reply->data));
+        self::assertSame(['exportedAt', 'account', 'signUps', 'waitingEmails', 'attempts', 'nickname', 'bots'], array_keys($reply->data));
         self::assertEqualsWithDelta(time(), strtotime($reply->data['exportedAt']), 60);
         self::assertSame(['account.role' => 'admin', 'signUps' => 1, 'waitingEmails' => ['new_password', 'password_changed', 'sign_up']], [
             'account.role' => $reply->data['account']['role'],
@@ -189,6 +202,13 @@ final class OwnDataTest extends EmailTestCase
             $shown = array_column('account' === $part ? [$reply->data[$part]] : $reply->data[$part], $name);
             self::assertEqualsCanonicalizing($columns[$column], array_values(array_unique($shown)), "$column is not in $place.");
         }
+        $bot = $reply->data['bots'][0];
+        self::assertSame('@'.$columns['player_profile.nickname'][0], $reply->data['nickname']);
+        self::assertSame('@'.$columns['garage_save.name'][0], $bot['name']);
+        self::assertSame((int) $columns['garage_save.slot'][0], $bot['slot']);
+        self::assertSame($columns['garage_save.size'][0].' B', $bot['size']);
+        $part = $player->send('GET', '/api/garage/chunk?revision='.$bot['revision'].'&index='.$columns['garage_chunk.part'][0]);
+        self::assertSame('data:application/octet-stream;base64,'.base64_encode($columns['garage_chunk.bytes'][0]), $part->data['data']);
         foreach (array_keys(self::NOT_EXPORTED) as $column) {
             foreach ($columns[$column] as $value) {
                 self::assertStringNotContainsString('"'.$value.'"', $reply->body, "$column is in the export.");
@@ -560,6 +580,14 @@ final class OwnDataTest extends EmailTestCase
         $player->password = $new;
         self::assertSame(202, self::visitor()->askNewPassword(['email' => $player->email])->status);
         self::assertSame(202, self::visitor()->signUp(['email' => $player->email])->status);
+        self::assertSame('200', $player->send('PUT', '/api/profile', ['nickname' => 'Pilot', 'previous' => ''])->outcome());
+        $raw = "training\xff\0";
+        $begin = $player->send('POST', '/api/garage/upload', [
+            'slot' => 3, 'name' => 'Comet', 'revision' => '', 'size' => \strlen($raw), 'sha256' => hash('sha256', $raw),
+        ]);
+        self::assertSame('200', $begin->outcome());
+        self::assertSame('200', $player->send('PUT', '/api/garage/upload', $begin->data + ['index' => 0, 'data' => base64_encode($raw)])->outcome());
+        self::assertSame('200', $player->send('POST', '/api/garage/commit', $begin->data)->outcome());
         // Otherwise the tests could take one time for another.
         self::sql("UPDATE player SET created_at = '2027-01-02 03:04:05', role_changed_at = '2027-01-03 03:04:05' WHERE email = '$player->email'");
         self::sql("UPDATE waiting_email SET next_try_at = '2027-01-09 03:04:05' WHERE recipient = '$player->email'");
@@ -583,17 +611,25 @@ final class OwnDataTest extends EmailTestCase
     }
 
     /**
-     * Each row with the ID or the address of this player in any column, as text or as bytes.
+     * Each row with the account ID, save ID or address of this player in any column, as text or as bytes.
      *
      * @return array<string, list<array<string, ?string>>> by table. With false, all other rows.
      */
     private static function about(Browser $player, bool $theirs = true): array
     {
         $id = $player->session()->data['user']['id'];
-        $traces = implode('|', [str_replace('-', '', $id), bin2hex($id), bin2hex($player->email)]);
+        $all = self::everything();
+        $traces = [str_replace('-', '', $id), bin2hex($id), bin2hex($player->email)];
+        // Chunks belong to a player through the save, so look for its ID too.
+        foreach ($all['garage_save'] as $save) {
+            if (bin2hex($save['player_id']) === $traces[0]) {
+                $traces[] = bin2hex($save['id']);
+            }
+        }
+        $traces = implode('|', $traces);
         $match = static fn (array $row): bool => $theirs === (bool) preg_match("/$traces/", implode(' ', array_map(static fn (?string $value) => bin2hex((string) $value), $row)));
 
-        return array_map(static fn (array $rows) => array_values(array_filter($rows, $match)), self::everything());
+        return array_map(static fn (array $rows) => array_values(array_filter($rows, $match)), $all);
     }
 
     /** @return array<string, list<array<string, ?string>>> */
@@ -603,7 +639,8 @@ final class OwnDataTest extends EmailTestCase
         $database->exec('USE '.self::DATABASE);
         $all = [];
         foreach (array_diff($database->query('SHOW TABLES')->fetchAll(\PDO::FETCH_COLUMN), self::NOT_ABOUT_PLAYERS) as $table) {
-            $all[$table] = array_map(static fn (array $row) => array_map(static fn ($value) => null === $value ? null : (string) $value, $row), $database->query("SELECT * FROM $table ORDER BY id")->fetchAll(\PDO::FETCH_ASSOC));
+            $key = 'garage_chunk' === $table ? 'save_id, part' : 'id';
+            $all[$table] = array_map(static fn (array $row) => array_map(static fn ($value) => null === $value ? null : (string) $value, $row), $database->query("SELECT * FROM $table ORDER BY $key")->fetchAll(\PDO::FETCH_ASSOC));
         }
 
         return $all;

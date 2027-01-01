@@ -3,7 +3,7 @@ import { defineStore } from 'pinia'
 import { startTraining, type TrainingMemory, type TrainingSession } from './runtime'
 import { defaultConfig, defaultVisible, examAhead, type Config, type Pace, type Snapshot } from './types'
 import * as storage from './bot-store'
-import { botName, compact, createMemory, newBotId, nextPlan, plainConfig, screensFor, type MemoryView } from './bot-ui/memory'
+import { botName, compact, createMemory, newBotId, nextPlan, plainConfig, screensFor, type MemoryView, type Storage } from './bot-ui/memory'
 import { namedLook, sameAppearance } from './bot-ui/look'
 import { bodyOf, robots, type Chassis } from './bot-ui/chassis'
 import { newSeed, normalizePlan } from './setup/course'
@@ -33,10 +33,33 @@ export const useSession = defineStore('session', () => {
   const formerName = ref('')
   const draftLook = shallowRef<Look>()
   const memory = shallowRef<MemoryView>({ bots: [], id: '', status: 'local' })
-  const library = createMemory(storage, view => {
+  const libraryKey = ref(0)
+  // Profile remounts when changing bots. Keep the opt-in until this tab reloads.
+  const accountsRequested = ref(false)
+  const accountSlot = ref<number>()
+  const switching = ref(false)
+  const canSwitch = computed(() => !active.value && !memory.value.saving && !memory.value.unsaved?.length &&
+    memory.value.status !== 'loading' && memory.value.guest?.status !== 'checking')
+  function show(view: MemoryView) {
     memory.value = view
     if (view.guest?.status === 'blocked' && active.value) cancel()
-  })
+  }
+  let library = createMemory(storage, show)
+
+  // A private slot has its own memory. No selection, save or erase ever passes through the guest store.
+  async function switchLibrary(target?: { slot: number; store: Storage }, discard = false) {
+    if (!canSwitch.value && !(discard && accountSlot.value && !active.value && !memory.value.saving)) return false
+    libraryKey.value++
+    accountSlot.value = target?.slot
+    config.value = defaultConfig()
+    formerName.value = ''
+    draftName.value = 'Pip'
+    draftLook.value = undefined
+    memory.value = { bots: [], id: '', status: 'local' }
+    library = createMemory(target?.store ?? storage, show)
+    return chooseBot()
+  }
+
   const maxScreens = computed(() => screensFor(memory.value.selected?.total ?? 0))
   const name = computed(() => memory.value.selected?.name ?? botName(draftName.value))
   const look = computed<Look>(previous => {
@@ -62,11 +85,11 @@ export const useSession = defineStore('session', () => {
   })
   const available = computed(() => {
     const slot = guestSlot.value
-    return (!slot || slot.status === 'empty' || slot.status === 'occupied') &&
+    return !switching.value && (!slot || slot.status === 'empty' || slot.status === 'occupied') &&
       !!name.value && !incompatibleSave.value && !['loading', 'failed'].includes(memory.value.status)
   })
   // Don't let a new level replace the previous level's last waiting save.
-  const canStart = computed(() => available.value && !memory.value.pending && !(guestSlot.value && memory.value.saving))
+  const canStart = computed(() => available.value && !memory.value.pending && !((guestSlot.value || accountSlot.value) && memory.value.saving))
   const brain = createBrainSource(() => {
     const view = memory.value
     if (!view.selected || view.selected.id !== view.id || incompatibleSave.value || view.issue === 'incompatible') return
@@ -339,6 +362,7 @@ export const useSession = defineStore('session', () => {
   }
 
   return {
+    libraryKey, accountsRequested, accountSlot, switching, canSwitch, switchLibrary,
     phase, active, snapshot, history, sample, replayGeneration, error, plan, seed,
     config, visible, memory, maxScreens, chooseBot, draftKey, draftName, formerName, renameBot, name,
     guestSlot, resetGuestBot, retryList, playInTab,

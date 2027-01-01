@@ -95,6 +95,17 @@ final class SettingsTest extends TestCase
         self::assertSame($address ?? $given, $settings->address);
     }
 
+    public function testThePrivateTestOnlyAcceptsTheConfiguredAddress(): void
+    {
+        $site = new Site('/home/test/apps/darwins-drones-preprod/releases/one');
+        $settings = static fn (string $address) => new Settings('prod', false, '1', [], [], $site, testEmail: $address);
+        self::assertTrue($settings('Pilot@example.test')->acceptsRegistration('pilot@example.test'));
+        self::assertFalse($settings('Pilot@example.test')->acceptsRegistration('pilot+1@example.test'));
+        self::assertFalse($settings('Pilot@example.test')->acceptsRegistration('other@example.test'));
+        self::assertFalse($settings(' ')->acceptsRegistration('other@example.test'));
+        self::assertTrue($settings('')->acceptsRegistration('other@example.test'));
+    }
+
     public function testTheLimitOfEmailsIsANumber(): void
     {
         foreach (['', '0', '-1', '50.5', 'many', '100000'] as $value) {

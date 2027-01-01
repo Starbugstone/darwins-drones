@@ -2,6 +2,7 @@
 
 namespace App;
 
+use App\Account\Garage;
 use App\Account\NewPasswords;
 use App\Account\SignUps;
 use App\Challenge\Attempts;
@@ -18,6 +19,7 @@ final class Cleanup
     private const EVERY = 3600;
 
     public function __construct(
+        private readonly Garage $garage,
         private readonly SignUps $signUps,
         private readonly NewPasswords $newPasswords,
         private readonly Attempts $attempts,
@@ -30,6 +32,7 @@ final class Cleanup
 
     public function run(): void
     {
+        $this->garage->removeOld();
         $this->signUps->removeOld();
         $this->newPasswords->removeUseless();
         $this->attempts->answerForTheAbsent();

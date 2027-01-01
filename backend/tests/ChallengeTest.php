@@ -2,6 +2,7 @@
 
 namespace App\Tests;
 
+use App\Account\Garage;
 use App\Account\OwnData;
 use App\Account\Role;
 use App\Challenge\Attempts;
@@ -314,7 +315,7 @@ final class ChallengeTest extends TestCase
         $id = $this->send('2031-05-31 23:59:00')->id;
         $everything = function (string $when) use ($id): array {
             $now = self::at($when);
-            $export = (new OwnData($this->entities))->export($this->player, $now)['attempts'];
+            $export = (new OwnData($this->entities, new Garage($this->entities->getConnection())))->export($this->player, $now)['attempts'];
 
             return [
                 'the page' => $this->view()->of($this->player, $now),
@@ -342,7 +343,7 @@ final class ChallengeTest extends TestCase
         self::assertSame('over', $page['lastRace']['state']);
         self::assertSame('asks' === $says[0] ? 'saved' : $says[0], $page['lastRace']['latest']['state']);
         self::assertSame($says[1], $page['lastRace']['latest']['verdict'] ?? null);
-        self::assertSame($page['lastRace']['latest']['state'], (new OwnData($this->entities))->export($this->player, $minute)['attempts'][1]['state']);
+        self::assertSame($page['lastRace']['latest']['state'], (new OwnData($this->entities, new Garage($this->entities->getConnection())))->export($this->player, $minute)['attempts'][1]['state']);
     }
 
     /** It has the same tries, so they could tell it sooner. */

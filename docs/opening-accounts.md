@@ -1,13 +1,13 @@
 # Before accounts open
 
-This list is for the owner. You need cPanel, a phone and a browser, and no knowledge of programming. Accounts are closed today, and **nothing before [step 8](#8-open-accounts-on-preprod) changes anything for players.**
+This list is for the owner. You need cPanel, a phone and a browser, and no knowledge of programming. Use [one test mailbox](#test-with-one-mailbox) for a private trial. Steps 1 to 7 prepare for public registration.
 
 Three things have to be there before step 8. Someone else builds the first and the last:
 
 | What is missing | State on 1 January 2027 |
 | --- | --- |
-| The pages of the game to sign up, sign in, choose a new password and manage the account | Not built. You see a design first. |
-| [The text about privacy](privacy-draft.md), complete, checked and approved, with a link to it on those pages | A draft with gaps |
+| The pages of the game to sign up, sign in, choose a new password and manage the account | Available in the [account test build](../frontend/verification/accounts/README.md). Preprod includes this build. |
+| [The text about privacy](privacy-draft.md), complete, checked and approved, with a link to it on those pages | Linked in the test build. Public settings still have placeholders. |
 | For production only: a release that takes the game and the server there | Not built. [Production](#production) says more. |
 
 You can do steps 1 to 7 now, on any day. Keep to the order.
@@ -23,7 +23,7 @@ You can do steps 1 to 7 now, on any day. Keep to the order.
 
 ### 1. Fill the gaps in the text about privacy
 
-1. Read [the table with the gaps](privacy-draft.md#what-only-the-owner-can-fill-in). Decide who is named, from what age someone may have an account, how soon you delete returned emails, and how soon you delete what people write to you. Write your answers down. Someone else puts them into the text.
+1. Read [the table with the gaps](privacy-draft.md#what-only-the-owner-can-fill-in). The owner chose no minimum age. Decide who is named, how soon you delete returned emails and how soon you delete what people write to you. Put these details and the host’s answers in the [public privacy settings](../frontend/verification/accounts/README.md#public-privacy-settings).
 2. For the public contact address, open **Email Accounts** in cPanel and select **Create**. Don't use your private address, because everyone will see this one.
 
 **It worked if** you write to the new address from your private one, and can read that email under **Check Email**. If it doesn't arrive within an hour, ask the host.
@@ -157,12 +157,24 @@ If you see something else, ask the host to let `PUT` and `DELETE` through for th
 
 ## Open preprod
 
-**Anyone who knows preprod's address can sign up there.** So start only when whoever builds the pages tells you that they're online on preprod, with a link to the finished text about privacy.
+### Test with one mailbox
+
+After deployment, visit [the test panel](https://preprod.darwins-drones.starbugstone.com/#/profile?accounts=1) or choose **Profile → Open test accounts**. With the switch off, the page says that accounts are closed.
+
+1. In cPanel File Manager edit `apps/darwins-drones-preprod/shared/.env.local`. Enable **Show Hidden Files** if needed. Set `ACCOUNT_TEST_EMAIL='tester@example.test'` with your own working address instead of the example. Add the line if missing. In the same edit set `ACCOUNTS_ENABLED=1` and leave `CHALLENGE_ENABLED=0`. Keep just one line for each setting. Save once.
+2. Run `control server check` after the [Terminal setup](#prepare-preprod). If it does not end with `Ready.`, restore `ACCOUNTS_ENABLED=0` first. The mail settings and the job must work for confirmation links to arrive.
+3. Reload the test panel. Create an account with the exact address you configured and confirm it from the email. Other addresses see the same reply but cannot register. This restriction also covers direct sign-up requests. Existing accounts keep their access.
+4. Choose **New bot**, train two generations with 16 pilots, wait for **Saved in garage**, then sign in on a second device and open the same bot. Verify its Brain and download the data. Test a full save including 513 KiB requests before public use.
+5. To end the trial, restore `ACCOUNTS_ENABLED=0`. This preserves saved bots. Keep the mailbox restriction in place until the public opening checks pass.
+
+### Public registration
+
+**With accounts enabled and ACCOUNT_TEST_EMAIL empty, anyone who knows preprod's address can sign up.** So start only when whoever builds the pages tells you that they're online on preprod, with a link to the finished text about privacy.
 
 ### 8. Open accounts on preprod
 
 1. In **File Manager**, open `apps/darwins-drones-preprod/shared/.env.local` with **Edit**.
-2. Change `ACCOUNTS_ENABLED=0` to `ACCOUNTS_ENABLED=1`, and save. It counts at once, without a new release.
+2. Clear `ACCOUNT_TEST_EMAIL` for public registration, set `ACCOUNTS_ENABLED=1`, and save. It counts at once, without a new release.
 3. In a new Terminal, first paste [the block for preprod](#prepare-preprod). Then run `control server check`.
 
 **It worked if** the first line is `Site: darwins-drones-preprod`, the last line is `Ready.`, and the game lets you sign up.
@@ -182,7 +194,7 @@ Use two email addresses of your own from different companies, such as one from y
 | Sign up | An email arrives within about two minutes, and not in the spam folder. After you open its link and type your password, you're signed in. |
 | Sign out, and say that you have forgotten the password | An email with a link arrives. The new password works, and the old one doesn't. A second email says that the password has changed. |
 | Sign in with the same account on the phone and the computer, then change the password on the computer | The computer stays signed in. The phone is signed out as soon as you do something there. The email about the change arrives. |
-| Ask for your data | You get a file with your email address and no password. |
+| Ask for your data | You get a file with your email address, nickname and all private bots, with no password. |
 | Delete the account | You're signed out, and can't sign in anymore. You can sign up again with the same address. |
 | Look at the mailbox of `MAIL_FROM` | No email came back. |
 | In the Terminal, after [the block for preprod](#prepare-preprod), run `tail "$project_root/logs/job.log"` | It prints nothing, or only lines from before today. |

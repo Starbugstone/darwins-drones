@@ -19,7 +19,17 @@ script=${BASH_REMATCH[1]} page=${BASH_REMATCH[2]}
   echo "Unexpected size in web.tar: script $script bytes, page $page bytes." >&2; exit 1
 }
 
-# Private client code must stay out, even code that the page never runs. Guest invitations may mention accounts.
-private='account-submit|X-CSRF-Token|darwins-drones(\.account|-private-)|["'\''`]/api["'\''`/]'
-found=$(tar -xOf "$archive" | LC_ALL=C grep -aoE -e "$private" || [[ "${PIPESTATUS[*]}" == '0 1' ]])
-[[ -z "$found" ]] || { printf 'Local account code in web.tar:\n%s\n' "$found" >&2; exit 1; }
+# The page cannot contain account logic. Allow only the reviewed opt-in client in the script:
+# one form, one CSRF header and one API base. Never accept browser storage of private accounts.
+markers() {
+  tar -xOf "$archive" --wildcards "$1" | LC_ALL=C grep -aoE \
+    -e 'account-submit|X-CSRF-Token|Open test accounts|darwins-drones(\.account|-private-)|["'\''`]/api(/.|["'\''`])' \
+    || [[ "${PIPESTATUS[*]}" == '0 1' ]]
+}
+page_markers=$(markers ./index.html)
+script_markers=$(markers './assets/index-*.js' | tr -d '"\047`' | LC_ALL=C sort)
+# Rehearsals also publish earlier guest-only games.
+if [[ -n $page_markers || ( -n $script_markers && $script_markers != $'/api/\nOpen test accounts\nX-CSRF-Token\naccount-submit' ) ]]; then
+  echo 'Local account code in web.tar: unexpected account markers.' >&2
+  exit 1
+fi

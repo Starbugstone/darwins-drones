@@ -38,6 +38,8 @@ framework:
         new_password_address_day: { policy: sliding_window, limit: 10, interval: '1 day' }
         link_visitor: { policy: fixed_window, limit: 25, interval: '1 minute' }
         link_password: { policy: fixed_window, limit: 5, interval: '1 minute' }
+        # One full garage in each direction takes just over 510 requests for chunks.
+        garage_player: { policy: fixed_window, limit: 640, interval: '1 minute' }
         challenge_player: { policy: fixed_window, limit: 10, interval: '1 minute' }
         challenge_look: { policy: fixed_window, limit: 60, interval: '1 minute' }
         own_password: { policy: fixed_window, limit: 5, interval: '1 minute' }

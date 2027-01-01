@@ -166,6 +166,7 @@ jobs:
           npm test
           npm run build
           npm run build:offline
+          npm run build:accounts
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -174,6 +175,7 @@ jobs:
             frontend/generated
             frontend/dist
             frontend/dist-offline
+            frontend/dist-accounts
           if-no-files-found: error
           retention-days: 7
 
@@ -269,6 +271,8 @@ jobs:
   # The server's package needs the engine of this build.
   server:
     needs: build
+    env:
+      CHROME_BIN: ''
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -292,6 +296,12 @@ jobs:
         with:
           name: game
           path: frontend
+
+      - name: Play the separate account build with a disposable server and mailbox
+        run: |
+          npm ci --prefix arcade-tests --ignore-scripts --no-audit --no-fund
+          arcade-tests/node_modules/.bin/playwright install --only-shell chromium
+          bash frontend/verification/accounts/check.sh
 
       # Nothing here reaches preprod. See "The server beside the game" in docs/deployment.md.
       - name: Package the server without its tests and development packages, twice

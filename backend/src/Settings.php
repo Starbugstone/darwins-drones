@@ -2,6 +2,7 @@
 
 namespace App;
 
+use App\Entity\Player;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /** The settings that a host keeps in .env.local. .env.example explains each one. */
@@ -52,12 +53,19 @@ final class Settings
         Site $site,
         #[Autowire(env: 'CHALLENGE_ENABLED')] private readonly string $challenge = '0',
         #[Autowire(env: 'ADMIN_CAN_COMPETE')] private readonly string $admin = '0',
+        #[Autowire(env: 'ACCOUNT_TEST_EMAIL')] #[\SensitiveParameter] private readonly string $testEmail = '',
     ) {
         $this->accountsEnabled = '1' === $accounts;
         $this->challengeEnabled = $this->accountsEnabled && '1' === $challenge;
         $this->adminCanCompete = '1' === $admin;
         // The folder decides, if it's a known one. A line copied from the other site can't send players there.
         $this->address = $site->address ?? $withAccounts['SITE_URL'];
+    }
+
+    /** Use the exact mailbox, without collapsing aliases. A typo cannot open registration to everyone. */
+    public function acceptsRegistration(string $email): bool
+    {
+        return '' === $this->testEmail || Player::normalizeEmail($this->testEmail) === Player::normalizeEmail($email);
     }
 
     /** @return list<string> what to fix. It names each setting and never repeats its value. */

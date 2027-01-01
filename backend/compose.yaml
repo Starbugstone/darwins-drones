@@ -16,6 +16,7 @@ services:
     build: .
     environment:
       ACCOUNTS_ENABLED: '1'
+      ACCOUNT_TEST_EMAIL: ${ACCOUNT_TEST_EMAIL:-}
       CHALLENGE_ENABLED: '0'
       ADMIN_CAN_COMPETE: '0'
       APP_SECRET: ${APP_SECRET:?}

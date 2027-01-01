@@ -253,7 +253,7 @@ if [[ "$target" == preprod ]]; then
   ln -s "$archive" "$work/link.tar"
   reject 'regular web.tar' "$sha" "$work/link.tar" "$built" "$head"
   # Each bad archive arrives with its own correct hash, so the publisher has to see the fault itself.
-  for change in changed missing worker extra hidden large executable directory owner symlink marker hardlink account api template private; do
+  for change in changed missing worker extra hidden large executable directory owner symlink marker hardlink account api template private extra_api; do
     dist="$work/$change"
     cp -a "$game/one/frontend/dist" "$dist"
     page="$dist/index.html"
@@ -274,6 +274,7 @@ if [[ "$target" == preprod ]]; then
       account) echo 'account-submit' >> "$page"; reason='Local account code' ;;
       api) echo 'fetch("/api/session")' >> "$page"; reason='Local account code' ;;
       template) echo "fetch(\`/api/saves\`)" >> "$page"; reason='Local account code' ;;
+      extra_api) scripts=("$dist"/assets/index-*.js); echo 'fetch("/api/extra")' >> "${scripts[0]}"; reason='Local account code' ;;
       private) echo 'darwins-drones-private-test' >> "$page"; reason='Local account code' ;;
     esac
     # The packager refuses links and never records an owner. Go around it for those.
