@@ -375,10 +375,11 @@ function paw(side: -1 | 1): Piece[] {
   ]
 }
 
-/** Everything the player can't take off. */
-export function sculptPip(): Piece[] {
-  return [head(), ear('earL', hiccup), ear('earR', flop), ...face(), ...torso(), ...paw(-1), ...paw(1)]
-}
+/** Everything the player can't take off, one part at a time. */
+export const sculptors: (() => Piece[])[] = [
+  () => [head()], () => [ear('earL', hiccup)], () => [ear('earR', flop)], face, torso, () => paw(-1), () => paw(1),
+]
+export const sculptPip = () => sculptors.flatMap(sculpt => sculpt())
 
 // Middle of the ribbon, then half its width, half its thickness and its twist.
 // Both tails leave the knot low, pass under the back of her head and only

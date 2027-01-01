@@ -52,7 +52,7 @@ A new bot has no earlier champion to compare until generation 2. **Brain** leave
 
 ## Look at Pip in the Workshop
 
-Select your bot's name at the top. **Workshop** (**Atelier**) opens first. Pip stands there in 3D and wears the look you're editing.
+Select your bot's name at the top. **Workshop** (**Atelier**) opens first. Pip stands there in 3D and wears the look you're editing. On your first visit she may be a flat drawing for a moment, while the game prepares the 3D. You can already change her look.
 
 | To do this | Follow these steps | In French |
 | --- | --- | --- |
