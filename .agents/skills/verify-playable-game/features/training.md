@@ -4,6 +4,7 @@ A player picks a cave, rewards and a budget, then watches generations of pilots 
 
 ## Sub-features
 
+- `first-training` follows a new guest from reward cards through selection and varied copies to the comparison.
 - `train-start` trains a new bot and shows its progress and scores.
 - `train-pause` pauses, resumes and stops a run.
 - `train-course` chooses a course, its length and, in `Custom`, each section.
@@ -15,6 +16,7 @@ A player picks a cave, rewards and a budget, then watches generations of pilots 
 ## How to get to it (user POV)
 
 - Open the game, or choose `Training` or the logo in the header.
+- With an empty guest slot, select `Cards` in the guide to change the reward. Use the lit steps to review a hint or `Skip guide` to dismiss it. The full plan has `Replay first training guide`. After two or more generations, `Test 16 new caves` opens `What changed`.
 - Choose `Teach Pip to fly` below the cave. Use `Change plan` and then `Train` with a saved bot. The detailed desktop controls use `Start training` and `Next level`. Pause before choosing `Stop` on a phone.
 - Open the cave or scoring cards directly. Choose `Full plan` to change `Pilots per generation` and `Generations`. The plan is locked while pilots train.
 - Choose `Build a cave` beside Custom or on the phone’s first choice screen. Pick a numbered room and a shape. Choose its difficulty and obstacle. Try `Another example`, then `Save here` and `Use this course`.
@@ -32,7 +34,7 @@ Preconditions: the baseline.
 - **Pause, resume and stop.** Run `"$G" offline "$RUN" desktop`. `Pause training` freezes the count, `Resume` continues the same worker and `Stop` offers both `Next level` and `Resume this level`.
 - **Plan a cave.** The same drive builds a `Custom` cave from five options per section and checks that the worker flies that plan. `memory` goes up to six screens.
 - **Fly a vertical cave.** Run `"$G" offline "$RUN" vertical`. It picks two rooms in the full plan of a desktop, then three in the simple choice of a phone. Every recording holds the rooms of that length, and a reload keeps the course.
-- **Check cards.** Run `"$G" offline "$RUN" cards`. Both desktop and touch train with Explorer and Bullseye. Compare the dots with the counts in each `what-changed` picture.
+- **Check cards.** Run `"$G" offline "$RUN" cards`. Both desktop and touch train with Explorer and Bullseye. Check the first hint and the body warning in `guide-start`, then the test offer in `guide-test`. Compare the dots with the counts and the 16 distance tiles in each `what-changed` picture. Reloading a saved bot must leave the guide closed.
 - **Change the balance.** The next level checks Armour with reversed Steady Flight at half strength and reloads both slots.
 - **Keep practising.** The `cards` drive selects the first memory, reloads, adds a second and checks both reports after training. Compare `two-memories` and `memory-results` on desktop and touch.
 - **Build a room course.** The same `cards` drive saves and reloads a three-room design, trains with both memories, resumes, then extends it to six rooms with nine checkpoints. Check `room-builder`, `ice-descent`, `room-six`, `room-zoom` and `room-replay` for desktop and touch. The worker must fly the selected rooms and obstacles. `parity --rooms` also compares a preview and a recorded cave with the same seed.

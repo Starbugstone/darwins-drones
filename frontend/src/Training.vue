@@ -32,6 +32,7 @@ import FlightOptions from './components/FlightOptions.vue'
 import CardSlots from './cards/CardSlots.vue'
 import GenerationMix from './components/GenerationMix.vue'
 import ChampionTest from './components/ChampionTest.vue'
+import FirstTraining from './components/FirstTraining.vue'
 import RunControls from './components/RunControls.vue'
 import BotMemory from './components/BotMemory.vue'
 import VisibleBots from './components/VisibleBots.vue'
@@ -67,6 +68,12 @@ const props = withDefaults(defineProps<Preferences & { use2d?: boolean; health?:
 const emit = defineEmits<{ renderer: [mode?: StageRenderer] }>()
 const session = useSession()
 const { config, visible } = storeToRefs(session)
+const guide = ref<InstanceType<typeof FirstTraining>>()
+async function replayGuide() {
+  if (compact.value) await clear()
+  else await hide()
+  await guide.value?.replay()
+}
 const controls = ref<InstanceType<typeof RunControls>>()
 const setup = ref<InstanceType<typeof Setup>>()
 const building = ref<Blueprint>()
@@ -542,6 +549,9 @@ const t = computed(() => props.lang === 'fr' ? {
           <!-- The flight options hold this, but a small screen has no button for them before the first flight. -->
           <VisibleBots v-if="compact && !duration && !session.active && !session.plan && panel !== 'flight'" class="pace-row" :model-value="visible"
             :population="config.population" :lang @update:model-value="session.setVisible" />
+          <button v-if="session.available && session.guestSlot" type="button" class="news replay-guide" @click="replayGuide">
+            {{ lang === 'fr' ? 'Revoir le guide' : 'Replay first training guide' }}
+          </button>
           <details class="guide"><summary>{{ t.how }}</summary><p>{{ t.gates }}</p><p>{{ t.reactions }}</p><p>{{ t.guide }}</p><p><RouterLink to="/learn">{{ t.learn }}</RouterLink></p></details>
         </div>
         <div v-show="shownPanel === 'results'" id="panel-results" :role="compact ? undefined : 'tabpanel'" :aria-labelledby="compact ? undefined : 'tab-results'">
@@ -612,6 +622,11 @@ const t = computed(() => props.lang === 'fr' ? {
     <RunControls ref="controls" :simple :tested :config="plan" :lang :comparing :compact :inert="covered" @compare="openComparison" @choose="show('choose')" @recover="recover"
       @fix-name="nameBot" :pending-setup="setup?.pendingSetup" @fix-setup="fix('setup')"
       :invalid-rewards="setup?.invalidRewards" @fix-rewards="fix('rewards')" :bot-open="!compact && shownPanel === 'bot'" @open-bot="openBot">
+      <template #guide>
+        <FirstTraining ref="guide" :lang :visible="onScreen && !covered && !displayOpen && !building"
+          :compared :comparison="comparison ?? session.snapshot?.comparison" :generation="replayGeneration" :changed="page === 'changed'"
+          @cards="openCards" @test="show('changed')" @close="controls?.focus()" />
+      </template>
       <button id="open-bot" type="button" class="opener badge" :aria-expanded="shownPanel === 'bot'" aria-controls="deck-panel" @click="openPanel('bot')">
         <span v-if="unopened"><strong>{{ guest.status === 'choose' ? t.pick : t.unread }}</strong></span>
         <template v-else>
@@ -637,7 +652,8 @@ const t = computed(() => props.lang === 'fr' ? {
       </template>
       <template #plan>
         <div class="quick">
-          <div class="intent">{{ lang === 'fr' ? 'Vous fixez les points. Les pilotes dirigent le bot.' : 'You choose what scores. Pilots steer.' }}
+          <div class="intent">
+            <span><span class="scoring">{{ lang === 'fr' ? 'Vous fixez les points.' : 'You choose what scores.' }} </span>{{ lang === 'fr' ? 'Les pilotes dirigent le bot.' : 'Pilots steer.' }}</span>
             <button v-if="compact" type="button" aria-haspopup="dialog" @click="fullPlan">{{ t.fullPlan }} ›</button>
           </div>
           <button :id="compact ? 'open-plan' : 'choose-course'" type="button" class="first-plan" aria-haspopup="dialog" @click="show('choose')">
@@ -758,6 +774,7 @@ const t = computed(() => props.lang === 'fr' ? {
 .panel-body { overflow: auto; overscroll-behavior: contain; padding: 1.25rem; scrollbar-color: #3a5480 transparent; }
 .locked { margin: 0 0 1rem; color: var(--amber); font-size: .84rem; }
 .guide { margin-top: 1.5rem; color: var(--muted); font-size: .84rem; }
+.replay-guide { margin-top: 1.25rem; }
 .guide summary { color: var(--cyan); font-weight: 800; padding-block: .4rem; }
 .guide p { margin: .4rem 0 .6rem; }
 .pace-row { margin-top: 1.5rem; }
@@ -935,6 +952,9 @@ const t = computed(() => props.lang === 'fr' ? {
   .door svg, .first-plan img { display: none; }
 }
 
+/* The guide introduces scoring. Keep a single card picker underneath it. */
+.simple:has(.quick) :deep(.first-training .goal),
+.simple:has(.first-training[data-step="1"]) .scoring { display: none; }
 .quick { display: grid; gap: .55rem; }
 .intent { display: flex; gap: .4rem; align-items: center; justify-content: space-between; font-size: .88rem; font-weight: 800; }
 .intent button, .simplify { color: var(--cyan); background: none; border: 0; font-size: .87rem; font-weight: 800; padding: .3rem; min-height: 2.5rem; }

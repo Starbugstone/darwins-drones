@@ -9,6 +9,15 @@ export const sure = 12
 /** What nobody could see in the numbers on screen is no change: half a percent of a share, or .05 of anything else. */
 const least = (measure: Measure) => measures[measure].share ? .005 : .05
 
+// Use the report's measurement threshold for both the tiles and the verdict.
+function direction(before: number, after: number, measure: Measure) {
+  return Math.abs(after - before) < least(measure) - 1e-6 ? 0 : after > before ? 1 : -1
+}
+
+export function distances({ before, after }: Changes) {
+  return before.map((flight, i) => direction(flight.progress, after[i].progress, 'far'))
+}
+
 const jets = (flight: Measured) => flight.up + flight.down + flight.left + flight.right
 const read: Record<Measure, (flight: Measured) => number | null> = {
   impact: flight => flight.impact ?? null,
@@ -68,7 +77,7 @@ export function compare({ before, after }: Pick<Changes, 'before' | 'after'>, me
     return pair[0] == null || pair[1] == null ? [] : [[pair[0], pair[1]] as const]
   })
   if (!pairs.length) return
-  const [more, less] = [1, -1].map(way => pairs.filter(([was, is]) => (is - was) * way >= least(measure) - 1e-6).length)
+  const [more, less] = [1, -1].map(way => pairs.filter(([was, is]) => direction(was, is, measure) === way).length)
   const way = more >= less ? 1 : -1, agree = Math.max(more, less)
   const [was, is] = [0, 1].map(i => mean(pairs.map(pair => pair[i])))
   // A few caves can outweigh the many. Then the mean would tell the opposite, and nothing is clear.

@@ -27,7 +27,17 @@ Choose **Cave** to see the courses or **Scoring cards** to change what earns poi
 
 During training, the generation beside **Pause training** is the one being evaluated. The recorded flight above it can be older. For a new bot all pilots start with random brains. From the next generation, the bar counts the top pilots kept, variations and fresh pilots. On a short landscape screen, open **Results** for the breakdown.
 
-After training, compare the two finish counts on the same new caves. **Compare flights** plays a separate example. One flight alone can't tell you whether the bot improved. **Change plan** lets you review the next level before starting it.
+After training, compare the two finish counts on the same eight new caves. **Compare flights** plays a separate example. One flight alone can't tell you whether the bot improved. **Change plan** lets you review the next level before starting it.
+
+## Follow the first training guide
+
+With an empty guest slot, a short guide appears under the cave. Select **Scoring cards** or **Cards** to change what earns points or keep **Explorer** to reward distance. Choose a body before training. The brain stays with that body.
+
+Start training. The pilots steer. The guide uses pictures to show how the game keeps the best pilots and makes copies with small changes. Higher scores give a pilot more chances to pass on its brain. The pictures are examples. The cave shows the recorded flight.
+
+Select a lit step to see it again. **Skip guide** hides the guide without stopping training. To bring it back, open **Full plan** and select **Replay first training guide**. Returning players can revisit the guide without starting a new level.
+
+One replay can be lucky. After at least two generations, **Test 16 new caves** opens **What changed**. This is a separate test. Both champions try the same 16 caves. On the first level with Explorer, look below **Average distance**. Each arrow shows whether the latest champion got further or stopped sooner in one cave. An equals sign means about the same distance. Mixed results can leave the answer unclear even if the average went up. **How Pip learns** takes you to the chapter on generations.
 
 ## Find the three panels
 

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import type { Changes, Measured } from '../types'
 import { cards } from './list'
-import { compare, progressOf, sure, tell } from './changes'
+import { compare, distances, progressOf, sure, tell } from './changes'
 
 const flight: Measured = {
   finished: false, progress: .5, gates: 1, gateCount: 3, missed: 0, back: 0, middle: 1, lost: 40, time: 10, near: 2, still: 1, detour: .2,
@@ -133,4 +133,12 @@ it('summarises only what the paired flights show, in the chosen card direction',
   expect(status(caves(15, {}, { middle: null }), 'aim')).toBe('mixed')
   expect(status(caves(16, { middle: null }), 'aim')).toBe('missing')
   expect(status(caves(16, { near: 1, lost: 60 }), 'distance')).toBe('tradeoff')
+})
+
+it('marks each distance pair in order using the same threshold as the verdict', () => {
+  const flights = caves(7, { progress: .505 }, { progress: .495 })
+  flights.after[4].progress = .504
+  flights.after[9].progress = .496
+  expect(distances(flights)).toEqual([1, 1, 1, 1, 0, 1, 1, -1, -1, 0, -1, -1, -1, -1, -1, -1])
+  expect(compare(flights, 'far')).toMatchObject({ clear: false, agree: 8, way: -1 })
 })

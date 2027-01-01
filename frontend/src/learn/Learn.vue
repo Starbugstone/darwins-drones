@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, provide, ref } from 'vue'
+import { computed, provide, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { namedLook } from '../bot-ui/look'
 import { useSession } from '../session'
 import { trainingLink } from '../shell/panel'
@@ -42,6 +43,13 @@ const titles = computed(() => t.value.names.map((name, i) => i === 5 && pair.val
 const whole = computed(() => (lesson.value?.population ?? 256).toLocaleString(props.lang))
 
 const page = ref<HTMLElement>()
+// Wait for the earlier chapters to finish laying out before jumping from What changed.
+const route = useRoute()
+watch(() => route?.name === 'learn' && route.hash === '#learn-5' && page.value && lesson.value, (ready, _, cleanup) => {
+  if (!ready) return
+  const frame = requestAnimationFrame(() => jump(5))
+  cleanup(() => cancelAnimationFrame(frame))
+}, { flush: 'post' })
 // A link would replace the page's address, so these buttons move the view and the focus.
 function jump(chapter: number) {
   const heading = page.value?.querySelector<HTMLElement>(`#learn-${chapter} h2`)

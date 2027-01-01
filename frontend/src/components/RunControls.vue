@@ -233,6 +233,7 @@ watch(() => session.phase, async phase => {
 <template>
   <div ref="root" class="run-controls" :class="{ compact, more, simple, first, tested }">
     <div class="notices">
+    <slot name="guide" />
     <SaveNotice v-if="!botOpen && !(slot === 'blocked' && (stuck || broken))" :lang @open-bot="emit('openBot')" />
     <p v-if="before" class="notice" data-tone="info" data-testid="bot-reset"><span><bdi>{{ before.name }}</bdi>{{ t.weightless }}</span></p>
     <p v-if="slot !== 'choose' && slot !== 'blocked' && !before && !quiet && !session.active && (session.phase !== 'ready' || nextLevel || session.incompatibleSave)" class="notice" :data-tone="session.incompatibleSave || session.phase === 'failed' ? 'alert' : nextLevel ? 'warning' : 'info'">
