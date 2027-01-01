@@ -523,6 +523,9 @@ button:disabled { opacity: .55; box-shadow: none; }
   .simple .report:has(.mix) .title { position: absolute; }
   .simple .report:has(.mix) .count { display: grid; }
 }
+/* The guide ends with its own button for the same test. */
+.compact.tested .notices:has(.first-training) ~ .dock .title { margin-bottom: 0; }
+.compact.tested .notices:has(.first-training) ~ .dock .title :slotted(button) { display: none; }
 /* The same What changed action stays in Results. Keep both replay outcomes above the dock. */
 @media (max-height: 42rem) and (max-width: 33.99rem) {
   .compact.tested .title:has(.told) { margin-bottom: 0; }

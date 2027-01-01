@@ -952,6 +952,11 @@ const t = computed(() => props.lang === 'fr' ? {
   .door svg, .first-plan img { display: none; }
 }
 
+/* The replay shows both outcomes. Keep the guide's test button beside the scores. */
+@media (max-width: 33.99rem) and (max-height: 52rem) {
+  .compact:has(.legend) :deep(.first-training .test > span) { display: none; }
+  .compact:has(.first-training) .legend { padding-bottom: .15rem; line-height: 1.2; }
+}
 /* The guide introduces scoring. Keep a single card picker underneath it. */
 .simple:has(.quick) :deep(.first-training .goal),
 .simple:has(.first-training[data-step="1"]) .scoring { display: none; }
