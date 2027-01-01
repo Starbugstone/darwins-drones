@@ -7,6 +7,7 @@ import Activity from './components/Activity.vue'
 import BotMemory from './components/BotMemory.vue'
 import Results from './components/Results.vue'
 import RunControls from './components/RunControls.vue'
+import TrainingMemories from './setup/TrainingMemories.vue'
 import VisibleBots from './components/VisibleBots.vue'
 import { defaultConfig, type LevelView, type Sample, type Snapshot } from './types'
 import { startTraining } from './runtime'
@@ -817,6 +818,13 @@ it('resumes with the saved memories and uses edited slots only for the next leve
   session.memorySlots = [2, 1]
   await session.start(plan)
   expect(start.mock.lastCall![4]!.memories!.map(raw => JSON.parse(raw).style)).toEqual(['gentle', 'chamber'])
+  const thirdFlight = async () => {
+    const html = await renderToString(h(TrainingMemories, { config: plan, lang: 'en' }))
+    return html.match(/class="revisit"[^>]*>.*?<b[^>]*>([^<]+)/)?.[1]
+  }
+  expect(await thirdFlight()).toBe('Gentle turns')
+  send({ generation: 1 })
+  expect(await thirdFlight()).toBe('Open chamber')
   finish(true)
   session.memorySlots = [null, null]
   await session.start(plan)

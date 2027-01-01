@@ -3,6 +3,7 @@ import { computed, nextTick, ref, useId, watch } from 'vue'
 import { courseLabel } from '../cards/level'
 import { cardName, cardsOf, placed } from '../cards/plan'
 import Icon from '../components/Icon.vue'
+import { undoOnEscape } from '../shell/escape'
 import { useSession } from '../session'
 import type { Config, Lang } from '../types'
 import { courseOf, type CourseName } from './course'
@@ -31,26 +32,38 @@ async function toggle(index: number) {
 const available = computed(() => choices.value.filter(one => !session.memorySlots.includes(one.total)))
 const alternate = computed(() => memories.value.length === 2 && props.config.generations > 1)
 const second = ref(false)
-const preview = computed(() => memories.value[second.value ? 1 : 0])
+const generation = computed(() => Math.min((session.snapshot?.generation ?? 0) + 1, props.config.generations))
+const preview = computed(() => {
+  if (!alternate.value) return memories.value[0]
+  return memories.value[session.active ? (generation.value - 1) % 2 : Number(second.value)]
+})
+const showFlights = computed(() => !props.compact || expanded.value || memories.value.length > 0)
 watch([() => session.memory.id, () => session.active, () => props.disabled], () => { editing.value = undefined })
-watch([selected, alternate], () => { second.value = false })
+watch([() => session.memorySlots[0], () => session.memorySlots[1], () => session.active, alternate], () => { second.value = false })
 function choose(index: number, total: number | null) {
   session.memorySlots[index] = total
+  closePicker(index)
+}
+function closePicker(index: number) {
   editing.value = undefined
   nextTick(() => {
     const slot = slots.value?.children[index]
     slot?.querySelector<HTMLButtonElement>('.pick')?.focus()
   })
 }
+function cancel(event: KeyboardEvent) {
+  const index = editing.value
+  if (index !== undefined) undoOnEscape(event, true, () => closePicker(index))
+}
 const t = computed(() => props.lang === 'fr' ? {
-  title: 'Souvenirs d’entraînement', slot: 'Souvenir', add: 'Ajouter', gen: 'Gén.',
+  title: 'Souvenirs d’entraînement', slot: 'Souvenir', add: 'Ajouter', preview: ['1ʳᵉ génération', '2ᵉ génération'], gen: 'Gén.',
   intro: 'Choisissez un ancien niveau pour le retravailler au troisième vol avec ses cartes.',
   here: '3 vols par pilote', on: 'Le troisième vol reprend les cartes du souvenir. Les trois scores comptent.',
   once: 'Une seule génération. Seul le premier souvenir sera utilisé.',
   both: 'Les souvenirs alternent à chaque génération.', remove: 'Retirer', exam: 'Examen sur le parcours actuel uniquement.',
   more: 'Entraînez-vous sur un autre niveau pour ajouter un deuxième souvenir.',
 } : {
-  title: 'Training memories', slot: 'Memory', add: 'Add memory', gen: 'Gen.',
+  title: 'Training memories', slot: 'Memory', add: 'Add memory', preview: ['1st generation', '2nd generation'], gen: 'Gen.',
   intro: 'Pick an earlier level to practise it with its own cards on flight 3.',
   here: '3 flights per pilot', on: 'Flight 3 uses the memory’s cards. All three scores count.',
   once: 'With just one generation, only the first memory gets a turn.',
@@ -60,14 +73,18 @@ const t = computed(() => props.lang === 'fr' ? {
 </script>
 
 <template>
-  <fieldset class="memories" :class="{ compact }" :disabled="disabled || session.active" data-testid="training-memories">
-    <legend>{{ t.here }}</legend>
-    <div aria-live="polite">
+  <fieldset class="memories" :class="{ compact }" :disabled="disabled || session.active" data-testid="training-memories" @keydown.esc="cancel">
+    <legend v-if="showFlights">{{ t.here }}</legend>
+    <div v-if="showFlights" aria-live="polite">
       <FlightStrip :lang :current="courseOf(config)" :memory="preview?.course" />
     </div>
     <div v-if="alternate" class="alternate">
       <span>{{ t.both }}</span>
-      <button v-for="n in 2" :key="n" type="button" :aria-label="(lang === 'fr' ? 'Aperçu de la génération ' : 'Preview generation ') + n" :aria-pressed="second === (n === 2)" @click="second = n === 2">{{ t.gen }} {{ n }}</button>
+      <b v-if="session.active">{{ t.gen }} {{ generation }}</b>
+      <template v-else>
+        <button v-for="(label, i) in t.preview" :key="i" type="button" :aria-pressed="second === (i === 1)"
+          @click="second = i === 1">{{ label }}</button>
+      </template>
     </div>
     <template v-if="choices.length && (!session.active || memories.length)">
       <button v-if="compact" type="button" class="expand" data-testid="expand-memories"
@@ -141,6 +158,6 @@ strong { margin-top: .2rem; }
 .library { display: grid; gap: .4rem; margin-top: .4rem; }
 .library button, .alternate { display: flex; gap: .5rem; align-items: center; text-align: left; }
 .library img, .library svg { flex: none; border-radius: .4rem; width: 24%; height: 3rem; object-fit: cover; }
-.alternate button { flex: none; }
-.alternate span { flex: 1; }
+.alternate { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .3rem; }
+.alternate span { grid-column: 1 / -1; }
 </style>

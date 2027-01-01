@@ -128,7 +128,7 @@ it('summarises only what the paired flights show, in the chosen card direction',
   expect(status(caves(16, { lost: 10 }))).toBe('better')
   expect(status(caves(16, { lost: 10 }), 'safe:flip')).toBe('worse')
   expect(status(caves(16, {}))).toBe('steady')
-  expect(status(caves(16, { progress: .504 }), 'far')).toBe('mixed')
+  expect(status(caves(16, { progress: .504 }), 'far')).toBe('steady')
   expect(status(caves(8, { lost: 10 }, { lost: 70 }))).toBe('mixed')
   expect(status(caves(15, {}, { middle: null }), 'aim')).toBe('mixed')
   expect(status(caves(16, { middle: null }), 'aim')).toBe('missing')

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { Changes, Measured } from '../types'
-import { compare, tell } from './changes'
+import { compare, progressOf, tell } from './changes'
 import { cards, inLang, type Measure } from './list'
 import { place } from './plan'
 import { line, missing, tone } from './told'
@@ -43,7 +43,7 @@ it('claims nothing that the numbers don’t show', () => {
   expect(read('finished', caves(16, { finished: true }))[3]).not.toContain('%')
   // Two numbers that look the same would hide a clear change.
   expect(read('far', caves(16, { progress: .6 })).slice(1, 3)).toEqual(['50%', '60%'])
-  expect(read('middle', caves(16, { middle: 1.04 }))[3]).toBe('No change.')
+  expect(read('middle', caves(16, { middle: 1.04 }))[3]).toBe(words.en.small)
   expect(read('far', caves(16, { progress: .51 })).slice(1, 3)).toEqual(['50%', '51%'])
   const short = caves(16, { near: .45 })
   short.before.forEach(f => { f.near = .5 })
@@ -91,4 +91,16 @@ it('distinguishes gains and losses from a clear trend in both languages', () => 
   const [flag] = tell(backwards, ['flag']).cards
   expect(read('finished', backwards)[3]).toBe('Gained 0 · Lost 5 · Unchanged 11')
   expect(tone(flag.change!.clear, flag.kept)).toBe('sure')
+})
+
+it.each(['en', 'fr'] as const)('keeps progress labels and explanations consistent in %s', lang => {
+  function pair(flights: Changes, card: string) {
+    const [goal] = tell(flights, [card]).cards
+    return [progressOf(goal), line(goal.change!, lang).said]
+  }
+  const clean = caves(16, { lost: 0 })
+  clean.before.forEach(f => { f.lost = 0 })
+  expect(pair(clean, 'safe')).toEqual(['steady', words[lang].equal])
+  expect(pair(caves(16, { progress: .504 }), 'far')).toEqual(['steady', words[lang].small])
+  expect(pair(caves(15, {}, { middle: null }), 'aim')).toEqual(['mixed', words[lang].vague])
 })

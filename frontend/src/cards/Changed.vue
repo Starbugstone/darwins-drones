@@ -127,7 +127,7 @@ watch(() => props.lang, () => { if (!told.value) props.pip.say(t.value.flying) }
             <span class="before">{{ t.before }}</span><i class="bar before"><u :style="{ width: 100 * one.line.bars[0] + '%' }" /></i><b>{{ one.line.before }}</b>
             <span class="after">{{ t.after }}</span><i class="bar after"><u :style="{ width: 100 * one.line.bars[1] + '%' }" /></i><b>{{ one.line.after }}</b>
           </div>
-          <p :class="tone(one.line.clear, one.kept)">{{ one.line.said }}</p>
+          <p :class="tone(one.line.clear, one.kept && !one.tricked)">{{ one.line.said }}</p>
         </template>
         <p v-else class="unsure"><GoalStatus :goal="one" :lang /> {{ missing(one.face, bot!.config.style, lang) }}</p>
       </article>
@@ -137,8 +137,9 @@ watch(() => props.lang, () => { if (!told.value) props.pip.say(t.value.flying) }
         <div v-for="card in memory.cards" :key="card.name">
           <h4>{{ card.name }} <GoalStatus :goal="card.goal" :lang /></h4>
           <template v-if="card.line">
+            <p v-if="card.goal.tricked && card.goal.face.trick" class="warning">{{ inLang(card.goal.face.trick.what, lang) }}</p>
             <p>{{ card.line.name }} · {{ t.before }} {{ card.line.before }} · {{ t.after }} {{ card.line.after }}</p>
-            <p :class="tone(card.line.clear, card.goal.kept)">{{ card.line.said }}</p>
+            <p :class="tone(card.line.clear, card.goal.kept && !card.goal.tricked)">{{ card.line.said }}</p>
           </template>
           <p v-else class="lead">{{ card.missing }}</p>
         </div>
@@ -175,6 +176,7 @@ h4 { margin: 0; font: 800 .88rem/1.3 var(--body); display: flex; align-items: ce
 .dots.before .on { border-color: var(--amber); background: var(--amber); }
 .dots.after .on { border-color: var(--cyan); background: var(--cyan); }
 .sure { font-size: .84rem; font-weight: 700; }
+.warning { color: var(--amber); }
 .good { color: #7affcf; }
 .unsure { color: var(--muted); font-size: .84rem; }
 article { display: grid; gap: .45rem; padding: .6rem .8rem .75rem; border: 1px solid color-mix(in srgb, var(--tone) 40%, #14264a); border-radius: .8rem; background: #0a1730; }

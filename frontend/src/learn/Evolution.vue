@@ -86,7 +86,7 @@ const pictures = computed(() => {
   <p><Rich :text="t.practice.example" /></p>
   <div class="box example" data-testid="practice-demo">
     <strong>{{ t.practice.try }}</strong>
-    <div class="seg">
+    <div class="seg" role="group" :aria-label="t.practice.try">
       <button v-for="([choice], i) in t.practice.choices" :key="i" type="button" :aria-pressed="practice === i" @click="practice = i">{{ choice }}</button>
     </div>
     <div class="two" aria-live="polite">

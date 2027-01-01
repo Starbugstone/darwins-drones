@@ -286,6 +286,12 @@ export async function rewardCards(page, run, picture) {
     assert.match(await memory(slot).innerText(), new RegExp('G[eé]n[.] ' + total))
   }
   assert.equal(await memories.locator('.revisit').count(), 0)
+  await press(memory(0))
+  await memories.locator('[data-plan="3"]:focus').waitFor()
+  await page.keyboard.press('Escape')
+  await memories.locator('[data-testid="memory-0"]:focus').waitFor()
+  assert.equal(await memories.locator('[data-plan]').count(), 0)
+  assert.equal(await memories.locator('.revisit').count(), 0)
   await pick(0, 3)
   assert.equal(await memories.locator('.revisit').count(), 1)
   assert.equal(await memory(1).isDisabled(), true)
