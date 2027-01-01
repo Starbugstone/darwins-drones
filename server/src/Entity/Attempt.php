@@ -18,6 +18,7 @@ use Symfony\Component\Uid\Uuid;
 // The job looks every minute for those that wait, and for those that are too old.
 #[ORM\Index(name: 'attempt_state', columns: ['state'])]
 #[ORM\Index(name: 'attempt_race_state', columns: ['race_id', 'state'])]
+#[ORM\Index(name: 'attempt_race_shown', columns: ['race_id', 'shown_at'])]
 #[ORM\UniqueConstraint(name: 'attempt_same_brain', columns: ['race_id', 'player_id', 'fingerprint'])]
 class Attempt
 {
@@ -36,6 +37,10 @@ class Attempt
     /** How often its flight has begun. It counts before the flight, so a brain that takes the job down with it can't do that forever. */
     #[ORM\Column(type: 'smallint', options: ['default' => 0])]
     public readonly int $starts;
+
+    /** Until then, the player may not notice that the flight is over. Never compare it anywhere but in State::seen(). */
+    #[ORM\Column(nullable: true)]
+    public readonly ?\DateTimeImmutable $shownAt;
 
     // The rest is empty until it has flown. See Result.
 
@@ -75,6 +80,6 @@ class Attempt
         $this->fingerprint = hash('sha256', "$drone\0$brain");
         $this->state = State::Waiting;
         $this->starts = 0;
-        $this->outcome = $this->hp = $this->gates = $this->ms = $this->reached = $this->verdict = $this->recording = null;
+        $this->shownAt = $this->outcome = $this->hp = $this->gates = $this->ms = $this->reached = $this->verdict = $this->recording = null;
     }
 }

@@ -20,6 +20,8 @@ final class Settings
     public readonly bool $accountsEnabled;
     /** Entries for the monthly challenge need an account too. */
     public readonly bool $challengeEnabled;
+    /** An admin can see the cave, so this is only for the owner's tests on preprod. */
+    public readonly bool $adminCanCompete;
     /** Where the links in emails lead. Never take the host name of a request for that: its sender chooses it. */
     public readonly string $address;
 
@@ -49,9 +51,11 @@ final class Settings
         ])] #[\SensitiveParameter] private readonly array $withAccounts,
         Site $site,
         #[Autowire(env: 'CHALLENGE_ENABLED')] private readonly string $challenge = '0',
+        #[Autowire(env: 'ADMIN_CAN_COMPETE')] private readonly string $admin = '0',
     ) {
         $this->accountsEnabled = '1' === $accounts;
         $this->challengeEnabled = $this->accountsEnabled && '1' === $challenge;
+        $this->adminCanCompete = '1' === $admin;
         // The folder decides, if it's a known one. A line copied from the other site can't send players there.
         $this->address = $site->address ?? $withAccounts['SITE_URL'];
     }
@@ -63,7 +67,7 @@ final class Settings
         if ('prod' !== $this->environment || $this->debug) {
             $faults[] = 'APP_ENV must be prod, and APP_DEBUG must not be there.';
         }
-        foreach (['ACCOUNTS_ENABLED' => $this->accounts, 'CHALLENGE_ENABLED' => $this->challenge] as $name => $value) {
+        foreach (['ACCOUNTS_ENABLED' => $this->accounts, 'CHALLENGE_ENABLED' => $this->challenge, 'ADMIN_CAN_COMPETE' => $this->admin] as $name => $value) {
             if (!\in_array($value, ['0', '1'], true)) {
                 $faults[] = "$name must be 0 or 1.";
             }

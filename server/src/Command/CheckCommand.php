@@ -77,7 +77,11 @@ final class CheckCommand
     {
         $faults = $this->settings->faults();
 
-        return $faults ? [false, $faults] : [true, ['ok.']];
+        return $faults ? [false, $faults] : [true, ['ok.', ...match (true) {
+            !$this->settings->adminCanCompete => [],
+            Site::PRODUCTION === $this->site->name => [self::WARNING.'Admins can enter the monthly challenge here, although they can see its cave. Set ADMIN_CAN_COMPETE to 0.'],
+            default => ['Admins can enter the monthly challenge here, for tests. See ADMIN_CAN_COMPETE.'],
+        }]];
     }
 
     /** @return array{bool, list<string>} */

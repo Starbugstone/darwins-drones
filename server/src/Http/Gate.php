@@ -15,6 +15,8 @@ use Symfony\Component\HttpKernel\KernelEvents;
 final class Gate
 {
     private const MAX_BODY = 16_384;
+    /** A brain has 36 KB as text. */
+    private const LARGER_BODY = ['api_send_bot' => 40_960];
     private const UNCHECKED = '_unchecked_answer';
     /** The one cookie that may leave. config/packages/framework.yaml names it. */
     private const SESSION_COOKIE = '__Host-dd_session';
@@ -37,8 +39,9 @@ final class Gate
 
         // An address holds plain text only. A set of fields in it, such as ?user[id]=1, never fits.
         $query = $request->query->all();
-        $text = stream_get_contents($request->getContent(true), self::MAX_BODY + 1);
-        [$fields, $unread] = $request->isMethodSafe() ? [(object) $query, '' !== $text] : [self::json($request, $text), [] !== $query];
+        $most = self::LARGER_BODY[$request->attributes->get('_route')] ?? self::MAX_BODY;
+        $text = stream_get_contents($request->getContent(true), $most + 1);
+        [$fields, $unread] = $request->isMethodSafe() ? [(object) $query, '' !== $text] : [self::json($request, $text, $most), [] !== $query];
         $allowed = PlayerFields::ACCEPTED[$request->attributes->get('_route')] ?? [];
         $path = (object) $request->attributes->get('_route_params', []);
         if ($unread || null !== Fields::misfit($path, $allowed) || null !== Fields::misfit($fields, $allowed)) {
@@ -101,10 +104,10 @@ final class Gate
         $event->setResponse($answer);
     }
 
-    private static function json(Request $request, string $text): \stdClass
+    private static function json(Request $request, string $text, int $most): \stdClass
     {
         // A form in another site's page can't send this type, not even without a body.
-        $readable = 'json' === $request->getContentTypeFormat() && \strlen($text) <= self::MAX_BODY;
+        $readable = 'json' === $request->getContentTypeFormat() && \strlen($text) <= $most;
         $fields = $readable ? json_decode('' === $text ? '{}' : $text) : null;
 
         return $fields instanceof \stdClass ? $fields : throw new ApiProblem(Problem::InvalidRequest);

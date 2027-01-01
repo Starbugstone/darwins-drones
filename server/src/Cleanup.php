@@ -5,6 +5,7 @@ namespace App;
 use App\Account\NewPasswords;
 use App\Account\SignUps;
 use App\Challenge\Attempts;
+use App\Challenge\Tries;
 use Symfony\Component\Cache\PruneableInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
@@ -20,6 +21,7 @@ final class Cleanup
         private readonly SignUps $signUps,
         private readonly NewPasswords $newPasswords,
         private readonly Attempts $attempts,
+        private readonly Tries $tries,
         private readonly Site $site,
         #[Autowire(service: 'cache.rate_limiter')] private readonly PruneableInterface $limits,
         #[Autowire('%app.session_lifetime%')] private readonly int $sessionLifetime,
@@ -32,6 +34,7 @@ final class Cleanup
         $this->newPasswords->removeUseless();
         $this->attempts->answerForTheAbsent();
         $this->attempts->removeOld();
+        $this->tries->removeOld(new \DateTimeImmutable());
         // The rest looks at every file.
         $done = "{$this->site->shared}/cleaned";
         if (@filemtime($done) > time() - self::EVERY) {

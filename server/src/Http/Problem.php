@@ -18,8 +18,17 @@ enum Problem: string
     case PasswordTooShort = 'password_too_short';
     case TooManyAttempts = 'too_many_attempts';
     case WrongPassword = 'wrong_password';
+    case NoRace = 'no_race';
+    case AdminsCannotEnter = 'admins_cannot_enter';
+    case OtherBrainKind = 'other_brain_kind';
+    case SameBot = 'same_bot';
+    case StillFlying = 'still_flying';
+    case AnswerFirst = 'answer_first';
+    case NoTriesLeft = 'no_tries_left';
+    case NothingToChoose = 'nothing_to_choose';
     case ServerError = 'server_error';
     case AccountsDisabled = 'accounts_disabled';
+    case ChallengeClosed = 'challenge_closed';
     case Unavailable = 'unavailable';
 
     public function status(): int
@@ -27,15 +36,15 @@ enum Problem: string
         return match ($this) {
             self::InvalidRequest, self::UnexpectedInput => 400,
             self::InvalidCredentials, self::NotSignedIn => 401,
-            self::InvalidCsrf, self::WrongPassword => 403,
+            self::InvalidCsrf, self::WrongPassword, self::AdminsCannotEnter => 403,
             self::NotFound => 404,
             self::MethodNotAllowed => 405,
-            self::LastAdmin => 409,
+            self::LastAdmin, self::NoRace, self::OtherBrainKind, self::SameBot, self::StillFlying, self::AnswerFirst, self::NoTriesLeft, self::NothingToChoose => 409,
             self::LinkExpired => 410,
             self::InvalidEmail, self::PasswordTooShort => 422,
             self::TooManyAttempts => 429,
             self::ServerError => 500,
-            self::AccountsDisabled, self::Unavailable => 503,
+            self::AccountsDisabled, self::ChallengeClosed, self::Unavailable => 503,
         };
     }
 
@@ -56,8 +65,17 @@ enum Problem: string
             self::PasswordTooShort => 'Use at least 12 characters.',
             self::TooManyAttempts => 'Too many attempts. Wait a while, then try again.',
             self::WrongPassword => 'That is not the right password.',
+            self::NoRace => 'No race is open at the moment.',
+            self::AdminsCannotEnter => 'Admins can see the cave, so they cannot enter.',
+            self::OtherBrainKind => 'This bot has another kind of brain than this race. It can fly in the next one.',
+            self::SameBot => 'You have already sent this bot.',
+            self::StillFlying => 'Your last bot is still flying.',
+            self::AnswerFirst => 'First choose which run to keep.',
+            self::NoTriesLeft => 'You have no tries left today.',
+            self::NothingToChoose => 'There is nothing to choose anymore.',
             self::ServerError => 'Something went wrong. Your progress on this device is safe.',
             self::AccountsDisabled => 'Accounts are not open yet.',
+            self::ChallengeClosed => 'The monthly challenge is not open yet.',
             self::Unavailable => 'The server is unavailable. Your progress on this device is safe. Try again later.',
         }]];
     }
