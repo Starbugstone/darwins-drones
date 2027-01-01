@@ -5,7 +5,7 @@
 | preprod | `develop` | `deploy-preprod` | `https://preprod.darwins-drones.starbugstone.com` | `darwins-drones-preprod` |
 | production | `main` | `deploy-production` | `https://darwins-drones.starbugstone.com` | `darwins-drones-production` |
 
-Work lands on `develop` first. [Preprod](https://preprod.darwins-drones.starbugstone.com/) serves [the newest game on `develop`](#how-a-game-reaches-preprod) that passed its checks. Production stays on the holding page even when `develop` merges into `main`.
+Work lands on `develop` first. [Preprod](https://preprod.darwins-drones.starbugstone.com/) serves [the newest game on `develop`](#how-a-game-reaches-preprod) that passed its checks. Production stays on the holding page even when `develop` merges into `main`. See [Check a production release](#check-a-production-release) before planning the switch.
 
 **Initial installation (29 December 2026)** — Dot installed both targets with the same static holding page and enabled polling with one cron job each. The host's other cron jobs were verified unchanged.
 
@@ -565,13 +565,41 @@ control status
 
 `enabled` must be `true` at the end. Each version of the control files has its own folder with the files from before it, so pasting the block twice keeps the right ones. Files from before the server existed publish the game alone, even if the server is on.
 
-### Before the first official flight
+### Check a production release
 
-This block for the owner tells what the host allows. It shows no setting, and leaves nothing behind but an empty file, `shared/server/flight`. The server uses that one so that only one bot flies at a time. The challenge stays closed, whatever the block says. Open a **Terminal** in cPanel, paste it, press Enter, and send everything that it prints to whoever helps you.
+**Production currently serves the holding page.** [CI](../.github/workflows/ci.yml) packages the game and server only for `develop`. Until the owner approves a production game release and CI ships its server, expect `CI doesn't ship the server yet` on production. Stop there. Changing PHP, the host switch or `.env.local` cannot add a missing server to a release.
+
+Once CI ships the server, use the same check on each site. Test preprod first.
+
+1. For a first installation, [create the site's settings file](../backend/README.md#set-up-a-new-server) from [the example](../backend/.env.example). Production needs its own database, database user and `APP_SECRET`. Keep `shared/.env.local` private (mode 600). On an upgrade, preserve the existing secrets and compare the setting names with the example.
+2. On o2switch use `APP_ENV=prod` on both sites. Leave `NODE_BIN` and `SITE_URL` empty to use the site's defaults. Leave `APP_DEBUG` out. For the first release set `ACCOUNTS_ENABLED=0`, `CHALLENGE_ENABLED=0` and `ADMIN_CAN_COMPETE=0`. [Opening accounts](opening-accounts.md#production) is a separate step. An empty `ACCOUNT_TEST_EMAIL` permits public registration when accounts are enabled.
+3. In cPanel Terminal run this block. Change only the first line to `target=production` for production. It checks the newest server package from CI without publishing it, changing any switches or sending email.
 
 ```bash
+target=preprod
+project_root="$HOME/apps/darwins-drones-$target"
 project_php=/opt/alt/php83/usr/bin/php
-project_root="$HOME/apps/darwins-drones-preprod"
+"$project_php" "$project_root/control/deploy.php" "$project_root/control/config.json" server check
+```
+
+| What you see | What to do |
+| --- | --- |
+| The first line names the wrong site, a database belongs to another site, or a database you use is reported empty | Stop. Check the target folder and `DATABASE_NAME` before any release or migration. |
+| `Site: darwins-drones-production`, `Flights: ok.` and `Ready.` | The production check passed. On preprod the site name must be `darwins-drones-preprod`. For the first release, confirm the empty database is the intended one. |
+| `The host sets a zero core limit. It can still receive a filtered crash report.` | Expected on a host that enforces zero. No setting or support request is needed. The worker checked the filter and ran the three practice flights. |
+| A flight limit or filter failed, Node failed to start, or the calculations differ | Keep `CHALLENGE_ENABLED=0`. Follow [the diagnostics](#before-the-first-official-flight). A closed challenge can still give a final `Ready.` for the rest of the site. Require `Flights: ok.` before opening a race. |
+| `NOT READY`, a warning or a nonzero exit | Resolve the named problem and repeat the check. If a settings edit caused it, restore that site's previous values. |
+
+After deployment, [verify the live release](#health-check). The commit in `/release.txt` must match the intended source and the full release ID must match `X-Release-Id` on `/api/health`. Check the job again after cron has run. If deployment failed, inspect `control status` and the last line of `logs/cron.log`. [Retry](#maintenance) only after fixing the cause. A failed commit is not retried automatically.
+
+### Before the first official flight
+
+Run this in cPanel Terminal on preprod first. For production change only the first line to `target=production`. It shows no setting, and leaves nothing behind but an empty file, `shared/server/flight`. The server uses that one so that only one bot flies at a time. The challenge stays closed, whatever the block says. Open a **Terminal** in cPanel, paste it, press Enter, and send everything that it prints to whoever helps you.
+
+```bash
+target=preprod
+project_php=/opt/alt/php83/usr/bin/php
+project_root="$HOME/apps/darwins-drones-$target"
 echo '== 1. Node'
 ls -d /opt/alt/alt-nodejs*/root/usr/bin/node
 /opt/alt/alt-nodejs24/root/usr/bin/node --version
@@ -601,6 +629,12 @@ echo '== 7. Practice flights, and the rest of the server'
 | 5 | Linux 4.7 or newer, and at least 100,000 kB available. A flight needs about 60 MB. **On an older Linux, our limit of 1 GB hardly works,** because it leaves out most of the memory that Node takes. Then only Node's own limits, and the host's for the whole account, hold a flight back. |
 | 6 | First `750` or `700`, so that no other account can open the folder. Then it's best if the line about `/proc` has `hidepid=1` or `hidepid=2` in it, or if the number is 0. Otherwise another customer on the same machine may see how long Node computes, and so how long a failed bot flew. That tells roughly how far away a wall is. |
 | 7 | A line that starts with `Flights: ok.` It compares three practice flights with the game, digit by digit. The next line tells you if crash reports are filtered. A warning appears if the three flights took more than half a second. |
+
+If the filter check failed, run this in the same Terminal. It changes only the temporary shell's filter. A working filter prints `00000000`. A failure means the process cannot set or verify the filter. Keep the challenge closed and save the error for diagnosis. If the filter works, compare the other limits in part 3 and check the Node path in part 1.
+
+```bash
+/bin/bash -ec 'printf 0 > /proc/self/coredump_filter; read -r mask < /proc/self/coredump_filter; printf "%s\n" "$mask"; [[ $mask == 00000000 ]]'
+```
 
 **A cron job can have other limits than the Terminal.** Then the first test race shows it: no bot flies, and `logs/job.log` says why.
 

@@ -251,7 +251,7 @@ After a deletion, tell the player, because the server sends no email about it. T
 
 **This can't start yet.** Production shows only the holding page, and gets neither the game nor the server. Someone has to build that release first, and it needs your approval. Wait with it until preprod has worked well for some weeks.
 
-After that, it's the same list again, with these differences:
+After that, [check the production release](deployment.md#check-a-production-release) and follow the same list with these differences.
 
 | Step | For production |
 | --- | --- |
