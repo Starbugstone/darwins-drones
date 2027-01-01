@@ -6,7 +6,7 @@ import PlanControls from './PlanControls.vue'
 import { deal, giveBack, setReward } from '../cards/plan'
 import { defaultConfig, type Config, type Lang, type RoutePlan } from '../types'
 import { multiplier, rewards } from './config'
-import { arrange, chooseCourse, courses, initialSections, sectionChoices, shapes } from './course'
+import { arrange, chooseCourse, courses, initialSections, roomCard, roomCourse, sectionChoices, shapes } from './course'
 import { labels } from './labels'
 
 const render = (lang: Lang, modelValue: Config, maxScreens?: number, disabled = false) =>
@@ -176,3 +176,14 @@ for (const lang of ['en', 'fr'] as const) {
     expect(config).toEqual(saved)
   })
 }
+
+it('keeps the screen editor and preset length controls out of saved custom rooms', async () => {
+  const course = roomCourse(defaultConfig(), [roomCard('hook-up'), roomCard('passage')])
+  for (const lang of ['en', 'fr'] as const) {
+    const html = await render(lang, course)
+    expect(html).toContain(labels[lang].gates.arrows)
+    expect(html).toContain('data-testid="route-length"')
+    expect(html).not.toContain('name="plan-seed"')
+    expect(offers(html)).toHaveLength(0)
+  }
+})
