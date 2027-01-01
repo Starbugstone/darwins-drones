@@ -73,7 +73,7 @@ export interface Config {
   weights: Weights
   /** Only the values that aren't 0, from -3 to 3. Left out if there are none. */
   extras?: Partial<Record<Extra, number>>
-  /** What lies in the three card slots, such as ['calm', null, 'up+']. Only the screens read it. */
+  /** Five optional card slots. An empty array selects manual weights. Older plans may have three slots or none. */
   cards?: (string | null)[]
 }
 

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, useId, watch } from 'vue'
-import CardTrio from '../cards/CardTrio.vue'
+import CardSlots from '../cards/CardSlots.vue'
 import { groupNames, groups, inLang, slidersOf, type Group } from '../cards/list'
-import { cardName, cardsOf, costly, deal, giveBack, made, ownRewards, points, setBy, times, type Slots } from '../cards/plan'
+import { cardsOf, costly, deal, giveBack, manual, noCards, ownRewards, points, times, type Slots } from '../cards/plan'
 import { words } from '../cards/words'
 import type { Look } from '../guest'
 import { defaultConfig, type Config, type Lang, type RoomPlan, type RoutePlan } from '../types'
@@ -84,6 +84,8 @@ function focusPendingSetup() {
 
 function clearSetupDrafts() {
   // Resuming can replace a draft with a saved plan that has the same seed.
+  previousCards = noCards
+  previousTuning = undefined
   reset()
   clearRewardDrafts()
   draft.value = undefined
@@ -125,6 +127,20 @@ function stepBudget(key: BudgetKey, direction: -1 | 1) {
 const cardWords = computed(() => words[props.lang])
 const slots = computed(() => cardsOf(course.value))
 const own = computed(() => ownRewards(course.value))
+const tuning = computed(() => manual(course.value))
+const rewardMode = ref<HTMLElement>()
+// The inactive draft lives only in this editor. Never copy a course or budget back with it.
+let previousCards: Slots = noCards
+let previousTuning: Pick<Config, 'weights' | 'extras' | 'preset'> | undefined
+async function selectMode(tune: boolean) {
+  if (props.disabled || tune === tuning.value) return
+  if (!tune) return dealCards(previousCards)
+  previousCards = slots.value
+  const base = deal(course.value, noCards)
+  update({ ...base, ...previousTuning, cards: [] })
+  await nextTick()
+  if (rewardsPanel.value) rewardsPanel.value.open = true
+}
 const rewardsPanel = ref<HTMLDetailsElement>()
 const { drafts: rewardDrafts, invalidRewards, change, clearRewardDrafts } = useRewardDrafts()
 const canUndo = computed(() => own.value.length > 0 || Object.keys(rewardDrafts.value).length > 0)
@@ -144,9 +160,8 @@ function invalid(key: Reward) {
 }
 
 async function showRewards() {
-  if (rewardsPanel.value) rewardsPanel.value.open = true
   await nextTick()
-  rewardsPanel.value?.scrollIntoView({ block: 'start' })
+  rewardMode.value?.scrollIntoView({ block: 'start' })
 }
 
 async function focusInvalidReward() {
@@ -159,6 +174,10 @@ async function focusInvalidReward() {
 
 /** Puts these cards in the slots. What the player typed and couldn't be used goes with the old ones. */
 function dealCards(next: Slots) {
+  if (tuning.value) {
+    const { weights, extras, preset } = course.value
+    previousTuning = { weights, extras, preset }
+  }
   clearRewardDrafts()
   update(deal(course.value, next))
 }
@@ -179,7 +198,7 @@ defineExpose({
 })
 
 function changeReward(key: Reward, raw: string, commit: boolean) {
-  if (props.disabled) return
+  if (props.disabled || !tuning.value) return
   const current = course.value
   const config = change(current, key, raw, commit)
   if (config !== current) update(config)
@@ -188,13 +207,6 @@ function changeReward(key: Reward, raw: string, commit: boolean) {
 function editReward(event: Event, key: Reward) {
   const input = event.currentTarget as HTMLInputElement
   changeReward(key, input.value, input.type === 'range' || event.type !== 'input')
-}
-
-/** Says which cards set a reward, or that the player did. */
-function origin(key: Reward) {
-  if (own.value.includes(key)) return cardWords.value.self
-  const by = setBy(key, slots.value).map(one => cardName(one, props.lang))
-  return by.length ? cardWords.value.setBy + ' ' + by.join(', ') : undefined
 }
 
 function rewardText(key: Reward) {
@@ -253,22 +265,31 @@ function stepReward(key: Reward, direction: -1 | 1) {
       <p v-else>{{ copy.plan.legacy }}</p>
     </fieldset>
 
-    <fieldset>
-      <legend>{{ cardWords.title(name || '') }} <small class="optional">{{ cardWords.optional }}</small></legend>
-      <CardTrio id="plan-cards" :config="course" :lang :look @open="emit('cards')" />
+    <fieldset ref="rewardMode">
+      <legend>{{ cardWords.mode }}</legend>
+      <div class="options modes">
+        <label v-for="mode in ['cards', 'manual'] as const" :key="mode">
+          <input type="radio" :name="id + '-mode'" :value="mode" :checked="tuning === (mode === 'manual')" @change="selectMode(mode === 'manual')" />
+          {{ cardWords[mode] }}
+        </label>
+      </div>
+      <p>{{ tuning ? cardWords.tuneHint : cardWords.guide }}</p>
+      <div v-show="!tuning" class="goals">
+        <CardSlots id="plan-cards" :config="course" :lang :look @open="emit('cards')" />
+      </div>
     </fieldset>
 
     <!-- Multipliers, not points. The sign comes from the engine's own direction for each term. -->
-    <ul class="scale" :aria-label="copy.counts">
+    <ul v-if="tuning" class="scale" :aria-label="copy.counts">
       <template v-for="key in rewards" :key="key">
-        <li v-if="valueOf(course, key) || origin(key)" :data-effect="effect(key, valueOf(course, key))">
-          <span>{{ copy.terms[key] }} <small v-if="origin(key)" class="origin" :data-by="own.includes(key) ? 'player' : 'card'">{{ origin(key) }}</small></span>
+        <li v-if="valueOf(course, key) || own.includes(key)" :data-effect="effect(key, valueOf(course, key))">
+          <span>{{ copy.terms[key] }} <small v-if="own.includes(key)" class="origin" data-by="player">{{ cardWords.self }}</small></span>
           <i aria-hidden="true"><b :style="{ '--m': Math.abs(valueOf(course, key)) / multiplier(key).max }" /></i>
           <span class="effect">{{ copy[effect(key, valueOf(course, key))] + (valueOf(course, key) ? ' ' + times(Math.abs(valueOf(course, key)), lang) : '') }}</span>
         </li>
       </template>
     </ul>
-    <details ref="rewardsPanel" class="tune">
+    <details v-if="tuning" ref="rewardsPanel" class="tune">
       <summary>{{ copy.advanced }} <small v-if="invalidRewards">{{ copy.invalid }}</small></summary>
       <p>{{ copy.guide }}</p>
       <details v-for="group in groupNames" :key="group" class="part" :data-group="group" :open="partOpen(group)" @toggle="togglePart($event, group)">
@@ -306,8 +327,8 @@ function stepReward(key: Reward, direction: -1 | 1) {
             {{ copy.invalidMultiplier(multiplier(key).max) }}
           </p>
           <p :id="id + key + '-points'" class="points">{{ points(key, valueOf(modelValue, key), lang, course.route) }}</p>
-          <p v-if="origin(key)" class="by" :data-by="own.includes(key) ? 'player' : 'card'">{{ origin(key) }}
-            <button v-if="own.includes(key)" type="button" class="undo" :data-testid="'reward-undo-' + key" @click="undoRewards([key])">{{ cardWords.undo(times(made(key, slots), lang)) }}</button>
+          <p v-if="own.includes(key)" class="by" data-by="player">{{ cardWords.self }}
+            <button type="button" class="undo" :data-testid="'reward-undo-' + key" @click="undoRewards([key])">{{ cardWords.undo(times(usual(key), lang)) }}</button>
           </p>
         </div>
       </details>
@@ -422,7 +443,8 @@ input[type="range"], input[role="spinbutton"] { inline-size: 100%; }
 input[role="spinbutton"] { background: #0a1623; font-size: 1rem; font-weight: 700; }
 .tune > p, .tune > button { margin-block-start: .75rem; }
 .tune > button { width: 100%; }
-.optional { color: var(--muted); font: 600 .84rem var(--body); }
+.goals { margin-top: .6rem; }
+.modes label { font-size: .9rem; }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .part { border-block-end: 1px solid var(--line); }
 .part > summary { display: flex; align-items: center; gap: .5rem; min-block-size: 2.75rem; color: inherit; font-size: 1.02rem; list-style: none; }

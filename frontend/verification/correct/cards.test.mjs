@@ -5,8 +5,8 @@ import { read } from './sources.mjs'
 
 const guide = 'docs/training/evolution.md'
 const steps = moves => Object.entries(moves).map(([key, step]) => `\`${key}\` ${step > 0 ? '+' : '−'}${Math.abs(step)}`).join(', ')
-const rows = cards.map(({ name, group, faces }) =>
-  `| **${name[0]}** | ${groups[group].long[0]} | ${faces.map(({ side, moves }) => (side ? side[0] + ': ' : '') + steps(moves)).join('. ')} |`)
+const rows = cards.map(({ name, group, face }) =>
+  `| **${name[0]}** | ${groups[group].long[0]} | ${steps(face.moves)} |`)
 
 it(guide + ' lists every card with the steps that the game gives it', () => {
   const text = read(guide)

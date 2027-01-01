@@ -17,8 +17,8 @@ import type { ActName } from '../workshop/performance'
 import CardHelp from './CardHelp.vue'
 import CardTable from './CardTable.vue'
 import Changed from './Changed.vue'
-import { cards, inLang, type Face } from './list'
-import { cardsOf, ownRewards, place, type Slots } from './plan'
+import { inLang } from './list'
+import { cardsOf, place, type Slots } from './plan'
 import PipStage from './PipStage.vue'
 import { words } from './words'
 
@@ -50,17 +50,9 @@ const voice = {
 watch(() => props.page, () => { said.value = '' })
 function follow(event: PointerEvent) { if (event.pointerType !== 'touch') pip.value?.watchOut(event.clientX, event.clientY) }
 
-/** The card that the player asks about. After a training it shows the side that she trained with. */
 const told = computed(() => props.page === 'changed' && session.memory.selected ? session.memory.selected.config : props.config)
-const asked = computed(() => {
-  const card = cards.find(card => card.id === props.about)
-  if (!card) return
-  const slots = cardsOf(told.value)
-  const ref = slots.find(ref => place(ref)?.card === card) ?? (props.page === 'cards' ? table.value?.table.refOf(card) : undefined) ?? card.id + card.faces[0].mark
-  return place(ref)
-})
+const asked = computed(() => place(props.about))
 const inSlot = computed(() => asked.value ? cardsOf(told.value).indexOf(asked.value.ref) : -1)
-const edited = computed(() => inSlot.value >= 0 && ownRewards(told.value).some(key => asked.value!.face.moves[key]))
 let askedFor: string | undefined, then: (() => void) | undefined
 watch(() => props.about, async (now, before) => {
   if (now) askedFor = now
@@ -69,9 +61,9 @@ watch(() => props.about, async (now, before) => {
   const next = then
   then = undefined
   if (next) return next()
-  root.value?.querySelector<HTMLElement>(`[data-ask="${askedFor}"]:not([tabindex="-1"]), [data-ask="${askedFor}"]`)?.focus({ preventScroll: true })
+  const buttons = root.value?.querySelectorAll<HTMLElement>(`[data-ask="${askedFor}"]`)
+  if (buttons) [...buttons].find(button => button.offsetWidth)?.focus({ preventScroll: true })
 })
-function turn(mark: Face['mark']) { if (asked.value) table.value?.table.turn(asked.value.card, mark) }
 /** The explanation goes first, so the player sees where the card lands. */
 function give() {
   const one = asked.value, at = inSlot.value
@@ -102,7 +94,7 @@ function give() {
           <PipStage ref="pip" class="hero" :look :label="t.stage" :reduced :use2d />
           <p v-show="said" class="bubble" data-testid="pip-says"><span>{{ said }}</span></p>
         </div>
-        <CardTable v-if="page === 'cards'" ref="table" :config :lang :look :wide :reduced :pip="voice" @deal="emit('deal', $event)" @ask="emit('ask', $event)" @plan="emit('plan')" />
+        <CardTable v-if="page === 'cards'" ref="table" :config :lang :look :wide :reduced :pip="voice" @deal="emit('deal', $event)" @ask="emit('ask', $event)" />
         <Changed v-else class="body" :lang :look :pip="voice" @again="heading?.focus({ preventScroll: true })" @ask="emit('ask', $event)" />
         <footer class="foot page-foot">
           <StartLevel brief :lang :disabled :pending-setup :invalid-rewards @train="emit('train')" @fix-name="emit('fixName')" @fix-setup="emit('fixSetup')" @fix-rewards="emit('fixRewards')">
@@ -114,7 +106,7 @@ function give() {
     </section>
     <div class="card-about">
       <Sheet :open="!!asked" :title="asked ? inLang(asked.card.name, lang) : ''" :lang opener="card-page-title" @close="emit('close')">
-        <CardHelp v-if="asked" :of="asked" :lang :look :edited :fixed="page !== 'cards'" :plan="told" @turn="turn" @plan="emit('plan')" />
+        <CardHelp v-if="asked" :of="asked" :lang :look :plan="told" />
         <template v-if="page === 'cards'" #foot><button type="button" class="give" :class="{ out: inSlot >= 0 }" data-testid="card-give" @click="give">{{ inSlot >= 0 ? t.tapOut : t.give }}</button></template>
       </Sheet>
     </div>

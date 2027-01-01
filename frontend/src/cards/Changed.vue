@@ -50,7 +50,7 @@ onBeforeUnmount(() => asking?.abort())
 
 const slots = computed(() => bot.value ? cardsOf(bot.value.config) : [])
 const own = computed(() => bot.value ? ownRewards(bot.value.config) : [])
-const told = computed(() => changes.value && tell(changes.value, slots.value, own.value))
+const told = computed(() => changes.value && tell(changes.value, slots.value, bot.value?.config.style === 'starter'))
 const far = computed(() => told.value?.far && line(told.value.far, props.lang))
 const tricks = computed(() => told.value?.cards.filter(one => one.tricked) ?? [])
 const each = computed(() => told.value?.cards.map(one => ({ ...one, line: one.change && line(one.change, props.lang) })) ?? [])
@@ -103,7 +103,7 @@ watch(() => props.lang, () => { if (!told.value) props.pip.say(t.value.flying) }
       <article v-for="one in each" :key="one.ref" :data-told="one.ref" :data-clear="!!one.line?.clear" :style="{ '--tone': groups[one.card.group].color }">
         <header>
           <CardArt :of="one" :look />
-          <div><h3>{{ cardName(one, lang) }}</h3><p>{{ one.mine ? t.yours : inLang(one.face.you, lang) }}</p></div>
+          <div><h3>{{ cardName(one, lang) }}</h3><p>{{ inLang(one.face.you, lang) }}</p></div>
           <button type="button" class="ask" :data-ask="one.card.id" :aria-label="t.ask(inLang(one.card.name, lang))" @click="emit('ask', one.card.id)">?</button>
         </header>
         <template v-if="one.line">

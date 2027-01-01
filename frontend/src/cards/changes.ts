@@ -1,5 +1,4 @@
 import type { Changes, Measured } from '../types'
-import type { Reward } from '../setup/config'
 import type { Measure } from './list'
 import { placed, type Placed, type Slots } from './plan'
 import { measures } from './words'
@@ -12,20 +11,15 @@ const least = (measure: Measure) => measures[measure].share ? .005 : .05
 
 const jets = (flight: Measured) => flight.up + flight.down + flight.left + flight.right
 const read: Record<Measure, (flight: Measured) => number | null> = {
+  finished: flight => Number(flight.finished),
+  gates: flight => flight.gateCount ? flight.gates / flight.gateCount : null,
   far: flight => flight.progress,
   middle: flight => flight.middle,
   lost: flight => flight.lost,
   near: flight => flight.near,
   time: flight => flight.time,
-  still: flight => flight.still,
   jets,
-  up: flight => flight.up,
-  down: flight => flight.down,
-  right: flight => flight.right,
   jumpy: flight => flight.jumpy,
-  high: flight => flight.high,
-  low: flight => flight.high === null ? null : 1 - flight.high,
-  bobs: flight => flight.bobs,
 }
 
 export interface Change {
@@ -63,19 +57,19 @@ const shows = (changes: Changes, [measure, way]: readonly [Measure, 1 | -1]) => 
 
 export interface Told extends Placed {
   change?: Change
-  /** A slider of the card had its own value, so the card didn't decide. Then it's neither kept nor a trick. */
-  mine: boolean
   /** It did what the card asks for, in enough caves. */
   kept: boolean
   /** Every sign of the card's trick was measured. */
   tricked: boolean
 }
 
-/** What a training with these cards changed, card by card. `own` are the rewards with their own values. */
-export function tell(changes: Changes, slots: Slots, own: readonly Reward[] = []) {
+/** What a training with these cards changed, card by card. */
+export function tell(changes: Changes, slots: Slots, fullHeight = false) {
   const told: Told[] = placed(slots).map(one => {
-    const { measure, want, trick, moves } = one.face, mine = own.some(key => moves[key])
-    return { ...one, mine, change: compare(changes, measure), kept: !mine && shows(changes, [measure, want]), tricked: !mine && !!trick?.signs.every(sign => shows(changes, sign)) }
+    const { trick } = one.face
+    const { measure, want } = one.face.gate && fullHeight ? { measure: 'gates' as const, want: 1 as const } : one.face
+    const change = compare(changes, measure)
+    return { ...one, change, kept: !!change?.clear && change.way === want, tricked: !!trick?.signs.every(sign => shows(changes, sign)) }
   })
   const finished = (flights: Measured[]) => flights.filter(flight => flight.finished).length
   return { cards: told, far: compare(changes, 'far'), finished: [finished(changes.before), finished(changes.after)] as const }

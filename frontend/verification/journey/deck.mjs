@@ -451,7 +451,7 @@ export async function cardsInView(page, run) {
       await resize(page, { width, height })
       // The sheet measures itself after the page has its new size.
       await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
-      const seen = await sheet(page).evaluate(sheet => [...sheet.querySelectorAll('label:has(input), .card-trio button, .sheet-foot button')].map(card => {
+      const seen = await sheet(page).evaluate(sheet => [...sheet.querySelectorAll('label:has(input), .card-slots button, .sheet-foot button')].map(card => {
         card.scrollIntoView({ block: 'nearest', behavior: 'instant' })
         const { left, top, right, bottom } = card.getBoundingClientRect(), box = card.closest('.sheet-foot, .sheet-body').getBoundingClientRect(), whole = sheet.getBoundingClientRect()
         const over = [[(left + right) / 2, top + 6], [(left + right) / 2, (top + bottom) / 2], [(left + right) / 2, bottom - 6]].map(place => document.elementFromPoint(...place))
@@ -475,9 +475,11 @@ export async function doubleTaps(page, run) {
   const viewport = page.viewportSize(), wait = ms => new Promise(done => setTimeout(done, ms)), taps = run.doubleTaps = []
   const cards = page.locator('.sheet:visible #open-cards'), full = page.locator('#open-full-plan'), tune = page.locator('.setup details.tune')
   const reward = tune.getByRole('spinbutton', { name: run.fr ? 'Temps écoulé' : 'Elapsed time', exact: true })
-  const choices = () => page.locator('.sheet:visible').evaluate(sheet => [...sheet.querySelectorAll('input, select, [aria-pressed], .card-trio button')]
-    .map(part => part.getAttribute(part.closest('.card-trio') ? 'aria-label' : 'aria-pressed') ?? (/radio|checkbox/.test(part.type) ? part.checked : part.value)))
+  const choices = () => page.locator('.sheet:visible').evaluate(sheet => [...sheet.querySelectorAll('input, select, [aria-pressed], .card-slots button')]
+    .map(part => part.getAttribute(part.closest('.card-slots') ? 'aria-label' : 'aria-pressed') ?? (/radio|checkbox/.test(part.type) ? part.checked : part.value)))
+  const mode = page.locator('.setup input[name$="-mode"]:checked')
   async function edit(text) {
+    await page.locator('.setup input[value=manual]').check()
     if (await tune.getAttribute('open') === null) await tune.locator(':scope > summary').press('Enter')
     await openPart(tune, 'speed')
     const before = await reward.inputValue()
@@ -515,6 +517,7 @@ export async function doubleTaps(page, run) {
   await panel(page, 'plan')
   const original = await choices(), courses = page.locator('.sheet:visible input[name$="-style"]'), sections = page.locator('.sheet:visible [data-testid="route-section"]')
   const course = await courses.evaluateAll(all => all.findIndex(style => style.checked))
+  const originalMode = await mode.inputValue()
   const before = await edit()
   const section = await sections.evaluateAll(all => all.findIndex(part => part.ariaPressed === 'true'))
   // The course that the game starts with. The parts of a custom one push the cards far below the button.
@@ -615,6 +618,7 @@ export async function doubleTaps(page, run) {
     await resize(page, { width: size[0], height: size[1] })
     await panel(page, 'plan')
     await edit(before)
+    await page.locator(`.setup input[value="${originalMode}"]`).check()
     await courses.nth(course).check()
     // The planner opens on its first section again.
     if (section >= 0) await sections.nth(section).tap()

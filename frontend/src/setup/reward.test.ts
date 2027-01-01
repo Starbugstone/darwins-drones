@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { plainConfig } from '../bot-ui/memory'
 import { startTraining } from '../runtime'
-import { deal, noCards, ownRewards } from '../cards/plan'
+import { deal, ownRewards } from '../cards/plan'
 import { defaultConfig, type Config } from '../types'
 import { displayMultiplier, effect, readMultiplier, stepMultiplier, toggleSign, valueOf, warnings, type Reward } from './config'
 import { normalizePlan } from './course'
@@ -54,7 +54,7 @@ it.each([
   expect(committed.text).toBe(String(expected))
   expect(committed.config).toBe(config)
   const plan = normalizePlan(plainConfig(committed.config), 2)
-  const wanted = { ...initial, weights: { ...initial.weights, time: expected }, cards: [...noCards] }
+  const wanted = { ...initial, weights: { ...initial.weights, time: expected }, cards: [] }
   expect(plan).toEqual(wanted)
   send.mockClear()
   const run = startTraining(plan, 7, vi.fn(), vi.fn())
@@ -139,7 +139,7 @@ it('retains each error across edits and isolates newly mounted bot editors', () 
   expect(editor.invalidRewards.value).toBe(false)
 })
 
-it('replaces a negative draft with a new value or a slider change, and keeps it when cards change', () => {
+it('replaces a negative draft with a new value or a slider change, and clears it for cards', () => {
   const initial = defaultConfig()
   const typed = type(initial, 'time', '-0.5', false).config
   const partial = type(typed, 'time', '-0', false)
@@ -149,5 +149,5 @@ it('replaces a negative draft with a new value or a slider change, and keeps it 
   expect(slider.text).toBe('-0.4')
   expect(slider.config.weights.time).toBe(-0.4)
   expect(ownRewards(slider.config)).toEqual(['time'])
-  expect(deal(slider.config, ['calm', null, null]).weights).toEqual({ ...initial.weights, time: -0.4 })
+  expect(deal(slider.config, ['calm', null, null]).weights).toEqual(initial.weights)
 })

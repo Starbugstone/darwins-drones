@@ -23,11 +23,11 @@ it('reports a change only if 12 of the 16 caves agree', () => {
 })
 
 it('takes nothing for a change that the numbers on screen would hide, or that a few caves turn around', () => {
-  expect(compare(caves(16, { right: .76 }), 'right')).toMatchObject({ agree: 0, clear: false })
-  expect(compare(caves(16, { right: .75 }), 'right')).toMatchObject({ agree: 16, clear: true })
+  expect(compare(caves(16, { near: 1.96 }), 'near')).toMatchObject({ agree: 0, clear: false })
+  expect(compare(caves(16, { near: 1.95 }), 'near')).toMatchObject({ agree: 16, clear: true })
   expect(compare(caves(16, { progress: .504 }), 'far')).toMatchObject({ agree: 0, clear: false })
   expect(compare(caves(16, { progress: .505 }), 'far')).toMatchObject({ agree: 16, clear: true })
-  expect(compare(caves(12, { still: .5 }, { still: 9 }), 'still')).toMatchObject({ way: -1, agree: 12, clear: false })
+  expect(compare(caves(12, { near: .5 }, { near: 9 }), 'near')).toMatchObject({ way: -1, agree: 12, clear: false })
 })
 
 it('leaves out the caves where one of the two flights had nothing to measure', () => {
@@ -38,34 +38,33 @@ it('leaves out the caves where one of the two flights had nothing to measure', (
   expect(compare(caves(16, { middle: null }), 'middle')).toBeUndefined()
 })
 
-it('reads the jets together and the lower half as the rest of the way', () => {
+it('reads the jets together and counts only the gates passed in order', () => {
   expect(compare(caves(16, { up: 0, right: .5 }), 'jets')?.after).toBeCloseTo(1.2)
-  expect(compare(caves(16, { high: .25 }), 'low')).toMatchObject({ before: .5, after: .75, way: 1 })
+  expect(compare(caves(16, { gates: 2 }), 'gates')?.after).toBeCloseTo(2 / 3)
 })
 
 it('tells for each card whether she did what it asks for', () => {
-  const told = tell(caves(14, { near: .5, finished: true }), ['distance', null, 'up+'])
+  const told = tell(caves(14, { near: .5, finished: true }), ['distance', null, 'flag'])
   expect(told.finished).toEqual([0, 14])
-  expect(told.cards.map(({ ref, kept, tricked }) => [ref, kept, tricked])).toEqual([['distance', true, false], ['up+', false, false]])
+  expect(told.cards.map(({ ref, kept, tricked }) => [ref, kept, tricked])).toEqual([['distance', true, false], ['flag', true, false]])
   // The other way round is a clear change too, but not the one that the card asks for.
   expect(tell(caves(14, { near: 4 }), ['distance']).cards[0]).toMatchObject({ kept: false, change: { clear: true, way: 1 } })
   expect(tell(caves(14, { near: 4 }), [null, null, null]).cards).toEqual([])
 })
 
 it('calls something a trick only when every sign of it was measured', () => {
-  const trick = (change: Partial<Measured>, n = 12) => tell(caves(n, change), ['rest']).cards[0].tricked
-  expect(trick({ still: 9, progress: .1 })).toBe(true)
-  expect(trick({ still: 9, progress: .1 }, 11)).toBe(false)
-  expect(trick({ still: 9 })).toBe(false)
-  expect(trick({ progress: .1 })).toBe(false)
-  expect(trick({ still: .5, progress: .1 })).toBe(false)
+  const trick = (change: Partial<Measured>, n = 12) => tell(caves(n, change), ['distance']).cards[0].tricked
+  expect(trick({ near: 1, lost: 60 })).toBe(true)
+  expect(trick({ near: 1, lost: 60 }, 11)).toBe(false)
+  expect(trick({ near: 1 })).toBe(false)
+  expect(trick({ lost: 60 })).toBe(false)
+  expect(trick({ near: 3, lost: 60 })).toBe(false)
   // No card can call its own purpose a trick without a price.
-  for (const { faces } of cards) for (const { trick } of faces) if (trick) expect(trick.signs.length).toBeGreaterThan(1)
+  for (const { face: { trick } } of cards) if (trick) expect(trick.signs.length).toBeGreaterThan(1)
 })
 
-it('gives a card no credit and no trick when a slider had its own value', () => {
-  const changes = caves(16, { near: .5, lost: 60 })
-  expect(tell(changes, ['distance']).cards[0]).toMatchObject({ mine: false, kept: true, tricked: true })
-  expect(tell(changes, ['distance'], ['near']).cards[0]).toMatchObject({ mine: true, kept: false, tricked: false, change: { clear: true } })
-  expect(tell(changes, ['distance'], ['time']).cards[0]).toMatchObject({ mine: false, kept: true, tricked: true })
+it('uses gate passes on First flight, where there is no centre to aim for', () => {
+  const changes = caves(16, { gates: 2, middle: null })
+  expect(tell(changes, ['aim'], true).cards[0]).toMatchObject({ kept: true, change: { measure: 'gates' } })
+  expect(tell(changes, ['aim']).cards[0].change).toBeUndefined()
 })

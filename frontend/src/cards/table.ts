@@ -1,8 +1,8 @@
-import { computed, reactive, ref } from 'vue'
+import { computed, ref } from 'vue'
 import type { Config, Lang } from '../types'
 import type { ActName } from '../workshop/performance'
-import { cards, inLang, type Card, type Face } from './list'
-import { cardName, cardsOf, deal as dealt, ownRewards, place, pullIn, pullOf, type Slots } from './plan'
+import { cards, inLang, type Card } from './list'
+import { cardName, cardsOf, place, pullIn, pullOf, type Slots } from './plan'
 import { words } from './words'
 
 /** Where the focus goes after a step. */
@@ -23,8 +23,6 @@ interface Hands {
 export function useTable({ config, lang, deal, focus, say, react, landed }: Hands) {
   const t = computed(() => words[lang()])
   const slots = computed(() => cardsOf(config()))
-  /** The side that a card with two of them shows. In a slot, the plan knows it. */
-  const sides = reactive<Record<string, Face['mark']>>({})
   /** The card that the player holds. `from` is its slot, if it lies in one. */
   const picked = ref<{ ref: string; from?: number }>()
   /** An empty slot that waits for a card. */
@@ -36,10 +34,6 @@ export function useTable({ config, lang, deal, focus, say, react, landed }: Hand
   /** A screen reader only reads what changes. */
   function announce(text: string) { news.value = news.value === text ? text + '\u00a0' : text }
   const slotOf = (id: string) => slots.value.findIndex(one => place(one)?.card.id === id)
-  function refOf(card: Card) {
-    const at = slotOf(card.id)
-    return at >= 0 ? slots.value[at]! : card.id + (sides[card.id] ?? card.faces[0].mark)
-  }
   const nameOf = (ref: string) => cardName(place(ref)!, lang())
   const change = (make: (next: (string | null)[]) => void) => {
     const next = [...slots.value]
@@ -65,12 +59,10 @@ export function useTable({ config, lang, deal, focus, say, react, landed }: Hand
     if (held) focus(held.from === undefined ? { card: place(held.ref)!.card.id } : { slot: held.from })
     else if (waiting !== undefined) focus({ slot: waiting })
   }
-  /** What a card in a slot really does. A slider with its own value stays as it is, whatever the card says. */
   function truth(ref: string, next: Slots) {
     const { card, face } = place(ref)!, pull = pullOf(ref, next), l = lang(), w = t.value
-    const stuck = ownRewards(dealt(config(), next)).some(key => face.moves[key])
     return {
-      doubt: stuck || !!pull, said: stuck ? w.stuck : pull ? w.two : inLang(face.say, l), does: stuck ? w.cardEdited : inLang(face.short, l) + '.',
+      doubt: !!pull, said: pull ? w.two : inLang(face.say, l), does: (face.gate && config().style === 'starter' ? w.gatesOnly : inLang(face.short, l)) + '.',
       pulls: pull && w.pull(inLang(card.name, l), inLang(pull.other.card.name, l)) + ' ' + inLang(pull.why, l),
     }
   }
@@ -103,13 +95,13 @@ export function useTable({ config, lang, deal, focus, say, react, landed }: Hand
     const next = change(next => { next[slot] = null })
     if (back) focus(back === 'card' ? { card: place(ref)!.card.id } : { slot })
     react('glance')
-    const text = next.some(Boolean) || ownRewards(config()).length ? t.value.without(inLang(place(ref)!.card.name, lang())) : t.value.empty
+    const text = next.some(Boolean) ? t.value.without(inLang(place(ref)!.card.name, lang())) : t.value.empty
     say(text)
     announce(text)
   }
 
   function tapCard(card: Card, keys: boolean) {
-    const at = slotOf(card.id), ref = refOf(card)
+    const at = slotOf(card.id), ref = card.id
     if (at >= 0) return takeOut(at, 'card')
     if (target.value !== undefined) return lay(ref, target.value)
     if (picked.value?.ref === ref) {
@@ -127,23 +119,12 @@ export function useTable({ config, lang, deal, focus, say, react, landed }: Hand
     announce(t.value.first)
     if (keys) focus({ card: current.value })
   }
-  function turn(card: Card, mark: Face['mark']) {
-    if (refOf(card) === card.id + mark) return
-    const at = slotOf(card.id), ref = card.id + mark, { face } = place(ref)!
-    sides[card.id] = mark
-    if (picked.value?.ref && place(picked.value.ref)!.card.id === card.id) picked.value = { ...picked.value, ref }
-    if (at < 0) return announce(nameOf(ref) + '. ' + inLang(face.short, lang()) + '.')
-    const { doubt, said, does, pulls } = truth(ref, change(next => { next[at] = ref }))
-    react(doubt ? 'wonder' : mark === '+' ? 'wow' : 'glance')
-    say(said)
-    announce([nameOf(ref) + '.', does, pulls].filter(Boolean).join(' '))
-  }
   /** Her first words on this screen. */
   function hello(wide: boolean) {
     const first = slots.value.find(Boolean)
     say(first ? pullIn(slots.value) ? t.value.two : truth(first, slots.value).said : wide ? t.value.dragWide : t.value.drag)
   }
 
-  return { slots, picked, target, current, news, announce, slotOf, refOf, pick, cancel, lay, takeOut, tapCard, tapSlot, turn, hello }
+  return { slots, picked, target, current, news, announce, slotOf, pick, cancel, lay, takeOut, tapCard, tapSlot, hello }
 }
 export type Table = ReturnType<typeof useTable>
