@@ -155,9 +155,10 @@ it('only starts explicitly, with a detached plan, and rejects late events after 
   expect(isProxy(submitted.route)).toBe(false)
   expect(submitted.route).toEqual(config.route)
   expect(seed).toBe(session.seed)
-  config.weights.finish = 0
+  config.weights.finish = 1
   config.route!.screens = 6
-  expect(submitted.weights.finish).toBe(1)
+  expect(submitted.weights.finish).toBe(0)
+  config.weights.finish = 0
   expect(submitted.route!.screens).toBe(2)
   session.pause()
   session.setVisible(0)
@@ -642,13 +643,13 @@ it('blocks fresh starts and next levels for invalid rewards but keeps pause and 
   const config = defaultConfig()
   const disabled = /<button[^>]*data-testid="training-action"[^>]* disabled/
   for (const [lang, fix] of [
-    ['en', 'Fix reward values before starting'],
-    ['fr', 'Corriger les récompenses avant de démarrer'],
+    ['en', 'Choose a training card'],
+    ['fr', 'Choisir une carte d’entraînement'],
   ] as const) {
     const render = (invalidRewards: boolean) => renderToString(h(RunControls, {
       config, lang, comparing: false, invalidRewards,
     }))
-    for (const selected of [undefined, { done: false }, { done: true }]) {
+    for (const selected of [undefined, { done: false, config: defaultConfig() }, { done: true }]) {
       session.memory = { ...session.memory, selected: selected as never }
       const blocked = await render(true)
       expect(blocked).toMatch(disabled)
@@ -694,7 +695,7 @@ it('stops a run, then offers the next level without calling it a resume', async 
   expect(await render('en')).toMatch(/<button class="quiet"[^>]*>Stop</)
   expect(await render('fr')).toMatch(/<button class="quiet"[^>]*>Arrêter</)
   session.cancel()
-  session.memory = { ...session.memory, status: 'saved', id: 'pip', selected: { done: false } as never }
+  session.memory = { ...session.memory, status: 'saved', id: 'pip', selected: { done: false, config: defaultConfig() } as never }
   for (const [lang, ...labels] of [
     ['en', 'Training stopped', 'Next level', 'replaces this save', 'also resume this level', 'data-testid="dock-resume"'],
     ['fr', 'Entraînement arrêté', 'Niveau suivant', 'remplacera la sauvegarde', 'aussi reprendre ce niveau', 'data-testid="dock-resume"'],

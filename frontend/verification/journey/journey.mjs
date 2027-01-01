@@ -24,7 +24,7 @@ import {
 } from './graphics.mjs'
 import { backToBrain, learnPage, visitLesson } from './learn.mjs'
 import { roomOnEveryPage } from './room.mjs'
-import { checkElapsedReward, checkRewardFields, clipboardOptions, elapsedEditor, testRewards } from './rewards.mjs'
+import { checkCardScore, clipboardOptions, testRewards } from './rewards.mjs'
 import {
   checkChoices, checkFinishCount, checkLength, checkPausedReplay, checkPlan, checkRecordings, chooseLength, countOf, customChoices,
   observePause, observeRoutes, pendingSeed, planSeed, planStaysWhole, rateEvidence, repeatSeed, selectedLength, undoReroll,
@@ -237,15 +237,14 @@ async function sameChoices(page, run, cards = !run.choices) {
   const checked = (root, name) => root.locator(`input[name$="-${name}"]`).evaluateAll(all => all.filter(input => input.checked).map(input => input.value))
   const cardsIn = async root => [await root.locator('.card-slots button').getAttribute('aria-label'), await root.getByTestId('card-count').textContent()]
   const seen = { place: await checked(sheet, 'place'), cards: await cardsIn(sheet), length: await checked(sheet, 'length') }
-  const [style, byHand] = [await checked(plan, 'style'), await plan.locator('.scale .origin[data-by=player]').count()]
+  const style = await checked(plan, 'style')
   // A cave that only the full plan has leaves the question without an answer, and the sheet says so.
   const elsewhere = !['starter', 'chamber', 'gentle', 'random', 'vertical'].includes(style[0])
   // The length of a custom cave is part of its sections, so only the full plan changes it.
   const length = style[0] === 'custom' ? [] : [String(await selectedLength(page))]
   assert.deepEqual(seen, { place: elsewhere ? [] : style, cards: await cardsIn(plan), length }, 'The choice differs from the full plan')
   assert.equal(await sheet.getByTestId('choice-elsewhere').count(), Number(elsewhere))
-  // In manual mode the summary counts only the weights that differ from their defaults.
-  assert.equal(Number(/(\d+) (?:récompense|reward)/.exec(seen.cards[1])?.[1] ?? 0), byHand)
+  assert.equal(await plan.locator('details.tune, input[value=manual], .multiplier input').count(), 0)
   // What a card would replace is in sight for as long as any part of that card is.
   seen.unwarned = await sheet.evaluate(sheet => {
     const box = sheet.classList.contains('whole') ? sheet : sheet.querySelector('.sheet-body'), found = []
@@ -1932,19 +1931,6 @@ async function runDetails(page, run, { pilots, completed, workers, group }, capt
   return fields
 }
 
-async function rewardTrial(page, run, text, method, first = false) {
-  const editor = await elapsedEditor(page, run)
-  // Begin every attempt at 1 so an ignored edit cannot pass on the last value.
-  if (!first) await editor.restore()
-  await editor.apply(text, method)
-  if (first) await shot(editor.panel, run, 'signed-reward')
-  if (method === 'paste' && text === '-0,5') await shot(editor.panel, run, 'pasted-reward')
-  await editor.close()
-  const job = await finishTrial(page, run, 16, 1)
-  job.rewardInput = run.rewardEdits.at(-1).action
-  return job
-}
-
 async function chamber(page, run) {
   // Keep the factory population and display count. Limit this first run to
   // one generation so both columns must show the same first champion.
@@ -1985,11 +1971,7 @@ async function chamber(page, run) {
     await trainingPage(page)
   }
 
-  // The first continuation also checks the historical keyboard regression
-  // with the locale's usual decimal separator.
-  const continued = testRewards(run)
-    ? await rewardTrial(page, run, run.fr ? '-0,5' : '-0.5', 'type', true)
-    : await finishTrial(page, run, 16, 1)
+  const continued = await finishTrial(page, run, 16, 1)
   assert.equal(continued.mode, 'continue')
   assert.deepEqual(await selectedBot(page), run.initialBot)
   await seek(page, 0)
@@ -2000,30 +1982,7 @@ async function chamber(page, run) {
     assert.equal(await groupEvidence(page, run, 'subset-' + n, n), 1)
   }
 
-  if (testRewards(run)) {
-    // Collect all four worker plans before checking them. Both the keyboard
-    // and paste regressions should be visible in a failing build's report.
-    const trials = [
-      continued,
-      await rewardTrial(page, run, run.fr ? '-0.5' : '-0,5', 'type'),
-      await rewardTrial(page, run, '-0.5', 'paste'),
-      await rewardTrial(page, run, '-0,5', 'paste'),
-    ]
-    for (const job of trials) checkElapsedReward(job, -0.5)
-    checkRewardFields(run)
-    const editor = await elapsedEditor(page, run)
-    await editor.restore()
-    await editor.invalidNextLevel()
-    await editor.courseWarning()
-    for (const value of ['-1.5', '-0.7', '-.5']) await editor.apply(value)
-    await editor.steps()
-    await editor.keypad()
-    await editor.invalid('10,1')
-    await editor.restore()
-    await editor.invalid('--0.5', 'type')
-    await editor.close()
-    checkRewardFields(run)
-  }
+  checkCardScore(continued)
 
   if (!run.fallback) {
     await brainPage(page, run, run.initialBot.name)
@@ -2270,13 +2229,6 @@ async function train(page, run) {
   await oneScreen(page, run, 'first')
   if (!run.fr) assert(await page.getByTestId('compare').isDisabled())
   await customCave(page, run)
-  const multiplier = run.fr ? -0.5 : -0.7
-  if (testRewards(run)) {
-    const editor = await elapsedEditor(page, run)
-    await editor.invalid('-0.76', 'type', 'Enter')
-    await editor.apply(run.fr ? '-0,5' : '-0.7', run.fr ? 'paste' : 'type', 'Enter')
-    await editor.close()
-  }
   await show(page, 0)
   const { worker, job } = await start(page, run, pilots, 100)
   checkChoices(job.plan, run.custom)
@@ -2406,7 +2358,7 @@ async function train(page, run) {
     change.result = result
   }
   job.recordings = checkRecordings(await page.evaluate(() => window.journeyRoute), true)
-  if (testRewards(run)) checkElapsedReward(job, multiplier)
+  checkCardScore(job)
   run.customBot = { id: stopped.id, name: stopped.name }
   assert.equal(run.customBot.name, 'Kite')
   assert.notEqual(run.customBot.id, run.initialBot.id)
@@ -2432,12 +2384,6 @@ async function train(page, run) {
   const restored = await customChoices(page, run.custom.picks, shortEdits, true)
   assert.deepEqual(restored, run.custom, 'Saved choices changed on reload')
   if (testRewards(run)) {
-    const editor = await elapsedEditor(page, run)
-    await editor.record('Reload', multiplier)
-    await editor.restore() // Resume must use the save even with a different draft.
-    await editor.invalid('-0.5.2')
-    assert(await bot(page, 'resume').isEnabled(), 'An invalid draft blocked the saved level')
-    await editor.close()
     const pending = run.fr ? '0' : run.custom.seed === 17 ? '18' : '17'
     run.resumeSeed = await pendingSeed(page, pending, run.fr)
     assert(await bot(page, 'resume').isEnabled(), 'A pending seed blocked the saved level')
@@ -2447,18 +2393,12 @@ async function train(page, run) {
   if (testRewards(run)) {
     await completedGenerations(page, recovery.job.fromGeneration + 1)
     recovery.job.recordings = checkRecordings(await page.evaluate(() => window.journeyRoute), true)
-    checkElapsedReward(recovery.job, multiplier)
+    checkCardScore(recovery.job)
   }
   run.stopped = await stopTrial(page, run, recovery.worker, recovery.job)
   assert.equal(run.stopped.id, stopped.id)
   assert.equal(run.stopped.planSeed, stopped.planSeed)
   assert.deepEqual(run.stopped.scores.slice(0, stopped.scores.length), stopped.scores)
-  if (testRewards(run)) {
-    const editor = await elapsedEditor(page, run)
-    await editor.record('Resume this level', multiplier)
-    await editor.restore()
-    await editor.close()
-  }
 }
 
 // Each jet stands on the side it pushes towards, and no reading covers another.
@@ -2966,11 +2906,7 @@ async function recover(page, run, first) {
   await openPanel(page, 'plan')
   await radio(page, 'Gentle turns').check()
   await chooseLength(page, 3)
-  await page.locator('.setup input[value=cards]').check()
   await giveCard(page, 'aim')
-  const editor = await elapsedEditor(page, run)
-  await editor.apply('-0.5')
-  await editor.close()
   await show(page, 0)
   // The stale guest worker must stop on its first conflict. Pause just
   // before the final generation so it can still produce its own final tape.
@@ -2999,22 +2935,18 @@ async function recover(page, run, first) {
 
     // Recovery must discard the draft budget and course but keep visibility.
     await openPanel(restored, 'plan')
-    assert(await restored.locator('.setup input[value=manual]').isChecked())
-    assert.equal(job.plan.extras, undefined)
-    assert.equal(job.plan.weights.checkpoint, 1)
-    assert.equal(await restored.locator('.setup #plan-cards').isVisible(), false)
+    assert.equal(await restored.locator('.setup input[value=manual]').count(), 0)
+    assert.deepEqual(job.plan.extras, { centre: 1 })
+    assert.equal(job.plan.weights.checkpoint, 0)
+    assert(await restored.locator('.setup #plan-cards').isVisible())
     await fullyRandom(restored, false).check()
     await chooseLength(restored, 2)
     await setBudget(restored, 16, 1)
-    const savedRewards = await elapsedEditor(restored, run)
-    await savedRewards.record('Reload', -0.5)
-    await savedRewards.restore()
-    await savedRewards.close()
+    await giveCard(restored, 'flag')
     await show(restored, 1)
     const resumed = await finishTrial(restored, run, pilots, rounds, { resume: true, screens: job.plan.route.screens })
     assert.deepEqual(resumed.plan, job.plan, 'Recovery used the draft instead of the interrupted route')
-    checkElapsedReward(resumed, -0.5)
-    checkRewardFields(run)
+    assert.deepEqual(resumed.plan.extras, { centre: 1 })
     run.resumed = await checkpoint(restored)
     await checkLength(restored, first.total + rounds, 3, true)
     const { scores: priorScores, ...plan } = partial
@@ -3714,10 +3646,7 @@ async function journey(page, run) {
   await forcedBars(page, run, 'plan', [[page.getByTestId('route-length').locator('.meter'),
     el => [...el.querySelectorAll('.used')].reduce((sum, step) => sum + step.offsetWidth, 0), 10]])
   const random = await finishTrial(page, run, 32, 3, { screens: 4 })
-  if (testRewards(run)) {
-    checkElapsedReward(random, 1)
-    checkRewardFields(run)
-  }
+  checkCardScore(random)
   const next = await checkpoint(page, run.fr)
   assert.equal(next.id, run.stopped.id)
   assert.equal(next.inherited, run.stopped.total)

@@ -10,7 +10,7 @@ export type Term = Exclude<keyof Weights, 'spin'>
 /** The rewards that every plan has. */
 export const terms = Object.keys(balanced).filter(key => key !== 'spin') as Term[]
 /** Rewards for how she flies. They are off until a card or the player turns them on. "miss" has no slider: bots haven't learned to turn back to a missed gate yet. */
-export const extras = ['centre', 'near', 'idle', 'detour', 'up', 'down', 'left', 'right', 'jumpy', 'height', 'dance'] as const satisfies readonly Extra[]
+export const extras = ['centre', 'near', 'idle', 'detour', 'up', 'down', 'left', 'right', 'jumpy', 'height', 'dance', 'impact', 'speed', 'launch', 'glide', 'turn', 'clean', 'fast'] as const satisfies readonly Extra[]
 export type Reward = Term | typeof extras[number]
 /** Everything a player can tune. */
 export const rewards: readonly Reward[] = [...terms, ...extras]
@@ -92,7 +92,7 @@ export function stepMultiplier(key: Reward, value: number, direction: -1 | 1) {
 }
 
 // Above zero, these deduct points in the game's score.
-const penalties: Reward[] = ['time', 'damage', 'loss', 'near', 'idle', 'detour', 'jumpy']
+const penalties: Reward[] = ['time', 'damage', 'loss', 'near', 'idle', 'detour', 'jumpy', 'impact', 'turn']
 
 export function effect(key: Reward, value: number) {
   if (value === 0) return 'off'

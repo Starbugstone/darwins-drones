@@ -12,6 +12,13 @@ interface Points {
 /** The points that the engine gives for each extra reward. Points per second, change or hop are
  * those of a course with two screens. Multiply them by `spread` for any other course. */
 export const extraPoints: Record<Extra, Points> = {
+  impact: { points: -150, per: 'flight' },
+  speed: { points: 150, per: 'flight' },
+  launch: { points: 150, per: 'flight' },
+  glide: { points: 150, per: 'flight' },
+  turn: { points: -150, per: 'flight' },
+  clean: { points: 150, per: 'flight' },
+  fast: { points: 150, per: 'flight' },
   miss: { points: -150, per: 'flight' },
   centre: { points: 150, per: 'flight' },
   near: { points: -8, per: 'second', limit: 150 },

@@ -126,11 +126,12 @@ it('defaults to an independent two-screen chamber with a fresh nonzero plan seed
   const first = defaultConfig()
   expect(first.route).toEqual({ version: 4, seed: 1, screens: 2 })
   first.route!.screens = 6
-  first.weights.finish = 0
+  first.weights.finish = 1
   expect(defaultConfig()).toEqual({
     population: 256, generations: 10, visible: 12, style: 'chamber', preset: 'balanced',
     route: { version: 4, seed: 0xffff_ffff, screens: 2 },
-    weights: { finish: 1, progress: 1, checkpoint: 1, health: 1, time: 1, damage: 1, spin: 1, loss: 1 },
+    cards: ['far', null],
+    weights: { finish: 0, progress: .3, checkpoint: 0, health: 0, time: 0, damage: 0, spin: 0, loss: 0 },
   })
 })
 
@@ -140,7 +141,7 @@ it.each(['starter', 'breeze', 'chamber', 'gentle', 'random'] as const)(
     const plan = { ...defaultConfig(), style }
     const session = startTraining(plan, 47, onSnapshot, onError)
     deliver({ ...partial, population: plan.population })
-    expect(create).toHaveBeenCalledExactlyOnceWith(JSON.stringify(plan), 47)
+    expect(create).toHaveBeenCalledExactlyOnceWith(JSON.stringify({ ...plan, cards: undefined }), 47)
     session.stop()
   },
 )
@@ -150,7 +151,7 @@ it('gives the engine the extra rewards but not the cards that they came from', (
   const session = startTraining({ ...plan, cards: ['distance', null, 'rest'] }, 47, onSnapshot, onError)
   deliver({ ...partial, population: plan.population })
   expect(create).toHaveBeenCalledOnce()
-  expect(JSON.parse(create.mock.calls[0]![0])).toEqual(plan)
+  expect(JSON.parse(create.mock.calls[0]![0])).toEqual({ ...plan, cards: undefined })
   session.stop()
 })
 
@@ -169,7 +170,7 @@ it('preserves ordered vertical sections and independent hazard choices in the wo
   }
   const session = startTraining(plan, 47, onSnapshot, onError)
   deliver(partial)
-  expect(create).toHaveBeenCalledExactlyOnceWith(JSON.stringify(plan), 47)
+  expect(create).toHaveBeenCalledExactlyOnceWith(JSON.stringify({ ...plan, cards: undefined }), 47)
   session.stop()
 })
 
@@ -260,7 +261,7 @@ it('keeps each course’s gate windows and hazard outlines with its training tra
 it.each([0, 1, 12])('preserves bounded work and summaries with %i visible pilots', visible => {
   const plan = { ...config, visible }
   startTraining(new Proxy(plan, {}), 47, onSnapshot, onError)
-  expect(requests).toEqual([{ configJson: JSON.stringify(plan), seed: 47 }])
+  expect(requests).toEqual([{ configJson: JSON.stringify({ ...plan, cards: undefined }), seed: 47 }])
   for (const result of [
     partial, { ...partial, evaluated: 16 }, boundary,
     { ...partial, generation: 1 }, { ...partial, generation: 1, evaluated: 16 }, final,
@@ -274,7 +275,7 @@ it.each([0, 1, 12])('preserves bounded work and summaries with %i visible pilots
     expect(requests).toEqual(result.done ? [] : ['advance'])
   }
   expect(init).toHaveBeenCalledWith({ module: new Uint8Array([0, 97, 115, 109]) })
-  expect(create).toHaveBeenCalledExactlyOnceWith(JSON.stringify(plan), 47)
+  expect(create).toHaveBeenCalledExactlyOnceWith(JSON.stringify({ ...plan, cards: undefined }), 47)
   expect(advance.mock.calls).toEqual([[8], [8], [1], [8], [8], [1]])
   expect(onSnapshot.mock.calls).toEqual([[partial], [boundary], [final]])
   expect(checkpoint).not.toHaveBeenCalled()
@@ -297,7 +298,7 @@ it.each(['performance', 'maximum'] as const)('switches to %s without leaving a s
   expect(requests).toEqual(['advance'])
   vi.advanceTimersByTime(100)
   expect(requests).toEqual(['advance'])
-  expect(create).toHaveBeenCalledExactlyOnceWith(JSON.stringify(plan), 47)
+  expect(create).toHaveBeenCalledExactlyOnceWith(JSON.stringify({ ...plan, cards: undefined }), 47)
   expect(setVisible).not.toHaveBeenCalled()
   session.stop()
 })
@@ -503,7 +504,7 @@ it('continues a bot on the new plan at generation zero without consuming its pre
     from: { mode: 'continue', bytes, generation: 9 }, onCheckpoint,
   })
   deliver(partial)
-  expect(continueOn).toHaveBeenCalledExactlyOnceWith(bytes, JSON.stringify(plan), 81)
+  expect(continueOn).toHaveBeenCalledExactlyOnceWith(bytes, JSON.stringify({ ...plan, cards: undefined }), 81)
   expect(enableLeadEvents).toHaveBeenCalledBefore(advance)
   expect(create).not.toHaveBeenCalled()
   expect(resume).not.toHaveBeenCalled()

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { screenMs } from '../parity/route.mjs'
-import { deck, nothingLost, openPart, panel, revertDraft, settled } from './deck.mjs'
+import { deck, nothingLost, panel, revertDraft, settled } from './deck.mjs'
 
 // Observe the UI's own workers. Sample the inspector's Wasm reply separately
 // so it can never replace the training job or end up in the saved report.
@@ -211,8 +211,7 @@ export async function checkLength(page, total, selected, unlocked = false) {
   } else assert.equal(await notice.count(), 0)
 }
 
-/** Every control of the plan keeps its place when a longer custom cave comes back, and while the rewards are open. Each of
- * the two once left a gap. Ends on the custom cave. */
+/** Changing course keeps the two-card plan accessible. Ends on the custom cave. */
 export async function planStaysWhole(page, run, screens) {
   await panel(page, 'plan')
   const plan = page.locator('.setup'), style = async name => {
@@ -226,14 +225,9 @@ export async function planStaysWhole(page, run, screens) {
   await chooseLength(page, 2)
   await style(custom)
   assert.equal(await selectedLength(page), screens, 'The custom cave came back shorter')
-  const rewards = plan.locator('details.tune'), toggle = rewards.locator(':scope > summary')
-  await plan.locator('input[value=manual]').check()
-  if (await rewards.getAttribute('open') === null) await toggle.press('Enter')
-  const parts = await rewards.locator('details').evaluateAll(all => all.map(part => part.dataset.group))
-  for (const part of parts) await openPart(rewards, part)
+  assert.equal(await plan.locator('details.tune, input[value=manual]').count(), 0)
   for (const name of [chamber, custom, gentle, custom, chamber, custom]) await style(name)
-  assert.equal(await rewards.locator('.term input:visible').count(), 36, 'Not every reward field is there')
-  await toggle.press('Enter')
+  assert(await plan.locator('#plan-cards').isVisible())
 }
 
 const descriptions = locator => locator.evaluateAll(nodes => nodes.map(el => el.getAttribute('aria-label')))

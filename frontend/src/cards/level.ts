@@ -12,7 +12,7 @@ export function courseLabel(config: Config, lang: Lang) {
 
 // Suggestions describe a problem the player can see in a replay. Only a player changes the goals.
 const tips = {
-  chamber: ['aim', 'Missing high or low gates?', 'Je rate les portes décalées ?'],
+  chamber: ['safe', 'Taking too many hits?', 'Je prends trop de coups ?'],
   starter: ['flag', 'Nearly there?', 'J’y suis presque ?'],
   breeze: ['quick', 'Finishing with time to spare?', 'Je termine facilement ?'],
   gentle: ['calm', 'Zigzagging through turns?', 'Je zigzague dans les virages ?'],
@@ -27,7 +27,6 @@ export function courseHint(config: Config, lang: Lang) {
     ? tips.random : tips[course]
   const goal = inLang(cards.find(card => card.id === id)!.name, lang)
   const active = cardsOf(config).map(place).find(one => one?.card.id === id)
-  if (active) return lang === 'fr' ? '« ' + goal + ' » est déjà en jeu. Ajustez son effet.' : '“' + goal + '” is in a slot. Try adjusting its strength.'
-  if (id === 'safe') return lang === 'fr' ? fr + ' Essayez « ' + goal + ' » sur Léger.' : en + ' Try “' + goal + '” on Light.'
+  if (active) return lang === 'fr' ? '« ' + goal + ' » est déjà en jeu.' : '“' + goal + '” is in a slot.'
   return lang === 'fr' ? fr + ' Essayez « ' + goal + ' ».' : en + ' Try “' + goal + '”.'
 }

@@ -38,9 +38,9 @@ The phone run also checks the calm screen itself.
 | `doubleTaps` | A second tap 120 to 300 ms after **Plan** lands in the simple choice, on the bot’s cards, **Train** or **Full plan**. One after **Full plan** lands on a setting, one after the back arrow on the choice, one after the flight options on the cross, and one after **Results** on a link to **Profile**. A tap on **Brain**, **Results** or the flight options soon after **Plan**, and one on **Train** soon after **Full plan**, lands on the sheet that has just covered them. The cave, the cards, a reward set by hand and the sheet stay as they are. A second tap on **Menu** leaves it open, and a quick tap on **Your bot** counts. | `doubleTaps` |
 | `choices` | Each **Next level** leads through the simple choice. Its cave, length and cards must match the full plan, whichever was changed last, and it must count the same sliders set by hand. A custom cave leaves its question without an answer. A line above the pictures says what they would replace, and at every scroll position it's in sight if any of those pictures is. A custom cave has no question about its length. The warning about what the level replaces stands right above **Train** and describes it. The first tap of a double tap on **Train** must start the level. The second must not pause or stop it, or open the comparison. The phone also opens the questions on a custom cave. | `choices` |
 | `cardsInView` | With larger text, at 320 by 568, 568 by 320 and 667 by 375 px, every picture of the simple choice, the bot’s cards and each button under them fit on the screen as a whole once they're scrolled into view. This includes the pictures under the line about a custom cave. | `cardsInView` |
-| `chooseCards` | Place and remove cards by dragging, tapping and keyboard. Fill all five slots, wrap the keyboard focus, read the gate card’s help and check small windows and reduced motion. Switch to manual tuning, change a weight and return to cards. The worker must get just the five goals. Reload, change to Gentle turns and replace the old goals with strong HP protection and light jet smoothing. The same bot must train with those weights alone and keep them after a second reload. The memory journey switches from cards to manual weights and resumes with those weights alone. | `cards`, `jobs`, `cardTaps` |
+| `chooseCards` | Drag, tap and use the keyboard to fill both slots, replace a card, check its help, flip a card and adjust the balance. | `cards`, `next-goals` |
 | `whatChanged` | After three generations with those cards, the page flies 16 new caves with the bot from before and after it. The marked caves must match the counts beside them, each card must be named, and the gains and losses must agree with the finish counts. Check the two-sided sign test for changed finishes and for progress below the ceiling. Other measures need 12 of 16 caves to agree. | `whatChanged`, `what-changed` |
-| `planStaysWhole` | In the full plan, a custom cave of four screens gives way to a shorter **Open chamber** and comes back. Then the cave type changes six times with **Tune rewards** open. After each step, every control must still have a size, and the custom cave must have its four screens. | `nothingLost` |
+| `planStaysWhole` | Switch between a four-screen custom cave and shorter courses. The cards stay available and the advanced editor is absent. | |
 | `phoneMarks` | A tap on a mark goes to its exact time, lights up its word and says it to a screen reader. | `mark` |
 | `phonePlayback` | Play and the camera button leave the page in place, and the controls stay within reach. A second tap 150 ms after **Compare flights** lands on **Next level** and opens nothing, also when the page froze for 2.6 seconds in between. | `phonePlayback` |
 | `stopTrial` | A second tap 150 ms after **Pause** lands on **Stop** and leaves the level paused. | |
@@ -75,27 +75,9 @@ Before the custom course, the player clears the new bot's name and opens Plan. T
 
 The vertical journey trains 16 pilots on **Vertical caves**. It picks two rooms in the full plan of a large screen, then three in the simple choice of a phone, which five generations have just unlocked. Every recorded group and comparison must have flown the rooms that this length brings, and the scene description must name their number. After a reload the course and length must still be there, and Brain must show the champion of these rooms. Open the `vertical-*` pictures to judge the shaft, the small map and the U-turn. `levels` in the report holds the last results.
 
-## Signed reward regression
+## Card scoring
 
-Use Linux for the desktop and mobile journeys. Each launches a fresh headless Chromium process without desktop display connections. Only the disposable offline context receives clipboard write permission, scoped to each paste. The test presses Ctrl+V and checks the trusted paste event for the exact text. It never requests clipboard read permission.
-
-```sh
-export PLAYWRIGHT_ROOT="$PWD/arcade-tests" CHROME_BIN=''
-legacy=/absolute/34ed5db/frontend/verification/journey/journey.mjs
-BUILD_REVISION=1661c56afe313804480f8305fe8a8fca8a384fa4 node "$legacy" /absolute/before.html /absolute/before-evidence --only=desktop
-BUILD_REVISION=f4dc08e3f2b396088668a5f2441bed93b704188f node "$legacy" /absolute/comma-bug.html /absolute/comma-evidence --only=mobile
-node frontend/verification/journey/journey.mjs /absolute/after.html /absolute/after-evidence --memory
-```
-
-The first two commands target known failures in Chromium 149. The earlier build sent `+0.5` for a typed `-0.5`. The first fix still sent `-3` for French `-0,5` by keyboard and paste. Use the runner at `34ed5db` with these historical builds because they predate the setup and replay controls.
-
-The desktop and mobile journeys each run four one-generation continuations with 16 pilots. Typing and pasting either spelling must show `-0.5` in English and `-0,5` in French. The accessible value, slider and worker’s `plan.weights.time` must all equal numeric `-0.5`. A separate keypad check enters zero, activates the sign button and types the fractional part without a minus key.
-
-With Finish at 0 and progress at 1, changing the checkpoint multiplier from 1 to −1 must show a localized warning and leave **Next level** enabled. Changing it back must clear the warning. See `courseWarnings` for both states. This check restores Balanced without starting another run.
-
-Inspect the `signed-reward` and `pasted-reward` screenshots and each run’s `rewardEdits`, `invalidRewards` and `jobs` in `report.json`. Empty, malformed, out-of-range and excess-precision drafts must stay visible and block Start or Next level. The journey checks the correction shortcut, both arrow controls, the way back for one slider and for all, and localized effects and warnings.
-
-After reload the journey resets the draft to Balanced, resumes the saved level and checks the worker’s multiplier and scoring sign. The custom level keeps `-0.7` on desktop and a pasted `-0,5` on mobile. The English two-tab recovery also keeps `-0.5`. Each negative multiplier must produce a positive `recordings.firstSummary.timePoints`. Restoring Balanced before the random course must restore the usual time penalty.
+A new plan starts with Explorer alone. The worker must receive zero for every other term. The card journey adds Bullseye, checks its points and reloads the pair. For the next level it selects Armour and a reversed Steady Flight at half strength. Reload must restore the sign, balance and population. The interrupted-level journey changes the draft and checks that resume still uses the saved cards.
 
 ## Reviewing the evidence
 

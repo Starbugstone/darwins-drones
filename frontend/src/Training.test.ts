@@ -194,15 +194,15 @@ it('covers the page with her cards, explains one over them, and leads back step 
   const hand = page.by('data-card', 'quick')!
   tap(hand.find(item => item.props.class === 'face'))
   await nextTick()
-  tap(page.by('data-slot', 0 as never)!.find(item => item.props.class === 'well'))
-  await vi.waitFor(() => expect(session.config).toMatchObject({ cards: ['quick', null, null, null, null], weights: { time: 10 } }))
+  tap(page.by('data-slot', 1 as never)!.find(item => item.props.class === 'well'))
+  await vi.waitFor(() => expect(session.config).toMatchObject({ cards: ['far', 'quick'], weights: { time: 3 } }))
   tap(page.by('data-ask', 'quick'))
   await page.until(['/', '/?panel=choose', '/?panel=cards', '/?panel=about&card=quick'])
   await vi.waitFor(() => expect(cards()!.props.inert).toBe(true))
   // Take out, from the explanation: it closes first, then the card goes.
   tap(page.by('data-testid', 'card-give'))
   await page.until(['/', '/?panel=choose', '/?panel=cards'])
-  await vi.waitFor(() => expect(session.config).toMatchObject({ cards: [null, null, null, null, null], weights: { time: 1 } }))
+  await vi.waitFor(() => expect(session.config).toMatchObject({ cards: ['far', null], weights: { time: 0 } }))
   page.router.back()
   await page.until(['/', '/?panel=choose'])
   expect(cards()).toBeUndefined()
@@ -246,7 +246,7 @@ it('says what changed only from the measured flights, and asks again after a new
   // The bytes of the save live in the library, which has none here.
   const save = shallowRef(Symbol())
   Object.defineProperty(session, 'brainCheckpoint', { get: () => save.value })
-  session.memory = { ...session.memory, selected: { ...selected!, config: deal(defaultConfig(), ['distance', null, 'quick']) } }
+  session.memory = { ...session.memory, selected: { ...selected!, config: deal(defaultConfig(), ['distance', 'quick']) } }
   tap(page.by('id', 'open-changed'))
   await vi.waitFor(() => expect(answers).toHaveLength(1))
   const changed = () => page.by('data-testid', 'changed')!, says = () => page.by('data-testid', 'pip-says')!.content
@@ -263,7 +263,7 @@ it('says what changed only from the measured flights, and asks again after a new
   expect(told('quick').props['data-clear']).toBe(false)
   expect(page.by('data-testid', 'far-said')!.content).toBe('No change.')
   expect(page.by('data-testid', 'trick')).toBeUndefined()
-  expect(says()).toBe('The walls keep coming closer. Or is that me?')
+  expect(says()).toBe('I spent less time near walls.')
   // Before and after are the same bot. Two equal bars would say that the training did nothing.
   save.value = Symbol()
   await vi.waitFor(() => expect(answers).toHaveLength(2))

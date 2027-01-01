@@ -499,7 +499,9 @@ fn simulate<'n>(
             choices = next;
         }
         let from = [pip.x, pip.y];
+        let hp = pip.hp;
         pip.step(cave, choices);
+        watch.tick(tick + 1, hp, pip.hp);
         let opening = passed;
         result.advance_route(cave, tick + 1, from, &pip, &mut passed);
         if passed != opening || result.finished {

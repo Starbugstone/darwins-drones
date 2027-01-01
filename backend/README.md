@@ -264,13 +264,15 @@ It comes in a later release. These parts are ready for it:
 
 **Closed.** The server has the [rules for entries](../docs/monthly-championship.md) and three requests for players, and its job can fly a bot. But the game sends none of these requests, no race exists, and nothing makes a cave yet. `CHALLENGE_ENABLED` is 0 if it's missing. Then all three answer `challenge_closed`. With 1, a race also needs open accounts.
 
+Normal requires a trusted history of card training. Public submissions supply only the brain and cannot select a division. The server counts those as Advanced, as it does historical attempts. Both divisions share the daily limit and duplicate checks. Replacement and standings are separate. The challenge remains closed.
+
 [Attempts.php](src/Challenge/Attempts.php) holds every rule about entries, and [Result.php](src/Challenge/Result.php) the order of two flights.
 
 1. **`enter()` takes a brain, or says why not.** The reasons are, in this order: no race is open, the account has just been deleted, the player is or was an admin during this race (unless `ADMIN_CAN_COMPETE` is 1), the brain is of a kind that this race doesn't know, it has flown before, another one still flies, a question is open, or [the five tries of the day](#the-tries-of-a-day) are used. A refused brain costs no try.
 2. **`record()` takes the result.** It compares the flight with the saved run, and keeps the word that the player will read. A better run becomes a question. The same result twice changes nothing, so a job that was stopped can simply try again. Without a result, `couldNotFly()` or `crashed()` ends the attempt. See [below](#how-a-bot-flies).
 3. **`answer()` saves the new run or keeps the old one.** Once the race is over, it changes nothing. The job then saves the better run.
 
-**Each change locks the player's row first.** So two requests at the same moment can't both be the fifth try, and nobody gets two saved runs. Do the same for every new change to `attempt`. Only `removeOld()` doesn't need it. It deletes single attempts of a race that ended a month ago, and nobody can answer for those anymore. It leaves open questions alone until `answerForTheAbsent()` has settled them.
+**Each change locks the player's row first.** So two requests at the same moment can't both be the fifth try, and nobody gets two saved runs in one division. Do the same for every new change to `attempt`. Only `removeOld()` doesn't need it. It deletes single attempts of a race that ended a month ago, and nobody can answer for those anymore. It leaves open questions alone until `answerForTheAbsent()` has settled them.
 
 **One run of the job settles at most 1,000 questions and deletes at most 1,000 attempts.** The rest waits for the next minute, because the emails leave only after that.
 
@@ -284,7 +286,7 @@ It comes in a later release. These parts are ready for it:
 | `lastRace` | The one that ended last, or null. Both are there, because a new race opens while the last bots of the old one still fly. |
 | `triesLeft` | How many [tries](#the-tries-of-a-day) the player has today, or null if no race is open |
 
-Each race has its `state`, `opensAt`, `closesAt`, the `brainKind` that it takes, and the player's `latest` attempt and `saved` run. The state is `open`, `last_flights` or `over`. **Only after `over` is a place in it final.** An attempt has its state and, once it has flown, the outcome, the HP, the gates and the word for the comparison. A finish also has its time.
+Each race has its `state`, `opensAt`, `closesAt`, the `brainKind` that it takes, and the player's `latest` attempt and `saved` run for that attempt’s division. Each attempt includes `division`. The `normal` and `advanced` lists each show up to ten saved runs with place, drone, time, gate count and HP. Until the race is over, failed runs on the same gate share a place and their ordering ignores distance. The state is `open`, `last_flights` or `over`. **Only after `over` is a place in it final.** An attempt has its state and, once it has flown, the outcome, the HP, the gates and the word for the comparison. A finish also has its time.
 
 - **`POST /api/challenge/choice` has one error for everything:** `nothing_to_choose`. So nobody learns anything about the attempt of someone else. If the answer was already given in another tab, look again.
 - **A player can send and choose ten times a minute,** both together, and look sixty times.

@@ -11,6 +11,17 @@ const least = (measure: Measure) => measures[measure].share ? .005 : .05
 
 const jets = (flight: Measured) => flight.up + flight.down + flight.left + flight.right
 const read: Record<Measure, (flight: Measured) => number | null> = {
+  impact: flight => flight.impact ?? null,
+  speed: flight => flight.speed ?? null,
+  launch: flight => flight.launch ?? null,
+  glide: flight => flight.glide ?? null,
+  turn: flight => flight.turn ?? null,
+  clean: flight => flight.clean ?? null,
+  fast: flight => flight.fast ?? null,
+  destroyed: flight => Number(flight.lost === 100),
+  still: flight => flight.still,
+  detour: flight => flight.detour,
+  bobs: flight => flight.bobs,
   finished: flight => Number(flight.finished),
   gates: flight => flight.gateCount ? flight.gates / flight.gateCount : null,
   far: flight => flight.progress,
@@ -63,7 +74,7 @@ export function compare({ before, after }: Pick<Changes, 'before' | 'after'>, me
   // A few caves can outweigh the many. Then the mean would tell the opposite, and nothing is clear.
   const sameWay = (is - was) * way > 0
   const result = { measure, before: was, after: is, way, agree, caves: pairs.length } as const
-  if (measure === 'finished' || measure === 'gates' && [...before, ...after].every(flight => flight.gateCount === 1)) {
+  if (measure === 'destroyed' || measure === 'finished' || measure === 'gates' && [...before, ...after].every(flight => flight.gateCount === 1)) {
     return { ...result, switched: { gained: more, lost: less }, clear: convincing(agree, more + less) }
   }
   if (measure === 'far' || measure === 'gates') {
@@ -91,8 +102,8 @@ export interface Told extends Placed {
 export function tell(changes: Changes, slots: Slots, fullHeight = false) {
   const told: Told[] = placed(slots).map(one => {
     const { trick } = one.face
-    const { measure, want } = one.face.gate && fullHeight ? { measure: 'gates' as const, want: 1 as const } : one.face
-    const change = compare(changes, measure)
+    const { measure, want } = one.face
+    const change = one.face.gate && fullHeight ? undefined : compare(changes, measure)
     return { ...one, change, kept: !!change?.clear && change.way === want, tricked: !!trick?.signs.every(sign => shows(changes, sign)) }
   })
   const finished = (flights: Measured[]) => flights.filter(flight => flight.finished).length

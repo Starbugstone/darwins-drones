@@ -265,8 +265,8 @@ it('omits the replacement notice on a fresh retry, during training and for incom
 })
 
 it.each([
-  ['en', 'Review plan seed', 'Review training budget', 'Fix reward values before starting'],
-  ['fr', 'Vérifier la graine du plan', 'Vérifier le budget d’entraînement', 'Corriger les récompenses avant de démarrer'],
+  ['en', 'Review plan seed', 'Review training budget', 'Choose a training card'],
+  ['fr', 'Vérifier la graine du plan', 'Vérifier le budget d’entraînement', 'Choisir une carte d’entraînement'],
 ] as const)('directs the player to the pending setup before rewards in %s', async (lang, seed, budget, rewards) => {
   const session = useSession()
   const disabled = /<button[^>]*data-testid="training-action"[^>]* disabled/

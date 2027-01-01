@@ -2,6 +2,7 @@
 
 namespace App\Entity;
 
+use App\Challenge\Division;
 use App\Challenge\Outcome;
 use App\Challenge\State;
 use App\Challenge\Verdict;
@@ -75,6 +76,7 @@ class Attempt
         #[ORM\Column(length: 20)] public readonly string $drone,
         /** Goes together with the recording. */
         #[ORM\Column(type: 'blob', length: self::MEDIUMBLOB, nullable: true)] public readonly mixed $brain,
+        #[ORM\Column(length: 10, options: ['default' => 'advanced'])] public readonly Division $division = Division::Advanced,
     ) {
         $this->id = Uuid::v4();
         $this->fingerprint = hash('sha256', "$drone\0$brain");

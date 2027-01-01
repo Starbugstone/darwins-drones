@@ -6,6 +6,7 @@ use App\Account\Garage;
 use App\Account\OwnData;
 use App\Account\Role;
 use App\Challenge\Attempts;
+use App\Challenge\Division;
 use App\Challenge\Outcome;
 use App\Challenge\Races;
 use App\Challenge\Refusal;
@@ -57,6 +58,38 @@ final class ChallengeTest extends TestCase
     {
         $this->entities->getConnection()->executeStatement('DELETE FROM race');
         $this->entities->getConnection()->executeStatement('DELETE FROM tries_of_a_day');
+    }
+
+    public function testDivisionsShareTriesButNeverReplaceOneAnother(): void
+    {
+        $now = self::at('2031-05-10 01:00');
+        $this->fly(self::finished(2042), answer: true);
+        $normal = $this->attempts->enter($this->player, 'motion 7', random_bytes(100), 'miso', $now, Division::Normal);
+        self::assertInstanceOf(Attempt::class, $normal);
+        $this->attempts->record($normal->id, self::failed(2, 1), self::FLIGHT, $now);
+        self::assertTrue($this->attempts->answer($this->player, $normal->id, true, $now));
+        $page = $this->view()->of($this->player, $now);
+        self::assertSame(3, $page['triesLeft']);
+        self::assertSame('normal', $page['race']['saved']['division']);
+        self::assertSame([['place' => 1, 'drone' => 'miso', 'time' => null, 'gates' => 2, 'hp' => 0]], $page['race']['normal']);
+        self::assertSame([['place' => 1, 'drone' => 'pip', 'time' => 2.04, 'gates' => 1, 'hp' => 100]], $page['race']['advanced']);
+        $this->fly(self::finished(1011), '2031-05-11');
+        $this->attempts->answerForTheAbsent(self::at('2031-06-02'));
+        $last = $this->view()->of($this->player, self::at('2031-06-02'))['lastRace'];
+        self::assertSame($page['race']['normal'], $last['normal']);
+        self::assertSame([1.01], array_column($last['advanced'], 'time'));
+    }
+
+    public function testFailedRunsShareAPlaceUntilTheRaceIsSettled(): void
+    {
+        $this->fly(self::failed(1, 5), '2031-05-10', drone: 'zip', answer: true);
+        $this->fly(self::failed(1, 15), '2031-05-11', player: $this->player(), answer: true);
+        $open = $this->view()->of($this->player, self::at('2031-05-12'))['race']['advanced'];
+        self::assertSame([1, 1], array_column($open, 'place'));
+        self::assertSame(['zip', 'pip'], array_column($open, 'drone'));
+        $last = $this->view()->of($this->player, self::at('2031-06-02'))['lastRace']['advanced'];
+        self::assertSame([1, 2], array_column($last, 'place'));
+        self::assertSame(['pip', 'zip'], array_column($last, 'drone'));
     }
 
     public function testFiveTriesADayAndFiveMoreFromMidnightOn(): void
@@ -388,7 +421,7 @@ final class ChallengeTest extends TestCase
 
     public function testThePlayerSeesBothRacesTheLastTryAndTheSavedRun(): void
     {
-        $empty = ['state' => 'open', 'opensAt' => '2031-05-01T00:00:00Z', 'closesAt' => '2031-06-01T00:00:00Z', 'brainKind' => 'motion 7', 'latest' => null, 'saved' => null];
+        $empty = ['state' => 'open', 'opensAt' => '2031-05-01T00:00:00Z', 'closesAt' => '2031-06-01T00:00:00Z', 'brainKind' => 'motion 7', 'latest' => null, 'saved' => null, 'normal' => [], 'advanced' => []];
         self::assertSame(['race' => $empty, 'lastRace' => null, 'triesLeft' => 5], $this->view()->of($this->player, self::at('2031-05-10')));
         self::assertSame(['race' => null, 'lastRace' => null, 'triesLeft' => null], $this->view()->of($this->player, self::at('2031-04-30')));
         $this->fly(new Result(Outcome::Finished, 82, [[8392, 100], [17992, 82]], ms: 26_109), '2031-05-10 01:02:03', answer: true);
@@ -398,9 +431,12 @@ final class ChallengeTest extends TestCase
         $page = $this->view()->of($this->player, self::at('2031-05-10 03:00:00'));
         [$saved, $latest] = array_map(static fn (string $id): string => Uuid::fromBinary($id)->toRfc4122(), $this->sent);
         self::assertSame(array_replace($empty, ['latest' => [
-            'id' => $latest, 'sentAt' => '2031-05-10T02:02:03Z', 'drone' => 'another', 'state' => 'not_saved', 'outcome' => 'destroyed', 'time' => null, 'hp' => 0, 'gates' => [], 'verdict' => 'worse',
+            'id' => $latest, 'sentAt' => '2031-05-10T02:02:03Z', 'drone' => 'another', 'division' => 'advanced', 'state' => 'not_saved', 'outcome' => 'destroyed', 'time' => null, 'hp' => 0, 'gates' => [], 'verdict' => 'worse',
         ], 'saved' => [
-            'id' => $saved, 'sentAt' => '2031-05-10T01:02:03Z', 'drone' => 'pip', 'state' => 'saved', 'outcome' => 'finished', 'time' => 26.1, 'hp' => 82, 'gates' => [['time' => 8.3, 'hp' => 100], ['time' => 17.9, 'hp' => 82]], 'verdict' => 'first',
+            'id' => $saved, 'sentAt' => '2031-05-10T01:02:03Z', 'drone' => 'pip', 'division' => 'advanced', 'state' => 'saved', 'outcome' => 'finished', 'time' => 26.1, 'hp' => 82, 'gates' => [['time' => 8.3, 'hp' => 100], ['time' => 17.9, 'hp' => 82]], 'verdict' => 'first',
+        ], 'advanced' => [
+            ['place' => 1, 'drone' => 'pip', 'time' => 0.0, 'gates' => 1, 'hp' => 100],
+            ['place' => 2, 'drone' => 'pip', 'time' => 26.1, 'gates' => 2, 'hp' => 82],
         ]]), $page['race']);
         self::assertSame(3, $page['triesLeft']);
         self::assertNull(Fields::misfit(json_decode(json_encode($page)), PlayerFields::SENT['api_challenge']));

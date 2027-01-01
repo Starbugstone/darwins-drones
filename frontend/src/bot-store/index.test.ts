@@ -25,7 +25,8 @@ function bot(): BotSave {
 it('lists recent metadata without loading checkpoints or exposing internal digests', async () => {
   const { db, transaction, createObjectStore } = storage()
   const clock = vi.spyOn(Date, 'now').mockReturnValue(100)
-  const saved = await saveBot(bot())
+  const saved = await saveBot({ ...bot(), training: 'normal' })
+  expect((await loadBot(saved.id))?.training).toBe('normal')
   clock.mockReturnValue(101)
   await seedLegacy(db, { ...bot(), id: 'b' })
   const list = await listBots()
@@ -127,7 +128,7 @@ it('binds the key, level, revision and progression to the bytes', async () => {
   const meta = db.bots.get('a')!
   const changes = [
     { id: 'b' }, { revision: 2 }, { seed: 43 }, { total: 2 }, { generation: 2 }, { done: true },
-    { history: [] }, { config: { ...meta.config, weights: { ...meta.config.weights, spin: 0 } } },
+    { history: [] }, { config: { ...meta.config, weights: { ...meta.config.weights, spin: 2 } } },
   ]
   for (const change of changes) {
     db.bots.set('a', { ...meta, ...change })

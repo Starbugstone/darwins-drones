@@ -5,8 +5,8 @@ import type { Lang } from '../types'
 defineProps<{ lang: Lang; nameless: boolean; pendingSetup?: 'seed' | 'budget'; invalidRewards?: boolean }>()
 const emit = defineEmits<{ name: []; setup: []; rewards: [] }>()
 const t = {
-  en: { name: 'Fix the bot’s name', setup: { seed: 'Review plan seed', budget: 'Review training budget' }, rewards: 'Fix reward values before starting' },
-  fr: { name: 'Corriger le nom du bot', setup: { seed: 'Vérifier la graine du plan', budget: 'Vérifier le budget d’entraînement' }, rewards: 'Corriger les récompenses avant de démarrer' },
+  en: { name: 'Fix the bot’s name', setup: { seed: 'Review plan seed', budget: 'Review training budget' }, rewards: 'Choose a training card' },
+  fr: { name: 'Corriger le nom du bot', setup: { seed: 'Vérifier la graine du plan', budget: 'Vérifier le budget d’entraînement' }, rewards: 'Choisir une carte d’entraînement' },
 }
 </script>
 

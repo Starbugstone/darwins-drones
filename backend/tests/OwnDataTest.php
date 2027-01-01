@@ -37,6 +37,7 @@ final class OwnDataTest extends EmailTestCase
         'attempt.player_id' => 'account.id',
         'attempt.sent_at' => 'attempts.sentAt',
         'attempt.drone' => 'attempts.drone',
+        'attempt.division' => 'attempts.division',
         'attempt.fingerprint' => 'attempts.fingerprint',
         'attempt.state' => 'attempts.state',
         'attempt.outcome' => 'attempts.outcome',
@@ -226,11 +227,11 @@ final class OwnDataTest extends EmailTestCase
         [$saved, $failed, $waiting, $refused, $crashed] = $export->data['attempts'];
         self::assertSame(self::BRAIN_BYTES, \strlen($brain = base64_decode($saved['brain'], true)));
         self::assertSame([
-            'raceOpensAt' => '2027-01-01T00:00:00Z', 'sentAt' => '2027-01-10T03:04:05Z', 'drone' => 'pip', 'brain' => base64_encode($brain), 'fingerprint' => hash('sha256', "pip\0$brain"), 'state' => 'saved',
+            'raceOpensAt' => '2027-01-01T00:00:00Z', 'sentAt' => '2027-01-10T03:04:05Z', 'drone' => 'pip', 'division' => 'advanced', 'brain' => base64_encode($brain), 'fingerprint' => hash('sha256', "pip\0$brain"), 'state' => 'saved',
             'outcome' => 'finished', 'time' => 26.1, 'hp' => 82, 'gates' => [['time' => 8.3, 'hp' => 100], ['time' => 17.9, 'hp' => 82]], 'verdict' => 'first',
         ], $saved);
         self::assertSame(['not_saved', null, 'destroyed', null, 0, [['time' => 0, 'hp' => 91]], 'worse'], [$failed['state'], $failed['brain'], $failed['outcome'], $failed['time'], $failed['hp'], $failed['gates'], $failed['verdict']]);
-        self::assertSame(['raceOpensAt', 'sentAt', 'drone', 'fingerprint', 'state'], array_keys($waiting));
+        self::assertSame(['raceOpensAt', 'sentAt', 'drone', 'division', 'fingerprint', 'state'], array_keys($waiting));
         self::assertSame(['could_not_fly', null, 'crashed', null], [$refused['state'], $refused['brain'], $crashed['state'], $crashed['brain']]);
         self::assertStringNotContainsString('7654321', $export->body);
 

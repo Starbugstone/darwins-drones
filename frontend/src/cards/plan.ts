@@ -1,53 +1,67 @@
-import { displayMultiplier, effect, multiplier, presets, applyPreset, rewards, terms, usual, valueOf, withValues, type Reward } from '../setup/config'
+import { displayMultiplier, presets, applyPreset, rewards, terms, usual, valueOf, withValues, type Reward } from '../setup/config'
 import { extraPoints, flightSeconds, spread } from '../setup/extras'
 import type { Config, Lang } from '../types'
 import { cards, inLang, pulls, sliders, type Card, type Face, type Text } from './list'
 
-export const slotCount = 5
+export const slotCount = 2
 export type Slots = readonly (string | null)[]
-export const noCards: Slots = Array.from({ length: slotCount }, () => null)
+export const noCards: Slots = [null, null]
 
-export interface Placed { ref: string; card: Card; face: Face; light: boolean }
-export const cardRef = (id: string, light: boolean) => light ? id + ':light' : id
+export interface Placed { ref: string; card: Card; face: Face; reversed: boolean; divisor: number }
+export const cardRef = (id: string, reversed = false, divisor = 1) =>
+  id + (reversed ? ':flip' : '') + (divisor > 1 ? ':' + divisor : '')
+
 const known = new Map<string, Placed>()
 for (const card of cards) {
-  // Light halves the extra incentive, rounded to the nearest supported tenth.
-  const moves = Object.fromEntries(Object.entries(card.face.moves).map(([key, step]) => [key, Math.round(step * 5) / 10]))
-  for (const light of [false, true]) {
-    const ref = cardRef(card.id, light)
-    known.set(ref, { ref, card, light, face: light ? { ...card.face, moves } : card.face })
+  for (const reversed of [false, true]) for (const divisor of [1, 2, 3]) {
+    const ref = cardRef(card.id, reversed, divisor)
+    const moves = Object.fromEntries(Object.entries(card.face.moves).map(([key, step]) => [key, (reversed ? -step : step) / divisor]))
+    const face: Face = reversed ? {
+      ...card.face, moves, short: card.reverse, say: card.reverse, pays: card.reverse, learn: card.reverse,
+      you: card.reverse, want: card.face.want === 1 ? -1 : 1, trick: undefined,
+    } : { ...card.face, moves }
+    known.set(ref, { ref, card, reversed, divisor, face })
   }
 }
 export const place = (ref: string | null | undefined) => ref ? known.get(ref) : undefined
 export const placed = (slots: Slots) => slots.flatMap(ref => place(ref) ?? [])
+export const balanceOf = (slots: Slots) => (place(slots[0])?.divisor ?? 1) - (place(slots[1])?.divisor ?? 1)
 
-const tenth = (value: number) => Math.round(value * 10) / 10 || 0
-
-/** What the cards alone make of a reward. The steps of all cards add up. */
-export function made(key: Reward, slots: Slots) {
-  const { min, max } = multiplier(key)
-  return tenth(Math.min(max, Math.max(min, placed(slots).reduce((sum, { face }) => sum + (face.moves[key] ?? 0), usual(key)))))
-}
-
+// At most one card is attenuated. A lone card always has its full value.
 function clean(slots: Slots): Slots {
-  const seen = new Set<string>()
-  return noCards.map((_, i) => {
-    const one = place(slots[i])
-    if (!one || seen.has(one.card.id)) return null
-    seen.add(one.card.id)
-    return one.ref
-  })
+  const first = place(slots[0]), second = place(slots[1])
+  const pair = first && second && first.card.id !== second.card.id
+  const ref = (one: Placed) => cardRef(one.card.id, one.reversed, pair && Math.min(first.divisor, second.divisor) === 1 ? one.divisor : 1)
+  return [first ? ref(first) : null, second && (!first || pair) ? ref(second) : null]
 }
 
-/** Old mixed plans and retired cards keep their exact saved score as manual tuning. */
+export function made(key: Reward, slots: Slots) {
+  return placed(clean(slots)).reduce((sum, { face }) => sum + (face.moves[key] ?? 0), 0)
+}
+
+/** Rebuild the score, including zeros, before it reaches the worker. */
+export function deal(config: Config, requested: Slots): Config {
+  const slots = clean(requested)
+  const { extras: _, ...base } = config
+  return withValues({ ...base, preset: 'balanced', cards: [...slots], weights: { ...base.weights, spin: 0 } },
+    Object.fromEntries(rewards.map(key => [key, made(key, slots)])))
+}
+
+/** Historical free tuning remains readable. It never becomes a new card plan implicitly. */
 export function manual(config: Config) {
-  const slots = Array.isArray(config.cards) ? clean(config.cards) : noCards
-  return config.cards?.length === 0 || !!config.extras?.miss ||
+  if (!Array.isArray(config.cards) || config.cards.length !== slotCount || config.weights.spin !== 0) return true
+  const slots = clean(config.cards)
+  return slots.some((ref, i) => ref !== config.cards![i]) ||
+    Object.keys(config.extras ?? {}).some(key => !rewards.includes(key as Reward)) ||
     rewards.some(key => valueOf(config, key) !== made(key, slots))
 }
 
 export function cardsOf(config: Config): Slots {
-  return !manual(config) && Array.isArray(config.cards) ? clean(config.cards) : noCards
+  return manual(config) ? noCards : clean(config.cards!)
+}
+
+export function playable(config: Config) {
+  return placed(cardsOf(config)).some(one => !one.face.gate || config.style !== 'starter')
 }
 
 export function ownRewards(config: Config): Reward[] {
@@ -60,16 +74,8 @@ function named(config: Config): Config {
   return { ...config, preset }
 }
 
-// Start each deal from the usual score. No previous weight, including a retired extra, can override a card.
-export function deal(config: Config, requested: Slots): Config {
-  const slots = clean(requested)
-  const values = Object.fromEntries(rewards.map(key => [key, made(key, slots)]))
-  const { extras: _, ...base } = config
-  return named(withValues({ ...base, cards: [...slots] }, values))
-}
-
 export function setReward(config: Config, key: Reward, value: number): Config {
-  const base = manual(config) ? config : deal(config, noCards)
+  const base = manual(config) ? config : applyPreset(deal(config, noCards), 'balanced')
   return named({ ...withValues(base, { [key]: value }), cards: [] })
 }
 
@@ -79,12 +85,13 @@ export function giveBack(config: Config, keys: readonly Reward[]): Config {
 
 /** The card among these that pulls apart from this one, and why. */
 export function pullOf(ref: string, slots: Slots): { other: Placed; why: Text } | undefined {
+  if (place(ref)?.reversed) return
   const id = place(ref)?.card.id
   for (const [a, b, why] of pulls) {
     const target = a === id ? b : b === id ? a : undefined
     if (!target) continue
     const other = placed(slots).find(one => one.card.id === target)
-    if (other) return { other, why }
+    if (other && !other.reversed) return { other, why }
   }
 }
 export function pullIn(slots: Slots) {
@@ -112,19 +119,6 @@ export function points(key: Reward, value: number, lang: Lang, route: Config['ro
 }
 export const times = (value: number, lang: Lang) => (value < 0 ? '−' : '') + '×' + displayMultiplier(Math.abs(value), lang)
 
-export const cardName = ({ card, light }: Placed, lang: Lang) =>
-  inLang(card.name, lang) + (light ? lang === 'fr' ? ' (léger)' : ' (light)' : '')
-
-/** Whether the costs of one flight can add up to more than the whole way and the finish earn. Trained bots that got such costs
- * on six screens crashed earlier. The card combinations stay below it. */
-export function costly(config: Config) {
-  const costs = rewards.reduce((sum, key) => {
-    const value = valueOf(config, key), extra = isExtra(key) ? extraPoints[key] : undefined
-    if (effect(key, value) !== 'penalty') return sum
-    if (key === 'damage') return sum + 100 * Math.abs(value * sliders.damage.points!)
-    if (key === 'loss') return sum + Math.abs(value * sliders.loss.points!)
-    if (key === 'time') return sum + Math.abs(value * sliders.time.points!) * flightSeconds(config.route)
-    return extra ? sum + Math.abs(value * (extra.limit ?? extra.points)) : sum
-  }, 0)
-  return costs > (['progress', 'finish'] as const).reduce((sum, key) => sum + Math.max(1, config.weights[key]) * sliders[key].points!, 0)
-}
+export const cardName = ({ card, reversed, divisor }: Placed, lang: Lang) =>
+  inLang(card.name, lang) + (reversed ? lang === 'fr' ? ' (inversée)' : ' (reversed)' : '') +
+  (divisor === 2 ? ' ½' : divisor === 3 ? ' ⅓' : '')

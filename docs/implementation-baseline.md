@@ -16,7 +16,7 @@ The [training guides](training/README.md) describe the local game. The sections 
 | Vertical cave | **Vertical caves** use [generator v5](training/architecture.md#caves-made-of-rooms). Two to six rooms climb, fall, and turn back on themselves. Each length adds [one new kind of room](training/levels.md#climb-through-vertical-caves). All of them are easy rooms. |
 | Jets | Pip has [four jets](training/pip-reactions.md#read-the-four-jets) that push her up, down, left, and right on the screen, each with its own power. She doesn't turn. She flies as if in space: nothing pulls her down and nothing slows her. Pip keeps motion v7. [Miso, Zip and Luma](project-brief.md#launch-roster) use motion v8 with the same controls and different handling. |
 | Course choices | The [planner](training/levels.md) offers five paths per custom section. Each bot starts with two screens and gains one more for every five completed lifetime generations, up to six. These local practice settings can change independently of the championship rules. |
-| Rewards | All caves use rewards v6, which no longer score rotation. On generators v4 and v5, the [200 base points](training/evolution.md#how-a-cave-contributes-to-the-score) are split equally among intermediate checkpoints. Each first passage in order earns its share, even if the flight later fails. The game sums whole passes across the three training caves before dividing by the total available checkpoints. The engine can also score [twelve habits of flight](training/evolution.md#rewards-for-how-she-flies), marked as rewards v7. Players can choose up to five [training cards](training/evolution.md#what-a-card-changes) or fine-tune the seven usual rewards and eleven flight habits by hand. |
+| Rewards | [Two cards](training/evolution.md#what-a-card-changes) set at most two nonzero terms. Advanced weights are disabled. Rewards v6 support the original terms, v7 adds twelve habits and v8 adds seven. Checkpoint credit is shared equally across the route. Older plans stay readable. |
 | Workload and saves | One worker runs training, even with no visible bots. The browser stores [the guest bot’s checkpoint](training/bot-memory.md) locally. Private saves are in the [account test build](../frontend/verification/accounts/README.md). The [server can take ranked submissions](../backend/README.md#the-monthly-challenge), but it's closed and the game has no page for them. |
 | Reactions and sound | A portrait of the watched pilot shows [her expression, HP, and latest event](training/pip-reactions.md). **Group** marks events as rewards or penalties. **Compare** is unscored. One sound setting covers flights and the Workshop. It's on for a new player and remembers one who turns it off. Sound has five volumes. Each body has its own voice in the Workshop and in flight. |
 | Guest bots | A guest trains [one bot for each browser profile and address](training/bot-memory.md#one-bot-without-an-account). Older bots stay on the device, unchanged and inactive. If the browser allows no saves, the bot lasts as long as the tab. If the saves may exist but can't be opened, the game [asks before it plays without them](training/bot-memory.md#play-without-saving). Guest play uploads no saves. |
@@ -94,17 +94,7 @@ Use Float32 values. Feed the 32 inputs through a 24-unit dense layer, a gated re
 
 Retain at least one elite and introduce at least one fresh pilot at the smallest population. Benchmark the mutation schedule and record the rounding policy. Aggregate results only after every pilot has finished its assigned trials.
 
-| Balanced preset | Terms |
-| --- | --- |
-| Very strong reward | Completing the course |
-| Strong reward | New maximum valid progress and first passage through each ordered checkpoint |
-| Positive reward | Health remaining at finish |
-| Small penalty | Elapsed time. Excessive rotation too, until 30 December 2026. |
-| Moderate penalty | Damage received |
-| Penalty | Destruction |
-| Disabled by default | Survival time, smooth controls, altitude maintenance, and flying close to obstacles |
-
-Support basic and advanced editing, signed weights, sliders, numeric fields, thresholds, reward curves, reset, duplication, and saved presets. Display contributions and flag contradictory incentives. Tune numeric coefficients with tests for hovering, backtracking, wall sliding, and repeated checkpoint crossings. Preset sharing and progressive curricula are later features.
+The first plan shows Explorer in one of two slots. Cards set all training rewards from a zero base. A player can reverse either card and adjust the balance. Manual editing is disabled. Prior plans, including the balanced preset, remain readable for historical results.
 
 ## Workload and recovery
 
@@ -133,7 +123,7 @@ Plan a monorepo with frontend, backend, engine, assets, docs, and infrastructure
 
 ## Accounts and access
 
-**30 December 2026.** Guest play is the demo. A guest trains one bot for each browser profile and origin, with starter looks only. The browser saves it when storage is available. Guests can adjust training reward weights. They can't enter the championship or earn account rewards. The [guest policy](project-brief.md#guest-play-and-free-accounts-approved-backlog) also covers older saves and imports. The server has accounts since 31 December 2026. Public registration stays closed. The [separate test build](../frontend/verification/accounts/README.md) offers the account pages and five private slots. Rewards aren't built. The game now limits a guest to one active bot. See [what exists and what is planned](project-brief.md#what-exists-and-what-is-planned).
+**30 December 2026.** Guest play is the demo. A guest trains one bot for each browser profile and origin, with starter looks only. The browser saves it when storage is available. Guests can flip and balance training cards. They can't enter the championship or earn account rewards. The [guest policy](project-brief.md#guest-play-and-free-accounts-approved-backlog) also covers older saves and imports. The server has accounts since 31 December 2026. Public registration stays closed. The [separate test build](../frontend/verification/accounts/README.md) offers the account pages and five private slots. Rewards aren't built. The game now limits a guest to one active bot. See [what exists and what is planned](project-brief.md#what-exists-and-what-is-planned).
 
 Only the server can grant a reward, from a flight it ran and verified itself. The Blue striped scarf waits for a flight milestone, which isn't defined yet. Championship cosmetics are separate. They need verified official results and a month's final standings. Neither exists today, so no reward can be granted. Backups, restores, sign-ins, and client state never count. If the server can't confirm a claim, deny it. The [reward rules](project-brief.md#what-can-unlock-a-reward) record the decision.
 

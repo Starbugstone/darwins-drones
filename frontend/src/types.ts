@@ -16,11 +16,12 @@ export interface Weights {
   loss: number
 }
 
-/** Twelve more rewards, for how Pip flies. A missing one is 0 and changes nothing. */
+/** Extra rewards, for how Pip flies. A missing one is 0 and changes nothing. */
 export type Extra =
   | 'miss' | 'centre' | 'near' | 'idle' | 'detour'
   | 'up' | 'down' | 'left' | 'right'
   | 'jumpy' | 'height' | 'dance'
+  | 'impact' | 'speed' | 'launch' | 'glide' | 'turn' | 'clean' | 'fast'
 
 /** Absolute x positions along the solid outline, with start < tip < end. */
 export interface Hazard {
@@ -73,7 +74,7 @@ export interface Config {
   weights: Weights
   /** Only the values that aren't 0, from -3 to 3. Left out if there are none. */
   extras?: Partial<Record<Extra, number>>
-  /** Five optional card slots. An empty array selects manual weights. Older plans may have three slots or none. */
+  /** Two card slots. Older saves can have manual weights, three or five slots. */
   cards?: (string | null)[]
 }
 
@@ -87,9 +88,10 @@ export function defaultConfig(): Config {
     style: 'chamber',
     route: { version: 4, seed: crypto.getRandomValues(new Uint32Array(1))[0] || 1, screens: 2 },
     preset: 'balanced',
+    cards: ['far', null],
     weights: {
-      finish: 1, progress: 1, checkpoint: 1, health: 1,
-      time: 1, damage: 1, spin: 1, loss: 1,
+      finish: 0, progress: .3, checkpoint: 0, health: 0,
+      time: 0, damage: 0, spin: 0, loss: 0,
     },
   }
 }
@@ -262,6 +264,13 @@ export interface Measured {
    * In a cave made of rooms, the free space around her decides which half it is. */
   high: number | null
   bobs: number
+  impact?: number
+  speed?: number
+  launch?: number
+  glide?: number
+  turn?: number
+  clean?: number
+  fast?: number
 }
 
 /** The bot from before this training and the bot after it, in the same 16 fresh caves.

@@ -342,6 +342,22 @@ For example, three six-screen caves have 15 checkpoints in total. With
 the default multiplier, both `[4, 1, 1]` and `[1, 1, 4]` passes earn
 `(6 / 15) × 200 = 80` points. Cave order cannot break a tie on this term.
 
+### Extra rewards, v8
+
+Seven additional multipliers measure a fraction from zero to one. Each is worth 150 points at full scale, with a negative sign for `impact` and `turn`. The latter sums one minus the cosine of each heading change, capped at four before dividing by four. A right angle adds one. Velocity samples close to rest are ignored for turns.
+
+| Key | Fraction |
+| --- | --- |
+| `impact` | Largest HP loss on one tick divided by 100 |
+| `speed` | Mean speed at decisions divided by top speed |
+| `launch` | Fraction of the clock left at the first gate, zero if missed |
+| `glide` | Mean normalised speed weighted by unused jet power |
+| `turn` | Accumulated changes of heading as described above |
+| `clean` | Sections completed without damage divided by all sections |
+| `fast` | Sum of normalised speeds at passed checkpoints divided by all checkpoints |
+
+The optional `technique` array carries these multipliers as seven exact bit patterns in this order. A nonzero value requires v8. The original arrays and the PIPS v5 container stay intact.
+
 ### Extra rewards, v7
 
 A plan can also score how Pip flies. [`habits.rs`](src/game/habits.rs) follows
@@ -567,9 +583,9 @@ a known [flight body](#flight-bodies) other than Pip. Older games reject
 these rules. Resume keeps the original body. `continue_on` rejects a plan
 whose body differs from the saved one, even when both use motion 8.
 Omitting `chassis` still means Pip. A different body needs a new population.
-A plan with [extra rewards](#extra-rewards-v7) or a
+A plan with [new measurements](#extra-rewards-v8) writes rewards 8. Otherwise a plan with [extra rewards](#extra-rewards-v7) or a
 `time` multiplier above 3 writes rewards 7, every other plan rewards 6. The
-brains are the same, so a bot can change between the two with each new plan. A
+brains are the same, so a bot can change rewards with each new plan. A
 game from before rewards 7 refuses such a save instead of dropping a part of
 its plan. The saved plan also determines the
 generator: 3 for a single room without `route`, 4 for a scrolling cave with a

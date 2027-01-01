@@ -9,7 +9,7 @@ const warnings = (weights: Weights) => check({ weights })
 
 describe('training setup', () => {
   it('keeps new levels blocked until the typed seed is applied or reverted', async () => {
-    const config = ref(defaultConfig())
+    const config = ref(legacyPlan())
     config.value.route!.seed = 28
     const editor = useSetupDrafts(config)
     expect(editor.seedText.value).toBe('28')
@@ -31,7 +31,7 @@ describe('training setup', () => {
   })
 
   it('commits only the final population before the visible count is clamped', () => {
-    const config = ref(defaultConfig())
+    const config = ref(legacyPlan())
     const editor = useSetupDrafts(config)
     let visible = 64
     function type(raw: string, commit: boolean) {
@@ -53,7 +53,7 @@ describe('training setup', () => {
   })
 
   it('retains invalid budgets and clears both drafts on recovery even for an unchanged seed', () => {
-    const config = ref(defaultConfig())
+    const config = ref(legacyPlan())
     const editor = useSetupDrafts(config)
     for (const key of ['population', 'generations'] as const) {
       const { min, max } = budgets[key]
@@ -74,7 +74,7 @@ describe('training setup', () => {
   })
 
   it('starts on the usual rewards and leaves other choices intact with each goal of earlier games', () => {
-    const initial = defaultConfig()
+    const initial = legacyPlan()
     expect(initial.population).toBe(256)
     expect(initial.generations).toBe(10)
     expect(initial.preset).toBe('balanced')
@@ -94,14 +94,14 @@ describe('training setup', () => {
 
   // The cards took their place. A saved plan can still hold them, and they name the closest one for a game without cards.
   it('keeps the values that the goals of earlier games had', () => {
-    const { weights } = defaultConfig()
-    expect(presets.map(preset => applyPreset(defaultConfig(), preset).weights)).toEqual([
+    const { weights } = legacyPlan()
+    expect(presets.map(preset => applyPreset(legacyPlan(), preset).weights)).toEqual([
       weights, { ...weights, progress: 1.5, time: 2 }, { ...weights, health: 2, damage: 2, loss: 1.5 }, { ...weights, checkpoint: 2 },
     ])
   })
 
   it('leaves no trace of a reward for how she flies while it is off', () => {
-    const config = defaultConfig()
+    const config = legacyPlan()
     expect(config).not.toHaveProperty('extras')
     for (const key of extras) {
       expect([usual(key), valueOf(config, key)]).toEqual([0, 0])
@@ -126,7 +126,7 @@ describe('training setup', () => {
   // Pip stopped turning with her four jets, so nothing can set this weight any more. Older plans still hold it.
   it('leaves the old rotation weight alone without a warning or a change by the player', () => {
     expect(terms).not.toContain('spin')
-    const old = defaultConfig()
+    const old = legacyPlan()
     old.weights.spin = 2
     expect(ownRewards(old)).toEqual([])
     expect(warnings(old.weights)).toEqual([])
@@ -154,7 +154,7 @@ describe('training setup', () => {
 
   it('describes the actual direction of signed rewards', () => {
     for (const key of rewards) {
-      const positive = ['finish', 'progress', 'checkpoint', 'health', 'centre', 'up', 'down', 'left', 'right', 'height', 'dance'].includes(key)
+      const positive = ['finish', 'progress', 'checkpoint', 'health', 'centre', 'up', 'down', 'left', 'right', 'height', 'dance', 'speed', 'launch', 'glide', 'clean', 'fast'].includes(key)
       expect(effect(key, 1)).toBe(positive ? 'reward' : 'penalty')
       // The lower half pays too.
       expect(effect(key, -1)).toBe(positive && key !== 'height' ? 'penalty' : 'reward')
@@ -167,7 +167,7 @@ describe('training setup', () => {
     ['finish', 'checkpoint'],
     ['progress', 'checkpoint'],
   ] as const)('checks both signs for %s and %s with the third route term off', (first, second) => {
-    const idle = { ...defaultConfig().weights, finish: 0, progress: 0, checkpoint: 0 }
+    const idle = { ...legacyPlan().weights, finish: 0, progress: 0, checkpoint: 0 }
     expect(warnings(idle)).toEqual([])
     for (const sign of [1, -1]) {
       expect(warnings({ ...idle, [first]: sign, [second]: -sign })).toEqual(['route'])
@@ -178,7 +178,7 @@ describe('training setup', () => {
   })
 
   it('flags conflicting incentives, waiting and a disabled score', () => {
-    const { weights } = defaultConfig()
+    const { weights } = legacyPlan()
     expect(warnings({ ...weights, finish: -1, progress: -1, checkpoint: -1 })).toEqual([])
     expect(warnings({ ...weights, finish: 0, checkpoint: -1, loss: -1, time: -1 })).toEqual(['route', 'survival', 'delay'])
     expect(warnings({ ...weights, finish: -1, loss: -1, time: -1 })).toEqual(['route', 'survival', 'delay'])
@@ -189,3 +189,7 @@ describe('training setup', () => {
     expect(check({ weights, extras: { dance: 1 } })).toEqual([])
   })
 })
+
+function legacyPlan(): ReturnType<typeof defaultConfig> {
+  return { ...applyPreset(defaultConfig(), 'balanced'), cards: [] as (string | null)[] }
+}

@@ -15,6 +15,8 @@ export interface BotMeta {
   updated: number
   total: number
   config: Config
+  /** A local label for the whole population. Never proof for an official race. */
+  training?: 'normal' | 'advanced'
   seed: number
   generation: number
   done: boolean
@@ -87,7 +89,7 @@ export async function saveBot(bot: BotSave): Promise<BotSave> {
   const history = bot.history.map(compactHistory)
   const meta: BotMeta = structuredClone({
     id, name, look, revision: revision + 1, updated: Date.now(), total, config, seed, generation, done,
-    size: bot.bytes.byteLength, history,
+    size: bot.bytes.byteLength, history, ...(bot.training ? { training: bot.training } : {}),
   })
   const worker = withoutWorker ? undefined : saveInWorker(meta, bot.bytes)
   if (worker && await worker && (shared ||= await found(meta))) return { ...meta, bytes: bot.bytes }

@@ -7,6 +7,7 @@ import { botName, compact, createMemory, newBotId, nextPlan, plainConfig, screen
 import { namedLook, sameAppearance, trainedLook } from './bot-ui/look'
 import { bodyOf, robots, type Chassis } from './bot-ui/chassis'
 import { newSeed, normalizePlan } from './setup/course'
+import { playable } from './cards/plan'
 import { createBrainSource } from './brain-data/source'
 import type { Look } from './guest'
 
@@ -265,6 +266,8 @@ export const useSession = defineStore('session', () => {
     const recovery = mode === 'resume' ? prior : undefined
     if (mode === 'resume' && (!recovery || recovery.done)) return
 
+    if (!playable(recovery?.config ?? settings)) return
+    const training = prior && (prior.training !== 'normal' || !playable(prior.config)) ? 'advanced' : 'normal'
     const token = ++revision
     try {
       const id = prior?.id ?? library.draft()?.id ?? newBotId()
@@ -305,7 +308,7 @@ export const useSession = defineStore('session', () => {
           rememberSummary(update)
           if (!same) brain.record(bytes, update.comparison ?? (examined ? snapshot.value?.comparison : undefined))
           library.write({
-            id, name: label, look: look.value, bytes: same ?? bytes, seed: levelSeed, config: plan.value,
+            id, training, name: label, look: look.value, bytes: same ?? bytes, seed: levelSeed, config: plan.value,
             generation: update.generation, total: origin.value + update.generation,
             done: update.done, history: history.value, size: bytes.byteLength,
             revision: memory.value.selected?.revision ?? 0, updated: Date.now(),

@@ -63,9 +63,9 @@ it('calls something a trick only when every sign of it was measured', () => {
   for (const { face: { trick } } of cards) if (trick) expect(trick.signs.length).toBeGreaterThan(1)
 })
 
-it('uses gate passes on First flight, where there is no centre to aim for', () => {
+it('does not credit Bullseye for a gate with no centre', () => {
   const changes = caves(16, { gates: 2, middle: null })
-  expect(tell(changes, ['aim'], true).cards[0]).toMatchObject({ kept: true, change: { measure: 'gates' } })
+  expect(tell(changes, ['aim'], true).cards[0].change).toBeUndefined()
   expect(tell(changes, ['aim']).cards[0].change).toBeUndefined()
 })
 
@@ -88,7 +88,7 @@ it.each([5, 8, 11, 12, 16])('recognises the ceiling when both pilots finish %i c
     f.finished = i < common
     f.progress = f.finished ? 1 : .25
   })
-  const [flag, aim, far] = tell(runs, ['flag', 'aim', 'far'], true).cards
+  const [flag, aim, far] = tell(runs, ['flag', 'gates', 'far'], true).cards
   for (const one of [flag, aim, far]) expect(one.kept).toBe(common <= 11)
   expect(far.change?.atLimit).toBe(common)
   for (const f of [...runs.before, ...runs.after]) { f.gateCount = 3; f.gates = f.finished ? 3 : 1 }
@@ -110,4 +110,15 @@ it('gives credit for getting further even when reaching the flag costs HP', () =
   const runs = caves(16, { progress: 1, lost: 15, finished: true })
   runs.before.forEach(f => { f.progress = .1; f.lost = 0 })
   expect(tell(runs, ['far']).cards[0]).toMatchObject({ kept: true, tricked: false })
+})
+
+it('judges both faces by their measured direction, including the seven new habits', () => {
+  for (const id of ['impact', 'turn', 'clean', 'glide', 'speed', 'launch', 'fast'] as const) {
+    const changes = caves(16, { [id]: .8 })
+    expect(tell(changes, [id]).cards[0].change).toBeUndefined()
+    for (const flight of changes.before) flight[id] = .2
+    const positive = id !== 'impact' && id !== 'turn'
+    expect(tell(changes, [id]).cards[0].kept).toBe(positive)
+    expect(tell(changes, [id + ':flip:3']).cards[0].kept).toBe(!positive)
+  }
 })

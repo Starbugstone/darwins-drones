@@ -8,16 +8,16 @@ import CardArt from './CardArt.vue'
 import PartIcon from './PartIcon.vue'
 import { useDrag } from './drag'
 import { cards, cardsIn, groups, inLang, partNames, parts, type Card, type Part } from './list'
-import { cardName, manual, slotCount, place, pullIn, pullOf, type Slots } from './plan'
+import { balanceOf, cardName, slotCount, place, pullIn, pullOf, type Slots } from './plan'
 import { useTable, type Spot } from './table'
 import { words } from './words'
 
 /** The slots and the hand. It has two roots, one for each side of the page. */
 const props = defineProps<{
-  canRestoreTuning: boolean; config: Config; lang: Lang; look: Look; wide: boolean; reduced: boolean
+  config: Config; lang: Lang; look: Look; wide: boolean; reduced: boolean
   pip: { say: (text: string) => void; react: (act: ActName) => void; watchOut: (x: number, y: number) => void; touch: () => void; chime: () => void }
 }>()
-const emit = defineEmits<{ restoreTuning: []; deal: [slots: Slots]; ask: [card: string] }>()
+const emit = defineEmits<{ deal: [slots: Slots]; ask: [card: string] }>()
 const t = computed(() => words[props.lang])
 const slotsRoot = ref<HTMLElement>(), hand = ref<HTMLElement>()
 const page = () => slotsRoot.value?.closest<HTMLElement>('.card-page') ?? undefined
@@ -82,10 +82,10 @@ function slotLabel(ref: string | null, i: number) {
   const one = place(ref)
   if (!one) return t.value.slot(i) + ', ' + (lit(i) ? t.value.put : t.value.free)
   const other = pullOf(one.ref, slots.value)
-  return t.value.slot(i) + (props.lang === 'fr' ? '\u00a0: ' : ': ') + inLang(one.card.name, props.lang) + ', ' + (one.light ? t.value.light : t.value.strong) +
+  return t.value.slot(i) + (props.lang === 'fr' ? '\u00a0: ' : ': ') + cardName(one, props.lang) +
     (other ? '. ' + t.value.pullShort(inLang(other.other.card.name, props.lang)) : '') + (lit(i) ? '. ' + t.value.swap : '')
 }
-const facing = (card: Card) => place(card.id)!
+const facing = (card: Card) => place(slots.value[table.slotOf(card.id)] ?? card.id)!
 
 /* The part of the hand in view, for the tabs. */
 const shown = ref<Part>('flight')
@@ -185,7 +185,7 @@ defineExpose({ table })
           <button type="button" class="face" :aria-label="slotLabel(one, i)" :aria-pressed="picked?.from === i" @click="table.tapSlot(i, byKey($event))">
             <CardArt :of="place(one)!" :look /><b>{{ inLang(place(one)!.card.name, lang) }}</b>
             <b class="brief">{{ inLang(place(one)!.card.compact, lang) }}</b>
-            <span v-if="!lit(i)" class="strength">{{ place(one)!.light ? t.light : t.strong }}</span>
+            <span v-if="!lit(i)" class="strength">{{ place(one)!.reversed ? t.flipped : t.normalFace }}</span>
             <em v-if="lit(i)">{{ i + 1 }}</em>
           </button>
           <button type="button" class="ask" :data-ask="place(one)!.card.id" :aria-label="t.ask(inLang(place(one)!.card.name, lang))" @click="emit('ask', place(one)!.card.id)">?</button>
@@ -193,13 +193,19 @@ defineExpose({ table })
         </template>
       </li>
     </ol>
+    <label v-if="slots.every(Boolean)" class="balance">
+      <span>{{ t.balance }}</span>
+      <input type="range" min="-2" max="2" step="1" :value="balanceOf(slots)" :aria-valuetext="table.ratio.value"
+        @input="table.balance(Number(($event.target as HTMLInputElement).value))">
+      <output>{{ table.ratio.value }}</output>
+    </label>
     <div class="status" data-testid="cards-status">
       <template v-if="picked">
         <span v-if="heldPull" class="amber"><Icon name="apart" />{{ t.pullShort(inLang(heldPull.other.card.name, lang)) }}.</span>
         <span v-else-if="picked.from === undefined">{{ t.now }}</span>
         <template v-else>
-          <button v-for="light in [true, false]" :key="String(light)" type="button" class="link power" :aria-pressed="place(picked.ref)!.light === light"
-            @click="table.strength(picked.from!, light)">{{ light ? t.light : t.strong }}</button>
+          <button type="button" class="link power" data-testid="flip" :aria-pressed="place(picked.ref)!.reversed"
+            @click="table.flip(picked.from!)">{{ place(picked.ref)!.reversed ? t.restore : t.flip }}</button>
         </template>
         <button v-if="picked.from === undefined" type="button" class="link" @click="table.cancel(true)">{{ t.cancel }}</button>
         <button v-else type="button" class="link" @click="table.takeOut(picked.from, 'card')">{{ t.take }}</button>
@@ -210,8 +216,7 @@ defineExpose({ table })
         <span v-else>{{ t.adjust }}</span>
         <button type="button" class="link" data-testid="clear-cards" @click="table.clear">{{ t.clearCards }}</button>
       </template>
-      <span v-else-if="!canRestoreTuning">{{ manual(config) ? t.switchHint : t.guide }}</span>
-      <button v-if="canRestoreTuning && !picked && target === undefined" type="button" class="link" data-testid="restore-tuning" @click="emit('restoreTuning')">{{ t.restoreTuning }}</button>
+      <span v-else>{{ t.guide }}</span>
     </div>
     <p class="unseen" role="status" aria-live="polite" data-testid="cards-news">{{ news }}</p>
   </section>
@@ -231,7 +236,7 @@ defineExpose({ table })
             @focusin="current = card.id">
             <button type="button" class="face" :tabindex="current === card.id ? 0 : -1" :aria-pressed="picked?.from === undefined && picked?.ref === card.id"
               :aria-describedby="table.slotOf(card.id) < 0 ? 'card-how' : undefined" @click="table.tapCard(card, byKey($event))">
-              <CardArt :of="facing(card)" :look /><b>{{ inLang(card.name, lang) }}</b><small>{{ card.face.gate && config.style === 'starter' ? t.gatesOnly : inLang(card.face.short, lang) }}</small>
+              <CardArt :of="facing(card)" :look /><b>{{ inLang(card.name, lang) }}</b><small>{{ card.face.gate && config.style === 'starter' ? t.gatesOnly : inLang(facing(card).face.short, lang) }}</small>
               <span v-if="table.slotOf(card.id) >= 0" class="out"><Icon name="check" /><span class="unseen">{{ t.inSlot }}, </span>{{ t.tapOut }}</span>
             </button>
             <span v-if="table.slotOf(card.id) < 0 && pullOf(card.id, slots)" class="tug" aria-hidden="true"><Icon name="apart" /></span>
@@ -252,7 +257,7 @@ defineExpose({ table })
 
 /* ---------- The slots ---------- */
 .table { position: relative; z-index: 2; grid-area: slots; padding: .4rem .85rem .35rem; }
-.slots { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .7rem; margin: 0; padding: 0; list-style: none; }
+.slots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; margin: 0; padding: 0; list-style: none; }
 .slot { position: relative; height: 7.7rem; border-radius: .8rem; }
 .well {
   position: relative; display: grid; place-items: center; width: 100%; height: 100%; padding: 0; border: 1px solid #7fb9e84d; border-radius: .8rem;
@@ -267,6 +272,9 @@ defineExpose({ table })
 .slot.target em { background: var(--amber); }
 .slot.over { scale: 1.05; }
 .slot.over > :is(.well, .face) { border-color: white; background: #1c5478; box-shadow: 0 0 0 2px white, 0 0 26px var(--cyan); }
+.balance { display: flex; justify-content: center; align-items: center; gap: .6rem; font-size: .85rem; font-weight: 700; margin-top: .3rem; }
+.balance input { accent-color: var(--cyan); flex: 1; min-width: 4rem; max-width: 14rem; height: 1.65rem; margin: 0; }
+.balance output { color: var(--cyan); font-variant-numeric: tabular-nums; }
 .status {
   display: flex; flex-wrap: wrap; align-items: center; align-content: center; justify-content: center; gap: 0 .6rem; min-height: 3.5rem; padding-top: .2rem;
   color: #dceafe; font-size: .86rem; line-height: 1.32; text-align: center; text-wrap: balance;
@@ -353,7 +361,7 @@ defineExpose({ table })
   .card.picked { translate: -.35rem 0; }
 }
 @media (min-width: 60.01rem) and (min-height: 33.01rem) {
-  .table { justify-self: center; width: min(52rem, 100% - 2rem); padding: 0 0 .6rem; }
+  .table { justify-self: center; width: min(26rem, 100% - 2rem); padding: 0 0 .6rem; }
   .slots { gap: 1rem; }
   .slot { height: 11rem; }
   .slot { --art: 6.9rem; }

@@ -1,4 +1,4 @@
-//! The twelve rewards for how Pip flies, and the saves that carry them.
+//! The rewards for how Pip flies, and the saves that carry them.
 
 use super::*;
 use crate::score::Extras;
@@ -149,4 +149,38 @@ fn a_plan_without_extra_rewards_never_names_them() {
     let mut empty = config(1, 0);
     empty["extras"] = json!({});
     assert!(Config::parse(&empty.to_string()).unwrap().extras.is_none());
+}
+
+#[test]
+fn each_technique_scores_its_own_measure_and_reverses() {
+    let names = [
+        "impact", "speed", "launch", "glide", "turn", "clean", "fast",
+    ];
+    let trials = [(); 3].map(|()| {
+        flown(|h| {
+            h.impact = 0.125;
+            h.speed = 0.25;
+            h.launch = 0.375;
+            h.glide = 0.5;
+            h.turn = 0.625;
+            h.clean = 0.75;
+            h.fast = 0.875;
+        })
+    });
+    let plain = json!(Score::new(&trials, Terms::default(), None));
+    for (i, name) in names.into_iter().enumerate() {
+        let sign = if matches!(name, "impact" | "turn") {
+            -1.0
+        } else {
+            1.0
+        };
+        for value in [1.0, -0.5, 1.0 / 3.0] {
+            let extra: Extras = serde_json::from_value(json!({(name):value})).unwrap();
+            let score = json!(Score::new(&trials, Terms::default(), Some(extra)));
+            let expected = sign * 150.0 * (i + 1) as f64 / 8.0 * value;
+            let difference = score["total"].as_f64().unwrap() - plain["total"].as_f64().unwrap();
+            assert!((difference - expected).abs() < 1e-9, "{name}");
+            assert_eq!(score["terms"][name], expected);
+        }
+    }
 }

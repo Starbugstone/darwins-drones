@@ -65,6 +65,13 @@ final class PlayerFields
 
     /** Such as "motion 7, inputs 3, network 3". The game compares it with its own. */
     private const BRAIN_KIND = '[a-z]{1,12} [0-9]{1,3}(?:, [a-z]{1,12} [0-9]{1,3}){0,3}';
+    private const BOARD = [10 => [
+        'place' => Fields::NUMBER.'(?:10|[1-9])',
+        'drone' => '[a-z]{1,20}',
+        'time' => self::FLIGHT['time'],
+        'gates' => Fields::NUMBER.'(?:100|[0-9]{1,2})',
+        'hp' => self::HP,
+    ]];
     private const RACE = [
         'state' => 'open|last_flights|over',
         'opensAt' => self::WHEN,
@@ -72,8 +79,10 @@ final class PlayerFields
         'brainKind' => self::BRAIN_KIND,
         'latest' => self::ATTEMPT,
         'saved' => self::ATTEMPT,
+        'normal' => self::BOARD,
+        'advanced' => self::BOARD,
     ];
-    private const ATTEMPT = ['id' => self::ID, 'sentAt' => self::WHEN, 'drone' => '[a-z]{1,20}'] + self::FLIGHT;
+    private const ATTEMPT = ['id' => self::ID, 'sentAt' => self::WHEN, 'drone' => '[a-z]{1,20}', 'division' => 'normal|advanced'] + self::FLIGHT;
     /** The player's own attempts. Never add anything about the queue. See View. */
     private const CHALLENGE = ['race' => self::RACE, 'lastRace' => self::RACE, 'triesLeft' => Fields::NUMBER.'[0-5]'];
 
@@ -132,6 +141,7 @@ final class PlayerFields
                 'raceOpensAt' => self::WHEN,
                 'sentAt' => self::WHEN,
                 'drone' => '[a-z]{1,20}',
+                'division' => 'normal|advanced',
                 // The player's own, as bytes in Base64.
                 'brain' => '[A-Za-z0-9+/]{1000,60000}={0,2}',
                 'fingerprint' => '[0-9a-f]{64}',

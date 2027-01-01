@@ -7,7 +7,7 @@ A player picks a cave, rewards and a budget, then watches generations of pilots 
 - `train-start` trains a new bot and shows its progress and scores.
 - `train-pause` pauses, resumes and stops a run.
 - `train-course` chooses a course, its length and, in `Custom`, each section.
-- `train-rewards` offers up to five goals with individual strengths for the selected level or independent fine-tuning, including negative weights.
+- `train-rewards` offers one or two reversible goals for a level. Only the selected cards score. Advanced weights are disabled.
 - `train-exam` picks the champion at the end of the level. `What changed` compares the bot before and after the level in a separate set of 16 caves.
 - `train-visible` changes how many pilots are shown without changing the training.
 
@@ -16,7 +16,7 @@ A player picks a cave, rewards and a budget, then watches generations of pilots 
 - Open the game, or choose `Training` or the logo in the header.
 - Choose `Start training` in the dock below the cave. On a phone it reads `Teach Pip to fly`, with the bot's name. With a saved bot choose `Next level`. On a phone this opens `Where next?`, then `Train`. Pause before choosing `Stop` on a phone.
 - Open `Plan` to change the course, rewards, `Pilots per generation` and `Generations`. On a phone start with `Change` and choose `Full plan: every setting`. The plan is locked while pilots train.
-- Choose the five slots to open the cards. Drag a card into a slot or select both in turn. Use `?` for help. Select `Fine-tuning` in the full plan to turn off cards and use `Tune rewards`. Switch back to `Cards` and check that the original slots return.
+- Open the two card slots. Drag a card into a slot or select both in turn. Use `?` for help. Select a placed card to flip it. Adjust Balance when both slots are full.
 - Change `Visible pilots` beside the playback controls. On a phone it is in `Flight options`, and in `Plan` until the first flight. Look for `Pace` in the dock on a wide screen or `Training pace` in the plan on a narrower one.
 - Watch the generation count in the dock, and open `Results` for the finishes and where the points came from.
 
@@ -29,10 +29,10 @@ Preconditions: the baseline.
 - **Pause, resume and stop.** Run `"$G" offline "$RUN" desktop`. `Pause training` freezes the count, `Resume` continues the same worker and `Stop` offers both `Next level` and `Resume this level`.
 - **Plan a cave.** The same drive builds a `Custom` cave from five options per section and checks that the worker flies that plan. `memory` goes up to six screens.
 - **Fly a vertical cave.** Run `"$G" offline "$RUN" vertical`. It picks two rooms in the full plan of a desktop, then three in the simple choice of a phone. Every recording holds the rooms of that length, and a reload keeps the course.
-- **Check cards.** Run `"$G" offline "$RUN" cards`. Both `cards` and `cards-touch` give five cards, check the worker’s plan and open `What changed` after three generations. Compare the dots with the counts in each `what-changed` picture. Check gains and losses for finishes and single gates. For progress and multiple gates, set aside caves at 100% both times. Other measures need agreement in at least 12 of 16 caves. Use `memory` to check that switching to manual tuning drops card effects even on resume.
-- **Tune rewards.** `desktop` types and pastes `-0.5` and `-0,5` and blocks invalid values. `mobile` does it in French.
+- **Check cards.** Run `"$G" offline "$RUN" cards`. Both desktop and touch train with Explorer and Bullseye. Compare the dots with the counts in each `what-changed` picture.
+- **Change the balance.** The next level checks Armour with reversed Steady Flight at half strength and reloads both slots.
 - **Hide the group.** `desktop` changes `Visible pilots` to 0 during training. `Group graphics off` appears and generations keep completing.
-- **Proof.** Look at `desktop-training.png`, `desktop-custom.png`, `desktop-graphics-off.png` and `mobile-pasted-reward.png`. For vertical caves, look at `vertical-group.png`, `vertical-whole-cave.png` and `vertical-phone.png`.
+- **Proof.** Look at `desktop-training.png`, `desktop-custom.png`, `desktop-graphics-off.png` and `cards-touch-next-goals.png`. For vertical caves, look at `vertical-group.png`, `vertical-whole-cave.png` and `vertical-phone.png`.
 
 ## Gotchas
 

@@ -189,81 +189,39 @@ Three identical trials give the pilot a mean of 1,728.
 
 ### Rewards for how she flies
 
-The engine also scores twelve habits, such as flying close to a wall or using one jet. A plan lists them in `extras`, each with a multiplier from −3 to 3. The [engine guide](../../engine/experiment/README.md#extra-rewards-v7) gives their points. The page offers eleven of them, through [cards](#what-a-card-changes) and sliders. The page leaves out `miss`, because bots haven't learned to turn back to a missed gate yet. An unfinished level keeps the rewards it started with.
-
-The engine counts these habits in every training flight, even if the plan doesn't use them. Without extra rewards, scores and saves stay exactly as they were.
+The engine measures habits in every flight. [Rewards v7](../../engine/experiment/README.md#extra-rewards-v7) cover twelve habits. Rewards v8 add peak damage, average speed, time left at the first gate, gliding speed, turns, clean sections and speed through checkpoints. Each new measure contributes at most 150 points in either direction at full strength. A plan uses v8 only when it needs a new measure.
 
 ## What a card changes
 
-A plan holds a multiplier for each reward. A multiplier can change which pilots become parents without changing any pilot's 6,688 network weights. The seven usual rewards start at 1, and the [rewards for how she flies](#rewards-for-how-she-flies) at 0, so without a card they count nothing. The plan's `weights` object supplies an eighth usual one to `Score::new`, the retired `spin`, which changes nothing.
-
-Each multiplier ranges from −3 to 3, and `time` up to 10, because its points are small. Zero disables a term. A negative multiplier reverses its sign. In the four-second example, a `time` multiplier of −1 changes the contribution from −2 to +2 points.
-
-[A card](first-run.md#give-pip-cards) moves one or more multipliers by a step. The steps of the five slots add up from the usual value and stop at the ends of the range. `made` in `frontend/src/cards/plan.ts` does that sum. This table repeats `frontend/src/cards/list.ts`, and a test compares the two.
+[Choose one or two different cards](first-run.md#give-pip-cards). Every reward starts at zero. Each card sets one multiplier in the table below. Flipping the card changes its sign. Balance keeps one multiplier at full strength and can divide the other by two or three. It compares strength relative to each card's own full value. **Explorer** is visible in the first slot on a new plan. Remove it and distance earns nothing.
 
 | Card | Group | Steps |
 | --- | --- | --- |
-| **Go further** | Speed and distance | `progress` +2, `idle` +0.5 |
-| **Reach the flag** | Speed and distance | `finish` +2 |
-| **Be quick** | Speed and distance | `time` +9 |
-| **Protect HP** | Safety | `damage` +2, `loss` +2, `health` +2 |
-| **Keep your distance** | Safety | `near` +1 |
-| **Aim for the middle** | Gates | `checkpoint` +1, `centre` +1 |
-| **Calm moves** | Jets | `jumpy` +1 |
+| **Explorer** | Speed and distance | `progress` +0.3 |
+| **Finish Line** | Speed and distance | `finish` +0.2 |
+| **Against the Clock** | Speed and distance | `time` +3 |
+| **Full Throttle** | Speed and distance | `speed` +1 |
+| **Flying Start** | Speed and distance | `launch` +1 |
+| **No Loitering** | Speed and distance | `idle` +1 |
+| **Straight Ahead** | Speed and distance | `detour` +1 |
+| **Armour** | Safety | `damage` +3 |
+| **Survival** | Safety | `loss` +2.5 |
+| **Personal Space** | Safety | `near` +1 |
+| **Soft Touch** | Safety | `impact` +1 |
+| **Clean Run** | Safety | `clean` +1 |
+| **Gatekeeper** | Gates | `checkpoint` +0.8 |
+| **Bullseye** | Gates | `centre` +1 |
+| **Fast Gates** | Gates | `fast` +1 |
+| **Gentle Hands** | Jets | `jumpy` +1 |
+| **Glider** | Jets | `glide` +1 |
+| **Steady Flight** | Jets | `turn` +1 |
+| **Bouncing Bean** | Jets | `dance` +0.3 |
 
-These are the **Strong** steps. **Light** halves each step and rounds to the nearest tenth, so the idle penalty moves by 0.3. The setting travels with its card if you swap slots. Each level saves the active cards and strengths alongside its own course. Starting a new level keeps the trained population and lets you change the plan. Resuming keeps the original plan.
-
-With **Reach the flag** and **Aim for the middle** together at full strength, the flag earns 3,000 points and the gates share 400. Passing near the middle can earn up to 150 more. The full-height gates of **First flight** have no centre bonus.
-
-**Fine-tuning** uses a separate set of weights. The editor keeps the inactive draft while you switch modes. The save keeps only the active score and its card slots. An empty array means manual tuning. An older plan whose saved score differs from the cards still available opens as manual tuning with its original weights. Resuming a level always uses the original score. The engine reads only the multipliers.
-
-The plan also keeps one of the older preset names: `balanced`, `speed`, `safety` or `precision`. It names the preset that has the same usual multipliers, or `balanced` if none has, so a version of the game from before the cards can still open the save. Rust checks that name and doesn't score with it.
-
-High costs can teach a bot to crash early. In a small test, three bots with 15 generations trained six more on six screens. With every cost at its highest value they flew 43% to 55% of the way. With the usual rewards it was 66% to 85%. On two screens, two new bots with the same costs still learned to finish. The full plan shows a hint when the costs of one flight can outweigh the whole way and the finish.
+For example, **Explorer** and **Armour** at equal strength give up to 150 for progress and charge 1.5 per lost HP. Move the balance to 2:1 and a lost HP costs 0.75. Flip Armour and a lost HP earns 0.75. A crash can win that experiment. A player can change the next level's rewards without replacing the population.
 
 ### How the cards were tested
 
-**1 January 2027.** In a local comparison, 24 new bots each trained with the usual rewards and again with each trial plan, starting from the same seed. Each run used 128 pilots, eight generations, the final exam and 16 unseen comparison caves. For indices 0 through 23, the practice seed was 7001 + 107 × index and the plan seed was 137 + index. The course cycled through **Gentle turns**, **Fully random** and **Open chamber** on two generator 4 screens.
-
-**Protect HP** reduced average HP loss from 53.1 to 40.0 per flight. It reduced loss on 17 of the 24 seeds, but mean progress fell from 89.84% to 86.96%. **Go further** raised mean progress from 89.84% to 90.35%, with gains on 11 seeds, losses on nine and four ties. **Be quick** reduced mean flight time from 9.94 to 9.25 seconds, including crashes. **Reach the flag** showed no consistent gain in finishes. A variant that also doubled checkpoint points reduced average progress, so gate points belong to **Aim for the middle** alone. That card improved mean accuracy on 13 seeds but the overall distance from the middle rose slightly, from 0.94 to 0.95 body widths. A separate detour penalty gave shorter paths on 12 seeds and longer ones on 12, so it remains a manual setting. These small trials test scoring choices. They give no guarantee of better flight.
-
-**Changing goals between levels.** A second test trained 24 bots on **Open chamber** with **Aim for the middle** at full strength. Each saved population then started four separate **Gentle turns** runs. The first level used the seeds above. The second kept the plan seed and used 24101 + 107 × index for practice. Both levels used 128 pilots and eight generations. Each row averages 16 unseen Gentle turns caves per bot. For each bot, all four comparisons used the same caves and the same previous champion.
-
-| Goals on Gentle turns | Mean progress | Mean HP lost | Mean changes of jet power |
-| --- | ---: | ---: | ---: |
-| Usual rewards | 96.52% | 52.8 | 2.30 |
-| Protect HP and Calm moves both Light | 96.30% | 57.3 | 2.12 |
-| Protect HP Strong, Calm moves Light | 97.13% | 50.6 | 1.83 |
-| Protect HP and Calm moves both Strong | 94.80% | 58.1 | 1.99 |
-
-With **Protect HP** strong and **Calm moves** light, 16 of 24 bots changed jet power less than with usual rewards. Only 12 lost less HP. Increasing both goals to full strength gave worse averages on all three measures than the mixed setting. Check the trade-off on your own bot before carrying a goal into the next level.
-
-**31 December 2026, original deck.** Eighteen cards were tried and 11 shipped. The results below refer to that version. For each card, three bots on each of three courses trained one level of ten generations. Then the bot from before and the bot from after flew the same 16 fresh caves, which makes 48 flights per card and course. Every training ended with the [final exam](#the-final-exam). The bots already mastered **Gentle turns** and **Open chamber**, but not **Fully random**. A card counts as working if its flights went further in its direction than those of the same bots trained without it.
-
-| Card | Measured | Went further than training without it |
-| --- | --- | ---: |
-| **Calm moves** | Changes of power | 88% |
-| **Flies high or low** | Way flown in the upper half | High 83%, low 77% |
-| **Lazy day** | Time standing still | 80% |
-| **Up jet** | Time at full power | Less 78%, more 74% |
-| **Right jet** | Time at full power | Less 74%, more 78% |
-| **Down jet** | Time at full power | Less 74%, more 72% |
-| **Little dance** | Hops | 77% |
-| **Rests her jets** | Time of all jets at full power | 76% |
-| **Be quick** | Flight time | 76% |
-| **Through the middle** | Distance from the middle of gates | 67% |
-
-Luck alone gives 50%. Luck reaches 67% in about 4 of 100 tries, and the other values in about 1 of 100 or fewer.
-
-**Keep your distance** got new points later and a test of its own, with six bots. In 14 of 18 trainings on scrolling courses and 11 of 12 in vertical caves, the bot then spent less time near a wall than after a level without the card. It finished 79% of its flights, against 83% without the card.
-
-- **Known courses only.** **Through the middle**, **Be quick**, **Lazy day**, **Little dance** and more of the right or down jet did nothing clear on **Fully random**. The original cards mentioned this in their help.
-- **Vertical caves.** The same test ran with three bots that had already learned caves of two rooms, an easy shaft and an easy passage. With **Keep your distance** from its own test, 14 of the 15 settings did what the card asks for. More of the up jet did so in two of three bots, so it's likely but not sure. Caves with more rooms weren't tested.
-- **No more finishes.** With a card, 42.8 of 48 flights finished on **Gentle turns** and 43.9 of 48 on **Open chamber**, on average. Without a card it was 46 and 47, in only one training per bot, so the gap may be luck. Before the training it was 42 and 46. In the vertical caves, 42 to 48 of 48 flights finished with one of the other cards, and 48 without one.
-- **Left out of the original deck.** Cards for passing gates, softer flying, distance, never standing still, short ways, the left jet, and turning back to a missed gate had no reliable effect. Their rewards are sliders in the full plan, except the last one.
-- **What changed.** A change that 12 of 16 caves agree on also came up in 4% to 48% of trainings without the card in question, depending on what was measured. So the page says what changed and never why.
-
-Three bots per course are few, and a single bot can go the other way.
+The [24-card audit](card-audit.md) compares both faces against a one-card control, continuing the same saved populations. Its results describe one course and budget. A changed score alone cannot show what Pip learned.
 
 ## How a pilot passes on its weights
 
