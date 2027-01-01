@@ -25,6 +25,8 @@ const props = defineProps<{
   botOpen?: boolean
   /** One thing at a time, for small screens. The details are in the sheets that the last row opens. */
   compact?: boolean
+  simple?: boolean
+  tested?: boolean
   pendingSetup?: 'seed' | 'budget'
 }>()
 const emit = defineEmits<{ compare: []; choose: []; fixName: []; fixRewards: []; fixSetup: []; recover: []; openBot: [] }>()
@@ -119,8 +121,8 @@ const action = computed(() => !session.active && session.memory.selected ? 'next
   ready: 'start', running: 'pause', paused: 'resume', cancelled: 'again', done: 'again', failed: 'retry',
 } as const)[session.phase])
 const nextLevel = useNextLevel(() => props.lang)
-// On a small screen Next level asks where to first. The question says what it replaces, so nothing is repeated here.
-const asks = computed(() => !!props.compact && action.value === 'next')
+// The choice puts the replacement warning right above Train.
+const asks = computed(() => (props.compact || props.simple) && action.value === 'next')
 // Asking needs nothing but a bot that can fly and a sound plan. Only the answer has to wait for a save.
 const waiting = computed(() => asks.value ? !session.available || !!props.pendingSetup || !!props.invalidRewards : blocked.value)
 const quiet = computed(() => asks.value && !!nextLevel.value?.settled)
@@ -160,7 +162,7 @@ const progress = computed(() => session.active && exam.value ? { value: exam.val
 // The first save fills the bot's slot while it trains. That moves no button. On a phone Next level can be pressed while a save
 // is on its way, so its place counts from the start.
 const layout = () => session.active || session.canStart || slot.value === 'blocked' || asks.value && session.available
-  ? [session.active || slot.value, session.phase, offered.value, offerComparison.value, interrupted.value].join() : ''
+  ? [session.active || slot.value, session.phase, offered.value, offerComparison.value, interrupted.value, asks.value].join() : ''
 const settled = useSettled(layout), sure = useSurelySettled(layout), ready = () => session.active ? settled() : sure()
 // Compare can be pressed as soon as a level ends. The others may still be off then, until the last save is done.
 const compared = useSettled(() => 'compare ' + offerComparison.value)
@@ -169,6 +171,12 @@ function starts(event: Event) {
   const now = sure()
   if (!now) blink(event.currentTarget as HTMLElement)
   return now
+}
+// A second tap on Train can land on Results when the choice closes.
+function guardDoors(event: MouseEvent) {
+  if (!event.detail || settled()) return
+  event.preventDefault()
+  event.stopPropagation()
 }
 async function run(event: Event) {
   if (session.active ? !settled() : !starts(event)) return
@@ -223,7 +231,7 @@ watch(() => session.phase, async phase => {
 </script>
 
 <template>
-  <div ref="root" class="run-controls" :class="{ compact, more }">
+  <div ref="root" class="run-controls" :class="{ compact, more, simple, first, tested }">
     <div class="notices">
     <SaveNotice v-if="!botOpen && !(slot === 'blocked' && (stuck || broken))" :lang @open-bot="emit('openBot')" />
     <p v-if="before" class="notice" data-tone="info" data-testid="bot-reset"><span><bdi>{{ before.name }}</bdi>{{ t.weightless }}</span></p>
@@ -266,7 +274,7 @@ watch(() => session.phase, async phase => {
       <div v-else class="pod">
         <div class="report">
           <div class="title">
-            <h1 ref="heading" tabindex="-1" :class="{ unseen: compact && (first || session.active), told: comparing }" :aria-live="session.phase === 'ready' ? 'off' : 'polite'" aria-atomic="true">
+            <h1 ref="heading" tabindex="-1" :class="{ unseen: (compact || simple) && (first || session.active) || tested, told: comparing }" :aria-live="session.phase === 'ready' ? 'off' : 'polite'" aria-atomic="true">
               <template v-if="session.phase === 'ready' && nameless">{{ t.nameless }}</template>
               <template v-else-if="session.phase === 'ready'">
                 {{ session.memory.selected ? t.returning : t.ready }} <bdi>{{ session.name }}</bdi>
@@ -278,7 +286,7 @@ watch(() => session.phase, async phase => {
             <slot name="news" />
           </div>
           <span class="unseen" role="status" data-testid="exam-said">{{ said }}</span>
-          <slot v-if="compact && first" name="plan" />
+          <slot v-if="(compact || simple) && first" name="plan" />
           <p v-if="session.active && !session.snapshot">{{ t.loading }}</p>
           <p v-else-if="session.active && exam" class="count" data-testid="exam">
             <!-- A small screen has no room for the sentence. A screen reader still says it. -->
@@ -290,32 +298,33 @@ watch(() => session.phase, async phase => {
             <progress v-if="compact" v-bind="progress" />
             <span v-else>{{ measured }}/{{ population }} {{ t.pilots }}</span>
           </p>
-          <p v-else-if="session.phase !== 'ready' && !compact">{{ completed }}/{{ total }} {{ t.complete }} · <span data-testid="run-seed" :data-seed="session.seed">{{ t.seed }} {{ session.seed }} ({{ t.training }})</span></p>
+          <p v-else-if="session.phase !== 'ready' && !compact && !tested">{{ completed }}/{{ total }} {{ t.complete }} · <span data-testid="run-seed" :data-seed="session.seed">{{ t.seed }} {{ session.seed }} ({{ t.training }})</span></p>
           <!-- Nothing is known about the bot until the saves have been read. -->
-          <p v-else-if="first && session.memory.status !== 'loading'"><bdi>{{ session.name || t.unnamed }}</bdi>{{ t.fresh }}<span class="hint">{{ ' ' + introduction }}</span></p>
+          <p v-else-if="!simple && first && session.memory.status !== 'loading'"><bdi>{{ session.name || t.unnamed }}</bdi>{{ t.fresh }}<span class="hint">{{ ' ' + introduction }}</span></p>
           <!-- A phone keeps it under Results. One more line here would shrink the cave when training ends. -->
-          <p v-if="!compact && session.phase === 'done' && exam?.finishes !== undefined" data-testid="exam-result">{{ t.exam + colon + t.passed(exam.finishes, exam.caves) }}</p>
+          <p v-if="!compact && !tested && session.phase === 'done' && exam?.finishes !== undefined" data-testid="exam-result">{{ t.exam + colon + t.passed(exam.finishes, exam.caves) }}</p>
           <slot name="after" />
         </div>
         <slot name="pace" />
         <!-- A press that comes too soon leaves the focus where it was. A key held down presses again and again, whatever button has the focus by then. -->
         <div ref="actions" class="actions" @mousedown="ready() || $event.preventDefault()" @keydown.enter="$event.repeat && $event.preventDefault()">
+          <slot v-if="first && simple" name="body" />
           <button v-if="interrupted" ref="resume" class="launch" type="button" data-testid="dock-resume" @click="starts($event) && emit('recover')"><Icon name="play" />{{ t.continue }}</button>
-          <button v-if="offerComparison" type="button" :class="interrupted ? 'quiet' : 'launch'" @click="compared() && emit('compare')">
+          <button v-if="offerComparison" type="button" :class="interrupted || tested ? 'quiet' : 'launch'" @click="compared() && emit('compare')">
             <Icon name="play" />{{ t.compare }}
           </button>
           <StartFix v-if="!session.active" :lang :nameless :pending-setup :invalid-rewards @name="emit('fixName')" @setup="emit('fixSetup')" @rewards="emit('fixRewards')" />
           <!-- Beside Pause on a small screen, a thumb could stop the training by mistake. -->
           <button v-if="session.active && (!compact || session.phase === 'paused')" class="quiet" type="button" data-testid="training-stop" @click="settled() && cancel()">{{ t.cancel }}</button>
-          <button ref="primary" type="button" :class="offerComparison || interrupted ? 'quiet' : session.phase === 'running' ? 'hold' : 'launch'" data-testid="training-action"
+          <button ref="primary" type="button" :class="offerComparison && !tested || interrupted ? 'quiet' : session.phase === 'running' ? 'hold' : 'launch'" data-testid="training-action"
             :data-state="session.memory.status" :aria-describedby="nextLevel && !quiet ? noticeId : undefined" :aria-haspopup="asks ? 'dialog' : undefined"
             :disabled="!session.active && waiting" @click="run">
             <Icon :name="action === 'pause' ? 'pause' : action === 'again' || action === 'retry' ? 'restart' : 'play'" />
-            <span v-if="compact && action === 'start' && !nameless">{{ t.ready }} <bdi>{{ session.name }}</bdi> {{ t.suffix }}</span><template v-else>{{ t[action] }}</template>
+            <span v-if="(compact || simple) && action === 'start' && !nameless">{{ t.ready }} <bdi>{{ session.name }}</bdi> {{ t.suffix }}</span><template v-else-if="simple && asks">{{ lang === 'fr' ? 'Modifier le plan' : 'Change plan' }}</template><template v-else>{{ t[action] }}</template>
           </button>
         </div>
       </div>
-      <nav v-if="compact && !first && slot !== 'choose'" class="doors" :aria-label="t.details"><slot name="doors" /></nav>
+      <nav v-if="compact && !first && slot !== 'choose'" class="doors" @click.capture="guardDoors" :aria-label="t.details"><slot name="doors" /></nav>
     </div>
   </div>
 </template>
@@ -493,5 +502,28 @@ button:disabled { opacity: .55; box-shadow: none; }
   progress::-webkit-progress-bar { background: Canvas; }
   progress::-webkit-progress-value, [data-phase=paused] progress::-webkit-progress-value { background: CanvasText; }
   progress::-moz-progress-bar { background: CanvasText; }
+}
+
+.simple.first .actions { display: grid; justify-content: stretch; gap: .45rem; }
+.simple.first .actions .launch { margin-top: .15rem; }
+.simple:not(.compact) .dock { grid-template-columns: auto minmax(0, 1fr); align-items: center; padding: 1rem 1.25rem; gap: 1rem; }
+.simple:not(.compact) .openers { display: grid; min-height: 0; gap: .15rem; }
+.simple:not(.compact) .pod { padding: 0; }
+.simple .pod::before { content: none; }
+.simple .report:has(.count) { display: grid; grid-template-columns: minmax(0, 1fr); gap: .35rem; }
+.simple .count b { font: italic 900 1.25rem/1.2 var(--display); white-space: normal; }
+.simple.compact .count b { font-size: 1.04rem; }
+.simple .count { align-items: center; }
+.simple .report { min-width: 0; }
+.simple.tested .title { margin-bottom: .4rem; }
+.simple.tested:not(.compact) .actions { display: grid; justify-content: stretch; }
+@media (min-width: 78rem) {
+  .simple:not(.compact) .report:has(.count):has(.mix) { grid-template-columns: auto 1fr; gap: 1.4rem; align-items: center; }
+  .simple .report:has(.mix) .title { position: absolute; }
+  .simple .report:has(.mix) .count { display: grid; }
+}
+@media (max-height: 42rem), (max-width: 22rem) {
+  .simple.compact .pod { gap: .35rem; }
+  .simple.compact .doors { padding-bottom: .4rem; }
 }
 </style>

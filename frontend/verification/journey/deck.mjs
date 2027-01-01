@@ -131,7 +131,7 @@ export async function flightOptions(page) {
 /** The number of visible pilots. On a phone it's in the flight options, and in the plan until there is a flight. */
 export async function visibleCount(page) {
   const count = page.locator('#visible-count')
-  if (await compact(page) && !await count.isVisible()) {
+  if (!await count.isVisible() && (await compact(page) || !await count.count())) {
     if (await page.locator('#open-flight').isVisible()) await flightOptions(page)
     else await panel(page, 'plan')
   }

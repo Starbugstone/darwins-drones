@@ -215,11 +215,11 @@ it('closes every sheet for the logo, whatever lies over what, also while one is 
   expect(entries()).toEqual(['/', '/workshop', '/'])
 })
 
-it('shows the plan beside the cave where a small screen has the simple choice', async () => {
+it('keeps the simple choice when a tablet turns', async () => {
   // A tablet that is turned, or a link from a phone.
   const { sheet } = await setup(false, '/?panel=choose')
-  expect(sheet.panel.value).toBe('plan')
-  expect(trainingLink.value.query).toEqual({ panel: 'plan' })
+  expect(sheet.panel.value).toBe('choose')
+  expect(sheet.open.value).toBe(true)
   await setup(false)
   expect(trainingLink.value.query).toEqual({})
 })

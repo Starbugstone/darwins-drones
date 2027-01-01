@@ -104,7 +104,7 @@ function give() {
         <CardTable v-if="page === 'cards'" ref="table" :config :lang :look :wide :reduced :pip="voice" @deal="emit('deal', $event)" @ask="emit('ask', $event)" />
         <Changed v-else class="body" :lang :look :pip="voice" @again="heading?.focus({ preventScroll: true })" @ask="emit('ask', $event)" />
         <footer class="foot page-foot">
-          <StartLevel brief :lang :disabled :pending-setup :invalid-rewards @train="emit('train')" @fix-name="emit('fixName')" @fix-setup="emit('fixSetup')" @fix-rewards="emit('fixRewards')">
+          <StartLevel show-lock :lang :disabled :pending-setup :invalid-rewards @train="emit('train')" @fix-name="emit('fixName')" @fix-setup="emit('fixSetup')" @fix-rewards="emit('fixRewards')">
             <button v-if="page === 'cards'" id="cards-plan" type="button" class="quiet" @click="emit('plan')"><Icon name="settings" /><span>{{ t.plan }}</span></button>
             <button v-else id="changed-cards" type="button" class="quiet" @click="emit('cards')">{{ t.toCards }}</button>
           </StartLevel>

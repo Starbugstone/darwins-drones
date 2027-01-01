@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { generationMix } from '../bot-ui/generation'
 import type { Lang } from '../types'
 import { copy } from './copy'
 import CrowdFlight from './CrowdFlight.vue'
@@ -12,7 +13,7 @@ const t = computed(() => copy[props.lang].evolution)
 const whole = (n: number) => n.toLocaleString(props.lang)
 const population = computed(() => props.lesson.population)
 // The engine keeps one pilot in twenty and adds as many new ones.
-const keep = computed(() => Math.max(1, Math.floor((population.value + 10) / 20)))
+const keep = computed(() => generationMix(population.value, true).kept)
 const flights = computed(() => population.value * trainingCaves)
 const columns = computed(() => population.value > 256 ? 32 : 16)
 

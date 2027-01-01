@@ -21,9 +21,17 @@ The game saves your language and display choices in this browser without an acco
 
 You can clear **Reduced motion** even when your device requests it. The game turns it back on at the next request or if you reload while the system setting is on.
 
+## Start with the cave and cards
+
+Choose **Cave** to see the courses or **Scoring cards** to change what earns points. **Choose body** takes you to the Workshop. Once training starts, that body stays with its brain. **Teach Pip to fly** starts with the choices you see.
+
+During training, the generation beside **Pause training** is the one being evaluated. The recorded flight above it can be older. For a new bot all pilots start with random brains. From the next generation, the bar counts the top pilots kept, variations and fresh pilots. On a short landscape screen, open **Results** for the breakdown.
+
+After training, compare the two finish counts on the same new caves. **Compare flights** plays a separate example. One flight alone can't tell you whether the bot improved. **Change plan** lets you review the next level before starting it.
+
 ## Find the three panels
 
-The cave and its timeline show recorded flights. The bar at the bottom controls training. On a computer, that bar also opens three panels beside the cave: your bot's name, **Plan**, and **Results**. This guide calls the panel behind your bot's name **Bot**.
+The cave and its timeline show recorded flights. The bar at the bottom controls training. On a computer, select **Full plan** to see the detailed controls. The bar then opens your bot’s panel, **Plan** and **Results** beside the cave. Select **Simple view** to return. In the simple view, **Flight options** opens the playback controls and **Compare results** opens **Results** after a test. This guide calls the panel behind your bot's name **Bot**.
 
 Select your bot's name in the header for its own pages: **Workshop**, **Brain**, and **Record**. Training continues while you read them. **Back to training** stays at the bottom of the window. In a wide **Workshop**, it's at the top left instead, clear of Pip and her buttons.
 
@@ -31,7 +39,7 @@ Select your bot's name in the header for its own pages: **Workshop**, **Brain**,
 
 A phone shows the cave, the timeline, and what you can do next. The rest is one tap away. A small window on a computer looks the same.
 
-On a first visit, Pip waves above the training course. **Teach Pip to fly** starts training at once. To train Miso, Zip or Luma, select [**Choose body**](bot-memory.md#change-the-flight-body) in the preview first. The brain stays with the body you train. To choose a cave or cards first, select **Change** beside the course.
+On a first visit, Pip waves above the training course. **Teach Pip to fly** starts training at once. To train Miso, Zip or Luma, select [**Choose body**](bot-memory.md#change-the-flight-body) above the training button first. The brain stays with the body you train. To change the course, tap its picture.
 
 | Where to tap | What you find there |
 | --- | --- |
@@ -53,16 +61,16 @@ In **Compare**, the two results are under the timeline. A narrow screen calls th
 
 ### Choose a cave and cards on a phone
 
-Between levels, **Plan** and **Next level** ask the same questions. Each answer sets values that are also in the full plan, so you can switch between the two at any time.
+Between levels, **Plan** and **Change plan** ask the same questions. Each answer sets values that are also in the full plan, so you can switch between the two at any time.
 
 | Question | What an answer sets |
 | --- | --- |
 | **Where?**, or **Where next?** for a trained bot | The [training course](levels.md): **First flight**, **Open chamber**, **Gentle turns**, **Fully random**, [**Vertical caves**](levels.md#climb-through-vertical-caves) or [**Build a cave**](levels.md#build-a-cave-with-room-cards) |
 | **How many screens long?**, or **How many rooms?** in vertical caves, for a trained bot | The [length](levels.md#choose-the-length). A lock marks each length that needs more generations. For a **Custom** cave this question is missing, because fewer screens would cut what you made. Change its length in the room builder or the full plan. |
-| **Pip’s cards**, or **Your cards** for a bot with another name | What earns and costs points. The two slots open [the card page](#give-pip-cards). |
+| **What earns points?** | What earns and costs points. The two slots open [the card page](#give-pip-cards). |
 | **Training memories**, after training with cards | Choose up to two [earlier levels to keep practising](#keep-practising-an-earlier-level). |
 
-**Full plan: every setting** opens the rest: **Wide bend**, **Custom**, the budget, the seed, and **Training pace**. The arrow at the top leads back. If you picked a cave that has no picture, no picture is marked. A line above the pictures says what they would replace, and it stays in sight while you scroll past them.
+**Full plan** opens the remaining choices, including **Wide bend**, **Custom**, the budget, the seed, and **Training pace**. The arrow at the top leads back. If you picked a cave that has no picture, no picture is marked. A line above the pictures says what they would replace, and it stays in sight while you scroll past them.
 
 Read the warning above **Train** before you select it. It says what the next level replaces. On a first visit there's nothing to replace, and the button reads **Teach Pip to fly**.
 
@@ -104,7 +112,7 @@ Open **What changed** to see how the champions before and after the level fly on
 These steps are for a new bot. Open **Training**, then **Bot**. If you see **New bot**, start at step 1. If you see **Your bot**, read [what to do with a saved bot](#if-you-already-have-a-bot) first. If the game asks **Which bot will you train?**, [read what that choice means](bot-memory.md#one-bot-without-an-account).
 
 1. Under **New bot**, enter `Nova` in **Bot name**. Check that **Lifetime generations** reads 0.
-2. Open **Plan** and find **Training course**. On a phone, select **Change**, then **Full plan: every setting**. Choose **Open chamber**, marked **Start here**. Leave the length at two screens.
+2. Open **Full plan** and find **Training course**. Choose **Open chamber**, marked **Start here**. Leave the length at two screens.
 3. Keep **Explorer** in the first slot. Add **Armour** if you want to discourage collisions. Select **Default · 256 × 10** for a [training budget](levels.md#set-the-training-budget) of 256 pilots per generation and ten generations.
 4. In **Group**, set **Visible pilots** to 12. Choose **Eco** under **Pace** in the bottom bar to give yourself time to pause. On a phone, both are in the full plan until the first flight.
 5. Select **Start training**, or **Teach Nova to fly** on a phone. At the end of generation 1, look for **Recorded flight · Gen 1** and **12 fresh**. The recording shows 12 pilots on the first of three training caves.
@@ -123,7 +131,7 @@ You train [one bot](bot-memory.md#one-bot-without-an-account) without an account
 | What you want | What to do |
 | --- | --- |
 | Finish the level you stopped | Select **Resume this level**. It keeps the saved plan and pilots, and drops any plan changes you haven't trained with. |
-| Train these pilots on a new plan | Read the warning beside **Next level**, then select it. On a phone, select **Next level**, read the warning above **Train**, then select that. The new level's first successful save replaces the bot's saved pilots. You can't get them back. |
+| Train these pilots on a new plan | Read the warning beside **Next level**, then select it. In the simple view, select **Change plan**, read the warning above **Train**, then select that. The new level's first successful save replaces the bot's saved pilots. You can't get them back. |
 | Follow this guide from the start and keep your bot | Open the game in a separate browser profile. Bots there are stored apart from yours. |
 
 **Next level** uses your trained pilots as parents from its first generation. Expect other labels and higher counts than this guide shows. [Continue with Nova](#continue-with-nova) covers that level.
@@ -192,7 +200,7 @@ The weights can't show whether Nova flies better. [Explore Pip's brain](network-
 3. Below it, the page says that Nova isn't wearing the look yet. Select **Put this look on Nova**. Look for **Look worn by Nova**. In **Training**, **Use workshop look** in **Bot** does the same. Nova keeps the same name and ID.
 4. In **Plan**, keep **Open chamber** selected. Nova has [unlocked up to four screens](levels.md#choose-the-length). Select **Add screen** (+) once to try three screens with two checkpoints.
 5. In **Group**, set **Visible pilots** to 1. To train without group graphics, choose **Maximum** under **Training pace**. This sets the count to 0.
-6. Read the notice above **Next level**. On a phone, select **Next level** and read it above **Train**. Nova's pilots keep what they've learned, and the next level [breeds from them](evolution.md). Its first saved generation replaces them for good. For a [stopped level](bot-memory.md#how-to-return-to-a-level), **Resume this level** in the bottom bar continues the saved plan instead.
+6. Read the notice above **Next level**. In the simple view, select **Change plan** and read it above **Train**. Nova's pilots keep what they've learned, and the next level [breeds from them](evolution.md). Its first saved generation replaces them for good. For a [stopped level](bot-memory.md#how-to-return-to-a-level), **Resume this level** in the bottom bar continues the saved plan instead.
 7. Select **Next level**, or **Train** on a phone. Check for 10 under **Generations inherited**. With one visible pilot, **1 unchanged** and **First pilot inherited from the previous level** identify Nova's saved winner. With graphics off, open **Continued from this bot’s trained population** after generation 1.
 8. On the **Record** page, open **Score breakdown** and check **Flight time**. Expect a positive contribution if you kept `-0.5` and a penalty if you restored **Balanced**.
 
@@ -226,12 +234,12 @@ Use these labels when you select **FR**.
 | **Visible pilots**, **Training pace**, **Pace**, **Eco** | **Pilotes visibles**, **Rythme d’entraînement**, **Rythme**, **Éco** |
 | **1 unchanged**, **10 mutated**, **1 fresh** | **1 inchangé**, **10 mutés**, **1 nouveau** |
 | **Start training**, **Pause training**, **Resume** | **Démarrer**, **Pause**, **Reprendre** |
-| **Teach Pip to fly**, **Change** | **Entraînez Pip**, **Modifier** |
+| **Teach Pip to fly**, **Change plan** | **Entraînez Pip**, **Modifier le plan** |
 | **Where?**, **Where next?** | **Où ?**, **Où aller ensuite ?** |
 | **How many screens long?**, **What changed** | **Combien d’écrans ?**, **Ce qui a changé** |
 | **Training memories**, **Remove** | **Souvenirs d’entraînement**, **Retirer** |
 | **Cards**, **Flip card**, **For nerds: the exact points** | **Cartes**, **Inverser**, **Pour les curieux : les points exacts** |
-| **Train**, **Full plan: every setting** | **Entraîner**, **Plan complet : tous les réglages** |
+| **Train**, **Full plan** | **Entraîner**, **Plan complet** |
 | **Stop**, **Training stopped** | **Arrêter**, **Entraînement arrêté** |
 | **Saved here**, **Resume this level** | **Enregistré ici**, **Reprendre ce niveau** |
 | **Check save**, **Retry save** | **Sauvegarde à vérifier**, **Réessayer la sauvegarde** |

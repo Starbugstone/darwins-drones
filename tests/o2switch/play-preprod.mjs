@@ -239,7 +239,7 @@ async function smoke(page, { train, inspect }) {
   else await checkCredits(page)
   if (stale) {
     await stale.bringToFront()
-    await stale.getByRole('button', { name: 'Start training', exact: true }).click()
+    await stale.getByTestId('training-action').click()
     await stale.locator('[data-testid=bot-memory][data-slot=blocked] [data-testid=bot-status][role=alert]').waitFor()
     // This tab already read the library. It can retry, never claim a second bot.
     for (const control of ['training-action', 'guest-tab-only', 'dock-tab-only']) {

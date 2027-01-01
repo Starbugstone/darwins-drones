@@ -12,7 +12,7 @@ When you open the game, it loads your bot's checkpoint and chart without startin
 
 ### Rename a bot
 
-Name a new bot before its first run, in **Bot name** in the **Bot** panel. If the name is empty or invalid, **Start training** is off. Select **Fix the bot’s name** beside it to go to the field. To rename a bot later:
+Name a new bot before its first run, in **Bot name** in the **Bot** panel. If the name is empty or invalid, the training button is off. Select **Fix the bot’s name** beside it to go to the field. To rename a bot later:
 
 1. Wait for training to end, or select **Stop**. You can't rename a bot while its level is running or paused.
 2. In the **Bot** panel, select **Rename**.
@@ -116,7 +116,7 @@ A bot keeps a copy of its very first brain, the champion of generation 1 in its 
 
 **Resume this level** and **Next level** use the latest checkpoint in this tab, even if the browser has yet to save it. After a reload, only the last successful save is available.
 
-The notice above **Next level** says which case applies, with your bot's name. On a phone, **Next level** asks where to go first, and the notice is above **Train** there. If the level is unfinished, a save failed or a generation was lost, the warning also stands above **Next level**. Each level trains the same line of pilots further, but nothing guarantees a better flight. Every generation flies three new caves, and new reward settings can lead the pilots elsewhere. [Compare champions on the same test caves](first-run.md#check-for-improvement-on-fresh-caves) to see whether training helped.
+The notice above **Next level** says which case applies, with your bot's name. In the simple view, **Change plan** asks where to go first, and the notice is above **Train** there. If the level is unfinished, a save failed or a generation was lost, the warning also stands above **Next level**. Each level trains the same line of pilots further, but nothing guarantees a better flight. Every generation flies three new caves, and new reward settings can lead the pilots elsewhere. [Compare champions on the same test caves](first-run.md#check-for-improvement-on-fresh-caves) to see whether training helped.
 
 You can choose **Next level** after stopping an unfinished level. The first checkpoint of the new level replaces the previous population in this tab. The first successful write, including an automatic retry, replaces the stored population. If another tab changed the save, training stops here and [only a reload](#what-to-do-if-a-save-fails) opens the saved version.
 

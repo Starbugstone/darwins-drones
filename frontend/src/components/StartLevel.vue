@@ -6,9 +6,8 @@ import type { Lang } from '../types'
 import Icon from './Icon.vue'
 import StartFix from './StartFix.vue'
 
-/** The button that starts a level, with what the level replaces above it. `brief` keeps a price that every Next level has
- * for screen readers, where the room is needed for something else. The slot goes before the button. */
-const props = defineProps<{ lang: Lang; disabled: boolean; pendingSetup?: 'seed' | 'budget'; invalidRewards?: boolean; brief?: boolean }>()
+/** Show the cost of starting above the button, including when starting directly from the cards. */
+const props = defineProps<{ lang: Lang; disabled: boolean; pendingSetup?: 'seed' | 'budget'; invalidRewards?: boolean; showLock?: boolean }>()
 const emit = defineEmits<{ train: []; fixName: []; fixSetup: []; fixRewards: [] }>()
 const session = useSession()
 const noticeId = useId()
@@ -18,23 +17,26 @@ const blocked = computed(() => props.disabled || !session.canStart || !session.n
 /** A level that ended before its first save left results, but no pilots. */
 const over = computed(() => !returning.value && ['done', 'cancelled'].includes(session.phase))
 const t = computed(() => props.lang === 'fr' ? {
+  lock: 'L’entraînement fixe le châssis.',
   teach: ['Entraînez', ''], start: 'Démarrer', train: 'Entraîner',
   replace: 'Un nouvel essai part de zéro, avec des cerveaux aléatoires, et remplace ces résultats.',
 } : {
+  lock: 'Training locks this body.',
   teach: ['Teach', 'to fly'], start: 'Start training', train: 'Train',
   replace: 'A new run starts fresh, with random brains, and replaces these results.',
 })
 </script>
 
 <template>
-  <p v-if="next" :id="noticeId" class="price" :class="{ unseen: brief && next.settled }" data-testid="next-level-notice" aria-live="polite" aria-atomic="true">
+  <p v-if="next" :id="noticeId" class="price" data-testid="next-level-notice" aria-live="polite" aria-atomic="true">
     <span v-if="next.missed"><bdi>{{ session.name }}</bdi>{{ next.from }}</span> <strong>{{ next.warning }}</strong> {{ next.recovery }}
   </p>
   <p v-else-if="over" :id="noticeId" class="price">{{ t.replace }}</p>
+  <p v-else-if="showLock && !session.bodyLocked" :id="noticeId" class="price">{{ t.lock }}</p>
   <div class="go">
     <slot />
     <StartFix :lang :nameless="!session.name" :pending-setup :invalid-rewards @name="emit('fixName')" @setup="emit('fixSetup')" @rewards="emit('fixRewards')" />
-    <button type="button" class="train" data-testid="choice-train" :disabled="blocked" :aria-describedby="next || over ? noticeId : undefined" @click="emit('train')">
+    <button type="button" class="train" data-testid="choice-train" :disabled="blocked" :aria-describedby="next || over || showLock && !session.bodyLocked ? noticeId : undefined" @click="emit('train')">
       <Icon name="play" />
       <template v-if="returning || over">{{ t.train }}</template>
       <template v-else-if="!session.name">{{ t.start }}</template>
@@ -47,7 +49,6 @@ const t = computed(() => props.lang === 'fr' ? {
 .price { margin: 0; color: var(--muted); font-size: .84rem; line-height: 1.4; text-wrap: pretty; }
 .price strong { color: var(--amber); }
 .price bdi { color: white; }
-.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .go { display: flex; flex-wrap: wrap; gap: .6rem .5rem; }
 .go > :deep(*) {
   flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: .55em; min-height: 3.25rem; max-width: 100%;
