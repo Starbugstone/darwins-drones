@@ -567,7 +567,7 @@ control status
 
 ### Before the first official flight
 
-Nobody has run the game's engine on the host yet. This block for the owner tells what the host allows. It shows no setting, and leaves nothing behind but an empty file, `shared/server/flight`. The server uses that one so that only one bot flies at a time. The challenge stays closed, whatever the block says. Open a **Terminal** in cPanel, paste it, press Enter, and send everything that it prints to whoever helps you.
+This block for the owner tells what the host allows. It shows no setting, and leaves nothing behind but an empty file, `shared/server/flight`. The server uses that one so that only one bot flies at a time. The challenge stays closed, whatever the block says. Open a **Terminal** in cPanel, paste it, press Enter, and send everything that it prints to whoever helps you.
 
 ```bash
 project_php=/opt/alt/php83/usr/bin/php
@@ -577,8 +577,7 @@ ls -d /opt/alt/alt-nodejs*/root/usr/bin/node
 /opt/alt/alt-nodejs24/root/usr/bin/node --version
 echo '== 2. May PHP start programs?'
 "$project_php" -r 'echo "disable_functions: ", ini_get("disable_functions") ?: "none", PHP_EOL; foreach (["proc_open", "proc_terminate", "proc_close"] as $name) echo $name, function_exists($name) ? ": yes" : ": NO", PHP_EOL;'
-echo '== 3. Can PHP set the limits of a flight?'
-"$project_php" -r '$limited = proc_open(["/usr/bin/timeout", "--foreground", "--signal=KILL", "11", "/usr/bin/prlimit", "--cpu=10", "--data=1000000000", "--fsize=0", "--core=1", "/bin/echo", "yes, all of them"], [], $pipes); exit(proc_close($limited) ? 1 : 0);' || echo NO
+echo '== 3. What limits does the host set?'
 /usr/bin/prlimit
 echo '== 4. Where do crash reports go?'
 cat /proc/sys/kernel/core_pattern
@@ -597,11 +596,11 @@ echo '== 7. Practice flights, and the rest of the server'
 | --- | --- |
 | 1 | A line that ends with `alt-nodejs24/root/usr/bin/node`, then a version from 24 on |
 | 2 | Three times `yes` |
-| 3 | `yes, all of them`. Without every limit, the server lets no bot fly. The table below it shows what the host has set. If this says NO, a value under `HARD` is lower than ours: 10 for `CPU`, 1,000,000,000 for `DATA`, 1 for `CORE`. |
-| 4 | Anything. If it begins with a vertical bar, a program gets each crash report, even with a limit of zero. The server's limit of one byte stops that too. |
+| 3 | Under `HARD`, at least 10 for `CPU` and 1,000,000,000 for `DATA`, or unlimited. A `CORE` limit of zero is fine if the worker can filter crash reports. Part 7 tests the limits together. |
+| 4 | A leading vertical bar means Linux can send reports to a program even at zero. The worker uses one byte to prevent that when possible. When the host caps it at zero, the host may receive [filtered crash reports](../backend/README.md#the-monthly-challenge). |
 | 5 | Linux 4.7 or newer, and at least 100,000 kB available. A flight needs about 60 MB. **On an older Linux, our limit of 1 GB hardly works,** because it leaves out most of the memory that Node takes. Then only Node's own limits, and the host's for the whole account, hold a flight back. |
 | 6 | First `750` or `700`, so that no other account can open the folder. Then it's best if the line about `/proc` has `hidepid=1` or `hidepid=2` in it, or if the number is 0. Otherwise another customer on the same machine may see how long Node computes, and so how long a failed bot flew. That tells roughly how far away a wall is. |
-| 7 | A line that starts with `Flights: ok.` It compares three practice flights with the game, digit by digit. A **WARNING** below it means that they took more than half a second. |
+| 7 | A line that starts with `Flights: ok.` It compares three practice flights with the game, digit by digit. The next line tells you if crash reports are filtered. A warning appears if the three flights took more than half a second. |
 
 **A cron job can have other limits than the Terminal.** Then the first test race shows it: no bot flies, and `logs/job.log` says why.
 

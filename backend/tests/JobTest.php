@@ -199,13 +199,19 @@ final class JobTest extends OnAHost
             self::assertSame(0, $exit, $says);
             self::assertStringMatchesFormat("Flights: ok. Node v24.24.0 calculates exactly like the game. Three practice flights took %d.%d seconds and %d MB.\nReady.", $says);
         }
+        foreach (['prlimit --core=0:0 php', 'prlimit --core=0:0 php -d disable_functions=posix_getrlimit'] as $around) {
+            [$exit, $says] = $check($open, $around);
+            self::assertSame(0, $exit, $says);
+            self::assertStringStartsWith('Flights: ok. Node v24.24.0', $says);
+            self::assertStringEndsWith("MB.\n  The host sets a zero core limit. It can still receive a filtered crash report.\nReady.", $says);
+        }
         // Nothing on this host may get around the limits. Not everything here can raise what the host has set lower.
         $limits = "The host doesn't let the server limit the time and the memory of a flight. Without limits, none starts.";
         foreach ([
             'PHP may not start other programs here. See disable_functions in its settings.' => ['php -d disable_functions=proc_open', []],
             $limits => ['prlimit --cpu=5:5 php', []],
             "$limits " => ['prlimit --data=500000000:500000000 php', []],
-            "$limits  " => ['prlimit --core=0:0 php', []],
+            "The server couldn't apply the flight limits and verify the crash report filter. No flight starts." => ['prlimit --core=0:0 --cpu=5:5 php', []],
             'There is no Node at NODE_BIN.' => ['php', ['NODE_BIN' => '/no/node']],
         ] as $why => [$around, $settings]) {
             $why = rtrim($why);

@@ -16,6 +16,8 @@ use App\Kernel;
 use App\Settings;
 use App\Site;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Uid\Uuid;
@@ -84,11 +86,38 @@ final class FlightsTest extends TestCase
         $id = $this->send('look');
         $this->fly(new Engine($this->site, \dirname(__DIR__), self::NODE));
         $saw = json_decode($this->row($id)['recording'], true);
+        self::assertLimits($saw, 1);
+    }
+
+    /** Only this PHP process loses the right to raise its core limit. */
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    #[TestWith(['darwins-drones-preprod'])]
+    #[TestWith(['darwins-drones-production'])]
+    public function testAZeroHardCoreLimitRequiresTheFilterOnBothSites(string $site): void
+    {
+        $this->site = new Site("$this->folder/$site/releases/one");
+        self::assertFalse($this->engine()->filteredCrashReports, 'Use one byte whenever possible.');
+        self::assertTrue(posix_setrlimit(\POSIX_RLIMIT_CORE, 0, 0));
+        $engine = new Engine($this->site, \dirname(__DIR__), self::NODE);
+        self::assertTrue($engine->filteredCrashReports);
+        self::assertSame('v24.24.0', $engine->practice()['node']);
+        $saw = json_decode($engine->fly($this->race()->id, 'look')->recording, true);
+        self::assertSame('00000000', $saw['filter']);
+        self::assertLimits($saw, 0);
+
+        $limits = (new \ReflectionMethod(Engine::class, 'limits'))->invoke($engine);
+        self::assertSame(['', 1], self::start(str_replace('/proc/self/coredump_filter', '/no/such/filter', $limits)));
+        self::assertSame(['', 1], self::start(str_replace('printf 0', 'printf 1', $limits)));
+    }
+
+    private static function assertLimits(array $saw, int $core): void
+    {
         $script = \dirname(__DIR__).'/bin/fly.mjs';
         self::assertSame(['--max-old-space-size=64', '--wasm-max-mem-pages=1024', '--permission', '--allow-fs-read=.', "--allow-fs-read=$script", $script], \array_slice($saw['arguments'], 3));
         self::assertSame([], $saw['environment']);
         self::assertSame([], preg_grep('~^(pipe:|anon_inode:|/dev/null$|$)~', $saw['open'], \PREG_GREP_INVERT), 'No lock, no connection to the database, and no file of the job.');
-        foreach (['Max cpu time' => 10, 'Max data size' => 1_000_000_000, 'Max file size' => 0, 'Max core file size' => 1] as $limit => $value) {
+        foreach (['Max cpu time' => 10, 'Max data size' => 1_000_000_000, 'Max file size' => 0, 'Max core file size' => $core] as $limit => $value) {
             self::assertMatchesRegularExpression("/^$limit +$value +$value /m", $saw['limits']);
         }
     }
@@ -96,10 +125,15 @@ final class FlightsTest extends TestCase
     /** Otherwise Node would start with the lock and the connection to the database still open. */
     public function testWithoutAListOfTheOpenFilesNothingStarts(): void
     {
-        $alone = (new \ReflectionClassConstant(Engine::class, 'ALONE'))->getValue();
-        $start = static fn (array $command): array => [exec(implode(' ', array_map(escapeshellarg(...), [...$command, '/bin/echo', 'started'])).' 2> /dev/null', result_code: $exit), $exit];
-        self::assertSame(['started', 0], $start($alone));
-        self::assertSame(['', 1], $start(str_replace('/proc/self/fd', '/no/such/folder', $alone)));
+        $limits = (new \ReflectionMethod(Engine::class, 'limits'))->invoke($this->engine());
+        self::assertSame(['started', 0], self::start($limits));
+        self::assertSame(['', 1], self::start(str_replace('/proc/self/fd', '/no/such/folder', $limits)));
+    }
+
+    /** @return array{string, int} */
+    private static function start(array $command): array
+    {
+        return [exec(implode(' ', array_map(escapeshellarg(...), [...$command, '/bin/echo', 'started'])).' 2> /dev/null', result_code: $exit), $exit];
     }
 
     /** A second layer, in case that a brain ever gets the engine to run something else. */

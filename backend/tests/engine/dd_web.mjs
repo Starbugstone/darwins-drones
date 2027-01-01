@@ -45,7 +45,7 @@ export class OfficialCave {
       case 'sleep': Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, number); break
       case 'write': writeFileSync(`cave-${process.pid}`, this.text); break
       case 'length': return finish(brain.length)
-      case 'look': return finish(1, JSON.stringify({ arguments: readFileSync('/proc/self/cmdline', 'utf8').split('\0').slice(0, -1), environment: process.env, open: open(), limits: readFileSync('/proc/self/limits', 'utf8') }))
+      case 'look': return finish(1, JSON.stringify({ arguments: readFileSync('/proc/self/cmdline', 'utf8').split('\0').slice(0, -1), environment: process.env, open: open(), limits: readFileSync('/proc/self/limits', 'utf8'), filter: readFileSync('/proc/self/coredump_filter', 'utf8').trim() }))
       case 'break':
         return finish(1, JSON.stringify([
           () => readFileSync(process.argv[1]), () => readFileSync('cave.json'), // It needs these two.

@@ -354,7 +354,9 @@ Each race has its `state`, `opensAt`, `closesAt`, the `brainKind` that it takes,
 | Memory for data | 1 GB. Node reserves 600 MB of that at its start and hardly uses them. Before Linux 4.7, this limit leaves out most of what Node takes. | 60 MB in all |
 | Memory for JavaScript and for the engine | 64 MB each | |
 | Bytes that Node may write into a file | None | None |
-| A report about a crash, which would hold the cave | One byte. With zero, a system that hands its reports to a program would still write one. | |
+| Crash reports | One byte to suppress reports. If the host caps this at zero, the worker filters reports instead. | |
+
+**When the server inherits a hard core limit of zero**, the worker keeps it. Before starting Node it sets its own `/proc/self/coredump_filter` to zero and reads it back. If either step fails, nothing flies. This excludes ordinary memory such as the heap and stack from a [Linux core dump](https://man7.org/linux/man-pages/man5/core.5.html). A crash handler can still receive details such as register values and process information. The worker uses the same rule on every site. No change to the host or to `.env.local` is needed.
 
 **What Node can reach.** It inherits no lock, no connection and no open file, only the pipes. PHP closes its connection to the database before each flight anyway, because the database could hang up meanwhile and lose the result. `--permission` lets Node open only `fly.mjs` and the folder of the race. So it can't read the settings, make or empty a file, or start a program. That's a cheap second layer, in case that a brain ever gets the engine to do something else. **It doesn't cover the network,** and Node can still end other programs of this account.
 
