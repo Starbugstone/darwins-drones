@@ -5,7 +5,7 @@ import type { LeadFrame } from '../stage/flightTimeline'
 import type { Look } from '../stage/replay'
 import type { Lang } from '../types'
 
-const props = withDefaults(defineProps<{ frame: LeadFrame; lang: Lang; look: Look; comparing: boolean; health?: boolean }>(), { health: true })
+const props = withDefaults(defineProps<{ frame: LeadFrame; pilot?: number; lang: Lang; look: Look; comparing: boolean; health?: boolean }>(), { health: true })
 const canvas = ref<HTMLCanvasElement>()
 watchPostEffect(() => {
   if (canvas.value) drawPortrait(canvas.value, props.look, props.frame)
@@ -26,7 +26,7 @@ const event = computed(() => props.frame.event)
 const sign = computed(() => event.value?.sign ?? 0)
 const caption = computed(() => {
   const w = words.value
-  return [props.look.name, props.comparing ? w.champion : w.pilot, w[props.frame.mood],
+  return [props.look.name, props.comparing ? w.champion : props.pilot ? (props.lang === 'fr' ? 'Pilote ' : 'Pilot #') + props.pilot : w.pilot, w[props.frame.mood],
     event.value && w[event.value.kind], sign.value ? (sign.value > 0 ? w.reward : w.penalty) : '',
     props.health && props.frame.hp + ' ' + w.hp].filter(Boolean).join(' · ')
 })
@@ -62,13 +62,10 @@ const caption = computed(() => {
 .flight-portrait {
   --accent: var(--cyan);
   --heart: #ff8ea8;
-  position: absolute;
-  inset: 5px auto auto 8px;
-  pointer-events: none;
   display: flex;
   align-items: center;
   font: 800 .78rem/1.2 var(--body);
-  max-width: calc(100% - 1rem);
+  max-width: 100%;
 }
 .flight-portrait[data-mood=surprised], .flight-portrait[data-mood=proud] { --accent: #ffda7c; }
 .flight-portrait[data-mood=happy] { --accent: #74ffd4; }

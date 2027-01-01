@@ -1,4 +1,5 @@
 import { computed, ref, shallowRef, watch, type Ref } from 'vue'
+import { selectTracks, useGroupFocus } from './groupFocus'
 import type { Comparison, Sample } from './types'
 import type { useSession } from './session'
 import { puffMs } from './stage/damage'
@@ -12,12 +13,9 @@ export function visibleSample(recording: Sample | undefined, visible: number): S
   const count = Math.min(Math.floor(visible), recording.tracks.length)
   if (!(count > 0)) return
   if (count === recording.tracks.length) return recording
-  const { tracks, pilots, ...course } = recording
-  if (pilots?.length !== tracks.length) return { ...course, tracks: tracks.slice(0, count) }
-
-  const indices = Array.from({ length: count }, (_, i) =>
-    count === 1 ? 0 : Math.floor(i * (tracks.length - 1) / (count - 1)))
-  return { ...course, tracks: indices.map(i => tracks[i]), pilots: indices.map(i => pilots[i]) }
+  const spread = recording.pilots?.length === recording.tracks.length
+  return selectTracks(recording, Array.from({ length: count }, (_, i) =>
+    !spread || count === 1 ? i : Math.floor(i * (recording.tracks.length - 1) / (count - 1))))
 }
 
 /** `close` starts beside Pip, where a small screen shows her best. */
@@ -31,7 +29,7 @@ function accompanied(sample?: Sample, pair?: Comparison) {
 }
 
 export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref<number>, reduced: Ref<boolean>, onScreen: Ref<boolean>,
-  close = false) {
+  close = false, auto = ref(true)) {
   // Only these preferences outlive the stage when its canvases are unmounted.
   const camera = ref(defaultCamera(close && !reduced.value))
   const recording = shallowRef<Sample>()
@@ -78,9 +76,9 @@ export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref
     timeMs.value = 0
   }
 
-  // The replay ends with the lead: the first pilot of the group, or the champion
-  // with the solid line. Anyone still flying then holds that pose.
-  const timeline = computed(() => flightTimeline(comparison.value ? undefined : sample.value,
+  const focus = useGroupFocus(sample, timeMs, reduced, auto)
+  // Follow the selected pilot's own ending and marks on the shared clock.
+  const timeline = computed(() => flightTimeline(comparison.value ? undefined : focus.focused.value,
     comparison.value?.latest, session.plan?.weights))
   const duration = computed(() => comparison.value?.latest.ms ?? timeline.value?.end ?? 0)
   const atEnd = computed(() => timeMs.value >= duration.value)
@@ -102,12 +100,17 @@ export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref
   // picture immediately.
   const othersClock = ref<number>()
   const secondaryTimeMs = computed(() => atEnd.value ? othersClock.value ?? Infinity : timeMs.value)
+  const changingPilot = computed(() => !comparing.value && endingAge.value !== undefined && focus.continuing.value)
   const showingEnding = computed(() => endingAge.value !== undefined || othersClock.value !== undefined)
-  const ticking = computed(() => playing.value || showingEnding.value)
-  watch([() => timeline.value?.track, held, onScreen], () => {
-    endingAge.value = undefined
+  const ticking = computed(() => onScreen.value && !held.value && (!atEnd.value || showingEnding.value))
+  watch(() => timeline.value?.track, () => { endingAge.value = undefined }, { flush: 'sync' })
+  // A crash with a survivor is still part of playback. Freeze its reaction
+  // with the clock so resuming can't skip to the next generation.
+  watch([held, onScreen, changingPilot], () => {
+    if (held.value) focus.settle()
+    if ((held.value || !onScreen.value) && !changingPilot.value) endingAge.value = undefined
   }, { flush: 'sync' })
-  watch([sample, comparison, held, onScreen, reduced, () => camera.value.effects], () => {
+  watch([focus.focused, comparison, held, onScreen, reduced, () => camera.value.effects], () => {
     othersClock.value = undefined
   }, { flush: 'sync' })
 
@@ -141,10 +144,12 @@ export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref
   }, { flush: 'sync' })
 
   function toggle() {
-    if (atEnd.value) {
+    if (changingPilot.value) paused.value = !paused.value
+    else if (atEnd.value) {
       endingAge.value = undefined
       othersClock.value = undefined
       timeMs.value = 0
+      focus.seek(0)
       paused.value = false
     } else paused.value = !paused.value
   }
@@ -154,6 +159,7 @@ export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref
     othersClock.value = undefined
     paused.value = true
     timeMs.value = Math.max(0, Math.min(ms, duration.value))
+    focus.seek(timeMs.value)
   }
 
   watch([ticking, pinned, recording], ([enabled], _, cleanup) => {
@@ -167,16 +173,18 @@ export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref
       if (previous !== undefined) {
         const lead = timeline.value
         const elapsed = now - previous
+        const moving = playing.value
         if (lead && endingAge.value !== undefined) {
           // Keep the gasp and outcome distinct even across a long stall.
           const age = endingAge.value + Math.min(elapsed, 250)
           endingAge.value = age >= lead.endingMs ? undefined : age
+          if (age >= lead.endingMs && !comparing.value) focus.afterCrash()
         }
         if (othersClock.value !== undefined) {
           const clock = othersClock.value + elapsed
           othersClock.value = clock >= duration.value + puffMs ? undefined : clock
         }
-        if (playing.value) advanceFlight(elapsed)
+        if (moving) advanceFlight(elapsed)
       }
       previous = now
       if (ticking.value) frame = requestAnimationFrame(advance)
@@ -197,6 +205,7 @@ export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref
       const lead = timeline.value
       if (lead?.endingMs && timeMs.value < lead.end && next >= lead.end) endingAge.value = 0
       timeMs.value = next
+      if (!atEnd.value && !comparing.value) focus.advance(step)
       if (atEnd.value) {
         fps.value = undefined
         if (camera.value.effects && !reduced.value && accompanied(sample.value, comparison.value)) othersClock.value = next
@@ -211,6 +220,7 @@ export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref
   return {
     comparing, comparison, replayGeneration, earlierReplay, activitySnapshot, pendingReplayGeneration,
     loadLatestComparison, camera, sample, pending, latest, timeMs, duration, playing, speed, fps, toggle, seek, frozen, held,
-    timeline, endingAge, secondaryTimeMs,
+    timeline, endingAge, secondaryTimeMs, focus, changingPilot,
+    watchLeader: () => focus.watchLeader(onScreen.value && !held.value),
   }
 }

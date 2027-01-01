@@ -9,6 +9,8 @@ export interface StageProps {
   earlierReplay?: boolean
   replayGeneration?: number
   sample?: Sample
+  transition?: { from: number; fraction: number }
+  highlight?: number
   visible?: number
   timeMs: number
   /** Other pilots' effects can finish while all recorded poses stand still. */
@@ -132,13 +134,13 @@ export function sectionCount(course?: Tape | Sample) {
 // Keep the crest out of the airspace. Switch banks on the shortest courses
 // instead of sliding either symbol away from its measured centreline.
 function placeBadge(badge: { x: number, y: number, opacity: number }, gate: Opening, spacing: number,
-  width: number, height: number, zoom: number, route: boolean, pilotY = height / 2) {
+  width: number, height: number, zoom: number, route: boolean, full = false, pilotY = height / 2) {
   if (route) {
     const r = crestRadius(width, zoom, spacing)
     badge.x = gate.x
     // Keep a scrolling badge on the same bank throughout a pan. Fade it
     // under the fixed controls instead of jumping to the opposite bank.
-    if (zoom >= 1) {
+    if (!full) {
       badge.y = Math.max(r + 6, gate.roof - r - 5)
       const top = badge.y - r, bottom = height - badge.y - r
       const left = gate.x - 1.7 * r, right = width - gate.x - 1.7 * r
@@ -338,7 +340,7 @@ export function makeCamera(base: View) {
   const maxLag = Math.max(0, (height / 2 - 82) / closeUp - radius) / (base.x(1) - base.x(0))
   // The rock past the ends of the rooms already holds this distance.
   const clear = level ? 0 : clearOf(width)
-  let zoom = 1, left = 0, top = 0
+  let zoom = 1, left = 0, top = 0, moving = false
   const view: View = {
     ...base,
     gates: base.gates.map(g => ({ ...g })),
@@ -352,11 +354,12 @@ export function makeCamera(base: View) {
     get zoom() { return zoom },
     get left() { return left },
     get top() { return top },
-    get scrolling() { return route && zoom >= 1 },
+    get scrolling() { return route && (zoom >= 1 || moving) },
     followY(y: number, average: number) {
       return route ? clamp(average, y - maxLag, y + maxLag) : average
     },
-    focus(target?: Pose, follow = !route, full = false) {
+    focus(target?: Pose, follow = !route, full = false, pullback = 0) {
+      moving = !full && pullback > 0
       if (level && full) {
         // Fit both extremes of a shaft, with room for the portrait above
         // and for the compact camera controls below. Use the same scale on x and y.
@@ -372,6 +375,8 @@ export function makeCamera(base: View) {
       } else if (route) {
         const active = target && target.index >= 0
         zoom = follow && active ? closeUp : 1
+        // Keep the entire viewport inside the two-screen wall cache.
+        if (moving) zoom -= pullback * (zoom - Math.max(.8, height / worldHeight, width / worldWidth))
         const px = active ? base.x(target.x) : level ? base.x(level.start[0]) : 0
         const py = active ? base.y(target.y) : level ? base.y(level.start[1]) : worldHeight / 2
         // Passages double back within one room. Keep as much sight behind Pip
@@ -393,7 +398,7 @@ export function makeCamera(base: View) {
         const centre = span / 2 + offset
         top = clamp(pan(span / 2 + drift, span, height), centre - room, centre + room)
       } else if (follow && target && target.index >= 0) {
-        zoom = closeUp
+        zoom = closeUp - (closeUp - 1) * pullback
         left = pan(base.x(target.x) * zoom - width * .44, width * (zoom - 1))
         top = pan(base.y(target.y) * zoom - height * .52, height * (zoom - 1))
       } else {
@@ -411,7 +416,7 @@ export function makeCamera(base: View) {
         g.roof = source.roof * zoom - top
         g.floor = source.floor * zoom - top
         if (level) g.halfWidth = source.halfWidth! * zoom
-        else placeBadge(view.badges[i]!, g, view.spacing, width, height, zoom, route, pilotY)
+        else placeBadge(view.badges[i]!, g, view.spacing, width, height, zoom, route, full, pilotY)
       }
     },
   }

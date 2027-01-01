@@ -35,7 +35,10 @@ await context.addInitScript(() => {
   window.Worker = class extends Worker {
     constructor(...options) {
       super(...options)
-      this.addEventListener('message', ({ data }) => { if (data?.champion) window.sentChampion = data.champion })
+      this.addEventListener('message', ({ data }) => {
+        if (data?.champion) window.sentChampion = data.champion
+        if (data?.snapshot?.sample) window.lastGroup = data.snapshot.sample
+      })
     }
   }
 })
@@ -264,7 +267,37 @@ try {
 
   await openLatestGroup(2)
   assert.match(await page.getByTestId('group-count').innerText(), /^12 shown of 16/)
+  const pin = page.locator('.watch .pin')
+  await pin.click()
+  assert.equal(await pin.getAttribute('aria-pressed'), 'true')
   await watch('group')
+  await pin.click()
+  // A random group need not fall behind. Where it does, inspect the
+  // selected track at the same instant, independently of the game's ranker.
+  const chance = await page.evaluate(() => {
+    const { tracks, pilots, trackProgress, otherEvents } = window.lastGroup
+    const current = pilots.findIndex(p => p.slot + 1 === Number(document.querySelector('.watch').dataset.pilot))
+    for (let t = 500; t < tracks[current].at(-1)[0]; t += 100) {
+      const progress = tracks.map((track, i) => track.at(-1)[0] <= t ? -1 :
+        trackProgress[i][track.findLastIndex(point => point[0] <= t)])
+      if (progress.filter(p => p > progress[current]).length < 3) continue
+      const i = progress.indexOf(Math.max(...progress))
+      const hits = (i ? otherEvents[i - 1] : window.lastGroup.leadEvents).filter(e => e.kind === 'impact' && e.t <= t)
+      return { t, pilot: pilots[i].slot + 1, hp: hits.at(-1)?.hp ?? 100, end: tracks[i].at(-1)[0] }
+    }
+  })
+  if (chance) {
+    await slider.fill(String(chance.t))
+    await capture('watch-leader')
+    await button('Watch leader').press('Enter')
+    assert(await pin.evaluate(el => el === document.activeElement), 'Keyboard focus left the pilot controls')
+    assert.equal(await position(), chance.t)
+    assert.equal(await slider.getAttribute('max'), String(chance.end))
+    assert.equal(await page.locator('.watch').getAttribute('data-pilot'), String(chance.pilot))
+    assert.equal(await page.locator('.flight-portrait .hp').innerText(), String(chance.hp))
+    await capture('following-leader')
+    step(`followed pilot #${chance.pilot} at ${chance.t} ms`)
+  } else step('no three pilots pulled ahead in this recording, skipped the manual switch')
   await button('Compare flights').click()
   await page.locator('.scene-label').getByText('Unseen cave', { exact: true }).waitFor()
   await watch('comparison')

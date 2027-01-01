@@ -480,6 +480,8 @@ Their slots are `0, 23, 46, 69, 92, 115, 139, 162, 185, 208, 231, 255`.
 Single-room samples omit `pilots`. The same settings show only unchanged
 pilots because the first 13 slots keep the previous leaders.
 
+Call `enable_lead_events()` before the first batch for [events and course progress](../web/README.md#optional-lead-events) on the visible tracks. These annotations stay out of saves.
+
 ### Final exam
 
 The reply that ends the last generation is `done` and carries
