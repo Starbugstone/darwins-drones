@@ -72,7 +72,7 @@ fn coast(pip: &mut Pip, cave: &Cave) {
 
 // One tick can take at most the whole push plus its friction.
 fn slowest(speed: f32) -> f32 {
-    speed - PUSH * (1.0 + FRICTION) - 0.0001
+    speed - Chassis::Pip.handling().push * (1.0 + FRICTION) - 0.0001
 }
 
 fn meet(scrolling: bool, speed: [f32; 2], first: [f32; 2], second: [f32; 3]) -> Pip {
@@ -365,6 +365,31 @@ fn a_slow_scrape_over_every_joint_stays_free() {
                     assert_eq!(pip.hp, 100, "{style} edge {edge} facet {facet}");
                 }
             }
+        }
+    }
+}
+
+#[test]
+fn the_same_four_commands_move_each_body_at_its_own_rate() {
+    for (chassis, response, push, cost) in [
+        (Chassis::Pip, 0.1, 0.004, 45),
+        (Chassis::Scout, 0.11, 0.0032, 36),
+        (Chassis::Racer, 0.07, 0.005, 45),
+        (Chassis::Acrobat, 0.18, 0.0038, 54),
+    ] {
+        let mut bot = Pip::at([0.0, 0.0]);
+        bot.handling = chassis.handling();
+        bot.drift([1.0, 0.0, 0.0, 1.0]);
+        assert_eq!(bot.jets, [response, 0.0, 0.0, response]);
+        assert_eq!([bot.dx, bot.dy], [push * response; 2]);
+        let mut undamaged = Pip { ..bot };
+        assert_eq!(bot.strike(0.145, 0.0, 0), cost);
+        assert_eq!(bot.hp, 100 - cost);
+        for _ in 0..50 {
+            let reverse = [0.0, 1.0, 1.0, 0.0];
+            bot.drift(reverse);
+            undamaged.drift(reverse);
+            assert_eq!(state(&bot).0, state(&undamaged).0);
         }
     }
 }

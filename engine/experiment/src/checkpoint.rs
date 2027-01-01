@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{
-    game::{CourseSection, PlanRoute},
+    game::{Chassis, CourseSection, PlanRoute},
     plan_object, Config, Extras, Pilot, Random, Session, Terms, USUAL_REWARD, VALIDATE_EVERY,
 };
 
@@ -40,16 +40,20 @@ const RULES: Rules = Rules {
     parameters: 6688,
 };
 
-// Every cave shares motion 7, which took away gravity and drag, and
-// rewards 6, which stopped scoring rotation. Only the generator tells them
-// apart. Earlier games and unmerged drafts used 1 to 6 for motion and 1 to 5
-// for rewards, so never reuse those.
+// Pip keeps motion 7 and its exact save bytes. Motion 8 pairs the other
+// chassis with their jet response, push and impact cost. An older reader
+// rejects these rules before trying to read the new field.
 //
 // Rewards 7 added the extra rewards and more room for time. It marks only the
 // plans that use them, so every other save stays exactly as rewards 6 wrote it.
 // The brains are the same in both. A game that knows only 6 calls such a save
 // incompatible instead of training on without a part of its plan.
-fn rules_for(route: Option<&PlanRoute>, weights: &Terms, extras: Option<&Extras>) -> Rules {
+fn rules_for(
+    chassis: Chassis,
+    route: Option<&PlanRoute>,
+    weights: &Terms,
+    extras: Option<&Extras>,
+) -> Rules {
     let newer = extras.is_some() || weights.values()[Terms::TIME] > USUAL_REWARD;
     let generator = match route {
         None => 3,
@@ -57,6 +61,7 @@ fn rules_for(route: Option<&PlanRoute>, weights: &Terms, extras: Option<&Extras>
         Some(PlanRoute::Rooms(_)) => 5,
     };
     Rules {
+        motion: if chassis.is_pip() { RULES.motion } else { 8 },
         generator,
         rewards: if newer { 7 } else { 6 },
         ..RULES
@@ -99,6 +104,8 @@ const _: () = {
 struct Header {
     build: String,
     rules: Rules,
+    #[serde(default, skip_serializing_if = "Chassis::is_pip")]
+    chassis: Chassis,
     seed: u32,
     random: u64,
     generation: usize,
@@ -134,11 +141,13 @@ impl Header {
             return Err(invalid("rules must be an object".into()));
         }
         let known = Rules::deserialize(&raw["rules"]).is_ok_and(|rules| {
-            let (generator, rewards) = (rules.generator, rules.rewards);
+            let (generator, rewards, motion) = (rules.generator, rules.rewards, rules.motion);
             GENERATORS.contains(&generator)
+                && matches!(motion, 7 | 8)
                 && REWARDS.contains(&rewards)
                 && rules
                     == Rules {
+                        motion,
                         generator,
                         rewards,
                         ..RULES
@@ -156,10 +165,11 @@ impl Header {
         let extras = self
             .extras
             .map(|bits| Extras::from_values(bits.map(f64::from_bits)));
-        if self.rules != rules_for(self.route.as_ref(), &weights, extras.as_ref()) {
+        if self.rules != rules_for(self.chassis, self.route.as_ref(), &weights, extras.as_ref()) {
             return Err(INCOMPATIBLE_RULES.into());
         }
         Config {
+            chassis: self.chassis,
             population: self.population,
             generations: self.generations,
             visible: self.visible,
@@ -346,10 +356,12 @@ impl Session {
         let header = Header {
             build: GAME_BUILD.to_owned(),
             rules: rules_for(
+                self.config.chassis,
                 self.config.route.as_ref(),
                 &self.config.weights,
                 self.config.extras.as_ref(),
             ),
+            chassis: self.config.chassis,
             seed: self.caves.seed,
             random: self.random.0,
             generation: self.generation,

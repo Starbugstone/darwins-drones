@@ -226,7 +226,7 @@ try {
     const { receipt: starter } = await verifyStarter(compare, plan, examples, { requireClean: true })
     receipt.cases.push(starter)
   } else if (values.routes) {
-    receipt.fixture = 'practice-routes-v3'
+    receipt.fixture = 'practice-routes-v4'
     const { cases, ...routes } = await verifyRoutes(compare, plan, examples)
     receipt.cases = cases
     receipt.routes = { ...routes, checkpointsSha256: checkpointDigest.digest('hex') }

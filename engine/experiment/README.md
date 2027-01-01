@@ -200,6 +200,26 @@ it stays on the server until then.
 | 5 to 8 | The time of the last frame in milliseconds, as `u32`. The others are 1/15 of a second apart. |
 | Then 17 for each frame | `x`, `y` and the angle as `f32`, the health, and the power of the up, down, left and right jets in whole percent, one byte each |
 
+## Flight bodies
+
+The optional plan field `chassis` chooses a set of fixed rules. Omitting it
+selects Pip. The same choice drives training, tests, exams, inspection and
+local replays. Every body starts with 100 HP, uses the same four controls
+and 31 inputs, and has the same radius and speed limit.
+
+| Body | `chassis` | Motion | Push per jet | Response per tick | Hit multiplier |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Pip | `pip` | 7 | 0.0040 | 0.10 | 450 |
+| Miso | `scout` | 8 | 0.0032 | 0.11 | 360 |
+| Zip | `racer` | 8 | 0.0050 | 0.07 | 450 |
+| Luma | `acrobat` | 8 | 0.0038 | 0.18 | 540 |
+
+Use the [reference motion](#motion-v7) below for all four. Motion 8 takes
+its push, response and damage coefficient from this table. At each tick a
+jet closes the given fraction of the gap to the requested power. The hit
+multiplier replaces 450 in the HP formula. Clothes and voice never enter a
+plan. The closed official runner continues to fly the reference body.
+
 ## Motion v7
 
 Cave distances use illustration units with no defined SI scale.
@@ -542,7 +562,11 @@ through the 16 saved ranks to fill 51 unchanged slots. The 35 repeats limit
 variety in the first generation of the new plan.
 
 Both loaders check the whole [PIPS v5 container](src/checkpoint.rs).
-Every save uses motion 7. A plan with [extra rewards](#extra-rewards-v7) or a
+Motion 7 saves omit `chassis`, keeping Pip's bytes intact. Motion 8 requires
+a known [flight body](#flight-bodies) other than Pip. Older games reject
+these rules. Resume keeps the original body. A new level may choose another
+body while carrying over the same population.
+A plan with [extra rewards](#extra-rewards-v7) or a
 `time` multiplier above 3 writes rewards 7, every other plan rewards 6. The
 brains are the same, so a bot can change between the two with each new plan. A
 game from before rewards 7 refuses such a save instead of dropping a part of

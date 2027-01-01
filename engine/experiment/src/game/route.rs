@@ -6,7 +6,7 @@ use super::hazards::HAZARDS;
 use super::rooms::{RoomSpec, MAX_ROOMS, MIN_ROOMS};
 use super::sections::{choose, valid_section, DIFFICULTIES, SHAPES};
 use super::{
-    play, Cave, CourseSection, Network, Recording, RoomPlan, Trial, HEIGHT, TICKS_PER_SECOND,
+    play, Cave, CourseSection, Craft, Recording, RoomPlan, Trial, HEIGHT, TICKS_PER_SECOND,
 };
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
@@ -160,8 +160,8 @@ pub(crate) fn valid_route(style: &str, sections: Option<&[CourseSection]>, route
     }
 }
 
-pub(crate) fn trial_route<'a>(
-    network: &Network,
+pub(crate) fn trial_route<'a, 'n>(
+    craft: impl Into<Craft<'n>>,
     seed: u32,
     style: &str,
     record: impl Into<Recording<'a>>,
@@ -173,7 +173,7 @@ pub(crate) fn trial_route<'a>(
         "invalid scrolling cave"
     );
     play(
-        network,
+        craft.into(),
         Cave::scrolling(seed, style, sections, route),
         record.into(),
     )
