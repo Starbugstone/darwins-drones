@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process'
+import { execFile, spawnSync } from 'node:child_process'
 import { join, posix } from 'node:path'
 import { promisify } from 'node:util'
 import { describe, expect, it } from 'vitest'
@@ -69,14 +69,28 @@ describe.skipIf(!workflows.includes(game) && !process.env.CI)('pull request chec
       `Run ${parity} with each of these options in ${game}.`).toEqual([])
   }, 30_000)
 
+  const source = read(journey)
+  const journeys = source.match(/--only=\(([\w|]+)\)/)[1].split('|').sort()
+
+  it('offer every browser journey in the playable game skill', () => {
+    const skill = '.agents/skills/verify-playable-game'
+    const script = skill + '/scripts/game-verify.sh'
+    const guide = skill + '/features/README.md'
+    const { status, stderr } = spawnSync('bash', [join(root, script)], { encoding: 'utf8' })
+    expect(status, stderr).toBe(2)
+    const offered = stderr.match(/offline RUN \[([\w|]+)\]/)?.[1].split('|')
+    expect.soft(offered?.sort(), `Update the offline journeys in ${script}.`).toEqual(journeys)
+    const rows = read(guide).split('\n').filter(line => line.startsWith('| ['))
+    const mapped = rows.flatMap(row => [...row.split('|').at(-2).matchAll(/`(\w+)`/g)].map(match => match[1]))
+    expect([...new Set(mapped)].sort(), `List each journey under Offline in ${guide}.`).toEqual(journeys)
+  })
+
   it('run every browser journey', () => {
-    const source = read(journey)
-    const journeys = source.match(/--only=\(([\w|]+)\)/)[1].split('|')
     const scenarios = source.match(/^const scenarios = \[(.*)\]$/m)[1].match(/\w+/g)
-    expect([...scenarios, 'memory'].sort(), `Let --only in ${journey} choose every scenario.`).toEqual(journeys.toSorted())
+    expect([...scenarios, 'memory'].sort(), `Let --only in ${journey} choose every scenario.`).toEqual(journeys)
     const runs = jobs.filter(({ steps }) => steps.some(step => step.commands.some(words => words[1] === journey)))
     expect(runs.flatMap(({ body }) => body.match(/^ {8}journey: \[(.*)\]$/m)?.[1].split(', ')).sort(),
-      `List each of these once under matrix.journey in ${game}.`).toEqual(journeys.sort())
+      `List each of these once under matrix.journey in ${game}.`).toEqual(journeys)
     for (const { body } of runs) expect(body).toContain(' --only=${{ matrix.journey }}\n')
   })
 

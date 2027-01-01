@@ -3,10 +3,11 @@
 # See ../SKILL.md for the full recipe.
 set -euo pipefail
 
+journeys=(desktop mobile fallback memory vertical cards)
 usage='usage: game-verify.sh doctor [RUN]
        game-verify.sh launch
        game-verify.sh web RUN [saves|replay|requests]
-       game-verify.sh offline RUN [desktop|mobile|fallback|memory|vertical]
+       game-verify.sh offline RUN ['"$(IFS='|'; echo "${journeys[*]}")"']
        game-verify.sh parity RUN --routes|--rooms|--recovery|[other run.mjs options]
        game-verify.sh clean RUN'
 
@@ -256,7 +257,7 @@ web() {
 }
 
 offline() {
-  [[ $1 =~ ^(desktop|mobile|fallback|memory|vertical)$ ]] || fail "$usage" 2
+  [[ " ${journeys[*]} " == *" $1 "* && $1 != *" "* ]] || fail "$usage" 2
   record "offline-$1" node "$run/src/frontend/verification/journey/journey.mjs" \
     "$run/src/frontend/dist-offline/index.html" @OUT@/journey "--only=$1"
 }
@@ -290,7 +291,7 @@ case $command in
     if [[ -z ${2:-} ]]; then prerequisites; else load "$2"; healthy; fi
     ;;
   web) load "${2:-}"; lock -s; ready; if [[ -n ${3:-} ]]; then web "$3"; else each web saves replay requests; fi ;;
-  offline) load "${2:-}"; lock -s; ready; if [[ -n ${3:-} ]]; then offline "$3"; else each offline desktop mobile fallback memory vertical; fi ;;
+  offline) load "${2:-}"; lock -s; ready; if [[ -n ${3:-} ]]; then offline "$3"; else each offline "${journeys[@]}"; fi ;;
   parity) load "${2:-}"; lock -s; ready; parity "${@:3}" ;;
   clean) load "${2:-}"; lock -x; clean ;;
   *) fail "$usage" 2 ;;
