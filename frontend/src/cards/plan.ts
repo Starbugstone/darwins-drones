@@ -7,8 +7,17 @@ export const slotCount = 5
 export type Slots = readonly (string | null)[]
 export const noCards: Slots = Array.from({ length: slotCount }, () => null)
 
-export interface Placed { ref: string; card: Card; face: Face }
-const known = new Map<string, Placed>(cards.map(card => [card.id, { ref: card.id, card, face: card.face }]))
+export interface Placed { ref: string; card: Card; face: Face; light: boolean }
+export const cardRef = (id: string, light: boolean) => light ? id + ':light' : id
+const known = new Map<string, Placed>()
+for (const card of cards) {
+  // Light halves the extra incentive, rounded to the nearest supported tenth.
+  const moves = Object.fromEntries(Object.entries(card.face.moves).map(([key, step]) => [key, Math.round(step * 5) / 10]))
+  for (const light of [false, true]) {
+    const ref = cardRef(card.id, light)
+    known.set(ref, { ref, card, light, face: light ? { ...card.face, moves } : card.face })
+  }
+}
 export const place = (ref: string | null | undefined) => ref ? known.get(ref) : undefined
 export const placed = (slots: Slots) => slots.flatMap(ref => place(ref) ?? [])
 
@@ -21,9 +30,12 @@ export function made(key: Reward, slots: Slots) {
 }
 
 function clean(slots: Slots): Slots {
+  const seen = new Set<string>()
   return noCards.map((_, i) => {
-    const id = slots[i]
-    return id && known.has(id) && slots.indexOf(id) === i ? id : null
+    const one = place(slots[i])
+    if (!one || seen.has(one.card.id)) return null
+    seen.add(one.card.id)
+    return one.ref
   })
 }
 
@@ -67,9 +79,12 @@ export function giveBack(config: Config, keys: readonly Reward[]): Config {
 
 /** The card among these that pulls apart from this one, and why. */
 export function pullOf(ref: string, slots: Slots): { other: Placed; why: Text } | undefined {
+  const id = place(ref)?.card.id
   for (const [a, b, why] of pulls) {
-    const other = a === ref ? b : b === ref ? a : undefined
-    if (other && slots.includes(other)) return { other: place(other)!, why }
+    const target = a === id ? b : b === id ? a : undefined
+    if (!target) continue
+    const other = placed(slots).find(one => one.card.id === target)
+    if (other) return { other, why }
   }
 }
 export function pullIn(slots: Slots) {
@@ -97,7 +112,8 @@ export function points(key: Reward, value: number, lang: Lang, route: Config['ro
 }
 export const times = (value: number, lang: Lang) => (value < 0 ? '−' : '') + '×' + displayMultiplier(Math.abs(value), lang)
 
-export const cardName = ({ card }: Placed, lang: Lang) => inLang(card.name, lang)
+export const cardName = ({ card, light }: Placed, lang: Lang) =>
+  inLang(card.name, lang) + (light ? lang === 'fr' ? ' (léger)' : ' (light)' : '')
 
 /** Whether the costs of one flight can add up to more than the whole way and the finish earn. Trained bots that got such costs
  * on six screens crashed earlier. The card combinations stay below it. */

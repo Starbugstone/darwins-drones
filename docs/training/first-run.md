@@ -79,6 +79,10 @@ Watch one flight and pick the thing you want Pip to do better. In **Plan**, open
 | She clips gate edges | **Aim for the middle** | Passing gates, with a bonus near the middle. On **First flight** only the passage counts. |
 | She constantly corrects her jets | **Calm moves** | Smaller or fewer changes in jet power |
 
+Each new level starts with the last saved plan and breeds from your trained pilots. Check the course above the cards. Pip suggests a goal for that course. Keep the goals you still want, or select **Clear cards** to choose new ones. This leaves your trained pilots in place. **Resume this level** always uses the saved course and rewards.
+
+For example, practise **Aim for the middle** in **Open chamber**. Next time, choose **Gentle turns**. If Pip hits walls while correcting her path, try **Protect HP** on **Strong** and **Calm moves** on **Light**. Select a card in a slot to set its strength. A light card changes the score about half as much. After the level, check HP lost, changes in jet power and how far she got.
+
 Drag a card to a slot, or tap the two in either order. With a keyboard, use the arrows to find a card, press Enter, choose a slot and press Enter again. Escape cancels. Remove a card with its cross, by dragging it out or by pressing Delete.
 
 Choose **?** for a card’s advice, trade-offs and [exact points](evolution.md#what-a-card-changes). **Be quick** and **Protect HP** can pull in different directions. Braking takes time but can save HP. You can try both.

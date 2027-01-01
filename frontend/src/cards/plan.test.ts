@@ -3,7 +3,7 @@ import { applyPreset, effect, rewards, usual, valueOf, withValues } from '../set
 import { defaultConfig, type Config } from '../types'
 import { hasPicture } from './art'
 import { cards, pulls, sliders } from './list'
-import { cardsOf, manual, costly, deal, giveBack, noCards, ownRewards, place, points, pullIn, pullOf, setReward, slotCount } from './plan'
+import { cardRef, cardsOf, manual, costly, deal, giveBack, noCards, ownRewards, place, points, pullIn, pullOf, setReward, slotCount } from './plan'
 
 const plan = defaultConfig()
 const all = cards.map(card => card.id)
@@ -33,6 +33,13 @@ describe('cards and manual weights are separate', () => {
     expect(values(deal(plan, [...ids].reverse()))).toEqual(values(config))
     expect(cardsOf(deal(plan, ['aim', 'aim', 'missing', null, 'flag', 'safe']))).toEqual(['aim', null, null, null, 'flag'])
     expect(values(deal(plan, ['aim', 'aim']))).toEqual({ checkpoint: 2, centre: 1 })
+  })
+
+  it('lightens the change from the usual score, keeps conflicts visible and excludes a stronger duplicate', () => {
+    const light = deal(plan, ['safe:light', 'quick:light', 'safe', 'far:light', 'aim:light'])
+    expect(values(light)).toEqual({ damage: 2, health: 2, loss: 2, time: 5.5, progress: 2, idle: .3, checkpoint: 1.5, centre: .5 })
+    expect(pullIn(cardsOf(light))?.other.ref).toBe('quick:light')
+    expect(cardsOf(light)[2]).toBeNull()
   })
 
   it('never applies an inactive weight, even after clearing all cards or resetting a slider', () => {
@@ -140,8 +147,12 @@ describe('the list', () => {
 
   it('hints at costs that outweigh the whole way, and checks every legal hand', () => {
     const long = (config: Config): Config[] => [{ ...config, route: { version: 4, seed: 1, screens: 6 } }, { ...config, route: { version: 5, seed: 1, rooms: 6 } }]
-    for (let mask = 0; mask < 2 ** all.length; mask++) {
-      const ids = all.filter((_, i) => mask & (1 << i))
+    // A goal is absent, strong or light. Reordering the same goals preserves the score.
+    for (let mask = 0; mask < 3 ** all.length; mask++) {
+      const ids = all.flatMap((id, i) => {
+        const strength = Math.floor(mask / 3 ** i) % 3
+        return strength ? [cardRef(id, strength === 2)] : []
+      })
       if (ids.length > slotCount) continue
       const config = deal(plan, ids)
       expect(cardsOf(config).filter(Boolean)).toEqual(ids)

@@ -82,7 +82,7 @@ function slotLabel(ref: string | null, i: number) {
   const one = place(ref)
   if (!one) return t.value.slot(i) + ', ' + (lit(i) ? t.value.put : t.value.free)
   const other = pullOf(one.ref, slots.value)
-  return t.value.slot(i) + (props.lang === 'fr' ? '\u00a0: ' : ': ') + cardName(one, props.lang) +
+  return t.value.slot(i) + (props.lang === 'fr' ? '\u00a0: ' : ': ') + inLang(one.card.name, props.lang) + ', ' + (one.light ? t.value.light : t.value.strong) +
     (other ? '. ' + t.value.pullShort(inLang(other.other.card.name, props.lang)) : '') + (lit(i) ? '. ' + t.value.swap : '')
 }
 const facing = (card: Card) => place(card.id)!
@@ -155,7 +155,7 @@ onMounted(() => {
   root.value?.addEventListener('keydown', key)
   addEventListener('keydown', escape, true)
   for (const type of ['contextmenu', 'dragstart']) root.value?.addEventListener(type, plain)
-  table.hello(props.wide)
+  table.hello()
   spy()
 })
 /** A long press on a card lifts it. The browser's own menu and picture drag would get in the way. */
@@ -185,6 +185,7 @@ defineExpose({ table })
           <button type="button" class="face" :aria-label="slotLabel(one, i)" :aria-pressed="picked?.from === i" @click="table.tapSlot(i, byKey($event))">
             <CardArt :of="place(one)!" :look /><b>{{ inLang(place(one)!.card.name, lang) }}</b>
             <b class="brief">{{ inLang(place(one)!.card.compact, lang) }}</b>
+            <span v-if="!lit(i)" class="strength">{{ place(one)!.light ? t.light : t.strong }}</span>
             <em v-if="lit(i)">{{ i + 1 }}</em>
           </button>
           <button type="button" class="ask" :data-ask="place(one)!.card.id" :aria-label="t.ask(inLang(place(one)!.card.name, lang))" @click="emit('ask', place(one)!.card.id)">?</button>
@@ -195,15 +196,21 @@ defineExpose({ table })
     <div class="status" data-testid="cards-status">
       <template v-if="picked">
         <span v-if="heldPull" class="amber"><Icon name="apart" />{{ t.pullShort(inLang(heldPull.other.card.name, lang)) }}.</span>
-        <span v-else>{{ picked.from === undefined ? t.now : t.other }}</span>
+        <span v-else-if="picked.from === undefined">{{ t.now }}</span>
+        <template v-else>
+          <button v-for="light in [true, false]" :key="String(light)" type="button" class="link power" :aria-pressed="place(picked.ref)!.light === light"
+            @click="table.strength(picked.from!, light)">{{ light ? t.light : t.strong }}</button>
+        </template>
         <button v-if="picked.from === undefined" type="button" class="link" @click="table.cancel(true)">{{ t.cancel }}</button>
         <button v-else type="button" class="link" @click="table.takeOut(picked.from, 'card')">{{ t.take }}</button>
       </template>
       <template v-else-if="target !== undefined"><span>{{ t.first }}</span><button type="button" class="link" @click="table.cancel(true)">{{ t.cancel }}</button></template>
-      <span v-else-if="pull"><b class="amber"><Icon name="apart" />{{ t.pull(inLang(pull.one.card.name, lang), inLang(pull.other.card.name, lang)) }}</b> {{ inLang(pull.why, lang) }} <span class="try">{{ t.both }}</span></span>
-      <template v-else>
-        <span>{{ slots.some(Boolean) ? t.plus(slots.filter(Boolean).length) : manual(config) ? t.switchHint : t.guide }}</span>
+      <template v-else-if="slots.some(Boolean)">
+        <span v-if="pull"><b class="amber"><Icon name="apart" />{{ t.pull(inLang(pull.one.card.name, lang), inLang(pull.other.card.name, lang)) }}</b> {{ inLang(pull.why, lang) }} <span class="try">{{ t.both }}</span></span>
+        <span v-else>{{ t.adjust }}</span>
+        <button type="button" class="link" data-testid="clear-cards" @click="table.clear">{{ t.clearCards }}</button>
       </template>
+      <span v-else>{{ manual(config) ? t.switchHint : t.guide }}</span>
     </div>
     <p class="unseen" role="status" aria-live="polite" data-testid="cards-news">{{ news }}</p>
   </section>
@@ -264,6 +271,9 @@ defineExpose({ table })
   color: #dceafe; font-size: .86rem; line-height: 1.32; text-align: center; text-wrap: balance;
 }
 .status .link { min-height: 2.1rem; }
+.power { padding: .2rem .65rem; border: 1px solid var(--edge); border-radius: .6rem; }
+.power[aria-pressed=true] { color: #071532; background: var(--cyan); }
+.slot .strength { position: absolute; top: calc(var(--art) - 1.15rem); left: 50%; translate: -50%; border-radius: .4rem; padding: 0 .32rem; font-size: .68rem; line-height: 1.45; color: var(--tone); background: #05142ee6; }
 .status svg { width: 1.1em; height: 1.1em; margin-right: .3em; vertical-align: -.2em; }
 .status b { font-weight: 800; }
 

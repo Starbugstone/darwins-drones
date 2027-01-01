@@ -18,6 +18,7 @@ import CardHelp from './CardHelp.vue'
 import CardTable from './CardTable.vue'
 import Changed from './Changed.vue'
 import { inLang } from './list'
+import { courseLabel } from './level'
 import { cardsOf, place, type Slots } from './plan'
 import PipStage from './PipStage.vue'
 import { words } from './words'
@@ -51,7 +52,10 @@ watch(() => props.page, () => { said.value = '' })
 function follow(event: PointerEvent) { if (event.pointerType !== 'touch') pip.value?.watchOut(event.clientX, event.clientY) }
 
 const told = computed(() => props.page === 'changed' && session.memory.selected ? session.memory.selected.config : props.config)
-const asked = computed(() => place(props.about))
+const asked = computed(() => {
+  const ref = cardsOf(told.value).find(ref => place(ref)?.card.id === props.about)
+  return place(ref ?? props.about)
+})
 const inSlot = computed(() => asked.value ? cardsOf(told.value).indexOf(asked.value.ref) : -1)
 let askedFor: string | undefined, then: (() => void) | undefined
 watch(() => props.about, async (now, before) => {
@@ -86,7 +90,10 @@ function give() {
         <img class="grotto" :src="grotto" alt="">
         <header class="head">
           <button type="button" class="sheet-close" :aria-label="t.back" :title="t.back" @click="emit('close')"><Icon name="back" /></button>
-          <h1 id="card-page-title" ref="heading" tabindex="-1">{{ page === 'cards' ? t.title(session.name) : t.result }}</h1>
+          <div class="title">
+            <h1 id="card-page-title" ref="heading" tabindex="-1" aria-describedby="card-level">{{ page === 'cards' ? t.title(session.name) : t.result }}</h1>
+            <p id="card-level"><span class="unseen">{{ page === 'cards' ? t.goals : t.last }} · </span>{{ courseLabel(told, lang) }}</p>
+          </div>
           <SoundButton v-if="!compact" class="sound" :lang />
         </header>
         <SaveNotice :lang class="save" data-testid="sheet-save-notice" @open-bot="emit('openBot')" />
@@ -122,7 +129,10 @@ function give() {
 .grotto { z-index: -1; grid-row: cave-start / cave-end; grid-column: 1; width: 100%; height: 100%; min-height: 0; object-fit: cover; object-position: 50% 60%; }
 .cards .grotto { grid-row-end: slots-end; }
 .head { grid-area: head; display: flex; align-items: center; gap: .3rem; min-height: 2.9rem; padding: 0 .75rem 0 .35rem; background: var(--deck); }
-.head h1 { flex: 1; min-width: 0; margin: 0; font: italic 900 1.35rem/1.15 var(--display); }
+.title { flex: 1; min-width: 0; padding-block: .2rem; }
+#card-level { margin: .1rem 0 0; color: var(--cyan); font-size: .81rem; line-height: 1.2; }
+#card-level .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.head h1 { min-width: 0; margin: 0; font: italic 900 1.35rem/1.15 var(--display); }
 .head h1:focus { outline: 0; box-shadow: none; }
 .sound { display: inline-flex; align-items: center; gap: .4rem; min-height: 2.5rem; padding: 0 .7rem; border: 1px solid var(--edge); border-radius: .6rem; background: none; color: var(--muted); font-weight: 800; font-size: .86rem; }
 .sound:hover { color: white; }

@@ -2,8 +2,9 @@ import { computed, ref } from 'vue'
 import type { Config, Lang } from '../types'
 import type { ActName } from '../workshop/performance'
 import { cards, inLang, type Card } from './list'
-import { cardName, cardsOf, place, pullIn, pullOf, type Slots } from './plan'
+import { cardName, cardRef, cardsOf, noCards, place, pullOf, type Slots } from './plan'
 import { words } from './words'
+import { courseHint } from './level'
 
 /** Where the focus goes after a step. */
 export type Spot = { card: string } | { slot: number }
@@ -47,7 +48,7 @@ export function useTable({ config, lang, deal, focus, say, react, landed }: Hand
     picked.value = { ref, from }
     target.value = undefined
     if (from === undefined) current.value = place(ref)!.card.id
-    announce(t.value.picked(nameOf(ref), keys ? t.value.keys : from === undefined ? t.value.now : t.value.other + ' ' + t.value.take.toLowerCase() + '.'))
+    announce(t.value.picked(nameOf(ref), from !== undefined ? t.value.other + ' ' + t.value.take.toLowerCase() + '.' : keys ? t.value.keys : t.value.now))
     const free = slots.value.indexOf(null)
     if (keys) focus({ slot: from ?? (free < 0 ? 0 : free) })
   }
@@ -119,12 +120,24 @@ export function useTable({ config, lang, deal, focus, say, react, landed }: Hand
     announce(t.value.first)
     if (keys) focus({ card: current.value })
   }
-  /** Her first words on this screen. */
-  function hello(wide: boolean) {
-    const first = slots.value.find(Boolean)
-    say(first ? pullIn(slots.value) ? t.value.two : truth(first, slots.value).said : wide ? t.value.dragWide : t.value.drag)
+  function strength(slot: number, light: boolean) {
+    const one = place(slots.value[slot])
+    if (!one) return
+    change(next => { next[slot] = cardRef(one.card.id, light) })
+    focus({ slot })
+    const text = inLang(one.card.name, lang()) + ' · ' + (light ? t.value.light : t.value.strong)
+    say(text)
+    announce(text)
   }
+  function clear() {
+    cancel(false)
+    deal(noCards)
+    focus({ slot: 0 })
+    say(t.value.empty)
+    announce(t.value.none)
+  }
+  function hello() { say(courseHint(config(), lang())) }
 
-  return { slots, picked, target, current, news, announce, slotOf, pick, cancel, lay, takeOut, tapCard, tapSlot, hello }
+  return { slots, picked, target, current, news, announce, slotOf, pick, cancel, lay, takeOut, tapCard, tapSlot, strength, clear, hello }
 }
 export type Table = ReturnType<typeof useTable>

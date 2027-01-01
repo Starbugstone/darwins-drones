@@ -248,6 +248,55 @@ export async function rewardCards(page, run, picture) {
   }
   await page.keyboard.press('Tab')
   await chooseCards(page, run, picture)
+  await trainLevel(page, small)
+  checkCards(await page.evaluate(() => window.journeyRoute))
+  await whatChanged(page, run, picture)
+
+  await page.reload()
+  await page.locator('[data-testid=dock][data-generation="3"]').waitFor({ state: 'attached' })
+  await open(page, small)
+  assert.deepEqual(await slots(page), ['far', 'aim', 'safe', 'calm', 'flag'])
+  await leave(page, small)
+
+  // A returning player changes course and goals. The bot keeps its pilots.
+  await panel(page, 'plan')
+  await page.locator('.setup input[name$="-style"][value=gentle]').check()
+  await open(page, small)
+  const root = table(page)
+  const press = button => small ? button.tap() : button.press('Enter')
+  assert.match(await root.locator('#card-level').innerText(), fr ? /Virages doux/ : /Gentle turns/)
+  assert.match(await root.getByTestId('pip-says').innerText(), fr ? /Gestes calmes/ : /Calm moves/)
+  await press(root.getByTestId('clear-cards'))
+  const next = ['safe', 'calm', null, null, null]
+  for (const [i, id] of next.slice(0, 2).entries()) {
+    await press(root.locator(`[data-card=${id}] .face`))
+    await press(root.locator(`[data-slot="${i}"] > button`).first())
+  }
+  assert.deepEqual(await slots(page), next)
+  await press(root.locator('[data-slot="1"] .face'))
+  await press(root.getByRole('button', { name: fr ? 'Léger' : 'Light', exact: true }))
+  next[1] = 'calm:light'
+  assert.deepEqual(await slots(page), next)
+  await settled(page)
+  await picture('next-goals')
+  await leave(page, small)
+  await trainLevel(page, small)
+  const level = run.nextGoals = await page.evaluate(() => {
+    const { mode, plan } = window.journeyRoute
+    return { mode, plan }
+  })
+  assert.equal(level.mode, 'continue')
+  assert.equal(level.plan.style, 'gentle')
+  assert.deepEqual(level.plan.extras, { jumpy: .5 })
+  assert.deepEqual(level.plan.weights, { progress: 1, finish: 1, checkpoint: 1, health: 3, loss: 3, damage: 3, time: 1, spin: 1 })
+  await page.reload()
+  await page.locator('[data-testid=dock][data-generation="3"]').waitFor({ state: 'attached' })
+  await open(page, small)
+  assert.deepEqual(await slots(page), next)
+  await leave(page, small)
+}
+
+async function trainLevel(page, small) {
   if (small) {
     await choice(page)
     await settled(page)
@@ -258,12 +307,4 @@ export async function rewardCards(page, run, picture) {
   }
   await page.locator('[data-testid=dock][data-phase=done][data-generation="3"]').waitFor({ timeout: 60_000 })
   await page.locator('[data-testid=bot-status][data-state=saved]').waitFor({ state: 'attached' })
-  checkCards(await page.evaluate(() => window.journeyRoute))
-  await whatChanged(page, run, picture)
-
-  await page.reload()
-  await page.locator('[data-testid=dock][data-generation="3"]').waitFor({ state: 'attached' })
-  await open(page, small)
-  assert.deepEqual(await slots(page), ['far', 'aim', 'safe', 'calm', 'flag'])
-  await leave(page, small)
 }

@@ -12,7 +12,7 @@ Everything below runs on [preprod](https://preprod.darwins-drones.starbugstone.c
 | --- | --- |
 | [Training](training/README.md) | Works. One guest bot, seven courses up to vertical caves, up to six screens or rooms, final exam, replays, comparison |
 | [Pip's flight](project-brief.md#flight-and-collision-rules) | Works. Four jets, no gravity, harsh damage, 32 memory cells |
-| [Reward cards](training/first-run.md#give-pip-cards) | Seven training goals, five optional slots and a separate fine-tuning mode. |
+| [Reward cards](training/first-run.md#give-pip-cards) | Seven training goals, five optional slots, two strengths per goal for each level and a separate fine-tuning mode. |
 | [How Pip learns](training/how-pip-learns.md) and the [Brain page](training/network-inspector.md) | Work |
 | Workshop | All four bodies can mix 16 starter paints and eight scarf colours with the same pins, headwear and expressions. Rewards stay locked. |
 | [Accounts](../backend/README.md#accounts) | Guest play by default. [Private testing](opening-accounts.md#test-with-one-mailbox) is available under Profile once the owner enables it. |

@@ -19,7 +19,7 @@ const t = computed(() => words[props.lang])
 const route = computed(() => props.plan.route)
 const moves = computed(() => Object.keys(props.of.face.moves) as Reward[])
 const against = computed(() => pulls.flatMap(([a, b, why]) => {
-  const other = place(a === props.of.ref ? b : b === props.of.ref ? a : undefined)
+  const other = place(a === props.of.card.id ? b : b === props.of.card.id ? a : undefined)
   return other ? [{ name: cardName(other, props.lang), why: inLang(why, props.lang) }] : []
 }))
 const say = (text: Parameters<typeof inLang>[0]) => inLang(text, props.lang)
@@ -38,7 +38,7 @@ const quote = (text: string) => props.lang === 'fr' ? '«\u202f' + text + '\u202
     <details>
       <summary>{{ t.nerds }}</summary>
       <table>
-        <thead><tr><th scope="col">{{ t.slider }}</th><th scope="col">{{ t.usual }}</th><th scope="col">{{ t.withCard }}</th></tr></thead>
+        <thead><tr><th scope="col">{{ t.slider }}</th><th scope="col">{{ t.usual }}</th><th scope="col">{{ t.withCard }} · {{ of.light ? t.light : t.strong }}</th></tr></thead>
         <tbody v-for="key in moves" :key="key">
           <tr><th scope="row">{{ labels[lang].terms[key] }}</th><td>×{{ displayMultiplier(usual(key), lang) }}</td><td><b>×{{ displayMultiplier(made(key, [of.ref]), lang) }}</b></td></tr>
           <tr class="exact"><td colspan="3">{{ points(key, usual(key), lang, route) }} → <b>{{ points(key, made(key, [of.ref]), lang, route) }}</b></td></tr>

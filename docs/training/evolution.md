@@ -211,7 +211,9 @@ Each multiplier ranges from −3 to 3, and `time` up to 10, because its points a
 | **Aim for the middle** | Gates | `checkpoint` +1, `centre` +1 |
 | **Calm moves** | Jets | `jumpy` +1 |
 
-With **Reach the flag** and **Aim for the middle** together, the flag earns 3,000 points and the gates share 400. Passing near the middle can earn up to 150 more. The full-height gates of **First flight** have no centre bonus.
+These are the **Strong** steps. **Light** halves each step and rounds to the nearest tenth, so the idle penalty moves by 0.3. The setting travels with its card if you swap slots. Each level saves the active cards and strengths alongside its own course. Starting a new level keeps the trained population and lets you change the plan. Resuming keeps the original plan.
+
+With **Reach the flag** and **Aim for the middle** together at full strength, the flag earns 3,000 points and the gates share 400. Passing near the middle can earn up to 150 more. The full-height gates of **First flight** have no centre bonus.
 
 **Fine-tuning** uses a separate set of weights. The editor keeps the inactive draft while you switch modes. The save keeps only the active score and its card slots. An empty array means manual tuning. An older plan whose saved score differs from the cards still available opens as manual tuning with its original weights. Resuming a level always uses the original score. The engine reads only the multipliers.
 

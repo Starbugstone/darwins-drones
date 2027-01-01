@@ -4,6 +4,8 @@ import { defaultConfig, type Lang } from '../types'
 import { cards, inLang } from './list'
 import { cardsOf, deal, setReward, type Slots } from './plan'
 import { useTable, type Spot } from './table'
+import { chooseCourse, courses } from '../setup/course'
+import { courseHint, courseLabel } from './level'
 import { words } from './words'
 
 const t = words.en
@@ -101,8 +103,16 @@ it('lets her wonder about two cards that pull apart, and takes both all the same
   expect(page.react).toHaveBeenLastCalledWith('wonder')
   expect(page.said.at(-1)).toBe(t.two)
   expect(page.news.value).toContain('pull apart.')
-  page.hello(false)
-  expect(page.said.at(-1)).toBe(t.two)
+  page.strength(1, true)
+  expect(page.now()).toEqual(['quick', 'safe:light', null, null, null])
+  expect(page.config.value.weights.damage).toBe(2)
+  page.lay('safe:light', 2)
+  expect(page.now()).toEqual(['quick', null, 'safe:light', null, null])
+  page.strength(2, false)
+  expect(page.config.value.weights.damage).toBe(3)
+  page.clear()
+  expect(page.now()).toEqual([null, null, null, null, null])
+  expect(page.config.value.weights).toEqual(defaultConfig().weights)
 })
 
 it('tells a screen reader the same thing twice, if it happens twice', () => {
@@ -125,4 +135,19 @@ it.each(['en', 'fr'] as const)('switches from manual tuning on placement, never 
   expect(page.news.value).toContain(words[lang].laid(inLang(page.card('quick').name, lang), 4))
   page.takeOut(4)
   expect(page.said.at(-1)).toBe(words[lang].empty)
+})
+
+it.each(['en', 'fr'] as const)('suggests a goal for the selected level without changing the plan in %s', lang => {
+  const page = table(['calm:light', 'safe'], lang)
+  for (const course of courses) {
+    const plan = chooseCourse(page.config.value, course)
+    page.config.value = plan
+    page.hello()
+    const hint = courseHint(plan, lang)
+    expect(page.said.at(-1)).toBe(hint)
+    expect(cards.some(card => hint.includes(inLang(card.name, lang)))).toBe(true)
+    expect(courseLabel(plan, lang)).toContain('2 ')
+    expect(page.now()).toEqual(['calm:light', 'safe', null, null, null])
+    expect(page.config.value.extras).toEqual({ jumpy: .5 })
+  }
 })

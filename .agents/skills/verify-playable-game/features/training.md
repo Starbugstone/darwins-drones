@@ -7,7 +7,7 @@ A player picks a cave, rewards and a budget, then watches generations of pilots 
 - `train-start` trains a new bot and shows its progress and scores.
 - `train-pause` pauses, resumes and stops a run.
 - `train-course` chooses a course, its length and, in `Custom`, each section.
-- `train-rewards` offers up to five goal cards or independent fine-tuning, including negative weights.
+- `train-rewards` offers up to five goals with individual strengths for the selected level or independent fine-tuning, including negative weights.
 - `train-exam` picks the champion at the end of the level. `What changed` compares the bot before and after the level in a separate set of 16 caves.
 - `train-visible` changes how many pilots are shown without changing the training.
 
