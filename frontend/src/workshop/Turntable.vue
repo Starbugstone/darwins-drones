@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, useId, watch } from 'vue'
+import { bodyOf, robots } from '../bot-ui/chassis'
 import Icon from '../components/Icon.vue'
 import type { Lang, WorkshopPlaces } from '../guest'
 import { useSpeaker } from '../sound/speaker'
 import { soundWords } from '../sound/words'
-import { performer, reactionTo, type Outfit } from './performance'
+import { performer, reactionTo, type ActName, type Outfit } from './performance'
 import type { WorkshopScene } from './scene'
 import { readSettings, saveSettings } from './settings'
 import { dropStage, endStage, keepStage, openStage } from './stages'
@@ -27,18 +28,19 @@ const emit = defineEmits<{
   live: [on?: boolean]
 }>()
 
+const body = () => bodyOf(props.outfit.chassis)
 const t = computed(() => props.lang === 'fr' ? {
   pad: 'Vue 3D', keys: 'Les flèches font tourner la vue, avec Maj pour de plus grands pas. Origine revient de face. Entrée dit bonjour.',
   hint: 'Glissez ou touchez', angle: 'Angle de vue',
   front: 'Face', side: 'Côté', back: 'Dos', top: 'Dessus', under: 'Dessous',
   spoken: { front: 'De face', right: 'De côté, vers la droite', back: 'De dos', left: 'De côté, vers la gauche', top: 'Vue de dessus', under: 'Vue de dessous' },
-  pause: 'Pause', quiet: 'La voix de Pip est à 0 %. Augmentez-la dans Entraînement, sous Réglages du son.',
+  pause: 'Pause', quiet: 'La voix de ' + robots[body()].name + ' est à 0 %. Augmentez-la dans Entraînement, sous Réglages du son.',
 } : {
   pad: '3D view', keys: 'Arrow keys turn the view, with Shift for bigger steps. Home returns to the front. Enter says hello.',
   hint: 'Drag or tap', angle: 'Viewing angle',
   front: 'Front', side: 'Side', back: 'Back', top: 'Top', under: 'Under',
   spoken: { front: 'Front view', right: 'Side view, facing right', back: 'Back view', left: 'Side view, facing left', top: 'Seen from above', under: 'Seen from below' },
-  pause: 'Pause', quiet: 'Pip’s voice is at 0%. Raise it in Training, under Sound settings.',
+  pause: 'Pause', quiet: robots[body()].name + '’s voice is at 0%. Raise it in Training, under Sound settings.',
 })
 
 const speaker = useSpeaker()
@@ -54,8 +56,8 @@ const host = ref<HTMLElement>(), pad = ref<HTMLElement>()
 const live = ref(false), played = ref(false)
 const facing = ref<View>('front'), spoken = ref('')
 const stand = turntable()
-const voice = createVoice()
-let pip = performer(voice)
+const voice = createVoice(body)
+let pip = performer(voice, Math.random, body)
 let scene: WorkshopScene | undefined
 /** The stage being built. The work stops as soon as this names another one, or none. */
 let making: object | undefined
@@ -84,7 +86,7 @@ async function start() {
   if (!live.value) light = false
   let { outfit } = props
   const made = await openStage({ look: outfit, light, wanted }, stage => {
-    if (!live.value) pip = performer(voice)
+    if (!live.value) pip = performer(voice, Math.random, body)
     light = stage.light
     outfit = props.outfit
     stage.dress(outfit, false)
@@ -145,6 +147,7 @@ function stop(failed = false) {
 
 function rest() {
   cancelAnimationFrame(frame)
+  clearReply()
   frame = last = 0
   hold = gaze = undefined
   busy = flung = false
@@ -318,14 +321,35 @@ function toggleSound() {
   if (speaker.on && !greet()) voice.say('boop', 0, false)
 }
 
+// In 2D a single still expression answers the sound. Leave the editor's
+// picture and radio buttons alone so the player's choice is always there.
+const reply = ref('')
+let previousFace = '', replyTimer: ReturnType<typeof setTimeout> | undefined
+function clearReply() {
+  clearTimeout(replyTimer)
+  reply.value = ''
+}
+function answer(gesture: ActName, outfit: Outfit) {
+  const first = ['wow', 'listen', 'shine'].includes(gesture) ? 'wow'
+    : ['dash', 'admire', 'bare'].includes(gesture) ? 'wink' : 'grin'
+  const expression = [first, 'grin', 'wink', 'wow'].find(face => face !== previousFace && face !== outfit.expression)!
+  previousFace = expression
+  reply.value = globalThis.DDLook.render({ ...outfit, name: '', expression }, outfit.accessory)
+  replyTimer = setTimeout(clearReply, 900)
+}
+
 watch(() => props.outfit, (outfit, before) => {
+  clearReply()
   const { reaction, accessory } = outfit
   // The picture that stands in for her scene has the old look. The flat portrait has the new one.
   if (!scene && live.value && reactionTo(before, outfit)) flat()
   scene?.dress(outfit, animated.value && !!reaction)
   if (reaction) {
     pip.react(reaction, animated.value && live.value)
-    if (accessory !== before.accessory && accessory !== 'none') voice.chime(live.value && animated.value ? 170 : 0)
+    if (!live.value && open && pip.doing && before.expression === outfit.expression) answer(pip.doing, outfit)
+    if (accessory !== before.accessory && accessory !== 'none' || outfit.badge !== before.badge) {
+      voice.chime(live.value && animated.value ? 170 : 0)
+    }
   }
   wake()
 })
@@ -392,7 +416,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <Teleport :to="places.portrait"><div ref="host" class="dw-canvas" /></Teleport>
+  <Teleport :to="places.portrait">
+    <div ref="host" class="dw-canvas" />
+    <div v-if="!live && reply" class="dw-reply" data-testid="flat-reply" v-html="reply" />
+  </Teleport>
   <Teleport :to="places.scene">
     <div v-show="live" ref="pad" class="dw-pad" data-testid="turntable" tabindex="0" role="application"
       :aria-label="t.pad" :aria-describedby="id"

@@ -15,7 +15,7 @@ export type Entitlements =
  * account code. A late answer for a previous user therefore unlocks nothing. */
 export interface Access { account?: string; entitlements: Entitlements }
 
-export type Slot = 'palette' | 'expression' | 'accessory'
+export type Slot = 'palette' | 'expression' | 'accessory' | 'scarf' | 'badge'
 export interface Reward {
   item: string
   slot: Slot
@@ -31,8 +31,10 @@ export interface Reward {
 // Everyone has these, with or without an account.
 export const starters: Record<Slot, readonly [fallback: string, ...rest: string[]]> = {
   palette: ['sunrise', 'lagoon', 'orchid', 'mint'],
-  expression: ['smile', 'wink', 'wow'],
-  accessory: ['none', 'beret', 'bow', 'crown'],
+  expression: ['smile', 'wink', 'wow', 'grin'],
+  accessory: ['none', 'beret', 'bow', 'crown', 'sprout', 'daisy'],
+  scarf: ['raspberry', 'clover', 'violet', 'honey'],
+  badge: ['star', 'heart', 'bolt', 'gem'],
 }
 
 const slots = Object.keys(starters) as Slot[]
@@ -77,7 +79,9 @@ export function allowed(access: Access, slot: Slot, value: string) {
 export function shownLook(look: Look, access: Access): Look {
   let shown = look
   for (const slot of slots) {
-    if (!allowed(access, slot, look[slot])) shown = { ...shown, [slot]: starters[slot][0] }
+    const value = look[slot]
+    if (value === undefined && (slot === 'scarf' || slot === 'badge')) continue
+    if (!value || !allowed(access, slot, value)) shown = { ...shown, [slot]: starters[slot][0] }
   }
   return shown
 }
@@ -87,6 +91,14 @@ export function shownLook(look: Look, access: Access): Look {
  * that only stands in for a missing item is therefore never stored. */
 export function putOn(saved: Look, current: Look, access: Access): Look {
   const next = { ...saved }
-  for (const slot of slots) if (!allowed(access, slot, saved[slot])) next[slot] = current[slot]
+  if (current.chassis) next.chassis = current.chassis
+  else delete next.chassis
+  for (const slot of slots) {
+    const value = saved[slot]
+    if (value !== undefined && !allowed(access, slot, value)) {
+      if (current[slot] === undefined) delete next[slot]
+      else next[slot] = current[slot]!
+    }
+  }
   return next
 }

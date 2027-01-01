@@ -1,5 +1,45 @@
 import assert from 'node:assert/strict'
 import { resize } from './deck.mjs'
+import { captureBot, fingerprint } from './guest.mjs'
+
+// The bot has a saved level. Choosing a different body must leave that
+// checkpoint alone, even if a player dresses the preview at the same time.
+export async function tryBodies(page, run, selected, shot) {
+  const control = await fingerprint(page, selected.id)
+  const picker = page.getByTestId('body-picker')
+  const choose = id => picker.getByTestId('body-' + id)
+  const pick = (slot, value) => page.locator(`input[name="${slot}"][value="${value}"]`)
+  assert.equal(await choose('pip').getAttribute('aria-pressed'), 'true')
+  const outfit = { accessory: 'sprout', scarf: 'clover', badge: 'bolt', expression: 'grin' }
+  for (const [slot, value] of Object.entries(outfit)) await pick(slot, value).check()
+  const portraits = new Set()
+  for (const [body, model, stat] of [['scout', 'Miso', 80], ['racer', 'Zip', 125], ['acrobat', 'Luma', 180], ['pip', 'Pip', 100]]) {
+    await choose(body).press('Enter')
+    await choose(body).and(page.locator('[aria-pressed=true]')).waitFor()
+    const info = await page.getByTestId('body-stats').innerText()
+    assert(info.includes(model) && info.includes(stat + '%'), info)
+    assert.equal(await picker.locator('button[aria-pressed=true]').count(), 1)
+    assert.equal(await page.locator('.hub .who h1').innerText(), selected.name)
+    for (const [slot, value] of Object.entries(outfit)) assert(await pick(slot, value).isChecked())
+    portraits.add(await page.locator('.dw-flat svg').evaluate(svg =>
+      [...svg.querySelectorAll('path')].map(path => path.getAttribute('d')).join(' ')))
+    if (body === 'acrobat') await shot(page, run, 'workshop-body')
+    // The compact header hides its save status. Check what actually reached storage on both layouts.
+    await page.locator('.hub .who p').filter({ hasText: run.fr ? 'Enregistré ici' : 'Saved here' }).waitFor({ state: 'attached' })
+    const saved = await captureBot(page, selected.id)
+    try {
+      assert.equal(await saved.handle.evaluate(s => s.meta.look.chassis), body)
+      assert.deepEqual(saved.fingerprint.checkpoint, control.checkpoint, body + ' changed the brain')
+      assert.equal(saved.fingerprint.levels, control.levels)
+    } finally {
+      await saved.handle.dispose()
+    }
+  }
+  assert.equal(portraits.size, 4)
+  await page.locator('[data-action=undo-look]').press('Enter')
+  for (const [slot, value] of Object.entries(outfit)) assert(!await pick(slot, value).isChecked())
+  run.bodies = { portraits: portraits.size, checkpointUnchanged: true }
+}
 
 // The desktop journey is in English and the phone's is in French, so together
 // they cover every size in both languages. `stage` is the width in CSS pixels
@@ -86,16 +126,52 @@ async function pressAt(page, id, touch) {
   else await page.mouse.click(x, y)
 }
 
-// A second line in this label hides more of her ears. French on the smallest phone has the least room.
+// The picker is already in reach while the bottom of the stage is still visible.
+// Keep a single portrait on screen and let the player bring it back to full size.
+async function phonePortrait(page, fallback) {
+  const stage = page.locator('.dw-scene')
+  const portrait = page.getByTestId('portrait')
+  const original = await portrait.elementHandle()
+  try {
+    await stage.evaluate(scene => {
+      const box = scene.getBoundingClientRect()
+      scrollBy({ top: box.top + box.height / 2, behavior: 'instant' })
+    })
+    await page.locator('.dw-mini [data-testid=portrait]').waitFor()
+    const box = await portrait.boundingBox()
+    assert(box && box.y >= 0 && box.y + box.height <= page.viewportSize().height)
+    await page.getByTestId('full-robot').click()
+    await stage.getByTestId('portrait').waitFor()
+    assert(await portrait.evaluate((node, before) => node === before, original))
+    const focus = fallback ? page.locator('.dw-display h1') : page.getByTestId('turntable')
+    assert(await focus.evaluate(node => node === document.activeElement))
+  } finally {
+    await original.dispose()
+  }
+}
+
+// The label must leave the goggles, antenna and wing tips visible even in French.
 async function previewLabel(page, at) {
   await page.getByTestId('try-scarf').click()
   const label = page.getByTestId('try-on')
+  // While the page scrolls up from the shelf the canvas is still beside
+  // the name. Measure the label only after the stage has it back.
+  await page.waitForFunction(() => {
+    const scene = document.querySelector('.dw-scene')
+    const box = scene.getBoundingClientRect()
+    return scene.querySelector('.dw-canvas canvas') && box.top >= -1 && box.bottom <= innerHeight + 1
+  })
   const lines = await label.evaluate(pill => [...pill.querySelectorAll('span, button')].map(part => {
     const text = document.createRange()
     text.selectNodeContents(part)
     return text.getClientRects().length
   }))
   assert.deepEqual(lines, [1, 1], at + ': the label over a reward on trial takes more than one line')
+  const clearance = await label.evaluate(pill => {
+    const canvas = pill.parentElement.querySelector('.dw-canvas canvas')
+    return canvas.getBoundingClientRect().top - pill.getBoundingClientRect().bottom
+  })
+  assert(clearance >= 0, at + ': the preview controls cover part of the 3D stage')
   await label.getByRole('button').click()
   await label.waitFor({ state: 'detached' })
 }
@@ -188,6 +264,7 @@ export async function workshopLayout(page, run, shot) {
     assert(layout.overflow <= 0, at + ': the page scrolls sideways')
     if (beside) assert.deepEqual(layout.covered, {}, at + ': Back to training covers part of the Workshop')
     else assert(Math.abs(layout.bar - layout.page) <= 1, at + ': Back to training covers half a row')
+    if (name === 'small-phone') await phonePortrait(page, fallback)
     if (fallback) continue
     assert(layout.stage >= stage - 1, `${at}: Pip has only ${layout.stage} px`)
 

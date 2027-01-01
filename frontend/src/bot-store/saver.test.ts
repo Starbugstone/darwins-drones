@@ -120,12 +120,31 @@ it('stores the same record from the worker as from the page, taking a large save
   expect(Buffer.compare(db.checkpoints.get('a')!, byWorker.bytes)).toBe(0)
 })
 
-it('keeps saves in order, and refuses a stale one from another tab', async () => {
+it('keeps the first committed save and refuses a stale one from another tab', async () => {
   const first = await store.saveBot(bot())
-  const [second, stale] = await Promise.allSettled([store.saveBot(next(first, 2)), store.saveBot(next(first, 9))])
-  expect(second).toMatchObject({ status: 'fulfilled', value: { revision: 2 } })
-  expect(stale).toMatchObject({ status: 'rejected', reason: { name: 'ConflictError', message: 'Bot save conflict. Reload the latest checkpoint.' } })
-  expect(await store.loadBot('a')).toMatchObject({ revision: 2, bytes: Uint8Array.of(2) })
+  const second = await store.saveBot(next(first, 2))
+  expect(second.revision).toBe(2)
+  await expect(store.saveBot(next(first, 9))).rejects.toMatchObject({
+    name: 'ConflictError', message: 'Bot save conflict. Reload the latest checkpoint.',
+  })
+  expect(await store.loadBot('a')).toEqual(second)
+  expect(db.checkpoints.get('a')).toEqual(Uint8Array.of(2))
+})
+
+it('commits exactly one body and its matching bytes when two workers race from the same revision', async () => {
+  const first = await store.saveBot(bot())
+  // Each worker computes its digest before opening a transaction. Either can get there first.
+  const inputs = (['racer', 'scout'] as const).map((chassis, i) => ({
+    ...next(first, i ? 9 : 2),
+    look: { name: 'Pip', chassis, palette: 'mint', accessory: 'none', expression: 'grin' },
+  }))
+  const results = await Promise.allSettled(inputs.map(store.saveBot))
+  expect(results.filter(result => result.status === 'rejected')).toMatchObject([{
+    reason: { name: 'ConflictError', message: 'Bot save conflict. Reload the latest checkpoint.' },
+  }])
+  const winner = results.findIndex(result => result.status === 'fulfilled')
+  expect(results[winner]).toMatchObject({ status: 'fulfilled', value: { revision: 2 } })
+  expect(await store.loadBot('a')).toEqual({ ...inputs[winner], revision: 2, updated: expect.any(Number), size: 1 })
 })
 
 it('reports a full disk exactly as before, and goes on in a worker once there is room', async () => {

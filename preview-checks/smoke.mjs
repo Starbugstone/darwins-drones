@@ -92,7 +92,7 @@ await mkdir(out); // Exclusive. Never reuse, empty or overwrite an evidence dire
 // Preview contract. Settings are shared in composed mode and local on source pages.
 const view = (page, name) => page.locator(`.dd-${name}:visible`);
 const action = (root, key) => root.locator(`[data-action="${key}"]:visible`);
-const groups = ['palette', 'expression', 'accessory'];
+const groups = ['palette', 'accessory', 'scarf', 'badge', 'expression'];
 
 // Compare glyph interiors to the same pixels with transparent text. This samples
 // gradients and backdrop illustrations without treating them as flat CSS colours.
@@ -419,8 +419,9 @@ async function exercise(page, run) {
   // Inspect bytes independently of the getItem failure injected in the read test.
   const savedCopy = () => page.evaluate(key => localStorage[key], profileKey);
   const saveLook = action(workshop, 'save-look');
-  const defaults = ['sunrise', 'smile', 'none'];
-  const selected = ['lagoon', 'wink', 'beret'];
+  const defaults = ['sunrise', 'none', 'raspberry', 'star', 'smile'];
+  const selected = ['lagoon', 'beret', 'clover', 'heart', 'wink'];
+  const labels = [t('Lagoon', 'Lagon'), t('Beret', 'Béret'), t('Clover', 'Trèfle'), t('Heart', 'Cœur'), t('Wink', 'Clin d’œil')];
   const choices = () => Promise.all(groups.map(group => workshop.locator(`[name=${group}]:checked`).inputValue()));
   const apply = t('Apply look', 'Appliquer');
   const save = t('Save look', 'Enregistrer');
@@ -476,7 +477,7 @@ async function exercise(page, run) {
     assert((await description.textContent()).includes('Étoile'), 'Character name missing from description');
     const spoken = await appearance.textContent();
     run.announcements.push({ step: run.steps.at(-1), text: spoken });
-    for (const part of [t('Lagoon', 'Lagon'), t('Beret', 'Béret'), t('Wink', 'Clin d’œil')])
+    for (const part of labels)
       assert(spoken.includes(part), `Missing ${part} in live description ${spoken}`);
     if (composed) {
       await open('profile');
@@ -509,8 +510,7 @@ async function exercise(page, run) {
     assert.equal(await forget.isVisible(), persistent, 'Forget availability');
     await expectText(profile.locator('.dp-mode'), persistent ? t('Saved in this browser', 'Enregistré dans ce navigateur')
       : t('This tab only', 'Dans cet onglet uniquement'));
-    if (styled) assert.deepEqual((await profile.locator('dd').allInnerTexts()).map(clean),
-      [t('Lagoon', 'Lagon'), t('Beret', 'Béret'), t('Wink', 'Clin d’œil')]);
+    if (styled) assert.deepEqual((await profile.locator('dd').allInnerTexts()).map(clean), labels);
     if (composed && originalArt) assert.equal(await portrait(profile), styled ? savedArt : originalArt);
   }
   async function updateAlias(optIn) {
@@ -672,7 +672,31 @@ async function exercise(page, run) {
     const full = 'W'.repeat(24);
     if (mode !== 'profile') {
       await open('workshop');
-      await edit(name, full);
+      if (!touch) await edit(name, full);
+      else {
+        // Scrolling to the body picker moves the portrait beside the name.
+        // A wide name mustn't shift the controls as the robot moves in.
+        const scene = workshop.locator('.dw-scene');
+        const height = () => workshop.locator('.dw-plate').evaluate(plate => plate.offsetHeight);
+        for (const wide of [full.slice(0, 12), full]) {
+          await edit(name, wide);
+          await scene.evaluate(el => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+          await scene.getByTestId('portrait').waitFor();
+          const before = await height();
+          await scene.evaluate(el => scrollBy({ top: el.offsetHeight / 2, behavior: 'instant' }));
+          const expand = workshop.getByTestId('full-robot');
+          await expand.waitFor();
+          assert.equal(await height(), before, 'The name bar jumped as the portrait moved');
+          if (wide === full) await expand.tap();
+          else {
+            // Moving back up by hand mustn't strand focus on the hidden button.
+            await expand.focus();
+            await scene.evaluate(el => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+          }
+          await scene.getByTestId('portrait').waitFor();
+          assert(await workshop.locator('h1:focus').count(), 'Focus did not return to the Workshop');
+        }
+      }
       await activate(saveLook);
       await checkLook(full, selected, savedArt);
       await capture('long-character');

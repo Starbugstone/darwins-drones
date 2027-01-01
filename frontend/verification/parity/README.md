@@ -96,7 +96,7 @@ include the study mocks and require no Wasm.
 
 ## Scrolling routes
 
-Run this suite separately with generator 4, motion 7 and rewards 6. The
+Run this suite separately with generator 4, motion 7 or 8 and rewards 6. The
 single-room suites keep their original inputs.
 
 ```sh
@@ -104,7 +104,7 @@ node --test frontend/verification/parity/route.node.mjs
 node frontend/verification/parity/run.mjs --routes
 ```
 
-The three main `practice-routes-v3` plans use 16 pilots, balanced rewards,
+The three main `practice-routes-v4` plans use 16 pilots, balanced rewards,
 practice seed 731 and route seed 4729. They cover two generations each of
 Open chamber (two screens), random (three) and custom (six). For each plan
 the runner compares 16, five, one and zero visible pilots in that order,
@@ -112,6 +112,12 @@ with eight pilots per batch. Every reply must match across Node and a
 fresh Chromium worker. Hidden runs must omit all samples and intermediate
 comparisons. The final comparison and every summary must match the
 all-visible control.
+
+The body check uses the two-screen chamber with the same seed and pilots for
+Pip, Miso, Zip and Luma. It compares all four starting layouts and tracks.
+Each body must produce a distinct flight. It also checks each with one and
+zero visible pilots and resumes the visible run after generation 1. Pip
+keeps motion 7 with no body field. Motion 8 saves the chosen chassis.
 
 Scrolling samples pair each track with its `pilots` entry. One visible pilot
 shows slot zero in the first batch. Two or more span the population from
@@ -180,16 +186,17 @@ be positive. The receipt records them in `routes.continuation.timeRewards`.
 
 The runner compares each save byte across runtimes. It reads rule versions
 from the bounded JSON header of test saves. Every save uses format 5, motion 7
-and rewards 6. Scrolling saves require generator 4, and the two one-room parent
+or 8 and rewards 6. Scrolling saves require generator 4, and the two one-room parent
 saves require generator 3. For the signed continuation, it also checks the
 continued flag, generation, preset and exact bits of all eight multipliers.
 The runner never decodes pilot records or prints saves.
 
-The full suite compares 94 replies and 23 saves. Each main plan contributes
+The full suite compares 142 replies and 39 saves. Each main plan contributes
 four final saves in visibility order, the generation-one save and the resumed
 final save. Next come the two single-room parents in seed order (731, 1987),
 then the signed continuation's uninterrupted final save, generation-one
-save and resumed final save. `routes.checkpointsSha256` covers the combined
+save and resumed final save. Finally each body adds two final saves, the
+generation-one save and the resumed final save. `routes.checkpointsSha256` covers the combined
 bytes in that order.
 
 ### Caves made of rooms

@@ -20,21 +20,21 @@ function* looks() {
 // Ignore instance numbering so a new set of IDs cannot count as new artwork.
 const artwork = (look, allowedAccessory) => render(look, allowedAccessory).replaceAll(/dd-pip-\d+-/g, 'pip-');
 
-test('only the three approved choices affect the picture', () => {
+test('only approved choices affect the picture', () => {
   assert.deepEqual(Object.keys(page), ['DDLook']);
   const original = artwork({ name: 'Pip', palette: 'sunrise', accessory: 'none', expression: 'smile' });
   assert.equal(artwork(), original);
   assert.equal(artwork(null), original);
   const hostile = '"><script>alert(1)</script><path id="';
   for (const value of [hostile, 'constructor', '__proto__', ['mint'], 2, null]) {
-    assert.equal(artwork({ name: value, palette: value, accessory: value, expression: value }), original);
+    assert.equal(artwork({ name: value, palette: value, accessory: value, expression: value, chassis: value, scarf: value, badge: value }), original);
   }
   const picked = { palette: 'orchid', expression: 'wow', accessory: 'crown' };
   assert.equal(artwork({ ...picked, name: hostile }), artwork(picked));
   assert.equal(artwork({ ...picked, accessory: hostile }), artwork({ ...picked, accessory: 'none' }));
 });
 
-test('each of the 48 looks has distinct artwork and works without an external asset', () => {
+test('each of the 48 original looks has distinct artwork and works without an external asset', () => {
   const variants = new Set();
   for (const look of looks()) {
     const svg = artwork(look);
@@ -45,6 +45,21 @@ test('each of the 48 looks has distinct artwork and works without an external as
     variants.add(svg);
   }
   assert.equal(variants.size, 48);
+});
+
+test('each body can wear every new scarf, pin, hat and smile', () => {
+  const pictures = new Set();
+  const { choices } = require('./workshop.js');
+  for (const chassis of ['pip', 'scout', 'racer', 'acrobat']) {
+    for (const [slot, values] of Object.entries(choices)) {
+      for (const value of values.slice(1)) {
+        const svg = artwork({ chassis, [slot]: value });
+        assert.doesNotMatch(svg, /NaN|undefined|<script|<image|href=/i);
+        assert.ok(!pictures.has(svg), chassis + ' ' + value);
+        pictures.add(svg);
+      }
+    }
+  }
 });
 
 test('only an explicitly approved and supported reward changes the starter portrait', () => {

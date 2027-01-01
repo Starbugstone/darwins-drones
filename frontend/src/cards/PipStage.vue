@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { bodyOf } from '../bot-ui/chassis'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Look } from '../guest'
 import { drawPortrait } from '../stage/pipPortrait'
@@ -15,8 +16,9 @@ const live = ref(false), slow = ref(false)
 /** For a moment her flat portrait fades out over the stage, as in her Workshop. */
 const arriving = ref(false)
 const animated = computed(() => !props.reduced && !slow.value)
-const stand = turntable(), voice = createVoice()
-let pip = performer(voice)
+const body = () => bodyOf(props.look.chassis)
+const stand = turntable(), voice = createVoice(body)
+let pip = performer(voice, Math.random, body)
 const listening = new AbortController()
 let scene: WorkshopScene | undefined
 /** The stage being built. The work stops as soon as this names another one, or none. */
@@ -36,7 +38,7 @@ async function start() {
   let { look } = props
   const made = await openStage({ look, light, wanted }, stage => {
     // What she did as a flat portrait is over.
-    pip = performer(voice)
+    pip = performer(voice, Math.random, body)
     light = stage.light
     look = props.look
     stage.dress(look, false)
@@ -125,7 +127,7 @@ async function lighten() {
 function react(act: ActName) {
   if (scene) stand.show('front', animated.value)
   // Without a scene she still answers with her voice. Nothing plays then, so nothing ever ends, and each answer starts afresh.
-  else pip = performer(voice)
+  else pip = performer(voice, Math.random, body)
   pip.react(act, animated.value && live.value)
   wake()
 }

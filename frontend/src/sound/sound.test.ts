@@ -7,6 +7,8 @@ import { makeClip, type Clip } from './clips'
 import { useFlightSound } from './index'
 import { createMixer, type Levels } from './mixer'
 import { fakeBrowser, fakeDevice, settle, soundButton } from './testSpeaker'
+import { chassis } from '../bot-ui/chassis'
+import { takes } from './timbre'
 
 const levels: Levels = { voice: 100, impacts: 100, gates: 100, engine: 100, cave: 100 }
 const choice = 'darwins-drones.workshop.v1', volumes = 'darwins-drones.sound.v1'
@@ -58,8 +60,8 @@ it('uses signed progress, independent gate and impact cues, and a single priorit
   context.currentTime = 1
   mixer.play('checkpoint', 0)
   expect(context.sources).toHaveLength(7)
-  expect(context.sources[6].buffer).toBe(context.sources[1].buffer) // gate
-  expect(context.sources[5].buffer).toBe(context.sources[0].buffer) // loss and negative progress
+  expect(context.sources[6].buffer).not.toBe(context.sources[1].buffer) // gate
+  expect(context.sources[5].buffer).not.toBe(context.sources[0].buffer) // loss and negative progress
   mixer.stop()
   expect(context.sources.every(s => s.stop.mock.calls.length === 1)).toBe(true)
 })
@@ -81,7 +83,8 @@ it('matches inverted rewards and neutral replay events, with varied gasps for re
   expect(context.sources).toHaveLength(expected.length)
   for (const [i, clip] of expected.entries()) {
     const data = context.sources[i].buffer!.getChannelData(0)
-    expect(data.slice(0, 250)).toEqual(makeClip(output, clip, i === 4 ? 1 : 0).getChannelData(0).slice(0, 250))
+    const variants = i === 4 ? [1, 2, 3] : [0]
+    expect(variants.map(v => makeClip(output, clip, v).getChannelData(0).slice(0, 250))).toContainEqual(data.slice(0, 250))
   }
 })
 
@@ -96,7 +99,7 @@ it('lets a checkpoint chirp follow a gasp while retaining the two physical sound
   expect(context.sources).toHaveLength(expected.length)
   for (const [i, clip] of expected.entries()) {
     const data = context.sources[i].buffer!.getChannelData(0)
-    expect(data.slice(0, 256)).toEqual(makeClip(output, clip, i === 3 ? 1 : 0).getChannelData(0).slice(0, 256))
+    expect(data.slice(0, 256)).toEqual(makeClip(output, clip).getChannelData(0).slice(0, 256))
   }
 })
 
@@ -639,4 +642,53 @@ it('keeps a choice that the browser could not save when another tab only pauses 
   await gesture()
   await elsewhere(choice, { muted: true, paused: false })
   expect(speaker.status).toBe('off')
+})
+
+it('shuffles every take without repeating at a refill', () => {
+  for (const random of [() => 0, () => .42, () => .999]) {
+    const next = takes(4, random)
+    const draws = Array.from({ length: 40 }, next)
+    for (let i = 0; i < draws.length; i += 4) {
+      expect([...draws.slice(i, i + 4)].sort()).toEqual([0, 1, 2, 3])
+      expect(draws[i]).not.toBe(draws[i - 1])
+    }
+  }
+})
+
+it('has four different calls per emotion and body, with room in the mix for a simultaneous hit and gate', () => {
+  const output = fakeDevice() as unknown as BaseAudioContext
+  const samples = new Set<string>()
+  for (const body of chassis) {
+    const peak = (clip: Clip) => Math.max(...[0, 1, 2, 3].map(variation => {
+      const data = makeClip(output, clip, variation, body).getChannelData(0)
+      expect(data.every(Number.isFinite)).toBe(true)
+      if (clip !== 'motor' && clip !== 'air') {
+        expect(data[0]).toBe(0)
+        expect(Math.abs(data.at(-1)!)).toBeLessThan(.001)
+        if (clip === 'surprised') expect(data.slice(180 * 24).every(v => v === 0)).toBe(true)
+        if (clip !== 'gate') samples.add(data.filter((_, i) => i % 53 === 1).join(','))
+      }
+      return data.reduce((peak, v) => Math.max(peak, Math.abs(v)), 0)
+    }))
+    const loudest = Math.max(peak('happy'), peak('surprised'), peak('proud'), peak('tired'), peak('sad'))
+    expect(loudest + peak('bonk') + peak('gate') + peak('motor') + peak('air')).toBeLessThan(.65)
+  }
+  expect(samples.size).toBe(chassis.length * 6 * 4)
+})
+
+it('varies physical effects and calls across replay boundaries while reusing a bounded set of buffers', () => {
+  const context = fakeDevice()
+  const mixer = createMixer(context as unknown as BaseAudioContext, levels, 'racer')
+  for (let i = 0; i < 12; i++) {
+    mixer.play('impact', -1)
+    mixer.stop()
+    mixer.play('checkpoint', 0)
+    mixer.stop()
+  }
+  for (let i = 0; i < 3; i++) {
+    const buffers = context.sources.filter((_, n) => n % 3 === i).map(s => s.buffer)
+    expect(buffers).toHaveLength(12)
+    expect(new Set(buffers).size).toBe(4)
+    for (let j = 1; j < buffers.length; j++) expect(buffers[j]).not.toBe(buffers[j - 1])
+  }
 })

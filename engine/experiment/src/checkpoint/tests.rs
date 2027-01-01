@@ -1295,3 +1295,94 @@ fn a_bot_trained_with_cards_loads_trains_and_saves_without_them() {
     );
     reload(&again);
 }
+
+#[test]
+fn a_level_freezes_its_chassis_and_the_next_one_can_switch() {
+    // Rank the same pilots in every body. Only handling can account for a
+    // different path when we fly the actual champion and replay the save.
+    let advance = |session: &mut Session| session.advance_with(16, play_with_habits);
+    for mut config in [plan("chamber", 3), routed(3), with_cards(routed(3))] {
+        config["visible"] = json!(1);
+        if config.get("extras").is_some() {
+            config["style"] = json!("random");
+            config["route"] = json!({"version":5,"seed":77,"rooms":2});
+        }
+        let mut control = Session::new(&config.to_string(), 42).unwrap();
+        advance(&mut control);
+        let legacy = control.checkpoint().unwrap();
+        let mut paths = Vec::new();
+        for body in ["pip", "scout", "racer", "acrobat"] {
+            config["chassis"] = json!(body);
+            let mut session = Session::new(&config.to_string(), 42).unwrap();
+            advance(&mut session);
+            assert!(session.parents == control.parents);
+            let saved = session.checkpoint().unwrap();
+            let header = saved_header(&saved);
+            if body == "pip" {
+                assert!(saved == legacy);
+                assert!(header.get("chassis").is_none());
+                assert_eq!(header["rules"]["motion"], 7);
+            } else {
+                assert_eq!(header["chassis"], body);
+                assert_eq!(header["rules"]["motion"], 8);
+                reject_all(
+                    &edit_header(&saved, |h| h["rules"]["motion"] = json!(7)),
+                    INCOMPATIBLE_RULES,
+                );
+                reject_all(
+                    &edit_header(&saved, |h| {
+                        h.as_object_mut().unwrap().remove("chassis");
+                    }),
+                    INCOMPATIBLE_RULES,
+                );
+            }
+            let mut levels = crate::Levels::new();
+            let flight = crate::flyer(&session.config, &mut levels)(
+                &session.parents[0].network(),
+                session.caves.replay,
+                &session.config.style,
+                game::Recording::Comparison,
+            );
+            let replay: Value =
+                serde_json::from_str(&Session::replay_champion(&saved).unwrap()).unwrap();
+            let frames = &replay["comparison"]["latest"]["tape"]["frames"];
+            assert!(!frames.as_array().unwrap().is_empty());
+            // Compare the same JSON representation that a player receives.
+            let expected: Value = serde_json::from_str(&flight.tape.unwrap().to_string()).unwrap();
+            assert!(*frames == expected["frames"]);
+            assert!(!paths.contains(frames));
+            paths.push(frames.clone());
+            let mut again = Session::resume(&saved).unwrap();
+            assert!(advance(&mut session) == advance(&mut again));
+            assert!(session.checkpoint().unwrap() == again.checkpoint().unwrap());
+            again.set_visible(0);
+            advance(&mut session);
+            advance(&mut again);
+            again.set_visible(1);
+            assert!(session.checkpoint().unwrap() == again.checkpoint().unwrap());
+            let mut switched = Session::continue_on(&legacy, &config.to_string(), 43).unwrap();
+            assert!(switched.parents == control.parents);
+            assert_eq!(switched.config.chassis, session.config.chassis);
+            advance(&mut switched);
+            assert_eq!(
+                saved_header(&switched.checkpoint().unwrap())["chassis"],
+                header["chassis"]
+            );
+        }
+    }
+}
+
+#[test]
+fn a_plan_cannot_supply_handling_or_an_unknown_chassis() {
+    for invalid in [
+        json!("jet"),
+        json!(""),
+        json!(null),
+        json!({"scout": null}),
+        json!({"push":1.0}),
+    ] {
+        let mut config = routed(1);
+        config["chassis"] = invalid;
+        assert!(Session::new(&config.to_string(), 42).is_err());
+    }
+}

@@ -1,5 +1,6 @@
 import { incompatible, read, transaction, tryRead } from './database'
 import type { BotMeta, BotSave } from './index'
+import { publicMeta, type StoredMeta } from './metadata'
 
 const stores = ['checkpoints', 'bots', 'levels']
 // The v2 checkpoint store has out-of-line keys. Earlier clients use only
@@ -70,10 +71,10 @@ async function marker(tx: IDBTransaction): Promise<Marker | undefined> {
 
 async function inspect(tx: IDBTransaction): Promise<GuestLibrary> {
   const [slot, records, keys] = await Promise.all([
-    marker(tx), read<(BotMeta & { integrity?: string })[]>(tx.objectStore('bots').getAll()),
+    marker(tx), read<StoredMeta[]>(tx.objectStore('bots').getAll()),
     read(tx.objectStore('checkpoints').getAllKeys()),
   ])
-  const bots = records.map(({ integrity: _, ...meta }) => meta).sort((a, b) => b.updated - a.updated)
+  const bots = records.map(publicMeta).sort((a, b) => b.updated - a.updated)
   const ids = new Set(bots.map(bot => bot.id))
   if ((!slot && keys.some(isSlotKey)) ||
       bots.some(bot => !validKey(bot.id) || !validKey(bot.name)) || ids.size !== bots.length ||

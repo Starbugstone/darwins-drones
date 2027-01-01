@@ -66,6 +66,50 @@ beforeEach(() => {
 })
 afterEach(() => vi.unstubAllGlobals())
 
+it('starts with Pip, keeps cosmetics and a chosen name, and locks the body during training', async () => {
+  const session = useSession()
+  await session.start({ ...defaultConfig(), chassis: 'racer' })
+  expect(start.mock.lastCall![0]).not.toHaveProperty('chassis')
+  session.cancel()
+  session.chooseChassis('scout')
+  expect(session.name).toBe('Miso')
+  session.draftName = 'Skipper'
+  session.applyLook({ ...session.look, name: 'Profile', chassis: 'pip', scarf: 'violet', badge: 'gem', expression: 'grin' })
+  expect(session.look.chassis).toBe('scout')
+  session.chooseChassis('acrobat')
+  expect(session.look).toMatchObject({ name: 'Skipper', chassis: 'acrobat', scarf: 'violet', badge: 'gem', expression: 'grin' })
+  await session.start(defaultConfig())
+  expect(start.mock.lastCall![0].chassis).toBe('acrobat')
+  session.chooseChassis('racer')
+  session.pause()
+  session.chooseChassis('pip')
+  expect(session.look.chassis).toBe('acrobat')
+})
+
+it('keeps a saved brain, name and previous handling when changing the body for the next level', async () => {
+  const session = useSession()
+  session.chooseChassis('racer')
+  await session.start(defaultConfig())
+  const update = { ...partial, generation: 1, evaluated: 0, summary }
+  const bytes = Uint8Array.of(42)
+  start.mock.lastCall![4]!.onCheckpoint(bytes, update)
+  send(update)
+  session.cancel()
+  const id = session.memory.selected!.id
+  session.chooseChassis('scout')
+  expect(session.memory.selected).toMatchObject({
+    id, name: 'Zip', generation: 1, total: 1, look: { chassis: 'scout' }, config: { chassis: 'racer' },
+  })
+  expect(session.plan?.chassis).toBe('racer')
+  await session.start(session.config, 'resume')
+  expect(start.mock.lastCall![0].chassis).toBe('racer')
+  expect(start.mock.lastCall![4]!.from).toMatchObject({ mode: 'resume', generation: 1, bytes })
+  session.cancel()
+  await session.start(session.config)
+  expect(start.mock.lastCall![0].chassis).toBe('scout')
+  expect(start.mock.lastCall![4]!.from).toMatchObject({ mode: 'continue', bytes })
+})
+
 it('only starts explicitly, with a detached plan, and rejects late events after cancel or restart', () => {
   const session = useSession()
   const config = reactive(defaultConfig())

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { isDeepStrictEqual } from 'node:util'
 import { equal, inspect, recordReplays, sameTrace } from './check.mjs'
 import { sameCheckpoint } from './play.mjs'
-import { checkBatch, checkSaveRules } from './route.mjs'
+import { checkBatch, checkSaveRules, current } from './route.mjs'
 
 const visible = [16, 5, 1, 0]
 const route = screens => ({ version: 4, seed: 4729, screens })
@@ -154,6 +154,31 @@ export async function verifyStarter(compare, plan, examples, options) {
   return { sample: samples[0], receipt: { ...starter, finish } }
 }
 
+// The same initial pilots meet the same cave in every body. Pause the visible
+// run at a generation boundary and compare its save to the uninterrupted one.
+async function verifyBodies(compare, plan) {
+  const receipts = [], paths = new Set(), layouts = new Set()
+  for (const chassis of ['pip', 'scout', 'racer', 'acrobat']) {
+    const config = { ...chamber, seed: 731, generations: 2, chassis }
+    const label = 'body ' + chassis
+    const runs = [1, 0].map(count => plan(config, 8, [count]))
+    const control = await compare(label, runs, { compareSaves: true })
+    const reference = inspect(control.traces[0], runs[0])
+    inspect(control.traces[1], runs[1], { reference })
+    const resumed = await compare(label + ' resume', runs.slice(0, 1), { checkpointAt: 1, compareSaves: true })
+    sameTrace(control.traces[0], resumed.traces[0], label)
+    sameCheckpoint(control.checkpoints[0], resumed.checkpoints[1], label)
+    const rules = chassis === 'pip' ? current : { ...current, motion: 8, chassis }
+    for (const bytes of resumed.checkpoints) checkSaveRules(bytes, true, label, undefined, rules)
+    layouts.add(layout(reference.samples[0]))
+    paths.add(JSON.stringify(reference.samples[0].tracks[0]))
+    receipts.push({ chassis, motion: rules.motion, saveBytes: resumed.sizes })
+  }
+  assert.equal(layouts.size, 1, 'a body changed the cave')
+  assert.equal(paths.size, receipts.length, 'two bodies had the same flight')
+  return receipts
+}
+
 export async function verifyRoutes(compare, plan, examples) {
   const cases = []
   let chamberSave
@@ -179,6 +204,7 @@ export async function verifyRoutes(compare, plan, examples) {
   assert(cases.find(c => c.style === 'custom').minGap < starterGap, 'hard custom route no narrower than starter')
   const legacySeeds = await continueLegacy(compare, plan)
   const continuation = await verifyContinuation(compare, plan, chamberSave)
-  return { generator: 4, motion: 7, rewards: 6, visible, cases, variantSeed: 4730,
+  const bodies = await verifyBodies(compare, plan)
+  return { generator: 4, motion: 7, rewards: 6, visible, cases, bodies, variantSeed: 4730,
     styles: ['starter', ...styles], starter: probe.receipt, starterGap, legacySeeds, continuation }
 }

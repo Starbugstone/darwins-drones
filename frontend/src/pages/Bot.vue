@@ -3,6 +3,8 @@ import { computed, onActivated, onDeactivated, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { screensFor } from '../bot-ui/memory'
 import { sameAppearance } from '../bot-ui/look'
+import { bodyOf } from '../bot-ui/chassis'
+import ChassisPicker from '../workshop/ChassisPicker.vue'
 import { profile, type Preferences } from '../guest'
 import Icon from '../components/Icon.vue'
 import { useSession } from '../session'
@@ -127,8 +129,12 @@ onDeactivated(() => { active.value = false })
       </button>
     </div>
     <KeepAlive>
-      <Workshop v-if="tab === 'workshop'" ref="workshop" :lang :large :reduced :use2d :bot="meta?.id" @live="live = $event" @saved="savedLook = profile.read().look">
+      <Workshop v-if="tab === 'workshop'" ref="workshop" :lang :large :reduced :use2d :bot="meta?.id" :chassis="wearing.chassis" @live="live = $event" @saved="savedLook = profile.read().look">
         <TrainingBar :lang class="corner" />
+        <template #roster>
+          <ChassisPicker :lang :selected="bodyOf(wearing.chassis)" :disabled="!session.available || session.active"
+            :active="session.active" :saved="meta && bodyOf(meta.config?.chassis)" :resumable="!!meta && !meta.done" @choose="session.chooseChassis" />
+        </template>
         <template #wearing>
           <template v-if="next && dressable && nameless">{{ t.unnamed }}</template>
           <template v-else-if="next && dressable && session.available"><bdi>{{ session.name }}</bdi> {{ worn ? t.wearing : t.waiting }}</template>

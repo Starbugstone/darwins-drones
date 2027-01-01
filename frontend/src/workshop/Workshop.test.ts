@@ -49,6 +49,7 @@ function scene(canvas: Item) {
   return made
 }
 const voice = {
+  take: 0,
   say: vi.fn((_line: string, _startIn: number, _idle: boolean) => 0), chime: vi.fn(), hush: vi.fn(),
 }
 
@@ -122,6 +123,7 @@ async function open(options: { access?: Access; reduced?: boolean; use2d?: boole
   places.view.children = names.map(name => places[name])
   let context!: WorkshopContext
   const refresh = vi.fn(() => context.onLook!(context.shownLook!(nova), 'open'))
+  vi.stubGlobal('DDLook', { render: vi.fn((look: Look) => `<svg data-face="${look.expression}"></svg>`) })
   vi.stubGlobal('DDWorkshop', {
     artwork: () => '<svg></svg>', label: (_lang: string, value: string) => value,
     mount(_root: Item, ctx: WorkshopContext) {
@@ -376,7 +378,8 @@ it('is glad to take something off, and to hear that her bot wears the look', asy
   shop.value!.celebrate()
   await nextTick()
   await nextTick()
-  expect(said()).toEqual(['wow', 'happy', 'curious', 'happy'])
+  expect(said()).toHaveLength(4)
+  expect(['giggle', 'trill', 'content']).toContain(said()[3])
   expect(scenes[0].dress.mock.lastCall![0]).toMatchObject(nova)
   expect(by('try-on')).toBeUndefined()
 })
@@ -870,6 +873,23 @@ it('falls back to the flat portrait without WebGL, and still speaks', async () =
   await nextTick()
   expect(said()).toEqual(['happy'])
   expect(frames.size).toBe(0)
+})
+
+it('answers in 2D with different stills, then immediately shows an expression the player picks', async () => {
+  const { context, by } = await open({ use2d: true })
+  const faces: string[] = []
+  for (const accessory of ['crown', 'sprout', 'daisy', 'bow']) {
+    context.onLook!({ ...nova, accessory, chassis: 'acrobat' }, 'edit')
+    await nextTick()
+    expect(by('flat-reply')).toBeDefined()
+    const [look] = vi.mocked(globalThis.DDLook.render).mock.lastCall!
+    expect(look).toMatchObject({ accessory, chassis: 'acrobat', name: '' })
+    expect(look.expression).not.toBe(faces.at(-1))
+    faces.push(look.expression)
+  }
+  context.onLook!({ ...nova, expression: 'grin' }, 'edit')
+  await nextTick()
+  expect(by('flat-reply')).toBeUndefined()
 })
 
 it('swaps between 2D and 3D, and recovers after the graphics card drops the page', async () => {

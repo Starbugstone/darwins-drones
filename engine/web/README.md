@@ -131,7 +131,8 @@ Anything else that it throws is a crash.
 Construction, saving, loading and inspection throw the session's error string on
 failure. All readers accept compatible [v5 saves](../experiment/README.md#local-saves)
 for single rooms (generator 3), scrolling caves (generator 4) and caves made of
-rooms (generator 5). All use motion 7, and rewards 6 or 7. They reject
+rooms (generator 5). Pip uses motion 7. The other [flight bodies](../experiment/README.md#flight-bodies)
+use motion 8 and save the plan's `chassis`. All support rewards 6 and 7. The readers reject
 every earlier save: those from before the four jets, those of bots with 16
 memory values, and those of bots that learned to fly with gravity.
 Keep the last complete save until the next write succeeds.
@@ -282,7 +283,7 @@ single rooms. These checks excluded native Rust.
 
 ### Scrolling checks
 
-Run the scrolling suite separately with generator 4, motion 7, and rewards 6.
+Run the scrolling suite separately with generator 4, motion 7 or 8, and rewards 6.
 
 ```sh
 node --test frontend/verification/parity/route.node.mjs

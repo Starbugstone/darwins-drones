@@ -2,11 +2,19 @@
 import { onActivated, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { profile, type Look, type Preferences } from './guest'
 import { shownLook, useAccess } from './workshop/entitlements'
+import { robots, type Chassis } from './bot-ui/chassis'
 
-const props = defineProps<Preferences>()
+const props = defineProps<Preferences & { chassis?: Chassis }>()
 const root = ref<HTMLElement>()
 const access = useAccess()
-const context = { ...props, store: profile, shownLook: (look: Look) => shownLook(look, access.value) }
+const context = {
+  ...props, store: profile,
+  shownLook(look: Look, isDefault = false) {
+    const { chassis } = props
+    const name = isDefault && chassis ? robots[chassis].name : look.name
+    return shownLook({ ...look, name, chassis }, access.value)
+  },
+}
 let mounted: ReturnType<typeof DDProfile.mount>
 
 // Another tab can change or forget the saved profile, or clear the whole storage, which sends no key.

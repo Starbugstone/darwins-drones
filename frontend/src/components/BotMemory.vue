@@ -5,6 +5,7 @@ import { botName, canRetrySave, needsReload, screensFor } from '../bot-ui/memory
 import type { Lang } from '../types'
 import Portrait from '../shell/Portrait.vue'
 import { guestLook, portraitLabel } from '../bot-ui/look'
+import { bodyOf, modelLabel } from '../bot-ui/chassis'
 import AccountInvite from '../shell/AccountInvite.vue'
 import BotChooser from '../shell/BotChooser.vue'
 import BotLibrary from '../shell/BotLibrary.vue'
@@ -191,6 +192,10 @@ watch([() => session.active, () => bot.value?.id], () => { editing.value = false
   <section v-else class="memory" data-testid="bot-memory" :data-slot="guest.status" aria-labelledby="memory-title">
     <BotLibrary v-if="!slot" :lang @select="select" @create="newBot" />
     <h3 v-else id="memory-title">{{ guest.status === 'empty' ? t.fresh : t.yours }}</h3>
+    <RouterLink v-if="session.available" to="/workshop" data-testid="choose-body" class="body-link">
+      <span>{{ modelLabel(session.look.chassis, lang) }}</span>
+      <span>{{ lang === 'fr' ? 'Choisir le châssis' : 'Choose body' }} →</span>
+    </RouterLink>
     <div v-if="slot && bot" class="bot" data-testid="bot-current" :data-id="bot.id">
       <!-- Phones hide the dock's portrait, so this one carries the description there. -->
       <Portrait v-if="guestPortrait" :look="guestPortrait" :label="portraitLabel(guestPortrait, lang)" />
@@ -246,7 +251,11 @@ watch([() => session.active, () => bot.value?.id], () => { editing.value = false
     </p>
     <template v-if="bot && !bot.done && !session.active && !editing && !session.incompatibleSave">
       <button class="recover" data-testid="bot-resume" :disabled="!session.canStart" @click="emit('resume')">{{ t.resume }}</button>
-      <p>{{ t.left }} · {{ bot.config.generations - bot.generation }}<br>{{ t.plan }}</p>
+      <p>{{ t.left }} · {{ bot.config.generations - bot.generation }}<br>{{ t.plan }}
+        <template v-if="bodyOf(bot.config.chassis) !== bodyOf(session.look.chassis)">
+          <br>{{ lang === 'fr' ? 'Châssis de ce niveau' : 'Body for this level' }} · {{ modelLabel(bot.config.chassis, lang) }}
+        </template>
+      </p>
     </template>
     <p v-if="legacy && !session.incompatibleSave" data-testid="bot-legacy">{{ t.legacy }}</p>
     <StartOver v-if="slot" place="panel" :lang />
@@ -261,6 +270,8 @@ watch([() => session.active, () => bot.value?.id], () => { editing.value = false
 </template>
 
 <style scoped>
+.body-link { display: flex; flex-wrap: wrap; gap: .3rem .8rem; align-items: center; justify-content: space-between; min-height: 2.75rem; font-weight: 800; }
+.body-link span:first-child { color: white; }
 .memory {
   display: grid;
   gap: .45rem;

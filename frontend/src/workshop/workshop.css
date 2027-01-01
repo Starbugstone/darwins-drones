@@ -4,11 +4,14 @@
   & .dw-canvas { width: 100%; aspect-ratio: 1; }
   & .dw-canvas:empty { display: none; }
   & .dw-canvas canvas { display: block; width: 100%; height: 100%; }
+  & .dw-reply { display: contents; }
+  & .dw-portrait:has(.dw-reply) .dw-flat { display: none; }
 
   /* The 3D stage brings its own plinth and shadow. */
-  &.dw-live :is(.dw-flat, .dw-plinth) { display: none; }
+  &.dw-live .dw-flat, &.dw-live .dw-plinth:has(~ .dw-portrait) { display: none; }
+  & .dw-scene:not(:has(.dw-portrait)) .dw-hint { display: none; }
   &.dw-live .dw-portrait { top: 50%; width: 100%; filter: none; }
-  &.dw-live .dw-mini .dw-portrait { width: 80px; }
+  &.dw-live .dw-mini .dw-portrait { width: var(--dw-badge); }
   /* Buttons that need 3D keep their room while it's on its way. */
   & .dw-coming { visibility: hidden; }
   /* As the stage arrives, her flat portrait fades out where it was. The badge beside
@@ -95,6 +98,14 @@
   &.dw-trying .dw-halo { filter: grayscale(.85); opacity: .5; }
   &.dw-trying .dw-pad { box-shadow: inset 0 0 0 2px #071229; outline: 2px dashed var(--dw-amber); outline-offset: -2px; }
   &.dw-trying .dw-pad:focus-visible { outline: 3px solid white; outline-offset: -3px; }
+  /* The 44px button, border and label padding sit above the entire model.
+     Keep the plinth at the bottom and the drag target at its usual size. */
+  &.dw-live.dw-trying .dw-scene .dw-portrait {
+    top: auto;
+    bottom: 0;
+    transform: translateX(-50%);
+    width: calc(100% - 46px - 1.25em);
+  }
   & .dw-preview {
     position: absolute;
     z-index: 2;

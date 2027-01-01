@@ -2,13 +2,47 @@
 //! display velocity to the pilot are independent of these game rules.
 
 use super::{Cave, Jets, Pip, RADIUS};
+use serde::{Deserialize, Serialize};
 
-// Each jet's power moves this share of the way to its target every tick.
-const RESPONSE: f32 = 0.1;
-// Pip flies as if in space. Nothing pulls her down and nothing slows her, so
-// she keeps drifting until a jet or a wall stops her. All four jets are equally
-// strong. A jet at a given power gives the same push at any speed.
-const PUSH: f32 = 0.004;
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Chassis {
+    #[default]
+    Pip,
+    Scout,
+    Racer,
+    Acrobat,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Handling {
+    /// Acceleration of each jet at full power in units per tick squared.
+    push: f32,
+    /// Fraction of the gap to the requested power closed each tick.
+    response: f32,
+    /// HP per unit of impact above a soft landing.
+    harm: f32,
+}
+
+impl Chassis {
+    pub(crate) fn is_pip(&self) -> bool {
+        *self == Self::Pip
+    }
+
+    pub(super) const fn handling(self) -> Handling {
+        let (push, response, harm) = match self {
+            Self::Pip => (0.004, 0.10, 450.0),
+            Self::Scout => (0.0032, 0.11, 360.0),
+            Self::Racer => (0.005, 0.07, 450.0),
+            Self::Acrobat => (0.0038, 0.18, 540.0),
+        };
+        Handling {
+            push,
+            response,
+            harm,
+        }
+    }
+}
 // A safety net, the same in every direction. Good flights rarely reach it.
 pub(super) const TOP_SPEED: f32 = 1.0;
 // Pip leans at most this far, more slowly than her jets build up.
@@ -16,9 +50,8 @@ const LEAN: f32 = 0.35;
 const LEAN_RESPONSE: f32 = 0.06;
 // A blow this weak costs nothing. Beyond it, each unit costs this many HP.
 const SOFT_LANDING: f32 = 0.045;
-const HARM: f32 = 450.0;
 // Pressing against a wall must never count as a blow, even with two jets.
-const _: () = assert!(PUSH * 2.0 < SOFT_LANDING);
+const _: () = assert!(Chassis::Racer.handling().push * 2.0 < SOFT_LANDING);
 const FRICTION: f32 = 0.35;
 
 // Whatever the jets do, a step stays shorter than the radius, so the centre
@@ -69,12 +102,12 @@ impl Pip {
 
     pub(super) fn drift(&mut self, choices: Jets) {
         for (jet, power) in self.jets.iter_mut().zip(powers(choices)) {
-            *jet += (power - *jet) * RESPONSE;
+            *jet += (power - *jet) * self.handling.response;
         }
         let [up, down, left, right] = self.jets;
         // Every push stays screen-relative. Equal opposite jets cancel exactly.
-        self.dx += PUSH * (right - left);
-        self.dy += PUSH * (up - down);
+        self.dx += self.handling.push * (right - left);
+        self.dy += self.handling.push * (up - down);
         let speed = (self.dx * self.dx + self.dy * self.dy).sqrt();
         if speed > TOP_SPEED {
             self.dx *= TOP_SPEED / speed;
@@ -89,7 +122,7 @@ impl Pip {
     /// Take the HP for one blow and return its price. A corner strikes twice in
     /// one tick. `paid` is the first price, so only the harder blow counts.
     fn strike(&mut self, into: f32, slide: f32, paid: u8) -> u8 {
-        let cost = (blow(into, slide) - SOFT_LANDING).max(0.0) * HARM;
+        let cost = (blow(into, slide) - SOFT_LANDING).max(0.0) * self.handling.harm;
         let cost = cost.round() as u8;
         self.hp = self.hp.saturating_sub(cost.saturating_sub(paid));
         cost

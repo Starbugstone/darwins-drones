@@ -1,4 +1,6 @@
 import { makeClip, type Clip, type Voice } from './clips'
+import { takes } from './timbre'
+import type { Chassis } from '../bot-ui/chassis'
 
 export type Cue = 'progress' | 'checkpoint' | 'impact' | 'finish' | 'loss' | 'timeout'
 export type Sign = -1 | 0 | 1
@@ -23,10 +25,10 @@ interface Sound {
   rate: number
 }
 
-export function createMixer(context: BaseAudioContext, levels: Levels) {
+export function createMixer(context: BaseAudioContext, levels: Levels, body: Chassis = 'pip') {
   const buffers = new Map<string, AudioBuffer>()
   const live: Partial<Record<Channel, Sound>> = {}
-  let variation = 0
+  const variants = new Map<Clip, ReturnType<typeof takes>>()
   let voiceStart = 0, priority = 0, nextBonk = 0, nextGate = 0
 
   function release(channel: Channel, immediate = false) {
@@ -51,10 +53,15 @@ export function createMixer(context: BaseAudioContext, levels: Levels) {
     sound.gain.gain.setTargetAtTime(levels[channel] / 100 * sound.strength, now, swelling ? .12 : .008)
   }
 
-  function start(channel: Channel, clip: Clip, variant = 0) {
+  function start(channel: Channel, clip: Clip) {
     release(channel)
+    let variant = 0
+    if (clip !== 'motor' && clip !== 'air') {
+      if (!variants.has(clip)) variants.set(clip, takes(4))
+      variant = variants.get(clip)!()
+    }
     const key = clip + variant
-    if (!buffers.has(key)) buffers.set(key, makeClip(context, clip, variant))
+    if (!buffers.has(key)) buffers.set(key, makeClip(context, clip, variant, body))
     const source = context.createBufferSource()
     source.buffer = buffers.get(key)!
     source.loop = channel === 'engine' || channel === 'cave'
@@ -83,7 +90,7 @@ export function createMixer(context: BaseAudioContext, levels: Levels) {
       nextGate = now + .24
       start('gates', 'gate')
     }
-    // A gasp lasts 177 ms. Let a checkpoint chirp follow it after the
+    // A gasp lasts at most 177 ms. Let a checkpoint chirp follow it after the
     // visible recoil. Frequent progress and scrapes never queue up.
     const voice = reaction(cue, sign, comparison)
     const rank = cue === 'progress' ? 1 : cue === 'checkpoint' ? 2 : cue === 'impact' ? 3 : 4
@@ -91,7 +98,7 @@ export function createMixer(context: BaseAudioContext, levels: Levels) {
     if (!voice || !levels.voice || (rank <= priority && now - voiceStart < hold)) return
     priority = rank
     voiceStart = now
-    start('voice', voice, variation++ % 3)
+    start('voice', voice)
   }
 
   function flight(active: boolean, speed: number, thrust: number) {
@@ -118,7 +125,7 @@ export function createMixer(context: BaseAudioContext, levels: Levels) {
 
   function stop(immediate = false) {
     for (const channel of channels) release(channel, immediate)
-    priority = nextBonk = nextGate = variation = 0
+    priority = nextBonk = nextGate = 0
   }
 
   return { play, flight, stop, adjust }
