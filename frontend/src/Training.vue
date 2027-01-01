@@ -116,6 +116,7 @@ const {
   replayGeneration, earlierReplay, activitySnapshot, pendingReplayGeneration, loadLatestComparison, camera, timeline, endingAge, focus, watchLeader, changingPilot,
 } = usePlayback(session, visible, toRef(props, 'reduced'), onScreen, compact.value, toRef(props, 'autoSwitch'))
 const { focused: groupFlight, number: pilot, pinned, transition, highlight, rank, switched, offer } = focus
+const timelinePlaying = computed(() => playing.value || (changingPilot.value && !held.value))
 const showStage = computed(() => !!comparison.value || (visible.value > 0 && (!!sample.value || session.active || !session.plan)))
 const canChooseBody = computed(() => session.available && !session.bodyLocked && !comparison.value && !sample.value)
 useReplay().link({
@@ -396,13 +397,15 @@ const t = computed(() => props.lang === 'fr' ? {
           v-model:camera="camera" :comparison :sample="groupFlight" :transition :highlight="playing ? highlight : undefined" :visible="sample ? shown : visible"
           :time-ms :secondary-time-ms :lang :reduced :show-rays :show-trail :look="flightLook" :performance="lead" :inherited="session.origin > 0"
           :earlier-replay :replay-generation="replayGeneration" :pinned="!!pendingReplayGeneration" />
-        <FlightPortrait v-if="lead && onScreen" :frame="lead" :pilot :lang :look="flightLook" :comparing :health>
-          <span v-if="comparison" class="scene-label">{{ t.test }}</span>
-          <span v-else-if="sample" class="scene-label">{{ t.sample }} · {{ t.generation }} {{ sample.generation }}</span>
-        </FlightPortrait>
+        <div v-if="lead && onScreen" class="flight-hud">
+          <FlightPortrait :frame="lead" :pilot :lang :look="flightLook" :comparing :health>
+            <span v-if="comparison" class="scene-label">{{ t.test }}</span>
+            <span v-else-if="sample" class="scene-label">{{ t.sample }} · {{ t.generation }} {{ sample.generation }}</span>
+          </FlightPortrait>
+          <GroupControls v-if="pilot && !comparison" :pilot :lang :rank :switched :offer :reduced
+            v-model:pinned="pinned" :auto-switch @watch-leader="watchLeader" />
+        </div>
         <div v-else-if="!lead" class="scene-label preview"><Icon name="cave" />{{ t.preview }}</div>
-        <GroupControls v-if="pilot && !comparison" :pilot :lang :rank :switched :offer :reduced
-          v-model:pinned="pinned" :auto-switch @watch-leader="watchLeader" />
       </div>
       <template v-else>
         <Icon v-if="!canChooseBody" name="hidden" />
@@ -416,7 +419,7 @@ const t = computed(() => props.lang === 'fr' ? {
 
     <section v-if="compact" ref="stripRoot" class="strip" :aria-label="t.strip" :inert="covered">
       <div v-if="duration || session.active || session.plan || !visible" class="row controls">
-        <ReplayTimeline v-if="duration" v-model:speed="speed" compact :time="timeMs" :duration :playing="playing || changingPilot" :frozen :lang :look="flightLook" :format="formatTime"
+        <ReplayTimeline v-if="duration" v-model:speed="speed" compact :time="timeMs" :duration :playing="timelinePlaying" :changing-pilot :frozen :lang :look="flightLook" :format="formatTime"
           :events="(comparison?.latest.tape ?? groupFlight)?.leadEvents" @toggle="toggle" @seek="seek">
           <button id="open-flight" type="button" class="options-button" :aria-label="t.options" :title="t.options" aria-haspopup="dialog" @click="show('flight')"><Icon name="settings" /></button>
         </ReplayTimeline>
@@ -438,7 +441,7 @@ const t = computed(() => props.lang === 'fr' ? {
           <button ref="compareButton" :aria-pressed="comparing" :disabled="!session.snapshot?.comparison" data-testid="compare"
             :class="{ available: !comparing && session.snapshot?.comparison }" @click="comparing = true">{{ t.compare }}</button>
         </div>
-        <ReplayTimeline v-if="duration" v-model:speed="speed" :look="flightLook" :time="timeMs" :duration :playing="playing || changingPilot" :frozen :lang :format="formatTime"
+        <ReplayTimeline v-if="duration" v-model:speed="speed" :look="flightLook" :time="timeMs" :duration :playing="timelinePlaying" :changing-pilot :frozen :lang :format="formatTime"
           :events="(comparison?.latest.tape ?? groupFlight)?.leadEvents" @toggle="toggle" @seek="seek" />
         <div v-else-if="session.active" class="timeline waits" />
         <div class="tools">
@@ -613,6 +616,10 @@ const t = computed(() => props.lang === 'fr' ? {
   height: calc(100dvh - var(--mast)); min-height: 30rem;
 }
 .cave { position: relative; grid-area: cave; container: flight / inline-size; min-width: 0; min-height: 0; background: #071027; }
+.flight-hud {
+  position: absolute; inset: 5px 8px auto; pointer-events: none;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 5px;
+}
 .scene { position: relative; isolation: isolate; width: 100%; height: 100%; overflow: hidden; }
 @supports (overflow: clip) { .scene { overflow: clip; } }
 /* The stage is at least 270 px high unless told otherwise. A shorter cave would cut off the floor. */

@@ -39,7 +39,7 @@ export function useGroupFocus(group: Ref<Sample | undefined>, time: Ref<number>,
     return !!g && g.tracks.length > 1 && !!g.leadEvents &&
       g.trackProgress?.length === g.tracks.length && g.otherEvents?.length === g.tracks.length - 1
   })
-  const number = computed(() => enabled.value ? (group.value!.pilots?.[index.value].slot ?? index.value) + 1 : undefined)
+  const number = computed(() => enabled.value ? (group.value!.pilots?.[index.value]?.slot ?? index.value) + 1 : undefined)
   const focused = computed(() => {
     const g = group.value, at = index.value
     if (!g || !at) return g
@@ -118,9 +118,10 @@ export function useGroupFocus(group: Ref<Sample | undefined>, time: Ref<number>,
     seek(0)
   }, { flush: 'sync', immediate: true })
   watch([auto, reduced, pinned], () => { since.value = time.value }, { flush: 'sync' })
-  watch(reduced, () => { pan.value = undefined })
+  function settle() { pan.value = undefined }
+  watch(reduced, settle)
   return {
-    focused, number, pinned, transition, highlight, offer, continuing, advance, seek,
+    focused, number, pinned, transition, highlight, offer, continuing, advance, seek, settle,
     rank: computed(() => standings.value?.rank),
     switched: computed(() => switchTime.value !== undefined && time.value - switchTime.value < 1800 &&
       !!focused.value && time.value < end(focused.value.tracks[0])),

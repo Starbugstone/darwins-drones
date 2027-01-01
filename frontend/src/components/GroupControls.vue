@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { Lang } from '../types'
 
 const props = defineProps<{
@@ -7,6 +7,11 @@ const props = defineProps<{
 }>()
 const pinned = defineModel<boolean>('pinned', { required: true })
 defineEmits<{ watchLeader: [] }>()
+const pilotLabel = ref<HTMLElement>()
+const leader = ref<HTMLButtonElement>()
+watch(() => props.offer, offered => {
+  if (!offered && leader.value === document.activeElement) pilotLabel.value?.focus({ preventScroll: true })
+})
 const fr = computed(() => props.lang === 'fr')
 const pin = computed(() => fr.value ? `Épingler le pilote ${props.pilot}` : `Pin pilot #${props.pilot}`)
 const following = computed(() => fr.value ? `Pilote ${props.pilot} · ${props.rank}${props.rank === 1 ? 'er' : 'e'}`
@@ -15,14 +20,14 @@ const following = computed(() => fr.value ? `Pilote ${props.pilot} · ${props.ra
 
 <template>
   <div class="watch" :data-pilot="pilot">
-    <button v-if="autoSwitch && !reduced" type="button" class="pin" :title="pin" :aria-label="pin"
+    <button v-if="autoSwitch && !reduced" ref="pilotLabel" type="button" class="pin" :title="pin" :aria-label="pin"
       :aria-pressed="pinned" @click="pinned = !pinned">
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M14 3l7 7-3 1-4 4-1 5-9-9 5-1 4-4zM9 15l-6 6" />
       </svg>#{{ pilot }}
     </button>
-    <span v-else>#{{ pilot }}</span>
-    <button v-if="offer" type="button" class="leader" @click="$emit('watchLeader')">
+    <span v-else ref="pilotLabel" tabindex="-1">#{{ pilot }}</span>
+    <button v-if="offer" ref="leader" type="button" class="leader" @click="$emit('watchLeader')">
       {{ fr ? 'Suivre la tête' : 'Watch leader' }} <span aria-hidden="true">→</span>
     </button>
     <Transition v-else :css="!reduced" name="notice">
@@ -33,10 +38,8 @@ const following = computed(() => fr.value ? `Pilote ${props.pilot} · ${props.ra
 
 <style scoped>
 .watch {
-  position: absolute;
-  top: calc(10px + clamp(56px, 8.5cqi, 68px));
-  left: 9px;
-  max-width: calc(100% - 18px);
+  max-width: 100%;
+  flex-wrap: wrap;
   display: flex;
   gap: .38rem;
   align-items: center;
@@ -56,7 +59,7 @@ const following = computed(() => fr.value ? `Pilote ${props.pilot} · ${props.ra
   color: #ebf8ff;
   font: inherit;
 }
-button { cursor: pointer; }
+button { pointer-events: auto; cursor: pointer; }
 button:hover, button[aria-pressed=true] { background: #124963; border-color: var(--cyan); color: var(--cyan); }
 button:focus-visible { outline: 3px solid #ffce75; outline-offset: 2px; }
 svg { width: 1.15em; height: 1.15em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }

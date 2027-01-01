@@ -197,9 +197,12 @@ export function createStage(background: HTMLCanvasElement, foreground: HTMLCanva
       const from = poses[pan.from], t = pan.fraction
       const ease = t * t * (3 - 2 * t)
       const dx = from.x - target.x, dy = from.y - target.y
-      const { base } = camera
-      const gap = Math.hypot((base.x(dx) - base.x(0)) / w, (base.y(dy) - base.y(0)) / h)
-      pullback = Math.sin(Math.PI * t) ** 2 * clamp((gap - .22) / .55, 0, 1)
+      // With effects off, keep the cached section backdrops at their fixed zoom.
+      if (effects) {
+        const { base } = camera
+        const gap = Math.hypot((base.x(dx) - base.x(0)) / w, (base.y(dy) - base.y(0)) / h)
+        pullback = Math.sin(Math.PI * t) ** 2 * clamp((gap - .22) / .55, 0, 1)
+      }
       target = { ...target, x: target.x + dx * (1 - ease), y: target.y + dy * (1 - ease) }
     }
     scene.draw(ctx, target, follow, effects && !reduced, timeMs, full, next, pullback)

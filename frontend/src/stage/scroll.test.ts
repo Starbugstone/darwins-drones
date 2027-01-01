@@ -53,6 +53,16 @@ describe('section camera', () => {
     }
   })
 
+  it('keeps scrolling badges on the roof and fades them under controls during pullback', () => {
+    const camera = makeCamera(fitCave(968, 557, route(2)))
+    for (const amount of [0, .01, .5, 1, .5, .01, 0]) {
+      camera.focus(pose(48), false, false, amount)
+      expect(camera.view.badges[0].y).toBeLessThan(camera.view.gates[0].floor)
+      camera.focus(pose(31, 14), false, false, amount)
+      if (amount <= .01) expect(camera.view.badges[0].opacity).toBe(0)
+    }
+  })
+
   it('only points beyond the right edge in Follow, using the nearest opening ahead', () => {
     for (const [width, height] of [...layouts, [320, 270] as const]) {
       const camera = makeCamera(fitCave(width, height, route(3)))

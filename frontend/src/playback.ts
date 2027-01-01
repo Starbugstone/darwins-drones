@@ -102,9 +102,13 @@ export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref
   const secondaryTimeMs = computed(() => atEnd.value ? othersClock.value ?? Infinity : timeMs.value)
   const changingPilot = computed(() => !comparing.value && endingAge.value !== undefined && focus.continuing.value)
   const showingEnding = computed(() => endingAge.value !== undefined || othersClock.value !== undefined)
-  const ticking = computed(() => playing.value || showingEnding.value)
-  watch([() => timeline.value?.track, held, onScreen], () => {
-    endingAge.value = undefined
+  const ticking = computed(() => onScreen.value && !held.value && (!atEnd.value || showingEnding.value))
+  watch(() => timeline.value?.track, () => { endingAge.value = undefined }, { flush: 'sync' })
+  // A crash with a survivor is still part of playback. Freeze its reaction
+  // with the clock so resuming can't skip to the next generation.
+  watch([held, onScreen, changingPilot], () => {
+    if (held.value) focus.settle()
+    if ((held.value || !onScreen.value) && !changingPilot.value) endingAge.value = undefined
   }, { flush: 'sync' })
   watch([focus.focused, comparison, held, onScreen, reduced, () => camera.value.effects], () => {
     othersClock.value = undefined
@@ -140,7 +144,7 @@ export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref
   }, { flush: 'sync' })
 
   function toggle() {
-    if (changingPilot.value) paused.value = true
+    if (changingPilot.value) paused.value = !paused.value
     else if (atEnd.value) {
       endingAge.value = undefined
       othersClock.value = undefined
@@ -217,6 +221,6 @@ export function usePlayback(session: ReturnType<typeof useSession>, visible: Ref
     comparing, comparison, replayGeneration, earlierReplay, activitySnapshot, pendingReplayGeneration,
     loadLatestComparison, camera, sample, pending, latest, timeMs, duration, playing, speed, fps, toggle, seek, frozen, held,
     timeline, endingAge, secondaryTimeMs, focus, changingPilot,
-    watchLeader: () => focus.watchLeader(playing.value),
+    watchLeader: () => focus.watchLeader(onScreen.value && !held.value),
   }
 }

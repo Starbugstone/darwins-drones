@@ -134,13 +134,13 @@ export function sectionCount(course?: Tape | Sample) {
 // Keep the crest out of the airspace. Switch banks on the shortest courses
 // instead of sliding either symbol away from its measured centreline.
 function placeBadge(badge: { x: number, y: number, opacity: number }, gate: Opening, spacing: number,
-  width: number, height: number, zoom: number, route: boolean, pilotY = height / 2) {
+  width: number, height: number, zoom: number, route: boolean, full = false, pilotY = height / 2) {
   if (route) {
     const r = crestRadius(width, zoom, spacing)
     badge.x = gate.x
     // Keep a scrolling badge on the same bank throughout a pan. Fade it
     // under the fixed controls instead of jumping to the opposite bank.
-    if (zoom >= 1) {
+    if (!full) {
       badge.y = Math.max(r + 6, gate.roof - r - 5)
       const top = badge.y - r, bottom = height - badge.y - r
       const left = gate.x - 1.7 * r, right = width - gate.x - 1.7 * r
@@ -416,7 +416,7 @@ export function makeCamera(base: View) {
         g.roof = source.roof * zoom - top
         g.floor = source.floor * zoom - top
         if (level) g.halfWidth = source.halfWidth! * zoom
-        else placeBadge(view.badges[i]!, g, view.spacing, width, height, zoom, route, pilotY)
+        else placeBadge(view.badges[i]!, g, view.spacing, width, height, zoom, route, full, pilotY)
       }
     },
   }

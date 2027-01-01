@@ -289,14 +289,15 @@ try {
   if (chance) {
     await slider.fill(String(chance.t))
     await capture('watch-leader')
-    await button('Watch leader').click()
+    await button('Watch leader').press('Enter')
+    assert(await pin.evaluate(el => el === document.activeElement), 'Keyboard focus left the pilot controls')
     assert.equal(await position(), chance.t)
     assert.equal(await slider.getAttribute('max'), String(chance.end))
     assert.equal(await page.locator('.watch').getAttribute('data-pilot'), String(chance.pilot))
     assert.equal(await page.locator('.flight-portrait .hp').innerText(), String(chance.hp))
     await capture('following-leader')
     step(`followed pilot #${chance.pilot} at ${chance.t} ms`)
-  }
+  } else step('no three pilots pulled ahead in this recording, skipped the manual switch')
   await button('Compare flights').click()
   await page.locator('.scene-label').getByText('Unseen cave', { exact: true }).waitFor()
   await watch('comparison')

@@ -9,6 +9,7 @@ import MarkIcon from './MarkIcon.vue'
 
 const props = defineProps<{
   time: number, duration: number, playing: boolean, frozen: boolean, lang: Lang, format: (ms: number) => string
+  changingPilot?: boolean
   /** What was recorded about the followed pilot. Old recordings have none, so they show no marks. */
   events?: FlightEvent[]
   /** Whose flight this is. Her face travels along the slider. */
@@ -29,7 +30,7 @@ const t = computed(() => props.lang === 'fr' ? {
   play: 'Play flight', pause: 'Pause playback', replay: 'Replay flight',
   key: 'Marks in this flight', checkpoint: 'Checkpoint', finish: 'Finish', impact: 'Impact', loss: 'Out of HP', at: ' at ', colon: ': ',
 })
-const ended = computed(() => !props.playing && props.time >= props.duration)
+const ended = computed(() => !props.changingPilot && !props.playing && props.time >= props.duration)
 const playLabel = computed(() => ended.value ? t.value.replay : props.playing ? t.value.pause : t.value.play)
 
 const marks = computed(() => flightMarks(props.events))

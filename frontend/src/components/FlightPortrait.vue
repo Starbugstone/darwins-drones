@@ -62,13 +62,10 @@ const caption = computed(() => {
 .flight-portrait {
   --accent: var(--cyan);
   --heart: #ff8ea8;
-  position: absolute;
-  inset: 5px auto auto 8px;
-  pointer-events: none;
   display: flex;
   align-items: center;
   font: 800 .78rem/1.2 var(--body);
-  max-width: calc(100% - 1rem);
+  max-width: 100%;
 }
 .flight-portrait[data-mood=surprised], .flight-portrait[data-mood=proud] { --accent: #ffda7c; }
 .flight-portrait[data-mood=happy] { --accent: #74ffd4; }
