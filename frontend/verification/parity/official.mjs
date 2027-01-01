@@ -43,7 +43,7 @@ export function longHall() {
   const ends = Array.from({ length: 12 }, (_, i) => 40 + 30 * i)
   const right = ends.at(-1) + 8
   return {
-    version: 1, size: [right, 18], start: [5, 9], ticks: 14400,
+    version: 1, size: [right, 18], start: [5, 5.25], ticks: 14400,
     rings: [[[0, low], [right, low], [right, high], [0, high]]], movers: [], hazards: [],
     rooms: ends.map((x, i) => ({
       spec: { kind: 'hall', difficulty: 'easy', hazard: 'none', mover: 'none', stamp: 1 },

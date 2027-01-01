@@ -162,6 +162,9 @@ fn a_broken_file_is_refused_and_says_why() {
         ("gates without a distance between them", |c| {
             c["gates"][0]["s"] = json!(0)
         }),
+        ("a way that is too long", |c| {
+            c["gates"].as_array_mut().unwrap().last_mut().unwrap()["s"] = json!(2160.1)
+        }),
         ("an obstacle of no known kind or size", |c| {
             c["movers"][0]["kind"] = json!("none")
         }),
@@ -213,10 +216,13 @@ fn a_broken_file_is_refused_and_says_why() {
         ("an outline that runs the wrong way", |c| {
             c["rings"][1].as_array_mut().unwrap().reverse()
         }),
-        ("a start where Pip doesn't fit", |c| {
+        ("a start where Pip doesn't fit or stand", |c| {
             shift(&mut c["start"][1], -0.1)
         }),
-        ("a start where Pip doesn't fit", |c| {
+        ("a start where Pip doesn't fit or stand", |c| {
+            shift(&mut c["start"][1], 0.3)
+        }),
+        ("a start where Pip doesn't fit or stand", |c| {
             let start = c["start"].clone();
             c["movers"][0]["a"] = start.clone();
             c["movers"][0]["b"] = start;
@@ -254,6 +260,12 @@ fn what_isnt_a_cave_is_refused_without_quoting_it() {
     kind["rooms"][0]["spec"]["kind"] = json!("secret 4711");
     let mut missing = cave();
     missing["gates"][0].as_object_mut().unwrap().remove("s");
+    // A later version might need what a field says, so none is skipped.
+    let more = ["rooms", "gates", "movers", "hazards"].map(|part| {
+        let mut file = cave();
+        file[part][0]["secret 4711"] = json!(4711);
+        file.to_string()
+    });
     let files = [
         String::new(),
         "null".into(),
@@ -264,7 +276,7 @@ fn what_isnt_a_cave_is_refused_without_quoting_it() {
         kind.to_string(),
         missing.to_string(),
     ];
-    for file in files {
+    for file in files.into_iter().chain(more) {
         let error = Level::read(file.as_bytes()).unwrap_err();
         assert!(error.starts_with("not a cave file, see line "), "{error}");
         assert!(!error.contains("4711"));

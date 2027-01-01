@@ -90,6 +90,7 @@ pub(crate) struct Wall {
 /// Count a pass when Pip's centre crosses `a..=b` along `dir`.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[cfg_attr(test, derive(Serialize))]
+#[serde(deny_unknown_fields)]
 pub(crate) struct Gate {
     pub a: Point,
     pub b: Point,
@@ -115,6 +116,7 @@ pub(crate) struct RoutePoint {
 /// Base, tip, base. Its two edges are already part of the walls.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[cfg_attr(test, derive(Serialize))]
+#[serde(deny_unknown_fields)]
 pub(crate) struct Hazard {
     pub kind: HazardKind,
     pub shape: [Point; 3],
@@ -123,6 +125,7 @@ pub(crate) struct Hazard {
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[cfg_attr(test, derive(Serialize))]
+#[serde(deny_unknown_fields)]
 pub(crate) struct RoomSpan {
     /// Every "random" field already holds its drawn value.
     pub spec: RoomSpec,

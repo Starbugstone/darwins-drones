@@ -16,6 +16,7 @@ const PROUD: f32 = 0.3;
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[cfg_attr(test, derive(Serialize))]
+#[serde(deny_unknown_fields)]
 pub(crate) struct Mover {
     pub kind: MoverKind,
     pub a: Point,

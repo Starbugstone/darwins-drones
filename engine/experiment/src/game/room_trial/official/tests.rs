@@ -100,8 +100,15 @@ fn a_cave_from_a_file_gives_the_flight_of_the_original() {
             };
             assert_eq!(summary["outcome"], outcome);
             assert_eq!(summary["hp"], trial.hp);
-            assert_eq!(summary.get("ms").is_some(), trial.finished);
-            assert_eq!(summary.get("reached").is_none(), trial.finished);
+            // Anything else could tell a player where a wall is.
+            let mut keys: Vec<_> = summary.as_object().unwrap().keys().collect();
+            keys.sort();
+            let end = if trial.finished {
+                ["ms", "outcome"]
+            } else {
+                ["outcome", "reached"]
+            };
+            assert_eq!(keys, [["gates", "hp"], end].concat());
             if trial.finished {
                 assert_eq!(summary["ms"], trial.ms);
             }

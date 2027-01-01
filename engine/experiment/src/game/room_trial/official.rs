@@ -50,14 +50,17 @@ struct Summary {
 }
 
 fn read_brain(bytes: &[u8]) -> Result<Network, String> {
+    const WRONG: &str = "not a brain that can fly";
+    // Before the copy, because anything can come from outside.
+    if bytes.len() != PARAM_COUNT * size_of::<f32>() {
+        return Err(WRONG.into());
+    }
     let weights: Vec<_> = bytes
-        .chunks(size_of::<f32>())
-        .map_while(|chunk| chunk.try_into().ok().map(f32::from_le_bytes))
+        .chunks_exact(size_of::<f32>())
+        .map(|chunk| f32::from_le_bytes(chunk.try_into().unwrap()))
         .collect();
-    let usable = bytes.len() == PARAM_COUNT * size_of::<f32>()
-        && weights.iter().all(|weight| weight.abs() <= LARGEST_WEIGHT);
-    if !usable {
-        return Err("not a brain that can fly".into());
+    if !weights.iter().all(|weight| weight.abs() <= LARGEST_WEIGHT) {
+        return Err(WRONG.into());
     }
     Network::from_slice(&weights).map_err(|error| error.to_string())
 }

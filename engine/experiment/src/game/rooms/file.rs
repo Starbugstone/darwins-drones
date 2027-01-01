@@ -9,7 +9,8 @@ use super::geometry::{between, length, offset, sub, to_segment};
 use super::plan::{Difficulty, HazardKind, Kind, MoverKind};
 use super::{
     Gate, Grid, Hazard, Level, Mover, Point, RoomSpan, RoutePoint, Wall, DOOR, MAX_GATES,
-    MAX_MOVER_STEP, MAX_RINGS, MAX_ROOMS, MAX_SIZE, MAX_TICKS, MAX_WALLS, OFFICIAL_ROOMS,
+    MAX_MOVER_STEP, MAX_RINGS, MAX_ROOMS, MAX_ROOM_ROUTE, MAX_SIZE, MAX_TICKS, MAX_WALLS,
+    OFFICIAL_ROOMS,
 };
 use crate::game::cave::RADIUS;
 use serde::Deserialize;
@@ -26,8 +27,12 @@ const LONGER: usize = OFFICIAL_ROOMS / MAX_ROOMS;
 const TOUCH: f32 = 0.001;
 /// Pip stands exactly on the ground, give or take a rounding.
 const BODY: f32 = RADIUS - TOUCH;
+/// The ledge of a practice cave slopes a little, by up to 0.07 in 300 of them. This leaves some room.
+const UNEVEN: f32 = 0.25;
 /// The clock of a mover stays exact far beyond this.
 const LONGEST_PERIOD: u32 = 1 << 20;
+/// Beyond this, the distances of two failed flights could end up as the same number.
+const LONGEST_WAY: f32 = OFFICIAL_ROOMS as f32 * MAX_ROOM_ROUTE;
 
 #[derive(Deserialize)]
 #[cfg_attr(test, derive(Serialize))]
@@ -64,6 +69,14 @@ fn open([x, y]: Point, walls: impl Iterator<Item = Wall>) -> bool {
 /// Whether Pip fits there without touching a wall.
 fn fits(p: Point, walls: &[Wall]) -> bool {
     open(p, walls.iter().copied()) && walls.iter().all(|w| to_segment(p, w.a, w.b) >= BODY)
+}
+
+/// Whether Pip stands there. Her first doorway is measured from the ground.
+fn stands([x, y]: Point, walls: &[Wall]) -> bool {
+    // A floor has open space above it, so it runs to the right.
+    walls
+        .iter()
+        .any(|w| (w.a[0]..=w.b[0]).contains(&x) && to_segment([x, y], w.a, w.b) <= RADIUS + UNEVEN)
 }
 
 fn turns_left(ring: &[Point]) -> bool {
@@ -211,7 +224,7 @@ impl CaveFile {
             )?;
             before = gate.s;
         }
-        Ok(())
+        ensure(before <= LONGEST_WAY, "a way that is too long")
     }
 
     fn check_obstacles(&self) -> Checked {
@@ -278,8 +291,9 @@ impl Level {
         file.check_gates(&walls)?;
         ensure(
             fits(file.start, &walls)
+                && stands(file.start, &walls)
                 && file.movers.iter().all(|m| m.reach_from(file.start) >= BODY),
-            "a start where Pip doesn't fit",
+            "a start where Pip doesn't fit or stand",
         )?;
 
         // The doorway that she leaves the ledge by. In this order, no step has to round.

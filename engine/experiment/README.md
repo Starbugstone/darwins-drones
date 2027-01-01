@@ -164,7 +164,7 @@ refuses a file that a flight couldn't rely on.
 | Field | Meaning |
 | --- | --- |
 | `version` | 1 |
-| `size`, `start` | The cave's width and height, and Pip's centre at launch, as `[x, y]` |
+| `size`, `start` | The cave's width and height, and Pip's centre at launch, as `[x, y]`. She stands on the ground there, so the ground is 1.25 below it. |
 | `ticks` | The time limit, with 120 ticks a second |
 | `rings` | The outer outline, then the islands, as lists of `[x, y]`. Open space is on the left of each. **Keep the order of rings and points.** It decides which wall counts when Pip touches two at once. |
 | `rooms` | From 1 to 12, from left to right: `spec` with `kind`, `difficulty`, `hazard`, `mover` and `stamp`, the corners as `x` and `y` from low to high, and the first gate and the one after the last as `gates.start` and `gates.end`. In a room of a [vertical kind](src/game/rooms/plan.rs), height counts as progress. |
