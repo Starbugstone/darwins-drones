@@ -5,6 +5,7 @@ use crate::evolution::{Pilot, Random};
 use crate::game::fixtures::{finish_weights, impact_weights};
 use crate::game::rooms::Gate;
 use crate::game::{play_level, Pip, Recording, Trial, OUTPUTS};
+use crate::Session;
 use serde_json::{json, Value};
 
 fn bytes(weights: &[f32]) -> Vec<u8> {
@@ -266,4 +267,39 @@ fn a_leg_without_a_length_is_refused() {
         OfficialCave::read(&level.write()).err().unwrap(),
         "gates without a distance between them"
     );
+}
+
+/// Bots of any training meet in one race. So the rewards and cards of a save may not reach the official flight.
+#[test]
+fn an_official_flight_is_the_same_whatever_the_bot_was_trained_with() {
+    let cave = read(&Level::twelve_rooms(1, true));
+    let trainings = [
+        json!({}),
+        json!({"weights":{"finish":0, "health":3, "time":10}}),
+        json!({"extras":{"near":1}}),
+        json!({"extras":{"jumpy":3, "up":-3, "height":2}, "weights":{"time":0}}),
+    ];
+    let mut runs = trainings.map(|training| {
+        let mut config =
+            json!({"population":16, "generations":2, "style":"starter", "preset":"balanced"});
+        let training = training.as_object().unwrap().clone();
+        config.as_object_mut().unwrap().extend(training);
+        let mut run = Session::new(&config.to_string(), 5).unwrap();
+        run.advance(16);
+        run
+    });
+    let [first, others @ ..] = &mut runs;
+    // The same pilot in each save, because other rewards can also choose another champion.
+    for run in others.iter_mut() {
+        run.parents[0] = first.parents[0].clone();
+    }
+    let saves = runs.map(|run| run.checkpoint().unwrap());
+    let [flight, others @ ..] = saves
+        .each_ref()
+        .map(|save| cave.fly(&Session::champion_brain(save).unwrap()).unwrap());
+    for (save, other) in saves[1..].iter().zip(&others) {
+        assert!(*save != saves[0]);
+        assert_eq!(other.summary, flight.summary);
+        assert!(other.recording == flight.recording);
+    }
 }

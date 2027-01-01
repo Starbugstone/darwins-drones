@@ -45,10 +45,10 @@ function checkReplies(trace, { config }, label) {
     progress: results.map(result => result.summary.progress) }
 }
 
-function checkRules(bytes, label) {
+function checkRules(bytes, rewards, label) {
   const view = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const { rules } = JSON.parse(view.toString('utf8', 7, 7 + view.readUInt16LE(5)))
-  assert.deepEqual([rules.generator, rules.motion, rules.rewards], [5, 7, 6], label + ' save rules')
+  assert.deepEqual([rules.generator, rules.motion, rules.rewards], [5, 7, rewards], label + ' save rules')
 }
 
 // The server's flight of the saved champion must be the one that the game showed.
@@ -80,20 +80,24 @@ async function checkRefusals(official, save) {
 
 export async function verifyRooms(compare, plan, official) {
   const cases = []
+  let trained
   for (const rooms of lengths) {
     const label = `rooms=${rooms}`
-    const run = plan({ ...vertical(rooms), seed, generations: 2 }, 8, [5])
-    // The final exam flies far more than these two generations. One course is enough for it.
+    // The final exam flies far more than these two generations. One course is enough for it, and for a reward card.
     const exam = rooms === lengths[0]
+    const run = plan({ ...vertical(rooms), seed, generations: 2, ...(exam && { extras: { near: 1 } }) }, 8, [5])
     const control = await compare(label, [run], { compareSaves: true, exam })
     const resumed = await compare(label + ' resume', [run], { checkpointAt: 1, compareSaves: true, exam })
     sameTrace(control.traces[0], resumed.traces[0], label + ' resume')
     sameCheckpoint(control.checkpoints[0], resumed.checkpoints[1], label + ' resumed final')
-    checkRules(control.checkpoints[0], label)
+    checkRules(control.checkpoints[0], exam ? 7 : 6, label)
     // The exam comes last, and can put another pilot first.
     const { latest } = control.traces[0].map(reply => JSON.parse(reply)).findLast(reply => reply.comparison).comparison
     const [flown] = await official(label + ' official', [{ cave: caveFile(latest.tape.level), save: control.checkpoints[0] }])
-    if (exam) await checkRefusals(official, control.checkpoints[0])
+    if (exam) {
+      await checkRefusals(official, control.checkpoints[0])
+      trained = control.checkpoints[0]
+    }
     const examined = exam ? control.traces[0].splice(-examPilots) : []
     cases.push({
       ...checkReplies(control.traces[0], run, label), saveBytes: control.sizes,
@@ -102,9 +106,10 @@ export async function verifyRooms(compare, plan, official) {
     })
   }
 
-  const [hall] = await official('twelve rooms', [{ cave: longHall(), brain: straightOn() }])
+  const [hall, champion] = await official('twelve rooms', [{ cave: longHall(), brain: straightOn() }, { cave: longHall(), save: trained }])
   assert.equal(hall.summary?.outcome, 'finished', 'twelve rooms')
   assert.equal(hall.summary.gates.length, 11, 'twelve rooms gates')
+  assert(champion.summary, 'twelve rooms: ' + champion.error)
 
   // The way that the game suggests: an easier course first, then its rooms.
   const label = 'gentle turns to rooms'
@@ -112,5 +117,5 @@ export async function verifyRooms(compare, plan, official) {
   const easy = { style: 'gentle', route: { version: 4, seed: 4729, screens: 2 }, seed, generations: 1 }
   const { children } = await compare(label, [{ ...plan(easy, 16, [1]), child }], { checkpointAt: 1 })
   checkReplies(children[0], child, label)
-  return { generator: 5, motion: 7, rewards: 6, cases, twelveRooms: hall.summary, continued: easy.style }
+  return { generator: 5, motion: 7, rewards: 6, cases, twelveRooms: [hall.summary, champion.summary], continued: easy.style }
 }
