@@ -529,8 +529,12 @@ async function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer, { look
   await pace.step()
   dress(look, false)
   await pace.step()
-  const everything: (Mesh | Points)[] = []
-  scene.traverse(item => { if (item instanceof Mesh || item instanceof Points) everything.push(item) })
+  function onStage() {
+    const items: (Mesh | Points)[] = []
+    scene.traverse(item => { if (item instanceof Mesh || item instanceof Points) items.push(item) })
+    return items
+  }
+  const everything = onStage()
   await compile(everything)
   // Three makes a shader for the shadows by itself. This one is the same, so three finds it ready.
   const shade = new MeshDepthMaterial({ side: BackSide }), print = new WebGLRenderTarget(1, 1)
@@ -579,7 +583,8 @@ async function build(gl: WebGL2RenderingContext, renderer: WebGLRenderer, { look
       renderer.shadowMap.enabled = false
       key.castShadow = false
       compiled.clear()
-      return settled = compile(everything).then(pace.done)
+      // The player can have switched bodies or added a glass visor since opening.
+      return settled = compile(onStage()).then(pace.done)
     },
     /** True without the extras. */
     get light() { return !key.castShadow },

@@ -3,6 +3,7 @@ import type { Parts } from './clay'
 import { rewards, starters } from './entitlements'
 import { bodyParts } from './bodies'
 import { chassis } from '../bot-ui/chassis'
+import { surfaces } from './hulls'
 import { headwear } from './outfits'
 import { knitScarf, onHead, origins, ownScarf, pin, pivot, sharedParts, skeleton, type Joint, type Piece } from './sculpt'
 
@@ -38,6 +39,21 @@ it.each(['head', 'body'])('gives each bare %s its own outline', joint => {
     const differences = outline.map((v, k) => Math.abs(v - outlines[j][k]))
     expect(Math.max(...differences), chassis[i] + ' and ' + chassis[j]).toBeGreaterThan(.08)
   }
+})
+
+it.each(chassis)('lays both bow ribbons against the %s shell over the crown', body => {
+  const { positions: p } = headwear('bow', body)[0].parts.get('satin')!
+  const [dx, dy, dz] = pivot('hat', origins.head)
+  const gaps: number[] = []
+  for (let i = 0; i < p.length; i += 3) {
+    const at = [p[i] + dx, dy - p[i + 2], p[i + 1] + dz]
+    if (at[1] < -.25 || at[1] > .8) continue
+    const skin = surfaces[body].onHead(at)
+    gaps.push(Math.hypot(...at) - Math.hypot(...skin))
+  }
+  expect(gaps.length).toBeGreaterThan(12 * 16)
+  expect(Math.min(...gaps)).toBeGreaterThan(-.025)
+  expect(Math.max(...gaps)).toBeLessThan(.075)
 })
 
 /** Joins vertices that share a place, whatever they are painted with. */

@@ -65,15 +65,15 @@ function bow({ onHead, outward }: Shell, lift: number) {
   }
   // Two long ends run back beside her left ear and part behind it, so the bow
   // still shows from the back. They keep clear of the crest and the top light.
-  const ends: [lift: number, path: Point[]][] = [
+  const ends: [clearance: number, path: Point[]][] = [
     [.03, [[-.5, -.75, 1.65], [-.42, -.3, 1.8], [-.38, .15, 1.8], [-.42, .6, 1.6], [-.48, 1, 1.35], [-.52, 1.3, 1], [-.55, 1.45, .66]]],
     [.01, [[-.4, .3, 1.72], [-.46, .6, 1.58], [-.7, .95, 1.3], [-.95, 1.15, .95], [-1.1, 1.2, .6]]],
   ]
-  for (const [lift, keys] of ends) {
+  for (const [clearance, keys] of ends) {
     sash(c, Array.from({ length: 29 }, (_, i) => {
       const d = through(keys, i / 28)
       return { spot: plus(onHead(d), [0, 0, -lift]), normal: outward(d) }
-    }), lift, t => .1 + .04 * t, silk)
+    }), clearance, t => .1 + .04 * t, silk)
   }
   c.bean([0, -.07, 0], [.2, .19, .23], berry, [0, 0, 0], place)
   star(c, .16, [{ at: [0, -.25, 0] }, place])

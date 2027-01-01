@@ -8,6 +8,7 @@ import { sculptors as models } from './bodies'
 import { views } from './turntable'
 
 const drawn = vi.hoisted(() => ({}) as { scene: Scene; camera: Camera })
+const prepared = vi.hoisted(() => new Set<unknown>())
 vi.mock('three', async original => {
   const three = await original<typeof import('three')>()
   return {
@@ -18,7 +19,7 @@ vi.mock('three', async original => {
       info = { programs: [] }
       setClearColor() {}
       setRenderTarget() {}
-      compile() {}
+      compile(item: Mesh) { prepared.add(item.material) }
       setPixelRatio() {}
       setSize() {}
       // The real one brings both up to date as well.
@@ -53,6 +54,15 @@ function meshes(root: Object3D) {
   root.traverse(part => { if (part instanceof Mesh) found.push(part) })
   return found
 }
+
+it('prepares the current robot and accessories when switching to simpler shaders', async () => {
+  const scene = await open()
+  scene.dress({ ...wearing, chassis: 'acrobat', accessory: 'goggles' }, false)
+  scene.render()
+  prepared.clear()
+  await scene.lighten()
+  for (const mesh of meshes(drawn.scene)) expect(prepared.has(mesh.material)).toBe(true)
+})
 
 it('lets the page answer between any two parts of her while it builds them', async () => {
   const sculptors = models.pip

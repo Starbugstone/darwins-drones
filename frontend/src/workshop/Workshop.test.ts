@@ -49,6 +49,7 @@ function scene(canvas: Item) {
   return made
 }
 const voice = {
+  take: 0,
   say: vi.fn((_line: string, _startIn: number, _idle: boolean) => 0), chime: vi.fn(), hush: vi.fn(),
 }
 
